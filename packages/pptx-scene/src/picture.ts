@@ -7,7 +7,8 @@
  *   0.16.0 N6 (`SVG_BLIP_ON`): a blip with no raster draws its `asvg:svgBlip` part, the SVG itself (carried as
  *   `image/svg+xml`, drawn as design/14 "Pictures" draws an SVG; nothing is baked into it).
  * - Linked (External) pictures are never fetched: logged with their host only.
- * - EMF/WMF are pictures when ordo draws them (`SlideCtx.metafile`), else residual (LibreOffice converts them); other formats a browser cannot decode are noted.
+ * - EMF/WMF are pictures when ordo draws them (`SlideCtx.metafile`), else residual (LibreOffice converts them); other
+ *   formats a browser cannot decode are noted.
  * - A picture's pixel size is read from its header (PNG, JPEG, GIF, BMP, WebP) when its bytes are present,
  *   else asked of the caller (`SlideCtx.pictureSize`, for parts spilled to disk), so a background whose
  *   aspect differs from the slide is not cover-fitted.
@@ -40,9 +41,9 @@ import { child, num, type XNode } from './xml.ts';
 
 /** Metafiles: drawn by nothing in a browser as they are; residual unless ordo draws them (`metafile/`). */
 export const METAFILE_EXTENSIONS: ReadonlySet<string> = new Set(['emf', 'wmf', 'emz', 'wmz', 'pict', 'pct']);
-/** Raster formats a browser does not decode: picture preparation converts them (M3). */
 /** The metafiles ordo may draw itself (`metafile/`): the others are compressed, or QuickTime's. */
 export const DRAWN_METAFILES: ReadonlySet<string> = new Set(['emf', 'wmf']);
+/** Raster formats a browser does not decode: picture preparation converts them (M3). */
 export const PREPARED_EXTENSIONS: ReadonlySet<string> = new Set(['tif', 'tiff', 'wdp', 'hdp', 'jxr']);
 
 /** Blip children that are not recolouring or effects. */

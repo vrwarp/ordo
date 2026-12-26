@@ -40,8 +40,13 @@ export function hasPlus(b: Bytes): { any: boolean; drawing: boolean; both: boole
   each(b, (type, flags) => {
     out.any = true;
     if (type === 0x4001) out.both ||= (flags & 1) !== 0;
-    if ((type >= 0x4009 && type <= 0x401c) || type === 0x4036 || type === 0x4037 || type === 0x4004)
-      out.drawing = true;
+    // Everything but the header, the objects and the state: a record nobody described may draw.
+    const quiet =
+      type <= 0x4003 ||
+      type === 0x4008 ||
+      (type >= 0x401d && type <= 0x4035) ||
+      (type >= 0x4038 && type <= 0x403a);
+    if (!quiet) out.drawing = true;
     return true;
   });
   return out;

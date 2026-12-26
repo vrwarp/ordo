@@ -110,7 +110,11 @@ export const VERSION_BIT_GAP_OF_LINE = 65536;
 export const VERSION_BIT_OLE_PREVIEW = 131072;
 /** Animations and transition styles read (design/36). */
 export const VERSION_BIT_BUILDS = 262144;
-/** Metafiles drawn by ordo (`METAFILE_ON`). */
+/**
+ * Metafiles drawn by ordo (`METAFILE_ON`). In place of `VERSION_BIT_BUILDS`, not beside it: a stored version is at most
+ * 1,000,000 (`@ordo/domain`, in every build that may read the deck), which a twentieth bit would pass. Every converter
+ * that draws metafiles also reads builds, so each set of switches that exists still has its own number.
+ */
 export const VERSION_BIT_METAFILE = 524288;
 
 /**
@@ -141,8 +145,7 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.pptText ? VERSION_BIT_PPT_TEXT : 0) +
     (f.gapOfLine ? VERSION_BIT_GAP_OF_LINE : 0) +
     (f.olePreview ? VERSION_BIT_OLE_PREVIEW : 0) +
-    (f.builds ? VERSION_BIT_BUILDS : 0) +
-    (f.metafile ? VERSION_BIT_METAFILE : 0)
+    (f.metafile ? VERSION_BIT_METAFILE : f.builds ? VERSION_BIT_BUILDS : 0)
   );
 }
 

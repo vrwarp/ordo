@@ -15,6 +15,7 @@ import {
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
   STORED_FIT_HOLD_ON,
+  METAFILE_ON,
   OLE_PREVIEW_ON,
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
@@ -35,6 +36,7 @@ import {
   VERSION_BIT_PPT_TEXT,
   VERSION_BIT_GAP_OF_LINE,
   VERSION_BIT_BUILDS,
+  VERSION_BIT_METAFILE,
   VERSION_BIT_OLE_PREVIEW,
   VERSION_BIT_OWN_STYLE_FIRST,
   VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
@@ -110,6 +112,7 @@ describe('converterVersion', () => {
         gapOfLine: GAP_OF_LINE_ON,
         olePreview: OLE_PREVIEW_ON,
         builds: true,
+        metafile: METAFILE_ON,
       }),
     );
   });
@@ -215,6 +218,7 @@ describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
         gapOfLine: GAP_OF_LINE_ON,
         olePreview: OLE_PREVIEW_ON,
         builds: true,
+        metafile: METAFILE_ON,
       }),
     );
   });
@@ -439,6 +443,10 @@ describe("the converter bits of PowerPoint's baselines and paragraph gaps", () =
     expect(VERSION_BIT_OLE_PREVIEW).toBe(2 * VERSION_BIT_GAP_OF_LINE);
     expect(converterVersion({ ...off, builds: true }) - v).toBe(VERSION_BIT_BUILDS);
     expect(VERSION_BIT_BUILDS).toBe(2 * VERSION_BIT_OLE_PREVIEW);
+    // Metafiles take the place of the builds bit: a stored version is at most 1,000,000.
+    expect(converterVersion({ ...off, metafile: true }) - v).toBe(VERSION_BIT_METAFILE);
+    expect(converterVersion({ ...off, builds: true, metafile: true }) - v).toBe(VERSION_BIT_METAFILE);
+    expect(VERSION_BIT_METAFILE + VERSION_BIT_BUILDS).toBeLessThan(1_000_000);
     expect(VERSION_BIT_PPT_TEXT).toBe(2 * VERSION_BIT_FIT_HOLD);
     expect(VERSION_BIT_GAP_OF_LINE).toBe(4 * VERSION_BIT_FIT_HOLD);
   });

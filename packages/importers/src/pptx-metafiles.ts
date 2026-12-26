@@ -14,8 +14,8 @@ import {
 import { DRAWN_METAFILES, extensionOf, type PictureHeader } from '@ordo/pptx-scene/picture.ts';
 import type { SceneScan } from './pptx-scan.ts';
 
-/** The metafiles one import reads: the rest wait for LibreOffice, as before. */
-export const METAFILE_DECK_LIMITS = { files: 200, bytes: 256 * 1024 * 1024 } as const;
+/** The metafiles one import reads, and how long it may take over them: the rest wait for LibreOffice, as before. */
+export const METAFILE_DECK_LIMITS = { files: 200, bytes: 256 * 1024 * 1024, ms: 60_000 } as const;
 
 /**
  * The metafile parts of a deck to read, in the order its slides first show them, within the limits by the sizes the

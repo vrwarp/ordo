@@ -91,7 +91,7 @@ import {
   type SceneLayouts,
   withoutLayoutFiles,
 } from '@ordo/importers/pptx-layouts.ts';
-import { metafileHeader, metafilesToDraw } from '@ordo/importers/pptx-metafiles.ts';
+import { METAFILE_DECK_LIMITS, metafileHeader, metafilesToDraw } from '@ordo/importers/pptx-metafiles.ts';
 import type { RasterCounts } from '@ordo/importers/pptx-raster.ts';
 import { ImportLog } from '@ordo/importers/pptx-report.ts';
 import {
@@ -1361,12 +1361,17 @@ class NativeImport {
     }
     const fonts = sceneFontFiles(this.deps.lib.libraryFonts(), (p) => this.deps.store.abs(p));
     const left = new Map<string, number>();
+    const start = performance.now();
     for (const [part, file] of files) {
       this.checkCancelled();
       const out = `${file}.drawn`;
       let why: string | undefined;
       try {
         const t0 = performance.now();
+        if (t0 - start > METAFILE_DECK_LIMITS.ms) {
+          left.set('limit:time', (left.get('limit:time') ?? 0) + 1);
+          continue;
+        }
         const got = await this.pool
           .run('pptx-metafile', { file, out, fonts }, { signal: this.ctx.signal })
           .finally(() => {

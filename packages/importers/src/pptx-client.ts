@@ -85,7 +85,7 @@ import {
   withoutLayoutFiles,
 } from './pptx-layouts.ts';
 import { clearExifOrientation, pictureHeader } from './pptx-pictures.ts';
-import { metafileHeader, metafilesToDraw } from './pptx-metafiles.ts';
+import { METAFILE_DECK_LIMITS, metafileHeader, metafilesToDraw } from './pptx-metafiles.ts';
 import { ImportLog, logSafe } from './pptx-report.ts';
 import { extrasOf, PPTX_IMPORT_LIMITS, type SceneScan, type SceneSlideExtra, scanDeck } from './pptx-scan.ts';
 import { sha256Blob } from './sha256.ts';
@@ -577,7 +577,9 @@ export async function parsePptxScene(
   }
   // Metafiles, read whole: those ordo draws are pictures, at the size of what they become.
   const drawn = new Map<string, MetafileKind>();
+  const metafileStart = performance.now();
   for (const part of metafilesToDraw(scan, (p) => (zip.has(p) ? zip.declared(p) : undefined))) {
+    if (performance.now() - metafileStart > METAFILE_DECK_LIMITS.ms) break;
     const got = await drawnMetafile(zip, part);
     if (got) {
       drawn.set(part, got.kind);

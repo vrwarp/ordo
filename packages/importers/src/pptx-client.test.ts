@@ -21,6 +21,7 @@ import {
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
   STORED_FIT_HOLD_ON,
+  METAFILE_ON,
   OLE_PREVIEW_ON,
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
@@ -103,6 +104,7 @@ describe('importPptxClient', () => {
         gapOfLine: GAP_OF_LINE_ON,
         olePreview: OLE_PREVIEW_ON,
         builds: true,
+        metafile: METAFILE_ON,
       }),
     );
     expect(

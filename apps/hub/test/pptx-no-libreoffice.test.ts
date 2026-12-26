@@ -21,6 +21,7 @@ import {
   slideBytes,
 } from '@ordo/domain';
 import type { HubCapabilities, Job } from '@ordo/protocol';
+import { brush, emf as metafile, i } from '@ordo/pptx-scene/metafile/metafile.test-util.ts';
 import {
   body,
   buildDeck,
@@ -192,6 +193,34 @@ describe('a hub without LibreOffice (design/27 M9)', () => {
     const [, , , logo] = slides as [Slide, Slide, Slide, Slide];
     expect(logo.pptx!.missing).toEqual(['metafile']);
     expect(logo.objects.some((o) => o.type === 'text' && o.text === 'Our logo')).toBe(true);
+    neverRan();
+  }, 120_000);
+
+  it('draws a metafile itself, and an object shown by one: nothing is missing', async () => {
+    const drawn = metafile(200, 100, [...brush(1, 0x0000ff), [43, i(10, 10, 90, 40)]]);
+    const { job, result, p } = await importDeck(
+      new Map(
+        buildDeck({
+          slides: [
+            {
+              rels: [imageRel('rId2', 'logo.emf')],
+              shapes: pic({ id: 3, x: IN, y: 2 * IN, cx: 4 * IN, cy: 2 * IN, rId: 'rId2' }),
+            },
+          ],
+          media: { 'ppt/media/logo.emf': drawn },
+        }),
+      ),
+      'Logo.pptx',
+    );
+    expect(result).toMatchObject({ native: 1, pending: 0, libreoffice: false });
+    expect(result.missing ?? 0).toBe(0);
+    const [s] = slidesOf(p) as [Slide];
+    expect(s.pptx).toMatchObject({ class: 'native' });
+    const img = s.objects.find((o) => o.type === 'image')!;
+    const m = hub.lib.media.must(img.mediaId);
+    expect(m).toMatchObject({ state: 'ready', original: { mime: 'image/svg+xml' } });
+    expect(readFileSync(hub.store.abs(m.original.path), 'utf8')).toContain('fill="#ff0000"');
+    expect(job.log.join('\n')).toContain('1 of 1 metafile(s) drawn by ordo');
     neverRan();
   }, 120_000);
 
