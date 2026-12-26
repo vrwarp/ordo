@@ -5,21 +5,8 @@ import { NoteText } from '../components/NoteText.tsx';
 import { Icon } from '../components/Icons.tsx';
 import { useHubNow, useMediaLookup, useVisible } from '../hooks.ts';
 import { formatTime } from '../i18n/index.ts';
-import { linkAreas } from '../lib/linkAreas.ts';
 import { type Controller, controller } from '../services/controller.ts';
-import { onFontsChanged } from '../services/fonts.ts';
-import {
-  endShow,
-  forgetNumber,
-  listenToWindow,
-  reopen,
-  showKey,
-  showLinks,
-  showScreens,
-  slideCount,
-  typeNumber,
-  useShow,
-} from '../services/show.ts';
+import { reopen, showScreens, slideCount, useShow } from '../services/show.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
@@ -36,6 +23,7 @@ import {
 } from './presenterPrefs.ts';
 import { editHash } from './route.ts';
 import { gridGroups } from './songGrid.ts';
+import { useShowRun } from './useShowRun.ts';
 
 function ShownSlide({
   slide,
@@ -118,23 +106,22 @@ function GridSlide(props: {
  * remembers the split, the grid and the size of the notes.
  */
 export function PresenterView({ id }: { id: string }) {
-  const { deckId, windowClosed } = useShow();
+  const windowClosed = useShow((s) => s.windowClosed);
   const every = useLive((s) => s.state.cues);
   const held = useLive((s) => s.state.held);
   // A slide the deck has no longer is up until the speaker moves on, but is no slide to go to.
   const cues = useMemo(() => (held?.gone === undefined ? every : every.slice(0, -1)), [every, held]);
   const live = useLive((s) => s.state.live);
-  const deck = useLive((s) => s.state.resolved?.presentations[id]);
   const media = useMediaLookup();
   const wordsOff = useLive((s) => !!s.state.blankText);
   const black = useLive((s) => !!s.state.blackout);
-  const running = deckId === id;
-  const ending = useRef(false);
-
-  const slideId = live === undefined ? undefined : every[live]?.slideId;
-  const slides = useMemo(() => deck?.sections.flatMap((s) => s.slides) ?? [], [deck]);
+  const { running, deck, slides, slideId, slide, onScreen, clicks, made, end } = useShowRun(id, (last) => {
+    // Back in the editor, on the slide shown last.
+    location.hash = editHash(id);
+    if (last) setTimeout(() => selectSlide(last), 0);
+  });
+  // After Update show, what that slide is in the newer deck.
   const newer = slides.find((s) => s.id === slideId);
-  const slide = held ? held.deck.sections[0]?.slides[0] : newer;
   const shown = useMemo(() => cues.filter((c) => c.kind === 'slide' && !c.hidden), [cues]);
   // The hidden ones count, as in the grid and the editor: the number to type for a slide is the one seen here.
   const all = useMemo(() => cues.filter((c) => c.kind === 'slide'), [cues]);
@@ -143,10 +130,7 @@ export function PresenterView({ id }: { id: string }) {
   const from = held?.gone !== undefined ? held.gone - 1 : live;
   const nextCue = from === undefined ? shown[0] : shown.find((c) => c.index > from);
   const nextWhole = slides.find((s) => s.id === nextCue?.slideId);
-  // The clicks within the slide (design/36): the slide is seen as the audience has it, and what one more click brings.
-  const clicks = (live === undefined ? undefined : every[live]?.clicks) ?? 0;
-  const made = useLive((s) => s.state.step?.n) ?? 0;
-  const onScreen = useMemo(() => slide && (clicks ? slideAtStep(slide, made) : slide), [slide, clicks, made]);
+  // The clicks within the slide (design/36): what one more click brings.
   const byClick = clicks > made;
   const next = useMemo(
     () => (byClick && slide ? slideAtStep(slide, made + 1) : nextWhole),
@@ -160,61 +144,6 @@ export function PresenterView({ id }: { id: string }) {
       return now;
     });
   const main = useRef<HTMLDivElement>(null);
-
-  const [fonts, setFonts] = useState(0);
-  useEffect(() => onFontsChanged(() => setFonts((n) => n + 1)), []);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a font that arrives moves the words; a window opened again asks
-  useEffect(() => {
-    if (running) showLinks(onScreen ? linkAreas(onScreen) : []);
-  }, [running, onScreen, fonts, windowClosed]);
-
-  const last = useRef<string | undefined>(undefined);
-  last.current = slideId ?? last.current;
-  const end = () => {
-    const ctl = controller();
-    if (!ctl || ending.current) return;
-    ending.current = true;
-    endShow(ctl);
-    // Back in the editor, on the slide shown last.
-    const back = last.current;
-    location.hash = editHash(id);
-    if (back) setTimeout(() => selectSlide(back), 0);
-  };
-  const endRef = useRef(end);
-  endRef.current = end;
-
-  useEffect(() => {
-    if (!running) return;
-    const ctl = controller();
-    if (!ctl) return;
-    const off = listenToWindow(ctl, () => endRef.current());
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || (e.target as Element | null)?.closest?.('[data-keys="off"], input, textarea'))
-        return;
-      // A number, then Enter: before a button that has the focus takes the Enter.
-      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && typeNumber(ctl, e.key)) {
-        e.preventDefault();
-        return;
-      }
-      const a = showKey(e);
-      // A clicker's start button sends F5 or Escape: neither reloads nor ends a show.
-      if (!a) {
-        if (e.key === 'F5' || e.key === 'Escape') e.preventDefault();
-        return;
-      }
-      // Space and Enter on a focused button press that button.
-      if ((e.key === ' ' || e.key === 'Enter') && (e.target as Element | null)?.closest?.('button, a'))
-        return;
-      e.preventDefault();
-      if (!e.repeat) ctl.dispatch({ id: a }, 'keyboard');
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      forgetNumber();
-      off();
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [running]);
 
   if (!running)
     return (

@@ -16,7 +16,7 @@ import type { Controller } from './controller.ts';
  * the venue. The core hands it the deck, every GO and the files over the port outputs already use.
  */
 
-/** Where the audience's picture opens: another screen, this screen, or a window for a call. */
+/** Where the audience's picture opens: another screen, over this page and filling its screen, or a window for a call. */
 export type ShowWhere = 'other' | 'here' | 'window';
 
 export type ShowState = {
@@ -34,7 +34,7 @@ export const useShow = create<ShowState>(() => ({ windowClosed: false, typed: ''
 
 let audience: { id: string; win: Window } | undefined;
 let watch: ReturnType<typeof setInterval> | undefined;
-/** Ends the show the way its presenter view does (back to the editor), while that is open. */
+/** Ends the show the way its page does (back to the editor), while one listens. */
 let leave: (() => void) | undefined;
 /** The show this page runs, with whose it is: the other tabs keep what it needs until it is over (state/copies.ts). */
 let shown: { id: string; scope: string } | undefined;
@@ -110,11 +110,57 @@ export function venueMoves(): boolean {
   return !!m?.enabled && m.moving;
 }
 
+/** What the slides lie in on this screen: over the page, which waits under it. */
+let stage: HTMLElement | undefined;
+
+/**
+ * Covers this page and fills the screen, before the slides are there: a browser allows it only right after a click.
+ * One that refuses leaves the slides over the page. Leaving full screen (Escape) ends the show.
+ */
+export function fillScreen(): void {
+  leaveScreen();
+  const el = document.createElement('div');
+  el.className = 'show-here';
+  el.addEventListener('fullscreenchange', () => {
+    if (stage !== el || document.fullscreenElement === el) return;
+    if (leave && useShow.getState().where === 'here') leave();
+    else leaveScreen();
+  });
+  document.body.append(el);
+  document.getElementById('root')?.setAttribute('inert', '');
+  stage = el;
+  void el.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => undefined);
+}
+export const screenFilled = (): boolean => !!stage;
+/** The page again. The browser leaves full screen by itself when what filled it is gone. */
+export function leaveScreen(): void {
+  if (!stage) return;
+  stage.remove();
+  stage = undefined;
+  document.getElementById('root')?.removeAttribute('inert');
+}
+
+/** The slides' page in a frame over this one: driven as a window is. */
+function openFrame(url: string, id: string): Window | null {
+  if (!stage) return null;
+  const f = document.createElement('iframe');
+  f.name = `ordo-out-${id}`;
+  f.title = 'Slides';
+  f.allow = 'autoplay; screen-wake-lock';
+  f.src = url;
+  // The keys go to the slides, as in a window.
+  f.addEventListener('load', () => f.focus());
+  stage.replaceChildren(f);
+  f.focus();
+  return f.contentWindow;
+}
+
 function openWindow(id: string, where: ShowWhere, screens: ScreenInfo[]): Window | null {
   const here = screens[0]!;
   const target = where === 'other' ? (screens[1] ?? here) : here;
   const moving = venueMoves() && !useStillBackgrounds.getState().on ? `&${SHOW_MOVING}=1` : '';
   const url = `${showWindowUrl(id)}&where=${where}${moving}&who=${encodeURIComponent(pageScope())}`;
+  if (where === 'here') return openFrame(url, id);
   return window.open(
     url,
     `ordo-out-${id}`,
@@ -128,12 +174,7 @@ function attach(ctl: Controller, id: string, win: Window): void {
   clearInterval(watch);
   watch = setInterval(() => {
     const closed = !audience || audience.win.closed;
-    // On this screen the window is the show, so closing it ends it. Elsewhere the speaker still has the notes, and
-    // may have closed it by mistake: the presenter view offers to open it again.
-    if (closed && useShow.getState().where === 'here') {
-      if (leave) leave();
-      else endShow(ctl);
-    } else if (useShow.getState().windowClosed !== closed) useShow.setState({ windowClosed: closed });
+    if (useShow.getState().windowClosed !== closed) useShow.setState({ windowClosed: closed });
   }, 500);
 }
 
@@ -165,7 +206,7 @@ async function endAndClose(ctl: Controller): Promise<void> {
   await over;
 }
 
-/** Present a deck, from `slideId` or its start. Must run in a click: it opens a window. False: blocked. */
+/** Present a deck, from `slideId` or its start. Must run in a click: it opens a window, or `fillScreen` came first. False: blocked. */
 export function present(
   ctl: Controller,
   deckId: string,
@@ -233,6 +274,7 @@ export function endShow(ctl: Controller): void {
   clearInterval(watch);
   const was = shown;
   const win = audience?.win;
+  if (useShow.getState().where === 'here') leaveScreen();
   if (audience) ctl.core.detachWindow(audience.id);
   win?.close();
   audience = undefined;
@@ -258,8 +300,16 @@ export function resumeShow(ctl: Controller): void {
     m = undefined;
   }
   if (!m?.id || !m.deckId || useShow.getState().deckId) return;
-  // Whoever ran it has gone and somebody else is here: their deck is not to be seen any more.
   const show = { id: m.id, scope: m.scope ?? '' };
+  // On this screen the slides went with the page, and so did full screen: the show is over.
+  if (m.where === 'here') {
+    ctl.endShow();
+    tellShows({ id: show.id });
+    mark(ctl, undefined);
+    void forgetWindow(show, letShowGo(show.id));
+    return;
+  }
+  // Whoever ran it has gone and somebody else is here: their deck is not to be seen any more.
   const theirs = show.scope !== pageScope();
   if (theirs) mark(ctl, undefined);
   else {

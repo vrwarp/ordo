@@ -80,7 +80,7 @@ const reloaded = () => {
 describe('a show', () => {
   it('knows when it began, also after a reload and when its window is opened again', () => {
     vi.useFakeTimers({ now: 5000 });
-    present(ctl, 'd1');
+    present(ctl, 'd1', undefined, 'window');
     vi.setSystemTime(65_000);
     reloaded();
     resumeShow(ctl);
@@ -94,7 +94,7 @@ describe('a show', () => {
     vi.useRealTimers();
   });
   it('ends with signing out, and its window closes', async () => {
-    present(ctl, 'd1');
+    present(ctl, 'd1', undefined, 'window');
     expect(useShow.getState().deckId).toBe('d1');
     await who.end!();
     expect(ctl.endShow).toHaveBeenCalled();
@@ -103,7 +103,7 @@ describe('a show', () => {
     expect(who.end).toBeUndefined();
   });
   it('goes on after a reload for who ran it, and still ends with signing out', () => {
-    present(ctl, 'd1');
+    present(ctl, 'd1', undefined, 'window');
     reloaded();
     resumeShow(ctl);
     expect(useShow.getState()).toMatchObject({ deckId: 'd1', windowClosed: false });
@@ -111,7 +111,7 @@ describe('a show', () => {
   });
   it('leaves nothing of its window on the computer, also what the window wrote last', async () => {
     vi.useFakeTimers();
-    present(ctl, 'd1');
+    present(ctl, 'd1', undefined, 'window');
     const id = (JSON.parse(kept.get('ordo.show')!) as { id: string }).id;
     audience.close = () => void setTimeout(() => (audience.closed = true), 300);
     forgotten.ids.length = forgotten.closed.length = 0;
@@ -122,7 +122,7 @@ describe('a show', () => {
     expect(forgotten.closed).toEqual([true, true]);
   });
   it('is over when somebody else is here after the reload: the window closes', async () => {
-    present(ctl, 'd1');
+    present(ctl, 'd1', undefined, 'window');
     reloaded();
     who.scope = 'ben';
     resumeShow(ctl);
@@ -131,7 +131,7 @@ describe('a show', () => {
     expect(kept.size).toBe(0);
   });
   it('is known to the other tabs, with whose it is, until its window is gone; then what was kept for it goes', async () => {
-    present(ctl, 'd1');
+    present(ctl, 'd1', undefined, 'window');
     expect([...known.now.values()]).toEqual(['maria']);
     audience.close = () => void setTimeout(() => (audience.closed = true), 120);
     const ended = who.end!();
@@ -144,7 +144,7 @@ describe('a show', () => {
     await vi.waitFor(() => expect(forgotten.over).toEqual(['maria, 0 held']));
   });
   it('is held again after a reload, and without a break when its window is opened again', async () => {
-    present(ctl, 'd1');
+    present(ctl, 'd1', undefined, 'window');
     known.now.clear();
     reloaded();
     resumeShow(ctl);
@@ -155,7 +155,7 @@ describe('a show', () => {
     expect([...known.now]).toEqual([[expect.not.stringMatching(`^${first}$`), 'maria']]);
   });
   it('of somebody who has gone is let go, and forgotten with what its window wrote', async () => {
-    present(ctl, 'd1');
+    present(ctl, 'd1', undefined, 'window');
     const [id] = known.now.keys();
     reloaded();
     who.scope = 'ben';
@@ -164,5 +164,18 @@ describe('a show', () => {
     await vi.waitFor(() => expect(forgotten.over).toEqual(['maria, 0 held']));
     expect(forgotten.ids).toEqual([id]);
     expect(known.log).toEqual(['closed, 1 held']);
+  });
+  it('on this screen is over after a reload, which took its slides along: it is ended and forgotten', async () => {
+    kept.set('ordo.show', JSON.stringify({ id: 'show-1', deckId: 'd1', where: 'here', scope: 'maria' }));
+    forgotten.ids.length = 0;
+    const open = vi.fn();
+    vi.stubGlobal('window', { screen: { width: 1280, height: 720 }, open });
+    resumeShow(ctl);
+    expect(useShow.getState().deckId).toBeUndefined();
+    expect(ctl.endShow).toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(kept.size).toBe(0);
+    await vi.waitFor(() => expect(forgotten.over).toEqual(['maria, 0 held']));
+    expect(forgotten.ids).toEqual(['show-1']);
   });
 });

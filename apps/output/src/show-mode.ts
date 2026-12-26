@@ -1,6 +1,6 @@
 /**
  * The audience window of a show (design/31 W5): what differs from a venue's output window, which takes no input.
- * Keys and clicks go to the opener (Decks); on the only screen a bar with the few controls appears while the mouse
+ * Keys and clicks go to the opener (Decks); on this screen a bar with the few controls appears while the mouse
  * moves; a window for a call never goes fullscreen by itself.
  */
 export type ShowWhere = 'other' | 'here' | 'window';
@@ -9,6 +9,17 @@ export const showWhere = (q: URLSearchParams): ShowWhere => {
   const w = q.get('where');
   return w === 'other' || w === 'window' ? w : 'here';
 };
+
+/**
+ * On this screen the slides are in a frame over Decks (services/show.ts there), which fills the screen itself. The page
+ * they lie in then stands for the opener, for everything here and in the bus. Only of the same origin: the hub allows
+ * no other to frame this page.
+ */
+export function adoptFrame(): boolean {
+  if (window.parent === window) return false;
+  window.opener = window.parent;
+  return true;
+}
 
 const KEYS: Readonly<Record<string, string>> = {
   PageDown: 'next',
@@ -65,6 +76,8 @@ export function closeWithShow(id: string, who: string): void {
     // Should the browser not close it, nothing is left to see.
     document.body.style.visibility = 'hidden';
     window.close();
+    // A frame cannot: Decks takes it away.
+    if (window.parent !== window) tellOpener('end');
   };
 }
 
@@ -103,8 +116,8 @@ export function installShowLinks(picture: HTMLElement): (e: MouseEvent) => boole
   };
 }
 
-/** The bar of a show on its only screen: shown while the mouse moves, gone after 2.5 s. */
-export function installShowBar(goFullscreen: () => void): void {
+/** The bar of a show on this screen: shown while the mouse moves and on a touch, gone after 2.5 s. */
+export function installShowBar(): void {
   const bar = document.createElement('div');
   bar.className = 'show-bar';
   const button = (label: string, act: () => void) => {
@@ -121,7 +134,6 @@ export function installShowBar(goFullscreen: () => void): void {
   };
   button('‹ Back', () => tellOpener('prev'));
   button('Next ›', () => tellOpener('next'));
-  const fs = button('Full screen', goFullscreen);
   button('End show', () => tellOpener('end'));
   document.body.appendChild(bar);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -133,11 +145,9 @@ export function installShowBar(goFullscreen: () => void): void {
     }, 2500);
   };
   window.addEventListener('pointermove', show);
-  const sync = () => {
-    fs.hidden = !!document.fullscreenElement;
-    // Leaving fullscreen (Escape) keeps the show: the bar says how to go back or end it.
-    if (!document.fullscreenElement) show();
-  };
-  document.addEventListener('fullscreenchange', sync);
-  sync();
+  // A finger moves nothing before it taps, and a tablet has no Escape: the bar is there at the start and after each tap.
+  window.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse') show();
+  });
+  if (matchMedia('(hover: none)').matches) show();
 }
