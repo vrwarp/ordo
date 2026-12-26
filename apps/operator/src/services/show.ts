@@ -29,6 +29,8 @@ export const useShow = create<ShowState>(() => ({ windowClosed: false }));
 
 let audience: { id: string; win: Window } | undefined;
 let watch: ReturnType<typeof setInterval> | undefined;
+/** Ends the show the way its presenter view does (back to the editor), while that is open. */
+let leave: (() => void) | undefined;
 /** The show this page runs, with whose it is: the other tabs keep what it needs until it is over (state/copies.ts). */
 let shown: { id: string; scope: string } | undefined;
 /** The last one has ended: its window is gone, and the other tabs know. */
@@ -121,7 +123,12 @@ function attach(ctl: Controller, id: string, win: Window): void {
   clearInterval(watch);
   watch = setInterval(() => {
     const closed = !audience || audience.win.closed;
-    if (useShow.getState().windowClosed !== closed) useShow.setState({ windowClosed: closed });
+    // On this screen the window is the show, so closing it ends it. Elsewhere the speaker still has the notes, and
+    // may have closed it by mistake: the presenter view offers to open it again.
+    if (closed && useShow.getState().where === 'here') {
+      if (leave) leave();
+      else endShow(ctl);
+    } else if (useShow.getState().windowClosed !== closed) useShow.setState({ windowClosed: closed });
   }, 500);
 }
 
@@ -338,5 +345,9 @@ export function listenToWindow(ctl: Controller, onEnd: () => void): () => void {
       ctl.dispatch({ id: d.action as ShowAction }, 'keyboard');
   };
   window.addEventListener('message', fn);
-  return () => window.removeEventListener('message', fn);
+  leave = onEnd;
+  return () => {
+    window.removeEventListener('message', fn);
+    if (leave === onEnd) leave = undefined;
+  };
 }

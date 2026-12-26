@@ -211,7 +211,8 @@ prevents loss, so a lock that fails never costs work.
   nothing, so a clicker's start button is harmless, and its blank button does nothing until W7. In the editor F5
   presents and Shift+F5 presents from this slide. The audience window passes these keys to Decks over the port;
   a venue's output ignores keys, as today.
-- **End show** returns to the editor on the slide shown last and closes the audience window.
+- **End show** returns to the editor on the slide shown last and closes the audience window. On this screen, closing the
+  window does the same. On another screen or in a window for a call the show goes on, and Decks offers to open it again.
 - **From home** this works with the edit PIN: a show asks nothing of the hub but the library and its files.
 - **Browsers.** Chrome and Edge on a computer. Others can edit; presenting there waits for a real test.
 - **Tests.** An e2e with two browsers: a service on the hub and a show from Decks; the venue's outputs and the

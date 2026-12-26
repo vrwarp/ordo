@@ -89,6 +89,15 @@ test('a speaker makes a deck, it saves by itself, and they present it with notes
       await page.getByRole('button', { name: 'End show' }).click();
       await expect.poll(() => one.isClosed()).toBe(true);
     }
+    // On this screen the window is the show: closing it leads straight back to the editor.
+    await (await presentOn(pressPresent, 'here')).close();
+    await expect(page.locator('.presenter')).toHaveCount(0);
+    await expect(page.getByLabel('Presentation title')).toBeVisible();
+    // A window for a call that is closed can be opened again: the show and the notes stay.
+    const call = await presentOn(inWindow, 'window');
+    await call.close();
+    await expect(page.locator('[data-window-closed]')).toBeVisible();
+    await page.getByRole('button', { name: 'End show' }).click();
     // No second screen here: it says so, and starts nothing.
     await page.getByRole('button', { name: 'Where to present' }).click();
     await page.getByRole('menuitem', { name: 'Present on the other screen' }).click();
