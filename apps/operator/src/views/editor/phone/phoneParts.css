@@ -1,0 +1,124 @@
+/*
+ * What both editors of a phone share (PhoneParts.tsx). A page fills what the keyboard leaves of the screen (`--ph-h`,
+ * viewport.ts). Every control is at least 44 px each way, and every field's text 16 px, below which iOS zooms the page in.
+ */
+.ph-ed {
+  position: fixed;
+  inset: var(--ph-top, 0) 0 auto;
+  height: var(--ph-h, 100dvh);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+  touch-action: manipulation;
+}
+.ph-ed :is(button, a.ph-icon, summary),
+.ph-sheet button,
+.ph-sheet summary {
+  min-height: 44px;
+  min-width: 44px;
+}
+.ph-ed :is(input, textarea, select),
+.ph-sheet :is(input, textarea, select) {
+  font-size: 16px;
+  min-height: 44px;
+}
+.ph-top {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: env(safe-area-inset-top) max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--line);
+  background: var(--bg2);
+}
+.ph-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ph-done {
+  flex: none;
+  margin: 4px 4px 4px 2px;
+}
+.ph-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 0 max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
+}
+
+.ph-slide {
+  position: relative;
+  margin: 8px auto 0;
+  aspect-ratio: 16 / 9;
+  width: min(100%, 60dvh * 16 / 9);
+  border: 1px solid var(--line);
+  background: #000;
+  touch-action: pan-y pinch-zoom;
+}
+.ph-slide .slide-pic,
+.ph-slide .slide-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ph-slide.ph-small {
+  flex: none;
+  width: min(100% - 24px, 26dvh * 16 / 9);
+}
+:is(.ph-icon, .ph-tool, .ph-note button) {
+  min-width: 44px;
+  min-height: 44px;
+}
+.ph-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 0;
+  color: inherit;
+}
+.ph-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 8px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--blue-line);
+  border-radius: 8px;
+  background: var(--blue-bg);
+  color: var(--blue-fg);
+  font-size: 14px;
+}
+.ph-note .grow {
+  flex: 1 1 200px;
+}
+.ph-bar {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border-top: 1px solid var(--line);
+  background: var(--bg2);
+}
+.ph-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 0 44px;
+  padding: 0;
+  font-size: 17px;
+}
+.ph-tool.on,
+.ph-tools .on {
+  background: var(--on, var(--surface-active));
+  color: var(--on-fg, inherit);
+}

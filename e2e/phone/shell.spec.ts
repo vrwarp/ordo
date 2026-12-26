@@ -385,12 +385,27 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     await expect(page.getByText('No presentations match “nothing like this”.')).toBeVisible();
     await search.fill('');
     await expect(rows).toHaveCount(2);
-    // A row opens the presentation's previews; Back (the button) returns to the list by the browser's back.
+    // The words are found as well as the title, and the row says where.
+    await search.fill('how sweet the');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.locator('[data-found-line]')).toContainText('Amazing grace how sweet the sound');
+    await search.fill('');
+    // A row opens the presentation's page, with its words; its slides open the previews. Back (the button) returns by the
+    // browser's back.
     const before = await page.evaluate(() => history.length);
     await rows.filter({ hasText: 'Amazing Grace' }).tap();
-    await expect(page).toHaveURL(new RegExp(`#/previews/${seeded.otherSong}$`));
+    await expect(page).toHaveURL(new RegExp(`#/view/${seeded.otherSong}$`));
     await expect(page.locator('[data-compact-header] h1')).toHaveText('Amazing Grace');
     await expect(page.locator('nav.tabbar')).toHaveCount(0);
+    await expect(page.locator('[data-words-slide]').first()).toContainText(
+      'Amazing grace how sweet the sound',
+    );
+    await expect(page.getByRole('link', { name: 'Edit words' })).toBeVisible();
+    expect(await layoutChecks(page, 'the words of a song')).toEqual([]);
+    await page.getByRole('button', { name: 'Slides' }).tap();
+    await expect(page.locator('[data-view-slide] img').first()).toBeVisible();
+    expect(await layoutChecks(page, 'the slides of a song')).toEqual([]);
+    await page.locator('[data-view-slide]').first().tap();
     await expect(page.locator('[data-slide-position]')).toHaveText(`Slide 1 of ${seeded.slides.length}`);
     await expect(page.locator('[data-look-preview]').first()).toBeVisible();
     await page.getByRole('button', { name: 'Next' }).tap();
@@ -398,13 +413,15 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     await expect(page).toHaveURL(new RegExp(`#/previews/${seeded.otherSong}/${seeded.slides[1]}$`));
     await page.getByRole('button', { name: 'Previous' }).tap();
     await expect(page.locator('[data-slide-position]')).toHaveText(`Slide 1 of ${seeded.slides.length}`);
+    // Stepping slides replaced the entry: the history grew by the page and its previews.
+    expect(await page.evaluate(() => history.length)).toBe(before + 2);
+    await page.locator('[data-back]').tap();
+    await expect(page).toHaveURL(new RegExp(`#/view/${seeded.otherSong}$`));
     await page.locator('[data-back]').tap();
     await expect(page).toHaveURL(/#\/library$/);
-    // Stepping slides replaced the entry: the list is where the row was tapped, history did not grow.
-    expect(await page.evaluate(() => history.length)).toBe(before + 1);
-    // The browser's own back from the previews returns to the list too.
+    // The browser's own back from the page returns to the list too.
     await rows.filter({ hasText: 'Amazing Grace' }).tap();
-    await expect(page).toHaveURL(new RegExp(`#/previews/${seeded.otherSong}$`));
+    await expect(page).toHaveURL(new RegExp(`#/view/${seeded.otherSong}$`));
     await page.goBack();
     await expect(page).toHaveURL(/#\/library$/);
     await expect(page.locator('nav.tabbar')).toBeVisible();
@@ -425,9 +442,9 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     await expect(items).toHaveCount(2);
     await expect(items.nth(0)).toContainText('Amazing Grace');
     await expect(items.nth(1)).toContainText('Be Thou My Vision');
-    // An item opens its previews; Back returns to the plan it came from.
+    // An item opens its page; Back returns to the plan it came from.
     await items.nth(1).getByRole('link').tap();
-    await expect(page).toHaveURL(new RegExp(`#/previews/${seeded.liveSong}$`));
+    await expect(page).toHaveURL(new RegExp(`#/view/${seeded.liveSong}/${seeded.otherPlan}/`));
     await page.locator('[data-back]').tap();
     await expect(page).toHaveURL(new RegExp(`#/playlists/${seeded.otherPlan}$`));
     await page.locator('[data-back]').tap();

@@ -75,6 +75,12 @@ export function waitsForDone(): void {
   });
 }
 
+/** The page saves as it did before `waitsForDone`; what waits stays, unsaved. */
+export function endsWaiting(): void {
+  setDraftWaits(undefined);
+  setAutoSave(undefined);
+}
+
 function arm(id: string, ms: number): void {
   const h = of(id);
   clearTimeout(h.timer);

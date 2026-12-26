@@ -31,7 +31,8 @@ import {
   textObjectStyle,
 } from '../../views/editor/textFormat.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
-import { Steps } from './PhoneEditor.tsx';
+import { Steps } from '../../views/editor/phone/PhoneParts.tsx';
+import { useKeyboardUp } from '../../views/editor/phone/viewport.ts';
 import type { Part } from './phoneEdit.ts';
 import { PhoneSheet } from './PhoneSheet.tsx';
 
@@ -156,31 +157,6 @@ const short = (s: string) => {
   const one = s.replace(/\s+/g, ' ').trim();
   return one.length > 40 ? `${one.slice(0, 40)}…` : one;
 };
-
-/** Whether the keyboard is up: there is much less to see than there was. A keyboard on the table takes nothing. */
-export function useKeyboardUp(): boolean {
-  const [up, setUp] = useState(false);
-  const most = useRef({ w: 0, h: 0 });
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const see = () => {
-      if (Math.abs(vv.width - most.current.w) > 1) most.current = { w: vv.width, h: window.innerHeight };
-      most.current.h = Math.max(most.current.h, vv.height);
-      const el = document.activeElement;
-      const typing = el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement;
-      setUp(typing && most.current.h - vv.height > 150);
-    };
-    see();
-    vv.addEventListener('resize', see);
-    document.addEventListener('focusin', see);
-    return () => {
-      vv.removeEventListener('resize', see);
-      document.removeEventListener('focusin', see);
-    };
-  }, []);
-  return up;
-}
 
 function Field({
   o,

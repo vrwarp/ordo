@@ -11,25 +11,19 @@ import { thisIsPhone } from '../../lib/layout.ts';
 import type { Route } from '../../lib/route.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useSession } from '../../state/session.ts';
-import { navigate } from '../../useRoute.ts';
 import { SignInAgain } from '../LockCover.tsx';
 import type { FrameProps } from '../RegularFrame.tsx';
 import { Icon } from './icons.tsx';
 import { FreshnessLine, LiveNowStrip } from './LiveNow.tsx';
 import { MoreSheet } from './MoreSheet.tsx';
-import { backTarget, isDetail, nextTrail, type Tab, type Trail, tabOf } from './tabs.ts';
-
-/**
- * The previous screen, kept across re-renders and remounts of the frame (a session refresh remounts it): Back
- * is the browser's own back when that screen is the one it leads to (views/compact/tabs.ts).
- */
-let trail: Trail = {};
+import { isDetail, type Tab, tabOf } from './tabs.ts';
+import { follow, goBack } from './trail.ts';
 
 /** The header's title: the tab's name on a list, the plan's or presentation's name on a detail screen. */
 function useTitle(route: Route): string {
   const detail = useLibrary((s) => {
     if (route.name === 'playlists' && route.id) return s.data.playlists.find((p) => p.id === route.id)?.name;
-    if (route.name === 'previews' && route.id)
+    if ((route.name === 'previews' || route.name === 'view') && route.id)
       return s.data.presentations.find((p) => p.id === route.id)?.title;
     return undefined;
   });
@@ -69,7 +63,7 @@ export function CompactFrame({ route, signedOut, fallback, body }: FrameProps) {
   const routeKey = JSON.stringify(route);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key names the route
   useEffect(() => {
-    trail = nextTrail(trail, route);
+    follow(route);
   }, [routeKey]);
   // A sheet gives focus back to the control it opened from; Safari does not focus a tapped button, so the
   // frame records presses (components/dialogEscape.ts).
@@ -82,19 +76,21 @@ export function CompactFrame({ route, signedOut, fallback, body }: FrameProps) {
     dismissSheets();
     return fallback ? undefined : registerSheet();
   }, [signedOut, fallback]);
-  const back = () => {
-    const target = backTarget(route, trail.previous);
-    if (target === 'history') history.back();
-    else navigate(target, { replace: true });
-  };
   return (
     <div className={`app compact-app app-route-${route.name}`}>
-      <div className="compact-top">
+      {/* The words have the whole screen, and a bar of their own (views/words/). */}
+      <div className="compact-top" hidden={route.name === 'edit'}>
         <LiveNowStrip />
         <FreshnessLine />
         <header className="compact-header" data-compact-header>
           {detail && (
-            <button type="button" className="compact-back" data-back aria-label={t('back')} onClick={back}>
+            <button
+              type="button"
+              className="compact-back"
+              data-back
+              aria-label={t('back')}
+              onClick={() => goBack(route)}
+            >
               <Icon name="back" />
             </button>
           )}

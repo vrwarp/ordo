@@ -2,6 +2,7 @@ import type { Playlist } from '@ordo/domain';
 import { useMemo } from 'react';
 import { useLivePlaylistId, useMediaLookup, usePresentationLookup } from '../../hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
+import { routeHash } from '../../lib/route.ts';
 import { itemNumbers, itemSubtitle, itemTitle, serviceItemCount } from '../../lib/playlistItems.ts';
 import { isPastServiceDate, sortPlaylistsUpcoming } from '../../lib/playlists.ts';
 import { useMissingDecks } from '../../state/playlistCheck.ts';
@@ -52,7 +53,7 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
   );
 }
 
-/** One plan: its items in order; a presentation opens its previews. */
+/** One plan: its items in order; a presentation opens its page, in the order this plan has for it. */
 function PlanDetail({ plan }: { plan: Playlist }) {
   const presentation = usePresentationLookup();
   const media = useMediaLookup();
@@ -96,7 +97,15 @@ function PlanDetail({ plan }: { plan: Playlist }) {
             return (
               <li key={it.id}>
                 {it.kind === 'presentation' && presentation(it.presentationId) ? (
-                  <a className="compact-row" href={`#/previews/${encodeURIComponent(it.presentationId)}`}>
+                  <a
+                    className="compact-row"
+                    href={routeHash({
+                      name: 'view',
+                      id: it.presentationId,
+                      planId: plan.id,
+                      itemId: it.id,
+                    })}
+                  >
                     {text}
                   </a>
                 ) : (

@@ -126,9 +126,9 @@ describe('precache sets', () => {
       expect(c).not.toContain(f);
   });
 
-  it('P0: the compact chunk starts with the shell and nothing is lazy (its tab bodies are in that chunk)', () => {
+  it('the compact chunk starts with the shell, and only a song’s words come later', () => {
     expect(COMPACT_START).toEqual(['src/views/compact/index.ts']);
-    expect(COMPACT_LAZY).toEqual([]);
+    expect(COMPACT_LAZY).toEqual(['src/views/words/WordsPage.tsx']);
     // The defaults: the playlists and previews pages are no longer on the compact path.
     const c = compactFiles(bundle, { root: ROOT });
     expect(c).not.toContain('assets/PlaylistsView.js');

@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import type { Look, Rgba, Slide } from '@ordo/domain';
+import type { Look, Rgba, Slide, TextObject } from '@ordo/domain';
 import { isControl, startHeartbeat } from '@ordo/client';
 import {
   FontResolver,
@@ -17,6 +17,7 @@ import '../../../output/src/prepare/tables.ts';
 import { setGeometryUnits } from '../../../output/src/prepare/units.ts';
 import { type PropsSample, samplePropsModel } from '../lib/lookPropsSample.ts';
 import { createScopedFaces } from '../lib/scopedFaces.ts';
+import { fitMessage } from '../views/editor/textFit.ts';
 
 /** Thumbnail worker (design/15): the shared 2D rasterizer on an OffscreenCanvas; the main thread never rasterizes. */
 
@@ -68,6 +69,8 @@ export type ThumbIn =
   | { t: 'init'; finePointer: boolean; files?: string }
   | { t: 'fonts'; fonts: ThumbFont[] }
   | { t: 'render'; id: number; job: ThumbJob }
+  /** Does the text fit its box? Asked by a phone's words editor, whose page may not hold the text engine. */
+  | { t: 'fit'; id: number; text: TextObject; fontScope?: string }
   | { t: 'decoded'; id: number; hash: string; bmp?: ImageBitmap };
 export type ThumbOut =
   /**
@@ -77,7 +80,8 @@ export type ThumbOut =
   | { t: 'done'; id: number; blob?: Blob; error?: string; flat?: true }
   /** A font failed at first and has loaded since: thumbnails drawn before used a fallback for it. */
   | { t: 'fonts'; families: string[] }
-  | { t: 'decode'; id: number; hash: string };
+  | { t: 'decode'; id: number; hash: string }
+  | { t: 'fit'; id: number; fits: boolean };
 
 const scope = self as unknown as DedicatedWorkerGlobalScope & { fonts?: FontFaceSet };
 // No geometry units until the page says its pointer is fine (`init`).
@@ -287,6 +291,14 @@ scope.onmessage = (ev: MessageEvent<ThumbIn>) => {
       pendingDecodes.delete(m.id);
       cb(m.bmp);
     }
+    return;
+  }
+  if (m.t === 'fit') {
+    const answer = (fits: boolean) => scope.postMessage({ t: 'fit', id: m.id, fits } satisfies ThumbOut);
+    faces.want(m.fontScope);
+    fontsReady
+      .then(() => answer(!withFontScope(m.fontScope, () => fitMessage(m.text))))
+      .catch(() => answer(true));
     return;
   }
   render(m.job).then(

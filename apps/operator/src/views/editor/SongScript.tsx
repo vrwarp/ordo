@@ -123,14 +123,19 @@ export function SongScript(props: {
   /** The made title slide is the open one. */
   previewingTitle: boolean;
   setPreviewingTitle: (on: boolean) => void;
-  slideMenu: (slide: Slide) => ContextMenuEntry[];
-  onAddStep: (sectionId: string) => void;
+  /** The right-click menus' entries (a computer's). */
+  slideMenu?: (slide: Slide) => ContextMenuEntry[];
+  onAddStep?: (sectionId: string) => void;
   onSongInfo: () => void;
   onNoTitleSlide: () => void;
   lighting?: ScriptLighting;
+  /** On a phone a slide has one button, which opens its sheet; the others are in there and in the bar over the keyboard. */
+  onSlideMore?: (slide: Slide) => void;
+  /** Why a section stays, when it may not be deleted here (a phone keeps the lighting as it is). */
+  sectionStays?: (sec: Section) => string | undefined;
 }) {
   const { p, readOnly, selected, previewingTitle, setPreviewingTitle, slideMenu, lighting } = props;
-  const { onAddStep, onSongInfo, onNoTitleSlide } = props;
+  const { onAddStep, onSongInfo, onNoTitleSlide, onSlideMore, sectionStays } = props;
   const ccliLicense = useLibrary((s) => s.data.settings.general.ccliLicense);
   const { splitInto, splitAtCursor, updateSlideText, addAndFocus } = scriptEdits(readOnly, () =>
     setPreviewingTitle(false),
@@ -192,6 +197,7 @@ export function SongScript(props: {
               className="row"
               style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
               onContextMenu={(e) => {
+                if (!onAddStep) return;
                 openContextMenu(
                   e,
                   [
@@ -237,7 +243,7 @@ export function SongScript(props: {
                     border: '1px solid transparent',
                     padding: '3px 6px',
                     color: 'var(--fg)',
-                    width: 170,
+                    width: 'var(--section-name, 170px)',
                   }}
                   onChange={(e) => {
                     const newLabel = e.target.value;
@@ -268,7 +274,11 @@ export function SongScript(props: {
                   disabled={readOnly}
                   title="Delete section"
                   aria-label={`Delete ${sec.label}`}
-                  onClick={() => void deleteSectionAction(sec.id)}
+                  onClick={() => {
+                    const why = sectionStays?.(sec);
+                    if (why) toast(why, 'warn');
+                    else void deleteSectionAction(sec.id);
+                  }}
                 >
                   <Icon name="close" size={13} />
                 </button>
@@ -298,6 +308,7 @@ export function SongScript(props: {
                       selectSlide(slide.id);
                     }}
                     onContextMenu={(e) => {
+                      if (!slideMenu) return;
                       setPreviewingTitle(false);
                       selectSlide(slide.id);
                       openContextMenu(e, [...slideMenu(slide), ...(lighting?.menu(slide) ?? [])], {
@@ -332,79 +343,99 @@ export function SongScript(props: {
                               Blank (background only)
                             </span>
                           )}
+                          {onSlideMore && slide.hidden && <span className="tag small">Hidden</span>}
                           {lighting?.slideBadge(slide)}
                         </div>
 
-                        <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-                          {isSelected && lighting?.slideButton(slide)}
-                          {overflowsStream && (
-                            <button
-                              type="button"
-                              className="small"
-                              disabled={readOnly}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                splitInto(slide.id, twoLinePieces);
-                              }}
-                              title="Make a slide of every 2 lines, as the Bottom-third stream shows them"
-                            >
-                              Auto-split (2 lines)
-                            </button>
-                          )}
-                          {text.trim().length > 0 && (
-                            <button
-                              type="button"
-                              className="small ghost"
-                              disabled={readOnly}
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                splitAtCursor(slide.id);
-                              }}
-                              title={`Split the slide where the cursor is (${SPLIT_KEY})`}
-                            >
-                              <Icon name="scissors" size={13} />
-                              Split at cursor
-                            </button>
-                          )}
-                          {hasCustom && (
-                            <span
-                              className="tag"
-                              style={{ background: 'rgba(234, 179, 8, 0.2)', color: '#eab308' }}
-                            >
-                              Custom layout
-                            </span>
-                          )}
-                          {overrides && (
-                            <button
-                              type="button"
-                              className="small ghost"
-                              disabled={readOnly}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                change((prev) =>
-                                  updateSlide(prev, slide.id, (sl) => resetSlideToTheme(sl, themeNow(prev))),
-                                );
-                              }}
-                              title="Give the words the theme's place and look again"
-                            >
-                              Reset to theme
-                            </button>
-                          )}
+                        {onSlideMore ? (
                           <button
                             type="button"
-                            className="small ghost danger icon-btn"
-                            disabled={readOnly}
-                            title="Delete slide"
-                            aria-label={`Delete slide ${number}`}
+                            className="ghost icon-btn"
+                            aria-label={`Slide ${number}: more`}
+                            onMouseDown={(e) => e.preventDefault()}
                             onClick={(e) => {
                               e.stopPropagation();
-                              deleteSlideAction(slide.id);
+                              setPreviewingTitle(false);
+                              selectSlide(slide.id);
+                              onSlideMore(slide);
                             }}
                           >
-                            <Icon name="close" size={13} />
+                            <Icon name="moreHorizontal" size={20} />
                           </button>
-                        </div>
+                        ) : (
+                          <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+                            {isSelected && lighting?.slideButton(slide)}
+                            {overflowsStream && (
+                              <button
+                                type="button"
+                                className="small"
+                                disabled={readOnly}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  splitInto(slide.id, twoLinePieces);
+                                }}
+                                title="Make a slide of every 2 lines, as the Bottom-third stream shows them"
+                              >
+                                Auto-split (2 lines)
+                              </button>
+                            )}
+                            {text.trim().length > 0 && (
+                              <button
+                                type="button"
+                                className="small ghost"
+                                disabled={readOnly}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  splitAtCursor(slide.id);
+                                }}
+                                title={`Split the slide where the cursor is (${SPLIT_KEY})`}
+                              >
+                                <Icon name="scissors" size={13} />
+                                Split at cursor
+                              </button>
+                            )}
+                            {hasCustom && (
+                              <span
+                                className="tag"
+                                style={{ background: 'rgba(234, 179, 8, 0.2)', color: '#eab308' }}
+                              >
+                                Custom layout
+                              </span>
+                            )}
+                            {overrides && (
+                              <button
+                                type="button"
+                                className="small ghost"
+                                disabled={readOnly}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  change((prev) =>
+                                    updateSlide(prev, slide.id, (sl) =>
+                                      resetSlideToTheme(sl, themeNow(prev)),
+                                    ),
+                                  );
+                                }}
+                                title="Give the words the theme's place and look again"
+                              >
+                                Reset to theme
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="small ghost danger icon-btn"
+                              disabled={readOnly}
+                              title="Delete slide"
+                              aria-label={`Delete slide ${number}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                deleteSlideAction(slide.id);
+                              }}
+                            >
+                              <Icon name="close" size={13} />
+                            </button>
+                          </div>
+                        )}
                       </div>
 
                       {lighting?.slidePanel(slide, number)}
@@ -416,7 +447,12 @@ export function SongScript(props: {
                         rows={Math.max(2, text.split('\n').length)}
                         value={text}
                         disabled={readOnly}
-                        placeholder={`Type the words; ${SPLIT_KEY} or --- starts the next slide. Left empty, the slide shows the background only.`}
+                        placeholder={
+                          onSlideMore
+                            ? 'Type the words. Left empty, the slide shows the background only.'
+                            : `Type the words; ${SPLIT_KEY} or --- starts the next slide. Left empty, the slide shows the background only.`
+                        }
+                        dir="auto"
                         onFocus={() => {
                           setPreviewingTitle(false);
                           selectSlide(slide.id);

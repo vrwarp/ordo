@@ -15,21 +15,31 @@ export function tabOf(r: Route): Tab | undefined {
     case 'library':
       return r.tab === 'media' ? 'media' : r.tab === 'presentations' ? 'library' : undefined;
     case 'previews':
+    case 'edit':
       return 'library';
+    case 'view':
+      return r.planId ? 'plans' : 'library';
     default:
       return undefined;
   }
 }
 
-/** A detail screen: a plan, a presentation's previews. */
+/** A detail screen: a plan, a presentation, its words and its previews. */
 export function isDetail(r: Route): boolean {
-  return (r.name === 'playlists' || r.name === 'previews') && !!r.id;
+  return (
+    r.name === 'view' || r.name === 'edit' || ((r.name === 'playlists' || r.name === 'previews') && !!r.id)
+  );
 }
 
-/** Where Back leads from a detail screen: the list of its tab (itself for a list). */
+/**
+ * Where Back leads from a detail screen: the list of its tab, a presentation's page from its words and previews, and the
+ * plan from a presentation opened there (itself for a list).
+ */
 export function parentOf(r: Route): Route {
   if (r.name === 'playlists' && r.id) return { name: 'playlists' };
-  if (r.name === 'previews') return { name: 'library', tab: 'presentations' };
+  if (r.name === 'view' && r.planId) return { name: 'playlists', id: r.planId };
+  if ((r.name === 'previews' || r.name === 'edit') && r.id) return { name: 'view', id: r.id };
+  if (r.name === 'previews' || r.name === 'view') return { name: 'library', tab: 'presentations' };
   return r;
 }
 
@@ -42,6 +52,7 @@ export function sameScreen(a: Route | undefined, b: Route | undefined): boolean 
     case 'playlists':
     case 'previews':
     case 'edit':
+    case 'view':
       return a.id === (b as typeof a).id;
     case 'settings':
       return a.page === (b as typeof a).page;
@@ -63,13 +74,11 @@ export function nextTrail(trail: Trail, route: Route): Trail {
 
 /**
  * What Back does on a detail screen: 'history' (history.back(), so the browser's own back and the iOS edge
- * swipe agree with the button) when the previous screen was the one it leads back to, its parent, or for a
- * presentation's previews the plan it was opened from; otherwise the parent, by replace (a detail opened from
+ * swipe agree with the button) when the previous screen was the one it leads back to, its parent; otherwise the parent, by replace (a detail opened from
  * a link or a reload leaves the app's history as it was).
  */
 export function backTarget(route: Route, previous: Route | undefined): 'history' | Route {
   const parent = parentOf(route);
   if (previous && sameScreen(previous, parent)) return 'history';
-  if (route.name === 'previews' && previous?.name === 'playlists' && previous.id) return 'history';
   return parent;
 }

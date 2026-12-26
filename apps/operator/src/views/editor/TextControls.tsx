@@ -1,10 +1,4 @@
-import {
-  type SlideObject,
-  type TextObject,
-  type TextStyle,
-  textOverflowLabel,
-  textOverflowOf,
-} from '@ordo/domain';
+import { type TextObject, type TextStyle, textOverflowLabel, textOverflowOf } from '@ordo/domain';
 import { AlignIcon } from '../../components/AlignIcons.tsx';
 import { ColorPill } from '../../components/ColorPicker.tsx';
 import { FontPicker } from '../../components/FontPicker.tsx';

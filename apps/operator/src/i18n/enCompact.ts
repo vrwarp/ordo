@@ -35,6 +35,8 @@ export const enCompact = {
   'library.notLoaded': 'The library is not on this phone yet: it loads when ordo can be reached.',
   'library.noMatch': 'No presentations match “{q}”.',
   'library.more': { one: '1 more: search to find it.', other: '{n} more: search to find them.' },
+  // Changes of this person's that wait to be put in (design/28 §17.4).
+  'library.waits': 'Your changes are not in it yet',
   'kind.song': 'Song',
   'kind.slides': 'Slides',
   'kind.loop': 'Announcement loop',
@@ -63,6 +65,20 @@ export const enCompact = {
   'preview.notes': 'Speaker notes',
   'preview.noSlides': 'No slides yet.',
   'preview.missing': 'This presentation is not in the library.',
+  // ---- a presentation ----
+  'view.words': 'Words',
+  'view.slides': 'Slides',
+  'view.show': 'Show',
+  'view.edit': 'Edit words',
+  'view.order': 'Order',
+  'view.hidden': 'Hidden everywhere',
+  'view.hiddenHere': 'Hidden in this service',
+  'view.blank': 'No words',
+  'view.key': 'Key {key}',
+  'view.tempo': '{n} BPM',
+  'view.slide': 'Slide {n}: {section}',
+  'view.waits': 'Your changes are not in the song yet.',
+  'view.goOn': 'Go on',
   // ---- Live now ----
   'live.strip': {
     one: 'Live at the venue: {name} · {n} presentation locked',

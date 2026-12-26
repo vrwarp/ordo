@@ -33,11 +33,10 @@ import { BackgroundPicker } from './BackgroundPicker.tsx';
 import { change, useEditor } from './editorStore.ts';
 import { LookPreviews } from './LookPreviews.tsx';
 import { newSlideFor, setTitleSlide, updateSlide } from './ops.ts';
-import { REFLOW_MAX, REFLOW_MIN } from './ops/song.ts';
 import { themeNow } from './slideActions.ts';
 import { slideMenu } from './slideMenu.ts';
-import { reflowNow } from './songActions.ts';
 import { SongInfoFields, TitleField } from './SongInfoFields.tsx';
+import { ReflowLines } from './ReflowLines.tsx';
 import { type ScriptLighting, SongScript } from './SongScript.tsx';
 import { ThemeControl } from './ThemeControl.tsx';
 
@@ -577,36 +576,5 @@ export function SongReflowEditor(props: {
         />
       </div>
     </div>
-  );
-}
-
-/**
- * B4 Re-flow lyrics (design/27 §11 item 16): every section joined and cut again every n lines, written to
- * `linesPerSlide`. A section whose later slides carry their own settings is left as it is, and the toast says how
- * many. One undo step. Shown only while the editor's `songTools` (default `SONG_TOOLS_ON`) is on.
- */
-function ReflowLines({ p, readOnly }: { p: Presentation; readOnly: boolean }) {
-  const options = Array.from({ length: REFLOW_MAX - REFLOW_MIN + 1 }, (_, i) => REFLOW_MIN + i);
-  const now = p.linesPerSlide;
-  return (
-    <label className="row small" style={{ alignItems: 'center', gap: 6 }} data-song-tools="reflow">
-      <span className="muted">Lines per slide:</span>
-      <select
-        value=""
-        disabled={readOnly}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          if (n) reflowNow(n);
-        }}
-        title="Cut the whole song again to this many lines on a slide"
-      >
-        <option value="">{now ? `${now}` : 'Choose'}</option>
-        {options.map((n) => (
-          <option key={n} value={n}>
-            Re-flow to {n} line{n === 1 ? '' : 's'}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }

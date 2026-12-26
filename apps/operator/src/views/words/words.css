@@ -1,0 +1,71 @@
+/* A song's words on a phone (WordsPage.tsx). The script is the computer's (pro-ui.css); this makes room for it. */
+/* Over the header of the frame, which the page has in its place. */
+.ph-song {
+  z-index: 5;
+  --section-name: 120px;
+}
+.ph-song .ph-body {
+  padding-inline: 0;
+}
+.ph-song .ph-body > :not(.studio-well) {
+  margin-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+}
+.ph-song .reflow-section {
+  padding: 12px max(8px, env(safe-area-inset-right)) 12px max(8px, env(safe-area-inset-left));
+}
+.ph-song .reflow-section > .row {
+  flex-wrap: wrap;
+}
+.ph-song .reflow-slide-body {
+  padding: 4px 8px 8px;
+}
+.ph-song .reflow-textarea {
+  font-size: 18px;
+}
+.ph-song textarea {
+  field-sizing: content;
+  overflow: hidden;
+}
+.ph-song .reflow-slide-row:not(.active) .reflow-note-tools {
+  display: none;
+}
+/* The heading, Add slide and Delete share a line. */
+.ph-song .reflow-section > .row .muted.small {
+  display: none;
+}
+.ph-song .ph-look {
+  display: block;
+  width: min(100% - 24px, 18dvh * 16 / 9);
+  margin: 6px auto;
+  padding: 0;
+  overflow: hidden;
+}
+.ph-worded {
+  gap: 6px;
+  font-size: 14px;
+}
+.ph-cut {
+  margin: 0;
+  padding: 6px 12px;
+  background: color-mix(in srgb, var(--amber) 22%, var(--bg2));
+  color: var(--fg);
+  font-size: 14px;
+}
+.ph-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ph-settings > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: start;
+}
+.ph-settings :is(button, select, input:not([type="checkbox"])) {
+  min-height: 44px;
+  font-size: 16px;
+}
+.ph-settings h4 {
+  margin: 8px 0 0;
+}

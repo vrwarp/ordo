@@ -51,7 +51,7 @@ export function SlidePic({
   const url = useThumb(
     slide,
     {
-      isSong: false,
+      isSong: deck?.kind === 'song',
       media,
       bg: bg ? stillHash(media(bg)) : undefined,
       width,

@@ -39,7 +39,12 @@ export function DraftChanges(props: {
   const { base, draft } = props;
   const { slides, moved, renamed } = useMemo(() => draftChanges(base, draft), [base, draft]);
   return (
-    <Dialog title="Not in the deck yet" onClose={props.onClose} footer={props.footer} width={720}>
+    <Dialog
+      title={`Not in the ${base.kind === 'song' ? 'song' : 'deck'} yet`}
+      onClose={props.onClose}
+      footer={props.footer}
+      width={720}
+    >
       <div className="col" style={{ gap: 12 }} data-draft-changes={slides.length}>
         {renamed && (
           <span>

@@ -1,37 +1,18 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { confirmDialog } from '../../components/Confirm.tsx';
-import { DraftChanges } from '../../components/DraftChanges.tsx';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/Icons.tsx';
 import { useLockedIds } from '../../hooks.ts';
-import { keepsDrafts } from '../../state/deckDrafts.ts';
-import { journalFlushNow } from '../../state/draftJournal.ts';
-import { useLibrary } from '../../state/library.ts';
-import { useLive } from '../../state/live.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { toast } from '../../state/toasts.ts';
 import { ClosedBar, NotYoursBar } from '../../views/editor/ClosedBar.tsx';
 import { LockBar, PeopleHere, SlidePic } from '../../views/editor/DeckTools.tsx';
-import {
-  change,
-  parkActivePresentation,
-  redo,
-  selectObject,
-  selectSlide,
-  undo,
-  useEditor,
-} from '../../views/editor/editorStore.ts';
-import {
-  discardDraft,
-  done,
-  draftChanged,
-  flush,
-  openWithDraft,
-  useDraftPlace,
-  waitsForDone,
-} from '../../views/editor/phoneDraft.ts';
-import { duplicateSlides, skipSlides } from '../../views/editor/slidePicks.ts';
-import { useClosed, useDeckLocks, useDeckSaving, useStillThere } from '../../views/editor/useDeckEditing.ts';
+import { change, selectObject, selectSlide, useEditor } from '../../views/editor/editorStore.ts';
+import { Steps, useDraftEditing, WaitsBar } from '../../views/editor/phone/PhoneParts.tsx';
+import { useViewportHeight } from '../../views/editor/phone/viewport.ts';
+import { done } from '../../views/editor/phoneDraft.ts';
+import { duplicateOnPhone } from '../../views/editor/phone/phoneSlides.ts';
+import { skipSlides } from '../../views/editor/slidePicks.ts';
+import { useClosed } from '../../views/editor/useDeckEditing.ts';
 import './phone.css';
 import { type Part, partsOf, shiftSlide, slidesOf } from './phoneEdit.ts';
 import { PhonePhoto } from './PhonePhoto.tsx';
@@ -43,53 +24,13 @@ import { PhoneWords } from './PhoneWords.tsx';
  * Konva (test/phoneImports.test.ts). A change waits as a draft until Done.
  */
 export default function PhoneEditor({ id }: { id: string }) {
-  const lib = useLibrary((s) => s.data.presentations.find((p) => p.id === id));
-  const connected = useLive((s) => s.hubConnected);
-  const ready = useEditor((s) => s.id === id && !!s.draft);
   const p = useEditor((s) => (s.id === id ? s.draft : undefined));
   const loadError = useEditor((s) => s.loadError);
   const closed = useClosed(id);
-  const [opened, setOpened] = useState(false);
+  const opened = useDraftEditing(id, !closed);
+  useViewportHeight();
   const [part, setPart] = useState<Part>();
   const slideId = useEditor((s) => s.slideId);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: opened once, and again when the hub is back without it
-  useEffect(() => {
-    waitsForDone();
-    let left = false;
-    void openWithDraft(id, lib).finally(() => {
-      if (!left) setOpened(true);
-    });
-    return () => {
-      left = true;
-    };
-  }, [id, connected && !!loadError && !ready]);
-  useEffect(() => {
-    let last = useEditor.getState().draft;
-    const off = useEditor.subscribe((s) => {
-      if (s.id !== id || s.draft === last) return;
-      last = s.draft;
-      draftChanged(id);
-    });
-    // A phone's page may never come back once it is left.
-    const onHide = () => {
-      if (document.visibilityState !== 'hidden') return;
-      void journalFlushNow();
-      void flush(id);
-    };
-    document.addEventListener('visibilitychange', onHide);
-    return () => {
-      off();
-      document.removeEventListener('visibilitychange', onHide);
-      void flush(id);
-      parkActivePresentation();
-    };
-  }, [id]);
-  useStillThere(id, ready);
-  useDeckLocks(id, ready && !closed);
-  // Only what others save comes in by itself here; `true`: nothing of this phone's goes out.
-  useDeckSaving(id, true, true);
-  useViewportHeight();
 
   const slides = useMemo(() => (p ? slidesOf(p) : []), [p]);
   const slide = slides.find((s) => s.id === slideId) ?? slides[0];
@@ -132,63 +73,11 @@ export default function PhoneEditor({ id }: { id: string }) {
   );
 }
 
-/** The height left over the keyboard, as `--ph-h`: iOS lays its keyboard over a page and leaves its height as it was. */
-function useViewportHeight(): void {
-  useLayoutEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const set = () => {
-      const s = document.documentElement.style;
-      s.setProperty('--ph-h', `${Math.round(vv.height)}px`);
-      s.setProperty('--ph-top', `${Math.round(vv.offsetTop)}px`);
-    };
-    set();
-    vv.addEventListener('resize', set);
-    vv.addEventListener('scroll', set);
-    return () => {
-      vv.removeEventListener('resize', set);
-      vv.removeEventListener('scroll', set);
-      document.documentElement.style.removeProperty('--ph-h');
-      document.documentElement.style.removeProperty('--ph-top');
-    };
-  }, []);
-}
-
 const Back = () => (
   <a className="ph-icon" href="#/" aria-label="Back to decks">
     <Icon name="chevronLeft" size={24} />
   </a>
 );
-
-/** Undo and Redo, on every page of the editor. */
-export function Steps({ off }: { off: boolean }) {
-  const canUndo = useEditor((s) => s.canUndo);
-  const canRedo = useEditor((s) => s.canRedo);
-  return (
-    <>
-      <button
-        type="button"
-        className="ghost ph-icon"
-        aria-label="Undo"
-        disabled={off || !canUndo}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => undo()}
-      >
-        <Icon name="undo" size={22} />
-      </button>
-      <button
-        type="button"
-        className="ghost ph-icon"
-        aria-label="Redo"
-        disabled={off || !canRedo}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => redo()}
-      >
-        <Icon name="redo" size={22} />
-      </button>
-    </>
-  );
-}
 
 function SlidesPage({
   p,
@@ -320,7 +209,7 @@ function SlidesPage({
               off={off}
               onPress={() => skipSlides([slide.id], !slide.hidden)}
             />
-            <Act icon="copy" label="Duplicate" off={off} onPress={() => duplicateSlides([slide.id])} />
+            <Act icon="copy" label="Duplicate" off={off} onPress={() => duplicateOnPhone(slide)} />
           </div>
         )}
         <Strip p={p} slides={slides} open={slide.id} />
@@ -347,55 +236,6 @@ function Act(props: {
       <Icon name={props.icon} size={20} />
       <span>{props.label}</span>
     </button>
-  );
-}
-
-/** What waits, where it is, and the ways out beside Done (design/28 §17.4). */
-function WaitsBar({ id, live }: { id: string; live: boolean }) {
-  const place = useDraftPlace((s) => s[id]);
-  const base = useEditor((s) => s.base);
-  const draft = useEditor((s) => s.draft);
-  const [looking, setLooking] = useState(false);
-  const discard = async () => {
-    if (
-      await confirmDialog(
-        'Discard your changes?',
-        'What you changed here is not in the deck yet. It cannot be brought back.',
-        'Discard',
-        true,
-      )
-    ) {
-      setLooking(false);
-      await discardDraft(id);
-    }
-  };
-  const where = !keepsDrafts()
-    ? 'Kept on this phone only.'
-    : place?.at === 'hub'
-      ? 'Kept for you on every device you sign in on.'
-      : place?.at === 'here'
-        ? place.why
-          ? `Kept on this phone only: ${place.why}`
-          : 'Kept on this phone until the hub answers.'
-        : 'Keeping it…';
-  return (
-    <>
-      <div className="ph-note ph-waits" role="status" data-draft-waits={place?.at ?? 'here'}>
-        <span className="grow">
-          <b>Not in the deck yet.</b>{' '}
-          {live ? 'The service with this deck is live: press Done when it has ended.' : where}
-        </span>
-        <button type="button" className="small" onClick={() => setLooking(true)}>
-          See changes
-        </button>
-        <button type="button" className="small ghost" onClick={() => void discard()}>
-          Discard
-        </button>
-      </div>
-      {looking && base && draft && (
-        <DraftChanges base={base} draft={draft} onClose={() => setLooking(false)} />
-      )}
-    </>
   );
 }
 

@@ -12,7 +12,7 @@ import { change } from '../../views/editor/editorStore.ts';
 import { updateObject } from '../../views/editor/ops.ts';
 import { coverCrop, normalizeCrop } from '../../views/editor/ops/pictures.ts';
 import { uploadFiles, UploadProgress } from '../../views/library/mediaShared.tsx';
-import { Steps } from './PhoneEditor.tsx';
+import { Steps } from '../../views/editor/phone/PhoneParts.tsx';
 import { type Part, panCrop, quarterTurn, shownPart, zoomCrop } from './phoneEdit.ts';
 import { awake, PHOTO_ACCEPT, photoToSend } from './photoFile.ts';
 

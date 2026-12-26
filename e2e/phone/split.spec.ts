@@ -157,9 +157,7 @@ const sawKonva = (page: Page) =>
   page.evaluate(() => (window as unknown as { __sawKonva?: boolean }).__sawKonva === true);
 const fetched = (seen: string[][], needle: string) => seen.some((s) => s.some((x) => x.includes(needle)));
 
-test('(2) the canvas editor route opens the presentation’s previews, by replace, with no Konva', async ({
-  page,
-}) => {
+test('(2) the canvas editor route opens the words of the song, with no Konva', async ({ page }) => {
   const assets = watchAssets(page);
   await watchKonva(page);
   await signInPhone(page, url);
@@ -167,8 +165,8 @@ test('(2) the canvas editor route opens the presentation’s previews, by replac
     location.hash = `#/edit/${id}`;
   }, songId);
   const pushed = await page.evaluate(() => history.length);
-  await expect(page).toHaveURL(new RegExp(`#/previews/${songId}$`));
-  await expect(page.locator('[data-look-preview]').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-words-page]')).toBeVisible({ timeout: 20_000 });
+  await expect(page).toHaveURL(new RegExp(`#/edit/${songId}$`));
   expect(await page.evaluate(() => history.length)).toBe(pushed);
   expect(await page.locator('.konvajs-content').count()).toBe(0);
   expect(await sawKonva(page)).toBe(false);

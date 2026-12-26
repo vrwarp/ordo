@@ -2097,3 +2097,19 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
   middle, so it covers the same place, and crops it again to fill.
 - Leaving the page, or signing out, never puts a waiting change into the deck. Signing out asks only about what the hub
   does not have.
+
+**Step 2, Booth's lyrics**: `views/words/WordsPage.tsx`, a chunk of its own that a phone keeps for offline starts.
+
+- **One script.** `SongScript.tsx` is the script of both frames. The computer hands in its right-click menu and its
+  lighting; the phone hands in what opens a slide's sheet. The phone's words, drafts and Done are those of Decks
+  (`views/editor/phone/`), so §17.4 took the place of §2.7's save bar and of its question on leaving. A phone signed in
+  with a PIN keeps its draft itself.
+- **A song has a page**, `#/view/<id>`, with its words or its slides (§2.5). From a plan it is in that plan's order, with
+  what the plan hides marked. Rows of the Library and of a plan open it. On a computer the link opens the previews.
+- **Search** strips the marks of every script (§2.4), and shows the line it found with its section.
+- **Fit is asked of the thumbnail worker** (`thumbs.fit`), since a phone's page may not hold the text engine's shapes.
+- **A phone makes no copy that the hub would refuse**: a duplicate leaves the sound, the timing and the PowerPoint data
+  behind, in Decks too. A slide with lighting is not duplicated, deleted or joined to the one before it, and a section with
+  lighting stays.
+- Booth's phone page changes songs only. Decks changes the slides of the others.
+- A phone that asks for the desktop site still gets the previews for `#/edit/<id>`.
