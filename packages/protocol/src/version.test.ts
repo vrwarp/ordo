@@ -210,7 +210,7 @@ import { APP_VERSION } from './index.ts';
 // Again at 0.21.0, before it was published: Hello gains the optional `person`, whose a page of Decks is.
 const RECORDED = {
   version: '0.21.0',
-  digest: '40d2c0dd483e41f77e84c0bf2a81d5c3a1e73d41e6f5cf0ad9bd0b74d8d42fb5',
+  digest: '6c80bdeaa2a82a953a8e934c5836986aabd5285589f44176202d24f0deec4bdb',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

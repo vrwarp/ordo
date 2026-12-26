@@ -1198,7 +1198,7 @@ function fitShapes(ctx: SlideCtx, elements: Element[], background: Background, r
     return;
   }
   for (const i of marked) residual[i] = [...residual[i]!, 'budget:shapes'];
-  ctx.log(`${marked.length} shapes and pictures pass the slide's object budget: LibreOffice draws them`);
+  ctx.log(`${marked.length} shapes and images exceed the slide's object budget: LibreOffice draws them`);
 }
 
 /**
@@ -1350,7 +1350,7 @@ function classifyWithArt(
   if (cost.objects > MAX_SLIDE_OBJECTS) over.push('budget:objects');
   if (cost.pictures > MAX_SLIDE_PICTURES) over.push('budget:pictures');
   const cls: SlideClass = over.length ? 'picture' : art ? 'hybrid' : 'native';
-  if (over.length) ctx.log(`over the slide budgets (${cost.objects} objects, ${cost.pictures} pictures)`);
+  if (over.length) ctx.log(`over the slide budgets (${cost.objects} objects, ${cost.pictures} images)`);
   return {
     tier,
     class: cls,

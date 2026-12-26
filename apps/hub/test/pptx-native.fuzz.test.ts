@@ -155,7 +155,7 @@ describe('pptx-native: hostile slides are quarantined, never the deck', () => {
     expect(slidesOf(p)[0]!.pptx!.missing).toEqual(['slide']);
     expect(slidesOf(p)[3]!.pptx!.missing).toEqual(['slide:detail']);
     expect(job.log.join('\n')).toContain(
-      'Slide 4 has too much drawing detail for ordo to read, so only its text was imported. In PowerPoint, save the artwork as a picture and import again.',
+      'Slide 4 has too much drawing detail for ordo to read, so only its text was imported. In PowerPoint, save the artwork as an image and import again.',
     );
     expect(slidesOf(p)[1]!.objects.filter((o) => o.type === 'text')).toEqual([]);
     expect(slidesOf(p).map((s) => s.pptx!.index)).toEqual([0, 1, 2, 3, 4]);
@@ -352,7 +352,7 @@ describe('pptx-native: dense slides on a hub without LibreOffice', () => {
     expect(slidesOf(p).map((s) => s.pptx!.class)).toEqual(['native', 'hybrid', 'native']);
     expect(slidesOf(p)[1]!.pptx!.missing).toEqual(['slide:detail']);
     const line =
-      'Slide 2 has too much drawing detail for ordo to read, so only its text was imported. In PowerPoint, save the artwork as a picture and import again.';
+      'Slide 2 has too much drawing detail for ordo to read, so only its text was imported. In PowerPoint, save the artwork as an image and import again.';
     expect(job.log.filter((l) => l.includes(line))).toHaveLength(1);
   });
 });

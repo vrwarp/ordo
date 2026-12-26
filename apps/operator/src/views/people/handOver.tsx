@@ -38,17 +38,17 @@ export function handedWords(r: HandOverRes, from: string, to: string): string {
   const what = [
     ...n(r.decks, 'deck', 'decks'),
     ...n(r.folders, 'folder', 'folders'),
-    ...n(r.media, 'picture or clip', 'pictures and clips'),
+    ...n(r.media, 'image or clip', 'images and clips'),
   ];
   const all = what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what.at(-1)}` : what[0];
-  return all ? `${to} got ${all} from ${from}` : `${to} got the files of ${from}`;
+  return all ? `${to} received ${all} from ${from}.` : `${to} received ${from}’s files.`;
 }
 
 /** An admin who takes somebody's files can open them all, the private ones too. */
 export const ToMyself = ({ to }: { to: string }) =>
   to && isMe(to) ? (
     <p data-to-myself>
-      You can then open all of it, also their private decks. The History of access shows that you did this.
+      You’ll then be able to open all of them, including their private decks. Access history will record this.
     </p>
   ) : null;
 
@@ -59,7 +59,7 @@ export function HandOverDialog(props: { person: PersonRow; people: PersonRow[]; 
   const name = people.find((o) => o.id === to)?.name ?? '';
   return (
     <Dialog
-      title={`Hand over the files of ${p.name}`}
+      title={`Hand over ${p.name}’s files`}
       width={480}
       onClose={props.onClose}
       footer={
@@ -87,8 +87,8 @@ export function HandOverDialog(props: { person: PersonRow; people: PersonRow[]; 
     >
       <div className="people-form">
         <p>
-          All of it goes to one person: {filesWords(p.files)}, and the pictures and clips in them. {p.name}{' '}
-          keeps nothing. Whoever a deck is shared with keeps it.
+          All of it goes to one person: {filesWords(p.files)}, along with the images and clips in them.{' '}
+          {p.name} keeps nothing. Whoever a deck is shared with keeps it.
         </p>
         <ReceiverSelect people={people} from={p.id} value={to} onChange={setTo} />
         <ToMyself to={to} />

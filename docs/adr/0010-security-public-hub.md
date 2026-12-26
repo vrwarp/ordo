@@ -18,3 +18,5 @@ on every route; strict headers and CSP; forwarded headers trusted only from DSM.
 - Accounts and per-user audit come later with cloud sync; the schema leaves `savedBy`
   free text for now.
 - Output tokens appear in URLs; rotation is one click and relaunches outputs.
+
+> Amended by [ADR 0022](0022-links-to-one-deck.md) and [ADRs 0025](0025-accounts-with-google.md)–[0027](0027-owners-and-shares.md): public deck review links, Google accounts, booth computers, and per-deck ownership/sharing.

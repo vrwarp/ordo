@@ -28,11 +28,11 @@ describe('hub status line', () => {
 
   it('a refusal while the operator is the fallback authority: the outputs run from this PC', () => {
     const s = hubStatus(l({ authority: 'fallback', hubConnected: false, hubRefused: 'unauthorized' }));
-    expect(s.text).toBe('Running from this PC — session ended; sign in to hand back to the hub');
+    expect(s.text).toBe('Running from this computer: session ended; sign in to hand back to the hub');
     expect(s.text).not.toMatch(/stay on the hub/);
     expect(s).toMatchObject({ dot: 'amber', refused: true, fallback: true });
     expect(hubStatus(l({ authority: 'fallback', hubConnected: false })).text).toBe(
-      'Hub not reachable: running from this PC',
+      'Hub not reachable: running from this computer',
     );
   });
 
@@ -52,8 +52,8 @@ describe('hub status line', () => {
 
   it('the sign-in overlay says where the outputs run', () => {
     expect(sessionEndedMessage(false)).toMatch(/from the hub/);
-    expect(sessionEndedMessage(false)).not.toMatch(/this PC/);
-    expect(sessionEndedMessage(true)).toMatch(/running from this PC/);
+    expect(sessionEndedMessage(false)).not.toMatch(/this computer/);
+    expect(sessionEndedMessage(true)).toMatch(/running from this computer/);
     expect(sessionEndedMessage(true)).toMatch(/hand the service back to the hub/);
     expect(sessionEndedMessage(true)).not.toMatch(/from the hub\./);
   });

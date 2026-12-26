@@ -172,7 +172,7 @@ export async function checkStartupDraftRecovery(
       .map((r) => `• ${describeEntry(r.entry)}${asCopies.has(r.key) ? ' (*)' : ''}`)
       .join(
         '\n',
-      )}${asCopies.size ? '\n(*) You cannot change this deck any more. Your version is saved as a copy.' : ''}`,
+      )}${asCopies.size ? '\n(*) You can no longer edit this deck. Your version will be saved as a copy.' : ''}`,
     choices: [
       { value: 'discard', label: 'Discard all', tone: 'danger' },
       { value: 'restore', label: 'Restore', tone: 'primary', autoFocus: true },
@@ -220,7 +220,7 @@ export async function restoreDrafts(items: readonly StoredDraft[]): Promise<stri
       if (found === 'unknown') {
         not(
           entry,
-          `“${title}” could not be restored now. The draft is kept, and offered again at the next start.`,
+          `“${title}” couldn’t be restored right now. The draft has been kept and will be offered again next time.`,
         );
         continue;
       }
@@ -250,7 +250,7 @@ export async function restoreDrafts(items: readonly StoredDraft[]): Promise<stri
       ) {
         not(
           entry,
-          `“${title}” was changed on this page too, so the older draft is not put into it. It is kept, and offered again at the next start.`,
+          `“${title}” was also changed on this page, so the older draft wasn’t applied. It has been kept and will be offered again next time.`,
         );
         continue;
       }
@@ -263,7 +263,7 @@ export async function restoreDrafts(items: readonly StoredDraft[]): Promise<stri
         // Nothing to put it into, as at the start.
         journalDrop(item);
         toast(
-          `${describeEntry(entry)} was deleted meanwhile, so there is nothing to restore.`,
+          `${describeEntry(entry)} was deleted in the meantime, so there’s nothing to restore.`,
           'warn',
           12_000,
         );

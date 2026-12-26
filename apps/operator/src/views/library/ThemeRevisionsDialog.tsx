@@ -42,7 +42,7 @@ export function ThemeRevisionsDialog({
     try {
       const restored = await api<Theme>(`/themes/${id}/restore/${rev}`, { method: 'POST' });
       upsertLocal('themes', restored);
-      toast(`Version ${rev} is back, as version ${restored.rev}.`, 'ok');
+      toast(`Version ${rev} is back as version ${restored.rev}.`, 'ok');
       onRestored(restored);
       onClose();
     } catch (e) {

@@ -99,4 +99,4 @@ export function previewWord(text: string): string {
 
 /** Why the lyric box has no bend (stage and lower thirds draw it flat): the Object panel's sentence. */
 export const BEND_LYRIC_REASON =
-  "Bends aren't shown on stage or lower thirds, so they're off for the lyrics box.";
+  'Bends aren’t shown on the Stage screen or lower thirds, so they’re disabled for the lyric box.';

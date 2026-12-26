@@ -171,7 +171,7 @@ button{font:inherit;padding:.5rem;background:#2a6;color:#fff;border:0;border-rad
 ${opts.error ? `<p class="err">${esc(opts.error)}${opts.detail ? `<br><small>${esc(opts.detail)}</small>` : ''}</p>` : ''}
 <label for="hub">Hub address</label>
 <input id="hub" name="hub" required autofocus placeholder="op.venue.example or 192.168.1.20:8765" value="${esc(opts.hub ?? '')}">
-<label for="ip">Hub IP address <small>(optional: when the name above does not resolve on this PC)</small></label>
+<label for="ip">Hub IP address <small>(optional: when the name above doesn’t resolve on this computer)</small></label>
 <input id="ip" name="ip" placeholder="192.168.1.20" value="${esc(opts.ip ?? '')}">
 <button type="submit">Connect</button>
 ${opts.cancel ? '<button type="submit" class="back" name="cancel" value="1" formnovalidate>Cancel</button>' : ''}</form></body></html>`;

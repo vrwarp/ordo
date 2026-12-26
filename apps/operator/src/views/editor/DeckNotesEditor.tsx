@@ -366,7 +366,7 @@ function ManuscriptSlideRow(props: {
             {overflows && (
               <span
                 className="ed-ms-overflow-pill"
-                title="The notes are taller than their box on the Stage screen: the last lines fade out there"
+                title="These notes are taller than their box on the Stage screen, so the last lines fade out."
               >
                 Too long for the Stage screen
               </span>
@@ -636,7 +636,7 @@ export default function DeckNotesEditor(props: {
               type="button"
               className="small"
               disabled={readOnly}
-              title="A new slide after the open one"
+              title="Add a new slide after the current slide"
               onClick={() => {
                 if (filter === 'withNotes') chooseFilter('all');
                 addSlideAction(addTo, activeId);

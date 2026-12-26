@@ -99,7 +99,7 @@ export function PptxImportCardView(props: {
       {fallback && (
         <div className="banner small" role="status">
           The slides could not be made editable here
-          {fallback.reason ? ` (${fallback.reason})` : ''}: they are imported as pictures with LibreOffice
+          {fallback.reason ? ` (${fallback.reason})` : ''}: they’re imported as images with LibreOffice
           instead
           {fallbackJob ? ` (${IMPORT_STATE_LABEL[fallbackJob.state].toLowerCase()}).` : '.'}
           {fallbackJob?.error ? ` ${fallbackJob.error}` : ''}
@@ -210,7 +210,7 @@ export function NativeSummary(props: {
           </span>
         ) : (
           <span className="muted small">
-            Partly pictures: what ordo cannot edit (a chart, SmartArt, 3D or WordArt) is a picture drawn by
+            Partly images: what ordo can’t edit (a chart, SmartArt, 3D, or WordArt) is an image rendered by
             LibreOffice; the rest of the slide is editable.
           </span>
         ))}
@@ -218,7 +218,7 @@ export function NativeSummary(props: {
         <span className="muted small">
           {noLo
             ? 'Not drawn: ordo could not rebuild these slides, so they keep only their text, for search.'
-            : 'Pictures: ordo could not rebuild these slides, so they show a picture of the PowerPoint slide.'}
+            : 'Images: ordo couldn’t rebuild these slides, so they show an image of the PowerPoint slide.'}
         </span>
       )}
       {missing && (
@@ -228,15 +228,15 @@ export function NativeSummary(props: {
       )}
       {hidden > 0 && (
         <span className="muted small" data-hidden-count>
-          {plural(hidden, 'hidden slide')}: Next skips {hidden === 1 ? 'it' : 'them'}, a click in the slide
-          grid still shows {hidden === 1 ? 'it' : 'them'}.
+          {plural(hidden, 'hidden slide')}: Next skips {hidden === 1 ? 'it' : 'them'}, but clicking in the
+          slide grid still shows {hidden === 1 ? 'it' : 'them'}.
         </span>
       )}
       {r.compact > 0 && (
         <div className="banner small">
           {noLo
             ? `${plural(r.compact, 'slide')} kept only ${r.compact === 1 ? 'its' : 'their'} text to keep the presentation small enough to send to every screen.`
-            : `${plural(r.compact, 'slide')} became ${r.compact === 1 ? 'a picture' : 'pictures'} to keep the presentation small enough to send to every screen.`}
+            : `${plural(r.compact, 'slide')} became ${r.compact === 1 ? 'an image' : 'images'} to keep the presentation small enough to send to every screen.`}
         </div>
       )}
       {lo && (

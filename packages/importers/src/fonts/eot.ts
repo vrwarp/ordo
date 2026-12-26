@@ -259,7 +259,7 @@ function decode(buf: Uint8Array, partName: string, contentType?: string): Decode
     out = { ttf: sanitise(plainTables(plain)), subset: false, from: 'odttf', mtx: false };
   }
   const fsType = fsTypeOf(out.ttf) ?? out.headerFsType ?? 0;
-  if (isRestricted(fsType)) throw new EotError('restricted', 'the font licence restricts embedding');
+  if (isRestricted(fsType)) throw new EotError('restricted', 'the font license restricts embedding');
   return { ttf: out.ttf, fsType, subset: out.subset, from: out.from, mtx: out.mtx };
 }
 

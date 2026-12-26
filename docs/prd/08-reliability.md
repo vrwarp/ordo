@@ -1,6 +1,6 @@
 # PRD 08: Reliability
 
-The prototype replaces ProPresenter on the venue PC with ProPresenter still installed as a
+The prototype replaces ProPresenter on the booth computer with ProPresenter still installed as a
 hot fallback. Reliability requirements are therefore measurable, not aspirational.
 
 ## Frame budget
@@ -15,11 +15,11 @@ hot fallback. Reliability requirements are therefore measurable, not aspirationa
 
 ## Continuity
 
-| Fault                                                          | Required behaviour                                                                                                                                                                                                                                                                                    |
+| Fault                                                          | Required behavior                                                                                                                                                                                                                                                                                     |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WAN drops                                                      | Nothing changes. The hub is on the LAN. Public hostnames already resolved stay usable; reconnects work because the operator PC holds a hosts-file entry for the hub names (install step) in addition to the browser-side fallback                                                                     |
+| WAN drops                                                      | Nothing changes. The hub is on the LAN. Public hostnames already resolved stay usable; reconnects work because the booth computer holds a hosts-file entry for the hub names (install step) in addition to the browser-side fallback                                                                  |
 | Hub unreachable (NAS down, DSM restart, reverse proxy failure) | Operator and outputs continue from the service cache. The operator becomes the bus through the fallback channel ([design/17](../design/17-offline-and-degraded.md)). All cues, clears, timers and messages keep working on this PC. Stage tablets elsewhere would be lost; the venue has none         |
-| Hub down before the service                                    | Go live asks, then runs the service from the operator PC with its copy of the library and the files downloaded with _Download for offline use_ (design/17). The operator chooses when to download                                                                                                     |
+| Hub down before the service                                    | Go live asks, then runs the service from the booth computer with its copy of the library and the files downloaded with _Download for offline use_ (design/17). The operator chooses when to download                                                                                                  |
 | Hub returns during a service the PC started                    | Nothing changes: the PC keeps the service to End service; the outputs do not follow the hub meanwhile                                                                                                                                                                                                 |
 | Hub returns                                                    | Operator reconciles: hub adopts the operator's live state. No visible change on outputs                                                                                                                                                                                                               |
 | An output crashes or its GPU device is lost                    | Other outputs are unaffected (separate processes). The output rebuilds and re-arms; the operator sees a red dot then green. Relaunch screens fixes anything the output cannot                                                                                                                         |
@@ -34,7 +34,7 @@ hot fallback. Reliability requirements are therefore measurable, not aspirationa
   needs: media delivery files, posters, fonts, theme assets, logo, holding slides.
 - Outputs cache everything in OPFS; the operator caches the manifest, playlist, and all
   presentations in IndexedDB and media in the Cache API. The foot of the operator's page
-  shows progress and blocks nothing; the operator may start before 100 %.
+  shows progress and blocks nothing; the operator may start before 100%.
 - Cached assets are addressed by content hash so re-caching is incremental.
 - A cache integrity check runs at Launch (and Relaunch): once every launched window has
   reported and its fill has stopped moving, the operator sees "n files are not on <screen> yet",
@@ -48,7 +48,7 @@ hot fallback. Reliability requirements are therefore measurable, not aspirationa
   lines from each window (carried in the window's health report), exportable as a file for
   bug reports together with the operator's own log.
 - A printed one-page runbook, generated from the docs, with: start of service steps, what
-  each health colour means, Relaunch, and the ProPresenter switch procedure (close the
+  each health color means, Relaunch, and the ProPresenter switch procedure (close the
   ordo output windows with Ctrl+Shift+Q or Relaunch, open ProPresenter, which already has
   the same playlist prepared).
 

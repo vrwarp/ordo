@@ -179,7 +179,7 @@ describe('the overflow test: laid out as the drawers lay it out', () => {
   it('the Object panel says what to do', () => {
     const over = text({ text: long, runs: [], box: { ...box, h: 60 } });
     expect(fitMessage(over, probe)).toBe(
-      'Text does not fit: set Text overflow to Shrink to fit or enlarge the box.',
+      'Text doesn’t fit: set Text overflow to Shrink to fit, or enlarge the box.',
     );
     const shrunk = {
       ...over,
@@ -188,24 +188,24 @@ describe('the overflow test: laid out as the drawers lay it out', () => {
       style: style({ autofit: 'shrink' }),
     };
     expect(fitMessage(shrunk, probe)).toBe(
-      'Text does not fit, even shrunk: enlarge the box or shorten the text.',
+      'Text doesn’t fit, even shrunk: enlarge the box, or shorten the text.',
     );
     expect(fitMessage({ ...over, box: { ...box, h: 2000 } }, probe)).toBeUndefined();
-    // An unedited imported box is drawn at PowerPoint's scale, not shrunk by ordo: 'Re-fit text' fits it (REFIT_HELD_ON).
+    // An unedited imported box is drawn at PowerPoint's scale, not shrunk by ordo: 'Refit text' fits it (REFIT_HELD_ON).
     const held = { ...shrunk, style: style({ autofit: 'shrink', fitHold: true }) };
     expect(fitMessage(held, probe)).toBe(
-      'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.',
+      'Text doesn’t fit at the size PowerPoint stored: use Refit text, enlarge the box, or shorten the text.',
     );
     expect(fitMessage(held, probe, false)).toBe(
-      'Text does not fit, even shrunk: enlarge the box or shorten the text.',
+      'Text doesn’t fit, even shrunk: enlarge the box, or shorten the text.',
     );
     // Shrinking goes by height only: a line that does not wrap may need to.
     const line = { ...over, box: { ...box, h: 1000 }, style: style({ fontSizePx: 40, wrap: false }) };
     expect(fitMessage(line, probe)).toBe(
-      'Text does not fit: set Text overflow to Shrink to fit, turn on Wrap lines or enlarge the box.',
+      'Text doesn’t fit: set Text overflow to Shrink to fit, turn on Wrap lines, or enlarge the box.',
     );
     expect(fitMessage({ ...line, style: { ...line.style, autofit: 'shrink' } }, probe)).toBe(
-      'Text does not fit, even shrunk: enlarge the box, turn on Wrap lines or shorten the text.',
+      'Text doesn’t fit, even shrunk: enlarge the box, turn on Wrap lines, or shorten the text.',
     );
   });
 
@@ -221,18 +221,18 @@ describe('the overflow test: laid out as the drawers lay it out', () => {
       });
     const standIn = new FontResolver();
     expect(fitMessage(held(), { ...probe, env: standIn })).toBe(
-      'Text does not fit, even shrunk: enlarge the box or shorten the text.',
+      'Text doesn’t fit, even shrunk: enlarge the box, or shorten the text.',
     );
     const own = new FontResolver();
     own.loaded({ family: 'Aptos', internal: 'o000aaaa' });
     expect(fitMessage(held(), { ...probe, env: own })).toBe(
-      'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.',
+      'Text doesn’t fit at the size PowerPoint stored: use Refit text, enlarge the box, or shorten the text.',
     );
     // Injected on ("Keep stored scale"): the stand-in keeps the stored size too.
     const restore = setFitSwitches({ fitHoldSubstitutes: true });
     try {
       expect(fitMessage(held(), { ...probe, env: standIn })).toBe(
-        'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.',
+        'Text doesn’t fit at the size PowerPoint stored: use Refit text, enlarge the box, or shorten the text.',
       );
     } finally {
       restore();
@@ -251,7 +251,7 @@ describe('the overflow test: laid out as the drawers lay it out', () => {
       box: { ...box, h: 20 },
       style: style({ overflow: 'clip', autofit: 'shrink' }),
     };
-    expect(fitMessage(both, probe)).toMatch(/^Text does not fit, even shrunk/);
+    expect(fitMessage(both, probe)).toMatch(/^Text doesn’t fit, even shrunk/);
     expect(overflowingText([both], probe)).toHaveLength(1);
   });
 
@@ -486,7 +486,7 @@ describe('the text controls: what each applies', () => {
     ]);
     const sw = deckColors(p);
     expect(sw.slice(0, 3).map((s) => s.color)).toEqual([navy, white, red]);
-    expect(sw[0]!.name).toBe('Deck color #1f4e79');
+    expect(sw[0]!.name).toBe('Presentation color #1f4e79');
     // White is the deck's already: the standard list does not repeat it.
     expect(sw.filter((s) => s.color.r === 255 && s.color.g === 255 && s.color.b === 255)).toHaveLength(1);
     expect(sw.length).toBe(3 + STANDARD_COLORS.length - 1);
@@ -500,7 +500,7 @@ describe('the text controls: what each applies', () => {
         text({ id: `t${i}`, style: style({ color: { r: i, g: 0, b: 0, a: 1 } }) }),
       ),
     );
-    const own = deckColors(many).filter((s) => s.name.startsWith('Deck color'));
+    const own = deckColors(many).filter((s) => s.name.startsWith('Presentation color'));
     expect(own).toHaveLength(DECK_SWATCHES);
     expect(deckColors(undefined)).toEqual([...STANDARD_COLORS]);
   });
@@ -571,7 +571,7 @@ describe('the Typography controls (markup)', () => {
     expect(controls(box)).toBe(controls(chars));
     for (const name of ['Strikethrough', 'Superscript', 'Subscript']) {
       expect(tag(box, `aria-label="${name}"`)).toContain('disabled=""');
-      expect(tag(box, `aria-label="${name}"`)).toContain('select some characters first');
+      expect(tag(box, `aria-label="${name}"`)).toContain('select characters first');
       expect(tag(chars, `aria-label="${name}"`)).not.toContain('disabled=""');
     }
     // Bold, italic, underline and caps work on the whole box as well.
@@ -833,26 +833,26 @@ describe('TextStyleEditor: the text box options', () => {
       'Inset right',
       'Inset bottom',
       'Direction',
-      'Line spacing like',
+      'Line spacing model',
       'Fallback font',
     ])
       expect(plain(h)).toContain(t);
     expect(plain(h)).not.toContain('Padding');
-    expect(plain(h)).not.toContain('Re-fit text');
+    expect(plain(h)).not.toContain('Refit text');
     expect(h).toMatch(/<option value="" selected="">None<\/option>/);
   });
 
-  it("'Re-fit text' for a shrink-to-fit box with a stored scale", () => {
+  it("'Refit text' for a shrink-to-fit box with a stored scale", () => {
     const fitted = { ...base, autofit: 'shrink' as const, fitScale: { font: 0.9, spacing: 1 } };
     const h = html(
       createElement(TextStyleEditor, { value: fitted, onChange: noop, box: true, onRefit: noop }),
     );
-    const btn = /<button[^>]*>Re-fit text<\/button>/.exec(h)![0];
+    const btn = /<button[^>]*>Refit text<\/button>/.exec(h)![0];
     expect(btn).not.toContain('disabled');
     expect(plain(h)).toContain('Shrunk to 90%');
     // Read-only (no onRefit) or no stored scale: disabled.
     const ro = html(createElement(TextStyleEditor, { value: fitted, onChange: noop, box: true }));
-    expect(/<button[^>]*>Re-fit text<\/button>/.exec(ro)![0]).toContain('disabled');
+    expect(/<button[^>]*>Refit text<\/button>/.exec(ro)![0]).toContain('disabled');
     const free = html(
       createElement(TextStyleEditor, {
         value: { ...base, autofit: 'shrink' },
@@ -861,14 +861,14 @@ describe('TextStyleEditor: the text box options', () => {
         onRefit: noop,
       }),
     );
-    expect(/<button[^>]*>Re-fit text<\/button>/.exec(free)![0]).toContain('disabled');
+    expect(/<button[^>]*>Refit text<\/button>/.exec(free)![0]).toContain('disabled');
   });
 
   it('\'Re-fit text\' for an imported box drawn at full size (owner answer "Keep stored scale")', () => {
     const held = { ...base, autofit: 'shrink' as const, fitHold: true };
     const h = html(createElement(TextStyleEditor, { value: held, onChange: noop, box: true, onRefit: noop }));
-    expect(/<button[^>]*>Re-fit text<\/button>/.exec(h)![0]).not.toContain('disabled');
-    expect(plain(h)).toContain('Drawn at full size, as PowerPoint draws the file.');
+    expect(/<button[^>]*>Refit text<\/button>/.exec(h)![0]).not.toContain('disabled');
+    expect(plain(h)).toContain('Shown at full size, matching PowerPoint.');
   });
 
   it('owner answer "Turn it off": a held box drawn with a stand-in is shrunk as far as needed, Re-fit still offered', () => {
@@ -881,15 +881,15 @@ describe('TextStyleEditor: the text box options', () => {
       const h = html(
         createElement(TextStyleEditor, { value: held, onChange: noop, box: true, onRefit: noop }),
       );
-      expect(/<button[^>]*>Re-fit text<\/button>/.exec(h)![0]).not.toContain('disabled');
-      expect(plain(h)).not.toContain('Drawn at full size');
+      expect(/<button[^>]*>Refit text<\/button>/.exec(h)![0]).not.toContain('disabled');
+      expect(plain(h)).not.toContain('Shown at full size');
       // Injected on ("Keep stored scale"): drawn at full size on the stand-in too.
       const back = setFitSwitches({ fitHoldSubstitutes: true });
       try {
         const on = html(
           createElement(TextStyleEditor, { value: { ...held }, onChange: noop, box: true, onRefit: noop }),
         );
-        expect(plain(on)).toContain('Drawn at full size, as PowerPoint draws the file.');
+        expect(plain(on)).toContain('Shown at full size, matching PowerPoint.');
       } finally {
         back();
       }

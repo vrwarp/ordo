@@ -457,7 +457,7 @@ export class AudioEngine {
     }
     if (sinkId !== undefined && sinkId !== '') {
       // Configured device present but unusable: treat it as lost (muted) rather than play on the default.
-      this.log('house device could not be opened; output muted until it can');
+      this.log('house device could not be opened; output muted until it can be opened');
       this.openFailed = true;
     }
     if (sinkId === undefined) this.log('house device not found; output muted until it returns');

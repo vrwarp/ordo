@@ -33,7 +33,7 @@ then the guides, so the evaluator and the path builder never look a name up.
 
 ## Text warps
 
-The second input (`third_party/ooxml-textwarps/`, with its provenance and licence) goes through the same reader,
+The second input (`third_party/ooxml-textwarps/`, with its provenance and license) goes through the same reader,
 the same compiler and the same printer as the first; only what differs is written down here:
 
 - the root element is `presetTextWarpDefinitions` (POI's file spells its root `presetShapeDefinitons`:
@@ -41,7 +41,7 @@ the same compiler and the same printer as the first; only what differs is writte
 - there are no fixes: the file is compiled as it is, and the output header says so;
 - the file has no text rectangle (`r` is the whole box: slots 2..5), no connection sites and one or two adjust
   values per preset (`adj`, or `adj1` and `adj2`);
-- the table is `TEXT_WARP_GEOMS` (40 presets; about 17 kB, 4 kB gzipped), which only `geom/textwarp.ts` imports,
+- the table is `TEXT_WARP_GEOMS` (40 presets; about 17 KB, 4 KB gzipped), which only `geom/textwarp.ts` imports,
   so a bundle that never builds a warp does not carry it (`apps/operator/src/pageSets.ts` also keeps it off a
   phone's first load).
 
@@ -87,7 +87,7 @@ Every preset at its default adjust values, drawn by LibreOffice and by `drawGeom
    (1920x1080 px pages; slide px are EMU / 6350).
 3. `src/golden/page.ts`, bundled with esbuild and run in headless Chromium (as `packages/renderer/golden/run.ts`
    runs its page), draws the same boxes with `presetGeometry` and `drawGeom` on a white OffscreenCanvas.
-4. Each preset is scored with the harness's SSIM (`tools/pptx-fidelity/src/ssim.ts`: greyscale, at the scale a
+4. Each preset is scored with the harness's SSIM (`tools/pptx-fidelity/src/ssim.ts`: grayscale, at the scale a
    whole slide is scored at, 960 px wide) over its region: the box and whatever either drawing put in the cell,
    grown by 8 px (`src/golden/score.ts`).
 5. The run fails when a preset is under 0.95 and not listed in `src/golden/exceptions.ts` with its reason, or
@@ -123,13 +123,13 @@ LibreOffice's text of the 40 WordArt warps against the hulls of ordo's shapes (`
 1. `src/golden/warps.ts` writes three decks of ordo's own (no third-party deck), one per box shape: 360 x 240 px in a
    3 x 2 grid of 640 x 540 px cells, a wide 600 x 120 in a 2 x 3 grid of 960 x 360 and a tall 240 x 300 in a 3 x 2 grid.
    Each warp is a text box at its default adjust values holding "WordArt Ag" in Liberation Sans 40 pt (regular, black,
-   one line, zero insets, middle-anchored, no autofit, no fill, no outline); the box is centred in its cell with whole
+   one line, zero insets, middle-anchored, no autofit, no fill, no outline); the box is centered in its cell with whole
    pixels and the cell leaves at least 90 px beyond it (LibreOffice's ink overshot a box by at most 38 px). 40 warps are
    7 slides a deck. `probe.ts`'s deck writer takes the shape writer as a parameter, its default being the preset golden's
    (that deck's bytes did not change).
 2. LibreOffice draws them as the preset golden's deck is drawn (`soffice --convert-to pdf`, `pdftoppm -r 144`, a private
    profile; `src/golden/lo.ts`, moved out of `run.ts` unchanged). The ink of a cell is the bounding box of its pixels
-   below grey 250, in px relative to the box, the right and bottom edges exclusive. No browser is needed: ordo's side is
+   below gray 250, in px relative to the box, the right and bottom edges exclusive. No browser is needed: ordo's side is
    pure geometry. The hull of a warp is the bounding box of the points of its arcs (`warpArcs` at the same box); its
    first-area hull is that of the first area's arcs (`warpAreaArcs`).
 3. `src/golden/warps-score.ts` judges a run (pure, with `warps-score.test.ts`): an unlisted warp whose ink is outside its

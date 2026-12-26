@@ -108,7 +108,7 @@ test('the Live page keeps its keys after its controls are used, and its countdow
     await expect(start).toBeEnabled();
     await time.fill('');
     await expect(start).toBeDisabled();
-    await expect(page.getByText('The live page could not be shown')).toHaveCount(0);
+    await expect(page.getByText('The Live page couldn’t be shown')).toHaveCount(0);
     await expect(page.locator('.tag', { hasText: 'pending' })).toHaveCount(0);
     await time.fill('23:59');
     await start.click();

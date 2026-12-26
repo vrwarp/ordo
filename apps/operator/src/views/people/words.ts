@@ -12,17 +12,17 @@ import type {
 export const BOOTH_LEVELS: readonly { value: BoothLevel; label: string; hint: string }[] = [
   { value: 'none', label: 'None', hint: 'Cannot open Booth.' },
   { value: 'prepare', label: 'Prepare', hint: 'Songs, media and playlists. Cannot go live.' },
-  { value: 'run', label: 'Run', hint: 'Also Go live, the screens and the settings.' },
+  { value: 'run', label: 'Run', hint: 'Also go live, control screens, and change settings.' },
 ];
 export const DECKS_HINT = 'Their own decks, and what is shared with them.';
 export const ADMIN_HINT = 'People, teams, booth computers and backups. An admin always has Decks.';
 export const PRIVATE_LINE =
-  "Admins do not see other people's private decks. An admin can hand somebody's files to another person, also to themselves, and the History of access shows it. Whoever runs the church's server can read its files.";
+  'Admins don’t see other people’s private decks. An admin can hand over someone’s files to another person, including themselves, and Access history records it. Whoever runs the hub can read its files.';
 export const ONLY_ADMIN = 'This is the only admin. Make someone else an admin first.';
 
 /** Before somebody who runs services is shut out while one runs: it may be theirs. */
 export const runsWords = (name: string): string =>
-  `If ${name} runs it, they are stopped in the middle of it: the screens stay as they are, and somebody else has to go on. Better wait until the service has ended.`;
+  `If ${name} is running it, they’ll be signed out mid-service: the screens will stay as they are, and someone else will have to take over. Wait until the service ends.`;
 
 /** What someone may open, as short labels: "Decks", "Booth: run", "Admin". */
 export function opensLabels(a: PersonAccess): string[] {
@@ -54,15 +54,16 @@ export function removeAccountWords(
     title: `Remove ${a.email}?`,
     text: [
       me
-        ? `You cannot sign in with it any more, only with ${others}.`
-        : `${p.name} cannot sign in with it any more, only with ${others}.`,
+        ? `You won’t be able to sign in with it anymore, only with ${others}.`
+        : `${p.name} won’t be able to sign in with it anymore, only with ${others}.`,
       me
-        ? 'You are signed out everywhere but here.'
-        : 'They are signed out everywhere now. Their decks stay as they are.',
+        ? 'You’ll be signed out everywhere except here.'
+        : 'They’ll be signed out everywhere. Their decks will stay as they are.',
       a.id === p.accounts[0]?.id && `Others will see the address ${p.accounts[1]?.email}.`,
-      p.booth === 'run' && `If ${me ? 'you run' : 'they run'} a service now, wait until it has ended.`,
+      p.booth === 'run' &&
+        `If ${me ? 'you’re running' : 'they’re running'} a service right now, wait until it ends.`,
       a.pinnedAdmin &&
-        "This address is named as an admin in the settings of the church's server (ORDO_ADMIN_EMAILS), so whoever signs in with it comes in as a new admin. Take it out there first.",
+        'This email address is listed as an admin in the hub settings (ORDO_ADMIN_EMAILS), so whoever signs in with it will be added as a new admin. Remove it there first.',
     ]
       .filter(Boolean)
       .join('\n\n'),
@@ -120,8 +121,8 @@ export function found(q: string, ...texts: (string | undefined)[]): boolean {
 const REFUSED: Record<string, string> = {
   refused: 'nobody has invited this address',
   suspended: 'this person is suspended',
-  invitation_ended: 'the invitation was used already, withdrawn, or ran out',
-  unverified: 'Google has not confirmed the address',
+  invitation_ended: 'the invitation was already used, withdrawn, or expired',
+  unverified: 'Google hasn’t verified the email address',
 };
 
 /** "1 decks, 0 folders, 3 pictures and clips" as it is said: "1 deck, 3 pictures and clips". */
@@ -134,7 +135,7 @@ const countWords = (s: string): string =>
         ? n
             .replace(/decks$/, 'deck')
             .replace(/folders$/, 'folder')
-            .replace('pictures and clips', 'picture or clip')
+            .replace('images and clips', 'image or clip')
         : n,
     )
     .join(', ') || 'nothing';
@@ -191,12 +192,12 @@ function sentence(r: AccessLogRow): string {
       return `${who} retired the booth computer ${about}.`;
     case 'person':
       if (!r.who && rest.startsWith('admin, named in'))
-        return `${name} is an admin, as the settings of the church's server say (ORDO_ADMIN_EMAILS).`;
+        return `${name} is an admin in the hub settings (ORDO_ADMIN_EMAILS).`;
       return name === who ? `${who} changed their account: ${rest}.` : `${who} changed ${name}: ${rest}.`;
     case 'account_added':
       return `${who} added a Google account: ${about}.`;
     case 'account_removed':
-      return `${who} removed ${name === who ? 'one of their Google accounts' : `a Google account of ${name}`}: ${rest}.`;
+      return `${who} removed ${name === who ? 'one of their Google accounts' : `a Google account from ${name}`}: ${rest}.`;
     case 'person_removed':
       return `${who} removed ${about}.`;
     case 'invited':

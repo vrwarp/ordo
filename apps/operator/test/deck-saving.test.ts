@@ -358,7 +358,7 @@ describe('a reload with the editor open', () => {
     answer('restore');
     await checkStartupDraftRecovery('edit');
     expect(notesOf(useEditor.getState().draft)).toEqual(['typed since', 'two']);
-    expect(toasts().join()).toContain('offered again at the next start');
+    expect(toasts().join()).toContain('offered again next time');
     await journalFlushNow();
     expect(await journalReadAll()).toHaveLength(2);
 
@@ -448,11 +448,11 @@ describe('the name others see', () => {
 describe('the history of a deck', () => {
   it('asks before it brings a version back under somebody who has the deck open', () => {
     expect(restoreWords(4, [])).toBe(
-      'Restore version 4? It becomes the newest version; the others stay in the history.',
+      'Restore version 4? It becomes the newest version; previous versions stay in version history.',
     );
     expect(restoreWords(4, ['Tom'])).toMatch(/^Tom has this deck open\. Restore version 4\?/);
-    expect(restoreWords(4, ['Tom', 'Ruth'])).toMatch(/^Tom, Ruth have/);
-    expect(restoreWords(4, ['A', 'B', 'C', 'D'])).toMatch(/^A, B, C and others have/);
+    expect(restoreWords(4, ['Tom', 'Ruth'])).toMatch(/^Tom and Ruth have/);
+    expect(restoreWords(4, ['A', 'B', 'C', 'D'])).toMatch(/^A, B, C, and others have/);
   });
   it('says why nothing can be brought back', () => {
     const html = (readOnly: boolean) =>

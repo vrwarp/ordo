@@ -20,8 +20,7 @@ export function HubAway() {
   if (!away || !said) return null;
   return (
     <div className="hub-away" role="status" data-hub-away>
-      The church's server cannot be reached. Your changes are kept on this computer and are saved when it is
-      back.
+      The hub can’t be reached. Your changes are kept on this computer and will be saved when it reconnects.
     </div>
   );
 }

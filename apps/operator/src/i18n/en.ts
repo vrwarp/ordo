@@ -10,7 +10,7 @@ export const en = {
   'shell.loading': 'Getting the library…',
   // The waits before the shell, on the compact layout (the regular layout says "the hub" for ordo).
   'shell.connecting': 'Connecting to ordo…',
-  'shell.unreachable': "Can't reach ordo. Trying again…",
+  'shell.unreachable': 'Can’t reach ordo. Trying again…',
   'shell.retry': 'Try again',
   // ---- sign-in on a phone ----
   'signin.prompt': 'Enter the operate or edit PIN',
@@ -18,11 +18,11 @@ export const en = {
   'signin.host': 'ordo at {host}',
   'signin.homeScreen': 'Using ordo from your home screen? Sign in there; it keeps its own copy.',
   'signin.wrong': 'Wrong PIN.',
-  'signin.lockedEveryone': 'Too many wrong PINs were tried on ordo. Try again at {time}.',
+  'signin.lockedEveryone': 'Too many wrong PIN attempts on ordo. Try again at {time}.',
   'signin.lockedNetwork':
     'Too many wrong PINs from this network. Try again at {time}. Everyone on the same Wi-Fi may share this wait.',
   'signin.lockedSoon': 'Too many wrong PINs. Try again in a few minutes.',
   'signin.reSignIn': 'Phones now sign in for an hour at a time. Enter the PIN again.',
   // ---- first run on a phone ----
-  'setup.phone': 'ordo is not set up yet. Set it up on the venue PC: it sets the PINs.',
+  'setup.phone': 'ordo isn’t set up yet. Set up the PINs on the booth computer first.',
 } as const;

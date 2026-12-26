@@ -838,7 +838,7 @@ describe('the budget ladder without LibreOffice (M9)', () => {
       }
     }
     expect(result.notes.join('\n')).toMatch(
-      new RegExp(`slide ${first + 1} and later keep only their text and pictures`),
+      new RegExp(`slide ${first + 1} and later keep only their text and images`),
     );
     neverRan();
   }, 120_000);

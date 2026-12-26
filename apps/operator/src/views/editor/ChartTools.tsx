@@ -111,7 +111,7 @@ export function ProgressForm({
   const g = amountOf(goal);
   const r = amountOf(raised);
   const why =
-    g === undefined || g <= 0 ? 'Enter a goal above 0' : r === undefined ? 'Enter the amount raised' : '';
+    g === undefined || g <= 0 ? 'Enter a goal above 0.' : r === undefined ? 'Enter the amount raised.' : '';
   return (
     <form
       className="ins-gallery prog-gallery"
@@ -139,10 +139,10 @@ export function ProgressForm({
         <input value={prefix} maxLength={8} onChange={(e) => setPrefix(e.target.value)} />
       </label>
       <span className="muted small" role="status">
-        {why || 'A progress chart: change Goal and Raised later with Edit data.'}
+        {why || 'A progress chart. Change Goal and Raised later with Edit data.'}
       </span>
       <button type="submit" className="small primary" disabled={!!why}>
-        Insert progress
+        Insert progress chart
       </button>
     </form>
   );
@@ -251,7 +251,7 @@ export function ChartSection(c: ObjectSectionContext) {
       progressDrops(d) &&
       !(await confirmDialog(
         'Change to Progress',
-        'A progress chart shows two numbers: the first two of the first row. The other data of this chart goes.',
+        'A progress chart shows two numbers: the first two in the first row. All other data in this chart will be removed.',
         'Change to Progress',
       ))
     )
@@ -339,7 +339,7 @@ function ProgressLookFields({ c, d }: { c: ObjectSectionContext; d: ChartData })
   return (
     <div className="col" style={{ gap: 6 }} data-progress-look="">
       <label className="chart-title-field">
-        <span className="small muted">Prefix</span>
+        <span className="small muted">Before numbers</span>
         <input
           value={progressPrefixOf(d)}
           maxLength={8}
@@ -481,8 +481,8 @@ export function ChartDataGrid({
     const fit = gridLimits(grid);
     setNote(
       r.cut
-        ? `Only ${fit.categories} rows and ${fit.series} series fit a chart: the rest was left out.`
-        : 'Pasted.',
+        ? `Only ${fit.categories} rows and ${fit.series} series fit in a chart; the rest was left out.`
+        : 'Pasted',
     );
   };
   // The cells' handlers: one object for the grid's life, calling this render's functions (the grid as it is now).
@@ -531,7 +531,7 @@ export function ChartDataGrid({
       <div className="row chart-data-head">
         <strong>Chart data</strong>
         <span className="small muted" role="status">
-          {note || 'Type, or paste from a spreadsheet.'}
+          {note || 'Type or paste from a spreadsheet.'}
         </span>
         <span style={{ flex: 1 }} />
         <button

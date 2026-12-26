@@ -157,8 +157,8 @@ describe('the shape gallery', () => {
   it('insert: rows with visible headings, about 60 tiles named, All 187 shapes, a caption strip', () => {
     const m = html(createElement(ShapeGallery, { mode: 'insert', onPick: () => {} }));
     // The lines have their own entry beside Shape: not drawn twice.
-    expect(m).not.toContain('Lines &amp; arrows');
-    for (const h of ['Basic', 'Arrows', 'Callouts (with text)', 'Stars &amp; banners', 'Symbols'])
+    expect(m).not.toContain('Lines and arrows');
+    for (const h of ['Basic', 'Arrows', 'Callouts (with text)', 'Stars and banners', 'Symbols'])
       expect(m).toContain(`<div class="shp-row-label">${h}</div>`);
     const lines = SHAPE_ROWS.find((r) => r.id === 'lines')!.tiles;
     expect((m.match(/data-shape-tile="/g) ?? []).length).toBe(CURATED.length - lines.length);
@@ -170,7 +170,7 @@ describe('the shape gallery', () => {
     expect(m).not.toContain('aria-pressed');
     const c = html(createElement(ShapeGallery, { mode: 'change', current: 'star5', onPick: () => {} }));
     expect(c).toMatch(/data-shape-tile="star5" aria-label="5-point star" aria-pressed="true"/);
-    expect(c).toContain('Lines &amp; arrows');
+    expect(c).toContain('Lines and arrows');
   });
   it('Line: the lines and arrows alone: no second name, search or foot (a tooltip names each)', () => {
     const m = html(createElement(ShapeGallery, { mode: 'insert', lines: true, onPick: () => {} }));
@@ -184,7 +184,7 @@ describe('the shape gallery', () => {
     expect(m.indexOf('data-shape-tile="none"')).toBeLessThan(m.indexOf('data-shape-tile="roundRect"'));
     expect(m).not.toContain('data-shape-tile="line"');
     expect(m).not.toContain('data-shape-tile="bentConnector3"');
-    expect(m).not.toContain('Lines &amp; arrows');
+    expect(m).not.toContain('Lines and arrows');
     expect(m).toContain('data-shape-tile="heart"');
   });
   it('a long press names a tile without inserting; a tap (or a mouse click) inserts', () => {

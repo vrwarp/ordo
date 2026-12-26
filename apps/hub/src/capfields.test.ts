@@ -413,8 +413,8 @@ describe('the refusal', () => {
     const e = fieldRefusalError({ field: 'midiCues', slideId: 's1' });
     expect(e.status).toBe(403);
     expect(e.code).toBe('cap');
-    expect(e.message).toBe("A phone can't change a slide's lighting (MIDI) cues.");
+    expect(e.message).toBe("A phone cannot change a slide's lighting (MIDI) cues.");
     expect(e.extra).toEqual({ field: 'midiCues', slideId: 's1' });
-    for (const m of Object.values(FIELD_MESSAGES)) expect(m).toMatch(/^A phone can't /);
+    for (const m of Object.values(FIELD_MESSAGES)) expect(m).toMatch(/^A phone cannot /);
   });
 });

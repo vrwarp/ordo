@@ -1051,7 +1051,7 @@ export async function save(force = false, adopted = false, merges = 0): Promise<
       if (merged === 'merged') {
         const ok = await save(false, adopted, merges + 1);
         if (ok && merges === 0 && !autoSave)
-          toast('Saved together with the changes someone else saved meanwhile.', 'ok');
+          toast('Saved and combined with changes someone else made.', 'ok');
         return ok;
       }
       if (useEditor.getState().id === s.id) {
@@ -1065,7 +1065,7 @@ export async function save(force = false, adopted = false, merges = 0): Promise<
         s.draft.id,
         deviceProfile(currentRole()) === 'edit'
           ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
-          : 'This presentation is in the live playlist and locked until End service.',
+          : 'This presentation is in the live playlist and locked until the service ends.',
         'warn',
       );
     else if (!shownElsewhere(e)) sayUnsaved(s.draft.id, `Could not save: ${errorText(e)}`, 'error');
@@ -1089,7 +1089,7 @@ export async function savePresentationById(
   }
   const sess = sessions.get(id);
   if (!sess || sess.saving) return false;
-  const kept = `“${sess.draft.title}” is not yours to change any more. Open it to save your version as a copy.`;
+  const kept = `You can no longer edit “${sess.draft.title}”. Open it to save your version as a copy.`;
   if (closedNow(id)) {
     sayUnsaved(id, kept, 'warn', 10_000);
     return false;
@@ -1187,7 +1187,7 @@ export async function savePresentationById(
           syncRegistryForSession(sess, id);
           const ok = await savePresentationById(id, false, adopted, merges + 1);
           if (ok && merges === 0 && !autoSave)
-            toast('Saved together with the changes someone else saved meanwhile.', 'ok');
+            toast('Saved and combined with changes someone else made.', 'ok');
           return ok;
         }
         sess.conflict = true;
@@ -1209,7 +1209,7 @@ export async function savePresentationById(
         id,
         deviceProfile(currentRole()) === 'edit'
           ? `“${sess.draft.title}” is in the playlist that is live at the venue. It can be edited again after the service.`
-          : `“${sess.draft.title}” is in the live playlist and locked until End service.`,
+          : `“${sess.draft.title}” is in the live playlist and locked until the service ends.`,
         'warn',
       );
     else if (!shownElsewhere(e))

@@ -8,15 +8,15 @@ export async function addToSharedMedia(m: Media): Promise<void> {
   if (
     !(await confirmDialog(
       'Add to shared media?',
-      `Everyone in Decks and Booth can then use “${m.name}”. It is the church's from then on, not yours.`,
+      `Everyone in Decks and Booth can then use “${m.name}”. It belongs to the church from then on, not you.`,
       'Add to shared media',
     ))
   )
     return;
   try {
     await api(`/media/${encodeURIComponent(m.id)}/share`, { method: 'POST' });
-    toast(`“${m.name}” is in the shared media.`, 'ok');
+    toast(`“${m.name}” was added to shared media.`, 'ok');
   } catch (e) {
-    toast(`Could not add “${m.name}” to the shared media: ${errorText(e)}`, 'error');
+    toast(`Couldn’t add “${m.name}” to shared media: ${errorText(e)}`, 'error');
   }
 }

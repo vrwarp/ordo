@@ -136,7 +136,7 @@ describe('desktop island (track I on)', () => {
       }),
     );
     expect(m).toMatch(/<button[^>]*data-insert-kind="text"[^>]*>\+ Text<\/button>/);
-    expect(m).toMatch(/<button[^>]*data-insert-kind="image"[^>]*>\+ Picture<\/button>/);
+    expect(m).toMatch(/<button[^>]*data-insert-kind="image"[^>]*>\+ Image<\/button>/);
     expect(m).toContain('More…');
     expect(m).not.toContain('data-insert-kind="video"');
   });

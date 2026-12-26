@@ -83,7 +83,7 @@ function connect(hub: string, ip: string): void {
   if (!nextSite) {
     config = next;
     showConnect({
-      error: 'That is not a hub address. Use a name or an IP address, with a port if the hub has one.',
+      error: 'That’s not a hub address. Use a name or an IP address, with a port if the hub has one.',
       cancel: !!site,
     });
     return;
@@ -117,7 +117,7 @@ function createMain(): void {
     // -3 is ERR_ABORTED (a navigation replaced by another). A hub that cannot be reached brings the form back.
     if (isMainFrame && code !== -3 && isHubUrl(url, site))
       showConnect({
-        error: `Could not reach ${new URL(url).origin}. Check the address and that the hub is on.`,
+        error: `Couldn’t reach ${new URL(url).origin}. Check the address and make sure the hub is running.`,
         detail: description,
       });
   });

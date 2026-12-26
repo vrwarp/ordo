@@ -108,7 +108,7 @@ export function addVerseSlides(
     ids = r.ids;
     return ids.length ? also(r.p) : p;
   });
-  if (full) toast('This section is full. Add the slides to another one.', 'warn');
+  if (full) toast('This section is full. Add the slides to another section.', 'warn');
   const open = ids[at] ?? ids[0];
   // Refused by a lock: the draft does not have them.
   if (!open || !findSlide(useEditor.getState().draft!, open)) return false;

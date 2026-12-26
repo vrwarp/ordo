@@ -23,7 +23,7 @@ export function joinSlides(from: readonly { slide: Slide; deck: Presentation }[]
     full = !!r.full;
     return r.p;
   });
-  if (full) toast('This section is full. Add the slides to another one.', 'warn');
+  if (full) toast('This section is full. Add the slides to another section.', 'warn');
   if (!ids[0]) return false;
   selectSlide(ids[0]);
   // All of them picked, so they can be moved or deleted together.
@@ -72,7 +72,7 @@ export async function insertSlides(
       });
       const { deck, lost } = got;
       if (useEditor.getState().draft?.id !== deckId || !deckId || !canEdit()) {
-        toast(`${f.name} was not added: its deck is closed or locked now.`, 'warn', 8000);
+        toast(`${f.name} wasn’t added because the deck is now closed or locked.`, 'warn', 8000);
         continue;
       }
       const slides = deck.sections.flatMap((s) => s.slides);
@@ -96,7 +96,7 @@ export async function insertSlides(
       toast(`${added} added from ${f.name}.`, 'ok');
       if (lost)
         toast(
-          `${count(lost, 'picture')} did not come from Google. If you copied a while ago, copy again and paste right away.`,
+          `${count(lost, 'image')} couldn’t be loaded from Google Slides. If you copied a while ago, copy again and paste right away.`,
           'warn',
           10_000,
         );

@@ -685,7 +685,7 @@ export function SongReflowEditor(props: {
                               value={sec.midi}
                               disabled={readOnly}
                               onChange={(midi) => setSectionMidi(sec.id, midi)}
-                              hint="Saved with the song, for every service. It fires each time the section comes round."
+                              hint="Saved with the song for every service. Fires each time the section comes around."
                             />
                           </div>
                         )}
@@ -759,7 +759,7 @@ export function SongReflowEditor(props: {
                                         <span
                                           className="tag amber row"
                                           style={{ gap: 4 }}
-                                          title="The Bottom-third stream has room for 2 lines"
+                                          title="The Lower-third stream has room for 2 lines"
                                         >
                                           <Icon name="warning" size={12} />
                                           {nonEmptyLines} lines: too long for the livestream (2 lines)
@@ -768,7 +768,7 @@ export function SongReflowEditor(props: {
                                       {nonEmptyLines === 0 && (
                                         <span
                                           className="tag small"
-                                          title="The Audience screen shows the song's background without words"
+                                          title="The Audience screen shows the song’s background without lyrics"
                                         >
                                           Blank (background only)
                                         </span>
@@ -819,7 +819,7 @@ export function SongReflowEditor(props: {
                                             e.stopPropagation();
                                             splitInto(slide.id, twoLinePieces);
                                           }}
-                                          title="Make a slide of every 2 lines, as the Bottom-third stream shows them"
+                                          title="Create a slide for every 2 lines, matching the Lower-third stream"
                                         >
                                           Auto-split (2 lines)
                                         </button>
@@ -861,7 +861,7 @@ export function SongReflowEditor(props: {
                                               ),
                                             );
                                           }}
-                                          title="Give the words the theme's place and look again"
+                                          title="Reset the text position and style to the theme"
                                         >
                                           Reset to theme
                                         </button>
@@ -917,7 +917,7 @@ export function SongReflowEditor(props: {
                                     rows={Math.max(2, text.split('\n').length)}
                                     value={text}
                                     disabled={readOnly}
-                                    placeholder={`Type the words; ${SPLIT_KEY} or --- starts the next slide. Left empty, the slide shows the background only.`}
+                                    placeholder={`Type the lyrics; ${SPLIT_KEY} or --- starts the next slide. If left empty, the slide shows the background only.`}
                                     onFocus={() => {
                                       setPreviewingTitle(false);
                                       selectSlide(slide.id);
@@ -989,7 +989,7 @@ export function SongReflowEditor(props: {
                       type="button"
                       className="small ghost"
                       onClick={onSwitchToCanvas}
-                      title="Open this slide on the Slide Canvas"
+                      title="Open this slide on the slide canvas"
                     >
                       Edit on canvas
                     </button>
@@ -1085,12 +1085,12 @@ function ReflowLines({ p, readOnly }: { p: Presentation; readOnly: boolean }) {
           const n = Number(e.target.value);
           if (n) reflowNow(n);
         }}
-        title="Cut the whole song again to this many lines on a slide"
+        title="Reflow the whole song to this many lines per slide"
       >
         <option value="">{now ? `${now}` : 'Choose'}</option>
         {options.map((n) => (
           <option key={n} value={n}>
-            Re-flow to {n} line{n === 1 ? '' : 's'}
+            Reflow to {n} line{n === 1 ? '' : 's'}
           </option>
         ))}
       </select>

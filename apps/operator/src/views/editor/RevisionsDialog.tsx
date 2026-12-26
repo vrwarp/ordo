@@ -50,9 +50,9 @@ export function restoreWords(rev: number, here: readonly string[]): string {
     here.length === 1
       ? `${here[0]} has this deck open. `
       : here.length
-        ? `${here.slice(0, 3).join(', ')}${here.length > 3 ? ' and others' : ''} have this deck open. `
+        ? `${here.length > 3 ? `${here.slice(0, 3).join(', ')}, and others` : here.length === 2 ? `${here[0]} and ${here[1]}` : `${here[0]}, ${here[1]}, and ${here[2]}`} have this deck open. `
         : '';
-  return `${who}Restore version ${rev}? It becomes the newest version; the others stay in the history.`;
+  return `${who}Restore version ${rev}? It becomes the newest version; previous versions stay in version history.`;
 }
 
 /** The slides of a version the preview draws. */
@@ -225,7 +225,7 @@ export function RevisionsDialog({
                       >
                         <b>#{r.rev}</b>
                       </button>{' '}
-                      {i === 0 && <span className="tag green">current</span>}
+                      {i === 0 && <span className="tag green">Current</span>}
                     </td>
                     <td className="small">{new Date(r.savedAt).toLocaleString()}</td>
                     <td className="muted small" title={owners ? undefined : r.savedBy}>

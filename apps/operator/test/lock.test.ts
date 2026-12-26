@@ -258,7 +258,7 @@ describe('Lock now', () => {
     await lockNow();
     expect(locked()).toBe(false);
     expect(asked).toEqual([]);
-    expect(useToasts.getState().list[0]?.text).toContain('Lock it when the service has ended');
+    expect(useToasts.getState().list[0]?.text).toContain('Lock it after the service ends');
   });
 
   it('asks first while an upload runs, and goes on with it when told to', async () => {
@@ -266,7 +266,7 @@ describe('Lock now', () => {
     const sent = whileUploading(() => new Promise<void>((r) => (end = r)));
     ask.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     await lockNow();
-    expect(ask.mock.calls[0]![1]).toContain('Locking stops it');
+    expect(ask.mock.calls[0]![1]).toContain('Locking stops the upload');
     expect([locked(), asked]).toEqual([false, []]);
     await lockNow();
     expect(locked()).toBe(true);

@@ -3,7 +3,7 @@ import type { Media } from '@ordo/domain';
 type Kind = Media['kind'];
 
 /** What a kind of media and its state are called in lists. */
-export const MEDIA_KIND_LABEL: Record<Kind, string> = { video: 'Video', image: 'Picture', audio: 'Audio' };
+export const MEDIA_KIND_LABEL: Record<Kind, string> = { video: 'Video', image: 'Image', audio: 'Audio' };
 export const MEDIA_STATE_LABEL: Record<Media['state'], string> = {
   uploaded: 'Queued',
   processing: 'Processing',

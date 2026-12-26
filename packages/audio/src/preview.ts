@@ -56,13 +56,13 @@ export class PreviewPlayer {
       if (id) {
         if (!ctx.setSinkId) {
           void ctx.close();
-          throw new Error('this browser cannot select the preview device');
+          throw new Error('This browser cannot select the preview device.');
         }
         try {
           await ctx.setSinkId(id);
         } catch (e) {
           void ctx.close();
-          throw new Error(`preview device unavailable: ${(e as Error).message}`);
+          throw new Error(`Preview device unavailable: ${(e as Error).message}`);
         }
       }
     }

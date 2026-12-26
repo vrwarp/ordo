@@ -149,7 +149,7 @@ describe('without "Keep me signed in"', () => {
     await hub(LIVE);
     (engine as unknown as { core: LiveCore }).core.activateFallback();
     await vi.advanceTimersByTimeAsync(100);
-    expect(said()).toContain('running from this PC');
+    expect(said()).toContain('running from this computer');
     expect(said()).not.toContain('Outputs follow');
   });
 });

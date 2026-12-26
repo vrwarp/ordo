@@ -115,7 +115,7 @@ test('a scene chosen for a song moves on the screen, and one switch makes it a s
     location.hash = `#/edit/${id}`;
   }, songId);
   await openPicker(page);
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Pictures', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Images', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Generated', exact: true })).toHaveCount(
     0,
   );

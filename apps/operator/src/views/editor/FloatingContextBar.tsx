@@ -145,7 +145,9 @@ export function FloatingContextBar({
             title={
               groupCmd === 'group'
                 ? `Group the selected objects (${fmtShortcut('G')})`
-                : `Take the group apart (${fmtShortcut('G', { shift: true })})`
+                : groupCmd === 'takeOut'
+                  ? `Take out of group (${fmtShortcut('G', { shift: true })})`
+                  : `Ungroup (${fmtShortcut('G', { shift: true })})`
             }
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => (groupCmd === 'group' ? groupSelection() : ungroupSelection())}
@@ -346,7 +348,7 @@ function PictureBar(ctx: ObjectBarContext) {
           type="button"
           className="small ghost"
           disabled={off}
-          title={o.play ? 'Replace the video' : 'Replace the picture'}
+          title={o.play ? 'Replace the video' : 'Replace the image'}
           onClick={() => setReplacingMedia(true)}
         >
           Replace…
@@ -357,7 +359,7 @@ function PictureBar(ctx: ObjectBarContext) {
             className="small ghost"
             disabled={off}
             onClick={() => pictureToBackground(o.id)}
-            title="Move the picture to the slide’s background"
+            title="Move the image to the slide’s background"
           >
             Use as background
           </button>
@@ -370,7 +372,7 @@ function PictureBar(ctx: ObjectBarContext) {
             className={`small ghost${loop ? ' on' : ''}`}
             disabled={off}
             aria-pressed={loop}
-            title={loop ? 'The video plays again and again' : 'The video plays once'}
+            title={loop ? 'The video loops continuously' : 'The video plays once'}
             onClick={() => setObj((x) => setPlay(x, { loop: !loop }))}
           >
             Loop
@@ -382,7 +384,7 @@ function PictureBar(ctx: ObjectBarContext) {
       {tailActions}
       {replacingMedia && !off && (
         <MediaPickerDialog
-          title={o.play ? 'Choose a video' : 'Choose a picture'}
+          title={o.play ? 'Choose a video' : 'Choose an image'}
           kinds={[o.play ? 'video' : 'image']}
           needsSize={!o.play && o.fit !== 'contain' && o.fit !== 'cover'}
           onClose={() => setReplacingMedia(false)}

@@ -413,14 +413,14 @@ test('the Speaker Notes view over a selected cell or text box: the canvas keys l
     await expect(page.locator('[data-notes-dock]')).toHaveAttribute('data-notes-dock', 'expanded');
     await page
       .locator('.ed-slides')
-      .getByRole('button', { name: /^Speaker Notes/ })
+      .getByRole('button', { name: /^Speaker notes/ })
       .click();
     await expect(studio).toHaveCount(1, { timeout: 20_000 });
     await pressInStudio({ objectId: 'table', cell: 2 });
 
     // 2. Back on the canvas the keys are the canvas's again: Tab moves to the next cell.
     await page
-      .getByRole('button', { name: /Slide Canvas/ })
+      .getByRole('button', { name: /Slide canvas/ })
       .first()
       .click();
     await expect(studio).toHaveCount(0);
@@ -436,7 +436,7 @@ test('the Speaker Notes view over a selected cell or text box: the canvas keys l
     await expect.poll(async () => (await state(page)).objectId).toBe('words');
     await page
       .locator('.ed-slides')
-      .getByRole('button', { name: /^Speaker Notes/ })
+      .getByRole('button', { name: /^Speaker notes/ })
       .click();
     await expect(studio).toHaveCount(1, { timeout: 20_000 });
     await pressInStudio({ objectId: 'words' });

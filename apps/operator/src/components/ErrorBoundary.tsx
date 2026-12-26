@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { log } from '../services/log.ts';
+import { thisApp } from '../state/session.ts';
 
 /*
  * A render error kept to the part of the page it happened in (design/15 "Errors"): without a boundary React
@@ -48,7 +49,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, State> {
 
 /** What a page's error adds when Try again held back from reloading because a service runs (PageHost). */
 export const PAGE_HELD_TEXT =
-  'While a service runs, ordo does not reload this window (the screens and the keys keep working), so this page comes back after it: press Try again once the service has ended.';
+  'While a service is running, ordo won’t reload this window so the screens and keyboard controls keep working. Press “Try again” once the service has ended.';
 
 /**
  * The fallback of a page (the app's boundary around each route): 'Try again' first. On the Live page the live
@@ -64,10 +65,12 @@ export function PageError(props: { route: string; retry: () => void; held?: bool
       <div className="banner red col" role="alert" data-page-error={props.route} style={{ gap: 8 }}>
         <span>
           {live
-            ? 'The live page could not be shown. The screens keep showing what is live, and the keyboard and pedals still work. Press Try again.'
+            ? 'The Live page couldn’t be shown. The screens keep showing what’s live, and the keyboard and pedals still work. Press “Try again”.'
             : props.route === 'signin'
-              ? 'The sign-in page could not be loaded. The screens are not affected. Check the connection, then press Try again.'
-              : 'This page could not be shown. The screens and the live controls are not affected: use the menu above to go on.'}
+              ? 'The sign-in page couldn’t be loaded. The screens aren’t affected. Check your connection, then press “Try again”.'
+              : thisApp() === 'decks'
+                ? 'This page couldn’t be shown. Use the menu above to continue.'
+                : 'This page couldn’t be shown. The screens and live controls aren’t affected. Use the menu above to continue.'}
         </span>
         {props.held && <span data-page-held>{PAGE_HELD_TEXT}</span>}
         <button type="button" className="small" onClick={props.retry}>

@@ -88,9 +88,9 @@ export type GoLiveInputs = {
 
 /** The `degraded` reasons of the rows a service goes without (`GoLiveInputs.leftOut`). */
 export const LEFT_OUT_REASON = {
-  not_shared: 'Not shared with Booth, so left out of this service',
-  gone: 'No longer in the library, so left out of this service',
-  not_here: 'Not shared with Booth, or deleted, so left out of this service',
+  not_shared: 'Not shared with Booth; left out of this service.',
+  gone: 'No longer in the library; left out of this service.',
+  not_here: 'Not shared with Booth or deleted; left out of this service.',
 } as const;
 
 export type Degraded = NonNullable<ResolvedPlaylist['degraded']>[number];
@@ -488,7 +488,7 @@ function unplayable(
       ? `${name} is missing; ${MUSIC_SHOWN}`
       : m.state === 'failed'
         ? `${name} failed; ${MUSIC_SHOWN}`
-        : `${name} is still processing; ${MUSIC_SHOWN}; Go live again once it is ready`;
+        : `${name} is still processing; ${MUSIC_SHOWN}. Go live again once it is ready.`;
     return { reason };
   }
   const what =
@@ -497,7 +497,7 @@ function unplayable(
       : play.role === 'background'
         ? 'slide background'
         : play.role === 'picture'
-          ? 'PowerPoint picture'
+          ? 'PowerPoint image'
           : 'slide video';
   const name = m ? `"${m.name.slice(0, 200)}" (${what})` : `${what} ${id.slice(0, 200)}`;
   const shown =
@@ -510,7 +510,7 @@ function unplayable(
     ? `${name} is missing; ${shown}`
     : m.state === 'failed'
       ? `${name} failed; ${shown}`
-      : `${name} is still processing; ${shown}; Go live again once it is ready`;
+      : `${name} is still processing; ${shown}. Go live again once it is ready.`;
   return { presentationId: play.presentationId, slideId: play.slideId, reason };
 }
 
@@ -549,7 +549,7 @@ export function localDigest(parts: string[]): string {
 export type DegradedKind = 'empty' | 'media' | 'drawing' | 'picture' | 'slideFile' | 'other';
 
 const MEDIA_REASON =
-  /; (?:showing its poster|the slide shows without it|the slide shows only the objects added in ordo|the item plays without music)(?:; Go live again once it is ready)?$/;
+  /; (?:showing its poster|the slide shows without it|the slide shows only the objects added in ordo|the item plays without music)(?:\. Go live again once it is ready\.)?$/;
 
 export function degradedKind(reason: string): DegradedKind {
   if (reason.includes(PICTURE_MARK)) return 'picture';
@@ -565,15 +565,15 @@ export function degradedKind(reason: string): DegradedKind {
  * Why a goLive the hub was still preparing is not applied: End service was pressed after it (design/29 M8).
  * The operator who ended the service shows no refusal for it.
  */
-export const GOLIVE_ENDED_REASON = 'Go live cancelled by End service';
+export const GOLIVE_ENDED_REASON = 'Go live canceled by End service';
 
 /** The reason a slide waiting for the LibreOffice follow-up of a PowerPoint import is listed in `degraded`. */
 export const PENDING_SLIDE_REASON =
-  'PowerPoint slide still being drawn by LibreOffice: its chart, art or page picture is missing until then';
+  'PowerPoint slide is still being drawn by LibreOffice: its chart, art, or page image is missing until it finishes';
 
 /** The reason a slide LibreOffice could not draw (`Slide.pptx.failed`) is listed in `degraded`. */
 export const FAILED_SLIDE_REASON =
-  'PowerPoint slide LibreOffice could not draw: its chart, art or page picture is missing';
+  'PowerPoint slide that LibreOffice could not draw: its chart, art, or page image is missing';
 
 /**
  * The start of the reason a slide with PowerPoint elements nothing draws (`Slide.pptx.missing`, M9) is listed
@@ -587,7 +587,7 @@ export const MISSING_SLIDE_REASON = 'PowerPoint slide with something ordo cannot
  */
 export function missingSlideReason(kinds: readonly MissingKind[]): string {
   const what = kinds.length ? ` (${kinds.map(missingLabel).join(', ')})` : '';
-  return `${MISSING_SLIDE_REASON}${what}: it is left out`;
+  return `${MISSING_SLIDE_REASON}${what}: ${kinds.length > 1 ? 'they are' : 'it is'} left out`;
 }
 
 /**
@@ -603,8 +603,8 @@ export const FILES_CUT_REASON =
 /** The degraded line of pre-rendered slides of one presentation whose full copy the hub lacks (W40; critical). */
 function slideFileMissing(title: string, slides: number[]): string {
   return slides.length === 1
-    ? `Slide ${slides[0]} of '${title}' is missing its full copy on the hub, so the screens show a simplified version (its text and pictures only).`
-    : `${slides.length} slides of '${title}' are missing their full copy on the hub, so the screens show a simplified version (their text and pictures only).`;
+    ? `Slide ${slides[0]} of "${title}" is missing its full copy on the hub, so the screens show a simplified version (its text and images only).`
+    : `${slides.length} slides of "${title}" are missing their full copy on the hub, so the screens show a simplified version (their text and images only).`;
 }
 const SLIDE_FILE_MARK = ' full copy on the hub, ';
 
@@ -614,9 +614,9 @@ function pictureMissing(title: string, n: number): string {
   const them = n === 1 ? 'it' : 'them';
   const they = n === 1 ? 'it' : 'they';
   // Q132/Q138: no promise that a picture becomes ready (the line is computed once, at goLive).
-  return `${which} no picture yet. In this service the screens draw ${them} themselves, so ${they} may appear a moment late.`;
+  return `${which} no image yet. In this service, the screens draw ${them} themselves, so ${they} may appear a moment late.`;
 }
-const PICTURE_MARK = ' no picture yet. ';
+const PICTURE_MARK = ' no image yet. ';
 
 /** What a goLive lists besides media and fonts: `geomFiles`' result. */
 type Listed = {
@@ -758,7 +758,7 @@ function geomFiles(
       out.problems.push({
         presentationId: p.id,
         slideId: s.id,
-        reason: `${lost} shape outline(s) of this slide are missing from the library: drawn as plain shapes`,
+        reason: `${lost} shape ${lost === 1 ? 'outline of this slide is' : 'outlines of this slide are'} missing from the library: drawn as plain shapes`,
       });
   };
   // Each slide's position in its presentation (1-based, every section in stored order), for the lines.
@@ -828,8 +828,8 @@ function usedMedia(
           }
           if (problems.length >= DEGRADED_MAX) continue;
           const name = m
-            ? `"${m.name.slice(0, 200)}" (a picture of the slide's full copy)`
-            : `picture ${id.slice(0, 200)}`;
+            ? `"${m.name.slice(0, 200)}" (an image of the slide's full copy)`
+            : `image ${id.slice(0, 200)}`;
           const state = !m ? 'is missing' : m.state === 'failed' ? 'failed' : 'is still processing';
           problems.push({
             presentationId: p.id,

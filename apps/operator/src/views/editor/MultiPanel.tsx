@@ -65,7 +65,11 @@ export function MultiPanel({
               type="button"
               className="small"
               disabled={liveLocked}
-              title={`Align ${word} edges to each other`}
+              title={
+                word === 'center' || word === 'middle'
+                  ? `Align ${word}s to each other`
+                  : `Align ${word} edges to each other`
+              }
               aria-label={`Align ${word} to each other`}
               onClick={() => moveSelectionUnits(alignToSelection(objects, k))}
             >
@@ -73,7 +77,7 @@ export function MultiPanel({
             </button>
           ))}
         </div>
-        <span className="muted small">Align to the slide</span>
+        <span className="muted small">Align to slide</span>
         <div className="ed-align-bar" role="group" aria-label="Align to slide">
           {ALIGNS.map(([k, word]) => (
             <button
@@ -81,8 +85,8 @@ export function MultiPanel({
               type="button"
               className="small"
               disabled={liveLocked}
-              title={`Align ${word} to the slide`}
-              aria-label={`Align ${word} to the slide`}
+              title={`Align ${word} to slide`}
+              aria-label={`Align ${word} to slide`}
               onClick={() => placeSelection((from) => alignedBox(from, area, k))}
             >
               <BoxAlignIcon to={k} />
@@ -92,8 +96,8 @@ export function MultiPanel({
         <div className="row" style={{ gap: 6 }}>
           {(
             [
-              ['x', 'Distribute horizontally'],
-              ['y', 'Distribute vertically'],
+              ['x', 'Space evenly horizontally'],
+              ['y', 'Space evenly vertically'],
             ] as const
           ).map(([axis, label]) => (
             <button
@@ -102,7 +106,7 @@ export function MultiPanel({
               className="small"
               disabled={liveLocked || units.length < 3}
               aria-label={label}
-              title={units.length < 3 ? 'Select three or more to distribute' : label}
+              title={units.length < 3 ? 'Select three or more objects to space evenly' : label}
               onClick={() => moveSelectionUnits(distribute(objects, axis))}
             >
               {label}
@@ -112,7 +116,7 @@ export function MultiPanel({
         <SelectionBox o={primary} readOnly={liveLocked} onChange={() => {}} />
       </section>
       <SliderNumberField
-        label={mixed && drag === undefined ? 'Opacity (Mixed)' : 'Opacity'}
+        label={mixed && drag === undefined ? 'Opacity (mixed)' : 'Opacity'}
         name="Opacity"
         value={mixed ? 100 : Math.round(shown.opacity * 100)}
         min={0}
@@ -133,7 +137,6 @@ export function MultiPanel({
         }
         onCommit={(v) => setSelectionOpacity(ids, v / 100, 'opacity:sel')}
       />
-      {mixed && <span className="muted small">Mixed</span>}
       {selectionActionsList().map((a) => (
         <a.Component key={a.id} ids={ids} readOnly={liveLocked} />
       ))}

@@ -311,7 +311,7 @@ async function sendMedia(
     const prepared = await transcoder(rawFile, (f) => report('transcoding', f), signal).catch(
       () => undefined,
     );
-    if (signal?.aborted) throw new ApiFailure(0, 'aborted', 'Upload cancelled');
+    if (signal?.aborted) throw new ApiFailure(0, 'aborted', 'Upload canceled');
     if (prepared) file = prepared;
   }
   report('uploading', 0);
@@ -348,7 +348,7 @@ async function sendMedia(
     saveResume(map);
   }
   for (;;) {
-    if (signal?.aborted) throw new ApiFailure(0, 'aborted', 'Upload cancelled');
+    if (signal?.aborted) throw new ApiFailure(0, 'aborted', 'Upload canceled');
     report('uploading', offset / file.size);
     const end = Math.min(file.size, offset + CHUNK);
     const res = await fetch(`${API_PREFIX}/media/uploads/${session.id}`, {

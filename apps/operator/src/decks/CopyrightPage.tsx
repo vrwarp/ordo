@@ -39,7 +39,7 @@ export function CopyrightPage() {
             <p key={t}>{t}</p>
           ))}
           {!c.notice.length && (
-            <p className="muted">API.Bible gave no copyright notice for this translation.</p>
+            <p className="muted">API.Bible didn’t provide a copyright notice for this translation.</p>
           )}
           {c.by === 'esv' ? (
             <a href="https://www.esv.org" target="_blank" rel="noreferrer">

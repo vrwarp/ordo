@@ -233,7 +233,7 @@ describe('look bands (design/27 §6)', () => {
     // Loops never show on stream/lower-third bands, and show standby status on stage preview
     expect(lyricTextFor(s1, LOOK_STREAM, 'loop')).toBeNull();
     expect(lyricTextFor(s1, LOOK_LOWER_THIRD, 'loop')).toBeNull();
-    expect(lyricTextFor(s1, LOOK_STAGE, 'loop')).toBe('Service Starting Soon');
+    expect(lyricTextFor(s1, LOOK_STAGE, 'loop')).toBe('Service starting soon');
     // Non-song slide with explicit bottomThirdText uses it
     const s2: Slide = { ...s1, bottomThirdText: 'Key Takeaway' };
     expect(lyricTextFor(s2, LOOK_STREAM, 'slides')).toBe('Key Takeaway');

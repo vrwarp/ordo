@@ -455,8 +455,8 @@ export function App(props: { host: StageHost }) {
               <button
                 type="button"
                 className="hud-size"
-                aria-label="Reset the size of the notes text"
-                title="Reset the size of the notes text"
+                aria-label="Reset notes text size"
+                title="Reset notes text size"
                 onClick={() => setNotesZoom(1)}
               >
                 {Math.round(notesZoom * 100)}%
@@ -474,7 +474,7 @@ export function App(props: { host: StageHost }) {
                 type="button"
                 className={notesScroll ? 'on' : ''}
                 aria-pressed={notesScroll}
-                title="Notes longer than their box can be scrolled instead of cut"
+                title="Scroll long notes instead of cutting them off."
                 onClick={() => setNotesScroll((s) => !s)}
               >
                 Scroll long notes

@@ -135,8 +135,8 @@ export function wholeLine(n: number | undefined, deviceCanBake?: boolean): strin
   const one = count === 1;
   const head = `${count} ${one ? 'slide is' : 'slides are'} very detailed and ${one ? 'was' : 'were'} kept whole`;
   if (deviceCanBake === false)
-    return `${head}; ${one ? 'its picture is' : 'their pictures are'} made on a computer with Chrome or Edge`;
-  return `${head}; the screens show a picture of ${one ? 'it' : 'each'}, made on this computer`;
+    return `${head}; ${one ? 'its image is' : 'their images are'} created on a computer with Chrome or Edge`;
+  return `${head}; the screens show an image of ${one ? 'it' : 'each'}, created on this computer`;
 }
 
 /**
@@ -211,7 +211,7 @@ export function importJobTitle(job: Pick<Job, 'kind' | 'createdAt'>): string {
     job.kind === PPTX_NATIVE_JOB
       ? 'PowerPoint'
       : job.kind === 'document'
-        ? 'PowerPoint or PDF (pictures)'
+        ? 'PowerPoint or PDF (images)'
         : job.kind === PRO7_JOB
           ? 'ProPresenter'
           : job.kind;
@@ -318,7 +318,7 @@ const num = (n: number) => n.toLocaleString('en-US');
 /** design/29 W7: the line of a deck imported as several presentations; empty for none. */
 export function splitLine(split: NativeImportResult['split']): string {
   if (!split || split.titles.length < 2) return '';
-  const quoted = split.titles.map((t) => `'${t}'`);
+  const quoted = split.titles.map((t) => `“${t}”`);
   const list = `${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)}`;
   return `This file has ${num(split.listed)} slides. ordo imported it as ${split.titles.length} presentations: ${list}.`;
 }
@@ -329,8 +329,8 @@ export function finishLaterLine(f: NativeImportResult['finishLater']): string {
   const head = 'This file took a long time to read.';
   const tail = 'when the hub is not busy (never during a service).';
   if (f.from === f.to)
-    return `${head} Slide ${num(f.from)} shows only its text for now; ordo finishes it ${tail}`;
-  return `${head} Slides ${num(f.from)} to ${num(f.to)} show only their text for now; ordo finishes them ${tail}`;
+    return `${head} Slide ${num(f.from)} shows only its text for now; ordo will finish it ${tail}`;
+  return `${head} Slides ${num(f.from)} to ${num(f.to)} show only their text for now; ordo will finish them ${tail}`;
 }
 
 /** The families a ProPresenter import could not find on the hub (`pro7-import` result). */
@@ -387,10 +387,10 @@ export function classCounts(
       text:
         r.libreoffice === false
           ? `${r.hybrid} partly drawn`
-          : plural(r.hybrid, 'partly a picture', 'partly pictures'),
+          : plural(r.hybrid, 'partly an image', 'partly images'),
       tone: 'amber',
     },
-    { cls: 'picture', count: r.picture, text: plural(r.picture, 'picture'), tone: 'red' },
+    { cls: 'picture', count: r.picture, text: plural(r.picture, 'image'), tone: 'red' },
   ];
 }
 
@@ -500,7 +500,7 @@ export function missingSummary(p: Pick<Presentation, 'sections'>): { slides: num
 export function missingLine(count: number, kinds: readonly MissingKind[] = []): string | undefined {
   if (!count) return undefined;
   const what = kinds.length ? `: ${kinds.map(missingLabel).join(', ')}` : '';
-  return `${plural(count, 'slide')} ${count === 1 ? 'has' : 'have'} something ordo cannot draw${what}. It is left out; open ${count === 1 ? 'it' : 'them'} in the editor to see what.`;
+  return `${plural(count, 'slide')} ${count === 1 ? 'has' : 'have'} something ordo can’t draw${what}. Those parts were left out; open ${count === 1 ? 'the slide' : 'those slides'} in the editor for details.`;
 }
 
 // ── The editor's PowerPoint card ────────────────────────────────────────────────────────────────────────
@@ -521,25 +521,25 @@ export function slideClassText(
     return {
       label: 'Partly drawn',
       tone: 'amber',
-      text: 'ordo draws everything on this slide but what is listed below, which is left out. Everything it draws is editable.',
+      text: 'ordo draws everything on this slide except the items listed below, which are left out. Everything it draws is editable.',
     };
   if (cls === 'picture' && missing)
     return {
       label: 'Not drawn',
       tone: 'red',
-      text: 'ordo could not rebuild this slide, and this hub has no LibreOffice to draw it: only its text is kept, for search.',
+      text: 'ordo couldn’t rebuild this slide, and this hub doesn’t have LibreOffice to draw it. Only its text was kept for search.',
     };
   if (cls === 'hybrid')
     return {
-      label: 'Partly a picture',
+      label: 'Partly an image',
       tone: 'amber',
-      text: 'What ordo cannot edit (a chart, SmartArt, 3D or WordArt) is a picture drawn by LibreOffice. Everything else is editable.',
+      text: 'What ordo can’t edit (a chart, SmartArt, 3D, or WordArt) is an image rendered by LibreOffice. Everything else is editable.',
     };
   if (cls === 'picture')
     return {
-      label: 'Picture',
+      label: 'Image',
       tone: 'red',
-      text: 'ordo could not rebuild this slide: it is a picture of the PowerPoint slide. Its text is kept for search.',
+      text: 'ordo couldn’t rebuild this slide, so it’s an image of the PowerPoint slide. Its text is kept for search.',
     };
   return {
     label: 'Editable',

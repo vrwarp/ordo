@@ -1,7 +1,7 @@
 # Design 17: Offline continuation and degraded mode
 
 Requirement: from the moment a playlist goes live, the service continues on the
-presentation PC if the WAN drops and if the hub becomes unreachable.
+booth computer if the WAN drops and if the hub becomes unreachable.
 
 ## Service cache
 
@@ -22,7 +22,7 @@ quarantined.
 The apps themselves are served by a Service Worker per origin that precaches the app
 shell on first load and serves it cache-first, so a reload with the hub down still
 loads the app. The operator's worker precaches by device class, chosen once at startup:
-`./sw.js` (the venue PC, iPads, Android tablets) every built file, `./sw.js?set=compact`
+`./sw.js` (the booth computer, iPads, Android tablets) every built file, `./sw.js?set=compact`
 (a phone, registered after load and idle) only what a phone opens, without the editor, the
 live view, Setup, the settings pages or the import worker (design/28 §3.1).
 
@@ -30,11 +30,11 @@ live view, Setup, the settings pages or the import worker (design/28 §3.1).
 
 No component on the PC talks to the internet during a service. The public hostnames
 resolve through the venue router; with the WAN down, DNS answers may fail once the OS
-cache expires. Two defences, both required:
+cache expires. Two defenses, both required:
 
-1. Install step: a hosts-file entry on the presentation PC mapping `hub`, `op`,
+1. Install step: a hosts-file entry on the booth computer mapping `hub`, `op`,
    `out1`..`out6` and `stage` names to the NAS LAN address. Verified by the install
-   checklist. This is the primary defence and makes WAN loss a non-event.
+   checklist. This is the primary defense and makes WAN loss a non-event.
 2. The degraded mode below covers the case where the hosts entry is missing or the NAS
    itself is down.
 
@@ -138,7 +138,7 @@ one diagnostic line; a restart then waits for the hub, as a window with no cache
 between the GO that named a new copy and the save of its pieces (a window's record names the copy at once, its pieces
 follow a frame or at the latest 5 s later): the window waits for the hub, and a screen whose hub is also down then paints
 nothing, where writing the whole state in that window would put the clone of the whole service (4 to 37 ms at 6 to 20
-MiB) back on the GO that follows a take-over. The operator's core keeps, in that case, the commands the hub had not
+MB) back on the GO that follows a takeover. The operator's core keeps, in that case, the commands the hub had not
 confirmed and the ids of the actions it had processed (only the state is dropped), and as the authority it writes its
 record whole until the copy is saved.
 
@@ -153,13 +153,13 @@ record whole until the copy is saved.
    accepts because it has no live session.
 
    The operator measures `adopt` first (design/27 §3.4). The hub closes a socket whose
-   message is over 16 MiB, so above 15 MiB it is never sent: the operator keeps the service
+   message is over 16 MB, so above 15 MB it is never sent: the operator keeps the service
    and holds it to End service, exactly like a service it started without the hub (below),
    and says so. At End service it ends the hub's older copy of the same playlist by adopting
    its own idle state (a few hundred bytes); a hub that went on to another playlist is
-   followed. Since design/29 D13 no goLive carries a takeover warning any more (A10): above
-   32 MiB it is refused (W58), and past the GO-lead size it carries W59's line ("Going live
-   beside the running service" below); a service between 15 and 32 MiB is held after an
+   followed. Since design/29 D13 no goLive carries a takeover warning anymore (A10): above
+   32 MB it is refused (W58), and past the GO-lead size it carries W59's line ("Going live
+   beside the running service" below); a service between 15 and 32 MB is held after an
    outage as described here until handback-ref (design/29 M3) removes the limit.
 
 4. If the hub has a different live playlist (another operator went live meanwhile), the
@@ -167,14 +167,14 @@ record whole until the copy is saved.
 
 ## Going live beside the running service
 
-The take-over's own apply holds the hub's live loop only for the parse of the prepared copy and two small writes (the
+The takeover's own apply holds the hub's live loop only for the parse of the prepared copy and two small writes (the
 copy is written by name, once: design/12 "The running service by reference").
 
 Design/29 §2.3 M8. Pressing Go live while a service runs (to pick up a fixed slide, or the next service)
 never holds the running one: the hub prepares the new playlist beside it (design/13 "Prepare before goLive",
 design/12), and until it is ready the screens keep showing the current service and GO, Next and Clear keep
 applying to it on time. The operator's toast (W41, design/29 §3) shows the progress: "Getting 'Sunday
-service' ready to go live (40 %). The screens keep showing the current service until then." (the second
+service' ready to go live (40%). The screens keep showing the current service until then." (the second
 sentence only while a service is live). While a service is live and the prepare has taken 5 s, the toast
 offers the hub's saved copy, if it has one: "Go live from the copy saved 3 days ago". Pressing it goes live
 from that copy at once, and the goLive carries the existing note ("Went live from the copy of this playlist
@@ -182,21 +182,21 @@ saved 3 days ago …"). The library's copy may take up to 30 s while it keeps ar
 it, and then the saved copy is used as before). End service pressed while a Go live is prepared cancels
 that Go live. With the hub unreachable, Go live is sent at once and follows "Going live without the hub".
 
-A service too large is refused before anything changes on the screens (W58, above 32 MiB); one past the
-size whose first save on a screen passes the GO lead (6 MiB; 3 MiB until the owner's answer of 2026-11-21,
-Q16.b: he wrote "6mb", read as 6 MiB) goes live with W59's critical line in the degraded list ("Going live
+A service too large is refused before anything changes on the screens (W58, above 32 MB); one past the
+size whose first save on a screen passes the GO lead (6 MB; 3 MB until the owner's answer of 2026-11-21,
+Q16.b: he wrote "6mb", read as 6 MB) goes live with W59's critical line in the degraded list ("Going live
 with this service takes a few seconds on the screens. Go live before the service starts."). Both sizes are
-defaults until a venue PC confirms them (design/29 D13, owner question 14).
+defaults until a booth computer confirms them (design/29 D13, owner question 14).
 
 ## Going live without the hub
 
 The gap the fallback bus leaves: the hub is down **before** the service (the NAS failed overnight). The
 fallback bus carries a service that is already live; a goLive needs the playlist resolved into its frozen
-copy, which only the hub did. Now the operator PC can do it too, when the operator asks.
+copy, which only the hub did. Now the booth computer can do it too, when the operator asks.
 
 ### Preparing: Download for offline use
 
-The playlist editor on the venue PC (operate PIN, full profile) has **Download for offline use**. It
+The playlist editor on the booth computer (operate PIN, full profile) has **Download for offline use**. It
 resolves the playlist from the operator's copy of the library (the same `resolvePlaylist` the hub runs,
 `packages/domain/src/goLive.ts`) and fills the operator's file cache (Cache API; the operator app asks the
 browser for persistent storage on every profile, so the files are not evicted under pressure) with every
@@ -242,7 +242,7 @@ mid-song is a risk with no benefit, so:
 authority returns to the hub with nothing transferred, and the windows are told `hubUp`. With the hub
 still away the PC stays the authority (and may go live locally again) until the hub returns.
 
-Services the hub started keep the existing behaviour below (_Hub returns_).
+Services the hub started keep the existing behavior below (_Hub returns_).
 
 ## A GO never waits for drawing
 
@@ -255,13 +255,13 @@ soon as they are made (design/14 "Late units"). Nothing that can take more than 
 
 - a jump to a slide that was not prepared draws it in its own live job without waiting for units; a GO while the
   slide's arm or warm job is still preparing it hurries that job (it stops waiting at its next turn);
-- the late parts are made below the live and armed cues' work, and drawn again in place with a cross-fade at
+- the late parts are made below the live and armed cues' work, and drawn again in place with a crossfade at
   most once per 0.3 s a slide, never ahead of a GO's raster; a GO during that fade ends it and flips at once;
 - the live playlist's slides are prepared ahead, in cue order, up to two thirds of the unit cache, and every GO
   pauses that work for its own.
 
 Health counts the slides shown with late parts (`unitsLate`; the operator's note W49 "Parts of 2 slides appeared
-a moment late on this screen."). For a venue that wants the earlier behaviour, the output URL switches
+a moment late on this screen."). For a venue that wants the earlier behavior, the output URL switches
 `?late=next` (late parts at the slide's next draw, no fade), `?warm=off` (no warm-up) and `?effects=base`
 (62a1c3a's drawing of effects and decorations) sit beside `?renderer=2d` (`apps/output/src/switches.ts`). Tests:
 `e2e/units-live.spec.ts` (a GO to a slide not prepared, a GO 50 ms after its arm, the warm-up ahead), the asset

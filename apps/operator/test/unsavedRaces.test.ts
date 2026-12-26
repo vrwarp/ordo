@@ -480,7 +480,7 @@ describe('drafts of an earlier visit', () => {
       return 'restore' as never;
     });
     await checkStartupDraftRecovery('edit');
-    expect(toasts().join()).toContain('offered again at the next start');
+    expect(toasts().join()).toContain('offered again next time');
     await journalFlushNow();
     expect(await journalReadAll()).toHaveLength(1);
   });
@@ -833,7 +833,7 @@ describe('a playlist changed on two computers', () => {
     expect(ids(stored)).toBe('yabcx');
     expect(sent.filter((r) => r.method === 'PUT')).toHaveLength(3);
     expect(usePlaylistOutbox.getState().entries.pl).toBeUndefined();
-    expect(toasts()).toEqual(['Saved together with what was changed in the playlist elsewhere.']);
+    expect(toasts()).toEqual(['Saved and merged with changes made on another device.']);
   });
 
   it.each(['a later save failed too', 'the page was loaded again'])(

@@ -260,7 +260,7 @@ test('a passage comes as slides that fit, a slide from another deck joins, and t
 
     await tools.click();
     await page.getByRole('menuitem', { name: 'Slides from a deck or file…' }).click();
-    await page.getByRole('searchbox', { name: 'Words on the slide' }).fill('big idea');
+    await page.getByRole('searchbox', { name: 'Text on the slide' }).fill('big idea');
     await page.locator('.finder button').first().click();
     const n = (await slides()).length;
     await page.getByRole('button', { name: 'Add slide', exact: true }).click();
@@ -356,7 +356,7 @@ test('a link shows one deck to someone without a PIN, who comments; ending it cl
     await page.getByLabel('Presentation title').fill('For Pastor Lee');
     await page.locator('[data-notes-dock="expanded"] textarea').fill('Only for me');
     await page.getByRole('button', { name: 'Share', exact: true }).click();
-    await page.getByRole('button', { name: 'Make a link' }).click();
+    await page.getByRole('button', { name: 'Create link' }).click();
     const url = await page.getByLabel('The link').inputValue();
     expect(url).toMatch(/#\/shared\/[\w-]+\.[\w-]+$/);
 
@@ -391,8 +391,8 @@ test('a link shows one deck to someone without a PIN, who comments; ending it cl
     await panel.getByRole('button', { name: 'All slides' }).click();
     await expect(panel).toContainText('Slide 2');
     await expect(panel.locator('.comment')).toContainText('Lee');
-    await panel.getByRole('button', { name: 'Answer' }).click();
-    await panel.getByLabel('Answer', { exact: true }).fill('Yes, it is');
+    await panel.getByRole('button', { name: 'Reply' }).click();
+    await panel.getByLabel('Reply', { exact: true }).fill('Yes, it is');
     await panel.getByRole('button', { name: 'Send' }).click();
     await expect(panel).toContainText('Yes, it is');
     await panel.getByRole('button', { name: 'Resolve' }).click();
@@ -400,7 +400,7 @@ test('a link shows one deck to someone without a PIN, who comments; ending it cl
     await expect(lee.locator('.comment')).toContainText('Resolved by Maria', { timeout: 25_000 });
 
     await page.getByRole('button', { name: 'Share', exact: true }).click();
-    await page.getByRole('button', { name: 'End it', exact: true }).click();
+    await page.getByRole('button', { name: 'Revoke', exact: true }).click();
     await expect(page.locator('[data-links]')).toHaveCount(0);
     await lee.reload();
     await expect(lee.locator('[data-link-problem]')).toContainText('This link has ended');
@@ -489,7 +489,7 @@ for (const [name, viewport] of [
       await page.getByRole('button', { name: 'Close comments' }).tap();
       await page.getByRole('button', { name: 'More', exact: true }).tap();
       await page.getByRole('menuitem', { name: 'Share a link…' }).tap();
-      await page.getByRole('button', { name: 'Make a link' }).tap();
+      await page.getByRole('button', { name: 'Create link' }).tap();
       await expect(page.getByLabel('The link')).toBeVisible();
       misses.push(...(await auditTargets(page, 'share', '[role=dialog]', [])));
       const url = await page.getByLabel('The link').inputValue();
@@ -500,7 +500,7 @@ for (const [name, viewport] of [
       await expect(page.locator('.deck-card')).toHaveCount(1);
       misses.push(...(await auditTargets(page, 'home', '.app.decks', [])));
       await page.getByRole('link', { name: 'Import' }).tap();
-      await expect(page.getByRole('heading', { name: 'Bring decks in' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Import decks' })).toBeVisible();
       misses.push(...(await auditTargets(page, 'import', '.app.decks', [])));
       expect(misses).toEqual([]);
     } finally {

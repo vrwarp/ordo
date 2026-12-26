@@ -106,7 +106,7 @@ export function FontsTab() {
     const own = isOwnCopy(family);
     const opener = document.activeElement;
     const ok = await confirmDialog(
-      own ? "Remove ordo's copy" : 'Remove match',
+      own ? 'Remove ordo’s copy' : 'Remove match',
       `Stop drawing ${family} with ${drawnWithText(family, names)}? Text in ${family} is drawn in another font until you upload ${family} or use the ${own ? 'copy' : 'match'} again.`,
       'Remove',
       true,

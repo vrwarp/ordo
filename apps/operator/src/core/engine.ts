@@ -350,13 +350,19 @@ export class CoreEngine {
       this.core.activateFallback({ hold: true, quiet: true });
     } else if (seed && snap?.held && this.now() - snap.at < RESUME_HELD_MS) {
       // A service this PC started without the hub: the hub never had it, so take it back.
-      this.log('warn', 'core restarted during a service started from this PC: resuming it');
+      this.log('warn', 'core restarted during a service started from this computer: resuming it');
       this.core.resumeHeld(snap.staleOnHub);
     } else if (seed && snap?.held) {
-      this.log('warn', 'a service started from this PC was left running too long ago: following the hub');
+      this.log(
+        'warn',
+        'a service started from this computer was left running too long ago: following the hub',
+      );
     } else if (seed && snap?.authority === 'fallback' && this.now() - snap.at < RESUME_AUTHORITY_MS) {
       // We were the authority when the previous core died: take it back at once (no second grace).
-      this.log('warn', 'core restarted while running the service from this PC: resuming as the authority');
+      this.log(
+        'warn',
+        'core restarted while running the service from this computer: resuming as the authority',
+      );
       this.core.activateFallback();
     } else if (snap?.pending.length) {
       this.core.restorePending(snap.pending);
@@ -523,7 +529,7 @@ export class CoreEngine {
         'warn',
         `hub refused the operator's session (${reason}): sign in again; ${
           authority
-            ? 'this PC keeps running the outputs until the hand-back after sign-in'
+            ? 'this computer keeps running the outputs until the hand-back after sign-in'
             : 'the outputs stay on the hub'
         }`,
       );
@@ -1074,7 +1080,7 @@ export class CoreEngine {
           bytesReady: p.bytesReady,
           bytesTotal,
           at: this.now(),
-          error: p.ready === total ? undefined : 'Cancelled',
+          error: p.ready === total ? undefined : 'Canceled',
         });
         return;
       }
@@ -1452,7 +1458,7 @@ export class CoreEngine {
     this.fillAbort?.abort();
     const cancelled = this.downloads.retain(new Set(files.map((f) => f.hash)));
     if (cancelled)
-      this.log('info', `operator cache: ${cancelled} download(s) cancelled (no longer in the manifest)`);
+      this.log('info', `operator cache: ${cancelled} download(s) canceled (no longer in the manifest)`);
     if (this.budgets.exceeded('cacheFill')) {
       this.downloads.abortAll();
       this.log('warn', 'operator cache: fill budget exceeded; not retrying until the operator asks');
@@ -1506,15 +1512,15 @@ export class CoreEngine {
         else
           this.toast(
             n.local
-              ? `Not done: ${commandLabel(n.command)}. Something in it is missing or too long.`
-              : `Not done: ${commandLabel(n.command)}. The hub did not accept it.`,
+              ? `Couldn’t run “${commandLabel(n.command)}”. Part of the command is missing or too long.`
+              : `Couldn’t run “${commandLabel(n.command)}”. The hub didn’t accept it.`,
             'warn',
           );
         return;
       }
       case 'unavailable':
         if (n.command.k === 'goLive') this.post({ t: 'ui', e: { k: 'goLiveError', reason: n.reason } });
-        else this.toast(`Not done: ${commandLabel(n.command)}. ${n.reason}`, 'warn');
+        else this.toast(`Couldn’t run “${commandLabel(n.command)}”. ${n.reason}`, 'warn');
         return;
       case 'fallback-on':
         this.log('warn', 'hub lost: operator is now the authority (fallback bus)');
@@ -1522,15 +1528,15 @@ export class CoreEngine {
         // Without a copy of the library the screens are not known, so none follows.
         this.toast(
           this.lib.settings.outputs.length
-            ? 'The hub is not reachable: the service keeps running from this PC.'
-            : 'The hub is not reachable: the service keeps running from this PC. The screens stay as they are: this computer has no copy of which there are.',
+            ? 'The hub isn’t reachable: the service keeps running from this computer.'
+            : 'The hub isn’t reachable: the service keeps running from this computer. The screens stay as they are because this computer has no saved list of screens.',
           'warn',
           8000,
         );
         return;
       case 'fallback-off':
         this.log('info', 'hub back: authority returned to the hub');
-        this.toast('The hub is back and runs the service again.', 'ok');
+        this.toast('The hub is back and running the service again.', 'ok');
         // A conflict dialog still open (End service pressed while it asked) has nothing left to decide.
         this.post({ t: 'ui', e: { k: 'conflict' } });
         return;
@@ -1545,29 +1551,32 @@ export class CoreEngine {
         });
         return;
       case 'local-live':
-        this.log('warn', `went live from this PC without the hub: ${n.playlist}`);
+        this.log('warn', `went live from this computer without the hub: ${n.playlist}`);
         if (!demoWithoutHub())
           this.toast(
-            `Running from this PC: ${n.playlist}. The screens follow this PC until End service.`,
+            `Running from this computer: ${n.playlist}. The screens follow this computer until End service.`,
             'warn',
             10_000,
           );
         void this.persist();
         return;
       case 'hub-back-held':
-        this.log('info', 'hub back during a service started from this PC: the service stays on this PC');
+        this.log(
+          'info',
+          'hub back during a service started from this computer: the service stays on this computer',
+        );
         this.toast(
-          'The hub is back. This service keeps running from this PC until End service.',
+          'The hub is back. This service keeps running from this computer until End service.',
           'info',
           10_000,
         );
         return;
       case 'held-ended':
-        this.log('info', 'service started from this PC ended');
+        this.log('info', 'service started from this computer ended');
         this.toast(
           n.hubConnected
             ? 'Service ended. The hub takes over again.'
-            : 'Service ended. The hub is still not reachable; this PC runs the screens until it is back.',
+            : 'Service ended. The hub is still not reachable; this computer will run the screens until it’s back.',
           'ok',
           8000,
         );
@@ -1576,10 +1585,10 @@ export class CoreEngine {
       case 'adopt-too-large':
         this.log(
           'warn',
-          `hand-back refused locally: the live state is ${formatBytes(n.bytes)}, over ${formatBytes(n.max)}; the service stays on this PC until End service`,
+          `hand-back refused locally: the live state is ${formatBytes(n.bytes)}, over ${formatBytes(n.max)}; the service stays on this computer until End service`,
         );
         this.toast(
-          `The hub is back, but this service is too large to hand back to it (${formatBytes(n.bytes)}). It keeps running from this PC until End service; the hub takes over after that.`,
+          `The hub is back, but this service is too large to hand back to it (${formatBytes(n.bytes)}). It keeps running from this computer until End service; the hub takes over after that.`,
           'warn',
           12_000,
         );

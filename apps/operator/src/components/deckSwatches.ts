@@ -1,5 +1,6 @@
 import { hexToRgba, type Presentation, type Rgba, rgbaHex, type Theme } from '@ordo/domain';
 import { createContext, useContext, useMemo } from 'react';
+import { thisApp } from '../state/session.ts';
 import { type ColorSwatch, DEFAULT_SWATCHES } from './colorMath.ts';
 
 /** Colours offered after the deck's own: the Office theme's, which most church decks start from. */
@@ -124,7 +125,7 @@ export function deckColors(p: Presentation | undefined, theme?: Theme): ColorSwa
   }
   const out: ColorSwatch[] = deck.map((color, i) => ({
     color,
-    name: `${i === 0 && theme ? 'Theme color' : 'Deck color'} ${rgbaHex(color)}`,
+    name: `${i === 0 && theme ? 'Theme color' : thisApp() === 'decks' ? 'Deck color' : 'Presentation color'} ${rgbaHex(color)}`,
   }));
   for (const s of STANDARD_COLORS) if (!deck.some((d) => sameColor(d, s.color))) out.push(s);
   return out;

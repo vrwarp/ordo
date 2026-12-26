@@ -33,7 +33,7 @@ export async function googlePicture(
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const none = (why: string) => new HttpError(502, 'google_picture', why);
   let url = atGoogle(address);
-  if (!url) throw new HttpError(400, 'bad_request', 'That is not a picture of Google Slides.');
+  if (!url) throw new HttpError(400, 'bad_request', 'That is not an image from Google Slides.');
   try {
     for (let hop = 0; hop <= REDIRECTS; hop++) {
       const res = await get(url.href, { signal, redirect: 'manual' });
@@ -46,24 +46,24 @@ export async function googlePicture(
       }
       if (!res.ok || !res.body) {
         await res.body?.cancel();
-        throw none(`Google did not give the picture (${res.status}).`);
+        throw none(`Google did not return the image (HTTP ${res.status}).`);
       }
       const parts: Uint8Array[] = [];
       let size = 0;
       // Leaving the loop early cancels the rest.
       for await (const part of res.body as unknown as AsyncIterable<Uint8Array>) {
         size += part.length;
-        if (size > MAX_BYTES) throw none('The picture is too large.');
+        if (size > MAX_BYTES) throw none('The image is too large.');
         parts.push(part);
       }
       const bytes = Buffer.concat(parts);
       const is = sniff(bytes.subarray(0, 64));
-      if (!is || !['jpg', 'png', 'gif'].includes(is.ext)) throw none('That is not a picture ordo can show.');
+      if (!is || !['jpg', 'png', 'gif'].includes(is.ext)) throw none('That is not an image ordo can show.');
       return { mime: is.mime, bytes };
     }
   } catch (e) {
     if (e instanceof HttpError) throw e;
     throw none('Google could not be reached from the hub.');
   }
-  throw none('Google did not give the picture.');
+  throw none('Google did not return the image.');
 }

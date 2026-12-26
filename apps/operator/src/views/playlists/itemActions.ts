@@ -121,7 +121,7 @@ export function slideMenu(o: {
     slide && !slide.hidden && item.kind === 'presentation' && onSkipSlides
       ? [
           {
-            label: `${skipped ? "Don't skip slide" : 'Skip slide'}${skipWaits ? ` (${skipWaits})` : ''}`,
+            label: `${skipped ? 'Don’t skip slide' : 'Skip slide'}${skipWaits ? ` (${skipWaits})` : ''}`,
             disabled: !!skipWaits,
             onSelect: () => onSkipSlides(toggledSlide(item, slide.id)),
           },

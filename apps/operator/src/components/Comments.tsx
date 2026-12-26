@@ -96,13 +96,13 @@ export function CommentThread(props: {
         <div key={c.id} className="comment-one">
           <div className="comment-who">
             <b>{c.name}</b>
-            {c.guest && <span className="tag">by link</span>}
+            {c.guest && <span className="tag">Via link</span>}
             <span className="muted small">{when(c.at)}</span>
             {props.onDelete && (props.mayDelete?.(c) ?? true) && (
               <button
                 type="button"
                 className="ghost small"
-                aria-label={`Delete the comment of ${c.name}`}
+                aria-label={`Delete ${c.name}’s comment`}
                 onClick={() => props.onDelete?.(c)}
               >
                 Delete
@@ -115,7 +115,7 @@ export function CommentThread(props: {
       {first.resolvedBy && <span className="muted small">Resolved by {first.resolvedBy}</span>}
       {answering ? (
         <CommentBox
-          label="Answer"
+          label="Reply"
           autoFocus
           onSay={async (t) => {
             const ok = await props.onAnswer(t);
@@ -127,7 +127,7 @@ export function CommentThread(props: {
         <div className="row">
           {!first.resolvedBy && (
             <button type="button" className="small ghost" onClick={() => setAnswering(true)}>
-              Answer
+              Reply
             </button>
           )}
           {props.onResolve && (
@@ -136,7 +136,7 @@ export function CommentThread(props: {
               className="small ghost"
               onClick={() => props.onResolve?.(!first.resolvedBy)}
             >
-              {first.resolvedBy ? 'Open again' : 'Resolve'}
+              {first.resolvedBy ? 'Reopen' : 'Resolve'}
             </button>
           )}
         </div>

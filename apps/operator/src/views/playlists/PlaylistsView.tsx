@@ -106,7 +106,7 @@ export function PlaylistsView({ id }: { id?: string }) {
             noteGoLive ? (
               <div style={{ display: 'grid', gridTemplateRows: 'auto 1fr', height: '100%' }}>
                 <div className="muted small go-live-note" data-go-live-note>
-                  Go live from the venue PC.
+                  Go live from the booth computer.
                 </div>
                 <div style={{ minHeight: 0 }}>{editor(current)}</div>
               </div>

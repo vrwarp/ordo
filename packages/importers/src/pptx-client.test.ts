@@ -379,7 +379,7 @@ describe('a looping PowerPoint show with every slide timed (the client path)', (
       'heavy.pptx',
     );
     const line =
-      'Slide 1 has too much drawing detail for ordo to read, so only its text was imported. In PowerPoint, save the artwork as a picture and import again.';
+      'Slide 1 has too much drawing detail for ordo to read, so only its text was imported. In PowerPoint, save the artwork as an image and import again.';
     expect(r.log.filter((l) => l.includes(line))).toHaveLength(1);
   });
 

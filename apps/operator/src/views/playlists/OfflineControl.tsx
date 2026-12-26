@@ -41,17 +41,17 @@ export function OfflineControl(props: { playlistId: string; rev: number }) {
   if (downloading) {
     status = `Downloading ${entry.ready} of ${files(entry.total)} · ${mb(entry.bytesReady)} of ${mb(entry.bytesTotal)}`;
   } else if (check && !check.ok) {
-    status = `Cannot run from this PC: ${check.error}`;
+    status = `Can’t run from this computer: ${check.error}`;
     tone = 'red';
   } else if (ready) {
     status =
       check.files === 0
         ? 'Ready offline (no media files)'
-        : `Ready offline · ${files(check.files)} on this PC`;
+        : `Ready offline · ${files(check.files)} on this computer`;
     if (entry?.at) detail = `Downloaded ${new Date(entry.at).toLocaleString()}`;
     tone = 'green';
   } else if (check?.ok) {
-    status = `${check.missing.length} of ${files(check.files)} not on this PC`;
+    status = `${check.missing.length} of ${files(check.files)} not on this computer`;
     tone = 'amber';
   } else status = 'Checking…';
   if (entry?.error && !downloading) status += ` (${entry.error})`;

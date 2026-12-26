@@ -63,7 +63,7 @@ export const DeckCard = memo(function DeckCard(props: {
           </div>
           <div className="deck-meta">
             {n} slide{n === 1 ? '' : 's'} · {ago(p.updatedAt)}
-            {locked && <span className="tag amber">in the live service</span>}
+            {locked && <span className="tag amber">In live service</span>}
             {unsaved && (
               <span className="tag amber" title="Your last changes are only on this computer" data-not-saved>
                 Not saved yet
@@ -115,8 +115,8 @@ export const DeckCard = memo(function DeckCard(props: {
 
 export const MARKS: Record<Mark, { icon: IconName; label: string; title: string }> = {
   private: { icon: 'lock', label: 'Private', title: 'Only you can open it' },
-  shared: { icon: 'users', label: 'Shared', title: 'You share it with people, a team or everyone' },
-  booth: { icon: 'monitor', label: 'Booth', title: 'Shared with Booth: it can be used in a service' },
+  shared: { icon: 'users', label: 'Shared', title: 'Shared with people, a team, or everyone' },
+  booth: { icon: 'monitor', label: 'Booth', title: 'Shared with Booth for use in a service' },
 };
 
 /** Whose it is when it is not mine, what I may only do with it, who has it, and where it is. */
@@ -136,7 +136,7 @@ export function DeckAbout(props: { access: ItemAccess; where?: string; folder?: 
               The church
             </span>
           ))}
-        {a.can === 'view' && <span className="deck-mark">You can view</span>}
+        {a.can === 'view' && <span className="deck-mark">View-only</span>}
         {marksOf(a).map((m) => (
           <span key={m} className="deck-mark" title={MARKS[m].title} data-mark={m}>
             <Icon name={MARKS[m].icon} size={14} />
@@ -144,7 +144,7 @@ export function DeckAbout(props: { access: ItemAccess; where?: string; folder?: 
           </span>
         ))}
         {folder && (
-          <span className="deck-mark deck-folder" title={`In the folder “${folder}”`}>
+          <span className="deck-mark deck-folder" title={`In folder “${folder}”`}>
             <Icon name="folder" size={14} />
             <span className="ellipsis">{folder}</span>
           </span>

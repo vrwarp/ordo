@@ -62,7 +62,7 @@ export function PresentationPanel({
       </div>
       {songTools && !readOnly && <SongKindTools p={p} songs={songs} />}
       <TextField
-        label="Tags (comma separated)"
+        label="Tags (comma-separated)"
         value={(meta.tags ?? []).join(', ')}
         disabled={readOnly}
         commitOnBlur
@@ -94,7 +94,8 @@ export function PresentationPanel({
             onChange={(v) => set((q) => ({ ...q, loop: { defaultSlideMs: Math.round(v * 1000) } }))}
           />
           <span className="muted small">
-            The slides run by themselves, over and over. The Slide panel gives one slide a time of its own.
+            Slides advance automatically in a loop. Use the Slide panel to set a custom duration for an
+            individual slide.
           </span>
         </div>
       )}
@@ -129,10 +130,10 @@ export function PresentationPanel({
                 type="button"
                 className="small"
                 disabled={readOnly}
-                title="Cut the whole song again to this many lines on a slide"
+                title="Reflow the whole song to this many lines per slide"
                 onClick={() => reflowNow(p.linesPerSlide ?? 2)}
               >
-                Re-flow now
+                Reflow now
               </button>
             )}
           </div>
@@ -322,7 +323,7 @@ export function SongKindTools({ p, songs = true }: { p: Presentation; songs?: bo
           Convert to song
         </button>
         <span className="muted">
-          Sections from labels such as Verse 1 or Chorus; the slides keep their look.
+          Creates sections from labels such as Verse 1 or Chorus; slides keep their look.
         </span>
       </div>
     );

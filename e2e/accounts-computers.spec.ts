@@ -390,7 +390,7 @@ test('who runs a service without "Keep me signed in" still has the screens after
     await expect.poll(library).toBe(true);
 
     p.hub.kill();
-    await expect(page.locator('.toast')).toContainText('running from this PC', { timeout: 30_000 });
+    await expect(page.locator('.toast')).toContainText('running from this computer', { timeout: 30_000 });
     // Signed out now, nothing could open the page again.
     await page.locator('[data-account]').first().click();
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();

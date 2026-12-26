@@ -49,7 +49,7 @@ export function NewFolderDialog(props: { inside?: string; place?: Place; onClose
             Cancel
           </button>
           <button type="submit" form="new-folder" className="primary" disabled={!name.trim() || busy}>
-            Make the folder
+            Create folder
           </button>
         </>
       }
@@ -68,17 +68,17 @@ export function NewFolderDialog(props: { inside?: string; place?: Place; onClose
         {share && (
           <label className="check">
             <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
-            Share it with {place?.place === 'everyone' ? 'everyone in Decks' : place?.name}: they can open and
-            change everything in it
+            Share with {place?.place === 'everyone' ? 'everyone in Decks' : place?.name}: they can open and
+            edit everything in it
           </label>
         )}
         <p className="muted small" style={{ margin: 0 }}>
           {others
-            ? `Whoever has “${above.name}” can open this folder too.`
+            ? `Anyone with access to “${above.name}” can open this folder too.`
             : shared
               ? 'You own the folder. Others can add decks to it.'
               : alone
-                ? 'Only you can open it, until you share it.'
+                ? 'Only you can open it until you share it.'
                 : 'Everyone in Decks and Booth can open it.'}
         </p>
       </form>
@@ -145,7 +145,7 @@ export function MoveDialog(props: { what: Shared; id: string; name: string; onCl
       <span className="ellipsis" title={label}>
         {label}
       </span>
-      {here && <span className="muted small">it is here</span>}
+      {here && <span className="muted small">Current folder</span>}
     </label>
   );
   return (
@@ -165,7 +165,7 @@ export function MoveDialog(props: { what: Shared; id: string; name: string; onCl
       }
     >
       <div className="col">
-        <div className="move-list" role="radiogroup" aria-label="Where to">
+        <div className="move-list" role="radiogroup" aria-label="Destination folder">
           {row(null, 'Not in a folder', 0, from === undefined)}
           {choices.map((s) => (
             <div key={s.place}>
@@ -175,20 +175,20 @@ export function MoveDialog(props: { what: Shared; id: string; name: string; onCl
           ))}
         </div>
         {!choices.length && (
-          <span className="muted">There is no other folder you can put it into. Make one first.</span>
+          <span className="muted">There’s no other folder you can move it into. Create one first.</span>
         )}
         {from !== undefined && !known && (
-          <span className="muted">It is in a folder that is not shared with you.</span>
+          <span className="muted">It’s in a folder that isn’t shared with you.</span>
         )}
         <div className="move-effect" aria-live="polite" data-move-effect>
           {failed ? (
             <span className="error-text">{failed}</span>
           ) : to === undefined ? (
             <span className="muted">
-              Choose a place. You see who gains and who loses access before it moves.
+              Choose a destination. You’ll see who gains or loses access before moving it.
             </span>
           ) : !effect ? (
-            <span className="muted">Looking who has it there…</span>
+            <span className="muted">Checking who has access there…</span>
           ) : effect.gains.length || effect.loses.length ? (
             <>
               {effect.gains.length > 0 && (

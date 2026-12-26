@@ -42,7 +42,7 @@ export const PAGE_LABELS: Record<string, string> = {
   midi: 'MIDI settings',
   messages: 'Stage messages settings',
   general: 'General settings',
-  pins: 'PINs settings',
+  pins: 'PINs and phones settings',
 };
 
 type WithId = { id: string };
@@ -185,7 +185,7 @@ export async function saveSettingsDraft<K extends keyof Settings>(key: K, quiet 
       });
       syncRegistry(undefined, key);
     }
-    if (!quiet) toast('Saved.', 'ok', 2000);
+    if (!quiet) toast('Saved', 'ok', 2000);
     return true;
   } catch (e) {
     const cur = useSettingsDraftStore.getState().entries[key] as SettingsEntry<K> | undefined;
@@ -221,7 +221,7 @@ export async function saveScreensDraft(): Promise<boolean> {
   }
   if (dirty('outputs') && !(await saveSettingsDraft('outputs', true))) return false;
   if (dirty('looks') && !(await saveSettingsDraft('looks', true))) return false;
-  toast('Saved.', 'ok', 2000);
+  toast('Saved', 'ok', 2000);
   return true;
 }
 

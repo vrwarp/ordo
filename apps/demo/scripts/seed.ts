@@ -501,7 +501,7 @@ async function main() {
     const sermon: [LayoutId, LayoutText, string?][] = [
       [
         'title',
-        { title: 'Who is my neighbour?', subtitle: 'Luke 10 · Maria' },
+        { title: 'Who is my neighbor?', subtitle: 'Luke 10 · Maria' },
         'Welcome everyone. Ask: **who helped you this week?** Give them a minute.',
       ],
       ['quote', { body: verses[2]![0] as string, caption: `Luke 10:${verses[2]![1]} (WEB)` }],
@@ -615,12 +615,12 @@ async function main() {
           card(
             'Try it',
             'Import a ProPresenter file',
-            'Library → Import accepts .pro, .probundle and .proPlaylist.',
+            'Library → Import accepts .pro, .probundle, and .proPlaylist.',
           ),
           card(
             'Reset anytime',
             'Make this sample your own',
-            'Click "demo" in the top bar whenever you want to reset back to this sample.',
+            'Click “demo” in the top bar whenever you want to reset to this sample.',
           ),
         ],
         { backgroundMediaId: dusk.id },

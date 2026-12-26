@@ -6,7 +6,7 @@ import './people.css';
 export const PEOPLE_TABS = [
   ['people', 'People'],
   ['teams', 'Teams'],
-  ['history', 'History of access'],
+  ['history', 'Access history'],
 ] as const;
 export type PeopleTab = (typeof PEOPLE_TABS)[number][0];
 

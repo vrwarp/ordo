@@ -62,10 +62,10 @@ export const MOTION_RESTART_MS = 2000;
 const WELL_MS = 10 * 60_000;
 
 const GIVEN_UP = {
-  none: 'still pictures: this computer has no suitable graphics',
-  refused: 'still pictures: the renderer cannot take moving ones',
-  lost: 'still pictures: the graphics driver kept failing',
-  error: 'still pictures: the drawing kept failing',
+  none: 'still images: this computer has no suitable graphics',
+  refused: 'still images: the renderer cannot play animated backgrounds',
+  lost: 'still images: the graphics driver kept failing',
+  error: 'still images: rendering kept failing',
 } as const;
 
 /**
@@ -195,12 +195,12 @@ export class MotionHost {
   status(): string | undefined {
     if (!this.on) return undefined;
     if (this.givenUp) return GIVEN_UP[this.givenUp];
-    if (!this.worker) return this.slots.length && !this.allowed ? 'still pictures: no WebGPU' : undefined;
+    if (!this.worker) return this.slots.length && !this.allowed ? 'still images: no WebGPU' : undefined;
     const r = this.report;
     if (!r) return 'starting';
     const parts = [`${r.moving} moving, ${r.held} ready`];
     if (r.stopped) parts.push(`${r.stopped} still (too slow or unknown)`);
-    if (r.moving) parts.push(`${r.frames} pictures/s`);
+    if (r.moving) parts.push(`${r.frames} frames/s`);
     if (r.gpuMs !== undefined) parts.push(`${r.gpuMs} ms each`);
     return parts.join(', ');
   }

@@ -270,7 +270,7 @@ export class Auth {
    */
   async setup<T>(operatePin: string, editPin: string, then: () => T): Promise<T> {
     const unset = () => {
-      if (this.storedPins()) throw new HttpError(409, 'already_setup', 'PINs are already set');
+      if (this.storedPins()) throw new HttpError(409, 'already_setup', 'PINs are already set.');
     };
     unset();
     const pins = await this.hashPins(operatePin, editPin);
@@ -285,7 +285,7 @@ export class Auth {
 
   async changePin(role: SessionRole, pin: string, keepSessionId?: string): Promise<void> {
     const cur = this.pins();
-    if (!cur) throw badRequest('Set the PINs first');
+    if (!cur) throw badRequest('Set the PINs first.');
     if (!validPin(pin)) throw badRequest('PINs are 6 to 12 digits.', 'weak_pin');
     const other = role === 'operate' ? cur.edit : cur.operate;
     if (await argonVerify(other, pin))

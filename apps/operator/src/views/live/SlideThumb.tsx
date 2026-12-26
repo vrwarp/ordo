@@ -180,7 +180,7 @@ export const SlideThumb = memo(function SlideThumb(props: {
 /** Next steps over the slide: this service skips it, or the presentation itself hides it. */
 export function HiddenSlideTag({ skipped }: { skipped: boolean }) {
   return (
-    <span className="tag" title="Next skips this slide. On Live, a double click shows it." data-hidden-slide>
+    <span className="tag" title="Next skips this slide. On Live, a double-click shows it." data-hidden-slide>
       {skipped ? 'skipped' : 'hidden'}
     </span>
   );

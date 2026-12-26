@@ -99,7 +99,7 @@ describe('pre-service loop music that is not ready', () => {
       {
         cueIndex: -1,
         reason:
-          '"Organ prelude" (the music of "Announcements") is still processing; the item plays without music; Go live again once it is ready',
+          '"Organ prelude" (the music of "Announcements") is still processing; the item plays without music. Go live again once it is ready.',
       },
     ]);
     expect(state.cues.every((c) => !c.slideAudio)).toBe(true);
@@ -121,7 +121,7 @@ describe('pre-service loop music that is not ready', () => {
     };
     expect(body.error.code).toBe('media_in_use');
     expect(body.error.message).toBe(
-      '“Organ prelude” is used by the playlist “Sunday 10:00”. Until it is replaced they go live without it, or cannot go live.',
+      '"Organ prelude" is used by the playlist "Sunday 10:00". Until it is replaced, they will go live without it or will not be able to go live.',
     );
     expect(body.error.presentations).toEqual([]);
     expect(body.error.playlists).toEqual([{ id: pl.id, name: 'Sunday 10:00' }]);

@@ -264,7 +264,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         },
         { label: 'Paste', shortcut: fmtShortcut('V'), disabled: readOnly, onSelect: () => h.onPaste(false) },
         {
-          label: 'Paste without formatting',
+          label: 'Paste as plain text',
           shortcut: fmtShortcut('V', { shift: true }),
           disabled: readOnly,
           onSelect: () => h.onPaste(true),
@@ -272,7 +272,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         LINE,
         { label: 'Select all slides', disabled: h.layouts, onSelect: pickAllSlides },
         {
-          label: 'Select all on the slide',
+          label: 'Select all objects',
           disabled: !slide?.objects.length,
           onSelect: () =>
             slide &&
@@ -289,7 +289,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         },
         { label: 'Delete', shortcut: 'Del', disabled: noObj, onSelect: () => deleteSelection() },
         LINE,
-        { label: 'Find and replace', shortcut: fmtShortcut('F'), onSelect: h.onFind },
+        { label: 'Find and replace…', shortcut: fmtShortcut('F'), onSelect: h.onFind },
       ],
     },
     {
@@ -316,12 +316,12 @@ export function DecksHeader(h: DecksHeaderProps) {
           disabled: deckLocked,
           items: [
             {
-              label: 'Add a vertical guide',
+              label: 'Add vertical guide',
               disabled: guides.x.length >= 40,
               onSelect: () => setGuides({ ...guides, x: [...guides.x, free(guides.x, 960)] }),
             },
             {
-              label: 'Add a horizontal guide',
+              label: 'Add horizontal guide',
               disabled: guides.y.length >= 40,
               onSelect: () => setGuides({ ...guides, y: [...guides.y, free(guides.y, 540)] }),
             },
@@ -396,7 +396,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         },
         LINE,
         {
-          label: 'Picture brightness and contrast',
+          label: 'Image brightness and contrast',
           disabled: obj?.type !== 'image',
           onSelect: () => {
             if (obj) openPanelSection(obj.id, 'content');
@@ -428,7 +428,7 @@ export function DecksHeader(h: DecksHeaderProps) {
           onSelect: () => deleteSlides(several),
         },
         {
-          label: `Skip ${slideWord}`,
+          label: `Hide ${slideWord}`,
           checked: !!slide?.hidden,
           disabled: readOnly || noSlides || !slide,
           onSelect: () => slide && skipSlides(several, !slide.hidden),
@@ -469,7 +469,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         },
         {
           kind: 'submenu',
-          label: 'Align on slide',
+          label: 'Align to slide',
           disabled: noObj,
           items: ALIGN.map(([to, label]) => ({ label, onSelect: () => alignSelection(to) })),
         },
@@ -515,7 +515,7 @@ export function DecksHeader(h: DecksHeaderProps) {
           <div className="gs-name-row">
             <input
               ref={title}
-              aria-label="Presentation title"
+              aria-label="Deck title"
               className="gs-title"
               value={p.title}
               style={{ width: `${Math.min(46, Math.max(8, p.title.length + 2))}ch` }}
@@ -528,7 +528,7 @@ export function DecksHeader(h: DecksHeaderProps) {
               aria-label={h.saveWord}
               disabled={!h.canSave}
               onClick={h.onSave}
-              title={h.closed ? undefined : 'Every change is saved by itself'}
+              title={h.closed ? undefined : 'Changes are saved automatically'}
             >
               {h.saveWord === 'Saved' && <Icon name="check" size={14} />}
               {h.saveWord}
@@ -598,7 +598,7 @@ export function DecksHeader(h: DecksHeaderProps) {
               else if (paint.paint) stopPaint();
               else startPaint();
             }}
-            title="Copy the formatting to the next thing you click. Double-click to do it several times."
+            title="Copy formatting to the next object you click. Double-click to apply it multiple times."
             aria-label="Paint format"
           >
             <Icon name="paint" size={18} />

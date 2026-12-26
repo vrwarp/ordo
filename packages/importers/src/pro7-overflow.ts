@@ -155,8 +155,8 @@ export function cutNote(slides: readonly number[]): string {
   const last = more ? `${more} more` : named.pop();
   const list = named.length ? `${named.join(', ')} and ${last}` : String(last);
   return (
-    `text on slide${slides.length > 1 ? 's' : ''} ${list} is probably too big for its box (an estimate). ` +
-    `ProPresenter would cut it at the box; it is imported whole. To cut it too, select the text box in the editor ` +
-    `and set "${TEXT_OVERFLOW_LABEL}" to "${textOverflowLabel('clip')}"`
+    `Text on slide${slides.length > 1 ? 's' : ''} ${list} is probably too big for its box (an estimate). ` +
+    `ProPresenter would clip it at the box; it is imported whole. To clip it here too, select the text box in the editor ` +
+    `and set "${TEXT_OVERFLOW_LABEL}" to "${textOverflowLabel('clip')}".`
   );
 }

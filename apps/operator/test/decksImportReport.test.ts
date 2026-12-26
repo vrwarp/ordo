@@ -23,9 +23,9 @@ describe('the imports of a drop (design/31 W12)', () => {
 
   it('says what a closed box came to', () => {
     const { done } = importReport(started, { a: job('a', 'done', { presentationId: 'p1', slides: 3 }) });
-    expect(finishedLine(done, 1)).toBe('“a” is imported.');
-    expect(finishedLine(done, 4)).toBe('1 of 4 decks are imported.');
-    expect(finishedLine([], 1)).toBe('The import is done.');
+    expect(finishedLine(done, 1)).toBe('Imported “a”.');
+    expect(finishedLine(done, 4)).toBe('Imported 1 of 4 decks.');
+    expect(finishedLine([], 1)).toBe('Import complete.');
   });
 
   it('says in plain words what to look at, and nothing for a deck that came over whole', () => {
@@ -39,16 +39,16 @@ describe('the imports of a drop (design/31 W12)', () => {
     ]);
     expect(say({ missingFonts: ['Bebas'] })).toEqual(['Some fonts may look a little different.']);
     expect(say({}, { missing: 2 })).toEqual(['Something is missing on 2 slides.']);
-    expect(say({ picture: 1 })).toEqual(['1 slide came in as a picture, so the words cannot be edited.']);
-    expect(say({ picture: 2, libreoffice: false })).toEqual(['2 slides kept only the words.']);
-    const drawing = 'Some pictures are still being drawn. You can open the deck now.';
+    expect(say({ picture: 1 })).toEqual(['1 slide came in as an image, so the text can’t be edited.']);
+    expect(say({ picture: 2, libreoffice: false })).toEqual(['2 slides kept only text.']);
+    const drawing = 'Some images are still being rendered. You can open the deck now.';
     expect(say({ pending: 3 }, { drawing: job('lo', 'running') })).toEqual([drawing]);
     expect(say({ pending: 3 }, { drawing: job('lo', 'done', { failed: 0 }) })).toEqual([]);
     expect(say({ pending: 3 }, { drawing: job('lo', 'failed') })).toEqual([
       'Something is missing on 3 slides.',
     ]);
     expect(worthALook(undefined, { ...none, asPictures: true })).toEqual([
-      'The slides came in as pictures, so their words cannot be edited.',
+      'The slides were imported as images, so their text can’t be edited.',
     ]);
   });
 });

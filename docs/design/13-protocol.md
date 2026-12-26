@@ -17,7 +17,7 @@ The live events of pre-rendered slides (`prerender.add`, `prerender.use`) are de
 | `live.resync`    | any              | `{}`                                                     | Ask for a full state                                                                                                                                           |
 | `health`         | output, stage    | `OutputHealth` minus `lastSeenHub`                       | Once per second                                                                                                                                                |
 | `cache.progress` | output, operator | `{ ready, total }`                                       | During service cache fill                                                                                                                                      |
-| `rtc.signal`     | operator, output | `{ to: outputId                                          | 'operator', sdp?, ice? }`                                                                                                                                      | Program-view signalling |
+| `rtc.signal`     | operator, output | `{ to: outputId                                          | 'operator', sdp?, ice? }`                                                                                                                                      | Program-view signaling |
 | `surface.event`  | operator         | `{ device, control, value }`                             | Optional telemetry of surface presses                                                                                                                          |
 
 `hello`'s `view: 'lectern'` marks a lectern on the stage output's link (design/16 "Lectern"): the hub
@@ -127,7 +127,7 @@ Design/29 §2.3 M8. Going live has two steps, so a mid-service Go live never hol
 A goLive sent without step 1 (an older operator, `/actions`, a script) is prepared the same way before it
 enters the command queue; commands sent after it then apply to the running service until it is ready.
 goLives keep their order among themselves. End service keeps its order with them: a goLive sent before it
-and still being prepared is cancelled (its fetch abandoned) and refused with "Go live cancelled by End
+and still being prepared is canceled (its fetch abandoned) and refused with "Go live canceled by End
 service" (`GOLIVE_ENDED_REASON`; the operator shows no dialog for it), so the screens never go live again
 after the service was ended; a goLive sent after End service prepares afresh. No WebSocket message is added: the operator learns the progress
 from the long poll (`packages/protocol` `LIVE_PREPARE_PATH`, `LivePrepareReq`, `LivePrepareRes`).
@@ -200,7 +200,7 @@ hub's parse strips them:
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `unitsMade`      | units the window's asset worker has made since it started                                                                                                                                                                                 |
 | `unitsLate`      | slides the window showed before all their units were ready, whose late parts faded in a moment later (counted once a showing); the operator shows W49 "Parts of 2 slides appeared a moment late on this screen." (design 29 §3) as a note |
-| `unitCacheBytes` | bytes the asset worker's unit cache holds now (at most 192 MiB; warm-up stops at two thirds)                                                                                                                                              |
+| `unitCacheBytes` | bytes the asset worker's unit cache holds now (at most 192 MB; warm-up stops at two thirds)                                                                                                                                               |
 
 ## Versioning
 
@@ -217,7 +217,7 @@ compute from the same state, event, message or stored document bumps it (M5 wave
 layout ignored) and fails until the change records its digest, with a new version when the
 meaning changed.
 
-## Program view signalling
+## Program view signaling
 
 Operator sends `rtc.signal` to each output with an SDP offer for a receive-only video
 transceiver; outputs answer with a track from `canvas.captureStream(10)` scaled to

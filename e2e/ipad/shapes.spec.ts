@@ -56,7 +56,7 @@ test('Add → Shape, Line and Progress are 44 px galleries; a star inserts; the 
     await panel.locator('[data-insert-tile="chart"]').tap();
     await panel.getByRole('gridcell', { name: 'Progress', exact: true }).tap();
     await expect(
-      panel.locator('[data-gallery="progress-chart"]').getByRole('button', { name: 'Insert progress' }),
+      panel.locator('[data-gallery="progress-chart"]').getByRole('button', { name: 'Insert progress chart' }),
     ).toBeVisible();
     expect(await auditTargets(page, 'progress gallery', '.ins-pop', except)).toEqual([]);
     await panel.getByRole('button', { name: 'Back' }).first().tap();

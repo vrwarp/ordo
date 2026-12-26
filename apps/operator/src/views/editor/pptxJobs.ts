@@ -84,7 +84,7 @@ async function takeOver(pid: string): Promise<boolean> {
 
 /** The toast when unsaved edits kept a re-import's revision out of the editor. */
 export const REIMPORT_HELD =
-  'You changed slides the re-import rebuilt meanwhile: the editor still shows your version. Save to choose which to keep.';
+  'You edited slides while the re-import was rebuilding them. The editor still shows your version; save to choose which version to keep.';
 
 /** Follow a re-import job the hub queued (the request's answer, or 'Make editable''s), then take it over. */
 export function followReimport(

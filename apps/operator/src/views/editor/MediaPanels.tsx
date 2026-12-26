@@ -51,7 +51,7 @@ export function VideoPanel(props: {
     return (
       <section className="col" aria-labelledby={head}>
         <h4 id={head}>Video</h4>
-        <span className="muted small">This picture shows the poster of the video “{poster.name}”.</span>
+        <span className="muted small">This image shows the poster for the video “{poster.name}”.</span>
         <button type="button" className="small" disabled={readOnly} onClick={() => edit(playInPlace)}>
           Play the video in the slide
         </button>
@@ -236,9 +236,9 @@ export function SlideSoundPanel(props: {
           />
           <span
             className="muted small"
-            title="Going back to this slide while the sound plays does not restart it. When the sound starts, playlist audio that is playing stops."
+            title="Returning to this slide while the sound is playing won’t restart it. Starting this sound stops any playing playlist audio."
           >
-            Counts the shown slides of this presentation in the playlist, this one first.
+            Counts the shown slides in this presentation in the playlist, starting with this one.
           </span>
         </>
       )}

@@ -68,7 +68,7 @@ export function reflowNow(n: number): void {
   if (!skipped) return;
   const one = skipped === 1;
   toast(
-    `${skipped} section${one ? '' : 's'} kept as ${one ? 'it is' : 'they are'}: a slide in it has its own notes, cues, sound or look, or a service hides one.`,
+    `${skipped} section${one ? '' : 's'} kept as ${one ? 'it is' : 'they are'}: a slide in ${one ? 'it' : 'them'} has its own notes, cues, sound, or look, or is hidden in a service.`,
     'warn',
   );
 }

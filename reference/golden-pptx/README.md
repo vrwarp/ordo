@@ -1,31 +1,27 @@
-# Golden PPTX Test Corpus
+# Golden PPTX test corpus
 
-This directory contains a diverse golden test corpus of PowerPoint (`.pptx`) presentations curated specifically for automated rendering verification, visual golden regression testing, and fidelity benchmarking of the `@ordo/pptx-render` and `@ordo/pptx-scene` engines.
+This corpus holds 113 PowerPoint (`.pptx`) files collected for automated rendering verification and fidelity benchmarking of `@ordo/pptx-render` and `@ordo/pptx-scene`.
 
-The corpus consists of **100+ presentations** heavily biased towards the **church and worship service environment** (sermons, hymn lyric slides, responsive liturgies, church announcements, pre-worship lessons), combined with targeted benchmark decks that exercise **challenging and obscure PowerPoint features** (embedded video, embedded audio, SmartArt diagrams, 3D shapes/rotations/bevels, 3D extruded text, charts, tables, digital ink, RTL/international typography, animations, and transitions).
+Most of the files come from church and worship settings (sermons, hymn lyric slides, responsive liturgies, church announcements, and pre-worship lessons). A second set targets harder PowerPoint features: embedded video and audio, SmartArt diagrams, 3D shapes, rotations, and bevels, 3D extruded text, charts, tables, digital ink, RTL and international typography, animations, and transitions.
 
----
-
-## Notice & Removal Request / Contact Maintainer
+## Notice and removal requests
 
 > [!IMPORTANT]
-> **Takedown & Removal Policy**  
-> All presentation files in this corpus have been collected from publicly accessible online repositories, church websites, and open-source test suites for the sole purpose of non-commercial software compatibility, automated rendering testing, and golden regression testing.  
+> **Takedown and removal policy**  
+> All presentation files in this corpus were collected from publicly accessible online repositories, church websites, and open-source test suites solely for non-commercial software compatibility, automated rendering testing, and golden regression testing.  
 >  
-> If you are a copyright owner, church administrator, or author of any slide deck hosted in this test suite and wish to have your file removed, please contact the maintainer immediately:  
+> If you are a copyright owner, church administrator, or author of any slide deck in this test suite and want your file removed, contact the maintainer:  
 >  
-> - **Maintainer Contact**: `btsai` (or via repository issue / pull request)  
-> - **Action**: Specify the filename (e.g., `reference/golden-pptx/church-sermons/...pptx`) and source URL.  
-> - **Commitment**: The file will be promptly and permanently removed from the repository upon request.
+> - **Maintainer contact:** `btsai` (or via repository issue or pull request)  
+> - **Action:** Specify the filename (for example, `reference/golden-pptx/church-sermons/...pptx`) and source URL.  
+> - **Commitment:** The file will be removed promptly and permanently upon request.
 
----
+## Summary statistics
 
-## Summary Statistics
-
-- **Total Presentations**: 113 files
-- **Total Slides**: 1088 slides
-- **Total Corpus Size**: 352.80 MB
-- **Feature Coverage**:
+- **Total presentations:** 113 files
+- **Total slides:** 1,088 slides
+- **Total corpus size:** 352.80 MB
+- **Feature coverage:**
   - `animation`: 66 decks
   - `transition`: 37 decks
   - `shadow`: 37 decks
@@ -37,32 +33,28 @@ The corpus consists of **100+ presentations** heavily biased towards the **churc
   - `smartart`: 6 decks
   - `table`: 3 decks
   - `audio`: 2 decks
-  - `rtl`: 1 decks
-  - `video`: 1 decks
+  - `rtl`: 1 deck
+  - `video`: 1 deck
 
----
-
-## Directory Structure
+## Directory structure
 
 - `church-sermons/`: Real Sunday sermon decks from multiple congregations and preachers, covering doctrinal studies, textual expository preaching, scripture citations, multi-level outlines, and background designs.
 - `church-worship-lyrics/`: Praise and worship slide decks, traditional hymns, contemporary worship songs, responsive readings, bilingual English/Chinese worship, Spanish worship services, and pinyin ruby-text annotations.
 - `church-announcements-ministry/`: Pre-worship announcements, church assembly templates, denominational gathering presentations, and ministry teaching decks.
-- `challenging-features/`: Targeted decks exercising advanced and obscure PowerPoint OpenXML features:
-  - Embedded MP4 video & common media properties
+- `challenging-features/`: Targeted decks exercising less common PowerPoint OpenXML features:
+  - Embedded MP4 video and common media properties
   - Embedded MP3 audio tracks
-  - SmartArt 2D & 3D organizational charts, hierarchies, and animated diagrams
+  - SmartArt 2D and 3D organizational charts, hierarchies, and animated diagrams
   - 3D bevels, isometric rotations, soft edges, reflections, and full-slide shadows
   - 3D extruded WordArt text and glow/bevel text formatting
-  - 2D & 3D charts (column, pie, area, radar, custom data labels, funnel charts)
+  - 2D and 3D charts (column, pie, area, radar, custom data labels, and funnel charts)
   - DrawingML tables, styled gridlines, and cell padding
   - Digital Ink handwriting paths
-  - Complex DrawingML fills (gradient stops, pattern fills, tile blips)
-  - Special typography (Thai distributed, justified low, RTL Hebrew/Arabic)
+  - Complex DrawingML fills (gradient stops, pattern fills, and tile blips)
+  - Special typography (Thai distributed, justified low, and RTL Hebrew/Arabic)
   - Synthetic guard decks written by a generator in this repository, never downloaded (`line-art-holes.pptx`: line art past the slide's drawing budget, `tools/pptx-fidelity/src/gen/`; regenerate with `pnpm --filter @ordo/pptx-fidelity gen:line-art-holes`)
 
----
-
-## Complete Inventory & Provenance
+## Complete inventory and provenance
 
 | File | Category | Slides | Size | Features | Source URL / Provenance | Description |
 |---|---|---|---|---|---|---|

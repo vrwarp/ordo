@@ -187,7 +187,7 @@ export class MediaService {
   async identify(path: string, name: string, checkExtension = true): Promise<Sniffed> {
     const s = sniff(await readHead(path));
     if (!s || !['video', 'image', 'audio'].includes(s.kind))
-      throw new HttpError(415, 'unsupported_media', `${name}: not a supported video, image or audio file`);
+      throw new HttpError(415, 'unsupported_media', `${name}: not a supported video, image, or audio file.`);
     if (checkExtension && extOf(name) && !extensionAgrees(name, s))
       throw new HttpError(
         415,
@@ -263,14 +263,14 @@ export class MediaService {
     try {
       const m = this.lib.media.must(id);
       if (!isSvgMime(m.original.mime))
-        throw new HttpError(400, 'bad_raster', `${m.name}: a still picture can only come with an SVG`);
+        throw new HttpError(400, 'bad_raster', `${m.name}: a still image can only come with an SVG.`);
       if (m.delivery)
-        throw new HttpError(409, 'has_still', `${m.name}: the SVG already has its still picture`);
+        throw new HttpError(409, 'has_still', `${m.name}: the SVG already has its still image.`);
       if (m.state === 'processing')
         throw new HttpError(
           409,
           'busy',
-          `${m.name}: the SVG is being processed; send its still again shortly`,
+          `${m.name}: the SVG is being processed; send its still image again shortly.`,
         );
       await this.checkRaster(this.store.abs(m.original.path), m.original, raster, m.name);
       delivery = await this.store.put(raster.path, {
@@ -307,12 +307,12 @@ export class MediaService {
     name: string,
   ): Promise<void> {
     if (!isSvgMime(s.mime))
-      throw new HttpError(400, 'bad_raster', `${name}: a still picture can only come with an SVG`);
+      throw new HttpError(400, 'bad_raster', `${name}: a still image can only come with an SVG.`);
     const bytes = raster.bytes ?? (await stat(raster.path)).size;
     if (bytes > MAX_SVG_RASTER_BYTES)
-      throw new HttpError(413, 'too_large', `${name}: the still picture is larger than 96 MB`);
+      throw new HttpError(413, 'too_large', `${name}: the still image is larger than 96 MB.`);
     const png = pngSize(await readHead(raster.path, 64));
-    if (!png) throw new HttpError(400, 'bad_raster', `${name}: the still picture is not a PNG`);
+    if (!png) throw new HttpError(400, 'bad_raster', `${name}: the still image is not a PNG.`);
     const problem = svgRasterProblem(svgIntrinsicSize(await svgHead(svgPath)), png);
     if (problem) throw new HttpError(400, 'bad_raster', `${name}: ${problem}`);
   }
@@ -425,7 +425,7 @@ export class MediaService {
     let nextTrim: MediaTrim | undefined;
     if (trim !== null) {
       nextTrim = normTrim(trim);
-      if (!nextTrim) throw new HttpError(400, 'bad_trim', 'Trim end must be after start');
+      if (!nextTrim) throw new HttpError(400, 'bad_trim', 'Trim end must be after start.');
       if (m.sourceDurationMs !== undefined && nextTrim.startMs >= m.sourceDurationMs)
         throw new HttpError(
           400,
@@ -607,13 +607,13 @@ export class MediaService {
         size = { width: v.width, height: v.height };
       } catch (e) {
         if (ctx.signal.aborted) throw e;
-        ctx.log(`still picture dropped (${errorMessage(e)}): outputs draw the SVG itself`);
+        ctx.log(`still image dropped (${errorMessage(e)}): outputs draw the SVG itself`);
         delivery = undefined;
       }
     }
     size ??= svgRasterSizeFor(declared, SVG_DEFAULT_SIZE);
     ctx.log(
-      `SVG ${size.width}x${size.height}${delivery ? ', still picture from the upload' : ', no still picture'}`,
+      `SVG ${size.width}×${size.height}${delivery ? ', still image from the upload' : ', no still image'}`,
     );
     if (m.delivery && !delivery) {
       const saved = this.save({ ...m, delivery: undefined });

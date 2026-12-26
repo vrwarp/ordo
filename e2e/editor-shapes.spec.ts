@@ -214,7 +214,7 @@ test('shapes: insert a star, drag its handle, change it to a heart, undo, save; 
   await expect(form.getByLabel('Goal')).toHaveValue('100000');
   await expect(form.getByLabel('Raised')).toHaveValue('40000');
   await expect(form.getByLabel('Before numbers')).toHaveValue('$');
-  await form.getByRole('button', { name: 'Insert progress' }).click();
+  await form.getByRole('button', { name: 'Insert progress chart' }).click();
   await expect.poll(async () => (await objects(page)).length).toBe(6);
   const progress = (await objects(page))[5]!;
   expect(progress.type).toBe('shape');

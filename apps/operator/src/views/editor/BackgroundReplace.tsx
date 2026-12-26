@@ -26,8 +26,8 @@ import {
 export function backgroundSource(from: SlideBackground['from'] | undefined): string {
   if (from === 'object') return 'From PowerPoint';
   if (from === 'slide') return 'This slide only';
-  if (from === 'presentation') return "The presentation's default";
-  return 'No background picture';
+  if (from === 'presentation') return 'The presentation’s default';
+  return 'No background image';
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -123,7 +123,7 @@ export function BackgroundReplaceView(props: BackgroundReplaceViewProps) {
               onChange={() => props.onScope('all')}
             />
             {none
-              ? `All ${props.count} slides without a background picture`
+              ? `All ${props.count} slides without a background image`
               : `All ${props.count} slides using it`}
           </label>
         </fieldset>
@@ -207,7 +207,7 @@ export function ReplaceOnAllSlidesView(props: ReplaceOnAllSlidesViewProps) {
       <span className="grow muted small">
         {props.name
           ? `${props.name} is the background of ${plural(props.count, 'slide')}.`
-          : `${plural(props.count, 'slide')} without a background picture.`}
+          : `${plural(props.count, 'slide')} ${props.count === 1 ? 'has' : 'have'} no background image.`}
       </span>
       <button
         type="button"

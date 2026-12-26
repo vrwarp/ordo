@@ -47,7 +47,7 @@ async function begin(id: string, slideId: string | undefined, where: ShowWhere):
   if (draft && !(await draft.save())) return;
   const screens = where === 'other' ? await showScreens() : undefined;
   if (where === 'other' && (screens?.length ?? 0) < 2) {
-    toast('No second screen was found. Choose where the slides go.', 'warn');
+    toast('No second screen was found. Choose where to show the slides.', 'warn');
     useAsk.setState({ ask: { id, slideId } });
     return;
   }
@@ -82,15 +82,15 @@ export function PresentHost() {
       <div className="where">
         <button type="button" className={two ? 'primary' : ''} autoFocus={two} onClick={() => go('other')}>
           <b>The other screen</b>
-          <span>A projector or TV. Your notes stay on this one.</span>
+          <span>A projector or TV. Your notes stay on this screen.</span>
         </button>
         <button type="button" className={two ? '' : 'primary'} autoFocus={!two} onClick={() => go('here')}>
           <b>This screen</b>
-          <span>The slides fill it. Move the mouse for the controls.</span>
+          <span>Slides fill this screen. Move the mouse to show controls.</span>
         </button>
         <button type="button" onClick={() => go('window')}>
           <b>A window for a video call</b>
-          <span>Share that window; your notes stay private.</span>
+          <span>Share that window. Your notes stay private.</span>
         </button>
         {venueMoves() && (
           <label className="check">
@@ -102,7 +102,7 @@ export function PresentHost() {
             Still backgrounds (for a slow computer)
           </label>
         )}
-        {running && <span className="muted small">The show running now ends first.</span>}
+        {running && <span className="muted small">The currently running presentation will end first.</span>}
       </div>
     </Dialog>
   );

@@ -165,7 +165,7 @@ export function SlidePreviewRoll({
         {
           key: 'authoring',
           id: undefined as string | undefined,
-          name: 'Order in the song',
+          name: 'Song order',
           isDefault: false,
           orderedSections: authoring,
         },

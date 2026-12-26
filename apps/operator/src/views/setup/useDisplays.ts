@@ -44,6 +44,6 @@ export function useDisplays(): {
       ? 'This browser cannot list displays. Use Chrome or Edge on a computer.'
       : permission === 'denied'
         ? 'The browser did not allow ordo to see the displays. Allow it in the address bar, then press Detect displays again.'
-        : 'Press Detect displays to list the displays of this computer.';
+        : 'Press Detect displays to list the displays connected to this computer.';
   return { list, text, allowed, detect };
 }

@@ -303,7 +303,7 @@ class EntityTable<T extends { id: string; rev?: number }> {
 
 /** A save names slide files the hub does not have: the client sends them, then saves again. */
 export function slideFilesMissing(refs: readonly string[]): HttpError {
-  return new HttpError(409, 'slide_files_missing', 'Upload the slides’ full copies first', {
+  return new HttpError(409, 'slide_files_missing', "Upload the slides' full copies first.", {
     refs: [...new Set(refs)].slice(0, NAMED_MAX),
   });
 }

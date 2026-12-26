@@ -110,16 +110,16 @@ describe('textWidthEm', () => {
 describe('the note', () => {
   it('names the slides, and the control with its choice', () => {
     expect(cutNote([16])).toBe(
-      'text on slide 16 is probably too big for its box (an estimate). ProPresenter would cut it at the box; it is ' +
-        'imported whole. To cut it too, select the text box in the editor and set "Text overflow" to "Clip to box"',
+      'Text on slide 16 is probably too big for its box (an estimate). ProPresenter would clip it at the box; it is ' +
+        'imported whole. To clip it here too, select the text box in the editor and set "Text overflow" to "Clip to box".',
     );
-    expect(cutNote([16, 22])).toMatch(/^text on slides 16 and 22 is /);
-    expect(cutNote([1, 2, 3])).toMatch(/^text on slides 1, 2 and 3 is /);
+    expect(cutNote([16, 22])).toMatch(/^Text on slides 16 and 22 is /);
+    expect(cutNote([1, 2, 3])).toMatch(/^Text on slides 1, 2 and 3 is /);
   });
 
   it('counts the slides past the twentieth', () => {
     const many = Array.from({ length: 300 }, (_, i) => i + 1);
-    expect(cutNote(many)).toMatch(/^text on slides 1, 2, .*, 19, 20 and 280 more is /);
+    expect(cutNote(many)).toMatch(/^Text on slides 1, 2, .*, 19, 20 and 280 more is /);
     expect(cutNote(many.slice(0, 20))).toMatch(/19 and 20 is /);
   });
 });

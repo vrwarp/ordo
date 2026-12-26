@@ -110,7 +110,7 @@ export const ANCHORED_REFUSAL = 'parsed with another moving-slide option';
 export const WHOLE_REFUSAL = 'parsed with another whole-slide option';
 
 /** Why a scene that holds many-point shapes is not used by a hub that draws their pictures (Q53, C-SR10). */
-export const RASTER_REFUSAL = 'it holds shapes this hub draws as pictures';
+export const RASTER_REFUSAL = 'it holds shapes this hub draws as images';
 
 /** Why a scene whose table cells need a script face only the hub's computer has is not used (rule H). */
 export const SCRIPT_FACE_REFUSAL = 'its tables need a script face only this computer has';

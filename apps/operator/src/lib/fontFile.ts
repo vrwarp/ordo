@@ -83,5 +83,5 @@ export function uploadedText(
   if (!face) return { text: `Added ${file}.`, kind: 'ok' };
   const text = `Added ${file} as ${face.family} ${face.weight}${face.style === 'italic' ? ' italic' : ''}`;
   if (!family || fontKey(face.family) === fontKey(family)) return { text: `${text}.`, kind: 'ok' };
-  return { text: `${text}, the name in the file. It is not used for ${family}.`, kind: 'warn' };
+  return { text: `${text} (the name in the file), so it isn’t used for ${family}.`, kind: 'warn' };
 }

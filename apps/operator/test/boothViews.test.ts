@@ -203,7 +203,7 @@ describe('going live and the running service', () => {
     };
     put(useLive, { state: { ...state, mode: 'live', resolved: resolved as never } });
     const out = html(createElement(DegradedBanner));
-    expect(out).toContain('One item of the playlist is not in this service:');
+    expect(out).toContain('One item from the playlist isn’t in this service:');
     expect(out).toContain('At the start of “Message”: not shared with Booth');
     expect(out).not.toContain('Item 2');
     expect(out).not.toContain('Went live with a warning');
@@ -215,8 +215,8 @@ describe('whose a deck is', () => {
   const tag = (a: object) => html(createElement(OwnerTag, { access: a as never }));
   it('the owner’s name on a person’s deck; nothing on the church’s own', () => {
     expect(tag({ can: 'edit', owner: { id: 'u', name: 'Ben Hart' }, booth: 'edit' })).toContain('Ben Hart');
-    expect(tag({ can: 'edit', owner: { id: 'u', name: 'Ben Hart' } })).not.toContain('view only');
-    expect(tag({ can: 'view', owner: { id: 'u', name: 'Ben Hart' } })).toContain('view only');
+    expect(tag({ can: 'edit', owner: { id: 'u', name: 'Ben Hart' } })).not.toContain('view-only');
+    expect(tag({ can: 'view', owner: { id: 'u', name: 'Ben Hart' } })).toContain('view-only');
     expect(tag({ can: 'own', booth: 'edit' })).toBe('');
     expect(tag({ can: 'own' })).toBe('');
   });

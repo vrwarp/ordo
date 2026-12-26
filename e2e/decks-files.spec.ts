@@ -184,7 +184,7 @@ test('editor: the picture place of a layout is filled by a dropped picture, or o
     const add = async () => {
       await page.getByRole('button', { name: 'New slide', exact: true }).click();
       await page.getByRole('button', { name: 'Picture with caption' }).click();
-      await expect(page.getByRole('button', { name: 'Add a picture' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Add an image' })).toBeVisible();
     };
     await add();
     await shot(page, 'picture-place');
@@ -192,13 +192,13 @@ test('editor: the picture place of a layout is filled by a dropped picture, or o
     const [place] = await spots();
     const png = readFileSync('apps/operator/public/icon-192.png');
     await drag(page, '.canvasbox canvas', [{ name: 'photo.png', type: 'image/png', data: png }]);
-    await expect(page.getByRole('button', { name: 'Add a picture' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add an image' })).toHaveCount(0);
     await expect.poll(spots).toEqual([{ ...place, type: 'image' }]);
     await shot(page, 'picture-filled');
     // Another one, with the picture picked from the deck's pictures.
     await add();
-    await page.getByRole('button', { name: 'Add a picture' }).click();
-    const picker = page.getByRole('dialog', { name: 'Add a picture' });
+    await page.getByRole('button', { name: 'Add an image' }).click();
+    const picker = page.getByRole('dialog', { name: 'Add an image' });
     await picker.getByRole('button', { name: /photo/ }).first().click();
     await expect.poll(spots).toEqual([
       { ...place, type: 'image' },
@@ -295,7 +295,7 @@ test('editor: an imported file’s own layouts, colours and themes are there for
       // A picture layout, its place filled by a dropped picture.
       await plus.click();
       await page.getByRole('button', { name: 'Photo' }).click();
-      await expect(page.getByRole('button', { name: 'Add a picture' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Add an image' })).toBeVisible();
       await expect.poll(async () => (await list()).length).toBe(5);
       const place = (await list())[2]!.objects.find((o) => o.origin?.role === 'picture')!;
       const at = await middle(place);
@@ -314,7 +314,7 @@ test('editor: an imported file’s own layouts, colours and themes are there for
         },
         { png, at },
       );
-      await expect(page.getByRole('button', { name: 'Add a picture' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Add an image' })).toHaveCount(0);
       await expect.poll(async () => (await list())[2]!.objects.some((o) => o.type === 'image')).toBe(true);
       await shot(page, 'layouts-filled');
 

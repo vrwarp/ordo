@@ -87,8 +87,8 @@ export function checkInvariants(s: LiveState): string[] {
     // design/29 §1.7: what a service adds about its pictures is bounded and ends with it.
     if (s.prerendered !== undefined) {
       if (!Array.isArray(s.prerendered) || s.prerendered.length > PRERENDERED_MAX)
-        v.push('prerendered pictures exceed the bound');
-      else if (s.mode === 'idle' && s.prerendered.length) v.push('idle state has prerendered pictures');
+        v.push('prerendered images exceed the bound');
+      else if (s.mode === 'idle' && s.prerendered.length) v.push('idle state has prerendered images');
     }
     if (s.drawOverride !== undefined) {
       if (!Array.isArray(s.drawOverride) || s.drawOverride.length > DRAW_OVERRIDE_MAX)
@@ -97,8 +97,8 @@ export function checkInvariants(s: LiveState): string[] {
     }
     if (s.stalePictures !== undefined) {
       if (!Array.isArray(s.stalePictures) || s.stalePictures.length > STALE_PICTURES_MAX)
-        v.push('stale pictures exceed the bound');
-      else if (s.mode === 'idle' && s.stalePictures.length) v.push('idle state has stale pictures');
+        v.push('stale images exceed the bound');
+      else if (s.mode === 'idle' && s.stalePictures.length) v.push('idle state has stale images');
     }
     if (s.pendingTextEdits !== undefined) {
       if (!Array.isArray(s.pendingTextEdits) || s.pendingTextEdits.length > PENDING_TEXT_EDITS_MAX)

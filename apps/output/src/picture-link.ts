@@ -810,7 +810,7 @@ export class PictureLink implements PictureClient {
       return;
     }
     if (m.outcome === 'unsupported') {
-      this.d.diag('the renderer has no cue flip: pictures off for this window');
+      this.d.diag('the renderer has no cue flip: slide images off for this window');
       this.failed.add(e.s.pictureKey);
       return;
     }
@@ -915,7 +915,7 @@ export class PictureLink implements PictureClient {
   /** A picture that will not be shown in this window: drawn live from now on, never asked for again. */
   private pictureFailed(key: string, why: string): void {
     this.failed.add(key);
-    this.d.diag(`picture ${key.slice(0, 40)}: ${why}; drawn live`);
+    this.d.diag(`image ${key.slice(0, 40)}: ${why}; drawn live`);
     const e = this.e;
     if (e && e.s.pictureKey === key) {
       e.picFailed = true;
@@ -1273,7 +1273,7 @@ export class PictureLink implements PictureClient {
       return false;
     }
     if (j.action === 'picturesOff') {
-      this.d.diag('the asset worker stalled again: pictures off for a minute, slides drawn live');
+      this.d.diag('the asset worker stalled again: slide images off for a minute, slides drawn live');
       this.d.requestSync();
       return false;
     }

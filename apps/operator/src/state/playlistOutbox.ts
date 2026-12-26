@@ -345,8 +345,8 @@ function putTogether(
   usePlaylistOutbox.setState((s) => ({ entries: { ...s.entries, [id]: next } }));
   syncOutboxRegistry(next, id);
   const words = lost
-    ? 'The playlist was changed elsewhere too. Your changes are in it, but what you both changed is as it is there.'
-    : 'Saved together with what was changed in the playlist elsewhere.';
+    ? 'The playlist was also changed on another device. Your other changes were kept, but where both versions changed the same item, the other version was kept.'
+    : 'Saved and merged with changes made on another device.';
   return { again: true, lost, ...(ours ? {} : { words }) };
 }
 

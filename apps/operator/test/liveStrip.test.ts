@@ -76,7 +76,7 @@ describe('liveStrip', () => {
     // The sheet says why; neither names a plan that may no longer be live.
     expect(liveSheetText(liveStrip({ ...base, online: false, live }))).toContain('This device is offline');
     const failing = liveSheetText(liveStrip({ ...base, status: 'failing', live }));
-    expect(failing).toContain("can't reach ordo");
+    expect(failing).toContain('can’t reach ordo');
     expect(failing).not.toContain('Sunday Service');
   });
 

@@ -43,7 +43,7 @@ export function onGaveUp(
     return;
   }
   d.log(
-    `pictures and prepared slides are off: the asset worker kept failing; it starts again in ${ASSET_REVIVE_MS / 1000} s`,
+    `slide images and prepared slides are off: the asset worker kept failing; it restarts in ${ASSET_REVIVE_MS / 1000} s`,
   );
   d.after(ASSET_REVIVE_MS, () => {
     d.log('asset worker: started again after its give-up');

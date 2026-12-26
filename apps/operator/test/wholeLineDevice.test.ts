@@ -45,9 +45,9 @@ const text = (html: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 const W2_ONE =
-  '1 slide is very detailed and was kept whole; its picture is made on a computer with Chrome or Edge';
+  '1 slide is very detailed and was kept whole; its image is created on a computer with Chrome or Edge';
 const W2_MANY =
-  '3 slides are very detailed and were kept whole; their pictures are made on a computer with Chrome or Edge';
+  '3 slides are very detailed and were kept whole; their images are created on a computer with Chrome or Edge';
 
 const slide = (id: string, whole: boolean) => ({
   id,

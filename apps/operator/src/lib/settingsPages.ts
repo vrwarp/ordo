@@ -17,7 +17,7 @@ export const SETTINGS_PAGES: readonly [string, string, IconName][] = [
   ['people', 'People', 'user'],
   ['teams', 'Teams', 'users'],
   ['booths', 'Booth computers', 'lock'],
-  ['access', 'History of access', 'history'],
+  ['access', 'Access history', 'history'],
   ['backups', 'Backups', 'backup'],
   ['diagnostics', 'Diagnostics', 'activity'],
 ];

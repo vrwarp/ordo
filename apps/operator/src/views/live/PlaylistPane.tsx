@@ -120,7 +120,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
           ? []
           : [
               {
-                label: it.skipped ? "Don't skip" : 'Skip',
+                label: it.skipped ? 'Don’t skip' : 'Skip',
                 disabled: !it.skipped && isItemActive(i),
                 onSelect: () => toggleSkip(it),
               },
@@ -202,14 +202,14 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
                 }}
                 title={
                   it.skipped
-                    ? 'Next steps over this item. Click to play it again.'
+                    ? 'Next skips this item. Click to include it again.'
                     : active
                       ? 'On the screens now: it cannot be skipped'
-                      : 'Next steps over this item'
+                      : 'Next skips this item'
                 }
                 data-skip-item={it.id}
               >
-                {it.skipped ? "Don't skip" : 'Skip'}
+                {it.skipped ? 'Don’t skip' : 'Skip'}
               </button>
             )}
           </span>

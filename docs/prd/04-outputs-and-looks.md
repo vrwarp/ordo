@@ -1,17 +1,17 @@
 # PRD 04: Outputs and looks
 
-An output is one fullscreen Chrome window on one display, driven by one look. All outputs
-at this venue run on the presentation PC. One cue drives every output; the look decides
+An output is one full screen Chrome window on one display, driven by one look. All outputs
+at this venue run on the booth computer. One cue drives every output; the look decides
 what each output renders.
 
 ## Outputs at the venue
 
-| Output                      | Display                          | Look        | Notes                                                                        |
-| --------------------------- | -------------------------------- | ----------- | ---------------------------------------------------------------------------- |
-| Audience 1 and 2 (and more) | Projectors or TVs, 1080p60       | Main        | Identical content                                                            |
-| Stage                       | TV facing the platform           | Stage       | Lyrics, clock, timers, messages                                              |
-| Lobby, Overflow             | TVs in other rooms               | Lower third | Lower-third lyrics over a holding slide (during a loop: see below)           |
-| Stream                      | Captured by OBS (window capture) | Stream      | Lower-third lyrics on a solid key colour, everything else transparent to OBS |
+| Output                      | Display                          | Look        | Notes                                                                       |
+| --------------------------- | -------------------------------- | ----------- | --------------------------------------------------------------------------- |
+| Audience 1 and 2 (and more) | Projectors or TVs, 1080p60       | Main        | Identical content                                                           |
+| Stage                       | TV facing the platform           | Stage       | Lyrics, clock, timers, messages                                             |
+| Lobby, Overflow             | TVs in other rooms               | Lower third | Lower-third lyrics over a holding slide (during a loop: see below)          |
+| Stream                      | Captured by OBS (window capture) | Stream      | Lower-third lyrics on a solid key color, everything else transparent to OBS |
 
 The stream output can be a window on a display OBS captures, or a window on the
 operator's monitor that OBS captures by title. Window capture at 1080p60 is the supported
@@ -21,25 +21,25 @@ method; WebRTC push is out of scope.
 
 A look is a per-output configuration:
 
-| Setting          | Main                                          | Stage                                                                    | Lower third                                         | Stream                  |
-| ---------------- | --------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------- | ----------------------- |
-| Background layer | Shown                                         | Hidden                                                                   | Hidden; the look's holding slide instead, if set    | Hidden; key colour fill |
-| Slide layer      | Full slide as authored                        | Lyric text only, restyled: current slide large, next slide smaller below | Lyric text only, restyled into a band at the bottom | Same as lower third     |
-| Name banner      | Shown if the operator sends one               | Hidden                                                                   | Shown                                               | Shown                   |
-| Media layer      | Shown                                         | Hidden, except video remaining time                                      | Hidden by default, per-item option                  | Hidden                  |
-| Props layer      | Shown (logo, countdown to service)            | Clock, timers, messages                                                  | Countdown to service                                | Hidden                  |
-| Clear to black   | Black                                         | Black                                                                    | Black                                               | Key colour              |
-| Transition       | Crossfade, duration per look (default 300 ms) | Cut                                                                      | Crossfade                                           | Crossfade               |
+| Setting          | Main                                          | Stage                                                                    | Lower third                                         | Stream                 |
+| ---------------- | --------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------- | ---------------------- |
+| Background layer | Shown                                         | Hidden                                                                   | Hidden; the look's holding slide instead, if set    | Hidden; key color fill |
+| Slide layer      | Full slide as authored                        | Lyric text only, restyled: current slide large, next slide smaller below | Lyric text only, restyled into a band at the bottom | Same as lower third    |
+| Name banner      | Shown if the operator sends one               | Hidden                                                                   | Shown                                               | Shown                  |
+| Media layer      | Shown                                         | Hidden, except video remaining time                                      | Hidden by default, per-item option                  | Hidden                 |
+| Props layer      | Shown (logo, countdown to service)            | Clock, timers, messages                                                  | Countdown to service                                | Hidden                 |
+| Clear to black   | Black                                         | Black                                                                    | Black                                               | Key color              |
+| Transition       | Crossfade, duration per look (default 300 ms) | Cut                                                                      | Crossfade                                           | Crossfade              |
 
 - The Lower third look's per-item media option (0.16.0, `ITEM_MEDIA_ON`): a media or presentation item can say
-  "Show on lower-third screens too"; the built-in Lower third look honours it, the Stream look never does.
+  "Show on lower-third screens too"; the built-in Lower third look honors it, the Stream look never does.
 - The Main look renders the slide as authored, every object.
 - Lyric-only looks read the slide's lyric box text and typeset it with the look's own
-  style (font, size, colour, outline, band geometry). Non-song slides in those looks show
+  style (font, size, color, outline, band geometry). Non-song slides in those looks show
   the slide's first text box, or nothing if the slide has no text (configurable per look:
   show text or show nothing for non-song slides).
-- Key colour defaults to pure green (0, 255, 0); configurable per look so OBS chroma key
-  settings are stable. Text in the stream look must not use the key colour; the editor
+- Key color defaults to pure green (0, 255, 0); configurable per look so OBS chroma key
+  settings are stable. Text in the stream look must not use the key color; the editor
   warns.
 - Looks are edited in Settings → Looks, their everyday switches also in Settings → Screens. Each output has a name, an
   assigned screen (remembered by the Window Management API's screen label and position),
@@ -59,7 +59,7 @@ PowerPoint deck saved to loop on its own), by the owner's deliberate choice (#17
 - The Stage shows "Service Starting Soon" with the loop's title and what comes next, not the loop's text.
 - Bottom-Third Stream outputs show no lyric band for a loop slide. The lobby shows its look's holding
   slide when one is set (else black), the countdown to service, and a lower third the operator sends;
-  the stream shows its key colour.
+  the stream shows its key color.
 
 A lobby or overflow TV that should show the announcement loop before the service is set up as an
 Audience screen (Main look), not with the Lower third look.
@@ -77,7 +77,7 @@ Backgrounds crossfade when they change between presentations.
   a countdown cue is live. Format `mm:ss`, with a configurable message under it.
 - Message and elapsed timer: Stage look only.
 
-## Output window behaviour
+## Output window behavior
 
 - Full screen on its assigned display via `requestFullscreen({ screen })`, placed by the
   operator's Launch.

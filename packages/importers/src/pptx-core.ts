@@ -99,7 +99,7 @@ export const NOTES_TOTAL_BYTES = 1024 * 1024;
  * shown slide timed), on both paths: the import report says what a loop does and offers 'Treat as slides'.
  */
 export const LOOP_IMPORT_NOTE =
-  'PowerPoint plays this deck as a loop with every slide timed: imported as an announcement loop (the import report can treat it as slides)';
+  'PowerPoint plays this deck as a loop with every slide timed: imported as an announcement loop (you can treat it as slides from the import report)';
 /** Notes of a slide past `NOTES_TOTAL_BYTES` keep this many characters. */
 const NOTES_CUT_CHARS = 200;
 /** A slide's `pptx.notes` (the schema's bound). */
@@ -253,8 +253,8 @@ export function keptWholeLine(n: number, o: { deviceCanBake?: boolean } = {}): s
   const one = n === 1;
   const head = `${n} ${one ? 'slide is' : 'slides are'} very detailed and ${one ? 'was' : 'were'} kept whole`;
   if (o.deviceCanBake === false)
-    return `${head}; ${one ? 'its picture is' : 'their pictures are'} made on a computer with Chrome or Edge`;
-  return `${head}; the screens show a picture of ${one ? 'it' : 'each'}, made on this computer`;
+    return `${head}; ${one ? 'its image is' : 'their images are'} created on a computer with Chrome or Edge`;
+  return `${head}; the screens show an image of ${one ? 'it' : 'each'}, created on this computer`;
 }
 
 /** One converted slide, with its media map (placeholder → part) and what the import reads beside it. */
@@ -528,7 +528,7 @@ export class ImportCore {
         this.leftOut(d, c.geomLeft, 'batch');
       for (const n of own) this.log.add('info', `${label}: ${n}`);
       if (c?.s.classification.class === 'picture')
-        this.log.add('info', `${label}: picture class (${c.s.classification.reasons.join(', ')})`);
+        this.log.add('info', `${label}: image class (${c.s.classification.reasons.join(', ')})`);
       if (ref.hidden) d.slide.hidden = true;
       let text = notes.get(ref.index);
       if (text) {
@@ -552,10 +552,10 @@ export class ImportCore {
       if (mf?.length && d.cls !== 'picture') {
         if (this.lo) {
           d.metafiles = mf.map((m) => ({ ...m, object: imported(m.object) }));
-          addNote(d.notes, `${mf.length} metafile picture(s) wait for LibreOffice`);
+          addNote(d.notes, `${mf.length} metafile image(s) wait for LibreOffice`);
         } else {
           d.missing = addMissing(d.missing, 'metafile');
-          addNote(d.notes, `not drawn: ${mf.length} vector picture(s) (EMF, WMF)`);
+          addNote(d.notes, `not drawn: ${mf.length} vector image(s) (EMF, WMF)`);
         }
       }
       if (c && !c.rescued && d.cls !== 'picture') {
@@ -650,7 +650,7 @@ export class ImportCore {
     if (left.dropped && d.cls === 'native') d.cls = 'hybrid';
     const parts = [
       ...(left.dropped ? [`${left.dropped} shape(s) left out`] : []),
-      ...(left.unmasked ? [`${left.unmasked} picture(s) drawn without their outline`] : []),
+      ...(left.unmasked ? [`${left.unmasked} image(s) drawn without their outline`] : []),
     ].join(', ');
     const n = d.ref.index + 1;
     if (why === 'store') {
@@ -790,7 +790,7 @@ export class ImportCore {
         if (r.bytes > max)
           this.warn(
             'budget',
-            `slide ${n} is over ${max / 1024} KB with only its text and pictures (${formatBytes(r.bytes)}): it keeps them all`,
+            `slide ${n} is over ${max / 1024} KB with only its text and images (${formatBytes(r.bytes)}): it keeps them all`,
           );
         return;
       }
@@ -799,7 +799,7 @@ export class ImportCore {
       for (const k of r.missing) d.dropped = addMissing(d.dropped, k);
       if (r.missing.length && d.cls === 'native') d.cls = 'hybrid';
       if (r.tail) {
-        addNote(d.notes, 'the presentation reached its size budget: only its text and pictures are kept');
+        addNote(d.notes, 'the presentation reached its size budget: only its text and images are kept');
         return;
       }
       const what = [
@@ -810,16 +810,16 @@ export class ImportCore {
       this.warn(
         'budget',
         r.bytes > max
-          ? `slide ${n} is over ${max / 1024} KB: ${what} left out, and it is still ${formatBytes(r.bytes)} with only its text and pictures`
+          ? `slide ${n} is over ${max / 1024} KB: ${what} left out, and it is still ${formatBytes(r.bytes)} with only its text and images`
           : `slide ${n} is over ${max / 1024} KB: ${what} left out to fit`,
       );
     });
     if (pages)
-      this.warn('budget', `${pages} slide(s) over their size budget show LibreOffice's page, as before M9`);
+      this.warn('budget', `${pages} slide(s) over their size budget show a LibreOffice-rendered page`);
     if (plan.tailFrom >= 0)
       this.warn(
         'budget',
-        `the presentation reached its size budget (${SIZE_BUDGETS.presentationMax / 1024 ** 2} MiB): slide ${plan.tailFrom + 1} and later keep only their text and pictures`,
+        `the presentation reached its size budget (${SIZE_BUDGETS.presentationMax / 1024 ** 2} MB): slide ${plan.tailFrom + 1} and later keep only their text and images`,
       );
     if (!plan.fits) {
       // Even minimal the slides are over the budget (their text alone): the tail's text, and what picture
@@ -846,13 +846,13 @@ export class ImportCore {
           cut++;
           addNote(
             d.notes,
-            `its text was cut to ${COMPACT_TEXT_CHARS} characters a box: the deck is too large`,
+            `its text was cut to ${COMPACT_TEXT_CHARS} characters per box: the deck is too large`,
           );
         }
       }
       this.warn(
         'budget',
-        `the deck is over ${SIZE_BUDGETS.presentationMax / 1024 ** 2} MiB even with every slide minimal: the text of ${cut} slide(s) was cut to ${COMPACT_TEXT_CHARS} characters a box`,
+        `the deck is over ${SIZE_BUDGETS.presentationMax / 1024 ** 2} MB even with every slide minimal: the text of ${cut} slide(s) was cut to ${COMPACT_TEXT_CHARS} characters per box`,
       );
     }
     return simplified;
@@ -888,14 +888,14 @@ export class ImportCore {
       if (d.cls === 'native') d.cls = 'hybrid';
       addNote(
         d.notes,
-        `past the ${WHOLE_SHARE_BYTES / 1024 ** 2} MiB of detailed slides a presentation keeps whole: only its first ${MAX_DRAWN_OBJECTS} shapes and ${MAX_DRAWN_PICTURES} pictures are kept`,
+        `past the ${WHOLE_SHARE_BYTES / 1024 ** 2} MB of detailed slides a presentation keeps whole: only its first ${MAX_DRAWN_OBJECTS} shapes and ${MAX_DRAWN_PICTURES} images are kept`,
       );
       cutAt.push(d.ref.index + 1);
     }
     if (cutAt.length)
       this.warn(
         'budget',
-        `${cutAt.length} slide${cutAt.length === 1 ? '' : 's'} past the ${WHOLE_SHARE_BYTES / 1024 ** 2} MiB of detailed slides a presentation keeps whole show only ${cutAt.length === 1 ? 'its' : 'their'} first ${MAX_DRAWN_OBJECTS} shapes and ${MAX_DRAWN_PICTURES} pictures`,
+        `${cutAt.length} slide${cutAt.length === 1 ? '' : 's'} past the ${WHOLE_SHARE_BYTES / 1024 ** 2} MB of detailed slides a presentation keeps whole ${cutAt.length === 1 ? 'shows' : 'show'} only ${cutAt.length === 1 ? 'its' : 'their'} first ${MAX_DRAWN_OBJECTS} shapes and ${MAX_DRAWN_PICTURES} images`,
       );
     return { kept, cut, sizes };
   }
@@ -997,7 +997,7 @@ export class ImportCore {
       const before = d.slide.objects.length;
       d.slide = remapMediaIds(d.slide, map);
       if (d.slide.objects.length < before)
-        addNote(d.notes, `${before - d.slide.objects.length} picture(s) could not be imported`);
+        addNote(d.notes, `${before - d.slide.objects.length} image(s) could not be imported`);
       if (d.slide.lyricObjectId && !d.slide.objects.some((o) => o.id === d.slide.lyricObjectId))
         delete d.slide.lyricObjectId;
       // Q53, C-SR17: the deck and the place a picture of shapes was made from, written again to tell a transplanted one.
@@ -1010,7 +1010,7 @@ export class ImportCore {
         // A picture with alpha is drawn on white, as PowerPoint lays every background (design/27 §4).
         delete d.slide.backgroundMediaId;
         if (d.cls !== 'picture') d.slide.objects.unshift(...backgroundOnWhite(bg, slideRect));
-        addNote(d.notes, 'a background picture with transparency is drawn on white');
+        addNote(d.notes, 'a background image with transparency is drawn on white');
       }
     }
     const kind = isLoop(drafts, scan.loop) ? 'loop' : 'slides';
@@ -1057,14 +1057,14 @@ export class ImportCore {
         const d = byId.get(sl.id);
         this.warn(
           'slide',
-          `slide ${(sl.pptx?.index ?? 0) + 1} could not be stored as converted: only its text and pictures are kept`,
+          `slide ${(sl.pptx?.index ?? 0) + 1} could not be stored as converted: only its text and images are kept`,
         );
         if (!d) return Slide.parse({ id: sl.id, objects: [] });
         const kept = d.slide.objects.length;
         d.slide = minimalSlide(d.slide);
         if (d.slide.objects.length < kept) d.dropped = addMissing(d.dropped, 'decoration');
         if (d.cls === 'native') d.cls = 'hybrid';
-        addNote(d.notes, 'not storable as converted: only its text and pictures are kept');
+        addNote(d.notes, 'not storable as converted: only its text and images are kept');
         d.slide.pptx = provenance(d, hash, this.lo);
         const again = Slide.safeParse(d.slide);
         if (again.success) return again.data;
@@ -1101,7 +1101,7 @@ export class ImportCore {
     };
     this.log.add(
       'info',
-      `${slides.length} slide(s): ${counts.native} native, ${counts.hybrid} hybrid, ${counts.picture} picture`,
+      `${slides.length} slide(s): ${counts.native} native, ${counts.hybrid} hybrid, ${counts.picture} image`,
     );
     const line = keptWholeLine(kept);
     if (line) this.log.add('info', line);
@@ -1445,7 +1445,7 @@ export function slideList(numbers: readonly number[]): { text: string; plural: b
  */
 export function cutLine(kind: 'detail' | 'design' | 'shapes', numbers: readonly number[]): string {
   const { text, plural } = slideList(numbers);
-  const save = 'In PowerPoint, save the artwork as a picture and import again.';
+  const save = 'In PowerPoint, save the artwork as an image and import again.';
   if (kind === 'detail')
     return `${text} ${plural ? 'have' : 'has'} too much drawing detail for ordo to read, so only ${plural ? 'their' : 'its'} text was imported. ${save}`;
   if (kind === 'design')

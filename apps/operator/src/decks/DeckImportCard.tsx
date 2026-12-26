@@ -23,7 +23,7 @@ export function DeckUploadCard({ u }: { u: Uploading }) {
       <b className="ellipsis">{deckTitle(u.name)}</b>
       <JobProgress value={u.frac} label={`${u.phase} ${u.name}`} />
       <span className="muted small">
-        {u.phase === 'Waiting' ? 'Waiting for the file before it' : 'Uploading…'}
+        {u.phase === 'Waiting' ? 'Waiting for previous file' : 'Uploading…'}
       </span>
     </div>
   );

@@ -42,7 +42,7 @@ From a stress test of 0.15.0 and 0.16.0:
   view offers the fix on the live slide and its repeats, and says when it will be applied.
 - **A text fix keeps the formatting.** The reducer and the save at End service set the new words with
   `editText` (`@ordo/domain`), as the editor does: runs and paragraph styles follow the change. Replacing the text
-  under the old runs moved coloured words, and the paragraph styles (numbering, bullets) were dropped.
+  under the old runs moved colored words, and the paragraph styles (numbering, bullets) were dropped.
 - **A screen that already drew the slide shows the fix.** The slide's render key (`plan.ts`) carries a signature of
   the slide's words (and of the next slide's, on a look that draws it): the cue, slide id and manifest do not
   change with a fix, so the old key kept the prepared picture of the old words until the window was reloaded.

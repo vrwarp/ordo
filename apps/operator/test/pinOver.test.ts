@@ -127,7 +127,7 @@ describe('a PIN over the page of a person', () => {
     const h = html(step());
     expect(h).not.toContain('class="keypad"');
     expect(words(step())).toContain(
-      'A PIN is another sign-in, so this page closes. Your show ends. What Maria Lopez typed here and did not save is deleted.',
+      'Signing in with a PIN replaces your current sign-in, so this page will close. Your show ends. Unsaved changes made by Maria Lopez here will be discarded.',
     );
     // The way back is the plain one, and comes first.
     expect(h).toMatch(
@@ -141,7 +141,7 @@ describe('a PIN over the page of a person', () => {
     const step = signIn();
     step().props.onPin!();
     await soon();
-    expect(words(step())).toContain('closes. What Maria Lopez typed');
+    expect(words(step())).toContain('will close. Unsaved changes made by Maria Lopez');
     expect(words(step())).not.toContain('Your show ends.');
     step().props.onBack!();
     expect(html(step())).toContain('data-second-window');
@@ -149,7 +149,7 @@ describe('a PIN over the page of a person', () => {
     present('maria');
     step().props.onPin!();
     await soon();
-    expect(words(step())).toMatch(/closes\. Your show ends\.\|/);
+    expect(words(step())).toMatch(/will close\. Your show ends\.\|/);
   });
   it('knows of the draft that waits from another tab, or from before a reload', async () => {
     const drafts = new Map<string, unknown>([
@@ -161,7 +161,9 @@ describe('a PIN over the page of a person', () => {
     const step = signIn({ over: false });
     step().props.onPin!();
     await soon();
-    expect(words(step())).toContain('A PIN is another sign-in. What Maria Lopez typed here');
+    expect(words(step())).toContain(
+      'Signing in with a PIN replaces your current sign-in. Unsaved changes made by Maria Lopez here',
+    );
     vi.stubGlobal('indexedDB', undefined);
   });
   it('is asked for at once when it ends nothing, over the page and on a plain one', async () => {
@@ -221,7 +223,7 @@ describe('Decks taken away while her page is open', () => {
     await soon();
     expect(leave).not.toHaveBeenCalled();
     expect(words(step())).toContain(
-      'Your show ends. What Maria Lopez typed here and did not save is deleted.',
+      'Your show ends. Unsaved changes made by Maria Lopez here will be discarded.',
     );
     step().props.onGo!();
     expect(leave).toHaveBeenCalledWith(true);

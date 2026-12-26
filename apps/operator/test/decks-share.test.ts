@@ -122,7 +122,7 @@ describe('an address the list does not show', () => {
     expect(nobodyFound('ann@example.org', {})).toMatch(/^Nobody here signs in with ann@example\.org\./);
     expect(nobodyFound('ann@example.org', { person: { name: 'Ann Bell' } })).toBe('Ann Bell has it already.');
     expect(nobodyFound('ann@example.org', { failed: 'The hub is away.' })).toBe(
-      'Could not look for ann@example.org: The hub is away.',
+      'Couldn’t search for ann@example.org: The hub is away.',
     );
     expect(nobodyFound(' ')).toMatch(/nobody else to share with yet/);
   });
@@ -147,7 +147,7 @@ describe('what is said', () => {
     expect(askWhom(a, 'deck')).toBe('Only Ben can share this deck. Ask them to share it.');
     // To a PIN too: an account of one's own is not enough for it, only Booth or an admin is.
     expect(askWhom({ can: 'edit' }, 'folder')).toBe(
-      'This folder belongs to the church. An admin or someone with Booth can share it.',
+      'This folder belongs to the church. An admin or someone with Booth access can share it.',
     );
   });
 
@@ -167,8 +167,10 @@ describe('what is said', () => {
       access: { can: 'own', mine: true, ...(shared ? { shared: true } : {}) },
       decks: Array.from({ length: n }, () => ({}) as never),
     });
-    expect(deleteWords(l, row(2, true))).toMatch(/The 2 decks and 1 folder in it are not deleted/);
-    expect(deleteWords(l, row(2, true))).toMatch(/only through this folder cannot open them any more/);
+    expect(deleteWords(l, row(2, true))).toMatch(/The 2 decks and 1 folder inside won’t be deleted/);
+    expect(deleteWords(l, row(2, true))).toMatch(
+      /only had access through this folder will no longer be able to open them/,
+    );
     expect(deleteWords(l, row(2, false))).not.toMatch(/cannot open/);
     expect(deleteWords({ ...l, folders: new Map([['f', f]]) }, row(0, true))).toBe('“Camp” is empty.');
   });
@@ -222,7 +224,7 @@ describe('drawn', () => {
     const text = html('lost');
     expect(text).toContain('1 deck with “lost”');
     expect(text).toMatch(/data-from="true">From Ben</);
-    expect(text).toContain('>You can view<');
+    expect(text).toContain('>View-only<');
     expect(text).toMatch(/data-where[^>]*><span[^>]*>All decks/);
   });
 
@@ -258,7 +260,7 @@ describe('drawn', () => {
   const none = { presentations: {}, folders: {}, media: {} };
 
   it('a PIN is told before whose the decks it makes are; a person and a hub without accounts are not', () => {
-    const words = 'Decks you make here belong to the church: everyone can open and change them.';
+    const words = 'Decks you create here belong to the church; everyone can open and edit them.';
     signIn(PIN);
     load({ presentations: [], folders: [], access: none });
     expect(html()).toContain(words);
@@ -271,7 +273,7 @@ describe('drawn', () => {
   });
 
   it('Import says that a folder’s people get the deck, only for a folder that others have', () => {
-    const words = 'Whoever has the folder has the decks in it too.';
+    const words = 'Anyone with access to this folder can open the decks inside.';
     const page = (id?: string) => {
       Object.assign(useFolder.getInitialState(), { id });
       useFolder.setState({ id });
@@ -304,7 +306,7 @@ describe('drawn', () => {
     load({ access: undefined });
     expect(refused(gone, 'deck')).toBe('No such presentation');
     load({ access: { presentations: {}, folders: {}, media: {} } });
-    expect(refused(gone, 'deck')).toMatch(/It was deleted, or nobody shares it with you now\.$/);
+    expect(refused(gone, 'deck')).toMatch(/It was deleted or is no longer shared with you\.$/);
     expect(refused(new ApiFailure(409, 'last_share', 'Share it with someone else first.'), 'deck')).toBe(
       'Share it with someone else first.',
     );

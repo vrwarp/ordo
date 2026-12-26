@@ -186,7 +186,7 @@ export class Shares {
         throw badRequest('Songs belong to Booth. They cannot be shared in Decks.', ACCOUNT_CODES.boothsOwn);
       if (!own && w.kind === 'user') this.mustHaveDecks(w.id);
       if (!own && w.kind === 'team' && this.teamName(w.id) === undefined)
-        throw badRequest('This team is not there any more.', ACCOUNT_CODES.noTarget);
+        throw badRequest('This team no longer exists.', ACCOUNT_CODES.noTarget);
     }
     const who = w.kind === 'team' ? `the team ${this.nameOf(w)}` : this.nameOf(w);
     this.change(
@@ -263,7 +263,7 @@ export class Shares {
     throw conflictOf(
       ACCOUNT_CODES.fromFolder,
       `${this.nameOf(w)} has this through ${
-        name === undefined ? 'the folder it is in' : `the folder “${name}”`
+        name === undefined ? 'the folder it is in' : `the folder "${name}"`
       }. Change it on that folder, or move this ${thing(kind)} out of it.`,
       name === undefined ? undefined : { folder: { id: folder, name } },
     );
@@ -334,7 +334,7 @@ export class Shares {
   handOver(by: Asker, from: string, to: string): HandOverRes {
     const { lib } = this;
     const giver = this.user(from);
-    if (!giver) throw notFound('This person is not there any more.');
+    if (!giver) throw notFound('This person no longer exists.');
     if (from === to) throw badRequest('Choose someone else to hand the files to.', ACCOUNT_CODES.noTarget);
     const next = this.mustHaveDecks(to);
     const n = writeTx(lib.db, () => {
@@ -344,7 +344,7 @@ export class Shares {
         by: by.principal,
         ip: by.ip,
         what: 'hand_over',
-        about: `from ${giver.name} to ${next.name}: ${moved.decks} decks, ${moved.folders} folders, ${moved.media} pictures and clips`,
+        about: `from ${giver.name} to ${next.name}: ${moved.decks} ${moved.decks === 1 ? 'deck' : 'decks'}, ${moved.folders} ${moved.folders === 1 ? 'folder' : 'folders'}, ${moved.media} ${moved.media === 1 ? 'image or clip' : 'images and clips'}`,
       });
       return moved;
     });

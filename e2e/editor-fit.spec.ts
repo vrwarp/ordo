@@ -143,7 +143,7 @@ test('the paint picker on None leaves the main thread idle; a dragged gradient p
   await page.waitForTimeout(300);
   const solid = await busySeconds(page, 2000);
   await pop.getByRole('tab', { name: 'None' }).click();
-  await expect(pop.getByText('No color.')).toBeVisible();
+  await expect(pop.getByText('No color')).toBeVisible();
   await page.waitForTimeout(300);
   const none = await busySeconds(page, 2000);
   test.info().annotations.push({ type: 'busy s per 2 s', description: `solid ${solid}, none ${none}` });
@@ -255,7 +255,7 @@ test('every top-bar control can be clicked at 1024x768 and 1280x720, for a deck 
     await page.evaluate((id) => {
       location.hash = `#/edit/${encodeURIComponent(id)}`;
     }, song.id);
-    await page.getByRole('button', { name: 'Slide Canvas' }).click();
+    await page.getByRole('button', { name: 'Slide canvas' }).click();
     await expect(page.locator('.canvasbox canvas').first()).toBeVisible();
     await frames(page);
     const songBad = await unreachable(page, '.editor > .toolbar');

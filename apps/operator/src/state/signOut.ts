@@ -17,7 +17,7 @@ import { flushDebouncedItems, type UnsavedItem, useUnsaved, visibleUnsavedItems 
 
 /** This computer shows the service without the hub: signed out, the page cannot be opened before the hub is back. */
 const RUNS_ALONE =
-  'This computer runs the service without the hub now. Sign out when the service has ended, or when the hub is back.';
+  'This computer is currently running the service without the hub. Sign out after the service ends, or once the hub is back.';
 const PRESENTING = 'You are presenting. Signing out ends your show.';
 /** In Booth whatever saves says why it could not, but not while it still waits. */
 const SILENT = 'The hub does not answer, so you are still signed in. Your changes are kept on this computer.';
@@ -70,8 +70,8 @@ export async function guardedLogout(told = false): Promise<void> {
       cancelValue: 'cancel',
       choices: [
         { value: 'cancel', label: 'Cancel' },
-        { value: 'discard', label: 'Discard & Sign out', tone: 'danger' },
-        { value: 'save', label: 'Save all & Sign out', tone: 'primary', autoFocus: true },
+        { value: 'discard', label: 'Discard and sign out', tone: 'danger' },
+        { value: 'save', label: 'Save all and sign out', tone: 'primary', autoFocus: true },
       ],
     });
     if (choice === 'cancel') return tabs.done();

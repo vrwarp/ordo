@@ -43,7 +43,7 @@ export function choicesFor(app: DemoApp): { id: Who; name: string; about: string
   const people = VM_PEOPLE.filter((p) => (app === 'decks' ? p.decks : p.booth !== 'none'));
   return [
     ...(app === 'booth'
-      ? [{ id: 'booth' as const, name: 'The booth computer', about: `Opens with the PIN, ${VM_GUEST.pin}` }]
+      ? [{ id: 'booth' as const, name: 'The booth computer', about: `Opens with PIN ${VM_GUEST.pin}` }]
       : []),
     ...people.map(({ id, name, about }) => ({ id, name, about })),
   ];

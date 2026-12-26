@@ -4,9 +4,9 @@ Status: proposed (2026-12-24). Nothing in this document is built. It records the
 means for each; the plan to close the gaps is [design/31](../design/31-decks-app.md).
 
 ordo was written for the booth: a volunteer runs a playlist that someone else prepared, on every screen of
-the venue, and nothing may change under them. PowerPoint and Google Slides are used the other way round.
+the venue, and nothing may change under them. PowerPoint and Google Slides are used the other way around.
 One person owns a deck, opens it, presses Present and drives it themselves, changes it until the last
-minute, and sends it to other people afterwards. This PRD lists the critical user journeys (CUJs) of that
+minute, and sends it to other people afterward. This PRD lists the critical user journeys (CUJs) of that
 way of working and says how far today's build carries each one.
 
 The answer is a second app (owner, 2026-12-24). **Decks** is for speakers: write a deck, present it. **Booth** is
@@ -53,7 +53,7 @@ With accounts (owner, 2026-12-25; [prd/09](09-security-and-remote-prep.md), [ADR
 - A team is a list of people for sharing. Admins make them. Whoever joins gets the team's files, and whoever leaves loses them.
 - When someone leaves the church, an admin hands their files to another person.
 - What Booth makes is the church's. Songs, playlists and shared media stay Booth's.
-- Whoever runs the church's server can read its files. The Share window says so.
+- Whoever administers the hub can read its files. The Share dialog notes this.
 
 On a hub with PINs only, everyone sees every deck.
 
@@ -125,7 +125,7 @@ also locks the deck against editing until End service (ADR 0007).
 4. Health is still there, small: the screen is connected, something is missing.
 
 **Done when.** A speaker who knows PowerPoint's Presenter View finds current, next, notes and clock
-without help; the notes read from one metre; nothing in the view is about playlists, layers or looks
+without help; the notes read from one meter; nothing in the view is about playlists, layers or looks
 unless something is wrong.
 
 **Today.** The Live view is the operator console: the rundown, the slide grid, a 320x180 monitor per
@@ -186,10 +186,10 @@ page was visited.
 
 **Today.** Launch opens every enabled output, and a fresh hub has five (Audience 1, Audience 2, Lobby,
 Stream, Stage: `defaultOutputs` in `apps/hub/src/library.ts`). With one screen they all open on it
-(`planLaunch`, `apps/operator/src/lib/screens.ts`), fullscreen above the operator, and they take no keys.
+(`planLaunch`, `apps/operator/src/lib/screens.ts`), full screen above the operator, and they take no keys.
 Setup has "Windowed Preview Mode" (960x540 floating windows, `ordo.simulatedWindows`), which a call can
 share today; it is a switch per device, it opens every output, and each window shows "Enter full screen"
-and goes fullscreen on a click or a key.
+and goes full screen on a click or a key.
 
 ### J5. Fix a slide and carry on
 
@@ -224,16 +224,16 @@ the position is lost.
 2. The speaker moves through it from the pulpit, with a clicker or with a tablet or laptop that shows the
    slide, the next slide, the notes and the time.
 3. The booth sees who has control and takes it back with one key. The booth's own keys always win. The
-   hand-over ends with the item.
+   handover ends with the item.
 
 **Done when.** The speaker cannot reach anything outside their item; a late or repeated press never moves
 two slides; the booth's override is immediate.
 
-**Today.** Only as a keyboard on the venue PC: a clicker whose receiver is plugged into it, in range, with
+**Today.** Only as a keyboard on the booth computer: a clicker whose receiver is plugged into it, in range, with
 the operator window focused, and with J3's keys. From any other device nothing: the Lectern follows the
 service and changes nothing on the hub (design/16). Live control from a second device is a non-goal of
 [prd/01](01-overview.md) and a "Not now" of design/28 §11, which already names what it would need (requests
-relayed to the venue PC's core, absolute, short-lived, scoped to one item).
+relayed to the booth computer's core, absolute, short-lived, scoped to one item).
 
 ### J7. A deck arrives late
 
@@ -245,7 +245,7 @@ the booth went live an hour ago for the rehearsal.
 1. The guest, on their own laptop or phone, or the booth, drops the file in.
 2. It is imported as editable slides while the service runs. The screens are not disturbed.
 3. The booth adds it to the running service after the current item. It shows as ready once its files are
-   on the screens' PC.
+   on the booth computer.
 4. A missing font or a video still being converted is said in plain words; the deck can be shown anyway.
 
 **Done when.** A 40-slide deck without video is ready in the running service within two minutes of the
@@ -268,7 +268,7 @@ service ([prd/05](05-library-media-import.md)).
 1. New deck: pick a starting point (blank, sermon, announcements, lesson, photo story).
 2. New slide: pick a layout (title; title and points; section; quote or scripture; picture with caption;
    two columns; blank) and type into its boxes.
-3. Change the deck's look in one place (fonts, colours, background); every slide follows.
+3. Change the deck's look in one place (fonts, colors, background); every slide follows.
 4. Reorder, duplicate, hide, group into sections; bring slides over from another deck.
 
 **Done when.** A ten-slide talk with one consistent look is written without touching a position or a font
@@ -345,7 +345,7 @@ reviewer who has no PIN for the library has read and commented on it.
 comments with answers, a link to look or to comment ([ADR 0022](../adr/0022-links-to-one-deck.md)), and sharing with
 people and teams to view or to edit. Missing: a link that edits without an account, and names for versions. A phone shows previews ([prd/10](10-mobile.md)).
 
-## Afterwards and elsewhere
+## Afterward and elsewhere
 
 ### J12. Hand the deck out
 
@@ -465,7 +465,7 @@ words by hand.
 **The journey.**
 
 1. Before the song goes in, it is shown side by side in both looks: its own (its background, still or moving, and its
-   words in their own font and colour) and the deck's theme. A click on one adds the song in it. Neither is chosen
+   words in their own font and color) and the deck's theme. A click on one adds the song in it. Neither is chosen
    beforehand.
 2. Either way another background can be chosen for the whole song, and the lines per slide changed. All of it can be
    changed later, for the whole song at once.

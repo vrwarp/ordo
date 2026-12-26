@@ -66,13 +66,13 @@ export function RemoveDialog(props: {
           </div>
         )}
         <p>
-          {p.name} is signed out everywhere, leaves every team, and is not in the list any more. To come back,
-          they need a new invitation.
+          {p.name} will be signed out everywhere, removed from every team, and removed from this list. To come
+          back, they’ll need a new invitation.
         </p>
         {has && (
           <p>
-            They still own {p.files ? filesWords(p.files) : 'pictures or clips'}. Choose who gets them.
-            Whoever a deck is shared with keeps it.
+            They still own {p.files ? filesWords(p.files) : 'images or clips'}. Choose who gets them. Whoever
+            a deck is shared with keeps it.
           </p>
         )}
         {has && <ReceiverSelect people={people} from={p.id} value={to} onChange={setTo} />}
@@ -80,8 +80,8 @@ export function RemoveDialog(props: {
         {nobody && <span className="muted">Nobody else here can open Decks. Give someone Decks first.</span>}
         {p.pinnedAdmin && (
           <p>
-            They are named as an admin in the settings of the church's server (ORDO_ADMIN_EMAILS), so they can
-            come back by signing in. Take the address out there first.
+            They’re listed as an admin in the hub settings (ORDO_ADMIN_EMAILS), so they can come back by
+            signing in. Remove the email address there first.
           </p>
         )}
         {error && (

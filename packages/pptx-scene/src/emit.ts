@@ -874,7 +874,7 @@ function fitEffects(ctx: EmitCtx, objects: readonly SlideObject[]): string[] {
   }
   if (past.length)
     ctx.log(
-      `the effects of ${past.length} shape(s) past the slide's effect budget are drawn from its decoration plate`,
+      `the effects of ${past.length} shape(s) past the slide's effect budget are pre-rendered into the slide image`,
     );
   return past;
 }
@@ -925,16 +925,11 @@ function fitDrawing(ctx: EmitCtx, objects: readonly SlideObject[]): string[] {
   const legacy = past.length - effectsOnly - whole;
   if (whole)
     ctx.log(
-      `${whole} object(s) past the slide's drawing budget are drawn whole from a geometry unit on outputs; their legacy shapes elsewhere`,
+      `${whole} object(s) past the slide's drawing budget are drawn at full detail on outputs and simplified elsewhere`,
     );
-  if (legacy)
-    ctx.log(
-      `${legacy} object(s) past the slide's drawing budget are drawn as their legacy shapes until effect units are made`,
-    );
+  if (legacy) ctx.log(`${legacy} object(s) past the slide's drawing budget are drawn as simplified shapes`);
   if (effectsOnly)
-    ctx.log(
-      `${effectsOnly} object(s) past the slide's drawing budget are drawn without their effects until effect units are made`,
-    );
+    ctx.log(`${effectsOnly} object(s) past the slide's drawing budget are drawn without their effects`);
   return past;
 }
 
@@ -1088,7 +1083,7 @@ function emitBackground(ctx: EmitCtx, s: SlideScene, slide: Slide): void {
     }
     if (p.tile && !(p.px && ctx.bake)) ctx.log('a tiled background of unknown size is drawn stretched');
     if (p.effects?.some((name) => !BAKED_EFFECTS.has(name)))
-      ctx.log('a background picture is drawn without some of its effects');
+      ctx.log('a background image is drawn without some of its effects');
     // PowerPoint and LibreOffice lay the background on white: a translucent picture, its transparent pixels
     // and the parts of the slide it leaves uncovered show white, not the frame's black.
     slide.objects.push(shape(ctx, rect, 'rect', WHITE));
@@ -1097,7 +1092,7 @@ function emitBackground(ctx: EmitCtx, s: SlideScene, slide: Slide): void {
     if (img) slide.objects.push(img);
     return;
   }
-  if (fill.kind === 'pattern') ctx.log('a pattern background is drawn as its blended colour');
+  if (fill.kind === 'pattern') ctx.log('a pattern background is drawn as its blended color');
   const color = legacyColor(fill);
   const bg = shape(ctx, area, 'rect', color ? overWhite(color) : WHITE);
   // M6: a gradient over the background area, each stop laid on white (the first stop is the legacy colour).
@@ -1217,7 +1212,7 @@ function emitElement(ctx: EmitCtx, e: Element, out: SlideObject[], texts: Emitte
       if (object) ctx.metafiles?.push({ part: e.picture.part, object, at: out.length });
       return;
     }
-    ctx.log(`${e.what} drawn by LibreOffice as a picture`);
+    ctx.log(`${e.what} drawn by LibreOffice as an image`);
     return;
   }
   if (e.kind === 'picture') {
@@ -1237,9 +1232,9 @@ function emitElement(ctx: EmitCtx, e: Element, out: SlideObject[], texts: Emitte
 
 function emitPicture(ctx: EmitCtx, e: PictureElement, out: SlideObject[]): void {
   if (e.reasons?.some((r) => r.startsWith('mask:')))
-    ctx.log(`a picture clipped to ${e.geom} is drawn as a rect`);
+    ctx.log(`an image clipped to ${e.geom} is drawn as a rectangle`);
   if (e.picture.effects?.some((name) => !BAKED_EFFECTS.has(name)))
-    ctx.log('a picture is drawn without some of its effects');
+    ctx.log('an image is drawn without some of its effects');
   const img = pictureObject(ctx, e.xf, e.picture, e.geom, e.adj, e.custom);
   if (img) {
     // M9 (`three-model`): the picture's 3-D.
@@ -1444,7 +1439,7 @@ function emitShape(ctx: EmitCtx, e: ShapeElement, out: SlideObject[], texts: Emi
       (r) => r !== 'vert' && r !== 'warp' && r !== 'numCol' && r !== 'pattFill' && r !== 'shear',
     );
     if (approx.length) ctx.log(`${approx.join(', ')} drawn as ${kind}`);
-    if (e.fill.kind === 'pattern') ctx.log('a pattern fill is drawn as its blended colour');
+    if (e.fill.kind === 'pattern') ctx.log('a pattern fill is drawn as its blended color');
     out.push(o);
   }
   if (e.text) {
@@ -1665,7 +1660,7 @@ function pictureObject(
       if (!cut) return undefined;
       box = cut.box;
       crop = flipH ? mirrorX(cut.crop) : cut.crop;
-    } else ctx.log('a picture reaching far past the slide is drawn squeezed into the render bounds');
+    } else ctx.log('an image reaching far past the slide is drawn squeezed into the render bounds');
   }
   box = clampBox(box);
   const o: CroppedImage = {
@@ -1691,12 +1686,12 @@ function pictureObject(
   if (mask) {
     o.mask = mask;
     if (x0 !== 0 || y0 !== 0 || x1 !== 1 || y1 !== 1)
-      ctx.log('a clipped picture with a fill rectangle is clipped in its own box');
+      ctx.log('a clipped image with a fill rectangle is clipped in its own box');
   }
   if (crop) {
     const c = (v: number) => bound(v, -1, 1);
     o.crop = { l: c(crop.l), t: c(crop.t), r: c(crop.r), b: c(crop.b) };
-  } else if (!ctx.crop && p.crop) ctx.log('a cropped picture is drawn uncropped');
+  } else if (!ctx.crop && p.crop) ctx.log('a cropped image is drawn uncropped');
   return o;
 }
 

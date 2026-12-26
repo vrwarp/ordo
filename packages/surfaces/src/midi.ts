@@ -209,27 +209,27 @@ export function formatMidiAccessError(err: unknown): MidiAccessErrorInfo {
   if (name === 'NotAllowedError' || name === 'SecurityError') {
     return {
       kind: 'denied',
-      message: 'The browser did not allow MIDI.',
+      message: 'The browser didn’t allow MIDI.',
       hint: 'Allow MIDI devices for this site in the browser’s address bar and try again.',
     };
   }
   if (name === 'InvalidStateError' || /platform dependent initialization failed/i.test(raw)) {
     return {
       kind: 'platform',
-      message: 'MIDI on this computer did not start.',
+      message: 'MIDI on this computer didn’t start.',
       hint: 'Browser permission is granted, but the OS MIDI service failed (Chromium caches this until restart). On macOS, open Audio MIDI Setup → MIDI Studio or run "killall MIDIServer"; on Linux, check /dev/snd/seq. Then fully quit and relaunch the browser.',
     };
   }
   if (name === 'NotSupportedError') {
     return {
       kind: 'unsupported',
-      message: 'This browser cannot use MIDI.',
+      message: 'This browser can’t use MIDI.',
       hint: 'Use Chrome or Edge on a computer.',
     };
   }
   return {
     kind: 'unknown',
-    message: raw || 'MIDI could not be started.',
+    message: raw || 'MIDI didn’t start.',
     hint: 'Check your MIDI interface and restart the browser.',
   };
 }
@@ -271,7 +271,7 @@ export class MidiDriver {
     if (!MidiDriver.supported) {
       this.lastError = {
         kind: 'unsupported',
-        message: 'This browser cannot use MIDI.',
+        message: 'This browser can’t use MIDI.',
         hint: 'Use Chrome or Edge on a computer.',
       };
       return false;
@@ -366,7 +366,7 @@ export class MidiDriver {
     const hex = formatMidiBytesHex(data);
     const quickq = formatQuickQ(parsed);
     const target = destinationDevice?.trim() || this.defaultOutput || undefined;
-    const prefix = sourceLabel ? `${sourceLabel} — ` : '';
+    const prefix = sourceLabel ? `${sourceLabel}: ` : '';
 
     if (!this.access) {
       this.emitActivity({

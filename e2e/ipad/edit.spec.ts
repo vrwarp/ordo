@@ -129,7 +129,7 @@ test('the worship lead builds a service on the iPad: search, new song, edit, pre
     await page.getByRole('link', { name: 'Playlists' }).tap();
     await page.getByPlaceholder('New playlist name').fill('iPad Sunday');
     await page.getByRole('button', { name: 'Create playlist' }).tap();
-    await expect(page.locator('[data-go-live-note]')).toHaveText('Go live from the venue PC.');
+    await expect(page.locator('[data-go-live-note]')).toHaveText('Go live from the booth computer.');
     await expect(page.getByRole('button', { name: 'Go live' })).toHaveCount(0);
     const songRow = page.locator('.add-items .vrow', { hasText: 'Tablet Test Song' }).first();
     const addBtn = songRow.getByRole('button', { name: 'Add', exact: true });

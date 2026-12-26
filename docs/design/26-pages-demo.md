@@ -1,4 +1,4 @@
-# 26 — The GitHub Pages demo
+# Design 26: The GitHub Pages demo
 
 A public, static demo of ordo on GitHub Pages: the real operator, output and stage apps with no server.
 Visitors browse a sample service, import their own ProPresenter files, edit, go live and open output
@@ -42,15 +42,15 @@ apps behave as with a hub on a server: hub-authoritative live state, the output 
    fonts the container ships where Alpine has them, and ffmpeg and ffprobe come from `scripts/build-ffmpeg.sh` (below);
    the hub (`apps/hub/dist`, with `better-sqlite3` and
    `@node-rs/argon2` for linux-arm64-musl) and the apps go to `/app`. The root, without unkernel's own layer, is packed
-   as an erofs image (uncompressed: Alpine's mkfs.erofs has no zstd, and the kernel fails lz4) labelled `kwroot` with unkernel's distro header (name `ordo`).
-   **ffmpeg** (`scripts/build-ffmpeg.sh`): Alpine's ffmpeg brings 93 MiB of codec libraries, which the guest's loader
-   reads in full (about 90 MiB of range requests) the first time the hub probes a media item. The demo's is static
+   as an erofs image (uncompressed: Alpine's mkfs.erofs has no zstd, and the kernel fails lz4) labeled `kwroot` with unkernel's distro header (name `ordo`).
+   **ffmpeg** (`scripts/build-ffmpeg.sh`): Alpine's ffmpeg brings 93 MB of codec libraries, which the guest's loader
+   reads in full (about 90 MB of range requests) the first time the hub probes a media item. The demo's is static
    (linux-arm64, musl) with only what the hub asks of it (`apps/hub/src/media/ffmpeg.ts`): ffprobe; libx264, aac,
    libvpx-vp9 with libopus, mjpeg, png and rawvideo encoders; ffmpeg's own decoders for the common video, picture and
    audio formats (H.264, HEVC, VP8/VP9 with libvpx for alpha, MPEG-1/2/4, WMV/VC-1, ProRes, DNxHD, DV, PNG, JPEG,
    GIF, WebP, BMP, TIFF, AAC, MP3, AC-3, Opus, Vorbis, FLAC, ALAC, WMA, PCM); the containers those come in; the
    filters the hub's command lines use; file and pipe only. Not in it: AV1 decoding, network protocols, hardware
-   acceleration. Two binaries, about 21 MiB together. Cross-compiled with zig (no cross toolchain, no root) from pinned
+   acceleration. Two binaries, about 21 MB together. Cross-compiled with zig (no cross toolchain, no root) from pinned
    sources (ffmpeg 8.1.3, x264, libvpx 1.15.2, opus 1.5.2, zlib 1.3.1) in about 5 minutes on 4 cores, and cached
    under the script's hash (`ORDO_VM_CACHE`; CI keeps `.cache/vm`). x264 makes the build GPL-2.0-or-later; what went
    in is in `/usr/share/licenses/ordo-ffmpeg/SOURCES` in the image.
@@ -75,7 +75,7 @@ GitHub releases; `ORDO_VM_EXTRA_CA` adds a CA for a TLS-inspecting proxy, `ORDO_
   tab owns the machine (Web Lock `ordo-vm-owner`); a second operator tab uses the first one's hub. The output and stage
   windows ask the service worker for the mode (`api/v1/__demo/mode`) and never run a machine. Closing the operator
   tab stops the hub; its windows reconnect when it is back, as after a hub restart.
-- **Start.** The machine (768 MiB, one CPU) runs in a Web Worker. A first visit (or after Reset demo) loads the
+- **Start.** The machine (768 MB, one CPU) runs in a Web Worker. A first visit (or after Reset demo) loads the
   data disk into IndexedDB (`kwdisk:ordo-vm-v1`) and resumes the build's snapshot. The snapshot's records of its disks
   are replaced by this browser's (same bytes, reached over HTTP and IndexedDB instead of files): safe only because the
   manifest ties the files together. The host then signs in, so the visitor never does (next section).
@@ -139,7 +139,7 @@ Diagnostics) works as on a server, through the relay.
 | Boot on the visitor's disk (no save holds the last change) | 60 to 100 s                                |
 | A save: hub paused / written                               | 0.4 to 1.0 s / 7 to 10 s in the background |
 
-Download on a first visit: the snapshot (about 56 MiB gzip), the kernel (11 MiB), the data disk (about 5 MiB gzip) and what the
+Download on a first visit: the snapshot (about 56 MB gzip), the kernel (11 MB), the data disk (about 5 MB gzip) and what the
 machine reads of the system image by range.
 
 ## The demo hub (service worker)
@@ -235,7 +235,7 @@ builds the site before the end-to-end suite; locally the spec skips when `site/`
 
 ## Limits
 
-- Desktop Chrome or Edge for Launch (popups); an iPad or Safari gets the edit profile (library, editor,
+- Desktop Chrome or Edge for Launch (pop-ups); an iPad or Safari gets the edit profile (library, editor,
   previews), as with a real hub.
 - Storage is the visitor's browser: clearing site data or Reset demo removes their work.
 - The VM hub needs JSPI (Chrome or Edge 137+, Firefox 153+, Safari 27+); elsewhere the service-worker hub runs, with
@@ -247,4 +247,4 @@ builds the site before the end-to-end suite; locally the spec skips when `site/`
   to H.264 took about 3 minutes, 2026-11-27), and AV1 video is not decoded.
 - A change made in the last seconds before the tab closes is not in the latest save: the next load boots the machine
   (about a minute and a half) to keep it.
-- PR previews (Cloudflare Pages, 25 MiB per file) are built without the VM hub (`ORDO_VM=off`).
+- PR previews (Cloudflare Pages, 25 MB per file) are built without the VM hub (`ORDO_VM=off`).

@@ -84,7 +84,7 @@ test('a new link is in sight and ready to copy, a name is not cut beside a long 
     await maria.getByRole('menuitem', { name: 'Share…' }).click();
     const share = maria.locator('[data-share]');
     await share.getByText('Links for people without an account').click();
-    const make = share.getByRole('button', { name: 'Make a link' });
+    const make = share.getByRole('button', { name: 'Create link' });
     await make.scrollIntoViewIfNeeded();
     // Pressed twice before the hub has answered: one link.
     await make.evaluate((b: HTMLElement) => {

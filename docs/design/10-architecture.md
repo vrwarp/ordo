@@ -62,7 +62,7 @@ pnpm workspace, TypeScript everywhere, Vite for the browser apps.
 | `apps/operator`       | Operator view and editor, React 19                                                                    | Chrome            |
 | `apps/output`         | Output window: a thin main thread, render worker, asset worker                                        | Chrome            |
 | `apps/stage`          | Stage display, React, DOM/CSS only                                                                    | Chrome            |
-| `packages/domain`     | Entity types and Zod schemas, arrangement expansion, lyric parser, slide layout maths                 | Shared            |
+| `packages/domain`     | Entity types and Zod schemas, arrangement expansion, lyric parser, slide layout math                  | Shared            |
 | `packages/protocol`   | WebSocket and fallback-bus message schemas, versioning                                                | Shared            |
 | `packages/live-state` | The live-state reducer: pure function of (state, event) used identically by hub, operator and outputs | Shared            |
 | `packages/renderer`   | WebGPU compositor, layer stacks, transitions, text rasterizer, video sources                          | Chrome (worker)   |
@@ -82,11 +82,11 @@ pnpm workspace, TypeScript everywhere, Vite for the browser apps.
    every client applies it; the operator reconciles its optimistic state against the hub's.
 3. Arm and GO: `arm` is a live event; outputs respond with `armed` health messages; `go`
    carries a hub time `at`; outputs flip at the first vsync at or after `at` on their
-   hub-synchronised clock.
+   hub-synchronized clock.
 4. Health: each output sends one `health` message per second; the hub forwards a
    `health.summary` to the operator.
 5. Program view: outputs stream a 320x180 10 fps capture of their canvas to the operator
-   over WebRTC; signalling rides the hub WebSocket, media goes direct on the PC.
+   over WebRTC; signaling rides the hub WebSocket, media goes direct on the PC.
 6. Hub loss: the operator detects socket loss, switches its bus to `postMessage` on its
    opener handles, and keeps emitting the same `live.state` deltas; outputs accept either
    bus with the same sequence rules ([design/17](17-offline-and-degraded.md)).

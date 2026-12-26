@@ -60,15 +60,15 @@ export const INSERT_KINDS: readonly InsertKind[] = [
     tile: 'Text',
     icon: 'fileText',
     act: 'action',
-    title: 'Add text box',
+    title: 'Add a text box',
     ships: always,
   }),
   kind({
     id: 'image',
-    tile: 'Picture',
+    tile: 'Image',
     icon: 'image',
     act: 'action',
-    title: 'Add a picture',
+    title: 'Add an image',
     ships: always,
   }),
   kind({
@@ -218,8 +218,8 @@ export function insertBlocked(at: {
   why?: string;
   slide: Pick<Slide, 'prerender'> | undefined;
 }): string | undefined {
-  if (at.readOnly) return at.why ?? 'Editing is locked while this presentation is live';
-  if (!at.slide) return 'Choose a slide first';
+  if (at.readOnly) return at.why ?? 'Editing is locked while this presentation is live.';
+  if (!at.slide) return 'Choose a slide first.';
   if (at.slide.prerender?.file) return FILE_FORM_INSERT_REASON;
   return undefined;
 }

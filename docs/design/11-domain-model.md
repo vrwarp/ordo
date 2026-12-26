@@ -554,7 +554,7 @@ unchanged, and its result goes back through `setCell` (which refuses past the ce
 an edit past them changes nothing). The operator names what an edit goes to with a text target
 `{ objectId, cell? }` (`apps/operator/src/views/editor/editorStore.ts` `TextTarget`): a text object, or one cell
 of a table. Fields of a cell's style that a cell style cannot hold (`cellStyleOf`'s keys: font family, weight,
-size, italics, colour, insets, language, fallback fonts, alignment, vertical alignment, direction) are not
+size, italics, color, insets, language, fallback fonts, alignment, vertical alignment, direction) are not
 offered for a cell (no uppercase, outline, shadow or shrink-to-fit), so nothing typed or set on a cell is lost.
 <!-- /r2b:editor-table -->
 
@@ -586,10 +586,10 @@ type ContentHash = string; // a SHA-256 in hex
 ```
 
 **Slide files** (`slidefile.ts`): a head `{ v: 1, pages: ContentHash[], count, lyricObjectId?, imported? }` and
-pages `{ v: 1, objects }` of at most 500 objects and 256 KiB of canonical JSON, cut every 500 objects (and
-within a run where its JSON would pass 256 KiB), each named by the SHA-256 of its canonical JSON
+pages `{ v: 1, objects }` of at most 500 objects and 256 KB of canonical JSON, cut every 500 objects (and
+within a run where its JSON would pass 256 KB), each named by the SHA-256 of its canonical JSON
 (`slideFileName`, `sha256.ts`: plain JavaScript, so a page over plain HTTP computes it too). At most 20,000
-objects and 16 MiB a slide (`SLIDE_FILE_LIMITS`; `slideFileOf` refuses past them, W18). `slideFromFile(standIn,
+objects and 16 MB a slide (`SLIDE_FILE_LIMITS`; `slideFileOf` refuses past them, W18). `slideFromFile(standIn,
 head, pages)` gives the full slide back and refuses pages that are not the head's. Only what draws is in the
 file: notes, timing, transition, cues, sound and provenance stay on the stand-in.
 **The model** (`prerender.ts`, pure, no drawing; the hub cannot import the renderer, so what needs it is passed
@@ -599,10 +599,10 @@ in):
   `FALLBACK_FACES_DIGEST` (the default face and the script fallbacks) are part of every key. Two more constants
   (sub-wave 3, both false): `PRERENDER_ANCHORED` is the one gate Q24.a flips (a heavy slide with something that
   moves in it: `easyPlan` then ignores anchors and `planRecord` writes `liveSet`), and `PRERENDER_FILES` is the one
-  gate of slide files, read only by the importer's `wholeFilesFor` (the release that turns slide files on flips it
+  gate of slide files, read-only by the importer's `wholeFilesFor` (the release that turns slide files on flips it
   with `PRERENDER_ON`). `PRERENDER_REFUSED_MISSING` (`'slide:too-large'`) is the `Slide.pptx.missing` entry of a
   slide the slide-file form could not hold; such a slide never gets a record.
-- `pictureUnits(slide, cost?)`: `bytes` past 64 KiB stored, `count` past a live count (`PICTURE_COUNTS`: 200
+- `pictureUnits(slide, cost?)`: `bytes` past 64 KB stored, `count` past a live count (`PICTURE_COUNTS`: 200
   objects, 16 distinct pictures, 10,000 characters a box other than the lyric box, 16 families and 64 size scales
   a box, equal to the renderer's `CLAMP` by `prerender-counts.test.ts`) or a cost reason, asked at the fixed
   3840 × 2160 reference (`PRERENDER_FRAME`) so every view plans the same.
@@ -613,7 +613,7 @@ in):
   and the slide's own background media unless the caller's `isMotion` says it is a still (Q25.c.b: only a video
   counts, so a background picture keeps nothing out; with no callback an own background is an anchor). An anchor
   is a gate, never a stored reason: `why`, `over` and `counts` are computed for an anchored slide too. `why` is
-  only what a flat picture can fix: `bytes` (stored over 64 KiB, measured on the slide as drawn and without its own
+  only what a flat picture can fix: `bytes` (stored over 64 KB, measured on the slide as drawn and without its own
   record, so the answer is a pure function of the content, or by the writer's `size` hook) and `count` (more than
   200 drawn objects or 16 distinct pictures); a box over 10,000 characters, 16 families or 64 size scales stay in
   `over` and give no reason, and no cost reason is asked (Q26.b). `record` is `eligible && why.length > 0`.
@@ -629,12 +629,12 @@ in):
   PowerPoint picture are not anchors) and every object above that overlaps them or an object already live, bottom
   first, by `reach` (the renderer's `objectBounds`, else `objectReach`: the turned box and its effects' reach).
 - `standInOf(full, live)`: the live objects whole, the rest `minimalSlide`, capped to 200 objects and 16 pictures
-  (live, then text, then pictures by area, in z order); text that does not fit is merged into plain boxes of at
+  (live, then text, then pictures by area, in z-order); text that does not fit is merged into plain boxes of at
   most 20,000 characters.
 - `drawnPart(full, live)`, `pictureSource(full, live, inputs)`, `prerenderKey(source)` and `standbyId(source)`: the
   key is the SHA-256 of `{ v: PRERENDER_VERSION, source }`, the source names the drawn part's digest (never the
   head's hash: ids, origins and locks never change a key), the live set, the backdrops variant, each drawn
-  picture's file and every face of the chain of the picture's text; the stand-by id leaves fonts and version out.
+  picture's file and every face of the chain of the picture's text; the standby id leaves fonts and version out.
 - `resolveDraw(slide, meta?, { estimateMs })`: `slide.draw ?? meta.draw ?? 'picture'`; a `tail` slide without its
   own switch is live unless its estimate passes 0.3 s at 4K; a slide without a record is live unless set to
   Pre-rendered.
@@ -653,7 +653,7 @@ pictures and never the picture file.
 
 **goLive** (`goLive.ts`, design/29 §1.7): `ResolvedPlaylist.prerenders` lists the pictures the hub keeps of the
 service's pre-rendered slides (`GoLiveInputs.prerenders`: the newest per slide, variant and size, of the key set
-or a stand-by, W39) and `prerenderKeys` carries the key set the live process checks `prerender.add` against. Into
+or a standby, W39) and `prerenderKeys` carries the key set the live process checks `prerender.add` against. Into
 `files` (and `geoms`, which the live process serves while the library is down) go, in cue order from the first
 cue, each slide's geometry and decoration files and, for a pre-rendered slide, its pictures, its head, its pages
 (`GoLiveInputs.slideHead`) and the shape files it uses; then the slides no cue shows. Past
@@ -661,7 +661,7 @@ cue, each slide's geometry and decoration files and, for a pre-rendered slide, i
 cut). The fonts and media a slide file uses (`uses`) are shipped, the media optional like a reference picture (a
 line, never a refusal). New `degraded` kinds: `slideFile` (W40, one line a presentation: its slides' full copies
 are missing on the hub) and `picture` (W33, one a presentation: slides without a picture yet, only while
-`PRERENDER_ON`); a slide's `cut` lines are listed as they are. Without a file index (the operator PC resolving
+`PRERENDER_ON`); a slide's `cut` lines are listed as they are. Without a file index (the booth computer resolving
 from its cache) the slides' shape files, heads and pages are listed by name (bytes 0), for the offline download
 and the direct link to fetch.
 
@@ -759,7 +759,7 @@ same state from the same event sequence.
 
 A slide's backdrops are the unlocked `origin.role: 'bg'` shapes at the bottom of its objects: the
 solid or gradient background an importer drew under the slide (a PowerPoint slide's fill, a ProPresenter
-slide's own colour or its presentation's background, design/20). Over a playlist item's Background
+slide's own color or its presentation's background, design/20). Over a playlist item's Background
 override (`Cue.backgroundOverride`) the screens that show backgrounds and the live slide grid draw the slide
 without them (`withoutBackdrops`), and the editor's background replace removes them, so the picture shows.
 An older build draws them, as before.

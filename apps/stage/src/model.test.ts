@@ -340,7 +340,7 @@ describe('slide text', () => {
     s = reduce(s, { k: 'go', cueIndex: 0, at: 1000 });
     // Current shows standby text instead of cycling announcement slides
     expect(currentText(s, s.layers.slide.content, layout)).toEqual({
-      text: 'Service Starting Soon',
+      text: 'Service starting soon',
       label: 'Welcome & Announcements',
     });
     // Next looks ahead to the first song of the service

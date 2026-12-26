@@ -669,7 +669,7 @@ export class PrerenderStore {
     if (freed < need) {
       this.log.warn(
         { presentationId, usedBytes: used, limitBytes: this.budgetBytes },
-        'a presentation is at its picture budget: the screens draw its newest slides',
+        'a presentation is at its image budget: the screens draw its newest slides',
       );
       return { ok: false, usedBytes: used, limitBytes: this.budgetBytes };
     }
@@ -700,7 +700,7 @@ export class PrerenderStore {
         try {
           fn({ presentationId, slideId, key, size, file });
         } catch (e) {
-          this.log.warn({ err: (e as Error).message }, 'announcing a picture to the live loop failed');
+          this.log.warn({ err: (e as Error).message }, 'announcing an image to the live loop failed');
         }
       }
   }
@@ -731,23 +731,23 @@ export class PrerenderStore {
     // The refusals in their order (hook H4): the switch, the kind, then the presentation, the size and the key.
     if (!this.open())
       return refuse(
-        new HttpError(503, 'prerender_off', 'Pictures of heavy slides are turned off on this hub.'),
+        new HttpError(503, 'prerender_off', 'Images of heavy slides are turned off on this hub.'),
       );
     if (ctx.kind !== undefined && ctx.kind !== 'slide')
-      return refuse(badRequest('Only pictures of slides are made yet', 'bad_kind'));
+      return refuse(badRequest('Only slide images are supported.', 'bad_kind'));
     const pres = this.lib.presentations.get(presentationId);
     if (!pres) return refuse(gone('presentation'));
     if (!dims) return refuse(badRequest('size is 3840, 1920 or 640', 'bad_size'));
     const info = idx.keyInfo(presentationId, key);
     if (!info)
       return refuse(
-        new HttpError(409, 'unknown_key', 'The hub does not know this picture key for the presentation'),
+        new HttpError(409, 'unknown_key', 'The hub does not recognize this image key for the presentation.'),
       );
     const paused = () =>
       new HttpError(
         503,
         'paused_during_service',
-        'Pictures are paused during the service. Try again after End service.',
+        'Slide images are paused during the service. Try again after End service.',
         {
           retryAfterS: PAUSED_RETRY_S,
         },
@@ -770,9 +770,9 @@ export class PrerenderStore {
       ctx.still?.();
       const h = await readPictureHeader(r.path).catch(() => undefined);
       if (!h || (h.format !== 'png' && h.format !== 'webp') || h.animated || h.partial)
-        throw badRequest('Send a PNG or WebP picture that is not animated', 'bad_picture');
+        throw badRequest('Send a non-animated PNG or WebP image.', 'bad_picture');
       if (h.width !== dims[0] || h.height !== dims[1])
-        throw badRequest(`A picture of size ${size} is exactly ${dims[0]}x${dims[1]}`, 'bad_picture');
+        throw badRequest(`An image of size ${size} must be exactly ${dims[0]}×${dims[1]}.`, 'bad_picture');
       if (existing && existing.hash === r.hash) {
         await discard();
         return { status: 200, body: { dropped: true, hash: existing.hash } };
@@ -782,7 +782,7 @@ export class PrerenderStore {
         throw new HttpError(
           507,
           'budget',
-          'This presentation has more detailed slides than ordo keeps pictures for',
+          'This presentation has more detailed slides than ordo stores images for.',
           {
             reason: 'budget',
             usedBytes: budget.usedBytes,
@@ -852,7 +852,11 @@ export class PrerenderStore {
   fail(presentationId: string, key: string, reason: string, madeBy: string | undefined): void {
     if (!this.lib.presentations.get(presentationId)) throw gone('presentation');
     if (!this.lib.prerenderIndex.hasKey(presentationId, key))
-      throw new HttpError(409, 'unknown_key', 'The hub does not know this picture key for the presentation');
+      throw new HttpError(
+        409,
+        'unknown_key',
+        'The hub does not recognize this image key for the presentation.',
+      );
     this.lib.prerenderIndex.setFailure(key, reason, madeBy, Date.now());
   }
 

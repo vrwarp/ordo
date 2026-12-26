@@ -20,7 +20,7 @@ export function TeamsPage() {
   useEffect(() => {
     if (!gone) return;
     setOpen(undefined);
-    toast('This team was deleted meanwhile. Nothing was saved.', 'warn', 8000);
+    toast('This team was deleted in the meantime. Nothing was saved.', 'warn', 8000);
   }, [gone]);
   return (
     <div className="people-page" data-teams-page>
@@ -64,7 +64,7 @@ export function TeamLists(props: { teams: TeamRow[]; people: PersonRow[]; onOpen
                           members.map((m) => m.name),
                           8,
                         )}`
-                      : 'Nobody in it yet'}
+                      : 'No members yet'}
                   </span>
                 </span>
                 <span className="people-act">
@@ -84,7 +84,7 @@ export function TeamLists(props: { teams: TeamRow[]; people: PersonRow[]; onOpen
       )}
       {teams.length > 0 && inNone.length > 0 && (
         <p className="muted" data-no-team>
-          In no team:{' '}
+          Not in a team:{' '}
           {namesWords(
             inNone.map((p) => p.name),
             12,
@@ -167,7 +167,7 @@ function TeamDialog(props: { team?: TeamRow; people: PersonRow[]; onClose: () =>
     const ok = await confirmDialog(
       `Delete the team ${team.name}?`,
       [
-        names.length ? leavingWords(names, 'it') : 'Nobody is in it.',
+        names.length ? leavingWords(names, 'this team') : 'Nobody is in it.',
         'The decks and folders stay with their owners.',
       ].join('\n\n'),
       'Delete team',
@@ -192,7 +192,7 @@ function TeamDialog(props: { team?: TeamRow; people: PersonRow[]; onClose: () =>
             Cancel
           </button>
           <button type="submit" form="team" className="primary" disabled={!ready}>
-            {team ? 'Save' : 'Make the team'}
+            {team ? 'Save' : 'Create team'}
           </button>
         </>
       }
@@ -200,8 +200,8 @@ function TeamDialog(props: { team?: TeamRow; people: PersonRow[]; onClose: () =>
       <form id="team" className="people-form" onSubmit={save} data-team-form>
         <TextField label="Name" value={name} placeholder="Youth" onChange={setName} />
         <Picks
-          label="People in it"
-          find="Find a name or an address"
+          label="Members"
+          find="Find a name or email address"
           items={people.map((p) => ({ id: p.id, name: p.name, note: p.email }))}
           value={members}
           onChange={setMembers}

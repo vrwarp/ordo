@@ -1,7 +1,7 @@
 /**
  * Main's #73 'Text overflow' (Show all text, Shrink to fit, Clip to box) in the options panel (`OPTIONS_PANEL_ON`,
  * TextPanelSections' Content group), where 0.15.0's fine-tune had it: the choice replaces the 'Shrink text to fit'
- * switch, shows the selected boxes' common choice, and 'Re-fit text' is offered only while shrinking. Red first: the
+ * switch, shows the selected boxes' common choice, and 'Refit text' is offered only while shrinking. Red first: the
  * merge left the panel with the switch.
  */
 import { Presentation, type SlideObject, type TextStyle } from '@ordo/domain';
@@ -70,13 +70,13 @@ describe("the options panel's Text overflow (main #73 in the panel)", () => {
     for (const l of ['Show all text', 'Shrink to fit', 'Clip to box']) expect(h).toContain(`>${l}<`);
     expect(h).not.toContain('Shrink text to fit');
     expect(checked(h)).toEqual(['Show all text']);
-    expect(h).not.toContain('Re-fit text');
+    expect(h).not.toContain('Refit text');
   });
   it('shows the stored choice, Re-fit text only while shrinking', () => {
     expect(checked(render([text('t', { overflow: 'clip' })], ['t']))).toEqual(['Clip to box']);
     const shrink = render([text('t', { autofit: 'shrink' })], ['t']);
     expect(checked(shrink)).toEqual(['Shrink to fit']);
-    expect(shrink).toContain('Re-fit text');
+    expect(shrink).toContain('Refit text');
   });
   it('shows the selected boxes’ common choice, none when they differ', () => {
     const a = text('a', { autofit: 'shrink' });

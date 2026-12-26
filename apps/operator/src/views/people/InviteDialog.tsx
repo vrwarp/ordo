@@ -26,7 +26,7 @@ const HOW: Record<Kind, { label: string; hint: string; go: string }> = {
   },
   qr: {
     label: 'QR code',
-    hint: 'They stand beside you. They scan the code with their phone in the next 10 minutes.',
+    hint: 'For someone standing next to you. They scan the code with their phone within 10 minutes.',
     go: 'Show the code',
   },
 };
@@ -157,7 +157,7 @@ function Invited(props: { made: InvitationMade; again: () => void; onClose: () =
       <Dialog title={`${made.email} is invited`} width={520} onClose={props.onClose} footer={footer}>
         <div className="people-form" data-invited="address">
           <p>
-            Ordo sends no mail. Tell them to open {APP_NAME[app]} at this address, and to choose{' '}
+            ordo doesn’t send email. Tell them to open {APP_NAME[app]} at this address and choose{' '}
             <b>Continue with Google</b> with the account {made.email}.
           </p>
           <CopyField label={`Address of ${APP_NAME[app]}`} text={url} />
@@ -197,8 +197,8 @@ function LinkInvite({ made, onClose }: { made: InvitationMade; onClose: () => vo
       <div className="people-form" data-invited="link">
         <CopyField label="Invitation link" text={made.url ?? ''} onCopied={() => setCopied(true)} />
         <p>
-          <b>Copy it now, it is not shown again.</b> It works once, until {dayWords(made.expiresAt)}. Whoever
-          opens it first gets in, so send it to that person only.
+          <b>Copy it now; it won’t be shown again.</b> It works once, until {dayWords(made.expiresAt)}.
+          Whoever opens it first gets in, so send it to that person only.
         </p>
       </div>
     </Dialog>
@@ -256,9 +256,7 @@ function QrInvite(props: {
           <p className="banner green">{who} has joined.</p>
         ) : over || who === '' ? (
           <>
-            <p>
-              {over ? 'The code has ended.' : 'The code was used or withdrawn. It does not work any more.'}
-            </p>
+            <p>{over ? 'The code has expired.' : 'The code was used or withdrawn. It no longer works.'}</p>
             <button type="button" onClick={props.again}>
               Show a new code
             </button>
@@ -266,9 +264,9 @@ function QrInvite(props: {
         ) : (
           <>
             <QrCode text={made.url ?? ''} label="QR code with the invitation link" />
-            <p>Let them scan it with the camera of their phone, and sign in there with Google.</p>
+            <p>Have them scan it with their phone’s camera and sign in with Google.</p>
             <span className="muted small" aria-live="off">
-              It works once, for {clock(left)} more.
+              Works once; expires in {clock(left)}.
             </span>
           </>
         )}

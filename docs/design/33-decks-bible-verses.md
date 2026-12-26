@@ -22,7 +22,7 @@ Speakers put verses beside their points, put long readings on several slides, an
 Today each verse means leaving the slide for a dialog, and a new slide in a look of its own; after that ordo offers no
 help with it.
 
-A verse on a slide is **ordinary text**. Bold, colour, highlight, size and position are the editor's own tools, and
+A verse on a slide is **ordinary text**. Bold, color, highlight, size and position are the editor's own tools, and
 there is no formatting tool for verses only. What this design adds is that ordo knows where each verse begins, so
 that verses can move between slides and formatting moves with them.
 
@@ -30,7 +30,7 @@ that verses can move between slides and formatting moves with them.
 
 Four journeys, most important first, and two conditions that hold in all of them. The examples use the WEBP and
 `e2e/versedeck.ts`, and are tested in `e2e/decks-verses.spec.ts`. The owner ranked 25 candidate journeys on
-2026-12-25. B1 to B4 are made of those ranked medium or higher that are about verses. The order is a judgement from
+2026-12-25. B1 to B4 are made of those ranked medium or higher that are about verses. The order is a judgment from
 that ranking, not a count.
 
 ### B1. Put a verse beside my point
@@ -38,12 +38,12 @@ that ranking, not a count.
 _Saturday night. The speaker is writing a slide called "What fills your mind shapes you". There is a line of their own on
 it, and they want John 3:16 under it. They know the reference._
 
-| The speaker                            | Decks                                                                                                                             |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Clicks an empty box, types `john 3 16` | Shows the verse faintly under the typing, and **Turn into John 3:16** `Tab` on the frame                                          |
-| Presses `Tab`                          | The box holds "For God so loved the world…" and "— John 3:16 (WEBP)", in the box's own font, size and colour. The box is selected |
-| Presses **ESV** on the frame           | The same box in the ESV                                                                                                           |
-| Carries on with the next box           | Nothing to close or confirm                                                                                                       |
+| The speaker                            | Decks                                                                                                                            |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Clicks an empty box, types `john 3 16` | Shows the verse faintly under the typing, and **Turn into John 3:16** `Tab` on the frame                                         |
+| Presses `Tab`                          | The box holds "For God so loved the world…" and "— John 3:16 (WEBP)", in the box's own font, size and color. The box is selected |
+| Presses **ESV** on the frame           | The same box in the ESV                                                                                                          |
+| Carries on with the next box           | Nothing to close or confirm                                                                                                      |
 
 Variations:
 
@@ -105,11 +105,11 @@ lost.
 
 _The speaker wants "gave" to stand out, and to leave out the end of a long verse._
 
-| The speaker                                                      | Decks                                                                                                      |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Selects a word, presses `Ctrl+B`, or picks a colour or highlight | The editor's usual tools; nothing is special about a verse                                                 |
-| Deletes the end and types "…"                                    | Usual typing. The lower third shows the same shortened words                                               |
-| Changes the translation afterwards                               | Bold stays where the same words are found. If their own changes are replaced, a message says so, with Undo |
+| The speaker                                                     | Decks                                                                                                      |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Selects a word, presses `Ctrl+B`, or picks a color or highlight | The editor's usual tools; nothing is special about a verse                                                 |
+| Deletes the end and types "…"                                   | Usual typing. The lower third shows the same shortened words                                               |
+| Changes the translation afterward                               | Bold stays where the same words are found. If their own changes are replaced, a message says so, with Undo |
 
 **Good when:** no speaker has to learn anything for this one.
 
@@ -162,10 +162,10 @@ and the translation.
 
 Tab keeps its present meaning wherever there is no offer: a point in a list, a table cell, leaving the canvas.
 
-**Too long for the box.** When the words would have to be drawn under 60 % of the box's size, Tab makes slides instead
+**Too long for the box.** When the words would have to be drawn under 60% of the box's size, Tab makes slides instead
 and the label says so: **Romans 8:28–39: Make 4 slides** `Tab`.
 
-**Afterwards.** While the box is selected its frame shows the translations and **Make it a slide**. Changing the
+**Afterward.** While the box is selected its frame shows the translations and **Make it a slide**. Changing the
 translation replaces the words. Bold and other formatting stay where the same words are found; if some is lost, or the
 speaker had changed the words, a message says so and Undo brings them back.
 
@@ -178,7 +178,7 @@ offers it: **Use the WEBP**. ordo never changes the translation by itself.
 **Bible passage** opens a row under the slide. There is no dialog.
 
 - **Passage** and **translation**. The new slides show as you type: dashed in the slide list, and one of them large.
-- **−  4 slides  +**, from the fewest that stay readable to one a verse.
+- **− 4 slides +**, from the fewest that stay readable to one per verse.
 - **Like slide 3**: the look is copied from a slide in this deck that already holds a passage. The menu lists the others,
   and **Plain**, which is the deck's own quote layout.
 - **By paragraph**: only when it would split differently (§7). It keeps the number of slides.
@@ -192,7 +192,7 @@ require (design/31 W12 "Duties").
 
 With a slide of a longer passage open, the bar under the slide has:
 
-- **−  4 slides  +** spreads the whole passage again.
+- **− 4 slides +** spreads the whole passage again.
 - **Move verse 4 to next slide** and **Bring verse 5 here**. At the last slide the first one makes a slide.
 - **Split before "leadeth me…"** (`Ctrl+Enter`), when the cursor is in the words. This is the way to split inside a
   verse, which speakers sometimes want.
@@ -237,7 +237,7 @@ W12 says the hub stores no Bible text of its own. That stays true of the license
 | Slides, beside a reference               | "John 3:16 (WEBP)"                                                   |
 | Documents and commit messages            | The full name at first use                                           |
 
-So the stored translation and the label people read are separate for this one, where "ESV" serves as both. Only the
+So the stored translation and the label people read are separate for this one, where "ESV" is both. Only the
 label map knows the word "WEBP". A search of the code for `webp` finds pictures and that one line.
 
 **What must change with it.** `BibleDialog` takes an empty translation list to mean "no keys", and shows pasting and the
@@ -255,8 +255,8 @@ Given a number of slides:
    mockup does not.) Parts that share a slide run on, with their numbers shown; ordo adds no "…".
 4. Two chapters never share a slide, as today. (The mockup lets them.)
 
-The number of slides, when nobody has chosen, is the fewest that draw the words at 92 % of the layout's size or larger.
-Fewer can be asked for, down to 68 % (49 px of 72). This replaces today's splitter, which fills each slide in turn and
+The number of slides, when nobody has chosen, is the fewest that draw the words at 92% of the layout's size or larger.
+Fewer can be asked for, down to 68% (49 px of 72). This replaces today's splitter, which fills each slide in turn and
 leaves a short one last.
 
 **By paragraph** instead makes as few breaks as it can inside a paragraph, then shares the paragraphs, then the words.

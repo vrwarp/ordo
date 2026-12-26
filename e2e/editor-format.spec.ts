@@ -250,7 +250,7 @@ test('text overflow: the edge and the note, then Shrink to fit, Clip to box and 
   await page.getByRole('button', { name: 'More object options' }).click();
   const overflow = page.getByRole('radiogroup', { name: 'Text overflow' });
   const choice = (name: string) => overflow.getByRole('radio', { name, exact: true });
-  const refit = page.getByRole('button', { name: 'Re-fit text' });
+  const refit = page.getByRole('button', { name: 'Refit text' });
   await expect(choice('Show all text')).toBeChecked();
   await expect(refit).toBeHidden();
   await choice('Shrink to fit').click();

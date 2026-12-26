@@ -192,12 +192,12 @@ describe('SVG tiles', () => {
     expect(tileHash(legacy)).toBe('legacy-svg');
     expect(tileHash(photo)).toBe('photo-orig');
     expect(tileHash(undefined)).toBeUndefined();
-    expect(svgNote(wave)).toMatch(/still picture.*first frame.*moves in previews only/);
+    expect(svgNote(wave)).toMatch(/still image.*first frame.*animation plays in previews only/);
     expect(svgNote(photo)).toBeUndefined();
     // Without its still, each screen draws it itself (2026-11-13 review), and not at all past 2 MB.
-    expect(svgNote(legacy)).toMatch(/without a still picture: each Audience screen draws it itself/);
+    expect(svgNote(legacy)).toMatch(/without a still image: each Audience screen draws it live when shown/);
     const big = { ...legacy, original: { ...legacy.original, bytes: 3 * 1024 * 1024 } };
-    expect(svgNote(big)).toMatch(/over 2 MB: Audience screens do not show it/);
+    expect(svgNote(big)).toMatch(/over 2 MB\): Audience screens won’t show it/);
   });
 
   it('the picker says so on an SVG’s tile', () => {
@@ -209,7 +209,7 @@ describe('SVG tiles', () => {
     );
     // The SVG's tile says it in its title; the photo has nothing to say.
     expect(out.match(/data-svg-note/g)).toHaveLength(1);
-    expect(out).toMatch(/title="[^"]*still picture[^"]*moves in previews only/);
+    expect(out).toMatch(/title="[^"]*still image[^"]*animation plays in previews only/);
     expect(out).toContain('wave-svg');
     expect(out).not.toContain('wave-png');
   });

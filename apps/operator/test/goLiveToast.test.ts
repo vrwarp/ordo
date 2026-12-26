@@ -12,11 +12,9 @@ describe("W41: Getting 'Sunday service' ready to go live", () => {
   it('says the progress and, while live, that the screens keep the current service', () => {
     const p = { playlistId: 'pl', title: 'Sunday service', pct: 40, live: true };
     expect(goLivePrepareText(p)).toBe(
-      "Getting 'Sunday service' ready to go live (40 %). The screens keep showing the current service until then.",
+      'Getting “Sunday service” ready to go live (40%). The screens keep showing the current service until then.',
     );
-    expect(goLivePrepareText({ ...p, live: false })).toBe(
-      "Getting 'Sunday service' ready to go live (40 %).",
-    );
+    expect(goLivePrepareText({ ...p, live: false })).toBe('Getting “Sunday service” ready to go live (40%).');
   });
 
   it('shows the progress, and the saved-copy button once offered', () => {
@@ -24,7 +22,7 @@ describe("W41: Getting 'Sunday service' ready to go live", () => {
     let html = renderToStaticMarkup(createElement(GoLivePrepareView, { p }));
     expect(html).toContain('data-golive-prepare="40"');
     expect(html).toContain('role="status"');
-    expect(html).toContain('ready to go live (40 %)');
+    expect(html).toContain('ready to go live (40%)');
     expect(html).not.toContain('data-golive-saved');
     html = renderToStaticMarkup(createElement(GoLivePrepareView, { p: { ...p, savedAgo: '3 days ago' } }));
     expect(html).toContain('>Go live from the copy saved 3 days ago</button>');

@@ -142,7 +142,9 @@ describe('the goLive bundle fetch (design/29 M8)', () => {
     ctl.mode = { k: 'stream', bodyMs: 1000, steps: 10, stallAfter: 2 };
     const err = await goLive(live, 'pl').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(LiveRejection);
-    expect(String((err as Error).message)).toBe('The library did not answer; try Go live again in a moment');
+    expect(String((err as Error).message)).toBe(
+      'The library did not respond; try Go live again in a moment.',
+    );
   });
 });
 
@@ -264,9 +266,9 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
     while (s.state === 'preparing') s = await live.prepareWait('pl', { seen: s.pct, waitMs: 3000 });
     expect(s).toMatchObject({
       state: 'failed',
-      reason: 'The library did not answer; try Go live again in a moment',
+      reason: 'The library did not respond; try Go live again in a moment.',
     });
-    await expect(goLive(live, 'pl')).rejects.toThrow(/did not answer/);
+    await expect(goLive(live, 'pl')).rejects.toThrow(/did not respond/);
     ctl.mode = { k: 'ok' };
     s = await live.prepareWait('pl', { waitMs: 2000 });
     expect(s.state).toBe('ready');

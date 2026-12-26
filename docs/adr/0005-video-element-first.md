@@ -27,7 +27,7 @@ through the slide's scene (design/27 §7.2).
 
 - Chrome's media pipeline decodes in the GPU and utility processes with hardware
   acceleration and handles A/V sync; our code stays small.
-- The main thread does little else (it hosts the elements, the audio engine, fullscreen
+- The main thread does little else (it hosts the elements, the audio engine, full screen
   and the supervisor; networking, state, decoding and drawing are in workers, design/25),
   so `requestVideoFrameCallback` runs on time. When it does not, it shows: the link reports
   the longest gap between the main thread's watchdog ticks as `health.mainThreadStallMs`.

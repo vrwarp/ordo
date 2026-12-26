@@ -48,9 +48,9 @@ export function MotionSwitches(props: {
       />
       <span className="muted small">
         Abstract backgrounds that ordo draws itself and that never repeat: choose one under Generated wherever
-        a background is picked. With movement off, every one of them is a still picture, at once and also
-        during a service. A screen that cannot keep up shows the still by itself. Both switches apply as soon
-        as you click them.
+        a background is picked. With movement off, every one of them becomes a still image right away, even
+        during a service. A screen that can’t keep up switches to a still image automatically. Both switches
+        apply as soon as you click them.
       </span>
     </div>
   );
@@ -133,7 +133,7 @@ export function GeneralPage() {
       />
       <Check
         label="Title slide in new songs"
-        title="Ticked to begin with in the New song window. Imported songs get none."
+        title="Checked by default in the New song window. Imported songs don’t get a title slide."
         value={Boolean(draft.defaultTitleSlide)}
         onChange={(defaultTitleSlide) =>
           setDraft({ ...draft, defaultTitleSlide: defaultTitleSlide || undefined })
@@ -187,7 +187,7 @@ function BibleKeysCard() {
       setStatus(s);
       setDraft({ esv: '', apiBible: '' });
       if (s.problem) toast(s.problem, 'warn');
-      else toast('Bible keys saved', 'ok');
+      else toast('Bible keys saved.', 'ok');
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -203,7 +203,7 @@ function BibleKeysCard() {
         <input
           type="password"
           autoComplete="off"
-          placeholder={status.configured[k] ? 'A key is set. Type a new one to replace it' : 'No key yet'}
+          placeholder={status.configured[k] ? 'A key is set. Type a new one to replace it.' : 'No key yet'}
           value={draft[k]}
           onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}
         />

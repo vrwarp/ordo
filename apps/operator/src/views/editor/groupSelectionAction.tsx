@@ -1,3 +1,4 @@
+import { fmtShortcut } from '../../components/ContextMenu.tsx';
 import { groupCommandFor, groupSelection, ungroupSelection } from './actions.ts';
 import { useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
@@ -25,7 +26,7 @@ export function GroupSelectionAction({ ids, readOnly }: { ids: readonly string[]
         className="small"
         data-sel-action="group"
         onClick={() => groupSelection()}
-        title="Group the selection (Ctrl+G)"
+        title={`Group selected objects (${fmtShortcut('G')})`}
       >
         Group
       </button>
@@ -37,7 +38,7 @@ export function GroupSelectionAction({ ids, readOnly }: { ids: readonly string[]
         className="small"
         data-sel-action="ungroup"
         onClick={() => ungroupSelection()}
-        title="Ungroup selection (Ctrl+Shift+G)"
+        title={`Ungroup selected objects (${fmtShortcut('G', { shift: true })})`}
       >
         Ungroup
       </button>

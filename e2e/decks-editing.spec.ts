@@ -570,7 +570,7 @@ test('pictures: dropped on the slide, brighter, described, spaced evenly, with a
     await page.getByRole('dialog').getByRole('textbox').fill('The new hall from the street');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect.poll(async () => (await picture())?.alt).toBe('The new hall from the street');
-    await menu(page, 'Format', 'Picture brightness and contrast');
+    await menu(page, 'Format', 'Image brightness and contrast');
     const slider = page.getByRole('slider', { name: /Brightness/ });
     await slider.fill('40');
     await expect.poll(async () => (await picture())?.adjust?.brightness).toBe(0.4);
@@ -626,7 +626,7 @@ test('links: a click follows them in the show, on a shared deck and in the Power
 
     // The link's page: a real link, and one to a slide.
     await page.getByRole('button', { name: 'Share', exact: true }).click();
-    await page.getByRole('button', { name: 'Make a link' }).click();
+    await page.getByRole('button', { name: 'Create link' }).click();
     const url = await page.getByLabel('The link').inputValue();
     const lee = await (await browser.newContext()).newPage();
     await lee.goto(url);

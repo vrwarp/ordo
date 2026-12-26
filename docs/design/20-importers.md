@@ -19,7 +19,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
 | `Slide.elements` of type text: `rect` and `text` (RTF)                             | `TextObject`: multi-run rich text (`runs`), per-paragraph styles (`paras`), `lineMask` overlays; empty-RTF boxes with fills/strokes route to `ShapeObject` |
 | `Slide.elements` of type shape                                                     | `ShapeObject`: box, preset shapes, custom cubic bezier paths (`geom`), solid and gradient fills, strokes, shadows, soft edges                              |
 | `Slide.elements` of type image or video                                            | `ImageObject` or slide background; path masks, crop insets, custom bounds, shadows, soft edges; media located relative to import root and uploaded         |
-| `Presentation.background`                                                          | a backdrop shape on each slide without its own colour (`role: 'bg'`, below); media → `backgroundMediaId`                                                   |
+| `Presentation.background`                                                          | a backdrop shape on each slide without its own color (`role: 'bg'`, below); media → `backgroundMediaId`                                                    |
 | `arrangements`                                                                     | `Arrangement[]`                                                                                                                                            |
 | Playlists referencing `.pro` by UUID                                               | `Playlist` items referencing imported presentations                                                                                                        |
 | Builds, transitions per slide, macros, timers, looks, stage layouts, audio routing | Skipped, logged                                                                                                                                            |
@@ -27,11 +27,11 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
 - RTF & Typography: RTF bytes are read as UTF-8 when valid UTF-8, else Latin-1; `\'hh` escapes decode
   in the font's `\fcharsetN` (136 Big5, 134 GBK, 128 Shift-JIS, 129 Korean, 204 Cyrillic…) or the
   document's `\ansicpgN` (default Windows-1252), grouping multi-byte runs together. Multi-run RTF
-  populates `TextObject.runs` for per-span font family, weight, italic, `sizeScale`, colour, highlight,
+  populates `TextObject.runs` for per-span font family, weight, italic, `sizeScale`, color, highlight,
   underline, strike, superscript/subscript `baseline`, small caps, letter spacing, and stroke outline.
   Paragraph formatting populates `TextObject.paras` for per-paragraph alignment, indents,
   `spaceBeforePx`/`spaceAfterPx`, and `\listtext` / `textList` bullets. Alignment defaults to `'left'`
-  when omitted in proto3. Colours come from `{\*\expandedcolortbl}`, with `\caN` as their alpha:
+  when omitted in proto3. Colors come from `{\*\expandedcolortbl}`, with `\caN` as their alpha:
   `\cssrgb` as it is, `\csgenericrgb` converted from Apple's Generic RGB profile (`generic-rgb.ts`), as
   ProPresenter does when it draws. `\fsmilli` gives the size to a thousandth of a point.
 - Text fidelity: the rules below were measured on ProPresenter's own slide exports
@@ -55,21 +55,21 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     `SCALE_FONT_UP_DOWN` starts from the size at which the largest text of each line fills the height. `SCALE_FONT_UP` keeps the saved size
     (logged).
   - **Margins and tracking.** The margins are the only space beside the text (AppKit's `5pt` line fragment
-    padding is off). Cocoa tracks the last letter of a line too, so centred text stands half the tracking
-    left of centre and right-aligned text all of it: an inset puts that back.
+    padding is off). Cocoa tracks the last letter of a line too, so centered text stands half the tracking
+    left of center and right-aligned text all of it: an inset puts that back.
   - **Capitals** are drawn only over the ranges in `customAttributes`; `capitalization` on the box alone
     draws nothing. A range over every letter is `transform: 'uppercase'`, a part becomes runs with `caps`. The
     offsets count list markers and trimmed lines, which `parseRtf().textOffset` maps to the text.
   - **Outlines, shadows, gradients** (`pro7-paint.ts`). A stroke of `N` is `|N|`% of the size on each side of
-    the glyph's edge, mitred (`join: 'miter'`), and casts the shadow with the glyphs (`cast`). A shadow's angle turns
+    the glyph's edge, mitered (`join: 'miter'`), and casts the shadow with the glyphs (`cast`). A shadow's angle turns
     clockwise from the right, it moves by whole pixels and does not turn with the element. A text gradient
     spans the lines of text (`paintSpan: 'text'`), or the box when it says `stretchToDocumentBounds`. A gradient
-    over part of the text takes its middle colour (logged).
+    over part of the text takes its middle color (logged).
   - **Words** (`pro7-textsource.ts`). A box linked to another element (`alternateText`) shows that element's
     words in its own style, or nothing when it has none; a link is followed one step, so links in a circle
     end. Single line, one word per line and one character per line, as transforms of a box or a link, are applied to
     the words.
-  - **Missing values.** proto3 writes no zeros: a colour without an alpha is clear, except a backdrop's
+  - **Missing values.** proto3 writes no zeros: a color without an alpha is clear, except a backdrop's
     (a slide's or the presentation's), which is opaque; an element without an opacity is invisible
     when the document says ProPresenter wrote it, else opaque.
 - Fonts of an import: `Pro7ImportResult.fonts` lists the families the text asks for (after the names are read)
@@ -77,7 +77,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
   `mergePro7Fonts` adds up the lists of a library read in batches. The importer does not know the library's
   fonts; what is missing is worked out by the hub and the app that show the result. A missing family may have a
   font match ("Font matches" below); the importer writes the same slides with or without one.
-- What ProPresenter actually writes (learnt from its own exports; the files are under
+- What ProPresenter actually writes (learned from its own exports; the files are under
   `packages/importers/test-fixtures/pro7/`, checked by `pro7.real.test.ts`):
   - A media action's kind comes from the element (`image`/`video`/`audio` properties), not
     from the action's playback block: ProPresenter writes an empty `audio` block on
@@ -87,7 +87,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
   - ALL CAPS is a style (`transform: 'uppercase'` or `caps` on runs); the words keep their casing.
     The stroke width in the attributes (`-3`) and in the RTF (`\strokewidth-60`) are the
     same percentage of the font size.
-  - Linear (`360 - angle` converting from ProPresenter's counter-clockwise degrees to Ordo's CSS
+  - Linear (`360 - angle` converting from ProPresenter's counter-clockwise degrees to ordo's CSS
     clockwise degrees) and radial `Graphics.Gradient` fills are preserved on shapes, boxes, and line
     masks.
   - Non-rectangular `Path.shape` presets (`TYPE_ELLIPSE`, `TYPE_ROUNDED_RECTANGLE`, isosceles and right
@@ -116,9 +116,9 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
   - A document's ordo id is `pro7-<uuid>`, so importing the library again updates the
     earlier copy. A copy with the same UUID but other content gets a numbered suffix. An "Untitled"
     presentation name falls back to the `.pro` filename stem.
-  - Slides of another size are scaled uniformly and centred on the 1920x1080 canvas.
+  - Slides of another size are scaled uniformly and centered on the 1920x1080 canvas.
   - Group names in German, Spanish, French and Portuguese (Strophe, Refrain, Coro,
-    Couplet…) are recognised as song sections; unknown names get a two-letter short form.
+    Couplet…) are recognized as song sections; unknown names get a two-letter short form.
   - `.probundle` and `.proplaylist` files are zips: expanded when nested in an upload and
     when found in a NAS folder. Entry names that are absolute paths (ProPresenter's own
     bundle exports) are made relative.
@@ -128,7 +128,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     streaming reader never trusted that field).
   - A slide's elements are listed front to back (the first is on top); ordo draws back to
     front, so the order is reversed.
-  - A slide's own background colour is part of the slide, above the background media: a
+  - A slide's own background color is part of the slide, above the background media: a
     running background picture or video is hidden behind it. It becomes a full-slide
     rectangle under the slide's objects.
   - A text element's box fill fills the whole box (ordo's text fill hugs the words): it
@@ -144,7 +144,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     A slide that stops a running background gets `clearBackground`, which clears the
     output's background layer when it is shown. The `exportCompat` option isolates each cue's
     background for slide-for-slide export comparison without changing live background continuation.
-  - A slide's own colour (`drawsBackgroundColor`), else the presentation's background colour or
+  - A slide's own color (`drawsBackgroundColor`), else the presentation's background color or
     gradient (`Presentation.background`, as #20 intended), is part of the slide above the background
     media, as in ProPresenter: a full-slide shape at the bottom of its objects, so a running picture or
     video is hidden behind it. It is marked as the slide's backdrop (`origin: { src: 'pro7', role: 'bg' }`,
@@ -154,9 +154,9 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     without it (`Cue.backgroundOverride`, `withoutBackdrops`) on screens that show backgrounds and in the
     live slide grid. Before PR #23 the shape carried no mark and a replaced background or an override did
     not show on such songs.
-- 0.16.0 (`PRO7_KEEP_ON`, on in 0.16.0 by the owner's answer of 2026-12-21): slide labels (`Slide.label`), cue hot keys (`Slide.hotKey`, a group's
-  `Section.hotKey`; a key ordo cannot use is counted "hot keys (unsupported key)", a clash kept and logged once), group
-  colours (`Section.color`) and a playlist's headers (header items) are kept. Off, they are not carried, as below.
+- 0.16.0 (`PRO7_KEEP_ON`, on in 0.16.0 by the owner's answer of 2026-12-21): slide labels (`Slide.label`), cue hotkeys (`Slide.hotKey`, a group's
+  `Section.hotKey`; a key ordo cannot use is counted "hotkeys (unsupported key)", a clash kept and logged once), group
+  colors (`Section.color`) and a playlist's headers (header items) are kept. Off, they are not carried, as below.
 - Accepted differences from ProPresenter (the import is deliberately not a copy here):
   - Right-to-left text: ProPresenter lays an Arabic or Hebrew paragraph out left to right when its RTF states no
     direction, which puts the closing full stop on the wrong side and can swap the parts of a verse reference.
@@ -176,11 +176,11 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     named (0.5%). Of 95 presentations, 22 of the 24 with a cut slide get the note and 2 of the 71 without do.
   - Text that scrolls: it stands still, from its beginning. Sideways it keeps its single line and is cut at the
     box (`wrap: false`, `overflow: 'clip'`, "Clip to box" in the editor), the one case where text is cut. It never gets
-    `autofit`, even when the box also has a `SCALE_FONT` mode; upwards it is as any other text.
+    `autofit`, even when the box also has a `SCALE_FONT` mode; upward it is as any other text.
   - Linked text is a copy: later changes to the source do not follow.
   - Chords above the words are not drawn.
   - The metrics of Georgia and Futura are known to about 2 px only.
-- Not carried (logged per document): slide labels, cue hot keys, group colours, builds,
+- Not carried (logged per document): slide labels, cue hotkeys, group colors, builds,
   per-slide transitions, macros, timers, text linked to timers, clocks and stage data (imported as last
   saved), chords, borders of text boxes with line masks, title and start case of words not saved that way, text filled with media or cut out
   of its background. Text linked to another element, scrolling text and other approximations are
@@ -234,12 +234,12 @@ the page index is the shown index), every part is written again from the bounded
 tree under a generated name, and External relationships, macros, OLE binaries, embedded
 packages and fonts, media payloads (posters stay), notes and comments are left out; fields
 keep their stored text. The copy also removes the outline (`<a:ln>` in a run's properties)
-from filled text in slides, layouts and masters. LibreOffice cannot draw a coloured outline
+from filled text in slides, layouts and masters. LibreOffice cannot draw a colored outline
 around filled text: it substitutes hollow letters, which with the usual drop shadow read as
 broken text (white outlined headlines, common in sermon decks). The fill and shadow stay; text
 meant to be hollow (`<a:noFill/>`) keeps its outline. The job log counts the runs changed.
 Picture-filled text (`<a:blipFill>` in a run's properties) counts as filled: LibreOffice draws it in its
-automatic colour without the outline, and ordo's converter draws it in the slide's text colour (tx1) with
+automatic color without the outline, and ordo's converter draws it in the slide's text color (tx1) with
 the outline kept (design/27 §4 "Picture-filled text").
 soffice runs hardened (design/21: address-space cap, no network, process-group timeout). When
 the copy cannot be built (the pool cannot start, the deck passes the caps), the import fails: LibreOffice
@@ -253,14 +253,14 @@ three roles beside it, each a heavy job that runs after version 1 is saved and n
 presentation while it is live-locked (it re-queues itself with backoff, 30 s doubling to 15 min):
 
 - `pptx-lo`, queued by the import before any clip job: one render copy and one soffice run for
-  everything the deck needs. A hybrid slide's art (charts, tables, SmartArt, OLE, maths, 3D,
+  everything the deck needs. A hybrid slide's art (charts, tables, SmartArt, OLE, math, 3D,
   WordArt warps, vertical text) is printed twice, alone, over a forced white and a forced yellow
-  background (not black: LibreOffice draws text of automatic colour white on any background of
+  background (not black: LibreOffice draws text of automatic color white on any background of
   luminance 156 or less, so automatic black text would come back white); `pdftoppm` renders both
   pages at 2 px per logical px (3840 x 2160 at 16:9) and the `pptx-art` pool task takes alpha =
-  1 − (white − yellow)/255 in the blue channel, where the two differ by 255, and colour =
+  1 − (white − yellow)/255 in the blue channel, where the two differ by 255, and color =
   (yellow − (1 − alpha)·background)/alpha (over white and black this is design/27's
-  alpha = 1 − max(white − black)/255, colour = black/alpha), cut to the art's box and cropped to
+  alpha = 1 − max(white − black)/255, color = black/alpha), cut to the art's box and cropped to
   what it drew. The result is one locked, transparent image at
   the art's place in the z-order, over the native background and pictures. A metafile (EMF,
   WMF) is printed the same way alone at its own aspect and comes back as a transparent PNG in
@@ -308,15 +308,15 @@ fields are one constant each in `@ordo/pptx-scene` (`version.ts`: `CONVERTER_VER
 the deck itself (any failure, timeout or refusal on either side; a playlist live; an old browser). The
 browser's zip reader (`zip-bounded.ts`) reads the central directory itself (never JSZip's private sizes),
 refuses overlapping entries and more than 200,000, and counts inflated bytes as they come: an entry that
-inflates past its declared size, an XML part over 32 MiB or 64 MiB of XML in all (summed from the directory before anything inflates; a bigger deck goes to the hub, which reads 1 GiB, slide by slide) stop the parse; pictures and
+inflates past its declared size, an XML part over 32 MB or 64 MB of XML in all (summed from the directory before anything inflates; a bigger deck goes to the hub, which reads 1 GB, slide by slide) stop the parse; pictures and
 clips are only read for their first bytes (a picture's pixel size, a clip's kind), within the hub's spill
 budget.
 
 The light `pptx-native` job (`apps/hub/src/pptx/nativeJob.ts`):
 
-- reads the XML and relationship parts (each ≤ 32 MiB, ≤ 1 GiB in all, read slide by slide: the structure (≤ 256 MiB) and each slide's first 64 KiB at once, each pool call's slides from the stored file just before the call; refused from the zip's own
+- reads the XML and relationship parts (each ≤ 32 MB, ≤ 1 GB in all, read slide by slide: the structure (≤ 256 MB) and each slide's first 64 KB at once, each pool call's slides from the stored file just before the call; refused from the zip's own
   directory before any part is read, W17; a larger part makes its slide keep its text, W9) and only the pictures the slides, their layouts, masters and themes relate to (≤ 2,000,
-  ≤ 1 GiB, under generated names); embeddings, macros, custom XML, document properties and printer settings
+  ≤ 1 GB, under generated names); embeddings, macros, custom XML, document properties and printer settings
   are skipped;
 - parses and converts on the CPU pool with `@ordo/pptx-scene`: a scan (slide list, sections, referenced
   pictures, metafiles, speaker notes, the show's loop flag), then batches of at most 150 slides; or takes a
@@ -324,7 +324,7 @@ The light `pptx-native` job (`apps/hub/src/pptx/nativeJob.ts`):
   a slide that still fails, or one past the import's pool time, keeps its text (M9's rescue), never the deck;
 - applies the size budgets of design/27 §3.4 as M9's budget ladder: a slide over 64 KB is simplified to fit
   (outlines re-gridded, text formatting, then decorations left out), and once the presentation passes
-  6 MiB (3 MiB until 2026-11-20) the slides from there on keep their text, pictures and background; without LibreOffice no slide
+  6 MB (3 MB until 2026-11-20) the slides from there on keep their text, pictures and background; without LibreOffice no slide
   becomes a picture for its size (logged, counted in the job result as `simplified`), and with it a slide
   over 64 KB that would lose formatting or decorations keeps LibreOffice's page, as before M9
   (`ImportCore.pageForBudget`);
@@ -346,7 +346,7 @@ The light `pptx-native` job (`apps/hub/src/pptx/nativeJob.ts`):
   plain backgrounds to 16:9' (on by default) a plain background covers the whole frame of a 4:3 deck;
 - draws SmartArt from PowerPoint's own drawing of it (`ppt/diagrams/drawingN.xml`, named by the data
   model's `dsp:dataModelExt`) as a locked group of ordinary shapes and pictures whose text stays editable,
-  each node's text in PowerPoint's text rectangle (`dsp:txXfrm`) and in the colours part's node text colour
+  each node's text in PowerPoint's text rectangle (`dsp:txXfrm`) and in the colors part's node text color
   (as LibreOffice takes it); a drawing with a residual shape (3D, vertical text) goes to the art whole, and
   SmartArt without a drawing stays for LibreOffice;
 - writes each table as one table object (`ShapeObject.table`, M9 tables-conv; design/27 §15 M9 "The table
@@ -362,8 +362,8 @@ The light `pptx-native` job (`apps/hub/src/pptx/nativeJob.ts`):
   LibreOffice included: the owner decided question 3 of the LibreOffice inventory on 2026-11-15 ("prioritize
   native tables"), and sub-wave 1b (tables-flip) removed sub-wave 1's interim rule (a slide whose tables as their
   M6 group would pass 64 KB kept LibreOffice's page there) and its second emission of each table;
-- bakes recoloured pictures (duotone, colour change, grayscale, black and white, brightness and contrast:
-  PowerPoint's recolour presets) and tiled picture fills (shapes and backgrounds, tiles sized by the
+- bakes recolored pictures (duotone, color change, grayscale, black and white, brightness and contrast:
+  PowerPoint's recolor presets) and tiled picture fills (shapes and backgrounds, tiles sized by the
   picture's stated resolution, else 96 per inch) into new prepared pictures, so they are drawn as PowerPoint
   shows them by every build; transparency (`alphaModFix`) stays the image's opacity, and a picture that
   cannot be baked is shown as it is, with a warning.
@@ -419,7 +419,7 @@ which ordo owns and can keep fixing:
   pptx-preview loads only pictures whose part is named
   `ppt/media/image*`; others (pptxgenjs writes `Slide-3-image-1.png`) are renamed, with every relationship
   to them. A chart without a title gets the one PowerPoint shows (none when it was deleted, the series name
-  for a single series) instead of pptx-preview's placeholder ("图表标题"). Embedded colour profiles are
+  for a single series) instead of pptx-preview's placeholder ("图表标题"). Embedded color profiles are
   removed from pictures: Chromium converts a picture from its profile, LibreOffice uses the values as
   they are. Every part is read through a stream that stops at a size limit (8 MB per XML part, 128 MB of
   XML in all, 64 MB per picture), counted while inflating rather than trusted from the zip, and at most
@@ -434,18 +434,18 @@ which ordo owns and can keep fixing:
   U+2060..U+2063: zero-width format characters, no line breaks) carrying an id into a side table of what
   ordo computed for that run from the XML, with PowerPoint's inheritance: run, paragraph, shape list style,
   layout placeholder, master placeholder, master text styles (title, body, other), presentation defaults,
-  theme fonts (`+mj-lt`, `+mn-ea`…), theme effect styles and the master's colour map.
+  theme fonts (`+mj-lt`, `+mn-ea`…), theme effect styles and the master's color map.
 - **Restyle after drawing** (`page.ts`, run inside the page). The markers are found in the DOM, removed, and
   the run's element restyled: the Latin and East Asian typefaces (pptx-preview takes the East Asian one for
   Latin text, or none), each followed by the family fontconfig substitutes when it is not installed (what
   LibreOffice does; Chromium would otherwise fall back to its serif default); the size (pptx-preview
-  shrinks some faces to 85 %) and character spacing (it condenses Latin text by 4 % and ignores `spc`);
+  shrinks some faces to 85%) and character spacing (it condenses Latin text by 4% and ignores `spc`);
   superscripts and subscripts (`baseline`, ignored); kept runs of spaces; underlines that do not skip
-  descenders; and the run's own shadow over the one an unfilled shape casts. Text coloured by its shape's
+  descenders; and the run's own shadow over the one an unfilled shape casts. Text colored by its shape's
   own list style or its placeholders' (`a:defRPr` fills below the master's text styles, which pptx-preview
-  does read) gets that colour; pptx-preview drew it black. Gradient text (`a:gradFill` in a run's properties
+  does read) gets that color; pptx-preview drew it black. Gradient text (`a:gradFill` in a run's properties
   or inherited), which pptx-preview also drew black, is painted through the glyphs (`background-clip: text`):
-  linear gradients at their angle, path gradients as radial ones from the centre of their fill rectangle.
+  linear gradients at their angle, path gradients as radial ones from the center of their fill rectangle.
   PowerPoint spreads one gradient over the whole text box, so when every run of a box has the same one the
   box paints it; a shadow under gradient text is a drop shadow of the painted glyphs. Hollow text
   (`a:noFill`), which pptx-preview filled black, shows only its outline (`a:ln`, 0.75 pt by default) or
@@ -455,13 +455,13 @@ which ordo owns and can keep fixing:
   (pptx-preview draws one block per paragraph, empty ones included), the page sets the box's margins and
   anchor, each paragraph's spacing, and its line height, as LibreOffice's text engine computes them
   (measured with test decks, and from its source): single spacing is 1.2 times the font size whatever the
-  font; the baseline sits one font size below the top of a line; spacing above 100 % or exact spacing
-  adds or removes space above the line, below 100 % caps the ascent at 80 % of the line; space before
+  font; the baseline sits one font size below the top of a line; spacing above 100% or exact spacing
+  adds or removes space above the line, below 100% caps the ascent at 80% of the line; space before
   the first paragraph and after the last is not drawn; a percentage of space is a share of the font
   size. CSS splits leading above and below the line, so each paragraph is then moved until its first
   baseline is where LibreOffice puts it (a zero-size probe measures where Chromium put it). A box whose
   lines do not wrap (`wrap="none"`, which pptx-preview ignores) keeps each line whole, and a line wider than
-  the box grows from its alignment, both ways when centred, leftwards when right-aligned, as in PowerPoint
+  the box grows from its alignment, both ways when centered, leftwards when right-aligned, as in PowerPoint
   and LibreOffice (CSS lets it run out on the right). pptx-preview ignores animations, so text that builds
   in (`p:bldP`) is drawn in its final state, as LibreOffice draws it.
 - **Bullets and numbers.** pptx-preview merges bullet settings from anywhere up the chain, so a nearer
@@ -471,7 +471,7 @@ which ordo owns and can keep fixing:
   paragraph's bullet from the nearest setting in its chain and counts automatic numbers along the text box
   as PowerPoint and LibreOffice do (from `startAt`, per level, continued past empty paragraphs and deeper
   levels, ended by a shallower paragraph or one of the level without a number); the page removes the
-  bullet pptx-preview drew where none applies and writes the number's label, colours it (`a:buClr`), and
+  bullet pptx-preview drew where none applies and writes the number's label, colors it (`a:buClr`), and
   hangs it in the paragraph's indent (`marL`, negative `indent`) with every line of text at the margin.
 - **Group coordinates.** pptx-preview guesses the unit of a grouped shape's offset: an x within 20,000 of
   zero is read as twentieths of a point, offset and size alike, so a text box at its group's origin (common
@@ -482,12 +482,12 @@ which ordo owns and can keep fixing:
   substitutes the text may not fit. LibreOffice ignores the stored scale and re-fits the text from full
   size, and the page does the same with LibreOffice's procedure (`SdrTextObj::autoFitTextForCompatibility`):
   a ten-step search on the font scale, moved by whether the text fits at full spacing, trying 100, 90 and
-  80 % spacing at each step and keeping the tightest fit; font sizes are rounded to whole points. Boxes
+  80% spacing at each step and keeping the tightest fit; font sizes are rounded to whole points. Boxes
   within about half a percent of fitting can still come out one step apart.
 - **Tables.** LibreOffice makes a row as tall as its stored height or its tallest cell's text plus the
-  cell's margins, and draws cell lines centred on the grid. pptx-preview's collapsed HTML borders and the
+  cell's margins, and draws cell lines centered on the grid. pptx-preview's collapsed HTML borders and the
   browser's 1 px cell padding added their widths to every row, so dense tables ran off the slide: the page
-  removes both and draws each cell's lines on an overlay centred on its edges. pptx-preview rounds the
+  removes both and draws each cell's lines on an overlay centered on its edges. pptx-preview rounds the
   margins down, takes a point off left and right and uses 5 and 3 points when they are unset; the side
   table gives a cell's paragraphs its exact margins (`tcPr` `marL`/`marT`/`marR`/`marB`, PowerPoint's
   7.2 and 3.6 points by default). Cell text uses the line model above.
@@ -506,13 +506,13 @@ which ordo owns and can keep fixing:
   rectangle (`a:fillRect` insets, which may be negative) and shows only its crop (`a:srcRect`). The
   annotation computes these as fractions of the slide (`backgrounds`) and the page sets the CSS
   background size, position and repeat. A background that refers to a picture among the theme's
-  background styles (`p:bgRef` idx 1001 and up) is drawn by pptx-preview as a flat colour: the picture
+  background styles (`p:bgRef` idx 1001 and up) is drawn by pptx-preview as a flat color: the picture
   fill is written into the part, with a relationship to the theme's picture; a gradient among them (Office
-  2007 and 2010 themes) is written in with the reference's colour in place of the placeholder colour
+  2007 and 2010 themes) is written in with the reference's color in place of the placeholder color
   (`phClr`), the placeholder's own tint or shade following it. Not corrected: a crop of a tiled picture,
-  duotone and other colour changes of the picture (a theme picture with one is left as the flat colour pptx-preview draws).
-- **A slide's own colour mapping** (`p:clrMapOvr`, a dark slide in a light deck: bg1 → dk1, tx1 → lt1) is
-  ignored by pptx-preview, which maps scheme colours through the master only: such a slide is pointed to a
+  duotone and other color changes of the picture (a theme picture with one is left as the flat color pptx-preview draws).
+- **A slide's own color mapping** (`p:clrMapOvr`, a dark slide in a light deck: bg1 → dk1, tx1 → lt1) is
+  ignored by pptx-preview, which maps scheme colors through the master only: such a slide is pointed to a
   copy of its layout and master whose `p:clrMap` is the slide's mapping.
 - **"Hide background graphics"** (`showMasterSp="0"` on a slide, or on its layout for the master's shapes)
   is ignored by pptx-preview, which draws the master's and layout's shapes under every slide in their own
@@ -583,7 +583,7 @@ plain words (the owner's words are "picture" and "shape"): "N shapes were drawn 
 shapes that fit ordo's limits as shapes, and shapes too large stay boxes)", "K of them have words: the words are part of the
 picture now ...", and for what stayed: "this computer cannot draw pictures of shapes (it needs Chromium): these shapes are as
 they were" (a hub with no maker), "the pictures of these shapes come from LibreOffice, as before" (a hub with LibreOffice),
-"N shapes with a shadow, a glow, a soft edge, a 3-D look or a picture fill stay as they were", "N pictures could not be made in
+"N shapes with a shadow, a glow, a soft edge, a 3D look or a picture fill stay as they were", "N pictures could not be made in
 time / were not made because a service started / ... and the shapes are as before". The counts are `PptxNativeResult.rasters`
 (`apps/operator/src/lib/pptxRaster.ts` builds the lines; a test pins them against jargon). The browser's parse counts the
 many-point shapes (`PptxClientScene.rasterCandidates`, no recipe ever); a hub that draws their pictures parses the deck itself.
@@ -629,7 +629,7 @@ The ProPresenter import finds media with the same content through the same index
 ### Fidelity
 
 `tools/pptx-fidelity` draws decks with both renderers and scores pptx-preview against LibreOffice slide by
-slide (SSIM of greyscale pictures at 960x540, computed by ffmpeg; 1 is identical). LibreOffice is the ground
+slide (SSIM of grayscale pictures at 960x540, computed by ffmpeg; 1 is identical). LibreOffice is the ground
 truth for now; PowerPoint's own PDF exports would be better and can replace it. `--corpus` adds synthetic
 decks written with pptxgenjs, one feature per slide (`src/corpus.ts`); real decks are passed as paths and
 never committed. `--raw` also draws with pptx-preview unmodified, to show what ordo's corrections are worth.
@@ -639,7 +639,7 @@ rounds a 960 pt slide up to 1921 pixels; its pictures are cut to the slide's pro
 Where LibreOffice is known to differ from PowerPoint, ordo follows PowerPoint and the score pays for it:
 LibreOffice does not draw a run's own text shadow (PowerPoint's "Text Shadow" button), ordo does; and
 LibreOffice reads a run's `baseline="0"` as unset, so under a presentation default of -25000 it draws the
-text lowered at 58 % of its size, where PowerPoint and ordo draw it in place at full size (design/27 §4
+text lowered at 58% of its size, where PowerPoint and ordo draw it in place at full size (design/27 §4
 "Baseline 0"). The native
 column's `--lo-compat` draws the slides those policies change as LibreOffice would and as ordo does, and
 reports the means both ways and per rule (design/27 §14.1).
@@ -647,10 +647,10 @@ reports the means both ways and per rule (design/27 §14.1).
 Known gaps: pptx-preview's charts (ECharts) misread some chart data (pptxgenjs's multi-level category
 labels; values drawn far too small), table text can still wrap differently, and photographs score
 lower than their look suggests because the two renderers scale pictures with different filters.
-pptx-preview applies a colour's `a:tint` as a blend of HSL lightness toward white, after its shade and
+pptx-preview applies a color's `a:tint` as a blend of HSL lightness toward white, after its shade and
 luminance changes whatever their order in the XML; PowerPoint and LibreOffice blend in linear RGB, in
-order, so a dark theme colour with a tint comes out darker (black with a 95 % tint: #0D0D0D against
-#404040). Correcting it means resolving each scheme colour, theme placeholder colours included, per slide.
+order, so a dark theme color with a tint comes out darker (black with a 95% tint: #0D0D0D against
+#404040). Correcting it means resolving each scheme color, theme placeholder colors included, per slide.
 Slide decks that are not valid packages (no theme, master or layout: hand-written test files) can draw
 nothing, where LibreOffice draws them with defaults.
 
@@ -694,7 +694,7 @@ The scores are the ink score of `tools/pro7-fidelity` over the reference slides 
 nothing on Google Fonts draws it better than Liberation Sans.
 
 Google Fonts lacks TeX Gyre Adventor, Selawik and Bebas Neue Book, so ordo ships their files (`apps/hub/assets/match-fonts`,
-licences in `apps/hub/src/fonts/LICENSES.md`); adding one needs no internet. Three of the families have no score because the
+licenses in `apps/hub/src/fonts/LICENSES.md`); adding one needs no internet. Three of the families have no score because the
 Mac of the reference pictures lacked them and drew Helvetica: the right font would score lower there, and no reference deck
 asks for Bebas Neue Book at all (below). They stay a choice, as every match, because a church without the font has seen
 Helvetica too. A match that is the font itself keeps the font's own
@@ -712,5 +712,5 @@ the buttons in design/15 "Font matches in the operator".
 ## Tests
 
 Fixture files for each format live under `packages/importers/fixtures/` (small,
-licence-free samples; venue content is never committed). Snapshot tests assert the
+license-free samples; venue content is never committed). Snapshot tests assert the
 produced entities and logs.

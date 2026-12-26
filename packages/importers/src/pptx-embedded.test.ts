@@ -183,7 +183,7 @@ describe('browserEmbeddedFaces', () => {
     const { zip, xml } = await open(deckParts(3, () => new Uint8Array(10)));
     await expect(
       browserEmbeddedFaces(zip, xml, fakeDecode(), { keepTtf: keepAll, decodedBytes: 25 }),
-    ).rejects.toThrow(/decoded fonts are at their bound/);
+    ).rejects.toThrow(/decoded fonts are at their limit/);
     const ok = await browserEmbeddedFaces(zip, xml, fakeDecode(), { keepTtf: keepAll, decodedBytes: 30 });
     expect(ok.faces).toHaveLength(3);
     expect(EMBEDDED_FONT_LIMITS.decodedBytes).toBe(256 * 1024 * 1024);

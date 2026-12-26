@@ -42,7 +42,7 @@ confirmation: two dispatches within 2 s, or a surface marks the control as a hol
 ## Keyboard driver
 
 Key map `{ combo: Action }` from settings, defaults in [prd/02](../prd/02-operator.md).
-Combos are normalised (`Ctrl+Shift+L`). The driver skips a key event whose default is already
+Combos are normalized (`Ctrl+Shift+L`). The driver skips a key event whose default is already
 prevented: an open dialog takes Escape that way, so closing it never also clears the slide
 ([design/15](15-operator-app.md) "Keyboard"). It takes a `blocked()` option and acts on no key while it
 says so: the operator blocks every live key while a modal dialog is open. A key pressed inside a
@@ -51,9 +51,9 @@ presses the button; one that reached the page behind it also loses its default w
 a control (Space, Enter, the arrows, Page Up/Down, Home, End) or is mapped. The Stream Deck and MIDI drivers
 are not blocked.
 
-0.16.0 (`HOTKEYS_ON`, off in 0.16.0): a ProPresenter slide or section hot key kept by the import (`Slide.hotKey`,
+0.16.0 (`HOTKEYS_ON`, off in 0.16.0): a ProPresenter slide or section hotkey kept by the import (`Slide.hotKey`,
 `Section.hotKey`) acts during a service through the driver's fallback hook: a combo the key map has wins; a key inside an
-input or a dialog never reaches it; a combo the editor uses is not a usable hot key (`usableHotKey`). Playlist headers
+input or a dialog never reaches it; a combo the editor uses is not a usable hotkey (`usableHotKey`). Playlist headers
 (0.16.0 `PLAYLIST_HEADERS_ON`) are not items for any surface: "skip next item" passes over them and "go to item n"
 counts only items that are not headers, so a key, a Stream Deck button or a MIDI note bound to item 3 shows the same item
 with or without headers in the playlist.
@@ -67,7 +67,7 @@ with or without headers in the playlist.
   built-in defaults per model (key count differs) until one is changed; "Use the built-in pages" goes back. Dials on the Plus map to master gain
   and playlist scroll; its touch strip shows the live cue label.
 - Rendering: key images are drawn in a worker with `OffscreenCanvas` (label text, icon,
-  state colour) and sent as JPEG; redrawn on live state changes affecting that key.
+  state color) and sent as JPEG; redrawn on live state changes affecting that key.
   Section keys show the live section highlighted; next-items keys show the upcoming
   playlist items.
 - Disconnection: `navigator.hid.ondisconnect`; reconnect on `onconnect`, redraw.
@@ -98,7 +98,7 @@ with or without headers in the playlist.
   - On live cue change (`midiCuesOnChange`), crossed boundaries fire in `Background → Item → Section → Slide` order (entering a new item also re-fires its background lighting so a manual override during the previous song self-heals). When a narrower scope targets the same protocol-agnostic destination key (`(deviceName, channel, type, number)` or `(deviceName, channel, type)` for Program Change) as a broader scope, the narrower scope's message replaces the broader one; messages within a single scope/preset are never deduplicated.
   - Hydration / WebSocket reconnect snapshots (`fromSnapshot: true`), `Clear Slide` / `Clear All` / `Logo`, and re-clicking the already-live slide never fire MIDI.
   - UI surfaces: preset-first `MidiTriggerPicker` across Settings → MIDI (preset manager + QuickQ starter), Library → Media (background lighting link), Editor (`BackgroundPicker`, `SongReflowEditor` section headers & progressive slide lighting pills, `SlidePanel`), Playlists (`ItemSettings` + "From background" row, `PlaylistEditor` / `PlaylistPane` badges), and Live (`LayerBar` reactive manual override chip, `SlideThumb` badge, `ActionId: 'midiPreset'` for keyboard/Stream Deck/MIDI).
-- MIDI Output / Show Control: `MidiDriver.send` sends Note On/Off, CC, or Program Change messages to the cue's target device, `midiDefaultOutput`, or all outputs; pending delayed cues (`delayMs`) are cancelled when the live slide changes or on `dispose()`.
+- MIDI Output / Show Control: `MidiDriver.send` sends Note On/Off, CC, or Program Change messages to the cue's target device, `midiDefaultOutput`, or all outputs; pending delayed cues (`delayMs`) are canceled when the live slide changes or on `dispose()`.
 - Diagnostics: `MidiDriver.onActivity` emits structured `MidiActivityEvent` records (timestamp, direction, device, hex bytes, decoded QuickQ/MIDI summary, `sent` / `dropped` / `matched` / `unmatched` status, drop reason, and 50 ms echo-loop detection), displayed under "Activity" in Settings → MIDI with filter/pause/copy/clear controls and rate-limited operator warnings when a live slide cue is dropped.
 
 Every driver dispatches actions through `actionToEvent` into the reducer, so hidden PowerPoint

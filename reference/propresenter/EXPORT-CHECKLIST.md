@@ -1,6 +1,6 @@
-# Challenging-set v7 export — checklist (Mac, 2026-12-01)
+# Challenging-set v7 export checklist (Mac, 2026-12-01)
 
-Scope: 80 ProPresenter 7 presentations, 1,708 slides x 2 formats = 3,416 images.
+Scope: 80 ProPresenter 7 presentations, 1,708 slides × 2 formats = 3,416 images.
 PNG in `renderings/<folder>/slide-NN.png`, JPEG in `renderings-jpeg/<folder>/slide-NN.jpg`.
 Folder = manifest filename minus `.pro`, with `/` replaced by `--`.
 
@@ -20,8 +20,8 @@ Folder = manifest filename minus `.pro`, with `/` replaced by `--`.
 - grace-bible--Find Follow samples — 19 slides — grace-bible/Find Follow samples.pro
 - tochyjoe--DCHQ Songs v2 work--out--batch-32--Breathe (Let Everything That Has Breath) — 37 slides — tochyjoe/DCHQ Songs v2 work/out/batch-32/Breathe (Let Everything That Has Breath).pro
 - tochyjoe--DCHQ Songs v2 work--out--batch-10--Here's My Victory Dance (Pantocrato) — 36 slides — tochyjoe/DCHQ Songs v2 work/out/batch-10/Here's My Victory Dance (Pantocrato).pro
-- tochyjoe--DCHQ Songs v2 work--out--batch-31--Thank You Jesus (Emi Ko Le Sai S'ope) — 31 slides — tochyjoe/DCHQ Songs v2 work/out/batch-31/Thank You Jesus (Emi Ko Le Sai S'ope).pro
-- tochyjoe--DCHQ Songs v2 work--out--batch-37--Medley - We Give You All the Glory, Jesus Christ, Be Unto Your Name and more — 31 slides — tochyjoe/DCHQ Songs v2 work/out/batch-37/Medley - We Give You All the Glory, Jesus Christ, Be Unto Your Name and more.pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-31--Thank You Jesus (Emi Ko Le Sai S'ope) — 31 slide — tochyjoe/DCHQ Songs v2 work/out/batch-31/Thank You Jesus (Emi Ko Le Sai S'ope).pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-37--Medley - We Give You All the Glory, Jesus Christ, Be Unto Your Name and more — 31 slide — tochyjoe/DCHQ Songs v2 work/out/batch-37/Medley - We Give You All the Glory, Jesus Christ, Be Unto Your Name and more.pro
 - grace-bible--Complete samples — 20 slides — grace-bible/Complete samples.pro
 - grace-bible--_EXAMPLE Lovin' It — 12 slides — grace-bible/_EXAMPLE Lovin' It.pro
 - grace-bible--Libraries--Sync--Communion — 6 slides — grace-bible/Libraries--Sync--Communion.pro
@@ -54,7 +54,7 @@ Folder = manifest filename minus `.pro`, with `/` replaced by `--`.
 - j-omega--Libraries--Songs--Creation Song (Glory To The Lamb) — 14 slides — j-omega/Libraries/Songs/Creation Song (Glory To The Lamb).pro
 - j-omega--Libraries--Songs--Great Is Thy Faithfulness 1 — 12 slides — j-omega/Libraries/Songs/Great Is Thy Faithfulness 1.pro
 - j-omega--Libraries--Songs--In Christ Alone — 10 slides — j-omega/Libraries/Songs/In Christ Alone.pro
-- tochyjoe--DCHQ Songs v2 work--out--batch-30--Praise Him with the Timbrel and Dance — 21 slides — tochyjoe/DCHQ Songs v2 work/out/batch-30/Praise Him with the Timbrel and Dance.pro
+- tochyjoe--DCHQ Songs v2 work--out--batch-30--Praise Him with the Timbrel and Dance — 21 slide — tochyjoe/DCHQ Songs v2 work/out/batch-30/Praise Him with the Timbrel and Dance.pro
 - tochyjoe--DCHQ Songs v2 work--out--batch-2--A Whole New World — 20 slides — tochyjoe/DCHQ Songs v2 work/out/batch-2/A Whole New World.pro
 - j-omega--Libraries--Songs--Come Thou Fount — 9 slides — j-omega/Libraries/Songs/Come Thou Fount.pro
 - j-omega--Libraries--Songs--You've Already Won - Db — 28 slides — j-omega/Libraries/Songs/You've Already Won - Db.pro
@@ -73,14 +73,14 @@ Folder = manifest filename minus `.pro`, with `/` replaced by `--`.
 - tochyjoe--DCHQ Songs v2 work--out--fixed-notes--He's Able (Exceedingly, Abundantly) — 19 slides — tochyjoe/DCHQ Songs v2 work/out/fixed-notes/He's Able (Exceedingly, Abundantly).pro
 - tochyjoe--DCHQ Songs v2 work--out--batch-5--Dominion Mandate Is Working — 17 slides — tochyjoe/DCHQ Songs v2 work/out/batch-5/Dominion Mandate Is Working.pro
 - tochyjoe--DCHQ Songs v2 work--out--batch-33--When I Look Around (Odogwu Wonder) — 16 slides — tochyjoe/DCHQ Songs v2 work/out/batch-33/When I Look Around (Odogwu Wonder).pro
-- j-omega--Libraries--Songs--Abide - Bb — 21 slides — j-omega/Libraries/Songs/Abide - Bb.pro
+- j-omega--Libraries--Songs--Abide - Bb — 21 slide — j-omega/Libraries/Songs/Abide - Bb.pro
 - j-omega--Libraries--Songs--Build My Life - G — 16 slides — j-omega/Libraries/Songs/Build My Life - G.pro
 - j-omega--Libraries--Songs--How Firm A Foundation — 15 slides — j-omega/Libraries/Songs/How Firm A Foundation.pro
 - j-omega--Libraries--Songs--King Of Kings — 14 slides — j-omega/Libraries/Songs/King Of Kings.pro
 - j-omega--Libraries--Songs--Mary's Boy Child — 13 slides — j-omega/Libraries/Songs/Mary's Boy Child.pro
-- vifa--Libraries--🍕 X-tras--Countdown 3B (Middle, Huge, Agrandir Grand Heavy, ;s) — 1 slides — vifa/Libraries/🍕 X-tras/Countdown 3B (Middle, Huge, Agrandir Grand Heavy, ;s).pro
+- vifa--Libraries--🍕 X-tras--Countdown 3B (Middle, Huge, Agrandir Grand Heavy, ;s) — 1 slide — vifa/Libraries/🍕 X-tras/Countdown 3B (Middle, Huge, Agrandir Grand Heavy, ;s).pro
 - j-omega--Libraries--Songs--Goodness of God — 22 slides — j-omega/Libraries/Songs/Goodness of God.pro
 - j-omega--Libraries--Songs--Forever Reign — 18 slides — j-omega/Libraries/Songs/Forever Reign.pro
 - j-omega--Libraries--Songs--Mighty To Save — 17 slides — j-omega/Libraries/Songs/Mighty To Save.pro
 - j-omega--Libraries--Songs--This Is Amazing Grace — 17 slides — j-omega/Libraries/Songs/This Is Amazing Grace.pro
-- vifa--Libraries--🎶 Songs--Always On Time • 🇺🇸 + 🇮🇩 🗸 — 21 slides — vifa/Libraries/🎶 Songs/Always On Time • 🇺🇸 + 🇮🇩 🗸.pro
+- vifa--Libraries--🎶 Songs--Always On Time • 🇺🇸 + 🇮🇩 🗸 — 21 slide — vifa/Libraries/🎶 Songs/Always On Time • 🇺🇸 + 🇮🇩 🗸.pro

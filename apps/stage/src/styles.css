@@ -453,6 +453,7 @@ body:has([data-lectern-view]) .fs-prompt {
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.06em;
+  text-transform: uppercase;
   background: #111827;
   color: #facc15;
   padding: 3px 8px;

@@ -202,7 +202,7 @@ async function mediaFromBlob(
         ? 'audio'
         : 'image';
   if (kind === 'image' && !IMAGE.test(name) && !mime.startsWith('image/'))
-    throw new Error(`"${name}" is not a picture, video or audio file`);
+    throw new Error(`"${name}" is not an image, video, or audio file.`);
   const hash = await sha256(blob);
   await putFile(hash, blob);
   const ref = { hash, bytes: blob.size, mime, path: `files/${hash}` };
@@ -258,9 +258,9 @@ function mimeOfHash(l: Lib, hash: string): string | undefined {
  * anything but one SVG, or one that is not a PNG of its shape within the caps.
  */
 async function withRaster(m: Media, svg: Blob, raster: Blob): Promise<Media> {
-  if (!isSvgMime(m.original.mime)) throw new Error('a still picture can only come with an SVG');
+  if (!isSvgMime(m.original.mime)) throw new Error('A still image can only come with an SVG.');
   const png = pngSize(new Uint8Array(await raster.slice(0, 64).arrayBuffer()));
-  if (!png) throw new Error('the still picture is not a PNG');
+  if (!png) throw new Error('The still image is not a PNG.');
   const problem = svgRasterProblem(svgIntrinsicSize(await svg.slice(0, SVG_HEAD_BYTES).text()), png);
   if (problem) throw new Error(problem);
   const hash = await sha256(raster);
@@ -414,9 +414,9 @@ async function ensureDemoFallbackMedia(l: Lib): Promise<{ full: Media; nextLib: 
     <line x1="-20" y1="15" x2="20" y2="15" stroke="#64748b" stroke-width="5" stroke-linecap="round"/>
     <line x1="-20" y1="40" x2="10" y2="40" stroke="#64748b" stroke-width="5" stroke-linecap="round"/>
   </g>
-  <text x="960" y="580" text-anchor="middle" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="44" font-weight="600">Rendering Not Available in Browser Demo</text>
-  <text x="960" y="640" text-anchor="middle" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="28">This element or slide picture requires LibreOffice on the Ordo Hub server.</text>
-  <text x="960" y="690" text-anchor="middle" fill="#64748b" font-family="system-ui, -apple-system, sans-serif" font-size="22">Native editable slides remain fully supported and editable in this demo.</text>
+  <text x="960" y="580" text-anchor="middle" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="44" font-weight="600">Rendering not available in the browser demo</text>
+  <text x="960" y="640" text-anchor="middle" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="28">This element or slide image needs LibreOffice on the ordo hub server.</text>
+  <text x="960" y="690" text-anchor="middle" fill="#64748b" font-family="system-ui, -apple-system, sans-serif" font-size="22">Editable slides still work in this demo.</text>
 </svg>`;
     const blob = new Blob([svg], { type: 'image/svg+xml' });
     full = await mediaFromBlob(blob, 'Demo Fallback Slide.svg', {
@@ -531,7 +531,7 @@ async function importDocumentUpload(file: File, form: FormData): Promise<Job> {
     await save({ ...l, presentations: upsert(l.presentations, saved) });
     return saveJob(
       job('document', { presentationId: saved.id }, [
-        `imported PowerPoint ${file.name} as pictures (page rendering uses fallback image in demo)`,
+        `imported PowerPoint ${file.name} as images (page rendering uses fallback image in demo)`,
       ]),
     );
   }
@@ -661,7 +661,7 @@ let bibleText: Promise<WebProtestantText> | undefined;
 async function biblePassage(url: URL): Promise<Res> {
   const ref = readTypedRef(url.searchParams.get('ref') ?? '');
   if (!ref)
-    return fail(400, 'bad_request', 'That is not a passage ordo can read. Write it like “John 3:16-18”.');
+    return fail(400, 'bad_request', 'That is not a passage ordo can read. Write it like "John 3:16-18".');
   if (url.searchParams.get('translation') !== WEB_PROTESTANT) return notInDemo('Another translation');
   bibleText ??= fetch(new URL('demo/web-protestant.json', scope))
     .then((r) => {
@@ -788,7 +788,7 @@ export async function handle(req: Request): Promise<Res> {
     if (path === '/live') return json({ seq: 0, state: initialState() });
     if (path === '/live/summary') return json({ seq: 0, mode: 'idle', lockedPresentationIds: [] });
     if (path === '/live/events' || path === '/actions')
-      return fail(503, 'no_hub', 'The demo runs the service in the browser');
+      return fail(503, 'no_hub', 'The demo runs the service in the browser.');
     if (path === '/cache/manifest') return json({ manifestId: '', files: [] });
 
     // ---- output and stage windows
@@ -831,7 +831,7 @@ export async function handle(req: Request): Promise<Res> {
           const ids = new Set<string>();
           for (const o of value as Output[]) {
             if (ids.has(o.id))
-              return fail(400, 'bad_request', `Two screens in the list are the same one (${o.name})`);
+              return fail(400, 'bad_request', `Two screens in the list are the same (${o.name}).`);
             ids.add(o.id);
           }
         }
@@ -854,7 +854,7 @@ export async function handle(req: Request): Promise<Res> {
     if (path === '/bible/credits') return json({ credits: [] });
     if (path === '/bible/passage') return biblePassage(url);
     if (seg[0] === 'bible') return notInDemo('A Bible key');
-    if (path === '/import/google-picture') return notInDemo('Pasting pictures from Google Slides');
+    if (path === '/import/google-picture') return notInDemo('Pasting images from Google Slides');
     if (seg[0] === 'shared') return notInDemo('A link to a deck');
     if (seg[0] === 'presentations' && seg[2] === 'editing') {
       const b = m === 'POST' ? ((await req.json()) as { holds?: string | null; ask?: string }) : {};
@@ -919,7 +919,7 @@ export async function handle(req: Request): Promise<Res> {
           updatedAt: nowIso(),
         });
         if (l.presentations.some((x) => x.id === p.id))
-          return fail(409, 'conflict', 'This presentation already exists');
+          return fail(409, 'conflict', 'This presentation already exists.');
         await save({ ...l, presentations: upsert(l.presentations, p) });
         return json(p, 201);
       }
@@ -927,7 +927,7 @@ export async function handle(req: Request): Promise<Res> {
         const body = (await req.json()) as Presentation;
         const prev = l.presentations.find((x) => x.id === seg[1]);
         if (prev && typeof body.rev === 'number' && body.rev !== prev.rev)
-          return fail(409, 'conflict', 'Someone else changed this after you opened it');
+          return fail(409, 'conflict', 'Someone else changed this after you opened it.');
         const nextRev = (prev?.rev ?? 0) + 1;
         const p = PresentationSchema.parse({
           ...body,
@@ -1100,12 +1100,12 @@ export async function handle(req: Request): Promise<Res> {
           updatedAt: nowIso(),
         });
         if (m === 'POST' && l.themes.some((x) => x.id === t.id))
-          return fail(409, 'conflict', 'This theme already exists');
+          return fail(409, 'conflict', 'This theme already exists.');
         await save({ ...l, themes: upsert(l.themes, t) });
         return json(t, m === 'POST' ? 201 : 200);
       }
       if (m === 'DELETE' && seg[1]) {
-        if (seg[1] === DEFAULT_THEME.id) return fail(409, 'conflict', 'The default theme cannot be deleted');
+        if (seg[1] === DEFAULT_THEME.id) return fail(409, 'conflict', 'The default theme cannot be deleted.');
         if (!l.themes.some((x) => x.id === seg[1])) return fail(404, 'not_found', 'No such theme');
         await save({ ...l, themes: l.themes.filter((x) => x.id !== seg[1]) });
         return noContent();
@@ -1119,7 +1119,7 @@ export async function handle(req: Request): Promise<Res> {
         await save({ ...l, folders: l.folders.filter((x) => x.id !== seg[1]) });
         return noContent();
       }
-      if (m !== 'POST' && m !== 'PUT') return fail(404, 'not_found', `${m} ${path} is not part of the demo`);
+      if (m !== 'POST' && m !== 'PUT') return fail(404, 'not_found', `${m} ${path} is not part of the demo.`);
       const body = (await req.json()) as { id?: string; name: string; parentId?: string };
       const f = {
         id: seg[1] ?? body.id ?? newId(),
@@ -1139,10 +1139,10 @@ export async function handle(req: Request): Promise<Res> {
       if (m === 'POST' && !seg[1]) {
         const form = await req.formData();
         const files = form.getAll('file').filter((f): f is File => f instanceof File);
-        if (!files.length) return fail(400, 'bad_request', 'No file in the upload');
+        if (!files.length) return fail(400, 'bad_request', 'No file in the upload.');
         const rasters = form.getAll('raster').filter((f): f is File => f instanceof File);
         if (rasters.length && (rasters.length > 1 || files.length > 1))
-          return fail(400, 'bad_request', 'A still picture comes with exactly one file');
+          return fail(400, 'bad_request', 'A still image must include exactly one file.');
         const posters = form.getAll('poster').filter((f): f is File => f instanceof File);
         const posInt = (k: string): number | undefined => {
           const v = Number(form.get(k));
@@ -1302,7 +1302,7 @@ export async function handle(req: Request): Promise<Res> {
 
     if (seg[0] === 'backup') return notInDemo('Backups');
     if (seg[0] === 'diagnostics') return notInDemo('The diagnostics export');
-    return fail(404, 'not_found', `${m} ${path} is not part of the demo`);
+    return fail(404, 'not_found', `${m} ${path} is not part of the demo.`);
   } catch (e) {
     if (e instanceof ZodError) return fail(400, 'bad_request', invalid(e));
     // `req.json()` on a body that is not JSON.

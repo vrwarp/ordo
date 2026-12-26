@@ -422,7 +422,7 @@ describe('the views', () => {
     expect(popLin).toContain('>Solid</button>');
     expect(popLin).toContain('>Linear</button>');
     expect(popLin).toContain('>Radial</button>');
-    expect(popLin).toContain('Deck and theme colors');
+    expect(popLin).toContain('Presentation and theme colors');
     expect(popLin).toContain('>Gradient<');
     expect(popLin).toContain('aria-label="Angle"');
     expect(popLin).toContain('value="45"');

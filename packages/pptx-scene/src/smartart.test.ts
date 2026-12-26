@@ -209,7 +209,7 @@ describe('SmartArt from its drawing cache (M6)', () => {
     const s = scene.slides[0]!;
     expect(s.elements).toEqual([]);
     expect(s.classification.class).toBe('native');
-    expect(s.notes.join(' ')).toMatch(/SmartArt graphic holds no shapes, text or pictures/);
+    expect(s.notes.join(' ')).toMatch(/SmartArt graphic holds no shapes, text, or images/);
     expect(emitSlides(scene).slides[0]!.art).toBeUndefined();
     // A picture in the data model (a node's picture fill) is something to draw: residual.
     const pictured = parseDeck(withPoints(deckWith(drawingXml('')), NODE_PICTURE)).slides[0]!;

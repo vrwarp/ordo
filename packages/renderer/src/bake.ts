@@ -937,9 +937,9 @@ export async function encodePicture(made: BakeMade, opts: EncodeOptions = {}): P
           `the ${p.size} picture's header is ${head ? `${head.width}x${head.height} ${head.format}` : 'not a picture'}`,
         );
       if (p.type === 'image/png' && made.opaque && head.colorType !== 2)
-        return fail('verify', `an opaque picture was written as colour type ${head.colorType}`);
+        return fail('verify', `an opaque image was written as color type ${head.colorType}`);
       if (p.type === 'image/png' && !made.opaque && head.colorType !== 6)
-        return fail('verify', `a picture with transparency was written as colour type ${head.colorType}`);
+        return fail('verify', `an image with transparency was written as color type ${head.colorType}`);
     }
     const t8 = now();
     const checked = await verifyPicture(big, source, { opaque: made.opaque });

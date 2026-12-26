@@ -575,7 +575,7 @@ function DesktopSelect<T extends string>({
 }
 
 /** What a list shows for a value none of its options has (a device that is unplugged, a deleted theme). */
-const notFoundLabel = (value: string) => (value ? '(not found)' : 'Choose…');
+const notFoundLabel = (value: string) => (value ? '(Not found)' : 'Choose…');
 
 /** The first option from `from` on (going round) whose label starts with `text`, or -1. */
 export function typeAheadIndex(options: readonly { label: string }[], text: string, from: number): number {

@@ -262,7 +262,7 @@ export function readTable(
     const turned =
       ctx.tableVert === true && (vert === 'vert' || vert === 'vert270' || vert === 'mongolianVert');
     if (vert !== undefined && vert !== 'horz' && vert !== 'eaVert' && !turned)
-      return residual('a table with vertical cell text is drawn by LibreOffice (M8)', 'vert');
+      return residual('a table with vertical cell text is drawn by LibreOffice', 'vert');
   }
 
   const tblPr = child(tbl, 'a:tblPr');
@@ -342,7 +342,7 @@ export function readTable(
     const pr = tcPrOf(a);
     fill = readFill(pr, ctx.color) ?? fill;
     if (fill?.kind === 'picture' || fill?.kind === 'group') {
-      ctx.log('a table cell filled with a picture is drawn without it');
+      ctx.log('a table cell filled with an image is drawn without it');
       fill = { kind: 'none' };
     }
     const diag = diagonals(a, ps);
@@ -1871,7 +1871,7 @@ function clampBox(b: Box): Box {
  */
 export function emitTable(ctx: TableEmitCtx, e: TableElement, out: SlideObject[]): TextObject[] {
   if (e.support === 'residual') {
-    ctx.log('table drawn by LibreOffice as a picture');
+    ctx.log('table drawn by LibreOffice as an image');
     return [];
   }
   const f = ctx.frame;
@@ -1986,7 +1986,7 @@ export function emitTable(ctx: TableEmitCtx, e: TableElement, out: SlideObject[]
     }));
     out.push({ ...gridShape(box, 'rect', c), geom: { paths } });
   }
-  if (gradients) ctx.log('table cells filled with a gradient or pattern are drawn in one colour (M6)');
+  if (gradients) ctx.log('table cells filled with a gradient or pattern are drawn in one color');
 
   // Lines: one object per look, each run an open sub-path stretched at its ends by half the widest line
   // it meets there, so corners close. Its legacy shape is the table's outline in that line.
@@ -2033,7 +2033,7 @@ export function emitTable(ctx: TableEmitCtx, e: TableElement, out: SlideObject[]
       geom: { paths },
     });
   }
-  if (dashed) ctx.log('dashed table lines are drawn solid (M6)');
+  if (dashed) ctx.log('dashed table lines are drawn solid');
 
   const texts: TextObject[] = [];
   e.cells.forEach((c, i) => {

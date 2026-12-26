@@ -310,7 +310,7 @@ describe('Editor context menu builders', () => {
     );
     expect(labels(sub.items)).toEqual([
       'Text',
-      'Picture…',
+      'Image…',
       'Video…',
       'Shape…',
       'Line…',
@@ -336,7 +336,7 @@ describe('Editor context menu builders', () => {
     if (sub?.kind !== 'submenu') throw new Error('no Insert submenu');
     expect(labels(sub.items)).toEqual([
       'Text box',
-      'Picture…',
+      'Image…',
       'Video…',
       '---',
       'Rectangle',
@@ -362,7 +362,7 @@ describe('Editor context menu builders', () => {
     const entries = buildCanvasContextMenu(makeCanvasArgs({ objectIds: ['img-1'], primaryId: 'img-1' }));
     const l = labels(entries);
     expect(l).toContain('Crop');
-    expect(l).toContain('Replace picture…');
+    expect(l).toContain('Replace image…');
     expect(l).toContain('Crop to shape >');
     expect(l).toContain('Fit >');
     expect(l).toContain('Flip >');
@@ -409,7 +409,7 @@ describe('Editor context menu builders', () => {
     );
     const l = labels(buildCanvasContextMenu({ ...base, slide: { ...base.slide, objects: still } }));
     expect(l).toContain('Crop');
-    expect(l).toContain('Replace picture…');
+    expect(l).toContain('Replace image…');
     expect(l).toContain('Play the video in the slide');
     expect(l).not.toContain('Replace video…');
     expect(l).not.toContain('Playback >');

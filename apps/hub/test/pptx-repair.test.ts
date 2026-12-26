@@ -309,7 +309,7 @@ describe('legacy text repair (design/27 §11)', () => {
     await hub.jobs.idle();
     expect(hub.jobs.get(job!.id).result).toEqual({ repaired: 0, skipped: 0, failed: 1, deferred: 0 });
     expect(hub.jobs.get(job!.id).log.join('\n')).toMatch(
-      /\[warn\] “Unreadable”: the PowerPoint file could not be read/,
+      /\[warn\] "Unreadable": the PowerPoint file could not be read/,
     );
     const b = hub.lib.presentations.must(bad.id).sections[0]!.slides[0]!;
     // Checked and not aligned: readers ignore the boxes, 'Make editable' keeps them, no retry at every start.

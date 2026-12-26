@@ -52,7 +52,7 @@ describe('degraded summary', () => {
       {
         cueIndex: 1,
         reason:
-          '"Announcements – slide 1 video" (slide video) is still processing; showing its poster; Go live again once it is ready',
+          '"Announcements – slide 1 video" (slide video) is still processing; showing its poster. Go live again once it is ready.',
       },
       { cueIndex: 1, reason: '"Loop" (slide background) failed; the slide shows without it' },
       { cueIndex: 0, reason: PENDING_SLIDE_REASON },
@@ -215,7 +215,7 @@ describe('degraded summary', () => {
     );
     const rows = summarizeDegraded(r, []).cues;
     expect(rows.map((c) => [c.cueIndex, c.kind])).toEqual([[0, 'picture']]);
-    expect(rows[0]!.reason).toMatch(/^1 slide of "Synthetic heavy deck" has no picture yet\./);
+    expect(rows[0]!.reason).toMatch(/^1 slide of "Synthetic heavy deck" has no image yet\./);
     // the banner shows it: every row is in one of the banner's groups
     expect(rows.every((c) => (BANNER_GROUPS as readonly string[]).includes(c.group))).toBe(true);
     expect(rows[0]!.group).toBe('other');

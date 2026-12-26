@@ -39,13 +39,13 @@ pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chai
    its next slice; a late result is dropped, never delivered. A failure goes to the picture's report only. An in-slide
    clip is composited only when it is in the live set and its media slot is held; until then the slide is drawn live
    with its poster. A slot that comes later (or a cue whose picture row comes after its GO) is composited again IN
-   PLACE: the cue is already on screen by the base path, so it is a re-draw (no stand-in, no give-up; the slide stays
+   PLACE: the cue is already on screen by the base path, so it is a redraw (no stand-in, no give-up; the slide stays
    until the composite is held, then flips with the refresh fade). The composite's live draw (fallback, stand-in)
    carries the clip's slot, and a held draw of the slide made for another slot or load generation is not counted as
    held: it is drawn again in place. A picture job of an older key of the cue not held yet (a composite for an older
-   slot generation) is cancelled at the key change.
+   slot generation) is canceled at the key change.
 4. **Import.** With the switch on, a heavy PowerPoint slide with a clip or step text is kept whole at import (inside
-   the 2 MiB share) instead of cut to the screens' counts (applied default), on the hub's parse and the browser's alike
+   the 2 MB share) instead of cut to the screens' counts (applied default), on the hub's parse and the browser's alike
    (`wholeParse(moving)`). The browser's scene says so (`wholeAnchored`) and a hub with the other answer refuses it
    (`ANCHORED_REFUSAL`, plan 4.2.2), so a cached operator tab or a hub restarted with the other value never stores
    slides cut or whole against the hub's answer.
@@ -56,13 +56,13 @@ pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chai
    is only ever re-planned into one with a live set (a moving part was added); otherwise it is saved as sent, so a B1
    slide's record and key are as 0.13.0 keeps them (found at the B2-B5 integration: e2e prerender.spec.ts S7c and Q2).
    Only while the switch is on; off, the body is saved as sent. The size is the JSON size (the importer measures the stored form): a slide within a few
-   bytes of 64 KiB may gain or lose its `bytes` reason at a save, which only moves it between picture and live draw.
+   bytes of 64 KB may gain or lose its `bytes` reason at a save, which only moves it between picture and live draw.
 6. **Switch.** `ORDO_PRERENDER_MOVING` (`auto` | `on` | `off`, auto = `PRERENDER_ANCHORED`, now true), effective only
    under `ORDO_PRERENDER` (`movingOn`). The hub tells operators `prerender.moving` in `GET /capabilities`. Every writer
    and reader takes the hub's answer explicitly (`anchored`), never the domain constant: the import and re-import and
    the LibreOffice follow-up, the client parse, the keys job, a save's re-plan, goLive (`ResolveOptions.moving`) and the
    operator's baker. `PRERENDER_ANCHORED` and `WHOLE_ANCHORED` flip together (pinned equal).
-7. **Off is today.** Off: no import keeps a moving slide whole, no save re-plans, goLive lists no picture row (stand-by
+7. **Off is today.** Off: no import keeps a moving slide whole, no save re-plans, goLive lists no picture row (standby
    rows included) and no W33 line for a slide whose inline record has a live set, so it is drawn live; the keys job
    keys every record as before B2 (no screen reads those rows), and a record with a live set is left as it is
    (`recordIsOurs`): nothing stored is lost. A rollback to 0.13.0 leaves such records alone and its outputs refuse
@@ -72,7 +72,7 @@ pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chai
 
 | Id    | Default                                                                                                              |
 | ----- | -------------------------------------------------------------------------------------------------------------------- |
-| OQ1   | Heavy PowerPoint slides with a clip or step text are kept whole at import when B2 is on (inside the 2 MiB share)     |
+| OQ1   | Heavy PowerPoint slides with a clip or step text are kept whole at import when B2 is on (inside the 2 MB share)      |
 | OQ2   | An in-slide video is composited only when its media slot is held; a slot that comes later is composited in place     |
 | OQ3   | The off switch is a separate hub env, `ORDO_PRERENDER_MOVING` (auto = on), under `ORDO_PRERENDER`                    |
 | 4.2.4 | The hub re-plans at a save (records and reveal siblings by object ids), only with the switch on                      |
@@ -103,20 +103,20 @@ here, in the release's ADR, as orchestrator defaults pending owner review. They 
   the picture service already loads lazily, so the owner accepted a substitute (OQ2): the library's Media tab
   (`views/library/MediaTab.tsx`), the New song dialog (`views/library/NewSongDialog.tsx`) and the first-run hub setup
   (`views/auth/SetupView.tsx`) are page-registry chunks (`pages.ts` `media`, `newSong`, `hubSetup`; not React.lazy).
-  Both regular profiles preload them at startup, so the venue PC's gate and an iPad open them with no "Loading…", as
+  Both regular profiles preload them at startup, so the booth computer's gate and an iPad open them with no "Loading…", as
   before; a phone on the regular layout fetches them when first opened. What the editor, Import, the playlist editor
   and the phone's Media view share with the tab moved, unchanged, to `views/library/mediaShared.tsx`.
 - Guards: `apps/operator/test/entry.test.ts` forbids those three, `services/upload.ts` and the picture UI and bake
   store and services (`state/bake.ts`, `services/bake*.ts`, `PictureCard.tsx`, `PictureSlot.tsx`) from the entry's
   static reach; `compactImports.test.ts` forbids the Media tab from the phone's chunk. The service worker precaches
   the three chunks on every device that is not a phone, as every other built file (e2e split-full (e), (h)).
-- **Off switch.** A code split has no runtime switch that could put bytes back into the first load, and behaviour is
+- **Off switch.** A code split has no runtime switch that could put bytes back into the first load, and behavior is
   unchanged by construction, so there is none: the revert of commit b49102e is the off switch for the split (owner
   OQ2). No setting, stored field, schema, protocol or version changes.
-- Operator initial 601,062 B (+7.6 % of its baseline) to 569,245 B (+1.9 %); regular total +5.3 kB (chunk overhead).
+- Operator initial 601,062 B (+7.6% of its baseline) to 569,245 B (+1.9%); regular total +5.3 KB (chunk overhead).
 - Deepen 2: the operator build merges side-effect-free chunks under 2,000 B (`vite.config.ts`
   `experimentalMinChunkSize`), which folds the split's tiny shared chunks (keys, demo, time and more) into larger ones.
-  Regular total 2,499,244 B to 2,495,874 B (74 to 62 files), initial +526 B, scripts the venue PC fetches before its
+  Regular total 2,499,244 B to 2,495,874 B (74 to 62 files), initial +526 B, scripts the booth computer fetches before its
   Shell 56 to 45. Rollup may fold a small page chunk into the entry (at 8,000 B it took `SetupView.tsx`), so
   `tools/bundle-report.mjs --check` now also fails when the built first load holds a module of `pageSets.ts`
   `INITIAL_FORBIDDEN`; e2e split-full (j) fails on a script under 1,000 B before the Shell.
@@ -140,7 +140,7 @@ here, in the release's ADR, as orchestrator defaults pending owner review. They 
 - **Off switches.** `RASTER_EDIT_ON` (domain `rasterEdit.ts`: route 400 'off', the job answers 'gone', the button is
   hidden) and `PICTURE_FX_ON` (domain `pictureFx.ts`: the converter's held-back fields and version, the drawers and the
   picture key ignore the fields). Both compile-time constants, read as injected defaults and tested both ways. Off
-  returns to 0.13.0's behaviour; nothing stored depends on either.
+  returns to 0.13.0's behavior; nothing stored depends on either.
 - **Named follow-ups.** Round B5-c1: a picture's outer shadow and soft edge from PowerPoint. A comparison of reflection
   and inner shadow against PowerPoint renders, once references exist. WordArt's drop against LibreOffice's art: round
   B3a-c1 "outline warp" (the five presets LibreOffice draws differently are named exceptions in
@@ -162,7 +162,7 @@ here, in the release's ADR, as orchestrator defaults pending owner review. They 
   switch `?arm=wait` that turns all three parts off for one window: (G-a) a cold armed slide sends a stand-in at its
   arm, then its full copy; a GO or a rush after the stand-in draws nothing more (design/14 "Late units"); (G-b) the
   stacks queue that stand-in instead of letting it go (`LayerStack.armQueue`), O84's guarantees otherwise unchanged;
-  (G-c) the link holds a re-draw of the GOed slide until its flip time plus `FLIP_QUIET_MS` (50 ms).
+  (G-c) the link holds a redraw of the GOed slide until its flip time plus `FLIP_QUIET_MS` (50 ms).
 - **Consequences.** Nothing stored changes; neither PRERENDER_VERSION nor the protocol digest moves (stacks.ts and
   messages.ts are not digested; `DrawingSwitches.arm` and the render and link inits' `arm` are optional, worker-only).
   A cold arm costs one more legacy-copy draw (none when warm). Off (`?arm=wait` or the constant false), each part
@@ -183,7 +183,7 @@ here, in the release's ADR, as orchestrator defaults pending owner review. They 
   switches"; all off is 0.14.0).
 - **Owner decisions recorded.**
   - 2026-12-18 (`WARP_OUTLINE_ON`): "note the 1px change for later". The outline warp stays OFF; no bound changed. Named
-    follow-up B3a-c2: recover `textInflate` (12 vs 11) and `textStop` (31 vs 30) by a real line-box or rasterisation
+    follow-up B3a-c2: recover `textInflate` (12 vs 11) and `textStop` (31 vs 30) by a real line-box or rasterization
     fix, or revisit the 1 px re-baseline then.
   - 2026-12-18 K-Q1: after a rollback to 0.14.0 an editor-made chart shows its legacy rect (no fill, nothing visible);
     its data is kept; no placeholder. The hub's key row sig marks a slide with a drawn chart or wide angle so 0.14.0
@@ -192,7 +192,7 @@ here, in the release's ADR, as orchestrator defaults pending owner review. They 
   - 2026-12-19 R3-Q1: keep the picture-effect warm turns (`EFFECTS_AHEAD_ON`, renderer `effect-warm.ts`) as separate
     steps for every job, live jumps included: they halve a GO's longest task; the picture is sent at about the same
     time (within about 5-7 ms).
-  - 2026-12-19 R3-Q2: a Text look picked on a themed lyric box marks colour, fill, glow, paint, outline and shadow
+  - 2026-12-19 R3-Q2: a Text look picked on a themed lyric box marks color, fill, glow, paint, outline and shadow
     (`textLooks.ts` `LOOK_FIELDS`) as the box's own, so a later theme change keeps them (the 0.14.0 cards marked only
     outline and shadow). Kept as designed.
   - 2026-12-19 R3-Q3: the editor's chart text sizes are 64 px on the 1920 canvas (design-editor-tools P9), not 48 px.
@@ -209,7 +209,7 @@ here, in the release's ADR, as orchestrator defaults pending owner review. They 
     34.4 ms), within the 50 ms step; not profiled.
   - `packages/pptx-scene/src/smartart.test.ts` "one drawing named from 40 slides" (5,000 ms wall bound) has no margin
     on a loaded 2-CPU box: there 0.14.0's code failed it 2 of 3 runs and 0.15.0's 3 of 3 (mean +174 ms; three pairs
-    cannot tell a 3 % slowdown from noise). Eight interleaved pairs on a quieter box (load 0.9, 2026-12-19) passed 16 of
+    cannot tell a 3% slowdown from noise). Eight interleaved pairs on a quieter box (load 0.9, 2026-12-19) passed 16 of
     16: 0.15.0 mean 3,548 ms, 0.14.0 3,600 ms (test time, deck build included), so no 0.15.0 slowdown is seen. Bound
     unchanged; a deterministic form (counting the drawing reads) stays open for B.
   - WebKit projects were not run (WebKit is not installed on the release box); chromium and chromium-tablet ran.
@@ -246,14 +246,14 @@ What the release adds, by track (each behind its switch in design/15 "0.15.0 swi
   library, lines, callouts, change shape, adjust handles, flips, crop to shape and the progress bar; picture and shape
   effects. The editor tools load on first selection or insert, off the first load.
 - **K (`CHART_ON`).** Charts are drawn natively in every renderer host: pptx bar, column, line, pie and doughnut charts
-  are read (`readChart`; 3-D and other kinds stay LibreOffice art) and written back, with an Insert gallery (bar,
+  are read (`readChart`; 3D and other kinds stay LibreOffice art) and written back, with an Insert gallery (bar,
   column, pie, progress to goal), a small data grid, a type switch that keeps the data and
   element checkboxes; a cut chart cache is approx ('chart:cut'); slides from an earlier converter keep LibreOffice's
   picture until a Re-import (K-Q2).
-- **Size.** Operator regular total 2,597,666 B: +139,290 B against abeb024 (2,458,376), inside the owner's +200 kB
-  editor-tools quota; first load 576,196 B (+0.7 % on 0.14.0). The bundle baseline was re-recorded once at release
+- **Size.** Operator regular total 2,597,666 B: +139,290 B against abeb024 (2,458,376), inside the owner's +200 KB
+  editor-tools quota; first load 576,196 B (+0.7% on 0.14.0). The bundle baseline was re-recorded once at release
   close (R3-Q4): operator initial 571,990 -> 576,196, css 103,418 -> 112,337, regular total 2,495,388 -> 2,597,666;
-  output initial 191,893 -> 193,500; stage initial 405,416 -> 405,480 (bytes, raw). The budget (8 %) and the compact
+  output initial 191,893 -> 193,500; stage initial 405,416 -> 405,480 (bytes, raw). The budget (8%) and the compact
   cap (600,000 B gzip) are unchanged.
 - **Stored data.** New stored fields are optional; with every switch off the app behaves as 0.14.0, and the hub's key
   rows never serve a 0.15.0 picture to a 0.14.0 build after a rollback (Addendum H, K-Q1).

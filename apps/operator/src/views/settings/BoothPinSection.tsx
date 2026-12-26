@@ -24,14 +24,14 @@ const WHERE: readonly { value: Where; label: string; hint: string }[] = [
   {
     value: 'anywhere',
     label: 'Everywhere',
-    hint: 'Whoever knows the PIN can open Booth, also from the internet.',
+    hint: 'Whoever knows the PIN can open Booth, including from the internet.',
   },
   {
     value: 'church',
     label: 'On booth computers, and from the church network',
     hint: 'So that another computer at church can open Booth with the PIN, if a booth computer breaks or its browser is cleared.',
   },
-  { value: 'booths', label: 'On booth computers only', hint: 'Nowhere else, also not at church.' },
+  { value: 'booths', label: 'On booth computers only', hint: 'Nowhere else, not even at church.' },
 ];
 
 /**
@@ -101,7 +101,7 @@ export function BoothPinSection() {
       !res.booths &&
       !(await confirmDialog(
         'There is no booth computer yet',
-        'The booth PIN would then open Booth nowhere, and only people with an account could run a service. Set up the booth computer first.',
+        'The booth PIN wouldn’t open Booth anywhere, and only people with an account could run a service. Set up the booth computer first.',
         'Do it anyway',
         true,
       ))
@@ -111,7 +111,7 @@ export function BoothPinSection() {
     try {
       if (WHERE.findIndex((w) => w.value === to) > WHERE.findIndex((w) => w.value === whereOf(res))) {
         const ask = strangersQuestion(await api<BoothComputerRow[]>(ACCOUNT_ROUTES.boothComputers));
-        if (ask && !(await confirmDialog(ask.title, ask.text, 'I know them, save'))) return;
+        if (ask && !(await confirmDialog(ask.title, ask.text, 'Yes, save'))) return;
       }
       setRes(await api<BoothPinRes>(ACCOUNT_ROUTES.boothPin, { method: 'PUT', json: RULES[to] }));
       toast('Saved', 'ok');
@@ -185,16 +185,16 @@ export function BoothPinRulesView(props: { res: BoothPinRes; saving?: Where; onC
           <span className="muted">({res.seen.address})</span>.
         </span>
         <span className="muted small">
-          Check this before you rely on the church network: connect a computer to the internet through the
-          mobile data of a phone, and open this page there once. If it says "from the church network" there
-          too, the hub cannot tell the two apart. Then choose "On booth computers only".
+          Check this before relying on the church network: connect a computer to the internet through a
+          phone’s mobile data, and open this page there once. If it says “from the church network” there too,
+          the hub can’t tell the two apart. In that case, choose “On booth computers only”.
         </span>
       </div>
       {res.google && (
         <div className="col" style={{ gap: 6 }} data-return-addresses>
-          <h2>Google's return addresses</h2>
+          <h2>Google’s return addresses</h2>
           <span className="muted small">
-            Whoever set up "Sign in with Google" enters these two in Google's console, exactly like this.
+            Whoever set up “Sign in with Google” enters these two in Google’s console, exactly like this.
           </span>
           {res.google.returnAddresses.map((a) => (
             <div key={a} className="row">

@@ -77,7 +77,7 @@ export function midiTriggerBadge(
     if (!preset) {
       return {
         label: DELETED_PRESET,
-        title: 'This lighting preset was deleted in Settings → MIDI. Choose another one, or None.',
+        title: 'This lighting preset was deleted in Settings → MIDI. Choose another preset or None.',
         missing: true,
       };
     }

@@ -7,7 +7,7 @@
 - Search: a single box over titles, lyrics text, CCLI numbers and tags, with results in
   under 100 ms for a library of 5,000 presentations. The index lives in the operator app
   (a worker) and is rebuilt from hub deltas.
-- Folders and tags organise presentations. Presentations have a type and can be
+- Folders and tags organize presentations. Presentations have a type and can be
   archived rather than deleted.
 - Every presentation save creates a revision. The editor shows a history list with
   timestamps and a one-click restore that creates a new revision.
@@ -39,13 +39,13 @@
 - Generated backgrounds, off until a venue turns them on (Settings → General): 74 abstract scenes
   that the Audience screens draw themselves, slowly moving and never repeating, chosen under
   _Generated_ wherever a background is picked. Each can be adjusted first, and a venue can make its
-  own from the parts (light, shadow, pattern, particles, symbol, colours and more), with the picture
+  own from the parts (light, shadow, pattern, particles, symbol, colors and more), with the picture
   moving beside the choices; both are kept in the library as new backgrounds. One switch makes every one of them a still picture
   at once, also during a service. A screen that cannot draw them, or not fast enough, shows the
   still by itself (design/32 §0).
 - An uploaded file opened from its link never runs as a page: SVGs download, and every hub API
   response is a sandboxed document that may load nothing (design/21).
-- Audio files are normalised to a delivery format (AAC 256 kbps stereo). Audio files and
+- Audio files are normalized to a delivery format (AAC 256 kbps stereo). Audio files and
   video soundtracks are loudness measured so the audio engine plays them at one level
   (design/18 "Gain staging").
 - Media have a name, tags, duration, loop flag, and a "background" flag for use in the
@@ -68,7 +68,7 @@
   starts it with one click, for one font or all of them, and can undo it. It applies to every presentation and every
   screen, never changes a slide, gives way to the real font as soon as that is on the hub, and cannot be added or removed
   during a service.
-  A match on its way can be cancelled; one asked for just before a service is added after it ends, and the app says so.
+  A match on its way can be canceled; one asked for just before a service is added after it ends, and the app says so.
 - The Fonts page lists, first, the fonts the library's presentations name and the hub lacks, with the same offers and the
   download of those Google Fonts has itself.
 - Fonts are part of the service cache.
@@ -79,7 +79,7 @@
 
 - Import a ProPresenter 7 library folder or individual `.pro` files, and playlists.
 - Imported: title, metadata (CCLI, author, copyright), sections (from slide group labels),
-  slide text with per-slide text box geometry, font family and size, colour, outline and
+  slide text with per-slide text box geometry, font family and size, color, outline and
   shadow, arrangements, backgrounds (media files found alongside are uploaded), and
   playlists referencing imported presentations.
 - Not imported, reported in a per-file import log: builds and animations, media bins

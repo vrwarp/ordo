@@ -25,10 +25,11 @@ export function ImportPage() {
   useFileDrop(serviceLive ? undefined : take);
   return (
     <div className="decks-import">
-      <h1>Bring decks in</h1>
+      <h1>Import decks</h1>
       <p className="muted">
-        PowerPoint files, and Google Slides decks: in Google Slides choose File, Download, Microsoft
-        PowerPoint. Choose as many files as you like; every slide stays editable. A PDF comes in as pictures.
+        Import PowerPoint files, Google Slides decks (in Google Slides, choose File → Download → Microsoft
+        PowerPoint), PDFs, or deck (.ordo) files. Choose as many files as you like; slides stay editable, and
+        PDF pages are imported as images.
       </p>
       {serviceLive && (
         <div className="banner amber" data-import-live>
@@ -71,7 +72,7 @@ export function ImportPage() {
         <DropZone
           accept={DECK_FILES}
           touchAccept={DECK_FILES}
-          label="Drop PowerPoint, Google Slides (.pptx), PDF or deck (.ordo) files here, or click to choose"
+          label="Drop PowerPoint, Google Slides (.pptx), PDF, or deck (.ordo) files here, or click to choose"
           touchLabel="Choose files"
           onFiles={take}
         />

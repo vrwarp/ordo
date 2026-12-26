@@ -130,8 +130,8 @@ export function resolvedBytes(r: ResolvedPlaylist): number {
 /** A size for people: "13.2 MiB", "640 KiB", "512 bytes". */
 export function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n < KiB) return `${Math.max(0, Math.round(n) || 0)} bytes`;
-  if (n < MiB) return `${Math.round(n / KiB)} KiB`;
-  return `${(Math.floor((n / MiB) * 10) / 10).toFixed(1)} MiB`;
+  if (n < MiB) return `${Math.round(n / KiB)} KB`;
+  return `${(Math.floor((n / MiB) * 10) / 10).toFixed(1)} MB`;
 }
 
 // ── Import ──────────────────────────────────────────────────────────────────────────────────────────────

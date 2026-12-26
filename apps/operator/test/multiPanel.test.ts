@@ -76,8 +76,8 @@ describe('the multi-selection panel (EO-5)', () => {
     expect(h).toContain('data-multi-panel');
     expect(h).toContain('<b>3 objects</b>');
     expect(h).toContain('aria-label="Align to each other"');
-    expect(h).toMatch(/<button[^>]*aria-label="Distribute horizontally"(?![^>]*disabled)/);
-    expect(h).toContain('Mixed');
+    expect(h).toMatch(/<button[^>]*aria-label="Space evenly horizontally"(?![^>]*disabled)/);
+    expect(h).toContain('(mixed)');
     expect(h).toContain('data-group-box');
   });
   it('2 selected: Distribute disabled', () => {
@@ -85,7 +85,7 @@ describe('the multi-selection panel (EO-5)', () => {
     const h = panel();
     expect(h).toContain('2 objects');
     expect(h).toMatch(
-      /<button[^>]*disabled=""[^>]*aria-label="Distribute horizontally"|<button[^>]*aria-label="Distribute horizontally"[^>]*disabled=""/,
+      /<button[^>]*disabled=""[^>]*aria-label="Space evenly horizontally"|<button[^>]*aria-label="Space evenly horizontally"[^>]*disabled=""/,
     );
   });
   it('a registered selection action renders; none, nothing', () => {

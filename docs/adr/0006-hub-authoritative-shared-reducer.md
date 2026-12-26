@@ -3,7 +3,7 @@
 ## Decision
 
 Live state is produced by one pure reducer in `packages/live-state` run by the hub (the
-authority), the operator (optimistically, rebased on hub deltas) and every output and
+authority), the operator (optimistically, rebased on hub deltas), and every output and
 stage window (to apply deltas). Events are journaled by the hub with a sequence number.
 
 ## Reasons
@@ -15,6 +15,6 @@ stage window (to apply deltas). Events are journaled by the hub with a sequence 
 
 ## Consequences
 
-- The reducer cannot read clocks or random numbers; `at` times and ids are in events.
+- The reducer cannot read clocks or random numbers; `at` times and IDs are in events.
 - Property tests check that applying any event sequence in order on any client yields the
   hub's state.

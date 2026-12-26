@@ -2748,7 +2748,7 @@ export class LinkCore {
     const ac = new AbortController();
     this.fillAbort = ac;
     const cancelled = this.downloads.retain(new Set(files.map((f) => f.hash)));
-    if (cancelled) this.diagLog(`cache: ${cancelled} download(s) cancelled (no longer in the manifest)`);
+    if (cancelled) this.diagLog(`cache: ${cancelled} download(s) canceled (no longer in the manifest)`);
     // Files in backoff after a failed fill (or given up on: a full disk) are not fetched this time.
     const now = Date.now();
     const due = files.filter((f) => {
@@ -3436,9 +3436,13 @@ export class LinkCore {
       errors.push('This screen shows nothing yet.');
     for (const s of host?.slots ?? []) if (s.key && s.error) errors.push(s.error);
     if (this.quarantine.size)
-      errors.push(`${count(this.quarantine.size, 'part')} could not be drawn and are left out`);
+      errors.push(
+        `${count(this.quarantine.size, 'part')} couldn’t be drawn and ${this.quarantine.size === 1 ? 'is' : 'are'} left out`,
+      );
     if (this.missingImages.size)
-      errors.push(`${count(this.missingImages.size, 'slide')} shown without a picture that is not here yet`);
+      errors.push(
+        `${count(this.missingImages.size, 'slide')} ${this.missingImages.size === 1 ? 'is' : 'are'} shown without an image that isn’t ready yet`,
+      );
     errors.push(...this.cacheErrors());
     if (host?.reloadRefused) errors.push(host.reloadRefused);
     const master = !!this.config?.output.audioMaster;
@@ -3668,7 +3672,7 @@ export class LinkCore {
     const workers = (this.host?.workers ?? [])
       .map(
         (w) =>
-          `${w.name} g${w.generation}${w.restarts ? ` (${w.restarts} restarts)` : ''}${w.gaveUp ? ' GAVE UP' : ''}`,
+          `${w.name} g${w.generation}${w.restarts ? ` (${count(w.restarts, 'restart')})` : ''}${w.gaveUp ? ' GAVE UP' : ''}`,
       )
       .join(', ');
     return {
@@ -3680,7 +3684,7 @@ export class LinkCore {
         ? {
             generated: this.config.motion.moving
               ? (this.host?.motion ?? 'none yet')
-              : 'still pictures (Settings)',
+              : 'still images (Settings)',
           }
         : {}),
       gpuMB: h.gpuMB,

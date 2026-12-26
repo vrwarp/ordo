@@ -156,8 +156,8 @@ export async function startService(playlistId: string): Promise<boolean> {
       cancelValue: 'cancel',
       choices: [
         { value: 'cancel', label: 'Cancel' },
-        { value: 'discard', label: 'Discard & Go live', tone: 'danger' },
-        { value: 'save', label: 'Save & Go live', tone: 'primary', autoFocus: true },
+        { value: 'discard', label: 'Discard and go live', tone: 'danger' },
+        { value: 'save', label: 'Save and go live', tone: 'primary', autoFocus: true },
       ],
     });
     if (choice === 'cancel') return false;

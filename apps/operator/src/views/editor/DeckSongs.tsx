@@ -55,7 +55,7 @@ export function SongDialog({ p, onClose }: { p: Presentation; onClose: () => voi
             type="search"
             autoFocus
             aria-label="Search songs"
-            placeholder="A title, or a line of it"
+            placeholder="Title or a line from the song"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -154,7 +154,7 @@ function ChosenSong({
       full = !!r.full;
       return r.p;
     });
-    if (full) toast('This section is full. Add the song to another one.', 'warn');
+    if (full) toast('This section is full. Add the song to another section.', 'warn');
     if (!ids.length) return;
     selectSlide(ids[0]!);
     onClose();
@@ -231,7 +231,7 @@ function ChosenSong({
           : !codes.length
             ? `Write an order, like “${own}”.`
             : left.length
-              ? `Not in this order: ${left.map((s) => s.label).join(', ')}. ${left.length > 1 ? 'They come' : 'It comes'} along hidden, one click away in the show.`
+              ? `Not in this order: ${left.map((s) => s.label).join(', ')}. ${left.length > 1 ? 'They’re included as hidden slides' : 'It’s included as a hidden slide'}, one click away during the service.`
               : ' '}
       </span>
       <b>Click a look to add the song</b>
@@ -241,7 +241,7 @@ function ChosenSong({
           'The song’s look',
           bg ? `With its background${moves ? ', which moves' : ''}` : 'It has no background',
         )}
-        {look('deck', 'This deck’s theme', 'The colours and font of the slides around it')}
+        {look('deck', 'This deck’s theme', 'The colors and font of the surrounding slides')}
       </div>
     </div>
   );

@@ -61,7 +61,7 @@ export function canAdd(s: Pick<Slide, 'objects'>, adding: readonly SlideObject[]
 export function addRefusalText(r: AddRefusal): string {
   return r === 'objects'
     ? `This slide already has the most objects a slide can show (${CLAMP.maxObjects}): nothing was added. Delete an object or use a new slide.`
-    : `This slide already has the most pictures a slide can show (${CLAMP.maxImagesPerSlide}): nothing was added. Delete a picture or use a new slide.`;
+    : `This slide already has the maximum number of images (${CLAMP.maxImagesPerSlide}), so nothing was added. Delete an image or use a new slide.`;
 }
 
 /** Find options: `case` matches case; `wholeWord` matches only whole words (Unicode letters and digits). */

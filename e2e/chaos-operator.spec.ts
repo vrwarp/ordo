@@ -517,7 +517,7 @@ test('a long main-thread block delays neither a Stream Deck GO nor the fallback 
     // Hub gone: the operator becomes the authority over the port bus.
     hub.kill();
     await page.bringToFront();
-    await expect(page.locator('body')).toContainText('running from this PC', { timeout: 25_000 });
+    await expect(page.locator('body')).toContainText('running from this computer', { timeout: 25_000 });
     for (const p of outs) await expect.poll(() => busOf(p), { timeout: 15_000 }).toBe('fallback');
 
     // Block the operator's main thread for longer than the outputs' 5 s silence limit: the heartbeat comes
@@ -579,7 +579,7 @@ test('ports are offered once in hub mode; with the hub dead GO reaches the outpu
 
     hub.kill();
     await page.bringToFront();
-    await expect(page.locator('body')).toContainText('running from this PC', { timeout: 25_000 });
+    await expect(page.locator('body')).toContainText('running from this computer', { timeout: 25_000 });
     await page.waitForTimeout(1000);
     await go(page);
     await expectCue(outs, 1);
@@ -630,7 +630,7 @@ test('the core dies while the operator is the fallback authority: it resumes the
 
     hub.kill();
     await page.bringToFront();
-    await expect(page.locator('body')).toContainText('running from this PC', { timeout: 25_000 });
+    await expect(page.locator('body')).toContainText('running from this computer', { timeout: 25_000 });
     await expect.poll(() => busOf(o), { timeout: 15_000 }).toBe('fallback');
     const before = await opLive(page);
     expect(before.authority).toBe('fallback');
@@ -691,7 +691,7 @@ test('the core dies while handing the service back to the hub: the hub ends up w
 
     hub.kill();
     await page.bringToFront();
-    await expect(page.locator('body')).toContainText('running from this PC', { timeout: 25_000 });
+    await expect(page.locator('body')).toContainText('running from this computer', { timeout: 25_000 });
     await expect.poll(() => busOf(o), { timeout: 15_000 }).toBe('fallback');
     await go(page);
     await expectCue([o], 1);
@@ -805,7 +805,7 @@ test('an expired session is not a hub loss: the outputs stay on the hub and the 
     }
     await watch.stop();
     expect([...authorities]).toEqual(['hub']);
-    await expect(page.locator('body')).not.toContainText('running from this PC');
+    await expect(page.locator('body')).not.toContainText('running from this computer');
     await expect(page.locator('.toast', { hasText: 'Hub closed the connection' })).toHaveCount(0);
     // 'none' while the hub restarts (the output holds its frame, off any bus); never 'fallback'.
     watch.assertHeld('session expiry', [0], ['hub', 'none']);
@@ -851,7 +851,7 @@ test('a session refusal while the operator is the fallback authority: the keys k
     // The hub dies and this PC takes over.
     hub.kill();
     await page.bringToFront();
-    await expect(page.locator('body')).toContainText('running from this PC', { timeout: 25_000 });
+    await expect(page.locator('body')).toContainText('running from this computer', { timeout: 25_000 });
     await expect.poll(() => busOf(o), { timeout: 15_000 }).toBe('fallback');
     expect((await opLive(page)).authority).toBe('fallback');
 
@@ -869,9 +869,9 @@ test('a session refusal while the operator is the fallback authority: the keys k
     // The UI says where the service runs, not "the screens stay on the hub" (review 3, O1).
     await expect(overlay).toHaveAttribute('data-session-expired-mode', 'fallback');
     await expect(page.locator('.topbar')).toContainText(
-      'Running from this PC — session ended; sign in to hand back to the hub',
+      'Running from this computer: session ended; sign in to hand back to the hub',
     );
-    await expect(overlay).toContainText('running from this PC');
+    await expect(overlay).toContainText('running from this computer');
     await expect(page.locator('body')).not.toContainText('stay on the hub');
     await expect(page.locator('body')).not.toContainText('from the hub.');
 
@@ -1027,7 +1027,7 @@ for (const variant of ['silent hub', 'core killed after the hand-back'] as const
       // The hub dies; this PC takes over and GO moves the outputs to cue 1.
       hub.kill();
       await page.bringToFront();
-      await expect(page.locator('body')).toContainText('running from this PC', { timeout: 25_000 });
+      await expect(page.locator('body')).toContainText('running from this computer', { timeout: 25_000 });
       await expect.poll(() => busOf(o), { timeout: 15_000 }).toBe('fallback');
       await go(page);
       await expectCue([o], 1);

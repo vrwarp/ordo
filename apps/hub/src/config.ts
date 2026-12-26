@@ -255,7 +255,7 @@ export function logPrerender(c: PrerenderConfig, log: Pick<Logger, 'info' | 'war
   if (says && c.setting === 'off')
     log.info(
       {},
-      'Pictures of heavy slides are turned off (ORDO_PRERENDER=off): heavy slides are drawn live and whole, and nothing already stored is deleted.',
+      'Images of heavy slides are turned off (ORDO_PRERENDER=off): heavy slides are drawn live and whole, and nothing already stored is deleted.',
     );
 }
 

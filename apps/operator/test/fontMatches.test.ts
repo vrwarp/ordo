@@ -340,7 +340,7 @@ describe('asking the hub', () => {
     expect(entry('avenir')!.error).toBe('A service is running. Fonts can be changed after it ends.');
     answer = () => [{ family: 'Avenir', state: 'unknown' }];
     await addMatches(['Avenir']);
-    expect(entry('avenir')).toMatchObject({ phase: 'failed', error: 'the hub has no match for it.' });
+    expect(entry('avenir')).toMatchObject({ phase: 'failed', error: 'The hub has no match for it.' });
     answer = (method) => {
       if (method === 'POST') return [{ family: 'Avenir', state: 'queued', job: job() }];
       throw new ApiFailure(404, 'not_found', 'not found');

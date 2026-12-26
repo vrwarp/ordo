@@ -250,7 +250,7 @@ export async function createHttpApp(opts: {
       p?.kind === 'session' &&
       page !== (p.person?.id ?? NOBODY)
     )
-      throw new HttpError(401, ACCOUNT_CODES.otherPerson, 'Someone else is signed in on this computer now');
+      throw new HttpError(401, ACCOUNT_CODES.otherPerson, 'Someone else is signed in on this computer now.');
   };
   /** The item the URL names, by the one rule. */
   const checkItem = (req: FastifyRequest): void => {
@@ -308,7 +308,7 @@ export async function createHttpApp(opts: {
       const origin = req.headers.origin;
       if (origin !== undefined && !originAllowed(origin, host, cfg.domain)) {
         log.warn({ origin, host, url: redactUrl(req.url), ip: req.ip }, 'write from another site refused');
-        throw new HttpError(403, 'origin', 'This request came from another site');
+        throw new HttpError(403, 'origin', 'This request came from another site.');
       }
       const p = req.principal;
       if (

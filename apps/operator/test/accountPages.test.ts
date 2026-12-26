@@ -89,7 +89,7 @@ describe('the sign-in page', () => {
     expect(h).toContain('Sign in to Booth');
     expect(h).toContain('href="/api/v1/auth/google/start?app=booth"');
     expect(h).toContain('Keep me signed in on this computer');
-    expect(h).toContain('You stay signed in here for 12 hours. Sign out when you leave a shared computer.');
+    expect(h).toContain('You stay signed in here for 12 hours. Sign out when you leave a shared device.');
     expect(h).not.toContain('checked=""');
     expect(h).toContain('Use a PIN');
   });
@@ -122,11 +122,11 @@ describe('the sign-in page', () => {
     expect(booth).not.toContain('google/start');
     expect(booth).toContain('Sign in with the PIN here');
     expect(booth).toMatch(/<a [^>]*target="_blank"[^>]*href="\/#\/signin-window"/);
-    expect(booth).toContain('would close the service open here');
+    expect(booth).toContain('would close the open service here');
     session(hub({ accounts: { google: true, pinHere: false } }), { ended: maria });
     expect(signIn({ over: true })).not.toContain('data-pin-here');
     startApp('decks');
-    expect(signIn({ over: true })).toContain('would close what is open here');
+    expect(signIn({ over: true })).toContain('would close what’s open here');
   });
 
   it('over a page a PIN had opened it asks for the PIN', () => {
@@ -168,9 +168,9 @@ describe('the sign-in page', () => {
 
   it('a page that could not be loaded points to no menu: the sign-in has none', () => {
     const at = (route: string) => html(createElement(PageError, { route, retry: () => {} }));
-    expect(at('signin')).toContain('Check the connection, then press Try again.');
+    expect(at('signin')).toContain('Check your connection, then press “Try again”.');
     expect(at('signin')).not.toContain('menu');
-    expect(at('library')).toContain('use the menu above');
+    expect(at('library')).toContain('Use the menu above');
   });
 });
 
@@ -309,7 +309,7 @@ describe('the pages an address opens', () => {
     expect(h).toContain('sam@example.org');
     expect(h).toContain('Copy');
     expect(h).toContain('Use a different Google account');
-    expect(h).toContain('I was invited now: try again');
+    expect(h).toContain('I was just invited: try again');
     const links = [...h.matchAll(/href="([^"]*google\/start[^"]*)"/g)].map((m) => m[1]);
     expect(links).toHaveLength(2);
     expect(links[0]).toBe(links[1]);
@@ -318,7 +318,7 @@ describe('the pages an address opens', () => {
   });
 
   it('an invitation that is over: who has joined goes on with Google, who has just tried it asks for a new one', () => {
-    expect(enAccounts['acc.joinEnded']).toContain('If you have joined already, just continue with Google.');
+    expect(enAccounts['acc.joinEnded']).toContain('If you’ve already joined, continue with Google.');
     expect(failedWords('invitation_ended')).toContain('Ask for a new one.');
     expect(failedWords('invitation_ended')).not.toContain('continue with Google');
   });
@@ -334,7 +334,7 @@ describe('the pages an address opens', () => {
     };
     const second = html(createElement(JoinCard, { info: { ...info, person: 'Tom Okafor' } }));
     expect(second).toContain('Add this Google account to Tom Okafor?');
-    expect(second).toContain('You will come to the same decks.');
+    expect(second).toContain('You’ll see the same decks.');
     expect(second).toContain('tom.home@example.org');
     expect(second).not.toContain('You will be able to open');
     const first = html(createElement(JoinCard, { info }));
@@ -396,7 +396,7 @@ describe('the pages an address opens', () => {
 
   it('what an invitation gives, each app in a line', () => {
     const h = html(createElement(Gives, { of: { decks: true, booth: 'prepare' } }));
-    expect(h).toContain('You cannot go live.');
+    expect(h).toContain('You can’t go live.');
     expect(html(createElement(Gives, { of: { decks: true, booth: 'none' } }))).not.toContain('Booth');
   });
 });

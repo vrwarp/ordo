@@ -38,7 +38,7 @@ export const MAX_SLIDE_BYTES = 64 * 1024;
 export const TEXT_BUDGET_BYTES = 2 * MAX_SLIDE_BYTES;
 
 /** The note a slide gets when it passes `TEXT_BUDGET_BYTES` (an importer that logs the budget itself drops it). */
-export const SLIDE_BUDGET_NOTE = `the slide has more than ${TEXT_BUDGET_BYTES / 1024} KB of text formatting: its further text is written without it`;
+export const SLIDE_BUDGET_NOTE = `the slide has more than ${TEXT_BUDGET_BYTES / 1024} KB of text formatting: the rest of its text is written without formatting`;
 
 /**
  * The note a slide gets when it is over `MAX_SLIDE_BYTES` as the hub stores it (`storedSlideBytes`) with

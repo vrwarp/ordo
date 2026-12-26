@@ -5,15 +5,15 @@ the operator on the stage screen (token in URL like an output). No WebGPU, no me
 
 ## Content
 
-| Region    | Content                                                                                                                                                                                                                                                                                                        |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Top left  | Clock, 24 h or 12 h per settings, updated every second                                                                                                                                                                                                                                                         |
-| Top right | Elapsed timer when running (label and `mm:ss`), countdown to service when active                                                                                                                                                                                                                               |
-| Centre    | Current slide lyric text, large, with the section label; next slide text below at 60 % size and reduced opacity (the slide Next goes to: hidden slides are skipped, design/27 §9). Non-song slides show their first text box (a picture slide its own extracted text, design/27 §11) or the presentation title |
-| Bottom    | Operator message, high contrast, with a 1 s fade in and out; multiple messages stack newest first                                                                                                                                                                                                              |
-| Notes     | When the Stage look's notes are on (`stageNotesEnabled`: on unless `PropsRule.notes` is false): the live slide's `Slide.notes` for the preacher, in `style['notes']`, else where the look's stage preset puts them (below)                                                                                     |
+| Region    | Content                                                                                                                                                                                                                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Top left  | Clock, 24 h or 12 h per settings, updated every second                                                                                                                                                                                                                                                        |
+| Top right | Elapsed timer when running (label and `mm:ss`), countdown to service when active                                                                                                                                                                                                                              |
+| Center    | Current slide lyric text, large, with the section label; next slide text below at 60% size and reduced opacity (the slide Next goes to: hidden slides are skipped, design/27 §9). Non-song slides show their first text box (a picture slide its own extracted text, design/27 §11) or the presentation title |
+| Bottom    | Operator message, high contrast, with a 1 s fade in and out; multiple messages stack newest first                                                                                                                                                                                                             |
+| Notes     | When the Stage look's notes are on (`stageNotesEnabled`: on unless `PropsRule.notes` is false): the live slide's `Slide.notes` for the preacher, in `style['notes']`, else where the look's stage preset puts them (below)                                                                                    |
 
-During an announcement loop (a `loop` presentation, typically pre-service) the centre shows 'Service
+During an announcement loop (a `loop` presentation, typically pre-service) the center shows 'Service
 Starting Soon' with the loop's title instead of the loop's text, and the next band looks ahead to the item
 after the loop (`model.ts`, #17; the owner's choice, prd/04 "Screens and announcement loops").
 
@@ -57,7 +57,7 @@ of `defaultNotes`); the Text rules hold for every notes box:
   vertical alignment (`justify-content: safe …`) and the last line fades out when something is cut.
 - Notes show for every slide that has them, non-song slides included when the look shows no non-song
   text; a slide without notes, or a cleared slide layer, shows no notes box.
-- While a video or image item of the playlist is on the media layer it is the current cue: the centre shows no
+- While a video or image item of the playlist is on the media layer it is the current cue: the center shows no
   lyric (the reducer clears the slide layer with the item's GO, design/11) and "Next" is what follows the item,
   never "Next: <the video>" while it plays.
 - 'Speaker notes' turns them on, on Settings → Screens and → Looks, where 'Layout' picks the preset and 'Notes
@@ -85,7 +85,7 @@ window of the output it is. The switch rewrites the URL's `view`, so a reload, t
 the window what it last showed: a stage screen left on the lectern comes back as a lectern, and the operator
 then shows the stage output as not connected until a stage screen's window opens.
 
-## Behaviour
+## Behavior
 
 - Applies `live.delta` with the shared reducer (in the link worker, below); the page renders the view model derived from `LiveState`.
 - Flips at `at` using the same clock offset as outputs, with `setTimeout` to the

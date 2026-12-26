@@ -58,7 +58,7 @@ test('preserves multiple presentation, theme, and settings drafts across tabs, g
   const titleInput = page.getByLabel('Presentation title');
   await expect(titleInput).toHaveValue('Amazing Grace');
   await titleInput.fill('Amazing Grace (Edited)');
-  await page.getByRole('button', { name: 'Slide Canvas' }).click();
+  await page.getByRole('button', { name: 'Slide canvas' }).click();
   await expect(page.locator('.canvasbox canvas').first()).toBeVisible();
 
   // Top Nav pill immediately reflects 1 unsaved item.
@@ -167,7 +167,7 @@ test('preserves multiple presentation, theme, and settings drafts across tabs, g
   await expect(goLiveDialog).toContainText('Amazing Grace (Edited)');
   await expect(goLiveDialog).not.toContainText('Be Thou My Vision (Draft)');
   await expect(goLiveDialog).not.toContainText('General settings');
-  await goLiveDialog.getByRole('button', { name: 'Save & Go live' }).click();
+  await goLiveDialog.getByRole('button', { name: 'Save and Go live' }).click();
 
   // Song A and its theme saved; Song B and General settings stay parked!
   await expect(page).toHaveURL(/#\/live$/);

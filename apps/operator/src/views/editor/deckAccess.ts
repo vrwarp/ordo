@@ -40,16 +40,16 @@ export function mayBeSong(lib: Pick<LibraryData, 'access'>, id: string, decks: b
 export function closedWords(why: Closed, unsaved: boolean, decks: boolean): string {
   if (why === 'view')
     return unsaved
-      ? 'You can only view this deck now. Your last changes are not saved in it.'
+      ? 'You can only view this deck now. Your latest changes weren’t saved.'
       : 'You can view this deck. Make a copy to change it.';
   const gone = decks
-    ? 'This deck is not shared with you any more, or it was deleted.'
-    : 'This deck is not shared with Booth any more, or it was deleted.';
-  return unsaved ? `${gone} Your last changes are not saved in it.` : gone;
+    ? 'This deck is no longer shared with you, or it was deleted.'
+    : 'This deck is no longer shared with Booth, or it was deleted.';
+  return unsaved ? `${gone} Your latest changes weren’t saved.` : gone;
 }
 
 /** For something the page tried all the same (a shortcut, a drop, a paste). */
 export const closedToast = (why: Closed): string =>
   why === 'view'
     ? 'You can only view this deck. Make a copy to change it.'
-    : 'This deck is not there for you any more.';
+    : 'This deck is no longer available to you.';

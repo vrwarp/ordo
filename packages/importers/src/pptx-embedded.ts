@@ -109,7 +109,7 @@ export async function browserEmbeddedFaces(
       not('size');
       continue;
     }
-    if (decoded >= bound) throw new EmbeddedFontsAbandoned('the import’s decoded fonts are at their bound');
+    if (decoded >= bound) throw new EmbeddedFontsAbandoned("the import's decoded fonts are at their limit");
     if (zip.declared(r.part) > EOT_LIMITS.inBytes) {
       not('size');
       continue;
@@ -144,7 +144,7 @@ export async function browserEmbeddedFaces(
       continue;
     }
     if (decoded + out.ttf.length > bound)
-      throw new EmbeddedFontsAbandoned('the import’s decoded fonts are at their bound');
+      throw new EmbeddedFontsAbandoned("the import's decoded fonts are at their limit");
     decoded += out.ttf.length;
     const face = SLOT_FACE[r.slot];
     faces.push({

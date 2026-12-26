@@ -200,7 +200,7 @@ describe('N2 switched off (bgFillWindow: false)', () => {
   const hash = (s: string) => ({ sha256: createHash('sha256').update(s).digest('hex'), length: s.length });
 
   /** sha256 and length of `stored(both)` at e6e13030 (before N2). */
-  const BEFORE = { sha256: '0d05baa9fdb12d93d043709ec9b5ee18fc42719d8d18241bb3233d0cfdeccfa9', length: 2923 };
+  const BEFORE = { sha256: '3fe55c29b497f74c717649c11f69fc9bde8122ff5fbac3dae2b3637d51f00a7b', length: 2920 };
 
   it("stores exactly 0.15.0's output", () => {
     expect(hash(stored(both, { bgFillWindow: false }))).toEqual(BEFORE);

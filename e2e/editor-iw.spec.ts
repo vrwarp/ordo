@@ -124,7 +124,7 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
   const islandWords = (await isl.locator('[data-insert-kind]').allInnerTexts()).map((t) =>
     t.replace(/^\+ /, '').trim(),
   );
-  expect(islandWords).toEqual(['Text', 'Picture', 'Video', 'Shape', 'Line', 'Table', 'WordArt', 'Chart']);
+  expect(islandWords).toEqual(['Text', 'Image', 'Video', 'Shape', 'Line', 'Table', 'WordArt', 'Chart']);
   await page.keyboard.press('Control+k');
   const pal = page.getByRole('dialog', { name: 'Command palette' });
   await pal.locator('input').fill('Insert:');
@@ -248,7 +248,7 @@ test('a detailed slide kept whole: the insert entries are off with a visible one
   const reason = isl.locator('[data-insert-reason]');
   await expect(reason).toBeVisible();
   await expect(reason).toHaveText('This detailed slide is kept whole: add a slide to place objects.');
-  for (const name of ['+ Text', '+ Picture', 'Shape', 'WordArt'])
+  for (const name of ['+ Text', '+ Image', 'Shape', 'WordArt'])
     await expect(isl.getByRole('button', { name, exact: true })).toBeDisabled();
 });
 

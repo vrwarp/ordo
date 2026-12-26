@@ -36,7 +36,7 @@ not need Google or the internet.
 
 ### 1.1 Asked by the owner (2026-12-24)
 
-1. A more durable login than PINs, with Google.
+1. A more durable sign-in than PINs, with Google.
 2. Deck access.
 3. Booth access.
 4. Files of a person's own, which Booth cannot use unless they are shared with Booth.
@@ -60,13 +60,13 @@ Tally signs people in with Google only, through Firebase. Signing in gives nothi
 (`functions/src/access.ts`) creates the person from a pinned admin list, an existing profile or an invitation. Each
 person has a role and an active flag. The lobby kiosk has an identity of its own and is not a volunteer's account.
 
-Ordo keeps those rules and drops Firebase. The hub is one server at the church that has to work on a Sunday without the
+ordo keeps those rules and drops Firebase. The hub is one server at the church that has to work on a Sunday without the
 internet, so sessions and access live in its own database, and Google is asked only at the moment of signing in.
 
-| What went wrong in Tally                                                                 | What Ordo does                                                                                            |
+| What went wrong in Tally                                                                 | What ordo does                                                                                            |
 | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | A pop-up sign-in hung in the installed Android app and was blocked in the one on iPhone  | The whole page goes to Google and comes back. No pop-up                                                   |
-| The redirect failed with "missing initial state" while the handler was on another domain | Google returns to the same host name the person started from                                              |
+| The redirect failed with "missing initial state" while the handler was on another domain | Google returns to the same hostname the person started from                                               |
 | Google's script could hold the page for 15 seconds and more on a bad network             | No Google script. The button is a link, and the content policy stays `'self'`                             |
 | Google refuses the browsers inside Messenger, WeChat and Instagram                       | The page says so and offers Copy link. It does not block the button, since the detection can be wrong     |
 | An address not registered with Google fails with `redirect_uri_mismatch`                 | The return address is built from `ORDO_DOMAIN`, never from the request, and Settings shows it for copying |
@@ -94,10 +94,10 @@ internet, so sessions and access live in its own database, and Google is asked o
 4. The person is found, or let in by an invitation, or refused. In every case the browser is sent to a page of the
    app: the API's own content policy would sandbox an error page.
 
-Only `openid email profile` is asked for. Ordo cannot read anyone's mail or Drive. `redactUrl` (`apps/hub/src/log.ts`)
+Only `openid email profile` is asked for. ordo cannot read anyone's mail or Drive. `redactUrl` (`apps/hub/src/log.ts`)
 must also hide `code` and `state`; today it hides `token` and `pin` only.
 
-Decks and Booth have separate host names and session cookies, so each asks once. Both return addresses are registered.
+Decks and Booth have separate hostnames and session cookies, so each asks once. Both return addresses are registered.
 `hub.` is another name for Booth and is sent to `op.` first.
 
 ### 3.2 Who gets in
@@ -108,7 +108,7 @@ and teams the invitation carries. A link expires after 14 days, a QR code after 
 ### 3.3 Sessions
 
 - "Keep me signed in" lasts **90 days from the sign-in**, then Google is asked again. Without it, 12 hours, and the
-  library is not kept on the computer afterwards.
+  library is not kept on the computer afterward.
 - The 90 days are fixed, not renewed by use. Google deletes an OAuth client that is unused for six months; with
   endless sessions a church could lose its sign-in that way. A session is not ended while it runs a service: past its date
   it goes on during one as long as it was used in the last 15 minutes.
@@ -210,7 +210,7 @@ library, and many answers name decks. **No deck may be called private until ever
 | Folder names, "in use by …" messages, `/jobs`, slide locks                       | Name decks and folders                                     | Leave out, or count without naming, what the person may not see                       |
 | Playlists and Go live                                                            | Resolve any deck                                           | §4.4                                                                                  |
 | Links to a deck                                                                  | End when the edit PIN changes                              | End when their maker loses the deck or is suspended                                   |
-| The library copy in the browser (`LIB_KEY`, `core/engine.ts`) and unsaved drafts | One for each host name, kept after signing out             | One for each person, deleted at sign-out; never opened for someone else               |
+| The library copy in the browser (`LIB_KEY`, `core/engine.ts`) and unsaved drafts | One for each hostname, kept after signing out              | One for each person, deleted at sign-out; never opened for someone else               |
 | Diagnostics export                                                               | Names decks                                                | Leaves out private titles                                                             |
 
 How it is kept right:
@@ -336,7 +336,7 @@ Each has a default the plan assumes. None blocks phase 1.
 
 1. **Does the church use Google Workspace?** It could let a whole domain in without invitations. _Default: no;
    everyone is invited._
-2. **Someone without a Google account.** _Default: a deck link for looking and commenting; no second kind of login._
+2. **Someone without a Google account.** _Default: a deck link for looking and commenting; no second kind of sign-in._
 3. **Booth's share: edit, or only use?** _Default: edit, and the owner can choose use only._
 4. **May admins open private decks?** _Default: no. They can hand one to a new owner, which the access log records._
 5. **May people who can edit a deck also share it?** _Default: no, only the owner. They can make a copy._
@@ -368,8 +368,8 @@ Each has a default the plan assumes. None blocks phase 1.
 ## 13. As built: phases 1 to 4 (0.21.0)
 
 Decision records: [0025](../adr/0025-accounts-with-google.md) (people), [0026](../adr/0026-the-booth-computer.md) (the booth),
-[0027](../adr/0027-owners-and-shares.md) (owners and shares). [Design/21](21-security.md) says how each part is kept safe, and
-`deploy/README.md` section 6 what a church sets up.
+[0027](../adr/0027-owners-and-shares.md) (owners and shares). [design/21](21-security.md) explains how each part is secured, and
+`deploy/README.md` §6 covers church setup.
 
 Decided while building:
 
@@ -409,7 +409,7 @@ Decided while building:
   restore prints that the PINs are those of the backup.
 - **Booth learns whose a deck is, never what it is called.** For a deck in a playlist that Booth may not have, the check answers its
   owner's name, so the page can say "Ask Maria to share it with Booth". Only the owner sees the title there.
-- **Left out by this computer alone.** When the hub is away and the operator's computer starts the service itself, it cannot tell unshared
+- **Left out by this computer alone.** When the hub is unreachable and the booth computer starts the service itself, it cannot tell unshared
   from deleted, and says "Not shared with Booth, or deleted".
 - **Fonts.** Anyone in Decks may add a font: it changes only decks that name it. Removing one, or choosing a stand-in for a missing one, changes
   every screen and needs Booth.
@@ -431,7 +431,7 @@ Decided while building:
   its person's sign-in has ended, and whoever signs out in another tab is asked first. A PIN typed over a person's page ends their show and
   deletes what they had not saved: the page says so before a PIN can be typed.
 - **After a reconnect the page asks who it is.** Access that was taken away while a laptop slept is noticed then, or at the first save that is refused.
-- **Removing a person** ends what they were importing. A copy or an import whose folder is gone, or takes nothing from its maker any more,
+- **Removing a person** ends what they were importing. A copy or an import whose folder is gone, or takes nothing from its maker anymore,
   is made without a folder.
 - **What stays on a shared computer.** When a sign-in to Decks ends by itself, the library copy goes as soon as the hub has said so; unsaved
   work waits for the same person, 14 days at most, and goes when somebody else signs in. A show ends with signing out

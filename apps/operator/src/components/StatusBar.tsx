@@ -51,10 +51,10 @@ export function StatusBar(props: { onLive?: boolean }) {
       node: (
         <span
           className="sb-item"
-          title="This computer has no network connection. A service that is live goes on."
+          title="This computer has no network connection. A live service will continue running."
         >
           <span className="dot sm amber" />
-          <span>No internet</span>
+          <span>Offline</span>
         </span>
       ),
     });

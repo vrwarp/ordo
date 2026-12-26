@@ -1295,8 +1295,8 @@ describe('annotatePptx on crafted decks (uploads are untrusted)', () => {
     expect(await profiled(1)).toBe(false);
     for (const i of [2, 8]) expect(await profiled(i)).toBe(true);
     expect(notes).toEqual([
-      '1 picture colour profile(s) removed',
-      'colour profiles: pictures past 1 MB in all are left as they are',
+      '1 image color profile(s) removed',
+      'color profiles: images past 1 MB in all are left as they are',
     ]);
   });
 

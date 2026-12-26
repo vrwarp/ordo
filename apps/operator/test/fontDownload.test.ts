@@ -30,14 +30,14 @@ describe('the download of a font', () => {
     const end = followFontDownload('j', 'Oswald');
     await vi.advanceTimersByTimeAsync(122_000);
     expect(toasts().at(-1)).toBe(
-      'Oswald is taking longer to download. It is used as soon as the hub has it.',
+      'Oswald is taking longer to download. It will be used as soon as it finishes.',
     );
     answer = () => new Response('', { status: 503 });
     await vi.advanceTimersByTimeAsync(3000);
     answer = job('done');
     await vi.advanceTimersByTimeAsync(3000);
     await end;
-    expect(toasts().at(-1)).toBe('Oswald is on the hub.');
+    expect(toasts().at(-1)).toBe('Oswald was downloaded to the hub.');
   });
 
   it('that fails says why and that another font is shown', async () => {
@@ -46,7 +46,7 @@ describe('the download of a font', () => {
     await vi.advanceTimersByTimeAsync(2000);
     await end;
     expect(toasts()).toEqual([
-      'Could not download Oswald: no internet. Text in it is shown in another font.',
+      'Couldn’t download Oswald: no internet. Text using it will show in a fallback font.',
     ]);
   });
 });

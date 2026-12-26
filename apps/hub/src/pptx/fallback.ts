@@ -486,11 +486,11 @@ async function printCopy(
   each: (pdf: string | undefined, copy: RenderCopyTaskOutput, dir: string) => Promise<void>,
 ): Promise<void> {
   const file = deps.lib.getFile(hash);
-  if (!file) throw new Error('The PowerPoint file is no longer stored');
+  if (!file) throw new Error('The PowerPoint file is no longer stored.');
   const dir = await deps.store.tmpDir();
   try {
     const deck = await extractDeck(deps.store.abs(file.path), join(dir, 'deck'), ctx.signal, { pages });
-    if (deck.over) ctx.log(`[warn] ${deck.over} picture(s) past what a copy may extract are left out`);
+    if (deck.over) ctx.log(`[warn] ${deck.over} image(s) past what a copy may extract are left out`);
     const copy = await cpuPool().run(
       'pptx-render-copy',
       {
@@ -689,7 +689,7 @@ export function loJob(deps: PptxDeps, env: LoJobEnv = {}): JobHandler<PptxLoPayl
                 const r = copy.pages[printed.get(pages[plan.white]!)! - 1];
                 const rect = r?.mode === 'picture' ? r.rect : undefined;
                 if (!rect) {
-                  fail(plan.slide.slideId, 'a converted picture has no place');
+                  fail(plan.slide.slideId, 'a converted image has no placement');
                   continue;
                 }
                 box = {
@@ -731,7 +731,7 @@ export function loJob(deps: PptxDeps, env: LoJobEnv = {}): JobHandler<PptxLoPayl
                 name:
                   plan.kind === 'art'
                     ? `${title} – ${(plan.slide.shown ?? plan.slide.index) + 1} (art)`
-                    : `${title} – picture`,
+                    : `${title} – image`,
               });
               done.set(key, id);
               if (plan.kind === 'art')
@@ -830,7 +830,7 @@ export function loJob(deps: PptxDeps, env: LoJobEnv = {}): JobHandler<PptxLoPayl
     }));
     if (boxesLeftOut)
       ctx.log(
-        `[warn] ${boxesLeftOut} picture slide(s) without text boxes: the presentation is at its size budget`,
+        `[warn] ${boxesLeftOut} image slide(s) without text boxes: the presentation is at its size budget`,
       );
     if (!patched) {
       ctx.log('nothing left to update');
@@ -842,7 +842,7 @@ export function loJob(deps: PptxDeps, env: LoJobEnv = {}): JobHandler<PptxLoPayl
     });
     deps.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
     ctx.log(
-      `version 2: ${counts.art} art picture(s), ${counts.pages} page picture(s), ${counts.metafiles} converted picture(s)` +
+      `version 2: ${counts.art} art image(s), ${counts.pages} page image(s), ${counts.metafiles} converted image(s)` +
         (counts.edited ? `, ${counts.edited} slide(s) edited meanwhile` : '') +
         (counts.failed ? `; LibreOffice could not draw ${counts.failed} slide(s)` : ''),
     );
@@ -937,7 +937,7 @@ export async function withoutLibreOffice(
     }),
   }));
   if (!cleared.length) {
-    ctx.log(`${why}: no slide waits any more`);
+    ctx.log(`${why}: no slide waits anymore`);
     return { presentationId: p.id, rev: p.rev, withoutLibreOffice: true, cleared: 0 };
   }
   const deck =
@@ -1053,7 +1053,7 @@ export const NO_LIBREOFFICE_REFERENCE =
 export const LIBREOFFICE_UNANSWERED =
   'LibreOffice does not answer on this hub. Try again later, or add a PDF exported from PowerPoint instead.';
 /** Why a PDF reference job cannot run (also the route's 501). */
-export const NO_PDF_TOOLS = 'PDF pictures need poppler-utils (pdftoppm and pdfinfo) on the hub.';
+export const NO_PDF_TOOLS = 'PDF images need poppler-utils (pdftoppm and pdfinfo) on the hub.';
 /** pdfinfo's time for one PDF. */
 const PDFINFO_MS = 30_000;
 /** A PDF page's shape may differ from the slide's by this share (PowerPoint rounds the page to points). */
@@ -1172,7 +1172,7 @@ function saveReferences(
   );
   deps.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
   ctx.log(
-    `${pictures} PowerPoint picture(s)${pl.pdf ? ' from the PDF' : ''}; ${shown} slide(s) show the picture${pl.by ? ` (asked by ${logSafe(pl.by, 100)})` : ''}`,
+    `${pictures} PowerPoint image(s)${pl.pdf ? ' from the PDF' : ''}; ${shown} slide(s) show the image${pl.by ? ` (asked by ${logSafe(pl.by, 100)})` : ''}`,
   );
   return { presentationId: saved.id, rev: saved.rev, slides: shown, pictures };
 }
@@ -1185,7 +1185,7 @@ export async function pdfPages(
 ): Promise<{ pages: number; sizes: [number, number][] }> {
   const first = await run('pdfinfo', [pdf], { timeoutMs: PDFINFO_MS, signal });
   const pages = Number(/^Pages:\s+(\d+)\s*$/m.exec(first.stdout)?.[1] ?? Number.NaN);
-  if (!Number.isInteger(pages) || pages < 1) throw new Error('The PDF has no pages');
+  if (!Number.isInteger(pages) || pages < 1) throw new Error('The PDF has no pages.');
   if (pages > maxPages) return { pages, sizes: [] };
   const all = await run('pdfinfo', ['-f', '1', '-l', String(pages), pdf], { timeoutMs: PDFINFO_MS, signal });
   const sizes: [number, number][] = [];
@@ -1258,13 +1258,13 @@ async function pdfReference(
       await release();
       return { presentationId: pl.presentationId, deleted: true };
     }
-    if (deps.locked(p0.id)) deferWhileLocked(ctx, 'the PowerPoint pictures are drawn');
+    if (deps.locked(p0.id)) deferWhileLocked(ctx, 'the PowerPoint images are drawn');
     await deps.tools.ready;
     if (!deps.tools.has('pdfinfo')) throw new Error(NO_PDF_TOOLS);
     const pdfRow = deps.lib.getFile(pdfHash);
-    if (!pdfRow) throw new Error('The PDF is no longer stored: add it again');
+    if (!pdfRow) throw new Error('The PDF is no longer stored: add it again.');
     const deckRow = deps.lib.getFile(pl.hash);
-    if (!deckRow) throw new Error('The PowerPoint file is no longer stored');
+    if (!deckRow) throw new Error('The PowerPoint file is no longer stored.');
     const want = referenceSlides(p0, pl.hash);
     const todo = [...want.keys()].filter((i) => !done.has(i)).sort((a, b) => a - b);
     if (todo.length) {
@@ -1382,7 +1382,7 @@ export async function renderCopyForDocument(
     await rm(deck, { force: true });
     await rename(out, deck);
     const notes = d.over
-      ? [...copy.notes, `${d.over} picture(s) past what a copy may extract are left out`]
+      ? [...copy.notes, `${d.over} image(s) past what a copy may extract are left out`]
       : copy.notes;
     return { pages: copy.pages.length, outlines: copy.outlines, notes };
   } finally {

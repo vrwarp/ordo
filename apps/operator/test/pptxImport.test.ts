@@ -172,7 +172,7 @@ describe('the import jobs list', () => {
   it('titles a job by what it imports', () => {
     const at = '2026-11-01T10:00:00.000Z';
     expect(importJobTitle({ kind: 'pptx-native', createdAt: at })).toMatch(/^PowerPoint · /);
-    expect(importJobTitle({ kind: 'document', createdAt: at })).toMatch(/^PowerPoint or PDF \(pictures\) · /);
+    expect(importJobTitle({ kind: 'document', createdAt: at })).toMatch(/^PowerPoint or PDF \(images\) · /);
     expect(importJobTitle({ kind: 'pro7-import', createdAt: 'never' })).toBe('ProPresenter');
   });
 });
@@ -231,13 +231,13 @@ describe('the native import result', () => {
   it('counts the slides per class in words', () => {
     expect(classCounts({ native: 15, hybrid: 1, picture: 1 }).map((c) => c.text)).toEqual([
       '15 editable',
-      '1 partly a picture',
-      '1 picture',
+      '1 partly an image',
+      '1 image',
     ]);
     expect(classCounts({ native: 0, hybrid: 2, picture: 3 }).map((c) => c.text)).toEqual([
       '0 editable',
-      '2 partly pictures',
-      '3 pictures',
+      '2 partly images',
+      '3 images',
     ]);
   });
 
@@ -295,8 +295,8 @@ describe('the native import result', () => {
 describe('the editor PowerPoint card', () => {
   it('names each slide class', () => {
     expect(slideClassText('native').label).toBe('Editable');
-    expect(slideClassText('hybrid').label).toBe('Partly a picture');
-    expect(slideClassText('picture').label).toBe('Picture');
+    expect(slideClassText('hybrid').label).toBe('Partly an image');
+    expect(slideClassText('picture').label).toBe('Image');
   });
 
   it('draws originals of shown slides only', () => {

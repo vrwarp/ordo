@@ -96,7 +96,7 @@ describe('line-art-holes.pptx (the golden-pptx guard deck)', () => {
       const copies = [...slideBudget(objects)].filter(([, c]) => !('geom' in c));
       expect(copies.map(([o]) => o.id)).toEqual([shapes[2]!.id]);
       expect(copies[0]![1]).toMatchObject({ shape: 'line' });
-      expect(out.slides[0]!.notes.join(' ')).toMatch(/drawn whole from a geometry unit on outputs/);
+      expect(out.slides[0]!.notes.join(' ')).toMatch(/drawn at full detail on outputs/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

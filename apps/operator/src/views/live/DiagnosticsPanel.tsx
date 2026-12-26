@@ -140,7 +140,7 @@ export function PerformanceTable() {
           <th title="Render worker, longest frame of strip uploads in the last minute (CPU time)">
             Upload per frame
           </th>
-          <th title="Layer and scene textures: fixed by the screen's size, and a scene's over textures">
+          <th title="Layer and scene textures: fixed by the screen’s size, plus a scene’s overlay textures">
             GPU memory
           </th>
           <th>Fonts</th>
@@ -291,7 +291,9 @@ export function IsolationPanel() {
           {live.unacknowledged} action{live.unacknowledged === 1 ? '' : 's'} awaiting the core
         </span>
         {!!core?.persistFailures && (
-          <span className="tag red">{core.persistFailures} state saves failed</span>
+          <span className="tag red">
+            {core.persistFailures} state {core.persistFailures === 1 ? 'save' : 'saves'} failed
+          </span>
         )}
       </div>
       <table className="list">
@@ -433,7 +435,7 @@ export function BenchPageLink() {
           Measure this computer
         </a>
         <span className="muted small">
-          Opens a page that measures this computer's drawing; keep it in front.
+          Opens a page that measures this computer’s rendering; keep it in front.
         </span>
       </div>
     </>
@@ -451,7 +453,7 @@ export function DiagnosticsPanel() {
         <div className="row wrap">
           <span className="tag">
             {live.authority === 'fallback'
-              ? 'the service runs from this PC'
+              ? 'the service runs from this computer'
               : 'the service runs from the hub'}
           </span>
           <span className="tag">hub {live.hubConnected ? 'connected' : 'not reachable'}</span>
@@ -475,14 +477,14 @@ export function DiagnosticsPanel() {
         )}
         <h4>Windows and workers</h4>
         <IsolationPanel />
-        <h4>Logs of the screens</h4>
+        <h4>Screen logs</h4>
         <OutputLogs />
         <BenchPageLink />
         <h4>Operator log (last 50 lines)</h4>
         <OperatorLog />
         <div className="row wrap">
           <a className="btn" href={`${API_PREFIX}/diagnostics/export`} download>
-            Download hub diagnostics (zip)
+            Download hub diagnostics (ZIP)
           </a>
           <button type="button" onClick={downloadOperatorLog}>
             Download operator log
@@ -492,7 +494,7 @@ export function DiagnosticsPanel() {
           </button>
           <button
             type="button"
-            title="This page takes what is live on the hub again"
+            title="Reload the current live state from the hub"
             onClick={() => ctl?.resync()}
           >
             Reload from the hub

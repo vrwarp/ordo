@@ -8,7 +8,7 @@ import { useLive } from '../../state/live.ts';
  */
 export function goLivePrepareText(p: GoLivePrepare): string {
   // W41
-  const first = `Getting '${p.title}' ready to go live (${p.pct} %).`;
+  const first = `Getting “${p.title}” ready to go live (${p.pct}%).`;
   return p.live ? `${first} The screens keep showing the current service until then.` : first;
 }
 

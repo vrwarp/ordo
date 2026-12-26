@@ -7,8 +7,8 @@
   skipped.
 - SongSelect: import the downloaded ChordPro and lyrics text files, and the same parser
   for paste. No automated SongSelect login.
-- PDF, and PPTX as 'Pictures (LibreOffice)': render pages on the hub (LibreOffice to PDF,
-  pdftoppm to PNG) into image slides; for PPTX additionally extract text runs with positions
+- PDF, and PPTX as 'Images (LibreOffice)': render pages on the hub (LibreOffice to PDF,
+  pdftoppm to PNG) into image slides; for PPTX, also extract text runs with positions
   from the package XML so an image slide can be made editable. `PptxGenJS` is a writer and
   is not used.
 - PPTX as editable slides (the default since M3, design/27): `@ordo/pptx-scene` converts the
@@ -39,7 +39,7 @@ scene in its CPU pool (`apps/hub/src/pptx/clientScene.ts`) and builds version 1 
 uses. The hub keeps its own parse, its pool and LibreOffice for every other path (no scene, a refused scene,
 re-import, the LibreOffice follow-up, 'Show original', 'Pictures (LibreOffice)').
 
-Reasons. A NAS is the slowest computer in the building and the venue PC the fastest (the owner's #11): the
+Reasons. A NAS is the slowest computer in the building and the booth computer the fastest (the owner's #11): the
 CPU of a large import moves to the device that asked for it, and the Pages demo imports PowerPoint with no
 hub at all. One import core keeps the two paths from drifting (a hub-vs-client equivalence test over the
 worship corpus, `tools/pptx-fidelity`).

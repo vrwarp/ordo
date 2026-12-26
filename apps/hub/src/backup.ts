@@ -396,12 +396,17 @@ function endRestoredLinks(file: string, now: Here | undefined, print: (s: string
     const end = (table: string) => (has.get(table) ? db.prepare(`DELETE FROM ${table}`).run().changes : 0);
     const links = end('deck_links');
     end('link_makers');
-    if (links) print(`ended ${links} links to decks: make new ones in Decks`);
+    if (links) print(`ended ${links} ${links === 1 ? 'link' : 'links'} to decks: create new ones in Decks`);
     const sessions = end('user_sessions');
-    if (sessions) print(`ended ${sessions} sessions of people: they sign in again`);
+    if (sessions)
+      print(
+        `ended ${sessions} ${sessions === 1 ? 'session' : 'sessions'}: people will need to sign in again`,
+      );
     const invitations = end('invitations') + end('signin_links') + end('pending_joins');
     if (invitations)
-      print(`ended ${invitations} invitations and sign-in links: make new ones on the People page`);
+      print(
+        `ended ${invitations} ${invitations === 1 ? 'invitation or sign-in link' : 'invitations and sign-in links'}: create new ones on the People page`,
+      );
     if (has.get('booth_computers')) {
       const all = db.prepare(`SELECT id FROM booth_computers`).all() as { id: string }[];
       const retired = booths ? all.filter((b) => !booths.has(b.id)) : [];
@@ -417,11 +422,13 @@ function endRestoredLinks(file: string, now: Here | undefined, print: (s: string
       for (const [id, pin] of booths ?? [])
         if (pin) db.prepare(`UPDATE booth_computers SET pin = 1 WHERE id = ?`).run(id);
       if (retired.length)
-        print(`left out ${retired.length} booth computers that were retired since the backup`);
+        print(
+          `left out ${retired.length} booth ${retired.length === 1 ? 'computer that was' : 'computers that were'} retired since the backup`,
+        );
       if (!booths && all.length) {
         db.prepare(`UPDATE booth_computers SET pin = 1`).run();
         print(
-          `${all.length} booth computers are as they were at the backup, and all ask for the PIN: retire in Settings those you no longer have`,
+          `${all.length} booth ${all.length === 1 ? 'computer is as it was at the backup and asks' : 'computers are as they were at the backup, and all ask'} for the PIN: retire any you no longer have in Settings`,
         );
       }
     }

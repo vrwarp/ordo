@@ -588,7 +588,7 @@ describe('picture preparation', () => {
       preparePicture(file('p.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')), 1000, opts()),
     ).rejects.toMatchObject({ route: 'metafile' });
     await expect(preparePicture(file('huge.png', pngClaiming(20_000, 20_000)), 1000, opts())).rejects.toThrow(
-      /limit is 16384 px a side/,
+      /limit is 16384 px per side/,
     );
     await expect(preparePicture(file('mp.png', pngClaiming(12_000, 12_000)), 1000, opts())).rejects.toThrow(
       /limit is 100 MP/,

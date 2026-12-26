@@ -54,7 +54,7 @@ export function formatGb(bytes: number): string {
  * refused upload. Owner words; the free space in GB with one decimal.
  */
 export function diskMessage(freeBytes: number): string {
-  return `The hub's disk is almost full (${formatGb(freeBytes)} free). New uploads and pictures are paused so the service keeps running. Delete old media or presentations.`;
+  return `The hub's disk is almost full (${formatGb(freeBytes)} free). New uploads and slide images are paused so the service keeps running. Delete old media or presentations.`;
 }
 
 /** ORDO_MIN_FREE_GB read: whole GB from 0 to 10,000 (0: the floor is off); anything else is the computed floor. */

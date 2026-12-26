@@ -1235,14 +1235,14 @@ describe('the Find and replace dialog', () => {
         onClose: noop,
       }),
     );
-    expect(out.match(/Shown as the PowerPoint picture/g)).toHaveLength(1);
+    expect(out.match(/Shown as the PowerPoint image/g)).toHaveLength(1);
     expect(replacedMessage(3, 2, 1)).toBe(
-      "Replaced 3 matches on 2 slides. 1 of those slides shows its PowerPoint picture on the screens, so the change does not show there ('Show the objects instead' on the PowerPoint card shows it). Undo puts them back.",
+      'Replaced 3 matches on 2 slides. 1 of those slides shows its PowerPoint image on the screens, so the change won’t appear there (choose “Show the objects instead” on the PowerPoint card to display it). Undo restores them.',
     );
     expect(replacedMessage(1, 1, 1)).toContain(
-      'Replaced 1 match on 1 slide. That slide shows its PowerPoint picture',
+      'Replaced 1 match on 1 slide. That slide shows its PowerPoint image',
     );
-    expect(replacedMessage(2, 2, 0)).toBe('Replaced 2 matches on 2 slides. Undo puts them back.');
+    expect(replacedMessage(2, 2, 0)).toBe('Replaced 2 matches on 2 slides. Undo restores them.');
     expect(replacedMessage(0, 0, 0)).toBe('Nothing was replaced.');
   });
 
@@ -1253,9 +1253,7 @@ describe('the Find and replace dialog', () => {
     const locked = view({ readOnly: true });
     expect(locked).toMatch(/class="primary" disabled="">Replace all/);
     expect(locked).toMatch(/<input[^>]*disabled=""[^>]*data-replace-input/);
-    expect(view({ done: 'Replaced 2 matches on 2 slides. Undo puts them back.' })).toContain(
-      'data-find-done',
-    );
+    expect(view({ done: 'Replaced 2 matches on 2 slides. Undo restores them.' })).toContain('data-find-done');
   });
 });
 
@@ -1306,7 +1304,7 @@ describe('the background sections', () => {
     const none = html(
       createElement(BackgroundReplaceView, { ...props, name: 'None', from: undefined, count: 1 }),
     );
-    expect(textOf(none)).toContain('No background picture');
+    expect(textOf(none)).toContain('No background image');
     // One slide shows it: there is no scope to choose.
     expect(none).not.toContain('type="radio"');
     const locked = html(createElement(BackgroundReplaceView, { ...props, readOnly: true }));
@@ -1405,7 +1403,7 @@ describe('the Object panel and slide list actions', () => {
     const { SlidePanel } = await import('../src/views/editor/SlidePanel.tsx');
     const sp = html(createElement(SlidePanel, { slide: sl(ui, 's1'), p: ui, readOnly: false }));
     expect(sp).toContain('data-slide-background');
-    expect(textOf(sp)).toContain("The presentation's default");
+    expect(textOf(sp)).toContain('The presentation’s default');
     // Slide 3's solid PowerPoint background lies over the default, which it still uses.
     expect(textOf(sp)).toContain('All 3 slides using it');
     const { PresentationPanel } = await import('../src/views/editor/PresentationPanel.tsx');

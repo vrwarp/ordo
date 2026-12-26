@@ -86,7 +86,7 @@ describe('what the page says after an upload', () => {
   });
   it('says so when the file is not the family it was chosen for', () => {
     expect(uploadedText('g.otf', [face('Geom')], 'Avenir')).toEqual({
-      text: 'Added g.otf as Geom 400, the name in the file. It is not used for Avenir.',
+      text: 'Added g.otf as Geom 400 (the name in the file), so it isn’t used for Avenir.',
       kind: 'warn',
     });
   });

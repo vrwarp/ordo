@@ -58,7 +58,7 @@ const LABELS: ReadonlyMap<MissingKind, string> = new Map<MissingKind, string>([
   ['chart', 'a chart'],
   ['smartart', 'a SmartArt graphic'],
   ['ole', 'an embedded object'],
-  ['metafile', 'a vector picture'],
+  ['metafile', 'a vector image'],
   ['math', 'an equation'],
   ['ink', 'ink'],
   ['decoration', 'decoration shapes'],

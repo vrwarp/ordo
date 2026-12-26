@@ -59,7 +59,7 @@ describe('SVG media', () => {
     expect(a.delivery).toBeUndefined();
     expect([a.width, a.height]).toEqual([1920, 1080]);
     expect(a.hasAlpha).toBe(true);
-    expect(jobLog(a.id)).toMatch(/no still picture/);
+    expect(jobLog(a.id)).toMatch(/no still image/);
     const b = await ready(
       await upload([{ field: 'file', name: 'b.svg', data: svg('width="200" height="80"') }]),
     );

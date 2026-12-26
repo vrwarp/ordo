@@ -2309,7 +2309,7 @@ export function SlideCanvas(props: {
           >
             {props.onPickPicture && !props.readOnly && !o.locked && (
               <button type="button" onClick={() => props.onPickPicture?.(o.id)}>
-                <Icon name="image" size={16} /> Add a picture
+                <Icon name="image" size={16} /> Add an image
               </button>
             )}
           </div>

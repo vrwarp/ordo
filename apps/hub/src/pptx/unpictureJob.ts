@@ -139,14 +139,14 @@ export async function unpictureJob(
   if ('refused' in t) {
     ctx.log(
       t.refused === 'whole'
-        ? 'the slide is stored whole for its pre-made picture: nothing changed'
-        : 'the picture is no longer on its slide, or was not drawn from this PowerPoint file: nothing changed',
+        ? 'the slide is stored whole for its pre-made image: nothing changed'
+        : 'the image is no longer on its slide, or was not drawn from this PowerPoint file: nothing changed',
     );
     return answer(p0.id, { refused: t.refused });
   }
   const pic = s0!.objects[t.at]!;
   const raster = pic.origin!.raster!;
-  ctx.log(`making the shapes of a picture on deck slide ${t.index + 1} editable`);
+  ctx.log(`making the shapes of an image on deck slide ${t.index + 1} editable`);
   // The stored slides the conversion does not build share the size budget with it (as a re-import of one slide).
   let reserve = 0;
   let heavyReserve = 0;
@@ -224,7 +224,7 @@ export async function unpictureJob(
           : ({ refused: slide ? 'changed' : 'gone' } as const);
       if ('refused' in r) {
         for (const id of clips) deps.media.queue(id);
-        ctx.log(`the picture stays a picture (${r.refused}): nothing changed`);
+        ctx.log(`the image stays an image (${r.refused}): nothing changed`);
         return answer(cur.id, { refused: r.refused });
       }
       const next: Presentation = {
@@ -244,9 +244,9 @@ export async function unpictureJob(
         deps.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
         await build.faces?.commit();
         ctx.log(
-          `the picture is ${r.shapes} shape(s) again` +
+          `the image is ${r.shapes} shape(s) again` +
             (r.placed === 'imported'
-              ? ' (where they were imported: the picture had been resized, turned, flipped or cropped)'
+              ? ' (where they were imported: the image had been resized, rotated, flipped, or cropped)'
               : '') +
             `; revision ${saved.rev}`,
         );

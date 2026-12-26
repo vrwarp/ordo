@@ -240,13 +240,13 @@ export function svgRasterProblem(
 ): string | undefined {
   const { width: w, height: h } = raster;
   const R = SVG_RASTER;
-  if (!(w > 0 && h > 0)) return 'the picture has no size';
+  if (!(w > 0 && h > 0)) return 'the image has no size';
   if (w > R.maxWidth || h > R.maxSide || w * h > R.maxPixels)
-    return `the picture is ${w}x${h}; the limit is ${R.maxWidth} px wide and ${Math.round(R.maxPixels / 1e6)} MP`;
+    return `the image is ${w}×${h}; the limit is ${R.maxWidth} px wide and ${Math.round(R.maxPixels / 1e6)} MP`;
   if (declared.ratio !== undefined) {
     const want = h * declared.ratio;
     if (Math.abs(w - want) > Math.max(1.5, 0.01 * w))
-      return `the picture is ${w}x${h}, not the shape the SVG declares`;
+      return `the image is ${w}×${h}, not the shape the SVG declares`;
   }
   return undefined;
 }

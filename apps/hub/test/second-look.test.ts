@@ -429,7 +429,7 @@ describe('a restore', () => {
     await first.close();
     const said = await restore(fresh, backup);
     expect(said).not.toContain('retired since');
-    expect(said).toContain('1 booth computers are as they were at the backup, and all ask for the PIN');
+    expect(said).toContain('1 booth computer is as it was at the backup and asks for the PIN');
     const again = await accountsHub({ dataDir: fresh });
     const c = client(again.url, key);
     expect((await c.fetch('/auth/booth', { method: 'POST', json: {} })).status).toBe(401);

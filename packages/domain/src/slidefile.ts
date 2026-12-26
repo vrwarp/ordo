@@ -150,7 +150,7 @@ export function slideFileOf(full: Slide): SlideFile {
     const bytes = utf8Bytes(json);
     total += bytes;
     if (total > SLIDE_FILE_LIMITS.bytes)
-      throw new SlideFileRefusal(`a slide's file is at most 16 MiB (this one passes it)`, 'bytes');
+      throw new SlideFileRefusal(`a slide's file is at most 16 MB (this one exceeds it)`, 'bytes');
     pages.push({ name: sha256Text(json), page, bytes });
   };
   // `{"objects":[`, `],"v":1}` and a comma between objects: what a page's JSON adds to its objects' own.

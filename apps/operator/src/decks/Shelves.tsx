@@ -49,7 +49,7 @@ const iconOf = (place: Place): IconName =>
 function placeWords(s: Shelf): string {
   switch (s.place) {
     case 'mine':
-      return 'Your own decks. Only you can open one until you share it.';
+      return 'Your own decks. Only you can open a deck until you share it.';
     case 'shared':
       return 'Decks that other people share with you or your teams.';
     case 'booth':
@@ -57,7 +57,7 @@ function placeWords(s: Shelf): string {
     case 'everyone':
       return 'Everyone in Decks can open these.';
     case 'archive':
-      return 'Decks that were put away. Nobody has them in a list until they are restored.';
+      return 'Archived decks. They stay hidden from everyone’s lists until restored.';
     case 'all':
       return '';
     default:
@@ -123,7 +123,7 @@ export function Shelves(props: {
         {pin && (
           <p className="muted decks-pin" data-pin-line>
             You signed in with a PIN.
-            {!phone && ' Decks you make here belong to the church: everyone can open and change them.'} Sign
+            {!phone && ' Decks you create here belong to the church; everyone can open and edit them.'} Sign
             in with your account to see your own decks.{' '}
             <button type="button" className="share-link" onClick={() => void guardedLogout()}>
               Sign in with your account
@@ -188,7 +188,7 @@ export function Shelves(props: {
             <p className="muted decks-also">
               {found.archived} more archived.{' '}
               <button type="button" className="share-link" onClick={() => go('archive')}>
-                Show them
+                {found.archived === 1 ? 'Show it' : 'Show them'}
               </button>
             </p>
           )}
@@ -327,7 +327,7 @@ function Head(props: {
   const { folder, access } = row;
   const whose = access.mine
     ? 'Your folder'
-    : `${access.owner ? `${access.owner.name || 'Someone'}'s` : "The church's"} folder`;
+    : `${access.owner ? `${access.owner.name || 'Someone'}’s` : 'The church’s'} folder`;
   const marks = marksOf(access);
   return (
     <header className="decks-head">
@@ -347,12 +347,15 @@ function Head(props: {
         </div>
         <h1 title={folder.name}>{folder.name}</h1>
         <p className="muted">
-          {whose}
-          {access.can === 'view' && ', you can view it'}
-          {marks.includes('private') && '. Only you can open it'}
-          {marks.includes('shared') && ', shared'}
-          {marks.includes('booth') && ', in Booth'}
-          {'.'}
+          {[
+            whose,
+            access.can === 'view' ? 'view-only' : '',
+            marks.includes('private') ? 'only you can open it' : '',
+            marks.includes('shared') ? 'shared' : '',
+            marks.includes('booth') ? 'in Booth' : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </p>
       </div>
       {!phone && (
@@ -380,7 +383,7 @@ export function folderItems(lists: HomeLists, shelf: Shelf, row: FolderRow): Men
   const one: Record<FolderAct, MenuItem> = {
     share: { label: 'Share…', onSelect: () => ask({ do: 'share', what: 'folder', id: folder.id }) },
     inside: {
-      label: 'New folder in it…',
+      label: 'New subfolder…',
       onSelect: () => ask({ do: 'folder', inside: folder.id, place: shelf.place }),
     },
     rename: {
@@ -392,10 +395,10 @@ export function folderItems(lists: HomeLists, shelf: Shelf, row: FolderRow): Men
     },
     move: { label: 'Move…', onSelect: () => ask({ do: 'move', what: 'folder', id: folder.id }) },
     delete: {
-      label: 'Delete the folder…',
+      label: 'Delete…',
       danger: true,
       onSelect: () =>
-        void confirmDialog('Delete this folder?', deleteWords(lists, row), 'Delete the folder', true).then(
+        void confirmDialog('Delete this folder?', deleteWords(lists, row), 'Delete folder', true).then(
           (ok) => void (ok && deleteFolder(folder)),
         ),
     },
@@ -415,11 +418,11 @@ export function deleteWords(l: HomeLists, row: FolderRow): string {
   const alone = marksOf(access).includes('private');
   return [
     what
-      ? `“${folder.name}” goes. The ${what} in it ${one ? 'is' : 'are'} not deleted: ${one ? 'it stays' : 'they stay'} with ${one ? 'its owner' : 'their owners'}, outside this folder.`
+      ? `“${folder.name}” will be deleted. The ${what} inside ${one ? 'won’t' : 'won’t'} be deleted; ${one ? 'it stays' : 'they stay'} with ${one ? 'its owner' : 'their owners'}, outside this folder.`
       : `“${folder.name}” is empty.`,
     ...(what && !alone
       ? [
-          `Whoever has ${one ? 'it' : 'them'} only through this folder cannot open ${one ? 'it' : 'them'} any more.`,
+          `Anyone who only had access through this folder will no longer be able to open ${one ? 'it' : 'them'}.`,
         ]
       : []),
   ].join('\n\n');
@@ -437,10 +440,12 @@ function Empty(props: {
   if (searching)
     return (
       <div className="decks-empty">
-        <p>No deck that you can open has these words in its name or on a slide.</p>
+        <p>No deck you can open matches that text in its title or slides.</p>
       </div>
     );
-  const hint = phone ? '' : 'Start a new one, or drop a PowerPoint, Google Slides (.pptx) or PDF file here.';
+  const hint = phone
+    ? ''
+    : 'Start a new one, or drop a PowerPoint, Google Slides (.pptx), PDF, or deck (.ordo) file here.';
   if (row)
     return (
       <div className="decks-empty">
@@ -455,7 +460,7 @@ function Empty(props: {
           {shelf.place === 'shared' ? 'Nobody has shared a deck with you yet' : 'There are no decks here yet'}
         </h2>
         {shelf.place !== 'shared' && !phone && (
-          <p className="muted">To put a deck here, open its menu and choose Share.</p>
+          <p className="muted">To add a deck here, open its menu and choose “Share…”.</p>
         )}
       </div>
     );

@@ -609,7 +609,7 @@ describe('a restore', () => {
     await ruth.json(`/booth-computers/${booths.asks.id}`, { method: 'PUT', json: { pin: true } });
     await hub.close();
     const said = await restore(dataDir, file);
-    expect(said).toContain('left out 1 booth computers that were retired');
+    expect(said).toContain('left out 1 booth computer that was retired');
     expect(said).toMatch(/the PINs, and where the booth PIN works, are those of the backup/);
     const again = await accountsHub({ dataDir });
     expect(await opens(again, booths.stolen.key)).toBe(401);

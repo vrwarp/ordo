@@ -119,7 +119,7 @@ export const PALETTE_GROUPS: readonly (readonly [string, readonly (keyof typeof 
     ['verdigris', 'malachite', 'olive', 'cedar', 'jordan', 'sage', 'emerald', 'moss', 'tidepool', 'jasper'],
   ],
   [
-    'Earth and grey',
+    'Earth and gray',
     ['ash', 'linen', 'stone', 'iron', 'clay', 'sackcloth', 'pearl', 'smoke', 'bone', 'silver'],
   ],
 ];

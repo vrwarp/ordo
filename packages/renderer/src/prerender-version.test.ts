@@ -630,7 +630,7 @@ const RECORDED = {
   // `DEFAULT_MOTION`, two switches of the outputs; motion/ is excluded above.
   // Bible verses in boxes (design/33; same pixels, PRERENDER_VERSION unchanged): text2d.ts's lower third takes a verse's
   // words from its box (`scriptureOf`) where the slide says so. A picture holds a slide's objects, never a lower third.
-  digest: 'd219a2e813908c81f1f7ba098f6775a29112895cfd283b7e5514dbe4bcabfb4f',
+  digest: '83e7fb5c077f7c6160b96c54045a8c1d12ef1adf76a26cfd8288fbc818c5924a',
 };
 
 /** The source without comments and layout. */

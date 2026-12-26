@@ -110,7 +110,7 @@ function DecksPage() {
       <Centre>
         <div className="card col" style={{ width: 380 }}>
           <h2>Decks</h2>
-          <span>ordo is not set up yet. Open ordo on the booth computer first: it sets the PINs.</span>
+          <span>ordo isn’t set up yet. Open ordo on the booth computer first to set the PINs.</span>
         </div>
       </Centre>
     );
@@ -234,7 +234,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
         {!full && <TopBar route={route} phone={phone} q={q} onSearch={setQ} />}
         {showing && route.name !== 'present' && (
           <a className="decks-onair" href={presentHash(showing)} data-show-chip>
-            ● Presenting now. Go back to your show
+            ● Presenting now. Return to presenter view
           </a>
         )}
         {!signedOut && route.name !== 'present' && route.name !== 'print' && <HubAway />}
@@ -311,13 +311,13 @@ function SignedOut({ showing }: { showing: boolean }) {
 function endedText(me: AuthMeRes | undefined, showing: boolean): string {
   if (me?.person)
     return showing
-      ? 'Decks is no longer part of your access. Nothing more is saved. Your show goes on until you end it.'
-      : 'Decks is no longer part of your access, so nothing more is saved. Ask an admin if you need it.';
+      ? 'You no longer have access to Decks, so further changes won’t be saved. Your presentation will continue until you end it.'
+      : 'You no longer have access to Decks, so further changes won’t be saved. Ask an admin if you need access.';
   if (me?.accounts)
     return showing
-      ? 'Your sign-in ended. Sign in again to keep saving. Your show goes on until you end it.'
-      : 'Your sign-in ended. Sign in again to go on: what was open is still there.';
-  return 'Your sign-in ended. Enter the PIN to keep saving; a show keeps running.';
+      ? 'Your session ended. Sign in again to keep saving. Your presentation will continue until you end it.'
+      : 'Your session ended. Sign in again to continue; what you had open is still here.';
+  return 'Your session ended. Enter the PIN to keep saving; your presentation will keep running.';
 }
 
 function TopBar({
@@ -384,7 +384,7 @@ function TopBar({
               : []),
             { label: 'Sign out', onSelect: () => void guardedLogout() },
             {
-              label: 'Open ordo for the booth',
+              label: 'Open ordo Booth',
               onSelect: () => {
                 const h = location.hostname;
                 if (h.startsWith('decks.'))

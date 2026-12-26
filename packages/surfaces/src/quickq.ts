@@ -217,7 +217,7 @@ export function formatMidiCueSummary(
       : cue.type === 'cc'
         ? `Ch ${cue.channel} CC #${cue.number} = ${cue.value}`
         : `Ch ${cue.channel} ${cue.type === 'noteOff' ? 'Note Off' : 'Note On'} #${cue.number} vel ${cue.value}`);
-  return cue.delayMs && cue.delayMs > 0 ? `${base} (+${cue.delayMs}ms)` : base;
+  return cue.delayMs && cue.delayMs > 0 ? `${base} (+${cue.delayMs} ms)` : base;
 }
 
 function isInQuickQNoteRange(note: number): boolean {

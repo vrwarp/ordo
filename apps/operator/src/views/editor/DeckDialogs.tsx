@@ -60,7 +60,7 @@ export function LinkDialog({ onClose }: { onClose: () => void }) {
       >
         {words && <p className="muted small">“{words.length > 80 ? `${words.slice(0, 80)}…` : words}”</p>}
         <label className="field">
-          <span>Web or mail address</span>
+          <span>Web or email address</span>
           <input
             autoFocus
             value={url}
@@ -73,7 +73,7 @@ export function LinkDialog({ onClose }: { onClose: () => void }) {
             }}
           />
         </label>
-        {wrong && <p className="error-text">This is not a web or mail address.</p>}
+        {wrong && <p className="error-text">This isn’t a valid web or email address.</p>}
         <label className="field">
           <span>Or a slide in this deck</span>
           <select
@@ -88,7 +88,7 @@ export function LinkDialog({ onClose }: { onClose: () => void }) {
             {slide && !linkedSlide(deck, slide) && <option value={slide}>A slide that is gone</option>}
             {slides.map((s, i) => (
               <option key={s.id} value={`${SLIDE_LINK}${s.id}`}>
-                {`${i + 1}. ${slideWords(s).slice(0, 60) || 'No words'}`}
+                {`${i + 1}. ${slideWords(s).slice(0, 60) || 'No text'}`}
               </option>
             ))}
           </select>
@@ -98,7 +98,7 @@ export function LinkDialog({ onClose }: { onClose: () => void }) {
             Open the link
           </a>
         )}
-        <p className="muted small">A click on it while presenting opens it.</p>
+        <p className="muted small">Clicking it while presenting opens the link.</p>
       </form>
     </Dialog>
   );

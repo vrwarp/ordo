@@ -253,7 +253,7 @@ describe('where an item is, and why its deck is missing', () => {
     const texts = computePlaylistReadiness(pl, [deck('song')], [], {}, why).map((i) => i.text);
     expect(texts).toEqual([
       'Not shared with Booth: item 1, under “Message”',
-      'Deleted deck: item 2, under “Message”',
+      'Deleted presentation: item 2, under “Message”',
     ]);
     expect(computePlaylistReadiness(pl, [deck('song')], [], {})[0]?.text).toBe('2 missing presentations');
   });
@@ -329,7 +329,7 @@ describe('asking the hub why (GET /playlists/:id/check)', () => {
     const missing = (d: string) => missingDeck(d, usePlaylistChecks.getState().pl);
     expect(missingHint(missing('priv'))).toBe('Ask Maria to share it with Booth');
     expect(leftOutItems(p, [], missing).map(leftOutLine)).toEqual([
-      'Item 1: not shared with Booth. Ask Maria to share it',
+      'Item 1: not shared with Booth; ask Maria to share it',
     ]);
     // The church's own, and an older hub: nobody to name.
     expect(missingHint({ why: 'not_shared' })).toBe('Its owner can share it with Booth');

@@ -151,18 +151,18 @@ export class SlideFiles {
   async putHead(name: string, body: unknown, v: Viewer = { kind: 'all' }): Promise<Stored> {
     const pageNames = headPages(body);
     if (!pageNames)
-      throw new HttpError(400, 'bad_head', 'not a slide file head (pages must be a list of names)');
+      throw new HttpError(400, 'bad_head', 'Not a slide file head (pages must be a list of names).');
     if (pageNames.length > SLIDE_FILE_LIMITS.pages)
-      throw new HttpError(400, 'bad_head', `a slide file has at most ${SLIDE_FILE_LIMITS.pages} pages`);
+      throw new HttpError(400, 'bad_head', `A slide file can have at most ${SLIDE_FILE_LIMITS.pages} pages.`);
     const rows = pageNames.map((p) => (this.lib.access.mayOpenFile(v, p) ? this.lib.getFile(p) : undefined));
     const missing = [...new Set(pageNames.filter((_, i) => !rows[i] || rows[i]!.mime !== JSON_MIME))];
     if (missing.length)
-      throw new HttpError(409, 'pages_missing', 'Upload the slide’s pages before its head', {
+      throw new HttpError(409, 'pages_missing', "Upload the slide's pages before its head.", {
         missing: missing.slice(0, NAMED_MAX),
       });
     const sum = rows.reduce((n, r) => n + (r?.bytes ?? 0), 0);
     if (sum > SLIDE_FILE_LIMITS.bytes)
-      throw new HttpError(413, 'slide_too_large', 'A slide’s file is at most 16 MiB of pages');
+      throw new HttpError(413, 'slide_too_large', "A slide's file can be at most 16 MB of pages.");
     const bufs = await Promise.all(rows.map((r) => readFile(this.store.abs(r!.path))));
     const pages = bufs.map((b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength));
     const out = await this.pool().run(

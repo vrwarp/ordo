@@ -35,7 +35,7 @@ export async function googleSlides(copy: GoogleCopy, tell: (frac: number) => voi
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, wanted.length) }, work));
   const deck = googleToPptx(copy, got);
   if (!deck)
-    throw new Error('ordo could not read what was copied. Download the slides as PowerPoint instead.');
+    throw new Error('ordo couldn’t read the copied slides. Download them as a PowerPoint file instead.');
   const type = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
   const file = new File([await writeZip(deck.parts, type)], 'Google Slides.pptx', { type });
   const from = await slidesFrom(file, (f) => tell(0.3 + f * 0.7));

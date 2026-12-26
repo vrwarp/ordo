@@ -130,13 +130,13 @@ export type DocPayload = {
  * `libreoffice_unavailable` and a queued job's failure say it in these words, never with a tool's output.
  */
 export const NO_LIBREOFFICE_PICTURES =
-  "This hub has no LibreOffice, so PowerPoint files are imported as editable slides: import it again without 'Pictures (LibreOffice)'.";
+  'This hub has no LibreOffice, so PowerPoint files are imported as editable slides: import them again without "Images (LibreOffice)".';
 /** A picture import whose LibreOffice stays 'broken' (`HubTools.recheck`: it is installed but does not answer). */
 export const LIBREOFFICE_NOT_ANSWERING =
-  "LibreOffice does not answer on this hub: try again later, or import it without 'Pictures (LibreOffice)'.";
+  'LibreOffice is not responding on this hub: try again later, or import without "Images (LibreOffice)".';
 /** pptx-preview failed and nothing else can draw the deck as pictures. */
 export const NO_LIBREOFFICE_PREVIEW_FALLBACK =
-  'pptx-preview could not draw the deck and this hub has no LibreOffice: import it as editable slides';
+  'pptx-preview could not draw the deck and this hub has no LibreOffice: import it as editable slides.';
 /** A PDF on a hub without pdftoppm (the route's 501 `pdf_unavailable`). */
 export const NO_PDF_IMPORT =
   'This hub cannot read PDF files. Ask whoever set it up (poppler-utils is missing).';
@@ -239,7 +239,7 @@ export class ImportService {
   async queuePro7FromPath(path: string) {
     const abs = resolve(path);
     const real = await realpath(abs).catch(() => {
-      throw badRequest(`The hub finds nothing at ${path}`);
+      throw badRequest(`The hub found nothing at ${path}.`);
     });
     const roots = await Promise.all(this.cfg.importRoots.map((r) => realpath(r).catch(() => r)));
     if (!roots.some((r) => real === r || real.startsWith(r + sep)))
@@ -252,7 +252,7 @@ export class ImportService {
         throw new HttpError(
           415,
           'unsupported',
-          'Give the folder of a ProPresenter library, or one .pro, .proPlaylist, .probundle or .zip file',
+          'Provide a ProPresenter library folder, or a .pro, .proPlaylist, .probundle, or .zip file.',
         );
       if (st.size > MAX_INLINE_BYTES && sniff(await readHead(real))?.kind !== 'zip')
         throw pro7TooLarge(basename(real), st.size);

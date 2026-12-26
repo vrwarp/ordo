@@ -63,7 +63,7 @@ export function AudioSettingsPage() {
               { value: '', label: 'System default' },
               ...devices.map((d) => ({
                 value: d.deviceId,
-                label: `${d.label || 'Unnamed device'}${d.channels ? ` (${d.channels} channels)` : ''}`,
+                label: `${d.label || 'Unnamed device'}${d.channels ? ` (${d.channels} ${d.channels === 1 ? 'channel' : 'channels'})` : ''}`,
               })),
               ...(id && !devices.some((d) => d.deviceId === id)
                 ? [{ value: id, label: `${label ?? 'The saved device'} (not found here)` }]
@@ -107,7 +107,7 @@ export function AudioSettingsPage() {
           Look for devices again
         </button>
         <span className="muted small">
-          Browsers show the names only to pages that may use the microphone.
+          Browsers show device names only to pages allowed to use the microphone.
         </span>
       </div>
       <div className="prop-section col" style={{ ...SECTION, maxWidth: 560 }}>

@@ -157,8 +157,8 @@ function neighbour(before: readonly PlaylistItem[], resolved: ResolvedPlaylist |
 /** The title over the lines of `leftOut`. */
 export const leftOutTitle = (n: number): string =>
   n === 1
-    ? 'One item of the playlist is not in this service:'
-    : `${n} items of the playlist are not in this service:`;
+    ? 'One item from the playlist isn’t in this service:'
+    : `${n} items from the playlist aren’t in this service:`;
 
 /** A key that changes with the service, so a dismissal applies only to the service it was made in. */
 export function degradedKey(resolved: ResolvedPlaylist | undefined): string {

@@ -855,7 +855,7 @@ describe('the object budget behind budgetArt: shapes of one look merged, then sh
     expect(s.elements[13]!.support).toBe('native');
     expect(s.elements[160]).toMatchObject({ kind: 'shape', support: 'native' });
     expect(s.notes).toContain(
-      "13 shapes and pictures pass the slide's object budget: LibreOffice draws them",
+      "13 shapes and images exceed the slide's object budget: LibreOffice draws them",
     );
   });
 

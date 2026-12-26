@@ -10,7 +10,7 @@ PIN opened everything too.
 
 ## Decision
 
-1. **"This is the booth computer"** gives the browser a long random key in a cookie of Booth's host name; the hub keeps its hash. An
+1. **"This is the booth computer"** gives the browser a long random key in a cookie of Booth's hostname; the hub keeps its hash. An
    admin, or anyone who may run services, sets it up, and an admin can retire it, which ends its sessions.
 2. **The operate PIN is the booth PIN.** An admin chooses where it counts: everywhere (the start, as before), or only on booth
    computers, with or without the church network. Where it does not count, the answer is the one for a wrong PIN, so nobody learns
@@ -31,4 +31,4 @@ PIN opened everything too.
 
 - Clearing the browser's data removes the key. The church network switch, or an admin, is the way back.
 - With the whole hub away, Booth opens from its own copy, as before. Nobody can check a PIN then, so a lock only covers the page.
-- Each host name has cookies of its own: a computer set up at one name of Booth is not one at another.
+- Each hostname has cookies of its own: a computer set up at one name of Booth is not one at another.

@@ -229,7 +229,7 @@ describe('access that changes while the deck is open', () => {
     await enterPresentation('d2');
     expect(useEditor.getState().id).toBe('d2');
     expect(await savePresentationById('d1')).toBe(false);
-    expect(toasts().join()).toContain('“My work” is not yours to change any more');
+    expect(toasts().join()).toContain('You can no longer edit “My work”');
     await enterPresentation('d1');
     expect(useEditor.getState().draft?.title).toBe('My work');
     expect(closedNow('d1')).toBe('view');
@@ -275,12 +275,12 @@ describe('the line over a closed deck', () => {
     expect(bar('view', false)).toMatch(/>Make a copy</);
     expect(bar('view', false)).not.toContain('Discard');
     expect(bar('view', true)).toMatch(/>Save as your own copy<.*>Discard my changes</);
-    expect(bar('gone', true)).toMatch(/not shared with you any more.*>Save as your own copy</);
-    expect(bar('gone', false)).toMatch(/not shared with you any more.*>Back to decks</);
+    expect(bar('gone', true)).toMatch(/no longer shared with you.*>Save as your own copy</);
+    expect(bar('gone', false)).toMatch(/no longer shared with you.*>Back to decks</);
     expect(bar('gone', false)).not.toContain('copy');
   });
   it('says Booth in Booth, where a copy is the church’s', () => {
-    expect(closedWords('gone', false, false)).toContain('not shared with Booth any more');
+    expect(closedWords('gone', false, false)).toContain('no longer shared with Booth');
     expect(bar('gone', true, false)).toMatch(/>Save as a copy</);
   });
 });
@@ -388,7 +388,7 @@ describe('drafts found at the start', () => {
     await stored();
     const dialog = await answers('restore');
     await checkStartupDraftRecovery('edit');
-    expect(dialog.mock.calls[0]![0].text).toContain('Your version is saved as a copy');
+    expect(dialog.mock.calls[0]![0].text).toContain('Your version will be saved as a copy');
     expect(sent.find((r) => r.method === 'POST')!.body!.title).toMatch(/^My work \(/);
     await journalFlushNow();
     expect(await journalReadAll()).toEqual([]);
@@ -474,8 +474,8 @@ describe('names', () => {
         mayDelete: (x: Comment) => !!x.mine,
       }),
     );
-    expect(html).toContain('Delete the comment of b');
-    expect(html).not.toContain('Delete the comment of a');
+    expect(html).toContain('Delete b’s comment');
+    expect(html).not.toContain('Delete a’s comment');
     expect(html).not.toContain('Resolve');
   });
 

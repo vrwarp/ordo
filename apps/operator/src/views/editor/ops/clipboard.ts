@@ -1100,7 +1100,9 @@ export function serializeObjectsToHtml(
   const textParts = objects
     .filter((o): o is TextObject => o.type === 'text' && !!o.text.trim())
     .map((o) => o.text);
-  const text = textParts.join('\n\n') || `[Ordo: ${objects.length} slide object(s)]`;
+  const text =
+    textParts.join('\n\n') ||
+    `[ordo: ${objects.length} slide ${objects.length === 1 ? 'object' : 'objects'}]`;
   const html = `<div data-ordo-objects="${encoded}">${escapeHtml(text)}</div>`;
   return { html, text };
 }
@@ -1269,7 +1271,8 @@ export function serializeSlidesToHtml(
       .map((o) => o.text);
     if (parts.length) textParts.push(parts.join('\n'));
   }
-  const text = textParts.join('\n\n') || `[Ordo: ${slides.length} slide(s)]`;
+  const text =
+    textParts.join('\n\n') || `[ordo: ${slides.length} ${slides.length === 1 ? 'slide' : 'slides'}]`;
   const html = `<div data-ordo-slides="${encoded}">${escapeHtml(text)}</div>`;
   return { html, text };
 }

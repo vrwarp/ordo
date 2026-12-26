@@ -35,7 +35,7 @@ export function ChecklistSheet() {
   return createPortal(
     <div className="print-sheet">
       <h1>{venue || 'ordo'}: service checklist</h1>
-      <p>Printed {new Date().toLocaleDateString()}. Keep it beside the presentation computer.</p>
+      <p>Printed {new Date().toLocaleDateString()}. Keep it beside the booth computer.</p>
       <ChecklistView boxes />
     </div>,
     document.body,

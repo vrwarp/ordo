@@ -150,7 +150,7 @@ describe('signInError', () => {
 
   it('a lockout of everyone, and of this network (or an older hub that does not say)', () => {
     expect(signInError(locked({ retryAfterS: 600, scope: 'everyone' }), now, fmt)).toBe(
-      'Too many wrong PINs were tried on ordo. Try again at 21:40.',
+      'Too many wrong PIN attempts on ordo. Try again at 21:40.',
     );
     const network =
       'Too many wrong PINs from this network. Try again at 21:40. Everyone on the same Wi-Fi may share this wait.';

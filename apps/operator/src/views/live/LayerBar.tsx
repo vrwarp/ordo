@@ -84,7 +84,7 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
     <div className="layerbar-console">
       <Menu
         label={activeLayerCount ? `Clear layer (${activeLayerCount})` : 'Clear layer'}
-        title="What is on besides the slide, which has its own button"
+        title="Clear active layers other than the slide"
         items={[
           {
             label: bgName ? `Clear background (${bgName})` : 'Clear background',

@@ -538,7 +538,7 @@ function linkedTextOf(se: Msg, sources: LinkSources, ctx: Ctx): LinkedText | nul
   const links = contentLinks(se);
   const toElement = links.find((l) => l.alternateText)?.alternateText as Msg | undefined;
   if (!toElement) {
-    if (links.length) skip(ctx, 'linked text (timers, clocks, stage data) imported as last saved');
+    if (links.length) approx(ctx, 'linked text (timers, clocks, stage data) imported as last saved');
     return null;
   }
   const link = sources.resolve(toElement);
@@ -642,7 +642,7 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
     const el = se.element as Msg | undefined;
     if (!el) continue;
     if (objects.length >= SLIDE_OBJECTS_MAX) {
-      skip(ctx, 'slides with more elements than a slide holds (the rearmost left out)');
+      approx(ctx, 'rearmost elements on slides exceeding the element limit were left out');
       break;
     }
     if (se.buildIn || se.buildOut || (se.childBuilds?.length ?? 0) > 0) skip(ctx, 'builds and animations');
@@ -1191,6 +1191,7 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
   const plName = clipText([...trail, name].join(' / '), IMPORT_LIMITS.name);
   const out: PlaylistItem[] = [];
   const skipped = new Map<string, number>();
+  let audioAsMedia = 0;
   const bump = (k: string) => skipped.set(k, (skipped.get(k) ?? 0) + 1);
   for (const it of items) {
     if (it.presentation) {
@@ -1255,7 +1256,7 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
         if (end === 'END_BEHAVIOR_STOP_ON_BLACK' || end === 'END_BEHAVIOR_FADE_TO_BLACK') mi.onEnd = 'black';
         else if (end === 'END_BEHAVIOR_STOP_ON_CLEAR' || end === 'END_BEHAVIOR_FADE_TO_CLEAR')
           mi.onEnd = 'black';
-        if (m.audio) bump('audio cues imported as media');
+        if (m.audio) audioAsMedia++;
         out.push(mi);
         added = true;
         break;
@@ -1281,6 +1282,13 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
     } else if (it.planningCenter) bump('Planning Center items');
     else if (it.placeholder) bump('placeholders');
     else bump('unknown items');
+  }
+  if (audioAsMedia > 0) {
+    ctx.log.push({
+      level: 'info',
+      item: ctx.item,
+      message: `playlist "${plName}": audio cues imported as media (${audioAsMedia})`,
+    });
   }
   for (const [what, n] of skipped) {
     ctx.log.push({ level: 'info', item: ctx.item, message: `playlist "${plName}": skipped ${what} (${n})` });

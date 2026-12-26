@@ -39,7 +39,7 @@ describe('what a playlist item can do', () => {
         skipWaits,
       }).map((e) => ('label' in e ? e.label : '-'));
     expect(labels(slide())).toEqual(['Skip slide']);
-    expect(labels(slide(), withSkippedSlides(song, ['s1']))).toEqual(["Don't skip slide"]);
+    expect(labels(slide(), withSkippedSlides(song, ['s1']))).toEqual(['Don’t skip slide']);
     expect(labels(slide({ hidden: true }))).toEqual([]);
     expect(labels(slide(), song, 'once the hub is back')).toEqual(['Skip slide (once the hub is back)']);
   });

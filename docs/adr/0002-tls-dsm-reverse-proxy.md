@@ -17,5 +17,5 @@ headers enabled.
 - No ACME code in the hub; DSM renews the certificate.
 - The hub must trust forwarded headers only from the proxy and must not assume TLS
   itself.
-- If Synology subdomain resolution or the wildcard turns out unavailable, the fallback is
+- If Synology subdomain resolution or the wildcard turns out to be unavailable, the fallback is
   a custom domain with a CNAME to the DDNS name ([design/22](../design/22-deployment.md)).

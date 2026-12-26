@@ -115,7 +115,7 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
       {stall >= 1000 && (
         <span
           className="tag amber"
-          title={`This page stood still for up to ${(stall / 1000).toFixed(1)} s in the last minute. The screens were not affected.`}
+          title={`This page froze for up to ${(stall / 1000).toFixed(1)} s in the last minute. The screens weren’t affected.`}
         >
           This page is slow: use the Stream Deck
         </span>
@@ -127,7 +127,7 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
             className="tag amber"
             data-fallback-link
             onClick={() => void reconnectScreens()}
-            title="This tab lost its link to these windows, so it could not drive them if the hub went away. Click to reconnect; if that does not work, press Relaunch."
+            title="This tab lost its link to these screens, so it couldn’t drive them if the hub went offline. Click to reconnect; if that doesn’t work, press Relaunch."
           >
             {screensText(unreachable)} not reachable: reconnect
           </button>

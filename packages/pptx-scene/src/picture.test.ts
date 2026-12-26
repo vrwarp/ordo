@@ -206,7 +206,7 @@ describe('p:pic', () => {
       support: 'approx',
       reasons: ['metafile'],
     });
-    expect(s.notes.join(' ')).toMatch(/emf picture is converted by LibreOffice/);
+    expect(s.notes.join(' ')).toMatch(/emf image is converted by LibreOffice/);
   });
 
   it('logs a linked picture with its host only and a missing part, and draws neither', () => {
@@ -215,10 +215,10 @@ describe('p:pic', () => {
       { id: 'rId3', type: 'image', target: '../media/gone.png', external: true },
     ]);
     expect(s.elements).toEqual([]);
-    expect(s.notes.join(' ')).toMatch(/linked picture \(example\.org\)/);
+    expect(s.notes.join(' ')).toMatch(/linked image \(example\.org\)/);
     expect(s.notes.join(' ')).not.toMatch(/secret/);
     const missing = picturesOf(p(), [imageRel('rId9', 'x.png')]);
-    expect(missing.notes.join(' ')).toMatch(/picture part is missing/);
+    expect(missing.notes.join(' ')).toMatch(/image part is missing/);
   });
 
   it('records the media a poster stands for', () => {

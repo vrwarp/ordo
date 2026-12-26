@@ -65,7 +65,7 @@ describe('SlidePreviewRoll', () => {
     const html = renderToStaticMarkup(
       createElement(SlidePreviewRoll, { p, onAddArrangement: () => undefined }),
     );
-    expect(html).toContain('Order in the song');
+    expect(html).toContain('Song order');
     expect(html).toContain('2 sections · 3 slides');
     expect(html.match(/>Add<\/button>/g) ?? []).toHaveLength(1);
   });

@@ -73,7 +73,7 @@ const sayBytes = (n: number) => (n >= 1024 ** 3 ? `${n / 1024 ** 3} GB` : `${n /
 /**
  * A deck holds more XML than the hub reads (W17, design/29 section 3): thrown from the file's own directory, before any byte is
  * read. 'import': more slide data than an import reads (the volunteer's line of W17, with the number this hub enforces, 1 GB);
- * 'structure': the deck's designs, charts and drawings alone are over what an import keeps in memory; 'whole': a step that needs every
+ * 'structure': the deck's designs, charts, and drawings alone are over what an import keeps in memory; 'whole': a step that needs every
  * part at once (the render copy of the LibreOffice follow-up, the slide listing, the text repair) does not run for a deck this big.
  */
 export class XmlTotalError extends Error {
@@ -82,10 +82,10 @@ export class XmlTotalError extends Error {
     super(
       bound === 'import'
         ? `ordo could not read this file: it holds more slide data than ordo reads (${sayBytes(limit)} at most). ` +
-            'Nothing was imported. In PowerPoint, save very detailed artwork as pictures and import again.'
+            'Nothing was imported. In PowerPoint, save very detailed artwork as images and import again.'
         : bound === 'structure'
-          ? `ordo could not read this file: its designs, charts and drawings hold more data than ordo reads at once (${sayBytes(limit)} at most). ` +
-            'Nothing was imported. In PowerPoint, save very detailed artwork as pictures and import again.'
+          ? `ordo could not read this file: its designs, charts, and drawings hold more data than ordo reads at once (${sayBytes(limit)} at most). ` +
+            'Nothing was imported. In PowerPoint, save very detailed artwork as images and import again.'
           : `This deck holds ${Math.round(declared / 1024 ** 2)} MB of slide data, more than this step reads at once (${sayBytes(limit)} at most): it was not run, and what the import stored stays as it is.`,
     );
     this.name = 'XmlTotalError';

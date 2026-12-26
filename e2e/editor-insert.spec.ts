@@ -93,7 +93,7 @@ test('step 0: the island keeps + Text and + Picture at 1366x768 and 1280x800, dr
       await frames(page);
       const isl = island(page);
       await expect(isl.getByRole('button', { name: '+ Text' })).toBeVisible();
-      await expect(isl.getByRole('button', { name: '+ Picture' })).toBeVisible();
+      await expect(isl.getByRole('button', { name: '+ Image' })).toBeVisible();
       const shown = await isl
         .locator('[data-insert-kind]')
         .evaluateAll((els) => els.map((e) => e.getAttribute('data-insert-kind')));
@@ -263,7 +263,7 @@ test('the island inserts from its galleries, the palette inserts text, and the l
   await frames(page);
   expect((await editorState(page)).draft).toEqual(atLock);
   // Every insert entry is off under the lock.
-  for (const name of ['+ Text', '+ Picture', 'Shape', 'Table'])
+  for (const name of ['+ Text', '+ Image', 'Shape', 'Table'])
     await expect(isl.getByRole('button', { name, exact: true })).toBeDisabled();
 });
 

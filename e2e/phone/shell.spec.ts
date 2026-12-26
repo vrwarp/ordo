@@ -149,7 +149,7 @@ function routes(s: Seeded): [string, string][] {
   return [
     ['Library', '#/library'],
     ['Media', '#/library/media'],
-    ['Plans', '#/playlists'],
+    ['Playlists', '#/playlists'],
     ['a plan', `#/playlists/${s.otherPlan}`],
     ['the live plan', `#/playlists/${s.livePlan}`],
     ['previews', `#/previews/${s.otherSong}`],
@@ -219,7 +219,7 @@ test('the frame: a header, the tab bar instead of the nav, and More', async ({ p
     await expect(page.locator('nav.nav')).toHaveCount(0);
     const bar = page.locator('nav.tabbar');
     await expect(bar).toBeVisible();
-    await expect(bar.locator('a, button')).toHaveText(['Plans', 'Library', 'Media', 'More']);
+    await expect(bar.locator('a, button')).toHaveText(['Playlists', 'Library', 'Media', 'More']);
     await expect(bar.locator('a[aria-current="page"]')).toHaveText('Library');
     await expect(page.locator('[data-compact-header] h1')).toHaveText('Library');
     const geo = await page.evaluate(() => {
@@ -229,7 +229,7 @@ test('the frame: a header, the tab bar instead of the nav, and More', async ({ p
     expect(geo.bottom).toBe(geo.ih);
     expect(geo.w).toBe(geo.iw);
     for (const [name, h1, hash] of [
-      ['Plans', 'Plans', /#\/playlists$/],
+      ['Playlists', 'Playlists', /#\/playlists$/],
       ['Media', 'Media', /#\/library\/media$/],
       ['Library', 'Library', /#\/library$/],
     ] as const) {
@@ -410,7 +410,7 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     await expect(page.locator('nav.tabbar')).toBeVisible();
 
     // Plans: the next service first, the live one marked; a plan lists its items; the strip names the live plan.
-    await page.locator('nav.tabbar').getByRole('link', { name: 'Plans' }).tap();
+    await page.locator('nav.tabbar').getByRole('link', { name: 'Playlists' }).tap();
     const plans = page.locator('[data-compact-plans] .compact-row');
     await expect(plans).toHaveCount(2);
     await expect(plans.nth(0)).toContainText('Next Sunday');
@@ -446,7 +446,7 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     const media = page.locator('[data-media-row]');
     await expect(media).toHaveCount(1);
     await expect(media).toContainText('Ready');
-    await expect(media).toContainText('Picture');
+    await expect(media).toContainText('Image');
     await sheetChecks(page, media.first(), 'the media preview');
   } finally {
     await api.dispose();
@@ -463,7 +463,9 @@ test('the empty states on a fresh hub', async ({ page }) => {
     await go(page, '#/library/media');
     await expect(page.getByText('No media yet.')).toBeVisible();
     await go(page, '#/playlists');
-    await expect(page.getByText('No plans yet. Plans are made on a computer or iPad.')).toBeVisible();
+    await expect(
+      page.getByText('No playlists yet. Playlists are created on a computer or iPad.'),
+    ).toBeVisible();
     await compactRouteChecks(page, 'empty plans');
   } finally {
     await api.dispose();

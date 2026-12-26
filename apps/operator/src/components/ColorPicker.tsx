@@ -20,6 +20,7 @@ import {
   rgbaToHsv,
   typedColor,
 } from './colorMath.ts';
+import { useAppMode } from './appMode.ts';
 import { useDeckSwatches, useThemeSwatches, withoutTheme } from './deckSwatches.ts';
 import { Icon } from './Icons.tsx';
 import {
@@ -287,10 +288,14 @@ export function PaintPopover({
    * The open slide's theme (Decks), then the deck's and theme's colors, one tap each; also with no paint yet, where a tap
    * gives it one.
    */
+  const isDecks = useAppMode().decks;
   const deckColors = (
     <>
       {swatchRow('Theme', themed)}
-      {swatchRow(themed.length ? 'Other colors' : 'Deck and theme colors', swatches)}
+      {swatchRow(
+        themed.length ? 'Other colors' : isDecks ? 'Deck and theme colors' : 'Presentation and theme colors',
+        swatches,
+      )}
     </>
   );
 
@@ -324,7 +329,7 @@ export function PaintPopover({
       {currentMode === 'none' ? (
         <>
           <div className="muted small" style={{ padding: '12px 4px', textAlign: 'center' }}>
-            No color.
+            No color
           </div>
           {deckColors}
         </>
@@ -403,7 +408,7 @@ export function PaintPopover({
               <HexInput
                 color={activeColor}
                 alpha={alpha}
-                ariaLabel="Hex color value"
+                ariaLabel="Hex color"
                 className="color-hex-box mono"
                 onColor={emitColor}
               />
@@ -570,7 +575,7 @@ export function PaintPopover({
                     onColor={emitColor}
                   />
                 </label>
-                <label className="color-pct-box paint-stop-pct" title="Where this color sits in the gradient">
+                <label className="color-pct-box paint-stop-pct" title="Stop position in the gradient">
                   <input
                     type="number"
                     min={0}

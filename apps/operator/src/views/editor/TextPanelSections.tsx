@@ -155,7 +155,7 @@ export function TextSpacingSection(ctx: ObjectSectionContext) {
             disabled={ctx.readOnly || !boxes.some((b) => canRefit(b.style))}
             onClick={() => refit(...boxIds)}
           >
-            Re-fit text
+            Refit text
           </button>
         </div>
       )}

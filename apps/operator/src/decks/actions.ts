@@ -21,7 +21,7 @@ import { starterDeck, type StarterId } from './starters.ts';
  */
 export function refused(e: unknown, what: 'deck' | 'folder'): string {
   if (homeListsNow() && e instanceof ApiFailure && e.status === 404 && e.code !== ACCOUNT_CODES.accountsOff)
-    return `This ${what} is not here for you any more. It was deleted, or nobody shares it with you now.`;
+    return `This ${what} is no longer available. It was deleted or is no longer shared with you.`;
   if (e instanceof ApiFailure && e.status === 423) return explainSaveError(e);
   return whyNot(e);
 }
@@ -49,7 +49,7 @@ export async function newDeck(starter: StarterId, wanted?: string): Promise<void
     goWhereItLands(folderId);
     location.hash = editHash(saved.id);
   } catch (e) {
-    toast(`Could not make a deck: ${refused(e, 'folder')}`, 'error');
+    toast(`Couldn’t create deck: ${refused(e, 'folder')}`, 'error');
   }
 }
 
@@ -136,7 +136,7 @@ export async function makeFolder(
   try {
     f = await api<Folder>('/folders', { method: 'POST', json: { name, ...(parentId ? { parentId } : {}) } });
   } catch (e) {
-    toast(`Could not make the folder: ${refused(e, 'folder')}`, 'error');
+    toast(`Couldn’t create folder: ${refused(e, 'folder')}`, 'error');
     return undefined;
   }
   upsertLocal('folders', f);
@@ -145,7 +145,7 @@ export async function makeFolder(
       await putShare(pathOf('folder', f.id), { with: share, can: 'edit' });
     } catch (e) {
       toast(
-        `“${f.name}” is made, but only you can open it. Sharing it did not work: ${refused(e, 'folder')}`,
+        `Created “${f.name}”, but only you can open it. Sharing failed: ${refused(e, 'folder')}`,
         'error',
         10_000,
       );
@@ -161,7 +161,7 @@ export async function patchFolder(f: Folder, patch: Partial<Folder>): Promise<bo
     );
     return true;
   } catch (e) {
-    toast(`Could not change “${f.name}”: ${refused(e, 'folder')}`, 'error');
+    toast(`Couldn’t update “${f.name}”: ${refused(e, 'folder')}`, 'error');
     return false;
   }
 }
@@ -196,11 +196,11 @@ export async function removeDeck(id: string): Promise<void> {
       ...(archives
         ? [
             hasOwners(data)
-              ? `Archive puts it away: it leaves everyone's lists${access.booth ? ', and Booth' : ''}. You can restore it from “Archived”, at the end of the list on the left.`
-              : 'Archive puts it away. You can restore it from “Archived” on the home page.',
+              ? `Archiving hides it from everyone’s lists${access.booth ? ' and from Booth' : ''}. You can restore it from “Archived” at the bottom of the sidebar.`
+              : 'Archiving hides it from your deck list. You can restore it from “Archived” on the home page.',
           ]
         : []),
-      ...(deletes ? ['Delete removes it and its history for everyone, for good.'] : []),
+      ...(deletes ? ['Deleting permanently removes it and its version history for everyone.'] : []),
       ...(used.length ? [`It is in ${used.map((l) => `“${l.name}”`).join(', ')}, for a service.`] : []),
     ].join('\n\n'),
     cancelValue: 'cancel',
@@ -216,15 +216,15 @@ export async function removeDeck(id: string): Promise<void> {
     // What its editor has not saved yet is saved first.
     const p = await savedDeck(id);
     if (!p || !(await patchDeck(p, { archived: true }))) return;
-    toast(`“${p.title}” is archived.`, 'ok');
+    toast(`Archived “${p.title}”.`, 'ok');
   } else if (what === 'delete') {
     if (!(await deleteDeck(deck))) return;
     await useUnsaved.getState().items[`pres:${id}`]?.discard();
-    toast(`“${deck.title}” is deleted.`, 'ok');
+    toast(`Deleted “${deck.title}”.`, 'ok');
   } else return;
   location.hash = '#/';
 }
 
 export async function restoreDeck(p: Presentation): Promise<void> {
-  if (await patchDeck(p, { archived: false })) toast(`“${p.title}” is back with the other decks.`, 'ok');
+  if (await patchDeck(p, { archived: false })) toast(`Restored “${p.title}”.`, 'ok');
 }

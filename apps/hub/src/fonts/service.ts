@@ -308,7 +308,8 @@ export class FontService {
     filename: string,
     fields: { family?: string; weight?: string | number; style?: string },
   ): Promise<Font> {
-    if (file.bytes > MAX_FONT_BYTES) throw new HttpError(413, 'too_large', 'Font files are limited to 50 MB');
+    if (file.bytes > MAX_FONT_BYTES)
+      throw new HttpError(413, 'too_large', 'Font files are limited to 50 MB.');
     const s = sniff(await readHead(file.path));
     if (s?.kind !== 'font')
       throw new HttpError(415, 'unsupported_font', `${filename}: not a TTF, OTF, WOFF or WOFF2 font`);
@@ -364,14 +365,18 @@ export class FontService {
       throw new HttpError(
         409,
         'font_match',
-        `This font draws ${row.family} as its match. Remove the match instead`,
+        `This font draws ${row.family} as its match. Remove the match instead.`,
       );
     // Bundled faces come back at the next start and outputs rely on them (design/27 §10): not deletable.
     if (row?.source === 'bundled')
-      throw new HttpError(409, 'bundled_font', 'This font is bundled with ordo and cannot be deleted');
+      throw new HttpError(409, 'bundled_font', 'This font is bundled with ordo and cannot be deleted.');
     // A deck-embedded face goes with its presentation only (B3 fonts; `dropScoped`).
     if (row?.scope)
-      throw new HttpError(409, 'embedded_font', 'This font is embedded in a presentation and goes with it');
+      throw new HttpError(
+        409,
+        'embedded_font',
+        'This font is embedded in a presentation and cannot be deleted separately.',
+      );
     if (!row) return undefined;
     this.change(() => {
       this.lib.deleteFont(id);
@@ -558,7 +563,7 @@ export class FontService {
         if (ctx.signal.aborted) throw new Error('cancelled');
         this.waitForServiceEnd();
         for (const h of stored)
-          if (!this.lib.getFile(h)) throw new Error('A font file was removed. Try again');
+          if (!this.lib.getFile(h)) throw new Error('A font file was removed. Try again.');
         const before = this.lib.visibleStandIns();
         const { fonts, dropped } = this.lib.replaceStandIns(
           family,

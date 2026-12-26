@@ -88,7 +88,7 @@ export function ImportHost() {
           type="button"
           className="gs-round"
           aria-label="Close"
-          title={busy ? 'Close (the import goes on)' : 'Close'}
+          title={busy ? 'Close (import continues in the background)' : 'Close'}
           onClick={() => (busy ? setClosed(true) : setStarted([]))}
         >
           <Icon name="close" size={16} />
@@ -111,9 +111,10 @@ function Summary({
   return (
     <div className="card col" data-import-summary>
       <b>
-        {report.done.length} of {total} decks are in{slides ? `, ${slides} slides` : ''}
+        Imported {report.done.length} of {total} {total === 1 ? 'deck' : 'decks'}
+        {slides ? ` (${slides} ${slides === 1 ? 'slide' : 'slides'})` : ''}
       </b>
-      {report.failed.length > 0 && <span>Could not be read: {report.failed.join(', ')}</span>}
+      {report.failed.length > 0 && <span>Couldn’t read: {report.failed.join(', ')}</span>}
       {look.length > 0 && <span>Worth a look: {look.map((d) => d.title).join(', ')}</span>}
       {report.fonts.length > 0 && <span>Some fonts were swapped for similar ones.</span>}
     </div>

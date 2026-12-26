@@ -40,7 +40,7 @@ const textBox = (id: number, text: string) =>
   sp({ id, x: IN, y: IN, cx: 4 * IN, cy: IN, txBody: body(para(run(text))) });
 /** The sentence of W17 (design/29 section 3) for the import's bound: 1 GB. */
 const W17 =
-  'ordo could not read this file: it holds more slide data than ordo reads (1 GB at most). Nothing was imported. In PowerPoint, save very detailed artwork as pictures and import again.';
+  'ordo could not read this file: it holds more slide data than ordo reads (1 GB at most). Nothing was imported. In PowerPoint, save very detailed artwork as images and import again.';
 /** What a step that reads a deck whole says of a deck past its 256 MiB. */
 const WHOLE = /holds \d+ MB of slide data, more than this step reads at once \(256 MB at most\)/;
 
@@ -140,7 +140,7 @@ describe('the bounds: 1 GB of slide XML for an import, 256 MB for what is read w
     const e = await readDeckXml(file, dir, ctl(), { slides: 'deferred' }).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(XmlTotalError);
     expect((e as XmlTotalError).bound).toBe('structure');
-    expect((e as XmlTotalError).message).toMatch(/designs, charts and drawings.*\(256 MB at most\)/);
+    expect((e as XmlTotalError).message).toMatch(/designs, charts, and drawings.*\(256 MB at most\)/);
   });
 
   it('counts the declared XML by kind: slides apart from the structure, parts past the part cap in neither', async () => {

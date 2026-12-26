@@ -327,7 +327,7 @@ export function emitMedia(
   const ts = s.transitionSound;
   if (ts) {
     if (!ctx.transitionSounds)
-      ctx.log("a transition sound is not imported (option 'Import transition sounds')");
+      ctx.log('a transition sound is not imported (enable "Import transition sounds" to include it)');
     else if (ts.external !== undefined) ctx.log(`a linked transition sound (${ts.external}) is not imported`);
     else if (ts.part === undefined) ctx.log('a transition sound is missing from the deck');
     else if (slide.audio) ctx.log('a transition sound is left out: the slide has a sound of its own');

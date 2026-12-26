@@ -21,7 +21,7 @@ async function ended(id: string, onProgress: (frac: number) => void): Promise<Jo
       onProgress(j.progress ?? 0);
       if (j.state === 'done' || j.state === 'failed') return j;
     } catch (e) {
-      if (jobGone(e)) throw new Error('Reading this file was stopped. Choose it again.');
+      if (jobGone(e)) throw new Error('Reading this file was interrupted. Choose it again.');
       if (++misses > 20) throw e;
     }
     await new Promise((r) => setTimeout(r, 600));
@@ -48,7 +48,7 @@ export async function slidesFrom(file: File, tell: (frac: number) => void): Prom
       (families) =>
         confirmDialog(
           'Add its fonts too?',
-          `These slides use fonts this library does not have: ${families.slice(0, 8).join(', ')}. Adding them lets every deck use them. Without them the text is drawn in a close font.`,
+          `These slides use fonts not in this library: ${families.slice(0, 8).join(', ')}${families.length > 8 ? '…' : ''}. Adding them makes them available to every deck. Without them, text will use a similar font.`,
           'Add the fonts',
         ),
       true,
@@ -68,10 +68,10 @@ export async function slidesFrom(file: File, tell: (frac: number) => void): Prom
   let job = await ended(sent.id, (f) => tell(0.5 + f * 0.3));
   const instead = readNativeFallback(job.result);
   if (instead) job = await ended(instead.jobId, (f) => tell(0.5 + f * 0.3));
-  if (job.state === 'failed') throw new Error(job.error || 'The file could not be read.');
+  if (job.state === 'failed') throw new Error(job.error || 'Couldn’t read the file.');
   const result = readNativeResult(job.result);
   const id = result?.presentationId ?? jobResultPresentationId(job);
-  if (!id) throw new Error('The file has no slides ordo can read.');
+  if (!id) throw new Error('The file doesn’t contain any slides ordo can read.');
   try {
     // LibreOffice draws what ordo cannot after the deck is in: a slide taken before that would never get it.
     if (result?.loJobId && result.pending) await ended(result.loJobId, (f) => tell(0.8 + f * 0.2));

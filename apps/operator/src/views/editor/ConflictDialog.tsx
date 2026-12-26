@@ -76,14 +76,14 @@ export function ConflictDialogView(props: {
             {more > 0 && <li>and {more === 1 ? 'one more' : `${more} more`}</li>}
           </ul>
           <p style={{ marginBottom: 0 }}>
-            Saving yours replaces their whole version (it stays in the history), or reload to see their
+            Save yours to replace their version (theirs stays in version history), or reload to see their
             changes.
           </p>
         </>
       ) : (
         <p style={{ marginTop: 0 }}>
-          This presentation was saved by someone else after you opened it. Saving yours replaces theirs (their
-          version stays in the history), or reload to see their changes.
+          Someone else saved this presentation after you opened it. Save yours to replace theirs (their
+          version stays in version history), or reload to see their changes.
         </p>
       )}
     </Dialog>

@@ -27,7 +27,7 @@ export function NoteLinks({ notes }: { notes: string }) {
   const links = noteParts(notes).filter((p) => p.link);
   if (!links.length) return null;
   return (
-    <nav className="note-links" aria-label="Links in the notes">
+    <nav className="note-links" aria-label="Links in notes">
       {links.map((p, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the links of one text, in order
         <a key={i} href={p.link} target="_blank" rel="noreferrer noopener" title={p.link}>

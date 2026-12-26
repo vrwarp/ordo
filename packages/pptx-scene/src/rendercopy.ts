@@ -755,7 +755,7 @@ function writePicturePage(
   opts: RenderCopyOptions,
 ): RenderCopyPage {
   const part = b.pkg.find(page.part);
-  if (part === undefined || refusedTarget(b.pkg, part)) throw new Error('the picture is not in the deck');
+  if (part === undefined || refusedTarget(b.pkg, part)) throw new Error('the image is not in the deck');
   const bytes = b.pkg.bytes(part);
   const px = (bytes?.length ? metafileSize(bytes.subarray(0, 64)) : undefined) ?? opts.pictureSize?.(part);
   const aspect = px ? px.w / px.h : size.cx / size.cy;
@@ -773,7 +773,7 @@ function writePicturePage(
     el('a:ext', { cx: String(rect.cx), cy: String(rect.cy) }),
   ]);
   const picture = el('p:pic', {}, [
-    el('p:nvPicPr', {}, [el('p:cNvPr', { id: '2', name: 'Picture' }), el('p:cNvPicPr'), el('p:nvPr')]),
+    el('p:nvPicPr', {}, [el('p:cNvPr', { id: '2', name: 'Image' }), el('p:cNvPicPr'), el('p:nvPr')]),
     el('p:blipFill', {}, [
       el('a:blip', { 'r:embed': 'rIdOrdoPicture' }),
       el('a:stretch', {}, [el('a:fillRect')]),

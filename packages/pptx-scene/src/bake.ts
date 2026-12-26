@@ -284,13 +284,13 @@ export function applyBake(
   out?: { width: number; height: number },
   format = 'other',
 ): BakeRaster {
-  checkRaster(src, 'source picture');
+  checkRaster(src, 'source image');
   if (bake.recolor?.length)
     recolorRaster(src, bake.recolor, CLR_CHANGE_TOLERANCE[format] ?? CLR_CHANGE_TOLERANCE.other!);
   const t = bake.tile;
   if (!t) return src;
   const size = out ?? { width: src.width, height: src.height };
-  checkSize(size.width, size.height, 'tiled picture');
+  checkSize(size.width, size.height, 'tiled image');
   const dst: BakeRaster = {
     width: size.width,
     height: size.height,

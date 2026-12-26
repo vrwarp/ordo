@@ -298,7 +298,7 @@ describe("Chromium, the hub's picture maker (RM-H7, design/29 decision 4)", () =
     expect(tools.chromium().state).toBe('absent');
     expect(tools.has('chromium')).toBe(false);
     expect(l.out.find((x) => /^chromium: absent/.test(x.msg))?.msg).toMatch(
-      /is not installed\): pictures of many-point shapes are off$/,
+      /is not installed\): images of many-point shapes are off$/,
     );
   });
 

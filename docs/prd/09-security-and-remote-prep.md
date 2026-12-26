@@ -21,7 +21,7 @@ A hub has PINs. When the church sets up Google (`deploy/README.md`, section 6), 
 | Booth: run     | Also Go live, outputs and settings                                                                                                       |
 | Admin          | People, teams, invitations, booth computers and backups. Always has Decks. Sees no private deck, but can hand somebody's files to anyone |
 
-- "Keep me signed in" lasts 90 days. Without it, 12 hours, and nothing of the library stays on the computer afterwards. Each
+- "Keep me signed in" lasts 90 days. Without it, 12 hours, and nothing of the library stays on the computer afterward. Each
   person sees where they are signed in and can end it; an admin can end anyone's. Suspending somebody ends all of theirs at once.
 - A sign-in does not run out under a running service. An admin can end one at any time, and is asked first when a service runs that may be theirs.
 - A deck is private until its owner shares it: [prd/11](11-presenting-decks.md) "Whose deck it is".
@@ -46,7 +46,7 @@ A hub has PINs. When the church sets up Google (`deploy/README.md`, section 6), 
 
 - PINs are at least 6 digits, stored hashed on the hub, set during first-run setup and
   changeable by the Operate role.
-- A PIN session lasts 12 hours on the venue PC (remembered device) and 1 hour elsewhere,
+- A PIN session lasts 12 hours on the booth computer (remembered device) and 1 hour elsewhere,
   renewed on activity. Sessions are HTTP-only, Secure, SameSite cookies.
 - A phone's session is capped (design/28 §3.2): whatever PIN matched it is an edit session that can look at
   everything and make light changes (presentations, plans, uploads, media names and tags, restores), never
@@ -79,14 +79,14 @@ A hub has PINs. When the church sets up Google (`deploy/README.md`, section 6), 
 - The hub trusts `X-Forwarded-*` headers only from the reverse proxy's address.
 - Strict security headers on every page: `Origin-Agent-Cluster: ?1`, CSP limiting scripts
   to self, `Permissions-Policy` allowing only what each role needs (HID and MIDI on the
-  operator origin, fullscreen and window management on outputs), HSTS.
+  operator origin, full screen and window management on outputs), HSTS.
 - WebSocket connections carry the session cookie or the output token; unauthenticated
   sockets are closed after the first message.
 
 ## Data
 
-- No analytics or external calls from the venue PC. The hub itself asks Google for a font when one is added, and who somebody
-  is when they sign in. Ordo asks Google for a person's address, name and nothing else.
+- No analytics or external calls from the booth computer. The hub itself asks Google for a font when one is added, and who somebody
+  is when they sign in. ordo asks Google for a person's address, name and nothing else.
 - Backups stay on the NAS; offsite copies are the venue's Hyper Backup configuration.
 
 ## Acceptance

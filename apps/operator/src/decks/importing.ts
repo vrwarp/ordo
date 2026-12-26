@@ -13,7 +13,7 @@ export const useImporting = create<{ on: boolean; waiting: Drop[]; slot: HTMLEle
   slot: null,
 }));
 
-export const SERVICE_RUNS = 'A service is running at the church, and nothing can be imported until it ends.';
+export const SERVICE_RUNS = 'A service is running at the church, so imports are paused until it ends.';
 
 /** Import files as decks, into a folder. */
 export function importFiles(files: readonly File[], folderId?: string): void {
@@ -25,7 +25,7 @@ export function importFiles(files: readonly File[], folderId?: string): void {
   const no = [...pictures, ...other];
   if (no.length)
     toast(
-      `${no.map((f) => f.name).join(', ')}: only PowerPoint, PDF and deck (.ordo) files become decks.`,
+      `${no.map((f) => f.name).join(', ')}: only PowerPoint, Google Slides (.pptx), PDF, and deck (.ordo) files can be imported as decks.`,
       'warn',
       8000,
     );

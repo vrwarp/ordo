@@ -301,7 +301,7 @@ export function checkRecipe(input: string | Uint8Array | unknown): RecipeCheck {
       refuse('the recipe format version is not one this page reads');
     const w = integer(value.w, 'w', 1, RECIPE_MAX_SIDE);
     const h = integer(value.h, 'h', 1, RECIPE_MAX_SIDE);
-    if (w * h > RECIPE_MAX_PIXELS) refuse('the picture is larger than one 3840x2160 frame');
+    if (w * h > RECIPE_MAX_PIXELS) refuse('the image is larger than one 3840×2160 frame');
     if (value.density !== RECIPE_DENSITY) refuse(`density is not ${RECIPE_DENSITY}`);
     const box = value.box;
     if (!isObject(box)) refuse('the recipe has no box');

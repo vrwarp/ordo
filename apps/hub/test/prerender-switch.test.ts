@@ -80,10 +80,10 @@ describe('what the hub tells about its switch (PR1-PR3)', () => {
 
   it('PR3: the log says it once, in plain words, for off and for a value it does not understand, and not for auto or on', async () => {
     const lines = (h: TestHub) =>
-      h.ring.snapshot().filter((l) => /ORDO_PRERENDER|Pictures of heavy slides/.test(l));
+      h.ring.snapshot().filter((l) => /ORDO_PRERENDER|Images of heavy slides/.test(l));
     expect(lines(await start('off', { logLevel: 'info' }))).toHaveLength(1);
     expect(lines(await start('off', { logLevel: 'info' }))[0]).toMatch(
-      /Pictures of heavy slides are turned off \(ORDO_PRERENDER=off\): heavy slides are drawn live and whole, and nothing already stored is deleted\./,
+      /Images of heavy slides are turned off \(ORDO_PRERENDER=off\): heavy slides are drawn live and whole, and nothing already stored is deleted\./,
     );
     const odd = lines(await start('maybe', { logLevel: 'info' }));
     expect(odd).toHaveLength(1);
@@ -141,7 +141,7 @@ describe('the picture route on an off hub (PS1, PS2)', () => {
     expect(r.status).toBe(503);
     const err = await refusal(r);
     expect(err.code).toBe('prerender_off');
-    expect(err.message).toBe('Pictures of heavy slides are turned off on this hub.');
+    expect(err.message).toBe('Images of heavy slides are turned off on this hub.');
     expect(r.headers.get('retry-after')).toBeNull();
     expect(countRows(h, 'prerenders')).toBe(0);
     expect(countRows(h, 'files')).toBe(files);
@@ -218,7 +218,7 @@ describe('the optional kind of the picture route (PS2, hook H4)', () => {
       expect(r.status).toBe(400);
       const err = await refusal(r);
       expect(err.code).toBe('bad_kind');
-      expect(err.message).toBe('Only pictures of slides are made yet');
+      expect(err.message).toBe('Only slide images are supported.');
     }
     expect((await fetch(`${h.url}/api/v1/health`)).status).toBe(200);
     // an empty kind is not slide either

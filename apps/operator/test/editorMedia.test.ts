@@ -416,7 +416,7 @@ describe('SlideSoundPanel', () => {
       'Volume',
       'Mute',
       'Keep playing for (slides)',
-      'playlist audio that is playing stops',
+      'stops any playing playlist audio',
     ])
       expect(out).toContain(text);
     expect(out).toMatch(/<option value="click" selected="">/);
@@ -452,7 +452,7 @@ describe('the editor panels with the stores', () => {
     expect(out).toContain('Replace video');
     const pic = getSlide(p, 's1')!.objects[1]!;
     const still = html(createElement(ObjectPanel, { o: pic, readOnly: false }));
-    expect(still).toContain('<b class="grow">Picture</b>');
+    expect(still).toContain('<b class="grow">Image</b>');
     expect(still).not.toContain('Replace video');
     // A locked picture (a SmartArt picture, the art): move, resize, delete and z-order only. With KIND_RULES_ON
     // off (injected; 0.16.0 ships it on) as 0.15.0: its sections shown disabled.
@@ -488,7 +488,7 @@ describe('the editor panels with the stores', () => {
     const { EditorView } = await import('../src/views/editor/EditorView.tsx');
     const out = html(createElement(EditorView, { id: p.id }));
     expect(out).toMatch(
-      /\+ Picture<\/button><button type="button"[^>]*title="Add a video that plays in the slide">\+ Video<\/button>/,
+      /\+ Image<\/button><button type="button"[^>]*title="Add a video that plays in the slide">\+ Video<\/button>/,
     );
   });
 

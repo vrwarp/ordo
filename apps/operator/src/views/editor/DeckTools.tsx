@@ -92,7 +92,7 @@ export function layOutSlide(id: string, group?: string): void {
     }),
   );
   if (covered)
-    toast('The pictures or shapes on this slide stay, and cover the background of the layout.', 'info', 8000);
+    toast('The images or shapes on this slide stay and cover the layout background.', 'info', 8000);
 }
 
 /**
@@ -354,10 +354,8 @@ export function SlideFinder({
         <input
           type="search"
           autoFocus
-          aria-label="Words on the slide"
-          placeholder={
-            file ? `Words on a slide of ${file.name}` : 'Words on the slide, or the name of its deck'
-          }
+          aria-label="Text on the slide"
+          placeholder={file ? `Text on a slide in ${file.name}` : 'Text on the slide, or the deck name'}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -550,7 +548,7 @@ export function NameDialog() {
       }
     >
       <p className="muted" style={{ marginTop: 0 }}>
-        Others see this name when you are in the same deck. It is asked once on this device.
+        Others see this name when you’re in the same deck. You only need to enter it once on this device.
       </p>
       <input
         autoFocus

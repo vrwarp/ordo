@@ -238,7 +238,7 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
     });
     const lines = (r.degraded ?? []).map((d) => d.reason);
     expect(lines).toEqual([
-      "2 slides of 'Sunday deck' are missing their full copy on the hub, so the screens show a simplified version (their text and pictures only).",
+      '2 slides of "Sunday deck" are missing their full copy on the hub, so the screens show a simplified version (their text and images only).',
     ]);
     expect(degradedKind(lines[0]!)).toBe('slideFile');
     const one = go(
@@ -248,7 +248,7 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
       { prerenderOn: false },
     );
     expect(one.degraded?.map((d) => d.reason)).toEqual([
-      "Slide 2 of 'Q' is missing its full copy on the hub, so the screens show a simplified version (its text and pictures only).",
+      'Slide 2 of "Q" is missing its full copy on the hub, so the screens show a simplified version (its text and images only).',
     ]);
     expect(one.degraded?.[0]?.slideId).toBe('a');
     // Pictures: a line only while the switch is on (the screens draw every slide live while it is off).
@@ -256,7 +256,7 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
     expect(go(pics, { prerenderOn: false }).degraded).toBeUndefined();
     const on = go(pics, { prerenderOn: true }).degraded?.map((d) => d.reason) ?? [];
     expect(on).toEqual([
-      '1 slide of "Sunday deck" has no picture yet. In this service the screens draw it themselves, so it may appear a moment late.',
+      '1 slide of "Sunday deck" has no image yet. In this service, the screens draw it themselves, so it may appear a moment late.',
     ]);
     expect(degradedKind(on[0]!)).toBe('picture');
   });
@@ -268,7 +268,7 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
     });
     const lines = (two.degraded ?? []).map((d) => d.reason);
     expect(lines).toEqual([
-      '2 slides of "Sunday deck" have no picture yet. In this service the screens draw them themselves, so they may appear a moment late.',
+      '2 slides of "Sunday deck" have no image yet. In this service, the screens draw them themselves, so they may appear a moment late.',
     ]);
     expect(degradedKind(lines[0]!)).toBe('picture');
     expect(lines[0]).not.toContain('Until a picture is ready');
@@ -281,7 +281,7 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
       prerenderOn: true,
     });
     expect((only4k.degraded ?? []).map((d) => d.reason)).toEqual([
-      '1 slide of "Sunday deck" has no picture yet. In this service the screens draw it themselves, so it may appear a moment late.',
+      '1 slide of "Sunday deck" has no image yet. In this service, the screens draw it themselves, so it may appear a moment late.',
     ]);
     expect(only4k.prerenders?.map((r) => r.size)).toEqual([3840]);
     expect(screenFiles(only4k, 1920).map((f) => f.hash)).not.toContain(PIC_4K);
@@ -328,7 +328,7 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
     expect(r.prerenders?.some((x) => x.slideId === 'last')).toBe(false);
     // (the slow-goLive line of a big service is not this test's subject)
     expect((r.degraded ?? []).map((d) => d.reason).filter((x) => degradedKind(x) === 'picture')).toEqual([
-      '1 slide of "Long deck" has no picture yet. In this service the screens draw it themselves, so it may appear a moment late.',
+      '1 slide of "Long deck" has no image yet. In this service, the screens draw it themselves, so it may appear a moment late.',
     ]);
   }, 20_000);
 
