@@ -105,6 +105,8 @@ describe('importPptxClient', () => {
         olePreview: OLE_PREVIEW_ON,
         builds: true,
         chartPpt: CHART_PPT_ON,
+        turnedText: true,
+        smartArtLayout: true,
       }),
     );
     expect(

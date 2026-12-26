@@ -63,6 +63,7 @@ import type {
 } from './ir.ts';
 import { RASTER_POINTS, rawPointCost } from './raster.ts';
 import { chooseAlternate } from './markup.ts';
+import { drawnVert } from './residual.ts';
 import { CANVAS_H, CANVAS_W } from '@ordo/renderer/geom/bounds.ts';
 import {
   type DrawnGeom,
@@ -755,10 +756,11 @@ function readShape(
         })()
       : undefined;
   if (text && chars) {
-    // Vertical text, warped text and columns are residual until M8 (design/27 §5); M1 still draws them. A
+    // Stacked text, warped text and columns are residual (design/27 §5); M1 still draws them. Text turned a
+    // quarter is drawn (`drawnVert`). A
     // warp of a known preset is native when the import writes it (B3 WordArt, `SlideCtx.warps`).
     const residual = [
-      ...(text.vert ? ['vert'] : []),
+      ...(text.vert && !drawnVert(text.vert, text.warp !== undefined) ? ['vert'] : []),
       ...(text.warp && !nativeWarp(ctx, text.warp.preset) ? ['warp'] : []),
       ...(text.numCol ? ['numCol'] : []),
     ];

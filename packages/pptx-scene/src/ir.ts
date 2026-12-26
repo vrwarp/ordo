@@ -26,6 +26,8 @@ import type { XNode } from './xml.ts';
 export type Emu = number;
 export const EMU_PER_PT = 12_700;
 export const EMU_PER_INCH = 914_400;
+/** `a:bodyPr vert` values that only turn the text a quarter: drawn as ordinary text in the turned box. */
+export const TURNED_VERT: ReadonlySet<string> = new Set(['vert', 'vert270']);
 
 /** An RGBA colour: channels 0-255, alpha 0-1 (the shape of `@ordo/domain` `Rgba`). */
 export interface Rgba {
@@ -297,7 +299,7 @@ export interface TextBody {
         /** The shape's own `a:bodyPr` says so, not a layout or master placeholder's (M2). */
         own?: boolean;
       };
-  /** `vert` when not horizontal (residual until M8). */
+  /** `vert` when not horizontal (residual, but for the quarter turns of `TURNED_VERT`). */
   vert?: string;
   numCol?: number;
   /**

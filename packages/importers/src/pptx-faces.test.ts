@@ -87,6 +87,27 @@ describe("the browser parse measures tables with the library's faces (as the hub
     expect(none?.('Wide Face', false, false)).toBeUndefined();
   });
 
+  it('needs the faces of SmartArt without a drawing, which ordo lays out; not of SmartArt with one', () => {
+    const deck = (drawing: string | undefined) => {
+      const parts = buildDeck({ slides: [{ shapes: '' }] });
+      const put = (name: string, xml: string) =>
+        parts.set(`ppt/diagrams/${name}`, new TextEncoder().encode(xml));
+      put(
+        'data1.xml',
+        '<dgm:dataModel xmlns:dgm="d" xmlns:a="a"><dgm:t><a:p><a:r><a:rPr><a:latin typeface="Wide Face"/></a:rPr><a:t>은혜</a:t></a:r></a:p></dgm:t></dgm:dataModel>',
+      );
+      if (drawing)
+        put('drawing1.xml', `<dsp:drawing xmlns:dsp="s"><dsp:spTree>${drawing}</dsp:spTree></dsp:drawing>`);
+      return deckFaceNeeds(parts);
+    };
+    expect(deck('<dsp:sp modelId="1"/>')).toBeUndefined();
+    // No drawing, or one PowerPoint wrote without shapes.
+    for (const needs of [deck(undefined), deck('<dsp:nvGrpSpPr/>')]) {
+      expect(needs?.has('Wide Face')).toBe(true);
+      expect(needs?.has('Noto Sans KR')).toBe(true);
+    }
+  });
+
   it("needs the faces of a table on the master or a layout too (as the hub's task, which reads every table)", () => {
     // The summer-vibes template's 640-cell grid is on its master: a table object since tables-conv, measured
     // with the library's faces on the hub; the browser's parse looked for tables in slides only, loaded no face

@@ -475,7 +475,9 @@ design/27 §4 "Pictures", §5 "Element support", §15 M6 ("SmartArt from its dra
 - **SmartArt** (`smartart.ts`, called by the walk for a graphic frame of the diagram URI): the frame's
   `dgm:relIds r:dm` names the data model, whose `dgm:extLst` holds `dsp:dataModelExt relId`, a relationship of
   the part holding the frame to PowerPoint's drawing of it (`diagramDrawing`, `ppt/diagrams/drawingN.xml`).
-  Without one the frame stays residual ('smartart'). The drawing's `dsp:` shape elements are PresentationML's
+  Without one ordo lays the diagram out from its data model, layout, quick style and colours parts into the same
+  `dsp:` shapes (`smartart-model.ts`, `smartart-layout.ts`, `smartart-draw.ts`; design/27 "SmartArt without a drawing,
+  laid out by ordo"); a diagram that uses anything they do not read stays residual whole ('smartart'). The drawing's `dsp:` shape elements are PresentationML's
   vocabulary: a copy of its tree with them named `p:` (DrawingML children shared, made once per drawing)
   goes through `walkTree`, so geometry, fills, lines, effects, style references and text are read as any
   shape's, with the drawing part's relationships for picture fills. The coordinates are the frame's at scale
@@ -495,7 +497,8 @@ design/27 §4 "Pictures", §5 "Element support", §15 M6 ("SmartArt from its dra
   'diagram', group }` and all but text objects `locked` (move, resize, delete and z-order only); the text
   stays editable, and is never the lyric box.
 - **Classification** (`classify.ts` `wholeDiagrams`, after `refineSupport`): a drawing is native or in the
-  art as a whole. One with a residual element (a real 3D bevel, vertical text …), or one the art range takes
+  art as a whole. One with a residual element (stacked vertical text, columns …; text turned a quarter, `vert` and
+  `vert270`, is drawn in the turned text rectangle, as in any shape), or one the art range takes
   an element of, goes to the art entirely ('art:smartart'); then, while the slide passes 150 objects, the
   native drawing with the most objects goes too ('art:budget:smartart'), so the slide is hybrid, not
   picture. The render copy names a drawing once, by its frame (`hybrid.ts` `elementRefs`), so LibreOffice

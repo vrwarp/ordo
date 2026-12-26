@@ -25,7 +25,7 @@ It makes PowerPoint slides native to ordo:
 - Every screen draws them with the same code. They stay sharp at any output resolution.
 - Embedded clips play in place.
 
-What ordo cannot reasonably model (SmartArt without a drawing, OLE, 3D, and the charts it does not read: 3D, combos and kinds other than bar, column, pie, doughnut and line) becomes a locked, transparent LibreOffice art picture at its place in the z-order. The background, the pictures and the text around it stay native and editable. Since 0.15.0 (track K, `CHART_ON`) a 2-D bar, column, pie, doughnut or line chart is read from its cached values and written as a native, unlocked `ShapeObject.chart` ("k:charts" below); with the switch off every chart is art, as in 0.14.0.
+What ordo cannot reasonably model (SmartArt without a drawing whose layout ordo does not read, OLE, 3D, and the charts it does not read: 3D, combos and kinds other than bar, column, pie, doughnut and line) becomes a locked, transparent LibreOffice art picture at its place in the z-order. The background, the pictures and the text around it stay native and editable. Since 0.15.0 (track K, `CHART_ON`) a 2-D bar, column, pie, doughnut or line chart is read from its cached values and written as a native, unlocked `ShapeObject.chart` ("k:charts" below); with the switch off every chart is art, as in 0.14.0.
 
 ## Decisions
 
@@ -613,7 +613,7 @@ As built in M3 (`packages/domain/src/size.ts`):
 - Body properties: insets (defaults 7.2/3.6 pt) → `insets`; anchor → `valign`; `wrap="none"` → `wrap:false`.
 - Autofit: `normAutofit` → `autofit:'shrink'` plus `fitScale` from fontScale/lnSpcReduction of the shape's own `a:bodyPr` (an inherited `normAutofit` keeps the policy, but its scale was fitted to the layout's prompt text, so the box shrinks from full size). `spAutoFit` keeps the stored (already grown) xfrm; the editor warns when later edits overflow it (§11).
 - Text in non-rect presets uses the preset's text rect from the POI table (M6). Before M6, rect/roundRect/ellipse text rects are computed directly; other presets are 'approx'.
-- `vert ≠ horz` and `anchorCtr` are residual until M9; `numCol > 1` until M8; `anchorCtr` only when it moves text, not when every paragraph that draws something is centered (a centered line keeps its place whatever the width of the centered block).
+- Text turned a quarter (`vert`, `vert270`) is ordinary text in the turned box, in shapes and in SmartArt (`residual.ts` `drawnVert`), its insets turned with it (`lIns` is the shape's left side, whatever way the text runs). Stacked and reversed forms (`eaVert`, `wordArtVert`, `wordArtVertRtl`, `mongolianVert`), a warp in a turned box and `anchorCtr` stay residual; `numCol > 1` until M8; `anchorCtr` only when it moves text, not when every paragraph that draws something is centered (a centered line keeps its place whatever the width of the centered block).
 
 **Shapes with text.** A shape that has a fill or line _and_ text becomes a `ShapeObject` plus a `TextObject` sharing `origin.group`. The editor selects, moves and transforms them as one group (§11).
 
@@ -698,14 +698,14 @@ classified and drawn as before.
 **Element support**
 - **Residual:**
   - a chart (`a:graphicData uri` …/chart);
-  - SmartArt without `ppt/diagrams/drawingN.xml` (with it, the shapes are drawn natively as a locked group with editable text);
+  - SmartArt without `ppt/diagrams/drawingN.xml` whose layout ordo does not read (with a drawing, or laid out by ordo, the shapes are drawn natively as a locked group with editable text);
     _as built (M6 wave 2, `pptx-scene` `smartart.ts`):_ the drawing is the one the data model's `dsp:dataModelExt` names; its `dsp:` shapes are read through the ordinary shape walk at the frame's coordinates, each node's text in PowerPoint's text rectangle (`dsp:txXfrm`) and in the colors part's node text color (LibreOffice's rule); a drawing is native or in the art as a whole (a residual shape in it, an art element above part of it inside the art range, or the 150-object budget sends all of it), and the render copy keeps its frame;
   - OLE;
   - maths;
   - ink;
   - sp3d with a non-zero bevel or extrusion (a no-op scene3d/sp3d is ignored);
   - a real `prstTxWarp` (not textNoShape);
-  - vertical text (until M9);
+  - stacked, reversed or warped vertical text (text turned a quarter, `vert` and `vert270`, is native: §4);
   - tables (until M6; since M6 only those with vertical cell text or past the slide's object budget, a table of more drawn cells than a slide may have objects among them; since sub-wave 1c not those whose vertical cells are all East Asian vertical, `eaVert`: §15 M9, rule V);
   - a metafile that fails conversion.
 - **Approx** (drawn natively, logged): reflection, inner shadow, soft edge on pictures before M8 (the renderer draws a picture's `softEdge` since PR #23, §7.1; the converter writes it, and a picture's outer shadow, since 0.15.0 while `PICTURE_SHADOW_ON`: below), kerning differences, unknown transitions, picture-filled text (`textFill:picture`, drawn in the text color, §4).
@@ -1198,7 +1198,7 @@ Hidden paragraphs (M8) are laid out but not painted, so revealed lines never mov
 
 **Device pixels for table-cell text** (sub-wave 1b, text-lines). The table drawer paints its cells' text with `PaintHooks.devicePixels`: each run's baseline on the device row its position falls in (floor), its start on the quarter of the device column it falls in (floor of 4×), underlines and strikes on whole device rows, under an axis-aligned transform with positive scales (a turned table paints as before), at every output scale; layout stays scale-free. That is where LibreOffice's pages put text as the hub and the measuring tool draw them (pdftoppm: 162 of 162 probe lines on floor(position × scale) at 144 and 288 dpi, glyph origins on quarter pixels, underlines on whole rows), while Chromium's canvas rounds a baseline to the nearest row and draws a run at its exact x. Before tables-cells merged (2fb4499), the cell painter alone took the table decks' 43 table slides from 0.859 to 0.877 in the stored form and the 8 dense slides from 0.807 to 0.829; the whole column instead of the quarter (the diagnosis' prototype) gave 0.877 / 0.826 with a slide down 0.016. On tables-cells' head (8e8a294) the track's three changes together (office breaks, own-run lines, cell pixels) take the 8 dense slides' stored form from 0.767 to 0.848, the same on a hub with LibreOffice when asked (1000 Years 0.620 → 0.923, Matthew 16v18 0.785 → 0.907, Colossians 0.627 → 0.747, Flesh and Spirit 0.864 → 0.927, the first of the 8 to reach its question-3 target; Moral Character 0.838 → 0.847, John 0.618 → 0.633, the Boletims +0.010 and +0.013), and the tables set's 154 slides from 0.869 to 0.881 in what a hub draws, none down by more than 0.01. Imported text boxes and ordo's own text paint as before: owner question T5 (whole pixels for imported text boxes too) is open, with its numbers in the 1b report (measured on tables-cells' head with this track: the 8 dense slides 0.848 → 0.869, both Boletims then at their targets, John +0.061, Colossians +0.026; on the other 66 slides of those decks what a hub draws goes up on 39 and down on none, and one test deck's text box loses 0.06 in the compat drawing).
 
-**Not supported:** vertical text (residual until M9 emulates it), kashida, OpenType feature settings per call. harfbuzzjs (MIT) stays the escape hatch if browser-measured fitting proves non-deterministic across operating systems.
+**Not supported:** stacked vertical text (residual; a quarter turn is a turned box), kashida, OpenType feature settings per call. harfbuzzjs (MIT) stays the escape hatch if browser-measured fitting proves non-deterministic across operating systems.
 
 ### Imported text as PowerPoint draws it (`TextStyle.pptText`)
 
@@ -3038,7 +3038,7 @@ LibreOffice becomes optional at run time. Every element that M3 to M6 leave resi
   - _As built (0.15.0, C1 and C2; the 0.14.0 exception closed):_ the four follow-ups shipped, each behind its own compile-time switch (on; off gives 0.14.0's path exactly; design/15 "0.15.0 switches"). (1) `LIVE_BENT_PICTURES_ON` (domain `liveBentPictures.ts`, read by the output's asset worker only, `apps/output/src/live-bent.ts`): a live B2 composite or live slide job of heavy bent WordArt pictures its bent texts in turns of its own, held by the job (`TransientPictures`), never by the shared sprite cache, and its draw turn copies them. The extra memory was not reproduced on 0.14.0 as merged (arm N 3840 moving + WordArt + shared pictures: 0.14.0 808.7 MB late median, 875.3 MB max; with the job's holder 819.7 / 862.4 MB; no sprite eviction, forced GC frees 0-1 MB, GPU process 97 MB in both), so the cut is the holder plus closing a refused picture. Release close (2026-12-19, 2 CPUs, `taskset -c 0,1`): the 3840 composite GO's longest task p95 22.6-32.8 ms per job (median 26.1, max 38.7 ms) over 5 x 120 GOs, against 52-61 ms p95 drawn directly in 0.14.0; arm N 3840 x5 all pass, highest judged max 891.1 MB, highest raw sample 904 MB, against O34's 950 MB. (2) `PREPARE_AWAY_ON` (domain `prepareAway.ts`, track H): a 3840 full-frame picture target (4 Mi px or more, no mask, rotation or effect) is allocated, first touched and drawn in a prepare worker the output window starts, the bitmap handed back; cancel, timeout or failure prepare it on the asset thread as before. The asset thread's longest gap while it is prepared away: p50 0.4 / 0.6 ms, p95 1.8 / 7.7 ms over 2 x 20 runs, against a first band of 18.4 ms p50 in the asset thread (the 0.14.0 path). (3) `BROWSER_FONTS_ON` (track B): a deck's embedded faces (EOT, MTX, ODTTF) are decoded in the browser, lazily, so such a deck keeps the client-side parse and matches the hub's (warm decode, measured only: four large MTX faces 94.8 / 143.7 ms p50 / p95, a 21 MB face 185.4 / 204.1 ms). (4) The warp core is built once (`tools/vite-chunks.ts` `manualChunks`: one `warpcore` chunk shared by the page and every worker build; `tools/bundle-report.mjs --check` fails if it is built twice). Known limit carried: a GO over two 1,024-unit charts and four effect pictures at 3840 (both caps) has a draw turn p95 of about 57-89 ms on 2 CPUs, over the 50 ms step (ADR 0018 Addendum H).
 - `custGeom` limits raised (paths, points, nesting), with the evaluator's time bound unchanged.
 - Shear: a skewed group or shape is drawn through the object's matrix instead of being residual.
-- SmartArt without a drawing cache: fallback layouts for the common families (list, process, cycle, hierarchy) from the data model, as a locked group with editable text.
+- SmartArt without a drawing cache: laid out from its own layout part, as a locked group with editable text ("SmartArt without a drawing, laid out by ordo" below; cycles and pyramids are left to LibreOffice).
 - `anchorCtr`, and vertical text (vert, vert270 by rotation, eaVert by stacked upright CJK; brought forward from M8).
 - Metafiles: a native EMF/EMF+/WMF renderer in TypeScript for pictures and OLE fallback images (records to Canvas 2D paths, bounded record count and time).
 - Charts: bar, column, line and pie from the chart part's cached values (`c:numCache`, `c:strCache`) as a locked group of native shapes and text; other chart types draw their fallback image.
@@ -3171,6 +3171,45 @@ _Built for M9 (wave 1, track `conv-seams`): the converter's seams, so that each 
   (paragraphs' height at a size through `tables.ts` `Measure`) are the measurement seams of tables, warps
   and SmartArt.
 <!-- /m9:conv-seams -->
+
+<!-- dgm-layout -->
+**SmartArt without a drawing, laid out by ordo (as built, `smartart-model.ts`, `smartart-layout.ts`, `smartart-draw.ts`).** A SmartArt frame whose drawing part is missing or holds
+no shape has its text in the data model, its rules in the layout part (ECMA-376 `dgm:layoutDef`) and its look in
+the quick style and colours parts. ordo reads those four and writes the drawing PowerPoint would have saved, as the
+same `dsp:` tree, so everything after it (walk, classification, locking, the art range) is the drawing cache's path.
+- **One reader, no layout by name.** `dgm:forEach`, `choose`/`if`, `presOf`, `varLst`, `constrLst` and `ruleLst` are
+  read as ECMA-376 21.4 defines them; nothing looks at a layout's id.
+- **Algorithms:** `composite`, `lin`, `snake`, `hierRoot`/`hierChild`, `conn` (arrows between neighbours and bent
+  org chart lines), `tx` and `sp`. **Not** `cycle` and `pyra`: no PowerPoint picture or saved drawing in the corpus
+  shows them, so nothing could be checked.
+- **Constraints:** an ancestor's value first, a nearer node's over it, references followed, then the bounds (`gte`,
+  `lte`) and the equal groups. Lengths are millimetres, fonts and margins points; a reference between them carries
+  the number.
+- **Rules:** the font shrinks to its rule's minimum until the text fits, a height rule lets a node grow to its
+  text, and a flow (`lin`, `snake`, hierarchy) scales what refers to its own size until it fits.
+- **All or nothing.** An algorithm, parameter, axis, constraint or customization the reader does not know leaves the
+  whole diagram with LibreOffice, as today. So does running out of any bound: points, layout nodes, nesting, steps of
+  the solver and characters measured are all counted, per diagram and per deck.
+- **Also not laid out** (LibreOffice draws the diagram, the import's notes say why): arrows outside a row, text on
+  an arrow, turned shapes that are not square, text in a shape turned by other than quarters and kept upright, colours
+  spread over the nodes from more than two or in a cycle, pictures the layout itself brings, unknown sizes and moves of
+  the author, a diagram that comes out larger than its frame.
+- **Author's changes** are kept: scale and moves (`cust*`), a node's own fill, outline and effects, its shape style
+  (`dgm:style`), text sizes, direction and branch style.
+- **Colours** spread over the nodes (`meth="span"`) move from the first colour to the second by equal shares of their
+  difference in hue, saturation, luminance and opacity, as PowerPoint writes them (`hueOff` ...).
+- **Bounds** (`DGM_LIMITS`, `DIAGRAM_LAYOUT_BUDGET`): 5,000 points, 1,500 nodes, 2,000,000 steps and 300,000 measured
+  characters a diagram, some ten seconds a deck; past them LibreOffice draws it.
+- **Faces.** Fitting text needs the fonts' widths, so a deck with such a diagram asks for its faces as one with a table
+  does (`pptx-faces.ts` `deckFaceNeeds`).
+- **Checked** by laying a diagram out again without looking at the drawing PowerPoint saved: `process1`, `default`,
+  `hList1`, `hProcess3`, `hierarchy4`, `venn1` and `vList5` give its boxes to 0.1 in or better (most to 2 EMU) and its
+  colours; font sizes are the same or one point off, but three
+  in `vList5` (its font is not at hand) and 8 for 13 pt in one `hierarchy4` whose boxes are narrower than its words. `vList3` (sizes changed
+  by the author) is within 5%, the circle process 2% too large. Against PowerPoint's pictures (similarity on the hub,
+  LibreOffice's layout before): edge-cases#100 0.868 to 0.980, #101 0.903 to 0.934, #102 0.901 to 0.997, #103 0.883 to
+  0.985, #104 0.871 to 0.993. In #101 the text is 39 pt where PowerPoint has about 33: no rule found for it.
+<!-- /dgm-layout -->
 
 <!-- m9:decor-conv -->
 _Built for M9 (wave 2, track `decor-conv`): the slide budgets drawn natively (§5 "Slide class", as built)._

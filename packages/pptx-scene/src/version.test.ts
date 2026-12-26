@@ -114,6 +114,8 @@ describe('converterVersion', () => {
         olePreview: OLE_PREVIEW_ON,
         builds: true,
         chartPpt: CHART_PPT_ON,
+        turnedText: true,
+        smartArtLayout: true,
       }),
     );
   });
@@ -220,6 +222,8 @@ describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
         olePreview: OLE_PREVIEW_ON,
         builds: true,
         chartPpt: CHART_PPT_ON,
+        turnedText: true,
+        smartArtLayout: true,
       }),
     );
   });
@@ -447,6 +451,7 @@ describe("the converter bits of PowerPoint's baselines and paragraph gaps", () =
     expect(VERSION_BIT_OLE_PREVIEW).toBe(2 * VERSION_BIT_GAP_OF_LINE);
     expect(converterVersion({ ...off, builds: true }) - v).toBe(VERSION_BIT_BUILDS);
     expect(VERSION_BIT_BUILDS).toBe(2 * VERSION_BIT_OLE_PREVIEW);
+    // The SmartArt laid out by ordo: a bit past that one.
     expect(VERSION_BIT_PPT_TEXT).toBe(2 * VERSION_BIT_FIT_HOLD);
     expect(VERSION_BIT_GAP_OF_LINE).toBe(4 * VERSION_BIT_FIT_HOLD);
   });
@@ -474,6 +479,8 @@ describe('the switches past the nineteenth bit', () => {
     'olePreview',
     'builds',
     'chartPpt',
+    'turnedText',
+    'smartArtLayout',
   ] as const;
   const of = (mask: number) =>
     converterVersion(

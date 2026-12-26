@@ -71,6 +71,10 @@ export type ConverterSwitches = {
   chartPpt?: boolean;
   /** What appears, leaves or turns on a slide, and the way slides give way (design/36). Optional; absent = off. */
   builds?: boolean;
+  /** Text turned a quarter (`vert`, `vert270`) drawn in shapes and SmartArt. Optional; absent = off. */
+  turnedText?: boolean;
+  /** SmartArt without a saved drawing laid out by ordo (`smartart-draw.ts`). Optional; absent = off. */
+  smartArtLayout?: boolean;
 };
 
 /**
@@ -110,13 +114,16 @@ export const VERSION_BIT_GAP_OF_LINE = 65536;
 export const VERSION_BIT_OLE_PREVIEW = 131072;
 /** Animations and transition styles read (design/36). */
 export const VERSION_BIT_BUILDS = 262144;
-
 /**
  * The switches after the nineteen above, each a power of two counted on its own. A version is stored in a field that
  * takes at most 1,000,000 in every build that may read the deck, so a twentieth bit beside the others does not fit:
  * with any of these on, the whole set is folded into the numbers no earlier converter used (`folded`).
  */
 export const LATER_BIT_CHART_PPT = 1;
+/** Text turned a quarter drawn, not left to LibreOffice (`TURNED_VERT`). */
+export const LATER_BIT_TURNED_TEXT = 2;
+/** SmartArt without a saved drawing laid out by ordo. */
+export const LATER_BIT_SMARTART_LAYOUT = 4;
 
 /** The first number past every sum of the bits above, and how many (a prime) up to 1,000,000 the folded sets share. */
 const LATER_FROM = 524_300;
@@ -135,7 +142,10 @@ const folded = (bits: number, later: number) => LATER_FROM + ((bits + later * 10
  * in the client scene's head or refused there. Never write a literal version: use this or `CONVERTER_VERSION`.
  */
 export function converterVersion(f: ConverterSwitches): number {
-  const later = f.chartPpt ? LATER_BIT_CHART_PPT : 0;
+  const later =
+    (f.chartPpt ? LATER_BIT_CHART_PPT : 0) +
+    (f.turnedText ? LATER_BIT_TURNED_TEXT : 0) +
+    (f.smartArtLayout ? LATER_BIT_SMARTART_LAYOUT : 0);
   const bits =
     3 +
     (f.wordart ? 1 : 0) +
@@ -191,6 +201,8 @@ export const CONVERTER_SWITCHES: ConverterSwitches = {
   olePreview: OLE_PREVIEW_ON,
   builds: true,
   chartPpt: CHART_PPT_ON,
+  turnedText: true,
+  smartArtLayout: true,
 };
 
 /**
