@@ -8,6 +8,9 @@
  *   else ordo's match for it (`FONT_MATCHES`, a stand-in).
  * - `--try-faces FILE` (with `offers`): a table like `FONT_MATCHES` whose entries win over it, to measure a candidate.
  *
+ * Both have the faces the deck embeds (`p:embeddedFontLst`, `deckFaces`), as a hub's import decodes them; they win over
+ * an offer for the same family.
+ *
  * Google's files are kept in `--font-cache` and read from there by the next run. Only family names of the decks that
  * Google Fonts lists, or that a table names, are asked for; a deck's other font names never leave the machine.
  */
@@ -24,7 +27,10 @@ import {
   parseFontCss,
   storedWeight,
 } from '../../../apps/hub/src/fonts/google.ts';
+import { eotTask } from '../../../apps/hub/src/fonts/eot.ts';
 import { INCLUDED_FILES, includedFontsDir } from '../../../apps/hub/src/fonts/included.ts';
+import { browserEmbeddedFaces } from '@ordo/importers/pptx-embedded.ts';
+import { BoundedZip, zipSource } from '@ordo/importers/zip-bounded.ts';
 import { metricCompatible } from '@ordo/renderer/text/fonts.ts';
 import { familiesOf, fileHash, type HarnessFont, hostFonts, MAX_FAMILIES, type ScriptFace } from './fonts.ts';
 
@@ -61,6 +67,28 @@ async function bundled(asked: ReadonlySet<string>, notes: string[]): Promise<Har
   return out;
 }
 
+/** The faces the deck embeds, decoded into `dir` by the hub's decoder and under its limits. */
+export async function deckFaces(deck: string, dir: string): Promise<HarnessFont[]> {
+  const zip = await BoundedZip.open(zipSource(new Uint8Array(await readFile(deck))));
+  // Only the presentation's own parts are read (they name the fonts); every other part is an empty placeholder.
+  const xml = new Map<string, Uint8Array>();
+  for (const { path } of zip.entries.values()) {
+    const own = /^(\[Content_Types\]\.xml|_rels\/.*|ppt\/presentation\.xml|ppt\/_rels\/.*)$/i.test(path);
+    xml.set(path, own ? await zip.read(path, 16 * 1024 * 1024) : new Uint8Array(0));
+  }
+  const { faces } = await browserEmbeddedFaces(zip, xml, async (buf, part) => eotTask({ buf, part }), {
+    keepTtf: () => true,
+  });
+  const out: HarnessFont[] = [];
+  for (const { family, weight, style, hash, ttf } of faces) {
+    const file = join(dir, `embedded-${hash.slice(0, 16)}.ttf`);
+    await mkdir(dir, { recursive: true });
+    await writeFile(file, ttf!);
+    out.push({ family, weight, style, file, hash });
+  }
+  return out;
+}
+
 type Fetched = Pick<HarnessFont, 'weight' | 'style' | 'unicodeRange' | 'file' | 'hash'>;
 
 export class HubFaces {
@@ -82,11 +110,12 @@ export class HubFaces {
   async fonts(
     slides: readonly Slide[],
     mode: Exclude<FaceMode, 'host'>,
+    embedded: readonly HarnessFont[] = [],
   ): Promise<{ fonts: HarnessFont[]; notes: string[]; scripts: ScriptFace[] }> {
     const notes: string[] = [];
     const families = [...familiesOf(slides)].slice(0, MAX_FAMILIES);
     const asked = new Set([...families, DEFAULT_FONT].map(key));
-    const fonts = await bundled(asked, notes);
+    const fonts = [...embedded, ...(await bundled(asked, notes))];
     // The script fallbacks, as this machine has them.
     const host = await hostFonts(slides);
     const have = new Set(fonts.map((f) => key(f.family)));

@@ -175,6 +175,8 @@ A score depends on the faces ordo has, so say which when quoting one (`--faces`,
 - `offers`: that hub once somebody took what the import card offers: the family itself when Google Fonts has it, else
   ordo's match (`FONT_MATCHES`). This mode downloads from Google Fonts, into `--font-cache`.
 
+`hub` and `offers` have the faces a deck embeds too, as a hub's import decodes them.
+
 `--try-faces FILE` (with `offers`) is a JSON table shaped as `FONT_MATCHES`' faces, `{"Family": [{"weight": 400,
 "family": "Lato", "faceWeight": 400, "style": "italic", "scale": 0.97}]}`, that wins over it: how a candidate is measured.
 

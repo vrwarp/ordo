@@ -326,6 +326,18 @@ describe('soft paragraphs', () => {
   });
 });
 
+describe('trailing whitespace of an imported text (`pptText`, PowerPoint for the web, measured)', () => {
+  it('hangs outside the alignment at the end of a paragraph and before an a:br, as at a wrap', () => {
+    const style = { align: 'center', pptText: true, lineModel: 'office' } as const;
+    const l = layout(obj('ab \nab \nab', { ...style }, box(100), { paras: [null, { soft: true }] }));
+    expect(l.lines.map((x) => [x.x, x.w])).toEqual([
+      [40, 20],
+      [40, 20],
+      [40, 20],
+    ]);
+  });
+});
+
 describe('trailing whitespace and line ends (LibreOffice 24.2, measured)', () => {
   it('aligns the whitespace at the end of a paragraph or before an a:br, and hangs it at a wrap', () => {
     // 'ab ' centred in 100: the space is text (30 wide), so the line starts at 35, not 40.

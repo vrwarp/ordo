@@ -20,7 +20,7 @@ import { renderWithPptxPreview } from '@ordo/pptx-render';
 import { findChromium } from '../../find-chromium.ts';
 import { type Features, featureSource, partFeatures } from './features/index.ts';
 import { fcFamily, fcMatch, hostFamilies, isStandIn } from './fonts.ts';
-import { type FaceTable, HubFaces } from './hub-faces.ts';
+import { deckFaces, type FaceTable, HubFaces } from './hub-faces.ts';
 import { drawWithLibreOffice } from './libreoffice.ts';
 import { convertDeckIsolated, NativeRenderer } from './native.ts';
 import { png } from './png.ts';
@@ -196,6 +196,7 @@ async function runDeck(
           : await hub.fonts(
               nshown.map((s) => s.slide),
               a.faces,
+              await deckFaces(file, nd),
             );
       result.notes.push(...(faces?.notes ?? []).slice(0, 20));
       const r = await (await renderer()).renderDeck(c, nd, {

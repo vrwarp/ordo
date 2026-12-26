@@ -46,8 +46,9 @@ import type {
  * - Pieces fill a line while they fit; a word (pieces with no break between them) that does not fit goes to
  *   the next line; one wider than a whole line is cut between clusters (an emergency break). Trailing
  *   whitespace never counts against the width. At a wrap it hangs, outside the alignment too; at the end of
- *   a paragraph or before an a:br it is text and is aligned with the rest, as LibreOffice and PowerPoint
- *   align it (centred "Amen " sits half a space left of centred "Amen").
+ *   a paragraph or before an a:br it is text and is aligned with the rest, as LibreOffice aligns it (centred
+ *   "Amen " sits half a space left of centred "Amen"). In an imported text (`TextStyle.pptText`) it hangs there
+ *   too, as PowerPoint for the web draws it.
  * - An emergency break costs work in proportion to the line it fills, never to the rest of the word: the cut
  *   is found by galloping from the piece's start (prefixes of 1, 2, 4, ... clusters, then a bisection of the
  *   last window), cluster boundaries are found only as far as that reaches, and the rest of the piece is
@@ -855,11 +856,12 @@ function flowParas(
       const L = rtl ? 0 : lineStart;
       const tail = items[items.length - 1];
       // The paragraph's last line ends at its end or at an a:br: its trailing whitespace is text, aligned
-      // with the rest, as LibreOffice and PowerPoint align it. Only whitespace at a wrap hangs.
+      // with the rest, as LibreOffice aligns it; whitespace at a wrap hangs. PowerPoint hangs it at both.
       const last = n === broken.length - 1;
+      const aligned = last && style.pptText !== true;
       let lineW = 0;
       for (const c of items) lineW += c.a;
-      if (tail) lineW += (last ? tail.w : tail.t) - tail.a;
+      if (tail) lineW += (aligned ? tail.w : tail.t) - tail.a;
       let spaces = 0;
       for (let q = 0; q < items.length - 1; q++) spaces += items[q]!.spaces;
       const spread = ps.align === 'distribute' || (ps.align === 'justify' && !last);
@@ -890,7 +892,7 @@ function flowParas(
         segs.push({
           start: c.piece.start,
           end: c.piece.end,
-          x: isTail && odd && !last ? sx - (c.w - c.t) : sx,
+          x: isTail && odd && !aligned ? sx - (c.w - c.t) : sx,
           w: c.w,
           run: c.run,
           level: c.piece.level,

@@ -38,7 +38,15 @@ const METRICS: readonly (readonly [number, number, readonly string[]])[] = [
   [0.939, 0.222, ['Trebuchet MS']],
   [1.079, 0.251, ['Segoe UI']],
   [1.006, 0.22, ['Century Gothic']],
-  [0.923, 0.283, ['Book Antiqua']],
+  // Read from copies embedded in decks.
+  [0.923, 0.282, ['Book Antiqua']],
+  [0.942, 0.232, ['Bookman Old Style']],
+  [1.001, 0.111, ['Oh Now!']],
+  [1.035, 0.332, ['Boucherie Block']],
+  [0.886, 0.332, ['Fave Script Bold Pro']],
+  [0.9, 0.3, ['Bebas Neue']],
+  [0.789, 0.32, ['Cookie']],
+  [1.05, 0.35, ['Poppins', 'Poppins Medium']],
 ];
 
 /** The baseline of a font not listed. */

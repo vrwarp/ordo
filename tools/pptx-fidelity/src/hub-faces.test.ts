@@ -1,9 +1,14 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Slide } from '@ordo/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HubFaces } from './hub-faces.ts';
+import { buildDeck } from '@ordo/pptx-scene/test-util.ts';
+import { deckFaces, HubFaces } from './hub-faces.ts';
+import { zipStore } from './table-probe.ts';
+
+const MONO = '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf';
 
 /** `--faces hub|offers`, with Google Fonts answered here: nothing is fetched. */
 
@@ -49,6 +54,34 @@ afterEach(async () => {
 const of = (fonts: { family: string }[], family: string) => fonts.filter((f) => f.family === family);
 
 describe('the faces an ordo hub gives', () => {
+  it.skipIf(!existsSync(MONO))(
+    "has the deck's embedded faces, before an offer for the same family",
+    async () => {
+      const parts = buildDeck({ slides: [{ shapes: '' }] });
+      const edit = (k: string, from: string | RegExp, to: string) =>
+        parts.set(k, new TextEncoder().encode(new TextDecoder().decode(parts.get(k)).replace(from, to)));
+      edit(
+        'ppt/presentation.xml',
+        '<p:sldSz',
+        '<p:embeddedFontLst><p:embeddedFont><p:font typeface="Lato"/><p:bold r:id="rIdF"/></p:embeddedFont></p:embeddedFontLst><p:sldSz',
+      );
+      edit(
+        'ppt/_rels/presentation.xml.rels',
+        '</Relationships>',
+        '<Relationship Id="rIdF" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/font" Target="fonts/font1.fntdata"/></Relationships>',
+      );
+      parts.set('ppt/fonts/font1.fntdata', new Uint8Array(await readFile(MONO)));
+      const deck = join(cache, 'deck.pptx');
+      await writeFile(deck, zipStore([...parts.entries()]));
+
+      const embedded = await deckFaces(deck, join(cache, 'native'));
+      expect(embedded).toMatchObject([{ family: 'Lato', weight: 700, style: 'normal' }]);
+      const got = await new HubFaces(cache).fonts([slide('Lato')], 'offers', embedded);
+      expect(of(got.fonts, 'Lato')).toEqual(embedded);
+      expect(asked).toEqual([]);
+    },
+  );
+
   it('a fresh hub has no face for a family it does not bundle, and asks for nothing', async () => {
     const got = await new HubFaces(cache).fonts([slide('Lato')], 'hub');
     expect(of(got.fonts, 'Lato')).toEqual([]);
