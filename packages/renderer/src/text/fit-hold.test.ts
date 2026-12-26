@@ -332,11 +332,24 @@ describe("PowerPoint's stored scale in a font match (`nearHold`)", () => {
     expect([l.fontScale, l.spacingScale]).toEqual([0.8, 0.9]);
   });
 
-  it('is fitted from full size when the match breaks a line more', () => {
-    const l = inBox(height - full[0]!.height);
-    expect(l.overflow).toBe(false);
-    expect(l.lines[0]!.height).toBeLessThan(full[0]!.height + 1e-6);
-    expect(l).toEqual(inBox(height - full[0]!.height, { fitScale: undefined, fitHold: undefined }));
+  it('is brought down only until the text fits when the match breaks a line more', () => {
+    const h = height - full[0]!.height;
+    const l = inBox(h);
+    expect(l.fontScale).toBeLessThan(0.8);
+    expect(l.spacingScale).toBe(0.9);
+    const over = 0.5 * 1.2 * 20 * 0.8;
+    const at = (n: number) => l.lines.reduce((sum, x) => sum + x.height, 0) <= n;
+    expect(at(h + over)).toBe(true);
+    // A step more and it would not fit; and it is no smaller than a fit from full size.
+    const { fontScale } = inBox(h, { fitScale: undefined, fitHold: undefined });
+    expect(l.fontScale).toBeGreaterThanOrEqual(fontScale);
+  });
+
+  it('starts from full size in a box that stores no scale, and stops at the smallest size', () => {
+    expect(inBox(2000, { fitScale: undefined }).fontScale).toBe(1);
+    const l = inBox(height, { fitScale: undefined });
+    expect(l.fontScale).toBeLessThan(1);
+    expect(inBox(1).fontScale).toBeGreaterThan(0);
   });
 
   it('is not taken in any other stand-in, nor by a slide stored before', () => {

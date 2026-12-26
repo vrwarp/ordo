@@ -343,6 +343,35 @@ describe('a word just wider than its line in an imported text (`pptText`, PowerP
   });
 });
 
+describe('empty paragraphs at the end of a shrinking imported text (`pptText`, PowerPoint for the web, measured)', () => {
+  const lay = (text: string, pptText: boolean, valign: 'top' | 'bottom' = 'top') =>
+    layout(
+      obj(
+        text,
+        { lineModel: 'office', autofit: 'shrink', valign, ...(pptText ? { pptText } : {}) },
+        box(200, 60),
+      ),
+    );
+
+  it('never shrink it, and still count where it is anchored', () => {
+    const plain = lay('aa\nbb', true);
+    const l = lay('aa\nbb\n\n', true);
+    expect([l.fontScale, l.overflow]).toEqual([1, false]);
+    expect(l.lines.slice(0, 2).map((x) => x.top)).toEqual(plain.lines.map((x) => x.top));
+    expect(l.lines).toHaveLength(4);
+    // Anchored at the bottom, the empty lines are what stands there.
+    const low = lay('aa\nbb\n\n', true, 'bottom');
+    expect(low.lines[3]!.top + low.lines[3]!.height).toBeCloseTo(60, 6);
+    expect(low.fontScale).toBe(1);
+  });
+
+  it('count when nothing else is in the text or when words follow them, and in any other text', () => {
+    expect(lay('aa\n\n\nbb', true).fontScale).toBeLessThan(1);
+    expect(lay('\n\n\n\n', true).fontScale).toBeLessThan(1);
+    expect(lay('aa\nbb\n\n', false).fontScale).toBeLessThan(1);
+  });
+});
+
 describe('trailing whitespace of an imported text (`pptText`, PowerPoint for the web, measured)', () => {
   it('hangs outside the alignment at the end of a paragraph and before an a:br, as at a wrap', () => {
     const style = { align: 'center', pptText: true, lineModel: 'office' } as const;

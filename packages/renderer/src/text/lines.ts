@@ -245,6 +245,11 @@ type Flowed = {
   /** Width of each line's bullet text (0 without one), for the ink box. */
   bulletW: number[];
   height: number;
+  /**
+   * The height its box has to hold: `height`, but without the empty paragraphs at the end of an imported text
+   * (`pptText`). PowerPoint for the web leaves them out when it shrinks a text, and in when it anchors one.
+   */
+  fitH: number;
 };
 
 /** What a soft paragraph takes from the paragraph it continues. */
@@ -298,8 +303,8 @@ export function layoutBox(
     autofit(
       style,
       innerH,
-      (f) => flowExact(f).height,
-      (f, ref) => flowParas(mm, o, prepared, bullets, env, innerW, f, shared, ref).height,
+      (f) => flowExact(f).fitH,
+      (f, ref) => flowParas(mm, o, prepared, bullets, env, innerW, f, shared, ref).fitH,
       style.lineModel === 'office' ? FIT_SPACINGS : FIT_SPACINGS.slice(0, 1),
       minFontScale,
       spacingFree(prepared, style.lineHeight),
@@ -339,7 +344,7 @@ export function layoutBox(
     fontScale: fit.font,
     spacingScale: fit.spacing,
     overflow:
-      fitFactor(laid.height, innerH) < 1 ||
+      fitFactor(laid.fitH, innerH) < 1 ||
       (first !== undefined && (minX < dx - 0.01 || maxX > dx + innerW + 0.01)),
     ink,
   };
@@ -507,6 +512,8 @@ function flowParas(
   const lines: LaidLine[] = [];
   const bulletWs: number[] = [];
   let y = 0;
+  // Where the last line with words ends.
+  let wordsH = 0;
   // The paragraph a soft paragraph continues: its style, main size and direction.
   let hard: Continued | null = null;
   // Whether a paragraph or the soft paragraphs continuing it have text: its bullet is drawn on its first
@@ -868,6 +875,7 @@ function flowParas(
         : ordoLine(lineF, ps, style.lineHeight);
       if (linear) {
         y += metrics.height;
+        if (items.length) wordsH = y;
         return;
       }
       const lineStart = startX(n);
@@ -940,8 +948,9 @@ function flowParas(
       lines.push(line);
       bulletWs.push(bw);
       y += metrics.height;
+      if (items.length) wordsH = y;
     });
   }
 
-  return { lines, bulletW: bulletWs, height: y };
+  return { lines, bulletW: bulletWs, height: y, fitH: office && style.pptText && wordsH ? wordsH : y };
 }

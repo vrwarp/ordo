@@ -184,7 +184,7 @@ export function searchFit(
  * Whether an imported text nobody has edited is drawn in a font match (`FontEnv.matched`) and not in its own font's
  * widths. A match is about as wide as the font it stands for, so PowerPoint's stored scale is taken as long as the text
  * runs over its box by less than half a line (`autofit`'s `overPx`): PowerPoint's own text does so too. A line more, a
- * title broken in two say, and it is fitted again from full size, as with any other stand-in (`FIT_HOLD_SUBSTITUTES_ON`).
+ * title broken in two say, and the text is made smaller until it fits (`FIT_HOLD_SUBSTITUTES_ON` stays off).
  */
 export function nearHold(style: TextStyle, env: FontEnv): boolean {
   return (
@@ -196,6 +196,9 @@ export function nearHold(style: TextStyle, env: FontEnv): boolean {
     env.matched?.(style.fontFamily) === true
   );
 }
+
+/** The steps an imported text in a font match is made smaller by, from PowerPoint's size, until it fits. */
+const NEAR_STEP = 0.02;
 
 /** How far text may run over its box at the stored scale in a font match: half a line of the box's own size. */
 export function nearHoldOver(style: TextStyle): number {
@@ -211,7 +214,7 @@ export function nearHoldOver(style: TextStyle): number {
  * - An imported box nobody has edited (`style.fitHold`, 0.16.0 N4): the stored scale (else full size) whether or not
  *   the text fits at it, as PowerPoint draws the file.
  * - With `overPx` (`nearHold`: an imported text drawn in a font match): the stored scale while the text runs over its
- *   box by no more than that, else as a box that stores none.
+ *   box by no more than that, else the largest scale under it that does.
  * - The stored `fitScale` (else full size) while the text fits at it, its spacing drawn the PowerPoint way
  *   (`FitScale.stored`). The caller leaves out a stored scale that does not hold for the faces drawing the
  *   box (rich.ts `storedFitHolds`).
@@ -245,11 +248,16 @@ export function autofit(
   // 0.16.0 N4: an imported box nobody has edited is drawn at the file's scale, overflowing or not, as PowerPoint draws it.
   if (style.fitHold === true && fitSwitches().fitHold && overPx === undefined) return stored;
   const at = exactHeight(stored);
-  if (overPx !== undefined && at <= innerH + overPx) return stored;
-  // In a font match that runs over by more, fitted as a box that stores no scale (`rich.ts` `withoutFitScale`).
-  if (overPx !== undefined && style.fitScale) {
-    const { fitScale: _, fitHold: _h, ...bare } = style;
-    return autofit(bare, innerH, exactHeight, linearHeight, spacings, minFont, spacingFree);
+  if (overPx !== undefined) {
+    if (at <= innerH + overPx) return stored;
+    // Down from PowerPoint's size to the first that fits: a match is only slightly wide, and a fit from full size
+    // (LibreOffice's search) lands well under it.
+    const floor = Math.max(MIN_FONT_SCALE, minFont);
+    for (let n = 1; ; n++) {
+      const font = Math.max(floor, stored.font - n * NEAR_STEP);
+      const fit = { ...stored, font };
+      if (font === floor || linearHeight(fit, stored) <= innerH + overPx) return fit;
+    }
   }
   const atStored = fitFactor(at, innerH);
   if (atStored >= 1) return stored;
