@@ -64,7 +64,7 @@ for (const mode of ['one process', 'two processes'] as const)
     it('a deck made in Booth is Booth’s, and not in Decks', async () => {
       const d = await make(ben);
       const s = await pin.json<LibrarySnapshot>('/library/snapshot');
-      expect(s.access?.presentations[d.id]).toEqual({ can: 'own', booth: 'edit' });
+      expect(s.access?.presentations[d.id]).toEqual({ can: 'team', booth: 'edit' });
       expect((await maria.fetch(`/presentations/${d.id}`)).status).toBe(404);
     });
 

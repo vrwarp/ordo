@@ -9,6 +9,7 @@ import {
   ACCOUNT_CODES,
   ACCOUNT_ROUTES as R,
   type AccessLogRow,
+  type BoothPeople,
   API_PREFIX,
   COOKIE_GOOGLE,
   COOKIE_JOIN,
@@ -56,6 +57,7 @@ import {
   SigninFailure,
   writeFlow,
 } from './google.ts';
+import type { Change } from './library.ts';
 import { networkOf } from './net.ts';
 import {
   accessWords,
@@ -70,8 +72,10 @@ import {
   teamWords,
   type Who,
 } from './people.ts';
+import { Places } from './places.ts';
 import { type LibraryApiCtx, routeFn } from './routes.ts';
 import { Sharing } from './sharing.ts';
+import { Trash } from './trash.ts';
 import { validate } from './validate.ts';
 
 /** The body of a request anyone may send: read before the hub knows who asks. */
@@ -131,6 +135,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   const route = routeFn(app, { paced: true });
   const people = new People(lib.db, cfg.accounts, lib.access);
   const sharing = new Sharing(lib);
+  const trash = new Trash(ctx);
   const google = cfg.accounts.google && new GoogleSignin(cfg, cfg.accounts.google);
   const wrong = new WrongSecrets();
 
@@ -451,6 +456,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
       },
     );
     lib.accessChanged({ end: { people: [id] } });
+    await trash.dropPerson(id);
     return reply.code(204).send();
   });
   // Someone who takes an account of their own away stays signed in where they do it.
@@ -520,6 +526,11 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
     const p = req.principal?.kind === 'session' ? req.principal.person : undefined;
     return people.teams({ ...(p ? { id: p.id } : {}), admin: p?.admin === true });
   });
+  route('GET', `${R.teams}/booth`, 'decks', 'view', 'none', async (req): Promise<BoothPeople> => {
+    accountsOn();
+    if (!mayBooth(req.viewer)) throw forbidden('Only somebody with Booth can see who has it.');
+    return { members: people.booth(), pin: !!lib.getInternal('_auth.pins') };
+  });
   /** Whose teams change: written with it, so that they are told also when this process ends now. */
   const noted = <T extends { reload: string[] }>(t: T): T => {
     lib.access.notePeople(t.reload);
@@ -577,12 +588,22 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   });
   route('DELETE', `${R.teams}/:id`, 'person', 'full', 'none', async (req, reply) => {
     const by = actor(req);
+    const id = params(req).id!;
+    const who = { viewer: req.viewer, principal: req.principal, ip: req.ip };
+    const to = (req.query as Record<string, unknown>).to;
+    people.mayRemoveTeam(id, by);
+    const changes: Change[] = [];
     const { reload } = change(
       req,
       'team_removed',
       (t) => t.team.name,
-      () => noted(people.removeTeam(params(req).id!, by)),
+      () => {
+        if (typeof to === 'string' && to) new Places(lib).moveAll(who, id, to);
+        changes.push(...trash.putTeam(who, id));
+        return noted(people.removeTeam(id, by));
+      },
     );
+    if (changes.length) lib.emit(changes);
     // Also when nobody was in it: whoever shared something with it is told.
     lib.accessChanged({ reload });
     return reply.code(204).send();

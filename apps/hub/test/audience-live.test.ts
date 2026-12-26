@@ -139,7 +139,7 @@ for (const mode of ['one process', 'two processes'] as const)
         );
         const missing = [
           { itemId: items.hidden, why: 'not_shared', owner: 'Maria' },
-          { itemId: items.deleted, why: 'gone' },
+          { itemId: items.deleted, why: 'trash' },
           { itemId: items.again, why: 'not_shared', owner: 'Maria' },
         ];
         expect(check.missing).toEqual(missing);
@@ -157,7 +157,8 @@ for (const mode of ['one process', 'two processes'] as const)
           missing.map((m) => ({
             cueIndex: -1,
             itemId: m.itemId,
-            reason: LEFT_OUT_REASON[m.why as 'gone' | 'not_shared'],
+            // the live process knows of no trash
+            reason: LEFT_OUT_REASON[m.why === 'trash' ? 'gone' : 'not_shared'],
           })),
         );
         expect(new Set(s.cues.map((c) => c.itemId))).toEqual(new Set([items.shown, items.song]));

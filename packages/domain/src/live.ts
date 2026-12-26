@@ -187,7 +187,7 @@ export type Cue = {
    * The playing video also fills mediaId, mediaKind 'video', loop, onEnd and audio above.
    */
   /** The ImageObject that plays `mediaId` in its box. */
-  /** The clicks within the slide (design/35), 0 when what moves needs none; absent: the slide comes up complete. */
+  /** The clicks within the slide (design/36), 0 when what moves needs none; absent: the slide comes up complete. */
   clicks?: number;
   /** How long each step plays, ms (`BuildTimeline.stepMs`); with `clicks`. */
   stepMs?: number[];
@@ -209,7 +209,7 @@ export type Cue = {
 };
 
 /**
- * Where the live slide is among its clicks (design/35): `n` clicks made, the last at hub ms `at`. 0 for `at`: what it
+ * Where the live slide is among its clicks (design/36): `n` clicks made, the last at hub ms `at`. 0 for `at`: what it
  * started has long ended (Back into a slide shows it finished). Beside `live` and not in the slide layer, so a click
  * neither starts the slide's transition again nor is forgotten while the words are hidden.
  */

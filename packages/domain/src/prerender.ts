@@ -542,7 +542,7 @@ export function liveAnchors(
   const out: string[] = [];
   let playing = 0;
   const lyric = opts.lyric !== false;
-  // What comes, goes or moves (design/35) is drawn over the picture, never into it.
+  // What comes, goes or moves (design/36) is drawn over the picture, never into it.
   const moves = animatedIds(slide);
   for (const o of slideContent(slide).objects) {
     if (!isObj(o) || out.length >= LIVE_ANCHORS_MAX) continue;

@@ -11,6 +11,7 @@ import { newId } from '@ordo/domain';
 import {
   ACCOUNT_CODES,
   type AccessLogRow,
+  type BoothPeople,
   type InvitationInfo,
   type InvitationMade,
   type InvitationReq,
@@ -907,6 +908,16 @@ export class People {
       who.admin || mine.has(t.id) ? { ...t, members: teamMembers(this.db, t.id) } : t,
     );
   }
+  /** Who has Booth, by name. */
+  booth(): BoothPeople['members'] {
+    return (
+      this.db
+        .prepare(
+          `SELECT id, name, booth, admin FROM users WHERE state = 'active' AND booth <> 'none' ORDER BY name COLLATE NOCASE, id`,
+        )
+        .all() as { id: string; name: string; booth: 'prepare' | 'run'; admin: number }[]
+    ).map((u) => ({ id: u.id, name: u.name, can: u.booth, ...(u.admin ? { admin: true as const } : {}) }));
+  }
   private team(id: string): TeamRow {
     const t = teamRows(this.db, id)[0];
     if (!t) throw notFound('Team not found');
@@ -1037,6 +1048,10 @@ export class People {
     this.db
       .prepare(`UPDATE team_roles SET news = NULL, news_by = NULL WHERE team_id = ? AND user_id = ?`)
       .run(id, user);
+  }
+  mayRemoveTeam(id: string, by: TeamActor): void {
+    this.team(id);
+    this.mustManage(by, id);
   }
   removeTeam(id: string, by: TeamActor): { team: Who; reload: string[] } {
     return this.tx(() => {

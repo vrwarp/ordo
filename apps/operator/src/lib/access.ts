@@ -1,4 +1,4 @@
-import type { ItemAccess } from '@ordo/protocol';
+import { type ItemAccess, TEAM_OWNER } from '@ordo/protocol';
 import { useLibrary } from '../state/library.ts';
 import type { AccessKind, LibraryData } from './libraryData.ts';
 
@@ -23,20 +23,25 @@ export function accessTo(lib: Pick<LibraryData, 'access'>, kind: AccessKind, id:
 export const hasOwners = (lib: Pick<LibraryData, 'access'>): boolean => !!lib.access;
 
 export const mayEdit = (a: ItemAccess): boolean => a.can !== 'view';
-/** Delete it, give it away. */
+/** All of it: also give it away, take it out of the team it lives in, and delete it for good. */
 export const mayOwn = (a: ItemAccess): boolean => a.can === 'own';
 /** Say who has it, with links too, and move it: its owner and whoever may change it in Decks (design/34 §4.2). */
-export const mayPass = (a: ItemAccess): boolean => a.can === 'own' || !!a.share;
-/** Archive it: its owner, or, for one of the church's, whoever may change it. */
-export const mayManage = (a: ItemAccess): boolean => a.can === 'own' || (a.can === 'edit' && !a.owner);
+export const mayPass = (a: ItemAccess): boolean => mayManage(a) || !!a.share;
+/** Archive it, delete it into the trash, sort it into folders: its owner, and the people of the team it lives in. */
+export const mayManage = (a: ItemAccess): boolean => a.can === 'own' || a.can === 'team';
 
-/**
- * Whether "Remove from Booth" is offered for a deck or folder: a person's, and one of the church's that stays with
- * everyone in Decks. What only Booth has is deleted or archived instead, and songs are always Booth's.
- */
-export function mayLeaveBooth(a: ItemAccess, song = false): boolean {
-  return !!a.booth && !song && (!!a.owner || !!a.everyone);
-}
+/** The team an item lives in (design/35): its id, `booth` for what is nobody's; undefined: it is a person's. */
+export const teamOf = (a: ItemAccess): string | undefined =>
+  !a.owner
+    ? a.mine
+      ? undefined
+      : 'booth'
+    : a.owner.id.startsWith(TEAM_OWNER)
+      ? a.owner.id.slice(TEAM_OWNER.length)
+      : undefined;
+
+/** Whether "Stop sharing with Booth" is offered: for what is lent to it. What lives there is moved or deleted instead. */
+export const mayLeaveBooth = (a: ItemAccess, song = false): boolean => !!a.booth && !song && !!a.owner;
 
 /**
  * What a link to a deck on a page of Booth may offer: to change it, to look at it, or nothing (a service may be running a

@@ -262,10 +262,12 @@ describe('what each item is to me', () => {
     expect(lib.access).toBeUndefined();
     expect(mayOwn(accessTo(lib, 'presentations', 'a'))).toBe(true);
   });
-  it('a deck just made here is mine until the hub says so; one of the church’s may be archived by who edits it', () => {
+  it('a deck just made here is mine until the hub says so; a team’s is archived by its people, not by who may edit it', () => {
     const lib = snap({ presentations: {}, folders: {}, media: {} });
     expect(accessTo(lib, 'presentations', 'new')).toMatchObject({ can: 'own', mine: true });
-    expect(mayManage({ can: 'edit' })).toBe(true);
+    expect(mayManage({ can: 'team' })).toBe(true);
+    expect(mayManage({ can: 'team', owner: { id: 'team:y', name: 'Youth' } })).toBe(true);
+    expect(mayManage({ can: 'edit' })).toBe(false);
     expect(mayManage({ can: 'edit', owner: BEN })).toBe(false);
   });
 });

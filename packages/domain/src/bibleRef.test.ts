@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BIBLE_BOOKS,
   bibleRefText,
+  namesToOffer,
   parseBibleRef,
   readTypedRef,
   readVerses,
@@ -43,7 +44,7 @@ describe('Bible references', () => {
 });
 
 describe('a reference as it is typed', () => {
-  const names = ['ESV', 'NIrV', 'WEBP'];
+  const names = ['ESV', 'NIV', 'NIrV', 'WEB-P'];
   const typed = (t: string) => {
     const r = readTypedRef(t, names);
     return r && `${typedRefText(r.parts)}${r.translation ? ` ${r.translation}` : ''}`;
@@ -55,7 +56,8 @@ describe('a reference as it is typed', () => {
     ['John 3:16; 4:2-3', 'John 3:16, 4:2–3'],
     ['john 3:16 esv', 'John 3:16 ESV'],
     ['ps 23 (nirv)', 'Psalm 23 NIrV'],
-    ['john 3 16 webp', 'John 3:16 WEBP'],
+    ['john 3 16 webp', 'John 3:16 WEB-P'],
+    ['john 3 16 web-p', 'John 3:16 WEB-P'],
   ])('%s', (t, said) => expect(typed(t)).toBe(said));
   it.each([
     'see Romans 8:28',
@@ -68,6 +70,28 @@ describe('a reference as it is typed', () => {
     'John 3:16, Mark 1:1',
     'we are 3 16',
   ])('"%s" is not one', (t) => expect(typed(t)).toBeUndefined());
+
+  it('the start of a name is enough where asked, the first that fits', () => {
+    const named = (t: string) => readTypedRef(t, names, true)?.translation;
+    expect(['n', 'ni', 'nir', 'w', 'e', 'niv'].map((w) => named(`john 3:4 ${w}`))).toEqual([
+      'NIV',
+      'NIV',
+      'NIrV',
+      'WEB-P',
+      'ESV',
+      'NIV',
+    ]);
+    expect(readTypedRef('john 3:4 k', names, true)).toBeUndefined();
+    expect(typed('john 3:4 n')).toBeUndefined();
+  });
+  it('offers the names after a space, then those that fit', () => {
+    expect(namesToOffer('john 3:4', names)).toEqual([]);
+    expect(namesToOffer('john 3:4 ', names)).toEqual(names);
+    expect(namesToOffer('john 3 4 ', names)).toEqual(names);
+    expect(namesToOffer('john 3 ', names)).toEqual([]);
+    expect(namesToOffer('john 3 n', names)).toEqual(['NIV', 'NIrV']);
+    expect(namesToOffer('john 3:4 niv', names)).toEqual([]);
+  });
 });
 
 describe('readVerses', () => {

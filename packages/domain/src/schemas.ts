@@ -1098,13 +1098,13 @@ export const Transition = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('crossfade'),
     ms: z.number().min(0).max(10000),
-    /** How one slide gives way to the next (design/35); absent: a crossfade. A build without it crossfades. */
+    /** How one slide gives way to the next (design/36); absent: a crossfade. A build without it crossfades. */
     style: TransitionStyle.optional().catch(undefined),
   }),
 ]);
 export type Transition = z.infer<typeof Transition>;
 
-/** What an effect of a slide's build does to its target (design/35). Unknown: a fade. */
+/** What an effect of a slide's build does to its target (design/36). Unknown: a fade. */
 export const BUILD_EFFECTS = [
   'appear',
   'fade',
@@ -1121,7 +1121,7 @@ export const BUILD_EFFECTS = [
 ] as const;
 export type BuildEffectName = (typeof BUILD_EFFECTS)[number];
 
-/** One thing that comes, goes or turns while a slide is up (design/35), in playing order. */
+/** One thing that comes, goes or turns while a slide is up (design/36), in playing order. */
 export const BuildEffect = z.object({
   start: z.enum(['click', 'with', 'after']).catch('click'),
   delayMs: z.number().min(0).max(600_000).optional().catch(undefined),
@@ -1360,7 +1360,7 @@ export const Slide = z.object({
     .catch(undefined),
   /** The slide's own transition: a cue uses `item ?? slide ?? presentation` (design/27 §9). */
   transition: Transition.optional().catch(undefined),
-  /** What comes, goes and moves while the slide is up, in order (design/35). A build without it shows the finished slide. */
+  /** What comes, goes and moves while the slide is up, in order (design/36). A build without it shows the finished slide. */
   build: z.array(BuildEffect).max(200).optional().catch(undefined),
   pptx: SlidePptx.optional(),
   imported: z
@@ -1794,7 +1794,7 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     /** When true, sequential navigation steps over this item until unskipped or jumped to directly (ADR 0015). */
     skipped: z.boolean().optional(),
     transition: Transition.optional(),
-    /** Play the clicks and timings within its slides (design/35); absent: every slide comes up complete. */
+    /** Play the clicks and timings within its slides (design/36); absent: every slide comes up complete. */
     clicks: z.boolean().optional().catch(undefined),
     backgroundMediaId: Id.optional(),
     keepBackground: z.boolean().optional(),

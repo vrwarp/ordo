@@ -15,6 +15,7 @@ import {
 import { readZip, writeZip } from '../lib/zip.ts';
 import { drawSlide } from '../services/slidePictures.ts';
 import { uploadMedia } from '../services/upload.ts';
+import { placeQuery } from './homeStore.ts';
 
 /**
  * A deck as one file, for a church with its own ordo (design/31 W11, J13): the deck, the media it uses and the
@@ -302,6 +303,8 @@ export async function openDeckFile(
   addFonts: (families: string[]) => Promise<boolean>,
   /** Archived from the start: only its slides are wanted. */
   aside = false,
+  /** Whose it is, in no folder (`newIn`). */
+  team?: string,
 ): Promise<{ deck: Presentation; missing: number }> {
   const zip = await readZip(file);
   const json = zip.get('deck.json');
@@ -375,7 +378,7 @@ export async function openDeckFile(
       if (typeof x?.id === 'string') map.set(x.id, newId());
   }
   for (const l of layouts ?? []) map.set(l.slide.id, newId());
-  const deck = await api<Presentation>('/presentations', {
+  const deck = await api<Presentation>(`/presentations${team && !folderId ? `?${placeQuery(team)}` : ''}`, {
     method: 'POST',
     json: {
       ...(folderId ? { folderId } : {}),

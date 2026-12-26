@@ -1,4 +1,4 @@
-# Design 35: Slide transitions and animations
+# Design 36: Slide transitions and animations
 
 Status: plan (2026-12-26). Nothing here is built. It lists what PowerPoint and Google Slides have, how often real
 decks use it, and what ordo would need for the common part. It would change two lines of

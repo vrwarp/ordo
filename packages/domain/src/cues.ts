@@ -206,7 +206,7 @@ export function expandCues(
   return cues;
 }
 
-/** A slide's clicks and timing for its cue, when its item plays them (design/35). */
+/** A slide's clicks and timing for its cue, when its item plays them (design/36). */
 function slideSteps(slide: Slide): Pick<Cue, 'clicks' | 'stepMs' | 'advanceMs'> {
   const out: Pick<Cue, 'clicks' | 'stepMs' | 'advanceMs'> = {};
   if (buildOf(slide).length) {

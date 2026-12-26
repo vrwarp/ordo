@@ -234,7 +234,7 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(await share(pin, only.id, BOOTH, null)).toEqual({ shares: [], playlists: 0 });
     });
 
-    it('the church’s decks: an admin or a person with Booth shares them, and they always keep a place', async () => {
+    it('Booth’s decks: an admin or a person with Booth shares them, and they stay in Booth', async () => {
       const d = await make(pin, 'Announcements');
       const boothBen = signIn(h, ben.id, 'booth');
       expect(
@@ -243,7 +243,7 @@ for (const mode of ['one process', 'two processes'] as const)
         status: 403,
         code: 'needs_account',
       });
-      // nobody else has it: taken out of Booth it would be lost
+      // it lives there: ending a share does not take it out
       for (const c of [pin, boothBen])
         expect(await refused(c, `/presentations/${d.id}/shares`, { with: BOOTH, can: null })).toMatchObject({
           status: 409,
@@ -255,22 +255,20 @@ for (const mode of ['one process', 'two processes'] as const)
       ).toMatchObject({
         code: 'last_share',
       });
-      // Booth only looks at it: whoever has Booth can still change that back
+      // nor is it only Booth's to look at
       await share(boothBen, d.id, BOOTH, 'view');
-      expect((await sharesOf(boothBen, d.id)).may).toBe('share');
+      expect((await snap(boothBen)).access!.presentations[d.id]).toMatchObject({ can: 'team' });
       await share(boothBen, d.id, EVERYONE, 'edit');
       // whoever may edit it in Decks shares it too, and does not give it away
       await share(ann, d.id, user(maria), 'edit');
       expect((await sharesOf(ann, d.id)).give).toBeUndefined();
       expect((await refused(ann, `/presentations/${d.id}/owner`, { to: ann.id })).code).toBe('not_owner');
       // an admin sees it now, and manages it
-      await share(ruth, d.id, BOOTH, null);
+      expect((await refused(ruth, `/presentations/${d.id}/shares`, { with: BOOTH, can: null })).code).toBe(
+        'last_share',
+      );
+      await share(ruth, d.id, EVERYONE, null);
       expect(await status(pin, d.id)).toBe(200);
-      expect(
-        await refused(ruth, `/presentations/${d.id}/shares`, { with: EVERYONE, can: null }),
-      ).toMatchObject({
-        code: 'last_share',
-      });
     });
 
     it('songs stay Booth’s', async () => {
@@ -366,8 +364,12 @@ for (const mode of ['one process', 'two processes'] as const)
       expect((await refused(pin, `/presentations/${d.id}/owner`, { to: maria.id })).code).toBe(
         'needs_account',
       );
-      // someone with Booth gives the church's deck an owner, who can make it private
-      await give(boothBen, d.id, maria.id);
+      // Booth's admin gives it an owner, who can make it private
+      expect((await refused(boothBen, `/presentations/${d.id}/owner`, { to: maria.id })).code).toBe(
+        'not_owner',
+      );
+      await share(ruth, d.id, EVERYONE, 'view').catch(() => {});
+      await give(ruth, d.id, maria.id);
       await share(maria, d.id, BOOTH, null);
       expect(await status(pin, d.id)).toBe(404);
     });
@@ -434,13 +436,12 @@ for (const mode of ['one process', 'two processes'] as const)
         expect((await refused(maria, `/folders/${mine.id}/move?to=${to}`, undefined, 'GET')).code).toBe(
           'into_itself',
         );
-      // the church's deck: a PIN moves it, and is told how many people that gives it to, not who
+      // Booth's deck stays Booth's: nobody there puts it into a person's folder, only an admin gives it away
       const church = await make(pin, 'Notices');
-      expect(await move(pin, church.id, shared.id)).toEqual({ gains: ['2 people'], loses: [] });
-      expect(await move(signIn(h, ben.id, 'booth'), church.id, shared.id)).toEqual({
-        gains: ['Ann', 'Maria'],
-        loses: [],
-      });
+      for (const c of [pin, signIn(h, ben.id, 'booth')])
+        expect(
+          (await refused(c, `/presentations/${church.id}/move?to=${shared.id}`, undefined, 'GET')).code,
+        ).toBe('not_owner');
       expect(await move(pin, church.id, '')).toEqual({ gains: [], loses: [] });
     });
 

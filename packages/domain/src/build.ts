@@ -2,7 +2,7 @@ import { referencePicture } from './content.ts';
 import type { BuildEffect, Slide, SlideObject, TextObject } from './schemas.ts';
 
 /**
- * What appears, leaves or moves on a slide while it is up (design/35): `Slide.build` read into clicks and times.
+ * What appears, leaves or moves on a slide while it is up (design/36): `Slide.build` read into clicks and times.
  * Pure and shared: the reducer counts clicks with it, screens and the editor's preview draw from it, and the
  * importer and editor write it.
  *

@@ -277,7 +277,7 @@ function slideShown(s: LiveState): boolean {
   return s.live !== undefined && (s.blankText === true || s.layers.slide.content?.cueIndex === s.live);
 }
 
-/** The clicks made on the live slide while it has more (design/35); undefined when the next step is another cue. */
+/** The clicks made on the live slide while it has more (design/36); undefined when the next step is another cue. */
 function stepOn(s: LiveState): number | undefined {
   const clicks = s.live === undefined ? undefined : s.cues[s.live]?.clicks;
   if (!clicks || s.black || !slideShown(s)) return undefined;
@@ -1115,7 +1115,7 @@ export function autoAdvance(s: LiveState): { dueAt: number; target: number } | n
   const slide = s.layers.slide.content;
   if (!slide || slide.cueIndex !== s.live) return null;
   if (!cue.autoAdvanceMs) {
-    // A slide's own timing outside a loop (design/35): on to the item's next slide, once its clicks are made and what
+    // A slide's own timing outside a loop (design/36): on to the item's next slide, once its clicks are made and what
     // the last one started has ended; the item's last slide stays.
     if (stepOn(s) !== undefined) return null;
     const target = nextShownCue(s.cues, s.live);
