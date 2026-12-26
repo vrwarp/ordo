@@ -491,8 +491,14 @@ for (const [mode, start] of MODES)
             if (same || ask.alike === false) continue;
             // About something private, the answer is the one about something that is not there.
             const b = await send(c, caller.app, route, twin);
-            const plain = (x: typeof a) =>
-              `${x.status} ${x.status < 400 ? '' : x.text.replace(/[\w-]{21,}|Nothing [A-Z]|Holunderschrift/g, '#')}`;
+            // How long to wait still counts down between the two: a second or so apart is the same answer.
+            const WAIT = /(?<="retryAfterS":)\d+/;
+            const wait = (x: typeof a) => Number(WAIT.exec(x.text)?.[0] ?? 0);
+            const near = Math.abs(wait(a) - wait(b)) <= 5;
+            const plain = (x: typeof a) => {
+              const text = x.text.replace(/[\w-]{21,}|Nothing [A-Z]|Holunderschrift/g, '#');
+              return `${x.status} ${x.status < 400 ? '' : near ? text.replace(WAIT, '#') : text}`;
+            };
             if (plain(a) !== plain(b)) told.push(`${where} differs: ${plain(a)} | ${plain(b)}`);
           }
           if (SIGNS_OUT.includes(route)) c = await caller.enter();
