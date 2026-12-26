@@ -568,7 +568,8 @@ Both are ordinary, editable slides and objects. Only Chromium browsers can do th
   that is not known is skipped. If Google changes it, dropping a downloaded PowerPoint file still works.
 - **Left out**: animations, transitions, slide numbers, reflections. Fonts are treated as in any import.
 - **Safari hides both formats from another site** (WebKit 26.6). For copied slides nothing arrives, so the editor says so and names
-  the two ways that work. A copied text box, or words in one, arrives as formatted text and becomes a text box. Firefox is untested.
+  the two ways that work. A copied text box, or words in one, arrives as formatted text and becomes a text box. Pictures copied
+  with it are used when Google put them inside the HTML (`googleEmbedded`): at their own size, under the words. Firefox is untested.
 - Paste in a menu cannot see Google's formats in any browser; it says to press Ctrl+V.
 - Not checked: copying while signed in to a restricted deck. A deck whose owner forbids copying seems to give nothing.
 

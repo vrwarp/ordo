@@ -29,7 +29,7 @@ import { DeckSongBar, SongDialog } from './DeckSongs.tsx';
 import { PassageRow, SplitBar } from './Verses.tsx';
 import { useVerses } from './verseTools.ts';
 import { DecksHeader } from './DecksHeader.tsx';
-import { googleCopy, googleHint, googleLeftNothing } from '../../lib/googleClip.ts';
+import { googleCopy, googleEmbedded, googleHint, googleLeftNothing } from '../../lib/googleClip.ts';
 import { insertSlides } from './fileSlides.ts';
 import { sortFiles, useFileDrop } from '../../lib/fileDrop.ts';
 import { LockBar, NameDialog, PeopleHere, SlideFinder } from './DeckTools.tsx';
@@ -784,7 +784,7 @@ export function EditorView({
       if (pastingObjs) return true;
 
       // 5. Tabular spreadsheet data pasted onto the slide -> create a new Table.
-      const html = data?.getData('text/html') ?? '';
+      const { pictures, rest: html } = googleEmbedded(plainOnly ? '' : (data?.getData('text/html') ?? ''));
       const plain = data?.getData('text/plain') ?? '';
       const booth = themeNow(st.draft);
       const curTheme = deckKeys.current ? deckTheme(booth, st.draft, currentSlide()) : booth;
@@ -806,13 +806,21 @@ export function EditorView({
           ? { text: plain }
           : null
         : (html && htmlToRichText(html, curTheme.textBoxDefaults)) || (plain ? { text: plain } : null);
-      if (richSlice?.text.trim()) {
-        const baseObj = newText(curTheme, '');
-        const { object } = pasteRichText(baseObj, 0, 0, richSlice);
-        addToSlide(st.slideId, object);
+      const words = richSlice?.text.trim()
+        ? pasteRichText(newText(curTheme, ''), 0, 0, richSlice).object
+        : undefined;
+      const slideId = st.slideId;
+      if (pictures.length) {
+        // The pictures first, so that they do not cover the words.
+        void uploadFiles(pictures).then((uploaded) => {
+          if (readOnlyNow.current) return;
+          for (const m of uploaded) addToSlide(slideId, newImage(m.id, insertBox(m)));
+          if (words) addToSlide(slideId, words);
+        });
         return true;
       }
-      return false;
+      if (words) addToSlide(slideId, words);
+      return !!words;
     },
     [],
   );

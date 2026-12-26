@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { googlePictures, googleToPptx } from '../src/decks/googleSlides.ts';
-import { googleCopy, googleHint, googleLeftNothing } from '../src/lib/googleClip.ts';
+import { googleCopy, googleEmbedded, googleHint, googleLeftNothing } from '../src/lib/googleClip.ts';
 
 /** Made-up copies in the shape Google Slides writes them. */
 const wrap = (data: unknown) => JSON.stringify({ dih: 1, data: JSON.stringify(data), dct: 'punch' });
@@ -216,5 +216,21 @@ describe('what a browser passes on', () => {
     expect(googleHint(clip({}), false)).toContain('Ctrl+V');
     expect(googleHint(clip({}), true)).toContain('Chrome');
     expect(googleHint(clip({ [`${G}internal-clip-id`]: 'x' }), true)).toContain('may not allow');
+  });
+
+  it('finds the pictures inside the HTML, and leaves their data out of the words', async () => {
+    const img = (src: string) => `<img width="9px;" src="${src}" alt="A" />`;
+    const PNG = 'data:image/png;base64,AQID';
+    const html = `<b id="docs-internal-guid-1">${img(PNG)}<span>Hi</span>${img('data:image/svg+xml;base64,AQID')}${img('data:image/jpeg;base64,!')}${img('https://a.org/x.png')}</b>`;
+    const { pictures, rest } = googleEmbedded(html);
+    expect(pictures.map((p) => [p.name, p.type])).toEqual([['Google Slides 1.png', 'image/png']]);
+    expect([...new Uint8Array(await pictures[0]!.arrayBuffer())]).toEqual([1, 2, 3]);
+    expect(rest).toContain('<span>Hi</span>');
+    expect(rest).toContain('https://a.org/x.png');
+    expect(rest).not.toContain('AQID');
+    expect(googleEmbedded(img(PNG))).toEqual({ pictures: [], rest: img(PNG) });
+    // A picture alone is not nothing.
+    const alone = `<b id="docs-internal-guid-1">${img(PNG)}</b>`;
+    expect(googleLeftNothing(clip({ 'text/html': alone }))).toBe(false);
   });
 });

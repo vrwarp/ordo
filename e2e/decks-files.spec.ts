@@ -408,6 +408,21 @@ test('editor: slides and boxes copied in Google Slides come in, and a browser th
     await expect(page.getByText('1 object added from Google Slides.')).toBeVisible({ timeout: 30_000 });
     await expect.poll(async () => JSON.stringify(slidesOf(await deck())[1])).toContain('One more line');
     expect(slidesOf(await deck())).toHaveLength(before + 2);
+    // A browser that passes on only the HTML still brings the picture inside it, under the words.
+    const dot =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    await paste({
+      'text/html': `<b id="docs-internal-guid-2"><img src="data:image/png;base64,${dot}" /><p><span>Beside a picture</span></p></b>`,
+      'text/plain': 'Beside a picture',
+    });
+    await expect
+      .poll(async () =>
+        (slidesOf(await deck()) as unknown as { objects: { type: string }[] }[])
+          .flatMap((s) => s.objects)
+          .filter((o) => o.type === 'image' || JSON.stringify(o).includes('Beside a picture'))
+          .map((o) => o.type),
+      )
+      .toEqual(['image', 'text']);
     // The deck the hub read them through is gone.
     expect(((await (await a.get('presentations')).json()) as Deck[]).map((d) => d.id)).toEqual([id]);
   });
