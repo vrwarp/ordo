@@ -1461,9 +1461,9 @@ export function workArea(
 const OFF_SLIDE_FADE = 0.5;
 /** The glow around what lies off the slide (a shadow on a light page): how far it reaches (CSS px). */
 const OFF_SLIDE_GLOW = 4;
-/** Its colour, how far down it falls (CSS px), and the strength of each copy of its outer and inner ring. */
-const GLOW_ON_DARK = { color: 'rgb(226, 232, 240)', down: 0, outer: 0.04, inner: 0.13 };
-const SHADOW_ON_LIGHT = { color: 'rgb(15, 23, 42)', down: 2, outer: 0.035, inner: 0.07 };
+/** Its colour, how far down it falls (CSS px), and the strength of each copy of its outer and inner ring (before the fade). */
+const GLOW_ON_DARK = { color: 'rgb(226, 232, 240)', down: 0, outer: 0.08, inner: 0.28 };
+const SHADOW_ON_LIGHT = { color: 'rgb(15, 23, 42)', down: 2, outer: 0.07, inner: 0.15 };
 
 /** Whether the page behind `el` is light: the first background under it that is not clear. */
 export function onLightPage(el: Element | null): boolean {
@@ -1534,6 +1534,15 @@ function OffSlide(props: {
         const off = reach();
         const glow = off && glowOf(ctx, scale, off, onLightPage(page));
         ctx.save();
+        if (glow) {
+          // Behind the shapes, before the fade: they cover it at their own sharpness (painted over them, the coarser
+          // glow lay on thin letters).
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalCompositeOperation = 'destination-over';
+          ctx.drawImage(glow.canvas, 0, 0, glow.sw, glow.sh, glow.x, glow.y, glow.w, glow.h);
+          ctx.restore();
+        }
         ctx.globalCompositeOperation = 'destination-out';
         ctx.globalAlpha = OFF_SLIDE_FADE;
         // Four plain strips around the slide: a clip to them took several times as long without a GPU.
@@ -1541,12 +1550,6 @@ function OffSlide(props: {
         ctx.fillRect(-x, LOGICAL_HEIGHT, LOGICAL_WIDTH + 2 * x, y);
         ctx.fillRect(-x, 0, x, LOGICAL_HEIGHT);
         ctx.fillRect(LOGICAL_WIDTH, 0, x, LOGICAL_HEIGHT);
-        if (glow) {
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.globalCompositeOperation = 'source-over';
-          ctx.globalAlpha = 1;
-          ctx.drawImage(glow.canvas, 0, 0, glow.sw, glow.sh, glow.x, glow.y, glow.w, glow.h);
-        }
         ctx.restore();
       }}
     />
@@ -1625,9 +1628,6 @@ function glowOf(
   glow.globalCompositeOperation = 'source-in';
   glow.fillStyle = look.color;
   glow.fillRect(0, 0, sw, sh);
-  // The shapes themselves stay as they are drawn.
-  glow.globalCompositeOperation = 'destination-out';
-  glow.drawImage(shape.canvas, 0, 0, sw, sh, 0, 0, sw, sh);
   clearSlide(glow);
   return { canvas: glow.canvas, sw, sh, x, y, w, h };
 }
