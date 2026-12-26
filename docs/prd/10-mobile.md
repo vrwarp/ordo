@@ -7,6 +7,10 @@ everything and change a little; it never changes what is live. The design is
 PC's words: Audience, Stage and Bottom-Third Stream for the screens, the Lyric Script for a song's words;
 Setup, Screens and the Banner belong to the booth computer.
 
+**The order since 2026-12-25** ([design/28](../design/28-mobile.md) §17). This document was written for what is now
+Booth. Phone editing starts in Decks: drafts kept on the hub, then speakers fixing their own decks, then Booth's
+lyrics, the fast follows, plans, and musicians last. P1 to P3 below name parts of the design, not that order.
+
 ## Users
 
 | User                     | Needs on a phone                                                                                                        |
@@ -17,6 +21,19 @@ Setup, Screens and the Banner belong to the booth computer.
 | Tech volunteers          | Check slides on every screen, see whether media is ready, fix small things while preparing                              |
 | Communications volunteer | Add an announcement from a template with a photo from the camera roll; upload event photos                              |
 | Interpreters             | Read the week's words ahead of time, right-to-left text shown correctly                                                 |
+
+## Fixing a deck in Decks (first)
+
+- Open and go through a person's own decks and those shared with them. Whoever may edit a deck on a computer may edit it
+  here.
+- Fix words with every text tool of the computer, the common ones first. The slide is away while the keyboard is up and
+  back when it closes; a note says when the words do not fit their box.
+- Swap a photo from the camera roll or the shared media; crop, place and rotate it in its frame. Change the order of
+  slides. Undo each step.
+- Changes wait as a draft, "Not in the deck yet", until Done. The draft follows the person to a computer. Two people on
+  one slide: the slide's lock, and both versions kept.
+- Read-only while the deck is in a running service.
+- After the launch: the deck's history, a new deck, layouts and then moving boxes.
 
 ## Viewing the library (P1)
 
@@ -34,6 +51,8 @@ Setup, Screens and the Banner belong to the booth computer.
 - Reading works offline from the phone's copy, which says how old it is.
 
 ## Light changes (P2)
+
+Lyrics come first. What changes a plan waits until plans have a history, and the order of a song follows the lyrics.
 
 - Fix words in a slide, keeping its formatting; split a slide at the caret or into 2-line slides and merge
   slides, as the Lyric Script does on a computer, with its warning when a slide has more lines than the
@@ -71,6 +90,8 @@ Setup, Screens and the Banner belong to the booth computer.
 - P0 to P2: the edit PIN (or the operate PIN) on a phone gives a capped session that cannot run a service,
   delete, or change settings, fonts, themes or imports. Sessions last an hour; there is no "remember".
 - P1: an optional view PIN for musicians: reading only, without deck notes or unapproved photos.
+- With accounts ([design/34](../design/34-accounts-and-access.md)) a phone signs in with Google, for 90 days when kept.
+  This covers most of what the passes below were for. View-only access for musicians is still to be designed.
 - P3: per-phone passes, issued from the iPad or the booth computer by QR code or invite link, unlocked with
   Face ID or a fingerprint, named in History, revocable one by one.
 - A lost phone: change the edit PIN, which signs out every phone (P0 to P2), or revoke its pass (P3); the

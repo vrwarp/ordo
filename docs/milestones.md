@@ -113,7 +113,8 @@ requiring `x-ordo` from full sessions) sit behind **Phones are used during servi
 Settings → PINs and phones, off by default). Its gate is a rehearsal service with real outputs and phones
 (`pnpm soak --phones 20 --upload-video 500 --upload-photo`, design/23 "Soak test") plus device checks (keyboard
 open, VoiceOver and TalkBack, Request Desktop Website); the switch stays off until both pass (design/28 owner
-question 11). P1 to P3 stay candidates.
+question 11). P1 to P3 stay candidates, in a new order since 2026-12-25 (design/28 §17.2): drafts kept on the hub,
+fixing a deck in Decks, Booth's lyrics, the fast follows, plans, and musicians last.
 
 ## PowerPoint without LibreOffice (design/27 M9)
 

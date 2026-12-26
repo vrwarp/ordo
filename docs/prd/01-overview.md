@@ -57,8 +57,8 @@ measured rehearsal (see [milestones.md](../milestones.md)).
   viewing the library and light changes outside the service ([prd/10](10-mobile.md)), in the phases
   of design/28 §9 (P0 a phone is safe to sign in, with 44 px controls and without the canvas editor's
   code; P1 the library in your pocket; P2 light changes, the words editor reusing the Lyric Script's
-  operations; P3 passes for the whole team), after the first live service. Canvas editing stays on
-  computers and tablets.
+  operations; P3 passes for the whole team), after the first live service. Since 2026-12-25 they are built
+  in another order, with Decks first (design/28 §17.2). Canvas editing stays on computers and tablets.
 - Outputs on machines other than the booth computer (the design allows it; it is not exercised).
 - Multi-tenant or cloud-hosted hub.
 - Right-to-left text and auto-shrink (the editor leaves room for them).

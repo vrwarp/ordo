@@ -81,7 +81,7 @@ of the product refuses it). None of them works from end to end.
 | J15 | Add a Bible passage                        | Speaker                    | Yes     | A                                     |
 | J16 | Find a slide I made before                 | Speaker, collaborator      | Partly  | A                                     |
 | J17 | Bring over our Google Slides               | Collaborator               | Partly  | A                                     |
-| J18 | Fix a slide from a phone or an iPad        | Speaker, collaborator      | Partly  | A (iPad), C (phone)                   |
+| J18 | Fix a slide from a phone or an iPad        | Speaker, collaborator      | Partly  | A (iPad), design/28 §17 (phone)       |
 | J19 | Add a song from the library                | Room leader, operator      | Blocked | E                                     |
 | J20 | Make the song fit the room                 | Room leader, operator      | Blocked | E                                     |
 | J21 | Follow the band                            | Room leader, operator      | Partly  | E                                     |
@@ -343,7 +343,8 @@ reviewer who has no PIN for the library has read and commented on it.
 
 **Today (Decks).** Saves by itself, slide locks with Ask and Take over, both versions kept after a lost connection,
 comments with answers, a link to look or to comment ([ADR 0022](../adr/0022-links-to-one-deck.md)), and sharing with
-people and teams to view or to edit. Missing: a link that edits without an account, and names for versions. A phone shows previews ([prd/10](10-mobile.md)).
+people and teams to view or to edit. Missing: a link that edits without an account, and names for versions. On a phone a link shows
+every slide; Decks itself opens no deck there yet ([prd/10](10-mobile.md)).
 
 ## Afterward and elsewhere
 
@@ -435,12 +436,12 @@ them on. Most animations do not come over. Imports are refused while a service i
 ### J18. Fix a slide from a phone or an iPad
 
 **The journey.** Someone messages "the date on slide 4 is wrong". On an iPad, open the deck and change anything. On a
-phone, open the slide, change its words, done.
+phone, open the slide, change its words, press Done.
 
 **Done when.** A wrong word is fixed from a phone in under a minute, and the slide lock is respected.
 
-**Today.** An iPad has the whole editor ([prd/03](03-editor.md) "On an iPad"). A phone shows previews and changes
-nothing; a words editor for it is designed and not built (design/28 §2.7).
+**Today.** An iPad has the whole editor ([prd/03](03-editor.md) "On an iPad"). A phone lists
+and searches decks and opens none; what it will do is planned and not built (design/28 §17).
 
 ## Songs in a deck
 
