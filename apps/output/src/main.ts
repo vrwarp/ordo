@@ -154,7 +154,7 @@ window.addEventListener(
       if (!action) return;
       e.preventDefault();
       host.onGesture();
-      tellOpener(action);
+      tellOpener(action, { key: e.key });
       return;
     }
     // Every other key is ignored, but counts as a gesture for fullscreen and audio.

@@ -338,6 +338,18 @@
   font-size: 20px;
   font-variant-numeric: tabular-nums;
 }
+.presenter-bar .typed {
+  color: var(--fg2);
+}
+.presenter-clock {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .presenter-grid {
   flex: 1;
   min-height: 0;

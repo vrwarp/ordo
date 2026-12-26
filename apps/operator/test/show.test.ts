@@ -74,10 +74,25 @@ afterEach(() => {
 /** What a reload leaves of the page: the mark, and the window. */
 const reloaded = () => {
   who.end = undefined;
-  useShow.setState({ deckId: undefined, where: undefined, windowClosed: false });
+  useShow.setState({ deckId: undefined, where: undefined, windowClosed: false, startedAt: undefined });
 };
 
 describe('a show', () => {
+  it('knows when it began, also after a reload and when its window is opened again', () => {
+    vi.useFakeTimers({ now: 5000 });
+    present(ctl, 'd1');
+    vi.setSystemTime(65_000);
+    reloaded();
+    resumeShow(ctl);
+    expect(useShow.getState().startedAt).toBe(5000);
+    reopen(ctl, [{ label: 'A', left: 0, top: 0, width: 1280, height: 720 }]);
+    reloaded();
+    resumeShow(ctl);
+    expect(useShow.getState().startedAt).toBe(5000);
+    endShow(ctl);
+    expect(useShow.getState().startedAt).toBeUndefined();
+    vi.useRealTimers();
+  });
   it('ends with signing out, and its window closes', async () => {
     present(ctl, 'd1');
     expect(useShow.getState().deckId).toBe('d1');

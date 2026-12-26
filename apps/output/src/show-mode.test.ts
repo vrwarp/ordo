@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { showEnds } from './show-mode.ts';
+import { showEnds, showKeyAction } from './show-mode.ts';
 
 describe('what ends a show in its own window', () => {
   it.each([
@@ -18,4 +18,14 @@ describe('what ends a show in its own window', () => {
     expect(showEnds({ notWho: 'maria' }, 'show-1', '')).toBe(false);
     expect(showEnds({ id: 'show-1' }, 'show-1', '')).toBe(true);
   });
+});
+
+describe('a key in the window of a show', () => {
+  const key = (k: string, ctrlKey = false) =>
+    showKeyAction({ key: k, ctrlKey, metaKey: false, altKey: false });
+  it('of a number goes to Decks, which puts the number together', () => {
+    expect(key('7')).toBe('digit');
+    expect(key('7', true)).toBeUndefined();
+  });
+  it('that means nothing is left alone', () => expect(key('q')).toBeUndefined());
 });

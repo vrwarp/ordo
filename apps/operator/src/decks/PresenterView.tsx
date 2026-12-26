@@ -1,18 +1,22 @@
-import type { Media, Presentation, Slide } from '@ordo/domain';
+import { formatDuration, type Media, type Presentation, type Slide } from '@ordo/domain';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { NoteText } from '../components/NoteText.tsx';
 import { Icon } from '../components/Icons.tsx';
 import { useMediaLookup, useVisible } from '../hooks.ts';
+import { formatTime } from '../i18n/index.ts';
 import { linkAreas } from '../lib/linkAreas.ts';
 import { controller } from '../services/controller.ts';
 import { onFontsChanged } from '../services/fonts.ts';
 import {
   endShow,
+  forgetNumber,
   listenToWindow,
   reopen,
   showKey,
   showLinks,
   showScreens,
+  slideCount,
+  typeNumber,
   useShow,
 } from '../services/show.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
@@ -168,6 +172,11 @@ export function PresenterView({ id }: { id: string }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || (e.target as Element | null)?.closest?.('[data-keys="off"], input, textarea'))
         return;
+      // A number, then Enter: before a button that has the focus takes the Enter.
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && typeNumber(ctl, e.key)) {
+        e.preventDefault();
+        return;
+      }
       const a = showKey(e);
       // A clicker's start button sends F5 or Escape: neither reloads nor ends a show.
       if (!a) {
@@ -182,6 +191,7 @@ export function PresenterView({ id }: { id: string }) {
     };
     window.addEventListener('keydown', onKey);
     return () => {
+      forgetNumber();
       off();
       window.removeEventListener('keydown', onKey);
     };
@@ -303,6 +313,7 @@ export function PresenterView({ id }: { id: string }) {
             <span className="count" data-count>
               {at >= 0 ? `${at + 1} / ${shown.length}` : `– / ${shown.length}`}
             </span>
+            <TypedNumber />
             <span className="spacer" />
             <button
               type="button"
@@ -351,6 +362,7 @@ export function PresenterView({ id }: { id: string }) {
         </section>
         <Splitter main={main} value={prefs.split} onChange={(split) => setPref({ split })} />
         <aside className="presenter-side">
+          <ShowClock />
           {prefs.grid && (
             <div className="presenter-previews">
               <figure>
@@ -403,6 +415,44 @@ export function PresenterView({ id }: { id: string }) {
         </aside>
       </div>
     </div>
+  );
+}
+
+/** The number being typed, and what Enter will do with it. */
+function TypedNumber() {
+  const typed = useShow((s) => s.typed);
+  const count = slideCount();
+  return (
+    <span className="typed" role="status" data-typed>
+      {typed && (Number(typed) <= count ? `Slide ${typed}: press Enter` : `No slide ${typed}`)}
+    </span>
+  );
+}
+
+/** The time, and how long the show has been on. */
+function ShowClock() {
+  const startedAt = useShow((s) => s.startedAt);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    // At each full second of the show, so that none is left out.
+    const tick = () => {
+      const at = Date.now();
+      setNow(at);
+      t = setTimeout(tick, 1000 - ((((at - (startedAt ?? 0)) % 1000) + 1000) % 1000));
+    };
+    tick();
+    return () => clearTimeout(t);
+  }, [startedAt]);
+  return (
+    <section className="presenter-clock" aria-label="Time">
+      <time data-clock>{formatTime(now)}</time>
+      {startedAt !== undefined && (
+        <span title="Since the show began" data-elapsed>
+          {formatDuration(Math.max(0, now - startedAt))}
+        </span>
+      )}
+    </section>
   );
 }
 
