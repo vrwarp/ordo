@@ -1,7 +1,7 @@
 # Decks that belong to a team
 
-**Agreed as a model, not built.** The rules are in [design/35](../design/35-team-owned-decks.md). Until they are built,
-[prd/12](12-teams.md) and [prd/13](13-sharing.md) say what ordo does.
+**Built in 0.25.0.** The rules are in [design/35](../design/35-team-owned-decks.md). "Today" below is what ordo did before.
+[prd/12](12-teams.md) and [prd/13](13-sharing.md) hold where the last table does not say otherwise.
 
 **The aim:** anybody can say where a deck lives, who looks after it, and what a button will do to it, without knowing how
 sharing works.
@@ -101,14 +101,14 @@ when** what matters is kept, and Ruth could bring all of it back for 30 days.
 
 ## Why it is cleaner
 
-| Question                                 | Today                                                          | Then                                              |
-| ---------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------- |
-| Where is this deck?                      | In every list it is shared with                                | In one place. Elsewhere it is marked as shared    |
-| Whose is it?                             | A person's, or nobody's, which means Booth's                   | The person's or team's where it lives             |
-| What does Move do?                       | Changes the folder, and by that perhaps who has it             | Changes where it lives                            |
-| What does Delete do?                     | Archive or delete for good, by who asks                        | The trash, always                                 |
-| Who may do this?                         | By owner, share, folder and whether there is an owner          | Member or manager                                 |
-| What is Booth?                           | An app, a list, a share, and in effect an owner                | A team, with an app of its own                    |
+| Question             | Today                                                 | Then                                           |
+| -------------------- | ----------------------------------------------------- | ---------------------------------------------- |
+| Where is this deck?  | In every list it is shared with                       | In one place. Elsewhere it is marked as shared |
+| Whose is it?         | A person's, or nobody's, which means Booth's          | The person's or team's where it lives          |
+| What does Move do?   | Changes the folder, and by that perhaps who has it    | Changes where it lives                         |
+| What does Delete do? | Archive or delete for good, by who asks               | The trash, always                              |
+| Who may do this?     | By owner, share, folder and whether there is an owner | Member or manager                              |
+| What is Booth?       | An app, a list, a share, and in effect an owner       | A team, with an app of its own                 |
 
 ## What gets harder
 
@@ -119,11 +119,11 @@ when** what matters is kept, and Ruth could bring all of it back for 30 days.
 
 ## Journeys that change elsewhere
 
-| Journey                                   | What changes                                                                                 |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------- |
-| T1 Start a team (prd/12)                  | Its last step gets shorter: what is made on the team's page is the team's                    |
-| T10 The team's folder feeds Sunday        | The folder is Youth's and not Ben's. Shared with Booth, as before                            |
-| S5 Tidy the team folder (prd/13)          | Becomes D5 for what the team owns. As before for a person's folder                           |
-| S6 Move it where it belongs               | As before between folders of one team; between teams it is D6                                |
-| S8 What happened to my deck?              | For a team's deck its managers are told                                                      |
-| S11 Booth stays limited                   | The PIN may also delete to the trash and restore                                             |
+| Journey                            | What changes                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------- |
+| T1 Start a team (prd/12)           | Its last step gets shorter: what is made on the team's page is the team's |
+| T10 The team's folder feeds Sunday | The folder is Youth's and not Ben's. Shared with Booth, as before         |
+| S5 Tidy the team folder (prd/13)   | Becomes D5 for what the team owns. As before for a person's folder        |
+| S6 Move it where it belongs        | As before between folders of one team; between teams it is D6             |
+| S8 What happened to my deck?       | For a team's deck its managers are told                                   |
+| S11 Booth stays limited            | The PIN may also delete to the trash and restore                          |

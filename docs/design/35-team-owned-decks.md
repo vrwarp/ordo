@@ -1,9 +1,8 @@
 # Design 35: Decks that belong to a team, and a trash
 
-**Status: the rules are agreed (§9), nothing is built.** Before step 2 of §8 it needs an ADR that amends
-[ADR 0027](../adr/0027-owners-and-shares.md) (one owner, or the church), and it changes
-[design/34 §4](34-accounts-and-access.md), [prd/12](../prd/12-teams.md) and [prd/13](../prd/13-sharing.md), which today
-exclude folders owned by a team.
+**Status: built** (0.25.0, all three steps of §8 at once). The decision record is
+[ADR 0029](../adr/0029-decks-that-belong-to-a-team.md), the journeys are [prd/14](../prd/14-team-decks.md), and §10 says what differs
+from the plan below.
 
 ## 1. Why
 
@@ -51,13 +50,13 @@ into an app, and a team manager must not be able to let people run a service.
 
 "Move…" offers My decks, each team the person is in, and the folders of both.
 
-| From             | To               | Who                                   | What the window says                                                     |
-| ---------------- | ---------------- | ------------------------------------- | ------------------------------------------------------------------------ |
-| My decks         | A team           | Its owner, who is in that team        | "Youth will own this. You can still edit it, but not move it out again." |
-| A team           | The same team    | Its members                           | Who gains and loses access, if a folder's shares change that             |
-| A team           | Another team     | A manager of the first, in the second | "Booth will own this", and who loses it                                  |
-| A team           | Own My decks     | A manager                             | "You will own this. Youth loses it."                                     |
-| Somebody else's  | Anywhere outside | Nobody but its owner                  | Offers a copy                                                            |
+| From            | To               | Who                                   | What the window says                                                     |
+| --------------- | ---------------- | ------------------------------------- | ------------------------------------------------------------------------ |
+| My decks        | A team           | Its owner, who is in that team        | "Youth will own this. You can still edit it, but not move it out again." |
+| A team          | The same team    | Its members                           | Who gains and loses access, if a folder's shares change that             |
+| A team          | Another team     | A manager of the first, in the second | "Booth will own this", and who loses it                                  |
+| A team          | Own My decks     | A manager                             | "You will own this. Youth loses it."                                     |
+| Somebody else's | Anywhere outside | Nobody but its owner                  | Offers a copy                                                            |
 
 - The second sentence of the first row is left out for a manager.
 - Shares set on the deck itself go with it. Those it had from its old folder end. The window lists the outcome before the
@@ -108,15 +107,15 @@ For everything, My decks too, so that there is one meaning of Delete.
 
 Nothing changes hands without somebody doing it, except what has no owner.
 
-| Today                                       | After                                                             |
-| ------------------------------------------- | ----------------------------------------------------------------- |
-| No owner, shared with Booth                 | Booth's. Its other shares stay, Everyone included                 |
-| No owner, not shared with Booth             | Booth's too, so Booth **gains** it. Admins see the list           |
-| A person's, in their own or no folder       | Unchanged                                                         |
-| A person's, in a folder nobody owns         | Unchanged owner, taken to their My decks; whoever had it keeps it |
-| A person's folder shared with a team        | Unchanged. Its owner is offered "Move it to Youth" once           |
-| Songs, playlists, shared media              | Booth's, by the rules they have now                               |
-| Archived                                    | Archived, in the place it lives in                                |
+| Today                                 | After                                                             |
+| ------------------------------------- | ----------------------------------------------------------------- |
+| No owner, shared with Booth           | Booth's. Its other shares stay, Everyone included                 |
+| No owner, not shared with Booth       | Booth's too, so Booth **gains** it. Admins see the list           |
+| A person's, in their own or no folder | Unchanged                                                         |
+| A person's, in a folder nobody owns   | Unchanged owner, taken to their My decks; whoever had it keeps it |
+| A person's folder shared with a team  | Unchanged. Its owner is offered "Move it to Youth" once           |
+| Songs, playlists, shared media        | Booth's, by the rules they have now                               |
+| Archived                              | Archived, in the place it lives in                                |
 
 What people lose by this: with the PIN, or with Booth access and no admin right, a church deck can be deleted for good today.
 After, it goes to the trash. Somebody with "can edit" through Everyone alone can no longer archive one.
@@ -148,3 +147,21 @@ By the owner, 2026-12-26:
 2. **The PIN may delete to the trash**, as it can be undone for 30 days. The trash says "Booth computer".
 3. **Archive stays** beside the trash: removing it would leave the decks archived today without a place.
 4. **Whoever moves a deck to a team can undo it** right after (§4).
+
+## 10. As built
+
+The rule is in `apps/hub/src/access.ts`, moving and Undo in `places.ts`, the trash in `trash.ts`. In Decks the lists are made in
+`decks/deckList.ts`; the trash is `decks/TrashList.tsx`. `e2e/team-decks.spec.ts` goes through D1 to D12.
+
+- **The owner's column is used after all**, with `team:<id>` in it, and not a column of its own: every query about owners stays one
+  query, and the mark on the database keeps older builds out in any case.
+- **What Booth gained at the update** is one line in the access log with the number, not a list for admins: a row there never
+  holds a deck's name.
+- **"Move to Youth" is in the menu** of what somebody lends the team, for its owner. Nobody is asked about it once.
+- **Who is in Booth** comes from `GET /teams/booth`, for whoever has Booth, and with the PIN.
+- **A person's pictures** that a team's deck uses go on being theirs, and stay with the deck when the person is removed or their files are
+  handed over.
+- **"Shared with me" also lists** what is shared with a team of mine, so that everything I may open is in a list that is not a team's.
+- **The storage page** does not say how much the trash holds.
+- **The message with Undo** stays for 15 seconds, and only the last one is shown. The hub would allow it for ten minutes.
+- **A hub without accounts** has no places and no trash. "Remove…" there asks as before.
