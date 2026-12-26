@@ -294,6 +294,7 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     if (u.uFlat) gl.uniform1f(u.uFlat, s.finish && FINISHES[s.finish]!.flat && s.finishAmt > 0.5 ? 1 : 0);
     if (u.uAmt) gl.uniform1f(u.uAmt, amt);
     if (u.uScale) gl.uniform1f(u.uScale, s.scale);
+    if (u.uSwell) gl.uniform1f(u.uSwell, s.swell ? 1 : 0);
     return u;
   }
 
@@ -422,7 +423,10 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     depth = s.shade ? (1 - (SHADES[s.shade]!.fade ?? SHADE_FADE) * level) * s.shadeAmt : 1;
     // On the plain the symbol stands on the low hill, as high as the ground's own distance makes it.
     if (s.onHill && s.y === undefined) symbol.set([s.x, -0.2 + 0.045 - 0.5 / 6, (3.3 * 0.5) / 6]);
-    else symbol.set([s.x, s.y ?? -0.24, s.height ?? 0.46]);
+    else {
+      const h = s.height ?? 0.46;
+      symbol.set([s.x, s.y ?? (s.look === 2 ? -h * 0.52 : -0.24), h]);
+    }
     // A grace note belongs to a slot of time that only counts up, so its order never comes back.
     grace[3] = 0;
     if (s.grace) {

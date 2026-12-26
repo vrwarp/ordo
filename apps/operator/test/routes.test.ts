@@ -54,10 +54,12 @@ function before(r: Route, role: 'operate' | 'edit', profile: 'full' | 'edit'): P
       return { page: 'setup', props: {} };
     case 'previews':
       return { page: 'previews', props: { id: r.id, slideId: r.slideId } };
+    case 'view':
+      return { page: null, redirect: { name: 'previews', id: r.id }, replace: true };
   }
 }
 
-const NEVER_COMPACT = new Set(['edit', 'live', 'settings', 'setup']);
+const NEVER_COMPACT = new Set<string>(['edit', 'live', 'settings', 'setup']);
 
 describe('pageFor', () => {
   it('regular and not restricted: today’s rules for every route, role and profile', () => {
@@ -87,13 +89,30 @@ describe('pageFor', () => {
               if (d.page === 'previews') expect(d.props.id, at).toBeTruthy();
             } else if ('redirect' in d) {
               expect(d.replace, at).toBe(true);
-              expect(d.redirect, at).toEqual(compactRedirect(r));
+              expect(d.redirect, at).toEqual(compactRedirect(r, layout));
             } else throw new Error(`${at}: renders nothing without a redirect`);
           }
   });
 
-  it('the canvas editor goes to the presentation’s previews; refused pages to the Library', () => {
-    const ctx = { role: 'operate', profile: 'edit', layout: 'compact', restricted: true } as const;
+  it('a presentation’s page and its words, and what a link to them opens elsewhere', () => {
+    const phone = { role: 'operate', profile: 'edit', layout: 'compact', restricted: true } as const;
+    expect(pageFor({ name: 'edit', id: 'a/b' }, phone)).toEqual({ page: 'words', props: { id: 'a/b' } });
+    const view = { name: 'view', id: 'a/b', planId: 'p', itemId: 'i' } as const;
+    expect(routeHash(view)).toBe('#/view/a%2Fb/p/i');
+    expect(parseRoute(routeHash(view))).toEqual(view);
+    expect(parseRoute('#/view/x')).toEqual({ name: 'view', id: 'x' });
+    expect(parseRoute('#/view')).toBeNull();
+    expect(pageFor(view, phone)).toEqual({ page: 'view', props: { id: 'a/b', planId: 'p', itemId: 'i' } });
+    for (const restricted of [true, false])
+      expect(pageFor(view, { ...phone, layout: 'regular', restricted })).toEqual({
+        page: null,
+        redirect: { name: 'previews', id: 'a/b' },
+        replace: true,
+      });
+  });
+
+  it('on a phone’s regular layout the canvas editor goes to the previews; refused pages to the Library', () => {
+    const ctx = { role: 'operate', profile: 'edit', layout: 'regular', restricted: true } as const;
     expect(pageFor({ name: 'edit', id: 'a/b' }, ctx)).toEqual({
       page: null,
       redirect: { name: 'previews', id: 'a/b' },

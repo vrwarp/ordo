@@ -68,14 +68,17 @@ const NEVER = [
   '.editor',
 ];
 
-/** The compact route's layout checks, plus nothing of the editor and no Edit control. */
+/** The compact route's layout checks, plus nothing of the editor and no Edit control but a plan's own (§17.8). */
 async function compactRouteChecks(page: Page, where: string): Promise<void> {
+  const edits = where.startsWith('a plan') ? 1 : 0;
+  // The page of a plan comes with its own chunk.
+  if (where.includes(' plan')) await expect(page.locator('[data-plan-opens]')).toHaveCount(0);
   expect(await layoutChecks(page, where)).toEqual([]);
   for (const sel of NEVER) expect(await page.locator(sel).count(), `${where}: ${sel}`).toBe(0);
   expect(
     await page.getByRole('button', { name: /^edit\b/i }).count(),
     `${where}: an Edit button (§8 "a live plan shows no Edit")`,
-  ).toBe(0);
+  ).toBe(edits);
   expect(await page.getByRole('link', { name: /^edit\b/i }).count(), `${where}: an Edit link`).toBe(0);
 }
 
@@ -385,12 +388,27 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     await expect(page.getByText('No presentations match “nothing like this”.')).toBeVisible();
     await search.fill('');
     await expect(rows).toHaveCount(2);
-    // A row opens the presentation's previews; Back (the button) returns to the list by the browser's back.
+    // The words are found as well as the title, and the row says where.
+    await search.fill('how sweet the');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.locator('[data-found-line]')).toContainText('Amazing grace how sweet the sound');
+    await search.fill('');
+    // A row opens the presentation's page, with its words; its slides open the previews. Back (the button) returns by the
+    // browser's back.
     const before = await page.evaluate(() => history.length);
     await rows.filter({ hasText: 'Amazing Grace' }).tap();
-    await expect(page).toHaveURL(new RegExp(`#/previews/${seeded.otherSong}$`));
+    await expect(page).toHaveURL(new RegExp(`#/view/${seeded.otherSong}$`));
     await expect(page.locator('[data-compact-header] h1')).toHaveText('Amazing Grace');
     await expect(page.locator('nav.tabbar')).toHaveCount(0);
+    await expect(page.locator('[data-words-slide]').first()).toContainText(
+      'Amazing grace how sweet the sound',
+    );
+    await expect(page.getByRole('link', { name: 'Edit words' })).toBeVisible();
+    expect(await layoutChecks(page, 'the words of a song')).toEqual([]);
+    await page.getByRole('button', { name: 'Slides' }).tap();
+    await expect(page.locator('[data-view-slide] img').first()).toBeVisible();
+    expect(await layoutChecks(page, 'the slides of a song')).toEqual([]);
+    await page.locator('[data-view-slide]').first().tap();
     await expect(page.locator('[data-slide-position]')).toHaveText(`Slide 1 of ${seeded.slides.length}`);
     await expect(page.locator('[data-look-preview]').first()).toBeVisible();
     await page.getByRole('button', { name: 'Next' }).tap();
@@ -398,13 +416,15 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     await expect(page).toHaveURL(new RegExp(`#/previews/${seeded.otherSong}/${seeded.slides[1]}$`));
     await page.getByRole('button', { name: 'Previous' }).tap();
     await expect(page.locator('[data-slide-position]')).toHaveText(`Slide 1 of ${seeded.slides.length}`);
+    // Stepping slides replaced the entry: the history grew by the page and its previews.
+    expect(await page.evaluate(() => history.length)).toBe(before + 2);
+    await page.locator('[data-back]').tap();
+    await expect(page).toHaveURL(new RegExp(`#/view/${seeded.otherSong}$`));
     await page.locator('[data-back]').tap();
     await expect(page).toHaveURL(/#\/library$/);
-    // Stepping slides replaced the entry: the list is where the row was tapped, history did not grow.
-    expect(await page.evaluate(() => history.length)).toBe(before + 1);
-    // The browser's own back from the previews returns to the list too.
+    // The browser's own back from the page returns to the list too.
     await rows.filter({ hasText: 'Amazing Grace' }).tap();
-    await expect(page).toHaveURL(new RegExp(`#/previews/${seeded.otherSong}$`));
+    await expect(page).toHaveURL(new RegExp(`#/view/${seeded.otherSong}$`));
     await page.goBack();
     await expect(page).toHaveURL(/#\/library$/);
     await expect(page.locator('nav.tabbar')).toBeVisible();
@@ -425,9 +445,9 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     await expect(items).toHaveCount(2);
     await expect(items.nth(0)).toContainText('Amazing Grace');
     await expect(items.nth(1)).toContainText('Be Thou My Vision');
-    // An item opens its previews; Back returns to the plan it came from.
+    // An item opens its page; Back returns to the plan it came from.
     await items.nth(1).getByRole('link').tap();
-    await expect(page).toHaveURL(new RegExp(`#/previews/${seeded.liveSong}$`));
+    await expect(page).toHaveURL(new RegExp(`#/view/${seeded.liveSong}/${seeded.otherPlan}/`));
     await page.locator('[data-back]').tap();
     await expect(page).toHaveURL(new RegExp(`#/playlists/${seeded.otherPlan}$`));
     await page.locator('[data-back]').tap();
@@ -463,7 +483,7 @@ test('the empty states on a fresh hub', async ({ page }) => {
     await go(page, '#/library/media');
     await expect(page.getByText('No media yet.')).toBeVisible();
     await go(page, '#/playlists');
-    await expect(page.getByText('No plans yet. Plans are made on a computer or iPad.')).toBeVisible();
+    await expect(page.getByText('No plans yet. The first one is made on a computer or iPad.')).toBeVisible();
     await compactRouteChecks(page, 'empty plans');
   } finally {
     await api.dispose();
@@ -489,7 +509,7 @@ test('Live now: the plan and its lock count, never the live slide; offline it sa
     await expect(page.locator('[data-live-chip]')).toHaveCount(0);
     await strip.tap();
     await expect(page.locator('[data-live-sheet]')).toHaveText(
-      'A service is running at the venue. Sunday Service and its 1 presentation are locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
+      'A service is running at the venue. Sunday Service and its 1 presentation are locked until it ends. You can look at everything here.',
     );
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-live-sheet]')).toHaveCount(0);
@@ -530,7 +550,7 @@ async function tapPin(page: Page, pin: string): Promise<void> {
   await ok.tap();
 }
 
-const PHONE_LINE = 'On a phone you can look at everything. Changes are made on a computer or iPad.';
+const PHONE_LINE = 'On a phone you can change songs and plans. Services are run from a computer or iPad.';
 
 test('sign-in on a phone: cap light and never remembered, its line and host, the lockout says when', async ({
   page,

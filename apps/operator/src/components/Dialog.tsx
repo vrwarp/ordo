@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCurrentLayout } from '../lib/layout.ts';
+import { useViewportHeight } from './viewport.ts';
 import { installDialogEscape, openerFor, registerModal, registerSheet } from './dialogEscape.ts';
 import { Icon } from './Icons.tsx';
 
@@ -17,6 +18,8 @@ export function Dialog(props: {
   // The compact layout (a phone) shows every dialog as a bottom sheet (design/28 §2.2 "Sheets"); the regular
   // layout's dialog below is unchanged (the live keys' focus rules of design/15 "Dialogs" depend on it).
   const sheet = useCurrentLayout() === 'compact';
+  // A sheet stands on the keyboard, not behind it.
+  useViewportHeight(sheet);
   // The control the sheet opened from, read before this dialog takes focus (a sheet only).
   const [opener] = useState(() => (sheet ? openerFor() : null));
   const titleId = useId();

@@ -456,7 +456,7 @@ void main() {
  */
 const SHINE = `${FROM}
 ${WORDS}
-uniform float uCore;
+uniform float uCore, uSwell;
 void main() {
   vec3 s = texelFetch(uBelow, ivec2(gl_FragCoord.xy), 0).rgb;
   vec4 w = texelFetch(uAlso, ivec2(0), 0);
@@ -464,7 +464,8 @@ void main() {
   k *= k;
   // The more of the light stands behind the words, the less all of it shines, so that no edge runs through it.
   k = uCore*32.*k/(k+9.)*exp2(-1.5*calm(raw()))/(1.+uWords.y*1.5*w.y);
-  o = vec4(s*(1.+k/t), 1);
+  float sw = uSwell > .5 ? mix(.55, 1.22, uLev) : 1.;
+  o = vec4(s*(1.+k/t)*sw, 1);
 }`;
 
 /**
@@ -487,11 +488,13 @@ void main() {
 
 /** Look 2: lays the glow on the picture. It lies in the air behind what stands dark before a light. */
 const AIR = `${FROM}
+uniform float uSwell;
 void main() {
   vec4 g = texture(uAlso, gl_FragCoord.xy/uRes);
   vec3 c = max(texelFetch(uBelow, ivec2(gl_FragCoord.xy), 0).rgb, 0.);
   float y = dot(c, vec3(.2126, .7152, .0722))+.004;
-  o = vec4(c+.36*g.rgb*y/(y+.35*g.a), g.a);
+  float bloom = uSwell > .5 ? .36*mix(.65, 1.10, uLev) : .36;
+  o = vec4(c+bloom*g.rgb*y/(y+.35*g.a), g.a);
 }`;
 
 /**
@@ -585,16 +588,17 @@ void main() {
   if (z > top) c *= top/z;
   if (uTone > .5) {
     vec3 lab = toLab(c);
-    float t = clamp(sqrt(max(dot(c, Y), 0.)/max(uLook == 2 ? .55 : uCeil, 1e-4)), 0., 1.);
-    vec3 baseHue = mix(uP2, uP1, .28);
+    float t = pow(clamp(sqrt(max(dot(c, Y), 0.)/max(uLook == 2 ? .28 : uCeil, 1e-4)), 0., 1.), .82);
+    vec3 baseHue = mix(uP2, uP1, .32);
     float zm = uZone*exp(-pow(length((p-vec2(0., uWords.x))/vec2(.68, .22)), 4.));
-    float L = mix(.955, .805, t*.85);
-    L = mix(L, .965, zm*.45);
-    vec2 ab = mix(baseHue.yz*.22, lab.yz*.58, sm(.08, .85, t));
-    ab *= 1.-zm*.35;
+    float L = mix(.955, .695, t*.92);
+    L = mix(L, max(L, .91), zm*.65);
+    vec2 ab = mix(baseHue.yz*.30, lab.yz*.88, sm(.05, .75, t));
+    ab *= 1.-zm*.32;
     c = clamp(lin(vec3(L, ab)), 0., 1.);
     float yl = dot(c, Y);
-    if (yl < .56) c = mix(c, vec3(.92), clamp((.56-yl)/max(.92-yl, 1e-3), 0., 1.));
+    float floorY = mix(.48, .64, zm);
+    if (yl < floorY) c = mix(c, vec3(.93, .91, .87), clamp((floorY-yl)/max(.91-yl, 1e-3), 0., 1.));
   }
   vec3 n = vec3(pcg(uvec3(gl_FragCoord.xy, uint(uGrain))))/4294967295.;
   o = vec4(srgb(c)+(n.x+n.y-1.)*1.3/255., 1);

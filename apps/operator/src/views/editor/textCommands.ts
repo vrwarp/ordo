@@ -1,5 +1,5 @@
 import { type SlideObject, safeLink, type TextObject } from '@ordo/domain';
-import { wordRangeAt } from '@ordo/renderer';
+import { wordRangeAt } from '@ordo/renderer/text/wordRange.ts';
 import { create } from 'zustand';
 import { formatSelection, inlineText, resizeSelection, setParagraphs, typeText } from './actions.ts';
 import { barState, togglePatch } from './textFormat.ts';

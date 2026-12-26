@@ -475,6 +475,30 @@ export const PORT_TABLE = {
     what: '0 hub with accounts, 1 the pretend Google',
   },
   'touch-holds': { offset: 720, count: 1, spec: 'touch-holds.spec.ts', what: 'hub' },
+  'phone-decks': {
+    offset: 725,
+    count: 8,
+    spec: 'phone/decks.spec.ts',
+    what: '0 webkit-iphone (hub, the pretend Google), 2 chromium-android (the same); 4 and 6 test 2, 5 and 7 test 3 (hub)',
+  },
+  'phone-words': {
+    offset: 733,
+    count: 4,
+    spec: 'phone/words.spec.ts',
+    what: 'test k: 2k webkit-iphone, 2k+1 chromium-android',
+  },
+  'phone-plans': {
+    offset: 737,
+    count: 4,
+    spec: 'phone/plans.spec.ts',
+    what: 'test k: 2k webkit-iphone, 2k+1 chromium-android',
+  },
+  'phone-musician': {
+    offset: 741,
+    count: 4,
+    spec: 'phone/musician.spec.ts',
+    what: '0 webkit-iphone (hub, the pretend Google), 2 chromium-android (the same)',
+  },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

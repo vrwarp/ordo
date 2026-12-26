@@ -28,7 +28,9 @@ const within = <T>(p: Promise<T>, ms: number): Promise<T | undefined> =>
 /** What is not saved, once the autosaves that wait are done, or have had that long. */
 async function unsavedAfter(ms: number): Promise<UnsavedItem[]> {
   const done = await within(flushDebouncedItems(), ms);
-  return done === undefined ? Object.values(useUnsaved.getState().items) : visibleUnsavedItems();
+  const items = done === undefined ? Object.values(useUnsaved.getState().items) : visibleUnsavedItems();
+  const kept = await Promise.all(items.map((it) => (it.waits ? within(it.waits(), ms) : false)));
+  return items.filter((_, i) => !kept[i]);
 }
 
 /**

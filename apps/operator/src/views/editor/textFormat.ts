@@ -1,4 +1,4 @@
-import { hexToRgba, type Rgba, type TextObject, type TextStyle } from '@ordo/domain';
+import { hexToRgba, type Rgba, type SlideObject, type TextObject, type TextStyle } from '@ordo/domain';
 import { formatSelection, resizeSelection, setParagraphs, type TextTargetArg } from './actions.ts';
 import { refocusText } from './formatControls.tsx';
 import {
@@ -214,6 +214,15 @@ export type SetTextStyle = (
   key: string,
   overridePath?: string | string[],
 ) => void;
+
+/** `setStyle` for a text object through the bar's `setObj` (the undo key `style:<id>:<field>`). */
+export function textObjectStyle(
+  id: string,
+  setObj: (fn: (x: SlideObject) => SlideObject, key?: string, overridePath?: string | string[]) => void,
+): SetTextStyle {
+  return (fn, key, overridePath) =>
+    setObj((x) => (x.type === 'text' ? { ...x, style: fn(x.style) } : x), `style:${id}:${key}`, overridePath);
+}
 
 type HAlign = TextStyle['align'];
 

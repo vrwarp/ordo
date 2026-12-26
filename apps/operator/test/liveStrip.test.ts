@@ -22,7 +22,7 @@ describe('liveStrip', () => {
       locked: 3,
     });
     expect(liveSheetText(s)).toBe(
-      'A service is running at the venue. Sunday Service and its 3 presentations are locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
+      'A service is running at the venue. Sunday Service and its 3 presentations are locked until it ends. You can look at everything here.',
     );
   });
 

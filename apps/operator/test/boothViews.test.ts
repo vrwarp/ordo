@@ -23,7 +23,7 @@ import { useOwnDecks } from '../src/state/ownDecks.ts';
 import { usePlaylistChecks } from '../src/state/playlistCheck.ts';
 import { usePlaylistOutbox } from '../src/state/playlistOutbox.ts';
 import { MediaP0 } from '../src/views/compact/MediaP0.tsx';
-import { PlansP0 } from '../src/views/compact/PlansP0.tsx';
+import PlanPage from '../src/views/plans/PlanPage.tsx';
 import { OwnerTag } from '../src/views/library/OwnerTag.tsx';
 import { DegradedBanner } from '../src/views/live/DegradedBanner.tsx';
 import { LocalGoLiveDialog } from '../src/views/live/LiveDialogs.tsx';
@@ -224,7 +224,7 @@ describe('whose a deck is', () => {
 
 describe('phones', () => {
   it('a plan says why an item is missing', () => {
-    const plan = () => html(createElement(PlansP0, { id: 'pl' }));
+    const plan = () => html(createElement(PlanPage, { plan: pl }));
     Object.assign(usePlaylistChecks.getInitialState(), {
       pl: { key: 'priv', at: Date.now(), decks: { priv: { why: 'not_shared' } } },
     });

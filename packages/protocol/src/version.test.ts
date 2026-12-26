@@ -250,12 +250,14 @@ import { APP_VERSION } from './index.ts';
 // landscape passes (`pan`). A tab still running 0.26.0 would drop it on saving, and draw the shadow at rest.
 // 0.28.0: decks belong to a team, and Delete is the trash (design/35). None of the shared sources changed; a tab left open takes
 // `team:` owners for people and the level `team` for nothing, so it has to reload.
-// 0.29.0 for black that comes back and Update show (design/31 §4.8): the live state has `blackout` and `held`, `goLive` may keep
-// what is on the screens, and there is the action `toggleBlack`. A 0.28.0 window would refuse such a state, or show the slide
+// 0.29.0: phones edit decks, songs and plans (design/28 §17): drafts on the hub, a playlist's service time, history and copy,
+// and Booth's view level. A 0.28.0 tab drops the time from the playlists it saves, so it reloads on the bye version.
+// 0.30.0 for black that comes back and Update show (design/31 §4.8): the live state has `blackout` and `held`, `goLive` may keep
+// what is on the screens, and there is the action `toggleBlack`. A 0.29.0 window would refuse such a state, or show the slide
 // while the operator's screen says it is black. Digest recorded at the merged sources.
 const RECORDED = {
-  version: '0.29.0',
-  digest: '5022c631ef08a956c6fd2fdc547e21fb87d54e3c6c1cd06465ee1e56ccfbdfa6',
+  version: '0.30.0',
+  digest: '6fa1e70e0ea431d541361b3b567f555d736e04ea777c86c03d5bd232d9c4299a',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
