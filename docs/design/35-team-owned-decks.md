@@ -92,8 +92,12 @@ For everything, My decks too, so that there is one meaning of Delete.
 
 - **Sidebar.** My decks, Shared with me, then a heading "Teams" with Booth first (only for those with Booth access) and the
   others, then Everyone, Archived, Trash.
-- **A team's page.** What lives there, with its folders. Below it, "Shared with Youth" for what others lend it. "People" shows
-  who is in it; for Booth, who has access, at which level, and "Anyone with the booth PIN".
+- **A team's page** has two sections: what lives there, with its folders, and **"Shared with Youth"**, what others lend it.
+  - The second has the lent decks and folders, newest first, each with "From Maria". It is left out when there is nothing in it.
+  - It is also an entry of its own under the open team in the sidebar, with its count, and the page has a link to it at the
+    top. Otherwise Sunday's sermon, which Maria lends to Booth, would be below everything that Booth owns.
+  - A lent deck cannot be moved into the team's folders or deleted there: it lives elsewhere. Its owner has "Move to Youth".
+- **People** on that page shows who is in it; for Booth, who has access, at which level, and "Anyone with the booth PIN".
 - **A new deck** made on a team's page is the team's, and in Shared with me or Everyone it goes to My decks. The line above
   the new-deck strip says where.
 - **Cards** say "From Maria" or "From Booth".
