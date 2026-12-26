@@ -248,9 +248,12 @@ import { APP_VERSION } from './index.ts';
 // go back to its old drawing, so it reloads on the hub's bye version. Digest recorded at the merged sources.
 // 0.27.0 for the movement of light and shadow (design/32 "Movement"): a recipe may say which way a building or a
 // landscape passes (`pan`). A tab still running 0.26.0 would drop it on saving, and draw the shadow at rest.
+// 0.28.0 for black that comes back and Update show (design/31 §4.8): the live state has `blackout` and `held`, `goLive` may keep
+// what is on the screens, and there is the action `toggleBlack`. A 0.27.0 window would refuse such a state, or show the slide
+// while the operator's screen says it is black. Digest recorded at the merged sources.
 const RECORDED = {
-  version: '0.27.0',
-  digest: '2d0ba1bd48d93480af908af05ea5e036b3717e5f5d4b52394bcd36550577afff',
+  version: '0.28.0',
+  digest: '5022c631ef08a956c6fd2fdc547e21fb87d54e3c6c1cd06465ee1e56ccfbdfa6',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
