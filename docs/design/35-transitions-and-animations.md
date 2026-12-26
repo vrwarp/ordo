@@ -145,8 +145,11 @@ An older build then drops `style` and crossfades. A new `kind` would make it ref
 - **Masks**: Wipe, Split, Circle, Wedge, Wheel, Blinds, Strips, Diamond, Dissolve. A function of place and time in the
   shader; a clip or a gradient mask on Canvas 2D.
 - **Shifts**: Push, Pan, Cover, Uncover, and Google's Slide from left and right. The pictures are read at an offset.
-- **Approximated**: Cube and Gallery as a Push, Flip and the showy ones as a crossfade, all in the report. They need perspective,
-  which Canvas 2D cannot draw. Morph stays a crossfade; matching objects between slides would be a project of its own.
+- **Turns**: Cube, Gallery and Flip. The slides turn about an upright axis only, so every column of pixels stays upright and
+  is just moved and made taller or shorter. The shader works that out for each pixel. Canvas 2D draws the picture as narrow
+  upright strips, each at its own height; how narrow they must be, and what that costs at 4K, has to be measured. When the
+  background changes too, it turns with the slide. What shows behind a turning slide is the look's empty-screen colour.
+- **Approximated**: the showy ones (Drape, Origami, Vortex) as a crossfade, in the report. Morph stays a crossfade; matching objects between slides would be a project of its own.
 
 **Two layers.** PowerPoint moves the whole slide, while ordo keeps the background apart. When a GO changes both, both get
 the same style and start time and look like one picture. When the background stays, only the slide's content moves.
@@ -222,10 +225,10 @@ that an import can hold.
 | ----- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | 0     | Add these counts to `tools/pptx-fidelity`'s census; run it on the private set; a Google sample | The numbers of §3 no longer rest on two sources                               |
 | 1     | `Slide.build`, steps in the reducer, import, state pictures with Appear and Fade; slide timings | Every deck takes PowerPoint's number of clicks (J9 in prd/11)                 |
-| 2     | The masks and shifts, for transitions and animations; written to the PowerPoint export        | 56 of 70 decks have the right transitions; 61 % of animated slides are exact  |
+| 2     | The masks, shifts and turns, for transitions and animations; written to the PowerPoint export        | 56 of 70 decks have the right transitions; 61 % of animated slides are exact  |
 | 3     | The Animate panel; the transition of one slide                                                | Decks made in ordo can have them                                              |
-| 4     | Moving parts: Float, Fly, Zoom, Peek, Spin                                                    | 94 % of animated slides are exact; Google's list is covered but for Cube, Flip and Gallery |
-| Later | Morph, by letter, emphasis, perspective                                                       | Only if the counts of phase 0 ask for it                                      |
+| 4     | Moving parts: Float, Fly, Zoom, Peek, Spin                                                    | 94 % of animated slides are exact; Google's list is covered |
+| Later | Morph, by letter, emphasis                                                                    | Only if the counts of phase 0 ask for it                                      |
 
 Phase 3 can come before 2 if making decks in ordo matters more than imports. Motion paths, triggers and animation sounds are left
 out.
@@ -238,6 +241,5 @@ against a count from the XML. Missed frames during an effect at 4K.
 
 1. **Do imported clicks count in Booth?** Suggested: on in Decks; in Booth off, with a switch on the playlist item, since a volunteer
    counts one GO per slide.
-2. **Are Cube, Flip and Gallery as a push or a crossfade good enough?** Suggested: yes, with a line in the report.
-3. **A Google sample is needed**: one deck with each transition and each animation once, downloaded as PowerPoint, and its slides
+2. **A Google sample is needed**: one deck with each transition and each animation once, downloaded as PowerPoint, and its slides
    copied so that the clipboard can be read. The API cannot make one.
