@@ -404,6 +404,8 @@ export type OwnDeckRow = { id: string; title: string; updatedAt: string; owner?:
  */
 export type PlaylistCheckRes = {
   missing: { itemId: string; why: 'not_shared' | 'gone'; yours?: true; owner?: string; may?: true }[];
+  /** Whose changes to a deck Booth has are not in it yet (design/28 §17.4), by name; `mine`: the caller's own. */
+  drafts?: { itemId: string; name: string; mine?: true }[];
 };
 
 /** GET /access-log?before=<id>&limit=<n>: newest first; `before` is the last row's `id` for the page after it. */

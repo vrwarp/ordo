@@ -452,6 +452,42 @@ WHEN OLD.user_id IS NOT NEW.user_id BEGIN
 END;
 `,
   },
+  {
+    version: 23,
+    name: 'deck-drafts',
+    // What a person changed in a deck on a phone and has not put in yet (design/28 §17.4, ADR 0029): one draft for a
+    // person and a deck, with the version it was made from. `draft_rev` counts its saves. A draft outlives its deck
+    // and the person's access to it (they may take their own words out), and ends with the person. `draft_refs`: the
+    // content files a draft names, as `file_refs` has them for the saved versions. Times are ms since the epoch.
+    sql: `
+CREATE TABLE IF NOT EXISTS deck_drafts (
+  user_id TEXT NOT NULL,
+  presentation_id TEXT NOT NULL,
+  draft_rev INTEGER NOT NULL,
+  base_rev INTEGER NOT NULL,
+  base_json TEXT NOT NULL,
+  json TEXT NOT NULL,
+  slide_id TEXT,
+  made_at INTEGER NOT NULL,
+  saved_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, presentation_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS deck_drafts_deck ON deck_drafts(presentation_id);
+CREATE TABLE IF NOT EXISTS draft_refs (
+  hash TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  presentation_id TEXT NOT NULL,
+  PRIMARY KEY (hash, user_id, presentation_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS draft_refs_draft ON draft_refs(user_id, presentation_id);
+CREATE TRIGGER IF NOT EXISTS deck_drafts_gone AFTER DELETE ON deck_drafts BEGIN
+  DELETE FROM draft_refs WHERE user_id = OLD.user_id AND presentation_id = OLD.presentation_id;
+END;
+CREATE TRIGGER IF NOT EXISTS deck_drafts_person AFTER DELETE ON users BEGIN
+  DELETE FROM deck_drafts WHERE user_id = OLD.id;
+END;
+`,
+  },
 ];
 
 /**

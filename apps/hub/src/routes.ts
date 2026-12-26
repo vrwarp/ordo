@@ -27,6 +27,8 @@ import {
   API_PREFIX,
   APP_VERSION,
   type AuthMeRes,
+  type DeckDraftRes,
+  DRAFT_CODES,
   FontMatchesReq,
   FONTS_LIVE_MESSAGE,
   HEADER_APP,
@@ -104,7 +106,7 @@ import {
   checkSharedMedia,
   checkSong,
   namedTo,
-  playlistMissing,
+  playlistCheck,
   redactor,
   savedByName,
 } from './enforce.ts';
@@ -120,6 +122,7 @@ import {
 } from './imports.ts';
 import { Bible } from './bible.ts';
 import { googlePicture } from './googlePicture.ts';
+import { Drafts } from './drafts.ts';
 import { Editing } from './editing.ts';
 import { LINK_DAYS_MAX, Sharing } from './sharing.ts';
 import { CLIENT_SCENE_LIMITS } from './pptx/clientScene.ts';
@@ -188,6 +191,15 @@ const Meta = {
   updatedAt: z.string().max(100).optional(),
 };
 const PresentationBody = Presentation.strict();
+const DraftBody = z
+  .object({
+    baseRev: z.number().int().positive(),
+    draftRev: z.number().int().nonnegative(),
+    slideId: z.string().max(200).optional(),
+    draft: z.record(z.string(), z.unknown()),
+    base: z.record(z.string(), z.unknown()).optional(),
+  })
+  .strict();
 const PlaylistBody = Playlist.strict();
 const ThemeBody = Theme.extend(Meta).strict();
 const FolderBody = FolderSchema.extend(Meta).strict();
@@ -769,6 +781,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       : [plain(q), p?.booth && 'Booth computer'].filter(Boolean).join(', ');
     return name ? `${name} (${who})` : who;
   };
+  const drafts = new Drafts(lib);
+  drafts.prune();
   const editing = new Editing();
   const sharing = new Sharing(lib);
   const bible = new Bible(lib);
@@ -1010,6 +1024,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       const auto = (req.query as Record<string, unknown>).auto === '1';
       const saved = lib.savePresentation(planned, { expectedRev: rev, by: by(req), keys, auto });
       if (lib.access.on) noteMove(lib, req, { kind: 'presentation', id }, before?.folderId, saved.folderId);
+      // Done on a phone (design/28 §17.4): the draft this save puts in goes with it, or both stay as they were.
+      const put = Number((req.query as Record<string, unknown>).draft);
+      if (put > 0 && req.viewer.kind === 'person') drafts.drop(req.viewer.id, id, put);
       return { saved, playlists: remapServiceSections(before, saved) };
     });
     lib.emit([
@@ -1019,6 +1036,59 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // Slides of a native PowerPoint import still waiting for LibreOffice get their follow-up back.
     hub.imports.pptx.followUp(saved);
     return saved;
+  });
+  // A person's changes that are not in the deck yet (design/28 §17.4, ADR 0029): theirs alone, kept while the deck is
+  // live too, since a draft never touches it.
+  const draftBy = (req: FastifyRequest): string => {
+    if (req.viewer.kind === 'person') return req.viewer.id;
+    throw new HttpError(
+      403,
+      DRAFT_CODES.nobody,
+      'Without an account, a draft stays on the device it was made on.',
+    );
+  };
+  route('GET', '/drafts', 'decks', 'view', 'filtered', async (req) => drafts.list(req.viewer));
+  route(
+    'GET',
+    '/presentations/:id/draft',
+    'decks',
+    'light',
+    { of: 'presentation', need: 'view' },
+    async (req): Promise<DeckDraftRes> => {
+      const id = params(req).id!;
+      lib.presentations.mustExist(id);
+      const draft = req.viewer.kind === 'person' ? drafts.get(req.viewer.id, id) : undefined;
+      return draft ? { draft } : {};
+    },
+  );
+  route(
+    'PUT',
+    '/presentations/:id/draft',
+    'decks',
+    'light',
+    { of: 'presentation', need: 'edit' },
+    async (req) => {
+      const id = params(req).id!;
+      const who = draftBy(req);
+      lib.presentations.mustExist(id);
+      const body = validate(DraftBody, req.body);
+      const draft = validate(PresentationBody, { ...(body.draft as object), id });
+      const sent =
+        body.base && validate(PresentationBody, { ...(body.base as object), id, rev: body.baseRev });
+      const base = drafts.base(who, id, body.baseRev) ?? (sent && JSON.stringify(sent));
+      if (!base)
+        throw new HttpError(409, DRAFT_CODES.base, 'The version this draft was made from is no longer kept.');
+      refuseFields(req, () => presentationRefusal(JSON.parse(base) as Presentation, draft));
+      checkNames(lib, req.viewer, draft, id);
+      const { baseRev, draftRev, slideId } = body;
+      return drafts.put(who, id, { baseRev, draftRev, slideId, draft }, base);
+    },
+  );
+  // Theirs to drop whatever became of the deck, so the answer is the same for one that is not there.
+  route('DELETE', '/presentations/:id/draft', 'decks', 'light', 'filtered', async (req, reply) => {
+    const rev = Number((req.query as Record<string, unknown>).rev);
+    if (req.viewer.kind === 'person') drafts.drop(req.viewer.id, params(req).id!, rev > 0 ? rev : undefined);
+    return reply.code(204).send();
   });
   // Slides of deck `from` joined this one (Decks): the faces `from`'s file brought along come with them.
   route(
@@ -1412,7 +1482,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('GET', '/playlists/:id', 'edit', 'view', 'booth', async (req) => lib.playlists.must(params(req).id!));
   // The items Go live will leave out, and why: Booth is not told of a deck that is taken out of it (design/34 §4.4).
   route('GET', '/playlists/:id/check', 'edit', 'view', 'booth', async (req) =>
-    playlistMissing(lib, req.viewer, lib.playlists.must(params(req).id!)),
+    playlistCheck(lib, req.viewer, lib.playlists.must(params(req).id!), drafts),
   );
   route('POST', '/playlists', 'edit', 'light', 'filtered', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -1609,7 +1679,14 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // A missing picture refuses goLive (design/27 §11 item 15): media that stored presentations or playlists
     // use (an item's media, background or music) is deleted only with `?force=1`, which the operator sends
     // once the user has confirmed.
+    // A draft that uses it needs it too (design/28 §17.4), whoever's it is.
     const all = presentationsUsingMedia(lib, id);
+    all.push(
+      ...drafts.usingMedia(
+        id,
+        all.map((d) => d.id),
+      ),
+    );
     const {
       decks: users,
       playlists: lists,

@@ -158,6 +158,12 @@ const ASKS: Record<string, Asks> = {
     { path: `/presentations/${t.deck}/fonts-from`, json: { from: c.song } },
     { path: `/presentations/${c.song}/fonts-from`, json: { from: t.deck } },
   ],
+  'GET /drafts': nothing,
+  'GET /presentations/:id/draft': on(deck('/draft')),
+  'PUT /presentations/:id/draft': on(deck('/draft'), {
+    json: { baseRev: 1, draftRev: 0, draft: deckOf('Mine now') },
+  }),
+  'DELETE /presentations/:id/draft': on(deck('/draft')),
   'POST /presentations/:id/editing': on(deck('/editing'), { json: { client: 'c1', name: 'x', holds: null } }),
   'GET /presentations/:id/comments': on(deck('/comments')),
   'POST /presentations/:id/comments': (t) => [

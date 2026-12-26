@@ -8,6 +8,7 @@
 import type { Playlist, Presentation } from '@ordo/domain';
 import { ACCOUNT_CODES, type PlaylistCheckRes } from '@ordo/protocol';
 import { mayBooth, type OwnedKind, type Viewer } from './access.ts';
+import type { Drafts } from './drafts.ts';
 import { badRequest, conflict, HttpError } from './errors.ts';
 import { type Library, slideFilesMissing } from './library.ts';
 import { mediaIdsIn, playlistPresentationIds } from './liveview.ts';
@@ -129,8 +130,31 @@ export function checkPlaylist(lib: Library, v: Viewer, next: Playlist): void {
     );
 }
 
-/** `GET /playlists/:id/check`: the items Go live will leave out, and why. */
-export function playlistMissing(lib: Library, v: Viewer, p: Playlist): PlaylistCheckRes {
+/**
+ * `GET /playlists/:id/check`: the items Go live will leave out, and the decks somebody has changed on a phone without
+ * putting it in (design/28 §17.4): by their name, never which deck it is.
+ */
+export function playlistCheck(lib: Library, v: Viewer, p: Playlist, waiting: Drafts): PlaylistCheckRes {
+  const missing = playlistMissing(lib, v, p);
+  const out = new Set(missing.map((m) => m.itemId));
+  const drafts: NonNullable<PlaylistCheckRes['drafts']> = [];
+  const asked = new Map<string, ReturnType<Drafts['waiting']>>();
+  for (const it of p.items) {
+    if (it.kind !== 'presentation' || out.has(it.id)) continue;
+    let who = asked.get(it.presentationId);
+    if (!who) asked.set(it.presentationId, (who = waiting.waiting(it.presentationId)));
+    for (const w of who)
+      drafts.push({
+        itemId: it.id,
+        name: w.name,
+        ...(v.kind === 'person' && v.id === w.id ? { mine: true as const } : {}),
+      });
+  }
+  return { missing, ...(drafts.length ? { drafts } : {}) };
+}
+
+/** The items Go live will leave out, and why. */
+function playlistMissing(lib: Library, v: Viewer, p: Playlist): PlaylistCheckRes['missing'] {
   const missing: PlaylistCheckRes['missing'] = [];
   for (const it of p.items) {
     if (it.kind !== 'presentation') continue;
@@ -156,7 +180,7 @@ export function playlistMissing(lib: Library, v: Viewer, p: Playlist): PlaylistC
       });
     }
   }
-  return { missing };
+  return missing;
 }
 
 /**
