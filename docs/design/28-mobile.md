@@ -644,7 +644,7 @@ _Since 2026-12-25 this is step 4 of §17.2: it starts with the playlist revision
 | NAS disk nearly full                   | Upload refused: "The church's storage is nearly full. Ask the tech lead." (507)                                                                     |
 | Too large or picture-only              | Read-only with the reason (§2.7).                                                                                                                   |
 | Error                                  | In words with one action: "Could not save: the library is restarting. Try again." (the proxy's 503, design/12 "Routing"); the draft is kept.        |
-| Permission                             | A `view` session has no Edit buttons; a refused write says "You can look here, but not change anything."                                                    |
+| Permission                             | A `view` session has no Edit buttons; a refused write says "You can look here, but not change anything."                                            |
 | App updated                            | The version guard reloads (design/13 "Versioning"); drafts survive in IndexedDB.                                                                    |
 | Pass revoked (P3)                      | "This phone was signed out by the church. Its copy of the library was removed."                                                                     |
 
