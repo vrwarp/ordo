@@ -13,7 +13,7 @@ import { dayWords, opensNothing } from './words.ts';
 
 type Kind = InvitationReq['kind'];
 
-const HOW: Record<Kind, { label: string; hint: string; go: string }> = {
+const HOW: Record<Kind, { label: string; noun?: string; hint: string; go: string }> = {
   address: {
     label: 'Address',
     hint: 'You know the address of their Google account. Only that account gets in.',
@@ -21,11 +21,13 @@ const HOW: Record<Kind, { label: string; hint: string; go: string }> = {
   },
   link: {
     label: 'Link',
+    noun: 'link',
     hint: 'You do not know the address. Whoever opens the link first gets in, once, in the next 14 days.',
     go: 'Make the link',
   },
   qr: {
     label: 'QR code',
+    noun: 'QR code',
     hint: 'They stand beside you. They scan the code with their phone in the next 10 minutes.',
     go: 'Show the code',
   },
@@ -111,27 +113,37 @@ export function InviteDialog(props: { teams: TeamRow[]; person?: PersonRow; onCl
             options={(Object.keys(HOW) as Kind[]).map((value) => ({ value, label: HOW[value].label }))}
             onChange={setKind}
           />
-          <span className="muted small">{HOW[kind].hint}</span>
+          <span className="invite-hints muted small">
+            {(Object.keys(HOW) as Kind[]).map((k) => (
+              <span key={k} style={{ visibility: k === kind ? undefined : 'hidden' }}>
+                {HOW[k].hint}
+              </span>
+            ))}
+          </span>
         </div>
-        {kind === 'address' && (
-          <Field label="Address of their Google account">
-            <input
-              type="email"
-              autoFocus
-              autoComplete="off"
-              placeholder="name@example.org"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </Field>
-        )}
+        {/* There for every way to invite: choosing one does not move the window. */}
+        <Field label="Address of their Google account">
+          <input
+            type="email"
+            autoFocus
+            autoComplete="off"
+            placeholder={kind === 'address' ? 'name@example.org' : `Not needed for a ${HOW[kind].noun}`}
+            disabled={kind !== 'address'}
+            value={kind === 'address' ? email : ''}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </Field>
         {!person && (
           <>
             <AccessFields value={access} onChange={setAccess} />
             <TeamPicks teams={props.teams} value={teams} onChange={setTeams} />
           </>
         )}
-        {nothing && <span className="muted">Choose what this person can open.</span>}
+        {!person && (
+          <span className="muted" style={{ visibility: nothing ? undefined : 'hidden' }}>
+            Choose what this person can open.
+          </span>
+        )}
         {error && (
           <div className="banner red" role="alert">
             {error}

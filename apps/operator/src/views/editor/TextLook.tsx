@@ -47,6 +47,7 @@ import { LookSlider, ShadowDirections } from './LookSlider.tsx';
 import type { ObjectSectionContext } from './objectSections.ts';
 import { type InsertBackground, newWordArt, withWarp } from './ops/insert.ts';
 import { openPanelSection } from './panelFolds.ts';
+import { PanelHint } from './PanelHint.tsx';
 import { insertBackground } from './shapeInsert.ts';
 import { ShadowAngleControls } from './ShadowAngle.tsx';
 import { HOVER_PREVIEW_MS, PresetTiles } from './PresetTiles.tsx';
@@ -912,6 +913,23 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
             }
           }}
         />
+        <PanelHint
+          short="Hard to read"
+          text={verdict.ok ? undefined : 'Hard to read here: add an outline or a box.'}
+        >
+          <button
+            type="button"
+            className="small"
+            data-contrast-fix
+            title="Add an outline and a soft shadow"
+            disabled={readOnly}
+            onClick={() =>
+              style((st) => ({ ...st, outline: CARD_OUTLINE, shadow: CARD_SHADOW }), ['outline', 'shadow'])
+            }
+          >
+            Fix
+          </button>
+        </PanelHint>
       </div>
 
       <div className="look-row" data-look-row="glow">
@@ -1063,24 +1081,6 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
               )}
             </div>
           )}
-        </div>
-      )}
-
-      {!verdict.ok && (
-        <div className="contrast-hint small" role="status">
-          <span>Hard to read here: add an outline or a box.</span>
-          <button
-            type="button"
-            className="small"
-            data-contrast-fix
-            title="Add an outline and a soft shadow"
-            disabled={readOnly}
-            onClick={() =>
-              style((st) => ({ ...st, outline: CARD_OUTLINE, shadow: CARD_SHADOW }), ['outline', 'shadow'])
-            }
-          >
-            Fix
-          </button>
         </div>
       )}
 

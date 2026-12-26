@@ -375,9 +375,15 @@ test('a link shows one deck to someone without a PIN, who comments; ending it cl
     expect(asked.filter((u) => u.includes(secret))).toEqual([]);
 
     const box = lee.getByLabel('Comment on slide 2');
+    const second = lee.locator('section').nth(1);
+    const send = second.getByRole('button', { name: 'Send' });
+    // Her name is asked from the start: writing does not move the button.
+    const under = async () => (await send.boundingBox())!.y - (await box.boundingBox())!.y;
+    const before = await under();
     await box.fill('Is this the right passage?');
-    await lee.getByLabel('Your name').fill('Lee');
-    await lee.locator('section').nth(1).getByRole('button', { name: 'Send' }).click();
+    expect(await under()).toBe(before);
+    await second.getByLabel('Your name').fill('Lee');
+    await send.click();
     await expect(lee.locator('.comment')).toContainText('Is this the right passage?');
 
     // Maria hears of it, answers and resolves; what she changes reaches the link's page.
