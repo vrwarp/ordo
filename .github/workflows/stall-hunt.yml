@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       max-parallel: 12
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5
@@ -30,29 +30,23 @@ jobs:
           echo "MACHINE $(lscpu | grep -E 'Model name|^CPU\(s\)|L3|Hypervisor|MHz' | tr -s ' ' | tr '\n' ';') $(uname -r) thp $(cat /sys/kernel/mm/transparent_hugepage/enabled) mem $(free -m | awk 'NR==2{print $2}')"
           python3 .github/stall/hiccup.py
       - name: System tools
-        timeout-minutes: 12
+        timeout-minutes: 14
         run: |
           sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils libreoffice-impress fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - name: Record
         run: |
-          mkdir -p hunt; worst=0
-          for r in 1 2; do
-            sudo python3 .github/stall/sample.py hunt/$r.samples 150 &
-            ARMS_CHROME_TRACE=$PWD/hunt/$r timeout 170 pnpm e2e --project=chromium --grep 'arm J: ' --retries=0 --reporter=list prerender.spec.ts > hunt/$r.log 2>&1 || true
+          mkdir -p hunt; df -h / /dev/shm | tail -2
+          for r in 1 2 3 4; do
+            keep=$((r % 2)); [ $keep = 1 ] && what=old || what=new
+            sudo python3 .github/stall/sample.py hunt/$r.samples 130 &
+            CHROMIUM_NO_DEV_SHM=$keep timeout 150 pnpm e2e --project=chromium --grep 'arm L: rapid|arm I: ' --retries=0 --trace off --reporter=list prerender-lo.spec.ts > hunt/$r.log 2>&1 || true
             wait
-            grep -E 'gap warm|records around|void' hunt/$r.log | cut -c1-200 || true
-            m=$(grep -oE 'gap warm [0-9]+' hunt/$r.log | awk '{if($3>m)m=$3}END{print m+0}')
-            echo "ROUND $r worst $m"
-            if [ "$m" -lt 200 ]; then rm -f hunt/$r.*json; else worst=$m; gzip -1 hunt/$r.*json hunt/$r.samples; fi
+            gaps=$(grep -oE 'gap warm [0-9]+' hunt/$r.log | awk '{print $3}' | tr '\n' ' ')
+            echo "ROUND $what gaps $gaps| disk waits $(awk '$1=="T" && $5=="D" && /submit_bio_wait/' hunt/$r.samples | wc -l) all blocked $(awk '$1=="T" && $5=="D"' hunt/$r.samples | wc -l)"
+            [ -n "$gaps" ] || tail -15 hunt/$r.log
+            sudo rm -f hunt/$r.samples; sleep 3
           done
-          echo "WORST $worst"; echo "worst=$worst" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v6
-        if: env.worst != '0' && env.worst != ''
-        with:
-          name: stall-${{ matrix.n }}
-          path: hunt
-          retention-days: 7
