@@ -38,13 +38,21 @@ type TextBox = {
 };
 type Slide = { id: string; objects: TextBox[]; scripture?: { text: string } };
 
-async function open(browser: Browser, opts: { phone?: boolean; picture?: string; esv?: 'up' | 'down' } = {}) {
+async function open(
+  browser: Browser,
+  opts: { narrow?: boolean; picture?: string; esv?: 'up' | 'down' } = {},
+) {
   const deck = await (
     await a.post('presentations', { data: verseDeck(`verses-${++made}`, opts.picture) })
   ).json();
   const ctx = await browser.newContext(
-    opts.phone
-      ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
+    opts.narrow
+      ? {
+          viewport: { width: 390, height: 844 },
+          screen: { width: 820, height: 1180 },
+          hasTouch: true,
+          isMobile: true,
+        }
       : { viewport: { width: 1440, height: 900 } },
   );
   const page = await ctx.newPage();
@@ -363,8 +371,10 @@ test('the ESV cannot be reached: a line says so and offers the World English Bib
   await expect(page.locator('#ordo-text-editor')).toHaveValue(/\n— John 3:16 \(WEBP\)$/);
 });
 
-test('on a phone the row, the new slides and the bar can be reached and used', async ({ browser }) => {
-  const { page, slides } = await open(browser, { phone: true });
+test('in a tablet’s narrow window the row, the new slides and the bar can be reached and used', async ({
+  browser,
+}) => {
+  const { page, slides } = await open(browser, { narrow: true });
   await page.getByRole('button', { name: 'Deck', exact: true }).tap();
   await page.getByRole('menuitem', { name: 'Bible passage…' }).tap();
   const field = page.getByLabel('Passage', { exact: true });
