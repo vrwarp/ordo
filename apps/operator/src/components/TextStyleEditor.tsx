@@ -124,6 +124,8 @@ export function TextStyleEditor(props: {
   /** A pick of 'Text overflow' (default: `onChange` with both of its fields). */
   onOverflow?: (v: TextOverflow) => void;
   /** 'Re-fit text'; the button is disabled without it (read-only) or without a stored fit scale. */
+  /** Beside its name: that the text does not fit. */
+  overflowHint?: ReactNode;
   onRefit?: () => void;
   /** `'fineTune'`: without the fields the Typography card above it has (font, size, style, weight, align, color). */
   mode?: 'full' | 'fineTune';
@@ -382,9 +384,12 @@ export function TextStyleEditor(props: {
         {props.box && (
           <>
             <div className="col" style={{ gap: 4 }}>
-              <span className="small muted">
-                {TEXT_OVERFLOW_LABEL}
-                {mark('autofit', 'overflow')}
+              <span className="row small muted">
+                <span>
+                  {TEXT_OVERFLOW_LABEL}
+                  {mark('autofit', 'overflow')}
+                </span>
+                {props.overflowHint}
               </span>
               <Radios
                 bar
