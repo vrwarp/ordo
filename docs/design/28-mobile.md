@@ -27,6 +27,12 @@ references are to `bd9dbcd` unless they name another commit. Mockups of the key 
 and 360x800 (Android), at 2x; 05, 06 and 08 were redrawn for the revision. `00-today-phones.png` and
 `00-today-ipad.png` there are screenshots of main's own build (§Today).
 
+**Revised 2026-12-25 (owner): a new order, with Decks.** This design was written for what is now Booth, before
+Decks ([design/31](31-decks-app.md)) and accounts ([design/34](34-accounts-and-access.md)). Phone editing now
+starts in Decks, Booth's lyrics follow, then plans, and what is for musicians comes last. §17 has the new order,
+the Decks part and what it changes here; where an earlier section differs, §17 wins. P1 to P3 stay the names of
+the parts designed below, not the order they are built in. Nothing of §17 is built.
+
 The church's tech lead set the scope: **a phone is used outside the service**. What matters is to **view the
 library** (songs, presentations, plans, media, with search and slide previews as they will look) and to
 make **light changes** (fix a typo or a lyric line, reorder or add a song to a plan, change an arrangement,
@@ -162,7 +168,9 @@ fail just as surely as a live command could break the current one, so readiness 
    arrangement, background or picture swap and template fill: existing pure operations through the same
    editor store, one undo step each. Main opens a song on the canvas on a coarse pointer
    (`EditorView.tsx:854`); the compact layout routes songs and decks to the words editor (§2.7) and never
-   mounts `SlideCanvas`, #24's floating bar or its Tune drawer.
+   mounts `SlideCanvas`, #24's floating bar or its Tune drawer. _Revised 2026-12-25: still so at the Decks launch,
+   whose light edits add text formatting and a photo's crop, position and rotation (§17.3); moving, resizing and
+   adding boxes come later, with a design of their own._
 6. **The hub caps phone sessions.** A phone signs in with `cap: 'light'` whatever PIN matched: the edit
    role minus deletes, fonts, themes and theme revisions, imports, folders, settings, show-control and
    playback fields (`Slide.midiCues` and the lighting triggers beside it: `Slide.midi`, `Section.midi`, a plan
@@ -171,7 +179,8 @@ fail just as surely as a live command could break the current one, so readiness 
    remembered. Every route declares the lowest cap it accepts and new routes refuse capped sessions until
    they say otherwise.
 7. **Presentation edits save on a tap**, create a revision each time and keep the undo stack across saves.
-   Drafts are written to the phone as you type.
+   Drafts are written to the phone as you type. _Revised 2026-12-25: a phone's changes are a draft kept on the hub
+   until Done (§17.4)._
 8. **Plan edits are operations saved at once**, with Undo. On a 409 they are re-applied to the fresh plan
    by item id. Playlists get revisions and History, like presentations.
 9. **"For this service" is one playlist write.** A plan item can carry its own section order
@@ -201,7 +210,9 @@ fail just as surely as a live command could break the current one, so readiness 
 17. **Uploads from the camera roll** go into an Inbox, with location data removed from every stored file,
     orientation applied, and the screen kept awake while they run.
 18. **Credentials by phase**: PINs with caps (P0 to P2), an optional view PIN for musicians (P1), and
-    passkey-backed device passes (P3, ADR 0015), issued from the iPad or the venue PC, never while live.
+    passkey-backed device passes (P3), issued from the iPad or the venue PC, never while live. _Revised
+    2026-12-25: signing in with Google (design/34) does what most of the passes were for; view-only access for
+    musicians is still to be designed (§17.2, step 5)._
 19. **The venue PC hears about phone edits in its playlist editor**: marks and readiness, never next to Go
     live, never modal, never taking focus.
 20. **Languages and right to left from the first phone screen**, and search folds every combining mark.
@@ -242,6 +253,8 @@ fail just as surely as a live command could break the current one, so readiness 
 ## 2. Surfaces per phase
 
 ### 2.1 Map
+
+Booth's surfaces, by the part that designs them. The order they are built in is §17.2, and Decks' are in §17.3.
 
 | Surface                                            | Route (hash)                         | Who      | Phase |
 | -------------------------------------------------- | ------------------------------------ | -------- | ----- |
@@ -457,6 +470,9 @@ than an empty state while nothing has loaded.
 
 ### 2.7 Fixing words: the words editor (P2)
 
+_Since 2026-12-25 this is step 2 of §17.2, for Booth's songs. §17.6 says how the Lyric Script moves to a phone and
+what of this section waits: the order of a song (step 3) and everything that writes a plan (step 4)._
+
 <img src="28-mobile/06-fix-lyric.png" width="260" alt="Words editor for Amazing Grace: this service's order as steps with remove buttons and + Step, verse 1 with four lines, the caret after line two, a '4 lines, Clips 2-line Stream' warning, Split here and Auto-split buttons, and the save bar with undo">
 
 - **The Lyric Script's operations in a phone's layout.** The desktop already has a words editor for songs:
@@ -529,6 +545,8 @@ than an empty state while nothing has loaded.
   a phone (6.1 MB). Its words can still be read."
 
 ### 2.8 Plan editing (P2)
+
+_Since 2026-12-25 this is step 4 of §17.2: it starts with the playlist revisions, because plans have no history yet._
 
 <img src="28-mobile/07-plan-reorder.png" width="260" alt="Plan editing: Be Thou My Vision being dragged up by its grip, move buttons on each row, an Add button at the bottom">
 
@@ -1382,8 +1400,7 @@ first makes write through `editText` (§2.7). #24's own touch-target regressions
 | **P2. Light changes**              | Words editor on the Lyric Script's operations through `editText` (text, split at the caret, Auto-split into 2-line slides, the stream tag, arrangement steps, merge, find and replace, stage notes, hide, duplicate), drafts, History and restore (revision summaries, bodies on Preview only); Plan editing with operations, rebase, playlist revisions and retention caps; per-service order, hidden slides (after the item-entry fix) and background override; the "Hidden everywhere" rename; the per-field caps (`midiCues`, item music, countdown, `keepBackground`; the hub refusal lands in P0); camera-roll uploads with Inbox, location removal, Wake Lock and Android share; templates; new song from text; conflict sheet; `updatedBy`; write and upload budgets; the free-space floor; on the venue PC the marks, readiness and `PlaylistEditor` operations | The scripted conflict, lock and readiness scenarios pass end to end; in a usability session the worship lead does every light change of the direction one-handed on her own phone; during a rehearsal service 20 phones browse and two upload and save, with the §5.3 gate met; no 423 bypass in any test                                                                                                                                                                                              |
 | **P3. Phones for the whole team**  | Passes with passkeys (`view`, `light`, `upload`), QR and invite claims, Settings → Phones on the iPad and the venue PC, labels in History and the marks, socket caps per pass, wipe on revoke; ADR 0015                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | A band of eight reads the plan on view passes for two weeks; revoking a pass closes its sockets within 1 s and wipes the copy on its next contact; the pass tests pass; the external scan (milestones 3.10) is repeated                                                                                                                                                                                                                                                                                |
 
-If the church values band access more than phone editing, P3 can come before P2; the view PIN of P1 is the
-cheap step until then.
+_Revised 2026-12-25 (owner): editing comes before band access, and Decks before Booth. §17.2 has the order._
 
 **The P0 rehearsal (hub side, as built).** Turn **Phones are used during services** on in Settings → PINs and phones
 (owner question 11), run a rehearsal service on the venue PC with its outputs, and beside it `pnpm soak
@@ -1436,7 +1453,7 @@ no refused phone request; real phones in the room do the same by hand. A two-min
    passes.
 4. Delete presentations, plans, media or fonts.
 5. Import PowerPoint, PDF or ProPresenter files.
-6. Edit slide layout on a canvas, or change a slide's MIDI cues or lighting trigger or an item's music, countdown or background
+6. Edit slide layout on a canvas (at the Decks launch too; §17.3 says what may follow), or change a slide's MIDI cues or lighting trigger or an item's music, countdown or background
    carry-over.
 7. Send a change the person did not tap, or replay one after a reconnect.
 8. Start a heavy job or a large upload while a service is live, or attach media that is not ready within 12
@@ -1469,7 +1486,14 @@ need if the church wants it after the first service.
 | **A native app**                                                    | Separate apps fall behind; the web app from the same image stays current through the version guard                                                                                | Nothing planned                                                                                                                                                                                                                            |
 | **User accounts**                                                   | ADR 0010; passes name devices without accounts                                                                                                                                    | An ADR replacing ADR 0010 (milestones.md lists cloud sync and accounts as a later candidate)                                                                                                                                               |
 
+_Revised 2026-12-25: user accounts are built (design/34). A phone as the clicker of a speaker's own show in Decks is
+a someday idea (§17.7); live control of a service from a phone stays out._
+
 ## 12. Open questions for the church
+
+_Answered since (owner, 2026-12-25): question 1, whoever may edit a deck on a computer may edit it from a phone, and
+passes do not come first; question 2's timing, musicians come last; question 13, Google sign-in covers most of what
+passes were for. Questions 17 to 21 came with §17._
 
 1. **Who edits from a phone?** Everyone with the edit PIN (P0 to P2), or only named phones with passes (P3)?
    Should P3 come before P2?
@@ -1504,6 +1528,14 @@ need if the church wants it after the first service.
 16. **Plan saves from phones before P2** (P0 review): no P0 screen writes, but a phone's session may save a
     whole plan, and plans have no history until P2. Keep plan saves to the venue PC and the iPad until P2's
     playlist revisions (the default proposed), or allow them now?
+17. **Booth's lyrics and the Decks launch** (§17.2): one after the other, or side by side? _Default: Decks first._
+18. **Hide and duplicate slides** (§17.3): at the Decks launch, or later? _Default: at the launch; both operations
+    exist._
+19. **Bent text** (§17.5): may Bend stay on computers, since a phone does not load the code that draws it? _Default:
+    yes._
+20. **A waiting draft before Go live** (§17.4): should Booth be warned? _Default: yes, with the person's name and never
+    a private deck's title._
+21. **The preview while typing lyrics** (§17.6): away while the keyboard is up, as in Decks? _Default: yes._
 
 ## 13. Risks
 
@@ -1552,7 +1584,9 @@ need if the church wants it after the first service.
 | `design/24-repo-conventions.md` "Bundle budget"          | The compact path's budget (600,000 B gzip since 2026-11-20, 300 KB before) beside the initial chunk's                                                                                         |
 | `prd/03-editor.md`, `prd/09-security-and-remote-prep.md` | "On a phone"; caps, the view PIN and passes as credentials                                                                                                                                    |
 | `milestones.md`                                          | P0 to P3 with their gates                                                                                                                                                                     |
-| ADR 0015 (P3)                                            | Device passes for phones: scoped, revocable, passkey-backed, never live, never tokens                                                                                                         |
+| An ADR of its own (P3)                                   | Device passes for phones, if they are still wanted beside accounts: scoped, revocable, never live, never tokens (ADR 0015 went to the live adjustments)                                       |
+| An ADR of its own (§17.4)                                | Drafts kept on the hub: whose they are, who may read them, how long they wait                                                                                                                 |
+| `design/31-decks-app.md`, `prd/11-presenting-decks.md`   | The Decks launch of §17.3 as built                                                                                                                                                            |
 
 ## 15. Changes after the completeness review
 
@@ -1914,3 +1948,125 @@ before it):
   search timing check that ran at load 17 and passed three times alone; the P0 specs passed three times in all six
   projects (62 tests each, 3 skipped as before); the whole e2e suite passed (171, 7 skipped); the new e2e tests
   all fail against the pre-repair client.
+
+## 17. Revision for Decks and accounts (2026-12-25)
+
+Since the last revision Decks was built, a second app for speakers (design/31), and accounts, teams and sharing
+(design/34, prd/12, prd/13). The owner went through the phone's part again. This section is the plan that came of it;
+it was checked against main at `e68dbcf5` (0.24.0) by reading the code, not on a phone. Nothing in it is built.
+
+### 17.1 What a phone does today
+
+|                    | Booth                                           | Decks                                                                                                      |
+| ------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Find               | Plans, library and media, search in the library | Decks, folders and teams, search in names and slide words                                                  |
+| See slides         | Every slide under every look (`PreviewP0`)      | The first slide of each deck. Opening one answers "Editing needs a computer or a tablet" (`decks/App.tsx`) |
+| A link to one deck |                                                 | Every slide and its comments, without signing in (ADR 0022, `SharedDeck.tsx`)                              |
+| Change             | Nothing                                         | Nothing                                                                                                    |
+
+design/31 W1 and prd/11 J18 said that Decks shows previews on a phone. It does not: a deck's card links to the editor,
+which a phone never opens. The hub already takes most of what the launch needs from a `light` session: saving a deck
+and making one, the slide locks, revisions and restore, comments, uploads and Bible passages. It refuses deleting,
+sharing, links, moving, folders and imports (`apps/hub/test/phones-routes.test.ts`).
+
+### 17.2 The order (owner)
+
+| Step                | In Decks                                                                         | In Booth                                                                            | Designed in             |
+| ------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------- |
+| 0. Groundwork       | Drafts kept on the hub; the banner of a waiting draft on phones and computers    | P0's gate: a rehearsal with real phones, and the device checks                      | §17.4, §9               |
+| 1. The Decks launch | Open a deck; fix words, photos and the order of slides; undo                     | Nothing new: looking, as in P0                                                      | §17.3 to §17.5          |
+| 2. Lyrics           |                                                                                  | The words editor for songs; search and the song's view as they need it              | §17.6, §2.4, §2.5, §2.7 |
+| 3. Fast follows     | History, a new deck, layouts then boxes, a mark in Booth for a late edit (maybe) | The order of a song                                                                 | §2.11, §17.3            |
+| 4. Plans            |                                                                                  | Playlist revisions first; then add, remove and reorder, readiness, the offline copy | §2.3, §2.8, §3.7, §5.2  |
+| 5. Musicians        |                                                                                  | View-only access for the band                                                       | §3.2, §17.2             |
+
+- **Decks first**, because the first person to edit from a phone is a speaker who fixes their own slides.
+- **Lyrics before plans**: songs and decks have revisions to go back to, and plans have none.
+- **Musicians last.** They need a level that does not exist: Booth access is none, prepare or run (design/34 §4.1).
+  A view PIN (§3.2) or a view-only level is to be decided then.
+- **The rule stays.** A phone changes nothing in a running service. The booth may fix the words of a slide that is off
+  air (ADR 0015); doing the same from a phone was considered and left out as too complex.
+- Each step still ships behind its rehearsal gate where it adds load on a running service (§5.3, §9).
+
+### 17.3 The Decks launch
+
+- **Open a deck** and go through its slides, a person's own and those shared with them. Everything else needs it.
+- **Who**: whoever may edit the deck on a computer. No access of its own for phones.
+- **Words**, with every text tool of the computer (§17.5). While the keyboard is up the slide is away and the text panel
+  has the room, several lines of it; the slide comes back when the keyboard closes.
+- **Fit**: a note when the words do not fit their box, from the check the editor has (`views/editor/textFit.ts`). A
+  phone's browser may break a line differently from the venue PC (decision 16), so the note is a hint and the slide is
+  the check.
+- **Photos** from the camera roll and from the shared media, with the uploads of §3.9. Crop, position and rotation are
+  made on the photo, full screen and inside the frame it has (`setCrop`, `ops/pictures.ts`), so no slide canvas is
+  needed. The editor's own crop control draws with Konva and stays on computers.
+- **Slides**: change their order. Hide and duplicate: question 18.
+- **Undo**, a step at a time. The history of the deck comes in step 3; automatic saves within ten minutes fold into one
+  revision, so it would not help with a slip.
+- **Moving, resizing and adding boxes** are step 3 and need a design first. Layouts come before free dragging: Decks
+  already gives a slide another layout and keeps its words (`relayoutSlide`).
+- **Repeats of a song in a deck** change together, as on a computer (design/31 W14), and the phone says so.
+
+### 17.4 Drafts and Done
+
+On a phone, changes are kept in a draft as they are made and go into the deck with **Done**. A computer goes on saving
+by itself, with undo for slips. The draft belongs to the person, not to the device, so a computer shows it too, and
+the hub has to keep it. That is step 0 and comes before the editor.
+
+| When                                      | What happens                                                                                                            |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Someone types                             | The slide is locked for them, as on a computer (design/31 W4)                                                           |
+| They leave without Done                   | The draft waits with "Not in the deck yet", and the deck says so when they open it again                                |
+| A draft waits                             | It holds no slide: a forgotten Done must not keep others out                                                            |
+| They open the deck on a computer          | The same banner: put it in, look at it, or discard it                                                                   |
+| Done, and somebody changed the same slide | Both versions stay, as `keepBoth` does today: the second is a hidden slide named for its author                         |
+| A service with the deck is live           | Done is refused (423) and the draft waits until End service. It never goes in by itself. The screens show the old words |
+| Go live with a draft waiting              | Open (question 20): Booth is warned                                                                                     |
+| A session with a PIN                      | It belongs to nobody, so its draft stays on that phone                                                                  |
+
+**What it costs.** Far more than saving by itself. Today a draft lives in the browser that made it, with the version it
+was made from (`state/draftJournal.ts`), and the hub has no place for one. It needs: a table of drafts for a person and
+a deck with the version they started from; the access rule of design/34 on every read, and an answer for a person who
+loses the deck while a draft waits; files that only a draft names kept from the clean-up of unused media; backups and
+restore; and the banner with its three choices in the phone's pages and in Decks on a computer. An ADR goes with it.
+
+### 17.5 The text tools
+
+All of the computer's, the common ones first and the rare ones deeper (owner):
+
+| Where                        | Tools                                                                                                                                                                                                                                                       |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| In the bar over the keyboard | Bold, italic, size, colour, alignment, bullets                                                                                                                                                                                                              |
+| One tap deeper               | Font, underline, strikethrough, highlight, numbered and lettered lists, indent, line spacing, link, clear formatting                                                                                                                                        |
+| Deepest                      | Superscript, subscript, caps, letter spacing, space before and after, a list's first number, place in the box, direction, language, opacity, outline, shadow, glow, gradient, box behind the text, the ready-made styles, shrink to fit, Bend (question 19) |
+
+Bend is the exception to settle: the warp code is kept off phones (`WARP_CODE`, `pageSets.ts`), so a phone could set a
+bend and not show it. Some tools need selected characters, so the panel keeps the selection while a menu is open.
+
+### 17.6 The Lyric Script on a phone
+
+The owner asked for the computer's lyrics editor to be adapted, and most of it can be:
+
+| The Lyric Script on a computer                                          | On a phone                                                       |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Sections, slides, the words' fields, the notes with the band's cues     | As they are                                                      |
+| Split at cursor, Auto-split (2 lines), the livestream warning           | As they are; a slide's buttons become one bar over the keyboard  |
+| The Screen previews pane (350 px, at least 280)                         | Away while the keyboard is up, back when it closes (question 21) |
+| The toolbar: theme, background, song info, title slide, lines per slide | In the `⋯` sheet                                                 |
+| The arrangement strip                                                   | Step 3. The order for one service writes a plan: step 4          |
+| Lighting                                                                | Not on a phone: the hub refuses it (§3.2)                        |
+| Right-click menus                                                       | A `⋯` sheet for each slide                                       |
+
+- **One script, two frames.** The script of `SongReflowEditor.tsx` becomes a component that the computer's editor and
+  the phone's page both use, so a fix reaches both. The operations are apart from it already (`songScript.ts`), and
+  since §2.7 was written they go through `editText`, and a split no longer repeats lighting cues.
+- **Not the file as it is.** Beside the pane, it imports the slide menu, which reaches the crop control and with it
+  Konva, and the renderer's barrel with the preset geometry. Both are in `COMPACT_FORBIDDEN`. The menu has to be handed
+  in, and the imports narrowed, before a phone may load it.
+- Every control is at least 44 px, and "Used in 3 plans" (§2.7) stays.
+
+### 17.7 Someday
+
+Not planned, and none of it on the live path of a service: a phone as the clicker of a speaker's own show in Decks;
+edits suggested by a reviewer (a link that looks or comments is enough for now); a message to the booth about a late
+edit; help from an AI with placing text on a slide.
