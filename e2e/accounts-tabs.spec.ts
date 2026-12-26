@@ -224,9 +224,9 @@ test('a show goes on while its person signs in again in a second window, and eve
     const slides = [];
     for (const c of ['red', 'lime', 'blue', 'yellow', 'cyan']) slides.push(await picture(maria, c));
     await openDeck(maria, await makeDeck(maria, 'Sermon', slides));
-    await maria.getByRole('button', { name: 'Present', exact: true }).first().click();
+    await maria.getByRole('button', { name: 'Where to present' }).click();
     const opened = maria.context().waitForEvent('page');
-    await maria.getByRole('button', { name: /^A window for a video call/ }).click();
+    await maria.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
     const show = await opened;
     await expect(maria.locator('.presenter')).toBeVisible();
     await expect.poll(() => colourOf(show, blank)).toBe('255,0,0');

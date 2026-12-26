@@ -192,9 +192,12 @@ prevents loss, so a lock that fails never costs work.
 
 ### W5. Present, the simple way (J1, J2, J3, J4, J13)
 
-- **Start.** `presentDeck(id, slideId?)` saves the draft, then starts the show in the core, which goes to that slide at
+- **Start.** `startPresenting(id, slideId?)` saves the draft, then starts the show in the core, which goes to that slide at
   once. A show survives a restart of the core, as a held service does.
-- **The audience window** (§2), three ways from the Present menu: on the other screen, fullscreen, when there is
+- **Where** (changed 2026-12-26): Present always fills the screen it is pressed on, as in Google Slides. The arrow beside it,
+  and the ⋯ menu of a deck's card and of the tablet's toolbar, offer the other places; the choice is not remembered. Until
+  then the first press asked and later ones repeated the answer, with no way to change it.
+- **The audience window** (§2), three ways from that menu: on the other screen, fullscreen, when there is
   one (the Window Management API); in a window, for a call, which never goes fullscreen by itself; on this
   screen, fullscreen on the only one.
 - **On this screen** a click is Next; moving the mouse shows a bar that fades: previous, next, slide list, notes
@@ -641,7 +644,7 @@ What an imported PowerPoint file brings along for new slides, as Google Slides s
 - **Both versions of a repeat**: the version kept beside a slide is no part of the song, and no edit reaches it.
 - **A hidden section** stands after the part before it in the song, never last, so Next from it stays in the song.
 - **Backgrounds**: `expandCues` clears the song's background on slides after it that have none. A show's window gets the
-  venue's motion setting in its address (`moving=1`), unless this computer chose "Still backgrounds" in the Present dialog.
+  venue's motion setting in its address (`moving=1`), unless this computer chose "Still backgrounds" in the menu beside Present.
 - **Hide words**: the key `W`, on either window, and a button. On a slide in the deck's theme the theme's background goes with
   the words, and the screen is black. Left open.
 - **Left**: number keys for sections; the trial at a youth night (the gate); a generated background seen moving in a show on a

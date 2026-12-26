@@ -291,8 +291,21 @@
   border-radius: 20px;
   font-size: 14px;
 }
+.gs-present-split {
+  display: flex;
+}
 .decks-look .gs-present {
+  padding-right: 14px;
   border: 1px solid var(--line-strong);
+  border-radius: 20px 0 0 20px;
+}
+.decks-look .gs-present-split .menu > button {
+  width: 36px;
+  min-height: 40px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-left: 0;
+  border-radius: 0 20px 20px 0;
 }
 .gs-tools {
   display: flex;

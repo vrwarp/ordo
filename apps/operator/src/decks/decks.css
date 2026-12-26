@@ -227,21 +227,6 @@
   text-align: center;
   padding: 80px 20px;
 }
-.where {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.where button {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  height: auto;
-  padding: 14px;
-  text-align: left;
-  white-space: normal;
-}
 .presenter {
   display: flex;
   flex-direction: column;

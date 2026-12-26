@@ -77,21 +77,19 @@ export async function showScreens(): Promise<ScreenInfo[]> {
   ];
 }
 
-/** Whether a second screen is connected, as far as the browser says without asking for permission. */
-export const hasOtherScreen = (): boolean =>
-  (window.screen as Screen & { isExtended?: boolean }).isExtended === true;
-
 const STILL = 'decks.stillBackgrounds';
 
-/** This computer shows generated backgrounds as stills (a weak laptop). */
-export function stillBackgrounds(): boolean {
+function storedStill(): boolean {
   try {
     return localStorage.getItem(STILL) === '1';
   } catch {
     return false;
   }
 }
+/** This computer shows generated backgrounds as stills (a weak laptop). */
+export const useStillBackgrounds = create<{ on: boolean }>(() => ({ on: storedStill() }));
 export function setStillBackgrounds(on: boolean): void {
+  useStillBackgrounds.setState({ on });
   try {
     if (on) localStorage.setItem(STILL, '1');
     else localStorage.removeItem(STILL);
@@ -108,7 +106,7 @@ export function venueMoves(): boolean {
 function openWindow(id: string, where: ShowWhere, screens: ScreenInfo[]): Window | null {
   const here = screens[0]!;
   const target = where === 'other' ? (screens[1] ?? here) : here;
-  const moving = venueMoves() && !stillBackgrounds() ? `&${SHOW_MOVING}=1` : '';
+  const moving = venueMoves() && !useStillBackgrounds.getState().on ? `&${SHOW_MOVING}=1` : '';
   const url = `${showWindowUrl(id)}&where=${where}${moving}&who=${encodeURIComponent(pageScope())}`;
   return window.open(
     url,
