@@ -205,7 +205,7 @@ prevents loss, so a lock that fails never costs work.
   show. No next slide, strip or timers yet (W7).
 - **Keys**, a constant of Decks: Page Down, Right, Down, Space, Enter and N are Next; Page Up, Left, Up, Backspace
   and P are Previous; Home and End are the first and last slide. During a show in two windows F5 and Escape do
-  nothing, so a clicker's start button is harmless, and its blank button does nothing until W7. In the editor F5
+  nothing, so a clicker's start button is harmless. Its blank button (the full stop, or B) makes the screen black (W7). In the editor F5
   presents and Shift+F5 presents from this slide. The audience window passes these keys to Decks over the port;
   a venue's output ignores keys, as today.
 - **End show** returns to the editor on the slide shown last and closes the audience window.
@@ -226,8 +226,8 @@ prevents loss, so a lock that fails never costs work.
 
 - **Built so far:** the next slides under the controls, a grid of every slide to jump by (hidden ones too), the
   notes' size (A− and A+), and a line between the slide and the notes that is dragged. The browser remembers the
-  line, the grid and the size (`presenterPrefs.ts`). The clock, a number then Enter, black and **Update show** are
-  still to come.
+  line, the grid and the size (`presenterPrefs.ts`). The clock, the time since Present, a number then Enter, the time
+  left of a video, black and **Update show** ([section 4.8](#48-black-and-update-show-as-built-2026-12-26)).
 - Added to W5's view: the next slide, a notes size control, the time and the time since Present, a strip of every
   slide to jump by, the time left of a playing video. A number, then Enter, goes to that slide (`goToSlideItem`).
 - **Black that comes back.** A new `toggleBlack` action on `B` and the full stop, which is a clicker's blank
@@ -646,6 +646,25 @@ What an imported PowerPoint file brings along for new slides, as Google Slides s
   the words, and the screen is black. Left open.
 - **Left**: number keys for sections; the trial at a youth night (the gate); a generated background seen moving in a show on a
   real graphics card, and three songs on the church's laptop; the Decks PIN (W8) reading songs.
+
+### 4.8 Black and Update show, as built (2026-12-26)
+
+**Black** is `blackout` in the live state (`{k: 'blackout'}`, action `toggleBlack`). Each audience window lays a black cover over its
+picture (`{t: 'cover'}` in `apps/output`); nothing under it is cleared or stopped. A Stage screen has none. Going to a slide lifts it, as
+do Clear all, Logo and the end; a slide that turns by itself does not. Booth can map a key, and says so on the slide grid.
+
+**Update show** is `goLive` with `keep` and `at`. The work is in `packages/live-state/src/carry.ts`:
+
+- **Everything but the slide on air is the new version at once**, so windows prepare the next slides and files right away.
+- **The slide on air is held** (`LiveState.held`): its slide as it was, and the cue number and `manifestId` it was drawn with. The renderer
+  makes its keys from those, so no layer has a new key: nothing is drawn again, no video or sound starts over.
+- **Going to any slide lets it go**, also to the same one, which is what "Show the new version now" does. That button is there only when
+  the slide differs.
+- **A deleted slide** gets a hidden place after the last slide, and `held.gone` says where it was. Next and Back go on from there. The grid,
+  the count and typed numbers leave it out.
+- **A sound from an earlier slide** goes on while the new deck still has it reaching this far, and stops otherwise.
+- **Media and fonts** the held slide needs stay in the show's copy even when the new deck has them no longer.
+- Services are not updated this way: it is a show's only, and what a service may change about itself waits while a slide is held.
 
 ## 5. What changes for Booth
 

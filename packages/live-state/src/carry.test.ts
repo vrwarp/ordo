@@ -181,7 +181,10 @@ describe('a newer version of the deck, taken while it is shown', () => {
     expect(next(s).audio.content).not.toBeNull();
     expect(next(next(s)).audio.content).toBeNull();
     expect(update(was, S('bcd')).audio.content).toBeNull();
-    // On a deleted slide it is heard too.
+    // On a deleted slide it is heard too, also where it now ends just before it, but not where it ended earlier.
+    const third = on(S('abcd', { a: { song: 3 } }), 0, { k: 'go', cueIndex: 2, at: 2000 });
+    expect(update(third, S('abd', { a: { song: 2 } })).audio.content).toMatchObject({ untilCue: 1 });
+    expect(update(third, S('abd', { a: { song: 1 } })).audio.content).toBeNull();
     expect(update(was, S('acd', { a: { song: 3 } })).audio.content).toMatchObject({ untilCue: 2 });
   });
   it('keeps what the speaker set: black, hidden words, a timer', () => {

@@ -354,6 +354,12 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.video-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 20px;
+}
 .show-update {
   display: flex;
   align-items: center;

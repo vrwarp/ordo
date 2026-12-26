@@ -1,8 +1,9 @@
 import { formatDuration, type Media, type Presentation, type Slide } from '@ordo/domain';
+import { videoRemainingText } from '@ordo/renderer';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { NoteText } from '../components/NoteText.tsx';
 import { Icon } from '../components/Icons.tsx';
-import { useMediaLookup, useVisible } from '../hooks.ts';
+import { useHubNow, useMediaLookup, useVisible } from '../hooks.ts';
 import { formatTime } from '../i18n/index.ts';
 import { linkAreas } from '../lib/linkAreas.ts';
 import { type Controller, controller } from '../services/controller.ts';
@@ -335,7 +336,9 @@ export function PresenterView({ id }: { id: string }) {
                 controller()?.dispatch({ id: 'toggleBlack' });
               }}
             >
-              {black ? 'Show the slide' : 'Black'}
+              <span className="steady-label" data-widest="Show the slide">
+                {black ? 'Show the slide' : 'Black'}
+              </span>
             </button>
             <button
               type="button"
@@ -346,7 +349,9 @@ export function PresenterView({ id }: { id: string }) {
                 controller()?.dispatch({ id: 'toggleBlankText' });
               }}
             >
-              {wordsOff ? 'Show words' : 'Hide words'}
+              <span className="steady-label" data-widest="Show words">
+                {wordsOff ? 'Show words' : 'Hide words'}
+              </span>
             </button>
             <button
               type="button"
@@ -385,6 +390,7 @@ export function PresenterView({ id }: { id: string }) {
         <Splitter main={main} value={prefs.split} onChange={(split) => setPref({ split })} />
         <aside className="presenter-side">
           <ShowClock>
+            <VideoLeft />
             <ShowUpdate id={id} rev={deck?.rev} slide={slide} newer={newer} />
           </ShowClock>
           {prefs.grid && (
@@ -449,6 +455,19 @@ function TypedNumber() {
   return (
     <span className="typed" role="status" data-typed>
       {typed && (Number(typed) <= count ? `Slide ${typed}: press Enter` : `No slide ${typed}`)}
+    </span>
+  );
+}
+
+/** How long the slide's video still plays. */
+function VideoLeft() {
+  const state = useLive((s) => s.state);
+  const left = videoRemainingText(state, useHubNow(250));
+  if (!left) return null;
+  return (
+    <span className="video-left" title="Time left of the video">
+      <Icon name="play" />
+      <span data-video-left>{left}</span>
     </span>
   );
 }
