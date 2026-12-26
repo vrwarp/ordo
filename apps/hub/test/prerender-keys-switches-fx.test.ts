@@ -53,6 +53,7 @@ type Sw = {
   glowBlur?: boolean;
   chartLook?: boolean;
   chartPpt?: boolean;
+  textPpt?: boolean;
 };
 const keyOf = (s: Slide, o: Sw = {}) => {
   const stored = hub?.lib.presentations
@@ -327,6 +328,26 @@ describe('N7: CHART_LOOK_ON (default on) in the sig and the keys task', () => {
     expect(on.pc).toBe(run({}).key);
     hub.lib.prerenderIndex.addKeys(p.id, p.rev, await make({}).keysFor(p));
     expect((await keys(make({ chartPpt: false }), p)).pc).toBe(run({ chartPpt: false }).key);
+  });
+
+  it('TEXT_PPT_ON (default on) marks an imported text with raised letters, and off is a key of its own', async () => {
+    const o = textObject('art', '17 For', box(600, 300, 600, 200), {
+      runs: [{ start: 0, end: 2, baseline: 0.3 }],
+    } as never);
+    const verse = () => withObject('vs', { ...o, style: { ...o.style, lineModel: 'office', pptText: true } });
+    expect(sigMarks(verse(), {})).toEqual({ drawn: ['textPpt'] });
+    expect(sigMarks(verse(), { textPpt: false })).toEqual({});
+    const run = (sw: { textPpt?: false }) => {
+      const s = verse();
+      return prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...sw })
+        .keys[0] as { key: string };
+    };
+    expect(run({ textPpt: false }).key).not.toBe(run({}).key);
+    hub = await startHub();
+    const p = hub.lib.savePresentation({ ...presentationOf([verse()]), rev: 1 }, { create: true });
+    expect((await keys(make({}), p)).vs).toBe(run({}).key);
+    hub.lib.prerenderIndex.addKeys(p.id, p.rev, await make({}).keysFor(p));
+    expect((await keys(make({ textPpt: false }), p)).vs).toBe(run({ textPpt: false }).key);
   });
 
   it('the keys task computes the key of the switch it is given; off is a key of its own', () => {

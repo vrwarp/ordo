@@ -124,7 +124,7 @@ PowerPoint draws there. Uploading the real family brings the stored scale back (
 An environment without `metricMatch` (`LEGACY_FONT_ENV`, tests) keeps the stored scale.
 
 `Seg.shift` is positive downwards (a superscript is negative): `-baseline × size`, where size is the run's
-size after autofit; the drawn `sizePx` of a raised or lowered run is `0.58 × size`, and it never grows the
+size after autofit; the drawn `sizePx` of a raised or lowered run is `0.58 × size` (two thirds in an imported text, `TEXT_PPT_ON`), and it never grows the
 line (§6 step 7). `LaidLine.x` excludes the bullet; `bullet.x` is the left edge of the bullet text.
 `RichLayout.ink` is the union of the laid lines; the text fill box (`style.fill`) is `ink` grown by the
 insets, as `drawText`'s block is grown by `padding`.

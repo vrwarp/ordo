@@ -166,6 +166,7 @@ describe('PrerenderKeys: charts, wide angles and outline warps in the sig', () =
         fitHold: false,
         insetAnchor: false,
         fitFloor: false,
+        textPpt: false,
       }),
     ).toEqual({});
   });

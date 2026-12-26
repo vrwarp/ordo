@@ -66,6 +66,31 @@ describe('bullets of an imported text (`pptText`)', () => {
   });
 });
 
+describe("an imported text's room, as PowerPoint measures it (`TEXT_PPT_ON`)", () => {
+  const lay = (o: TextObject) => layoutRich(testMeasurer(), o, LEGACY_FONT_ENV);
+  const office = { lineModel: 'office', pptText: true } as const;
+
+  it("draws raised text at two thirds of its size; ordo's own text keeps 0.58", () => {
+    const at = (style: Partial<TextStyle>) =>
+      lay(obj('17 For', { runs: [{ start: 0, end: 2, baseline: 0.3 }] }, style)).lines[0]!.segs[0]!.sizePx;
+    expect(at(office)).toBeCloseTo((20 * 2) / 3, 9);
+    expect(at({ lineModel: 'office' })).toBeCloseTo(20 * 0.58, 9);
+    expect(at({})).toBeCloseTo(20 * 0.58, 9);
+  });
+
+  it('starts the words after a blank bullet wider than its hanging indent, and draws nothing for it', () => {
+    const start = (char: string, hang: number, style: Partial<TextStyle>) => {
+      const paras = [{ bullet: { char }, indentPx: hang, firstLinePx: -hang }];
+      return lay(obj('Word', { paras: paras as never }, style)).lines[0]!.x;
+    };
+    // A bullet is 10 px wide here, at 20 px: past the 4 px indent, within the 30 px one.
+    expect(start(' ', 4, office)).toBeCloseTo(start('-', 4, office), 9);
+    expect(start(' ', 4, office)).toBeGreaterThan(4);
+    expect(start(' ', 30, office)).toBeCloseTo(30, 9);
+    expect(start(' ', 4, {})).toBeCloseTo(0, 9); // no bullet: the first line hangs
+  });
+});
+
 describe('paraBullets', () => {
   it('numbers verses from startAt, skipping empty and soft paragraphs', () => {
     const o = obj('For God\n\nso loved\nthe world', {

@@ -54,7 +54,7 @@ export type Seg = {
   level: number;
   /** CSS font string for `ctx.font`, at `sizePx` (logical). Measuring and painting use the same string. */
   font: string;
-  /** Logical font size drawn: after autofit, and 0.58 × for a raised or lowered run (§6 step 7). */
+  /** Logical font size drawn: after autofit, and 0.58 × (2/3 in an imported text) for a raised or lowered run (§6 step 7). */
   sizePx: number;
   /** Baseline offset from the line's baseline, logical px, positive downwards (a superscript is negative). */
   shift: number;
