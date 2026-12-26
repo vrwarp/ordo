@@ -61,6 +61,7 @@ describe('the compat registry', () => {
       'cellRows',
       'escZero',
       'pictureFxLo',
+      'textPlace',
     ]);
     expect(new Set(COMPAT_RULES).size).toBe(COMPAT_RULES.length);
     expect(ruleFiles.map((f) => f.replace(/\.ts$/, '')).sort()).toEqual([...COMPAT_RULES].sort());
@@ -134,14 +135,18 @@ describe('compatRules', () => {
 
   it("names the rules each slide's text hits", () => {
     expect([...compatRules(scene)].map(([i, h]) => [i, [...h]])).toEqual([
-      [0, ['runShadow']],
-      [1, ['textOutline']],
-      [5, ['refit']],
+      [0, ['runShadow', 'textPlace']],
+      [1, ['textOutline', 'textPlace']],
+      // Every text box is placed otherwise (`textPlace`).
+      [2, ['textPlace']],
+      [3, ['textPlace']],
+      [4, ['textPlace']],
+      [5, ['refit', 'textPlace']],
       // 0.16.0 N4: ordo draws an own normAutofit without a stored scale at full size, LibreOffice fits it again.
-      ...(STORED_FIT_HOLD_ON ? [[6, ['refit']]] : []),
-      [7, ['inheritedFit']],
-      [8, ['textOutline']],
-      [9, ['escZero']],
+      ...(STORED_FIT_HOLD_ON ? [[6, ['refit', 'textPlace']]] : []),
+      [7, ['inheritedFit', 'textPlace']],
+      [8, ['textOutline', 'textPlace']],
+      [9, ['escZero', 'textPlace']],
     ]);
   });
 
@@ -253,10 +258,8 @@ describe('compatRules', () => {
     expect(ordo.map((s, k) => drawingKey(lo[k]!) !== drawingKey(s))).toEqual([true, true, true, false]);
   });
 
-  it('leaves a scene with nothing to change without rules', () => {
-    expect(compatRules(deck(sp({ id: 2, ...box, txBody: body(para(run('Plain', 'sz="4000"'))) }))).size).toBe(
-      0,
-    );
+  it('leaves a scene without text or anything else to change without rules', () => {
+    expect(compatRules(deck(sp({ id: 2, ...box }))).size).toBe(0);
   });
 });
 

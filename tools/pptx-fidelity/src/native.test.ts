@@ -243,7 +243,11 @@ describe('convertDeck', () => {
       ['rtl', 'rtlScriptText'],
     ]);
     expect(d.textFeatures).toEqual(['superSub', 'rtl', 'rtlScriptText', 'mixedRuns']);
-    expect(d.slides.map((s) => s.compat)).toEqual([['textOutline'], [], []]);
+    expect(d.slides.map((s) => s.compat)).toEqual([
+      ['textOutline', 'textPlace'],
+      ['textPlace'],
+      ['textPlace'],
+    ]);
     // Without --lo-compat only the rules are kept.
     expect(d.slides.some((s) => s.compatSlide)).toBe(false);
     const lo = await convertDeck(file, await work(), { loCompat: true });
@@ -251,7 +255,10 @@ describe('convertDeck', () => {
     const outlined = (s: Slide) => s.objects.some((o) => o.type === 'text' && o.style.outline);
     expect(outlined(first!.slide)).toBe(true);
     expect(outlined(first!.compatSlide!)).toBe(false);
-    expect(second!.compatSlide).toBeUndefined();
+    // The second's text is only placed otherwise: its baselines (`textPlace`).
+    expect(outlined(second!.compatSlide!)).toBe(outlined(second!.slide));
+    expect(JSON.stringify(second!.slide)).toContain('fontAscent');
+    expect(JSON.stringify(second!.compatSlide)).not.toContain('fontAscent');
   });
 
   it("emits a hub without LibreOffice from its own parse where the guard gave pictures to LibreOffice's art", async () => {
@@ -586,12 +593,13 @@ describe.skipIf(!chromium)('NativeRenderer (headless Chromium)', () => {
       expect(drawn.notes).toEqual([]);
       expect(drawn.slides.map((s) => [s.shown, s.png, s.policyPng, s.rasterMs])).toEqual([
         [0, 'slide-0001.png', 'slide-0001.policy.png', undefined],
-        [2, 'slide-0003.png', undefined, undefined],
+        [2, 'slide-0003.png', 'slide-0003.policy.png', undefined],
       ]);
       expect((await readdir(dir)).filter((f) => f.endsWith('.png')).sort()).toEqual([
         'slide-0001.png',
         'slide-0001.policy.png',
         'slide-0003.png',
+        'slide-0003.policy.png',
       ]);
       // Outlined and plain letters differ: the two pictures of the first slide are not the same.
       expect(
