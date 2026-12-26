@@ -22,7 +22,6 @@ import {
   type Found,
   loadBible,
   lookUp,
-  pauseFor,
   rememberTranslation,
   typedNames,
   typedTranslation,
@@ -146,11 +145,13 @@ export function VerseOffer({
     () => (maybe ? readTypedRef(text, typedNames(bible.status)) : undefined),
     [maybe, text, bible.status],
   );
-  // "Use the WEBP" is for these words only: the next verse is looked up where the speaker chose.
-  const [instead, setInstead] = useState<{ text: string; translation: string }>();
+  // "Use the WEBP" is for these words only: "john 3:16 esv", when the ESV cannot be reached.
+  const [instead, setInstead] = useState<string>();
+  // Only the Bible that comes with ordo is shown for typing: a service's lookups are few, so a translation the words
+  // name is looked up on Tab, and the label says so (design/33 §9).
+  const own = bible.status?.translations.some((t) => t.id === WEB_PROTESTANT) ? WEB_PROTESTANT : '';
   const translation =
-    (typed?.translation && typedTranslation(bible.status, typed.translation)) ||
-    (instead?.text === text ? instead.translation : chosenTranslation(bible));
+    (instead !== text && typed?.translation && typedTranslation(bible.status, typed.translation)) || own;
   const [quiet, setQuiet] = useState<string>();
   const ref = typed && typedRefText(typed.parts);
   const key = ref && translation ? `${translation}|${ref}` : undefined;
@@ -159,23 +160,22 @@ export function VerseOffer({
   // Tab before the words have come: done when they have, if they are still wanted.
   const wanted = useRef<'take' | 'slide' | undefined>(undefined);
   const [hurry, setHurry] = useState<string>();
+  const free = translation === WEB_PROTESTANT;
   useEffect(() => {
-    if (!key || !typed || quiet === text) return;
+    if (!key || !typed || quiet === text || !(free || hurry === key)) return;
     let off = false;
-    const ask = () =>
-      lookUp(translation, typed.parts).then(
-        (found) => !off && setGot({ key, found }),
-        (e) => !off && setGot({ key, error: errorText(e) }),
-      );
-    const t = setTimeout(ask, hurry === key ? 0 : pauseFor(translation));
+    lookUp(translation, typed.parts).then(
+      (found) => !off && setGot({ key, found }),
+      (e) => !off && setGot({ key, error: errorText(e) }),
+    );
     return () => {
       off = true;
-      clearTimeout(t);
     };
-  }, [key, typed, translation, hurry, quiet, text]);
+  }, [key, typed, translation, free, hurry, quiet, text]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another reference is another wish
   useEffect(() => {
     wanted.current = undefined;
+    setHurry(undefined);
   }, [key]);
 
   const found = here?.found;
@@ -216,7 +216,6 @@ export function VerseOffer({
         act.slide(true);
         return;
       }
-      rememberIfChosen();
       change((q) => updateObject(q, slideId, o.id, () => made.box));
       stopInlineEditing();
       selectObject(o.id);
@@ -229,15 +228,11 @@ export function VerseOffer({
         setHurry(key);
         return;
       }
-      rememberIfChosen();
       stopInlineEditing();
       const id = o.id;
       addVerseSlides(made.slides, 0, (q) => (empty ? withoutWords(q, slideId, id) : q));
     },
     dismiss: () => setQuiet(text),
-  };
-  const rememberIfChosen = () => {
-    if (typed?.translation) rememberTranslation(translation);
   };
   const live = !!key && quiet !== text && !here?.error;
   const latest = useRef(act);
@@ -263,19 +258,13 @@ export function VerseOffer({
 
   if (!key || quiet === text) return null;
   if (here?.error) {
-    const other =
-      translation !== WEB_PROTESTANT && bible.status?.translations.some((t) => t.id === WEB_PROTESTANT);
+    const other = own && translation !== own;
     return (
       <div className="verse-over" style={over(o, scale)}>
         <div className="verse-say" role="status">
           <span>{here.error}</span>
           {other && (
-            <button
-              type="button"
-              className="small"
-              onMouseDown={keep}
-              onClick={() => setInstead({ text, translation: WEB_PROTESTANT })}
-            >
+            <button type="button" className="small" onMouseDown={keep} onClick={() => setInstead(text)}>
               Use the {translationLabel(WEB_PROTESTANT)}
             </button>
           )}
@@ -283,12 +272,17 @@ export function VerseOffer({
       </div>
     );
   }
-  if (!made) return null;
-  const n = made.slides.length;
-  const what = made.many
-    ? `${made.name}: Make ${n === 1 ? 'a slide' : `${n} slides`}`
-    : `Turn into ${made.name}`;
-  const point = () => showDraft({ after: slideId, slides: made.slides, at: -1 });
+  if (!made && free) return null;
+  const n = made?.slides.length ?? 1;
+  const many = !!made?.many;
+  // The version is its own part: a narrow box may cut the reference short, never the version.
+  const label = translationLabel(translation);
+  const [what, version] = !made
+    ? [`${hurry === key ? 'Looking up' : 'Look up'} ${ref}`, `in the ${label}`]
+    : many
+      ? [made.name, `(${label}): Make ${n === 1 ? 'a slide' : `${n} slides`}`]
+      : [`Turn into ${made.name}`, `(${label})`];
+  const point = () => made && showDraft({ after: slideId, slides: made.slides, at: -1 });
   return (
     <>
       <div className="verse-over" style={over(o, scale)}>
@@ -298,12 +292,13 @@ export function VerseOffer({
             type="button"
             onMouseDown={keep}
             onClick={() => act.take()}
-            {...(made.many ? { onPointerEnter: point, onPointerLeave: () => showDraft(undefined) } : {})}
+            {...(many ? { onPointerEnter: point, onPointerLeave: () => showDraft(undefined) } : {})}
           >
             <span>{what}</span>
+            <span className="version">{version}</span>
             <kbd>Tab</kbd>
           </button>
-          {!made.many && (
+          {!many && (
             <button
               type="button"
               className="alt"
@@ -319,7 +314,7 @@ export function VerseOffer({
         </div>
       </div>
       <span className="sr-only" role="status">
-        {`${what}: Tab.${made.many ? '' : ` New slide: ${NEW_SLIDE}.`}`}
+        {`${what} ${version}: Tab.${many ? '' : ` New slide: ${NEW_SLIDE}.`}`}
       </span>
     </>
   );
@@ -341,7 +336,7 @@ export function VerseFrame({ o, scale }: { o: TextObject; scale: number }) {
     setBusy(id);
     setFailed('');
     try {
-      if (await retranslate(o, id)) rememberTranslation(id);
+      await retranslate(o, id);
     } catch (e) {
       setFailed(errorText(e));
     } finally {
@@ -436,26 +431,26 @@ export function PassageRow({ p, onClose }: { p: Presentation; onClose: () => voi
   }, []);
 
   const read = useMemo(() => readTypedRef(typed, typedNames(status)), [typed, status]);
-  const translation =
-    (read?.translation && typedTranslation(status, read.translation)) || chosenTranslation(bible);
+  const [instead, setInstead] = useState<string>();
+  const named = read?.translation && typedTranslation(status, read.translation);
+  const translation = named ? (instead === typed ? WEB_PROTESTANT : named) : chosenTranslation(bible);
   const ref = read && typedRefText(read.parts);
   const key = !pasting && ref && translation ? `${translation}|${ref}` : undefined;
+  // Typing alone never asks a service with a monthly limit: picking the translation or Enter does.
+  const [asked, setAsked] = useState<{ key: string }>();
+  const free = translation === WEB_PROTESTANT || asked?.key === key;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked again after a failure
   useEffect(() => {
-    if (!key || !read) return;
+    if (!key || !read || !free) return;
     let off = false;
-    const t = setTimeout(
-      () =>
-        lookUp(translation, read.parts).then(
-          (found) => !off && setGot({ key, found }),
-          (e) => !off && setGot({ key, error: errorText(e) }),
-        ),
-      pauseFor(translation),
+    lookUp(translation, read.parts).then(
+      (found) => !off && setGot({ key, found }),
+      (e) => !off && setGot({ key, error: errorText(e) }),
     );
     return () => {
       off = true;
-      clearTimeout(t);
     };
-  }, [key, read, translation]);
+  }, [key, read, translation, free, asked]);
   const here = got?.key === key ? got : undefined;
 
   const verses = useMemo((): Verses | undefined => {
@@ -500,7 +495,9 @@ export function PassageRow({ p, onClose }: { p: Presentation; onClose: () => voi
   };
 
   const n = made?.slides.length ?? 0;
+  const toAsk = !!key && !here?.found && (!free || !!here?.error);
   const add = () => {
+    if (toAsk) setAsked({ key });
     if (!made) return;
     if (!pasting) rememberTranslation(translation);
     const slides = made.slides;
@@ -556,6 +553,7 @@ export function PassageRow({ p, onClose }: { p: Presentation; onClose: () => voi
           value={translation}
           onChange={(e) => {
             rememberTranslation(e.target.value);
+            if (ref) setAsked({ key: `${e.target.value}|${ref}` });
             again();
             field.current?.focus();
           }}
@@ -609,8 +607,8 @@ export function PassageRow({ p, onClose }: { p: Presentation; onClose: () => voi
       <button type="button" className="small ghost" onClick={onClose}>
         Cancel
       </button>
-      <button type="submit" className="small primary" disabled={!made}>
-        {n > 1 ? `Add ${n} slides` : 'Add slide'}
+      <button type="submit" className="small primary" disabled={!made && !toAsk}>
+        {toAsk ? `Look up in the ${translationLabel(translation)}` : n > 1 ? `Add ${n} slides` : 'Add slide'}
       </button>
       {pasting && (
         <textarea
@@ -629,7 +627,11 @@ export function PassageRow({ p, onClose }: { p: Presentation; onClose: () => voi
           {say ?? (ref ? (read.parts.length > 1 ? ref : bibleRefText(read.parts[0]!)) : '')}
         </span>
         {web && (
-          <button type="button" className="small" onClick={() => rememberTranslation(WEB_PROTESTANT)}>
+          <button
+            type="button"
+            className="small"
+            onClick={() => (named ? setInstead(typed) : rememberTranslation(WEB_PROTESTANT))}
+          >
             Use the {translationLabel(WEB_PROTESTANT)}
           </button>
         )}

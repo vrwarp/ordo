@@ -789,6 +789,10 @@ footer:has(> .look-note) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.verse-label button .version {
+  flex: none;
+  margin-left: -4px;
+}
 .verse-label button:hover {
   background: rgb(255 255 255 / 0.2);
 }
@@ -820,7 +824,7 @@ footer:has(> .look-note) {
 .verse-over {
   container-type: size;
 }
-@container (width < 380px) {
+@container (width < 440px) {
   .verse-label:not(.free) .alt {
     display: none;
   }

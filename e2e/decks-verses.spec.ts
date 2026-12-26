@@ -185,7 +185,7 @@ test('B1: a mention offers nothing, Escape sends the offer away, a slide of its 
   expect(boxOf(await slides()).text).toBe('john 3 16-17');
 
   await typeInBox(page, 'romans 8 28-39');
-  await expect(offer(page)).toContainText(/Romans 8:28–39: Make \d slides/);
+  await expect(offer(page)).toContainText(/Romans 8:28–39\(WEBP\): Make \d slides/);
   await page.keyboard.press('Tab');
   await expect.poll(async () => refsOf(await slides(), 'Romans').length).toBeGreaterThan(2);
   // The box is done with, and one Undo gives all of it back.
@@ -309,7 +309,12 @@ test('B4: the words are ordinary text, and a change of translation keeps bold an
   browser,
 }) => {
   const { page, slides } = await open(browser, { esv: 'up' });
-  await typeInBox(page, 'john 3 16 webp');
+  // The ESV has a monthly limit: only the press on "ESV" below asks for it, not the typing.
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (/bible\/passage\?.*ESV/.test(r.url())) asked.push(r.url());
+  });
+  await typeInBox(page, 'john 3 16');
   await expect(offer(page)).toContainText('Turn into John 3:16');
   await page.keyboard.press('Tab');
   const field = page.locator('#ordo-text-editor');
@@ -333,12 +338,15 @@ test('B4: the words are ordinary text, and a change of translation keeps bold an
   await page.keyboard.press('Escape');
   const frame = page.getByRole('group', { name: 'John 3:16 (WEBP)' });
   await expect(frame.getByRole('button', { name: 'WEBP' })).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(700);
+  expect(asked).toEqual([]);
   await frame.getByRole('button', { name: 'ESV' }).click();
   await expect(page.getByText('Your own changes to the words were replaced')).toBeVisible();
   await expect
     .poll(async () => boxOf(await slides()).text)
     .toBe('Made up words where God so loved the world.\n— John 3:16 (ESV)');
   const box = boxOf(await slides());
+  expect(asked).toHaveLength(1);
   expect(box.runs?.filter((r) => r.fontWeight === 700).map((r) => box.text.slice(r.start, r.end))).toEqual([
     'loved',
   ]);
@@ -354,13 +362,51 @@ test('the ESV cannot be reached: a line says so and offers the World English Bib
   browser,
 }) => {
   const { page } = await open(browser, { esv: 'down' });
-  await typeInBox(page, 'john 3 16');
+  await typeInBox(page, 'john 3 16 esv');
+  // Nothing is asked for yet, and no words are shown: the label says what Tab would do.
+  await expect(offer(page)).toContainText('Look up John 3:16in the ESV');
+  await expect(page.locator('.verse-ghost')).toHaveCount(0);
+  await page.keyboard.press('Tab');
   await expect(page.getByText('api.esv.org did not answer.')).toBeVisible();
   await expect(offer(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Use the WEBP' }).click();
   await expect(offer(page)).toContainText('Turn into John 3:16');
   await page.keyboard.press('Tab');
   await expect(page.locator('#ordo-text-editor')).toHaveValue(/\n— John 3:16 \(WEBP\)$/);
+});
+
+test('Bible passage: a translation with a monthly limit is asked for once, on Enter, however slowly it is typed', async ({
+  browser,
+}) => {
+  const { page, slides } = await open(browser, { esv: 'up' });
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (/bible\/passage\?.*ESV/.test(r.url())) asked.push(r.url());
+  });
+  await card(page, 4).click();
+  await page.getByRole('button', { name: 'Bible passage', exact: true }).click();
+  await expect(page.getByLabel('Translation')).toHaveValue('web-protestant');
+  await page.getByLabel('Translation').selectOption('ESV');
+  await page.keyboard.type('john 3:16', { delay: 600 });
+  await page.waitForTimeout(700);
+  expect(asked).toEqual([]);
+  await expect(page.getByRole('button', { name: 'Look up in the ESV', exact: true })).toBeEnabled();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.verse-draft')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => refsOf(await slides(), 'John')).toEqual(['3:16 (ESV)']);
+  expect(asked).toHaveLength(1);
+
+  // Named in a box: one more, on Tab, however long the words stand there; the next verse is in the WEBP again.
+  await typeInBox(page, 'john 3 17 esv');
+  await expect(offer(page)).toContainText('Look up John 3:17');
+  await page.waitForTimeout(900);
+  expect(asked).toHaveLength(1);
+  await page.keyboard.press('Tab');
+  await expect.poll(async () => boxOf(await slides()).text).toMatch(/\n— John 3:16 \(ESV\)$/);
+  expect(asked).toHaveLength(2);
+  await typeInBox(page, 'john 3 18');
+  await expect(offer(page)).toContainText('Turn into John 3:18(WEBP)');
 });
 
 test('on a phone the row, the new slides and the bar can be reached and used', async ({ browser }) => {
