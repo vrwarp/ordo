@@ -847,7 +847,9 @@ export function onlyPicture(copy: GoogleCopy): string | undefined {
   if (copy.kind !== 'boxes') return undefined;
   const all = (items: readonly Item[]): Item[] => items.flatMap((i) => [i, ...all(i.children ?? [])]);
   const shown = all(readCopy(copy)?.slides[0]?.items ?? []).filter((i) => i.props.get(49));
-  return shown.length === 1 && shown[0]!.type === PICTURE ? str(shown[0]!.props.get(49)) : undefined;
+  const [one, more] = shown;
+  // A picture cut to an oval or another shape is a shape with a picture in it. The HTML has it before that cut.
+  return one && !more && (one.type === PICTURE || SHAPES.has(one.type)) ? str(one.props.get(49)) : undefined;
 }
 
 export type GoogleDeck = { slides: number; lostPictures: number; parts: PptxPart[] };

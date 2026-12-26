@@ -167,11 +167,15 @@ describe('slides copied in Google Slides', () => {
     const one = boxes(pic('a'), [3, 't', 108, [1, 0, 0, 1, 0, 0], [], 'p']);
     expect(onlyPicture(one)).toBe('a');
     expect(onlyPicture(boxes(pic('a'), pic('b')))).toBeUndefined();
-    expect(onlyPicture(boxes(pic('a', 8)))).toBeUndefined();
+    // Cut to an oval: a shape with a picture in it. The picture of a video is not one that was copied.
+    const oval = boxes(pic('a', 8));
+    expect(onlyPicture(oval)).toBe('a');
+    expect(onlyPicture(boxes(pic('a', 157)))).toBeUndefined();
     expect(onlyPicture({ ...one, kind: 'slides' })).toBeUndefined();
     const got = { data: new Blob(['x']), ext: 'png' as const };
     expect(xml(googleToPptx(one, new Map([['a', got]])))).toContain('<a:srcRect');
     expect(xml(googleToPptx(one, new Map([['a', { ...got, cropped: true }]])))).not.toContain('<a:srcRect');
+    expect(xml(googleToPptx(oval, new Map([['a', got]])))).toContain('prst="ellipse"');
   });
 
   it('take copied boxes as one slide', () => {
