@@ -143,7 +143,7 @@ import {
   textRasterKey,
 } from './textRaster.ts';
 import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
-import { floatingBarSpot, objectToolsSpot, rotaterAngle } from './touchGeometry.ts';
+import { floatingBarSpot, objectToolsSpot, rotaterSpot, shiftsOntoSlide } from './touchGeometry.ts';
 import { alignCacheRect, useWholeDraw } from './wholeDraw.ts';
 import { noteWholeDraw, wholeSlideKey } from './wholeState.ts';
 
@@ -536,7 +536,34 @@ const TOUCH_ANCHOR = 30;
 const TOUCH_DOT = 12;
 /** The rotate handle sits further out under a finger so it is not confused with the top-centre anchor. */
 const TOUCH_ROTATE_OFFSET = 64;
+const ROTATE_OFFSET = 50;
+/**
+ * Draws a resize anchor that the slide's edge would clip inside it (`shiftsOntoSlide`). Only its offset
+ * changes: Konva resizes from the anchor's position, which stays on the box's own corner or side.
+ */
+function anchorOnSlide(anchor: Konva.Rect): void {
+  const t = anchor.getParent() as Konva.Transformer | null;
+  const stage = t?.getStage();
+  const at = ALL_ANCHORS.findIndex((name) => anchor.hasName(name));
+  if (!t || !stage || at < 0) return;
+  const shown = t.enabledAnchors();
+  if (!shown.includes(ALL_ANCHORS[at]!)) return;
+  const [w, h] = [t.width(), t.height()];
+  const rad = (t.rotation() * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(rad), Math.sin(rad)];
+  const points = shown.map((name) => {
+    const x = name.includes('left') ? 0 : name.includes('right') ? w : w / 2;
+    const y = name.includes('top') ? 0 : name.includes('bottom') ? h : h / 2;
+    return { x: t.x() + x * cos - y * sin, y: t.y() + x * sin + y * cos };
+  });
+  const half = t.anchorSize() / 2;
+  const shifts = shiftsOntoSlide(points, { w: stage.width(), h: stage.height() }, half + 1, 10);
+  const { x, y } = shifts[shown.indexOf(ALL_ANCHORS[at]!)]!;
+  // The shift is on screen; the offset is in the anchor's own frame, turned with the box.
+  anchor.offset({ x: half - (x * cos + y * sin), y: half - (y * cos - x * sin) });
+}
 function touchAnchor(anchor: Konva.Rect): void {
+  anchorOnSlide(anchor);
   anchor.hitStrokeWidth(18);
   anchor.hitFunc((ctx, shape) => {
     ctx.beginPath();
@@ -1765,7 +1792,8 @@ export function SlideCanvas(props: {
   useEffect(() => {
     setLiveBox(null);
   }, [objectIds]);
-  const selBox = liveBox ?? (selected.length > 1 ? groupBox(selected) : selected[0] && drawnBox(selected[0]));
+  const restBox = selected.length > 1 ? groupBox(selected) : selected[0] && drawnBox(selected[0]);
+  const selBox = liveBox ?? restBox;
   // A long press under a finger (Alt-click's touch equivalent) is pending. `at`: the press event's own time.
   const press = useRef<
     { timer: ReturnType<typeof setTimeout>; x: number; y: number; at: number } | undefined
@@ -2033,7 +2061,9 @@ export function SlideCanvas(props: {
       { x: t.x(), y: t.y(), width: t.width(), height: t.height(), rotation: t.rotation() },
       scale,
     );
-  const rotAngle = coarse && selBox ? rotaterAngle(selBox, scale, TOUCH_ROTATE_OFFSET) : 0;
+  // From the box at rest: the handle never changes sides under the pointer that is dragging it.
+  const rotateOffset = coarse ? TOUCH_ROTATE_OFFSET : ROTATE_OFFSET;
+  const rotater = restBox ? rotaterSpot(restBox, scale, rotateOffset) : { angle: 0, offset: rotateOffset };
   const showTools = !!props.objectTools && !!selBox;
   const showFloatingBar = !!props.floatingBar && !!selBox;
   const toolsAt =
@@ -2044,7 +2074,7 @@ export function SlideCanvas(props: {
           { x: (pane.w - size.w) / 2, y: (pane.h - size.h) / 2 },
           pane,
           barSize,
-          { angle: rotAngle, reach: TOUCH_ROTATE_OFFSET + TOUCH_ANCHOR / 2 },
+          { angle: rotater.angle, reach: rotater.offset < 0 ? 0 : rotater.offset + TOUCH_ANCHOR / 2 },
         )
       : undefined;
   const bg = imageFor(stillHash(props.backgroundMediaId ? props.media(props.backgroundMediaId) : undefined));
@@ -2110,6 +2140,7 @@ export function SlideCanvas(props: {
           fbarSize,
           {
             hasRotateHandle: !lockedSel && !tableSel,
+            rotater,
             avoidInsideTop: !!editingObj || (selected.length === 1 && isTable(selected[0]!)),
             clearOf:
               selected.length === 1 ? cellBoxOf(selected[0]!, inlineEditingCell ?? selectedCell) : undefined,
@@ -2357,10 +2388,10 @@ export function SlideCanvas(props: {
         rotationSnaps={[0, 90, 180, 270]}
         boundBoxFunc={(oldB, newB) => (newB.width < 8 || newB.height < 8 ? oldB : newB)}
         anchorSize={coarse ? TOUCH_ANCHOR : 10}
-        rotateAnchorOffset={coarse ? TOUCH_ROTATE_OFFSET : 50}
-        rotateAnchorAngle={rotAngle}
+        rotateAnchorOffset={rotater.offset}
+        rotateAnchorAngle={rotater.angle}
         anchorCornerRadius={coarse ? TOUCH_ANCHOR / 2 : 0}
-        anchorStyleFunc={coarse ? touchAnchor : undefined}
+        anchorStyleFunc={coarse ? touchAnchor : anchorOnSlide}
         borderStroke={LINE}
         anchorStroke={LINE}
       />

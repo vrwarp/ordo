@@ -388,6 +388,73 @@ test('the floating bar fits its pane with the drawer open, and never covers the 
   test.info().annotations.push({ type: 'floating bar', description: JSON.stringify(report) });
 });
 
+test('every handle of a box at, or past, the slide edges is whole on the slide and works', async ({
+  page,
+}) => {
+  const a = await hubApi(PORT);
+  const p = await importDeck(a, deck);
+  const note = announcement(p);
+  const boxNow = async () =>
+    slidesOf((await editorState(page)).draft!)[1]!.objects.find((o) => o.id === note.id)!.box;
+  for (const [name, box] of [
+    ['near the full height', { x: 200, y: 40, w: 890, h: 1000, rotation: 0 }],
+    ['the whole slide', { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }],
+    ['larger than the slide', { x: -200, y: -200, w: 2320, h: 1480, rotation: 0 }],
+  ] as const) {
+    const full = (await (await a.get(`presentations/${p.id}`)).json()) as PresentationRec;
+    const stored = slidesOf(full)[1]!.objects.find((o) => o.id === note.id)!;
+    stored.box = { ...box };
+    expect((await a.put(`presentations/${p.id}`, { data: full })).ok()).toBe(true);
+    await openEditor(page, PORT, p.id);
+    await openSlide(page, 2);
+    await selectObject(page, stored);
+    await frames(page);
+    await page.screenshot({ path: join(OUT, `handles-${name.replaceAll(' ', '-')}.png`) });
+    const slide = (await page.locator('.canvasbox .konvajs-content').first().boundingBox())!;
+    const handles = await handleRects(page);
+    expect(handles.map((h) => h.name)).toContain('rotater');
+    expect(handles).toHaveLength(9);
+    const off = handles.filter(
+      (h) =>
+        h.x < slide.x - 0.5 ||
+        h.y < slide.y - 0.5 ||
+        h.x + h.w > slide.x + slide.width + 0.5 ||
+        h.y + h.h > slide.y + slide.height + 0.5,
+    );
+    expect(off, `handles off the slide (${name})`).toEqual([]);
+    const bar = (await page.locator('.ed-floating-bar .ed-floating-inner').boundingBox())!;
+    expect(
+      handles.filter((h) => overlaps(bar, h)).map((h) => h.name),
+      `handles under the bar (${name})`,
+    ).toEqual([]);
+
+    // The bottom right handle, held where it is drawn: the box grows or shrinks by the drag alone, no jump.
+    const zoom = slide.width / 1920;
+    const br = handles.find((h) => h.name === 'bottom-right')!;
+    const from = { x: br.x + br.w / 2, y: br.y + br.h / 2 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 60, from.y - 40, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => Math.abs((await boxNow()).w - (box.w - 60 / zoom))).toBeLessThan(4);
+    expect(Math.abs((await boxNow()).h - (box.h - 40 / zoom))).toBeLessThan(4);
+
+    // The rotate handle, a quarter turn about the box's centre.
+    await frames(page);
+    const now = await boxNow();
+    const c = await canvasPoint(page, now.x + now.w / 2, now.y + now.h / 2);
+    const rot = (await handleRects(page)).find((h) => h.name === 'rotater')!;
+    const r = { x: rot.x + rot.w / 2, y: rot.y + rot.h / 2 };
+    await page.mouse.move(r.x, r.y);
+    await page.mouse.down();
+    await page.mouse.move(c.x - (r.y - c.y), c.y + (r.x - c.x), { steps: 12 });
+    await page.mouse.up();
+    await expect.poll(async () => (await boxNow()).rotation).toBe(90);
+    await page.keyboard.press('Control+s');
+    await expect.poll(async () => (await editorState(page)).dirty).toBe(false);
+  }
+});
+
 /** Choose a family in a font list. */
 async function pickFont(font: Locator, family: string): Promise<void> {
   await font.click();

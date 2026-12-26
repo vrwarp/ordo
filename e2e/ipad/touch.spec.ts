@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { type APIRequestContext, expect, type Locator, type Page, request, test } from '@playwright/test';
-import { rotaterAngle } from '../../apps/operator/src/views/editor/touchGeometry.ts';
+import { rotaterSpot } from '../../apps/operator/src/views/editor/touchGeometry.ts';
 import { HubProcess } from '../hubproc.ts';
 import { portOf } from '../ports.ts';
 import { touchDevice } from '../touchdevice.ts';
@@ -326,7 +326,7 @@ test('edit a text box by touch: move, resize, rotate, double-tap, nudge, undo, s
     const cx = moved.x + size.w / 2;
     const cy = moved.y + size.h / 2;
     const c = at(cx, cy);
-    const angle = rotaterAngle({ x: moved.x, y: moved.y, w: size.w, h: size.h, rotation: 0 }, scale, 64);
+    const { angle } = rotaterSpot({ x: moved.x, y: moved.y, w: size.w, h: size.h, rotation: 0 }, scale, 64);
     const dir = (deg: number) => ({
       x: Math.sin((deg * Math.PI) / 180),
       y: -Math.cos((deg * Math.PI) / 180),

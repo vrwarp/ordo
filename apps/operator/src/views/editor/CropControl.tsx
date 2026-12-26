@@ -30,6 +30,7 @@ import { useEditorTools } from './editorTools.ts';
 import { writeObject } from './objectWrite.ts';
 import { CropToShapeButton } from './editorParts.tsx';
 import { SliderField } from './SliderField.tsx';
+import { shiftsOntoSlide } from './touchGeometry.ts';
 import { coverCrop, type PictureFlip, type PictureMask, ROUND_ADJ_MAX, roundCorner } from './ops/pictures.ts';
 
 /**
@@ -462,6 +463,19 @@ function CropFrame({ o, scale }: { o: ImageObject; scale: number }) {
   }, []);
   const hs = (coarse ? TOUCH_HANDLE_PX : HANDLE_PX) / scale;
   const line = 1.5 / scale;
+  // A handle the slide's edge would clip is drawn inside it, by its offset alone: a drag reads its position.
+  const rad = ((b.rotation ?? 0) * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(rad), Math.sin(rad)];
+  const shifts = shiftsOntoSlide(
+    HANDLES.map((handle) => {
+      const p = handlePoint(seen, handle);
+      const [dx, dy] = [p.x - b.w / 2, p.y - b.h / 2];
+      return { x: b.x + b.w / 2 + dx * cos - dy * sin, y: b.y + b.h / 2 + dx * sin + dy * cos };
+    }),
+    { w: 1920, h: 1080 },
+    hs / 2 + 1 / scale,
+    10 / scale,
+  );
   return (
     <Group
       ref={group}
@@ -535,8 +549,9 @@ function CropFrame({ o, scale }: { o: ImageObject; scale: number }) {
           }}
         />
       ))}
-      {HANDLES.map((handle: Handle) => {
+      {HANDLES.map((handle: Handle, i) => {
         const p = handlePoint(seen, handle);
+        const s = shifts[i]!;
         return (
           <Rect
             key={handle}
@@ -545,8 +560,8 @@ function CropFrame({ o, scale }: { o: ImageObject; scale: number }) {
             y={p.y}
             width={hs}
             height={hs}
-            offsetX={hs / 2}
-            offsetY={hs / 2}
+            offsetX={hs / 2 - (s.x * cos + s.y * sin)}
+            offsetY={hs / 2 - (s.y * cos - s.x * sin)}
             fill="#fff"
             stroke="#3b82f6"
             strokeWidth={line}

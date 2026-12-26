@@ -1296,8 +1296,9 @@ sortable (`components/Sortable.tsx`, math in `sortableMath.ts`): a visible grip 
 finger, a line marks the slot, the list auto-scrolls near its edges, Escape or a canceled touch puts it
 back; a mouse still drags the whole row. Move buttons are always there (row arrows, Earlier/Later for
 the picked arrangement chip, slide and section up/down). The slide editor has 30 px transformer anchors
-with a wider hit area, the rotate handle 64 px out (flipped below or beside the box when it would fall
-off the slide), `touch-action: none` on the stage, and pinch suppressed rather than zooming: the slide is
+with a wider hit area, the rotate handle 64 px out (50 px with a mouse; on both, flipped below or beside the box when it would fall
+off the slide, and inside a box that fills it: `rotaterSpot` in `touchGeometry.ts`; the resize and
+crop handles that the slide's edge would clip are drawn just inside it, `shiftsOntoSlide`), `touch-action: none` on the stage, and pinch suppressed rather than zooming: the slide is
 already fitted to its pane, numeric fields and the nudge toolbar cover fine work, and a two-finger
 gesture must not also move an object. A double-tap on a text box focuses its text field (inside the
 gesture, so the keyboard opens). On a coarse pointer the editor toolbar is one row: Library, the title (edited in
