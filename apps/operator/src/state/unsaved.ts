@@ -31,6 +31,11 @@ export type UnsavedItem = {
    */
   keep?: () => Promise<boolean>;
   discard: () => void | Promise<void>;
+  /**
+   * A draft of a phone (design/28 §17.4), which waits on purpose: true once the hub has all of it, so that signing out has
+   * nothing to ask about it.
+   */
+  waits?: () => Promise<boolean>;
 };
 
 type UnsavedState = {

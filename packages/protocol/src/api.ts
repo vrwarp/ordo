@@ -163,6 +163,8 @@ export const SETTINGS_BODY: Record<SettingsKey, z.ZodType> = {
   motion: MotionSettings.strict(),
 };
 
+/** `POST /playlists/:id/restore/:rev`; `leftOut`: how many items are gone, because what they show is. */
+export type PlaylistRestoreRes = { playlist: Playlist; leftOut: number };
 export type RevisionInfo = { rev: number; savedAt: string; savedBy?: string; title: string };
 
 /** GET /live returns the full state; outputs use it on start. */

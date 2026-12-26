@@ -256,6 +256,10 @@ label.check {
   background: #3b2a0a;
   color: #fcd34d;
 }
+.tag.blue {
+  background: #0c1d3b;
+  color: #bfdbfe;
+}
 .tag.red {
   background: #3b0d0d;
   color: #fca5a5;
@@ -3966,6 +3970,27 @@ tr.rev-row-selected td {
   background: #000;
   object-fit: cover;
   display: block;
+}
+
+/* A draft's slides before and after (components/DraftChanges.tsx). */
+.draft-change-pics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+.draft-change-pic {
+  margin: 0;
+}
+.draft-change-pic img,
+.draft-change-pic .ph {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #000;
+  border: 1px solid var(--line);
+  border-radius: 5px;
 }
 
 /* 10. Song Script Studio Interactive Arrangement Pills */

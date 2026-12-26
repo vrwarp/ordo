@@ -9,7 +9,7 @@ import {
   canRefit,
   withoutTypedNumber,
 } from '@ordo/domain';
-import { CLAMP } from '@ordo/renderer';
+import { CLAMP } from '@ordo/renderer/clamp.ts';
 import { REFIT_HELD_ON } from '@ordo/domain/pptxWeb016.ts';
 
 /*

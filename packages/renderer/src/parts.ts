@@ -107,10 +107,10 @@ type Fx = { row: number[]; paras: [number, number] | undefined };
 
 /** Axis-aligned bounds of an object's box, turned as it is drawn; null when it has none. */
 function boundsOf(o: SlideObject): [number, number, number, number] | null {
-  const b = o.box as { x?: number; y?: number; w?: number; h?: number } | undefined;
+  const b = o.box as { x?: number; y?: number; w?: number; h?: number; rotation?: number } | undefined;
   const { x, y, w, h } = b ?? {};
   if (![x, y, w, h].every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
-  const a = (((o as { rotation?: number }).rotation ?? 0) * Math.PI) / 180;
+  const a = ((b?.rotation ?? 0) * Math.PI) / 180;
   if (!a || !Number.isFinite(a)) return [x!, y!, w!, h!];
   const c = Math.abs(Math.cos(a));
   const s = Math.abs(Math.sin(a));

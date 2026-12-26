@@ -8,6 +8,8 @@ import { draftStoreNames, forgetLastWords } from './draftJournal.ts';
  * finishes it the next time it opens.
  */
 const PENDING = 'ordo.op.forget';
+/** Which plans a phone keeps the pictures of (services/keepOffline.ts): they are among `FILES`. */
+export const KEPT_KEY = 'ordo.op.kept';
 /** The core worker's store (core/core.worker.ts). */
 const STORE = 'ordo-operator';
 /** What a show's window keeps to go on after a reload (apps/output link.worker.ts, opfs.ts). */
@@ -292,6 +294,7 @@ export async function showsRunning(): Promise<Set<string>> {
 
 /** What is left for later, when a show still uses it. */
 async function clear(f: Forget): Promise<Forget | undefined> {
+  if (f.service) localStorage.removeItem(KEPT_KEY);
   if (typeof indexedDB === 'undefined') return undefined;
   const shows = await showsRunning();
   if (f.service && shows.size) {

@@ -148,6 +148,7 @@ import { makeSlideEditable, SlidePanel } from './SlidePanel.tsx';
 import { SlidesPanel } from './SlidesPanel.tsx';
 import { AltDialog, CharactersDialog, LinkDialog, ShortcutsDialog } from './DeckDialogs.tsx';
 import { ClosedBar, NotYoursBar } from './ClosedBar.tsx';
+import { DraftBanner } from './DraftBanner.tsx';
 import { closedToast, closedWords } from './deckAccess.ts';
 import { copyAndOpen } from './deckCopy.ts';
 import { deckKey } from './deckKeys.ts';
@@ -1357,20 +1358,23 @@ export function EditorView({
     otherRev >= libP.rev &&
     libP.rev !== dismissedRev;
   const banners = (
-    <EditorBanners
-      readOnly={deckLocked}
-      own={
-        closed ? (
-          <ClosedBar p={p} why={closed} unsaved={ed.dirty} margin={BANNER_MARGIN} />
-        ) : !deckLocked && ed.notYours && ed.dirty && !ed.saving ? (
-          <NotYoursBar p={p} margin={BANNER_MARGIN} />
-        ) : undefined
-      }
-      remote={profile === 'edit'}
-      theirs={changedElsewhere ? libP.rev : undefined}
-      dirty={ed.dirty}
-      onKeepEditing={() => setDismissedRev(libP?.rev ?? 0)}
-    />
+    <>
+      <DraftBanner id={id} locked={locked.has(id)} closed={!!closed} margin={BANNER_MARGIN} />
+      <EditorBanners
+        readOnly={deckLocked}
+        own={
+          closed ? (
+            <ClosedBar p={p} why={closed} unsaved={ed.dirty} margin={BANNER_MARGIN} />
+          ) : !deckLocked && ed.notYours && ed.dirty && !ed.saving ? (
+            <NotYoursBar p={p} margin={BANNER_MARGIN} />
+          ) : undefined
+        }
+        remote={profile === 'edit'}
+        theirs={changedElsewhere ? libP.rev : undefined}
+        dirty={ed.dirty}
+        onKeepEditing={() => setDismissedRev(libP?.rev ?? 0)}
+      />
+    </>
   );
   const z = (zz: ZOrder) => obj && reorderSelection(zz);
   // 'Ungroup' applies while a selected object belongs to a group (a PowerPoint group, a shape with its text).

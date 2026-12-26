@@ -13,6 +13,12 @@ export type EditorUiPersist = {
   zoom?: 'fit' | 0.5 | 0.75 | 1;
 };
 
+/**
+ * The person's draft on the hub that one in the journal goes on from (design/28 §17.4): its number, and whether the hub
+ * has it as it is here.
+ */
+export type HubDraftStamp = { rev: number; same: boolean };
+
 export type JournalEntry =
   | {
       kind: 'presentation';
@@ -23,6 +29,8 @@ export type JournalEntry =
       sent?: Presentation[];
       slideId?: string;
       ui?: EditorUiPersist;
+      /** Made on a phone: the draft on the hub it goes on from. */
+      hub?: HubDraftStamp;
       updatedAt: number;
     }
   | {

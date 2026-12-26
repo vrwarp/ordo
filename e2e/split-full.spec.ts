@@ -133,15 +133,17 @@ test('(d) every regular chunk has loaded before the Shell first paints', async (
       'settings',
       'setup',
       'themes',
+      'words',
     ].sort(),
   );
-  // Every regular chunk loaded; the phone's compact chunk never requested on the venue PC.
-  expect((at ?? []).filter((p) => p.name !== 'compact' && p.status !== 'loaded')).toEqual([]);
-  expect((at ?? []).find((p) => p.name === 'compact')?.status).toBe('idle');
+  // Every regular chunk loaded; the phone's own (its frame, a song's words) never requested on the venue PC.
+  const phones = ['compact', 'words'];
+  expect((at ?? []).filter((p) => !phones.includes(p.name) && p.status !== 'loaded')).toEqual([]);
+  expect((at ?? []).filter((p) => phones.includes(p.name)).map((p) => p.status)).toEqual(['idle', 'idle']);
   const now = await page.evaluate(() =>
     (window as unknown as { __ordo: { pages(): { name: string; status: string }[] } }).__ordo.pages(),
   );
-  expect(now.find((p) => p.name === 'compact')?.status).toBe('idle');
+  expect(now.filter((p) => phones.includes(p.name)).map((p) => p.status)).toEqual(['idle', 'idle']);
 });
 
 /**

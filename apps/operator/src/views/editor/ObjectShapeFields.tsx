@@ -1,14 +1,11 @@
 import type { ArrowEnd, Gradient, LineDash, Rgba, Shadow, ShapeObject, SlideObject } from '@ordo/domain';
-import {
-  BUILTIN_COUNT,
-  CLOSED_TOLERANCE,
-  evalGuides,
-  geomAdj,
-  geomPathOpen,
-  PRESET_GEOMS,
-  presetGeometry,
-  resolvedGeom,
-} from '@ordo/renderer/geom/index.ts';
+import { geomAdj } from '@ordo/renderer/geom/built.ts';
+import { geomPathOpen } from '@ordo/renderer/geom/draw.ts';
+import { evalGuides } from '@ordo/renderer/geom/eval.ts';
+import { BUILTIN_COUNT, CLOSED_TOLERANCE } from '@ordo/renderer/geom/ops.ts';
+import { presetGeometry } from '@ordo/renderer/geom/path.ts';
+import { PRESET_GEOMS } from '@ordo/renderer/geom/presets.gen.ts';
+import { resolvedGeom } from '@ordo/renderer/geom/stored.ts';
 import { DASH_PATTERNS } from '@ordo/renderer/geom/outline.ts';
 import { ColorPill, PaintPill, type PaintValue } from '../../components/ColorPicker.tsx';
 import { Disclosure } from '../../components/Disclosure.tsx';

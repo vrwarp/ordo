@@ -6,19 +6,13 @@ import {
   textOverflowOf,
 } from '@ordo/domain';
 import { REFIT_HELD_ON } from '@ordo/domain/pptxWeb016.ts';
-import {
-  type Ctx2D,
-  clampBox,
-  clampStyle,
-  clampTextObject,
-  currentFontEnv,
-  type FontEnv,
-  isRichText,
-  layoutRich,
-  layoutText,
-  type Measurer,
-  measurerFor,
-} from '@ordo/renderer';
+import { clampBox, clampStyle } from '@ordo/renderer/clamp.ts';
+import type { Ctx2D } from '@ordo/renderer/ctx.ts';
+import { layoutText } from '@ordo/renderer/text2d.ts';
+import { currentFontEnv } from '@ordo/renderer/text/fonts.ts';
+import { measurerFor } from '@ordo/renderer/text/measure.ts';
+import { clampTextObject, isRichText, layoutRich } from '@ordo/renderer/text/rich.ts';
+import type { FontEnv, Measurer } from '@ordo/renderer/text/types.ts';
 import { heldAtStoredFit } from '../../components/fitHeld.ts';
 
 /*

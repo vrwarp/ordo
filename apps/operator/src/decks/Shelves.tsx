@@ -35,7 +35,7 @@ import {
 import { ask } from './dialogs.ts';
 import { FileNewsLines } from './FileNewsLines.tsx';
 import { TeamHead, TeamNews } from './TeamParts.tsx';
-import { isPin, newIn, openPlace, useFolder } from './homeStore.ts';
+import { isPin, looksAtBooth, newIn, openPlace, useFolder } from './homeStore.ts';
 import { importFiles, SERVICE_RUNS } from './importing.ts';
 import { NewDeckStrip, PAGE } from './NewDeckStrip.tsx';
 import { TrashList } from './TrashList.tsx';
@@ -63,7 +63,7 @@ function placeWords(s: Shelf): string {
     case 'shared':
       return 'Decks that other people share with you or your teams.';
     case 'booth':
-      return 'For services. Everyone with Booth, and the booth computer, can use and change what is here.';
+      return 'For services. Everyone who works in Booth, and the booth computer, can use and change what is here.';
     case 'everyone':
       return 'Everyone in Decks can open these.';
     case 'archive':
@@ -129,15 +129,14 @@ export function Shelves(props: {
           </b>
         </div>
       )}
-      {!phone && !words && (
+      {!words && (
         <NewDeckStrip folderId={into?.folder.id} team={newFor} note={landingWords(lists, shelf, row)} />
       )}
       <div className="decks-home decks-shelves">
         {pin && (
           <p className="muted decks-pin" data-pin-line>
-            You signed in with a PIN.
-            {!phone && ' Decks you make here belong to Booth: everyone can open and change them.'} Sign in
-            with your account to see your own decks.{' '}
+            You signed in with a PIN. Decks you make here belong to Booth: everyone can open and change them.
+            Sign in with your account to see your own decks.{' '}
             <button type="button" className="share-link" onClick={() => void guardedLogout()}>
               Sign in with your account
             </button>
@@ -336,7 +335,7 @@ function landingWords(l: HomeLists, shelf: Shelf, row: FolderRow | undefined): s
     const shares = folderShares(row.access);
     return `New decks go into “${row.folder.name}”${shares ? `. ${shares}` : ''}.`;
   }
-  if (teamIn(shelf.place))
+  if (newIn(shelf.place))
     return `New decks belong to ${shelf.name}: everyone in it can open and change them.`;
   return shelf.place === first.place
     ? 'Pick a starting point. You can change everything later.'
@@ -563,7 +562,7 @@ export function folderItems(lists: HomeLists, shelf: Shelf, row: FolderRow): Men
   return folderActs(access, {
     moves: mayMove(lists, access, folder.parentId),
     inFolder: !!folder.parentId && lists.folders.has(folder.parentId),
-    lentTo,
+    lentTo: lentTo === 'booth' && looksAtBooth() ? undefined : lentTo,
   }).map((a) => one[a]);
 }
 
@@ -608,7 +607,9 @@ function Empty(props: {
         <p>No deck that you can open has these words in its name or on a slide.</p>
       </div>
     );
-  const hint = phone ? '' : 'Start a new one, or drop a PowerPoint, Google Slides (.pptx) or PDF file here.';
+  const hint = phone
+    ? 'Start a new one above.'
+    : 'Start a new one, or drop a PowerPoint, Google Slides (.pptx) or PDF file here.';
   if (row)
     return (
       <div className="decks-empty">

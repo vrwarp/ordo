@@ -12,7 +12,7 @@ import {
   type TextRun,
   type TextStyle,
 } from '@ordo/domain';
-import { clampObject } from '@ordo/renderer';
+import { clampObject } from '@ordo/renderer/clamp.ts';
 import { type EditorTools018, tools018Of } from '../editorTools018.ts';
 import { cloneSlide, findSlide } from '../ops.ts';
 import { withSlide } from './common.ts';
