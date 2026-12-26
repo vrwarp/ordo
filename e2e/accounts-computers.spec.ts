@@ -1,7 +1,10 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { type PretendGoogle, startPretendGoogle } from '../apps/hub/test/pretend-google.ts';
+import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
+
+closeContextsAfterEach(test);
 
 /**
  * A computer that several people use (design/34 §3.3, §5): what one of them had open in Decks is not there for the next,

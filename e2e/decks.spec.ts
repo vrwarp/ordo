@@ -2,11 +2,14 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Browser, expect, type Page, test } from '@playwright/test';
+import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { textDeck } from './pptxdecks.ts';
 import { auditTargets } from './touchaudit.ts';
+
+closeContextsAfterEach(test);
 
 /** Decks (design/31): its home, its editor saving by itself, presenting, and two people in one deck. */
 const PORT = portOf('decks', 0);

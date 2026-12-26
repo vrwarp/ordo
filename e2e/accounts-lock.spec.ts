@@ -1,7 +1,10 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { type PretendGoogle, startPretendGoogle } from '../apps/hub/test/pretend-google.ts';
+import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
+
+closeContextsAfterEach(test);
 
 /**
  * The lock of the booth computer and the ways in, by what they say and where they lead (design/34 §3 and §5): each is

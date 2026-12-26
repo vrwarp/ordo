@@ -1,7 +1,10 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { startPretendGoogle } from '../apps/hub/test/pretend-google.ts';
+import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
+
+closeContextsAfterEach(test);
 
 /** What the lists and the Share window show on a hub with accounts (design/34 §4), where only a browser can tell. */
 const PORT = portOf('accounts-lists', 0);

@@ -1,8 +1,11 @@
 import { type APIRequestContext, type Browser, expect, type Page, test } from '@playwright/test';
+import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { verseDeck } from './versedeck.ts';
+
+closeContextsAfterEach(test);
 
 /**
  * Bible verses in Decks, one test for each journey of design/33 §2. The hub has no Bible key and the World English
