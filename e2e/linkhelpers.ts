@@ -1,4 +1,11 @@
-import { type APIRequestContext, type BrowserContext, expect, type Page, request } from '@playwright/test';
+import {
+  type APIRequestContext,
+  type BrowserContext,
+  expect,
+  type Frame,
+  type Page,
+  request,
+} from '@playwright/test';
 import { SONG, shownSlideCue, waitCacheReady } from './helpers.ts';
 import { leftBusIn } from './linklog.ts';
 
@@ -88,7 +95,7 @@ export async function expectCue(pages: Page[], cue: number, timeout = 15_000): P
 }
 
 /** The window's live bus, or '' while the page is still loading (its __ordo hook not yet defined). */
-export async function busOf(p: Page): Promise<string> {
+export async function busOf(p: Page | Frame): Promise<string> {
   return p
     .evaluate(
       () => (window as unknown as { __ordo?: { state(): { bus: string } } }).__ordo?.state().bus ?? '',
