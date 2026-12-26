@@ -45,9 +45,17 @@ describe('Q202: the picture arms launch without the SwiftShader GL switch', () =
     expect(fn?.()).toEqual(args.CHROMIUM_ARGS);
   });
 
+  it('armIgnoredArgs() keeps shared memory in RAM where there is room, and never in a small container', () => {
+    const { armIgnoredArgs } = args;
+    expect(armIgnoredArgs(2 ** 30, false)).toEqual(['--disable-dev-shm-usage']);
+    expect(armIgnoredArgs(64 * 2 ** 20, false)).toEqual([]);
+    expect(armIgnoredArgs(2 ** 33, true)).toEqual([]);
+  });
   it('prerender-arms.ts exports one ARMS_USE with launchOptions.args = armLaunchArgs(), and both arm specs use it', () => {
     const arms = src('prerender-arms.ts');
-    expect(arms).toMatch(/export const ARMS_USE = \{[^}]*launchOptions: \{ args: armLaunchArgs\(\) \}/);
+    expect(arms).toMatch(
+      /export const ARMS_USE = \{[^}]*launchOptions: \{ args: armLaunchArgs\(\), ignoreDefaultArgs: armIgnoredArgs\(\) \}/,
+    );
     for (const spec of ['prerender.spec.ts', 'prerender-lo.spec.ts']) {
       const s = src(spec);
       expect(s, spec).toMatch(/^test\.use\(ARMS_USE\);$/m);

@@ -1,3 +1,5 @@
+import { statfsSync } from 'node:fs';
+
 /**
  * The arguments the suite starts Chromium with (`playwright.config.ts`, every Chromium project). A spec that needs a
  * variation names the lists here and its own additions: `test.use({ launchOptions: { args } })` REPLACES the config's
@@ -58,6 +60,29 @@ export const NO_GL_SWITCH_ARGS: string[] = CHROMIUM_ARGS.filter((a) => !WRAPPER_
  */
 export function armLaunchArgs(): string[] {
   return process.env.CHROMIUM_KEEP_GL_SWITCHES === '1' ? CHROMIUM_ARGS : NO_GL_SWITCH_ARGS;
+}
+
+/**
+ * The default switches of Playwright that the picture arms leave out. `--disable-dev-shm-usage` moves Chromium's shared
+ * memory (the buffers a worker reads a picture through, bitmaps) from RAM to deleted files under /tmp. Closing one then
+ * waits for the disk: on some CI runners the asset thread stood still for 200 to 400 ms in `close()` (kernel:
+ * `submit_bio_wait`), which the arms measure as a stall of Ordo's. No browser at a venue starts with the switch. Kept
+ * where /dev/shm has less than 1 GiB free (a container has 64 MB by default), where Chromium would crash, and with
+ * CHROMIUM_NO_DEV_SHM=1.
+ */
+export function armIgnoredArgs(
+  freeShm = shmFree(),
+  keep = process.env.CHROMIUM_NO_DEV_SHM === '1',
+): string[] {
+  return !keep && freeShm >= 2 ** 30 ? ['--disable-dev-shm-usage'] : [];
+}
+function shmFree(): number {
+  try {
+    const s = statfsSync('/dev/shm');
+    return s.bavail * s.bsize;
+  } catch {
+    return 0;
+  }
 }
 
 /**
