@@ -1,5 +1,12 @@
 import { ApiFailure } from '@ordo/client';
-import { type Arrangement, Presentation, type Section, type Slide, type SlideObject } from '@ordo/domain';
+import {
+  type Arrangement,
+  buildFor,
+  Presentation,
+  type Section,
+  type Slide,
+  type SlideObject,
+} from '@ordo/domain';
 
 /*
  * Three-way merge on a save conflict (design/27 §11 item 17, optional in M4; M4 item H). When the hub refuses a
@@ -217,6 +224,7 @@ const SLIDE_FIELDS: Record<string, string> = {
   overrides: 'what differs from the theme',
   hidden: 'whether it is hidden',
   transition: 'the transition',
+  build: 'what moves on it',
   pptx: 'the PowerPoint settings',
   imported: 'the PowerPoint picture',
   scripture: 'the scripture',
@@ -549,6 +557,9 @@ class Merge {
     if (this.conflicts.length !== before || !objects) return undefined;
     const slide = { ...fields, id: bs.id, objects } as Slide;
     if (slide.lyricObjectId && !objects.some((o) => o.id === slide.lyricObjectId)) delete slide.lyricObjectId;
+    // One side took away what the other's effects are on.
+    slide.build = buildFor(slide);
+    if (!slide.build) delete slide.build;
     return slide;
   }
 

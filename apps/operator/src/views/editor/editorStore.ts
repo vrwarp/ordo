@@ -24,6 +24,7 @@ import { type MergeConflict, mergeThreeWay, prepareMerge, same, theirsOf } from 
 import { type EditorTools018, tools018Of } from './editorTools018.ts';
 import { getSlide } from './ops.ts';
 import { followLayouts } from './ops/layouts.ts';
+import { followBuilds } from './ops/motion.ts';
 import { fixedBackground, type LockExempt, lockGuard, songFollowGuard, userLockOf } from './ops/userLock.ts';
 import type { TableRange } from './ops/table.ts';
 import type { Guides } from './snapping.ts';
@@ -41,7 +42,7 @@ export type CanvasTextSelection = {
 export type TextTarget = { objectId: string; cell?: number };
 
 export type EditorUiState = {
-  tab: 'object' | 'slide' | 'presentation';
+  tab: 'object' | 'slide' | 'motion' | 'presentation';
   drawerOpen: boolean;
   stageLens: 'canvas' | string;
   songMode: 'reflow' | 'canvas' | null;
@@ -404,7 +405,8 @@ export function panelForSelection(
   back: EditorUiState['tab'] | undefined,
   selected: boolean,
 ): { tab: EditorUiState['tab']; back?: EditorUiState['tab'] } {
-  if (selected) return tab === 'object' ? { tab, back } : { tab: 'object', back: tab };
+  // Motion is about the slide's objects: picking one is how it is given an effect.
+  if (selected) return tab === 'object' || tab === 'motion' ? { tab, back } : { tab: 'object', back: tab };
   return { tab: tab === 'object' && back ? back : tab };
 }
 
@@ -804,7 +806,8 @@ export function change(
   const { p: followed, synced } = followSongs(s.draft, laidOut, s.slideId);
   if (!locksAllow(s.draft, followed, s.slideId, wholeDeck || laidOut !== made)) return;
   // 0.16.0 N4: a box the edit changed loses its import mark (`fitHold`) and is fitted again (design/27 §11).
-  const next = releaseFitHolds(s.draft, followed);
+  // What moves on a slide stays with the words and objects it was on (design/36).
+  const next = releaseFitHolds(s.draft, followBuilds(s.draft, followed));
   // A slide kept as a file on the hub is not edited shape by shape: its simple copy would then differ from its file.
   const refusal = fileFormGuard(s.draft, next);
   if (refusal) {

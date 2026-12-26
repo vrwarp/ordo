@@ -190,6 +190,7 @@ function ownSettings(s: Slide): boolean {
     s.bottomThirdText !== undefined ||
     s.backgroundMediaId ||
     s.transition ||
+    s.build?.length ||
     s.hidden ||
     s.prerender ||
     s.pptx ||

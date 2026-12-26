@@ -15,7 +15,7 @@ import { standInFields } from '@ordo/renderer/text/metricFamilies.ts';
 import { useEffect, useState } from 'react';
 import { capabilities } from '../lib/capabilities.ts';
 import { thisIsPhone } from '../lib/layout.ts';
-import type { ThumbIn, ThumbJob, ThumbOut } from '../workers/thumb.worker.ts';
+import type { SlideParts, ThumbIn, ThumbJob, ThumbOut } from '../workers/thumb.worker.ts';
 
 const MAX_ENTRIES = 800;
 
@@ -156,6 +156,17 @@ class Thumbs {
         };
         return;
       }
+      if (ev.data.t === 'motion') {
+        const { t: _t, id, ...parts } = ev.data;
+        this.motions.get(id)?.(parts);
+        this.motions.delete(id);
+        return;
+      }
+      if (this.motions.has(ev.data.id)) {
+        this.motions.get(ev.data.id)?.(undefined);
+        this.motions.delete(ev.data.id);
+        return;
+      }
       const p = this.waiting.get(ev.data.id);
       if (!p) return;
       this.waiting.delete(ev.data.id);
@@ -178,6 +189,8 @@ class Thumbs {
   private requeueInFlight(): void {
     for (const [id, j] of this.inWorker) this.queue.push({ id, job: j.job, key: j.key });
     this.inWorker.clear();
+    for (const end of this.motions.values()) end(undefined);
+    this.motions.clear();
     this.busy = 0;
   }
 
@@ -311,6 +324,19 @@ class Thumbs {
     this.queue.push({ id, job, key });
     this.pump();
     return p;
+  }
+
+  private motions = new Map<number, (s: SlideParts | undefined) => void>();
+
+  /** A slide taken apart, to play what moves on it (`SlidePlay`); the caller closes the pictures. */
+  motion(job: ThumbJob): Promise<SlideParts | undefined> {
+    const w = this.ensure();
+    if (!w) return Promise.resolve(undefined);
+    const id = this.nextId++;
+    return new Promise((resolve) => {
+      this.motions.set(id, resolve);
+      w.postMessage({ t: 'motion', id, job } satisfies ThumbIn);
+    });
   }
 
   /** A picture of its own, not kept here: for print and the exports. */

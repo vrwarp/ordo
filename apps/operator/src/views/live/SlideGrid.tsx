@@ -7,6 +7,7 @@ import {
   type Slide,
   type TextObject,
   isHiddenCue,
+  slideAtStep,
   withoutBackdrops,
 } from '@ordo/domain';
 import { withoutNoteLinks } from '@ordo/domain/noteLinks.ts';
@@ -473,7 +474,10 @@ function PlaylistItemSection({
                 : undefined;
             if (c.kind === 'slide') {
               const own = slideOf(c);
-              const slide = c.backgroundOverride && own ? withoutBackdrops(own) : own;
+              const whole = c.backgroundOverride && own ? withoutBackdrops(own) : own;
+              // While it is live, what is still to come on it is not there yet (design/36).
+              const slide =
+                whole && marks.clicks?.made !== undefined ? slideAtStep(whole, marks.clicks.made) : whole;
               const tags = slideMediaTags(slide, op.media);
               const hidden = isHiddenCue(c);
               const notesText = withoutNoteLinks(slide?.notes?.trim() ?? '');
@@ -787,7 +791,8 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
 
   const marksFor = useCallback(
     (c: Cue): ThumbMarks => {
-      if (!liveHere) return { live: false, armed: false };
+      const of = c.clicks || undefined;
+      if (!liveHere) return { live: false, armed: false, ...(of && { clicks: { of } }) };
       const live = state.live === c.index;
       const armed = state.armed === c.index;
       const dots =
@@ -807,7 +812,8 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
               key: `${c.index}:${state.layers.slide.seq}`,
             }
           : undefined;
-      return { live, armed, dots, waiting, autoAdvance: autoProgress };
+      const clicks = of ? { of, ...(live && { made: state.step?.n ?? 0 }) } : undefined;
+      return { live, armed, dots, waiting, autoAdvance: autoProgress, ...(clicks && { clicks }) };
     },
     [liveHere, state, audienceOutputs, health, activeAutoAdvance],
   );

@@ -1084,8 +1084,8 @@ export type TransitionStyleName = (typeof TRANSITION_STYLES)[number];
 
 /**
  * `dir`: the side the new slide comes from (for `uncover`, the side the old one leaves by; for the turns, the side
- * the new slide turns in from); `in` or `out` for the ones that open or close about a centre; for `blinds` and
- * `split` an axis: `l` upright strips or edges, `u` level ones.
+ * the new slide turns in from); `out` or `in` for the ones that open or close about a centre (`split` sideways, or up
+ * and down with `u`); for `blinds`, `l` upright strips, `u` level ones.
  */
 export const TransitionStyle = z.object({
   name: z.enum(TRANSITION_STYLES),

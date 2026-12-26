@@ -409,6 +409,27 @@ export function caretPosition(
 /**
  * Compute selection highlight rectangles in the logical coordinate space of `o.box` for `[start, end)`.
  */
+/**
+ * Where lines `from` to `to` of `text.split('\n')` are laid, with room for a bullet, as [x, y, w, h]; undefined for a
+ * turned text, whose lines are not level.
+ */
+export function lineRect(
+  ctx: Ctx2D,
+  o: TextObject,
+  from: number,
+  to: number,
+  env = currentFontEnv(),
+): [number, number, number, number] | undefined {
+  if (o.box.rotation) return undefined;
+  const lines = editableLines(ctx, o, env).filter((l) => l.para >= from && l.para <= to);
+  if (!lines.length) return undefined;
+  const x = Math.max(Math.min(...lines.map((l) => l.x)) - 60, o.box.x);
+  const y = Math.min(...lines.map((l) => l.top));
+  const right = Math.max(...lines.map((l) => l.x + l.w));
+  const bottom = Math.max(...lines.map((l) => l.top + l.height));
+  return right > x && bottom > y ? [x, y, right - x, bottom - y] : undefined;
+}
+
 export function selectionRects(
   ctx: Ctx2D,
   o: TextObject,

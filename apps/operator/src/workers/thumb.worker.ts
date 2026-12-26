@@ -2,11 +2,15 @@
 import type { Look, Rgba, Slide } from '@ordo/domain';
 import { isControl, startHeartbeat } from '@ordo/client';
 import {
+  type BuildPart,
   FontResolver,
+  PARTS_PX_MAX,
   drawImageFit,
   drawSlide2D,
   fillColor,
   installFontEnv,
+  lineRect,
+  planBuild,
   rasterProps,
   withFontScope,
 } from '@ordo/renderer';
@@ -61,6 +65,8 @@ export type ThumbFont = {
   /** The size a font match's face is drawn at (`FontFile.scale`). */
   scale?: number;
 };
+/** A slide as the outputs hold one that moves: what stays, and the things that come and go over it. */
+export type SlideParts = { base: ImageBitmap; parts: BuildPart<ImageBitmap>[] };
 export type ThumbIn =
   /**
    * The page's input (lib/capabilities.ts): with a fine pointer (a desktop) the worker makes geometry units for
@@ -70,6 +76,8 @@ export type ThumbIn =
   | { t: 'init'; finePointer: boolean; files?: string }
   | { t: 'fonts'; fonts: ThumbFont[] }
   | { t: 'render'; id: number; job: ThumbJob }
+  /** The slide taken apart to be played in the editor (design/36). */
+  | { t: 'motion'; id: number; job: ThumbJob }
   | { t: 'decoded'; id: number; hash: string; bmp?: ImageBitmap };
 export type ThumbOut =
   /**
@@ -77,6 +85,7 @@ export type ThumbOut =
    * `thumbBent.worker.ts`): show it, do not keep it, so the next request loads the painter again.
    */
   | { t: 'done'; id: number; blob?: Blob; error?: string; flat?: true }
+  | ({ t: 'motion'; id: number } & SlideParts)
   /** A font failed at first and has loaded since: thumbnails drawn before used a fallback for it. */
   | { t: 'fonts'; families: string[] }
   | { t: 'decode'; id: number; hash: string };
@@ -193,7 +202,10 @@ function drewWarpFlat(job: ThumbJob): boolean {
   return glyphPaintersWanted(objects).length > 0;
 }
 
-async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
+/** The slide drawn on `ctx`, with its pictures at hand to draw more of it. */
+async function paint(
+  job: ThumbJob,
+): Promise<{ canvas: OffscreenCanvas; bms: Map<string, ImageBitmap>; flat: boolean }> {
   faces.want(job.fontScope);
   await fontsReady;
   const canvas = new OffscreenCanvas(job.width, job.height);
@@ -242,6 +254,39 @@ async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
     }),
   );
   if (job.props && job.look) drawPropsOver(ctx, job.look, job.props, scale, (id) => bms.get(id));
+  return { canvas, bms, flat };
+}
+
+/** The slide's base and its parts, each on a frame of its own. */
+async function takeApart(job: ThumbJob): Promise<SlideParts> {
+  const plan = planBuild(job.slide);
+  const { canvas, bms } = await paint(plan ? { ...job, slide: plan.base } : job);
+  const parts: BuildPart<ImageBitmap>[] = [];
+  const { width: W, height: H } = job;
+  const n = plan?.parts.length ?? 0;
+  const q = Math.min(1, Math.sqrt(PARTS_PX_MAX / Math.max(1, n * W * H)));
+  for (const p of plan?.parts ?? []) {
+    const c = new OffscreenCanvas(Math.round(W * q), Math.round(H * q));
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) continue;
+    withFontScope(job.fontScope, () =>
+      drawSlide2D(ctx, p.slide, {
+        scale: c.width / 1920,
+        images: (id) => bms.get(id),
+        isSong: job.isSong,
+        presentationKind: job.presentationKind,
+      }),
+    );
+    const l = p.lines;
+    const own = l && withFontScope(job.fontScope, () => lineRect(ctx, l.of, l.from, l.to));
+    const box = p.box ? [...p.box, ...(own ?? [])].map((v) => (v * W) / 1920) : [0, 0, W, H];
+    parts.push({ bitmap: c.transferToImageBitmap(), x: 0, y: 0, w: W, h: H, box, fx: p.fx });
+  }
+  return { base: canvas.transferToImageBitmap(), parts };
+}
+
+async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
+  const { canvas, flat } = await paint(job);
   const blob = await (job.clear && job.clear.a < 1
     ? canvas.convertToBlob({ type: 'image/png' })
     : canvas.convertToBlob({ type: 'image/jpeg', quality: job.width > 1280 ? 0.93 : 0.82 }));
@@ -289,6 +334,17 @@ scope.onmessage = (ev: MessageEvent<ThumbIn>) => {
       pendingDecodes.delete(m.id);
       cb(m.bmp);
     }
+    return;
+  }
+  if (m.t === 'motion') {
+    takeApart(m.job).then(
+      (s) =>
+        scope.postMessage({ t: 'motion', id: m.id, ...s } satisfies ThumbOut, [
+          s.base,
+          ...s.parts.map((p) => p.bitmap),
+        ]),
+      (e) => scope.postMessage({ t: 'done', id: m.id, error: String(e) } satisfies ThumbOut),
+    );
     return;
   }
   render(m.job).then(

@@ -1461,6 +1461,8 @@ export function SlideCanvas(props: {
   onDropFiles?: (files: File[], at: { x: number; y: number }) => void;
   /** Decks: misspelled words are marked. */
   spelling?: boolean;
+  /** Drawn over the slide, in its size on the screen. */
+  over?: (size: { w: number; h: number }) => ReactNode;
   /** Decks: the open deck, for the Bible verse tools of its boxes (design/33). */
   verses?: Presentation;
 }) {
@@ -2484,6 +2486,7 @@ export function SlideCanvas(props: {
             </Layer>
           )}
         </Stage>
+        {props.over?.(size)}
         {slide.objects.filter(isPictureFrame).map((o) => (
           <div
             key={o.id}

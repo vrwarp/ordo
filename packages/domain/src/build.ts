@@ -227,3 +227,62 @@ export function buildWithIds(build: Slide['build'], ids: ReadonlyMap<string, str
     return id ? { ...e, target: { ...e.target!, objectId: id } } : e;
   });
 }
+
+/**
+ * `build` after the words of a text object changed: its effects stay with the lines they were on, and a line typed
+ * after one that comes in by itself comes in by itself too.
+ */
+export function buildAfterEdit(
+  build: Slide['build'],
+  objectId: string,
+  was: string,
+  now: string,
+): Slide['build'] {
+  if (was === now || !build?.some((e) => e.target?.objectId === objectId && e.target.paras)) return build;
+  const a = was.split('\n');
+  const b = now.split('\n');
+  // Lines changed where they stand: nothing moved.
+  if (a.length === b.length) return build;
+  const most = Math.min(a.length, b.length);
+  let head = 0;
+  while (head < most && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < most - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const at = (i: number): number | undefined =>
+    i < head ? i : i >= a.length - tail ? i + b.length - a.length : i < b.length - tail ? i : undefined;
+  const out = [...buildWithLines(build, objectId, at)!];
+  const kept = new Set(a.map((_, i) => at(i)));
+  for (let line = 1; line < b.length; line++) {
+    if (kept.has(line)) continue;
+    const alone = (e: BuildEffect, l: number): boolean =>
+      e.target?.objectId === objectId && e.target.paras?.[0] === l && e.target.paras[1] === l;
+    const host = out.findIndex((e) => alone(e, line - 1));
+    if (host < 0 || !entersBy(out[host]!) || out.length >= BUILD_MAX) continue;
+    const e = out[host]!;
+    let to = host + 1;
+    // After what plays with the line above, when each line has a click of its own.
+    if (e.start === 'click') while (to < out.length && out[to]!.start !== 'click') to++;
+    out.splice(to, 0, { ...e, target: { objectId, paras: [line, line] } });
+  }
+  return out;
+}
+
+/**
+ * `next` with every slide's build following what an edit did to it since `was`: words moved, objects gone. The same
+ * slide when it needs nothing.
+ */
+export function buildFollows(was: Slide | undefined, next: Slide): Slide {
+  if (!next.build?.length || !was || was.objects === next.objects) return next;
+  let build = next.build;
+  for (const o of next.objects) {
+    if (o.type !== 'text') continue;
+    const before = was.objects.find((x) => x.id === o.id);
+    if (before && before !== o && before.type === 'text')
+      build = buildAfterEdit(build, o.id, before.text, o.text) ?? build;
+  }
+  const out = buildFor(build === next.build ? next : { ...next, build });
+  if (out === next.build) return next;
+  if (out) return { ...next, build: out };
+  const { build: _b, ...rest } = next;
+  return rest;
+}

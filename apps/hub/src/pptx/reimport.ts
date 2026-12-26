@@ -41,6 +41,8 @@
  */
 import {
   type Box,
+  buildFor,
+  buildWithIds,
   DEFAULT_THEME,
   formatBytes,
   type ImageObject,
@@ -55,6 +57,7 @@ import {
   slideBytes,
   type TextObject,
   type Theme,
+  type Transition,
 } from '@ordo/domain';
 import { type EasyOptions, planRecord } from '@ordo/domain/prerender.ts';
 import { quickBytes } from '@ordo/importers/pptx-ladder.ts';
@@ -446,6 +449,7 @@ function shape(sl: Slide): string {
   const objects = sl.objects.map((o) => ({ ...o, id: ids.get(o.id) }));
   const out: Record<string, unknown> = { ...sl, objects };
   if (sl.lyricObjectId) out.lyricObjectId = ids.get(sl.lyricObjectId) ?? sl.lyricObjectId;
+  if (sl.build) out.build = buildWithIds(sl.build, ids as Map<string, string>);
   if (sl.pptx) {
     const { digest: _d, ...pptx } = sl.pptx;
     out.pptx = pptx;
@@ -548,6 +552,30 @@ function carriedLocks(cur: Slide, fresh: readonly SlideObject[]): SlideObject[] 
 }
 
 /**
+ * What moves on the rebuilt slide (design/36): the file's effects, else those made in ordo on the objects the import
+ * brought; then those on the operator's own objects.
+ */
+function buildOnto(cur: Slide, f: Slide, keep: SlideObject[]): Slide['build'] {
+  const own = new Set(keep.map((o) => o.id));
+  const mine = cur.build?.filter((e) => e.target && own.has(e.target.objectId)) ?? [];
+  if (f.build?.length) return [...f.build, ...mine];
+  const now = new Map(
+    cur.objects.flatMap((o) => {
+      const id = own.has(o.id) ? o.id : sameImported(o, cur, f)?.id;
+      return id ? [[o.id, id] as const] : [];
+    }),
+  );
+  return buildWithIds(cur.build, now);
+}
+
+/** A crossfade an earlier ordo made of a transition it did not know, with the file's own (design/36). */
+function transitionOf(stored: Transition | undefined, fresh: Transition | undefined): Transition | undefined {
+  if (stored?.kind !== 'crossfade' || fresh?.kind !== 'crossfade' || stored.style || !fresh.style)
+    return stored;
+  return stored.ms === fresh.ms ? fresh : stored;
+}
+
+/**
  * The stored slide `cur` rebuilt from the fresh slide `f`: its objects, then `keep` on top; the slide-level
  * settings by the rules at the top of this file. Undefined when the result is not a valid slide.
  */
@@ -567,6 +595,10 @@ function rebuild(
     const v = legacy ? (cur[k] ?? f[k]) : cur[k];
     if (v !== undefined) set[k] = v;
   }
+  if (next.transition) next.transition = transitionOf(next.transition, f.transition);
+  next.build = buildOnto(cur, f, keep);
+  next.build = buildFor(next);
+  if (!next.build) delete next.build;
   const notes = cur.notes?.trim() ? cur.notes : f.notes;
   if (notes) next.notes = notes;
   if (background) next.backgroundMediaId = background;

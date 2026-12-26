@@ -4,7 +4,7 @@ import type { Settings } from '@ordo/protocol';
 import { scoped } from '../core/storeKeys.ts';
 
 export type EditorUiPersist = {
-  tab?: 'object' | 'slide' | 'presentation';
+  tab?: 'object' | 'slide' | 'motion' | 'presentation';
   drawerOpen?: boolean;
   stageLens?: 'canvas' | string;
   songMode?: 'reflow' | 'canvas' | null;

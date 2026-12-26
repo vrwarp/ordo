@@ -386,6 +386,8 @@ export type FlipCue = {
   layers: FlipLayer[];
   at: HubMs;
   fadeMs: number;
+  /** How the first showing goes (`fxCode`); absent: a crossfade. */
+  fx?: number;
   cue: number;
   seq: number;
   go: number;

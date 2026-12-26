@@ -54,6 +54,7 @@ import { openPackage, type Package, type PartSource } from './opc.ts';
 import { readSlideSounds } from './media.ts';
 import type { FaceMetrics, FaceSource } from './metrics.ts';
 import { MAX_DPI, MIN_DPI, type PictureHeader } from './picture.ts';
+import { movedShapes } from './builds.ts';
 import { readSlideTiming } from './timing.ts';
 import { walkSlide } from './walk.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
@@ -490,6 +491,7 @@ function openScene(
       });
       // Clip timing is read before the shape tree, which attaches it to each poster (`media.ts`).
       ctx.timing = readSlideTiming(ctx.slide);
+      if (ctx.timing.build.length) ctx.moved = movedShapes(ctx.timing.build);
       const used = { points: 0 };
       const elements = walkSlide(ctx, used);
       const background = readBackground(ctx);
@@ -556,6 +558,7 @@ function openScene(
         ms: performance.now() - t0,
         ...(rasterPlan?.candidates ? { rasters: rasterPlan } : {}),
         ...readSlideSounds(ctx, ctx.timing),
+        ...(ctx.timing.build.length ? { build: ctx.timing.build } : {}),
       };
     } catch (e) {
       const error = clean(e instanceof Error ? e.message : String(e));

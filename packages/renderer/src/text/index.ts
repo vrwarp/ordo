@@ -72,6 +72,7 @@ export {
   hitTestText,
   moveCaretVertically,
   paraRangeAt,
+  lineRect,
   selectionRects,
   toLocalBoxPoint,
   wordRangeAt,

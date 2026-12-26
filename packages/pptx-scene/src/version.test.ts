@@ -34,6 +34,7 @@ import {
   VERSION_BIT_FIT_HOLD,
   VERSION_BIT_PPT_TEXT,
   VERSION_BIT_GAP_OF_LINE,
+  VERSION_BIT_BUILDS,
   VERSION_BIT_OLE_PREVIEW,
   VERSION_BIT_OWN_STYLE_FIRST,
   VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
@@ -108,6 +109,7 @@ describe('converterVersion', () => {
         pptText: PPT_TEXT_ON,
         gapOfLine: GAP_OF_LINE_ON,
         olePreview: OLE_PREVIEW_ON,
+        builds: true,
       }),
     );
   });
@@ -212,6 +214,7 @@ describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
         pptText: PPT_TEXT_ON,
         gapOfLine: GAP_OF_LINE_ON,
         olePreview: OLE_PREVIEW_ON,
+        builds: true,
       }),
     );
   });
@@ -434,6 +437,8 @@ describe("the converter bits of PowerPoint's baselines and paragraph gaps", () =
     expect(converterVersion({ ...off, olePreview: false })).toBe(v);
     expect(converterVersion({ ...off, olePreview: true }) - v).toBe(VERSION_BIT_OLE_PREVIEW);
     expect(VERSION_BIT_OLE_PREVIEW).toBe(2 * VERSION_BIT_GAP_OF_LINE);
+    expect(converterVersion({ ...off, builds: true }) - v).toBe(VERSION_BIT_BUILDS);
+    expect(VERSION_BIT_BUILDS).toBe(2 * VERSION_BIT_OLE_PREVIEW);
     expect(VERSION_BIT_PPT_TEXT).toBe(2 * VERSION_BIT_FIT_HOLD);
     expect(VERSION_BIT_GAP_OF_LINE).toBe(4 * VERSION_BIT_FIT_HOLD);
   });
