@@ -148,3 +148,33 @@ test('a song from the library: added in a look, its order typed, a chorus change
     hub.kill();
   }
 });
+
+test('the background finder has the booth’s layout: a large picture, the five beside it', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const a = await hubApi(PORT);
+    await a.put('settings/motion', { data: { enabled: true, moving: true } });
+    const page = await person(browser, 'Maria');
+    await page.getByRole('button', { name: /^Sermon/ }).click();
+    await expect(page.getByLabel('Presentation title')).toBeVisible();
+    await page.getByRole('button', { name: 'Background', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Generated', exact: true }).click();
+    await page.getByRole('button', { name: 'Help me find one' }).click();
+    const finder = page.getByRole('dialog', { name: 'Find a background' });
+    const tiles = finder.getByRole('group', { name: 'These five' }).getByRole('button');
+    await expect(tiles).toHaveCount(5);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/finder.png` });
+    const picture = (await finder.locator('.mixer-preview').boundingBox())!;
+    expect(picture.width).toBeGreaterThan(700);
+    for (const tile of await tiles.all()) {
+      const box = (await tile.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(picture.x + picture.width);
+      expect(box.width / box.height).toBeLessThan(2.2);
+    }
+  } finally {
+    hub.kill();
+  }
+});

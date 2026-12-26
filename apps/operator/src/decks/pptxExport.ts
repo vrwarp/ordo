@@ -4,16 +4,18 @@ import {
   type Presentation,
   SLIDE_LINK,
   slideWords,
+  type Transition,
   withoutFrames,
 } from '@ordo/domain';
 import { type LinkArea, linkAreas } from '../lib/linkAreas.ts';
 import { writeZip } from '../lib/zip.ts';
 import { place, type PptxPart, pptxFile, type Rel, xmlText } from './pptxFile.ts';
+import { transitionXml } from './transitionXml.ts';
 import { drawSlide, shownSlides } from '../services/slidePictures.ts';
 
 /**
  * A deck as a PowerPoint file (design/31 W11, J12): each slide a full-slide picture, so it looks as ordo's screens
- * showed it, with its words as the picture's description, its notes as real notes and its links as clear areas over the picture.
+ * showed it (finished: a picture has no clicks) and comes in as it does there, with its words as the picture's description, its notes as real notes and its links as clear areas over the picture.
  */
 const W = 12_192_000;
 const H = 6_858_000;
@@ -24,6 +26,7 @@ export type PptxSlide = {
   words: string;
   notes: string;
   links?: readonly LinkArea[];
+  transition?: Transition;
 };
 
 /** What a click on a clear area over the picture opens. */
@@ -45,6 +48,7 @@ export function pptxParts(title: string, slides: readonly PptxSlide[]): PptxPart
       });
       return {
         body: `<p:pic><p:nvPicPr><p:cNvPr id="2" name="Slide ${i}" descr="${xmlText(s.words.replace(/\s+/g, ' ').slice(0, 2000))}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>${place(0, 0, W, H)}</p:spPr></p:pic>${links.map((l, x) => hotspot(l.a, x, l.slide)).join('')}`,
+        after: transitionXml(s.transition),
         rels: [
           ['rId2', 'image', `../media/image${i}.jpeg`],
           ...links.map((l, x): Rel => [`rIdL${x + 1}`, l.slide ? 'slide' : 'hyperlink', l.to, !l.slide]),
@@ -72,6 +76,7 @@ export async function deckToPptx(
       picture: await drawSlide(shown, p, media),
       words: slideWords(shown),
       links: linkAreas(shown),
+      transition: s.transition ?? p.transition,
       notes: (s.notes ?? '').trim(),
     });
     onProgress(slides.length / list.length);

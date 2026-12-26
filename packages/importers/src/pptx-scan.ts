@@ -19,7 +19,7 @@ import { planLayouts } from '@ordo/pptx-scene/layouts.ts';
 import { readNotes } from '@ordo/pptx-scene/notes.ts';
 import { MAX_XML_PART_BYTES, type Package, relType } from '@ordo/pptx-scene/opc.ts';
 import { extensionOf, METAFILE_EXTENSIONS, svgBlipId } from '@ordo/pptx-scene/picture.ts';
-import { readSlideTransition, showLoops } from '@ordo/pptx-scene/transition.ts';
+import { type SlideTransition, readSlideTransition, showLoops } from '@ordo/pptx-scene/transition.ts';
 import type { XNode } from '@ordo/pptx-scene/xml.ts';
 
 const MiB = 1024 * 1024;
@@ -99,7 +99,7 @@ export type SceneScan = {
 export type SceneSlideExtra = {
   /** `SlideRef.index`. */
   index: number;
-  transition?: { kind: 'cut' } | { kind: 'crossfade'; ms: number };
+  transition?: SlideTransition;
   /** `advTm`. */
   advanceMs?: number;
   /** What was approximated. */

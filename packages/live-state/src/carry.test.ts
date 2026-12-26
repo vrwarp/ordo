@@ -10,7 +10,7 @@ import {
   type SlideObject,
   shownPresentations,
 } from '@ordo/domain';
-import { initialState, isLiveEventShape, isLiveStateShape, reduce, reduceAll } from './index.ts';
+import { autoAdvance, initialState, isLiveEventShape, isLiveStateShape, reduce, reduceAll } from './index.ts';
 import { checkInvariants } from './invariants.ts';
 
 /** **Update show** (design/31 W7): a deck's newer version taken while it is shown. */
@@ -29,8 +29,25 @@ const media = (id: string, kind: Media['kind']): Media => ({
   isBackground: false,
 });
 const MEDIA = { clip: media('clip', 'video'), song: media('song', 'audio'), hill: media('hill', 'image') };
-type Spec = { id: string; v?: number; hidden?: boolean; clip?: boolean; song?: number; bg?: boolean };
-const slide = ({ id, v = 1, hidden, clip, song, bg }: Spec): Slide => ({
+type Spec = {
+  id: string;
+  v?: number;
+  hidden?: boolean;
+  clip?: boolean;
+  song?: number;
+  bg?: boolean;
+  clicks?: number;
+  ms?: number;
+};
+const box = (id: string) =>
+  ({
+    id,
+    type: 'shape',
+    shape: 'rect',
+    box: { x: 0, y: 0, w: 100, h: 100, rotation: 0 },
+    fill: { r: 1, g: 1, b: 1, a: 1 },
+  }) as unknown as SlideObject;
+const slide = ({ id, v = 1, hidden, clip, song, bg, clicks = 0, ms }: Spec): Slide => ({
   id,
   notes: `${id} v${v}`,
   objects: clip
@@ -46,7 +63,18 @@ const slide = ({ id, v = 1, hidden, clip, song, bg }: Spec): Slide => ({
           play: { mediaId: 'clip' },
         } as SlideObject,
       ]
-    : [],
+    : Array.from({ length: clicks }, (_, i) => box(`${id}-c${i}`)),
+  ...(clicks && !clip
+    ? {
+        build: Array.from({ length: clicks }, (_, i) => ({
+          start: 'click' as const,
+          ms: 500,
+          effect: 'fade' as const,
+          target: { objectId: `${id}-c${i}` },
+        })),
+      }
+    : {}),
+  ...(ms ? { durationMs: ms } : {}),
   ...(hidden ? { hidden } : {}),
   ...(song ? { audio: { mediaId: 'song', slides: song } } : {}),
   ...(bg ? { backgroundMediaId: 'hill' } : {}),
@@ -73,7 +101,7 @@ function show(rev: number, specs: Spec[]): ResolvedPlaylist {
       id: 'show:talk',
       rev: 1,
       name: 'talk',
-      items: [{ id: 'deck', kind: 'presentation', presentationId: 'talk' }],
+      items: [{ id: 'deck', kind: 'presentation', presentationId: 'talk', clicks: true }],
     },
     presentations: { talk: deck },
     media: Object.fromEntries(Object.entries(MEDIA).filter(([id]) => uses[id as keyof typeof uses])),
@@ -229,6 +257,32 @@ describe('a newer version of the deck, taken while it is shown', () => {
     expect(isLiveStateShape({ ...s, held: { cueIndex: 1 } })).toBe(false);
   });
 
+  it('goes on click by click on the slide on air, as it was, and then to the newer ones', () => {
+    const was = on(S('abc', { b: { clicks: 2 } }), 1, { k: 'next', at: 2000 });
+    expect(was.step).toEqual({ n: 1, at: 2000 });
+    // The newer slide has one click more; a deleted one still has its own.
+    for (const now of [S('abc', { b: { v: 2, clicks: 3 } }), S('ac')]) {
+      const s = update(was, now);
+      expect(s.step).toEqual(was.step);
+      const last = next(s);
+      expect([shown(last), last.step?.n]).toEqual(['b v1', 2]);
+      expect(shown(next(last))).toBe('c v1');
+      expect(prev(s)).toMatchObject({ step: { n: 0 }, held: {} });
+      expect(shown(prev(prev(s)))).toBe('a v1');
+    }
+    // Shown now, the newer one has the click that was made, and nothing plays again.
+    const s = reduce(update(was, S('abc', { b: { v: 2, clicks: 3 } })), { k: 'go', cueIndex: 1, at: 6000 });
+    expect([shown(s), s.step]).toEqual(['b v2', { n: 1, at: 0 }]);
+    const fewer = reduce(update(was, S('abc', { b: { v: 2 } })), { k: 'go', cueIndex: 1, at: 6000 });
+    expect(fewer.step).toBeUndefined();
+  });
+  it('a deleted slide whose time is up goes on to the one after it', () => {
+    const was = on(S('abc', { b: { ms: 3000 } }), 1);
+    expect(autoAdvance(update(was, S('ac')))).toEqual({ dueAt: 4000, target: 1 });
+    expect(autoAdvance(update(was, S('a')))).toBeNull();
+    expect(autoAdvance(update(was, S('xabc')))).toEqual({ dueAt: 4000, target: 3 });
+  });
+
   it('any updates among any keys: the state is sound, and an update never changes what is seen or plays', () => {
     const spec = fc.record({
       id: fc.constantFrom(...'abcdefgh'),
@@ -237,6 +291,8 @@ describe('a newer version of the deck, taken while it is shown', () => {
       clip: fc.boolean(),
       song: fc.constantFrom(0, 0, 1, 3, 999),
       bg: fc.boolean(),
+      clicks: fc.constantFrom(0, 0, 1, 3),
+      ms: fc.constantFrom(undefined, 2000),
     });
     const specs = fc.uniqueArray(spec, { selector: (x) => x.id, maxLength: 8 });
     const at = fc.integer({ min: 0, max: 1e6 });
@@ -272,6 +328,7 @@ describe('a newer version of the deck, taken while it is shown', () => {
           if (Array.isArray(x)) {
             s = reduce(s, { k: 'goLive', resolved: show(++rev, x), keep: true, at: rev });
             expect(shown(s)).toBe(shown(was));
+            expect(s.step).toBe(was.step);
             expect(s.layers.background).toBe(was.layers.background);
             expect(s.layers.media.at).toBe(was.layers.media.at);
             expect(s.layers.media.content?.startedAt).toBe(was.layers.media.content?.startedAt);

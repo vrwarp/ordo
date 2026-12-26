@@ -175,8 +175,8 @@ export function holdsTable(slide: Slide): boolean {
 export type WholeInfo = {
   /** `BudgetPlan.whole`. */
   kept: boolean;
-  /** `BudgetPlan.anchorKinds`: why it is not (clip, background, bound). */
-  anchorKinds: ('clip' | 'background' | 'bound')[];
+  /** `BudgetPlan.anchorKinds`: why it is not (clip, build, background, bound). */
+  anchorKinds: ('clip' | 'build' | 'background' | 'bound')[];
   /** The slide's background is a picture (the reading Q25.c's arm 'own' would count). */
   bgOwn: boolean;
   /** `BudgetPlan.objects` and `.pictures`: planned. */

@@ -1,3 +1,4 @@
+import type { BuildPart } from './parts.ts';
 import { PLANE_FLOATS } from './scene.ts';
 import { crossfadeWeight, flipDue, isLateFlip } from './timing.ts';
 
@@ -76,6 +77,8 @@ export type StackContent<B> = {
    * (a slide's late parts, design/14 "Late units"); the old copy is kept until the fade ends.
    */
   refreshFadeMs?: number;
+  /** What comes, goes or moves on this slide (design/36); the engine keeps it by `key`, no stack has it. */
+  parts?: BuildPart<B>[];
   /** SRC_SCENE: objects above the video that overlap it (null when there are none). */
   over?: B | null;
   /** SRC_SCENE: device px offset of `over` in the frame (default 0). */
@@ -172,6 +175,9 @@ export class LayerStack<B> {
   holdKey = '';
   flipAt = 0;
   flipFadeMs = 0;
+  /** How the pending flip, and the running fade, go (`fxCode`, transition-fx.ts); 0: a crossfade. */
+  flipFx = 0;
+  fadeFx = 0;
   flipRequestedAt = 0;
 
   lateFlips = 0;
@@ -242,6 +248,11 @@ export class LayerStack<B> {
   }
 
   /** close-016 leak: whether one of this layer's stacks holds `b` (as its bitmap or its over). */
+  holdsKey(key: string): boolean {
+    for (let i = 0; i < 5; i++) if (this.ownStacks(i).key === key) return true;
+    return false;
+  }
+
   holdsBitmap(b: B): boolean {
     for (let i = 0; i < 5; i++) {
       const s = this.ownStacks(i);
@@ -354,6 +365,8 @@ export class LayerStack<B> {
     n[9] = this.refadeMs;
     n[10] = this.standInCue;
     n[11] = this.standInAt;
+    n[12] = this.flipFx;
+    n[13] = this.fadeFx;
     const f = this.shadowFlags;
     f[0] = this.hasQueued ? 1 : 0;
     f[1] = this.fading ? 1 : 0;
@@ -393,6 +406,8 @@ export class LayerStack<B> {
     this.refadeMs = n[9]!;
     this.standInCue = n[10]!;
     this.standInAt = n[11]!;
+    this.flipFx = n[12]!;
+    this.fadeFx = n[13]!;
     const f = this.shadowFlags;
     this.hasQueued = f[0] === 1;
     this.fading = f[1] === 1;
@@ -651,7 +666,7 @@ export class LayerStack<B> {
     this.flipPending = false;
   }
 
-  requestFlip(key: string, at: number, fadeMs: number, now: number): void {
+  requestFlip(key: string, at: number, fadeMs: number, now: number, fx = 0): void {
     // O84: live-role content this flip does not target is no GO's content any more (a newer GO moved on).
     if (this.armedStack.key !== key) this.armedStack.liveRole = false;
     if (this.queued.key !== key) this.queued.liveRole = false;
@@ -660,6 +675,7 @@ export class LayerStack<B> {
     this.flipKey = key;
     this.flipAt = at;
     this.flipFadeMs = fadeMs;
+    this.flipFx = fx;
     this.flipRequestedAt = now;
   }
 
@@ -743,11 +759,20 @@ export class LayerStack<B> {
     if (this.flipFadeMs > 0 && !cut) {
       this.fading = true;
       this.fadeMs = this.flipFadeMs;
+      this.fadeFx = this.flipFx;
       // A held flip (late) fades from now so the transition is still visible; on time it fades from `at`.
       this.fadeStart = now - this.flipAt > frameMs ? now : this.flipAt;
     } else if (this.hasQueued) this.promoteQueued();
     this.dirty = true;
     return true;
+  }
+
+  /** How far the running fade is, 0 to 1 in even time (`fxProgress` shapes it). */
+  progress(now: number): number {
+    /* @hot */
+    return this.fading && this.fadeMs > 0
+      ? Math.min(1, Math.max(0, (now - this.fadeStart) / this.fadeMs))
+      : 1;
   }
 
   /** Incoming (live) weight of the running crossfade; 1 when not fading. */

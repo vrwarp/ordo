@@ -142,7 +142,6 @@ import {
   pro7TooLarge,
 } from './imports.ts';
 import { Bible } from './bible.ts';
-import { googlePicture } from './googlePicture.ts';
 import { Drafts } from './drafts.ts';
 import { savedByOf } from './revisions.ts';
 import { Editing } from './editing.ts';
@@ -2130,17 +2129,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('GET', '/jobs/:id', 'decks', 'full', { of: 'job', need: 'view' }, async (req) =>
     hub.jobs.get(params(req).id!),
   );
-
-  // A picture of slides copied in Google Slides (design/31 §4.6), for the browser that pastes them.
-  route('POST', '/import/google-picture', 'decks', 'full', 'none', async (req, reply) => {
-    const { url } = validate(z.object({ url: z.string().max(4000) }).strict(), req.body);
-    const p = await googlePicture(url);
-    return reply
-      .header('content-type', p.mime)
-      .header('content-disposition', 'attachment')
-      .header('cache-control', 'no-store')
-      .send(p.bytes);
-  });
 
   // ---------------- Bible passages (design/31 W12) ----------------
   route('GET', '/bible', 'decks', 'light', 'none', async () => ({

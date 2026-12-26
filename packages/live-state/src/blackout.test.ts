@@ -104,6 +104,32 @@ describe('black that comes back', () => {
     expect(reduce(turned, { k: 'next', at: 9000 })).toMatchObject({ live: 2 });
     expect(reduce(turned, { k: 'next', at: 9000 }).blackout).toBeUndefined();
   });
+  it('stays when a slide’s time is up, and ends with a click within a slide, or back (design/36)', () => {
+    const p = deck('a', 'slides', 3);
+    const [one, two] = p.sections[0]!.slides;
+    one!.durationMs = 3000;
+    const target = { objectId: two!.objects[0]!.id };
+    two!.build = [{ start: 'click', ms: 500, effect: 'fade', target }];
+    const items = [{ id: 'i1', kind: 'presentation' as const, presentationId: 'a', clicks: true as const }];
+    const timed = { ...resolved, playlist: { ...resolved.playlist, items }, presentations: { a: p } };
+    const black = press(
+      reduceAll(initialState(), [
+        { k: 'goLive', resolved: timed },
+        { k: 'go', cueIndex: 0, at: 1000 },
+      ]),
+      2000,
+    );
+    const turn = autoAdvance(black)!;
+    expect(turn).toEqual({ dueAt: 4000, target: 1 });
+    // Somebody who goes there before its time sees it.
+    expect(reduce(black, { k: 'go', cueIndex: 1, at: 3000 }).blackout).toBeUndefined();
+    const turned = reduce(black, { k: 'go', cueIndex: 1, at: 4000 });
+    expect(turned).toMatchObject({ live: 1, blackout: true, step: { n: 0 } });
+    const clicked = reduce(turned, { k: 'next', at: 5000 });
+    expect(clicked).toMatchObject({ live: 1, step: { n: 1 } });
+    expect(clicked.blackout).toBeUndefined();
+    expect(reduce(press(clicked, 6000), { k: 'prev', at: 7000 }).blackout).toBeUndefined();
+  });
   it('stays when a video ends and the next slide comes by itself', () => {
     const black = press(at(4), 2000);
     expect(reduce(black, { k: 'media.ended', cueIndex: 4, at: 9000 })).toMatchObject({

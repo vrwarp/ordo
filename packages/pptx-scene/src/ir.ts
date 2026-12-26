@@ -18,6 +18,7 @@
  * vertical text and diagonals). Until the work that reads a field lands, nothing sets it.
  */
 import type { ChartData } from '@ordo/domain';
+import type { SceneEffect } from './builds.ts';
 import type { RasterPlan } from './raster-plan.ts';
 import type { XNode } from './xml.ts';
 
@@ -392,6 +393,8 @@ export interface ElementBase {
   link?: string;
   /** `cNvPr hidden="1"`: kept for completeness, not drawn. */
   hidden?: boolean;
+  /** Ids an effect of the slide's timing names (`builds.ts`): its own, or a group's it is in. It stays apart. */
+  moved?: number[];
   support: Support;
   /** Why the element is approximated or residual (short words, e.g. 'gradFill', 'preset:star5'). */
   reasons?: string[];
@@ -822,6 +825,8 @@ export interface SlideScene {
   transitionSound?: { part?: string; external?: string; loop: boolean };
   /** Sounds of animation effects (`p:sndTgt`): never imported (counted for a note). */
   animationSounds?: number;
+  /** What appears, leaves or turns on the slide (`builds.ts`). */
+  build?: SceneEffect[];
   /**
    * Q53: the slide's picture plan (`planRasters`: the runs, the put-back forms, what stayed and why, the words),
    * present only when the parse planned pictures and the slide holds a candidate. The emitter writes each run

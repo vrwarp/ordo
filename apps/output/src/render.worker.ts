@@ -57,9 +57,11 @@ let bitmaps: BitmapCounter = noCount;
 function heldBitmaps(): number {
   const held = new Set<ImageBitmap>();
   for (const ls of engine?.layers ?? []) ls.addBitmaps(held);
+  engine?.moving.bitmaps(held);
   for (const o of earlyOffers) {
     if (o.c.bitmap) held.add(o.c.bitmap);
     if (o.c.over) held.add(o.c.over);
+    for (const p of o.c.parts ?? []) held.add(p.bitmap);
   }
   return held.size;
 }
@@ -246,6 +248,7 @@ function attachAsset(port: MessagePort): void {
     if (a.t !== 'content') return;
     bitmaps.received(a.bitmap);
     bitmaps.received(a.over);
+    for (const p of a.parts ?? []) bitmaps.received(p.bitmap);
     const c = assetContent(a);
     // close-016 leak: a Canvas 2D output holds the pictures as GPU images (gpu-upload.ts), made once, here.
     engine?.adopt(c);
@@ -341,9 +344,12 @@ function handle(m: ToRender): void {
       });
       return;
     case 'flip':
-      e.flip(m.layer, m.key, m.at, m.fadeMs, m.cueIndex);
+      e.flip(m.layer, m.key, m.at, m.fadeMs, m.cueIndex, m.fx);
       // The ring records the base path's slide flips too (go 0, what 'other'): arm H's plain GOs.
       cueFlips?.baseFlip(m.layer, m.key, m.at, m.cueIndex);
+      return;
+    case 'step':
+      e.step(m.cue, m.n, m.at);
       return;
     case 'vframe':
       e.setVideoFrame(m.slot, m.frame, m.gen, m.startedAt, m.loopMs);

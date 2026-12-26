@@ -27,7 +27,7 @@ const alternate = (choice: string, fallback: string) =>
   `<mc:Fallback>${fallback}</mc:Fallback></mc:AlternateContent>`;
 
 describe('readTransition', () => {
-  it('reads fades and dissolves as crossfades with the p14 duration, else spd, else 700 ms', () => {
+  it('reads fades as crossfades, and the styles it knows, with the p14 duration, else spd, else 700 ms', () => {
     expect(
       transitionOf(
         alternate(
@@ -37,15 +37,42 @@ describe('readTransition', () => {
       ),
     ).toEqual({ transition: { kind: 'crossfade', ms: 2000 }, advanceMs: 5000 });
     expect(transitionOf('<p:transition spd="med"><p:dissolve/></p:transition>')).toEqual({
-      transition: { kind: 'crossfade', ms: 750 },
+      transition: { kind: 'crossfade', ms: 750, style: { name: 'dissolve' } },
     });
     expect(transitionOf('<p:transition><p:fade/></p:transition>')).toEqual({
       transition: { kind: 'crossfade', ms: DEFAULT_TRANSITION_MS },
     });
     expect(transitionOf('<p:transition><p:fade thruBlk="1"/></p:transition>')).toEqual({
-      transition: { kind: 'crossfade', ms: DEFAULT_TRANSITION_MS },
-      note: 'a fade through black is shown as a crossfade',
+      transition: { kind: 'crossfade', ms: DEFAULT_TRANSITION_MS, style: { name: 'black' } },
     });
+  });
+
+  it("reads the way one slide gives way to the next: `dir` is where things go, ordo's where they come from", () => {
+    const style = (xml: string) => {
+      const t = transitionOf(`<p:transition spd="med">${xml}</p:transition>`);
+      expect(t.note).toBeUndefined();
+      return t.transition?.kind === 'crossfade' ? t.transition.style : undefined;
+    };
+    expect(style('<p:push/>')).toEqual({ name: 'push', dir: 'r' });
+    expect(style('<p:push dir="r"/>')).toEqual({ name: 'push', dir: 'l' });
+    expect(style('<p:wipe dir="u"/>')).toEqual({ name: 'wipe', dir: 'd' });
+    expect(style('<p:cover dir="ld"/>')).toEqual({ name: 'cover', dir: 'r' });
+    expect(style('<p:pull dir="d"/>')).toEqual({ name: 'uncover', dir: 'd' });
+    expect(style('<p:split orient="vert" dir="in"/>')).toEqual({ name: 'split', dir: 'in' });
+    expect(style('<p:split/>')).toEqual({ name: 'split', dir: 'u' });
+    expect(style('<p:blinds dir="vert"/>')).toEqual({ name: 'blinds', dir: 'l' });
+    // Google Slides' own: Flip, Cube and Gallery, with a fade for readers that do not know them.
+    const google = (xml: string) =>
+      transitionOf(
+        alternate(
+          `<p:transition spd="med">${xml}</p:transition>`,
+          '<p:transition spd="med"><p:fade/></p:transition>',
+        ),
+      ).transition;
+    const of = (name: string) => ({ kind: 'crossfade', ms: 750, style: { name, dir: 'r' } });
+    expect(google('<p14:flip dir="l"/>')).toEqual(of('flip'));
+    expect(google('<p14:prism dir="l"/>')).toEqual(of('cube'));
+    expect(google('<p14:gallery dir="l"/>')).toEqual(of('gallery'));
   });
 
   it('reads a cut, a transition without an effect as a cut, and no transition as none', () => {
@@ -72,9 +99,10 @@ describe('readTransition', () => {
       transition: { kind: 'crossfade', ms: 1250 },
       note: 'a vortex transition is shown as a crossfade',
     });
-    expect(transitionOf('<p:transition><p:push dir="u"/></p:transition>').note).toBe(
-      'a push transition is shown as a crossfade',
-    );
+    expect(transitionOf('<p:transition><p:zoom dir="in"/></p:transition>')).toEqual({
+      transition: { kind: 'crossfade', ms: DEFAULT_TRANSITION_MS, style: { name: 'diamond', dir: 'in' } },
+      note: 'a zoom transition is shown as diamond, which is like it',
+    });
     expect(
       transitionOf(
         alternate('<p:transition p14:dur="1e12" advTm="1e300"><p:fade/></p:transition>', '<p:transition/>'),

@@ -1,6 +1,6 @@
 /**
  * Clip timing from a slide's `p:timing` (design/27 §8 "p:timing mapping"; M5 hub scope). Slide transitions
- * and `advTm` are `transition.ts`; builds are drawn in their final state (§9) and not read here.
+ * and `advTm` are `transition.ts`; what appears and leaves is `builds.ts` (design/36).
  *
  * - **Start.** `auto`: a `presetClass="mediacall"` effect that plays the clip (`playFrom(…)`, `play`,
  *   `togglePause`) with `nodeType` `afterEffect` or `withEffect` in the main sequence before its first
@@ -17,6 +17,7 @@
  * Bounded: the walk visits at most `MAX_TIMING_NODES` elements and keeps at most `MAX_TIMED_MEDIA` clips;
  * numbers are finite and clamped. Pure.
  */
+import { readBuild, type SceneEffect } from './builds.ts';
 import { chooseAlternate } from './markup.ts';
 import type { MediaTiming } from './ir.ts';
 import { child, num, path, type XNode } from './xml.ts';
@@ -38,6 +39,8 @@ export interface SlideTiming {
   transitionSound?: { rid: string; loop: boolean };
   /** Sounds of animation effects (never imported). */
   animationSounds: number;
+  /** What appears, leaves or turns, in playing order (`builds.ts`). */
+  build: SceneEffect[];
 }
 
 const flag = (v: string | undefined) => {
@@ -155,7 +158,7 @@ function starts(timing: XNode, budget: { left: number }): Map<number, 'auto' | '
 
 /** The slide's `p:timing` and transition sound, read (see the module comment). */
 export function readSlideTiming(slide: XNode): SlideTiming {
-  const out: SlideTiming = { media: new Map(), animationSounds: 0 };
+  const out: SlideTiming = { media: new Map(), animationSounds: 0, build: [] };
   const snd = path(childOf(slide, 'p:transition'), 'p:sndAc', 'p:stSnd');
   const rid = child(snd, 'p:snd')?.attrs['r:embed'];
   if (snd && rid) out.transitionSound = { rid: rid.slice(0, 100), loop: flag(snd.attrs.loop) };
@@ -168,6 +171,7 @@ export function readSlideTiming(slide: XNode): SlideTiming {
     else if (m.spid !== undefined && !out.media.has(m.spid) && out.media.size < MAX_TIMED_MEDIA)
       out.media.set(m.spid, m.timing);
   }
+  out.build = readBuild(timing, { left: MAX_TIMING_NODES }, walk);
   // Its own budget, shared by the nested walks of the sequences (each element is counted once per walk).
   for (const [id, how] of starts(timing, { left: MAX_TIMING_NODES })) {
     const t = out.media.get(id);

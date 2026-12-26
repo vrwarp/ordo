@@ -1,8 +1,8 @@
 import { noteParts } from '@ordo/domain';
 
 /**
- * A PowerPoint file's parts around slides written elsewhere: a deck handed out as PowerPoint (`pptxExport.ts`), and
- * slides copied in Google Slides (`googleSlides.ts`). One empty layout and master; what a slide shows is on the slide.
+ * A PowerPoint file's parts around slides written elsewhere: a deck handed out as PowerPoint (`pptxExport.ts`). One empty
+ * layout and master; what a slide shows is on the slide.
  */
 export const NS =
   'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
@@ -83,20 +83,13 @@ function notesShapes(words?: string, links: Rel[] = []): string {
   return `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr>${words === undefined ? `${img}</p:spPr>` : '<p:spPr/>'}</p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr>${words === undefined ? `${body}</p:spPr>` : '<p:spPr/>'}<p:txBody><a:bodyPr/><a:lstStyle/>${paras}</p:txBody></p:sp>`;
 }
 
-/** The picture kinds a slide's files may have, by extension. */
-const PICTURES = [
-  ['jpeg', 'image/jpeg'],
-  ['png', 'image/png'],
-  ['gif', 'image/gif'],
-] as const;
-
 export type PptxPart = { name: string; data: Blob | string };
 export type PptxPage = {
-  /** `p:bg`, when it is not white. */
-  background?: string;
   /** What is on the slide, bottom first. */
   body: string;
-  /** Relationships of `body` and `background` (`rId1` and `rIdNotes` are taken), and the files they name. */
+  /** What follows the slide's shapes: `p:transition`. */
+  after?: string;
+  /** Relationships of `body` (`rId1` and `rIdNotes` are taken), and the files they name. */
   rels: readonly Rel[];
   files: readonly PptxPart[];
   notes: string;
@@ -114,7 +107,7 @@ export function pptxFile(
   const files: PptxPart[] = [
     {
       name: '[Content_Types].xml',
-      data: `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${PICTURES.map(([ext, mime]) => `<Default Extension="${ext}" ContentType="${mime}"/>`).join('')}${[
+      data: `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/>${[
         type('ppt/presentation.xml', `${CT}.presentation.main+xml`),
         type('ppt/slideMasters/slideMaster1.xml', `${CT}.slideMaster+xml`),
         type('ppt/slideLayouts/slideLayout1.xml', `${CT}.slideLayout+xml`),
@@ -193,7 +186,7 @@ export function pptxFile(
     files.push(
       {
         name: `ppt/slides/slide${i}.xml`,
-        data: `${HEAD}<p:sld ${NS}><p:cSld>${s.background ?? ''}<p:spTree>${GROUP}${s.body}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`,
+        data: `${HEAD}<p:sld ${NS}><p:cSld><p:spTree>${GROUP}${s.body}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${s.after ?? ''}</p:sld>`,
       },
       {
         name: `ppt/slides/_rels/slide${i}.xml.rels`,

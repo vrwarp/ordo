@@ -364,7 +364,7 @@ export function SlideFinder({
         </>
       }
     >
-      <div className="finder-from">
+      <div className="slide-finder-from">
         <input
           type="search"
           autoFocus
@@ -394,7 +394,7 @@ export function SlideFinder({
         />
       </div>
       {file && (
-        <div className="finder-file">
+        <div className="slide-finder-file">
           <b className="ellipsis grow">{file.name}</b>
           <button
             type="button"
@@ -422,7 +422,7 @@ export function SlideFinder({
         </div>
       )}
       {reading && (
-        <div className="finder-file" role="status">
+        <div className="slide-finder-file" role="status">
           Reading {reading.name}… {Math.round(reading.frac * 100)}%
         </div>
       )}
@@ -431,7 +431,7 @@ export function SlideFinder({
           {wrong}
         </div>
       )}
-      <div className="finder">
+      <div className="slide-finder">
         {hits.map((h) => {
           const at = picked.findIndex((x) => x.slide === h.slide);
           return (

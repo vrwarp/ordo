@@ -1,11 +1,11 @@
 /**
  * Slide transitions and timings (design/27 §4 "Church mappings", §9 "Slide transitions"; M3 item B). Clip
- * timing and builds (`p:timing`) are `timing.ts` (M5), not this module.
+ * timing and builds (`p:timing`) are `timing.ts` and `builds.ts`, not this module.
  *
  * - `p:transition` (read through `mc:AlternateContent`, whose PowerPoint 2010 branch carries `p14:dur`):
- *   `p:fade` and `p:dissolve` → a crossfade; `p:cut` → a cut; a transition element with no effect (PowerPoint
- *   shows the slide without one) → a cut; any other effect (push, wipe, the `p14:` and `p15:` effects) → a
- *   crossfade, noted. The duration is `p14:dur` (ms), else `spd` (fast 500, med 750, slow 1,000 ms), else
+ *   `p:fade` → a crossfade (through black: `black`); `p:cut` → a cut; a transition element with no effect
+ *   (PowerPoint shows the slide without one) → a cut; the ones `STYLES` knows → a crossfade with that `style`
+ *   (design/36), those that are only alike noted; any other effect (`p14:vortex`, `p15:`) → a crossfade, noted. The duration is `p14:dur` (ms), else `spd` (fast 500, med 750, slow 1,000 ms), else
  *   700 ms, at most 10 s (the schema's bound). A slide without `p:transition` has none: the presentation's or
  *   the service's applies (`item ?? slide ?? presentation`).
  * - `advTm` → the slide's duration (ms, at most a day).
@@ -19,19 +19,20 @@
  *
  * Owned by M3 item B (pipeline).
  */
+import type { TransitionStyle } from '@ordo/domain';
 import { chooseAlternate, normalizePart, STRICT_ROOT } from './markup.ts';
 import { decodeText, type Package } from './opc.ts';
 import { child, num, parseXml, rootOf, rootTag, type XNode } from './xml.ts';
 
 /** A slide transition, the shape of `@ordo/domain` `Transition`. */
-export type SlideTransition = { kind: 'cut' } | { kind: 'crossfade'; ms: number };
+export type SlideTransition = { kind: 'cut' } | { kind: 'crossfade'; ms: number; style?: TransitionStyle };
 
 export interface TransitionInfo {
   /** Undefined when the slide has no `p:transition`. */
   transition?: SlideTransition;
   /** `advTm`: the slide advances by itself after this many ms. */
   advanceMs?: number;
-  /** What was approximated (a short note), e.g. 'a push transition is shown as a crossfade'. */
+  /** What was approximated (a short note), e.g. 'a vortex transition is shown as a crossfade'. */
   note?: string;
 }
 
@@ -75,6 +76,54 @@ function effectName(name: string): string {
   return out || 'unknown';
 }
 
+type Side = 'l' | 'r' | 'u' | 'd';
+/** The first letter of a `dir` ("l", "lu", "rd"): a corner counts as the side it is on. */
+const side = (dir: string | undefined, def: Side = 'l'): Side => {
+  const c = dir?.trim()[0];
+  return c === 'l' || c === 'r' || c === 'u' || c === 'd' ? c : def;
+};
+const OPPOSITE: Record<Side, Side> = { l: 'r', r: 'l', u: 'd', d: 'u' };
+/** `dir` says which way things move: the new slide comes from the other side. */
+const from = (e: XNode): Side => OPPOSITE[side(e.attrs.dir)];
+const about = (e: XNode): 'in' | 'out' => (e.attrs.dir?.trim() === 'in' ? 'in' : 'out');
+const bars = (e: XNode): 'l' | 'u' => (e.attrs.dir?.trim() === 'vert' ? 'l' : 'u');
+
+/** How each effect is shown; `like`: only alike, so the slide says it. */
+const STYLES: ReadonlyMap<string, { style: (e: XNode) => TransitionStyle; like?: true }> = new Map<
+  string,
+  { style: (e: XNode) => TransitionStyle; like?: true }
+>([
+  ['p:dissolve', { style: () => ({ name: 'dissolve' }) }],
+  ['p:push', { style: (e) => ({ name: 'push', dir: from(e) }) }],
+  ['p:wipe', { style: (e) => ({ name: 'wipe', dir: from(e) }) }],
+  ['p:cover', { style: (e) => ({ name: 'cover', dir: from(e) }) }],
+  ['p:pull', { style: (e) => ({ name: 'uncover', dir: side(e.attrs.dir) }) }],
+  ['p:split', { style: (e) => ({ name: 'split', dir: e.attrs.orient?.trim() === 'vert' ? about(e) : 'u' }) }],
+  ['p:circle', { style: () => ({ name: 'circle', dir: 'out' }) }],
+  ['p:diamond', { style: () => ({ name: 'diamond', dir: 'out' }) }],
+  ['p:plus', { style: () => ({ name: 'diamond', dir: 'out' }), like: true }],
+  ['p:zoom', { style: (e) => ({ name: 'diamond', dir: about(e) }), like: true }],
+  ['p:wedge', { style: () => ({ name: 'wedge' }) }],
+  ['p:wheel', { style: () => ({ name: 'wheel' }) }],
+  ['p14:wheelReverse', { style: () => ({ name: 'wheel' }), like: true }],
+  ['p:blinds', { style: (e) => ({ name: 'blinds', dir: bars(e) }) }],
+  ['p:comb', { style: (e) => ({ name: 'blinds', dir: bars(e) }), like: true }],
+  ['p:randomBar', { style: (e) => ({ name: 'blinds', dir: bars(e) }), like: true }],
+  ['p:checker', { style: () => ({ name: 'dissolve' }), like: true }],
+  ['p:strips', { style: (e) => ({ name: 'strips', dir: from(e) }) }],
+  ['p14:prism', { style: (e) => ({ name: 'cube', dir: from(e) }) }],
+  ['p14:gallery', { style: (e) => ({ name: 'gallery', dir: from(e) }) }],
+  ['p14:conveyor', { style: (e) => ({ name: 'gallery', dir: from(e) }), like: true }],
+  ['p14:ferris', { style: (e) => ({ name: 'gallery', dir: from(e) }), like: true }],
+  ['p14:flip', { style: (e) => ({ name: 'flip', dir: from(e) }) }],
+  ['p14:switch', { style: (e) => ({ name: 'flip', dir: from(e) }), like: true }],
+  ['p14:pan', { style: (e) => ({ name: 'push', dir: from(e) }) }],
+  ['p14:doors', { style: () => ({ name: 'split', dir: 'out' }), like: true }],
+  ['p14:window', { style: () => ({ name: 'split', dir: 'out' }), like: true }],
+  ['p14:reveal', { style: () => ({ name: 'black' }), like: true }],
+  ['p14:flash', { style: () => ({ name: 'black' }), like: true }],
+]);
+
 const flag = (v: string | undefined) => v === '1' || v === 'true';
 
 /** The transition and timing of a slide (`p:sld` root, read through `Package.xml`). */
@@ -102,10 +151,18 @@ export function readTransition(slide: XNode): TransitionInfo {
     if (effect && flag(effect.attrs.thruBlk)) out.note = 'a cut through black is shown as a cut';
     return out;
   }
-  out.transition = { kind: 'crossfade', ms };
+  const fade: Extract<SlideTransition, { kind: 'crossfade' }> = { kind: 'crossfade', ms };
+  out.transition = fade;
   if (effect.name === 'p:fade') {
-    if (flag(effect.attrs.thruBlk)) out.note = 'a fade through black is shown as a crossfade';
-  } else if (effect.name !== 'p:dissolve') {
+    if (flag(effect.attrs.thruBlk)) fade.style = { name: 'black' };
+    return out;
+  }
+  const known = STYLES.get(effect.name);
+  if (known) {
+    fade.style = known.style(effect);
+    if (known.like)
+      out.note = `a ${effectName(effect.name)} transition is shown as ${fade.style.name}, which is like it`;
+  } else {
     out.note = `a ${effectName(effect.name)} transition is shown as a crossfade`;
   }
   return out;

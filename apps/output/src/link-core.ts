@@ -389,6 +389,7 @@ export class LinkCore {
   private refreshKeys = new Set<string>();
   private refreshedAt = new Map<string, number>();
   private rearmTimer?: ReturnType<typeof setTimeout>;
+  private stepSent = '';
   private flips: { key: string; at: number; fadeMs: number; cue: number }[] = [];
   /** B1 rule g: the other layers that rode a pictured cue's first flipCue (its seq), undone by a 'missing' ack. */
   private companionFlip?: { seq: number; layers: { layer: number; key: string }[] };
@@ -949,6 +950,7 @@ export class LinkCore {
         key: pictureKey,
         cueIndex: d.cueIndex,
         slide: form,
+        ...(d.moves ? { moves: true as const } : {}),
         nextSlide: d.nextSlide,
         isSong: d.isSong,
         presentationKind: d.presentationKind,
@@ -981,6 +983,7 @@ export class LinkCore {
         cueIndex: d.cueIndex,
         slide: d.slide,
         ...(d.full ? { full: d.full } : {}),
+        ...(d.moves ? { moves: true as const } : {}),
         nextSlide: d.nextSlide,
         isSong: d.isSong,
         presentationKind: d.presentationKind,
@@ -991,6 +994,7 @@ export class LinkCore {
         ...this.slideFontScope(d.presentationId),
       },
       fadeMs: this.awaitingCover ? 0 : plan.slide.fadeMs,
+      ...(plan.slide.fx ? { fx: plan.slide.fx } : {}),
       at: plan.slide.at,
       ...(draw ? { draw } : {}),
     };
@@ -1094,6 +1098,7 @@ export class LinkCore {
       this.heldSet.clear();
       this.delivered.clear();
       this.flips = [];
+      this.stepSent = '';
       this.clearSent = '';
       this.sceneVideo.clear();
       this.staleScenes.clear();
@@ -1579,6 +1584,7 @@ export class LinkCore {
       } else this.pictures!.livePlain();
       this.pictures!.arm(armedPic && armedPic.fallbackKey !== live.slide.key ? armedPic : undefined);
     }
+    this.sendStep(live, state);
     for (const name of PLAN_LAYERS) {
       const lp = live[name] as LayerPlan<{ key: string }>;
       const raced = name === 'slide' && !!livePic;
@@ -1593,7 +1599,7 @@ export class LinkCore {
         // keys are held, so a crossfade into the re-armed content (a late flip fades from its arrival)
         // would be seen half-done. Cuts, until the screen is covered by the renderer again.
         const fade = this.awaitingCover ? 0 : lp.fadeMs;
-        this.sendFlip(name, this.shown(lp.key), lp.at, fade, name === 'slide' ? live.slideCue : -1);
+        this.sendFlip(name, this.shown(lp.key), lp.at, fade, name === 'slide' ? live.slideCue : -1, lp.fx);
       }
       const ap = armed?.[name] as LayerPlan<{ key: string }> | undefined;
       // Q148: the next cue's live-drawn slide stays armed until the render worker holds its picture (a GO then shows
@@ -2001,6 +2007,7 @@ export class LinkCore {
           cueIndex: d.cueIndex,
           slide: d.slide,
           ...(d.full ? { full: d.full } : {}),
+          ...(d.moves ? { moves: true as const } : {}),
           nextSlide: d.nextSlide,
           isSong: d.isSong,
           presentationKind: d.presentationKind,
@@ -2119,6 +2126,7 @@ export class LinkCore {
         cueIndex: d.cueIndex,
         slide: d.slide,
         ...(d.full ? { full: d.full } : {}),
+        ...(d.moves ? { moves: true as const } : {}),
         nextSlide: d.nextSlide,
         isSong: d.isSong,
         presentationKind: d.presentationKind,
@@ -2322,13 +2330,36 @@ export class LinkCore {
     return keys;
   }
 
-  private sendFlip(name: PlanLayer, key: string, at: number, fadeMs: number, cue: number): void {
+  /**
+   * Where the live slide is among its clicks (design/36). What starts by itself begins once the slide has come in.
+   * Sent before the slide's flip, so its first frame has nothing on it that is still to come.
+   */
+  private sendStep(live: FramePlan, state: LiveState): void {
+    if (!this.renderPort || !live.slide.desc?.moves || !state.step) return;
+    const { n, at } = state.step;
+    const cue = live.slideCue;
+    const from = n === 0 && at > 0 ? Math.max(at, live.slide.at) + live.slide.fadeMs : at;
+    const sig = `${cue}|${n}|${from}`;
+    if (sig === this.stepSent) return;
+    this.stepSent = sig;
+    this.postRender({ t: 'step', cue, n, at: from });
+  }
+
+  private sendFlip(name: PlanLayer, key: string, at: number, fadeMs: number, cue: number, fx?: number): void {
     if (!this.renderPort) return;
     const layer = LAYER_INDEX[name];
     const prev = this.flips[layer];
     if (prev && prev.key === key && prev.at === at && prev.fadeMs === fadeMs && prev.cue === cue) return;
     this.flips[layer] = { key, at, fadeMs, cue };
-    this.postRender({ t: 'flip', layer, key, at, fadeMs, cueIndex: name === 'slide' ? cue : undefined });
+    this.postRender({
+      t: 'flip',
+      layer,
+      key,
+      at,
+      fadeMs,
+      cueIndex: name === 'slide' ? cue : undefined,
+      ...(fx ? { fx } : {}),
+    });
     // Test mode: the base path's slide flip is traced at its send (go 0, what 'other'), so arm H splits a plain
     // GO's hold into the link's part (receipt to send) and the renderer's (send to the ring's presented flip).
     if (name === 'slide' && cue >= 0)

@@ -27,6 +27,8 @@ import {
   drawnPx,
   fitRect,
 } from './stacks.ts';
+import { type PartSet, PS_SIZE, drawParts } from './parts.ts';
+import { FxPainter } from './transition-2d.ts';
 import { type GpuFence, LEAD_MAX_MS } from './gpu-fence.ts';
 import { isStandInKey } from './picture-contract.ts';
 import type { GpuUpload } from './gpu-upload.ts';
@@ -115,6 +117,23 @@ export class Canvas2DCompositor implements Compositor {
   private fwd = new Float64Array(6);
   /** The layers of the last frame: which masks are still held when the cache is full. */
   private held: LayerStack<ImageBitmap>[] | null = null;
+  /** The frame's moving parts (design/36), drawn over their slide as a scene's over is. */
+  private moving: FrameInputs['moving'];
+  private partsAt = 0;
+  private readonly partState = new Float64Array(PS_SIZE);
+  private readonly fxPainter = new FxPainter();
+  private fxLive: Stack<ImageBitmap> | null = null;
+  private fxOut: Stack<ImageBitmap> | null = null;
+  private fxFrame: FrameInputs | null = null;
+  private readonly fxSide = (
+    ctx: OffscreenCanvasRenderingContext2D,
+    isNew: boolean,
+    alpha: number,
+    moved: boolean,
+  ): void => {
+    /* @hot */
+    this.mixSource(ctx, (isNew ? this.fxLive : this.fxOut)!, this.fxFrame!, alpha, moved);
+  };
   /** close-016 leak: GPU back-pressure (gpu-fence.ts) and GPU copies of arriving pictures (gpu-upload.ts). */
   private readonly assist: GpuAssist;
   /** Memory bitmaps that arrived while the uploader was busy, oldest first (`copyPending`). */
@@ -424,9 +443,11 @@ export class Canvas2DCompositor implements Compositor {
   draw(f: FrameInputs): void {
     /* @hot */
     this.held = f.layers;
+    this.moving = f.moving;
     const fence = this.assist.fence;
     // close-016 r12: a lag not measured yet (a fresh window's first GO) is taken as the most the lead goes.
     this.lead = this.fadeLeadMs();
+    this.partsAt = f.now + this.lead;
     const ctx = this.ctx;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -447,6 +468,8 @@ export class Canvas2DCompositor implements Compositor {
       const b = top.bitmap!;
       // Covers the frame (opaqueLive): whole px, never short of it (the rest would keep the last frame).
       ctx.drawImage(b, 0, 0, drawnPx(b.width, top.scale), drawnPx(b.height, top.scale));
+      const set = this.partsOf(top);
+      if (set) this.overlay(ctx, set, top);
       for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
     } else {
       ctx.fillStyle = this.clearStyle;
@@ -485,6 +508,11 @@ export class Canvas2DCompositor implements Compositor {
     const at = f.now + this.lead;
     const w = inPlace ? ls.refadeWeight(at) : ls.weight(at);
     const ctx = this.ctx;
+    if (ls.fading && ls.fadeFx !== 0) {
+      this.drawFx(ls, f, at);
+      ctx.globalAlpha = 1;
+      return;
+    }
     if (liveOn && outOn) {
       // Mixed in the scratch, within the rect the two sources cover (two sprites: their union).
       const m = this.mix;
@@ -528,6 +556,49 @@ export class Canvas2DCompositor implements Compositor {
     ctx.globalAlpha = 1;
   }
 
+  /** The moving parts of a stack's slide; null when nothing on it moves. */
+  private partsOf(s: Stack<ImageBitmap>): PartSet | null {
+    /* @hot */
+    const mv = this.moving;
+    return mv && mv.size > 0 && s.key !== '' ? mv.get(s.key) : null;
+  }
+
+  private overlay(ctx: OffscreenCanvasRenderingContext2D, set: PartSet, s: Stack<ImageBitmap>): void {
+    /* @hot */
+    drawParts(
+      ctx,
+      set.parts,
+      this.moving!.at(s.cueIndex),
+      this.partsAt,
+      this.width,
+      this.height,
+      this.partState,
+    );
+  }
+
+  /**
+   * One slide giving way to the next by a style (transition-fx.ts), each side drawn where the style has it. The
+   * layers below stay as they are: a side is never erased, only not drawn.
+   */
+  private drawFx(ls: LayerStack<ImageBitmap>, f: FrameInputs, at: number): void {
+    /* @hot */
+    this.fxLive = ls.liveStack;
+    this.fxOut = ls.armedStack;
+    this.fxFrame = f;
+    this.fxPainter.draw(
+      this.ctx,
+      this.sctx,
+      ls.fadeFx,
+      ls.progress(at),
+      this.width,
+      this.height,
+      this.hasSource(ls.armedStack, f),
+      this.hasSource(ls.liveStack, f),
+      this.fxSide,
+    );
+    this.fxFrame = null;
+  }
+
   /** Grow the crossfade's rect by what a stack covers: a bitmap its sprite rect, anything else the frame. */
   private coverOf(s: Stack<ImageBitmap>): void {
     /* @hot */
@@ -536,7 +607,7 @@ export class Canvas2DCompositor implements Compositor {
     let y0 = 0;
     let x1 = this.width;
     let y1 = this.height;
-    if (s.kind === SRC_BITMAP) {
+    if (s.kind === SRC_BITMAP && !this.partsOf(s)) {
       const b = s.bitmap;
       if (!b) return;
       x0 = s.x;
@@ -556,9 +627,11 @@ export class Canvas2DCompositor implements Compositor {
     st: Stack<ImageBitmap>,
     f: FrameInputs,
     alpha: number,
+    /** `s` is moved or clipped: a video sets its own transform, so it is drawn on a frame of its own first. */
+    moved = false,
   ): void {
     /* @hot */
-    if (this.layered(st, f)) {
+    if ((moved && st.kind === SRC_SCENE) || this.layered(st, f)) {
       const sc = this.scenectx ?? this.sceneTarget();
       sc.globalCompositeOperation = 'source-over';
       sc.globalAlpha = 1;
@@ -583,6 +656,7 @@ export class Canvas2DCompositor implements Compositor {
   /** Whether a stack is more than one draw (a scene with two of base, video and over). */
   private layered(s: Stack<ImageBitmap>, f: FrameInputs): boolean {
     /* @hot */
+    if (this.partsOf(s)) return true;
     if (s.kind !== SRC_SCENE) return false;
     let n = 0;
     if (s.bitmap) n++;
@@ -592,6 +666,13 @@ export class Canvas2DCompositor implements Compositor {
   }
 
   private drawSource(ctx: OffscreenCanvasRenderingContext2D, s: Stack<ImageBitmap>, f: FrameInputs): void {
+    /* @hot */
+    this.drawPicture(ctx, s, f);
+    const set = this.partsOf(s);
+    if (set) this.overlay(ctx, set, s);
+  }
+
+  private drawPicture(ctx: OffscreenCanvasRenderingContext2D, s: Stack<ImageBitmap>, f: FrameInputs): void {
     /* @hot */
     // Bitmaps are drawn at their offset (a full-frame bitmap at 0, 0; a tight sprite where it was drawn), 1:1 or
     // upscaled by their composite scale (a B1 picture decoded at 1920 on a wider window, `Stack.scale`).

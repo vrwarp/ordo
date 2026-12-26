@@ -973,7 +973,8 @@ export class CoreEngine {
       id,
       rev: 1,
       name: deck.title,
-      items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id }],
+      // A show plays the clicks within its slides (design/36).
+      items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id, clicks: true }],
     });
   }
 
