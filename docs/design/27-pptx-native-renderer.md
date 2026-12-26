@@ -3172,6 +3172,29 @@ _Built for M9 (wave 1, track `conv-seams`): the converter's seams, so that each 
   and SmartArt.
 <!-- /m9:conv-seams -->
 
+<!-- dgm-layout -->
+**SmartArt without a drawing, laid out by ordo (plan).** A SmartArt frame whose drawing part is missing or holds
+no shape has its text in the data model, its rules in the layout part (ECMA-376 `dgm:layoutDef`) and its look in
+the quick style and colours parts. ordo reads those four and writes the drawing PowerPoint would have saved, as the
+same `dsp:` tree, so everything after it (walk, classification, locking, the art range) is the drawing cache's path.
+- **One reader, no layout by name.** `dgm:forEach`, `choose`/`if`, `presOf`, `varLst`, `constrLst` and `ruleLst` are
+  read as ECMA-376 21.4 defines them; nothing looks at a layout's id.
+- **Algorithms:** `composite`, `lin`, `snake`, `hierRoot`/`hierChild`, `conn` (arrows between neighbours and bent
+  org chart lines), `tx` and `sp`. **Not** `cycle` and `pyra`: no PowerPoint picture or saved drawing in the corpus
+  shows them, so nothing could be checked.
+- **Constraints:** an ancestor's value first, a nearer node's over it, references followed, then the bounds (`gte`,
+  `lte`) and the equal groups. Lengths are millimetres, fonts and margins points; a reference between them carries
+  the number.
+- **Rules:** the font shrinks to its rule's minimum until the text fits, a height rule lets a node grow to its
+  text, and a flow (`lin`, `snake`, hierarchy) scales what refers to its own size until it fits.
+- **All or nothing.** An algorithm, parameter, axis, constraint or customization the reader does not know leaves the
+  whole diagram with LibreOffice, as today. So does running out of any bound: points, layout nodes, nesting, steps of
+  the solver and characters measured are all counted, per diagram and per deck.
+- **Checked** against PowerPoint: the drawings it saved for `process1`, `default`, `vList3`, `vList5`, `hList1`,
+  `hProcess3`, `hierarchy4`, `venn1` and the hexagons (laid out again without looking at the saved drawing), and
+  its pictures of edge-cases#100 to #104.
+<!-- /dgm-layout -->
+
 <!-- m9:decor-conv -->
 _Built for M9 (wave 2, track `decor-conv`): the slide budgets drawn natively (§5 "Slide class", as built)._
 - `pptx-scene` `budget.ts` (`cullElements`, `fitBudgets`, `budgetCost`, `MAX_SLIDE_OBJECTS_TEXT` 190,
