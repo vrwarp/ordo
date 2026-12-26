@@ -2607,6 +2607,21 @@ button.ed-saved-pill {
 .mixer-words.bottom {
   top: 52%;
 }
+.mixer-words.light {
+  color: #191715;
+  text-shadow: 0 0.04em 0.2em #fff9;
+}
+.mixer-swell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.mixer-swell button.on,
+.mixer-swell button.on:hover:not(:disabled) {
+  background: #1e3a8a;
+  color: #fff;
+}
 .mixer-layers {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -45,6 +45,12 @@ const HEAD = `
   vec3 c = pal(.95), e = pal(.62), b = pal(.5);
 `;
 
+/** Foreground layers (pattern, particles, symbol, grace) pick up the optional split-tone accent colour. */
+const HEAD_ACC = `${HEAD}
+  c = acc(c, .70);
+  e = acc(e, .42);
+`;
+
 /** The softness of an edge (`SB`), from place to place; `at` is where it is asked. */
 const softEdge = (at: string) => `.005+.024*sm(.25, .80, vn(${at}*1.25+9., P5, 5).x)`;
 /** The library's options ask in pixels, so that a mirror does not mirror the softness. */
@@ -128,7 +134,7 @@ void main() {${HEAD}
   vec3 s = vec3(0);
   float L = .35+.95*uLev;
   ${o.glsl}
-  s = max(s, 0.);
+  s = max(s, 0.)*uAmt;
   // Look 2 weighs it by the fourth power of its strength (WEIGH), three times as much so that a faint one is not lost;
   // 15: more would not fit in half floats.
   float t_ = min(3.*max(s.r, max(s.g, s.b)), 15.);
@@ -148,8 +154,9 @@ function shade(k: string, blend: string): string {
 float T(vec2 p) {${o.glsl}}
 void main() {
   vec2 p = pos();
-  ${o.lib ? SOFT_EDGE : `SB = ${softEdge('p')};`}
-  float t = mix(1., clamp(T(p), 0., 1.), uDepth);
+  vec2 ps = vec2((p.x-uCx)/uScale+uCx, p.y/uScale);
+  ${o.lib ? SOFT_EDGE : `SB = ${softEdge('ps')};`}
+  float t = mix(1., clamp(T(ps), 0., 1.), uDepth);
   // Look 2: no sun shines through what is solid.
   ${o.air ? '' : 'if (uLook == 2) t *= sm(.17, .45, t);'}
   float A = 1.-t;
@@ -168,9 +175,10 @@ function shape(k: string, blend: string): string {
   const o = SHAPES[k]!;
   return `${reads(blend)}${o.lib ? LIBRARY + SHAPE_LIBRARY : ''}${o.helpers ?? ''}
 vec3 G(vec2 p, vec3 c, vec3 e, vec3 b) {${o.glsl}}
-void main() {${HEAD}
+void main() {${HEAD_ACC}
+  vec2 ps = vec2((p.x-uCx)/uScale+uCx, p.y/uScale);
   ${o.lib ? SOFT_EDGE : ''}
-  vec3 l = max(G(p, c, e, b), 0.)*(.40+.85*uLev);
+  vec3 l = max(G(ps, c, e, b), 0.)*(.40+.85*uLev)*uAmt;
   ${lightOut(blend)}
 }`;
 }
@@ -221,7 +229,7 @@ function dust(k: string, blend: string): string {
   return `#define SPIN ${fl(z.spin ?? 0)}
 uniform float uDens;
 ${reads(blend)}${LIBRARY}
-void main() {${HEAD}
+void main() {${HEAD_ACC}
   vec3 l = vec3(0);
   ${ringed}
   float SC[4] = float[4](${z.scales.map(fl).join(', ')});
@@ -269,16 +277,17 @@ void main() {${HEAD}
     l += ${colour}*m*on;
   }
   float near = exp(-r*1.7);
-  l *= ${z.near === 1 ? '.12+1.25*near' : `mix(1., .25+1.4*near, ${fl(z.near)})`};
+  l *= ${z.near === 1 ? '.12+1.25*near' : `mix(1., .25+1.4*near, ${fl(z.near)})`}*uAmt;
   ${lightOut(blend)}
 }`;
 }
 
 function symbol(k: string, style: string): string {
+  const isMul = SYMBOL_STYLES[style]!.blend === 'mul';
   // EDGE: how bright the light shines round a silhouette. A bush is all edges and would be one light patch.
   return `#define EDGE ${k.startsWith('bush') || k === 'bramble' ? '0.' : '.25'}
 ${LIBRARY}${SYMBOL_LIBRARY}${symbolFn(k)}
-void main() {${HEAD}
+void main() {${HEAD_ACC}
   float h = uSym.z;
   vec2 q = p-uSym.xy;
   ${style === 'great' ? 'q.x += q.y*(-.5*uSun.x);' : ''}
@@ -288,7 +297,8 @@ void main() {${HEAD}
     vec3 m;
     ${SYMBOL_STYLES[style]!.glsl}
     // Look 2: a light so much brighter shines through less of what stands before it.
-    o = vec4(${SYMBOL_STYLES[style]!.blend === 'mul' ? 'uLook == 2 ? m*m*sm(vec3(.2), vec3(.7), m) : m' : 'm'}, 1);
+    ${isMul ? 'if (uLook == 2) m = m*m*sm(vec3(.2), vec3(.7), m); m = mix(vec3(1.), m, uAmt);' : 'm *= uAmt;'}
+    o = vec4(m, 1);
   }
 }`;
 }
@@ -299,14 +309,14 @@ vec2 at(float w, float h) {
   return vec2(mix(-w, w, uGr.z)*(uGr.x < .5 ? 1. : -1.), mix(-h, h, uGr.y)+.16*uGr.z);
 }
 ${GRACE_LIBRARY}
-void main() {${HEAD}
+void main() {${HEAD_ACC}
   vec3 m = vec3(0), b_ = b;
   float a = uGr.x, v = uGr.z;
   {
     float b = uGr.y;
     ${GRACES[k]}
   }
-  o = vec4(m*uGr.w, 1);
+  o = vec4(m*uGr.w*uAmt, 1);
 }`;
 }
 
@@ -337,7 +347,7 @@ void main() {
     s += below(p+vec2(cos(a), sin(a))*sqrt(f)*${reach})*k;
     w += k;
   }
-  o = vec4(s/w, 1);
+  o = vec4(mix(below(p), s/w, uAmt), 1);
 }`;
 }
 
@@ -419,12 +429,12 @@ void main() {
 }`;
 
 /**
- * The last pass, at full size: darker edges, a quieter middle for the words, and the ceiling no part of the
- * picture may pass (`uCeil`, luminance), so white text always reads; then the finish, if it has one. Then sRGB,
- * with noise under one step of the screen's levels, so slow gradients show no bands.
+ * The last pass, at full size: darker edges, a quieter lyric pocket (`uZoneMode`, `uZone`), and either the dark
+ * ceiling (`uCeil`, luminance) so white text always reads or parchment light mode (`uTone > 0.5`) with a brightness
+ * floor so dark text always reads; then the finish blended by `uAmt`, and sRGB with dithering grain.
  */
 const finish = (k: string | undefined) => `${BELOW}${WORDS}
-uniform float uCeil, uZone, uGrain;
+uniform float uCeil, uZone, uGrain, uTone;
 const vec3 Y = vec3(.2126, .7152, .0722);
 vec3 srgb(vec3 c) {
   c = clamp(c, 0., 1.);
@@ -468,7 +478,7 @@ vec3 V(vec2 p) {
   vec3 c = below(p);
   if ((uMirror == 1 || uMirror == 4) && p.y < -.16) c *= .62;
   c *= 1.-.42*sm(.35, 1.1, length(p*vec2(.85, 1.15)));
-  c *= 1.-uZone*.42*exp(-pow(length(p/vec2(.62, .24)), 4.));
+  c *= 1.-uZone*.42*exp(-pow(length((p-vec2(0., uWords.x))/vec2(.62, .24)), 4.));
   float y = dot(c, Y), k = uCeil*.45;
   if (y > k) {
     float z = k+(uCeil-k)*(1.-exp(-(y-k)/(uCeil-k)));
@@ -502,10 +512,24 @@ void main() {
     Q = calm(p);
   }
   {${k ? FINISHES[k]!.glsl : '\n  c = V(p);\n'}}
+  ${k ? 'if (uAmt < .999) c = mix(V(p), c, uAmt);' : ''}
   // Without a finish look 2 needs no limit here: lit() has kept it.
   float top = uLook == 2 ? ${k ? 'show(vec3(most(.2))).x' : '1.'} : uCeil;
   float z = dot(c, Y);
   if (z > top) c *= top/z;
+  if (uTone > .5) {
+    vec3 lab = toLab(c);
+    float t = clamp(sqrt(max(dot(c, Y), 0.)/max(uLook == 2 ? .55 : uCeil, 1e-4)), 0., 1.);
+    vec3 baseHue = mix(uP2, uP1, .28);
+    float zm = uZone*exp(-pow(length((p-vec2(0., uWords.x))/vec2(.68, .22)), 4.));
+    float L = mix(.955, .805, t*.85);
+    L = mix(L, .965, zm*.45);
+    vec2 ab = mix(baseHue.yz*.22, lab.yz*.58, sm(.08, .85, t));
+    ab *= 1.-zm*.35;
+    c = clamp(lin(vec3(L, ab)), 0., 1.);
+    float yl = dot(c, Y);
+    if (yl < .56) c = mix(c, vec3(.92), clamp((.56-yl)/max(.92-yl, 1e-3), 0., 1.));
+  }
   vec3 n = vec3(pcg(uvec3(gl_FragCoord.xy, uint(uGrain))))/4294967295.;
   o = vec4(srgb(c)+(n.x+n.y-1.)*1.3/255., 1);
 }`;

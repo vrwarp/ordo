@@ -388,6 +388,39 @@ describe('Media.generated', () => {
     }
   });
 
+  it('keeps the new artist-control fields and refuses out-of-range values', () => {
+    const rich: GeneratedSpec = {
+      ...generated,
+      accent: '#f59e0b',
+      tone: 'light',
+      swell: true,
+      speed: 0.85,
+      density: 0.6,
+      scale: 1.4,
+      lightAmt: 0.7,
+      shadeAmt: 0.35,
+      shapeAmt: 0.5,
+      dustAmt: 0.8,
+      symbolAmt: 0.4,
+      finishAmt: 0.3,
+      words: 'bottom',
+      zoneAmt: 0.65,
+    };
+    expect(Media.parse({ ...still, generated: rich }).generated).toEqual(rich);
+    for (const bad of [
+      { ...generated, accent: 'gold' },
+      { ...generated, tone: 'bright' },
+      { ...generated, speed: 1.5 },
+      { ...generated, density: -0.1 },
+      { ...generated, scale: 3 },
+      { ...generated, lightAmt: 2 },
+      { ...generated, zoneAmt: -1 },
+    ]) {
+      expect(GeneratedSpec.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+      expect(Media.parse({ ...still, generated: bad }).generated).toBeUndefined();
+    }
+  });
+
   it('the switches are off and moving when nothing is stored', () => {
     expect(MotionSettings.parse({})).toEqual({ enabled: false, moving: true });
   });

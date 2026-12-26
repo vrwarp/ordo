@@ -3,6 +3,7 @@ import { MOTION_TEST_RGB, type MotionToRender, type RenderToMotion } from '@ordo
 import type { MotionEngine } from '@ordo/renderer/motion/engine.ts';
 import { MOTION_START } from '@ordo/renderer/motion/size.ts';
 import { type MotionScene, motionScene } from '@ordo/renderer/motion/spec.ts';
+import { stepSwell, SWELL_DEFAULT } from '@ordo/renderer/motion/swell.ts';
 
 /**
  * What the motion worker does at each animation frame (design/32 "Screens"), apart from the worker so that it can
@@ -24,6 +25,8 @@ export type MotionSlot = {
   spec: GeneratedSpec;
   /** Hub time the picture started to move; absent while it is only armed: its first picture is held. */
   at?: number;
+  /** Target song-section swell level (0..1) when `spec.swell` is enabled; absent keeps steady `SWELL_DEFAULT`. */
+  level?: number;
 };
 
 /** Pictures a second. The motion is slow, so 30 look like 60 and cost half. */
@@ -74,6 +77,9 @@ type Judged = {
 type Item = MotionSlot & {
   rec: Judged;
   drawnAt: number;
+  /** Current eased swell level and the frame clock timestamp it was updated at. */
+  currentLevel: number;
+  levelAt: number;
   /** A frame of this slot and generation went to the render worker. */
   sent: boolean;
   unacked: number;
@@ -131,9 +137,19 @@ export class MotionPlayer {
         // Armed again after it was live: back to its first picture.
         if (s.at === undefined && had.at !== undefined) had.sent = false;
         had.at = s.at;
+        had.level = s.level;
         return had;
       }
-      return { ...s, rec: this.judged(s.spec), drawnAt: -Infinity, sent: false, unacked: 0 };
+      const initialLevel = s.level ?? SWELL_DEFAULT;
+      return {
+        ...s,
+        rec: this.judged(s.spec),
+        drawnAt: -Infinity,
+        currentLevel: initialLevel,
+        levelAt: -1,
+        sent: false,
+        unacked: 0,
+      };
     });
     for (const b of before)
       if (b.sent && !this.items.some((i) => i.slot === b.slot)) this.deps.post({ t: 'vclear', slot: b.slot });
@@ -249,8 +265,12 @@ export class MotionPlayer {
   }
 
   private draw(i: Item, ts: number): void {
+    const target = i.level ?? SWELL_DEFAULT;
+    if (i.at === undefined || i.levelAt < 0) i.currentLevel = target;
+    else i.currentLevel = stepSwell(i.currentLevel, target, Math.max(0, ts - i.levelAt));
+    i.levelAt = ts;
     const moved = i.at === undefined ? 0 : Math.max(0, this.deps.hubNow() - i.at);
-    if (!this.deps.engine.draw(i.rec.scene!, MOTION_START + moved)) return;
+    if (!this.deps.engine.draw(i.rec.scene!, MOTION_START + moved, i.currentLevel)) return;
     const frame = this.deps.grab(Math.round(ts * 1000));
     i.drawnAt = ts;
     i.sent = true;

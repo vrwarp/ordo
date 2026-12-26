@@ -65,6 +65,7 @@ export const MOTION_CATALOG = {
         ['spreading', 'Rings of light spreading out'],
         ['layers', 'Layers of evening colour'],
         ['heartglow', 'A light behind the clouds'],
+        ['silkcaustics', 'Silk caustics'],
       ],
     ],
     [
@@ -90,6 +91,9 @@ export const MOTION_CATALOG = {
         ['stagerow', 'A row of lamps above'],
         ['floorrow', 'A row of lamps on the floor'],
         ['through', 'Light through a gap in the roof'],
+        ['anamorphic', 'Anamorphic flare'],
+        ['prismleak', 'Prismatic light leak'],
+        ['stagewash', 'Dual stage wash'],
       ],
     ],
     [
@@ -867,6 +871,8 @@ export const MOTION_CATALOG = {
         ['burn', 'On fire'],
         ['water', 'A faint watermark'],
         ['clear', 'Like clear glass'],
+        ['hazed', 'Dissolved in mist'],
+        ['etch', 'Sunlit etching'],
       ],
     ],
   ],
@@ -1061,6 +1067,7 @@ export const MOTION_CATALOG = {
         ['thin', 'Thin haze'],
         ['haze', 'Through haze'],
         ['frost', 'Frosted glass'],
+        ['vellum', 'Soft vellum'],
       ],
     ],
     [

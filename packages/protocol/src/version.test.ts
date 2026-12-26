@@ -238,9 +238,12 @@ import { APP_VERSION } from './index.ts';
 // the user's locks on its next save, so it must reload on the hub's bye version. Digest recorded at the merged sources.
 // 0.24.0: whoever can edit a deck or folder shares and moves it, and its owner is told (design/34 §4.2; docs/prd/13). None of the
 // shared sources changed, so the digest is 0.23.0's; a page of 0.23.0 would not offer what the hub now allows, and reloads.
+// 0.24.1 for generated background artist controls (PR 103): schemas.ts adds optional GeneratedSpec fields (per-layer
+// amounts, speed, density, scale, accent, tone, zoneAmt, swell, plus new light/finish/symbolStyle ids). A 0.24.0 tab
+// would reject or drop the new optional fields on re-save, so it reloads on the hub's bye version.
 const RECORDED = {
-  version: '0.24.0',
-  digest: 'dfa2b6b135a78b6bc73b21ea0ba0ffd871e1d75ae31334fcec9bc1c995d14e97',
+  version: '0.24.1',
+  digest: '2114ceffff292ca435b8cb22e04959b18ac7b0e8f65e583b97a05351b71b6d1d',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
