@@ -59,6 +59,11 @@ import {
   chartWarmers,
   setChartsAhead,
   type WarmTarget,
+  type BuildPart,
+  type BuildPlan,
+  PARTS_PX_MAX,
+  lineRect,
+  planBuild,
   spriteCache,
   spriteRect,
 } from '@ordo/renderer';
@@ -1328,6 +1333,80 @@ function keptFlat(job: SlideJob): SlideJob {
   };
 }
 
+/** A slide job drawn in parts: the job of what lies under them, with everything known about the whole one. */
+function splitJob(whole: SlideJob, base: SlideJob): SlideJob {
+  const cp = compositeOf.get(whole);
+  if (cp) compositeOf.set(base, cp);
+  const fb = fallbackIds.get(whole);
+  if (fb) fallbackIds.set(base, fb);
+  return base;
+}
+
+/**
+ * Draw a slide's moving parts (design/36) as sprites, each in a turn of its own and drawn whole: a part has no late
+ * job. Too many pixels of them together are drawn smaller, all by the same factor.
+ */
+async function drawMoving(
+  job: SlideJob,
+  plan: BuildPlan,
+  into: BuildPart<ImageBitmap>[],
+  steps: Steps,
+  frame: { w: number; h: number },
+  full: number,
+  role: JobRole | undefined,
+): Promise<void> {
+  let px = 0;
+  for (const p of plan.parts)
+    px += p.box
+      ? Math.min(p.box[2]! * full, frame.w) * Math.min(p.box[3]! * full, frame.h)
+      : frame.w * frame.h;
+  const q = Math.min(1, Math.sqrt(PARTS_PX_MAX / Math.max(px, 1)));
+  const out = q < 1 ? { w: Math.round(frame.w * q), h: Math.round(frame.h * q) } : frame;
+  const scale = out.w / LOGICAL_WIDTH;
+  const up = full / scale;
+  const now = () => role === 'live' || hurried.has(job.key) || rushed.has(job.key);
+  for (const p of plan.parts) {
+    const part: SlideJob = {
+      ...job,
+      slide: p.slide,
+      nextSlide: undefined,
+      video: undefined,
+      full: undefined,
+    };
+    const pass = await slidePass(part, steps, out, scale, {
+      stop: now,
+      area: false,
+      live: true,
+      whole: true,
+    });
+    try {
+      await steps.slice(
+        () =>
+          inDrawTurn(() => {
+            const t0 = performance.now();
+            const paint = () =>
+              withFontScope(job.fontScope, () =>
+                now() ? drawWithoutMakingPictures(pass.draw) : pass.draw(),
+              );
+            const l = p.lines;
+            const own = l && withFontScope(job.fontScope, () => lineRect(measure(), l.of, l.from, l.to));
+            const { main: m } = pass.holder ? withTransientPictures(pass.holder, paint) : paint();
+            const [x, y, w, h] = [m.x * up, m.y * up, m.bitmap.width * up, m.bitmap.height * up];
+            const box = p.box ? [...p.box, ...(own ?? [])].map((v) => v * full) : [x, y, w, h];
+            into.push({ bitmap: m.bitmap, x, y, w, h, box, fx: p.fx });
+            return performance.now() - t0;
+          }),
+        'draw',
+      );
+    } finally {
+      pass.release();
+      pass.holder?.close();
+      for (const k of pass.transient) spriteCache.delete('warp', k);
+      pass.units?.release();
+    }
+  }
+}
+
 /** After a slide job's synchronous draw: whether it drew a warped text flat (`flatShown`). */
 function noteFlat(job: SlideJob): void {
   if (glyphPaintersWanted(slideJobObjects(job)).length) {
@@ -2025,11 +2104,11 @@ async function slidePass(
   steps: Steps,
   out: { w: number; h: number },
   scale: number,
-  how: { stop(): boolean; area: boolean; live: boolean },
+  how: { stop(): boolean; area: boolean; live: boolean /** Leave nothing to a late job. */; whole?: boolean },
 ): Promise<SlidePass> {
   const leftOut: string[] = [];
   const late =
-    (drawing.late ?? LATE_UNIT) === 'fade'
+    !how.whole && (drawing.late ?? LATE_UNIT) === 'fade'
       ? (key: string) => {
           if (!leftOut.includes(key)) leftOut.push(key);
         }
@@ -2132,6 +2211,7 @@ function armStandIn(job: SlideJob, role: JobRole | undefined): boolean {
     drawing.arm !== 'wait' &&
     (role ?? 'armed') === 'armed' &&
     !job.refresh &&
+    !job.moves &&
     !compositeOf.has(job) &&
     !fallbackIds.has(job) &&
     !hurried.has(job.key) &&
@@ -2169,7 +2249,13 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   const t0 = performance.now();
   // C2 track M (spec-M §3.3b): with the switch, a WordArt picture the sprite cache refuses is closed after its copy.
   setCloseRefusedPictures(liveBentPictures());
-  if (job.kind === 'slide') job = keptFlat(job);
+  let build: BuildPlan | null = null;
+  if (job.kind === 'slide') {
+    const own = job;
+    job = keptFlat(job);
+    build = own.moves ? planBuild(job.slide) : null;
+    if (build) job = splitJob(own, { ...job, slide: build.base });
+  }
   const w = width;
   const h = height;
   const out = { w, h };
@@ -2206,12 +2292,18 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   let standInHold: UnitHold | undefined;
   /** Track G: a GO or a rush came after the stand-in was sent: it is the job's content, nothing more is drawn. */
   let standInFinal = false;
+  /** The slide's moving parts, drawn before it (design/36); null once they are sent with it. */
+  let parts: BuildPart<ImageBitmap>[] | null = null;
   /** d/svc 4b: a jump's stand-in was sent: the full copy follows as a refresh that fades in (`jumpFullCopy`). */
   let jumped = false;
   try {
     let draw: () => Drawn;
     if (job.kind === 'slide') {
       const sj = job;
+      if (build) {
+        parts = [];
+        await drawMoving(sj, build, parts, steps, out, scale, role);
+      }
       // d/svc 4b (`JUMP_STANDIN_ON`, `?jump=whole` off): a GO to a cold cue sends its text and colours first, in one
       // slice with no picture read, as the live content; its full copy below fades in over it.
       if (
@@ -2220,7 +2312,8 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
             kind: 'slide',
             role,
             refresh: !!sj.refresh,
-            composite: compositeOf.has(sj),
+            // A slide whose objects come and go has no quick copy: it would show what has not come up yet.
+            composite: compositeOf.has(sj) || !!sj.moves,
             fallback: fallbackIds.has(sj),
             cold: true,
           },
@@ -2396,7 +2489,8 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
               made = effectsMade(before, effectWork(), scale);
               release?.();
               release = undefined;
-              const sent = deliver(jumped ? jumpFullCopy(job) : job, d, t0, contentRole(job, role));
+              const sent = deliver(jumped ? jumpFullCopy(job) : job, d, t0, contentRole(job, role), parts);
+              parts = null;
               // Taken (the content's bitmap holds its pixels): the job's transient pictures are let go in this turn.
               holder?.close();
               if (turnAt) {
@@ -2468,6 +2562,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
     release?.();
     units?.release();
     standInHold?.release();
+    for (const p of (parts as BuildPart<ImageBitmap>[] | null) ?? []) p.bitmap.close();
     for (const k of transient) spriteCache.delete('warp', k);
     holder?.close();
     hurried.delete(job.key);
@@ -2509,7 +2604,13 @@ function contentRole(job: AssetJob, role: JobRole | undefined): ContentRole {
 }
 
 /** Send a drawn job to the render worker; returns the job's time from its start to the send. */
-function deliver(job: AssetJob, d: Drawn, t0: number, role: ContentRole): number {
+function deliver(
+  job: AssetJob,
+  d: Drawn,
+  t0: number,
+  role: ContentRole,
+  parts: BuildPart<ImageBitmap>[] | null = null,
+): number {
   const { main, scene } = d;
   const bitmap = main.bitmap;
   const over = scene?.over?.bitmap ?? null;
@@ -2553,16 +2654,19 @@ function deliver(job: AssetJob, d: Drawn, t0: number, role: ContentRole): number
     msg.videoSlot = scene.videoSlot;
     msg.videoGen = scene.videoGen;
   }
+  const list = over ? [bitmap, over] : [bitmap];
+  if (parts) {
+    msg.parts = parts;
+    for (const p of parts) list.push(p.bitmap);
+  }
   if (cp) {
-    cp.sink(msg, over ? [bitmap, over] : [bitmap]);
+    cp.sink(msg, list);
     return performance.now() - t0;
   }
   if (!port) {
-    bitmap.close();
-    over?.close();
+    for (const b of list) b.close();
     throw new UnavailableError('render port not connected');
   }
-  const list = over ? [bitmap, over] : [bitmap];
   bitmaps.transferred(list);
   port.postMessage(msg, list);
   return performance.now() - t0;

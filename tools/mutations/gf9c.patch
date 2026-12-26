@@ -3,11 +3,11 @@ Run: pnpm mutate gf9c -- npx vitest run packages/renderer/src/engine.idle.test.t
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws every frame of a crossfade, and the frame that ends it
 
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index 6553d81..7f98605 100644
+index 7cba0dd..afc7630 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -680,7 +680,7 @@ export class RenderEngine {
-     /* @hot */
+@@ -997,7 +997,7 @@ export class RenderEngine {
+       return false;
      for (let i = 0; i < this.layers.length; i++) {
        const l = this.layers[i]!;
 -      if (l.fading || l.refading || this.drawnFade[i] === 1) return false;

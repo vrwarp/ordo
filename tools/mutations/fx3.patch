@@ -6,15 +6,15 @@ Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm J: rand
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm K: revisits and jumps: none lost, a first visit never serves a revisit
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
-index 83cd45d..3812afd 100644
+index ef78fef..ae8a994 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -550,7 +550,7 @@ export class PictureLink implements PictureClient {
+@@ -622,7 +622,7 @@ export class PictureLink implements PictureClient {
        layers: [standIn ? { layer: s.layer, key, standIn: true } : { layer: s.layer, key }, ...others],
        // A scheduled GO flips at the hub's `at`; any other flip at once on the render worker's own clock (0), so a
        // hub-offset step the render worker has not been told of yet never delays it (review ordering-3).
 -      at: s.at > this.d.hubNow() ? s.at : 0,
 +      at: Math.max(s.at, this.d.hubNow() + 200),
        fadeMs,
+       ...(fadeMs > 0 && s.fx ? { fx: s.fx } : {}),
        cue: e.cue,
-       seq,

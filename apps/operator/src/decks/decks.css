@@ -324,6 +324,27 @@
   font-size: 20px;
   font-variant-numeric: tabular-nums;
 }
+.presenter-bar .clicks {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+  color: var(--fg2);
+  font-variant-numeric: tabular-nums;
+}
+.presenter-bar .clicks span {
+  display: inline-flex;
+  gap: 4px;
+}
+.presenter-bar .clicks i {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+}
+.presenter-bar .clicks i.made {
+  background: var(--accent);
+}
 .presenter-grid {
   flex: 1;
   min-height: 0;
@@ -2099,4 +2120,16 @@ footer:has(> .look-note) {
 .toast-act {
   flex: none;
   margin-inline-start: 10px;
+}
+/* A laptop's presenter view keeps its buttons in one row beside the clicks. */
+@media (max-width: 1440px) {
+  .presenter-bar .clicks span {
+    display: none;
+  }
+  .presenter-bar:has(.clicks) button {
+    padding: 0 12px;
+  }
+  .presenter-bar:has(.clicks) .next {
+    min-width: 104px;
+  }
 }

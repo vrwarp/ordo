@@ -38,6 +38,7 @@ export type IconName =
   | 'upload'
   | 'import'
   | 'play'
+  | 'motion'
   | 'pause'
   | 'stop'
   | 'restart'
@@ -140,6 +141,7 @@ const PATHS: Record<IconName, string> = {
   upload: 'M10 13.5V4.5M6.5 8 10 4.5 13.5 8M4 14.5v1.5h12v-1.5',
   import: 'M10 4.5v9M6.5 10 10 13.5 13.5 10M4 14.5v1.5h12v-1.5',
   play: 'M6.5 5v10l8.5-5z',
+  motion: 'M12.5 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM3 7.5h3M2 10h3M3 12.5h3',
   pause: 'M6.5 5v10M13.5 5v10',
   stop: 'M6 6h8v8H6z',
   restart: 'M5.5 10a4.5 4.5 0 1 1 1.3 3.2M4 6.5v3.5h3.5',

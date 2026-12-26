@@ -208,9 +208,9 @@ describe('pptx-native: a synthetic service deck', () => {
     expect(s2.pptx).toMatchObject({ index: 1, class: 'native' });
     expect(s2.pptx!.shown).toBeUndefined();
     expect(s3.pptx).toMatchObject({ index: 2, shown: 1 });
-    // Another effect is a crossfade, noted.
-    expect(s3.transition).toEqual({ kind: 'crossfade', ms: 700 });
-    expect(s3.pptx!.notes).toContain('a push transition is shown as a crossfade');
+    // Another effect keeps its style (design/36), and needs no note.
+    expect(s3.transition).toEqual({ kind: 'crossfade', ms: 700, style: { name: 'push', dir: 'd' } });
+    expect(s3.pptx!.notes ?? []).not.toContainEqual(expect.stringContaining('transition'));
     // The picture is stored ready, tagged 'pptx', and the image object points at it.
     const img = s3.objects.find((o) => o.type === 'image');
     expect(img?.type).toBe('image');

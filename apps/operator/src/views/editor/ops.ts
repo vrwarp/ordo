@@ -1,4 +1,6 @@
 import {
+  buildFor,
+  buildWithIds,
   type Box,
   editText,
   type GeneralSettings,
@@ -142,6 +144,7 @@ export function cloneSlide(s: Slide, readings = new Map<string, string>()): Slid
     objects,
     lyricObjectId: s.lyricObjectId ? idMap.get(s.lyricObjectId) : undefined,
   };
+  if (clone.build) clone.build = buildFor({ ...clone, build: buildWithIds(clone.build, idMap) });
   if (clone.pptx) {
     // A copy is not the slide the PowerPoint follow-up planned, and its objects are not version 1's: only a
     // picture slide's page (drawn from the deck slide alone) still comes to it; art does not.

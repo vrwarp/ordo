@@ -5,14 +5,15 @@ Expect: packages/renderer/src/canvas2d\.sprites\.test\.ts > Canvas 2D composite 
 Expect: packages/renderer/src/canvas2d\.sprites\.test\.ts > Canvas 2D composite scale \(B1: a 1920 picture on a 3840 window, Q110\.c\) > the copy draw never ends short of the frame, in whole pixels
 
 diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
+index 6c9445c..a84ab9f 100644
 --- a/packages/renderer/src/canvas2d.ts
 +++ b/packages/renderer/src/canvas2d.ts
-@@ -170,6 +170,6 @@
+@@ -467,7 +467,7 @@ export class Canvas2DCompositor implements Compositor {
        const top = f.layers[first]!.liveStack;
        const b = top.bitmap!;
        // Covers the frame (opaqueLive): whole px, never short of it (the rest would keep the last frame).
 -      ctx.drawImage(b, 0, 0, drawnPx(b.width, top.scale), drawnPx(b.height, top.scale));
 +      ctx.drawImage(b, 0, 0, b.width, b.height);
+       const set = this.partsOf(top);
+       if (set) this.overlay(ctx, set, top);
        for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
-     } else {
-     } else {

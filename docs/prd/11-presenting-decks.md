@@ -299,11 +299,7 @@ show as it did in PowerPoint, with the same number of clicks.
 **Today.** Most of it: the editable import keeps notes, sections, hidden slides, fades, and video and
 sound in place with a click or an automatic start, and lists what it approximated (design/27). Missing:
 
-- Builds are drawn in their final state. "Split reveal into slides" is an editor action for one slide at a
-  time, and the import option is an open round (design/27 §9, "B4-c1").
-- A slide's timing (`advTm`) is stored as `durationMs`, but only a loop deck moves on by itself
-  (`packages/domain/src/cues.ts`: `autoAdvanceMs` for `kind === 'loop'`).
-- Transitions other than a fade become a crossfade or a cut; exit, emphasis and motion effects are dropped;
+- Transitions and animations play as in the file, click for click (design/36). Morph and the showy ones become a crossfade; motion paths and most emphasis effects do not move, but keep their click;
   hyperlinks are not imported as links.
 
 ### J10. Rehearse without taking the screens
@@ -539,8 +535,8 @@ key brings back the slide.
 
 ## Out of scope
 
-- Animation beyond a reveal by paragraph: motion paths, emphasis and exit effects, triggers.
-- Transitions other than cut and crossfade.
+- Motion paths, triggers, text by letter, and emphasis effects other than Spin (design/36 has what is drawn).
+- Morph.
 - Hyperlinks, action buttons and web content inside a slide.
 - A laser pointer, a pen and zoom during a show.
 - Audience questions, polls and live captions.

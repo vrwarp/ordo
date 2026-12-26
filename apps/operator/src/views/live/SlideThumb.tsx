@@ -16,6 +16,8 @@ export type ThumbMarks = {
   /** Per-output arm dots (only for the armed/live cue). */
   dots?: { id: string; name: string; dot: keyof typeof ARM_WORDS }[];
   waiting?: boolean;
+  /** The clicks within the slide, and how many are made while it is live (design/36). */
+  clicks?: { of: number; made?: number };
   /** Active auto-advance countdown for a live loop slide. */
   autoAdvance?: { durationMs: number; elapsedMs: number; key: string };
 };
@@ -78,6 +80,21 @@ export const SlideThumb = memo(function SlideThumb(props: {
     <span className="tag xs thumb-lights" title={midiBadge.title}>
       {midiBadge.color && <span className="dot" style={{ background: midiBadge.color }} />}
       <span className="ellipsis">{midiBadge.label}</span>
+    </span>
+  );
+  const clicks = props.marks.clicks && (
+    <span
+      className="tag xs"
+      data-clicks={props.marks.clicks.made ?? ''}
+      title={
+        props.marks.clicks.made === undefined
+          ? `GO shows ${props.marks.clicks.of} more on this slide before the next one`
+          : `${props.marks.clicks.made} of ${props.marks.clicks.of} clicks made`
+      }
+    >
+      {props.marks.clicks.made === undefined
+        ? `${props.marks.clicks.of} ${props.marks.clicks.of === 1 ? 'click' : 'clicks'}`
+        : `${props.marks.clicks.made} of ${props.marks.clicks.of}`}
     </span>
   );
   return (
@@ -162,6 +179,7 @@ export const SlideThumb = memo(function SlideThumb(props: {
               </span>
             </span>
           )}
+          {clicks}
           {lights}
           {props.footer}
         </div>
@@ -169,6 +187,7 @@ export const SlideThumb = memo(function SlideThumb(props: {
         <div className="cap">
           {props.number !== undefined && <span className="num">{props.number}</span>}
           <span className="ellipsis grow">{props.label}</span>
+          {clicks}
           {lights}
           {props.footer}
         </div>

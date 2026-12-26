@@ -137,7 +137,7 @@ export interface BudgetOptions {
 }
 
 /** Why a slide is not kept whole: a clip that plays or loops, a picture background ('own' only), the object bound. */
-export type WholeAnchorKind = 'clip' | 'background' | 'bound';
+export type WholeAnchorKind = 'clip' | 'build' | 'background' | 'bound';
 
 /** What the budgets did to a slide (its notes say it; the census counts it). */
 export interface BudgetPlan {
@@ -193,6 +193,7 @@ export const WHOLE_ANCHORED = true;
  *   whichever of the slide, its layout or its master gave it (the importer stores it as the slide's own until
  *   it finds that every slide shares it). Under 'motion', the default (Q25.c.b, decided: only a video
  *   counts), a picture background keeps nothing out, and a background that is a video is a clip.
+ * - **build**: a shape an effect of the slide's timing brings in, takes away or turns.
  * - `anchored` (default `WHOLE_ANCHORED`, false) lifts every anchor: Q24.a's gate, for the tests and the census.
  *
  * The size bound ('bound') is not read here: it is the plan's, after the reliefs (`wholeSlide`).
@@ -219,6 +220,7 @@ export function wholeAnchorKinds(
         break;
       }
     }
+    if (elements.some((e) => e?.moved)) kinds.push('build');
     if ((opts.anchors ?? 'motion') === 'own' && background?.fill?.kind === 'picture')
       kinds.push('background');
     return kinds;

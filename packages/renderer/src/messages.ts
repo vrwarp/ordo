@@ -10,6 +10,7 @@ import type {
   ToAssetPicture,
   ToRenderPicture,
 } from './picture-contract.ts';
+import type { BuildPart } from './parts.ts';
 import type { PropsModel } from './props.ts';
 import { standInFields } from './text/metricFamilies.ts';
 
@@ -68,7 +69,18 @@ export type ToRender =
       /** O84: the role of the cue the link sent it for (StackContent.role). */
       role?: ContentRole;
     }
-  | { t: 'flip'; layer: number; key: string; at: number; fadeMs: number; cueIndex?: number }
+  | {
+      t: 'flip';
+      layer: number;
+      key: string;
+      at: number;
+      fadeMs: number;
+      cueIndex?: number;
+      /** How it goes (`fxCode`, transition-fx.ts); absent: a crossfade. */
+      fx?: number;
+    }
+  /** design/36: `n` clicks are made on cue `cue`'s slide, the last at hub ms `at`. No content changes. */
+  | { t: 'step'; cue: number; n: number; at: number }
   /**
    * A presented frame of a slot, tagged with the link's slot generation it was loaded under (`load`). While
    * the element plays, `startedAt` is the hub time of its media time 0 (its transport's) and `loopMs` the
@@ -145,6 +157,8 @@ export type AssetToRender = {
   refreshFadeMs?: number;
   /** SRC_SCENE: objects above the video that overlap it, if any (full-frame, or tight at overX, overY). */
   over?: ImageBitmap | null;
+  /** What comes, goes or moves on the slide (design/36), with the picture it lies on. */
+  parts?: BuildPart<ImageBitmap>[];
   overX?: number;
   overY?: number;
   /** SRC_SCENE: the video plane (PLANE_FLOATS floats, scene.ts). */
@@ -270,6 +284,8 @@ export type AssetJob =
        * composite rather than letting it go once drawn (at most one such file is kept). Absent: let go when drawn.
        */
       pictureShared?: boolean;
+      /** Its objects come and go by its `build` (design/36): drawn apart, for the clicks. Absent: the finished slide. */
+      moves?: true;
     }
   | {
       kind: 'image';

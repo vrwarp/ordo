@@ -1,4 +1,4 @@
-import type { Media, Presentation, Slide } from '@ordo/domain';
+import { type Media, type Presentation, type Slide, slideAtStep } from '@ordo/domain';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { NoteText } from '../components/NoteText.tsx';
 import { Icon } from '../components/Icons.tsx';
@@ -128,7 +128,16 @@ export function PresenterView({ id }: { id: string }) {
   const at = shown.findIndex((c) => c.index === live);
   // After a hidden slide that was jumped to, the next one is the first that is not hidden, as Next has it.
   const nextCue = live === undefined ? shown[0] : shown.find((c) => c.index > live);
-  const next = slides.find((s) => s.id === nextCue?.slideId);
+  const nextWhole = slides.find((s) => s.id === nextCue?.slideId);
+  // The clicks within the slide (design/36): the slide is seen as the audience has it, and what one more click brings.
+  const clicks = (live === undefined ? undefined : cues[live]?.clicks) ?? 0;
+  const made = useLive((s) => s.state.step?.n) ?? 0;
+  const onScreen = useMemo(() => slide && (clicks ? slideAtStep(slide, made) : slide), [slide, clicks, made]);
+  const byClick = clicks > made;
+  const next = useMemo(
+    () => (byClick && slide ? slideAtStep(slide, made + 1) : nextWhole),
+    [byClick, slide, made, nextWhole],
+  );
   const [prefs, setPrefs] = useState(readPresenterPrefs);
   const setPref = (patch: Partial<PresenterPrefs>) =>
     setPrefs((was) => {
@@ -142,8 +151,8 @@ export function PresenterView({ id }: { id: string }) {
   useEffect(() => onFontsChanged(() => setFonts((n) => n + 1)), []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a font that arrives moves the words; a window opened again asks
   useEffect(() => {
-    if (running) showLinks(slide ? linkAreas(slide) : []);
-  }, [running, slide, fonts, windowClosed]);
+    if (running) showLinks(onScreen ? linkAreas(onScreen) : []);
+  }, [running, onScreen, fonts, windowClosed]);
 
   const last = useRef<string | undefined>(undefined);
   last.current = slideId ?? last.current;
@@ -214,14 +223,22 @@ export function PresenterView({ id }: { id: string }) {
   const nextPicture = (
     <span className="slide-pic" data-next-slide={next?.id ?? ''}>
       {next && deck ? (
-        <ShownSlide slide={next} deck={deck} media={media} alt="The next slide" width={640} />
+        <ShownSlide
+          slide={next}
+          deck={deck}
+          media={media}
+          alt={byClick ? 'After the next click' : 'The next slide'}
+          width={640}
+        />
       ) : (
         <span className="last">Last slide</span>
       )}
     </span>
   );
   // What follows the next slide, as many as the row has room for.
-  const later = nextCue ? shown.filter((c) => c.index > nextCue.index).slice(0, 5) : [];
+  const later = nextCue
+    ? shown.filter((c) => (byClick ? c.index >= nextCue.index : c.index > nextCue.index)).slice(0, 5)
+    : [];
   return (
     <div className="presenter">
       {windowClosed && (
@@ -286,8 +303,8 @@ export function PresenterView({ id }: { id: string }) {
           ) : (
             <div className="presenter-slide" data-live-slide={slideId}>
               {wordsOff && <span className="words-tag">Words hidden</span>}
-              {slide && deck ? (
-                <ShownSlide slide={slide} deck={deck} media={media} alt="The slide on screen" />
+              {onScreen && deck ? (
+                <ShownSlide slide={onScreen} deck={deck} media={media} alt="The slide on screen" />
               ) : (
                 <span className="ph" />
               )}
@@ -303,6 +320,18 @@ export function PresenterView({ id }: { id: string }) {
             <span className="count" data-count>
               {at >= 0 ? `${at + 1} / ${shown.length}` : `– / ${shown.length}`}
             </span>
+            {clicks > 0 && (
+              <span className="clicks" data-clicks={`${made}/${clicks}`}>
+                {clicks <= 12 && (
+                  <span aria-hidden="true">
+                    {Array.from({ length: clicks }, (_, i) => i + 1).map((n) => (
+                      <i key={n} className={n <= made ? 'made' : undefined} />
+                    ))}
+                  </span>
+                )}
+                click {made} of {clicks}
+              </span>
+            )}
             <span className="spacer" />
             <button
               type="button"
@@ -331,7 +360,7 @@ export function PresenterView({ id }: { id: string }) {
           </div>
           {!prefs.grid && (
             <div className="presenter-coming">
-              <h2>Next</h2>
+              <h2>{byClick ? 'Next click' : clicks ? 'Next slide' : 'Next'}</h2>
               <div>
                 {nextPicture}
                 {later.map((c) => {
@@ -356,9 +385,9 @@ export function PresenterView({ id }: { id: string }) {
               <figure>
                 <figcaption>On screen{wordsOff && ' · words hidden'}</figcaption>
                 <span className="slide-pic" data-live-slide={slideId}>
-                  {slide && deck && (
+                  {onScreen && deck && (
                     <ShownSlide
-                      slide={slide}
+                      slide={onScreen}
                       deck={deck}
                       media={media}
                       alt="The slide on screen"
@@ -368,7 +397,7 @@ export function PresenterView({ id }: { id: string }) {
                 </span>
               </figure>
               <figure>
-                <figcaption>Next</figcaption>
+                <figcaption>{byClick ? 'Next click' : 'Next'}</figcaption>
                 {nextPicture}
               </figure>
             </div>

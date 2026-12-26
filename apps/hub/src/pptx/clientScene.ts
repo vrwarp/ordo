@@ -39,6 +39,7 @@ import {
   ImageObject,
   MISSING_LIMITS,
   Slide,
+  TransitionStyle,
 } from '@ordo/domain';
 import { textScripts } from '@ordo/domain/readable.ts';
 import type { PptxClientScene } from '@ordo/importers';
@@ -308,7 +309,11 @@ export const PptxClientSceneSchema = z.object({
         transition: z
           .union([
             z.object({ kind: z.literal('cut') }),
-            z.object({ kind: z.literal('crossfade'), ms: num.min(0).max(60_000) }),
+            z.object({
+              kind: z.literal('crossfade'),
+              ms: num.min(0).max(60_000),
+              style: TransitionStyle.optional().catch(undefined),
+            }),
           ])
           .optional(),
         advanceMs: num.min(0).max(1e9).optional(),

@@ -68,7 +68,7 @@ const plainEffects = (p: PictureElement) => !p.picture.effects?.some((n) => !BAK
 /** Whether a picture can be a cell of a composite (see the header). */
 export function compositable(e: Element, frame: Frame): e is PictureElement {
   if (e.kind !== 'picture' || e.hidden || e.support !== 'native') return false;
-  if (e.media || e.line || e.look3d || e.custom || e.geom !== 'rect') return false;
+  if (e.moved || e.media || e.line || e.look3d || e.custom || e.geom !== 'rect') return false;
   if (e.picture.tile || e.picture.metafile || !plainEffects(e)) return false;
   if (decompose(e.xf).sheared) return false;
   const b = boundsOf(e);

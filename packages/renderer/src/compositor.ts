@@ -1,3 +1,4 @@
+import type { MovingParts, PartSet } from './parts.ts';
 import { drawnPx, type LayerStack, SRC_BITMAP, type Stack, type StackContent } from './stacks.ts';
 
 /**
@@ -17,6 +18,8 @@ export type VideoFrames = {
 
 /** Per-frame inputs the compositor reads. Pre-allocated by the engine and mutated in place. */
 export type FrameInputs = {
+  /** The moving parts of the slides held, and their clicks (design/36). */
+  moving?: MovingParts;
   layers: LayerStack<ImageBitmap>[];
   video: VideoFrames;
   now: number;
@@ -98,6 +101,10 @@ export interface Compositor {
   /** close-016 leak, test mode: the GPU copies made (`adopt`) and the fence's crops taken so far. */
   gpuCounts?(): GpuAssistCounts;
   /** Forget uploaded textures (after a rebuild everything is re-uploaded from the stacks' bitmaps). */
+  /** The slide layer will draw parts: what that needs is made now, not in a flip. */
+  prepareParts?(): void;
+  /** A content's parts are gone. */
+  dropParts?(s: PartSet): void;
   destroy(): void;
   /**
    * Called by the engine with every content offered to `layer`, before the layer stack takes it, and with

@@ -10,6 +10,7 @@ import {
   type Rgba,
   type Slide,
   type Transition,
+  animates,
   isTitleSlideId,
   nextShownCue,
   playableFile,
@@ -19,6 +20,7 @@ import {
 import { CLAMP, clampLook, clampSlide, clampText } from './clamp.ts';
 import { drawableContent } from './content.ts';
 import { lyricTextFor, stagePreview } from './text2d.ts';
+import { fxCode } from './transition-fx.ts';
 
 /**
  * What each layer of an output shows for a live state under a look. Pure: the output's main thread runs
@@ -53,6 +55,8 @@ export type SlideDesc = {
    */
   full?: Slide;
   nextSlide?: Slide;
+  /** Its objects come and go by its `build`, a click at a time (design/36). */
+  moves?: true;
   isSong: boolean;
   presentationKind?: 'song' | 'slides' | 'loop';
   /**
@@ -112,6 +116,8 @@ export type LayerPlan<D> = {
   at: number;
   /** Crossfade duration, 0 for a cut. */
   fadeMs: number;
+  /** How it goes (`fxCode`): the slide's and its background's, when their transition has a style. */
+  fx?: number;
 };
 
 export type FramePlan = {
@@ -133,6 +139,13 @@ export type PlanOptions = {
   /** Extra media not in the resolved playlist (e.g. the logo or a holding slide from the output config). */
   media?: (id: string) => Media | undefined;
 };
+
+/** `fx` of a layer's plan: nothing for a crossfade. */
+function styled(look: Look, transition?: Transition): { fx?: number } {
+  const t = look.transition.kind === 'cut' ? undefined : (transition ?? look.transition);
+  const fx = fxCode(t);
+  return fx ? { fx } : {};
+}
 
 /** The crossfade duration a look uses for a layer change; looks with a cut transition always cut. */
 export function fadeMsFor(look: Look, transition?: Transition): number {
@@ -314,6 +327,7 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
   {
     const ls = state.layers.background;
     const fadeMs = fadeMsFor(look, ls.transition);
+    const fx = styled(look, ls.transition);
     let mediaId: string | undefined;
     let holding = false;
     if (look.layers.background.visible) mediaId = ls.content?.mediaId;
@@ -338,15 +352,17 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
         },
         at: holding ? 0 : ls.at,
         fadeMs,
+        ...fx,
       };
-    } else plan.background = { key: '', desc: null, at: ls.at, fadeMs };
+    } else plan.background = { key: '', desc: null, at: ls.at, fadeMs, ...fx };
   }
 
   // Slide
   {
     const ls = state.layers.slide;
     const fadeMs = fadeMsFor(look, ls.transition);
-    plan.slide = { key: '', desc: null, at: ls.at, fadeMs };
+    const fx = look.layers.slide.mode === 'authored' ? styled(look, ls.transition) : {};
+    plan.slide = { key: '', desc: null, at: ls.at, fadeMs, ...fx };
     const c = ls.content;
     const raw = c ? findSlide(resolved?.presentations, c.presentationId, c.slideId) : undefined;
     // Over a playlist item's Background override (on a look that shows backgrounds), the slide is drawn
@@ -372,9 +388,15 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
         }
       }
       if (slideVisible(look, found.slide, presKind, nextSlide)) {
+        // Past the live counts a slide is drawn from pictures of its own: it comes up complete.
+        const moves =
+          state.cues[c.cueIndex]?.clicks !== undefined &&
+          look.layers.slide.mode === 'authored' &&
+          !full &&
+          animates(found.slide);
         // The words are part of the key (`wordsSig`): the slide's own, and the next slide's when this look draws it.
         const words = `${wordsSig(raw?.slide)}${rawNext ? `.${wordsSig(rawNext)}` : ''}`;
-        const key = `sl|${resolved?.manifestId ?? ''}|${sig}|${c.cueIndex}|${c.slideId}|${nextSlide?.id ?? ''}|${words}`;
+        const key = `sl|${resolved?.manifestId ?? ''}|${sig}|${c.cueIndex}|${c.slideId}|${nextSlide?.id ?? ''}|${words}${moves ? '|m' : ''}`;
         plan.slide = {
           key,
           desc: {
@@ -388,9 +410,11 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
             nextSlide,
             isSong,
             presentationKind: presKind,
+            ...(moves ? { moves: true as const } : {}),
           },
           at: ls.at,
           fadeMs,
+          ...fx,
         };
       }
     }

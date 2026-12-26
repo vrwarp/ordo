@@ -3,18 +3,18 @@ Run: pnpm mutate o84b -- npx vitest run apps/output/src/render-frame.test.ts
 Expect: apps/output/src/render-frame\.test\.ts > render worker: content carries its role \(O84, Q198\) > the armed cue's content delivered before the GO's flip \(the inverted order\) still lets the GO draw on its frame
 
 diff --git a/apps/output/src/render-frame.ts b/apps/output/src/render-frame.ts
-index 3edeabd..366a349 100644
+index 75ff796..e943ccb 100644
 --- a/apps/output/src/render-frame.ts
 +++ b/apps/output/src/render-frame.ts
-@@ -72,7 +72,6 @@ export function assetContent(a: AssetToRender): StackContent<ImageBitmap> {
-         plane: a.plane,
+@@ -127,7 +127,6 @@ export function assetContent(a: AssetToRender): StackContent<ImageBitmap> {
+         parts: a.parts,
          videoSlot: a.videoSlot,
          videoGen: a.videoGen,
 -        role: a.role,
        }
      : {
          key: a.key,
-@@ -85,6 +84,5 @@ export function assetContent(a: AssetToRender): StackContent<ImageBitmap> {
+@@ -141,6 +140,5 @@ export function assetContent(a: AssetToRender): StackContent<ImageBitmap> {
          cueIndex: a.cueIndex,
          refresh: a.refresh,
          refreshFadeMs: a.refreshFadeMs,
