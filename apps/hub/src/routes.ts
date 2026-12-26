@@ -108,6 +108,7 @@ import {
   redactor,
   savedByName,
 } from './enforce.ts';
+import { noteChange, noteMove } from './filenews.ts';
 import type { Store } from './store.ts';
 import { searchGoogleFonts } from './fonts/google.ts';
 import {
@@ -1008,6 +1009,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       const before = lib.presentations.get(id);
       const auto = (req.query as Record<string, unknown>).auto === '1';
       const saved = lib.savePresentation(planned, { expectedRev: rev, by: by(req), keys, auto });
+      if (lib.access.on) noteMove(lib, req, { kind: 'presentation', id }, before?.folderId, saved.folderId);
       return { saved, playlists: remapServiceSections(before, saved) };
     });
     lib.emit([
@@ -1110,12 +1112,20 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     },
   );
   // Links to one deck (ADR 0022), made and ended by an editor.
+  const linkTold = (req: FastifyRequest, link: string, was?: string, now?: string): boolean =>
+    lib.access.on &&
+    noteChange(lib.db, req.principal, { kind: 'presentation', id: deckOf(req) }, `link:${link}`, was, now);
+  /** The deck again, for its owner's page: who has it is the same, what they are told is not. */
+  const tellOwner = (deck: string): void => {
+    const entity = lib.presentations.get(deck);
+    if (entity) lib.emit([{ kind: 'presentation', id: deck, rev: entity.rev, entity }]);
+  };
   route(
     'GET',
     '/presentations/:id/links',
     'decks',
     'full',
-    { of: 'presentation', need: 'manage' },
+    { of: 'presentation', need: 'share' },
     async (req) => sharing.links(deckOf(req)),
   );
   route(
@@ -1123,14 +1133,16 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     '/presentations/:id/links',
     'decks',
     'full',
-    { of: 'presentation', need: 'manage' },
+    { of: 'presentation', need: 'share' },
     async (req, reply) => {
       const b = validate(LinkBody, req.body);
-      const made = writeTx(lib.db, () => {
+      const { made, told } = writeTx(lib.db, () => {
         // With accounts, the history of access says who gave a deck to people without one: never which deck.
         if (lib.access.on) logAccess(lib.db, { by: req.principal, what: 'link', ip: req.ip });
-        return sharing.createLink(deckOf(req), b, userOf(req));
+        const made = sharing.createLink(deckOf(req), b, userOf(req));
+        return { made, told: linkTold(req, made.id, undefined, made.can) };
       });
+      if (told) tellOwner(deckOf(req));
       return reply.code(201).send(made);
     },
   );
@@ -1139,13 +1151,17 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     '/presentations/:id/links/:link',
     'decks',
     'full',
-    { of: 'presentation', need: 'manage' },
+    { of: 'presentation', need: 'share' },
     async (req, reply) => {
       const q = req.query as Record<string, unknown>;
-      writeTx(lib.db, () => {
-        const was = sharing.endLink(deckOf(req), params(req).link!, { comments: q.comments === '1' });
-        if (was && lib.access.on) logAccess(lib.db, { by: req.principal, what: 'link_ended', ip: req.ip });
+      const link = params(req).link!;
+      const told = writeTx(lib.db, () => {
+        const was = sharing.links(deckOf(req)).find((l) => l.id === link)?.can;
+        if (!sharing.endLink(deckOf(req), link, { comments: q.comments === '1' })) return false;
+        if (lib.access.on) logAccess(lib.db, { by: req.principal, what: 'link_ended', ip: req.ip });
+        return linkTold(req, link, was);
       });
+      if (told) tellOwner(deckOf(req));
       return reply.code(204).send();
     },
   );
@@ -1495,7 +1511,12 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // An older version answers its 409 first: someone else's move would look like this one's.
     if (rev === undefined || lib.folders.get(id)?.rev === rev)
       checkFolderMove(lib, req.viewer, id, f.parentId || undefined);
-    const saved = lib.folders.update(id, f, rev);
+    const saved = writeTx(lib.db, () => {
+      const from = lib.folders.get(id)?.parentId;
+      const saved = lib.folders.update(id, f, rev);
+      if (lib.access.on) noteMove(lib, req, { kind: 'folder', id }, from, saved.parentId);
+      return saved;
+    });
     lib.emit([{ kind: 'folder', id, rev: saved.rev, entity: saved }]);
     return saved;
   });

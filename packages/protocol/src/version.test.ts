@@ -236,8 +236,10 @@ import { APP_VERSION } from './index.ts';
 // 0.23.0 for fixed backgrounds, object locks and Select one (PR 77, ADR 0028): schemas.ts adds the optional object `lock`
 // ('all', 'position' or 'none'; `.catch(undefined)`), the user's lock, never drawn. A tab still running 0.22.0 would drop
 // the user's locks on its next save, so it must reload on the hub's bye version. Digest recorded at the merged sources.
+// 0.24.0: whoever can edit a deck or folder shares and moves it, and its owner is told (design/34 §4.2; docs/prd/13). None of the
+// shared sources changed, so the digest is 0.23.0's; a page of 0.23.0 would not offer what the hub now allows, and reloads.
 const RECORDED = {
-  version: '0.23.0',
+  version: '0.24.0',
   digest: 'dfa2b6b135a78b6bc73b21ea0ba0ffd871e1d75ae31334fcec9bc1c995d14e97',
 };
 

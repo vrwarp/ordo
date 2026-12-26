@@ -3,6 +3,7 @@
  * window. The rule and the records are access.ts's; this puts names to them and says no in plain words.
  */
 import type {
+  FileNews,
   HandOverRes,
   MoveEffect,
   OwnDeckRow,
@@ -17,6 +18,7 @@ import { type Grants, levelOf, mayDecks, type Viewer } from './access.ts';
 import { type AccessLogEntry, logAccess } from './accesslog.ts';
 import type { Principal } from './auth.ts';
 import { writeTx } from './db.ts';
+import { fileNews, noteChange } from './filenews.ts';
 import { badRequest, gone, HttpError, notFound } from './errors.ts';
 import { adminNames, teamRows } from './teams.ts';
 import type { Library } from './library.ts';
@@ -108,6 +110,7 @@ export class Shares {
       ...(g.owner ? { owner: { id: g.owner, name: g.ownerName ?? '' } } : {}),
       can,
       ...(may ? { may } : {}),
+      ...(this.mayGive(v, kind, id) ? { give: true as const } : {}),
       shares:
         may === 'share'
           ? access.shareRows(kind, id).map((s) => ({
@@ -195,7 +198,13 @@ export class Shares {
         what: can ? 'share' : 'unshare',
         about: `a ${thing(kind)}: ${who} ${can ? CAN[can] : 'no longer has it'}`,
       },
-      () => access.share(kind, id, w, can),
+      () => {
+        access.share(kind, id, w, can);
+        const about = 'id' in w ? `${w.kind}:${w.id}` : w.kind;
+        return noteChange(lib.db, by.principal, { kind, id }, about, own?.can, can)
+          ? { kind, id }
+          : undefined;
+      },
     );
     const res = this.read(v, kind, id);
     return outOfBooth ? { ...res, playlists: this.playlistsWith(kind, id, false) } : res;
@@ -207,7 +216,7 @@ export class Shares {
     const { viewer: v } = by;
     const admin = v.kind === 'person' && v.admin;
     if (!this.exists(kind, id)) throw gone(kind);
-    if (!admin && access.mayShare(v, kind, id) !== 'share') this.refuse(v, kind, id, 'give');
+    if (!admin && !this.mayGive(v, kind, id)) this.refuse(v, kind, id, 'give');
     const was = access.ownerOf(kind, id);
     if (was === (to ?? undefined)) return this.read(v, kind, id);
     const next = to ? this.mustHaveDecks(to) : undefined;
@@ -224,20 +233,37 @@ export class Shares {
     return this.read(v, kind, id);
   }
 
+  /** Give it to another owner: the owner, or for the church's whoever looks after Booth. */
+  private mayGive(v: Viewer, kind: Shared, id: string): boolean {
+    const { access } = this.lib;
+    if (access.mayShare(v, kind, id) !== 'share') return false;
+    return access.church(kind, id)
+      ? v.kind === 'all' || (v.kind === 'person' && (v.admin || v.booth !== 'none'))
+      : access.may(v, kind, id, 'own');
+  }
+
   private exists(kind: Shared, id: string): boolean {
     return kind === 'folder' ? this.lib.folders.has(id) : this.lib.presentations.has(id);
   }
 
   /**
    * The change and its row in the access log are one step; then whoever it concerns is told. The write lock is taken first:
-   * a change that reads the whole folder before it writes would fail when a sign-in is written meanwhile.
+   * a change that reads the whole folder before it writes would fail when a sign-in is written meanwhile. `fn` answers with
+   * the item when its owner has something new to read about it: their own access is the same, so they would hear nothing.
    */
-  private change(by: Asker, log: AccessLogEntry, fn: () => void): void {
-    writeTx(this.lib.db, () => {
-      fn();
-      logAccess(this.lib.db, { by: by.principal, ip: by.ip, ...log });
+  private change(
+    by: Asker,
+    log: AccessLogEntry,
+    fn: () => { kind: Shared; id: string } | undefined | void,
+  ): void {
+    const { lib } = this;
+    const news = writeTx(lib.db, () => {
+      const item = fn();
+      logAccess(lib.db, { by: by.principal, ip: by.ip, ...log });
+      return item;
     });
-    this.lib.emit([]);
+    const entity = news && (news.kind === 'folder' ? lib.folders : lib.presentations).get(news.id);
+    lib.emit(entity ? [{ ...news!, rev: entity.rev, entity }] : []);
   }
 
   /** Not theirs to share or give: 404 when they may not see it, else why not. */
@@ -249,12 +275,15 @@ export class Shares {
         ACCOUNT_CODES.needsAccount,
         `Sign in with your own account to ${what} this ${thing(kind)}.`,
       );
+    const church = this.lib.access.church(kind, id);
     throw new HttpError(
       403,
       ACCOUNT_CODES.notOwner,
-      this.lib.access.church(kind, id)
-        ? `This ${thing(kind)} belongs to the church. An admin or someone with Booth can ${what} it.`
-        : `Only the owner can ${what} this ${thing(kind)}.`,
+      what === 'share'
+        ? `Only someone who can edit this ${thing(kind)} in Decks can share it.`
+        : church
+          ? `This ${thing(kind)} belongs to the church. An admin or someone with Booth can give it.`
+          : `Only the owner can give this ${thing(kind)}.`,
     );
   }
 
@@ -282,6 +311,7 @@ export class Shares {
     return {
       gains: this.gainers(was, then, 'can now edit', named),
       loses: this.gainers(then, was, 'can still view', named),
+      ...(was.booth && !then.booth ? { playlists: this.playlistsWith(kind, id, true) } : {}),
     };
   }
 
@@ -316,10 +346,15 @@ export class Shares {
     ];
   }
 
+  /** GET /decks/news */
+  news(v: Viewer, full: boolean): FileNews[] {
+    return v.kind === 'person' ? fileNews(this.lib, v, (w) => this.nameOf(w), full) : [];
+  }
+
   // ---- "Your decks" and handing over ----
   /**
    * GET /decks/mine: what a person may open in Decks and Booth cannot use yet, the newest first: their own decks, and those
-   * somebody shares with them, with whom to ask. The church's are not among them: whoever is in Booth shares those.
+   * somebody shares with them, with whether they can share it on or whom to ask. The church's are not among them: whoever is in Booth shares those.
    */
   mine(v: Viewer): OwnDeckRow[] {
     // Without Decks they are not theirs to open or share (`levelOf`), so there is nothing to offer.
@@ -329,7 +364,9 @@ export class Shares {
     );
     const { access } = this.lib;
     const others = [...(access.visible(v, 'presentation', 'decks') ?? [])].flatMap(([id, a]) =>
-      a.owner?.name && !a.mine && !a.booth ? [{ id, owner: a.owner.name }] : [],
+      a.owner?.name && !a.mine && !a.booth
+        ? [{ id, owner: a.owner.name, ...(a.share ? { may: true as const } : {}) }]
+        : [],
     );
     return [...access.ownNotInBooth(v.id).map((id) => ({ id })), ...others]
       .flatMap((d) => {

@@ -58,8 +58,9 @@ not part of a backup: it holds the state of a service in progress, which a resto
 Container Manager, Project, Create, with `deploy/compose.yaml` from this repo.
 
 The `image` tag must be one that is published on [Docker Hub](https://hub.docker.com/r/vrwarp/ordo-hub/tags),
-or the pull fails with `manifest unknown`. Each merge to `main` publishes `sha-<commit>`, which never changes
-(use one of these for a venue), and moves `edge` to the same build. `vX.Y.Z` and `latest` exist only once a
+or the pull fails with `manifest unknown`. The project uses `edge`, the newest build of `main`: each time the project is built
+again it fetches what is newest then, so do that on a weekday and not before a service. Each merge also publishes
+`sha-<commit>`, which never changes: name one of these to stay on a build or to go back to it. `vX.Y.Z` and `latest` exist only once a
 version tag has been pushed to the repository.
 
 Set:
@@ -125,7 +126,7 @@ Google account, decks can be private, and the operate PIN can be limited to the 
 
 ### First
 
-1. Accounts need ordo **0.21.0 or later**. If the hub is older, change the image tag in the project first (section 9): an older one ignores
+1. Accounts need ordo **0.21.0 or later**. If the hub is older, upgrade it first (section 9): an older one ignores
    what follows and says nothing. `https://op.<venue>.synology.me/api/v1/auth/me` answers with the `version` that runs.
 2. Make a backup (section 8), and copy `ordo-….db` and its `media-manifest-….json` from `backups/` to **another folder**: the hub deletes
    backups after 30 days. A version of ordo from before accounts does not know what a private deck is and would show it to everyone, so
@@ -231,7 +232,9 @@ Chrome policies, the PWA install and the rest of the PC setup are in design/22, 
 
 ## 9. Upgrades
 
-Change the image tag in the project and redeploy. To go back, use the previous tag. **Never start a version from before accounts on a library that has private decks**: it does
+Build the project again: it fetches the newest `edge`. Note first which build runs: `https://op.<venue>.synology.me/api/v1/auth/me`
+answers with its `version`, and the newest `sha-<commit>` on Docker Hub is what you are about to get. To go back, name the earlier
+`sha-<commit>` as the image tag and build again. **Never start a version from before accounts on a library that has private decks**: it does
 not check, and shows them to anyone with the edit PIN. Restore the backup from before accounts for it. Later versions refuse a
 library that is too new for them. Never upgrade on a Saturday evening or a Sunday. Jobs
 that were running (transcodes, imports) resume after the restart; imports continue from the last item they

@@ -72,12 +72,23 @@ describe('the rule', () => {
     expect(levelOf(PIN, g)).toBe('view');
     expect(accessOf(person('ben', { teams: ['youth', 'choir'] }), g)).toEqual({
       can: 'edit',
+      share: true,
       owner: { id: 'maria', name: 'Maria' },
       everyone: 'view',
       teams: ['youth'],
     });
     // whom else it is shared with is the owner's to know, in the Share window
     expect(JSON.stringify(accessOf(person('ben'), g))).not.toContain('youth');
+  });
+
+  it('whoever may edit it may share it, unless they only have it through Booth, or it is a song', () => {
+    const may = (v: Parameters<typeof accessOf>[0], g: Grants) => accessOf(v, g)?.share;
+    const ben = person('ben', { booth: 'run' });
+    expect(may(ben, { ...maria, users: { ben: 'edit' } })).toBe(true);
+    expect(may(ben, { ...maria, users: { ben: 'view' }, booth: 'edit' })).toBeUndefined();
+    expect(may(PIN, { ...maria, booth: 'edit' })).toBeUndefined();
+    expect(may(PIN, { ...maria, everyone: 'edit' })).toBeUndefined();
+    expect(may(person('ben'), { booth: 'edit', song: true, users: { ben: 'edit' } })).toBeUndefined();
   });
 
   it('its owner is told that people or teams have it, nobody else is', () => {
