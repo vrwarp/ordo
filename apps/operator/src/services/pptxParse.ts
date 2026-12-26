@@ -12,7 +12,7 @@
  *   fallback is counted (`useImportParse`, shown in Settings, Diagnostics, and in the operator log export)
  *   and written to the operator log.
  */
-import { type Font, realFonts, visibleFonts } from '@ordo/domain';
+import { type Font, realFonts, scaleField, visibleFonts } from '@ordo/domain';
 import { fileUrl } from '@ordo/client';
 import { create } from 'zustand';
 import type { ImportIn, ImportOut } from '../workers/import.worker.ts';
@@ -86,6 +86,7 @@ export function faceFiles(fonts: readonly Font[], o: { dropScoped?: boolean } = 
     italic: f.style === 'italic',
     url: fileUrl(f.file.hash),
     ...(f.standIn && f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+    ...scaleField(f),
   }));
 }
 

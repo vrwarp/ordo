@@ -243,9 +243,12 @@ import { APP_VERSION } from './index.ts';
 // would reject or drop the new optional fields on re-save, so it reloads on the hub's bye version.
 // 0.25.0 for the finder of generated backgrounds (design/32): a recipe may say where its shadow and shape stand (`place`),
 // and there is the light `underwings`. A tab still running 0.24.1 would draw such a picture in the middle, or not at all.
+// 0.26.0 for imported text drawn as PowerPoint draws it (design/27 §6): schemas.ts adds the optional fields
+// `TextStyle.pptText`, `fitScale.ptPx` and `FontStandIn.scale`. A 0.25.0 tab would strip them on a re-save, and the text would
+// go back to its old drawing, so it reloads on the hub's bye version. Digest recorded at the merged sources.
 const RECORDED = {
-  version: '0.25.0',
-  digest: '13e81027f440a54e4936361cdc247bd873772249d5c65a5c403f8376682c80d8',
+  version: '0.26.0',
+  digest: 'eaf0d845786df3f0ef489631a8d35615d6e918e933aef994212a06b069c56ec2',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

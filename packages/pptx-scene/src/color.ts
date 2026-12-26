@@ -16,15 +16,17 @@
  * - gray works on RGB;
  * - alpha, alphaMod and alphaOff work on the alpha alone.
  *
- * Four rules deliberately differ from LibreOffice, as design/27 §4 and ECMA-376 say: `sysClr` uses its
+ * Five rules deliberately differ from LibreOffice, as design/27 §4 and ECMA-376 say: `sysClr` uses its
  * `lastClr` (LibreOffice uses a fixed palette), `prstClr` knows every ECMA-376 name (LibreOffice lacks the
  * long and "grey" spellings and has a wrong ltGoldenrodYellow), `phClr` keeps the reference's alpha
  * (LibreOffice drops it), and the slide's colour map applies to master shapes and the inherited background
- * (`colorContext`).
+ * (`colorContext`),
+ * and saturation is not stopped at 100% between modifiers, as PowerPoint draws it (`ColorCtx.satOver`).
  *
  * Every number is bounded: values are clamped as LibreOffice clamps them, NaN and Infinity read as 0, at
  * most `MAX_MODIFIERS` modifiers per colour and `MAX_GRADIENT_STOPS` stops per gradient are read.
  */
+import { SAT_OVER_ON } from '@ordo/domain/pptxWeb016.ts';
 import type { Fill, GradientStop, PictureFill, Rgba } from './ir.ts';
 import type { Theme } from './theme.ts';
 import { child, firstChild, num, type XNode } from './xml.ts';
@@ -37,6 +39,11 @@ export interface ColorCtx {
   map: Map<string, string>;
   /** The colour `phClr` stands for inside a style-matrix entry (fillRef, lnRef, effectRef, bgRef). */
   phClr?: Rgba;
+  /**
+   * Saturation past 100% is kept until the colour is drawn (`SAT_OVER_ON`): each channel is cut off at its end then, as
+   * PowerPoint does. Absent: it stops at 100%, as in LibreOffice.
+   */
+  satOver?: boolean;
 }
 
 /**
@@ -125,12 +132,13 @@ export function colorContext(
   clrMap: XNode | undefined,
   clrMapOvr?: XNode,
   layoutClrMapOvr?: XNode,
+  satOver = SAT_OVER_ON,
 ): ColorCtx {
   const map = new Map<string, string>(DEFAULT_MAP);
   applyMapping(map, clrMap);
   applyMapping(map, child(layoutClrMapOvr, 'a:overrideClrMapping'));
   applyMapping(map, child(clrMapOvr, 'a:overrideClrMapping'));
-  return { scheme: theme.colors, map };
+  return { scheme: theme.colors, map, ...(satOver ? { satOver } : {}) };
 }
 
 /** The same context with `phClr` standing for `color`. */
@@ -259,6 +267,8 @@ const INC_GAMMA = 1 / DEC_GAMMA;
 const RGB = 0;
 const CRGB = 1;
 const HSL = 2;
+/** The most a saturation reaches with `ColorCtx.satOver`: past any theme's, and finite. */
+const MAX_SAT_OVER = 100 * MAX;
 
 /** A colour being modified: RGB (0-255), linear CRGB (0-100,000) or HSL, as LibreOffice keeps it. */
 interface Work {
@@ -268,6 +278,8 @@ interface Work {
   c3: number;
   /** 0-100,000. */
   alpha: number;
+  /** `ColorCtx.satOver`: the most a saturation may reach. */
+  satMax: number;
 }
 
 const trunc = Math.trunc;
@@ -311,9 +323,9 @@ function toRgb(w: Work): void {
         b = 1 - (1 - b) * f;
       }
     }
-    w.c1 = trunc(r * 255 + 0.5);
-    w.c2 = trunc(g * 255 + 0.5);
-    w.c3 = trunc(b * 255 + 0.5);
+    w.c1 = trunc(limit(r, 0, 1) * 255 + 0.5);
+    w.c2 = trunc(limit(g, 0, 1) * 255 + 0.5);
+    w.c3 = trunc(limit(b, 0, 1) * 255 + 0.5);
   }
   w.mode = RGB;
 }
@@ -427,11 +439,11 @@ function modify(w: Work, local: string, v: number): void {
       return;
     case 'satMod':
       toHsl(w);
-      modValue(w, 'c2', v);
+      modValue(w, 'c2', v, w.satMax);
       return;
     case 'satOff':
       toHsl(w);
-      offValue(w, 'c2', v);
+      offValue(w, 'c2', v, w.satMax);
       return;
     case 'lum':
       toHsl(w);
@@ -501,8 +513,9 @@ function modify(w: Work, local: string, v: number): void {
 /** The base colour of an element, before its modifiers; undefined when it names nothing known. */
 function baseOf(el: XNode, ctx: ColorCtx): Work | undefined {
   const a = el.attrs;
+  const satMax = ctx.satOver ? MAX_SAT_OVER : MAX;
   const rgb = (c: Rgba | undefined): Work | undefined =>
-    c && { mode: RGB, c1: c.r, c2: c.g, c3: c.b, alpha: trunc(limit(c.a, 0, 1) * MAX + 0.5) };
+    c && { mode: RGB, c1: c.r, c2: c.g, c3: c.b, alpha: trunc(limit(c.a, 0, 1) * MAX + 0.5), satMax };
   switch (el.name) {
     case 'a:srgbClr':
       return rgb(parseHex(a.val));
@@ -525,6 +538,7 @@ function baseOf(el: XNode, ctx: ColorCtx): Work | undefined {
         c2: limit(intOf(a.g), 0, MAX),
         c3: limit(intOf(a.b), 0, MAX),
         alpha: MAX,
+        satMax,
       };
     case 'a:hslClr':
       return {
@@ -533,6 +547,7 @@ function baseOf(el: XNode, ctx: ColorCtx): Work | undefined {
         c2: limit(intOf(a.sat), 0, MAX),
         c3: limit(intOf(a.lum), 0, MAX),
         alpha: MAX,
+        satMax,
       };
     default:
       return undefined;

@@ -133,7 +133,8 @@ tight (the summaries keep every number).
 
 ```
 npx tsx src/main.ts --reference pptweb --corpus ../../reference/3p-pptx-goldens-corpus --out <dir> \
-    [--engine native,ppv,lo|all] [--category church]... [--deck church#7]... [--chromium PATH] [--fresh-lo] [--resume]
+    [--engine native,ppv,lo|all] [--category church]... [--deck church#7]... [--chromium PATH] [--fresh-lo] [--resume] \
+    [--faces host|hub|offers] [--try-faces FILE] [--font-cache DIR]
 npx tsx src/main.ts --reference pptweb --out <dir> --merge <run dir>...   # one summary of several runs
 ```
 
@@ -163,6 +164,21 @@ feature, by whether this machine has every face the text uses (`byHostFonts`; ea
 of the run scored) and the 40 lowest native slides (`--worst`) by `blur`.
 Decks are named `<category>#<manifest id>` in output, never by file name. The harness's page does not load a deck's
 embedded fonts (PowerPoint for the web does): a slide whose fonts are embedded scores that difference too.
+
+### Which faces draw
+
+A score depends on the faces ordo has, so say which when quoting one (`--faces`, `src/hub-faces.ts`; ordo's column only):
+
+- `host` (default): what fontconfig has on this machine, its nearest face included for a family it lacks. An ordo hub
+  never draws that nearest face.
+- `hub`: a fresh hub, with its bundled faces and nothing accepted.
+- `offers`: that hub once somebody took what the import card offers: the family itself when Google Fonts has it, else
+  ordo's match (`FONT_MATCHES`). This mode downloads from Google Fonts, into `--font-cache`.
+
+`hub` and `offers` have the faces a deck embeds too, as a hub's import decodes them.
+
+`--try-faces FILE` (with `offers`) is a JSON table shaped as `FONT_MATCHES`' faces, `{"Family": [{"weight": 400,
+"family": "Lato", "faceWeight": 400, "style": "italic", "scale": 0.97}]}`, that wins over it: how a candidate is measured.
 
 ## Census
 
@@ -289,7 +305,8 @@ markdown's line: `equivalence: E of N deck(s) equal; P parsed on the hub (script
   listed once in `COMPAT_REGISTRY` (`index.ts`), in report order. An M9 track adds its rule (`flat3d`,
   `warpRuns`, `vertLo`, `mirrorTurn`, `chartLo`) as a file and one line there. The rules: `runShadow`,
   `textOutline` (it counts picture-filled text as filled: the converter draws it in the text colour, and the
-  render copy LibreOffice draws has its outline removed), `refit`, `inheritedFit`, `cellRows` and `escZero`
+  render copy LibreOffice draws has its outline removed), `refit`, `inheritedFit`, `cellRows`, `textPlace`
+  (every text box: LibreOffice's baselines and percentage gaps, `PPT_TEXT_ON` and `GAP_OF_LINE_ON`) and `escZero`
   (a run's `baseline="0"` under a non-zero inherited baseline, which LibreOffice reads as unset: drawn shifted
   by that one at 58 %, as `src/esczero-probe.ts` measured). `cellRows` (LibreOffice's columns, rows, sizes,
   spill and lift) is harness-only for the M6 group alone (the kill switch, `m9Writes` without 'table'): since

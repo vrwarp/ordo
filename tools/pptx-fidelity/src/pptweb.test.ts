@@ -428,6 +428,15 @@ describe('the command line', () => {
     expect(() => parsePptwebArgs(['--merge'])).toThrow(/--merge/);
   });
 
+  it('reads whose faces draw: this machine by default', () => {
+    expect(parsePptwebArgs(['--corpus', 'c']).faces).toBe('host');
+    expect(
+      parsePptwebArgs(['--faces', 'offers', '--try-faces', 't.json', '--font-cache', 'f']),
+    ).toMatchObject({ faces: 'offers', tryFaces: 't.json', fontCache: 'f' });
+    expect(() => parsePptwebArgs(['--faces', 'mine'])).toThrow(/host, hub or offers/);
+    expect(() => parsePptwebArgs(['--faces', 'hub', '--try-faces', 't.json'])).toThrow(/offers/);
+  });
+
   it('picks decks by category and id', () => {
     const d = { category: 'church', id: 7 };
     expect(deckPicked(d, { categories: [], decks: [] })).toBe(true);

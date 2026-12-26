@@ -3,6 +3,7 @@
   "compact": {
     "firstLoadGzip": 600000
   },
+  "regularTotalLimit": 4000000,
   "apps": {
     "operator": {
       "initial": 629567,

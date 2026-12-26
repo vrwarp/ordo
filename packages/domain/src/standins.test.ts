@@ -34,7 +34,10 @@ const nunito = row('Avenir', { weight: 900, standIn: { family: 'Nunito Sans', we
 describe('the table of font matches', () => {
   it('is this one: a label that changes with the same face needs PRERENDER_VERSION raised (the picture key holds no labels)', () => {
     const flat = Object.entries(FONT_MATCHES).flatMap(([missing, faces]) =>
-      faces.map((f) => `${missing} ${f.weight} <- ${f.family} ${f.faceWeight}`),
+      faces.map(
+        (f) =>
+          `${missing} ${f.weight}${f.style ? ' italic' : ''} <- ${f.family} ${f.faceWeight}${f.scale ? ` x${f.scale}` : ''}`,
+      ),
     );
     expect(flat).toEqual([
       'Avenir 400 <- Geom 300',
@@ -53,6 +56,73 @@ describe('the table of font matches', () => {
       'TeX Gyre Adventor 700 <- TeX Gyre Adventor 700',
       'Yu Gothic UI 400 <- Selawik 400',
       'Yu Gothic UI 700 <- Selawik 600',
+      'Aptos 400 <- Geist 400 x0.94',
+      'Aptos 700 <- Geist 700 x0.94',
+      'Aptos 400 italic <- Geist 400 x0.94',
+      'Aptos 700 italic <- Geist 700 x0.94',
+      'Aptos Display 400 <- Source Sans 3 400 x0.96',
+      'Aptos Display 700 <- Source Sans 3 700 x0.96',
+      'Aptos Display 400 italic <- Source Sans 3 400 x0.96',
+      'Aptos Display 700 italic <- Source Sans 3 700 x0.96',
+      'Aptos ExtraBold 400 <- Hanken Grotesk 800',
+      'Aptos ExtraBold 700 <- Hanken Grotesk 800',
+      'Aptos ExtraBold 400 italic <- Hanken Grotesk 800',
+      'Aptos ExtraBold 700 italic <- Hanken Grotesk 800',
+      'Aptos Narrow 400 <- Roboto Condensed 400',
+      'Aptos Narrow 700 <- Roboto Condensed 700',
+      'Aptos Narrow 400 italic <- Roboto Condensed 400',
+      'Aptos Narrow 700 italic <- Roboto Condensed 700',
+      'Calibri Light 400 <- Carlito 400',
+      'Calibri Light 700 <- Carlito 400 x0.97',
+      'Calibri Light 400 italic <- Carlito 400',
+      'Calibri Light 700 italic <- Carlito 400 x0.97',
+      'Gill Sans MT 400 <- Quattrocento Sans 400 x0.94',
+      'Gill Sans MT 700 <- Quattrocento Sans 700 x0.94',
+      'Gill Sans MT 400 italic <- Quattrocento Sans 400 x0.94',
+      'Gill Sans MT 700 italic <- Quattrocento Sans 700 x0.94',
+      'Trebuchet MS 400 <- Ubuntu Sans 400',
+      'Trebuchet MS 700 <- Ubuntu Sans 700',
+      'Trebuchet MS 400 italic <- Ubuntu Sans 400',
+      'Trebuchet MS 700 italic <- Ubuntu Sans 700',
+      'Garamond 400 <- Crimson Text 400 x0.98',
+      'Garamond 700 <- Crimson Text 700 x0.98',
+      'Garamond 400 italic <- Crimson Text 400 x0.98',
+      'Garamond 700 italic <- Crimson Text 700 x0.98',
+      'Constantia 400 <- Vollkorn 400',
+      'Constantia 700 <- Vollkorn 700',
+      'Constantia 400 italic <- Vollkorn 400',
+      'Constantia 700 italic <- Vollkorn 700',
+      'Grandview Display 400 <- Funnel Sans 300 x0.98',
+      'Grandview Display 700 <- Funnel Sans 300 x0.98',
+      'Grandview Display 400 italic <- Funnel Sans 300 x0.98',
+      'Grandview Display 700 italic <- Funnel Sans 300 x0.98',
+      'Amasis MT Pro Black 400 <- Alfa Slab One 400 x0.96',
+      'Amasis MT Pro Black 700 <- Alfa Slab One 400 x0.96',
+      'Neue Haas Grotesk Text Pro 400 <- Libre Franklin 400',
+      'Neue Haas Grotesk Text Pro 700 <- Libre Franklin 700',
+      'Neue Haas Grotesk Text Pro 400 italic <- Libre Franklin 400',
+      'Neue Haas Grotesk Text Pro 700 italic <- Libre Franklin 700',
+      'Ink Free 400 <- Shadows Into Light Two 400',
+      'Ink Free 700 <- Shadows Into Light Two 400',
+      'Avenir Next LT Pro 400 <- Albert Sans 400 x0.98',
+      'Avenir Next LT Pro 700 <- Albert Sans 700 x0.98',
+      'Avenir Next LT Pro 400 italic <- Albert Sans 400 x0.98',
+      'Avenir Next LT Pro 700 italic <- Albert Sans 700 x0.98',
+      'Berlin Sans FB Demi 400 <- Carter One 400 x0.88',
+      'Berlin Sans FB Demi 700 <- Carter One 400 x0.88',
+      'Bookman Old Style 400 <- Gelasio 400 x1.02',
+      'Bookman Old Style 700 <- Gelasio 700 x1.02',
+      'Bookman Old Style 400 italic <- Gelasio 400 x1.02',
+      'Bookman Old Style 700 italic <- Gelasio 700 x1.02',
+      'Century 400 <- Old Standard TT 400 x1.02',
+      'Century 700 <- Old Standard TT 700 x1.02',
+      'Century 400 italic <- Old Standard TT 400 x1.02',
+      'Sabon Next LT 400 <- Crimson Text 400 x1.06',
+      'Sabon Next LT 700 <- Crimson Text 700 x1.06',
+      'Sabon Next LT 400 italic <- Crimson Text 400 x1.06',
+      'Sabon Next LT 700 italic <- Crimson Text 700 x1.06',
+      'Book Antiqua 400 <- Ovo 400 x1.02',
+      'Book Antiqua 700 <- Ovo 400 x1.02',
       'Bebas Neue Book 400 <- Bebas Neue Book 400',
       'Bebas Neue Book 700 <- Bebas Neue Book 400',
     ]);
@@ -78,7 +148,7 @@ describe('the table of font matches', () => {
     expect(new Set(keys).size).toBe(keys.length);
     for (const [missing, faces] of Object.entries(FONT_MATCHES)) {
       expect(faces.length, missing).toBeGreaterThan(0);
-      expect(new Set(faces.map((f) => f.weight)).size, missing).toBe(faces.length);
+      expect(new Set(faces.map((f) => `${f.weight}${f.style ?? ''}`)).size, missing).toBe(faces.length);
     }
   });
 
@@ -140,6 +210,23 @@ describe('the rows a list shows', () => {
     expect(standInsFor(rows, 'avenir')).toEqual([nunito, geom]);
     expect(standInNames(rows, 'avenir')).toEqual(['Geom', 'Nunito Sans']);
     expect(standInNames(rows, 'Inter')).toEqual([]);
+  });
+
+  it('a match is complete only with its italics, each at the size the table gives', () => {
+    const rows = (of: string) =>
+      FONT_MATCHES[of]!.map((m) =>
+        row(of, {
+          weight: m.weight,
+          style: m.style ?? 'normal',
+          standIn: { family: m.family, weight: m.faceWeight, ...(m.scale ? { scale: m.scale } : {}) },
+        }),
+      );
+    expect(matchComplete(rows('Aptos'), 'aptos')).toBe(true);
+    expect(matchComplete(rows('Aptos').slice(0, 3), 'aptos')).toBe(false);
+    const unsized = rows('Aptos').map((f) => ({ ...f, standIn: { family: 'Geist', weight: f.weight } }));
+    expect(matchComplete(unsized, 'aptos')).toBe(false);
+    // a size that changes is another face to a screen that already has the old one
+    expect(fontRowKey(rows('Aptos')[0]!)).not.toBe(fontRowKey(unsized[0]!));
   });
 
   it('a match is complete with a row for every face of the table', () => {

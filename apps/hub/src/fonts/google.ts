@@ -47,10 +47,10 @@ export function cssUrls(family: string): string[] {
   return urls;
 }
 
-/** The css2 request for one upright weight, no other: a named weight of a variable family is answered with static files. */
-export function cssUrl(family: string, weight: number): string {
+/** The css2 request for one weight, upright or italic, no other: a named weight of a variable family is answered with static files. */
+export function cssUrl(family: string, weight: number, style?: 'italic'): string {
   const fam = encodeURIComponent(family).replace(/%20/g, '+');
-  return `https://fonts.googleapis.com/css2?family=${fam}:wght@${weight}&display=swap`;
+  return `https://fonts.googleapis.com/css2?family=${fam}:${style ? 'ital,wght@1,' : 'wght@'}${weight}&display=swap`;
 }
 
 /**

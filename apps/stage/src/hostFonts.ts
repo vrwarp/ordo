@@ -3,6 +3,7 @@
  * payload's `id` (its file and family). Only a font match is ever taken out again
  * (`dropFonts`): the document finds a face by its family's name, so a match left there would go on drawing.
  */
+import { sizeAdjust } from '@ordo/renderer/text/metricFamilies.ts';
 import type { FontPayload } from './protocol.ts';
 
 export type HostFontDeps = {
@@ -45,6 +46,7 @@ export class HostFonts {
         weight: String(f.weight),
         style: f.style,
         ...(f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+        ...sizeAdjust(f.scale),
       });
       await face.load();
       if (!this.wanted.has(id)) return;

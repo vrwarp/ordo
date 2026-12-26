@@ -233,6 +233,8 @@ function richTextObject(ctx: EmitCtx, e: ShapeElement, shapeVisible: boolean): T
     log: ctx.log,
     ...(ctx.lo ? { lo: true } : {}),
     ...(ctx.fitHold ? { fitHold: true } : {}),
+    ...(ctx.pptText ? { pptText: true, links: true } : {}),
+    ...(ctx.gapOfLine ? { gapOfLine: true } : {}),
     ...(over ? { plain: true } : {}),
   });
   if (!rich) return undefined;

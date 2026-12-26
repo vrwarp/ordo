@@ -1,5 +1,5 @@
 import type { Font, Media, MediaKind, Playlist, Presentation, Slide } from '@ordo/domain';
-import { drawnMediaIds, stillFile, visibleFonts } from '@ordo/domain';
+import { drawnMediaIds, scaleField, stillFile, visibleFonts } from '@ordo/domain';
 import {
   easyPlan,
   type EasyOptions,
@@ -84,7 +84,7 @@ export function slideInputs(lib: { media: readonly Media[]; fonts: readonly Font
       files.set(m.id, undefined);
     }
   }
-  const fonts: { family: string; file: { hash: string }; scope?: string }[] = [];
+  const fonts: { family: string; file: { hash: string }; scope?: string; scale?: number }[] = [];
   const rows = (Array.isArray(lib?.fonts) ? lib.fonts : []).filter(
     (f) => f && typeof f.family === 'string' && typeof f.file?.hash === 'string',
   );
@@ -94,6 +94,7 @@ export function slideInputs(lib: { media: readonly Media[]; fonts: readonly Font
       family: f.family,
       file: { hash: f.file.hash },
       ...(typeof f.scope === 'string' && f.scope ? { scope: f.scope } : {}),
+      ...scaleField(f),
     });
   return {
     mediaFile: (id) => files.get(id),
