@@ -26,12 +26,23 @@ import type { ItemPara, Itemized, ParaStyle, RunStyle, StyleRun } from './types.
  * the first at the second's size. The schema has no field for the last paragraph's own end mark.
  */
 
-/** The style of `run` over the box style (`run` undefined: the box style itself). */
-export function resolveRunStyle(style: TextStyle, run: TextRun | undefined): RunStyle {
+/**
+ * The letter spacing of imported text (`pptText`) that has none: too small to see or to move a line, but any spacing
+ * keeps the browser from joining letters. PowerPoint draws "ti" and "fi" as two letters; Carlito, Calibri's replacement,
+ * joins them.
+ */
+export const NO_JOINS = 1e-5;
+/** Scripts whose letters are shaped by their neighbours (Hebrew to Mongolian, and their presentation forms). */
+const SHAPED = /[\u0590-\u109f\u1700-\u18af\ufb1d-\ufdff\ufe70-\ufeff]/;
+
+/** The style of `run` over the box style (`run` undefined: the box style itself) in a box holding `text`. */
+export function resolveRunStyle(style: TextStyle, run: TextRun | undefined, text: string): RunStyle {
   const outline = run?.outline === null ? null : (run?.outline ?? style.outline ?? null);
   const shadow = run?.shadow === null ? null : (run?.shadow ?? style.shadow ?? null);
   const family = run?.fontFamily ?? style.fontFamily;
   const fallbacks = style.fallbackFonts ?? [];
+  const spacing = run?.letterSpacing ?? style.letterSpacing;
+  const ppt = style.pptText === true && style.lineModel === 'office';
   return {
     family,
     fallbacks: style.pptText ? fallbacksFor(family, fallbacks) : fallbacks,
@@ -43,7 +54,7 @@ export function resolveRunStyle(style: TextStyle, run: TextRun | undefined): Run
     underline: run?.underline ?? style.underline ?? false,
     strike: run?.strike ?? false,
     baseline: run?.baseline ?? 0,
-    letterSpacing: run?.letterSpacing ?? style.letterSpacing,
+    letterSpacing: spacing === 0 && ppt && !SHAPED.test(text) ? NO_JOINS : spacing,
     caps: run?.caps ?? (style.transform === 'uppercase' ? 'all' : 'none'),
     outline,
     shadow,
@@ -99,7 +110,7 @@ export function itemize(o: TextObject): Itemized {
   const styleOf = (i: number): RunStyle => {
     let s = styles.get(i);
     if (!s) {
-      s = resolveRunStyle(o.style, i < 0 ? undefined : runs[i]);
+      s = resolveRunStyle(o.style, i < 0 ? undefined : runs[i], text);
       styles.set(i, s);
     }
     return s;
