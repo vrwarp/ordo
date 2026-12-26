@@ -30,12 +30,7 @@ import {
 import { DECK_SWATCHES, deckColors, STANDARD_COLORS } from '../src/components/deckSwatches.ts';
 import { useLibrary } from '../src/state/library.ts';
 import { deckArea } from '../src/views/editor/deckArea.ts';
-import {
-  barsOutside,
-  CanvasGuides,
-  guideMarks,
-  OVERFLOW_STROKE,
-} from '../src/views/editor/CanvasGuides.tsx';
+import { barsOutside, CanvasGuides, guideMarks, OVERFLOW_STROKE } from '../src/views/editor/CanvasGuides.tsx';
 import { openPresentation, selectObject, selectSlide, useEditor } from '../src/views/editor/editorStore.ts';
 import {
   barState,
