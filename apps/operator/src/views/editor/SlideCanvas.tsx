@@ -61,7 +61,7 @@ import { EFFECTS_EDIT_ON, useEditorOptions, useEditorTools } from './editorTools
 import { BurstTracker, splitEditLayer } from './editLayer.ts';
 import { type SplitLayer, SplitDraw, splitDeps } from './editLayerDraw.ts';
 import { AdjustHandles } from './AdjustHandles.tsx';
-import { VerseFrame, VerseOffer } from './Verses.tsx';
+import { type TypedLine, VerseFrame, VerseOffer } from './Verses.tsx';
 import { dismissOffer, verseKey } from './verseTools.ts';
 import { CropHandles } from './CropControl.tsx';
 import {
@@ -486,11 +486,16 @@ export function caretOnSlide(o: TextObject, offset: number): { x: number; y: num
     : { x: b.x, y: b.y, h: 0 };
 }
 
-/** Where the typed line of `o` ends, from the top of its box unturned: what is offered below it begins there. */
-function typedEnd(o: TextObject): number {
+/** The typed line of `o`, unturned and from the corner of its box: where it starts and ends, and its top and height. */
+function typedLine(o: TextObject): TypedLine {
   const flat = { ...o, box: { ...o.box, rotation: 0 } };
-  const c = caretOnSlide(flat, o.text.length);
-  return c.y + c.h - o.box.y;
+  const end = caretOnSlide(flat, o.text.length);
+  return {
+    from: caretOnSlide(flat, 0).x - o.box.x,
+    to: end.x - o.box.x,
+    top: end.y - o.box.y,
+    h: end.h,
+  };
 }
 
 /**
@@ -2551,7 +2556,7 @@ export function SlideCanvas(props: {
               p={props.verses!}
               o={verseBox}
               scale={scale}
-              caretEnd={typedEnd(verseBox)}
+              line={typedLine(verseBox)}
             />
           ) : (
             verseBox.passage && <VerseFrame key={verseBox.id} o={verseBox} scale={scale} />

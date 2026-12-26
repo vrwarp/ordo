@@ -377,7 +377,7 @@ describe('the Teams page', () => {
       }),
     );
     expect(h).toContain('1 person: Ann');
-    expect(h).toContain('Not in a team: Ruth');
+    expect(h).toContain('In no team: Ruth');
     expect(h).toContain('No manager.');
     const led = { ...YOUTH, managers: ['Ann'] };
     expect(html(createElement(TeamLists, { teams: [led], people: [], onOpen: nothing }))).toContain(
@@ -425,7 +425,7 @@ describe('the Teams page', () => {
     ).toEqual({ name: 'Anna', booth: 'run' });
   });
   it('says what whoever leaves loses', () => {
-    expect(leavingWords(['Ann'], 'Youth')).toMatch(/^Ann can no longer open what is shared with Youth/);
+    expect(leavingWords(['Ann'], 'Youth')).toMatch(/^Ann can no longer open what Youth has/);
     expect(leavingWords(['Ann', 'Ben'], 'Youth')).toMatch(/^Ann and Ben can no longer/);
   });
 });

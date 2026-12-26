@@ -183,10 +183,16 @@ float folds(vec2 p, float fr) {
     float K = float(k), f = 17.+9.*K;
     float x = p.x*f+K*.4;
     vec3 h = h3(ivec3(int(floor(x)), k, 17));
+    // Walls and windows with soft edges where it moves.
+    if (LIVELY == 1) h = mix(h, h3(ivec3(int(floor(x))+1, k, 17)), sm(1.-.012*f, 1., fract(x)));
     float cen = exp(-pow((p.x-uCx)/.34, 2.));
     float H = hy+(.03+.13*h.x*h.x+.04*K)*cen;
     float win = step(.80, h3(ivec3(int(floor(x*3.)), int(floor(p.y*70.)), k+40)).x)*step(p.y, H-.012)
         *step(hy, p.y)*cen;
+    if (LIVELY == 1) {
+      vec2 w = abs(fract(vec2(x*3., p.y*70.))-.5);
+      win *= sm(.5, .15, w.x)*sm(.5, .2, w.y);
+    }
     t *= mix(1., .10+.75*win*(k == 0 ? 1. : 0.), sm(.008, -.008, p.y-H));
   }
   return t*mix(1., .25, sm(.030, -.030, p.y-hy));

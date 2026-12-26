@@ -1,11 +1,11 @@
 import { api } from '@ordo/client';
 import { ACCOUNT_ROUTES, type PersonRow, type TeamPatch, type TeamReq, type TeamRow } from '@ordo/protocol';
 import { type FormEvent, useEffect, useState } from 'react';
-import { confirmDialog } from '../../components/Confirm.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { TextField } from '../../components/fields.tsx';
 import { useSession } from '../../state/session.ts';
 import { toast, whyNot } from '../../state/toasts.ts';
+import { DeleteTeam } from './DeleteTeam.tsx';
 import { loadPeople, teamPath, ticked, useLoadPeople } from './data.ts';
 import { LoadFailed, Picks } from './parts.tsx';
 import './people.css';
@@ -21,7 +21,7 @@ export function TeamsPage() {
   useEffect(() => {
     if (!gone) return;
     setOpen(undefined);
-    toast('This team was deleted in the meantime. Nothing was saved.', 'warn', 8000);
+    toast('This team was deleted meanwhile. Nothing was saved.', 'warn', 8000);
   }, [gone]);
   return (
     <div className="people-page" data-teams-page>
@@ -32,14 +32,21 @@ export function TeamsPage() {
         </button>
       </div>
       <p className="muted">
-        People can share a deck or a folder with a team in one step. Being in a team does not let anyone open
-        Decks or Booth. Anyone with Decks can make a team, and its managers look after its people.
+        A team has decks and folders of its own, and people can share theirs with it in one step. Being in a
+        team does not let anyone open Decks or Booth. Anyone with Decks can make a team, and its managers look
+        after its people.
       </p>
       {error && <LoadFailed why={error} again={() => void loadPeople()} />}
       {!data && !error && <span className="muted">Loading…</span>}
       {data && <TeamLists teams={data.teams} people={data.people} onOpen={setOpen} />}
       {data && open && (open === 'new' || team) && (
-        <TeamDialog key={open} team={team} people={data.people} onClose={() => setOpen(undefined)} />
+        <TeamDialog
+          key={open}
+          team={team}
+          teams={data.teams}
+          people={data.people}
+          onClose={() => setOpen(undefined)}
+        />
       )}
     </div>
   );
@@ -65,7 +72,7 @@ export function TeamLists(props: { teams: TeamRow[]; people: PersonRow[]; onOpen
                           members.map((m) => m.name),
                           8,
                         )}`
-                      : 'No members yet'}
+                      : 'Nobody in it yet'}
                   </span>
                   {t.managers.length ? (
                     <span className="muted small">Managed by {namesWords(t.managers)}</span>
@@ -92,7 +99,7 @@ export function TeamLists(props: { teams: TeamRow[]; people: PersonRow[]; onOpen
       )}
       {teams.length > 0 && inNone.length > 0 && (
         <p className="muted" data-no-team>
-          Not in a team:{' '}
+          In no team:{' '}
           {namesWords(
             inNone.map((p) => p.name),
             12,
@@ -106,8 +113,8 @@ export function TeamLists(props: { teams: TeamRow[]; people: PersonRow[]; onOpen
 /** Who loses what when people leave a team, or it is deleted. */
 export function leavingWords(names: readonly string[], team: string): string {
   return names.length === 1
-    ? `${names[0]} can no longer open what is shared with ${team}, unless it is shared with them in another way.`
-    : `${namesWords(names)} can no longer open what is shared with ${team}, unless it is shared with them in another way.`;
+    ? `${names[0]} can no longer open what ${team} has, unless it is shared with them in another way.`
+    : `${namesWords(names)} can no longer open what ${team} has, unless it is shared with them in another way.`;
 }
 
 const managersOf = (t: Pick<TeamRow, 'members'> | undefined): string[] =>
@@ -142,7 +149,7 @@ export function teamPatch(
   };
 }
 
-function TeamDialog(props: { team?: TeamRow; people: PersonRow[]; onClose: () => void }) {
+function TeamDialog(props: { team?: TeamRow; teams: TeamRow[]; people: PersonRow[]; onClose: () => void }) {
   const { team, people, onClose } = props;
   /** As it was opened: a save that failed reads the lists again, and what they bring was not changed here. */
   const [was] = useState(team);
@@ -151,6 +158,7 @@ function TeamDialog(props: { team?: TeamRow; people: PersonRow[]; onClose: () =>
   const [managers, setManagers] = useState<string[]>(() => managersOf(team));
   const me = useSession((s) => s.me?.person?.id);
   const [busy, setBusy] = useState(false);
+  const [ending, setEnding] = useState(false);
   const [error, setError] = useState<string>();
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '';
   const patch = teamPatch(was, name, members, people, managers);
@@ -184,20 +192,36 @@ function TeamDialog(props: { team?: TeamRow; people: PersonRow[]; onClose: () =>
       'Saved',
     );
   };
-  const remove = async () => {
-    if (!team) return;
+  if (team && ending) {
     const names = (team.members ?? []).map((m) => m.name);
-    const ok = await confirmDialog(
-      `Delete the team ${team.name}?`,
-      [
-        names.length ? leavingWords(names, 'this team') : 'Nobody is in it.',
-        'The decks and folders stay with their owners.',
-      ].join('\n\n'),
-      'Delete team',
-      true,
+    return (
+      <DeleteTeam
+        name={team.name}
+        has={undefined}
+        places={[
+          { id: 'booth', name: 'Booth' },
+          ...props.teams.filter((t) => t.id !== team.id).map((t) => ({ id: t.id, name: t.name })),
+        ]}
+        busy={busy}
+        error={error}
+        onBack={() => setEnding(false)}
+        onDelete={(to) =>
+          void send(
+            () =>
+              api(`${teamPath(team.id)}${to ? `?to=${encodeURIComponent(to.id)}` : ''}`, {
+                method: 'DELETE',
+              }),
+            `${team.name} is deleted`,
+          )
+        }
+      >
+        <p className="muted small" style={{ margin: 0 }}>
+          {names.length ? leavingWords(names, 'it') : 'Nobody is in it.'} What others shared with it stays
+          theirs.
+        </p>
+      </DeleteTeam>
     );
-    if (ok) await send(() => api(teamPath(team.id), { method: 'DELETE' }), `${team.name} is deleted`);
-  };
+  }
   return (
     <Dialog
       title={team ? team.name : 'New team'}
@@ -206,7 +230,7 @@ function TeamDialog(props: { team?: TeamRow; people: PersonRow[]; onClose: () =>
       footer={
         <>
           {team && (
-            <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
+            <button type="button" className="danger" disabled={busy} onClick={() => setEnding(true)}>
               Delete team…
             </button>
           )}
@@ -215,7 +239,7 @@ function TeamDialog(props: { team?: TeamRow; people: PersonRow[]; onClose: () =>
             Cancel
           </button>
           <button type="submit" form="team" className="primary" disabled={!ready}>
-            {team ? 'Save' : 'Create team'}
+            {team ? 'Save' : 'Make the team'}
           </button>
         </>
       }
@@ -223,8 +247,8 @@ function TeamDialog(props: { team?: TeamRow; people: PersonRow[]; onClose: () =>
       <form id="team" className="people-form" onSubmit={save} data-team-form>
         <TextField label="Name" value={name} placeholder="Youth" onChange={setName} />
         <Picks
-          label="Members"
-          find="Find a name or email address"
+          label="People in it"
+          find="Find a name or an address"
           items={(team ? people : people.filter((p) => p.id !== me)).map((p) => ({
             id: p.id,
             name: p.name,

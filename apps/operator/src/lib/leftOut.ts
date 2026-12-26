@@ -10,18 +10,28 @@ import type { Playlist, PlaylistItem, Presentation } from '@ordo/domain';
  * Why Booth does not have a deck, as the hub said (`GET /playlists/:id/check`); no `why`: not answered yet. `owner`: the
  * name of whose it is, absent for the church's own and from an older hub. `may`: the reader can edit it, and so share it.
  */
-export type MissingDeck = { why?: 'not_shared' | 'gone'; yours?: true; owner?: string; may?: true };
+export type MissingDeck = {
+  why?: 'not_shared' | 'gone' | 'trash';
+  /** Of a deck in the trash that the reader may restore: its row there. */
+  restore?: string;
+  yours?: true;
+  owner?: string;
+  may?: true;
+};
 
 /** What the item's row shows in place of a title. */
 export function missingTitle(m: MissingDeck | undefined): string {
   if (m?.why === 'not_shared') return 'Not shared with Booth';
   if (m?.why === 'gone') return 'Deleted deck';
+  if (m?.why === 'trash') return 'In the trash';
   return 'Missing presentation';
 }
 
 /** What to do about it: the row's second line. */
 export function missingHint(m: MissingDeck | undefined): string {
   if (m?.why === 'gone') return 'Take it out of the playlist';
+  if (m?.why === 'trash')
+    return m.restore ? 'Restore it to use it' : 'Whoever it belongs to can restore it for 30 days';
   if (m?.why === 'not_shared')
     return m.yours
       ? 'This deck is yours: share it with Booth to use it'
@@ -82,9 +92,11 @@ export function leftOutLine(l: LeftOutItem): string {
   const reason =
     why === 'gone'
       ? 'the deck was deleted'
-      : why === 'not_shared'
-        ? `not shared with Booth${yours ? ' (it’s yours)' : may ? '; you can share it' : owner ? `; ask ${owner} to share it` : ''}`
-        : 'not shared with Booth, or deleted';
+      : why === 'trash'
+        ? 'the deck is in the trash'
+        : why === 'not_shared'
+          ? `not shared with Booth${yours ? ' (it is yours)' : may ? '. You can share it' : owner ? `. Ask ${owner} to share it` : ''}`
+          : 'not shared with Booth, or deleted';
   return `${capital(l.place)}: ${reason}`;
 }
 
@@ -93,8 +105,8 @@ export function goLiveWithout(left: readonly LeftOutItem[]): { title: string; te
   const one = left.length === 1;
   return {
     title: one ? 'Go live without this item?' : `Go live without these ${left.length} items?`,
-    text: `${one ? 'Booth doesn’t have the deck for this item' : 'Booth doesn’t have the decks for these items'}, so ${
-      one ? 'it will be' : 'they will be'
-    } left out:\n${left.map((l) => `• ${leftOutLine(l)}`).join('\n')}\n\nEverything else in the playlist will go live as usual.`,
+    text: `${one ? 'Booth does not have the deck of this item' : 'Booth does not have the decks of these items'}, so ${
+      one ? 'it is' : 'they are'
+    } left out:\n${left.map((l) => `• ${leftOutLine(l)}`).join('\n')}\n\nEverything else in the playlist goes live as usual.`,
   };
 }

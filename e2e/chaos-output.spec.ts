@@ -38,6 +38,7 @@ type Ordo = {
       workers: { name: string; restarts: number; generation: number }[];
       hold: boolean;
       holdCue?: number;
+      holdKept?: number;
       seq: number;
       live?: number;
       armed?: number;
@@ -323,6 +324,18 @@ async function neverBlack(p: Page, ms: number): Promise<void> {
   while (Date.now() < end) {
     const px = await pixel(p, x, y);
     expect(px.r + px.g + px.b, `screen went black at ${new Date().toISOString()}`).toBeGreaterThan(30);
+    await p.waitForTimeout(100);
+  }
+}
+
+/** Sample the screen while `ms` pass: it must show the picture `want`, so a white screen fails as a black one does. */
+async function pictureStays(p: Page, want: Rgb, ms: number): Promise<void> {
+  const [x, y] = await centreXY(p);
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const px = await pixel(p, x, y);
+    const said = `the picture (${want.r},${want.g},${want.b}) went to ${px.r},${px.g},${px.b} at ${new Date().toISOString()}`;
+    expect(dist(px, want), said).toBeLessThanOrEqual(30);
     await p.waitForTimeout(100);
   }
 }
@@ -983,11 +996,17 @@ test('a GPU process crash mid-service: the cue holds, the loss is counted, the n
       );
     await expect.poll(async () => (await tel()).compositor, { timeout: 20_000 }).toBe('webgpu');
     // The hold holds a copy of cue 0 (a WebGPU compositor is first copied once it has drawn for a second,
-    // SNAP_SETTLE_MS; a loss before that shows a black hold by design, host.ts 'lost').
+    // SNAP_SETTLE_MS), and its bytes are kept too (a second later, HOLD_BACKUP_SETTLE_MS). The crash takes the hold
+    // canvas's own pixels: before the first bytes of a window are kept the hold shows white for half a second and then
+    // black until the rebuild, a known limit (hold-canvas.ts; docs/handoff-canvas2d-gpu-crash.md "Limit").
     await expect.poll(async () => (await st(o)).holdCue, { timeout: 20_000 }).toBe(0);
+    await expect.poll(async () => (await st(o)).holdKept, { timeout: 20_000 }).toBe(0);
+    await o.bringToFront();
+    const picture = await pixel(o, ...(await centreXY(o)));
+    expect(picture.r + picture.g + picture.b).toBeGreaterThan(30);
     const bs = await browser.newBrowserCDPSession();
     await bs.send('Browser.crashGpuProcess' as never).catch(() => undefined);
-    await neverBlack(o, 2000);
+    await pictureStays(o, picture, 2000);
     await expect.poll(async () => (await tel()).gpuLost ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
     await expectCue([o], 0);
     await go(page);

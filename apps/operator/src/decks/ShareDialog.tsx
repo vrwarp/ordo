@@ -20,7 +20,7 @@ import {
 import { Dialog } from '../components/Dialog.tsx';
 import { Icon, type IconName } from '../components/Icons.tsx';
 import { visualView } from '../components/keepVisible.ts';
-import { accessTo, mayManage, mayPass } from '../lib/access.ts';
+import { accessTo, mayPass, teamOf } from '../lib/access.ts';
 import { useLibrary } from '../state/library.ts';
 import { useSession } from '../state/session.ts';
 import { errorText, toast } from '../state/toasts.ts';
@@ -54,7 +54,7 @@ export function ShareDialog(props: { what: Shared; id: string; name: string; onC
   const { what, id, name, onClose } = props;
   const accounts = useLibrary((s) => !!s.data.access);
   const access = useLibrary((s) => accessTo(s.data, what === 'deck' ? 'presentations' : 'folders', id));
-  const links = what === 'deck' && (mayManage(access) || mayPass(access));
+  const links = what === 'deck' && mayPass(access);
   if (!accounts)
     return (
       <Dialog title={`Share “${name}”`} onClose={onClose} width={520}>
@@ -62,7 +62,7 @@ export function ShareDialog(props: { what: Shared; id: string; name: string; onC
       </Dialog>
     );
   return (
-    <Dialog title={`Share ${what === 'folder' ? 'folder ' : ''}“${name}”`} onClose={onClose} width={600}>
+    <Dialog title={`Share ${what === 'folder' ? 'the folder ' : ''}“${name}”`} onClose={onClose} width={600}>
       <div className="share" data-share={what}>
         <People key={id} what={what} id={id} name={name} onClose={onClose} />
         {links && <LinksFolded id={id} />}
@@ -132,7 +132,10 @@ function People({
     const r = await change(() => putShare(at, { with: w, can }));
     // Whoever ends their own share, or takes out of Booth what they only have there, has it no longer.
     if (r && !r.can)
-      toast(w.kind === 'booth' ? `“${name}” is no longer in Booth.` : `You no longer have “${name}”.`, 'ok');
+      toast(
+        w.kind === 'booth' ? `“${name}” is not in Booth any more.` : `You no longer have “${name}”.`,
+        'ok',
+      );
   };
 
   if (!res)
@@ -140,7 +143,7 @@ function People({
       <div className="banner red">{failed}</div>
     ) : (
       <p className="muted" style={{ margin: 0 }}>
-        Loading sharing settings…
+        Asking who has it…
       </p>
     );
   if (res.may !== 'share')
@@ -156,47 +159,51 @@ function People({
   const lines = shareLines(res);
   const { booth, everyone, others } = lines;
   const both = boothToo(lines);
+  const team = teamOf(access);
   if (giving)
     return (
       <Give
         what={what}
         res={res}
         me={me?.id}
+        team={!!team}
         busy={busy}
         onBack={() => setGiving(false)}
         onGive={async (to, who) => {
           const r = await change(() => api<SharesRes>(`${at}/owner`, { method: 'PUT', json: { to } }));
           if (!r) return;
           setGiving(false);
-          toast(`Transferred ownership of “${name}” to ${who}.`, 'ok');
+          toast(`“${name}” belongs to ${who} now.`, 'ok');
         }}
       />
     );
   return (
     <>
       <Finder
-        label="Share with a person or team"
+        label="Share with a person or a team"
         lines={others}
         owner={res.owner?.id}
         busy={busy}
         onPick={(t, can) => void put(t.with, can)}
       />
-      <ul className="share-list" aria-label="People and teams with access" aria-busy={busy}>
+      <ul className="share-list" aria-label="Who has it" aria-busy={busy}>
         <Line
-          icon="user"
-          name={res.owner ? `${res.owner.name}${res.owner.id === me?.id ? ' (you)' : ''}` : 'The church'}
-          note={res.owner ? undefined : 'Managed by admins and Booth operators'}
+          icon={!res.owner ? 'monitor' : team ? 'users' : 'user'}
+          name={res.owner ? `${res.owner.name}${res.owner.id === me?.id ? ' (you)' : ''}` : 'Booth'}
+          note={team ? 'It lives here: everyone in it can edit it' : undefined}
         >
           <span className="share-fixed">Owner</span>
         </Line>
-        <ShareRow
-          icon="monitor"
-          name="Booth"
-          note="For services: can be added to a playlist"
-          line={booth}
-          busy={busy}
-          onSet={(can) => void put({ kind: 'booth' }, can)}
-        />
+        {res.owner && (
+          <ShareRow
+            icon="monitor"
+            name="Booth"
+            note="For services: it can be put into a playlist"
+            line={booth}
+            busy={busy}
+            onSet={(can) => void put({ kind: 'booth' }, can)}
+          />
+        )}
         <ShareRow
           icon="layers"
           name="Everyone in Decks"
@@ -222,12 +229,14 @@ function People({
         </p>
       )}
       <p className="muted small">
-        {openTo(res, what)} Whoever administers the hub can still read it.
+        {openTo(res, what)} Whoever runs the church's server can still read it.
         {what === 'folder' && ' Decks inside keep their owners.'}
       </p>
       {res.owner && !res.give && (
         <p className="muted small" data-owner-told>
-          {res.owner.name} is told what you change here, and can put it back.
+          {team
+            ? `The managers of ${res.owner.name} are told what you change here, and can put it back.`
+            : `${res.owner.name} is told what you change here, and can put it back.`}
         </p>
       )}
       {res.give && (
@@ -468,7 +477,7 @@ export function Finder(props: {
           </select>
         )}
       </div>
-      {failed && <span className="error-text">Couldn’t load people and teams: {failed}</span>}
+      {failed && <span className="error-text">The names could not be read: {failed}</span>}
       {open && all && (
         <div
           ref={list}
@@ -511,6 +520,8 @@ function Give(props: {
   what: Shared;
   res: SharesRes;
   me?: string;
+  /** It is a team's, or Booth's. */
+  team: boolean;
   busy: boolean;
   onBack: () => void;
   onGive: (to: string | null, who: string) => void;
@@ -524,10 +535,11 @@ function Give(props: {
       {to ? (
         <p style={{ margin: 0 }}>
           {to.id
-            ? `${to.name} will become the owner: only they can delete it or transfer ownership.`
-            : `The church will own it, and Booth will have access. Admins and Booth operators can delete it or transfer ownership.`}{' '}
+            ? `${to.name} will be the owner: only they can delete it or give it away.`
+            : 'Booth will own it. Everyone with Booth can change and delete it, and only an admin can move it out.'}{' '}
           {mine && 'You can still edit it. '}
-          {what === 'folder' && 'The decks inside keep their owners.'}
+          {what === 'folder' &&
+            (props.team ? 'The decks inside go with it.' : 'The decks inside keep their owners.')}
         </p>
       ) : (
         <>
@@ -541,8 +553,8 @@ function Give(props: {
           />
           {res.owner && (
             <div>
-              <button type="button" className="ghost" onClick={() => setTo({ id: null, name: 'the church' })}>
-                Give it to the church
+              <button type="button" className="ghost" onClick={() => setTo({ id: null, name: 'Booth' })}>
+                Give it to Booth
               </button>
             </div>
           )}
@@ -576,7 +588,7 @@ function LookOnly(props: { what: Shared; id: string; res: SharesRes; busy: boole
   return (
     <>
       <ul className="share-list" aria-label="Who has it">
-        <Line icon="user" name={a.owner?.name || 'The church'}>
+        <Line icon={a.owner ? 'user' : 'monitor'} name={a.owner ? a.owner.name || 'Someone' : 'Booth'}>
           <span className="share-fixed">Owner</span>
         </Line>
         {known.map((k) => (
@@ -648,7 +660,7 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
     api<Link[]>(at).then(setLinks, (e) => {
       // Not theirs to see since a moment: the window above says so.
       if (onCount && e instanceof ApiFailure && (e.status === 403 || e.status === 404)) return;
-      toast(`Couldn’t load links: ${errorText(e)}`, 'error');
+      toast(`Links could not be read: ${errorText(e)}`, 'error');
     });
   }, [at, onCount]);
   useEffect(() => onCount?.(links?.length ?? 0), [links, onCount]);
@@ -666,7 +678,7 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
       setLinks((v) => [...(v ?? []), l]);
       setMade({ id: l.id, url: sharedUrl(l.id, secret) });
     } catch (e) {
-      toast(`Couldn’t create link: ${errorText(e)}`, 'error');
+      toast(`The link was not made: ${errorText(e)}`, 'error');
     } finally {
       making.current = false;
     }
@@ -685,7 +697,7 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
       setLinks((v) => v?.filter((x) => x.id !== l.id));
       if (made?.id === l.id) setMade(undefined);
     } catch (e) {
-      toast(`Couldn’t revoke link: ${errorText(e)}`, 'error');
+      toast(`The link still works: ${errorText(e)}`, 'error');
     }
   };
   return (
@@ -696,19 +708,19 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
       </p>
       {onlyHere() && (
         <div className="banner amber">
-          This address works on this computer only. Open Decks at your church’s address to share a link.
+          This address works on this computer only. Open Decks at its church address to share a link.
         </div>
       )}
       <div className="col">
         <label className="field">
-          <span>Access</span>
+          <span>They can</span>
           <select value={can} onChange={(e) => setCan(e.target.value as Link['can'])}>
-            <option value="comment">View and comment (including reading other comments)</option>
-            <option value="view">View only</option>
+            <option value="comment">look and comment, and read the other comments</option>
+            <option value="view">only look</option>
           </select>
         </label>
         <label className="field">
-          <span>Expires after</span>
+          <span>It ends after</span>
           <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
             <option value={1}>1 day</option>
             <option value={7}>1 week</option>
@@ -719,15 +731,15 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
         </label>
         <label className="check">
           <input type="checkbox" checked={notes} onChange={(e) => setNotes(e.target.checked)} />
-          Include speaker notes
+          Show the speaker notes too
         </label>
         <button type="button" className="primary" onClick={() => void make()}>
-          Create link
+          Make a link
         </button>
       </div>
       {made && (
         <div ref={fresh} className="card col" data-new-link>
-          <b id={once}>Copy this link now; it won’t be shown again</b>
+          <b id={once}>Copy it now: it is not shown again</b>
           <div className="row">
             <input
               readOnly
@@ -744,19 +756,19 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
       )}
       {!!links?.length && (
         <div className="col" data-links>
-          <b>Active links</b>
+          <b>Links that work now</b>
           {links.map((l) => (
             <div key={l.id} className="row">
               <span className="grow">
-                {l.can === 'comment' ? 'View and comment' : 'View only'}
-                {l.notes ? ', with notes' : ''} · created {day(l.createdAt)}, expires {day(l.expiresAt)}
+                {l.can === 'comment' ? 'Look and comment' : 'Only look'}
+                {l.notes ? ', with notes' : ''}, made {day(l.createdAt)}, ends {day(l.expiresAt)}
               </span>
               <button type="button" className="small danger" onClick={() => void end(l)}>
-                Revoke
+                End it
               </button>
               {l.comments > 0 && (
                 <button type="button" className="small danger" onClick={() => void end(l, true)}>
-                  Revoke and delete {l.comments} comment{l.comments === 1 ? '' : 's'}
+                  End it and delete its {l.comments} comment{l.comments === 1 ? '' : 's'}
                 </button>
               )}
             </div>

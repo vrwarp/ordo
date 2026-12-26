@@ -80,7 +80,7 @@ async function asDeckFile(id: string): Promise<void> {
   );
 }
 
-export async function openDeckFiles(files: readonly File[], folderId?: string): Promise<void> {
+export async function openDeckFiles(files: readonly File[], folderId?: string, team?: string): Promise<void> {
   for (const f of files) {
     const r = await withProgress(`Opening ${f.name}`, async (tell) =>
       (await import('./deckFile.ts')).openDeckFile(
@@ -94,6 +94,8 @@ export async function openDeckFiles(files: readonly File[], folderId?: string): 
             `This deck uses fonts not in this library: ${families.slice(0, 8).join(', ')}${families.length > 8 ? '…' : ''}. Adding them makes them available to every deck. Without them, text will use a similar font.`,
             'Add the fonts',
           ),
+        false,
+        team,
       ),
     );
     if (!r) continue;

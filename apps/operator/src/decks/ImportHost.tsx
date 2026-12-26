@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../components/Icons.tsx';
 import { useJob } from '../services/jobs.ts';
+import { PLACE_FIELD } from '../services/sendDocument.ts';
 import { toast } from '../state/toasts.ts';
 import { useDocumentImport } from '../views/library/ImportTab.tsx';
 import { DeckImportCard, DeckUploadCard } from './DeckImportCard.tsx';
@@ -39,8 +40,12 @@ export function ImportHost() {
     useImporting.setState({ waiting: [] });
     setClosed(false);
     for (const d of waiting) {
-      if (d.decks.length) void openDeckFiles(d.decks, d.folderId);
-      if (d.documents.length) void documents(d.documents, d.folderId ? [['folderId', d.folderId]] : []);
+      if (d.decks.length) void openDeckFiles(d.decks, d.folderId, d.team);
+      if (d.documents.length)
+        void documents(
+          d.documents,
+          d.folderId ? [['folderId', d.folderId]] : d.team ? [[PLACE_FIELD, d.team]] : [],
+        );
     }
   }, [waiting]);
   const total = started.length + uploads.length;

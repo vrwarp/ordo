@@ -44,6 +44,23 @@ export function removeDeckText(
     .join('\n\n');
 }
 
+/** The question before Booth deletes a deck of its own: it can be restored for 30 days, and what goes without it till then. */
+export function trashText(
+  p: Pick<Presentation, 'title'>,
+  playlists: readonly string[],
+  unsaved: boolean,
+): string {
+  return [
+    `Delete “${p.title}”? It goes to the trash for 30 days, and anyone in Booth can restore it.`,
+    playlists.length
+      ? `It is in ${named(playlists)}. The next Go live leaves it out, unless it is restored before.`
+      : '',
+    unsaved ? 'Its unsaved changes on this computer are discarded.' : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
 export function removeFolderText(name: string, a: ItemAccess, decks: number): string {
   const what =
     decks === 0

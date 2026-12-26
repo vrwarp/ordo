@@ -246,9 +246,13 @@ import { APP_VERSION } from './index.ts';
 // 0.26.0 for imported text drawn as PowerPoint draws it (design/27 §6): schemas.ts adds the optional fields
 // `TextStyle.pptText`, `fitScale.ptPx` and `FontStandIn.scale`. A 0.25.0 tab would strip them on a re-save, and the text would
 // go back to its old drawing, so it reloads on the hub's bye version. Digest recorded at the merged sources.
+// 0.27.0 for the movement of light and shadow (design/32 "Movement"): a recipe may say which way a building or a
+// landscape passes (`pan`). A tab still running 0.26.0 would drop it on saving, and draw the shadow at rest.
+// 0.28.0: decks belong to a team, and Delete is the trash (design/35). None of the shared sources changed; a tab left open takes
+// `team:` owners for people and the level `team` for nothing, so it has to reload.
 const RECORDED = {
-  version: '0.26.0',
-  digest: '7d296df5bbb6a53349922337e0b1d98fa63b30f03332f47cda086216bf9dacf6',
+  version: '0.28.0',
+  digest: '97c509287ff76cf150dabbcfd0e8f45d25e0265c8d7efe49c9e6541af664254b',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

@@ -492,9 +492,9 @@ test('Decks in the Pages demo works on the real hub: a change, a comment and a s
   await page.locator('[data-comments]').getByRole('button', { name: 'Send' }).click();
   await expect(page.locator('.comment')).toHaveCount(1, { timeout: 30_000 });
   await page.locator('[data-slide-id]').first().click();
-  await page.getByRole('button', { name: 'Present', exact: true }).click();
+  await page.getByRole('button', { name: 'Where to present' }).click();
   const opened = page.context().waitForEvent('page');
-  await page.getByRole('button', { name: /A window for a video call/ }).click();
+  await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
   const show = await opened;
   await page.bringToFront();
   await expect(page.locator('[data-count]')).toHaveText('1 / 7', { timeout: 30_000 });

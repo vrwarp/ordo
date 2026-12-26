@@ -12,7 +12,8 @@
 import type { BoothLevel, ItemAccess, ItemLevel, OrdoApp, ShareCan, ShareWith } from '@ordo/protocol';
 import type Database from 'better-sqlite3';
 import type { DB } from './db.ts';
-import { LIBRARY_FORMAT, NEEDS_FORMAT, writeTx } from './db.ts';
+import { NEEDS_FORMAT, PLACES_FORMAT, PRIVATE_FORMAT, writeTx } from './db.ts';
+import { logAccess } from './accesslog.ts';
 import { gone, HttpError } from './errors.ts';
 import type { Logger } from 'pino';
 import type { Principal } from './auth.ts';
@@ -29,14 +30,37 @@ export type Viewer =
   | { kind: 'none' }
   /** A PIN session, whichever PIN: what is shared with Booth or with everyone. */
   | { kind: 'pin' }
-  | { kind: 'person'; id: string; decks: boolean; booth: BoothLevel; admin: boolean; teams: string[] };
+  | {
+      kind: 'person';
+      id: string;
+      decks: boolean;
+      booth: BoothLevel;
+      admin: boolean;
+      teams: string[];
+      /** Those of `teams` this person manages. */
+      manages?: string[];
+    };
+
+/**
+ * Whose an item is, in `owners.user_id` and in `Grants.owner` (design/35): a person's id, `team:<id>`, or nothing: Booth's.
+ * Pictures kept with a deck of Booth's are `team:booth`: media of nobody is the shared list. Told apart from a person's id by
+ * its prefix, so that code that only knows people finds nobody by it.
+ */
+const TEAM = 'team:';
+export const teamOwner = (team: string): string => `${TEAM}${team}`;
+/** The team an owner is; undefined: a person, or Booth. */
+export const teamOf = (owner: string | null | undefined): string | undefined =>
+  owner?.startsWith(TEAM) ? owner.slice(TEAM.length) : undefined;
+export const BOOTH_HELD = teamOwner('booth');
+/** Is it a person's own (My decks)? */
+export const isPersons = (owner: string | null | undefined): owner is string => !!owner && !teamOf(owner);
 
 /**
  * An item's own shares and those of every folder above it, added up. Sent between the hub's processes with each change,
  * never to a client (`accessOf` is what a client gets).
  */
 export type Grants = {
-  /** The person it belongs to; absent: the church. */
+  /** Whose it is: a person, or a team (`teamOf`); absent: Booth's. */
   owner?: string;
   ownerName?: string;
   booth?: ShareCan;
@@ -53,15 +77,15 @@ export type Grants = {
   for?: Grants[];
 };
 
-const RANK: Record<ItemLevel, number> = { view: 1, edit: 2, own: 3 };
+const RANK: Record<ItemLevel, number> = { view: 1, edit: 2, team: 3, own: 4 };
 export const atLeast = (have: ItemLevel | undefined, need: ItemLevel): boolean =>
   !!have && RANK[have] >= RANK[need];
 const higher = <T extends ItemLevel>(a: T | undefined, b: T | undefined): T | undefined =>
   !a ? b : !b ? a : RANK[a] >= RANK[b] ? a : b;
 
 /**
- * What a route needs of an item. `manage`: archive it, make links to it: its owner, and for a deck of the church, which
- * nobody owns, whoever may edit it. `share`: say who has it, with links too: whoever may edit it in Decks (`sharesBy`).
+ * What a route needs of an item. `manage`: archive it, delete it into the trash and restore it: its owner, and the people of
+ * the team it lives in (level `team`). `share`: say who has it, with links too: whoever may edit it in Decks (`sharesBy`).
  */
 export type Need = ItemLevel | 'manage' | 'share';
 
@@ -88,18 +112,25 @@ export function levelOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemLe
       return app !== 'booth' && g.booth && mayDecks(v) ? 'view' : undefined;
   }
   let best: ItemLevel | undefined;
-  // What Booth has: the church's own things are Booth's to manage, a person's deck is only lent to it.
-  if (g.booth && mayBooth(v)) best = !g.owner && !g.held && g.booth === 'edit' ? 'own' : g.booth;
+  const admin = v.kind === 'person' && v.admin;
+  const team = teamOf(g.owner);
+  // What lives in Booth is for everybody there to keep, and for admins to give away; what is lent to it is only lent.
+  if (mayBooth(v)) {
+    if (g.owner === BOOTH_HELD) best = admin ? 'own' : 'team';
+    else if (g.booth) best = !g.owner && !g.held && g.booth === 'edit' ? (admin ? 'own' : 'team') : g.booth;
+  }
   if (app !== 'booth' && mayDecks(v)) {
     if (v.kind === 'person') {
       if (g.owner === v.id) return 'own';
+      if (team && v.teams.includes(team))
+        best = higher<ItemLevel>(best, admin || v.manages?.includes(team) ? 'own' : 'team');
       best = higher<ItemLevel>(best, g.users?.[v.id]);
       if (g.teams) for (const t of v.teams) best = higher<ItemLevel>(best, g.teams[t]);
     }
     best = higher<ItemLevel>(best, g.everyone);
   }
-  // Nobody owns the church's things, so an admin who may see one manages it too.
-  if (best && v.kind === 'person' && v.admin && !g.owner && !g.held) best = 'own';
+  // Admins are Booth's managers: one who may see a thing of Booth's looks after it.
+  if (best && admin && !g.owner && !g.held) best = 'own';
   // Held media, and a job: whoever may open the deck may look at it.
   if (!best && g.for?.some((d) => levelOf(v, d.song && mayBooth(v) ? { ...d, song: undefined } : d, app)))
     best = 'view';
@@ -107,20 +138,20 @@ export function levelOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemLe
 }
 
 /**
- * What a viewer may do about whom an item is shared with: `share` everything; `unbooth` only take it out of Booth, which
- * whoever is in Booth may, with a PIN too (§4.4); undefined: nothing. Whoever may edit it shares it, as long as it is
- * theirs to edit in Decks: what a person only lends to Booth is not Booth's to pass on. The church's is also an admin's
- * and a person's with Booth, and so is a song, which is Booth's.
+ * What a viewer may do about whom an item is shared with: `share` everything; `unbooth` only take what is lent to Booth out
+ * of it, which whoever is in Booth may, with a PIN too (§4.4); undefined: nothing. Whoever may edit it shares it, as long as
+ * it is theirs to edit in Decks: what a person only lends to Booth is not Booth's to pass on. What lives in Booth is also an
+ * admin's and a person's with Booth, and so is a song.
  */
 export function sharesBy(v: Viewer, g: Grants | undefined): 'share' | 'unbooth' | undefined {
   if (v.kind === 'all') return 'share';
   const can = levelOf(v, g);
   if (!g || !can) return undefined;
   if (v.kind === 'person') {
-    if (g.owner ? can === 'own' : v.admin || v.booth !== 'none') return 'share';
+    if (g.owner ? atLeast(can, 'team') : v.admin || v.booth !== 'none') return 'share';
     if (!g.song && atLeast(levelOf(v, { ...g, booth: undefined }), 'edit')) return 'share';
   }
-  return g.booth && mayBooth(v) ? 'unbooth' : undefined;
+  return g.owner && g.booth && mayBooth(v) ? 'unbooth' : undefined;
 }
 
 /** Who a principal is to the rule, on a hub that checks access. */
@@ -128,12 +159,21 @@ export function viewerOf(p: Principal | null): Viewer {
   if (p?.kind !== 'session') return { kind: 'none' };
   if (!p.person) return { kind: 'pin' };
   const { id, decks, booth, admin, teams } = p.person;
-  return { kind: 'person', id, decks, booth, admin, teams: teams.map((t) => t.id) };
+  return {
+    kind: 'person',
+    id,
+    decks,
+    booth,
+    admin,
+    teams: teams.map((t) => t.id),
+    manages: teams.filter((t) => t.manager).map((t) => t.id),
+  };
 }
 
 /**
  * Whose the things a session makes are (`Maker`): a person's in Decks are their own and private, whatever is made in
- * Booth is the church's and Booth's, and what a PIN makes in Decks is the church's and everyone's, as before accounts.
+ * Booth is Booth's, and what a PIN makes in Decks is Booth's and everyone's, as before accounts. What goes into a folder is
+ * whose the folder is (`AccessStore.made`).
  */
 export function makerOf(p: Principal | null, app: OrdoApp | undefined): Maker {
   const person = p?.kind === 'session' ? p.person : undefined;
@@ -148,15 +188,16 @@ export function accessOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemA
   if (!can || !g) return can ? { can } : undefined;
   const mine = v.kind === 'person' && g.owner === v.id;
   const teams = v.kind === 'person' && g.teams ? v.teams.filter((t) => g.teams![t]) : [];
+  const ours = atLeast(can, 'team');
   return {
     can,
     ...(g.owner ? { owner: { id: g.owner, name: g.ownerName ?? '' } } : {}),
     ...(mine ? { mine: true as const } : {}),
-    ...(can === 'edit' && sharesBy(v, g) === 'share' ? { share: true as const } : {}),
+    ...((can === 'edit' || can === 'team') && sharesBy(v, g) === 'share' ? { share: true as const } : {}),
     ...(g.booth ? { booth: g.booth } : {}),
     ...(g.everyone ? { everyone: g.everyone } : {}),
     ...(teams.length ? { teams } : {}),
-    ...(mine && (g.users || g.teams) ? { shared: true as const } : {}),
+    ...((mine || ours) && (g.users || g.teams) ? { shared: true as const } : {}),
     ...(g.held ? { held: true as const } : {}),
   };
 }
@@ -173,18 +214,6 @@ export function coversGrants(now: Grants, was: Grants): boolean {
     for (const [id, can] of Object.entries(was[k] ?? {})) if (!at(now[k]?.[id], can)) return false;
   const seen = new Set((now.for ?? []).map((g) => JSON.stringify(g)));
   return (was.for ?? []).every((g) => seen.has(JSON.stringify(g)));
-}
-
-/** Does anyone who can open Decks or Booth have more by `then` than by `was`? For the church's items (no owner). */
-function givesMore(was: Grants, then: Grants): boolean {
-  const more = (a: ShareCan | undefined, b: ShareCan | undefined) => !!b && !atLeast(a, b);
-  return (
-    more(was.booth, then.booth) ||
-    more(was.everyone, then.everyone) ||
-    (['users', 'teams'] as const).some((k) =>
-      Object.entries(then[k] ?? {}).some(([id, can]) => more(higher(was.everyone, was[k]?.[id]), can)),
-    )
-  );
 }
 
 /** Media of the shared list: Booth's to manage, everyone's to use. */
@@ -223,7 +252,7 @@ const GONE_KEPT = 5000;
 type Statement = Database.Statement<unknown[], unknown>;
 type OwnerRow = { user_id: string | null; name: string | null };
 type ShareRowDb = { with_kind: string; with_id: string; can: ShareCan };
-type Share = { with: ShareWith; can: ShareCan };
+export type Share = { with: ShareWith; can: ShareCan };
 /** What the grants of an item are read from: the tables one row at a time, or all of them at once for a list. */
 type Records = {
   owner(kind: OwnedKind, id: string): OwnerRow | undefined;
@@ -247,6 +276,9 @@ const shareOf = (r: ShareRowDb): Share => ({
  * ended, and people whose sessions all were (a suspension): closed with `unauthorized`.
  */
 export type AccessNotice = { reload?: string[]; end?: { sessions?: string[]; people?: string[] } };
+
+/** An item's row as the trash and an undone move keep it: whose it is and its own shares. */
+export type ItemRecord = { owner: string | null; shares: Share[] };
 
 export type ChangedItem = { kind: OwnedKind; id: string; grants: Grants; was: Grants };
 
@@ -289,7 +321,8 @@ export class AccessStore {
   private rows: Records = {
     owner: (kind, id) =>
       this.q(
-        `SELECT o.user_id AS user_id, u.name AS name FROM owners o LEFT JOIN users u ON u.id = o.user_id
+        `SELECT o.user_id AS user_id, coalesce(u.name, (SELECT t.name FROM teams t WHERE 'team:' || t.id = o.user_id)) AS name
+           FROM owners o LEFT JOIN users u ON u.id = o.user_id
          WHERE o.kind = ? AND o.id = ?`,
       ).get(kind, id) as OwnerRow | undefined,
     shares: (kind, id) =>
@@ -325,10 +358,12 @@ export class AccessStore {
   private all(): Records {
     const by = <T>(rows: T[], key: (r: T) => string) => new Map(rows.map((r) => [key(r), r]));
     const names = new Map(
-      (this.q(`SELECT id, name FROM users`).all() as { id: string; name: string }[]).map((r) => [
-        r.id,
-        r.name,
-      ]),
+      (
+        this.q(`SELECT id, name FROM users UNION ALL SELECT 'team:' || id, name FROM teams`).all() as {
+          id: string;
+          name: string;
+        }[]
+      ).map((r) => [r.id, r.name]),
     );
     const owners = by(
       this.q(`SELECT kind, id, user_id FROM owners`).all() as {
@@ -395,8 +430,8 @@ export class AccessStore {
   }
 
   /**
-   * What an item grants: its own shares and its folders' (§4.2). A folder's owner may change what others put in it. No
-   * owner row: undefined, which grants nothing to anyone.
+   * What an item grants: its own shares and its folders' (§4.2). A folder's owner may change what others put in it. What
+   * lives in Booth is always Booth's to edit. No owner row: undefined, which grants nothing to anyone.
    */
   grants(kind: OwnedKind, id: string, from: Records = this.rows): Grants | undefined {
     const o = from.owner(kind, id);
@@ -434,10 +469,16 @@ export class AccessStore {
     };
     add(kind, id);
     if (kind === 'job') return g;
+    if (!o.user_id) g.booth = 'edit';
     if (kind === 'presentation' && from.song(id)) g.song = true;
     for (const f of this.above(kind, id, from)) {
       add('folder', f.id);
-      if (f.owner && f.owner !== g.owner) g.users = { ...g.users, [f.owner]: 'edit' };
+      if (f.owner === g.owner || (!f.owner && !g.owner)) continue;
+      // Until `Places.settle` or a move puts it right: nothing in a team's folder is somebody else's.
+      const team = teamOf(f.owner);
+      if (team) g.teams = { ...g.teams, [team]: 'edit' };
+      else if (f.owner) g.users = { ...g.users, [f.owner]: 'edit' };
+      else g.booth = 'edit';
     }
     return g;
   }
@@ -473,13 +514,10 @@ export class AccessStore {
     });
   }
 
-  private levelFor(need: Need, kind: OwnedKind, id: string): ItemLevel {
-    return need !== 'manage' && need !== 'share' ? need : this.church(kind, id) ? 'edit' : 'own';
-  }
   /** `need` as a question. */
   may(v: Viewer, kind: OwnedKind, id: string, need: Need): boolean {
     if (need === 'share' && this.mayPass(v, kind, id)) return true;
-    return atLeast(this.level(v, kind, id), this.levelFor(need, kind, id));
+    return atLeast(this.level(v, kind, id), levelFor(need));
   }
 
   /** May they edit it and say who else has it (`sharesBy`)? */
@@ -493,13 +531,25 @@ export class AccessStore {
     if (v.kind === 'all') return;
     const have = this.level(v, kind, id);
     if (!have) throw gone(kind === 'media' ? 'media item' : kind);
-    const level = this.levelFor(need, kind, id);
+    const level = levelFor(need);
     if (atLeast(have, level) || (need === 'share' && this.mayPass(v, kind, id))) return;
     if (need === 'share')
       throw new HttpError(403, 'not_owner', 'Only someone who can edit this in Decks can share it.');
-    if (level === 'own')
-      throw new HttpError(403, 'not_owner', 'Only the owner can do this. You can make a copy.');
+    if (level === 'own' || level === 'team')
+      throw new HttpError(403, 'not_owner', this.whoCan(kind, id, level));
     throw new HttpError(403, 'view_only', 'You can look at this but not change it. You can make a copy.');
+  }
+
+  /** Who may do what this viewer may not, in words. */
+  private whoCan(kind: OwnedKind, id: string, level: 'team' | 'own'): string {
+    const o = this.rows.owner(kind, id);
+    if (isPersons(o?.user_id)) return 'Only the owner can do this. You can make a copy.';
+    const where = o?.name ?? 'Booth';
+    if (level === 'team')
+      return `This belongs to ${where}, and only its people can do this. You can make a copy.`;
+    return o?.user_id && o.user_id !== BOOTH_HELD
+      ? `This belongs to ${where}. Only its managers can do this. You can make a copy.`
+      : 'This belongs to Booth. Only an admin can do this. You can make a copy.';
   }
 
   /** Throws unless the viewer may put something into this folder. A folder they may not see is not there. */
@@ -520,40 +570,83 @@ export class AccessStore {
   makerMayAdd(folder: string): boolean {
     if (!this.on) return true;
     const { owner } = this.maker();
+    // Into the team's own folders: what is made for a team stays there.
+    if (teamOf(owner)) return this.rows.owner('folder', folder)?.user_id === owner;
     const v: Viewer | undefined = owner ? this.person(owner) : { kind: 'pin' };
     return !!v && this.mayAdd(v, folder);
   }
 
   /**
-   * Throws unless the viewer may take a deck or folder from where it is into `to` (undefined: into no folder, back
-   * with its owner alone). A folder shares what is in it, so a move is a change of who has it: the owner's, and theirs who
-   * may share it and both folders. Something of the church's may be moved by whoever may edit it, as before accounts,
-   * while that gives it to nobody and takes it from nobody.
+   * Where a move takes a deck or folder and whose it is then (design/35 §4); throws unless the viewer may do it. To a folder,
+   * or to the top of a place: `mine`, `booth` or a team's id; to neither: out of its folder, in the place it lives in.
+   *
+   * - Within My decks a folder shares what is in it, so a move is a change of who has it: the owner's, and theirs who may
+   *   share it and both folders.
+   * - Within a team, or Booth: its people.
+   * - Into a team: only what is one's own, by somebody who is in it. Out of a team: its managers.
    */
-  needMove(v: Viewer, kind: 'presentation' | 'folder', id: string, to: string | undefined): void {
-    if (v.kind === 'all') return;
-    if (to !== undefined) this.needFolder(v, to);
-    const was = this.grants(kind, id) ?? {};
-    const then = this.grantsIn(kind, id, to);
-    const same = this.church(kind, id) && !givesMore(was, then) && !givesMore(then, was);
+  planMove(
+    v: Viewer,
+    kind: 'presentation' | 'folder',
+    id: string,
+    to: MoveTo,
+  ): { owner: string | null; folder?: string } {
+    const was = this.rows.owner(kind, id)?.user_id ?? null;
+    const folder = to.folder || undefined;
+    if (v.kind === 'all') return { owner: was, folder };
     this.need(v, kind, id, 'edit');
-    if (same || atLeast(this.level(v, kind, id), 'own')) return;
-    if (!this.mayPass(v, kind, id))
-      throw new HttpError(403, 'not_owner', 'Only someone who can edit this in Decks can move it.');
-    const from = this.folderOf(kind, id);
-    // A folder that is gone holds nothing back.
-    for (const f of [from, to])
-      if (f !== undefined && this.rows.owner('folder', f) && !this.mayPass(v, 'folder', f))
-        throw new HttpError(
-          403,
-          'view_only',
-          f === from
-            ? 'You cannot change the folder this is in, so you cannot take it out of there.'
-            : 'You can look at this folder but not put anything into it.',
-        );
+    const me = v.kind === 'person' ? v.id : undefined;
+    let owner: string | null;
+    if (folder !== undefined) {
+      this.needFolder(v, folder);
+      const f = this.rows.owner('folder', folder)?.user_id ?? null;
+      owner = !isPersons(f) ? f : isPersons(was) ? was : (me ?? null);
+      if (isPersons(f) && owner === null && was === null)
+        throw new HttpError(403, 'not_owner', 'Sign in with your own account to move this out of Booth.');
+    } else if (to.place === undefined) owner = was;
+    else if (to.place === 'booth') owner = null;
+    else if (to.place === 'mine') {
+      if (!me) throw new HttpError(403, 'not_owner', 'Sign in with your own account to do this.');
+      owner = me;
+    } else owner = teamOwner(to.place);
+
+    if (owner === was) {
+      if (atLeast(this.level(v, kind, id), 'team')) return { owner, folder };
+      if (!isPersons(was)) this.need(v, kind, id, 'manage');
+      if (!this.mayPass(v, kind, id))
+        throw new HttpError(403, 'not_owner', 'Only someone who can edit this in Decks can move it.');
+      const from = this.folderOf(kind, id);
+      // A folder that is gone holds nothing back.
+      for (const f of [from, folder])
+        if (f !== undefined && this.rows.owner('folder', f) && !this.mayPass(v, 'folder', f))
+          throw new HttpError(
+            403,
+            'view_only',
+            f === from
+              ? 'You cannot change the folder this is in, so you cannot take it out of there.'
+              : 'You can look at this folder but not put anything into it.',
+          );
+      return { owner, folder };
+    }
+    if (isPersons(was) ? was !== me : !atLeast(this.level(v, kind, id), 'own'))
+      throw new HttpError(403, 'not_owner', this.whoCan(kind, id, 'own'));
+    if (kind === 'presentation' && this.rows.song(id))
+      throw new HttpError(400, 'songs_are_booths', 'Songs belong to Booth, so this one stays there.');
+    const team = teamOf(owner);
+    if (team && !this.q(`SELECT 1 FROM teams WHERE id = ?`).get(team))
+      throw new HttpError(404, 'no_folder', 'This team is not there any more. Choose another place.');
+    if (team && !(v.kind === 'person' && v.teams.includes(team)))
+      throw new HttpError(403, 'not_owner', 'Only somebody in this team can move things there.');
+    if (owner === null && !mayBooth(v))
+      throw new HttpError(
+        403,
+        'not_owner',
+        'Only somebody with Booth can move things there. You can share it.',
+      );
+    return { owner, folder };
   }
 
-  /** The church's item (no person owns it). */
+  /** Booth's own item, or shared media: nobody else's. */
   church(kind: OwnedKind, id: string): boolean {
     const o = this.rows.owner(kind, id);
     return !!o && !o.user_id;
@@ -565,7 +658,8 @@ export class AccessStore {
   owned(): Map<string, { files: number; media: number }> {
     const rows = this.q(
       `SELECT user_id AS id, SUM(kind <> 'media') AS files, SUM(kind = 'media') AS media FROM owners
-         WHERE user_id IS NOT NULL AND kind <> 'job' GROUP BY user_id`,
+         WHERE user_id IS NOT NULL AND user_id NOT LIKE 'team:%' AND kind <> 'job'
+           AND NOT (kind = 'media' AND id IN (SELECT id FROM (${this.stayers}))) GROUP BY user_id`,
     ).all() as { id: string; files: number; media: number }[];
     return new Map(rows.map(({ id, files, media }) => [id, { files, media }]));
   }
@@ -597,9 +691,19 @@ export class AccessStore {
     return m;
   }
 
-  /** Records whose a new item is, in the transaction that makes it. Songs are never shared with all of Decks. */
+  /**
+   * Records whose a new item is, in the transaction that makes it. What is made in a folder of a team or of Booth is theirs,
+   * and what Booth makes in a folder lent to it is whose the folder is. Songs are always Booth's, and never shared with all
+   * of Decks.
+   */
   made(kind: OwnedKind, id: string, song = false, m: Maker = this.maker()): void {
-    this.q(`INSERT OR REPLACE INTO owners (kind, id, user_id) VALUES (?, ?, ?)`).run(kind, id, m.owner);
+    let owner = m.owner;
+    const f =
+      !song && (kind === 'presentation' || kind === 'folder') ? this.rows.folderOf(kind, id) : undefined;
+    const lies = f !== undefined ? this.rows.owner('folder', f) : undefined;
+    if (lies && (!isPersons(lies.user_id) || !isPersons(owner))) owner = lies.user_id;
+    if (owner !== m.owner) m = { owner, booth: !owner, everyone: false };
+    this.q(`INSERT OR REPLACE INTO owners (kind, id, user_id) VALUES (?, ?, ?)`).run(kind, id, owner);
     this.q(`DELETE FROM shares WHERE kind = ? AND id = ?`).run(kind, id);
     this.q(`DELETE FROM gone_items WHERE kind = ? AND id = ?`).run(kind, id);
     if (kind !== 'media') {
@@ -686,12 +790,122 @@ export class AccessStore {
     if (can) this.putShare('presentation', id, { kind: 'booth' }, can);
   }
 
-  /** Give an item to a person, or to the church (`null`); its shares stay. */
+  /** Give an item to a person, a team, or Booth (`null`); its shares stay, but that with whoever has it now. */
   setOwner(kind: OwnedKind, id: string, to: string | null): void {
     if (kind === 'presentation' || kind === 'folder') this.rememberTree(kind, id);
     else this.remember(kind, id);
     this.q(`UPDATE owners SET user_id = ? WHERE kind = ? AND id = ?`).run(to, kind, id);
+    const team = teamOf(to);
+    if (kind !== 'media' && team)
+      this.q(`DELETE FROM shares WHERE kind = ? AND id = ? AND with_kind = 'team' AND with_id = ?`).run(
+        kind,
+        id,
+        team,
+      );
     this.markPrivate(kind, id);
+  }
+
+  /** Whose an item is and its own shares, to be put back as they were (`putRecord`). */
+  record(kind: OwnedKind, id: string): ItemRecord | undefined {
+    const o = this.rows.owner(kind, id);
+    return o && { owner: o.user_id, shares: this.rows.shares(kind, id) };
+  }
+  /** Puts it back; a share with somebody who is gone meanwhile is left out. */
+  putRecord(kind: 'presentation' | 'folder', id: string, r: ItemRecord): void {
+    this.rememberTree(kind, id);
+    this.q(`INSERT OR REPLACE INTO owners (kind, id, user_id) VALUES (?, ?, ?)`).run(kind, id, r.owner);
+    this.q(`DELETE FROM shares WHERE kind = ? AND id = ?`).run(kind, id);
+    this.q(`DELETE FROM gone_items WHERE kind = ? AND id = ?`).run(kind, id);
+    for (const s of r.shares) {
+      const there =
+        !('id' in s.with) ||
+        this.q(`SELECT 1 FROM ${s.with.kind === 'team' ? 'teams' : 'users'} WHERE id = ?`).get(s.with.id);
+      if (there) this.putShare(kind, id, s.with, s.can);
+    }
+    this.markPrivate(kind, id);
+  }
+
+  /** What lies directly in a folder, with whose it is. */
+  inFolder(
+    folder: string,
+  ): { kind: 'presentation' | 'folder'; id: string; owner: string | null; song: boolean }[] {
+    return this.q(
+      `SELECT x.kind AS kind, x.id AS id, x.song AS song, o.user_id AS owner FROM
+         (SELECT 'folder' AS kind, id, 0 AS song FROM folders WHERE json_extract(json, '$.parentId') = ?1
+          UNION ALL SELECT 'presentation', id, kind = 'song' FROM presentations WHERE folder_id = ?1) x
+         JOIN owners o ON o.kind = x.kind AND o.id = x.id ORDER BY x.kind, x.id`,
+    )
+      .all({ 1: folder })
+      .map((r) => {
+        const row = r as { kind: 'presentation' | 'folder'; id: string; owner: string | null; song: number };
+        return { ...row, song: row.song === 1 };
+      });
+  }
+
+  /** Everything a team (or a person, or `null`: Booth) owns, but its media, jobs and Booth's songs. */
+  livesIn(owner: string | null): { kind: 'presentation' | 'folder'; id: string }[] {
+    return this.q(
+      `SELECT kind, id FROM owners WHERE user_id IS ? AND kind IN ('presentation','folder')
+         AND NOT (kind = 'presentation' AND EXISTS (SELECT 1 FROM presentations p WHERE p.id = owners.id AND p.kind = 'song'))
+       ORDER BY kind, id`,
+    ).all(owner) as { kind: 'presentation' | 'folder'; id: string }[];
+  }
+
+  /** Items that lie in a folder of somebody else's place: in a team's or Booth's, or theirs in a person's. */
+  misplaced(): { kind: 'presentation' | 'folder'; id: string }[] {
+    return this.q(
+      `SELECT x.kind AS kind, x.id AS id FROM
+         (SELECT 'folder' AS kind, id, json_extract(json, '$.parentId') AS f FROM folders
+          UNION ALL SELECT 'presentation', id, folder_id FROM presentations WHERE kind <> 'song') x
+         JOIN owners o ON o.kind = x.kind AND o.id = x.id
+         JOIN owners p ON p.kind = 'folder' AND p.id = x.f
+        WHERE o.user_id IS NOT p.user_id
+          AND (coalesce(o.user_id, 'team:') LIKE 'team:%' OR coalesce(p.user_id, 'team:') LIKE 'team:%')`,
+    ).all() as { kind: 'presentation' | 'folder'; id: string }[];
+  }
+
+  /**
+   * Pictures kept with a deck go where the deck goes, unless a deck that lives elsewhere names them too (`was`: only those of
+   * this owner).
+   */
+  heldFollow(deck: string, was?: string | null): { id: string; owner: string }[] {
+    const o = this.rows.owner('presentation', deck);
+    if (!o) return [];
+    const to = o.user_id ?? BOOTH_HELD;
+    const from = was === null ? BOOTH_HELD : was;
+    const out: { id: string; owner: string }[] = [];
+    for (const m of this.heldNamed(deck)) {
+      const has = this.ownerOf('media', m)!;
+      if (has === to || (from !== undefined && has !== from)) continue;
+      if (
+        this.decksNaming(m, false).some((d) => {
+          const other = d === deck ? undefined : this.rows.owner('presentation', d);
+          return other && other.user_id !== o.user_id;
+        })
+      )
+        continue;
+      this.setOwner('media', m, to);
+      out.push({ id: m, owner: has });
+    }
+    return out;
+  }
+
+  /**
+   * Pictures a person put on decks of teams and Booth, and that no other deck shows. They are the person's while they are
+   * here, and stay with those decks when they go: nobody has to hand them over (design/35 §3).
+   */
+  private readonly stayers =
+    `SELECT o.id AS id, o.user_id AS owner, MIN(coalesce(d.user_id, 'team:booth')) AS stays
+      FROM owners o JOIN deck_names n ON n.what = o.id AND n.now = 1
+      JOIN owners d ON d.kind = 'presentation' AND d.id = n.deck
+     WHERE o.kind = 'media' AND o.user_id IS NOT NULL AND o.user_id NOT LIKE 'team:%'
+     GROUP BY o.id HAVING SUM(coalesce(d.user_id, 'team:booth') NOT LIKE 'team:%') = 0`;
+  private leaveBehind(person: string): void {
+    for (const m of this.q(`SELECT id, stays FROM (${this.stayers}) WHERE owner = ?`).all(person) as {
+      id: string;
+      stays: string;
+    }[])
+      this.setOwner('media', m.id, m.stays);
   }
 
   // ---- the Share window, moving, handing over ----
@@ -716,11 +930,24 @@ export class AccessStore {
     ];
   }
 
-  /** What an item would grant in another folder (undefined: in none). */
-  grantsIn(kind: 'presentation' | 'folder', id: string, folder: string | undefined): Grants {
-    const folderOf = (k: OwnedKind, i: string) =>
-      k === kind && i === id ? folder : this.rows.folderOf(k, i);
-    return this.grants(kind, id, { ...this.rows, folderOf }) ?? {};
+  /** What an item would grant in another folder (undefined: in none), as somebody else's. */
+  grantsIn(
+    kind: 'presentation' | 'folder',
+    id: string,
+    folder: string | undefined,
+    owner: string | null = this.rows.owner(kind, id)?.user_id ?? null,
+  ): Grants {
+    const here = (k: OwnedKind, i: string) => k === kind && i === id;
+    const folderOf = (k: OwnedKind, i: string) => (here(k, i) ? folder : this.rows.folderOf(k, i));
+    const ownerOf = (k: OwnedKind, i: string) =>
+      here(k, i) ? { user_id: owner, name: null } : this.rows.owner(k, i);
+    // What gave Booth its own decks goes with them out of it.
+    const was = this.rows.owner(kind, id)?.user_id ?? null;
+    const shares = (k: OwnedKind, i: string) => {
+      const all = this.rows.shares(k, i);
+      return here(k, i) && was === null && owner !== null ? all.filter((s) => s.with.kind !== 'booth') : all;
+    };
+    return this.grants(kind, id, { ...this.rows, folderOf, owner: ownerOf, shares }) ?? {};
   }
 
   /** Is this folder the other one, or somewhere inside it? */
@@ -751,21 +978,27 @@ export class AccessStore {
   }
 
   /**
-   * An item goes to another person, or to the church (`null`), which has it in Booth, or nobody would have a place to
-   * find it. `keep`: the former owner may still edit it. Pictures kept with a deck go to the person it goes to, unless
-   * another deck names them too; the church's deck goes on showing the former owner's, since media without an owner is the
-   * shared list. What is inside a folder keeps its own owners.
+   * An item goes to another person, a team, or Booth (`null`), with the pictures kept with it. `keep`: whoever had it may
+   * still edit it (given away), else it leaves them (moved). Folders: `Places` takes what is in them along.
    */
-  give(kind: 'presentation' | 'folder', id: string, to: string | null, keep: boolean): void {
-    const was = this.ownerOf(kind, id);
+  give(
+    kind: 'presentation' | 'folder',
+    id: string,
+    to: string | null,
+    keep = false,
+  ): { id: string; owner: string }[] {
+    const was = this.rows.owner(kind, id)?.user_id ?? null;
+    if (was === to) return [];
     this.setOwner(kind, id, to);
-    if (to) this.share(kind, id, { kind: 'user', id: to }, null);
-    else this.share(kind, id, { kind: 'booth' }, 'edit');
-    if (keep && was && was !== to) this.share(kind, id, { kind: 'user', id: was }, 'edit');
-    if (kind === 'presentation' && was && to)
-      for (const m of this.heldNamed(id))
-        if (this.ownerOf('media', m) === was && this.decksNaming(m, false).every((d) => d === id))
-          this.setOwner('media', m, to);
+    if (to === null) this.share(kind, id, { kind: 'booth' }, 'edit');
+    else {
+      if (was === null && !keep) this.share(kind, id, { kind: 'booth' }, null);
+      if (isPersons(to)) this.share(kind, id, { kind: 'user', id: to }, null);
+    }
+    const team = teamOf(was);
+    if (keep && was)
+      this.share(kind, id, team ? { kind: 'team', id: team } : { kind: 'user', id: was }, 'edit');
+    return kind === 'presentation' ? this.heldFollow(id, was) : [];
   }
 
   /**
@@ -776,8 +1009,11 @@ export class AccessStore {
   handOver(from: string, to: string): { decks: number; folders: number; media: number } {
     const move = (kind: OwnedKind) =>
       this.q(`UPDATE owners SET user_id = ? WHERE user_id = ? AND kind = ?`).run(to, from, kind).changes;
+    this.leaveBehind(from);
     const n = { decks: move('presentation'), folders: move('folder'), media: move('media') };
     move('job');
+    this.q(`UPDATE trash SET place = ? WHERE place = ?`).run(to, from);
+    this.q(`UPDATE trash_items SET owner = ? WHERE owner = ?`).run(to, from);
     // A share with the owner says nothing; left behind, it would come back when they give the item away.
     this.q(
       `DELETE FROM shares WHERE with_kind = 'user' AND with_id = ?
@@ -809,6 +1045,7 @@ export class AccessStore {
 
   /** A person is removed: what others shared with them goes. Refused while they own anything: hand it over first. */
   dropPerson(id: string): void {
+    this.leaveBehind(id);
     if (this.q(`SELECT 1 FROM owners WHERE user_id = ? AND kind <> 'job' LIMIT 1`).get(id))
       throw new HttpError(
         409,
@@ -817,6 +1054,11 @@ export class AccessStore {
       );
     this.rememberSharesWith('user', id);
     this.q(`DELETE FROM shares WHERE with_kind = 'user' AND with_id = ?`).run(id);
+    // Nor by what others have in the trash.
+    this.q(
+      `UPDATE trash_items SET shares = (SELECT json_group_array(json(s.value)) FROM json_each(shares) s
+          WHERE json_extract(s.value, '$.with.id') IS NOT ?1) WHERE instr(shares, ?1) > 0`,
+    ).run({ 1: id });
     // An import of theirs still on its way fails, for good: its row says so, or the next start would find it without an owner
     // and give it to the church (`adopt`). Work on a deck or picture that is there goes on: it is somebody else's by now.
     this.q(
@@ -827,8 +1069,11 @@ export class AccessStore {
     this.q(`DELETE FROM owners WHERE user_id = ? AND kind = 'job'`).run(id);
   }
 
-  /** An item is deleted: its records go, and what it granted is kept so that those who had it can be told. */
-  gone(kind: OwnedKind, id: string): void {
+  /**
+   * An item is deleted: its records go, and what it granted is kept so that those who had it can be told. `trashed`: what the
+   * deck names is kept too, for when it is restored; without an owner's row it opens nothing.
+   */
+  gone(kind: OwnedKind, id: string, trashed = false): void {
     const g = this.grants(kind, id);
     if (kind === 'presentation') for (const m of this.heldNamed(id)) this.remember('media', m);
     if (kind === 'folder') this.rememberTree(kind, id);
@@ -846,10 +1091,15 @@ export class AccessStore {
       ).run(GONE_KEPT);
     }
     for (const t of ['owners', 'shares']) this.q(`DELETE FROM ${t} WHERE kind = ? AND id = ?`).run(kind, id);
-    if (kind === 'presentation') {
-      this.q(`DELETE FROM deck_names WHERE deck = ?`).run(id);
-      this.q(`DELETE FROM deck_names_done WHERE deck = ?`).run(id);
+    if (kind === 'presentation' && !trashed) {
+      this.forgetNames(id);
     }
+  }
+
+  /** What a deck names, once it is deleted for good. */
+  forgetNames(deck: string): void {
+    this.q(`DELETE FROM deck_names WHERE deck = ?`).run(deck);
+    this.q(`DELETE FROM deck_names_done WHERE deck = ?`).run(deck);
   }
 
   /** The ids of deleted decks, folders and media this viewer never had. */
@@ -949,9 +1199,10 @@ export class AccessStore {
       | { decks: number; booth: string; admin: number }
       | undefined;
     if (!u) return undefined;
-    const teams = this.q(`SELECT team_id AS id FROM team_members WHERE user_id = ?`).all(id) as {
-      id: string;
-    }[];
+    const teams = this.q(
+      `SELECT m.team_id AS id, coalesce(r.manager, 0) AS manager FROM team_members m
+         LEFT JOIN team_roles r ON r.team_id = m.team_id AND r.user_id = m.user_id WHERE m.user_id = ?`,
+    ).all(id) as { id: string; manager: number }[];
     return {
       kind: 'person',
       id,
@@ -959,6 +1210,7 @@ export class AccessStore {
       booth: u.booth === 'run' || u.booth === 'prepare' ? u.booth : 'none',
       admin: u.admin === 1,
       teams: teams.map((t) => t.id),
+      manages: teams.filter((t) => t.manager === 1).map((t) => t.id),
     };
   }
 
@@ -1037,12 +1289,12 @@ export class AccessStore {
     ).map((r) => r.deck);
   }
 
-  /** Media kept with their decks (a person's, not in the shared list) that this deck names now. */
-  heldNamed(deck: string): string[] {
+  /** Media kept with their decks (not in the shared list) that this deck names now; `once`: or named in an older version. */
+  heldNamed(deck: string, once = false): string[] {
     return (
       this.q(
         `SELECT n.what AS id FROM deck_names n JOIN owners o ON o.kind = 'media' AND o.id = n.what
-           WHERE n.deck = ? AND n.now = 1 AND o.user_id IS NOT NULL`,
+           WHERE n.deck = ?${once ? '' : ' AND n.now = 1'} AND o.user_id IS NOT NULL`,
       ).all(deck) as { id: string }[]
     ).map((r) => r.id);
   }
@@ -1091,7 +1343,11 @@ export class AccessStore {
    */
   mayMakeAs(v: Viewer, kind: OwnedKind, id: string): boolean {
     if (v.kind === 'all') return true;
-    if (this.rows.owner(kind, id)) return false;
+    if (
+      this.rows.owner(kind, id) ||
+      this.q(`SELECT 1 FROM trash_items WHERE kind = ? AND id = ?`).get(kind, id)
+    )
+      return false;
     if (
       kind === 'folder' &&
       this.q(
@@ -1101,7 +1357,7 @@ export class AccessStore {
     )
       return false;
     const was = this.goneGrants(kind, id);
-    return !was || levelOf(v, was) === 'own';
+    return !was || atLeast(levelOf(v, was), 'team');
   }
 
   /** Someone sent this file: they have it, so they may name and open it. */
@@ -1247,6 +1503,18 @@ export class AccessStore {
         this.becameSong(id);
         found ||= !had && this.inBooth(id);
       }
+      // What nobody owned lives in Booth (design/35 §7): it is Booth's to edit, also what only everyone had until now.
+      const booths = this.q(
+        `INSERT INTO shares (kind, id, with_kind, with_id, can)
+           SELECT kind, id, 'booth', '', 'edit' FROM owners WHERE user_id IS NULL AND kind IN ('presentation','folder')
+         ON CONFLICT (kind, id, with_kind, with_id) DO UPDATE SET can = 'edit' WHERE can <> 'edit'`,
+      ).run().changes;
+      if (booths)
+        logAccess(this.db, {
+          what: 'moved_to_booth',
+          about: `${booths === 1 ? '1 deck or folder that nobody owned belongs' : `${booths} decks and folders that nobody owned belong`} to Booth now`,
+        });
+      found ||= booths > 0;
       // 0.21.0 kept songs from Decks: what a page there has of the library is without them.
       found ||= !!this.q(
         `SELECT 1 FROM presentations WHERE kind = 'song' AND NOT EXISTS (SELECT 1 FROM meta WHERE key = 'songs_in_decks')`,
@@ -1288,14 +1556,28 @@ export class AccessStore {
 
   /** The first item a PIN may not open: from now on an older build must not open this library (`refuseNewerDb`). */
   private markPrivate(kind: OwnedKind, id: string, g?: Grants): void {
-    if (!this.on || kind === 'job' || this.marked()) return;
+    if (!this.on || kind === 'job') return;
+    // A build that knows only people as owners would lose what is a team's.
+    if (kind !== 'media' && teamOf(this.rows.owner(kind, id)?.user_id)) this.mark(PLACES_FORMAT);
+    if (this.marked()) return;
     if (levelOf({ kind: 'pin' }, g ?? this.grants(kind, id))) return;
-    this.q(`INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`).run(
-      NEEDS_FORMAT,
-      String(LIBRARY_FORMAT),
-    );
+    this.mark(PRIVATE_FORMAT);
+  }
+
+  /** From now on only a build that knows this format opens the library. */
+  mark(format: number): void {
+    this.q(
+      `INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value
+         WHERE CAST(value AS INTEGER) < CAST(excluded.value AS INTEGER)`,
+    ).run({ 1: NEEDS_FORMAT, 2: String(format) });
   }
 }
+
+/** What each need takes at least (`share`: or `mayPass`). */
+const levelFor = (need: Need): ItemLevel => (need === 'manage' || need === 'share' ? 'team' : need);
+
+/** Where to: a folder, or the top of a place: `mine`, `booth`, or a team's id. */
+export type MoveTo = { folder?: string; place?: string };
 
 /** What a start says about accounts, once: a setting that is wrong, and a library that keeps access without them. */
 export function logAccounts(

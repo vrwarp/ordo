@@ -10,7 +10,7 @@ import { useCoarsePointer } from '../../components/pointer.ts';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { useLiveMediaIds } from '../../hooks.ts';
-import { accessTo, isShared, mayEdit, mayOwn } from '../../lib/access.ts';
+import { accessTo, isShared, mayEdit, mayManage } from '../../lib/access.ts';
 import { movesNote } from '../../lib/generated.ts';
 import {
   isPresentationPicture,
@@ -63,7 +63,7 @@ export function MediaTab() {
   // What is kept with someone's deck is here only to draw that deck. One's own shows, to add it to the shared media.
   const may = (m: Media) => {
     const a = accessTo(lib, 'media', m.id);
-    return { edit: mayEdit(a), del: mayOwn(a), add: !!a.held && !!a.mine };
+    return { edit: mayEdit(a), del: mayManage(a), add: !!a.held && !!a.mine };
   };
   const list = useMemo(
     () =>

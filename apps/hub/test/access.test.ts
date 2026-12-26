@@ -48,20 +48,39 @@ describe('the rule', () => {
       expect(levelOf(v, undefined)).toBeUndefined();
   });
 
-  it('a deck lent to Booth can be edited there, not deleted; the church’s own can', () => {
+  it('a deck lent to Booth can be edited there, not deleted; Booth’s own goes to the trash, and only an admin gives it away', () => {
     const lent: Grants = { ...maria, booth: 'edit' };
     const booth = person('ben', { decks: false, booth: 'prepare' });
     expect(levelOf(PIN, lent)).toBe('edit');
     expect(levelOf(booth, lent)).toBe('edit');
     expect(levelOf(person('ben'), lent)).toBeUndefined();
     expect(levelOf(PIN, { ...maria, booth: 'view' })).toBe('view');
-    expect(levelOf(PIN, church)).toBe('own');
-    expect(levelOf(booth, church)).toBe('own');
+    expect(levelOf(PIN, church)).toBe('team');
+    expect(levelOf(booth, church)).toBe('team');
+    expect(levelOf({ ...booth, admin: true } as Viewer, church)).toBe('own');
     // someone with Decks only edits what is everyone's, and does not delete it; an admin may
     expect(levelOf(person('ben'), church)).toBe('edit');
     expect(levelOf(person('ben', { admin: true }), church)).toBe('own');
     // without Decks, a share with everyone in Decks gives nothing
     expect(levelOf(booth, { ...maria, everyone: 'edit' })).toBeUndefined();
+  });
+
+  it('a team’s deck is its members’ to keep, and its managers’ and admins’ to give away', () => {
+    const g: Grants = { owner: 'team:youth', ownerName: 'Youth' };
+    expect(levelOf(person('ben', { teams: ['youth'] }), g)).toBe('team');
+    expect(levelOf(person('ben', { teams: ['youth'], manages: ['youth'] }), g)).toBe('own');
+    expect(levelOf(person('ben', { teams: ['youth', 'choir'], manages: ['choir'] }), g)).toBe('team');
+    expect(levelOf(person('ruth', { teams: ['youth'], admin: true }), g)).toBe('own');
+    // an admin who is not in it does not see it, and Booth has it only when it is shared
+    for (const v of [PIN, NOBODY, person('ann'), person('ruth', { admin: true, booth: 'run' })])
+      expect(levelOf(v, g)).toBeUndefined();
+    expect(levelOf(person('ben', { teams: ['youth'], booth: 'run' }), g, 'booth')).toBeUndefined();
+    expect(levelOf(PIN, { ...g, booth: 'edit' })).toBe('edit');
+    expect(accessOf(person('ben', { teams: ['youth'] }), g)).toMatchObject({
+      can: 'team',
+      share: true,
+      owner: { id: 'team:youth', name: 'Youth' },
+    });
   });
 
   it('shares add up: a person, their teams, everyone', () => {
@@ -110,7 +129,7 @@ describe('the rule', () => {
     expect(levelOf(person('ben'), song, 'booth')).toBeUndefined();
     // not more by a share: of the folder it lies in, say
     expect(levelOf(person('ben'), { ...song, everyone: 'edit', users: { ben: 'edit' } })).toBe('view');
-    expect(levelOf(person('ben', { booth: 'run' }), song, 'booth')).toBe('own');
+    expect(levelOf(person('ben', { booth: 'run' }), song, 'booth')).toBe('team');
     expect(levelOf(person('ben'), song)).toBe('view');
     // a person's: Booth has it to change, or else its owner, never none and never both
     const hers: Grants = { ...maria, song: true };
@@ -466,7 +485,7 @@ describe('the records', () => {
     expect(access.marked()).toBe(false);
     const d = deck(MARIA);
     expect(access.marked()).toBe(true);
-    expect(() => refuseNewerDb(db, LIBRARY_FORMAT - 1)).toThrow(/newer ordo/);
+    expect(() => refuseNewerDb(db, 0)).toThrow(/newer ordo/);
     expect(() => refuseNewerDb(db)).not.toThrow();
     db.prepare(`UPDATE meta SET value = 'what' WHERE key = ?`).run(NEEDS_FORMAT);
     expect(() => refuseNewerDb(db)).toThrow(/newer ordo/);
@@ -480,6 +499,38 @@ describe('the records', () => {
     open();
     expect(lib.unowned).toBe(1);
     expect(access.level(maria, 'presentation', d.id)).toBeUndefined();
+  });
+
+  it('a team’s deck keeps out the builds that know only people as owners', () => {
+    deck(MARIA);
+    expect(() => refuseNewerDb(db, 1)).not.toThrow();
+    deck({ owner: 'team:youth', booth: false, everyone: false });
+    expect(() => refuseNewerDb(db, 1)).toThrow(/newer ordo/);
+    expect(() => refuseNewerDb(db, LIBRARY_FORMAT)).not.toThrow();
+  });
+
+  it('a start moves what only everyone had into Booth, once, and lifts a person’s deck out of its folder', () => {
+    const f = folder(EVERYONES);
+    const all = deck(EVERYONES);
+    const hers = deck(MARIA);
+    // as 0.21 left them: no share with Booth, and her deck in the church's folder
+    db.prepare(`DELETE FROM shares WHERE with_kind = 'booth'`).run();
+    db.prepare(
+      `UPDATE presentations SET folder_id = ?1, json = json_set(json, '$.folderId', ?1) WHERE id = ?2`,
+    ).run({ 1: f.id, 2: hers.id });
+    const seq = lib.seq();
+    open();
+    expect(lib.changesSince(seq, { withTokens: false, viewer: PIN })).toBeUndefined();
+    expect(access.sharesOf('presentation', all.id)).toContainEqual({ with: { kind: 'booth' }, can: 'edit' });
+    expect(access.folderOf('presentation', hers.id)).toBeUndefined();
+    expect(access.ownerOf('presentation', hers.id)).toBe('maria');
+    // Booth and everyone keep it
+    expect(access.level(PIN, 'presentation', hers.id)).toBe('edit');
+    expect(access.level(ben, 'presentation', hers.id)).toBe('edit');
+    lib.emit([]);
+    const again = lib.seq();
+    open();
+    expect(lib.changesSince(again, { withTokens: false, viewer: PIN })?.changes).toEqual([]);
   });
 
   const EVERYONES: Maker = { owner: null, booth: true, everyone: true };
@@ -505,9 +556,16 @@ describe('the records', () => {
       expect(access.level(pin, kind, id)).toBeUndefined();
     };
     const unmark = () => db.prepare(`DELETE FROM meta WHERE key = ?`).run(NEEDS_FORMAT);
+    /** Hers, and Booth's to edit. */
+    const lentFolder = () => {
+      const f = folder(MARIA);
+      access.share('folder', f.id, { kind: 'booth' }, 'edit');
+      unmark();
+      return f;
+    };
 
     it('a deck that leaves the folder Booth had it by', () => {
-      const f = folder(EVERYONES);
+      const f = lentFolder();
       const d = deck(MARIA, { folderId: f.id });
       expect(access.marked()).toBe(false);
       save(d, { folderId: undefined });
@@ -515,7 +573,7 @@ describe('the records', () => {
     });
 
     it('a deck whose folder is deleted', () => {
-      const f = folder(EVERYONES);
+      const f = lentFolder();
       const d = deck(MARIA, { folderId: f.id });
       lib.folders.delete(f.id);
       lib.emit([{ kind: 'folder', id: f.id, deleted: true }]);
@@ -526,7 +584,7 @@ describe('the records', () => {
     });
 
     it('a folder that leaves the folder Booth had it by', () => {
-      const f = folder(EVERYONES);
+      const f = lentFolder();
       const sub = folder(MARIA, f.id);
       expect(access.marked()).toBe(false);
       const moved = lib.folders.update(sub.id, { ...sub, parentId: undefined });
@@ -682,7 +740,7 @@ describe('the records', () => {
     expect(access.jobMaker('on a deck', { presentationId: d.id })).toEqual(EVERYONES);
   });
 
-  it('a start finds the songs that no list shows: the church’s for Booth, a person’s for its owner', () => {
+  it('a start finds the songs that no list shows: a person’s for its owner', () => {
     const lists = (viewer: Viewer, app: 'booth' | 'decks') =>
       lib.snapshot({ withTokens: false, viewer, app }).presentations.map((p) => p.id);
     const f = folder(EVERYONES);
@@ -693,12 +751,13 @@ describe('the records', () => {
     db.prepare(
       `INSERT INTO shares (kind, id, with_kind, with_id, can) VALUES ('presentation', ?, 'everyone', '', 'edit')`,
     ).run(church.id);
-    expect(lists(PIN, 'booth')).toEqual([inFolder.id]);
+    // Booth has its own whatever the shares say
+    expect(lists(PIN, 'booth').sort()).toEqual([church.id, inFolder.id].sort());
     const seq = lib.seq();
     open();
     expect(lists(PIN, 'booth').sort()).toEqual([church.id, inFolder.id].sort());
-    // nobody was told of it: an older copy is read again
-    expect(lib.changesSince(seq, { withTokens: false, viewer: PIN })).toBeUndefined();
+    // it had them before the start wrote it down too, so there is nothing to tell
+    expect(lib.changesSince(seq, { withTokens: false, viewer: PIN })?.changes).toEqual([]);
     // Booth had this one by its folder only
     lib.folders.delete(f.id);
     lib.emit([{ kind: 'folder', id: f.id, deleted: true }]);

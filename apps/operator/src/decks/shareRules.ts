@@ -7,6 +7,8 @@ import type {
   ShareTargets,
   ShareWith,
 } from '@ordo/protocol';
+import { TEAM_OWNER } from '@ordo/protocol';
+import { teamOf } from '../lib/access.ts';
 import { aboutTeam, listWords } from './teamWords.ts';
 
 /** What the Share window shows and offers (design/34 §4.2), apart from how it is drawn. */
@@ -104,6 +106,7 @@ const plain = (s: string) =>
 export function targetsFor(
   t: Pick<ShareTargets, 'people' | 'teams'>,
   has: readonly ShareLine[],
+  /** Whose it is: a person's id, or a team's as an owner. */
   owner: string | undefined,
   typed: string,
   only?: 'people',
@@ -117,9 +120,15 @@ export function targetsFor(
   return [
     ...(only
       ? []
-      : t.teams.map(
-          (x): Target => ({ with: { kind: 'team', id: x.id }, name: x.name, about: `Team, ${aboutTeam(x)}` }),
-        )),
+      : t.teams
+          .filter((x) => `${TEAM_OWNER}${x.id}` !== owner)
+          .map(
+            (x): Target => ({
+              with: { kind: 'team', id: x.id },
+              name: x.name,
+              about: `Team, ${aboutTeam(x)}`,
+            }),
+          )),
     ...t.people
       .filter((x) => x.id !== owner)
       .map((x): Target => ({ with: { kind: 'user', id: x.id }, name: x.name, about: x.email })),
@@ -140,8 +149,8 @@ export function nobodyFound(
 ): string {
   const s = typed.trim();
   const who = admins.length && admins.length < 4 ? listWords(admins, 'or') : 'An admin';
-  if (!s) return `There’s nobody else to share with yet. ${who} can invite people.`;
-  if (asked?.failed) return `Couldn’t search for ${s}: ${asked.failed}`;
+  if (!s) return `There is nobody else to share with yet. ${who} can invite people.`;
+  if (asked?.failed) return `Could not look for ${s}: ${asked.failed}`;
   if (asked?.person) return `${asked.person.name} has it already.`;
   if (!wholeAddress(s)) return `Nobody here is called “${s}”. ${who} can invite them.`;
   return asked ? `Nobody here signs in with ${s}. ${who} can invite them.` : `Looking for ${s}…`;
@@ -153,11 +162,14 @@ export const playlistsUse = (n: number, what: Shared): string =>
 /** Asked before Booth loses something that playlists use; undefined: nothing to ask. */
 export function boothWarning(n: number | undefined, what: Shared): string | undefined {
   if (!n) return undefined;
-  return `${playlistsUse(n, what)} It will show as “Not shared with Booth”, and services will skip it.\n\nA service that is running now keeps its copy.`;
+  return `${playlistsUse(n, what)} There it will say “Not shared with Booth”, and a service goes on without it.\n\nA service that is running now keeps its copy.`;
 }
 
 /** One line on who can open the item now, for whoever may see its shares. */
 export function openTo(res: SharesRes, what: Shared): string {
+  const team = !res.owner ? 'Booth' : res.owner.id.startsWith(TEAM_OWNER) ? res.owner.name : undefined;
+  if (team)
+    return `Everyone in ${team} can open and change ${what === 'folder' ? 'everything in it' : 'it'}${res.shares.some((s) => s.with.kind !== 'booth' || res.owner) ? ', and so can the others here as it says' : ''}.`;
   if (res.shares.length)
     return what === 'folder'
       ? 'These people can open everything in the folder.'
@@ -179,9 +191,10 @@ export function knownShares(a: ItemAccess, teams: readonly { id: string; name: s
 
 /** Who can be asked to share it, said to someone who may only look at it, or has it by Booth. */
 export function askWhom(a: ItemAccess, what: Shared): string {
+  if (teamOf(a)) return `This ${what} belongs to ${a.owner?.name ?? 'Booth'}. Its people can share it.`;
   if (a.owner)
-    return `Anyone who can edit this ${what} in Decks can share it. Ask ${a.owner.name || 'its owner'}.`;
-  return `This ${what} belongs to the church. An admin or someone with Booth access can share it.`;
+    return `Whoever can edit this ${what} in Decks can share it. Ask ${a.owner.name || 'its owner'}.`;
+  return `Whoever can edit this ${what} in Decks can share it.`;
 }
 
 // ---- what others do with a deck or folder (design/34 §4.2) ----
@@ -190,7 +203,7 @@ export function askWhom(a: ItemAccess, what: Shared): string {
 export function takeOutWords(
   what: Shared,
   e: MoveEffect,
-  o: { owner?: string; church?: boolean; me?: string },
+  o: { owner?: string; team?: string; me?: string },
 ): string | undefined {
   if (!e.gains.length && !e.loses.length) return undefined;
   const names = (list: readonly string[]) =>
@@ -202,8 +215,8 @@ export function takeOutWords(
   return [
     o.owner
       ? `Nothing is deleted. The ${what} goes back to ${o.owner}, who is told.`
-      : o.church
-        ? 'Nothing is deleted.'
+      : o.team
+        ? `Nothing is deleted. The ${what} stays in ${o.team}.`
         : `Nothing is deleted. The ${what} stays in My decks.`,
     e.loses.length ? `Who loses access: ${names(e.loses)}.` : '',
     e.gains.length ? `Who gains access: ${names(e.gains)}.` : '',
@@ -213,10 +226,29 @@ export function takeOutWords(
     .join('\n\n');
 }
 
-/** What somebody did with the reader's own deck or folder, in one sentence. */
+/** What moving it to another place means, before it happens (design/35 §4); empty: it stays in the place it lives in. */
+export function handsWords(e: MoveEffect, what: Shared): string[] {
+  if (!e.owner) return [];
+  const n = e.others ?? 0;
+  return [
+    'mine' in e.owner
+      ? `It will be yours, in My decks. ${what === 'folder' ? 'What is in it goes along.' : 'Whoever it is shared with keeps it.'}`
+      : `${e.owner.name} will own this. ${e.final ? 'You can still edit it, but not move it out again.' : 'You manage it there, and can move it out again.'}`,
+    ...(n
+      ? [
+          `${n === 1 ? '1 item' : `${n} items`} in it ${n === 1 ? 'is' : 'are'} somebody else’s: ${n === 1 ? 'it stays' : 'they stay'} theirs, outside this folder, shared as before. They are told.`,
+        ]
+      : []),
+  ];
+}
+
+/** What somebody did with the reader's own deck or folder, or one of a team they manage, in one sentence. */
 export function fileNewsWords(n: FileNews): string {
   const by = n.by ?? 'Somebody with the booth PIN';
-  const it = `your ${n.kind === 'folder' ? 'folder' : 'deck'} “${n.name}”`;
+  const thing = n.kind === 'folder' ? 'folder' : 'deck';
+  const it = n.of ? `the ${thing} “${n.name}” of ${n.of}` : `your ${thing} “${n.name}”`;
+  if (n.left)
+    return `${by} moved the folder that ${it} was in to ${n.left.name}. The ${thing} is still yours, in My decks, and shared as before.`;
   if (n.move) {
     const { from, to } = n.move;
     const folder = (f: { name?: string }) =>

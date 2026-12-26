@@ -490,9 +490,9 @@ test('the Pages demo has Decks: a deck is changed, commented on and presented un
   await expect(page.locator('[data-slide-id]')).toHaveCount(7);
   await page.locator('[data-slide-id]').first().click();
 
-  await page.getByRole('button', { name: 'Present', exact: true }).click();
+  await page.getByRole('button', { name: 'Where to present' }).click();
   const opened = page.context().waitForEvent('page');
-  await page.getByRole('button', { name: /A window for a video call/ }).click();
+  await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
   const show = await opened;
   expect(new URL(show.url()).pathname).toBe('/ordo/output/');
   await page.bringToFront();
@@ -513,7 +513,7 @@ test('the Pages demo has Decks: a deck is changed, commented on and presented un
   await expect(page.locator('[data-count]')).toHaveText('2 / 7');
   await page.getByRole('button', { name: 'End show' }).click();
   await expect.poll(() => show.isClosed()).toBe(true);
-  // Present remembers where, and starts at the slide the show ended on.
+  // Present, on this screen now, starts at the slide the show ended on.
   const again = page.context().waitForEvent('page');
   await page.getByRole('button', { name: 'Present', exact: true }).click();
   await again;

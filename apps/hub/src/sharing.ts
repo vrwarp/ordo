@@ -296,6 +296,8 @@ export class Sharing {
       | undefined;
     const v = maker ? access.person(maker.user_id) : ({ kind: 'pin' } as const);
     if (v && access.may(v, 'presentation', r.presentation_id, 'share')) return true;
+    // In the trash it opens nothing, and works again when the deck is restored.
+    if (this.lib.db.prepare(`SELECT 1 FROM trash_items WHERE id = ?`).get(r.presentation_id)) return false;
     this.endLink(r.presentation_id, r.id);
     return false;
   }

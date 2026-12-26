@@ -219,7 +219,7 @@ function BibleKeysCard() {
     <section className="card col" style={{ gap: 10, marginTop: 24 }} data-bible-keys>
       <h3 style={{ margin: 0 }}>Bible passages in Decks</h3>
       <span className="muted small">
-        The World English Bible (WEBP) is included and needs nothing. For other translations each service
+        The World English Bible (WEB-P) is included and needs nothing. For other translations each service
         gives your church its own key: api.esv.org for the ESV, api.bible for the NIV, NLT and NIrV. The keys
         stay on this hub.
       </span>

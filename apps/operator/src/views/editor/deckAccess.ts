@@ -1,5 +1,5 @@
 import type { ItemAccess } from '@ordo/protocol';
-import { accessTo, hasOwners, mayEdit, mayOwn } from '../../lib/access.ts';
+import { accessTo, hasOwners, mayEdit, mayOwn, teamOf } from '../../lib/access.ts';
 import type { LibraryData } from '../../lib/libraryData.ts';
 
 /**
@@ -28,12 +28,12 @@ export function closedTo(
 
 /**
  * Whether a deck may be made a song by whoever is signed in. Songs are Booth's (design/34 §4.1): not made in Decks, and
- * someone's own deck only by them.
+ * someone's own deck only by them, and a team's not at all.
  */
 export function mayBeSong(lib: Pick<LibraryData, 'access'>, id: string, decks: boolean): boolean {
   if (!hasOwners(lib)) return true;
   const a = accessTo(lib, 'presentations', id);
-  return !decks && (!a.owner || mayOwn(a));
+  return !decks && (!a.owner || (mayOwn(a) && !teamOf(a)));
 }
 
 /** The line over a deck that cannot be changed; `unsaved`: with changes on this page that are not in it. */

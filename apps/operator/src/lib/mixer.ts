@@ -79,7 +79,7 @@ export function isKnown(spec: GeneratedSpec): boolean {
   const has = (layer: Parameters<typeof families>[0], key: string | undefined) =>
     key === undefined || families(layer).some(([, list]) => list.some(([k]) => k === key));
   return (
-    (spec.v === 1 || spec.v === MOTION_RECIPE) &&
+    [1, 2, MOTION_RECIPE].includes(spec.v) &&
     (
       [
         'field',
@@ -142,6 +142,7 @@ export function withOption(spec: GeneratedSpec, layer: OptionLayer, key: string 
       ...(blend ? [blend] : []),
       ...(amt ? [amt] : []),
       ...(layer === 'dust' ? (['density'] as const) : []),
+      ...(layer === 'shade' ? (['pan'] as const) : []),
     ];
     const rest = without(spec, layer, ...extras);
     return layer === 'light' && spec.light === 'hill' ? offHill(rest) : rest;
@@ -192,6 +193,10 @@ export function withTone(spec: GeneratedSpec, tone: ToneMode): GeneratedSpec {
 export function withSwell(spec: GeneratedSpec, swell: boolean): GeneratedSpec {
   return swell ? { ...spec, swell: true } : without(spec, 'swell');
 }
+
+/** The way a building or a landscape passes on and on; back and forth is omitted. */
+export const withPan = (spec: GeneratedSpec, pan: GeneratedSpec['pan']): GeneratedSpec =>
+  pan ? { ...spec, pan } : without(spec, 'pan');
 
 /** Independent movement speed (0 still to 1 upbeat). */
 export function withSpeed(spec: GeneratedSpec, speed: number): GeneratedSpec {

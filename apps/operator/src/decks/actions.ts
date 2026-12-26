@@ -1,20 +1,31 @@
 import { api, ApiFailure } from '@ordo/client';
 import { DEFAULT_THEME, newId, type Presentation } from '@ordo/domain';
-import { ACCOUNT_CODES, type Folder, type MoveEffect, type ShareReq, type SharesRes } from '@ordo/protocol';
+import {
+  ACCOUNT_CODES,
+  ACCOUNT_ROUTES,
+  type Folder,
+  type MoveEffect,
+  type MoveReq,
+  type MoveRes,
+  type ShareReq,
+  type SharesRes,
+} from '@ordo/protocol';
 import { removeLocal, upsertLocal, useLibrary } from '../state/library.ts';
 import { useSession } from '../state/session.ts';
 import { toast, whyNot } from '../state/toasts.ts';
 import { choiceDialog, confirmDialog } from '../components/Confirm.tsx';
-import { accessTo, hasOwners, mayManage, mayOwn } from '../lib/access.ts';
+import { accessTo, hasOwners, teamOf } from '../lib/access.ts';
+import { playlistsWith } from '../lib/boothDeck.ts';
 import { useUnsaved } from '../state/unsaved.ts';
 import { savedDeck } from './download.ts';
 import { freeName } from '../lib/copyName.ts';
 import { explainSaveError } from '../views/library/PresentationsTab.tsx';
 import { nameForNextUse } from './deckList.ts';
 import { boothWarning, type Shared, takeOutWords } from './shareRules.ts';
-import { goWhereItLands, homeListsNow, landing } from './homeStore.ts';
+import { goWhereItLands, homeListsNow, landing, placeQuery } from './homeStore.ts';
 import { editHash } from './route.ts';
 import { starterDeck, type StarterId } from './starters.ts';
+import { saidTrashed } from '../services/trash.ts';
 
 /**
  * What the hub refused, in plain words: its own sentence, except where it can only say that an item is not there. To
@@ -22,12 +33,13 @@ import { starterDeck, type StarterId } from './starters.ts';
  */
 export function refused(e: unknown, what: 'deck' | 'folder'): string {
   if (homeListsNow() && e instanceof ApiFailure && e.status === 404 && e.code !== ACCOUNT_CODES.accountsOff)
-    return `This ${what} is no longer available. It was deleted or is no longer shared with you.`;
+    return `This ${what} is not here for you any more. It was deleted, or nobody shares it with you now.`;
   if (e instanceof ApiFailure && e.status === 423) return explainSaveError(e);
   return whyNot(e);
 }
 
-export async function newDeck(starter: StarterId, wanted?: string): Promise<void> {
+/** `team`: whose it is when it goes into no folder (`newIn`). */
+export async function newDeck(starter: StarterId, wanted?: string, team?: string): Promise<void> {
   const s = starterDeck(starter);
   // A folder that is only to be looked at takes nothing new.
   const folderId = landing(homeListsNow(), wanted);
@@ -45,12 +57,16 @@ export async function newDeck(starter: StarterId, wanted?: string): Promise<void
     source: { kind: 'manual' },
   };
   try {
-    const saved = await api<Presentation>('/presentations', { method: 'POST', json: p });
+    const query = folderId ? '' : placeQuery(team);
+    const saved = await api<Presentation>(`/presentations${query && `?${query}`}`, {
+      method: 'POST',
+      json: p,
+    });
     upsertLocal('presentations', saved);
-    goWhereItLands(folderId);
+    goWhereItLands(folderId, team);
     location.hash = editHash(saved.id);
   } catch (e) {
-    toast(`Couldn’t create deck: ${refused(e, 'folder')}`, 'error');
+    toast(`Could not make a deck: ${refused(e, 'folder')}`, 'error');
   }
 }
 
@@ -139,17 +155,22 @@ export async function outOfBoothAgreed(what: Shared, id: string): Promise<boolea
 export const pathOf = (kind: 'deck' | 'folder', id: string): string =>
   `/${kind === 'deck' ? 'presentations' : 'folders'}/${encodeURIComponent(id)}`;
 
-/** A new folder, shared at once when it is made in a team's list or in Everyone's. */
+/** A new folder: a team's when it is made on its page, and shared at once when it is made in Everyone's. */
 export async function makeFolder(
   name: string,
   parentId: string | undefined,
   share: ShareReq['with'] | undefined,
+  team?: string,
 ): Promise<Folder | undefined> {
   let f: Folder;
   try {
-    f = await api<Folder>('/folders', { method: 'POST', json: { name, ...(parentId ? { parentId } : {}) } });
+    const query = parentId ? '' : placeQuery(team);
+    f = await api<Folder>(`/folders${query && `?${query}`}`, {
+      method: 'POST',
+      json: { name, ...(parentId ? { parentId } : {}) },
+    });
   } catch (e) {
-    toast(`Couldn’t create folder: ${refused(e, 'folder')}`, 'error');
+    toast(`Could not make the folder: ${refused(e, 'folder')}`, 'error');
     return undefined;
   }
   upsertLocal('folders', f);
@@ -158,7 +179,7 @@ export async function makeFolder(
       await putShare(pathOf('folder', f.id), { with: share, can: 'edit' });
     } catch (e) {
       toast(
-        `Created “${f.name}”, but only you can open it. Sharing failed: ${refused(e, 'folder')}`,
+        `“${f.name}” is made, but only you can open it. Sharing it did not work: ${refused(e, 'folder')}`,
         'error',
         10_000,
       );
@@ -173,20 +194,55 @@ export async function patchFolder(f: Folder, patch: Partial<Folder>): Promise<bo
     if (!had || said('folders', f.id)) upsertLocal('folders', saved);
     return true;
   } catch (e) {
-    toast(`Couldn’t update “${f.name}”: ${refused(e, 'folder')}`, 'error');
+    toast(`Could not change “${f.name}”: ${refused(e, 'folder')}`, 'error');
     return false;
   }
 }
 
-/** Into another folder, or into none (`undefined`). */
-export async function moveTo(what: Shared, id: string, to: string | undefined): Promise<boolean> {
-  const lib = useLibrary.getState().data;
-  if (what === 'deck') {
-    const deck = lib.presentations.find((p) => p.id === id);
-    return !!deck && patchDeck(deck, { folderId: to });
+const UNDO_SAID_MS = 15_000;
+/**
+ * Into a folder, or to the top of a place; `{}`: out of its folder. It may change hands by that, and be out of this person's
+ * reach: so the message has Undo, for as long as it is there (the hub allows it for ten minutes).
+ */
+export async function moveTo(
+  what: Shared,
+  id: string,
+  to: MoveReq,
+  name: string,
+  where?: string,
+): Promise<boolean> {
+  try {
+    const { undo } = await api<MoveRes>(`${pathOf(what, id)}/move`, { method: 'POST', json: to });
+    toast(where ? `“${name}” is in ${where} now.` : `“${name}” is moved.`, 'ok', UNDO_SAID_MS, {
+      label: 'Undo',
+      run: () => void undoMove(undo, name),
+    });
+    return true;
+  } catch (e) {
+    toast(`Could not move “${name}”: ${refused(e, what)}`, 'error', 8000);
+    return false;
   }
-  const folder = lib.folders.find((f) => f.id === id);
-  return !!folder && patchFolder(folder, { parentId: to });
+}
+
+async function undoMove(undo: string, name: string): Promise<void> {
+  try {
+    await api(`${ACCOUNT_ROUTES.moves}/${encodeURIComponent(undo)}/undo`, { method: 'POST' });
+    toast(`“${name}” is back where it was.`, 'ok');
+  } catch (e) {
+    toast(whyNot(e), 'error', 8000);
+  }
+}
+
+/** Ends what a deck or folder is lent to a team, or to Booth. */
+export async function unlend(what: Shared, id: string, name: string, team: string, teamName: string) {
+  if (team === 'booth' && !(await outOfBoothAgreed(what, id))) return;
+  try {
+    const w: ShareReq['with'] = team === 'booth' ? { kind: 'booth' } : { kind: 'team', id: team };
+    await putShare(pathOf(what, id), { with: w, can: null });
+    toast(`“${name}” is not shared with ${teamName} any more.`, 'ok');
+  } catch (e) {
+    toast(refused(e, what), 'error', 8000);
+  }
 }
 
 /** Out of its folder, back with its owner alone: asked first only when somebody loses it by that. */
@@ -207,71 +263,119 @@ export async function takeOut(what: Shared, id: string): Promise<void> {
     return;
   }
   const me = useSession.getState().me?.person?.name;
-  const text = takeOutWords(what, effect, { owner, church: !!a && !a.owner, me });
+  // In a team it stays the team's, at the top of its page.
+  const team = a && teamOf(a) ? (a.owner?.name ?? 'Booth') : undefined;
+  const text = takeOutWords(what, effect, { owner: team ? undefined : owner, team, me });
   if (text && !(await confirmDialog(`Take “${name}” out of “${from}”?`, text, 'Take it out'))) return;
-  if (await moveTo(what, id, undefined))
-    toast(`“${name}” is not in “${from}” any more.${owner ? ` It is with ${owner}.` : ''}`, 'ok');
+  await moveTo(what, id, {}, name, team ?? (a?.mine ? 'My decks' : `the decks of ${owner ?? 'its owner'}`));
 }
 
 export async function deleteFolder(f: Folder): Promise<void> {
   try {
     await api(pathOf('folder', f.id), { method: 'DELETE' });
     removeLocal('folders', f.id);
+    void saidTrashed(f.id, f.name);
   } catch (e) {
     toast(`Could not delete “${f.name}”: ${refused(e, 'folder')}`, 'error');
   }
 }
 
-/**
- * "Remove…": asks whether a deck is put away (Archive) or deleted for good. An archived one can only be deleted, and with
- * accounts only its owner deletes one.
- */
-export async function removeDeck(id: string): Promise<void> {
+/** "“Sunday” and “Easter”": the playlists a deck is in, for a question before it goes. */
+const usedBy = (id: string): string =>
+  playlistsWith(useLibrary.getState().data.playlists, id)
+    .map((n) => `“${n}”`)
+    .join(', ');
+
+/** Puts a deck away: it leaves every list, and stays where it lives. Asked first when a playlist needs it. */
+export async function archiveDeck(id: string): Promise<void> {
+  const deck = useLibrary.getState().data.presentations.find((p) => p.id === id);
+  if (!deck) return;
+  const used = usedBy(id);
+  if (
+    used &&
+    !(await confirmDialog(
+      `Archive “${deck.title}”?`,
+      `It is in ${used}, for a service. It leaves everyone’s lists, and you can restore it from “Archived”.`,
+      'Archive',
+    ))
+  )
+    return;
+  // What its editor has not saved yet is saved first.
+  const p = await savedDeck(id);
+  if (!p || !(await patchDeck(p, { archived: true }))) return;
+  toast(`“${p.title}” is archived.`, 'ok', 12_000, {
+    label: 'Undo',
+    run: () => {
+      const now = useLibrary.getState().data.presentations.find((x) => x.id === id);
+      if (now) void restoreDeck(now);
+    },
+  });
+  location.hash = '#/';
+}
+
+/** Deletes a deck: into the trash of the place it lives in, for 30 days. */
+export async function trashDeck(id: string): Promise<void> {
   const data = useLibrary.getState().data;
   const deck = data.presentations.find((p) => p.id === id);
   if (!deck) return;
-  const access = accessTo(data, 'presentations', id);
-  const archives = !deck.archived && mayManage(access);
-  const deletes = mayOwn(access);
-  if (!archives && !deletes) return;
-  const used = data.playlists.filter((l) =>
-    l.items.some((i) => 'presentationId' in i && i.presentationId === id),
-  );
+  const a = accessTo(data, 'presentations', id);
+  const team = teamOf(a);
+  const used = usedBy(id);
+  const text = [
+    `It goes to the trash for 30 days. ${team ? `Anyone in ${a.owner?.name ?? 'Booth'} can restore it.` : 'You can restore it.'}`,
+    ...(!team && (a.shared || a.booth || a.everyone || a.teams?.length)
+      ? ['The people you share it with lose it too.']
+      : []),
+    ...(used ? [`It is in ${used}. A service leaves it out while it is in the trash.`] : []),
+  ].join('\n\n');
+  if (!(await confirmDialog(`Delete “${deck.title}”?`, text, 'Delete', true))) return;
+  if (!(await deleteDeck(deck))) return;
+  await useUnsaved.getState().items[`pres:${id}`]?.discard();
+  void saidTrashed(id, deck.title);
+  location.hash = '#/';
+}
+
+/**
+ * "Remove…", on a hub without accounts, which has no trash: asks whether a deck is put away (Archive) or deleted for good. An
+ * archived one can only be deleted.
+ */
+export async function removeDeck(id: string): Promise<void> {
+  const data = useLibrary.getState().data;
+  if (hasOwners(data)) return trashDeck(id);
+  const deck = data.presentations.find((p) => p.id === id);
+  if (!deck) return;
+  const used = usedBy(id);
   const what = await choiceDialog({
     title: `Remove “${deck.title}”?`,
     text: [
-      ...(archives
-        ? [
-            hasOwners(data)
-              ? `Archiving hides it from everyone’s lists${access.booth ? ' and from Booth' : ''}. You can restore it from “Archived” at the bottom of the sidebar.`
-              : 'Archiving hides it from your deck list. You can restore it from “Archived” on the home page.',
-          ]
-        : []),
-      ...(deletes ? ['Deleting permanently removes it and its version history for everyone.'] : []),
-      ...(used.length ? [`It is in ${used.map((l) => `“${l.name}”`).join(', ')}, for a service.`] : []),
+      ...(deck.archived
+        ? []
+        : ['Archive puts it away. You can restore it from “Archived” on the home page.']),
+      'Delete removes it and its history for everyone, for good.',
+      ...(used ? [`It is in ${used}, for a service.`] : []),
     ].join('\n\n'),
     cancelValue: 'cancel',
     choices: [
       { value: 'cancel', label: 'Cancel' },
-      ...(deletes ? [{ value: 'delete' as const, label: 'Delete', tone: 'danger' as const }] : []),
-      ...(archives
-        ? [{ value: 'archive' as const, label: 'Archive', tone: 'primary' as const, autoFocus: true }]
-        : []),
+      { value: 'delete' as const, label: 'Delete', tone: 'danger' as const },
+      ...(deck.archived
+        ? []
+        : [{ value: 'archive' as const, label: 'Archive', tone: 'primary' as const, autoFocus: true }]),
     ],
   });
   if (what === 'archive') {
     // What its editor has not saved yet is saved first.
     const p = await savedDeck(id);
     if (!p || !(await patchDeck(p, { archived: true }))) return;
-    toast(`Archived “${p.title}”.`, 'ok');
+    toast(`“${p.title}” is archived.`, 'ok');
   } else if (what === 'delete') {
     if (!(await deleteDeck(deck))) return;
     await useUnsaved.getState().items[`pres:${id}`]?.discard();
-    toast(`Deleted “${deck.title}”.`, 'ok');
+    toast(`“${deck.title}” is deleted.`, 'ok');
   } else return;
   location.hash = '#/';
 }
 
 export async function restoreDeck(p: Presentation): Promise<void> {
-  if (await patchDeck(p, { archived: false })) toast(`Restored “${p.title}”.`, 'ok');
+  if (await patchDeck(p, { archived: false })) toast(`“${p.title}” is back with the other decks.`, 'ok');
 }

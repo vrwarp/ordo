@@ -66,16 +66,44 @@ test('a speaker makes a deck, it saves by itself, and they present it with notes
       .poll(async () => slidesOf((await decks()).find((d) => d.id === deck.id)!).length)
       .toBe(before + 1);
 
-    // Present: asked where the first time.
-    await page
-      .locator('.ed-toolbar, .editor')
-      .getByRole('button', { name: 'Present', exact: true })
-      .first()
-      .click();
-    const opened = page.context().waitForEvent('page');
-    await page.getByRole('button', { name: /A window for a video call/ }).click();
-    const show = await opened;
-    await expect(page.locator('.presenter')).toBeVisible();
+    // Present fills this screen, every time; the arrow beside it has the other places, and is not remembered.
+    const presentOn = async (press: () => Promise<void>, where: string) => {
+      const opened = page.context().waitForEvent('page');
+      await press();
+      const show = await opened;
+      expect(new URL(show.url()).searchParams.get('where')).toBe(where);
+      await expect(page.locator('.presenter')).toBeVisible();
+      return show;
+    };
+    const pressPresent = () => page.getByRole('button', { name: 'Present', exact: true }).click();
+    const inWindow = async () => {
+      await page.getByRole('button', { name: 'Where to present' }).click();
+      await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
+    };
+    for (const [press, where] of [
+      [inWindow, 'window'],
+      [pressPresent, 'here'],
+    ] as const) {
+      const one = await presentOn(press, where);
+      await page.bringToFront();
+      await page.getByRole('button', { name: 'End show' }).click();
+      await expect.poll(() => one.isClosed()).toBe(true);
+    }
+    // On this screen the window is the show: closing it leads straight back to the editor.
+    await (await presentOn(pressPresent, 'here')).close();
+    await expect(page.locator('.presenter')).toHaveCount(0);
+    await expect(page.getByLabel('Deck title')).toBeVisible();
+    // A window for a call that is closed can be opened again: the show and the notes stay.
+    const call = await presentOn(inWindow, 'window');
+    await call.close();
+    await expect(page.locator('[data-window-closed]')).toBeVisible();
+    await page.getByRole('button', { name: 'End show' }).click();
+    // No second screen here: it says so, and starts nothing.
+    await page.getByRole('button', { name: 'Where to present' }).click();
+    await page.getByRole('menuitem', { name: 'Present on the other screen' }).click();
+    await expect(page.getByText(/^No second screen was found/)).toBeVisible();
+    await expect(page.locator('.presenter')).toHaveCount(0);
+    const show = await presentOn(inWindow, 'window');
     await page.getByRole('button', { name: '‹ Back' }).click();
     await expect(page.locator('[data-count]')).toHaveText(new RegExp(`^1 / ${before + 1}$`));
     await expect(page.locator('.notes-text')).toHaveText('Welcome everyone');

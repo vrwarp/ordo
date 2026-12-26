@@ -18,7 +18,7 @@ import {
 import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useLive } from '../state/live.ts';
 import { selectSlide } from '../views/editor/editorStore.ts';
-import { startPresenting } from './PresentDialog.tsx';
+import { startPresenting } from './present.ts';
 import {
   cleanPrefs,
   MAX_SPLIT,

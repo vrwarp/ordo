@@ -194,18 +194,16 @@ describe('what a hub with accounts says of others', () => {
     await maria.fetch(`/presentations/${gone.id}`, { method: 'DELETE' });
     const check = (c: Client) => c.json<PlaylistCheckRes>(`/playlists/${pl.id}/check`);
     const line = (d: Presentation, o: object) => ({ itemId: `row-${d.id}`, ...o });
-    const hersAndGone = [line(hers, { why: 'not_shared', owner: 'Maria' }), line(gone, { why: 'gone' })];
+    const hersAndGone = [line(hers, { why: 'not_shared', owner: 'Maria' }), line(gone, { why: 'trash' })];
     expect(await check(ben)).toEqual({
       missing: [...hersAndGone, line(own, { why: 'not_shared', yours: true })],
     });
     const pins = await check(booth);
     expect(pins).toEqual({ missing: [...hersAndGone, line(own, { why: 'not_shared', owner: 'Ben' })] });
     expect(JSON.stringify(pins)).not.toMatch(/secret|deleted/);
-    // the church's deck that Decks has and Booth has not: there is nobody to name
+    // given to Booth, it is there: nothing is missing
     hub.lib.access.setOwner('presentation', own.id, null);
-    hub.lib.access.share('presentation', own.id, { kind: 'everyone' }, 'view');
-    hub.lib.access.share('presentation', own.id, BOOTH as never, null);
-    expect((await check(booth)).missing.at(-1)).toEqual(line(own, { why: 'not_shared' }));
+    expect((await check(booth)).missing).toEqual(hersAndGone);
   });
 
   it('the versions of a deck and a theme say who saved, not from where', async () => {
@@ -258,7 +256,8 @@ describe('folders that are closed by now', () => {
     // from before accounts: the folder was deleted, and its deck still names it
     const f = await makeFolder(ben, 'Old');
     const old = await make(ben, 'Left behind', { folderId: f.id });
-    await ben.fetch(`/folders/${f.id}`, { method: 'DELETE' });
+    hub.lib.db.prepare(`DELETE FROM folders WHERE id = ?`).run(f.id);
+    hub.lib.db.prepare(`DELETE FROM owners WHERE kind = 'folder' AND id = ?`).run(f.id);
     const left = await make(ben, 'Copy', { folderId: f.id }, `?copyOf=${old.id}`);
     expect(left.folderId).toBeUndefined();
     // a deck lent to Booth out of a private folder, and one in a folder to look at
