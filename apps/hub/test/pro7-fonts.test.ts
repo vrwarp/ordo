@@ -195,6 +195,14 @@ describe('importPro7Batched', () => {
     });
     expect(r.fonts).toEqual([font('Avenir', ['Avenir-Book'], 15, 3)]);
   });
+  it('keeps which media are backgrounds, whichever batch says so', async () => {
+    let n = 0;
+    const r = await importPro7Batched(files(), {
+      batch: 1,
+      run: async () => empty({ media: [{ key: 'k', path: 'bg.mp4', background: n++ === 1 }] }),
+    });
+    expect(r.media).toEqual([{ key: 'k', path: 'bg.mp4', background: true }]);
+  });
   it('says nothing for an importer that reports no families', async () => {
     expect((await importPro7Batched(files(), { batch: 1, run: async () => empty() })).fonts).toBeUndefined();
   });
