@@ -29,7 +29,7 @@ import { AccountButton } from '../views/account/AccountButton.tsx';
 import { useArrival } from '../views/auth/arrival.ts';
 import { ArrivalOver, ArrivalPage, useMustStay } from '../views/auth/ArrivalHost.tsx';
 import { LoginView } from '../views/auth/LoginView.tsx';
-import { copyDeck, newDeck, removeDeck } from './actions.ts';
+import { archiveDeck, copyDeck, newDeck, removeDeck } from './actions.ts';
 import { checkBibleOn, useBibleOn } from './bibleOn.ts';
 import { shareDeck, useAsk } from './dialogs.ts';
 import { downloadItems } from './download.ts';
@@ -188,6 +188,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
       share: shareDeck,
       copy: copyDeck,
       remove: (id) => void removeDeck(id),
+      archive: (id) => void archiveDeck(id),
       slidesFrom: async (file, tell) => (await import('./slidesFrom.ts')).slidesFrom(file, tell),
       googleSlides: async (copy, tell) => (await import('./googlePaste.ts')).googleSlides(copy, tell),
       file: (p) => [

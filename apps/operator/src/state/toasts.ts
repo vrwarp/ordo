@@ -1,14 +1,28 @@
 import { NO_ANSWER } from '@ordo/client';
 import { create } from 'zustand';
 
-export type Toast = { id: number; kind: 'info' | 'warn' | 'error' | 'ok'; text: string; sticky?: boolean };
+export type Toast = {
+  id: number;
+  kind: 'info' | 'warn' | 'error' | 'ok';
+  text: string;
+  sticky?: boolean;
+  act?: ToastAct;
+};
+/** One button in the message, such as Undo: the message goes when it is pressed. */
+export type ToastAct = { label: string; run: () => void };
 
 export const useToasts = create<{ list: Toast[] }>(() => ({ list: [] }));
 
 let n = 0;
-export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000): number {
+export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, act?: ToastAct): number {
   const id = ++n;
-  useToasts.setState((s) => ({ list: [...s.list.slice(-4), { id, kind, text, sticky: ms <= 0 }] }));
+  useToasts.setState((s) => ({
+    // One way back at a time, the last: messages that stay longer would pile up.
+    list: [
+      ...s.list.filter((t) => !act || !t.act).slice(-4),
+      { id, kind, text, sticky: ms <= 0, ...(act ? { act } : {}) },
+    ],
+  }));
   if (ms > 0) setTimeout(() => dismissToast(id), ms);
   return id;
 }

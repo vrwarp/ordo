@@ -55,6 +55,7 @@ import {
 import { registerAccountRoutes } from './routes-accounts.ts';
 import { registerBoothRoutes } from './routes-booth.ts';
 import { registerShareRoutes } from './routes-shares.ts';
+import { startTrash } from './trash.ts';
 import { Store } from './store.ts';
 import { validate } from './validate.ts';
 
@@ -92,6 +93,7 @@ const SeenReq = z
         booth: BoothLevel,
         admin: z.boolean(),
         teams: z.array(Id).max(1000),
+        manages: z.array(Id).max(1000).optional(),
       })
       .strict(),
     decks: z.array(Id).max(10_000),
@@ -490,6 +492,7 @@ export async function createLibraryProcess(
   backfill.start();
   collector.start();
   revisionTitles.start();
+  const stopTrash = startTrash(ctx);
   if (cfg.scheduleBackups) backups.schedule();
   // The library lists its fonts to the live process and the editor: it says ready once the bundled fonts are
   // registered, at most `fontsWaitMs` (a restart finds every row unchanged and waits for nothing).
@@ -536,6 +539,7 @@ export async function createLibraryProcess(
       prerenderKeys.stop();
       backfill.stop();
       collector.stop();
+      stopTrash();
       backups.stop();
       revisionTitles.stop();
       fonts.stop();
