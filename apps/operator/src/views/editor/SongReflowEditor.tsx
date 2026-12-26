@@ -1,6 +1,5 @@
 import {
   type Arrangement,
-  formatSongCredits,
   type MidiTrigger,
   newId,
   type Presentation,
@@ -10,8 +9,8 @@ import {
   titleSectionId,
   titleSlideId,
 } from '@ordo/domain';
-import { type ReactNode, useMemo, useRef, useState } from 'react';
-import { type ContextMenuEntry, isMac, openContextMenu } from '../../components/ContextMenu.tsx';
+import { type ReactNode, useMemo, useState } from 'react';
+import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { Menu } from '../../components/Menu.tsx';
 import {
@@ -26,62 +25,20 @@ import {
   blankSection,
   freeCode,
   insertSection,
-  sectionCode,
   upsertArrangement,
 } from '../../lib/arrangement.ts';
 import { sectionTone } from '../../lib/sectionColors.ts';
 import { useLibrary } from '../../state/library.ts';
-import { toast } from '../../state/toasts.ts';
 import { BackgroundPicker } from './BackgroundPicker.tsx';
-import { composing, historyKey } from './editorKeys.ts';
-import { change, redo, selectSlide, undo, useEditor } from './editorStore.ts';
+import { change, useEditor } from './editorStore.ts';
 import { LookPreviews } from './LookPreviews.tsx';
-import { NoteFormatButtons, setSlideNotes } from './NoteField.tsx';
-import { handleSpeakerNoteKeyDown } from './noteEditing.ts';
-import {
-  newSlideFor,
-  renameSection,
-  resetSlideToTheme,
-  setTitleSlide,
-  type TextPiece,
-  updateSlide,
-} from './ops.ts';
-import { REFLOW_MAX, REFLOW_MIN } from './ops/song.ts';
-import {
-  addSectionAction,
-  addSlideAction,
-  deleteSectionAction,
-  deleteSlideAction,
-  freeLabel,
-  SECTION_PRESETS,
-  themeNow,
-} from './slideActions.ts';
+import { newSlideFor, setTitleSlide, updateSlide } from './ops.ts';
+import { themeNow } from './slideActions.ts';
 import { slideMenu } from './slideMenu.ts';
-import { reflowNow } from './songActions.ts';
 import { SongInfoFields, TitleField } from './SongInfoFields.tsx';
-import {
-  caretPieces,
-  markerPieces,
-  scriptLines,
-  scriptText,
-  splitScript,
-  twoLinePieces,
-  typeScript,
-} from './songScript.ts';
+import { ReflowLines } from './ReflowLines.tsx';
+import { type ScriptLighting, SongScript } from './SongScript.tsx';
 import { ThemeControl } from './ThemeControl.tsx';
-
-/** The key that splits a slide at the caret, as this computer's keyboard names it. */
-const SPLIT_KEY = isMac ? 'Option+Enter' : 'Alt+Enter';
-
-/** Cues a band reads often, one press each. */
-const BAND_CUES = ['[BUILD]', '[SOFT / PADS]', '[HOLD]'] as const;
-
-const focusLyrics = (slideId: string, caret?: number) =>
-  requestAnimationFrame(() => {
-    const el = document.querySelector<HTMLTextAreaElement>(`textarea[data-reflow-slide="${slideId}"]`);
-    el?.focus();
-    if (caret !== undefined) el?.setSelectionRange(caret, caret);
-  });
 
 export function SongReflowEditor(props: {
   presentation: Presentation;
@@ -166,57 +123,141 @@ export function SongReflowEditor(props: {
     });
   };
 
-  /**
-   * Split slide `slideId` (one undo step) and move the focus to the first new slide's field, its caret at the
-   * start: `pieces` cut the slide's lyric text (songScript.ts); `typed` stores the field's new value first.
-   */
-  const splitInto = (
-    slideId: string,
-    pieces: (text: string) => TextPiece[] | null,
-    typed?: { text: string; caret?: number },
-  ) => {
-    if (readOnly) return false;
-    let focusSlideId: string | undefined;
-    change((prev) => {
-      const out = splitScript(prev, slideId, pieces, themeNow(prev), typed);
-      focusSlideId = out.ids[0];
-      return out.p;
-    });
-    if (!focusSlideId) return false;
-    const targetId = focusSlideId;
-    setPreviewingTitle(false);
-    selectSlide(targetId);
-    focusLyrics(targetId, 0);
-    return true;
+  const slideLight = (slide: Slide) => {
+    const trigger = slideMidiTrigger(slide);
+    const key = `sl:${slide.id}`;
+    return { trigger, key, open: openMidiKey === key, badge: midiTriggerBadge(trigger, midiPresets) };
   };
-
-  /**
-   * Split at cursor (the button and Alt+Enter): at the caret of this slide's field, and only while that field has
-   * the focus (a field never focused reports a caret at 0). At the end: an empty next slide; at the start or
-   * without the focus: nothing but a word on what to do (`caretPieces`).
-   */
-  const splitAtCursor = (slideId: string) => {
-    if (readOnly) return;
-    const el = document.querySelector<HTMLTextAreaElement>(`textarea[data-reflow-slide="${slideId}"]`);
-    const caret = el && document.activeElement === el ? el.selectionStart : 0;
-    if (!caret || !splitInto(slideId, (text) => caretPieces(text, caret)))
-      toast('Put the cursor in the words where the next slide starts, then split.', 'warn');
-  };
-
-  const updateSlideText = (slideId: string, text: string, caret?: number) => {
-    if (readOnly) return;
-    // '---' and Enter: the words before it stay, the rest goes on new slides (runs and styles kept).
-    if (markerPieces(text) && splitInto(slideId, markerPieces, { text, caret })) return;
-    change((prev) => typeScript(prev, slideId, text, themeNow(prev), caret), `reflow-text:${slideId}`);
-  };
-
-  /** `add` makes a slide and opens it (slideActions.ts); its field takes the focus. */
-  const addAndFocus = (add: () => string | undefined) => {
-    if (readOnly) return;
-    setPreviewingTitle(false);
-    const id = add();
-    if (id) focusLyrics(id);
-  };
+  const lighting: ScriptLighting | undefined = showMidi
+    ? {
+        sectionButton: (sec) => {
+          const badge = midiTriggerBadge(sec.midi, midiPresets);
+          const key = `sec:${sec.id}`;
+          const isOpen = openMidiKey === key;
+          return (
+            <button
+              type="button"
+              className={`small ${isOpen ? 'on' : badge ? '' : 'ghost'}`}
+              title={
+                badge
+                  ? `Lighting when ${sec.label} starts: ${badge.title}`
+                  : `Choose lighting for when ${sec.label} starts`
+              }
+              style={{
+                borderLeft: badge?.color ? `3px solid ${badge.color}` : undefined,
+              }}
+              onClick={() => setOpenMidiKey(isOpen ? null : key)}
+            >
+              <Icon name="lights" size={13} />
+              <span>{badge ? badge.label : 'Lighting'}</span>
+            </button>
+          );
+        },
+        sectionPanel: (sec) =>
+          openMidiKey === `sec:${sec.id}` && (
+            <div className="card col small" style={{ gap: 8, background: 'var(--panel)', padding: 12 }}>
+              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <b>Lighting when “{sec.label}” starts</b>
+                <button type="button" className="small ghost" onClick={() => setOpenMidiKey(null)}>
+                  Done
+                </button>
+              </div>
+              <MidiTriggerPicker
+                value={sec.midi}
+                disabled={readOnly}
+                onChange={(midi) => setSectionMidi(sec.id, midi)}
+                hint="Saved with the song, for every service. It fires each time the section comes round."
+              />
+            </div>
+          ),
+        slideBadge: (slide) => {
+          const { badge: slideMidiBadge, key: slideMidiKey, open: slideMidiOpen } = slideLight(slide);
+          return (
+            slideMidiBadge && (
+              <button
+                type="button"
+                className={`small ${slideMidiOpen ? 'on' : ''}`}
+                title={`Lighting on this slide: ${slideMidiBadge.title}`}
+                style={{
+                  borderLeft: slideMidiBadge.color ? `3px solid ${slideMidiBadge.color}` : undefined,
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpenMidiKey(slideMidiOpen ? null : slideMidiKey);
+                }}
+              >
+                <Icon name="lights" size={12} />
+                {slideMidiBadge.label}
+              </button>
+            )
+          );
+        },
+        slideButton: (slide) => {
+          const { badge, key: slideMidiKey, open: slideMidiOpen } = slideLight(slide);
+          return (
+            !badge && (
+              <button
+                type="button"
+                disabled={readOnly}
+                className={`small ghost ${slideMidiOpen ? 'on' : ''}`}
+                title="Choose lighting for this slide"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpenMidiKey(slideMidiOpen ? null : slideMidiKey);
+                }}
+              >
+                <Icon name="lights" size={12} />
+                Lighting
+              </button>
+            )
+          );
+        },
+        slidePanel: (slide, number) => {
+          const { trigger: slideTrigger, open } = slideLight(slide);
+          return (
+            open && (
+              <div
+                className="card col small"
+                style={{ gap: 6, background: 'var(--well)', padding: 10 }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                  <b>Lighting on slide {number}</b>
+                  <button type="button" className="small ghost" onClick={() => setOpenMidiKey(null)}>
+                    Done
+                  </button>
+                </div>
+                <MidiTriggerPicker
+                  value={slideTrigger}
+                  disabled={readOnly}
+                  onChange={(midi) => setSlideMidi(slide.id, midi)}
+                  hint="Fires when this slide is shown."
+                />
+              </div>
+            )
+          );
+        },
+        menu: (slide) => {
+          const { trigger: slideTrigger, key: slideMidiKey, open: slideMidiOpen } = slideLight(slide);
+          return [
+            { kind: 'separator' },
+            {
+              label: 'Lighting…',
+              disabled: readOnly,
+              onSelect: () => setOpenMidiKey(slideMidiKey),
+            },
+            {
+              label: 'Remove lighting',
+              disabled: readOnly || !slideTrigger,
+              onSelect: () => {
+                setSlideMidi(slide.id, undefined);
+                if (slideMidiOpen) setOpenMidiKey(null);
+              },
+            },
+          ];
+        },
+      }
+    : undefined;
 
   const infoSummary = [
     p.meta.author,
@@ -225,8 +266,6 @@ export function SongReflowEditor(props: {
   ]
     .filter(Boolean)
     .join(' · ');
-  const numbers = new Map(p.sections.flatMap((s) => s.slides).map((s, i) => [s.id, i + 1]));
-  const creditsPreview = formatSongCredits(p.meta, ccliLicense);
   const titleTone = sectionTone('Title', 'TTL');
   const showStep = (id: string) => {
     if (id === titleSecId) setPreviewingTitle(true);
@@ -495,485 +534,18 @@ export function SongReflowEditor(props: {
             {
               id: 'reflow-script',
               content: (
-                <div className="studio-well col" style={{ padding: 0 }}>
-                  {p.meta.titleSlide && (
-                    <div id="section-title-slide" className="reflow-section" data-title-slide-card>
-                      <div
-                        className="row"
-                        style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
-                      >
-                        <div className="row" style={{ alignItems: 'center', gap: 10 }}>
-                          <span style={{ fontWeight: 600, fontSize: 15 }}>Title slide</span>
-                          <span className="muted small">Made from Song info</span>
-                        </div>
-                        <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-                          <button
-                            type="button"
-                            className="small ghost"
-                            onClick={() => setShowSongInfo((v) => !v)}
-                          >
-                            <Icon name="edit" size={12} />
-                            Song info
-                          </button>
-                          <button
-                            type="button"
-                            className="small ghost danger icon-btn"
-                            disabled={readOnly}
-                            title="Turn off the title slide"
-                            aria-label="Turn off the title slide"
-                            onClick={() => toggleTitleSlide(false)}
-                          >
-                            <Icon name="close" size={13} />
-                          </button>
-                        </div>
-                      </div>
-                      <div
-                        className={`reflow-slide-row${previewingTitle ? ' active' : ''}`}
-                        onClick={() => setPreviewingTitle(true)}
-                        style={{ cursor: 'pointer' }}
-                      >
-                        <div className="reflow-slide-body" style={{ gap: 4 }}>
-                          <div style={{ fontWeight: 700, fontSize: 15 }}>{p.title || 'Untitled song'}</div>
-                          {creditsPreview ? (
-                            <div className="muted small" style={{ whiteSpace: 'pre-line', lineHeight: 1.4 }}>
-                              {creditsPreview}
-                            </div>
-                          ) : (
-                            <div className="muted small" style={{ fontStyle: 'italic' }}>
-                              No author, copyright or CCLI song number yet: add them in Song info.
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                  {p.sections.map((sec) => {
-                    const tone = sectionTone(sec.label, sec.short);
-                    return (
-                      <div key={sec.id} id={`section-${sec.id}`} className="reflow-section">
-                        {/* Section Header */}
-                        <div
-                          className="row"
-                          style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
-                          onContextMenu={(e) => {
-                            openContextMenu(
-                              e,
-                              [
-                                {
-                                  label: 'Add to arrangement',
-                                  disabled: readOnly,
-                                  onSelect: () => setArrangementSections([...arrangementIds, sec.id]),
-                                },
-                                { kind: 'separator' },
-                                {
-                                  label: 'Delete section…',
-                                  danger: true,
-                                  disabled: readOnly,
-                                  onSelect: () => void deleteSectionAction(sec.id),
-                                },
-                              ],
-                              { ariaLabel: `${sec.label} section actions` },
-                            );
-                          }}
-                        >
-                          <div className="row" style={{ alignItems: 'center', gap: 10 }}>
-                            <span
-                              className="tag"
-                              style={{
-                                background: tone.bg,
-                                color: tone.fg,
-                                fontWeight: 700,
-                                border: 'none',
-                              }}
-                            >
-                              {sec.short || sec.label}
-                            </span>
-                            <input
-                              type="text"
-                              value={sec.label}
-                              disabled={readOnly}
-                              aria-label="Section name"
-                              placeholder="Section name"
-                              style={{
-                                fontWeight: 600,
-                                fontSize: 15,
-                                background: 'transparent',
-                                border: '1px solid transparent',
-                                padding: '3px 6px',
-                                color: 'var(--fg)',
-                                width: 170,
-                              }}
-                              onChange={(e) => {
-                                const newLabel = e.target.value;
-                                change(
-                                  (prev) =>
-                                    renameSection(prev, sec.id, newLabel, sectionCode(newLabel, sec.short)),
-                                  `section-name:${sec.id}`,
-                                );
-                              }}
-                            />
-                            <span className="muted small">
-                              {sec.slides.length} slide{sec.slides.length === 1 ? '' : 's'}
-                            </span>
-                          </div>
-                          <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-                            {showMidi &&
-                              (() => {
-                                const badge = midiTriggerBadge(sec.midi, midiPresets);
-                                const key = `sec:${sec.id}`;
-                                const isOpen = openMidiKey === key;
-                                return (
-                                  <button
-                                    type="button"
-                                    className={`small ${isOpen ? 'on' : badge ? '' : 'ghost'}`}
-                                    title={
-                                      badge
-                                        ? `Lighting when ${sec.label} starts: ${badge.title}`
-                                        : `Choose lighting for when ${sec.label} starts`
-                                    }
-                                    style={{
-                                      borderLeft: badge?.color ? `3px solid ${badge.color}` : undefined,
-                                    }}
-                                    onClick={() => setOpenMidiKey(isOpen ? null : key)}
-                                  >
-                                    <Icon name="lights" size={13} />
-                                    <span>{badge ? badge.label : 'Lighting'}</span>
-                                  </button>
-                                );
-                              })()}
-                            <button
-                              type="button"
-                              className="small"
-                              disabled={readOnly}
-                              onClick={() => addAndFocus(() => addSlideAction(sec.id))}
-                            >
-                              <Icon name="plus" size={13} />
-                              Add slide
-                            </button>
-                            <button
-                              type="button"
-                              className="small ghost danger icon-btn"
-                              disabled={readOnly}
-                              title="Delete section"
-                              aria-label={`Delete ${sec.label}`}
-                              onClick={() => void deleteSectionAction(sec.id)}
-                            >
-                              <Icon name="close" size={13} />
-                            </button>
-                          </div>
-                        </div>
-
-                        {openMidiKey === `sec:${sec.id}` && (
-                          <div
-                            className="card col small"
-                            style={{ gap: 8, background: 'var(--panel)', padding: 12 }}
-                          >
-                            <div
-                              className="row"
-                              style={{ justifyContent: 'space-between', alignItems: 'center' }}
-                            >
-                              <b>Lighting when “{sec.label}” starts</b>
-                              <button
-                                type="button"
-                                className="small ghost"
-                                onClick={() => setOpenMidiKey(null)}
-                              >
-                                Done
-                              </button>
-                            </div>
-                            <MidiTriggerPicker
-                              value={sec.midi}
-                              disabled={readOnly}
-                              onChange={(midi) => setSectionMidi(sec.id, midi)}
-                              hint="Saved with the song for every service. Fires each time the section comes around."
-                            />
-                          </div>
-                        )}
-
-                        {/* Slide Text Blocks */}
-                        <div className="col" style={{ gap: 10 }}>
-                          {sec.slides.map((slide) => {
-                            const number = numbers.get(slide.id)!;
-                            const isSelected =
-                              !previewingTitle && slide.id === (selectedSlideId ?? openSlideId);
-                            const text = scriptText(slide);
-                            const nonEmptyLines = scriptLines(text).length;
-                            const overflowsStream = nonEmptyLines > 2;
-                            const overrides = (slide.overrides?.length ?? 0) > 0;
-                            const hasCustom =
-                              overrides ||
-                              slide.objects.length > 1 ||
-                              slide.objects.some((o) => o.type !== 'text');
-                            const slideTrigger = slideMidiTrigger(slide);
-                            const slideMidiBadge = midiTriggerBadge(slideTrigger, midiPresets);
-                            const slideMidiKey = `sl:${slide.id}`;
-                            const slideMidiOpen = openMidiKey === slideMidiKey;
-
-                            return (
-                              <div
-                                key={slide.id}
-                                className={`reflow-slide-row${isSelected ? ' active' : ''}`}
-                                onClick={() => {
-                                  setPreviewingTitle(false);
-                                  selectSlide(slide.id);
-                                }}
-                                onContextMenu={(e) => {
-                                  setPreviewingTitle(false);
-                                  selectSlide(slide.id);
-                                  const lighting: ContextMenuEntry[] = [
-                                    { kind: 'separator' },
-                                    {
-                                      label: 'Lighting…',
-                                      disabled: readOnly,
-                                      onSelect: () => setOpenMidiKey(slideMidiKey),
-                                    },
-                                    {
-                                      label: 'Remove lighting',
-                                      disabled: readOnly || !slideTrigger,
-                                      onSelect: () => {
-                                        setSlideMidi(slide.id, undefined);
-                                        if (slideMidiOpen) setOpenMidiKey(null);
-                                      },
-                                    },
-                                  ];
-                                  openContextMenu(
-                                    e,
-                                    [
-                                      ...slideMenu(p, slide, readOnly, songTools),
-                                      ...(showMidi ? lighting : []),
-                                    ],
-                                    { ariaLabel: `Slide ${number} actions` },
-                                  );
-                                }}
-                              >
-                                <div className="reflow-slide-body">
-                                  <div
-                                    className="row wrap"
-                                    style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
-                                  >
-                                    <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                                      <span className="muted small" style={{ fontWeight: 600 }}>
-                                        Slide {number}
-                                      </span>
-                                      {overflowsStream && (
-                                        <span
-                                          className="tag amber row"
-                                          style={{ gap: 4 }}
-                                          title="The Lower-third stream has room for 2 lines"
-                                        >
-                                          <Icon name="warning" size={12} />
-                                          {nonEmptyLines} lines: too long for the livestream (2 lines)
-                                        </span>
-                                      )}
-                                      {nonEmptyLines === 0 && (
-                                        <span
-                                          className="tag small"
-                                          title="The Audience screen shows the song’s background without lyrics"
-                                        >
-                                          Blank (background only)
-                                        </span>
-                                      )}
-                                      {slideMidiBadge && (
-                                        <button
-                                          type="button"
-                                          className={`small ${slideMidiOpen ? 'on' : ''}`}
-                                          title={`Lighting on this slide: ${slideMidiBadge.title}`}
-                                          style={{
-                                            borderLeft: slideMidiBadge.color
-                                              ? `3px solid ${slideMidiBadge.color}`
-                                              : undefined,
-                                          }}
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            setOpenMidiKey(slideMidiOpen ? null : slideMidiKey);
-                                          }}
-                                        >
-                                          <Icon name="lights" size={12} />
-                                          {slideMidiBadge.label}
-                                        </button>
-                                      )}
-                                    </div>
-
-                                    <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-                                      {showMidi && !slideMidiBadge && isSelected && (
-                                        <button
-                                          type="button"
-                                          disabled={readOnly}
-                                          className={`small ghost ${slideMidiOpen ? 'on' : ''}`}
-                                          title="Choose lighting for this slide"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            setOpenMidiKey(slideMidiOpen ? null : slideMidiKey);
-                                          }}
-                                        >
-                                          <Icon name="lights" size={12} />
-                                          Lighting
-                                        </button>
-                                      )}
-                                      {overflowsStream && (
-                                        <button
-                                          type="button"
-                                          className="small"
-                                          disabled={readOnly}
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            splitInto(slide.id, twoLinePieces);
-                                          }}
-                                          title="Create a slide for every 2 lines, matching the Lower-third stream"
-                                        >
-                                          Auto-split (2 lines)
-                                        </button>
-                                      )}
-                                      {text.trim().length > 0 && (
-                                        <button
-                                          type="button"
-                                          className="small ghost"
-                                          disabled={readOnly}
-                                          onMouseDown={(e) => e.preventDefault()}
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            splitAtCursor(slide.id);
-                                          }}
-                                          title={`Split the slide where the cursor is (${SPLIT_KEY})`}
-                                        >
-                                          <Icon name="scissors" size={13} />
-                                          Split at cursor
-                                        </button>
-                                      )}
-                                      {hasCustom && (
-                                        <span
-                                          className="tag"
-                                          style={{ background: 'rgba(234, 179, 8, 0.2)', color: '#eab308' }}
-                                        >
-                                          Custom layout
-                                        </span>
-                                      )}
-                                      {overrides && (
-                                        <button
-                                          type="button"
-                                          className="small ghost"
-                                          disabled={readOnly}
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            change((prev) =>
-                                              updateSlide(prev, slide.id, (sl) =>
-                                                resetSlideToTheme(sl, themeNow(prev)),
-                                              ),
-                                            );
-                                          }}
-                                          title="Reset the text position and style to the theme"
-                                        >
-                                          Reset to theme
-                                        </button>
-                                      )}
-                                      <button
-                                        type="button"
-                                        className="small ghost danger icon-btn"
-                                        disabled={readOnly}
-                                        title="Delete slide"
-                                        aria-label={`Delete slide ${number}`}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          deleteSlideAction(slide.id);
-                                        }}
-                                      >
-                                        <Icon name="close" size={13} />
-                                      </button>
-                                    </div>
-                                  </div>
-
-                                  {slideMidiOpen && (
-                                    <div
-                                      className="card col small"
-                                      style={{ gap: 6, background: 'var(--well)', padding: 10 }}
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
-                                      <div
-                                        className="row"
-                                        style={{ justifyContent: 'space-between', alignItems: 'center' }}
-                                      >
-                                        <b>Lighting on slide {number}</b>
-                                        <button
-                                          type="button"
-                                          className="small ghost"
-                                          onClick={() => setOpenMidiKey(null)}
-                                        >
-                                          Done
-                                        </button>
-                                      </div>
-                                      <MidiTriggerPicker
-                                        value={slideTrigger}
-                                        disabled={readOnly}
-                                        onChange={(midi) => setSlideMidi(slide.id, midi)}
-                                        hint="Fires when this slide is shown."
-                                      />
-                                    </div>
-                                  )}
-
-                                  {/* Lyric Textarea */}
-                                  <textarea
-                                    className="reflow-textarea"
-                                    data-reflow-slide={slide.id}
-                                    rows={Math.max(2, text.split('\n').length)}
-                                    value={text}
-                                    disabled={readOnly}
-                                    placeholder={`Type the lyrics; ${SPLIT_KEY} or --- starts the next slide. If left empty, the slide shows the background only.`}
-                                    onFocus={() => {
-                                      setPreviewingTitle(false);
-                                      selectSlide(slide.id);
-                                    }}
-                                    onKeyDown={(e) => {
-                                      // The editor's undo, not the field's own: it knows the splits too.
-                                      const step = historyKey(e.nativeEvent);
-                                      if (step) {
-                                        e.preventDefault();
-                                        if (!readOnly) (step === 'undo' ? undo : redo)();
-                                        return;
-                                      }
-                                      if (!composing(e) && e.altKey && e.key === 'Enter') {
-                                        e.preventDefault();
-                                        splitAtCursor(slide.id);
-                                      }
-                                    }}
-                                    onChange={(e) =>
-                                      updateSlideText(slide.id, e.target.value, e.target.selectionEnd)
-                                    }
-                                  />
-
-                                  <ScriptNotes
-                                    slide={slide}
-                                    number={number}
-                                    readOnly={readOnly}
-                                    onFocus={() => {
-                                      setPreviewingTitle(false);
-                                      selectSlide(slide.id);
-                                    }}
-                                  />
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  <div className="row wrap" style={{ gap: 8, alignItems: 'center', padding: '14px 18px' }}>
-                    <span className="muted small">Add section:</span>
-                    {SECTION_PRESETS.song.map((kind) => (
-                      <button
-                        key={kind}
-                        type="button"
-                        className="small"
-                        disabled={readOnly}
-                        onClick={() => addAndFocus(() => addSectionAction(kind))}
-                      >
-                        <Icon name="plus" size={12} />
-                        {kind === 'Blank' ? kind : freeLabel(kind, p)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <SongScript
+                  p={p}
+                  readOnly={readOnly}
+                  selected={selectedSlideId ?? openSlideId}
+                  previewingTitle={previewingTitle}
+                  setPreviewingTitle={setPreviewingTitle}
+                  slideMenu={(slide) => slideMenu(p, slide, readOnly, songTools)}
+                  onAddStep={(id) => setArrangementSections([...arrangementIds, id])}
+                  onSongInfo={() => setShowSongInfo((v) => !v)}
+                  onNoTitleSlide={() => toggleTitleSlide(false)}
+                  {...(lighting ? { lighting } : {})}
+                />
               ),
             },
             {
@@ -989,7 +561,7 @@ export function SongReflowEditor(props: {
                       type="button"
                       className="small ghost"
                       onClick={onSwitchToCanvas}
-                      title="Open this slide on the slide canvas"
+                      title="Open this slide on the Slide Canvas"
                     >
                       Edit on canvas
                     </button>
@@ -1004,96 +576,5 @@ export function SongReflowEditor(props: {
         />
       </div>
     </div>
-  );
-}
-
-/** A slide's speaker notes in the script: chords and cues for the band, with the same keys as every notes field. */
-function ScriptNotes({
-  slide,
-  number,
-  readOnly,
-  onFocus,
-}: {
-  slide: Slide;
-  number: number;
-  readOnly: boolean;
-  onFocus: () => void;
-}) {
-  const field = useRef<HTMLTextAreaElement>(null);
-  const notes = slide.notes ?? '';
-  const commit = (next: string, discrete?: boolean) => {
-    if (!readOnly) setSlideNotes(slide.id, next, discrete);
-  };
-  return (
-    <div className="col" style={{ gap: 6 }}>
-      <div className="row wrap" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-        <span className="muted small row" style={{ gap: 5 }}>
-          <Icon name="notes" size={13} />
-          Speaker notes
-        </span>
-        <div className="row wrap reflow-note-tools" style={{ gap: 4 }}>
-          {BAND_CUES.map((cue) => (
-            <button
-              key={cue}
-              type="button"
-              className="small ghost"
-              disabled={readOnly}
-              title={`Add ${cue} to the notes`}
-              onClick={() => commit(notes.trim() ? `${notes.trim()} ${cue}` : cue, true)}
-            >
-              {cue}
-            </button>
-          ))}
-          <NoteFormatButtons field={field} slideId={slide.id} notes={notes} disabled={readOnly} />
-        </div>
-      </div>
-      <textarea
-        ref={field}
-        aria-label={`Slide ${number} speaker notes`}
-        className="reflow-chord-input"
-        rows={Math.max(1, Math.min(4, notes.split('\n').length))}
-        value={notes}
-        disabled={readOnly}
-        placeholder={
-          readOnly
-            ? 'No notes on this slide'
-            : 'Chords or cues for the Stage screen (Key: G · Capo 2 | G - C - Em - D)'
-        }
-        onFocus={onFocus}
-        onKeyDown={(e) => handleSpeakerNoteKeyDown(e, { el: field.current, notes, readOnly, commit })}
-        onChange={(e) => commit(e.target.value)}
-      />
-    </div>
-  );
-}
-
-/**
- * B4 Re-flow lyrics (design/27 §11 item 16): every section joined and cut again every n lines, written to
- * `linesPerSlide`. A section whose later slides carry their own settings is left as it is, and the toast says how
- * many. One undo step. Shown only while the editor's `songTools` (default `SONG_TOOLS_ON`) is on.
- */
-function ReflowLines({ p, readOnly }: { p: Presentation; readOnly: boolean }) {
-  const options = Array.from({ length: REFLOW_MAX - REFLOW_MIN + 1 }, (_, i) => REFLOW_MIN + i);
-  const now = p.linesPerSlide;
-  return (
-    <label className="row small" style={{ alignItems: 'center', gap: 6 }} data-song-tools="reflow">
-      <span className="muted">Lines per slide:</span>
-      <select
-        value=""
-        disabled={readOnly}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          if (n) reflowNow(n);
-        }}
-        title="Reflow the whole song to this many lines per slide"
-      >
-        <option value="">{now ? `${now}` : 'Choose'}</option>
-        {options.map((n) => (
-          <option key={n} value={n}>
-            Reflow to {n} line{n === 1 ? '' : 's'}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }

@@ -1,12 +1,13 @@
-import { type Media, objectSearchText, type Presentation } from '@ordo/domain';
+import { importedText, type Media, objectSearchText, type Presentation } from '@ordo/domain';
 
-import { importedText } from '@ordo/domain';
-
-/** Lowercase, strip diacritics and punctuation, collapse whitespace. */
+/**
+ * Lowercase, strip every script's marks (accents, Hebrew and Arabic vowels) before what is no letter becomes a space, so a
+ * word written with them is one word and is found without them.
+ */
 export function normalize(s: string): string {
   return s
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/\p{Mn}+/gu, '')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}#]+/gu, ' ')
     .trim();
@@ -58,6 +59,41 @@ export function presentationDoc(p: Presentation): SearchDoc {
   };
   presDocs.set(p, doc);
   return doc;
+}
+
+/** A line of the words that a search found, and the short name of its section ("V2"). */
+export type FoundLine = { section: string; line: string };
+
+/**
+ * The line a presentation was found by, where its title does not say it: the first with the query as it was typed, else
+ * the first with every word of it, else the first with one of them.
+ */
+export function foundLine(p: Presentation, query: string): FoundLine | undefined {
+  const q = normalize(query);
+  const terms = q.split(' ').filter(Boolean);
+  const doc = presentationDoc(p);
+  if (!terms.length || terms.every((t) => doc.t.includes(t))) return undefined;
+  let best: FoundLine | undefined;
+  let rank = 3;
+  for (const sec of p.sections)
+    for (const sl of sec.slides)
+      for (const o of sl.objects)
+        for (const line of (objectSearchText(o) ?? '').split('\n')) {
+          const n = normalize(line);
+          if (!n) continue;
+          const r = n.includes(q)
+            ? 0
+            : terms.every((t) => n.includes(t))
+              ? 1
+              : terms.some((t) => n.includes(t))
+                ? 2
+                : 3;
+          if (r >= rank) continue;
+          rank = r;
+          best = { section: sec.short || sec.label, line: line.trim() };
+          if (!r) return best;
+        }
+  return best;
 }
 
 export function mediaDoc(m: Media): SearchDoc {

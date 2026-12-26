@@ -22,7 +22,7 @@ describe('liveStrip', () => {
       locked: 3,
     });
     expect(liveSheetText(s)).toBe(
-      'A service is running at the venue. Sunday Service and its 3 presentations are locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
+      'A service is running at the venue. Sunday Service and its 3 presentations are locked until it ends. You can look at everything here.',
     );
   });
 
@@ -76,7 +76,7 @@ describe('liveStrip', () => {
     // The sheet says why; neither names a plan that may no longer be live.
     expect(liveSheetText(liveStrip({ ...base, online: false, live }))).toContain('This device is offline');
     const failing = liveSheetText(liveStrip({ ...base, status: 'failing', live }));
-    expect(failing).toContain('can’t reach ordo');
+    expect(failing).toContain("can't reach ordo");
     expect(failing).not.toContain('Sunday Service');
   });
 

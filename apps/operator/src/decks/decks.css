@@ -32,6 +32,7 @@
   font-weight: 700;
   color: var(--fg);
   text-decoration: none;
+  min-height: 44px;
 }
 .decks-brand svg,
 .gs-home svg {
@@ -693,7 +694,7 @@ footer:has(> .look-note) {
 .look-note {
   flex: 1 1 260px;
 }
-.finder {
+.slide-finder {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 10px;
@@ -702,7 +703,7 @@ footer:has(> .look-note) {
   overflow: auto;
   align-content: start;
 }
-.finder button {
+.slide-finder button {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -710,10 +711,10 @@ footer:has(> .look-note) {
   padding: 6px;
   font-size: 11.5px;
 }
-.finder button span {
+.slide-finder button span {
   max-width: 100%;
 }
-.finder button.on {
+.slide-finder button.on {
   outline: 2px solid var(--accent);
 }
 
@@ -1594,17 +1595,17 @@ footer:has(> .look-note) {
 .page-drop.light {
   background: none;
 }
-.finder-from,
-.finder-file {
+.slide-finder-from,
+.slide-finder-file {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.finder-from input[type="search"] {
+.slide-finder-from input[type="search"] {
   flex: 1;
   min-height: 36px;
 }
-.finder-file {
+.slide-finder-file {
   min-height: 36px;
   margin-top: 10px;
 }
@@ -2023,6 +2024,19 @@ footer:has(> .look-note) {
     min-height: 44px;
     line-height: 44px;
   }
+}
+/* What was typed into a deck that is gone (LostDrafts.tsx). */
+.lost-drafts .banner {
+  margin: 12px 16px 0;
+  gap: 8px;
+}
+.lost-words {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: inherit;
+  user-select: text;
 }
 /* Places of teams (design/35): what a team owns, and apart from it what is shared with it. */
 .decks-look .decks-side h3 {

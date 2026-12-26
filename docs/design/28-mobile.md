@@ -31,7 +31,8 @@ and 360x800 (Android), at 2x; 05, 06 and 08 were redrawn for the revision. `00-t
 Decks ([design/31](31-decks-app.md)) and accounts ([design/34](34-accounts-and-access.md)). Phone editing now
 starts in Decks, Booth's lyrics follow, then plans, and what is for musicians comes last. §17 has the new order,
 the Decks part and what it changes here; where an earlier section differs, §17 wins. P1 to P3 stay the names of
-the parts designed below, not the order they are built in. Nothing of §17 is built.
+the parts designed below, not the order they are built in. Steps 0 to 5 of §17 are built (§17.8, §17.10); none of it
+has been tried on a real phone.
 
 The church's tech lead set the scope: **a phone is used outside the service**. What matters is to **view the
 library** (songs, presentations, plans, media, with search and slide previews as they will look) and to
@@ -295,8 +296,7 @@ The rows marked P1 and later are not built.
   /live/summary`, `apps/hub/src/routes.ts:253`; shown by `views/Nav.tsx:15-34`), and that does not reach a
   phone. Nor does the strip use `health.summary`, which the hub sends only to operate sockets at hello
   (`apps/hub/src/ws.ts:404`). Tapping it opens a sheet: "A service is running at the venue. Sunday Service and
-  its 6 presentations are locked until it ends. You can look at everything here. Changes are made on a computer
-  or iPad." (P1 and P2, which bring changes to the phone, change that sentence and the sign-in's line below.)
+  its 6 presentations are locked until it ends. You can look at everything here."
 - **Freshness line**, under the strip when needed: "Offline · copy from Thu 21:14" or "Can't reach ordo ·
   copy from Thu 21:14".
 - **Tab bar**: Plans, Library, Media, More; 56 px plus `--safe-bottom`; labels under icons; no gesture
@@ -319,7 +319,7 @@ The rows marked P1 and later are not built.
   (§8). The docked editor's controls under 44 px on the iPad are #24's regressions, fixed in the same PR
   (§16), not by this design.
 - **Sign-in**: the PIN keypad as today, no "Remember this device", the request carries `cap` (§3.2), and one
-  line under it: "On a phone you can look at everything. Changes are made on a computer or iPad." Locked out (429): "Too many wrong PINs from this network. Try again at 21:40. Everyone on the same
+  line under it: "On a phone you can change songs and plans. Services are run from a computer or iPad." Locked out (429): "Too many wrong PINs from this network. Try again at 21:40. Everyone on the same
   Wi-Fi may share this wait."
 
 Status (P0, as built by the compact shell): the compact frame is its own chunk (`apps/operator/src/views/compact/`,
@@ -629,7 +629,7 @@ _Since 2026-12-25 this is step 4 of §17.2: it starts with the playlist revision
 | State                                  | What the phone shows                                                                                                                                |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | First sign-in                          | "Getting the library (1.4 MB)…" with progress; Plans fills first. Later starts paint from the IndexedDB copy at once.                               |
-| Empty                                  | Plans: "No plans yet. Plans are made on a computer or iPad." Library: "Nothing in the library yet." Media: "No media yet."                          |
+| Empty                                  | Plans: "No plans yet. The first one is made on a computer or iPad." Library: "Nothing in the library yet." Media: "No media yet."                   |
 | Offline                                | "Offline · copy from Thu 21:14". Previews for kept items, words for all. Edits become drafts; plans are read-only.                                  |
 | Copy expired (14 days without contact) | "This phone has not reached ordo for 14 days. Sign in to see the library again." The copy stays until sign-in or sign-out.                          |
 | Session ended, online                  | The copy stays readable with "Sign in to refresh"; Save opens the sign-in sheet over the editor and continues after it.                             |
@@ -643,7 +643,7 @@ _Since 2026-12-25 this is step 4 of §17.2: it starts with the playlist revision
 | NAS disk nearly full                   | Upload refused: "The church's storage is nearly full. Ask the tech lead." (507)                                                                     |
 | Too large or picture-only              | Read-only with the reason (§2.7).                                                                                                                   |
 | Error                                  | In words with one action: "Could not save: the library is restarting. Try again." (the proxy's 503, design/12 "Routing"); the draft is kept.        |
-| Permission                             | A `view` session has no Edit buttons; a refused write says "This phone can look but not change."                                                    |
+| Permission                             | A `view` session has no Edit buttons; a refused write says "You can look here, but not change anything."                                            |
 | App updated                            | The version guard reloads (design/13 "Versioning"); drafts survive in IndexedDB.                                                                    |
 | Pass revoked (P3)                      | "This phone was signed out by the church. Its copy of the library was removed."                                                                     |
 
@@ -659,7 +659,7 @@ _Since 2026-12-25 this is step 4 of §17.2: it starts with the playlist revision
   profile for tests. An iPhone in landscape (844x390) stays compact; an iPad in a narrow Split View gets
   the compact views (with its own, uncapped session).
 - **Forced profile guard**: `?profile=full` or `ordo.profile` is ignored on a device with neither Window
-  Management nor WebHID (it would give a broken operator there). The hub's cap, not this guard, is what
+  Management nor WebHID, and on a phone whatever its browser has (it would give a broken operator there). The hub's cap, not this guard, is what
   protects a phone's cookie.
 - **Routes**: the existing ones (`#/library`, `#/library/media`, `#/edit/<id>`, `#/playlists[/<id>]`,
   `#/previews/<id>/<slide>`) render compact views on the compact layout; `#/plan/<id>`, `#/view/<id>` and
@@ -1953,7 +1953,8 @@ before it):
 
 Since the last revision Decks was built, a second app for speakers (design/31), and accounts, teams and sharing
 (design/34, prd/12, prd/13). The owner went through the phone's part again. This section is the plan that came of it;
-it was checked against main at `e68dbcf5` (0.24.0) by reading the code, not on a phone. Nothing in it is built.
+it was checked against main at `e68dbcf5` (0.24.0) by reading the code, not on a phone. §17.8 says what of it is built,
+and how; the tables below describe the phone before it.
 
 ### 17.1 What a phone does today
 
@@ -1982,8 +1983,8 @@ sharing, links, moving, folders and imports (`apps/hub/test/phones-routes.test.t
 
 - **Decks first**, because the first person to edit from a phone is a speaker who fixes their own slides.
 - **Lyrics before plans**: songs and decks have revisions to go back to, and plans have none.
-- **Musicians last.** They need a level that does not exist: Booth access is none, prepare or run (design/34 §4.1).
-  A view PIN (§3.2) or a view-only level is to be decided then.
+- **Musicians last.** They needed a level that did not exist: Booth access was none, prepare or run (design/34 §4.1).
+  It is now also **view** (§17.10).
 - **The rule stays.** A phone changes nothing in a running service. The booth may fix the words of a slide that is off
   air (ADR 0015); doing the same from a phone was considered and left out as too complex.
 - Each step still ships behind its rehearsal gate where it adds load on a running service (§5.3, §9).
@@ -2070,3 +2071,132 @@ The owner asked for the computer's lyrics editor to be adapted, and most of it c
 Not planned, and none of it on the live path of a service: a phone as the clicker of a speaker's own show in Decks;
 edits suggested by a reviewer (a link that looks or comments is enough for now); a message to the booth about a late
 edit; help from an AI with placing text on a slide.
+
+### 17.9 Boxes on a phone (step 3)
+
+Written before it was built, as §17.3 asks. It covers moving, resizing, adding and deleting what is on a slide in Decks.
+
+- **A page of its own**, "Boxes", from the row under the slide. On the slide's page a tap opens words or a photo and a
+  swipe turns the slide, so a finger that moves boxes there would be in the way of both.
+- **Layouts first.** "Layout" is beside "Boxes" and comes before it. Most slides need another layout and not a dragged
+  box.
+- **Choose, then move.** A tap chooses the topmost box under the finger, and another tap there the one below it. Only the
+  chosen box moves, so scrolling past the slide moves nothing. The names of the boxes are under the slide too, for a
+  screen reader and for boxes too small to tap.
+- **One finger moves, one corner resizes.** The handle is at the lower right corner, 44 px, outside the box. The upper left
+  corner stays where it is. A picture keeps its shape. There is no second handle: moving and one corner reach every
+  place, and eight handles cover a small box on a slide 360 px wide.
+- **Lines to snap to** are the slide's edges and middle and those of the other boxes (`snapping.ts`), within 5 px of the
+  screen, and they show while they hold.
+- **Buttons do the same** without dragging: Left, Right, Up, Down, Wider, Narrower, Taller, Shorter, 20 px of the slide
+  a tap.
+- **The outline moves with the finger and the slide is drawn again when it lifts.** There is no canvas (§17.3), and a
+  picture for each step of a drag would not keep up.
+- **A group moves and resizes whole**, as on a computer. What is locked cannot be chosen, and a picture over the whole
+  slide is its background.
+- **Add**: a text box, in the middle and with its words open at once, or a photo, which opens the photo page. **Delete**,
+  **To front** and **To back** are for the chosen box.
+- **Not here**: turning a box, shapes, tables and charts, and choosing several boxes. They stay on computers. One that is
+  on the slide already can be moved, resized and deleted.
+- Each finished drag is one step of Undo. What is changed waits for Done, as everything else does.
+
+### 17.8 As built
+
+The defaults of questions 17 to 21 (§12) were taken as they stand. All of it was tried in Chromium modelled as an Android
+phone; WebKit runs the same specs on CI. None of it has been on a real phone: the rehearsal gate and the device checks
+of §9 are still to be done.
+
+**Step 0, drafts on the hub** (ADR 0030): `apps/hub/src/drafts.ts`, `state/deckDrafts.ts`, `views/editor/phoneDraft.ts`.
+Computers show a waiting draft in the list, over the deck, and before Go live.
+
+**Step 1, the Decks launch**: `decks/phone/`, one chunk that a phone loads when it opens a deck.
+
+- `PhoneEditor.tsx` is the deck: a drawn slide with a place to tap over each text and photo, the same as a list, the
+  slides' strip, and Earlier, Later, Hide and Duplicate. `PhoneWords.tsx` is one text, with the common tools over the
+  keyboard; `PhoneTextTools.tsx` loads with the first tool that is a tap deeper. `PhonePhoto.tsx` is one photo.
+- **No canvas.** `test/phoneImports.test.ts` fails if a static import reaches Konva, the computer's editor or the
+  bent-text code, or if the page itself reaches the preset shapes. Several editor files were split for it (`deckArea.ts`,
+  the renderer's `text/wordRange.ts`) and import the renderer's parts by name instead of its barrel.
+- **A sheet stands on the keyboard** (`viewport.ts`, `--ph-h`), here and in Booth, so what is searched for and the button
+  below a field are never behind it.
+- **The slide goes away** while the keyboard is up, which is told from `visualViewport`, and only while a field has the
+  focus.
+- **A photo is drawn again before it is sent** (`photoFile.ts`): upright, at most 3,840 px, and without the place and time
+  the camera wrote. A HEIC photo works where the browser can read it, else the page says what to do.
+- **A photo's frame stays where it is on the slide.** Turning a photo a quarter swaps the sides of its box about the same
+  middle, so it covers the same place, and crops it again to fill.
+- Leaving the page, or signing out, never puts a waiting change into the deck. Signing out asks only about what the hub
+  does not have.
+
+**Step 2, Booth's lyrics**: `views/words/WordsPage.tsx`, a chunk of its own that a phone keeps for offline starts.
+
+- **One script.** `SongScript.tsx` is the script of both frames. The computer hands in its right-click menu and its
+  lighting; the phone hands in what opens a slide's sheet. The phone's words, drafts and Done are those of Decks
+  (`views/editor/phone/`), so §17.4 took the place of §2.7's save bar and of its question on leaving. A phone signed in
+  with a PIN keeps its draft itself.
+- **A song has a page**, `#/view/<id>`, with its words or its slides (§2.5). From a plan it is in that plan's order, with
+  what the plan hides marked. Rows of the Library and of a plan open it. On a computer the link opens the previews.
+- **Search** strips the marks of every script (§2.4), and shows the line it found with its section.
+- **Fit is asked of the thumbnail worker** (`thumbs.fit`), since a phone's page may not hold the text engine's shapes.
+- **A phone makes no copy that the hub would refuse**: a duplicate leaves the sound, the timing and the PowerPoint data
+  behind, in Decks too. A slide with lighting is not duplicated, deleted or joined to the one before it, and a section with
+  lighting stays.
+- Booth's phone page changes songs only. Decks changes the slides of the others.
+- A phone that asks for the desktop site still gets the previews for `#/edit/<id>`.
+
+**Step 3, the fast follows.**
+
+- **Version history** (§2.11): `views/editor/phone/PhoneHistory.tsx`, the same in Decks and Booth. The list comes without
+  slides; a version is fetched when it is opened, one at a time, and its first six slides are drawn. It says how many
+  slides are different now. Restoring makes a new version at once, so it waits until this phone's own changes are in or
+  discarded.
+- **A new deck** starts from the strip that computers have. The deck exists from then on; what is changed in it waits for
+  Done, as in any other. Its name is in the deck's sheet, with the history and Delete for the open slide.
+- **A new slide and Layout** use the computer's layouts (`LayoutTiles` in `DeckTools.tsx`), the words kept.
+- **Boxes** (§17.9): `decks/phone/PhoneBoxes.tsx` and `phoneBoxes.ts`, loaded when the page is opened.
+- **The order of a song**: `views/words/SongOrder.tsx`, the computer's arrangement editor in a sheet. Making, naming and
+  deleting arrangements stays on computers.
+- **The mark for a late edit**: the hub writes "phone" beside who saved a version, so the histories say it too, and `GET
+  /playlists/:id/check` names the decks and songs that a phone changed in the last 24 hours. Booth's playlist page says it
+  in its readiness strip, as news and not as a warning, and Live says nothing. This took the place of `updatedBy` on
+  presentations (§3.5): an older hub refuses a top-level field that it does not know.
+
+**Step 4, plans.** `views/plans/`, a chunk of its own that a phone keeps for offline starts.
+
+- **A plan has a history and a time.** Every save of a playlist is a version on the hub (`apps/hub/src/playlisthistory.ts`,
+  migration 24); saves by one person within two minutes are one. The newest 50 are kept, those of the last 30 days up to 200.
+  Restoring leaves out items that are gone, and says how many. `serviceTime` is kept in a table beside the playlist, so
+  that a hub from before it can still save plans after a rollback. Computers have both, in the playlist's page.
+- **Edit is a mode.** A plan opens to be read; Edit shows a grip, up and down, and `⋯` on each item: the order, hidden
+  slides and background for this service, and Remove. A line with Undo stays for ten seconds. Each change is one operation
+  (`packages/domain/src/playlistOps.ts`), saved at once and not on Done: a plan is short, and two people work on it.
+- **A conflict** is put together by item with the merge the computer has (`lib/playlistMerge.ts`), not by running the
+  operations again on the newer plan as §3.7 says. The result is the same for these operations, and there is one merge.
+- **Readiness** is one list for the plan's page and its row in Plans (`lib/planFindings.ts`): decks and files that are
+  missing or not ready, and missing fonts. Hidden slides are told and not counted. Whether a text fits, and pictures of a
+  PowerPoint slide that are being drawn, are not in it: the computer's strip has them.
+- **Close to the service.** Within an hour of its start Edit asks first. Within twelve hours a background that is not ready
+  is refused. A live plan cannot be changed.
+- **A new plan** on a phone is a copy of another for a new date, made by the hub, so that its timers come along. An empty
+  plan is made on a computer.
+- **Keep offline** (§3.10): the stills and fonts of a plan go where the thumbnail worker looks first, at most 150 MB or a
+  tenth of what the browser gives. It is asked for on the plan, with its size, or always for the next plan. It never runs
+  while a service is live.
+- **The copy on a phone ends** (§3.10) when the phone is signed out, when the PIN is changed, and after 14 days without the
+  hub. What was typed and not saved stays.
+
+### 17.10 Musicians (step 5)
+
+Decided while building, and open to the owner's objection (ADR 0031): **Booth: view**, a fourth level of access between none
+and prepare. It is set on the People page and in invitations like the others.
+
+- They sign in with their own account, on any device, and see Plans, Library and Media: the pages of a phone, on a large
+  screen too, since the pages for computers are for making changes. No page offers a change and the hub refuses each one:
+  their session in Booth has the cap `view` (§3.2), whatever the device asked for.
+- **Not for them**: the notes on the slides of a deck that they see only because Booth has it, and its comments. The hub
+  leaves them out of every answer and of what it sends when something changes. A song's notes are for the band, so those
+  stay.
+- With Decks as well, they make decks of their own there as anybody does. What Booth has, they only look at.
+- **No view PIN** (§3.2). A shared PIN cannot be taken from one person, and accounts exist now. A church without accounts
+  has no view-only access.
+- The licence for song words on musicians' phones (§12, question 3) is the church's to check.

@@ -1,5 +1,5 @@
 import { type Box, LOGICAL_HEIGHT, LOGICAL_WIDTH, type Presentation, type SlideObject } from '@ordo/domain';
-import { deckArea, type SlideRect } from './CanvasGuides.tsx';
+import { deckArea, type SlideRect } from './deckArea.ts';
 import { markOverride, updateSlide } from './ops.ts';
 import { boundsOf, groupBox, transformGroup, transformMember } from './ops/group.ts';
 import { fitTable } from './tableFit.ts';

@@ -1,0 +1,38 @@
+.plan-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: min(420px, 100%);
+}
+.plan-history ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-history ol > li {
+  border-bottom: 1px solid var(--line);
+}
+.plan-history ol > li > button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  text-align: start;
+}
+.plan-history [data-version] {
+  padding: 0 4px 12px;
+}
+.plan-history [data-version] ul {
+  margin: 4px 0 12px;
+  padding-inline-start: 20px;
+}
+@media (pointer: coarse) {
+  .plan-history button {
+    min-height: 44px;
+  }
+}

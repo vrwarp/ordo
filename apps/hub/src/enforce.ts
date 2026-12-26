@@ -7,7 +7,8 @@
  */
 import type { Playlist, Presentation } from '@ordo/domain';
 import { ACCOUNT_CODES, type PlaylistCheckRes } from '@ordo/protocol';
-import { mayBooth, type OwnedKind, teamOf, type Viewer } from './access.ts';
+import { mayBooth, type OwnedKind, teamOf, type Viewer, worksInBooth } from './access.ts';
+import type { Drafts } from './drafts.ts';
 import { badRequest, conflict, HttpError } from './errors.ts';
 import { type Library, slideFilesMissing } from './library.ts';
 import { mediaIdsIn, playlistPresentationIds } from './liveview.ts';
@@ -53,8 +54,12 @@ export function checkNewId(lib: Library, v: Viewer, kind: OwnedKind, id: string)
 /** Songs are Booth's (§4.1): made by someone with Booth, and a deck becomes one only where Booth has it. */
 export function checkSong(lib: Library, v: Viewer, deck?: string): void {
   if (v.kind === 'all') return;
-  if (!mayBooth(v))
-    throw new HttpError(403, ACCOUNT_CODES.boothsOwn, 'Songs belong to Booth, which you cannot open.');
+  if (!worksInBooth(v))
+    throw new HttpError(
+      403,
+      ACCOUNT_CODES.boothsOwn,
+      'Songs belong to Booth, where you cannot change anything.',
+    );
   if (deck === undefined) return;
   if (teamOf(lib.access.ownerOf('presentation', deck)))
     throw badRequest('Songs belong to Booth. Move this deck to Booth first.', ACCOUNT_CODES.boothsOwn);
@@ -152,8 +157,50 @@ export function checkPlaylist(lib: Library, v: Viewer, next: Playlist): void {
     );
 }
 
-/** `GET /playlists/:id/check`: the items Go live will leave out, and why. */
-export function playlistMissing(lib: Library, v: Viewer, p: Playlist): PlaylistCheckRes {
+/** Whether what an item of an older version shows can still be shown, for a playlist that is put back. */
+export function itemStillThere(lib: Library, it: Playlist['items'][number], now: Playlist): boolean {
+  if (it.kind === 'media') return lib.media.has(it.mediaId);
+  if (it.kind !== 'presentation') return true;
+  return (
+    lib.presentations.has(it.presentationId) &&
+    // One that the playlist has now stays, also when it was taken out of Booth: Go live says so.
+    (lib.access.inBooth(it.presentationId) || playlistPresentationIds(now).includes(it.presentationId))
+  );
+}
+
+/** How long Booth is told that a deck was changed from a phone (design/28 §5.2). */
+const LATE_MS = 24 * 3600_000;
+
+/**
+ * `GET /playlists/:id/check`: the items Go live will leave out, the decks somebody has changed on a phone without
+ * putting it in (design/28 §17.4), by their name, never which deck it is, and those a phone changed in the last day.
+ */
+export function playlistCheck(lib: Library, v: Viewer, p: Playlist, waiting: Drafts): PlaylistCheckRes {
+  const missing = playlistMissing(lib, v, p);
+  const out = new Set(missing.map((m) => m.itemId));
+  const drafts: NonNullable<PlaylistCheckRes['drafts']> = [];
+  const asked = new Map<string, ReturnType<Drafts['waiting']>>();
+  for (const it of p.items) {
+    if (it.kind !== 'presentation' || out.has(it.id)) continue;
+    let who = asked.get(it.presentationId);
+    if (!who) asked.set(it.presentationId, (who = waiting.waiting(it.presentationId)));
+    for (const w of who)
+      drafts.push({
+        itemId: it.id,
+        name: w.name,
+        ...(v.kind === 'person' && v.id === w.id ? { mine: true as const } : {}),
+      });
+  }
+  const since = new Date(Date.now() - LATE_MS).toISOString();
+  const late = p.items.flatMap((it) => {
+    const by = it.kind === 'presentation' && !out.has(it.id) && lib.changedOnPhone(it.presentationId, since);
+    return by ? [{ itemId: it.id, at: by.at, ...(by.name ? { name: by.name } : {}) }] : [];
+  });
+  return { missing, ...(drafts.length ? { drafts } : {}), ...(late.length ? { late } : {}) };
+}
+
+/** The items Go live will leave out, and why. */
+function playlistMissing(lib: Library, v: Viewer, p: Playlist): PlaylistCheckRes['missing'] {
   const missing: PlaylistCheckRes['missing'] = [];
   for (const it of p.items) {
     if (it.kind !== 'presentation') continue;
@@ -181,7 +228,7 @@ export function playlistMissing(lib: Library, v: Viewer, p: Playlist): PlaylistC
       });
     }
   }
-  return { missing };
+  return missing;
 }
 
 /**

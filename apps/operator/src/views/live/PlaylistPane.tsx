@@ -18,6 +18,8 @@ import { itemGoTarget } from '../../lib/sections.ts';
 import { startService } from '../../lib/startService.ts';
 import { controller } from '../../services/controller.ts';
 import { useLibrary } from '../../state/library.ts';
+import { waitingLines } from '../../lib/waitingDrafts.ts';
+import { useWaitingDrafts } from '../../state/playlistCheck.ts';
 import { useLive } from '../../state/live.ts';
 import { flushPlaylist, updatePlaylistDraft } from '../../state/playlistOutbox.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
@@ -32,6 +34,7 @@ import type { OperatorPlaylist } from './useOperatorPlaylist.ts';
 
 export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem: number }) {
   const lib = useLibrary((s) => s.data);
+  const waiting = useWaitingDrafts(op.live ? undefined : op.playlist);
   const playlists = lib.playlists;
   const live = useLive((s) => s.state);
   const selectedId = useUi((s) => s.selectedPlaylistId);
@@ -321,6 +324,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
           media={lib.media}
           unsavedItems={unsavedItems}
           missing={op.missing}
+          waiting={waitingLines(op.playlist, lib.presentations, waiting)}
           note={
             selectedId === undefined
               ? op.playlist.serviceDate

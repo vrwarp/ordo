@@ -1,10 +1,16 @@
 import { demoWithoutHub } from '@ordo/client';
-import { type ChoiceOption, choiceDialog } from '../components/Confirm.tsx';
+import { type ChoiceOption, choiceDialog, confirmDialog } from '../components/Confirm.tsx';
 import { controller } from '../services/controller.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { loadOwnDecks, shareWithBooth } from '../state/ownDecks.ts';
-import { askPlaylistCheck, missingDeck, usePlaylistChecks } from '../state/playlistCheck.ts';
+import {
+  askPlaylistCheck,
+  askPlaylistDrafts,
+  missingDeck,
+  usePlaylistChecks,
+  usePlaylistDrafts,
+} from '../state/playlistCheck.ts';
 import {
   flushPlaylist,
   refusedItems,
@@ -13,6 +19,7 @@ import {
 } from '../state/playlistOutbox.ts';
 import { type UnsavedItem, useUnsaved } from '../state/unsaved.ts';
 import { defaultTheme } from './defaultTheme.ts';
+import { waitingLines } from './waitingDrafts.ts';
 import { goLiveWithout, type LeftOutItem, leftOutItems, leftOutLine } from './leftOut.ts';
 
 /** Collect dirty drafts that directly affect going live with `playlistId`. */
@@ -140,6 +147,25 @@ async function agreeToLeaveOut(playlistId: string): Promise<boolean> {
 }
 
 /**
+ * Someone's changes to a deck are still waiting (design/28 §17.4): the service shows the deck without them, and they
+ * cannot go in before it ends. Said, and never in the way. False: cancelled.
+ */
+async function agreeToWaiting(playlistId: string, asked: Promise<void>): Promise<boolean> {
+  await asked;
+  const lib = useLibrary.getState().data;
+  const playlist = lib.playlists.find((p) => p.id === playlistId);
+  const lines = playlist
+    ? waitingLines(playlist, lib.presentations, usePlaylistDrafts.getState()[playlistId])
+    : [];
+  if (!lines.length) return true;
+  return confirmDialog(
+    'Go live without these changes?',
+    `Someone has changed a deck and not put the changes in yet:\n${lines.map((l) => `• ${l}`).join('\n')}\n\nThe service shows the deck as it is now. The changes can go in after the service.`,
+    'Go live',
+  );
+}
+
+/**
  * Every Go live button goes through here. Flushes any pending save for `playlistId` and prompts if
  * presentations/themes in `playlistId` or Screens/Looks/Audio settings have unsaved edits (going live uses
  * the hub's saved versions and locks the playlist's presentations with 423). Resolves `true` when service launch
@@ -172,9 +198,12 @@ export async function startService(playlistId: string): Promise<boolean> {
     }
   }
 
+  const asksHub = useLive.getState().hubConnected && !demoWithoutHub();
+  // Asked while the question before it is answered: a silent hub holds Go live up once, not twice.
+  const drafts = asksHub ? soon(askPlaylistDrafts(playlistId), undefined) : undefined;
   // Without the hub the question is part of the one about going live from this PC (LocalGoLiveDialog).
-  if ((demoWithoutHub() || useLive.getState().hubConnected) && !(await agreeToLeaveOut(playlistId)))
-    return false;
+  if ((demoWithoutHub() || asksHub) && !(await agreeToLeaveOut(playlistId))) return false;
+  if (drafts && !(await agreeToWaiting(playlistId, drafts))) return false;
 
   const s = useLive.getState();
   // The GitHub Pages demo without its VM hub: every service runs in the browser, without asking.

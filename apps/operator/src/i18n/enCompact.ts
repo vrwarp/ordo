@@ -5,12 +5,12 @@
  */
 export const enCompact = {
   // ---- the frame ----
-  'tab.plans': 'Playlists',
+  'tab.plans': 'Plans',
   'tab.library': 'Library',
   'tab.media': 'Media',
   'tab.more': 'More',
   'tab.bar': 'Sections',
-  'title.plans': 'Playlists',
+  'title.plans': 'Plans',
   'title.library': 'Library',
   'title.media': 'Media',
   back: 'Back',
@@ -35,12 +35,14 @@ export const enCompact = {
   'library.notLoaded': 'The library is not on this phone yet: it loads when ordo can be reached.',
   'library.noMatch': 'No presentations match “{q}”.',
   'library.more': { one: '1 more: search to find it.', other: '{n} more: search to find them.' },
+  // Changes of this person's that wait to be put in (design/28 §17.4).
+  'library.waits': 'Your changes are not in it yet',
   'kind.song': 'Song',
   'kind.slides': 'Slides',
   'kind.loop': 'Announcement loop',
   // ---- Media ----
   'media.empty': 'No media yet.',
-  'media.kind.image': 'Image',
+  'media.kind.image': 'Picture',
   'media.kind.video': 'Video',
   'media.kind.audio': 'Audio',
   'media.state.uploaded': 'Queued',
@@ -49,13 +51,15 @@ export const enCompact = {
   'media.state.ready': 'Ready',
   'media.state.failed': 'Failed',
   // ---- Plans ----
-  'plans.empty': 'No playlists yet. Playlists are created on a computer or iPad.',
+  'plans.empty': 'No plans yet. The first one is made on a computer or iPad.',
+  'plans.ready': 'Ready',
+  'plans.check': '{n} to check',
+  'plans.earlier': { one: 'Earlier plan', other: 'Earlier plans ({n})' },
   'plans.items': { one: '{n} item', other: '{n} items' },
   'plans.rowMeta': '{date} · {items}',
   'plans.live': 'Live at the venue',
   'plans.past': '{meta} (past)',
-  'plans.noItems': 'No items yet.',
-  'plans.missing': 'This playlist isn’t in the library.',
+  'plans.missing': 'This plan is not in the library.',
   // ---- previews ----
   'preview.previous': 'Previous',
   'preview.next': 'Next',
@@ -63,6 +67,20 @@ export const enCompact = {
   'preview.notes': 'Speaker notes',
   'preview.noSlides': 'No slides yet.',
   'preview.missing': 'This presentation is not in the library.',
+  // ---- a presentation ----
+  'view.words': 'Words',
+  'view.slides': 'Slides',
+  'view.show': 'Show',
+  'view.edit': 'Edit words',
+  'view.order': 'Order',
+  'view.hidden': 'Hidden everywhere',
+  'view.hiddenHere': 'Hidden in this service',
+  'view.blank': 'No words',
+  'view.key': 'Key {key}',
+  'view.tempo': '{n} BPM',
+  'view.slide': 'Slide {n}: {section}',
+  'view.waits': 'Your changes are not in the song yet.',
+  'view.goOn': 'Go on',
   // ---- Live now ----
   'live.strip': {
     one: 'Live at the venue: {name} · {n} presentation locked',
@@ -72,26 +90,26 @@ export const enCompact = {
   'live.unknown': 'Live status unknown',
   'live.sheetTitle': 'Live at the venue',
   'live.sheet': {
-    one: 'A service is running at the venue. {name} and its {n} presentation are locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
+    one: 'A service is running at the venue. {name} and its {n} presentation are locked until it ends. You can look at everything here.',
     other:
-      'A service is running at the venue. {name} and its {n} presentations are locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
+      'A service is running at the venue. {name} and its {n} presentations are locked until it ends. You can look at everything here.',
   },
   'live.sheetNoneLocked':
-    'A service is running at the venue. {name} is locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
+    'A service is running at the venue. {name} is locked until it ends. You can look at everything here.',
   'live.sheetOffline':
-    'This device is offline, so it can’t tell whether a service is running at the venue. Presentations used by a service stay locked until it ends.',
+    'This device is offline, so it cannot tell whether a service is running at the venue. Presentations a service uses stay locked until it ends.',
   'live.sheetUnreachable':
-    'This device can’t reach ordo, so it can’t tell whether a service is running at the venue. Presentations used by a service stay locked until it ends.',
+    "This device can't reach ordo, so it cannot tell whether a service is running at the venue. Presentations a service uses stay locked until it ends.",
   // ---- the sign-in over an ended session ----
   'signin.endedPhone':
     'Signed out. A phone signs in for an hour at a time, and a PIN change signs it out. Enter the PIN to keep looking.',
-  'signin.ended': 'Signed out. Enter the PIN to continue.',
+  'signin.ended': 'Signed out. Enter the PIN to carry on.',
   // On a hub with accounts the sign-in below says why.
-  'signin.endedAccount': 'Signed out. Sign in again to continue.',
+  'signin.endedAccount': 'Signed out. Sign in again to carry on.',
   'signin.noAccess': 'Booth is no longer part of your access.',
   // ---- freshness ----
   'fresh.offlineAt': 'Offline · copy from {when}',
-  'fresh.unreachableAt': 'Can’t reach ordo · copy from {when}',
+  'fresh.unreachableAt': "Can't reach ordo · copy from {when}",
   'fresh.offlineHere': 'Offline · copy on this phone',
-  'fresh.unreachableHere': 'Can’t reach ordo · copy on this phone',
+  'fresh.unreachableHere': "Can't reach ordo · copy on this phone",
 } as const;

@@ -5,6 +5,7 @@ import { Icon, type IconName } from '../components/Icons.tsx';
 import { Menu, type MenuItem } from '../components/Menu.tsx';
 import { useVisible } from '../hooks.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
+import { useDeckDrafts } from '../state/deckDrafts.ts';
 import { useUnsaved } from '../state/unsaved.ts';
 import {
   archiveDeck,
@@ -28,7 +29,7 @@ import {
   placeOfTeam,
   slideCount,
 } from './deckList.ts';
-import { homeListsNow } from './homeStore.ts';
+import { homeListsNow, looksAtBooth } from './homeStore.ts';
 import { ask, shareDeck } from './dialogs.ts';
 import { downloadItems } from './download.ts';
 import { presentItems, startPresenting } from './present.ts';
@@ -71,7 +72,9 @@ export const DeckCard = memo(function DeckCard(props: {
   const n = slideCount(p);
   // Archived, on a hub without accounts: its two buttons in place of the menu.
   const away = p.archived && !access;
+  // On a phone a change is unsaved on purpose: it waits for Done (design/28 §17.4).
   const unsaved = useUnsaved((u) => !!u.items[`pres:${p.id}`]);
+  const waits = useDeckDrafts((s) => !!s.rows?.[p.id]) || (unsaved && phone);
   return (
     <div className="deck-card" ref={ref} data-deck={p.id}>
       <a
@@ -89,7 +92,16 @@ export const DeckCard = memo(function DeckCard(props: {
           <div className="deck-meta">
             {n} slide{n === 1 ? '' : 's'} · {ago(p.updatedAt)}
             {locked && <span className="tag amber">in the live service</span>}
-            {unsaved && (
+            {waits && (
+              <span
+                className="tag blue"
+                title="You changed it on a phone and have not pressed Done"
+                data-waits
+              >
+                Not in the deck yet
+              </span>
+            )}
+            {unsaved && !waits && (
               <span className="tag amber" title="Your last changes are only on this computer" data-not-saved>
                 Not saved yet
               </span>
@@ -236,7 +248,7 @@ export function deckItems(p: Presentation, access: ItemAccess, locked: boolean, 
     lists && {
       moves: mayMove(lists, access, p.folderId),
       inFolder: !!p.folderId && lists.folders.has(p.folderId),
-      lentTo,
+      lentTo: lentTo === 'booth' && looksAtBooth() ? undefined : lentTo,
     },
   ).flatMap((a) => one[a]());
 }

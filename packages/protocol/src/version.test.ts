@@ -250,9 +250,11 @@ import { APP_VERSION } from './index.ts';
 // landscape passes (`pan`). A tab still running 0.26.0 would drop it on saving, and draw the shadow at rest.
 // 0.28.0: decks belong to a team, and Delete is the trash (design/35). None of the shared sources changed; a tab left open takes
 // `team:` owners for people and the level `team` for nothing, so it has to reload.
+// 0.29.0: phones edit decks, songs and plans (design/28 §17): drafts on the hub, a playlist's service time, history and copy,
+// and Booth's view level. A 0.28.0 tab drops the time from the playlists it saves, so it reloads on the bye version.
 const RECORDED = {
-  version: '0.28.0',
-  digest: '97c509287ff76cf150dabbcfd0e8f45d25e0265c8d7efe49c9e6541af664254b',
+  version: '0.29.0',
+  digest: '75be120d1e7acee7016ece82c30ef1bdc8deb4864a237a8ad4e2301013970f81',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

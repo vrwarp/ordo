@@ -651,7 +651,8 @@ const RECORDED = {
   // field no slide stored before has, and a font match that carries a `scale` draw otherwise, and both are part of the
   // picture's key, so no stored picture is reused for them. Every other text draws the same pixels.
   // Recorded on claude/visual-similarity.
-  digest: 'd83452f14103fab3fedeba0f72b39cb60d222a04420460c29b1b5504bacb8b39',
+  // Then the search for a word's ends moved from text/cursor.ts to text/wordRange.ts (0.29.0): the same pixels.
+  digest: 'b72734309bceb6e6b00392c03e9ad0db7486f1207e1d09add1f91bc2ff73bbc7',
 };
 
 /** The source without comments and layout. */

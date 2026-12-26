@@ -43,7 +43,8 @@ import {
   duplicateSectionAction,
   SECTION_PRESETS,
 } from './slideActions.ts';
-import { flatSlides, slideMenu } from './slideMenu.ts';
+import { flatSlides } from './slideList.ts';
+import { slideMenu } from './slideMenu.ts';
 import { moveSlides, pickedSlides, pickedWith, pickSlide, useSlidePicks } from './slidePicks.ts';
 
 /** How a hidden slide's number and picture are dimmed in the slide list (design/27 §11 item 9). */

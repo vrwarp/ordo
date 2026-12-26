@@ -18,6 +18,11 @@ export type Capabilities = {
   coarsePointer: boolean;
   /** Installed to the home screen (display-mode standalone, or iOS `navigator.standalone`). */
   standalone: boolean;
+  /**
+   * The primary pointer is a finger and the screen is a phone's (smallScreen). `hover` is not asked: some Android
+   * phones say they have it.
+   */
+  phoneTouch: boolean;
 };
 
 export type Profile = 'full' | 'edit';
@@ -28,7 +33,20 @@ export type CapabilityEnv = {
   window?: unknown;
   matchMedia?: (query: string) => { matches: boolean };
   mediaElementProto?: unknown;
+  screen?: ScreenSize | null;
 };
+
+/** A screen's size in CSS px (`window.screen`); tests feed plain objects. */
+export type ScreenSize = { readonly width: number; readonly height: number };
+
+/** The screen's shorter side is under 600 CSS px. A screen that reports no size is not small. */
+export function smallScreen(screen: ScreenSize | undefined | null): boolean {
+  if (!screen) return false;
+  const w = Number(screen.width);
+  const h = Number(screen.height);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return false;
+  return Math.min(w, h) < 600;
+}
 
 function has(obj: unknown, key: string): boolean {
   return !!obj && typeof obj === 'object' && key in (obj as object);
@@ -61,6 +79,7 @@ export function detectCapabilities(env: CapabilityEnv): Capabilities {
     standalone:
       media(env, '(display-mode: standalone)') ||
       (has(nav, 'standalone') && (nav as { standalone: unknown }).standalone === true),
+    phoneTouch: media(env, '(pointer: coarse)') && smallScreen(env.screen),
   };
 }
 
@@ -71,7 +90,10 @@ export function detectCapabilities(env: CapabilityEnv): Capabilities {
  * and reports a fine pointer with hover as soon as a trackpad or mouse is attached (a Magic Keyboard), so
  * a rule built on it would turn the worship lead's iPad into an operator.
  *
- * A forced `edit` always applies; a forced `full` only where Window Management or WebHID exist (the
+ * A phone is always `edit`, whatever its browser offers: a touch-only device with a phone's screen can have these
+ * APIs too, and is still no booth computer.
+ *
+ * A forced `edit` always applies; a forced `full` only where the device could be `full` by itself (the
  * forced-profile guard, design/28 §3.1 and §10 item 1): on a phone or a tablet it would give a broken
  * operator, so it is ignored there. The hub's session cap, not this guard, protects a phone's cookie.
  */
@@ -82,7 +104,7 @@ export function profileFor(
 ): Profile {
   if (role === 'edit') return 'edit';
   if (forced === 'edit') return 'edit';
-  const capable = caps.windowManagement || caps.hid;
+  const capable = (caps.windowManagement || caps.hid) && !caps.phoneTouch;
   if (forced === 'full') return capable ? 'full' : 'edit';
   return capable ? 'full' : 'edit';
 }
@@ -101,6 +123,7 @@ export function browserEnv(): CapabilityEnv {
     window,
     matchMedia: typeof window.matchMedia === 'function' ? (q) => window.matchMedia(q) : undefined,
     mediaElementProto: typeof HTMLMediaElement !== 'undefined' ? HTMLMediaElement.prototype : undefined,
+    screen: window.screen,
   };
 }
 

@@ -9,8 +9,8 @@ import { HttpError } from './errors.ts';
 
 /** What a capped session is told when a route needs more than it has (the client shows it as it is). */
 export const CAP_MESSAGES: Record<Exclude<SessionCap, 'view'>, string> = {
-  light: 'This phone can look but not change.',
-  full: 'Phones cannot do this. Use the booth computer or an iPad.',
+  light: 'You can look here, but not change anything.',
+  full: 'Phones cannot do this. Use the venue PC or an iPad.',
 };
 
 /**

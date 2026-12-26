@@ -36,6 +36,7 @@ import {
   HUB_UNREACHABLE,
   refreshSession,
   roleNow,
+  looksOnly,
   thisApp,
   useSession,
   watchOtherTabs,
@@ -66,8 +67,10 @@ export function App() {
 }
 
 function AppPage() {
-  // The layout class, once, from the device's capability profile (never the session's: lib/layout.ts).
-  const layout = useLayout(deviceProfile('operate'), useRoute().name);
+  // The layout class, once, from the device's capability profile (never the session's: lib/layout.ts), except for someone who
+  // only looks at Booth.
+  const looks = useSession(looksOnly);
+  const layout = useLayout(deviceProfile('operate'), useRoute().name, looks);
   // A compact device that is not a phone (an iPad leaving a narrow Split View) turns regular: load the regular
   // pages it can now open (a no-op where main.tsx already started them; a regular device turning compact keeps
   // what it has).
@@ -258,6 +261,8 @@ function Shell({
   // Global unload guard across every editor, theme, settings page, and in-flight playlist save, regardless of active tab.
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      // What is changed on a phone waits as a draft, and is there again when the page is.
+      if (thisIsPhone()) return journalLeaving();
       if (!shouldBypassBeforeUnload() && hasAnyPendingWork()) {
         e.preventDefault();
         journalLeaving();
@@ -331,6 +336,7 @@ function Shell({
   // is never requested, history does not grow); on the regular layout a route allowedForRole refuses renders
   // nothing and is pushed to the library, as before.
   const restricted = useRestricted();
+  const looks = useSession(looksOnly);
   // Offer to restore persisted drafts once the library has loaded, the page knows the live state, and no live
   // service is running on this PC (`mayPromptRecovery`: a dialog over a running service takes its keys).
   const liveKnown = useLive((s) => s.stateKnown);
@@ -386,7 +392,9 @@ function Shell({
   // On the regular layout the page's module loads under "Getting the library…" (preloaded from main.tsx, so it is
   // usually there before the library): the first page appears without a "Loading…" in between.
   const pageChunk =
-    decision.page && decision.page !== 'library' ? (PAGES[decision.page] as Chunk<unknown>) : undefined;
+    decision.page && decision.page !== 'library' && decision.page !== 'view'
+      ? (PAGES[decision.page] as Chunk<unknown>)
+      : undefined;
   const pageStatus = useChunkStatus(layout === 'regular' && !restricted ? pageChunk : undefined);
   const pageWaits = pageStatus === 'idle' || pageStatus === 'loading';
 
@@ -400,8 +408,8 @@ function Shell({
           {t('shell.loading')}
         </div>
       );
-    // pageFor answers only the Library (Presentations, Media), the plans and a presentation's previews here: the
-    // P0 bodies of the compact chunk (read-only; P1's phone-first views replace them).
+    // pageFor answers only the Library (Presentations, Media), the plans, a presentation's page and previews, all in the
+    // compact chunk, and a song's words, which are a chunk of their own.
     let page: React.ReactNode = null;
     if (!ready)
       page = (
@@ -412,6 +420,11 @@ function Shell({
     else if (decision.page === 'library')
       page = decision.props.tab === 'media' ? <C.MediaP0 /> : <C.LibraryP0 />;
     else if (decision.page === 'playlists') page = <C.PlansP0 id={decision.props.id} />;
+    else if (decision.page === 'view') page = <C.ViewPage {...decision.props} />;
+    // A link to a song's words, for someone who may only read them.
+    else if (decision.page === 'words' && looks) page = <C.ViewPage id={decision.props.id} />;
+    else if (decision.page === 'words')
+      page = <PageHost name="words" chunk={PAGES.words} props={decision.props} key={decision.props.id} />;
     else if (decision.page === 'previews')
       page = <C.PreviewP0 id={decision.props.id} slideId={decision.props.slideId} />;
     return (

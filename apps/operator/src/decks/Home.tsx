@@ -17,6 +17,7 @@ import { shareDeck } from './dialogs.ts';
 import { downloadItems } from './download.ts';
 import { useFolder, useHomeLists } from './homeStore.ts';
 import { importFiles, SERVICE_RUNS } from './importing.ts';
+import { LostDrafts, useDraftList } from './LostDrafts.tsx';
 import { NewDeckStrip, PAGE } from './NewDeckStrip.tsx';
 import { Shelves } from './Shelves.tsx';
 
@@ -53,7 +54,15 @@ const plainMenu =
  */
 export function Home(props: { phone: boolean; q: string; onSearch: (q: string) => void }) {
   const lists = useHomeLists();
-  return lists ? <Shelves {...props} lists={lists} /> : <EveryDeck {...props} />;
+  useDraftList();
+  return lists ? (
+    <>
+      <LostDrafts />
+      <Shelves {...props} lists={lists} />
+    </>
+  ) : (
+    <EveryDeck {...props} />
+  );
 }
 
 /** Every deck, newest first, with folders and search. Songs are not listed (design/31 W2). */
@@ -113,7 +122,7 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
           </b>
         </div>
       )}
-      {!phone && !words && <NewDeckStrip folderId={folder} />}
+      {!words && <NewDeckStrip folderId={folder} />}
       <div className="decks-home">
         <nav className="decks-folders" aria-label="Folders">
           <button
@@ -156,8 +165,9 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
               <>
                 <h2>{folder ? 'This folder is empty' : 'Create your first deck'}</h2>
                 <p className="muted">
-                  Start a new one, or drop a PowerPoint, Google Slides (.pptx), PDF, or deck (.ordo) file
-                  here.
+                  {phone
+                    ? 'Start a new one above.'
+                    : 'Start a new one, or drop a PowerPoint, Google Slides (.pptx), PDF, or deck (.ordo) file here.'}
                 </p>
               </>
             )}

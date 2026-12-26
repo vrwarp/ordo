@@ -3,7 +3,7 @@
  * share and move it, nobody waits for the owner, and the owner can put it back. Kept until they say OK.
  */
 import type { FileNews, FileNewsSeen, ShareCan, ShareWith } from '@ordo/protocol';
-import { type Grants, isPersons, teamOf, type Viewer } from './access.ts';
+import { type Grants, isPersons, teamOf, type Viewer, worksInBooth } from './access.ts';
 import { logAccess } from './accesslog.ts';
 import type { Principal } from './auth.ts';
 import type { DB } from './db.ts';
@@ -170,7 +170,7 @@ export function fileNews(
     if (r.about === 'place') {
       const place = r.now ?? 'booth';
       const name = place === 'booth' ? 'Booth' : teamName(lib, `team:${place}`);
-      const may = place === 'booth' ? v.booth !== 'none' : v.teams.includes(place);
+      const may = place === 'booth' ? worksInBooth(v) : v.teams.includes(place);
       return name === undefined
         ? []
         : [{ ...base, ...(may && full ? { undo: true as const } : {}), left: { place, name } }];

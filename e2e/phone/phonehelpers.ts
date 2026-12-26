@@ -2,6 +2,7 @@ import {
   type APIRequestContext,
   type BrowserContext,
   expect,
+  type Locator,
   type Page,
   request,
   test,
@@ -322,3 +323,34 @@ export function watchRefusals(target: Page | BrowserContext): () => Promise<Refu
     return [...found];
   };
 }
+
+/**
+ * A phone's keyboard, which Playwright has none of: it takes `px` from what is seen (visualViewport) and nothing from the
+ * page's own height, as iOS and Chrome on Android do. Call before the first goto; `up` raises and lowers it.
+ */
+export async function phoneKeyboard(page: Page, px = 290): Promise<{ up(on: boolean): Promise<void> }> {
+  await page.addInitScript((keys) => {
+    const get = Object.getOwnPropertyDescriptor(VisualViewport.prototype, 'height')!.get!;
+    let on = false;
+    Object.defineProperty(VisualViewport.prototype, 'height', {
+      configurable: true,
+      get() {
+        return get.call(this) - (on ? keys : 0);
+      },
+    });
+    (window as unknown as { __keyboard: (v: boolean) => void }).__keyboard = (v) => {
+      on = v;
+      window.visualViewport!.dispatchEvent(new Event('resize'));
+    };
+  }, px);
+  return {
+    up: (on) =>
+      page.evaluate((v) => (window as unknown as { __keyboard: (v: boolean) => void }).__keyboard(v), on),
+  };
+}
+
+/** The part of `el` that the keyboard hides, in px. */
+export const behindKeyboard = (el: Locator): Promise<number> =>
+  el.evaluate((e) =>
+    Math.max(0, Math.round(e.getBoundingClientRect().bottom - window.visualViewport!.height)),
+  );

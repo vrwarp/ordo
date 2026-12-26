@@ -11,7 +11,7 @@ import {
   shownDeck,
   withoutBackdrops,
 } from '@ordo/domain';
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { DateField } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -38,7 +38,8 @@ import { groupCues } from '../../lib/sections.ts';
 import { startService } from '../../lib/startService.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
-import { useMissingDecks } from '../../state/playlistCheck.ts';
+import { lateLines, waitingLines } from '../../lib/waitingDrafts.ts';
+import { useLateChanges, useMissingDecks, useWaitingDrafts } from '../../state/playlistCheck.ts';
 import { flushPlaylist, updatePlaylistDraft, usePlaylistOutbox } from '../../state/playlistOutbox.ts';
 import { currentRole } from '../../state/session.ts';
 import { setUi } from '../../state/ui.ts';
@@ -58,6 +59,8 @@ import {
 import { ItemSettings } from './ItemSettings.tsx';
 import { MissingDeckNote, RefusedItems } from './MissingDecks.tsx';
 import { OfflineControl } from './OfflineControl.tsx';
+
+const PlanHistory = lazy(() => import('../../components/PlanHistory.tsx'));
 
 /**
  * Flush slide preview pane for the selected playlist item (design/30 §5.2).
@@ -286,6 +289,7 @@ export function PlaylistEditor(props: {
     if (props.locked) return;
     updatePlaylistDraft(props.playlist, fn);
   };
+  const [history, setHistory] = useState(false);
   const sort = useSortable({
     group: 'playlist-items',
     axis: 'y',
@@ -304,6 +308,8 @@ export function PlaylistEditor(props: {
     if (items[0]) setSel(items[0].id);
   };
   const missing = useMissingDecks(props.playlist.id);
+  const waiting = useWaitingDrafts(props.locked ? undefined : props.playlist);
+  const late = useLateChanges(props.playlist.id);
   const op = useMemo(() => {
     const presentationsMap: Record<string, Presentation> = {};
     for (const p of lib.presentations) presentationsMap[p.id] = shownDeck(p);
@@ -385,6 +391,7 @@ export function PlaylistEditor(props: {
                     },
                   ]
                 : []),
+              { label: 'Version history…', onSelect: () => setHistory(true) },
               { label: 'Duplicate', onSelect: props.onDuplicate },
               { label: 'Delete…', danger: true, disabled: props.locked, onSelect: props.onDelete },
             ]}
@@ -395,6 +402,18 @@ export function PlaylistEditor(props: {
             value={draft.serviceDate ?? ''}
             disabled={props.locked}
             onChange={(iso) => update((p) => ({ ...p, serviceDate: iso || undefined }))}
+          />
+          <input
+            type="time"
+            className="small"
+            aria-label="Service starts at"
+            title="When the service starts"
+            value={draft.serviceTime ?? ''}
+            disabled={props.locked}
+            onChange={(e) => {
+              const at = e.target.value.slice(0, 5);
+              update((p) => ({ ...p, serviceTime: at || undefined }));
+            }}
           />
           <span className="muted" style={{ fontSize: 12 }}>
             {saving === 'pending'
@@ -438,6 +457,21 @@ export function PlaylistEditor(props: {
       </div>
 
       <RefusedItems playlist={props.playlist} />
+      <Suspense>
+        {history && (
+          <PlanHistory
+            playlist={props.playlist}
+            blocked={
+              props.locked
+                ? 'This playlist is live: a version can be restored after the service.'
+                : saving !== 'idle'
+                  ? 'Your last change is not saved yet.'
+                  : undefined
+            }
+            onClose={() => setHistory(false)}
+          />
+        )}
+      </Suspense>
 
       <div
         ref={sort.ref}
@@ -656,6 +690,8 @@ export function PlaylistEditor(props: {
           media={lib.media}
           unsavedItems={unsavedItems}
           missing={missing}
+          waiting={waitingLines(draft, lib.presentations, waiting)}
+          late={lateLines(draft, lib.presentations, late)}
           offlineSlot={
             props.canOperate && !demoWithoutHub() ? (
               <OfflineControl playlistId={draft.id} rev={draft.rev} />

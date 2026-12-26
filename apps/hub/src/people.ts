@@ -915,7 +915,7 @@ export class People {
         .prepare(
           `SELECT id, name, booth, admin FROM users WHERE state = 'active' AND booth <> 'none' ORDER BY name COLLATE NOCASE, id`,
         )
-        .all() as { id: string; name: string; booth: 'prepare' | 'run'; admin: number }[]
+        .all() as { id: string; name: string; booth: 'view' | 'prepare' | 'run'; admin: number }[]
     ).map((u) => ({ id: u.id, name: u.name, can: u.booth, ...(u.admin ? { admin: true as const } : {}) }));
   }
   private team(id: string): TeamRow {

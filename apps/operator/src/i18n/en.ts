@@ -14,7 +14,7 @@ export const en = {
   'shell.retry': 'Try again',
   // ---- sign-in on a phone ----
   'signin.prompt': 'Enter the operate or edit PIN',
-  'signin.phoneLine': 'On a phone you can look at everything. Changes are made on a computer or iPad.',
+  'signin.phoneLine': 'On a phone you can change songs and plans. Services are run from a computer or iPad.',
   'signin.host': 'ordo at {host}',
   'signin.homeScreen': 'Using ordo from your home screen? Sign in there; it keeps its own copy.',
   'signin.wrong': 'Wrong PIN.',

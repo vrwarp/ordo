@@ -9,9 +9,9 @@
  * One batch costs one stringify of each item (two of the outputs, whose links only operators get), then one buffer per
  * distinct result, shared by every socket that gets it: sixty people looking on cost no more than one.
  */
-import type { Font, Output } from '@ordo/domain';
+import type { Font, Output, Presentation } from '@ordo/domain';
 import { type OrdoApp, PROTOCOL_VERSION } from '@ordo/protocol';
-import { accessOf, levelOf, mayBooth, mayDecks, type Viewer } from './access.ts';
+import { accessOf, levelOf, mayBooth, mayDecks, onlyLooks, type Viewer, withoutNotes } from './access.ts';
 import { type Change, settingFor } from './library.ts';
 
 /** What one session socket hears of: whose it is, in which app, and with the outputs' links or without. */
@@ -34,7 +34,7 @@ export function audienceOf(viewer: Viewer, said: OrdoApp | undefined, tokens: bo
 }
 
 /** What one audience hears of a change: the item (`access` as JSON, when it has one), that it is gone, or nothing. */
-type Heard = { access?: string } | 'gone' | undefined;
+type Heard = { access?: string; bare?: boolean } | 'gone' | undefined;
 
 function heard(c: Change, a: Audience): Heard {
   const v = a.viewer;
@@ -48,7 +48,8 @@ function heard(c: Change, a: Audience): Heard {
       const access = accessOf(v, c.grants, a.app);
       if (c.accessOnly && JSON.stringify(access) === JSON.stringify(accessOf(v, c.was, a.app)))
         return undefined;
-      if (access && !c.deleted) return { access: JSON.stringify(access) };
+      if (access && !c.deleted)
+        return { access: JSON.stringify(access), bare: c.kind === 'presentation' && onlyLooks(v, c.grants) };
       return access || levelOf(v, c.was, a.app) ? 'gone' : undefined;
     }
     // A face a deck brought along goes where the deck goes; the library's own go to everyone.
@@ -90,7 +91,7 @@ export class AudienceFrames {
     const all = this.changes.map((c) => heard(c, a));
     let frame: Buffer | undefined;
     if (all.some((x) => x !== undefined)) {
-      const result = `${a.tokens}\n${all.map((x) => (x === undefined ? '' : x === 'gone' ? '-' : `+${x.access ?? ''}`)).join('\n')}`;
+      const result = `${a.tokens}\n${all.map((x) => (x === undefined ? '' : x === 'gone' ? '-' : `${x.bare ? '~' : '+'}${x.access ?? ''}`)).join('\n')}`;
       frame = this.byResult.get(result);
       if (!frame) this.byResult.set(result, (frame = this.assemble(all, a.tokens)));
     }
@@ -108,19 +109,24 @@ export class AudienceFrames {
       first = false;
       if (x === 'gone')
         parts.push(Buffer.from(JSON.stringify({ kind: c.kind, id: c.id, rev: c.rev, deleted: true })));
-      else parts.push(this.item(i, tokens), x.access ? Buffer.from(`,"access":${x.access}}`) : CLOSE);
+      else parts.push(this.item(i, tokens, x.bare), x.access ? Buffer.from(`,"access":${x.access}}`) : CLOSE);
     });
     parts.push(END);
     return Buffer.concat(parts);
   }
 
-  private item(i: number, tokens: boolean): Buffer {
+  /** `bare`: a deck without its slides' notes (`onlyLooks`). */
+  private item(i: number, tokens: boolean, bare = false): Buffer {
     const c = this.changes[i]!;
     const strip = !tokens && holdsTokens(c);
-    const key = `${i}${strip ? '-' : ''}`;
+    const key = `${i}${strip ? '-' : ''}${bare ? '~' : ''}`;
     let b = this.items.get(key);
     if (!b) {
-      const entity = strip ? (c.entity as Output[]).map(({ token: _t, ...o }) => o) : c.entity;
+      const entity = strip
+        ? (c.entity as Output[]).map(({ token: _t, ...o }) => o)
+        : bare && c.entity
+          ? withoutNotes(c.entity as Presentation)
+          : c.entity;
       // Named one by one: what each side granted stays in the hub.
       const text = JSON.stringify({ kind: c.kind, id: c.id, rev: c.rev, entity });
       this.items.set(key, (b = Buffer.from(text.slice(0, -1))));

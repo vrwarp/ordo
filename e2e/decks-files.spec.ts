@@ -148,7 +148,7 @@ test('editor: a dropped file brings its slides in, and the dialog takes some of 
     await page
       .getByLabel('File with slides')
       .setInputFiles({ name: 'Guest.pptx', mimeType: PPTX, buffer: deck });
-    const tiles = page.locator('.finder button');
+    const tiles = page.locator('.slide-finder button');
     await expect(tiles).toHaveCount(added, { timeout: 60_000 });
     await tiles.first().click();
     await shot(page, 'finder-file');

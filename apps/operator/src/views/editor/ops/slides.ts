@@ -17,7 +17,7 @@ import {
   type TextStyle,
   withoutBackdropObjects,
 } from '@ordo/domain';
-import { CLAMP } from '@ordo/renderer';
+import { CLAMP } from '@ordo/renderer/clamp.ts';
 import { cloneSlide, findSlide, getSlide, lyricObject, markOverride } from '../ops.ts';
 import { fitTable } from '../tableFit.ts';
 import { withEverySlide, withSlide } from './common.ts';
