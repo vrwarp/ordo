@@ -597,7 +597,20 @@ const FILL_ELEMENTS = [
  */
 export function readFill(parent: XNode | undefined, ctx: ColorCtx, blip?: BlipReader): Fill | undefined {
   const el = fillElementOf(parent);
+  if (el?.name === 'a:blipFill') {
+    const over = overlayOf(parent);
+    if (over) return gradientOf(over, ctx);
+  }
   return el ? fillOf(el, ctx, blip) : undefined;
+}
+
+/**
+ * The gradient multiplied over a shape's picture fill (`a:fillOverlay blend="mult"`: the corner art of Office's
+ * Concourse theme, a pale paper texture under the theme's colours). It gives the shape its look, so it is drawn alone.
+ */
+function overlayOf(spPr: XNode | undefined): XNode | undefined {
+  const over = child(child(spPr, 'a:effectLst'), 'a:fillOverlay');
+  return over?.attrs.blend === 'mult' ? child(over, 'a:gradFill') : undefined;
 }
 
 /** The fill element set directly inside `parent`, the one `readFill` reads; undefined when it sets none. */
