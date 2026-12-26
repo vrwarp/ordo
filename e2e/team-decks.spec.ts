@@ -3,8 +3,11 @@ import { type Browser, expect, type Locator, type Page, test } from '@playwright
 import { startPretendGoogle } from '../apps/hub/test/pretend-google.ts';
 import { DEFAULT_LOOK, LOOK_PRESETS } from '../apps/operator/src/views/editor/ops/deckLook.ts';
 import { layoutSlide } from '../apps/operator/src/views/editor/ops/layouts.ts';
+import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
+
+closeContextsAfterEach(test);
 
 /**
  * The journeys of docs/prd/14-team-decks.md, D1 to D12, one after another: decks that belong to a team, Move, Share and the

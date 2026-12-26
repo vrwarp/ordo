@@ -572,11 +572,12 @@ with that slow set-up) has 60.
 
 **Memory of a shard.** A shard runs nearly all its Chromium specs in one browser, which only a failed test or a spec
 with launch options of its own replaces. A context a spec opens with `browser.newContext()` is not closed by Playwright:
-its renderers stay to the end of the shard. The accounts and Decks specs left about 160 of them, 12 GB, so a runner of
-16 GB had about 2 GB left for the editor specs, and it was lost without a report in `editor-iw`'s timing test, whose
-frames pile up in SwiftShader's GPU process (2026-12-26; a run in which an earlier test had failed survived, because the
-restart freed them). Such a spec calls `closeContextsAfterEach(test)` (`e2e/contexts.ts`) or closes its contexts itself;
-`e2e/contexts.test.ts` checks it. The shards run under `tools/ci-resources.mjs`, which writes the memory available, the
+its renderers stay to the end of the shard. The accounts and Decks specs left up to 186 of them, so a runner of 16 GB
+ran the editor specs with under 1 GB available and its 3 GB of swap full, and was lost without a report in `editor-iw`'s
+timing test, whose frames pile up in SwiftShader's GPU process (measured on runners 2026-12-26: one of the runs with the
+contexts left was lost at 0.1 GB; with them closed 11 GB stayed available and swap was not used). A failed test hid it,
+because the restart freed them. Such a spec calls `closeContextsAfterEach(test)` (`e2e/contexts.ts`) or closes its
+contexts itself; `e2e/contexts.test.ts` checks it. The shards run under `tools/ci-resources.mjs`, which writes the memory available, the
 renderer count and the largest processes into the job's log every 5 s, so a lost runner leaves its last figures there.
 
 **Nightly** (`.github/workflows/nightly.yml`). Tests tagged `@nightly` run here, without retries: the picture arms of

@@ -1,18 +1,85 @@
 name: CI
+
+# Pull requests, and merges to main (a merge is a push to main). Pushes to other branches do not run CI
+# on their own: open a pull request (or run it by hand) to check a branch.
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
+
 concurrency:
-  group: diag-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
-  diag:
-    name: Diagnosis ${{ matrix.arm }}
+  # Seven jobs side by side (design/23 "CI"): lint, types, unit tests and the builds (check, 45 minutes); the
+  # end-to-end suite in two shards (e2e, 90 minutes: its limit counts the set-up of a slow runner, see there); the
+  # B1 picture arms at retries 0 (picture-arms, 60 minutes); and
+  # the phone and Android tablet projects (e2e-phones, 60 minutes); the Electron shell against a real hub (e2e-shell); the renderer goldens in a pinned container
+  # (goldens); the fidelity ratchets (fidelity).
+  check:
+    name: Lint, types, unit tests, build
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    # The whole unit-test run took 478 s on the four CPUs of the integration machine after sub-wave 2 (299 s before it),
+    # typecheck 124 s, the pages build 52 s and the build 19 s; a runner is 1.15 to 1.65 times slower, and the set-up
+    # (system packages, pnpm install, Playwright Chromium) takes 3 to 5 minutes (26 to 34 on the slow mirror the end-to-end
+    # jobs met), so 25 minutes left no room: a timeout fails the required check and the next run starts again. 45 is the
+    # larger of the two limits set for it (40 by the measures above, 45 by main's PR #31, which also moved the system
+    # packages to archive.ubuntu.com, away from the regional mirrors that throttle).
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: System tools for the media pipeline and bundled fonts
+        run: |
+          sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils libreoffice-impress fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      # The browser unit tests (*.browser.test.ts, the harness's NativeRenderer, pptx-preview) drive
+      # Playwright's Chromium; under CI they fail without it rather than skip (tools/find-chromium.ts).
+      - name: Playwright's Chromium for the browser unit tests
+        run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test
+      - run: pnpm build
+      - name: Bundle budget (each app's initial JavaScript against tools/bundle-baseline.json, +8 % at most; the operator's compact first load at most 600 KB gzip, with no editor, live or output code)
+        run: node tools/bundle-report.mjs --check --json test-results/bundle.json
+      # The GitHub Pages demo (apps/demo); e2e/pages-demo.spec.ts serves and drives it. Without the VM hub here: the
+      # end-to-end jobs build that and drive it (e2e/pages-demo-vm.spec.ts).
+      - run: pnpm build:pages
+        env:
+          ORDO_VM: "off"
+      # Advisories in third-party packages must not block an unrelated merge; the weekly audit
+      # workflow (.github/workflows/audit.yml) reports them on its own schedule.
+      - name: Audit dependencies (advisory only)
+        continue-on-error: true
+        run: pnpm audit --prod --audit-level high
+
+  e2e:
+    name: End-to-end (shard ${{ matrix.shard }} of 2)
+    runs-on: ubuntu-24.04
+    # The limit counts the job's set-up too (the system packages and both Playwright browsers). On a runner
+    # with a slow mirror that took 26 to 34 minutes on three attempts at one shard (the other shard's runner
+    # needed about one to three), so a limit of 35 minutes was spent before the first test. Sub-wave 2 of the
+    # follow-up pull request grew the suite to 169 tests in these three projects: Playwright splits them at a
+    # group boundary into 91 (shard 1) and 78 (shard 2), which took 16.6 and 20.1 minutes of test time on the
+    # integration machine (12.2 and 13.3 before; the sw2-seams file, in shard 2, takes 21.5 to 26.8 seconds on two
+    # CPUs (20.8 to 21.5 on four), because it starts its browser without a GPU: a runner of two CPUs took 8 to 12
+    # minutes for it with the GPU process). A runner took 1.65 times that machine's time for shard 2 (21.9 minutes
+    # of tests there, 13.3 here), so shard 2 is about 33 minutes of tests: with the usual 2.5 minutes of set-up the
+    # job ends near 36, with a slow runner's 24 to 34 it is 57 to 67, so a limit of 60 could be spent again. A
+    # retry of a failing test adds its time again.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        arm: [leak-gl-1, leak-gl-2, leak-gl-3, closed-gl-1, closed-gl-2, leak-nogl-1, closed-nogl-1]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5
@@ -26,16 +93,283 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils libreoffice-impress fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: pnpm exec playwright install --with-deps chromium
-      - name: The arm
-        shell: bash
-        run: |
-          case "${{ matrix.arm }}" in leak-*) sed -i '/^closeContextsAfterEach(test);$/d' e2e/*.spec.ts;; esac
-          case "${{ matrix.arm }}" in *-gl-*) sed -i '/^test.use({ launchOptions: { args: armLaunchArgs() } });$/d' e2e/editor-iw.spec.ts;; esac
-          grep -c '^test.use' e2e/editor-iw.spec.ts || true
-          { grep -l '^closeContextsAfterEach' e2e/*.spec.ts || true; } | wc -l
-      - name: Shard 1 up to editor-iw
-        run: node tools/ci-resources.mjs --every 5 -- pnpm exec playwright test --project=chromium --grep-invert '@nightly(\s|$)' --reporter=list e2e/accounts-computers.spec.ts e2e/accounts-lists.spec.ts e2e/accounts-lock.spec.ts e2e/accounts-sharing.spec.ts e2e/accounts-tabs.spec.ts e2e/accounts-teams.spec.ts e2e/accounts.spec.ts e2e/bake.spec.ts e2e/bench-page.spec.ts e2e/bottom-third-m9.spec.ts e2e/chaos-operator.spec.ts e2e/chaos-output.spec.ts e2e/chaos-stage.spec.ts e2e/decks-editing.spec.ts e2e/decks-files.spec.ts e2e/decks-saving.spec.ts e2e/decks-songs.spec.ts e2e/decks-verses.spec.ts e2e/decks.spec.ts e2e/degraded.spec.ts e2e/editor-canvas-first.spec.ts e2e/editor-chart.spec.ts e2e/editor-css-parity.spec.ts e2e/editor-effects-deep.spec.ts e2e/editor-effects.spec.ts e2e/editor-fit.spec.ts e2e/editor-format.spec.ts e2e/editor-group.spec.ts e2e/editor-insert.spec.ts e2e/editor-iw.spec.ts
+      # The demo's VM hub (apps/demo/scripts/build-vm.ts) needs Node 24 (unkernel); the rest stays on Node 22.
+      - name: Node 24 for the VM hub build
+        run: npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/node24" node@24.22.3
+      # The VM build's downloads and its minimal ffmpeg (apps/demo/scripts/build-ffmpeg.sh, about 5 minutes to build),
+      # kept between runs; a changed script builds ffmpeg again.
+      - uses: actions/cache@v5
+        with:
+          path: .cache/vm
+          key: vm-${{ hashFiles('apps/demo/scripts/build-ffmpeg.sh', 'pnpm-lock.yaml') }}
+          restore-keys: vm-
+      - run: pnpm build:pages
+        env:
+          ORDO_VM_NODE: ${{ runner.temp }}/node24/node_modules/.bin/node
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      # iPad editing (design/15): the webkit-ipad and webkit-ipad-portrait projects run in the same `pnpm e2e`.
+      - name: Install Playwright WebKit
+        run: pnpm exec playwright install --with-deps webkit
+      # The picture arms (e2e/prerender.spec.ts, e2e/prerender-lo.spec.ts) are not in these shards: the job
+      # picture-arms below runs them at retries 0 (under ORDO_CI a failing test is retried once here, which would
+      # hide a 1-in-10 failure; owner decision Q124.a), and nightly.yml the @nightly ones. Shard counts without the
+      # arms (re-derived 2026-12-04 with arms Q2, S7e and S7f, `--list`, three projects): 93 and 93 (103 and 103 if the
+      # arms were left in). The JSON report is kept on every run; the step after this one fails the job when a test
+      # of any other prerender file passed only on its retry.
+      # tools/ci-resources.mjs puts memory, disk, the renderer count and the largest processes into this log every 5 s: a
+      # runner that runs out of memory is lost without a report or an artifact, and this is what it leaves.
+      - name: End-to-end tests (Chromium venue PC, WebKit iPad)
+        run: node tools/ci-resources.mjs -- pnpm e2e --shard=${{ matrix.shard }}/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait --grep-invert '@nightly(\s|$)' --reporter=list,html,json
         env:
           ORDO_CI: "1"
           ORDO_E2E_NO_PICTURE_ARMS: "1"
+          PLAYWRIGHT_JSON_OUTPUT_FILE: e2e-report-${{ matrix.shard }}.json
+          PLAYWRIGHT_HTML_OPEN: never
+      # A picture test (a file named *prerender*) that failed first and passed on its retry is a failure: the
+      # release gate counts it so (design/23 "CI"), and here it fails the job.
+      - name: No picture test passed only on its retry
+        if: always()
+        shell: bash
+        run: node tools/arms-ran.mjs --no-flaky e2e-report-${{ matrix.shard }}.json prerender
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: e2e-report-${{ matrix.shard }}
+          path: e2e-report-${{ matrix.shard }}.json
+          retention-days: 14
+      # Traces, captures and the logs of the hubs the specs own (test-results/hub-<port>.log).
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.shard }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  # The B1 picture arms that run on every pull request (ADR 0017, owner decision Q124.a): the arms on the hub
+  # without LibreOffice that are not @nightly. Retries 0: ORDO_CI is unset on purpose and --retries=0 says so too,
+  # so a failure cannot hide behind a retry; --forbid-only: a test.only would run one arm and report green. The
+  # @nightly arms run in nightly.yml. "Every listed arm ran and passed": a skipped arm is not a passed one.
+  picture-arms:
+    name: End-to-end, picture arms (retries 0)
+    runs-on: ubuntu-24.04
+    # Set-up as the shards (3 to 34 minutes on a slow mirror) plus the arms: 20 tests since S7f (14 of them took 6
+    # minutes locally on two CPUs when measured; not re-timed), so 60 leaves room for a slow runner.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: System tools for the media pipeline and bundled fonts
+        run: |
+          sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils libreoffice-impress fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: The arms this job judges
+        shell: bash
+        run: |
+          nproc
+          pnpm e2e --list --project=chromium --grep-invert '@nightly(\s|$)' e2e/prerender.spec.ts e2e/prerender-lo.spec.ts | tee arms-list.txt
+          grep -Eq '^Total: [1-9][0-9]* tests? in' arms-list.txt
+      - name: Picture arms (retries 0)
+        run: pnpm e2e --project=chromium --grep-invert '@nightly(\s|$)' --retries=0 --forbid-only --reporter=list,json,html e2e/prerender.spec.ts e2e/prerender-lo.spec.ts
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/picture-arms.json
+          PLAYWRIGHT_HTML_OPEN: never
+      - name: Every listed arm ran and passed
+        if: always()
+        shell: bash
+        run: node tools/arms-ran.mjs arms-list.txt test-results/picture-arms.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: picture-arms
+          path: |
+            playwright-report
+            test-results
+          retention-days: 14
+
+  # Phones and an Android tablet (design/28 §8, design/23 "CI"): WebKit iPhone 13 and Chromium Pixel 5 on
+  # e2e/phone/, Chromium Galaxy Tab S4 on the iPad specs (the Android Chrome model: e2e/touchdevice.ts).
+  e2e-phones:
+    name: End-to-end, phones and Android tablet
+    runs-on: ubuntu-24.04
+    # The same two install steps as the e2e shards (the system packages and both Playwright browsers) count against
+    # this limit, and a slow mirror took 26 to 34 minutes of them for a shard; its 61 tests take 5.4 minutes of test
+    # time on the integration machine (about 9 to 10 on a runner), so a slow mirror needs 35 to 44 minutes: 60 (main's
+    # PR #31 set 45; the larger of the two stays).
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: System tools for the media pipeline and bundled fonts
+        run: |
+          sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils libreoffice-impress fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm build:pages
+        env:
+          ORDO_VM: "off"
+      - name: Install Playwright Chromium and WebKit
+        run: pnpm exec playwright install --with-deps chromium webkit
+      - name: End-to-end tests (WebKit iPhone, Chromium Android phone and tablet)
+        run: pnpm e2e --project=webkit-iphone --project=chromium-android --project=chromium-tablet
+        env:
+          ORDO_CI: "1"
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: playwright-report-phones
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  # The Electron shell (apps/shell, design/23 "Projects"): e2e/electron/ drives the built shell against a hub of
+  # its own. No Playwright browser: the shell brings its Chromium, fetched here and not by `pnpm install`.
+  e2e-shell:
+    name: End-to-end, Electron shell
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # The libraries a Chromium needs (the same list as Playwright's own), and Xvfb for a display.
+      - name: System libraries for Chromium, and Xvfb
+        run: |
+          sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          pnpm exec playwright install-deps chromium
+          sudo apt-get install -y --no-install-recommends xvfb
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Electron binary
+        run: pnpm --filter @ordo/shell electron:install
+      - name: End-to-end tests (Electron shell)
+        run: xvfb-run -a pnpm e2e --project=electron-shell
+        env:
+          ORDO_CI: "1"
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: playwright-report-shell
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  fidelity:
+    name: Fidelity ratchets (ProPresenter 7, golden-pptx census)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      # The fonts the ProPresenter baseline was scored with: the runner's list and the golden faces. A changed list draws
+      # decks with other glyphs; the reference ratchet names them (tools/pro7-fidelity/README.md "Other fonts").
+      # The Azure mirror has served these at ~25 kB/s (19 minutes); the other jobs use archive.ubuntu.com too.
+      - name: Fonts
+        run: |
+          sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter fonts-dejavu-core fonts-freefont-ttf fonts-ipafont-gothic
+      - run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: ProPresenter 7 synthetic visual fidelity ratchet
+        run: pnpm --filter @ordo/pro7-fidelity start -- --corpus --out test-results/pro7-fidelity --baseline tools/pro7-fidelity/pro7-baseline.json --ratchet
+      # What ProPresenter itself drew: slides of reference/propresenter for each defect it showed (SUBSET), under two
+      # minutes. The whole corpus is run by hand; its baseline is the same file (tools/pro7-fidelity/README.md "Baseline").
+      - name: ProPresenter 7 reference corpus ratchet (subset)
+        if: success() || failure()
+        run: pnpm --filter @ordo/pro7-fidelity start -- --reference --subset --out test-results/pro7-reference --baseline tools/pro7-fidelity/pro7-reference-baseline.json --ratchet
+      # Kept from a passing run too: the subset's scores as this machine draws them, to compare or adopt.
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: pro7-reference-scores
+          path: |
+            test-results/pro7-reference/baseline.json
+            test-results/pro7-reference/ratchet.txt
+            test-results/pro7-reference/report.md
+          if-no-files-found: ignore
+          retention-days: 14
+      # Every shown slide of the public corpus keeps its class, native and in the hub; no deck goes missing.
+      - name: golden-pptx census ratchet
+        if: success() || failure()
+        run: pnpm --filter @ordo/pptx-fidelity census:ratchet
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: fidelity-results
+          path: |
+            test-results/pro7-fidelity
+            test-results/pro7-reference
+            test-results/census-golden.jsonl
+            test-results/census-ratchet.json
+          retention-days: 7
+
+  # The renderer's golden images are drawn and compared in one pinned image, here and on a developer machine
+  # (tools/golden-docker.sh): text rasterises differently on another machine, so the expected PNGs belong to
+  # this image (design/23 "Golden images"). A failing or new case is uploaded as the artifact golden-images;
+  # tools/golden-from-artifact.sh adopts its pictures.
+  goldens:
+    name: Goldens (pinned container)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v5
+      # The runner's font list and the faces the golden images were drawn with (golden/expected/meta.json; a
+      # missing one fails the run). Keep in step with tools/golden-docker.sh.
+      - name: Fonts
+        run: |
+          sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          apt-get update && apt-get install -y --no-install-recommends fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter fonts-dejavu-core fonts-freefont-ttf fonts-ipafont-gothic
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Golden images of the text rasterizer
+        run: pnpm --filter @ordo/renderer golden --strict
+      - name: Late-loaded fonts take effect without a worker restart
+        if: success() || failure()
+        run: pnpm --filter @ordo/renderer late-font
+      - name: Compositor golden (WebGPU on SwiftShader against Canvas 2D and the scene reference)
+        if: success() || failure()
+        run: pnpm --filter @ordo/renderer golden:compositor
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: golden-images
+          path: |
+            test-results/golden
+            test-results/compositor-golden
+          retention-days: 14
