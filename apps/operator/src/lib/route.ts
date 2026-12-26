@@ -2,6 +2,8 @@ export type Route =
   | { name: 'live' }
   | { name: 'library'; tab: 'presentations' | 'media' | 'themes' | 'fonts' | 'import' }
   | { name: 'edit'; id: string }
+  /** A presentation's words and slides on a phone; opened from a plan, in the order of that item. */
+  | { name: 'view'; id: string; planId?: string; itemId?: string }
   | { name: 'playlists'; id?: string }
   | { name: 'settings'; page: string }
   | { name: 'setup' }
@@ -45,6 +47,8 @@ export function parseRoute(hash: string): Route | null {
     }
     case 'edit':
       return a ? { name: 'edit', id: a } : null;
+    case 'view':
+      return a ? { name: 'view', id: a, ...(parts[3] ? { planId: parts[2], itemId: parts[3] } : {}) } : null;
     case 'playlists':
       return { name: 'playlists', id: a };
     case 'settings':
@@ -71,6 +75,8 @@ export function routeHash(r: Route): string {
       return r.tab === 'presentations' ? '#/library' : `#/library/${r.tab}`;
     case 'edit':
       return `#/edit/${encodeURIComponent(r.id)}`;
+    case 'view':
+      return `#/view/${[r.id, ...(r.planId && r.itemId ? [r.planId, r.itemId] : [])].map(encodeURIComponent).join('/')}`;
     case 'playlists':
       return r.id ? `#/playlists/${encodeURIComponent(r.id)}` : '#/playlists';
     case 'settings':
@@ -106,8 +112,7 @@ export function allowedForRole(
   role: 'operate' | 'edit',
   profile: 'full' | 'edit' = 'full',
 ): boolean {
-  if (r.name === 'library' || r.name === 'edit' || r.name === 'playlists' || r.name === 'previews')
-    return true;
+  if (['library', 'edit', 'view', 'playlists', 'previews'].includes(r.name)) return true;
   if (role !== 'operate') return false;
   if (profile === 'full') return true;
   return r.name === 'settings' && EDIT_PROFILE_SETTINGS.includes(r.page);
@@ -120,6 +125,8 @@ export type PageChoice =
   | { page: 'library'; props: { tab: LibraryTab } }
   | { page: 'live'; props: Record<string, never> }
   | { page: 'edit'; props: { id: string } }
+  | { page: 'words'; props: { id: string } }
+  | { page: 'view'; props: { id: string; planId?: string; itemId?: string } }
   | { page: 'playlists'; props: { id?: string } }
   | { page: 'previews'; props: { id?: string; slideId?: string } }
   | { page: 'settings'; props: { page: string } }
@@ -136,10 +143,10 @@ const LIBRARY: Route = { name: 'library', tab: 'presentations' };
 /**
  * Where a route goes on the compact layout or on a phone (design/28 §2.1, §3.1): Setup and the checklist,
  * every settings page, the live view, the Themes, Fonts and Import tabs and the Previews page without a
- * presentation go to the Library; the canvas editor goes to the presentation's previews (owner question 6;
- * P1 moves it to #/view, P2 to the words editor). Null: the route opens as it is.
+ * presentation go to the Library. A phone never opens the canvas editor: the compact layout has the words editor in its
+ * place, and the regular one (Safari's "Request Desktop Website") the previews. Null: the route opens as it is.
  */
-export function compactRedirect(r: Route): Route | null {
+export function compactRedirect(r: Route, layout: 'compact' | 'regular' = 'compact'): Route | null {
   switch (r.name) {
     case 'settings':
     case 'setup':
@@ -151,7 +158,8 @@ export function compactRedirect(r: Route): Route | null {
     case 'previews':
       return r.id ? null : LIBRARY;
     case 'edit':
-      return { name: 'previews', id: r.id };
+    case 'view':
+      return layout === 'compact' ? null : { name: 'previews', id: r.id };
     case 'playlists':
       return null;
   }
@@ -161,7 +169,7 @@ export function compactRedirect(r: Route): Route | null {
  * The page for a route (App renders it; design/28 §3.1 "Routes"). On the compact layout, or when `restricted`
  * (a phone on either layout, Safari's "Request Desktop Website" included; the shell adds a capped session),
  * compactRedirect wins and its redirect replaces the history entry; what stays is the Library (Presentations
- * and Media), the playlists and a presentation's previews. Otherwise today's rules, unchanged: allowedForRole
+ * and Media), the playlists, a presentation's page and previews, and on the compact layout its words. Otherwise today's rules, unchanged: allowedForRole
  * (a refused route renders nothing and is pushed to the Library), the settings for the operate role only,
  * the live view for the operate role on the full profile only.
  */
@@ -175,9 +183,12 @@ export function pageFor(
   },
 ): PageDecision {
   if (ctx.layout === 'compact' || ctx.restricted) {
-    const target = compactRedirect(r);
+    const target = compactRedirect(r, ctx.layout);
     if (target) return { page: null, redirect: target, replace: true };
-  } else if (!allowedForRole(r, ctx.role, ctx.profile))
+  } else if (r.name === 'view')
+    // A link from a phone, opened on a computer.
+    return { page: null, redirect: { name: 'previews', id: r.id }, replace: true };
+  else if (!allowedForRole(r, ctx.role, ctx.profile))
     return { page: null, redirect: LIBRARY, replace: false };
   switch (r.name) {
     case 'live':
@@ -185,7 +196,9 @@ export function pageFor(
     case 'library':
       return { page: 'library', props: { tab: r.tab } };
     case 'edit':
-      return { page: 'edit', props: { id: r.id } };
+      return { page: ctx.layout === 'compact' ? 'words' : 'edit', props: { id: r.id } };
+    case 'view':
+      return { page: 'view', props: { id: r.id, planId: r.planId, itemId: r.itemId } };
     case 'playlists':
       return { page: 'playlists', props: { id: r.id } };
     case 'settings':

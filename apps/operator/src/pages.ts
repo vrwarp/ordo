@@ -144,6 +144,10 @@ export const PAGES = {
   hubSetup: chunk('./views/auth/SetupView.tsx', () =>
     import('./views/auth/SetupView.tsx').then((m) => m.SetupView),
   ),
+  /** A song's words on a phone, in the place of the canvas editor. */
+  words: chunk('./views/words/WordsPage.tsx', () =>
+    import('./views/words/WordsPage.tsx').then((m) => m.WordsPage),
+  ),
   /** The compact layout's frame and P0 views (a phone's shell; never on the venue PC). */
   compact: chunk('./views/compact/index.ts', () => import('./views/compact/index.ts')),
 };

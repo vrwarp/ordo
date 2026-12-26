@@ -16,6 +16,7 @@ import {
   useCapabilities,
 } from '../src/lib/capabilities.ts';
 import { bakeGate, forcedBakeOff, readBakeWorld } from '../src/lib/bakeWorld.ts';
+import { isPhone } from '../src/lib/layout.ts';
 import { flatSlides, lookBackgroundId, previewLooks, slideAndNext } from '../src/lib/lookPreviews.ts';
 import { allowedForRole, parseRoute, routeHash } from '../src/lib/route.ts';
 import { fetchVenueLive, fromSummary, summarize } from '../src/lib/venueLive.ts';
@@ -57,6 +58,7 @@ describe('capability detection (design/15 iPad editing)', () => {
       webgpu: true,
       coarsePointer: false,
       standalone: false,
+      phoneTouch: false,
     });
     expect(profileFor(c, 'operate')).toBe('full');
   });
@@ -88,6 +90,30 @@ describe('capability detection (design/15 iPad editing)', () => {
     });
     expect(c.coarsePointer).toBe(true);
     expect(profileFor(c, 'operate')).toBe('full');
+  });
+
+  it('a phone whose browser has WebHID and Window Management is still a phone, also when full is forced', () => {
+    const phone = { ...chromeDesktop, screen: { width: 412, height: 915 } };
+    const fingers: Record<string, boolean>[] = [
+      { '(pointer: coarse)': true, '(hover: none)': true },
+      // Some Android phones say they can hover.
+      { '(pointer: coarse)': true, '(hover: hover)': true },
+    ];
+    for (const touch of fingers) {
+      const c = detectCapabilities({ ...phone, matchMedia: mq(touch) });
+      expect(c).toMatchObject({ hid: true, windowManagement: true, phoneTouch: true });
+      expect(profileFor(c, 'operate')).toBe('edit');
+      expect(profileFor(c, 'operate', 'full')).toBe('edit');
+      expect(isPhone(profileFor(c, 'operate'), phone.screen)).toBe(true);
+    }
+    // A mouse, or a larger touch screen: the booth computer as before.
+    expect(profileFor(detectCapabilities(phone), 'operate')).toBe('full');
+    const touchPc = detectCapabilities({
+      ...chromeDesktop,
+      screen: { width: 1280, height: 720 },
+      matchMedia: mq({ '(pointer: coarse)': true, '(hover: none)': true }),
+    });
+    expect(profileFor(touchPc, 'operate')).toBe('full');
   });
 
   it('an iPad with a trackpad (fine pointer, hover, fullscreen API) is still an editor', () => {

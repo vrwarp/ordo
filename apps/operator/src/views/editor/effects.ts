@@ -10,7 +10,7 @@ import type {
 } from '@ordo/domain';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
-import { CLAMP } from '@ordo/renderer';
+import { CLAMP } from '@ordo/renderer/clamp.ts';
 import type { InsertBackground } from './ops/insert.ts';
 
 /*

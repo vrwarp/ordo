@@ -9,6 +9,7 @@
  * Closed unless opened: an item without records is nobody's, a file nothing visible names is not there, and a viewer who
  * may not see an item gets the same 404 as for one that never was. A hub without accounts has the viewer `all`.
  */
+import type { Presentation } from '@ordo/domain';
 import type { BoothLevel, ItemAccess, ItemLevel, OrdoApp, ShareCan, ShareWith } from '@ordo/protocol';
 import type Database from 'better-sqlite3';
 import type { DB } from './db.ts';
@@ -92,6 +93,9 @@ export type Need = ItemLevel | 'manage' | 'share';
 /** May this viewer open Booth at all? */
 export const mayBooth = (v: Viewer): boolean =>
   v.kind === 'all' || v.kind === 'pin' || (v.kind === 'person' && v.booth !== 'none');
+/** May this viewer change what Booth has? Someone who only looks (`view`) may not, in either app. */
+export const worksInBooth = (v: Viewer): boolean =>
+  mayBooth(v) && !(v.kind === 'person' && v.booth === 'view');
 /** May this viewer open Decks at all? */
 export const mayDecks = (v: Viewer): boolean =>
   v.kind === 'all' || v.kind === 'pin' || (v.kind === 'person' && v.decks);
@@ -114,9 +118,11 @@ export function levelOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemLe
   let best: ItemLevel | undefined;
   const admin = v.kind === 'person' && v.admin;
   const team = teamOf(g.owner);
-  // What lives in Booth is for everybody there to keep, and for admins to give away; what is lent to it is only lent.
+  // What lives in Booth is for everybody who works there to keep, and for admins to give away; what is lent to it is only
+  // lent. Whoever only looks at Booth sees both.
   if (mayBooth(v)) {
-    if (g.owner === BOOTH_HELD) best = admin ? 'own' : 'team';
+    if (!worksInBooth(v)) best = g.booth || g.owner === BOOTH_HELD ? 'view' : undefined;
+    else if (g.owner === BOOTH_HELD) best = admin ? 'own' : 'team';
     else if (g.booth) best = !g.owner && !g.held && g.booth === 'edit' ? (admin ? 'own' : 'team') : g.booth;
   }
   if (app !== 'booth' && mayDecks(v)) {
@@ -148,11 +154,34 @@ export function sharesBy(v: Viewer, g: Grants | undefined): 'share' | 'unbooth' 
   const can = levelOf(v, g);
   if (!g || !can) return undefined;
   if (v.kind === 'person') {
-    if (g.owner ? atLeast(can, 'team') : v.admin || v.booth !== 'none') return 'share';
+    if (g.owner ? atLeast(can, 'team') : v.admin || worksInBooth(v)) return 'share';
     if (!g.song && atLeast(levelOf(v, { ...g, booth: undefined }), 'edit')) return 'share';
   }
-  return g.owner && g.booth && mayBooth(v) ? 'unbooth' : undefined;
+  return g.owner && g.booth && worksInBooth(v) ? 'unbooth' : undefined;
 }
+
+/**
+ * Is this deck in sight only because Booth has it, for someone who only looks at Booth? Its notes and comments are then
+ * between those who made it: a musician reads the words, not what the pastor wrote beside them. A song's notes are for
+ * whoever plays it.
+ */
+export const onlyLooks = (v: Viewer, g: Grants | undefined): boolean =>
+  v.kind === 'person' &&
+  v.booth === 'view' &&
+  !g?.song &&
+  levelOf(v, g) === 'view' &&
+  !levelOf({ ...v, booth: 'none' }, g);
+/** A deck as such a person gets it. */
+export const withoutNotes = (p: Presentation): Presentation =>
+  p.sections.some((s) => s.slides.some((x) => x.notes !== undefined))
+    ? {
+        ...p,
+        sections: p.sections.map((s) => ({
+          ...s,
+          slides: s.slides.map(({ notes: _, ...x }) => x),
+        })),
+      }
+    : p;
 
 /** Who a principal is to the rule, on a hub that checks access. */
 export function viewerOf(p: Principal | null): Viewer {
@@ -177,7 +206,7 @@ export function viewerOf(p: Principal | null): Viewer {
  */
 export function makerOf(p: Principal | null, app: OrdoApp | undefined): Maker {
   const person = p?.kind === 'session' ? p.person : undefined;
-  if (person?.decks && !(app === 'booth' && person.booth !== 'none'))
+  if (person?.decks && !(app === 'booth' && (person.booth === 'prepare' || person.booth === 'run')))
     return { owner: person.id, booth: false, everyone: false };
   return { owner: null, booth: true, everyone: !person && app === 'decks' };
 }
@@ -638,7 +667,7 @@ export class AccessStore {
       throw new HttpError(404, 'no_folder', 'This team is not there any more. Choose another place.');
     if (team && !(v.kind === 'person' && v.teams.includes(team)))
       throw new HttpError(403, 'not_owner', 'Only somebody in this team can move things there.');
-    if (owner === null && !mayBooth(v))
+    if (owner === null && !worksInBooth(v))
       throw new HttpError(
         403,
         'not_owner',
@@ -1208,7 +1237,7 @@ export class AccessStore {
       kind: 'person',
       id,
       decks: u.decks === 1 || u.admin === 1,
-      booth: u.booth === 'run' || u.booth === 'prepare' ? u.booth : 'none',
+      booth: u.booth === 'run' || u.booth === 'prepare' || u.booth === 'view' ? u.booth : 'none',
       admin: u.admin === 1,
       teams: teams.map((t) => t.id),
       manages: teams.filter((t) => t.manager === 1).map((t) => t.id),

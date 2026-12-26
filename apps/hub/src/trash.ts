@@ -368,6 +368,14 @@ export class Trash {
     const m = lib.media.get(id);
     if (!m || lib.access.church('media', id) || this.ctx.live.locks().media.has(id)) return;
     if (this.q(`SELECT 1 FROM deck_names WHERE what = ? LIMIT 1`, id).length) return;
+    // Nor while somebody's changes to another deck, not put in yet, show it (drafts.ts).
+    if (
+      this.q(
+        `SELECT 1 FROM deck_drafts d JOIN presentations p ON p.id = d.presentation_id WHERE instr(d.json, ?) > 0 LIMIT 1`,
+        JSON.stringify(id),
+      ).length
+    )
+      return;
     if (presentationsUsingMedia(lib, id, 1).length || playlistsUsingMedia(lib, id, 1).length) return;
     lib.media.delete(id);
     lib.emit([{ kind: 'media', id, deleted: true }]);

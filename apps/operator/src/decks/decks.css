@@ -32,6 +32,7 @@
   font-weight: 700;
   color: var(--fg);
   text-decoration: none;
+  min-height: 44px;
 }
 .decks-brand svg,
 .gs-home svg {
@@ -2023,6 +2024,19 @@ footer:has(> .look-note) {
     min-height: 44px;
     line-height: 44px;
   }
+}
+/* What was typed into a deck that is gone (LostDrafts.tsx). */
+.lost-drafts .banner {
+  margin: 12px 16px 0;
+  gap: 8px;
+}
+.lost-words {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: inherit;
+  user-select: text;
 }
 /* Places of teams (design/35): what a team owns, and apart from it what is shared with it. */
 .decks-look .decks-side h3 {

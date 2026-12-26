@@ -4,6 +4,7 @@ import {
   type Look,
   type Media,
   type Slide,
+  type TextObject,
   drawnMediaIds,
   isSvgMime,
   SVG_SCREEN_MAX_BYTES,
@@ -156,6 +157,11 @@ class Thumbs {
         };
         return;
       }
+      if (ev.data.t === 'fit') {
+        this.fits.get(ev.data.id)?.(ev.data.fits);
+        this.fits.delete(ev.data.id);
+        return;
+      }
       const p = this.waiting.get(ev.data.id);
       if (!p) return;
       this.waiting.delete(ev.data.id);
@@ -178,6 +184,8 @@ class Thumbs {
   private requeueInFlight(): void {
     for (const [id, j] of this.inWorker) this.queue.push({ id, job: j.job, key: j.key });
     this.inWorker.clear();
+    for (const done of this.fits.values()) done(true);
+    this.fits.clear();
     this.busy = 0;
   }
 
@@ -321,6 +329,22 @@ class Thumbs {
       this.waiting.set(id, { resolve });
       this.queue.push({ id, job, key: '' });
       this.pump();
+    });
+  }
+
+  private fits = new Map<number, (fits: boolean) => void>();
+  /**
+   * Whether a text fits its box, as the screens lay it out. Without a worker, or when it is restarted meanwhile: true (the
+   * drawn slide shows it all the same).
+   */
+  fit(text: TextObject, presentationId?: string): Promise<boolean> {
+    const w = this.ensure();
+    if (!w) return Promise.resolve(true);
+    const id = this.nextId++;
+    const fontScope = this.scopeOf(presentationId);
+    return new Promise((resolve) => {
+      this.fits.set(id, resolve);
+      w.postMessage({ t: 'fit', id, text, ...(fontScope ? { fontScope } : {}) } satisfies ThumbIn);
     });
   }
 

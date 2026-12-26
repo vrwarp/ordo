@@ -129,6 +129,7 @@ export const enAccounts = {
   'acc.cancel': 'Cancel',
   'acc.mayOpen': 'What you may open',
   'acc.gives.decks': 'Make decks of your own, and open what others share with you.',
+  'acc.gives.view': 'See the plans, the words and the slides. You cannot change them.',
   'acc.gives.prepare': 'Prepare songs, media and playlists. You cannot go live.',
   'acc.gives.run': 'Prepare songs, media and playlists, run services, and change the settings.',
   'acc.gives.admin': 'Look after people, teams, invitations and booth computers.',

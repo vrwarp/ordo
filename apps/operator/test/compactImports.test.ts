@@ -60,13 +60,12 @@ describe('the compact chunk', () => {
       expect(r.has(m), m).toBe(true);
   });
 
-  it('offers no write in P0: no Edit, New, Upload, Rename, Delete or Archive control', async () => {
+  it('writes nothing itself: a song’s words are changed on a page of their own (views/words/)', async () => {
     const { readFileSync } = await import('node:fs');
     for (const file of compactModules()) {
       const src = readFileSync(file, 'utf8');
       expect(src, file).not.toMatch(/method:\s*'(POST|PUT|PATCH|DELETE)'/);
       expect(src, file).not.toMatch(/\bapi\(/);
-      expect(src, file).not.toMatch(/name:\s*'edit'/);
     }
   });
 });

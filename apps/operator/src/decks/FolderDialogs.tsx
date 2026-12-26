@@ -15,7 +15,7 @@ import {
   placeOfTeam,
   teamIn,
 } from './deckList.ts';
-import { openPlace, useHomeLists } from './homeStore.ts';
+import { looksAtBooth, openPlace, useHomeLists } from './homeStore.ts';
 import { readTeam } from './teams.ts';
 import { handsWords, playlistsUse, type Shared } from './shareRules.ts';
 
@@ -157,7 +157,7 @@ export function MoveDialog(props: {
       );
   }, [stays]);
   if (!lists || !access) return null;
-  const choices = moveChoices(lists, what, id);
+  const choices = moveChoices(lists, what, id).filter((c) => c.place !== 'booth' || !looksAtBooth());
   // One that others share, and that lives in none of the places here: only out of its folder.
   const outside = !access.mine && !lives;
   const everywhere = choices.some((c) => c.place === 'all');

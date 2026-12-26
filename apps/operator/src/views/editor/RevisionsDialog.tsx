@@ -13,7 +13,7 @@ import { useLocks } from '../../state/slideLocks.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { discardPresentationById, flushDeck, replaceBase, save, useEditor } from './editorStore.ts';
 
-function RevisionSlideThumb({ slide, p }: { slide: Slide; p: Presentation }) {
+export function RevisionSlideThumb({ slide, p }: { slide: Slide; p: Presentation }) {
   const media = useMediaLookup();
   const bgId = slide.backgroundMediaId ?? p.backgroundMediaId;
   const url = useThumb(

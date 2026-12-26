@@ -12,3 +12,4 @@ export { MediaP0 } from './MediaP0.tsx';
 export { MoreSheet } from './MoreSheet.tsx';
 export { PlansP0 } from './PlansP0.tsx';
 export { PreviewP0 } from './PreviewP0.tsx';
+export { ViewPage } from './ViewPage.tsx';

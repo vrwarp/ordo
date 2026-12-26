@@ -50,11 +50,14 @@ import {
   type Grants,
   levelOf,
   mayBooth,
+  onlyLooks,
+  withoutNotes,
   type Viewer,
 } from './access.ts';
 import { HEX64, RefIndex } from './collect.ts';
 import { PrerenderIndex } from './prerenders.ts';
 import { NAMED_MAX, SlideFileIndex } from './slidefiles.ts';
+import { PlaylistHistory } from './playlisthistory.ts';
 import { RevisionSummaries } from './revisions.ts';
 import { validate } from './validate.ts';
 
@@ -187,6 +190,10 @@ type EntityHooks<T> = {
   inserted?: (e: T) => void;
   /** Before the row changes; `next` is what it becomes. */
   updating?: (cur: T, next: T) => void;
+  /** After the row is stored; `was`: the version before, `by`: who saved, if the caller said. */
+  saved?: (e: T, was: T | undefined, by: string | undefined) => void;
+  /** What is kept beside the row: `take` stores it and returns the rest, `give` puts it back. */
+  aside?: { take: (e: T) => T; give: (e: T) => T };
   /** Before the row goes. */
   deleting?: (id: string) => void;
   deleted?: (id: string) => void;
@@ -219,7 +226,12 @@ class EntityTable<T extends { id: string; rev?: number }> {
 
   private parse(r: Row): T {
     const e = JSON.parse(r.json) as T;
-    return { ...e, rev: r.rev, createdAt: r.created_at, updatedAt: r.updated_at } as T;
+    const all = { ...e, rev: r.rev, createdAt: r.created_at, updatedAt: r.updated_at } as T;
+    return this.hooks.aside?.give(all) ?? all;
+  }
+  /** The row's JSON, without what is kept beside it. */
+  private toJson(stored: T): string {
+    return JSON.stringify(this.hooks.aside?.take(stored) ?? stored);
   }
 
   list(): T[] {
@@ -256,11 +268,11 @@ class EntityTable<T extends { id: string; rev?: number }> {
   }
 
   /** The row and what `hooks` store beside it are one step: an item never exists without its owner (design/34). */
-  insert(input: T): T {
-    return this.db.transaction(() => this.insertRow(input))();
+  insert(input: T, by?: string): T {
+    return this.db.transaction(() => this.insertRow(input, by))();
   }
 
-  private insertRow(input: T): T {
+  private insertRow(input: T, by?: string): T {
     const now = nowIso();
     const e = validate(this.schema, { ...input, id: input.id || newId(), rev: 1 }) as T;
     const cols = this.columns(e);
@@ -268,13 +280,19 @@ class EntityTable<T extends { id: string; rev?: number }> {
     const stored = { ...e, createdAt: now, updatedAt: now };
     this.db
       .prepare(`INSERT INTO ${this.table} (${names.join(',')}) VALUES (${names.map(() => '?').join(',')})`)
-      .run(e.id, 1, JSON.stringify(stored), now, now, ...Object.values(cols));
+      .run(e.id, 1, this.toJson(stored as T), now, now, ...Object.values(cols));
     this.hooks.inserted?.(stored as T);
+    this.hooks.saved?.(stored as T, undefined, by);
     return { ...stored, rev: 1 } as T;
   }
 
   /** Replace with rev check. `expectedRev` undefined skips the check (server-side updates). */
-  update(id: string, input: T, expectedRev?: number): T {
+  update(id: string, input: T, expectedRev?: number, by?: string): T {
+    const run = () => this.updateRow(id, input, expectedRev, by);
+    return this.hooks.saved ? writeTx(this.db, run) : run();
+  }
+
+  private updateRow(id: string, input: T, expectedRev?: number, by?: string): T {
     const cur = this.must(id);
     if (expectedRev !== undefined && cur.rev !== expectedRev) throw changedSince(cur);
     const rev = (cur.rev ?? 0) + 1;
@@ -287,7 +305,8 @@ class EntityTable<T extends { id: string; rev?: number }> {
     const sets = ['rev = ?', 'json = ?', 'updated_at = ?', ...Object.keys(cols).map((c) => `${c} = ?`)];
     this.db
       .prepare(`UPDATE ${this.table} SET ${sets.join(', ')} WHERE id = ?`)
-      .run(rev, JSON.stringify(stored), now, ...Object.values(cols), id);
+      .run(rev, this.toJson(stored as T), now, ...Object.values(cols), id);
+    this.hooks.saved?.(stored as T, cur, by);
     return stored as T;
   }
 
@@ -330,6 +349,7 @@ export function filedIn(
 export class Library {
   readonly presentations: EntityTable<Presentation>;
   readonly playlists: EntityTable<Playlist>;
+  readonly playlistHistory: PlaylistHistory;
   readonly media: EntityTable<Media>;
   readonly themes: EntityTable<Theme & { rev?: number }>;
   readonly folders: EntityTable<Folder & { rev?: number }>;
@@ -386,7 +406,14 @@ export class Library {
         },
       },
     );
-    this.playlists = new EntityTable(db, 'playlists', Playlist, (p) => ({ name: p.name }));
+    this.playlistHistory = new PlaylistHistory(db);
+    this.playlists = new EntityTable(
+      db,
+      'playlists',
+      Playlist,
+      (p) => ({ name: p.name }),
+      this.playlistHistory,
+    );
     this.media = new EntityTable(
       db,
       'media',
@@ -660,6 +687,10 @@ export class Library {
   }
 
   // ---- presentations with revisions ----
+  /** The newest save of a presentation from a phone since `since`, and whose, if it has a name. */
+  changedOnPhone(id: string, since: string): { at: string; name?: string } | undefined {
+    return this.summaries.fromPhone(id, since);
+  }
   savePresentation(
     p: Presentation,
     opts: {
@@ -1304,6 +1335,7 @@ export class Library {
         entity = settingFor(id as SettingsKey, entity, opts.viewer!);
         if (entity === undefined) continue;
       }
+      if (may && kind === 'presentation') entity = this.forReader(opts.viewer!, entity as Presentation);
       const rev = (entity as { rev?: number }).rev;
       changes.push({
         kind: kind as LibrarySnapshotDelta['changes'][number]['kind'],
@@ -1345,6 +1377,12 @@ export class Library {
         return kind === 'playlist' ? mayBooth(v) : v.kind !== 'none';
       },
     };
+  }
+
+  /** A deck as this reader may have it: whoever only looks at Booth does not get its notes (`onlyLooks`). */
+  forReader(v: Viewer, p: Presentation): Presentation {
+    if (v.kind !== 'person' || v.booth !== 'view') return p;
+    return onlyLooks(v, this.access.grants('presentation', p.id)) ? withoutNotes(p) : p;
   }
 
   private entity(kind: LibraryKind, id: string, withTokens: boolean): unknown {
@@ -1393,7 +1431,7 @@ export class Library {
     if (!decks || !folders || !media) return all;
     return {
       ...all,
-      presentations: all.presentations.filter((p) => decks.has(p.id)),
+      presentations: all.presentations.filter((p) => decks.has(p.id)).map((p) => this.forReader(v, p)),
       playlists: mayBooth(v) ? all.playlists : [],
       media: all.media.filter((m) => media.has(m.id)),
       fonts: all.fonts.filter((f) => !f.scope || decks.has(f.scope)),

@@ -7,7 +7,12 @@ import { followSongs, makeDifferent, makeSame, repeatSlides } from './ops/deckSo
 import { deviceProfile } from '../../lib/capabilities.ts';
 import { onlyJobSaves, rebaseOnJobs } from '../../lib/pptxImport.ts';
 import { saveSizeCheck } from '../../lib/sizes.ts';
-import { type EditorUiPersist, journalPut, journalRemove } from '../../state/draftJournal.ts';
+import {
+  type EditorUiPersist,
+  type HubDraftStamp,
+  journalPut,
+  journalRemove,
+} from '../../state/draftJournal.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { askIfRefused, currentRole } from '../../state/session.ts';
 import { errorText, toast, useToasts, whyNot } from '../../state/toasts.ts';
@@ -298,8 +303,9 @@ function syncRegistryForSession(sess: PresentationSession | undefined, id: strin
     label: sess.draft.title || 'Untitled presentation',
     route: { name: 'edit', id },
     saving: sess.saving,
-    save: () => savePresentationById(id),
-    keep: () => keepPresentation(id),
+    save: () => (waits ? waits.done(id) : savePresentationById(id)),
+    keep: () => (waits ? waits.done(id) : keepPresentation(id)),
+    ...(waits ? { waits: () => waits!.safe(id) } : {}),
     discard: () => discardPresentationById(id),
   });
   journalPut(regKey, {
@@ -310,6 +316,7 @@ function syncRegistryForSession(sess: PresentationSession | undefined, id: strin
     sent: sentToKeep(unanswered.get(id)),
     slideId: sess.slideId,
     ui: toUiPersist(sess.ui),
+    ...(waits ? { hub: waits.stamp(id) } : {}),
     updatedAt: Date.now(),
   });
 }
@@ -645,6 +652,29 @@ export function setAutoSave(a: AutoSave | undefined): void {
   told.clear();
 }
 
+/**
+ * Decks on a phone (design/28 §17.4), set by its page: nothing saves by itself, a change waits as the person's draft
+ * until Done. `flush`: hand what is new to the hub's draft now. `done`: put it in. `safe`: hand it over, and whether the
+ * hub has all of it. `stamp`: which draft on the hub the one in the journal goes on from.
+ */
+export type DraftWaits = {
+  flush: (id: string) => Promise<unknown>;
+  done: (id: string) => Promise<boolean>;
+  safe: (id: string) => Promise<boolean>;
+  stamp: (id: string) => HubDraftStamp | undefined;
+};
+let waits: DraftWaits | undefined;
+export function setDraftWaits(w: DraftWaits | undefined): void {
+  waits = w;
+}
+
+/** The person's draft on the hub that the next save of a deck puts in: it goes with the save, on the hub's side. */
+const puttingIn = new Map<string, number>();
+export function putsInDraft(id: string, draftRev: number | undefined): void {
+  if (draftRev === undefined) puttingIn.delete(id);
+  else puttingIn.set(id, draftRev);
+}
+
 const sentBefore = (theirs: Presentation): Presentation | undefined =>
   unanswered.get(theirs.id)?.find((x) => same(content(x), content(theirs)));
 
@@ -654,6 +684,7 @@ const sentBefore = (theirs: Presentation): Presentation | undefined =>
  */
 function saveLanded(saved: Presentation, sent: Presentation): void {
   told.delete(saved.id);
+  puttingIn.delete(saved.id);
   unanswered.delete(saved.id);
   // An earlier save of this page may be found under what somebody else saved since (`landedBelow`).
   if ((useLibrary.getState().data.presentations.find((p) => p.id === saved.id)?.rev ?? 0) <= saved.rev)
@@ -710,7 +741,7 @@ function saveFailed(sent: Presentation, e: unknown): void {
 const told = new Map<string, string>();
 /** A save that did not work. Decks tries again by itself, so there it is told once, until a save works. */
 function sayUnsaved(id: string, words: string, kind: 'warn' | 'error', ms?: number): void {
-  if (autoSave) {
+  if (autoSave && !waits) {
     if (told.get(id) === words) return;
     told.set(id, words);
   }
@@ -718,10 +749,21 @@ function sayUnsaved(id: string, words: string, kind: 'warn' | 'error', ms?: numb
 }
 /** What Decks shows a lasting line about instead: the hub is away, or the sign-in ended. */
 const shownElsewhere = (e: unknown): boolean =>
-  !!autoSave && (!(e instanceof ApiFailure) || e.status === 0 || e.status === 401);
+  !!autoSave && !waits && (!(e instanceof ApiFailure) || e.status === 0 || e.status === 401);
 
-/** The query of a save: Decks' automatic ones say so and carry the person's name. */
-const saveQuery = () => (autoSave ? `?auto=1&by=${encodeURIComponent(autoSave.by())}` : '');
+/**
+ * The query of a save: Decks' automatic ones say so and carry the person's name. One that puts a draft in is a version
+ * of its own in the history.
+ */
+function saveQuery(id: string): string {
+  const put = puttingIn.get(id);
+  const q = [
+    ...(autoSave && !waits && put === undefined ? ['auto=1'] : []),
+    ...(autoSave ? [`by=${encodeURIComponent(autoSave.by())}`] : []),
+    ...(put === undefined ? [] : [`draft=${put}`]),
+  ];
+  return q.length ? `?${q.join('&')}` : '';
+}
 
 /** The slides `next` changes that `prev` had, by id. */
 function changedSlides(prev: Presentation, next: Presentation): string[] {
@@ -1090,7 +1132,7 @@ export async function save(force = false, adopted = false, merges = 0): Promise<
   try {
     let rev = s.base.rev;
     if (force) rev = (await api<Presentation>(`/presentations/${s.draft.id}`)).rev;
-    const saved = await api<Presentation>(`/presentations/${s.draft.id}${saveQuery()}`, {
+    const saved = await api<Presentation>(`/presentations/${s.draft.id}${saveQuery(s.draft.id)}`, {
       method: 'PUT',
       json: { ...s.draft, rev },
     });
@@ -1143,9 +1185,11 @@ export async function save(force = false, adopted = false, merges = 0): Promise<
     if (e instanceof ApiFailure && e.status === 423)
       sayUnsaved(
         s.draft.id,
-        deviceProfile(currentRole()) === 'edit'
-          ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
-          : 'This presentation is in the live playlist and locked until End service.',
+        waits
+          ? 'This is in the service that is live now. Your changes wait: put them in when it has ended.'
+          : deviceProfile(currentRole()) === 'edit'
+            ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
+            : 'This presentation is in the live playlist and locked until End service.',
         'warn',
       );
     else if (!shownElsewhere(e)) sayUnsaved(s.draft.id, `Could not save: ${errorText(e)}`, 'error');
@@ -1193,7 +1237,7 @@ export async function savePresentationById(
   try {
     let rev = sess.base.rev;
     if (force) rev = (await api<Presentation>(`/presentations/${id}`)).rev;
-    const saved = await api<Presentation>(`/presentations/${id}${saveQuery()}`, {
+    const saved = await api<Presentation>(`/presentations/${id}${saveQuery(id)}`, {
       method: 'PUT',
       json: { ...sent, rev },
     });
@@ -1362,7 +1406,8 @@ async function adoptParkedJobSaves(sess: PresentationSession): Promise<'adopted'
   return 'adopted';
 }
 
-const unsavedOf = (id: string) => {
+/** What this page holds of deck `id`, open or left with changes. */
+export const unsavedOf = (id: string) => {
   const s = useEditor.getState();
   return s.id === id ? s : sessions.get(id);
 };
@@ -1373,6 +1418,7 @@ async function afterSaving(id: string): Promise<void> {
 
 /** Save deck `id` now if it has unsaved changes (Decks: leaving it, or its slide taken over). */
 export async function flushDeck(id: string): Promise<void> {
+  if (waits) return void (await waits.flush(id));
   if (!autoSave) return;
   await afterSaving(id);
   if (unsavedOf(id)?.dirty) await savePresentationById(id);
@@ -1428,6 +1474,12 @@ export function dropDraft(id: string): void {
     fixSelection();
   }
   syncRegistryForSession(undefined, id);
+}
+
+/** The journal's entry of deck `id` again: the hub has its draft now (`DraftWaits.stamp`). */
+export function stampDraft(id: string): void {
+  if (useEditor.getState().id === id) syncActiveToSessions();
+  else if (sessions.has(id)) syncRegistryForSession(sessions.get(id), id);
 }
 
 /** Discard unsaved changes for presentation `id` (active or parked). */
@@ -1638,6 +1690,7 @@ export function resetEditorSessionsForTests(): void {
   uiMemory.clear();
   told.clear();
   unanswered.clear();
+  puttingIn.clear();
   wantedPresentationId = undefined;
   history = new History<Presentation>(200, 800);
   useEditor.setState({

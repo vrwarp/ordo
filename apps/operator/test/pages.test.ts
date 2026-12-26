@@ -201,10 +201,10 @@ describe('preload sets', () => {
   it('a regular device preloads what its capability profile can open; the operate services on full only', () => {
     expect(preloadSet('regular', 'full', false)).toEqual({ pages: REGULAR_PAGES.full, operate: true });
     expect(preloadSet('regular', 'edit', false)).toEqual({ pages: REGULAR_PAGES.edit, operate: false });
-    // Every page but the compact chunk, which no regular device loads.
+    // Every page but the compact layout's own (its chunk and a song's words), which no regular device loads.
     expect([...REGULAR_PAGES.full].sort()).toEqual(
       Object.keys(PAGES)
-        .filter((k) => k !== 'compact')
+        .filter((k) => k !== 'compact' && k !== 'words')
         .sort(),
     );
     expect(REGULAR_PAGES.edit).not.toContain('compact');
