@@ -415,13 +415,13 @@ Phase A is a small Google Slides for the church's own team: write a deck, alone 
 simply (owner, 2026-12-24). What reaches beyond the team (B) comes before the better speaking tool (C), also
 by the owner's choice.
 
-| Phase | Outcome                                     | Workstreams             | Sessions | Gate                                                                                                                                                                      |
-| ----- | ------------------------------------------- | ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A     | A small Google Slides                       | W1 to W6, W12           | about 35 | Two people who use Google Slides make a deck together in Decks, one of them presents it with a clicker, without help; a service runs at the church meanwhile, undisturbed |
-| B     | Beyond the team                             | W11                     | about 8  | An external scan of a deck link; an exported deck opened in PowerPoint                                                                                                    |
-| C     | A good tool to speak with, safe to hand out | W7, W8, W9              | about 20 | A group leader with the Decks PIN presents at home with the network off; an edit mid-show with no clear frame                                                             |
-| D     | Sunday                                      | W10                     | about 13 | A rehearsal service with a late deck, an edit and a handover; zero missed frames                                                                                          |
-| E     | Songs in a deck                             | W14                     | about 8  | A real youth night run by someone new to Decks: three songs, a repeated chorus, a skipped verse, a part that was not planned                                              |
+| Phase | Outcome                                     | Workstreams   | Sessions | Gate                                                                                                                                                                      |
+| ----- | ------------------------------------------- | ------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A     | A small Google Slides                       | W1 to W6, W12 | about 35 | Two people who use Google Slides make a deck together in Decks, one of them presents it with a clicker, without help; a service runs at the church meanwhile, undisturbed |
+| B     | Beyond the team                             | W11           | about 8  | An external scan of a deck link; an exported deck opened in PowerPoint                                                                                                    |
+| C     | A good tool to speak with, safe to hand out | W7, W8, W9    | about 20 | A group leader with the Decks PIN presents at home with the network off; an edit mid-show with no clear frame                                                             |
+| D     | Sunday                                      | W10           | about 13 | A rehearsal service with a late deck, an edit and a handover; zero missed frames                                                                                          |
+| E     | Songs in a deck                             | W14           | about 8  | A real youth night run by someone new to Decks: three songs, a repeated chorus, a skipped verse, a part that was not planned                                              |
 
 E waits for nothing in C or D; when it comes is open (§6, 12).
 
