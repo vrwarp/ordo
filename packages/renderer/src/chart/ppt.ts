@@ -57,9 +57,10 @@ const KEY_ROOM = 1.785;
 const SAMPLE = 1.27;
 const SAMPLE_ROOM = 2.04;
 /** The least room of a value-axis step up the side (of the plot) and across (of the frame), in font sizes. */
-const STEP_UP = 1.608;
+const STEP_UP = 1.4;
+const STEP_SLACK = -0.6;
 const STEP_ACROSS = 5.2;
-const STEP_RADAR = 1.3;
+const STEP_RADAR = 1.1;
 /** A data label's insets, points. */
 const INSET_X = 7.2;
 const INSET_Y = 3.6;
@@ -139,7 +140,10 @@ export function pptScale(
       const m = round12([1, 2, 5][i % 3]! * 10 ** (e0 + Math.floor(i / 3)));
       if (!Number.isFinite(m) || m <= 0) break;
       step = m;
-      if (span / m <= room + 1e-9) break;
+      // What must fit is the whole steps the axis ends up with, not the values' range over the step.
+      const from = fMin ?? Math.floor(a / m + 1e-9) * m;
+      const to = fMax ?? Math.ceil(b / m - 1e-9) * m;
+      if ((to - from) / m <= room + 1e-9) break;
     }
   }
   const down = () => fMin ?? round12(Math.floor(a / step + 1e-9) * step);
@@ -787,7 +791,7 @@ function radar(c: Cx, area0: Rect): void {
   if (filled) c.out.push(...spokes);
   if (!val?.hidden && (val?.labels ?? 'nextTo') !== 'none') {
     const fmt = d.fmts?.[val?.fmt ?? g.series[0]?.fmt ?? -1];
-    const gap = val?.majorTick === 'out' ? GAP_X * VF : VF * 0.2;
+    const gap = outside(val?.majorTick) ? GAP_X * VF : VF * (GAP_X - TICK);
     for (const t of ticks) text(c, formatValue(t, fmt), x - gap, at(0, t)[1], vs, 'right');
   }
   for (const [i, t] of names.entries()) {
@@ -931,7 +935,9 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
     titled -
     (shown(valAx) ? VF * HALF_DIGIT : 0) -
     (shown(otherAx) ? foot(OF, 1) - my : shown(valAx) ? VF * HALF_DIGIT : 0);
-  const upRoom = tall / (VF * STEP_UP);
+  const inside0 = (v: number) => (v < 0 && shown(otherAx) && (otherAx?.labels ?? 'nextTo') === 'nextTo' ? 1.33 : 0);
+  // Below-zero values take the labels under the zero line into the plot, which is then taller.
+  const upRoom = (from: number) => ((tall + inside0(from) * OF) / VF + STEP_SLACK) / STEP_UP;
   const acrossRoom = (F: number) => c.W / (F * STEP_ACROSS);
   const range = rangeOf(groups, n);
   let lo = range.lo;
@@ -971,7 +977,7 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
         zero: bubbles,
       });
       const ys = pptScale(yr[0], yr[1], {
-        room: upRoom,
+        room: upRoom(yr[0]),
         min: valAx?.min,
         max: valAx?.max,
         major: valAx?.major,
@@ -989,7 +995,7 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
             const x = xOf(s, i);
             const y = s.values[i];
             if (x === undefined || typeof y !== 'number') continue;
-            const r = bubbleR(s, i, biggest, maxR);
+            const r = maxR;
             xr = [Math.min(xr[0], x - r * kx), Math.max(xr[1], x + r * kx)];
             yr = [Math.min(yr[0], y - r * ky), Math.max(yr[1], y + r * ky)];
           }
@@ -997,7 +1003,7 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
     [lo, hi] = yr;
   }
   const vScale = pptScale(lo, hi, {
-    room: across ? acrossRoom(VF) : upRoom,
+    room: across ? acrossRoom(VF) : upRoom(lo),
     percent: range.percent,
     min: valAx?.min,
     max: valAx?.max,

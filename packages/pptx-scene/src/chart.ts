@@ -493,6 +493,7 @@ function readSeries(
   cells: { n: number },
   /** Series without markers of their own have PowerPoint's (`SlideCtx.chartPpt`). */
   auto = false,
+  filled = false,
 ): Series | undefined {
   const xy = kind === 'scatter' || kind === 'bubble';
   const values = cachePoints(cacheOf(child(ser, xy ? 'c:yVal' : 'c:val')), CHART_READ_LIMITS.points);
@@ -529,7 +530,7 @@ function readSeries(
     }
   }
   if (name) s.name = name.slice(0, CHART_READ_LIMITS.label);
-  const strokes = kind === 'line' || kind === 'scatter' || kind === 'radar';
+  const strokes = kind === 'line' || kind === 'scatter' || (kind === 'radar' && !filled);
   if (strokes) {
     // A line series' colour is its line's (`a:ln`), else the accent; its width its own, else its chart style's (N7 d).
     const ln = spLine(r, sp, accent(r, index), r.lineWidthPt);
@@ -719,6 +720,7 @@ function readGroup(
       cats,
       cells,
       auto,
+      style === 'filled',
     );
     if (!s) return undefined; // a series without a cache: LibreOffice draws it from its workbook
     series.push(s);
