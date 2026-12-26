@@ -8,6 +8,7 @@ import { currentFontEnv } from './fonts.ts';
 import { itemize } from './itemize.ts';
 import { layoutBox } from './lines.ts';
 import { measurerFor } from './measure.ts';
+import { nearHold } from './office.ts';
 import { paintRich } from './paint.ts';
 import { prepare } from './segments.ts';
 import type { FontEnv, Measurer, RichLayout } from './types.ts';
@@ -158,6 +159,14 @@ function withoutFitScale(o: TextObject): TextObject {
 }
 
 /**
+ * `o` as it is fitted in `env`: itself while its stored scale holds (`storedFitHolds`), or while it is drawn in a font
+ * match, whose fit may keep that scale (`nearHold`); else to be fitted again from full size.
+ */
+export function fitSource(o: TextObject, env: FontEnv): TextObject {
+  return storedFitHolds(o, env) || nearHold(o.style, env) ? o : withoutFitScale(o);
+}
+
+/**
  * Lay out a clamped text object (`clampObject` output) in logical px. Pure: the same object, measurer,
  * font generation and options give the same layout, memoised by object identity. A stored autofit scale
  * that does not hold for the faces drawing the box (`storedFitHolds`) is ignored: the box is fitted again
@@ -168,7 +177,7 @@ export function layoutRich(m: Measurer, o: TextObject, env: FontEnv, opts?: Rich
   const hit = layouts.get(o);
   if (hit && hit.m === m && hit.env === env && hit.generation === env.generation && hit.min === min)
     return hit.layout;
-  const src = storedFitHolds(o, env) ? o : withoutFitScale(o);
+  const src = fitSource(o, env);
   const it = itemize(src);
   const prepared = prepare(it);
   const bullets = paraBullets(src, it);

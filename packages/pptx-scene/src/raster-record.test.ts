@@ -127,7 +127,7 @@ const sha = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).diges
 /** What the pin records of one emitted slide. */
 function pinOf(opts: { libreoffice?: boolean }) {
   const parts = pinDeck();
-  const out = emitSlides(parseDeck(parts, opts), opts);
+  const out = emitSlides(parseDeck(parts, opts), { ...opts, pptText: false, gapOfLine: false });
   return out.slides.map((s) => ({
     slide: sha(s.slide),
     notes: sha(s.notes),

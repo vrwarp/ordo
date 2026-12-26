@@ -1,6 +1,6 @@
 # Teams
 
-A team is a name and a list of people, with decks and folders of its own since 0.26.0 ([prd/14](14-team-decks.md)), and to share
+A team is a name and a list of people, with decks and folders of its own since 0.27.0 ([prd/14](14-team-decks.md)), and to share
 others with. This page says who makes and manages teams, and what
 people do with them. The rules in full are in [design/34 §4.3](../design/34-accounts-and-access.md); decks and sharing are in
 [prd/11](11-presenting-decks.md).

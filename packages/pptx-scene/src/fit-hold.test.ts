@@ -87,7 +87,8 @@ describe('N4 switched off (fitHold: false)', () => {
   const BEFORE = { sha256: '27bbdacf407a1b19166f61a83aee33dd58dc7f20cc42ed50661d52df9453c1a9', length: 2391 };
 
   it('stores exactly the output of before N4', () => {
-    expect(hash(stored(all, { fitHold: false }))).toEqual(BEFORE);
+    // The later switches of text boxes off too.
+    expect(hash(stored(all, { fitHold: false, pptText: false, gapOfLine: false }))).toEqual(BEFORE);
   });
 
   it('on (the default), the stored output differs', () => {

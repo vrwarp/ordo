@@ -310,3 +310,51 @@ describe('N8: text in a box shorter than its insets overflows from the box’s o
     expect(span(layoutRich(m(), o(), LEGACY_FONT_ENV))).toEqual(on);
   });
 });
+
+describe("PowerPoint's stored scale in a font match (`nearHold`)", () => {
+  // Corbel drawn in a font match: other widths than its own, though near them.
+  const env = () => {
+    const e = new FontResolver();
+    e.loaded({ family: 'Corbel', internal: 'o000cccc', substitute: true, standIn: true });
+    return e;
+  };
+  const style = (extra: Partial<TextStyle> = {}) =>
+    shrink({ fontFamily: 'Corbel', fitHold: true, pptText: true, ...extra });
+  const full = layoutRich(m(), obj(LONG, style()), LEGACY_FONT_ENV).lines;
+  const height = full.reduce((h, l) => h + l.height, 0);
+  const inBox = (h: number, extra: Partial<TextStyle> = {}, family = 'Corbel') => {
+    const o = obj(LONG, style({ ...extra, fontFamily: family }));
+    return layoutRich(m(), clampTextObject({ ...o, box: { ...o.box, h } }), env());
+  };
+
+  it('holds while the text runs over its box by less than half a line', () => {
+    const l = inBox(height - 0.4 * full[0]!.height);
+    expect([l.fontScale, l.spacingScale]).toEqual([0.8, 0.9]);
+  });
+
+  it('is brought down only until the text fits when the match breaks a line more', () => {
+    const h = height - full[0]!.height;
+    const l = inBox(h);
+    expect(l.fontScale).toBeLessThan(0.8);
+    expect(l.spacingScale).toBe(0.9);
+    const over = 0.5 * 1.2 * 20 * 0.8;
+    const at = (n: number) => l.lines.reduce((sum, x) => sum + x.height, 0) <= n;
+    expect(at(h + over)).toBe(true);
+    // A step more and it would not fit; and it is no smaller than a fit from full size.
+    const { fontScale } = inBox(h, { fitScale: undefined, fitHold: undefined });
+    expect(l.fontScale).toBeGreaterThanOrEqual(fontScale);
+  });
+
+  it('starts from full size in a box that stores no scale, and stops at the smallest size', () => {
+    expect(inBox(2000, { fitScale: undefined }).fontScale).toBe(1);
+    const l = inBox(height, { fitScale: undefined });
+    expect(l.fontScale).toBeLessThan(1);
+    expect(inBox(1).fontScale).toBeGreaterThan(0);
+  });
+
+  it('is not taken in any other stand-in, nor by a slide stored before', () => {
+    const h = height - 0.4 * full[0]!.height;
+    expect(inBox(h, {}, 'Aptos').overflow).toBe(false);
+    expect(inBox(h, { pptText: undefined }).overflow).toBe(false);
+  });
+});

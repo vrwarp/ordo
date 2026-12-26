@@ -54,6 +54,12 @@ const REF_CHARS = 64;
  */
 const QUICK_MARGIN_BYTES = 2 * 1024;
 
+/**
+ * Room for what `ImportCore.budget` writes on a slide it simplified, after the ladder measured it: its note ("simplified to
+ * fit the slide budget: ...") and what it misses, about 170 bytes at most.
+ */
+const RECORD_BYTES = 256;
+
 /** An id counted at a ULID's length (the converter's own `pptx-<n>` are shorter). */
 function idPad(v: unknown): number {
   return typeof v === 'string' ? Math.max(0, ID_CHARS - v.length) : 0;
@@ -269,7 +275,7 @@ export function planLadder(
   const max = SIZE_BUDGETS.slideMax;
   if (inputs.some((x) => x.whole === true && !x.fixed)) return planWithWhole(inputs, reserve, max);
   const fits: (BudgetFit | undefined)[] = inputs.map((x) =>
-    x.fixed ? undefined : fitSlideBudget(x.slide, max, { size: measureOf(x, max) }),
+    x.fixed ? undefined : fitSlideBudget(x.slide, max, { size: measureOf(x, max), record: RECORD_BYTES }),
   );
   const sizes = inputs.map((x, i) => fits[i]?.bytes ?? quickBytes(x.slide));
   const tailOf = (page: boolean) => {

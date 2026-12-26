@@ -151,7 +151,7 @@ Set for each person on the People page. The two are independent.
 
 ### 4.2 Files
 
-> **Since 0.26.0** ([design/35](35-team-owned-decks.md), [ADR 0029](../adr/0029-decks-that-belong-to-a-team.md)): a deck or folder
+> **Since 0.27.0** ([design/35](35-team-owned-decks.md), [ADR 0029](../adr/0029-decks-that-belong-to-a-team.md)): a deck or folder
 > belongs to a person **or to a team**, Booth being one, and no longer to "the church". A team's people archive and delete what it owns, into
 > the trash for 30 days. Where this section says otherwise, design/35 holds.
 

@@ -23,7 +23,7 @@
  */
 import { readFileSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
-import type { Font } from '@ordo/domain';
+import { type Font, scaleField } from '@ordo/domain';
 import { FACE_LIMITS, faceSourceOf, type LibraryFace } from '@ordo/importers/pptx-faces.ts';
 import { type FaceMetrics, type FaceSource, metricsOfTables, sfntMetrics } from '@ordo/pptx-scene';
 import { metricTables } from '../fonts/sfnt.ts';
@@ -33,13 +33,14 @@ import { mapsScript, SYSTEM_FACE_SCRIPTS, type SystemScriptFace } from './system
 // worker shares; reading the files lazily from disk is the hub's.
 export { FACE_LIMITS };
 
-/** A library face for the worker: family, weight, italic, the file's absolute path; a font match's unicode-range. */
+/** A library face for the worker: family, weight, italic, the file's absolute path; a font match's unicode-range and size. */
 export type SceneFontFile = [
   family: string,
   weight: number,
   italic: boolean,
   file: string,
-  unicodeRange?: string,
+  unicodeRange?: string | undefined,
+  scale?: number,
 ];
 
 /** The library's faces as the task's input (`SceneTaskInput.fonts`), at most `FACE_LIMITS.listed`. */
@@ -48,7 +49,9 @@ export function sceneFontFiles(fonts: readonly Font[], abs: (path: string) => st
   for (const f of fonts) {
     if (out.length >= FACE_LIMITS.listed) break;
     const face: SceneFontFile = [f.family.slice(0, 300), f.weight, f.style === 'italic', abs(f.file.path)];
-    if (f.standIn && f.unicodeRange) face.push(f.unicodeRange);
+    const { scale } = scaleField(f);
+    if (scale) face.push(f.unicodeRange, scale);
+    else if (f.standIn && f.unicodeRange) face.push(f.unicodeRange);
     out.push(face);
   }
   return out;
@@ -106,11 +109,12 @@ export function libraryFaces(
   };
   const faces: LibraryFace[] = files
     .slice(0, FACE_LIMITS.listed)
-    .map(([family, weight, italic, file, unicodeRange]) => ({
+    .map(([family, weight, italic, file, unicodeRange, scale]) => ({
       family,
       weight,
       italic,
       ...(unicodeRange === undefined ? {} : { unicodeRange }),
+      ...(scale ? { scale } : {}),
       metrics: () => metricsOf(file, unicodeRange === undefined ? undefined : family.toLowerCase()),
     }));
   const source = faceSourceOf(faces);
