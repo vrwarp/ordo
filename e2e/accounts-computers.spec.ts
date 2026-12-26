@@ -304,7 +304,7 @@ test('no key and no menu reaches what is behind the lock of the booth computer',
     });
     await page.goto(`${p.booth}/#/edit/${deck.id}`);
     await page.reload();
-    const title = page.getByLabel('Deck title');
+    const title = page.getByLabel('Presentation title');
     await title.fill('Church lunch at 12');
     await title.press('Enter');
     const undo = page.getByRole('button', { name: /^Undo/ }).first();
@@ -394,9 +394,7 @@ test('who runs a service without "Keep me signed in" still has the screens after
     // Signed out now, nothing could open the page again.
     await page.locator('[data-account]').first().click();
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-    await expect(
-      page.locator('.toast').filter({ hasText: 'Sign out when the service has ended' }),
-    ).toBeVisible();
+    await expect(page.locator('.toast').filter({ hasText: 'Sign out after the service ends' })).toBeVisible();
     await expect(page.locator('nav.nav')).toBeVisible();
 
     await page.reload();

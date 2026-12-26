@@ -615,7 +615,7 @@ test('pictures: dropped on the slide, brighter, described, spaced evenly, with a
 
     // Two copies, then the same gap between the three.
     await page.keyboard.press('Escape');
-    await menu(page, 'View', 'Guides', 'Add a vertical guide');
+    await menu(page, 'View', 'Guides', 'Add vertical guide');
     await expect.poll(async () => (await draft(page)).meta.guides?.x).toEqual([960]);
     const mid = (await picture())!.box;
     await press(page, mid.x + mid.w / 2, mid.y + mid.h / 2);
@@ -624,7 +624,7 @@ test('pictures: dropped on the slide, brighter, described, spaced evenly, with a
     await expect.poll(async () => (await open()).objects.filter((o) => o.type === 'image').length).toBe(3);
     for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowRight');
     await page.keyboard.press('Escape');
-    await menu(page, 'Edit', 'Select all on the slide');
+    await menu(page, 'Edit', 'Select all objects');
     await menu(page, 'Arrange', 'Space evenly', 'Left to right');
     const xs = (await open()).objects.filter((o) => o.type === 'image').map((o) => o.box.x);
     expect(Math.abs(xs[1]! - xs[0]! - (xs[2]! - xs[1]!))).toBeLessThan(1);

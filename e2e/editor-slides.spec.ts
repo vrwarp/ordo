@@ -244,7 +244,7 @@ test('replace the background on all slides with a picture of another aspect (the
     await openSlide(page, 1);
     await openPanel(page, 'Slide');
     const section = page.locator('[data-slide-background]');
-    await expect(section).toContainText("The presentation's default");
+    await expect(section).toContainText('The presentation’s default');
     // All slides using it: the presentation's background, which every slide shows.
     await section.getByRole('radio', { name: 'All 3 slides using it' }).check();
     await section.getByRole('button', { name: 'Replace…' }).click();

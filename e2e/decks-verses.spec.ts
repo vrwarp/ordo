@@ -255,7 +255,7 @@ test('B3: one verse moves with one press, words stay bold, and a split inside a 
   await expect.poll(async () => refsOf(await slides(), 'Luke')).toEqual(luke4);
   await card(page, 7).click();
   const bar = page.getByRole('toolbar', { name: 'Where the passage splits' });
-  await expect(bar.getByRole('button', { name: 'Move verse 35 to next slide' })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Move verse 35 to the next slide' })).toBeVisible();
   await bar.getByRole('button', { name: 'Bring verse 36 here' }).click();
   await bar.getByRole('button', { name: 'Bring verse 37 here' }).click();
   await expect

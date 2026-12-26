@@ -741,7 +741,7 @@ test('the fonts that come with ordo on the Fonts page: Enter twice asks Google n
     await upload('Century Gothic', ['selawik/selawksb.ttf']);
     await expect(
       page.getByText(
-        'Added selawksb.ttf as Selawik 600, the name in the file. It is not used for Century Gothic.',
+        'Added selawksb.ttf as Selawik 600 (the name in the file), so it isn’t used for Century Gothic.',
       ),
     ).toBeVisible();
     await expect(matched).toContainText('Matched fonts (3)');

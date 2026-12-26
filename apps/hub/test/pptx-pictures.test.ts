@@ -809,7 +809,7 @@ describe('ready pictures and the media hash index', () => {
     expect([...res.media.keys()]).toEqual(['ppt/media/image2.png']);
     expect(lines).toEqual([
       '[warn] ppt/media/gone.png: it could not be stored',
-      '[warn] ppt/media/image1.bmp: BMP picture could not be converted',
+      '[warn] ppt/media/image1.bmp: BMP image could not be converted',
       'ppt/media/image2.png: kept as it is: it could not be downscaled',
     ]);
     for (const l of lines) for (const scratch of [dir, fx]) expect(l).not.toContain(scratch);
