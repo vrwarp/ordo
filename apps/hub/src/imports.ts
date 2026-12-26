@@ -894,12 +894,14 @@ export async function importPro7Batched(
   const others = [...files.keys()].filter((k) => !isDoc(k));
   const placeholders = new Map<string, Uint8Array>(others.map((k) => [k, EMPTY]));
   const merged: Pro7Result = { presentations: [], playlists: [], media: [], log: [], protoVersion: '' };
-  const media = new Map<string, string>();
+  const media = new Map<string, Pro7Result['media'][number]>();
   const fonts: Pro7FontUse[][] = [];
   const take = (r: Pro7Result, first: boolean) => {
     merged.presentations.push(...r.presentations);
     merged.playlists.push(...r.playlists);
-    for (const m of r.media) media.set(m.key, m.path);
+    // A background in any batch is one (the last call, with the playlists, knows no slides).
+    for (const m of r.media)
+      media.set(m.key, { ...m, background: m.background || media.get(m.key)?.background || false });
     // Every call logs the proto version first; keep it once.
     merged.log.push(...(first ? r.log : r.log.slice(1)));
     merged.protoVersion = r.protoVersion;
@@ -925,7 +927,7 @@ export async function importPro7Batched(
     others.map((k) => [k, isPlaylist(k) ? files.get(k)! : EMPTY]),
   );
   take(await opts.run(playlistFiles, { refs, phase: 'playlists' }), false);
-  merged.media = [...media].map(([key, path]) => ({ key, path }));
+  merged.media = [...media.values()];
   if (fonts.length) merged.fonts = realImporters.mergePro7Fonts(fonts);
   return merged;
 }

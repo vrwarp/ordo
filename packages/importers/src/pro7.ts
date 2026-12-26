@@ -465,6 +465,7 @@ function imageObjectFrom(el: Msg, size: SlideSize, ctx: Ctx): ImageObject | null
     type: 'image',
     box,
     mediaId: id,
+    ...(mediaMsg && mediaElementKind(mediaMsg) === 'video' ? { play: playOf(id, mediaMsg) } : {}),
     fit,
     opacity: opacityOf(el, ctx),
     radius,
@@ -476,6 +477,29 @@ function imageObjectFrom(el: Msg, size: SlideSize, ctx: Ctx): ImageObject | null
     ...(flipV ? { flipV: true } : {}),
   };
 }
+
+/**
+ * What was skipped although people would have seen or heard it, or the operator reads it: a warning, which the
+ * import card shows. The rest (macros, looks, stage layouts, transitions) is only in the log. A new `skip` of
+ * content belongs here: pictures, playlist headers and playlist slots were each lost for months behind an 'info'.
+ */
+const LOST = new Set([
+  'audio cues',
+  'live video cues',
+  'live video, web and audio elements',
+  'additional media actions on one slide',
+  'additional videos on one slide (shown still)',
+  'media without a file',
+  'props',
+  'prop slides',
+  'messages',
+  'external presentations',
+  'presentation document actions',
+  'shapes',
+  'presentation notes',
+  'unknown actions',
+  'links to an element that is not on the slide (the text is as last saved)',
+]);
 
 const SKIPPED_ACTIONS: Record<string, string> = {
   ACTION_TYPE_STAGE_LAYOUT: 'stage layouts',
@@ -527,8 +551,37 @@ export function mediaElementKind(
   return 'unknown';
 }
 
+/**
+ * How a video or sound plays. ProPresenter writes it on the media element (`transport`, `video.endBehavior`) and
+ * leaves the action's own playback block empty; the block is read only where the element says nothing.
+ */
+function playbackOf(m: Msg): { loop: boolean; onEnd?: 'black'; muted: boolean } {
+  const el = (m.element ?? m) as Msg;
+  const own = (el.video ?? el.audio) as Msg | undefined;
+  const action = (m.element ? (m.video ?? m.audio) : undefined) as Msg | undefined;
+  const behavior = own?.transport?.playbackBehavior ?? action?.playbackBehavior;
+  const end = String(own?.video?.endBehavior ?? action?.endBehavior ?? '');
+  // A volume of zero is left out of the file: an audio block without one is silent.
+  const sound = own?.audio as Msg | undefined;
+  return {
+    loop: behavior === 'PLAYBACK_BEHAVIOR_LOOP',
+    ...(/_(BLACK|CLEAR)$/.test(end) ? { onEnd: 'black' as const } : {}),
+    muted: !!sound && !(sound.volume > 0),
+  };
+}
+
+/** The clip of a slide's video object: it starts with the slide and, unlike a background, is heard. */
+function playOf(mediaId: string, m: Msg): NonNullable<ImageObject['play']> {
+  const { loop, onEnd, muted } = playbackOf(m);
+  return { mediaId, start: 'auto', loop, ...(onEnd ? { onEnd } : {}), ...(muted ? { muted } : {}) };
+}
+
 /** Every ProPresenter text box carries a visibility link; only a link that replaces the words matters. */
 const contentLinks = (se: Msg) => ((se.dataLinks ?? []) as Msg[]).filter((l) => !l.visibilityLink);
+
+/** A visibility link that shows its element by a timer, which ordo cannot follow. */
+const timerShows = (l: Msg) =>
+  ((l.visibilityLink?.conditions ?? []) as Msg[]).some((c) => !!c.timerVisibility);
 
 /**
  * The words a data link gives an element, or null for its own. ProPresenter keeps the element's own text as it
@@ -562,6 +615,7 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
   let base: Msg | undefined;
   let notes: string | undefined;
   let backgroundMediaId: string | undefined;
+  let foreground: { id: string; media: Msg } | undefined;
   let hasTransition = false;
   let clears = false;
   for (const a of (cue.actions ?? []) as Msg[]) {
@@ -611,7 +665,17 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
       }
       const paths = pro7UrlPaths((m.element as Msg | undefined)?.url);
       const path = paths[0];
-      if (!path) continue;
+      if (!path) {
+        skip(ctx, 'media without a file');
+        continue;
+      }
+      // A foreground video is watched and heard once; ordo's backgrounds are silent and loop. It becomes the
+      // slide's video. (A foreground picture looks the same as the background.)
+      if (m.layerType === 'LAYER_TYPE_FOREGROUND' && kind === 'video' && !foreground) {
+        const id = ctx.media.resolve(paths, (msg) => note(ctx, 'warn', msg), ctx.item);
+        if (id) foreground = { id, media: m };
+        continue;
+      }
       if (backgroundMediaId) {
         skip(ctx, 'additional media actions on one slide');
         continue;
@@ -625,7 +689,10 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
     const what = SKIPPED_ACTIONS[kind];
     skip(ctx, what ?? 'unknown actions');
   }
-  if (!base && !backgroundMediaId) return null;
+  if (!base && !backgroundMediaId && !foreground) {
+    skip(ctx, 'cues with nothing to show');
+    return null;
+  }
   if (hasTransition) skip(ctx, 'per-slide transitions');
   const sizeMsg = base?.size as Msg | undefined;
   const size: SlideSize = {
@@ -650,6 +717,10 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
       skip(ctx, 'hidden elements');
       continue;
     }
+    if (((se.dataLinks ?? []) as Msg[]).some(timerShows))
+      approx(ctx, 'elements shown only while a timer runs or ends imported as always shown');
+    if ((el.fill as Msg | undefined)?.enable && el.fill.backgroundEffect)
+      skip(ctx, 'background blur behind elements');
     const link = linkedTextOf(se, sources, ctx);
     // A picture is an element whose fill is media. ProPresenter gives most elements a text block too,
     // usually empty: the picture is kept, and the text only when it has words.
@@ -740,6 +811,26 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
       const c = backdropColorOf(docBackground.color as Msg | undefined);
       if (c.a > 0) objects.unshift(backdrop(c));
     }
+  }
+  if (foreground) {
+    // A slide plays one video: the foreground one, over the slide, before one inside it.
+    for (const o of objects)
+      if (o.type === 'image' && o.play) {
+        delete o.play;
+        skip(ctx, 'additional videos on one slide (shown still)');
+      }
+    const drawing = (foreground.media.element as Msg).video?.drawing as Msg | undefined;
+    const sb = drawing?.scaleBehavior;
+    objects.push({
+      id: newId(),
+      type: 'image',
+      box: fullSlide,
+      mediaId: foreground.id,
+      play: playOf(foreground.id, foreground.media),
+      fit: sb === 'SCALE_BEHAVIOR_FILL' ? 'cover' : sb === 'SCALE_BEHAVIOR_STRETCH' ? 'stretch' : 'contain',
+      opacity: 1,
+      radius: 0,
+    });
   }
   const slide: Slide = { id: newId(), objects };
   if (clears && !backgroundMediaId) ctx.clearsBackground.add(slide);
@@ -904,6 +995,7 @@ export function mapPresentation(
     skip(ctx, 'timelines');
   // Every ProPresenter slide carries an empty chord-chart URL (platform only); only a real file counts.
   if (pro7UrlPath(doc.chordChart as Msg | undefined)) skip(ctx, 'chord charts');
+  if (typeof doc.notes === 'string' && doc.notes.trim()) skip(ctx, 'presentation notes');
 
   const ccli = (doc.ccli ?? {}) as Msg;
   const rawDocName = typeof doc.name === 'string' ? doc.name.trim() : '';
@@ -926,14 +1018,17 @@ export function mapPresentation(
   if (ccli.songNumber) meta.ccli = String(ccli.songNumber);
   if (copyright) meta.copyright = copyright;
   const key =
-    (doc.music as Msg | undefined)?.userMusicKey || (doc.music as Msg | undefined)?.originalMusicKey;
+    (doc.music as Msg | undefined)?.userMusicKey ||
+    (doc.music as Msg | undefined)?.originalMusicKey ||
+    doc.musicKey;
   if (typeof key === 'string' && key) meta.key = key;
   if (typeof doc.category === 'string' && doc.category) meta.tags.push(doc.category);
 
   const cut = allSlides.flatMap((s, i) => (s.objects.some((o) => ctx.cut.has(o.id)) ? [i + 1] : []));
   if (cut.length) note(ctx, 'info', cutNote(cut));
   for (const [what, count] of ctx.approximated) note(ctx, 'info', `${what} (${count})`);
-  for (const [what, count] of ctx.skipped) note(ctx, 'info', `skipped ${what} (${count})`);
+  for (const [what, count] of ctx.skipped)
+    note(ctx, LOST.has(what) ? 'warn' : 'info', `skipped ${what} (${count})`);
 
   const slideCount = allSlides.length;
   const presentation: Presentation = {
@@ -1085,9 +1180,11 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
       continue;
     }
     const before = playlists.length;
+    const named = new Set<string>();
     try {
       collectPlaylists(doc.rootNode as Msg, [], {
         item,
+        named,
         path,
         log,
         media,
@@ -1098,6 +1195,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
     } catch (e) {
       log.push({ level: 'error', item, message: `playlist could not be read: ${(e as Error).message}` });
     }
+    logUnplaced(path, item, refs, named, log);
     log.push({ level: 'info', item, message: `imported ${playlists.length - before} playlist(s)` });
   }
 
@@ -1120,8 +1218,30 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
   };
 }
 
+/** Playlist items lost although they held something; an empty slot or a hidden item is no loss (see `LOST`). */
+const LOST_ITEMS = new Set(['cues without media', 'unknown items']);
+
+/**
+ * The presentations an exported playlist brought that none of its playlists names. ProPresenter exports exactly
+ * what the playlist uses, so each one is an item this importer did not understand, whatever the reason.
+ */
+function logUnplaced(path: string, item: string, refs: PresRef[], named: Set<string>, log: ImportLogEntry[]) {
+  if (basename(path) !== 'data') return;
+  const dir = dirname(path);
+  const titles = refs.filter((r) => dirname(r.path) === dir && !named.has(r.id)).map((r) => `"${r.title}"`);
+  if (!titles.length) return;
+  const more = titles.length > 20 ? ` and ${titles.length - 20} more` : '';
+  log.push({
+    level: 'warn',
+    item,
+    message: `imported, but missing from the playlist: ${titles.slice(0, 20).join(', ')}${more}`,
+  });
+}
+
 interface PlCtx {
   item: string;
+  /** The ids of the presentations its items name, hidden ones too. */
+  named: Set<string>;
   /** The playlist document's path inside the import (its `.proPlaylist` bundle directory, if any). */
   path: string;
   log: ImportLogEntry[];
@@ -1166,6 +1286,25 @@ function findPresentation(item: Msg, refs: PresRef[], bundleDir: string): PresRe
   return best?.ref;
 }
 
+/**
+ * What a playlist item shows. A playlist made from a template (or a Planning Center plan) wraps the
+ * presentation, media cue or header the operator put in a slot ("Worship Song #1") as the slot's
+ * `linked_data`; a slot nothing was put in stays as it is. A slot hidden in the playlist hides its content.
+ */
+function linkedItem(item: Msg): Msg {
+  let it = item;
+  let hidden = it.isHidden === true;
+  for (let depth = 0; depth < PLAYLIST_MAX_DEPTH; depth++) {
+    const slot = (it.placeholder ?? it.planningCenter) as Msg | undefined;
+    const linked = slot?.linkedData as Msg | undefined;
+    // `ItemType` is the oneof that is set: without one the link is empty.
+    if (!linked?.ItemType) break;
+    it = linked;
+    hidden ||= it.isHidden === true;
+  }
+  return hidden && it.isHidden !== true ? { ...it, isHidden: true } : it;
+}
+
 function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): void {
   const name = clipText((typeof node.name === 'string' && node.name) || 'Playlist', IMPORT_LIMITS.name);
   if (depth > PLAYLIST_MAX_DEPTH) {
@@ -1178,7 +1317,7 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
   ];
   const isRoot = node.type === 'TYPE_ROOT' || (depth === 0 && !node.items && children.length > 0);
   if (node.type === 'TYPE_SMART') {
-    ctx.log.push({ level: 'info', item: ctx.item, message: `skipped smart playlist "${name}"` });
+    ctx.log.push({ level: 'warn', item: ctx.item, message: `skipped smart playlist "${name}"` });
     return;
   }
   if (children.length > 0) {
@@ -1193,13 +1332,15 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
   const skipped = new Map<string, number>();
   let audioAsMedia = 0;
   const bump = (k: string) => skipped.set(k, (skipped.get(k) ?? 0) + 1);
-  for (const it of items) {
+  for (const raw of items) {
+    const it = linkedItem(raw);
     if (it.presentation) {
+      const ref = findPresentation(it, ctx.refs, dirname(ctx.path));
+      if (ref) ctx.named.add(ref.id);
       if (it.isHidden === true) {
         bump('hidden items');
         continue;
       }
-      const ref = findPresentation(it, ctx.refs, dirname(ctx.path));
       if (!ref) {
         ctx.log.push({
           level: 'warn',
@@ -1248,15 +1389,12 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
           unresolved = true;
           break;
         }
-        const video = m.video as Msg | undefined;
-        const loop = video?.playbackBehavior === 'PLAYBACK_BEHAVIOR_LOOP';
-        const end = video?.endBehavior as string | undefined;
+        const { loop, onEnd } = playbackOf(m);
         const mi: PlaylistItem = { id: newId(), kind: 'media', mediaId: key };
         if (loop) mi.loop = true;
-        if (end === 'END_BEHAVIOR_STOP_ON_BLACK' || end === 'END_BEHAVIOR_FADE_TO_BLACK') mi.onEnd = 'black';
-        else if (end === 'END_BEHAVIOR_STOP_ON_CLEAR' || end === 'END_BEHAVIOR_FADE_TO_CLEAR')
-          mi.onEnd = 'black';
-        if (m.audio) audioAsMedia++;
+        if (onEnd) mi.onEnd = onEnd;
+        // By the element: ProPresenter puts an empty `audio` block on picture actions.
+        if (mediaElementKind(m) === 'audio') audioAsMedia++;
         out.push(mi);
         added = true;
         break;
@@ -1264,6 +1402,7 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
       if (!added && !unresolved) bump('cues without media');
       continue;
     }
+    if (it.header?.actions?.length) bump('actions on headers (timers, macros)');
     if (it.header && ctx.headers) {
       const hn = typeof it.name === 'string' ? it.name.trim().slice(0, 200) : '';
       const h: PlaylistItem = { id: newId(), kind: 'header', title: hn };
@@ -1291,7 +1430,11 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
     });
   }
   for (const [what, n] of skipped) {
-    ctx.log.push({ level: 'info', item: ctx.item, message: `playlist "${plName}": skipped ${what} (${n})` });
+    ctx.log.push({
+      level: LOST_ITEMS.has(what) ? 'warn' : 'info',
+      item: ctx.item,
+      message: `playlist "${plName}": skipped ${what} (${n})`,
+    });
   }
   ctx.out.push({ id: newId(), rev: 1, name: plName, items: out });
 }
