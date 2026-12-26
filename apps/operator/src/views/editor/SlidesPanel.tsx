@@ -1,4 +1,5 @@
 import {
+  buildTimeline,
   dressedDeck,
   passageBox,
   passageLabel,
@@ -105,6 +106,10 @@ function SlideItem(props: {
   const hasAudio = !!props.slide.audio;
   const midiBadge = midiTriggerBadge(slideMidiTrigger(props.slide), midiPresets);
   const hasMidi = !!midiBadge;
+  const clicks = buildTimeline(props.slide).clicks;
+  const moves =
+    !!props.slide.build?.length ||
+    (props.slide.transition?.kind === 'crossfade' && !!props.slide.transition.style);
   const notesPreview = withoutNoteLinks(props.slide.notes?.trim() ?? '');
   const hasNotes = notesPreview.length > 0;
   const loopSec =
@@ -165,7 +170,7 @@ function SlideItem(props: {
               {holder.name || 'Someone'}
             </span>
           )}
-          {(hasNotes || hasAudio || hasMidi || loopSec !== undefined) && (
+          {(hasNotes || hasAudio || hasMidi || moves || loopSec !== undefined) && (
             <div className="ed-slide-cue-badges">
               {hasNotes && (
                 <span
@@ -174,6 +179,16 @@ function SlideItem(props: {
                   data-slide-has-notes
                 >
                   <Icon name="notes" size={12} />
+                </span>
+              )}
+              {moves && (
+                <span
+                  className="ed-cue-badge"
+                  title={clicks ? `Has motion: ${clicks} ${clicks === 1 ? 'click' : 'clicks'}` : 'Has motion'}
+                  data-slide-moves
+                >
+                  <Icon name="motion" size={12} />
+                  {clicks > 0 && clicks}
                 </span>
               )}
               {hasAudio && (

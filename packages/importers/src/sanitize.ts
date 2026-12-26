@@ -23,6 +23,10 @@ import {
   type TextStyle,
   cleanPathData,
   MISSING_LIMITS,
+  BUILD_MAX,
+  BuildEffect,
+  TransitionStyle,
+  buildFor,
 } from '@ordo/domain';
 import { sanitizeChart } from './sanitize/chart.ts';
 import { sanitizeDecor } from './sanitize/decor.ts';
@@ -635,9 +639,20 @@ function sanitizePptxSlide(sl: PptxSlide): void {
   if (sl.hidden !== undefined && sl.hidden !== true) delete sl.hidden;
   if (sl.transition) {
     const t = sl.transition;
-    if (t.kind === 'crossfade') sl.transition = { kind: 'crossfade', ms: int(t.ms, 700, 0, 10_000) };
-    else if (t.kind === 'cut') sl.transition = { kind: 'cut' };
+    if (t.kind === 'crossfade') {
+      const style = TransitionStyle.safeParse(t.style).data;
+      sl.transition = { kind: 'crossfade', ms: int(t.ms, 700, 0, 10_000), ...(style ? { style } : {}) };
+    } else if (t.kind === 'cut') sl.transition = { kind: 'cut' };
     else delete sl.transition;
+  }
+  if (sl.build !== undefined) {
+    // Read one by one: an effect that does not read is dropped, and those of objects that are gone with it.
+    const build = Array.isArray(sl.build)
+      ? sl.build.slice(0, BUILD_MAX).flatMap((e) => BuildEffect.safeParse(e).data ?? [])
+      : [];
+    const kept = buildFor({ ...sl, build });
+    if (kept?.length) sl.build = kept;
+    else delete sl.build;
   }
   if (sl.imported && sl.imported.textAligned !== undefined && sl.imported.textAligned !== true)
     delete sl.imported.textAligned;

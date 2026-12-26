@@ -119,7 +119,7 @@ const members = new WeakMap<Element, DecorMember | null>();
  * budget culls, the art takes), so those are checked on every call. `flat3d`: real 3-D may join, drawn flat.
  */
 export function decorable(e: Element, frame: Frame, flat3d = false): DecorMember | undefined {
-  if (e.kind !== 'shape' || e.hidden || e.support === 'residual') return undefined;
+  if (e.kind !== 'shape' || e.hidden || e.moved || e.support === 'residual') return undefined;
   const three = e.reasons?.some(REAL_3D) === true;
   if (three && !flat3d) return undefined;
   let m = members.get(e);
@@ -198,7 +198,15 @@ function memberOf(e: ShapeElement, frame: Frame): DecorMember | undefined {
 
 /** A picture a run of decorations may skip over: shown, plain (no clip, no outline, no 3-D, no media). */
 function skippable(e: Element): boolean {
-  return e.kind === 'picture' && !e.hidden && !e.media && !e.line && !e.look3d && e.support !== 'residual';
+  return (
+    e.kind === 'picture' &&
+    !e.hidden &&
+    !e.moved &&
+    !e.media &&
+    !e.line &&
+    !e.look3d &&
+    e.support !== 'residual'
+  );
 }
 
 // ── Runs ────────────────────────────────────────────────────────────────────────────────────────────────

@@ -85,6 +85,7 @@ an ADR.
 | [design/33-decks-bible-verses.md](design/33-decks-bible-verses.md)                   | Built (0.20.0). Bible verses in Decks as ordinary text that knows its verses: a typed reference becomes the verse, long readings split into slides, and break points can be adjusted                                                                      |
 | [design/34-accounts-and-access.md](design/34-accounts-and-access.md)                 | Built (0.21.0). Accounts with Google, access to Decks and Booth, private and shared files, teams, and the booth computer with its PIN                                                                                                                     |
 | [design/35-team-owned-decks.md](design/35-team-owned-decks.md)                       | Decks that belong to a team, Booth as a built-in team, and a trash                                                                                                                                                                                        |
+| [design/36-transitions-and-animations.md](design/36-transitions-and-animations.md)   | Slide transitions and animations: what exists, what real decks use, how ordo does it                                                                                                                                                                      |
 
 ## Glossary
 

@@ -369,6 +369,8 @@ export interface GroupInherit {
   fill?: Fill;
   /** The group itself would be sheared: its children are placed as LibreOffice places them (approx). */
   sheared?: boolean;
+  /** Ids of the groups around it that an effect is on (`ElementBase.moved`). */
+  moved?: number[];
 }
 
 /**
@@ -386,6 +388,7 @@ export function walkTree(
   inherit: GroupInherit = {},
 ): void {
   const groupFill = inherit.fill;
+  const moving = from === 'slide' ? ctx.moved : undefined;
   for (const el of tree?.children ?? []) {
     if (el.name === 'mc:AlternateContent') {
       // The branch `Package.xml` kept (design/27 §4: the first understood Choice, else the Fallback).
@@ -425,8 +428,10 @@ export function walkTree(
     const xf = boxAffine(map, place);
     const sheared = inherit.sheared || decompose(multiply(map, xfrmAffine(place))).sheared;
     const link = readLink(ctx, cNvPr, from);
+    const shapeId = Math.max(0, Math.min(2_147_483_647, Math.floor(finite(num(cNvPr?.attrs.id), 0))));
+    const moved = moving?.has(shapeId) ? [...(inherit.moved ?? []), shapeId] : inherit.moved;
     const base: ElementBase = {
-      shapeId: Math.max(0, Math.min(2_147_483_647, Math.floor(finite(num(cNvPr?.attrs.id), 0)))),
+      shapeId,
       name: (cNvPr?.attrs.name ?? '').slice(0, 200),
       xf,
       from,
@@ -435,6 +440,7 @@ export function walkTree(
       ...(cNvPr?.attrs.descr?.trim() ? { alt: cNvPr.attrs.descr.trim().slice(0, 2000) } : {}),
       ...(link ? { link } : {}),
       ...(hidden ? { hidden: true } : {}),
+      ...(moved ? { moved } : {}),
       ...(place.flipH ? { ownFlipH: true as const } : {}),
       ...(place.flipV ? { ownFlipV: true as const } : {}),
       support: 'native',
@@ -535,6 +541,7 @@ export function walkTree(
         walkTree(ctx, el, from, inner, group ?? ++st.groups, depth + 1, st, {
           fill: fill ?? groupFill,
           sheared,
+          ...(moved ? { moved } : {}),
         });
         break;
       }

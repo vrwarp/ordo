@@ -103,6 +103,7 @@ import type {
   TextObject,
 } from '@ordo/domain';
 import { missingEntry } from '@ordo/domain/missing.ts';
+import { emitBuild } from './builds.ts';
 import { PPT_TEXT_ON, GAP_OF_LINE_ON } from '@ordo/domain/officeAscent.ts';
 import { STORED_FIT_HOLD_ON, SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
@@ -755,6 +756,8 @@ function emitSlide(ctx: EmitCtx, s: SlideScene, spans: [number, number][] = []):
     sheetRuns.set(e.sheet, run);
   });
   const composited = new Set<number>();
+  // The objects each shape or group that moves became (`builds.ts`).
+  const madeOf = new Map<number, string[]>();
   // Q53: runs drawn as one picture of shapes (`SlideScene.rasters`), written at the run's first element when
   // `emitRaster` writes it; a run it cannot write is emitted member by member, each as today's converter emits it.
   const rasterRuns = new Map<number, RasterRunPlan>();
@@ -791,6 +794,11 @@ function emitSlide(ctx: EmitCtx, s: SlideScene, spans: [number, number][] = []):
       if (seen) seen.alt = e.alt;
     }
     spans.push([at, objects.length]);
+    for (const id of e.moved ?? []) {
+      const made = madeOf.get(id) ?? [];
+      for (const o of objects.slice(at)) made.push(o.id);
+      madeOf.set(id, made);
+    }
     if (marks) {
       const made = objects.length - at;
       const group = e.group ?? (made > 1 && pairs < MAX_GROUP ? ++pairs : undefined);
@@ -825,6 +833,8 @@ function emitSlide(ctx: EmitCtx, s: SlideScene, spans: [number, number][] = []):
   const plan = platePlan(slide);
   if (plan.stack.length || plan.effects.length || slow.size)
     ctx.plate = { ...plan, pastBudget: objects.filter((o) => slow.has(o.id)).map((o) => o.id) };
+  const build = marks ? emitBuild(s.build ?? [], objects, madeOf) : undefined;
+  if (build) slide.build = build;
   // A SmartArt node's text is a fragment of a diagram, never the lyric box.
   const picked = lyricOf(texts.filter((t) => objects.includes(t.o) && t.e.diagram === undefined));
   if (picked) slide.lyricObjectId = picked.lyric.id;

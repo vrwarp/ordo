@@ -87,6 +87,8 @@ export type PptxPart = { name: string; data: Blob | string };
 export type PptxPage = {
   /** What is on the slide, bottom first. */
   body: string;
+  /** What follows the slide's shapes: `p:transition`. */
+  after?: string;
   /** Relationships of `body` (`rId1` and `rIdNotes` are taken), and the files they name. */
   rels: readonly Rel[];
   files: readonly PptxPart[];
@@ -184,7 +186,7 @@ export function pptxFile(
     files.push(
       {
         name: `ppt/slides/slide${i}.xml`,
-        data: `${HEAD}<p:sld ${NS}><p:cSld><p:spTree>${GROUP}${s.body}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`,
+        data: `${HEAD}<p:sld ${NS}><p:cSld><p:spTree>${GROUP}${s.body}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${s.after ?? ''}</p:sld>`,
       },
       {
         name: `ppt/slides/_rels/slide${i}.xml.rels`,

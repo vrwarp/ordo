@@ -37,6 +37,7 @@ const TO_ASSET: Record<ToAsset['t'], true> = {
 
 const TO_RENDER: Record<ToRender['t'], true> = {
   init: true,
+  step: true,
   clock: true,
   clear: true,
   content: true,

@@ -27,7 +27,7 @@ import {
 import { CommentsButton } from './CommentsPanel.tsx';
 import type { Closed } from './deckAccess.ts';
 import { layOutSlide, LayoutMenu, newSlideOf, PeopleHere } from './DeckTools.tsx';
-import { change, redo, selectObjects, undo, useEditor } from './editorStore.ts';
+import { change, type EditorUiState, redo, selectObjects, undo, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
 import type { InsertKind, InsertKindId } from './insertKinds.ts';
@@ -159,8 +159,8 @@ export type DecksHeaderProps = {
   onInsert: (id: InsertKindId) => void;
   /** The toolbar's insert buttons. */
   island: ReactNode;
-  drawer: 'object' | 'slide' | 'presentation' | undefined;
-  onDrawer: (tab: 'object' | 'slide' | 'presentation') => void;
+  drawer: EditorUiState['tab'] | undefined;
+  onDrawer: (tab: EditorUiState['tab']) => void;
   notesOpen: boolean;
   onNotes: () => void;
   /** All the notes on one page are shown instead of the slide. */
@@ -470,6 +470,11 @@ export function DecksHeader(h: DecksHeaderProps) {
         { label: 'Edit layouts', disabled: deckLocked || h.layouts, onSelect: () => editLayouts() },
         { label: 'Change background…', disabled: readOnly || !slide, onSelect: h.onBackground },
         { label: 'Change theme…', disabled: deckLocked, onSelect: () => h.onTool('look') },
+        {
+          label: 'Transition and motion',
+          disabled: !slide || h.layouts,
+          onSelect: () => h.onDrawer('motion'),
+        },
         LINE,
         { label: 'Slide options', disabled: !slide, onSelect: () => h.onDrawer('slide') },
       ],
@@ -690,6 +695,15 @@ export function DecksHeader(h: DecksHeaderProps) {
                 onClick={() => h.onTool('song')}
               >
                 Song
+              </button>
+              <button
+                type="button"
+                className={`small ghost${h.drawer === 'motion' ? ' on' : ''}`}
+                aria-pressed={h.drawer === 'motion'}
+                disabled={!slide || h.layouts}
+                onClick={() => h.onDrawer('motion')}
+              >
+                Motion
               </button>
             </>
           )}

@@ -3,6 +3,8 @@ import { api } from '@ordo/client';
 import {
   type ActionId,
   type Arrangement,
+  buildOf,
+  buildTimeline,
   type CountdownCorner,
   type CountdownPreset,
   type LiveState,
@@ -178,6 +180,12 @@ export function ItemSettings(props: {
     const effBg = effBgId ? lib.media.find((m) => m.id === effBgId) : undefined;
     const bgBadge = effBg?.midi ? midiTriggerBadge(effBg.midi, lib.settings.surfaces.midiPresets) : null;
     const inner = countPresentationMidi(p);
+    const motion = { slides: 0, clicks: 0 };
+    for (const s of p.kind === 'loop' ? [] : p.sections.flatMap((x) => x.slides)) {
+      if (s.hidden || !buildOf(s).length) continue;
+      motion.slides++;
+      motion.clicks += buildTimeline(s).clicks;
+    }
     const innerCues = inner.sections + inner.slides;
     const hasAnyMidi = Boolean(it.midi || bgBadge || innerCues > 0);
     const audioFiles = lib.media.filter((m) => m.kind === 'audio' && isShared(lib, m.id));
@@ -292,6 +300,27 @@ export function ItemSettings(props: {
               onChange={(transition) => props.onChange({ ...it, transition })}
             />
           </PropertyRow>
+
+          {(motion.slides > 0 || it.clicks) && (
+            <PropertyRow label="Clicks" align="start">
+              <div className="col" style={{ gap: 4, flex: 1, minWidth: 0 }}>
+                <Check
+                  label="Play the clicks within its slides"
+                  value={it.clicks === true}
+                  disabled={props.disabled}
+                  onChange={(on) => {
+                    const { clicks: _c, ...rest } = it;
+                    props.onChange(on ? { ...rest, clicks: true } : rest);
+                  }}
+                />
+                <span className="muted small" data-clicks-say>
+                  {it.clicks
+                    ? `GO shows the next thing on a slide, then the next slide: ${motion.clicks} more presses for this item. A jump to a slide starts it from the beginning.`
+                    : `Every slide comes up complete. On ${motion.slides === 1 ? '1 slide' : `${motion.slides} slides`} things could come in one by one.`}
+                </span>
+              </div>
+            </PropertyRow>
+          )}
 
           <PropertyRow label="Background" align="start">
             <div className="col" style={{ gap: 4, flex: 1, minWidth: 0 }}>

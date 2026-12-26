@@ -23,6 +23,7 @@ import { newId } from '@ordo/domain';
 import type { LibrarySnapshot } from '@ordo/protocol';
 import { LOOK_PRESETS, DEFAULT_LOOK } from '../../operator/src/views/editor/ops/deckLook.ts';
 import { type LayoutId, layoutSlide, type LayoutText } from '../../operator/src/views/editor/ops/layouts.ts';
+import { motionSlides } from './motion-deck.ts';
 import { VM_GUEST, VM_PEOPLE, type VmPerson } from '../src/vm-config.ts';
 
 const out = resolve(process.argv[2] ?? 'site');
@@ -546,6 +547,18 @@ async function main() {
       json: deck('The Good Samaritan', sermon),
     });
     await maria.call(`presentations/${samaritan.id}/shares`, {
+      method: 'PUT',
+      json: { with: { kind: 'booth' }, can: 'edit' },
+    });
+    // Every transition and animation, in one deck (docs/design/36); Booth has it too.
+    const motion = await maria.call<{ id: string }>('presentations', {
+      method: 'POST',
+      json: {
+        ...slides('The Good Shepherd, in motion', 'slides', 'Slides', [], { meta: { tags: [] } }),
+        sections: [{ id: newId(), label: 'Slides', short: 'S', slides: motionSlides() }],
+      },
+    });
+    await maria.call(`presentations/${motion.id}/shares`, {
       method: 'PUT',
       json: { with: { kind: 'booth' }, can: 'edit' },
     });

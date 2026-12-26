@@ -875,7 +875,15 @@ function mergeable(e: Element, frame: Frame): Mergeable | undefined {
 }
 
 function mergeLook(e: ShapeElement, frame: Frame): Mergeable | undefined {
-  if (e.text || e.diagram !== undefined || e.shadow || e.glow || e.softEdge || LINE_GEOMS.test(e.geom))
+  if (
+    e.moved ||
+    e.text ||
+    e.diagram !== undefined ||
+    e.shadow ||
+    e.glow ||
+    e.softEdge ||
+    LINE_GEOMS.test(e.geom)
+  )
     return undefined;
   if (e.group === undefined && e.from === 'slide') return undefined;
   const opaque = (f: Fill) => f.kind === 'solid' && f.color.a === 1;

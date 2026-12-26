@@ -948,7 +948,8 @@ export class CoreEngine {
       id: `${SHOW_PLAYLIST_PREFIX}${deck.id}`,
       rev: 1,
       name: deck.title,
-      items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id }],
+      // A show plays the clicks within its slides (design/36).
+      items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id, clicks: true }],
     };
     try {
       if (!this.core.startShow(this.resolveLocal(playlist.id, playlist), this.at(), slideId))

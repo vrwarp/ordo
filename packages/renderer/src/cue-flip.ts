@@ -20,7 +20,7 @@ import { LAYER_INDEX, type LayerStack, type StackContent } from './stacks.ts';
 export type CueFlipHost<B> = {
   readonly layers: readonly LayerStack<B>[];
   offer(layer: number, c: StackContent<B>): void;
-  flip(layer: number, key: string, at: number, fadeMs: number, cueIndex?: number): void;
+  flip(layer: number, key: string, at: number, fadeMs: number, cueIndex?: number, fx?: number): void;
   /** Keep a stand-in in the layer's slot for `cue` (the owner rule is CueFlips'); false: not kept (closed). */
   offerStandIn(layer: number, c: StackContent<B>, cue: number): boolean;
   /** Flip the layer's stand-in slot into its live stack at hub time `at`. */
@@ -517,7 +517,14 @@ export class CueFlips<B> {
         // The flip takes the layer's hold: a late picture's hold (this key or another) ends here.
         this.lateHold[x.layer] = '';
         ls.holdFlip(x.key);
-        this.host.flip(x.layer, x.key, m.at, m.fadeMs, x.layer === LAYER_INDEX.slide ? m.cue : undefined);
+        this.host.flip(
+          x.layer,
+          x.key,
+          m.at,
+          m.fadeMs,
+          x.layer === LAYER_INDEX.slide ? m.cue : undefined,
+          m.fx,
+        );
       }
     }
     this.pending.push({

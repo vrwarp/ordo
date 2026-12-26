@@ -44,6 +44,11 @@ const NOT_PIXELS: Record<string, string> = {
   'cue-flip.ts': 'the B1 cue flip on the live layer stacks and the flip ring (presentation)',
   'engine.ts': 'the render engine: the frame loop that presents the live layers on a screen',
   'gpu.ts': 'the WebGPU presenter',
+  'gpu-parts.ts': "the WebGPU presenter: a slide's moving parts",
+  'parts.ts':
+    'what moves on a slide that is up (design/36, presentation): a picture holds the finished slide',
+  'transition-2d.ts': 'the Canvas 2D presenter: how one slide gives way to the next',
+  'transition-fx.ts': 'how one slide gives way to the next (presentation)',
   'gpu-fence.ts': 'GPU back-pressure of the Canvas 2D presenter (close-016 leak)',
   'gpu-upload.ts': 'GPU copies of the pictures the Canvas 2D presenter holds (close-016 leak, same pixels)',
   'go-counter.ts': 'the GO counter shared by the output link and render workers (O46, presentation)',
@@ -652,7 +657,9 @@ const RECORDED = {
   // picture's key, so no stored picture is reused for them. Every other text draws the same pixels.
   // Recorded on claude/visual-similarity.
   // Then the search for a word's ends moved from text/cursor.ts to text/wordRange.ts (0.29.0): the same pixels.
-  digest: 'b72734309bceb6e6b00392c03e9ad0db7486f1207e1d09add1f91bc2ff73bbc7',
+  // Slide transitions and animations (design/36; same pixels, PRERENDER_VERSION unchanged): what moves is drawn on the live layers
+  // only (parts.ts and transition-*.ts, excluded above), and a picture holds the finished slide.
+  digest: '2fd8afc590cfa0b4fba93d38a84772e65c1b92398e744a549d62f58598b2d42a',
 };
 
 /** The source without comments and layout. */

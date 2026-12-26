@@ -91,6 +91,8 @@ import { ConflictDialog } from './ConflictDialog.tsx';
 import { buildCanvasContextMenu } from './editorContextMenu.ts';
 import { choiceDialog, confirmDialog } from '../../components/Confirm.tsx';
 import { canEditorClipboard, historyKey, keyLetter, keyPlace, slideNavKey, stepSlide } from './editorKeys.ts';
+import { MotionPanel } from './MotionPanel.tsx';
+import { SlidePlay, useSlidePlay } from './SlidePlay.tsx';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
 import { LookPreviews, SingleLookStagePreview } from './LookPreviews.tsx';
 import { addVideo, newVideo, replaceVideo } from './mediaOps.ts';
@@ -224,7 +226,7 @@ function storedLooksOpen(): boolean | null {
   }
 }
 
-const setTab = (next: 'object' | 'slide' | 'presentation') => setEditorUi({ tab: next });
+const setTab = (next: EditorUiState['tab']) => setEditorUi({ tab: next });
 const setDrawerOpen = (next: boolean) => setEditorUi({ drawerOpen: next });
 /** The drawer's panels, in the one order the top bar's tabs, its Panels menu and the drawer's own tabs use. */
 const PANEL_TABS = [
@@ -238,6 +240,12 @@ const PANEL_TABS = [
     id: 'slide',
     label: 'Slide',
     title: 'Slide background, sound and lighting',
+    offTitle: 'Choose a slide first',
+  },
+  {
+    id: 'motion',
+    label: 'Motion',
+    title: 'How the slide comes in and what moves on it',
     offTitle: 'Choose a slide first',
   },
   { id: 'presentation', label: 'Presentation', title: 'Presentation settings', offTitle: '' },
@@ -676,6 +684,7 @@ export function EditorView({
   const draftSlide = useVerses((s) => (s.draft ? s.draft.slides[s.draft.at] : undefined));
   const hovered = useVerses((s) => s.hover);
   const canvasSlide = draftSlide ?? (hovered && hovered.id === slide?.id ? hovered : undefined);
+  const playing = useSlidePlay((s) => s.slideId);
   const dressed = useMemo(() => {
     if (!app.decks || !p || !slide) return undefined;
     if (draftSlide) return dressing(p, draftSlide, slideNumber(p, slide.id) + 1);
@@ -1421,7 +1430,7 @@ export function EditorView({
     setDrawerOpen(true);
     focusTextEditor();
   };
-  const openDrawerTab = (target: 'object' | 'slide' | 'presentation') => {
+  const openDrawerTab = (target: EditorUiState['tab']) => {
     if (drawerOpen && tab === target) {
       setDrawerOpen(false);
     } else {
@@ -1463,7 +1472,7 @@ export function EditorView({
   /** A panel's tab, the same on the top bar and in the panel: pressed while open, off with nothing to show. */
   const panelTabs = PANEL_TABS.map((t) => {
     const on = showProps && tab === t.id;
-    const off = !on && (t.id === 'object' ? !obj : t.id === 'slide' ? !slide : false);
+    const off = !on && (t.id === 'object' ? !obj : t.id === 'slide' || t.id === 'motion' ? !slide : false);
     return { ...t, on, off };
   });
   // Touch: the keyboard-only actions as buttons, floating by the selected object (SlideCanvas places them).
@@ -2135,6 +2144,11 @@ export function EditorView({
                         }
                       : {})}
                     objectTools={objectTools}
+                    over={
+                      playing === slide.id
+                        ? (size) => <SlidePlay p={p} slide={slide} media={media} {...size} />
+                        : undefined
+                    }
                     hasExternalTextEditor={showProps && tab === 'object'}
                     floatingBar={
                       !coarse && !app.decks && obj && !(drawerOpen && tab === 'object') ? (
@@ -2331,6 +2345,9 @@ export function EditorView({
                 {tab === 'object' && !obj && <span className="muted">Select an object on the slide.</span>}
                 {tab === 'slide' && slide && (
                   <SlidePanel slide={slide} p={p} readOnly={readOnly} notes={coarse} />
+                )}
+                {tab === 'motion' && slide && (
+                  <MotionPanel key={slide.id} slide={slide} p={p} readOnly={readOnly} />
                 )}
                 {tab === 'presentation' && <PresentationPanel p={p} readOnly={readOnly} title={coarse} />}
               </ErrorBoundary>

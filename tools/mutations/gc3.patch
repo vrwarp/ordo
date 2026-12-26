@@ -3,11 +3,11 @@ Run: pnpm mutate gc3 -- npx vitest run packages/renderer/src/go-guard.test.ts
 Expect: packages/renderer/src/go-guard\.test\.ts > O46: the GO counter at the frame \(arm M in-frame window\) > a GO the link received between frames drops the older flip before the next frame flips it \(never drawn\)
 
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index 8ccab6dd..d01532eb 100644
+index 7cba0dd..a582bc9 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -730,7 +730,6 @@ export class RenderEngine {
-     this.inputs.now = now;
+@@ -858,7 +858,6 @@ export class RenderEngine {
+     if (this.moving.size > 0) this.moving.sweep(this.layers[LAYER_INDEX.slide]!);
      const g = this.host.goGuard;
      // O46 (Q167): every GO the link has received so far drops an older cue's pending flips before this frame flips.
 -    if (g) g.apply();

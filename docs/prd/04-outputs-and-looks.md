@@ -66,7 +66,7 @@ Audience screen (Main look), not with the Lower third look.
 
 ## Transitions
 
-Cut and crossfade, with a per-look default and a per-presentation override. Crossfade
+Cut, crossfade and 16 other styles (design/36), with a per-look default and a per-presentation override. Crossfade
 interpolates between two fully resident layer stacks; no asset loads during the fade.
 Backgrounds crossfade when they change between presentations.
 

@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icons.tsx';
+import { pickOf, TRANSITIONS, transitionFor } from '../lib/transitions.ts';
 import { useFieldTag } from './fieldTag.ts';
 import { useCoarsePointer } from './pointer.ts';
 import { usePopupOf } from './popupOf.ts';
@@ -925,28 +926,31 @@ export function TransitionEditor(props: {
   disabled?: boolean;
 }) {
   const t = props.value;
-  const mode = t ? t.kind : 'inherit';
+  const pick = pickOf(t);
+  const style = t?.kind === 'crossfade' ? t.style : undefined;
+  const dirs = TRANSITIONS.find((x) => x.value === style?.name)?.dirs ?? [];
   return (
     <div className="row wrap" style={{ gap: 6 }}>
       <Select
         ariaLabel="Transition"
-        value={mode}
+        value={pick}
         disabled={props.disabled}
         options={[
-          ...(props.allowInherit ? [{ value: 'inherit', label: 'Look default' }] : []),
-          { value: 'cut', label: 'Cut' },
-          { value: 'crossfade', label: 'Crossfade' },
+          ...(props.allowInherit ? [{ value: 'inherit' as const, label: 'Look default' }] : []),
+          { value: 'cut' as const, label: 'Cut' },
+          ...TRANSITIONS,
         ]}
-        onChange={(v) =>
-          props.onChange(
-            v === 'inherit'
-              ? undefined
-              : v === 'cut'
-                ? { kind: 'cut' }
-                : { kind: 'crossfade', ms: t?.kind === 'crossfade' ? t.ms : 300 },
-          )
-        }
+        onChange={(v) => props.onChange(transitionFor(v, t))}
       />
+      {t?.kind === 'crossfade' && style && dirs.length > 0 && (
+        <Select
+          ariaLabel="Transition direction"
+          value={style.dir ?? dirs[0]!.value}
+          disabled={props.disabled}
+          options={dirs}
+          onChange={(dir) => props.onChange({ ...t, style: { ...style, dir } })}
+        />
+      )}
       {t?.kind === 'crossfade' && (
         <NumberField
           ariaLabel="Transition time"
@@ -955,7 +959,7 @@ export function TransitionEditor(props: {
           max={10000}
           step={50}
           disabled={props.disabled}
-          onChange={(ms) => props.onChange({ kind: 'crossfade', ms })}
+          onChange={(ms) => props.onChange({ ...t, ms })}
           suffix="ms"
           width={64}
         />

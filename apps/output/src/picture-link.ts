@@ -90,6 +90,8 @@ export type PicturedSlide = {
    */
   draw?: Extract<AssetJob, { kind: 'slide' }>;
   fadeMs: number;
+  /** How the slide comes in (`LayerPlan.fx`). */
+  fx?: number;
   /** The GO's hub time (a future one is waited for: a scheduled GO). */
   at: number;
 };
@@ -622,6 +624,7 @@ export class PictureLink implements PictureClient {
       // hub-offset step the render worker has not been told of yet never delays it (review ordering-3).
       at: s.at > this.d.hubNow() ? s.at : 0,
       fadeMs,
+      ...(fadeMs > 0 && s.fx ? { fx: s.fx } : {}),
       cue: e.cue,
       seq,
       go: e.go,
@@ -777,6 +780,8 @@ export class PictureLink implements PictureClient {
   }
 
   private sendStandIn(s: PicturedSlide, role: 'live' | 'armed', go: number): number {
+    // Quick words would show what has not come up yet (design/36).
+    if (s.job.moves) return 0;
     const job = ++this.jobSeq;
     const key = standInKey(s.fallbackKey);
     this.d.postAsset({

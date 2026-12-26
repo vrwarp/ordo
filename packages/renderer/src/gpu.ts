@@ -7,6 +7,8 @@ import {
   opaqueLive,
   sceneVideoPresent,
 } from './compositor.ts';
+import { GpuParts, PART_SHADER } from './gpu-parts.ts';
+import type { PartSet } from './parts.ts';
 import { PLANE_FLAGS, PLANE_HAS_OVER, PLANE_VIDEO, planeForward } from './scene.ts';
 import {
   type LayerStack,
@@ -16,10 +18,12 @@ import {
   SRC_VIDEO,
   type Stack,
   type StackContent,
+  LAYER_INDEX,
   drawnPx,
   fitRect,
 } from './stacks.ts';
 import { flipDue } from './timing.ts';
+import { FX_PAIR_WGSL, FX_WGSL, fxDir, fxKind, fxProgress } from './transition-fx.ts';
 
 /**
  * WebGPU compositor. Every pipeline, the sampler, uniform buffer, layer textures (two per layer, at
@@ -71,7 +75,7 @@ const UNIFORM_SLOT_FLOATS = UNIFORM_SLOT_BYTES / 4;
  * overA/B: a scene's over rect. p: x the crossfade mix, y the alpha, z/w the composite scale of source A/B (a
  * bitmap's `Stack.scale`; 1 otherwise).
  */
-export const UNIFORM_SIZE = 224;
+export const UNIFORM_SIZE = 256;
 /** Float offsets inside a layer's uniform slot. */
 export const U_RECT_A = 0;
 export const U_RECT_B = 4;
@@ -81,8 +85,12 @@ export const U_PLANE_A = 16;
 export const U_PLANE_B = 32;
 export const U_OVER_A = 48;
 export const U_OVER_B = 52;
+/** How a slide gives way to the next (transition-fx.ts): kind, direction, progress; then the frame's size. */
+export const U_FX = 56;
 const TEST_SLOT = 5;
-const SLOTS = 6;
+/** Slots of the slide's own picture under its moving parts, one a stack. */
+const COMPOSE_SLOT = 6;
+const SLOTS = 8;
 
 /** Source kinds, in pipeline index order: single k, pair ka * 3 + kb. */
 type SrcKind = 't' | 'e' | 'v';
@@ -101,6 +109,7 @@ export const PIPELINES: readonly string[] = [
   ...KINDS.flatMap((a) => KINDS.map((b) => `pair-${a}${b}`)),
   'solid',
   'replace-t',
+  'part',
 ];
 
 /**
@@ -143,6 +152,8 @@ struct U {
   planeB: array<vec4f, 4>,
   overA: vec4f,
   overB: vec4f,
+  fx: vec4f,
+  size: vec4f,
 };
 @group(0) @binding(0) var<uniform> u: U;
 
@@ -290,9 +301,12 @@ ${sourceDecl(kind, 'srcA', 2, 'planeA', 'overA')}
 function pairShader(a: SrcKind, b: SrcKind): string {
   return `${COMMON}${a === 'v' || b === 'v' ? PLANE : ''}
 @group(0) @binding(1) var samp: sampler;
+${FX_WGSL}
 ${sourceDecl(a, 'srcA', 2, 'planeA', 'overA')}
 ${sourceDecl(b, 'srcB', 2 + BINDINGS[KINDS.indexOf(a)]!, 'planeB', 'overB')}
+${FX_PAIR_WGSL}
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  if (u.fx.x > 0.5) { return fxMix(u.fx, pos.xy, u.size.xy, u.rectA, u.rectB, u.p.zw) * u.p.y; }
   let ca = sample_srcA(pos.xy, u.rectA, u.p.z);
   let cb = sample_srcB(pos.xy, u.rectB, u.p.w);
   return mix(ca, cb, u.p.x) * u.p.y;
@@ -309,6 +323,7 @@ export function pipelineSources(): string[] {
     ...KINDS.flatMap((a) => KINDS.map((b) => pairShader(a, b))),
     SOLID_SHADER,
     singleShader('t'),
+    PART_SHADER,
   ];
 }
 
@@ -462,6 +477,23 @@ export class GpuCompositor implements Compositor {
   readonly uploads = new UploadMeter();
   /** Copies issued (tests and the venue bench). */
   copies = 0;
+  /** The slide layer's moving parts (design/36), and the frame each stack's are drawn into over its own picture. */
+  private readonly parts: GpuParts;
+  private compTex: GPUTexture[] | null = null;
+  private compViews: GPUTextureView[] = [];
+  private compBase: GPUBindGroup[] = [];
+  private compDyn: DynDesc[][] = [];
+  private bgCompSingle: GPUBindGroup[] = [];
+  private bgCompReplace: GPUBindGroup[] = [];
+  /** By outgoing stack, then by which of the two is composed: 1 the outgoing, 2 the live. */
+  private bgCompPair: GPUBindGroup[][] = [];
+  private readonly composed = new Uint8Array(2);
+  private readonly compMoves = new Uint8Array(2);
+  private readonly compVersion = new Float64Array(2).fill(-1);
+  private readonly compParts = new Float64Array(2).fill(-1);
+  private readonly compPass: GPURenderPassDescriptor;
+  private readonly compAttachment: GPURenderPassColorAttachment;
+  private moving: FrameInputs['moving'];
   /** Layer draws encoded (the venue bench checks its compositions draw what they time). */
   layerDraws = 0;
 
@@ -504,6 +536,14 @@ export class GpuCompositor implements Compositor {
       storeOp: 'store',
     };
     this.passDesc = { colorAttachments: [this.colorAttachment] };
+    this.compAttachment = {
+      view: undefined as unknown as GPUTextureView,
+      clearValue: { r: 0, g: 0, b: 0, a: 0 },
+      loadOp: 'clear',
+      storeOp: 'store',
+    };
+    this.compPass = { colorAttachments: [this.compAttachment] };
+    this.parts = new GpuParts(device, this.sampler, width, height);
     this.copySrc = { source: undefined as unknown as ImageBitmap, origin: this.srcOrigin };
     this.copyDst = {
       texture: undefined as unknown as GPUTexture,
@@ -532,7 +572,7 @@ export class GpuCompositor implements Compositor {
         layout: 'auto',
         vertex: { module, entryPoint: 'vs' },
         fragment: { module, entryPoint: 'fs', targets: [target] },
-        primitive: { topology: 'triangle-list' },
+        primitive: { topology: label === 'part' ? 'triangle-strip' : 'triangle-list' },
       });
     };
     const sources = pipelineSources();
@@ -541,6 +581,7 @@ export class GpuCompositor implements Compositor {
     this.pair = pipes.slice(3, 12);
     this.solid = pipes[12]!;
     this.replace = pipes[13]!;
+    this.parts.use(pipes[14]!);
 
     this.clearTex = d.createTexture({
       label: 'transparent-1x1',
@@ -703,7 +744,141 @@ export class GpuCompositor implements Compositor {
 
   /** See Compositor.gpuBytes: two layer textures per layer, plus the over and fade textures allocated. */
   gpuBytes(): number {
-    return this.textures.length * 2 * this.width * this.height * 4 + this.overBytes + this.fadeBytes;
+    return (
+      this.textures.length * 2 * this.width * this.height * 4 +
+      this.overBytes +
+      this.fadeBytes +
+      this.parts.bytes +
+      this.compBytes()
+    );
+  }
+
+  private compBytes(): number {
+    return this.compTex ? 2 * this.width * this.height * 4 : 0;
+  }
+
+  /** See Compositor.prepareParts: the frames parts are drawn into, and every binding they take. */
+  prepareParts(): void {
+    const l = LAYER_INDEX.slide;
+    if (this.compTex || l >= this.layerCount) return;
+    const d = this.device;
+    const slot = (i: number) => ({
+      buffer: this.uniformBuf,
+      offset: i * UNIFORM_SLOT_BYTES,
+      size: UNIFORM_SIZE,
+    });
+    this.compTex = [0, 1].map((s) =>
+      d.createTexture({
+        label: `composed${s}`,
+        size: [this.width, this.height],
+        format: this.format,
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT,
+      }),
+    );
+    this.compViews = this.compTex.map((x) => x.createView());
+    const group = (pipe: GPURenderPipeline, at: number, ...views: GPUTextureView[]) =>
+      d.createBindGroup({
+        layout: pipe.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: slot(at) },
+          { binding: 1, resource: this.sampler },
+          ...views.map((resource, i) => ({ binding: 2 + i, resource })),
+        ],
+      });
+    const own = this.textureViews[l]!;
+    const comp = this.compViews;
+    const tt = this.pair[K_T * 3 + K_T]!;
+    this.compBase = [0, 1].map((s) => group(this.single[K_T]!, COMPOSE_SLOT + s, own[s]!));
+    this.bgCompSingle = [0, 1].map((s) => group(this.single[K_T]!, l, comp[s]!));
+    this.bgCompReplace = [0, 1].map((s) => group(this.replace, l, comp[s]!));
+    this.bgCompPair = [0, 1].map((out) =>
+      [0, 1, 2, 3].map((m) => group(tt, l, (m & 1 ? comp : own)[out]!, (m & 2 ? comp : own)[1 - out]!)),
+    );
+    this.compDyn = [0, 1].map((s) =>
+      [K_T, K_E, K_V].map((k) => {
+        const entries: GPUBindGroupEntry[] = [
+          { binding: 0, resource: slot(COMPOSE_SLOT + s) },
+          { binding: 1, resource: this.sampler },
+        ];
+        for (let i = 0; i < BINDINGS[k]!; i++) entries.push({ binding: 2 + i, resource: own[0]! });
+        return { entries, desc: { layout: this.single[k]!.getBindGroupLayout(0), entries } };
+      }),
+    );
+  }
+
+  dropParts(s: PartSet): void {
+    this.parts.drop(s);
+  }
+
+  /**
+   * Draw the slide layer's stacks that have moving parts into frames of their own: the slide's picture (and its
+   * video), then the parts. Again only when something moved, a click came, or the content changed.
+   */
+  private compose(enc: GPUCommandEncoder, f: FrameInputs): void {
+    /* @hot */
+    this.composed[0] = 0;
+    this.composed[1] = 0;
+    const mv = f.moving;
+    this.moving = mv;
+    const l = LAYER_INDEX.slide;
+    const ls = f.layers[l];
+    if (!mv || !ls || mv.size === 0 || !this.compTex) return;
+    for (let i = 0; i < 2; i++) {
+      const s = ls.stacks[i]!;
+      if (i !== ls.live && !ls.fading) continue;
+      const set = s.key === '' ? null : mv.get(s.key);
+      if (!set) continue;
+      this.composed[i] = 1;
+      const video = s.kind === SRC_SCENE && sceneVideoPresent(s, f.video);
+      if (
+        this.compMoves[i] === 0 &&
+        !video &&
+        this.compVersion[i] === s.version &&
+        this.compParts[i] === mv.version
+      )
+        continue;
+      this.compVersion[i] = s.version;
+      this.compParts[i] = mv.version;
+      this.compAttachment.view = this.compViews[i]!;
+      const pass = enc.beginRenderPass(this.compPass);
+      if (this.hasSource(s, f)) {
+        const b = (COMPOSE_SLOT + i) * UNIFORM_SLOT_FLOATS;
+        const u = this.uniformData;
+        const k = this.kindOf(s, l, f);
+        this.writeRect(s, f, b + U_RECT_A, b + U_OVER_A);
+        if (k === K_V) this.writePlane(s, f, l, b + U_PLANE_A);
+        u[b + U_P] = 1;
+        u[b + U_P + 1] = 1;
+        u[b + U_P + 2] = s.scale;
+        u[b + U_P + 3] = 1;
+        pass.setPipeline(this.single[k]!);
+        if (k === K_T) pass.setBindGroup(0, this.compBase[i]!);
+        else {
+          const dd = this.compDyn[i]![k]!;
+          this.bindSource(dd.entries, 2, k, s, i, l, f);
+          pass.setBindGroup(0, this.device.createBindGroup(dd.desc));
+        }
+        pass.draw(3);
+      }
+      this.compMoves[i] = this.parts.draw(pass, set, mv.at(s.cueIndex), f.now) ? 1 : 0;
+      pass.end();
+    }
+  }
+
+  /** Whether stack `idx` of layer `l` is drawn from its composed frame. */
+  private isComposed(l: number, idx: number): boolean {
+    /* @hot */
+    return l === LAYER_INDEX.slide && this.composed[idx] === 1;
+  }
+
+  /** The rect of a composed frame, or of a side a transition has nothing on: the frame, or nowhere. */
+  private wholeRect(o: number, there: boolean): void {
+    /* @hot */
+    const u = this.uniformData;
+    u[o] = there ? 0 : -10;
+    u[o + 1] = there ? 0 : -10;
+    u[o + 2] = there ? this.width : 1;
+    u[o + 3] = there ? this.height : 1;
   }
 
   /** See Compositor.uploadMs. */
@@ -725,6 +900,7 @@ export class GpuCompositor implements Compositor {
     this.clearValue.b = f.clear[2]!;
     this.colorAttachment.view = this.context.getCurrentTexture().createView();
     const enc = d.createCommandEncoder();
+    this.compose(enc, f);
     const pass = enc.beginRenderPass(this.passDesc);
     const n = Math.min(f.layers.length, this.layerCount);
     // An opaque full-frame layer at full weight hides everything under it: start there.
@@ -761,9 +937,15 @@ export class GpuCompositor implements Compositor {
     const outIdx = 1 - liveIdx;
     const live = ls.stacks[liveIdx]!;
     const out = ls.stacks[outIdx]!;
-    const liveOn = this.hasSource(live, f);
-    const outOn = ls.fading && this.hasSource(out, f);
-    if (!liveOn && !outOn) return;
+    const liveComp = this.isComposed(l, liveIdx);
+    const outComp = this.isComposed(l, outIdx);
+    const fx = ls.fading ? ls.fadeFx : 0;
+    const liveSrc = liveComp || this.hasSource(live, f);
+    const outSrc = ls.fading && (outComp || this.hasSource(out, f));
+    if (!liveSrc && !outSrc) return;
+    // A transition that moves or masks needs both sides, one of them empty.
+    const liveOn = liveSrc || fx !== 0;
+    const outOn = outSrc || fx !== 0;
     const w = ls.weight(f.now);
     const u = this.uniformData;
     const base = l * UNIFORM_SLOT_FLOATS;
@@ -785,6 +967,7 @@ export class GpuCompositor implements Compositor {
       u[base + U_P + 1] = 1;
       u[base + U_P + 2] = live.scale;
       u[base + U_P + 3] = inc.scale;
+      u[base + U_FX] = 0;
       pass.setPipeline(this.pair[K_T * 3 + K_T]!);
       pass.setBindGroup(0, fade[liveIdx]!);
       pass.draw(3);
@@ -792,21 +975,35 @@ export class GpuCompositor implements Compositor {
       return;
     }
     if (liveOn && outOn) {
-      const ka = this.kindOf(out, l, f);
-      const kb = this.kindOf(live, l, f);
-      this.writeRect(out, f, base + U_RECT_A, base + U_OVER_A);
-      this.writeRect(live, f, base + U_RECT_B, base + U_OVER_B);
+      const ka = outComp || !outSrc ? K_T : this.kindOf(out, l, f);
+      const kb = liveComp || !liveSrc ? K_T : this.kindOf(live, l, f);
+      if (outComp || !outSrc) this.wholeRect(base + U_RECT_A, outSrc);
+      else this.writeRect(out, f, base + U_RECT_A, base + U_OVER_A);
+      if (liveComp || !liveSrc) this.wholeRect(base + U_RECT_B, liveSrc);
+      else this.writeRect(live, f, base + U_RECT_B, base + U_OVER_B);
       if (ka === K_V) this.writePlane(out, f, l, base + U_PLANE_A);
       if (kb === K_V) this.writePlane(live, f, l, base + U_PLANE_B);
       this.cover(out, ka, f, l, base + U_RECT_A, base + U_OVER_A);
       this.cover(live, kb, f, l, base + U_RECT_B, base + U_OVER_B);
+      if (fx !== 0) this.grow(0, 0, this.width, this.height);
       if (!this.scissor(pass)) return;
       u[base + U_P] = w;
       u[base + U_P + 1] = 1;
-      u[base + U_P + 2] = out.scale;
-      u[base + U_P + 3] = live.scale;
+      u[base + U_P + 2] = outComp ? 1 : out.scale;
+      u[base + U_P + 3] = liveComp ? 1 : live.scale;
+      u[base + U_FX] = fxKind(fx);
+      u[base + U_FX + 1] = fxDir(fx);
+      u[base + U_FX + 2] = fx === 0 ? 0 : fxProgress(fx, ls.progress(f.now));
+      u[base + U_FX + 4] = this.width;
+      u[base + U_FX + 5] = this.height;
       pass.setPipeline(this.pair[ka * 3 + kb]!);
-      if (ka === K_T && kb === K_T) pass.setBindGroup(0, this.bgPairTT[l]![outIdx]!);
+      if (ka === K_T && kb === K_T)
+        pass.setBindGroup(
+          0,
+          outComp || liveComp
+            ? this.bgCompPair[outIdx]![(outComp ? 1 : 0) + (liveComp ? 2 : 0)]!
+            : this.bgPairTT[l]![outIdx]!,
+        );
       else {
         const dd = this.dynPair[l]![ka * 3 + kb]!;
         const next = this.bindSource(dd.entries, 2, ka, out, outIdx, l, f);
@@ -819,23 +1016,25 @@ export class GpuCompositor implements Compositor {
     }
     const s = liveOn ? live : out;
     const sIdx = liveOn ? liveIdx : outIdx;
-    const k = this.kindOf(s, l, f);
+    const comp = liveOn ? liveComp : outComp;
+    const k = comp ? K_T : this.kindOf(s, l, f);
     const alpha = liveOn ? w : 1 - w;
-    this.writeRect(s, f, base + U_RECT_A, base + U_OVER_A);
+    if (comp) this.wholeRect(base + U_RECT_A, true);
+    else this.writeRect(s, f, base + U_RECT_A, base + U_OVER_A);
     if (k === K_V) this.writePlane(s, f, l, base + U_PLANE_A);
     this.cover(s, k, f, l, base + U_RECT_A, base + U_OVER_A);
     if (!this.scissor(pass)) return;
     u[base + U_P] = 1;
     u[base + U_P + 1] = alpha;
-    u[base + U_P + 2] = s.scale;
+    u[base + U_P + 2] = comp ? 1 : s.scale;
     u[base + U_P + 3] = 1;
     if (replace) {
       // Opaque and covering the frame: written without blending (nothing under it is drawn).
       pass.setPipeline(this.replace);
-      pass.setBindGroup(0, this.bgReplace[l]![sIdx]!);
+      pass.setBindGroup(0, comp ? this.bgCompReplace[sIdx]! : this.bgReplace[l]![sIdx]!);
     } else if (k === K_T) {
       pass.setPipeline(this.single[k]!);
-      pass.setBindGroup(0, this.bgSingle[l]![sIdx]!);
+      pass.setBindGroup(0, comp ? this.bgCompSingle[sIdx]! : this.bgSingle[l]![sIdx]!);
     } else {
       pass.setPipeline(this.single[k]!);
       const dd = this.dynSingle[l]![k]!;
@@ -930,7 +1129,7 @@ export class GpuCompositor implements Compositor {
       return at + 3;
     }
     // A bitmap, or a scene's base: both are uploaded into the stack's texture.
-    e[at]!.resource = this.textureViews[l]![idx]!;
+    e[at]!.resource = this.isComposed(l, idx) ? this.compViews[idx]! : this.textureViews[l]![idx]!;
     return at + 1;
   }
 
@@ -1079,6 +1278,7 @@ export class GpuCompositor implements Compositor {
   drainUploads(f: FrameInputs, all: boolean): void {
     /* @hot */
     const n = Math.min(f.layers.length, this.layerCount);
+    this.moving = f.moving;
     this.openFrame();
     if (!all) {
       for (let l = 0; l < n; l++) {
@@ -1138,6 +1338,7 @@ export class GpuCompositor implements Compositor {
   uploadDue(f: FrameInputs, now: number, frameMs: number): boolean {
     /* @hot */
     const n = Math.min(f.layers.length, this.layerCount);
+    this.moving = f.moving;
     this.openFrame();
     let readied = false;
     for (let l = 0; l < n; l++) {
@@ -1202,6 +1403,10 @@ export class GpuCompositor implements Compositor {
       }
     }
     if (idx < 2 && fade && up[2] === s.version && s.kind === SRC_BITMAP && s.bitmap) {
+      if (l === LAYER_INDEX.slide && !this.partsUploaded(s.key, mode)) {
+        s.ready = false;
+        return;
+      }
       this.copyFade(l, idx, s);
       up[idx] = s.version;
       s.ready = true;
@@ -1228,10 +1433,28 @@ export class GpuCompositor implements Compositor {
       if (!this.overTex[l]) this.allocOver(l);
       if (!this.uploadPart(this.overTex[l]![idx]!, s.over, s.overX, s.overY, row, idx, mode)) return;
     }
-    part[idx] = 2;
+    if (idx < 2 && l === LAYER_INDEX.slide && !this.partsUploaded(s.key, mode)) {
+      part[idx] = 2;
+      return;
+    }
+    part[idx] = 3;
     up[idx] = s.version;
     sv[idx] = -1;
     s.ready = true;
+  }
+
+  private uploadMode: UploadMode = UP_WHOLE;
+  private readonly copyPart = (tex: GPUTexture, b: ImageBitmap, rows: Int32Array, i: number): boolean =>
+    this.uploadPart(tex, b, 0, 0, rows, i, this.uploadMode);
+
+  /** The moving parts of the content with this key, copied within the frame's share like its picture. */
+  private partsUploaded(key: string, mode: UploadMode): boolean {
+    /* @hot */
+    const set = this.moving?.get(key);
+    if (!set) return true;
+    if (!this.compTex) this.prepareParts();
+    this.uploadMode = mode;
+    return this.parts.upload(set, this.copyPart);
   }
 
   /** The rect of `s`'s bitmap from the layer's fade texture into its stack texture, on the GPU (one command). */
@@ -1354,6 +1577,8 @@ export class GpuCompositor implements Compositor {
     for (const l of this.textures) for (const t of l) t.destroy();
     for (const l of this.overTex) if (l) for (const t of l) t.destroy();
     for (const t of this.fadeTex) t?.destroy();
+    this.parts.destroy();
+    for (const t of this.compTex ?? []) t.destroy();
     this.clearTex?.destroy();
     this.placeholder?.close();
     this.placeholder = null;

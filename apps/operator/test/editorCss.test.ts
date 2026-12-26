@@ -33,6 +33,18 @@ describe('the editor tools CSS (EP-3)', () => {
   });
 });
 
+describe("a deck's songs in the editor", () => {
+  it('are styled in the sheet Booth loads too, not only in Decks’', () => {
+    const styles = read('../src/styles.css');
+    for (const sel of [
+      '.ed-song-tag',
+      '.ed-slide-card.changing .ed-slide-thumb-wrap',
+      '.stagewrap.song-repeats',
+    ])
+      expect(styles).toContain(sel);
+  });
+});
+
 describe('the Decks app’s CSS', () => {
   // It is loaded after styles.css: a rule for the same class would lay out the shared dialog anew in Decks only.
   it('leaves the background finder and the mixer as styles.css has them', () => {

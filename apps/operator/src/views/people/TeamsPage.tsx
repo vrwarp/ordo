@@ -5,7 +5,7 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { TextField } from '../../components/fields.tsx';
 import { useSession } from '../../state/session.ts';
 import { toast, whyNot } from '../../state/toasts.ts';
-import { DeleteTeam } from './DeleteTeam.tsx';
+import { DeleteTeam } from '../../components/DeleteTeam.tsx';
 import { loadPeople, teamPath, ticked, useLoadPeople } from './data.ts';
 import { LoadFailed, Picks } from './parts.tsx';
 import './people.css';

@@ -1,4 +1,7 @@
 import {
+  BUILD_MAX,
+  BuildEffect,
+  TransitionStyle,
   type ArrowEnd,
   type Box,
   type Glow,
@@ -1030,11 +1033,22 @@ export function clampSlide(slide: unknown, profile: ClampProfile = 'live'): Slid
   if (s.hidden === true) out.hidden = true;
   const transition = clampTransition(s.transition);
   if (transition) out.transition = transition;
+  const build = clampBuild(s.build);
+  if (build) out.build = build;
   const pptx = clampPptx(s.pptx);
   if (pptx) out.pptx = pptx;
   if (slide && typeof slide === 'object') memo.set(slide, out);
   memo.set(out, out);
   return out;
+}
+
+/** A slide's effects (design/36), each as its schema has it. One that cannot be read keeps its click. */
+export function clampBuild(b: unknown): Slide['build'] {
+  if (!Array.isArray(b) || !b.length) return undefined;
+  return b.slice(0, BUILD_MAX).map((e) => {
+    const r = BuildEffect.safeParse(e);
+    return r.success ? r.data : { start: 'click' as const, ms: 0, effect: 'appear' as const };
+  });
 }
 
 type SlideTransition = NonNullable<Slide['transition']>;
@@ -1045,7 +1059,14 @@ export function clampTransition(t: unknown): SlideTransition | undefined {
   if (!t || typeof t !== 'object') return undefined;
   const x = t as { kind?: unknown; ms?: unknown };
   if (x.kind === 'cut') return { kind: 'cut' };
-  if (x.kind === 'crossfade') return { kind: 'crossfade', ms: num(x.ms, 0, 10_000, 300) };
+  if (x.kind === 'crossfade') {
+    const style = TransitionStyle.safeParse((t as { style?: unknown }).style);
+    return {
+      kind: 'crossfade',
+      ms: num(x.ms, 0, 10_000, 300),
+      ...(style.success ? { style: style.data } : {}),
+    };
+  }
   return undefined;
 }
 

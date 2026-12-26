@@ -66,6 +66,8 @@ export type ConverterSwitches = {
   chartLineStyle?: boolean;
   /** N7 check: a value axis's own major unit and crossing read (`CHART_AXIS_READ_ON`). Optional; absent = off. */
   chartAxisRead?: boolean;
+  /** What appears, leaves or turns on a slide, and the way slides give way (design/36). Optional; absent = off. */
+  builds?: boolean;
 };
 
 /**
@@ -103,6 +105,8 @@ export const VERSION_BIT_PPT_TEXT = 32768;
 export const VERSION_BIT_GAP_OF_LINE = 65536;
 /** Embedded objects as their preview pictures (`OLE_PREVIEW_ON`). */
 export const VERSION_BIT_OLE_PREVIEW = 131072;
+/** Animations and transition styles read (design/36). */
+export const VERSION_BIT_BUILDS = 262144;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -131,7 +135,8 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.chartAxisRead ? VERSION_BIT_CHART_AXIS_READ : 0) +
     (f.pptText ? VERSION_BIT_PPT_TEXT : 0) +
     (f.gapOfLine ? VERSION_BIT_GAP_OF_LINE : 0) +
-    (f.olePreview ? VERSION_BIT_OLE_PREVIEW : 0)
+    (f.olePreview ? VERSION_BIT_OLE_PREVIEW : 0) +
+    (f.builds ? VERSION_BIT_BUILDS : 0)
   );
 }
 
@@ -172,6 +177,7 @@ export const CONVERTER_VERSION = converterVersion({
   pptText: PPT_TEXT_ON,
   gapOfLine: GAP_OF_LINE_ON,
   olePreview: OLE_PREVIEW_ON,
+  builds: true,
 });
 
 /**

@@ -1,4 +1,5 @@
 import {
+  buildFor,
   DeckLayout,
   newId,
   replaceText,
@@ -1330,6 +1331,8 @@ export function pastedSlide(
       : { lyricObjectId: undefined }),
   };
   if (out.lyricObjectId === undefined) delete out.lyricObjectId;
+  if (out.build) out.build = buildFor(out);
+  if (out.build === undefined) delete out.build;
   if (out.pptx) {
     const { digest: _digest, ...pptx } = out.pptx;
     if (pptx.class !== 'picture') delete pptx.pending;
