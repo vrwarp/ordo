@@ -1315,6 +1315,8 @@ export class OutputHost {
       workers: this.workerStats(),
       hold: !this.opts.hold.hidden,
       holdCue: this.holdPainted ? this.holdCue : undefined,
+      // The cue whose picture is also kept as bytes: only that one survives a GPU process crash (`recoverHold`).
+      holdKept: this.holdBackup.kept ? this.holdBackup.keptCue : undefined,
       holdReasons: [...this.holdReasons],
     };
   }

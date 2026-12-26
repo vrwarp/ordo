@@ -121,10 +121,24 @@ describe('a passage over slides (design/33 §7)', () => {
   it('each slide names its verses, with its numbers raised, and is what the lower third says', () => {
     const [s] = made('john 3 16-18', { want: 3 }).slides;
     const [body, ref] = texts(s!);
-    expect(ref!.text).toBe('John 3:16 (WEBP)');
+    expect(ref!.text).toBe('John 3:16 (WEB-P)');
     expect(body!.runs!.map((r) => [body!.text.slice(r.start, r.end), r.baseline])).toEqual([['16', 0.3]]);
     expect(scriptureOf(s!)).toEqual({ ref: 'John 3:16', text: body!.text });
     expect(s!.scripture!.ref.translation).toBe('web-protestant');
+  });
+  it('slides made when it was "(WEBP)" are still a look to copy, and their reference is still theirs', () => {
+    const [s] = made('john 3 16', { want: 1 }).slides;
+    const old = {
+      ...s!,
+      objects: s!.objects.map((o) =>
+        o.type === 'text' ? { ...o, text: o.text.replace('(WEB-P)', '(WEBP)') } : o,
+      ),
+    };
+    expect(texts(old)[1]!.text).toBe('John 3:16 (WEBP)');
+    expect(versePattern(old)?.ref).toBe(texts(old)[1]!.id);
+    expect(texts(made('john 3 17', { want: 1 }, versePattern(old)!).slides[0]!)[1]!.text).toBe(
+      'John 3:17 (WEB-P)',
+    );
   });
   it('a verse too long for a slide goes on, at a sentence or clause end, its number once', () => {
     const p = plainPattern(empty);
@@ -214,7 +228,7 @@ describe('a verse in a box', () => {
   } as TextObject;
   it('takes the box’s look, without a number for one verse, its reference beneath', () => {
     const v = verseInBox(o, lookUp('john 3 16'), now);
-    expect(v.text).toMatch(/^For God so loved .* life\.\n— John 3:16 \(WEBP\)$/);
+    expect(v.text).toMatch(/^For God so loved .* life\.\n— John 3:16 \(WEB-P\)$/);
     expect(v.runs).toEqual(
       [{ start: 0, end: v.text.length, fontStyle: 'italic' }]
         .map((r) => expect.objectContaining({ fontStyle: r.fontStyle }))
@@ -222,7 +236,7 @@ describe('a verse in a box', () => {
     );
     expect(v.paras!.every((p) => p?.align === 'center' && !p.bullet && !p.indentPx)).toBe(true);
     expect(verseInBox(o, lookUp('heb 11:8,17'), now).text).toMatch(
-      /^8 By faith.* 17 By faith.*\n— Hebrews 11:8, 17 \(WEBP\)$/,
+      /^8 By faith.* 17 By faith.*\n— Hebrews 11:8, 17 \(WEB-P\)$/,
     );
     expect(readingBox({ id: 'x', objects: [v] })).toBeUndefined();
   });
@@ -255,7 +269,7 @@ describe('fixing the split', () => {
     expect(refs(slidesOf(a))).toEqual(['1:26–28', '1:29–31', '1:32–36', '1:37–38']);
     const b = verseBack(a, ids[2]!);
     expect(refs(slidesOf(b))).toEqual(['1:26–28', '1:29–31', '1:32–37', '1:38']);
-    expect(texts(slidesOf(b)[2]!)[1]!.text).toBe('Luke 1:32–37 (WEBP)');
+    expect(texts(slidesOf(b)[2]!)[1]!.text).toBe('Luke 1:32–37 (WEB-P)');
     expect(boldWords(slidesOf(b))).toEqual(['Holy Spirit']);
     expect(refs(slidesOf(verseOn(verseOn(b, ids[2]!), ids[2]!)))).toEqual(refs(slidesOf(p)));
     // Slides that did not change are the same objects.

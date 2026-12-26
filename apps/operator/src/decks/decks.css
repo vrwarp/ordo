@@ -227,21 +227,6 @@
   text-align: center;
   padding: 80px 20px;
 }
-.where {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.where button {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  height: auto;
-  padding: 14px;
-  text-align: left;
-  white-space: normal;
-}
 .presenter {
   display: flex;
   flex-direction: column;
@@ -776,6 +761,63 @@ footer:has(> .look-note) {
   position: absolute;
   opacity: 0.55;
 }
+.verse-tag {
+  position: absolute;
+  padding: 2px 7px;
+  transform: translateY(-50%);
+  border-radius: 4px;
+  background: #e3ebfd;
+  color: #0b57d0;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.verse-names {
+  position: absolute;
+  z-index: 1;
+  padding: 4px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 6px 22px rgb(0 0 0 / 0.25);
+  color: #1f1f1f;
+  font-size: 13px;
+  pointer-events: auto;
+}
+.verse-names button {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  align-items: center;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.verse-names button:hover {
+  background: #f0f2f5;
+}
+.verse-names button[aria-pressed="true"] {
+  background: #e3ebfd;
+}
+.verse-names b {
+  font-weight: 600;
+}
+.verse-names span {
+  color: #5a6069;
+}
+.verse-names i {
+  color: #0b57d0;
+  font-style: normal;
+  font-weight: 600;
+}
+.verse-names kbd {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+}
 .verse-label {
   position: absolute;
   left: -2px;
@@ -823,6 +865,10 @@ footer:has(> .look-note) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.verse-label button .version {
+  flex: none;
+  margin-left: -4px;
+}
 .verse-label button:hover {
   background: rgb(255 255 255 / 0.2);
 }
@@ -854,13 +900,19 @@ footer:has(> .look-note) {
 .verse-over {
   container-type: size;
 }
-@container (width < 380px) {
+@container (width < 440px) {
   .verse-label:not(.free) .alt {
     display: none;
   }
 }
 /* A finger: no key names, and room to press. The object's tools stand above the box, so the label goes under it. */
 @media (pointer: coarse) {
+  .verse-names button {
+    min-height: 44px;
+  }
+  .verse-names kbd {
+    display: none;
+  }
   .verse-label {
     top: calc(100% + 14px);
     bottom: auto;

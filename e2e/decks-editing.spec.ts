@@ -515,8 +515,8 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     await expect(cards(page).nth(2).locator('[data-hidden-slide]')).toBeVisible();
     await cards(page).nth(0).click();
     const opened = page.context().waitForEvent('page');
-    await page.getByRole('button', { name: 'Present', exact: true }).first().click();
-    await page.getByRole('button', { name: /A window for a video call/ }).click();
+    await page.getByRole('button', { name: 'Where to present' }).click();
+    await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
     const audience = await opened;
     await page.bringToFront();
     const on = page.locator('[data-live-slide]');
@@ -662,8 +662,8 @@ test('a deck changed while it is shown: Update show, and the screen never blinks
     };
     await cards(page).nth(1).click();
     const opened = page.context().waitForEvent('page');
-    await page.getByRole('button', { name: 'Present', exact: true }).first().click();
-    await page.getByRole('button', { name: /A window for a video call/ }).click();
+    await page.getByRole('button', { name: 'Where to present' }).click();
+    await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
     const audience = await opened;
     await page.bringToFront();
     const on = page.locator('[data-live-slide]');
@@ -769,8 +769,8 @@ test('a video plays on through Update show, and the presenter sees how long', as
       .toBe(true);
     await cards(page).nth(0).click();
     const opened = page.context().waitForEvent('page');
-    await page.getByRole('button', { name: 'Present', exact: true }).first().click();
-    await page.getByRole('button', { name: /A window for a video call/ }).click();
+    await page.getByRole('button', { name: 'Where to present' }).click();
+    await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
     const audience = await opened;
     await page.bringToFront();
     const on = page.locator('[data-live-slide]');
@@ -933,9 +933,9 @@ test('links: a click follows them in the show, on a shared deck and in the Power
     await page.keyboard.press('Escape');
 
     // The show: a click on the words opens the page, elsewhere it is Next.
-    await page.getByRole('button', { name: 'Present', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Where to present' }).click();
     const opened = page.context().waitForEvent('page');
-    await page.getByRole('button', { name: /A window for a video call/ }).click();
+    await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
     const show = await opened;
     const count = page.locator('[data-count]');
     await expect(count).toHaveText(/^1 \//);

@@ -46,10 +46,10 @@ export function loadBible(): Promise<void> {
   return asked;
 }
 
-/** The translation used last, else the hub's first: the ESV where there is a key, else the World English Bible. */
+/** The translation Tab and the passage row start from: the one used last, at first the World English Bible (§9). */
 export function chosenTranslation(s: { status?: BibleStatus; last: string }): string {
   const all = s.status?.translations ?? [];
-  return (all.find((t) => t.id === s.last) ?? all[0])?.id ?? '';
+  return (all.find((t) => t.id === s.last) ?? all.find((t) => t.id === WEB_PROTESTANT) ?? all[0])?.id ?? '';
 }
 
 export function rememberTranslation(id: string): void {
@@ -67,12 +67,9 @@ export const typedNames = (s?: BibleStatus): string[] =>
 export const typedTranslation = (s: BibleStatus | undefined, name: string): string | undefined =>
   s?.translations.find((t) => translationLabel(t.id) === name)?.id;
 
-/** How long typing pauses before a passage is looked up. The World English Bible is on the hub, so at once. */
-export const pauseFor = (translation: string): number => (translation === WEB_PROTESTANT ? 0 : 500);
-
 const KEPT = 40;
 const kept = new Map<string, Promise<Found>>();
-/** A passage, asked for once: the services count every lookup. */
+/** A passage, asked for once: the services count every lookup, so theirs is never asked for typing alone. */
 export function lookUp(translation: string, parts: readonly BibleRef[] | string): Promise<Found> {
   const ref = typeof parts === 'string' ? parts : typedRefText(parts);
   const key = `${translation}|${ref}`;
