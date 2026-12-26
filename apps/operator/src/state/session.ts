@@ -164,7 +164,15 @@ type SessionState = {
 };
 
 /** `keep` is absent on what an older build wrote down. */
-export type LastPerson = Pick<MePerson, 'id' | 'name' | 'until'> & { keep?: boolean };
+export type LastPerson = Pick<MePerson, 'id' | 'name' | 'until'> & {
+  keep?: boolean;
+  /** They may only look at Booth: an offline start knows it too. */
+  looks?: boolean;
+};
+
+/** Is this someone who only looks here (Booth: view; design/28 §17.10)? They get the phone's pages on every device. */
+export const looksOnly = (s: Pick<SessionState, 'me' | 'offlinePerson'>): boolean =>
+  s.me ? capOf(s.me) === 'view' : app === 'booth' && !!s.offlinePerson?.looks;
 
 export const useSession = create<SessionState>(() => ({ status: 'loading' }));
 
@@ -354,7 +362,13 @@ export function startWithoutHub(): void {
 }
 
 function remember(role: 'operate' | 'edit', p: MePerson | undefined): void {
-  const last: LastPerson | undefined = p && { id: p.id, name: p.name, until: p.until, keep: p.keep };
+  const last: LastPerson | undefined = p && {
+    id: p.id,
+    name: p.name,
+    until: p.until,
+    keep: p.keep,
+    looks: p.booth === 'view',
+  };
   store(LAST_ROLE, role);
   store(LAST_PERSON, last && JSON.stringify(last));
 }

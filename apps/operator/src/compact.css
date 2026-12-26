@@ -593,3 +593,11 @@ html[data-layout="compact"] .compact-past > summary {
   padding: 0.75rem 1rem;
   color: var(--fg2);
 }
+/* The phone's pages on a large screen, for someone who only looks at Booth. */
+@media (min-width: 700px) {
+  html[data-layout="compact"] .compact-body {
+    inline-size: 100%;
+    max-inline-size: 46rem;
+    margin-inline: auto;
+  }
+}

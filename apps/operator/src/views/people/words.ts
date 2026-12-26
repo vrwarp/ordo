@@ -11,6 +11,7 @@ import type {
 
 export const BOOTH_LEVELS: readonly { value: BoothLevel; label: string; hint: string }[] = [
   { value: 'none', label: 'None', hint: 'Cannot open Booth.' },
+  { value: 'view', label: 'View', hint: 'Plans, words and slides, for musicians. Cannot change anything.' },
   { value: 'prepare', label: 'Prepare', hint: 'Songs, media and playlists. Cannot go live.' },
   { value: 'run', label: 'Run', hint: 'Also Go live, the screens and the settings.' },
 ];

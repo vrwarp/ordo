@@ -15,7 +15,7 @@ import { useLive } from '../../state/live.ts';
 
 const mb = (b: number) => `${Math.max(0.1, b / 1024 ** 2).toFixed(1)} MB`;
 
-/** Whether this phone shows the plan's slides without a network, and what it takes (design/28 §3.10). */
+/** Whether this device shows the plan's slides without a network, and what it takes (design/28 §3.10). */
 export function KeepOffline({ plan }: { plan: Playlist }) {
   const kept = useKept();
   const presentations = useLibrary((s) => s.data.presentations);
@@ -35,12 +35,12 @@ export function KeepOffline({ plan }: { plan: Playlist }) {
     <section className="plan-kept" data-plan-kept={whole ? 'yes' : whole === false ? 'part' : 'no'}>
       <p role="status">
         {busy
-          ? 'Keeping it on this phone…'
+          ? 'Keeping it on this device…'
           : whole
-            ? `Kept on this phone: its slides show without a network (${size}).`
+            ? `Kept on this device: its slides show without a network (${size}).`
             : whole === false
-              ? 'Kept on this phone, but something in it is new since.'
-              : 'Without a network this phone shows the words of this plan, and its slides without pictures.'}
+              ? 'Kept on this device, but something in it is new since.'
+              : 'Without a network this device shows the words of this plan, and its slides without pictures.'}
       </p>
       {kept.error && <p className="muted">{kept.error}</p>}
       {live && !whole && <p className="muted">A service is on: this waits until it has ended.</p>}
@@ -52,7 +52,7 @@ export function KeepOffline({ plan }: { plan: Playlist }) {
         )}
         {whole !== undefined && !busy && (
           <button type="button" onClick={() => void forgetPlan(plan.id)}>
-            Remove from this phone
+            Remove from this device
           </button>
         )}
       </div>

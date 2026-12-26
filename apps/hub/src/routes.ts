@@ -96,7 +96,7 @@ import type { LogRing } from './log.ts';
 import { MAX_SVG_RASTER_BYTES, type MediaService } from './media/service.ts';
 import { makerScope, pacedScope } from './reqctx.ts';
 import type { Guard } from './http.ts';
-import { makerOf, mayBooth, type OwnedKind, type Viewer } from './access.ts';
+import { makerOf, mayBooth, onlyLooks, type OwnedKind, type Viewer } from './access.ts';
 import { logAccess } from './accesslog.ts';
 import {
   asBooth,
@@ -947,10 +947,10 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
 
   // presentations
   route('GET', '/presentations', 'decks', 'view', 'filtered', async (req) =>
-    mine(req, 'presentation', lib.presentations.list()),
+    mine(req, 'presentation', lib.presentations.list()).map((p) => lib.forReader(req.viewer, p)),
   );
   route('GET', '/presentations/:id', 'decks', 'view', { of: 'presentation', need: 'view' }, async (req) =>
-    lib.presentations.must(params(req).id!),
+    lib.forReader(req.viewer, lib.presentations.must(params(req).id!)),
   );
   route('POST', '/presentations', 'decks', 'light', 'filtered', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -1135,6 +1135,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   const nameOf = (req: FastifyRequest) =>
     req.principal?.kind === 'session' ? req.principal.person?.name : undefined;
   const userOf = (req: FastifyRequest) => (req.viewer.kind === 'person' ? req.viewer.id : undefined);
+  /** The deck's comments, like its notes, are not for someone who only looks at Booth. */
+  const looks = (req: FastifyRequest) =>
+    onlyLooks(req.viewer, lib.access.grants('presentation', params(req).id!));
   // Comments (design/31 W11): beside the deck, never a save of it.
   const deckOf = (req: FastifyRequest) => {
     const id = params(req).id!;
@@ -1147,7 +1150,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     'decks',
     'view',
     { of: 'presentation', need: 'view' },
-    async (req) => sharing.comments(deckOf(req), userOf(req)),
+    async (req) => (looks(req) ? [] : sharing.comments(deckOf(req), userOf(req))),
   );
   route(
     'POST',
@@ -1157,6 +1160,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     { of: 'presentation', need: 'view' },
     async (req) => {
       const b = validate(CommentBody, req.body);
+      if (looks(req)) throw new HttpError(403, 'forbidden', 'You can look at this deck, not comment on it.');
       return sharing.comment(deckOf(req), { ...b, name: nameOf(req) ?? b.name }, undefined, userOf(req));
     },
   );

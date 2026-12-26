@@ -158,12 +158,13 @@ export function startLayout(
  * The layout of this page, called once at the top of App with the device's capability profile
  * (`deviceProfile('operate')`) and the route's name: it follows the viewport (matchMedia change events),
  * defers regular -> compact while the editor is open (nextLayout), and publishes the result to the store and
- * the document before paint.
+ * the document before paint. `looks`: someone who may only look at Booth (`looksOnly`) gets the phone's pages on every
+ * device, since those of the regular layout are for making changes.
  */
-export function useLayout(capabilityProfile: Profile, routeName: string): Layout {
+export function useLayout(capabilityProfile: Profile, routeName: string, looks = false): Layout {
   const compact = useSyncExternalStore(subscribeViewport, compactViewport, () => false);
   const prev = useCurrentLayout();
-  const wanted = layoutFor(capabilityProfile, compact);
+  const wanted = looks ? 'compact' : layoutFor(capabilityProfile, compact);
   // The first decision (no main.tsx start, a test) takes the wanted layout as is: deferring is for changes.
   const layout = state.decided ? nextLayout(prev, wanted, routeName) : wanted;
   useLayoutEffect(() => applyLayout(layout), [layout]);

@@ -68,14 +68,17 @@ const NEVER = [
   '.editor',
 ];
 
-/** The compact route's layout checks, plus nothing of the editor and no Edit control. */
+/** The compact route's layout checks, plus nothing of the editor and no Edit control but a plan's own (§17.8). */
 async function compactRouteChecks(page: Page, where: string): Promise<void> {
+  const edits = where.startsWith('a plan') ? 1 : 0;
+  // The page of a plan comes with its own chunk.
+  if (where.includes(' plan')) await expect(page.locator('[data-plan-opens]')).toHaveCount(0);
   expect(await layoutChecks(page, where)).toEqual([]);
   for (const sel of NEVER) expect(await page.locator(sel).count(), `${where}: ${sel}`).toBe(0);
   expect(
     await page.getByRole('button', { name: /^edit\b/i }).count(),
     `${where}: an Edit button (§8 "a live plan shows no Edit")`,
-  ).toBe(0);
+  ).toBe(edits);
   expect(await page.getByRole('link', { name: /^edit\b/i }).count(), `${where}: an Edit link`).toBe(0);
 }
 
@@ -480,7 +483,7 @@ test('the empty states on a fresh hub', async ({ page }) => {
     await go(page, '#/library/media');
     await expect(page.getByText('No media yet.')).toBeVisible();
     await go(page, '#/playlists');
-    await expect(page.getByText('No plans yet. Plans are made on a computer or iPad.')).toBeVisible();
+    await expect(page.getByText('No plans yet. The first one is made on a computer or iPad.')).toBeVisible();
     await compactRouteChecks(page, 'empty plans');
   } finally {
     await api.dispose();

@@ -23,7 +23,7 @@ not need Google or the internet.
           │                                          │
           ▼                                          ▼
    ┌─────────────┐   Decks: yes / no         ┌───────────────┐
-   │   person    │   Booth: none / prepare   │ booth computer│
+   │   person    │   Booth: none/view/prepare│ booth computer│
    │   + teams   │          / run            │ (nobody's own)│
    └──────┬──────┘                           └───────┬───────┘
           │ own files, and files shared              │ only files shared
@@ -145,6 +145,7 @@ Set for each person on the People page. The two are independent.
 | Access             | Gives                                                                                          |
 | ------------------ | ---------------------------------------------------------------------------------------------- |
 | **Decks**          | Decks, own files, what is shared with them, and songs to copy. No playlists or booth settings  |
+| **Booth: view**    | Plans, words and slides to read, for musicians; no slide notes or comments of decks. Changes nothing (ADR 0030) |
 | **Booth: prepare** | Today's edit PIN: songs, media, playlists. Cannot go live                                      |
 | **Booth: run**     | Today's operate PIN: also Go live, outputs and settings                                        |
 | **Admin**          | People, teams, invitations, booth computers and backups. Does not include seeing private decks |

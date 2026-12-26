@@ -188,7 +188,7 @@ test('shortly before the service it asks first, and a live plan is locked; one i
     await p.getByRole('button', { name: /^Keep offline/ }).tap();
     await expect(p.locator('[data-plan-kept="yes"]')).toBeVisible();
     await shot(p, 'kept');
-    await tap(p, 'Remove from this phone');
+    await tap(p, 'Remove from this device');
     await expect(p.locator('[data-plan-kept="no"]')).toBeVisible();
 
     const live = await api.post('live/events', {

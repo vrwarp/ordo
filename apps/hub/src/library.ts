@@ -49,6 +49,8 @@ import {
   type Grants,
   levelOf,
   mayBooth,
+  onlyLooks,
+  withoutNotes,
   type Viewer,
 } from './access.ts';
 import { HEX64, RefIndex } from './collect.ts';
@@ -1296,6 +1298,7 @@ export class Library {
         entity = settingFor(id as SettingsKey, entity, opts.viewer!);
         if (entity === undefined) continue;
       }
+      if (may && kind === 'presentation') entity = this.forReader(opts.viewer!, entity as Presentation);
       const rev = (entity as { rev?: number }).rev;
       changes.push({
         kind: kind as LibrarySnapshotDelta['changes'][number]['kind'],
@@ -1337,6 +1340,12 @@ export class Library {
         return kind === 'playlist' ? mayBooth(v) : v.kind !== 'none';
       },
     };
+  }
+
+  /** A deck as this reader may have it: whoever only looks at Booth does not get its notes (`onlyLooks`). */
+  forReader(v: Viewer, p: Presentation): Presentation {
+    if (v.kind !== 'person' || v.booth !== 'view') return p;
+    return onlyLooks(v, this.access.grants('presentation', p.id)) ? withoutNotes(p) : p;
   }
 
   private entity(kind: LibraryKind, id: string, withTokens: boolean): unknown {
@@ -1385,7 +1394,7 @@ export class Library {
     if (!decks || !folders || !media) return all;
     return {
       ...all,
-      presentations: all.presentations.filter((p) => decks.has(p.id)),
+      presentations: all.presentations.filter((p) => decks.has(p.id)).map((p) => this.forReader(v, p)),
       playlists: mayBooth(v) ? all.playlists : [],
       media: all.media.filter((m) => media.has(m.id)),
       fonts: all.fonts.filter((f) => !f.scope || decks.has(f.scope)),

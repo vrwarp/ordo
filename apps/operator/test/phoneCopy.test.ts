@@ -21,7 +21,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => void kept.delete(k),
 });
 vi.stubGlobal('location', { hash: '', reload: vi.fn() });
-const { COPY_OLD, refreshSession, useSession } = await import('../src/state/session.ts');
+const { COPY_OLD, looksOnly, refreshSession, useSession } = await import('../src/state/session.ts');
 
 const away = async (): Promise<never> => {
   throw new TypeError('Failed to fetch');
@@ -75,4 +75,27 @@ describe('the copy on a phone', () => {
     expect(useSession.getState()).toMatchObject({ status: 'offline', offlineRole: 'edit' });
     expect(forgot).not.toHaveBeenCalled();
   });
+});
+
+it('someone who only looks at Booth does so without the hub too', async () => {
+  const until = new Date(Date.now() + 86_400_000).toISOString();
+  const person = {
+    id: 'sam',
+    name: 'Sam',
+    booth: 'view',
+    decks: false,
+    admin: false,
+    teams: [],
+    until,
+    keep: true,
+  };
+  me = async () =>
+    ({ role: 'edit', cap: 'view', setupRequired: false, person }) as never as Partial<AuthMeRes>;
+  await refreshSession();
+  expect(looksOnly(useSession.getState())).toBe(true);
+  useSession.setState({ status: 'loading', me: undefined, offlinePerson: undefined });
+  me = away;
+  await refreshSession();
+  expect(useSession.getState().status).toBe('offline');
+  expect(looksOnly(useSession.getState())).toBe(true);
 });

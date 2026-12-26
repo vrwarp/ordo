@@ -7,7 +7,7 @@
  */
 import type { Playlist, Presentation } from '@ordo/domain';
 import { ACCOUNT_CODES, type PlaylistCheckRes } from '@ordo/protocol';
-import { mayBooth, type OwnedKind, type Viewer } from './access.ts';
+import { mayBooth, type OwnedKind, type Viewer, worksInBooth } from './access.ts';
 import type { Drafts } from './drafts.ts';
 import { badRequest, conflict, HttpError } from './errors.ts';
 import { type Library, slideFilesMissing } from './library.ts';
@@ -53,8 +53,12 @@ export function checkNewId(lib: Library, v: Viewer, kind: OwnedKind, id: string)
 /** Songs are Booth's (§4.1): made by someone with Booth, and a deck becomes one only where Booth has it. */
 export function checkSong(lib: Library, v: Viewer, deck?: string): void {
   if (v.kind === 'all') return;
-  if (!mayBooth(v))
-    throw new HttpError(403, ACCOUNT_CODES.boothsOwn, 'Songs belong to Booth, which you cannot open.');
+  if (!worksInBooth(v))
+    throw new HttpError(
+      403,
+      ACCOUNT_CODES.boothsOwn,
+      'Songs belong to Booth, where you cannot change anything.',
+    );
   if (deck === undefined) return;
   if (!lib.access.church('presentation', deck)) lib.access.need(v, 'presentation', deck, 'own');
   if (!lib.access.inBooth(deck))

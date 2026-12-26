@@ -14,7 +14,7 @@ import { t } from '../../i18n/index.ts';
 import { accessTo, mayEdit } from '../../lib/access.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
-import { capOf, useSession } from '../../state/session.ts';
+import { looksOnly, useSession } from '../../state/session.ts';
 import { useWaiting } from './waiting.ts';
 
 type Mode = 'words' | 'slides';
@@ -39,7 +39,7 @@ export function ViewPage({ id, planId, itemId }: { id: string; planId?: string; 
       ?.items.find((x): x is PresentationItem => x.id === itemId && x.kind === 'presentation'),
   );
   const editable = useLibrary((s) => mayEdit(accessTo(s.data, 'presentations', id)));
-  const capped = useSession((s) => capOf(s.me) === 'view');
+  const capped = useSession(looksOnly);
   const waiting = useWaiting();
   const [chosen, setChosen] = useState<Mode>();
   const steps = useMemo((): Step[] => {

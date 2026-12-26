@@ -30,7 +30,7 @@ import {
   updatePlaylistDraft,
   usePlaylistOutbox,
 } from '../../state/playlistOutbox.ts';
-import { capOf, useSession } from '../../state/session.ts';
+import { looksOnly, useSession } from '../../state/session.ts';
 import { toast } from '../../state/toasts.ts';
 import { KeepOffline } from './KeepOffline.tsx';
 import './plans.css';
@@ -63,7 +63,7 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
   const zone = useLibrary((s) => s.data.settings.general.timeZone);
   const live = useLivePlaylistId() === id;
   const connected = useLive((s) => s.hubConnected);
-  const reads = useSession((s) => capOf(s.me) === 'view');
+  const reads = useSession(looksOnly);
   const waiting = waitingLines(plan, presentations, useWaitingDrafts(saved));
   const late = lateLines(plan, presentations, useLateChanges(id));
   const [wants, setWants] = useState(false);

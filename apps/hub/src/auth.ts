@@ -137,6 +137,7 @@ export type SessionInfo = {
 };
 type PersonSessionRow = {
   id: string;
+  app: string;
   cap: string;
   keep: number;
   last_seen: number;
@@ -150,7 +151,8 @@ type PersonSessionRow = {
   state: string;
 };
 /** A stored Booth level; an unknown one is none. */
-export const readBooth = (v: unknown): BoothLevel => (v === 'run' || v === 'prepare' ? v : 'none');
+export const readBooth = (v: unknown): BoothLevel =>
+  v === 'run' || v === 'prepare' || v === 'view' ? v : 'none';
 
 export function sha256(s: string): string {
   return createHash('sha256').update(s).digest('hex');
@@ -540,7 +542,7 @@ export class Auth {
     if (!this.opts.accounts) return null;
     const r = this.db
       .prepare(
-        `SELECT s.id, s.cap, s.keep, s.last_seen, s.expires_at, s.user_id, u.name, u.email, u.decks, u.booth, u.admin, u.state
+        `SELECT s.id, s.app, s.cap, s.keep, s.last_seen, s.expires_at, s.user_id, u.name, u.email, u.decks, u.booth, u.admin, u.state
          FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`,
       )
       .get(id) as PersonSessionRow | undefined;
@@ -568,11 +570,18 @@ export class Auth {
       news: 'added' | 'manager' | null;
       by: string | null;
     }[];
-    const cap: SessionCap = r.cap === 'full' ? 'full' : readCap(r.cap);
+    // Whoever may only look at Booth (musicians) looks, on a computer as on a phone. Their session in Decks is as anybody's.
+    const looks = booth === 'view' && r.app === 'booth';
+    const cap: SessionCap = looks ? 'view' : r.cap === 'full' ? 'full' : readCap(r.cap);
     return {
       id,
       // A phone never runs a service, whoever holds it (design/28 §3.2).
-      role: booth === 'none' ? 'decks' : booth === 'run' && cap === 'full' ? 'operate' : 'edit',
+      role:
+        booth === 'none' || (booth === 'view' && !looks)
+          ? 'decks'
+          : booth === 'run' && cap === 'full'
+            ? 'operate'
+            : 'edit',
       cap,
       person: {
         id: r.user_id,

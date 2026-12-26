@@ -10,7 +10,7 @@ import { SessionCap } from './api.ts';
 export * from './account-names.ts';
 
 /** What a person may do in Booth: nothing, what the edit PIN allows, or what the operate PIN allows. */
-export const BoothLevel = z.enum(['none', 'prepare', 'run']);
+export const BoothLevel = z.enum(['none', 'view', 'prepare', 'run']);
 export type BoothLevel = z.infer<typeof BoothLevel>;
 
 /** What a share gives: look (and comment), or also change. */

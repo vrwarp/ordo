@@ -112,7 +112,7 @@ export async function keepPlan(plan: Playlist): Promise<void> {
     if (over.length) await drop(over);
     const files = planFiles(plan, data);
     if (bytesOf(files) > (await mostBytes())) {
-      useKept.setState({ error: 'This plan is too large to keep on this phone.' });
+      useKept.setState({ error: 'This plan is too large to keep on this device.' });
       return;
     }
     // Asked, not needed: a browser that says no may throw the files away when it runs out of space.
@@ -133,7 +133,7 @@ export async function keepPlan(plan: Playlist): Promise<void> {
     });
     if (r.failed.length) {
       useKept.setState({
-        error: 'Not everything could be kept. This phone may be out of space, or ordo out of reach.',
+        error: 'Not everything could be kept. This device may be out of space, or ordo out of reach.',
       });
       return;
     }
@@ -146,7 +146,7 @@ export async function keepPlan(plan: Playlist): Promise<void> {
     for (const h of had) if (!mine.has(h) && !others.has(h)) await c.delete(`/__ordo_cache/${h}`);
     write({ ...read(), plans: { ...read().plans, [plan.id]: { hashes: now, bytes: bytesOf(files) } } });
   } catch {
-    useKept.setState({ error: 'This phone could not keep the plan.' });
+    useKept.setState({ error: 'This device could not keep the plan.' });
   } finally {
     useKept.setState({ busy: undefined });
   }

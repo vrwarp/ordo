@@ -31,7 +31,8 @@ and 360x800 (Android), at 2x; 05, 06 and 08 were redrawn for the revision. `00-t
 Decks ([design/31](31-decks-app.md)) and accounts ([design/34](34-accounts-and-access.md)). Phone editing now
 starts in Decks, Booth's lyrics follow, then plans, and what is for musicians comes last. §17 has the new order,
 the Decks part and what it changes here; where an earlier section differs, §17 wins. P1 to P3 stay the names of
-the parts designed below, not the order they are built in. Nothing of §17 is built.
+the parts designed below, not the order they are built in. Steps 0 to 5 of §17 are built (§17.8, §17.10); none of it
+has been tried on a real phone.
 
 The church's tech lead set the scope: **a phone is used outside the service**. What matters is to **view the
 library** (songs, presentations, plans, media, with search and slide previews as they will look) and to
@@ -643,7 +644,7 @@ _Since 2026-12-25 this is step 4 of §17.2: it starts with the playlist revision
 | NAS disk nearly full                   | Upload refused: "The church's storage is nearly full. Ask the tech lead." (507)                                                                     |
 | Too large or picture-only              | Read-only with the reason (§2.7).                                                                                                                   |
 | Error                                  | In words with one action: "Could not save: the library is restarting. Try again." (the proxy's 503, design/12 "Routing"); the draft is kept.        |
-| Permission                             | A `view` session has no Edit buttons; a refused write says "This phone can look but not change."                                                    |
+| Permission                             | A `view` session has no Edit buttons; a refused write says "You can look here, but not change anything."                                                    |
 | App updated                            | The version guard reloads (design/13 "Versioning"); drafts survive in IndexedDB.                                                                    |
 | Pass revoked (P3)                      | "This phone was signed out by the church. Its copy of the library was removed."                                                                     |
 
@@ -1983,8 +1984,8 @@ sharing, links, moving, folders and imports (`apps/hub/test/phones-routes.test.t
 
 - **Decks first**, because the first person to edit from a phone is a speaker who fixes their own slides.
 - **Lyrics before plans**: songs and decks have revisions to go back to, and plans have none.
-- **Musicians last.** They need a level that does not exist: Booth access is none, prepare or run (design/34 §4.1).
-  A view PIN (§3.2) or a view-only level is to be decided then.
+- **Musicians last.** They needed a level that did not exist: Booth access was none, prepare or run (design/34 §4.1).
+  It is now also **view** (§17.10).
 - **The rule stays.** A phone changes nothing in a running service. The booth may fix the words of a slide that is off
   air (ADR 0015); doing the same from a phone was considered and left out as too complex.
 - Each step still ships behind its rehearsal gate where it adds load on a running service (§5.3, §9).
@@ -2158,3 +2159,43 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
   /playlists/:id/check` names the decks and songs that a phone changed in the last 24 hours. Booth's playlist page says it
   in its readiness strip, as news and not as a warning, and Live says nothing. This took the place of `updatedBy` on
   presentations (§3.5): an older hub refuses a top-level field that it does not know.
+
+**Step 4, plans.** `views/plans/`, a chunk of its own that a phone keeps for offline starts.
+
+- **A plan has a history and a time.** Every save of a playlist is a version on the hub (`apps/hub/src/playlisthistory.ts`,
+  migration 24); saves by one person within two minutes are one. The newest 50 are kept, those of the last 30 days up to 200.
+  Restoring leaves out items that are gone, and says how many. `serviceTime` is kept in a table beside the playlist, so
+  that a hub from before it can still save plans after a rollback. Computers have both, in the playlist's page.
+- **Edit is a mode.** A plan opens to be read; Edit shows a grip, up and down, and `⋯` on each item: the order, hidden
+  slides and background for this service, and Remove. A line with Undo stays for ten seconds. Each change is one operation
+  (`packages/domain/src/playlistOps.ts`), saved at once and not on Done: a plan is short, and two people work on it.
+- **A conflict** is put together by item with the merge the computer has (`lib/playlistMerge.ts`), not by running the
+  operations again on the newer plan as §3.7 says. The result is the same for these operations, and there is one merge.
+- **Readiness** is one list for the plan's page and its row in Plans (`lib/planFindings.ts`): decks and files that are
+  missing or not ready, and missing fonts. Hidden slides are told and not counted. Whether a text fits, and pictures of a
+  PowerPoint slide that are being drawn, are not in it: the computer's strip has them.
+- **Close to the service.** Within an hour of its start Edit asks first. Within twelve hours a background that is not ready
+  is refused. A live plan cannot be changed.
+- **A new plan** on a phone is a copy of another for a new date, made by the hub, so that its timers come along. An empty
+  plan is made on a computer.
+- **Keep offline** (§3.10): the stills and fonts of a plan go where the thumbnail worker looks first, at most 150 MB or a
+  tenth of what the browser gives. It is asked for on the plan, with its size, or always for the next plan. It never runs
+  while a service is live.
+- **The copy on a phone ends** (§3.10) when the phone is signed out, when the PIN is changed, and after 14 days without the
+  hub. What was typed and not saved stays.
+
+### 17.10 Musicians (step 5)
+
+Decided while building, and open to the owner's objection (ADR 0030): **Booth: view**, a fourth level of access between none
+and prepare. It is set on the People page and in invitations like the others.
+
+- They sign in with their own account, on any device, and see Plans, Library and Media: the pages of a phone, on a large
+  screen too, since the pages for computers are for making changes. No page offers a change and the hub refuses each one:
+  their session in Booth has the cap `view` (§3.2), whatever the device asked for.
+- **Not for them**: the notes on the slides of a deck that they see only because Booth has it, and its comments. The hub
+  leaves them out of every answer and of what it sends when something changes. A song's notes are for the band, so those
+  stay.
+- With Decks as well, they make decks of their own there as anybody does. What Booth has, they only look at.
+- **No view PIN** (§3.2). A shared PIN cannot be taken from one person, and accounts exist now. A church without accounts
+  has no view-only access.
+- The licence for song words on musicians' phones (§12, question 3) is the church's to check.
