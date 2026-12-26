@@ -11,6 +11,7 @@ import {
   LONG_PRESS_MOVE_PX,
   normalizeContextMenuEntries,
   openContextMenu,
+  scrollCloses,
 } from '../src/components/ContextMenu.tsx';
 import { toolsOf } from '../src/views/editor/editorTools.ts';
 import { insertEntries } from '../src/views/editor/insertKinds.ts';
@@ -893,5 +894,15 @@ describe('installTouchLongPress', () => {
 
     uninstall();
     vi.useRealTimers();
+  });
+});
+
+describe('a scroll while a menu is open', () => {
+  it('closes it when the page or a list moved, not when a text field scrolled its own words', () => {
+    const node = (nodeName: string) => ({ nodeName }) as unknown as EventTarget;
+    expect(scrollCloses(node('#document'))).toBe(true);
+    expect(scrollCloses(node('DIV'))).toBe(true);
+    expect(scrollCloses(node('INPUT'))).toBe(false);
+    expect(scrollCloses(node('TEXTAREA'))).toBe(false);
   });
 });
