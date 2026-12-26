@@ -94,7 +94,7 @@ export function verseDeck(id = 'verse-deck', picture?: string) {
             objects: [
               fill('v3bg', [0, 0, 1920, 1080], LIGHT),
               fill('v3band', [0, 0, 560, 1080], DARK),
-              text('v3r', [70, 100, 430, 240], 'Philippians 4:8 (WEBP)', {
+              text('v3r', [70, 100, 430, 240], 'Philippians 4:8 (WEB-P)', {
                 fontWeight: 700,
                 color: LIGHT,
               }),
