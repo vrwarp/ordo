@@ -22,6 +22,7 @@ import {
   songTitleSlide,
   withoutFitHold,
 } from '@ordo/domain';
+import { carry, letGo } from './carry.ts';
 
 const MAX_MESSAGES = 10;
 
@@ -71,6 +72,7 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
   const s: LiveState = { ...prev, seq };
   switch (e.k) {
     case 'goLive': {
+      if (e.keep) return takeNewer(s, e.resolved, e.at ?? 0);
       const base = initialState();
       const cues = expandCues(e.resolved);
       return { ...base, seq, mode: 'live', resolved: e.resolved, cues, armed: nextShownCue(cues, -1) };
@@ -93,13 +95,18 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
     case 'select':
       if (!s.cues[e.cueIndex]) return s;
       return { ...s, armed: e.cueIndex };
-    case 'go':
-      return goTo(s, e.cueIndex, e.at);
+    case 'go': {
+      // A slide whose time is up turns under the black, as a loop does; whoever goes to one sees it.
+      const turn = s.blackout ? autoAdvance(s) : null;
+      const itself = turn?.target === e.cueIndex && e.at >= turn.dueAt;
+      const out = goTo(s, e.cueIndex, e.at);
+      return itself ? setBlackout(out, true) : out;
+    }
     case 'next': {
       // Before the first GO, the armed cue (which `select` may have set to a hidden one).
       // While a loop is live, Next fires the armed standby cue (custom-selected or default next item).
       const step = stepOn(s);
-      if (step !== undefined) return { ...s, step: { n: step + 1, at: e.at } };
+      if (step !== undefined) return { ...setBlackout(s, false), step: { n: step + 1, at: e.at } };
       let target: number | undefined;
       if (s.live === undefined) {
         target = s.armed ?? nextShownCue(s.cues, -1);
@@ -112,15 +119,17 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       ) {
         target = s.armed;
       } else {
-        target = nextManualCue(s.cues, s.live);
+        target = nextManualCue(s.cues, onward(s.live, s));
       }
       return target === undefined ? s : goTo(s, target, e.at);
     }
     case 'prev': {
       if (s.live === undefined) return s;
       // Back a click, with nothing playing again; then to the slide before as it stood when it was left.
-      if (s.step && s.step.n > 0 && slideShown(s)) return { ...s, step: { n: s.step.n - 1, at: 0 } };
-      const target = prevManualCue(s.cues, s.live);
+      if (s.step && s.step.n > 0 && slideShown(s)) {
+        return { ...setBlackout(s, false), step: { n: s.step.n - 1, at: 0 } };
+      }
+      const target = prevManualCue(s.cues, s.held?.gone ?? s.live);
       if (target === undefined) return s;
       const back = goTo(s, target, e.at);
       const clicks = back.live === undefined ? undefined : back.cues[back.live]?.clicks;
@@ -157,8 +166,14 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       return clear(s, e.layer, e.at);
     case 'blankText':
       return setBlankText(s, e.on ?? !s.blankText, e.at);
+    case 'blackout':
+      return setBlackout(s, e.on ?? !s.blackout);
     case 'logo':
-      return { ...s, black: false, props: { ...s.props, logo: !s.props.logo, at: e.at, seq } };
+      return {
+        ...setBlackout(s, false),
+        black: false,
+        props: { ...s.props, logo: !s.props.logo, at: e.at, seq },
+      };
     case 'lowerThird':
       return {
         ...s,
@@ -184,8 +199,9 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
         },
       };
       if (m.onEnd === 'advance' && s.live === e.cueIndex) {
-        const target = nextShownCue(s.cues, e.cueIndex);
-        return target === undefined ? ended : goTo(ended, target, e.at);
+        const target = nextShownCue(s.cues, onward(e.cueIndex, s));
+        // Nobody pressed anything: screens somebody turned black stay so.
+        return target === undefined ? ended : setBlackout(goTo(ended, target, e.at), !!s.blackout);
       }
       return ended;
     }
@@ -261,15 +277,30 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       if (list.some((d) => d.presentationId === e.presentationId && d.slideId === e.slideId)) return s;
       return { ...s, drawOverride: [...list, { presentationId: e.presentationId, slideId: e.slideId }] };
     }
+    // What a service changes about itself waits while a slide is held: only a show is updated.
     case 'item.skip':
-      return applyItemSkip(s, e.itemId, e.skipped);
+      return s.held ? s : applyItemSkip(s, e.itemId, e.skipped);
     case 'item.arrange':
-      return applyItemArrange(s, e.itemId, e.sections);
+      return s.held ? s : applyItemArrange(s, e.itemId, e.sections);
     case 'item.hideSlides':
-      return applyItemHideSlides(s, e.itemId, e.hiddenSlides);
+      return s.held ? s : applyItemHideSlides(s, e.itemId, e.hiddenSlides);
     case 'slide.editText':
-      return applySlideEditText(s, e);
+      return s.held ? s : applySlideEditText(s, e);
   }
+}
+
+/** The cue that what comes next is counted from: the live one, or the place a deleted one had. */
+const onward = (live: number, s: LiveState): number => (s.held?.gone !== undefined ? s.held.gone - 1 : live);
+
+/** **Update show**: `resolved` is a newer version of what is live (carry.ts). */
+function takeNewer(s: LiveState, resolved: ResolvedPlaylist, at: number): LiveState {
+  if (s.mode !== 'live' || s.resolved?.manifestId === resolved.manifestId) return s;
+  if (s.live === undefined) {
+    const cues = expandCues(resolved);
+    return { ...s, resolved, cues, armed: nextShownCue(cues, -1) };
+  }
+  const next = carry(s, resolved, at);
+  return next?.live === undefined ? s : { ...next, armed: nextManualCue(next.cues, onward(next.live, next)) };
 }
 
 /** Whether the live cue's slide is up, or would be but for hidden words. */
@@ -295,7 +326,7 @@ export function nextIsStep(s: LiveState): boolean {
  * is only where Next leads, not one the operator picked.
  */
 export function goIsStep(s: LiveState): boolean {
-  return nextIsStep(s) && (s.armed === undefined || s.armed === defaultArmed(s.cues, s.live));
+  return nextIsStep(s) && (s.armed === undefined || s.armed === nextManualCue(s.cues, onward(s.live!, s)));
 }
 
 /**
@@ -632,7 +663,9 @@ export function isStale(
 }
 
 function goTo(s: LiveState, index: number, at: number): LiveState {
-  let base = s;
+  // A slide the deck has no longer cannot be gone to again.
+  if (s.held?.gone !== undefined && index === s.live) return s;
+  let base = letGo(s, at);
   let cue = base.cues[index];
   if (!cue) return s;
   // Explicitly jumping into a skipped item auto-unskips it so sequential Next continues cleanly (ADR 0015).
@@ -666,13 +699,16 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
     !isHiddenCue(base.cues[base.armed]) &&
     !isSkippedCue(base.cues[base.armed]);
   let out: LiveState = {
-    ...base,
+    // A loop turns its slides under the black; whoever goes to a slide wants it seen.
+    ...(sameLoopItem ? base : setBlackout(base, false)),
     live: index,
     armed: keepArmed ? base.armed : nextManualCue(base.cues, index),
     black: false,
     audio: keepSlideAudio(base.audio, index, at, seq),
   };
-  if (cue.clicks !== undefined) out.step = { n: 0, at };
+  // The newer version of the slide on air (**Update show**) comes with the clicks already made.
+  const made = s.held && index === s.live ? Math.min(s.step?.n ?? 0, cue.clicks ?? 0) : 0;
+  if (cue.clicks !== undefined) out.step = { n: made, at: made ? 0 : at };
   else delete out.step;
   switch (cue.kind) {
     case 'slide': {
@@ -967,6 +1003,8 @@ function applyAction(s: LiveState, action: ActionId, at: number): LiveState {
       return clear(s, 'slide', at);
     case 'toggleBlankText':
       return setBlankText(s, !s.blankText, at);
+    case 'toggleBlack':
+      return setBlackout(s, true);
     case 'clearAll':
       return clear(s, 'all', at);
     case 'clearLowerThird':
@@ -982,6 +1020,14 @@ function applyAction(s: LiveState, action: ActionId, at: number): LiveState {
     default:
       return s;
   }
+}
+
+/** Covers the screens, or uncovers them. */
+function setBlackout(s: LiveState, on: boolean): LiveState {
+  if (on === !!s.blackout || (on && s.mode !== 'live')) return s;
+  if (on) return { ...s, blackout: true };
+  const { blackout: _, ...rest } = s;
+  return rest;
 }
 
 function setBlankText(s: LiveState, on: boolean, at: number): LiveState {
@@ -1039,6 +1085,7 @@ function clear(
         audio: empty,
       };
       delete next.blankText;
+      delete next.blackout;
       return next;
     }
     case 'slide':
@@ -1118,7 +1165,7 @@ export function autoAdvance(s: LiveState): { dueAt: number; target: number } | n
     // A slide's own timing outside a loop (design/36): on to the item's next slide, once its clicks are made and what
     // the last one started has ended; the item's last slide stays.
     if (stepOn(s) !== undefined) return null;
-    const target = nextShownCue(s.cues, s.live);
+    const target = nextShownCue(s.cues, onward(s.live, s));
     if (target === undefined || s.cues[target]!.itemIndex !== cue.itemIndex) return null;
     const played = s.step ? s.step.at + (cue.stepMs?.[s.step.n] ?? 0) : 0;
     return { dueAt: Math.max(s.layers.slide.at + cue.advanceMs!, played), target };
@@ -1181,6 +1228,9 @@ export function isLiveStateShape(x: unknown): x is LiveState {
   if (!isObj(x.timers) || !Array.isArray(x.messages) || typeof x.black !== 'boolean') return false;
   if (x.step !== undefined && !(isObj(x.step) && isIndex(x.step.n) && isNum(x.step.at))) return false;
   if (x.blankText !== undefined && typeof x.blankText !== 'boolean') return false;
+  if (x.blackout !== undefined && typeof x.blackout !== 'boolean') return false;
+  if (x.held !== undefined && !(isObj(x.held) && isObj(x.held.deck) && Array.isArray(x.held.deck.sections)))
+    return false;
   if (x.prerendered !== undefined && !Array.isArray(x.prerendered)) return false;
   if (x.drawOverride !== undefined && !Array.isArray(x.drawOverride)) return false;
   if (x.stalePictures !== undefined && !Array.isArray(x.stalePictures)) return false;
@@ -1216,7 +1266,8 @@ export function isLiveEventShape(x: unknown): x is LiveEvent {
         isObj(r.playlist) &&
         Array.isArray(r.playlist.items) &&
         isObj(r.presentations) &&
-        isObj(r.media)
+        isObj(r.media) &&
+        (x.keep === undefined || (x.keep === true && isNum(x.at)))
       );
     }
     case 'select':
@@ -1229,6 +1280,7 @@ export function isLiveEventShape(x: unknown): x is LiveEvent {
     case 'clear':
       return typeof x.layer === 'string';
     case 'blankText':
+    case 'blackout':
       return x.on === undefined || typeof x.on === 'boolean';
     case 'lowerThird':
       return typeof x.text === 'string';

@@ -1,11 +1,14 @@
-import { type Media, type Presentation, type Slide, slideAtStep } from '@ordo/domain';
+import { formatDuration, type Media, type Presentation, type Slide, slideAtStep } from '@ordo/domain';
+import { videoRemainingText } from '@ordo/renderer';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { NoteText } from '../components/NoteText.tsx';
 import { Icon } from '../components/Icons.tsx';
-import { useMediaLookup, useVisible } from '../hooks.ts';
-import { controller } from '../services/controller.ts';
-import { reopen, showScreens, useShow } from '../services/show.ts';
+import { useHubNow, useMediaLookup, useVisible } from '../hooks.ts';
+import { formatTime } from '../i18n/index.ts';
+import { type Controller, controller } from '../services/controller.ts';
+import { reopen, showScreens, slideCount, useShow } from '../services/show.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
+import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { selectSlide } from '../views/editor/editorStore.ts';
 import { startPresenting } from './present.ts';
@@ -104,19 +107,28 @@ function GridSlide(props: {
  */
 export function PresenterView({ id }: { id: string }) {
   const windowClosed = useShow((s) => s.windowClosed);
-  const cues = useLive((s) => s.state.cues);
+  const every = useLive((s) => s.state.cues);
+  const held = useLive((s) => s.state.held);
+  // A slide the deck has no longer is up until the speaker moves on, but is no slide to go to.
+  const cues = useMemo(() => (held?.gone === undefined ? every : every.slice(0, -1)), [every, held]);
   const live = useLive((s) => s.state.live);
   const media = useMediaLookup();
   const wordsOff = useLive((s) => !!s.state.blankText);
+  const black = useLive((s) => !!s.state.blackout);
   const { running, deck, slides, slideId, slide, onScreen, clicks, made, end } = useShowRun(id, (last) => {
     // Back in the editor, on the slide shown last.
     location.hash = editHash(id);
     if (last) setTimeout(() => selectSlide(last), 0);
   });
+  // After Update show, what that slide is in the newer deck.
+  const newer = slides.find((s) => s.id === slideId);
   const shown = useMemo(() => cues.filter((c) => c.kind === 'slide' && !c.hidden), [cues]);
-  const at = shown.findIndex((c) => c.index === live);
+  // The hidden ones count, as in the grid and the editor: the number to type for a slide is the one seen here.
+  const all = useMemo(() => cues.filter((c) => c.kind === 'slide'), [cues]);
+  const at = all.findIndex((c) => c.index === live);
   // After a hidden slide that was jumped to, the next one is the first that is not hidden, as Next has it.
-  const nextCue = live === undefined ? shown[0] : shown.find((c) => c.index > live);
+  const from = held?.gone !== undefined ? held.gone - 1 : live;
+  const nextCue = from === undefined ? shown[0] : shown.find((c) => c.index > from);
   const nextWhole = slides.find((s) => s.id === nextCue?.slideId);
   // The clicks within the slide (design/36): what one more click brings.
   const byClick = clicks > made;
@@ -239,9 +251,16 @@ export function PresenterView({ id }: { id: string }) {
             </div>
           ) : (
             <div className="presenter-slide" data-live-slide={slideId}>
-              {wordsOff && <span className="words-tag">Words hidden</span>}
+              {(black || wordsOff) && (
+                <span className="words-tag">{black ? 'The screen is black' : 'Words hidden'}</span>
+              )}
               {onScreen && deck ? (
-                <ShownSlide slide={onScreen} deck={deck} media={media} alt="The slide on screen" />
+                <ShownSlide
+                  slide={onScreen}
+                  deck={held?.deck ?? deck}
+                  media={media}
+                  alt="The slide on screen"
+                />
               ) : (
                 <span className="ph" />
               )}
@@ -255,7 +274,7 @@ export function PresenterView({ id }: { id: string }) {
               Next ›
             </button>
             <span className="count" data-count>
-              {at >= 0 ? `${at + 1} / ${shown.length}` : `– / ${shown.length}`}
+              {`${at < 0 ? '–' : at + 1} / ${all.length}`}
             </span>
             {clicks > 0 && (
               <span className="clicks" data-clicks={`${made}/${clicks}`}>
@@ -269,7 +288,21 @@ export function PresenterView({ id }: { id: string }) {
                 click {made} of {clicks}
               </span>
             )}
+            <TypedNumber />
             <span className="spacer" />
+            <button
+              type="button"
+              className={black ? 'words-off' : ''}
+              title="The key B, or a clicker's blank button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                controller()?.dispatch({ id: 'toggleBlack' });
+              }}
+            >
+              <span className="steady-label" data-widest="Show the slide">
+                {black ? 'Show the slide' : 'Black'}
+              </span>
+            </button>
             <button
               type="button"
               className={wordsOff ? 'words-off' : ''}
@@ -279,7 +312,9 @@ export function PresenterView({ id }: { id: string }) {
                 controller()?.dispatch({ id: 'toggleBlankText' });
               }}
             >
-              {wordsOff ? 'Show words' : 'Hide words'}
+              <span className="steady-label" data-widest="Show words">
+                {wordsOff ? 'Show words' : 'Hide words'}
+              </span>
             </button>
             <button
               type="button"
@@ -317,6 +352,10 @@ export function PresenterView({ id }: { id: string }) {
         </section>
         <Splitter main={main} value={prefs.split} onChange={(split) => setPref({ split })} />
         <aside className="presenter-side">
+          <ShowClock>
+            <VideoLeft />
+            <ShowUpdate id={id} rev={deck?.rev} slide={slide} newer={newer} />
+          </ShowClock>
           {prefs.grid && (
             <div className="presenter-previews">
               <figure>
@@ -369,6 +408,108 @@ export function PresenterView({ id }: { id: string }) {
         </aside>
       </div>
     </div>
+  );
+}
+
+/** The number being typed, and what Enter will do with it. */
+function TypedNumber() {
+  const typed = useShow((s) => s.typed);
+  const count = slideCount();
+  return (
+    <span className="typed" role="status" data-typed>
+      {typed && (Number(typed) <= count ? `Slide ${typed}: press Enter` : `No slide ${typed}`)}
+    </span>
+  );
+}
+
+/** How long the slide's video still plays. */
+function VideoLeft() {
+  const state = useLive((s) => s.state);
+  const left = videoRemainingText(state, useHubNow(250));
+  if (!left) return null;
+  return (
+    <span className="video-left" title="Time left of the video">
+      <Icon name="play" />
+      <span data-video-left>{left}</span>
+    </span>
+  );
+}
+
+/** The deck was changed since the show has it: **Update show**, and then when the slide on air changes too. */
+function ShowUpdate(props: { id: string; rev?: number; slide?: Slide; newer?: Slide }) {
+  const { id, rev, slide, newer } = props;
+  const saved = useLibrary((s) => s.data.presentations.find((p) => p.id === id)?.rev);
+  const held = useLive((s) => s.state.held);
+  const live = useLive((s) => s.state.live);
+  const waits = useMemo(
+    () => !!held && !!newer && JSON.stringify(slide) !== JSON.stringify(newer),
+    [held, slide, newer],
+  );
+  const press = (act: (ctl: Controller) => void) => (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.currentTarget.blur();
+    const ctl = controller();
+    if (ctl) act(ctl);
+  };
+  return (
+    <span className="show-update" role="status">
+      {rev !== undefined && saved !== undefined && saved !== rev ? (
+        <>
+          <span>Deck changed</span>
+          <button
+            type="button"
+            className="primary"
+            title="The next slides are the new version. The slide on screen stays until you move on."
+            onClick={press((ctl) => ctl.updateShow(id))}
+          >
+            Update show
+          </button>
+        </>
+      ) : held?.gone !== undefined ? (
+        <span>This slide was deleted. It stays until you move on.</span>
+      ) : (
+        waits && (
+          <button
+            type="button"
+            title="The slide on screen has changed too. It shows the new version when you come back to it, or now."
+            onClick={press((ctl) => {
+              const item = useLive.getState().state.cues.filter((c) => c.kind === 'slide');
+              const n = item.findIndex((c) => c.index === live) + 1;
+              if (n) ctl.dispatch({ id: 'goToSlideItem', arg: n });
+            })}
+          >
+            Show the new version now
+          </button>
+        )
+      )}
+    </span>
+  );
+}
+
+/** The time, and how long the show has been on. */
+function ShowClock({ children }: { children?: React.ReactNode }) {
+  const startedAt = useShow((s) => s.startedAt);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    // At each full second of the show, so that none is left out.
+    const tick = () => {
+      const at = Date.now();
+      setNow(at);
+      t = setTimeout(tick, 1000 - ((((at - (startedAt ?? 0)) % 1000) + 1000) % 1000));
+    };
+    tick();
+    return () => clearTimeout(t);
+  }, [startedAt]);
+  return (
+    <section className="presenter-clock" aria-label="Time">
+      <time data-clock>{formatTime(now)}</time>
+      {children}
+      {startedAt !== undefined && (
+        <span title="Since the show began" data-elapsed>
+          {formatDuration(Math.max(0, now - startedAt))}
+        </span>
+      )}
+    </section>
   );
 }
 

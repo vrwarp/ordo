@@ -254,9 +254,12 @@ import { APP_VERSION } from './index.ts';
 // and Booth's view level. A 0.28.0 tab drops the time from the playlists it saves, so it reloads on the bye version.
 // 0.30.0: slide transitions and animations (design/36): `Transition.style`, `Slide.build`, `PlaylistItem.clicks`, the clicks of a cue
 // and `LiveState.step`. A 0.29.0 tab would count a click as the next slide and strip the fields it saves, so it reloads.
+// 0.31.0 for black that comes back and Update show (design/31 §4.8): the live state has `blackout` and `held`, `goLive` may keep
+// what is on the screens, and there is the action `toggleBlack`. A 0.30.0 window would refuse such a state, or show the slide
+// while the operator's screen says it is black. Digest recorded at the merged sources.
 const RECORDED = {
-  version: '0.30.0',
-  digest: '57decf88bd230ac6cb43f4fc6b4aec0083e35966df91b220616f65909fd52673',
+  version: '0.31.0',
+  digest: '69d8ca845fd97940b7cb240d8dabde439faf81581fee03cf336ecd67fcfb9839',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
@@ -264,6 +267,7 @@ const SHARED = [
   'packages/live-state/src/index.ts',
   'packages/live-state/src/actions.ts',
   'packages/live-state/src/invariants.ts',
+  'packages/live-state/src/carry.ts',
   'packages/domain/src/chart.ts',
   'packages/domain/src/content.ts',
   'packages/domain/src/cues.ts',

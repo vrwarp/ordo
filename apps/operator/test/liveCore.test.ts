@@ -925,6 +925,24 @@ describe('a show (design/31): one deck presented from this computer', () => {
     expect(h.core.view.live).toBe(0);
   });
 
+  it('takes a newer version of its deck, tells its window, and the hub nothing', () => {
+    const h = harness();
+    h.core.onStatus(true);
+    expect(h.core.updateShow(resolved('show:a'), 1)).toBe(false);
+    const r = resolved('show:a', 'Deck');
+    h.core.startShow(r, 1000);
+    h.core.submit({ k: 'next', at: 1001 });
+    const id = h.core.view.cues[1]!.slideId;
+    const [p] = Object.values(r.presentations);
+    const [first, ...rest] = p!.sections[0]!.slides;
+    const sections = [{ ...p!.sections[0]!, slides: [first!, { ...first!, id: 'new' }, ...rest] }];
+    const newer = { ...r, manifestId: 'newer', presentations: { [p!.id]: { ...p!, sections } } };
+    expect(h.core.updateShow(newer, 1002)).toBe(true);
+    expect(h.core.view).toMatchObject({ live: 2, held: { cueIndex: 1 } });
+    expect(h.core.view.cues[2]!.slideId).toBe(id);
+    expect(h.sent).toEqual([]);
+  });
+
   it('the hub going away and coming back during a show changes nothing', () => {
     const h = harness();
     h.core.onStatus(true);

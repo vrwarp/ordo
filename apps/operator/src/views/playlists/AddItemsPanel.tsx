@@ -23,6 +23,7 @@ export const ACTIONS: { value: ActionId; label: string }[] = (
     'clearAll',
     'clearSlide',
     'toggleBlankText',
+    'toggleBlack',
     'clearLowerThird',
     'clearProps',
     'clearMedia',

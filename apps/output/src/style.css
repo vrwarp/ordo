@@ -27,6 +27,10 @@ canvas.screen[hidden] {
   z-index: 2;
 }
 
+.cover {
+  z-index: 3;
+}
+
 /* Media elements must stay in the document (frame callbacks) but are never seen. */
 #media {
   position: fixed;

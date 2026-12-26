@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -82,6 +83,20 @@ async function at(page: Page, x: number, y: number): Promise<{ x: number; y: num
 async function press(page: Page, x: number, y: number, n = 1): Promise<void> {
   const p = await at(page, x, y);
   await page.mouse.click(p.x, p.y, { clickCount: n });
+}
+/** How many values of two pictures differ. */
+const differ = (a: Uint8Array, b: Uint8Array) => a.filter((v, i) => Math.abs(v - b[i]!) > 8).length;
+/** A picture of a slide that has faded in: two in a row are one, and it is not black. */
+async function fadedIn(picture: () => Promise<Uint8Array>): Promise<Uint8Array> {
+  let now = await picture();
+  await expect
+    .poll(async () => {
+      const last = now;
+      now = await picture();
+      return now.some((v, i) => i % 4 < 3 && v > 200) && now.every((v, i) => v === last[i]);
+    })
+    .toBe(true);
+  return now;
 }
 const shot = async (page: Page, name: string) => {
   if (!SHOTS) return;
@@ -502,7 +517,7 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     const opened = page.context().waitForEvent('page');
     await page.getByRole('button', { name: 'Where to present' }).click();
     await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
-    await opened;
+    const audience = await opened;
     await page.bringToFront();
     const on = page.locator('[data-live-slide]');
     const next = page.locator('[data-next-slide]');
@@ -512,7 +527,7 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     await page.getByRole('button', { name: 'Next ›' }).click();
     // The hidden one is left out, as Next leaves it out.
     await expect(next).toHaveAttribute('data-next-slide', ids[3]!);
-    await expect(page.locator('[data-count]')).toHaveText(`2 / ${ids.length - 1}`);
+    await expect(page.locator('[data-count]')).toHaveText(`2 / ${ids.length}`);
 
     const notes = page.locator('.notes-text');
     await expect(notes.getByRole('link', { name: 'Calendar' })).toHaveAttribute(
@@ -533,19 +548,73 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
 
     const line = page.getByRole('separator', { name: 'Width of the slide' });
     const wide = async () => (await page.locator('.presenter-left').boundingBox())!.width;
-    const before = await wide();
+    const wasWide = await wide();
     const b = (await line.boundingBox())!;
     await page.mouse.move(b.x + b.width / 2, b.y + 200);
     await page.mouse.down();
     await page.mouse.move(b.x - 200, b.y + 200, { steps: 4 });
     await page.mouse.up();
-    expect(await wide()).toBeLessThan(before - 150);
+    expect(await wide()).toBeLessThan(wasWide - 150);
     await shot(page, 'presenter');
     await expect(page.getByRole('button', { name: 'End show' })).toBeInViewport({ ratio: 1 });
     await expect(next).toBeInViewport({ ratio: 1 });
     // A clicker still turns the slides after the drag.
     await page.keyboard.press('PageDown');
     await expect(on).toHaveAttribute('data-live-slide', ids[3]!);
+    // The number the grid and the editor have for it: what is typed to come back here.
+    await expect(page.locator('[data-count]')).toHaveText(`4 / ${ids.length}`);
+
+    // A slide's number, then Enter: the hidden one too, from either window. A number no slide has goes nowhere.
+    const typed = page.locator('[data-typed]');
+    await page.keyboard.type('99');
+    await expect(typed).toHaveText('No slide 99');
+    await page.keyboard.press('Enter');
+    await expect(on).toHaveAttribute('data-live-slide', ids[3]!);
+    await page.keyboard.press('Escape');
+    await expect(typed).toBeEmpty();
+    await page.keyboard.type('3');
+    await expect(typed).toHaveText('Slide 3: press Enter');
+    await shot(page, 'presenter-number');
+    await page.keyboard.press('Enter');
+    await expect(on).toHaveAttribute('data-live-slide', ids[2]!);
+    await expect(typed).toBeEmpty();
+    await audience.bringToFront();
+    await audience.keyboard.type('4');
+    await expect(typed).toHaveText('Slide 4: press Enter');
+    await audience.keyboard.press('Enter');
+    await expect(on).toHaveAttribute('data-live-slide', ids[3]!);
+    await page.bringToFront();
+    // Black, from either window: the same picture is there again when it goes, and a slide ends it.
+    const cover = audience.locator('.cover');
+    const picture = async () => decodePng(await audience.screenshot()).data;
+    const before = await fadedIn(picture);
+    const back = () => expect.poll(async () => differ(await picture(), before)).toBe(0);
+    const lit = async () => (await picture()).filter((v, i) => i % 4 < 3 && v > 24).length;
+    await page.keyboard.press('.');
+    await expect(cover).toBeVisible();
+    await expect.poll(lit).toBe(0);
+    await expect(page.locator('.words-tag')).toHaveText('The screen is black');
+    await shot(page, 'presenter-black');
+    await audience.bringToFront();
+    await audience.keyboard.press('b');
+    await expect(cover).toHaveCount(0);
+    await back();
+    await page.bringToFront();
+    await page.getByRole('button', { name: 'Black', exact: true }).click();
+    await expect(cover).toBeVisible();
+    await page.keyboard.press('PageUp');
+    await expect(cover).toHaveCount(0);
+    await page.keyboard.press('PageDown');
+    await expect(on).toHaveAttribute('data-live-slide', ids[3]!);
+    // The time since Present goes on, and a reload does not start it again.
+    await expect(page.locator('[data-clock]')).toHaveText(/\d:\d\d/);
+    const seconds = async () => {
+      const [m, sec] = (await page.locator('[data-elapsed]').innerText()).split(':').map(Number);
+      return m! * 60 + sec!;
+    };
+    const since = await seconds();
+    expect(since).toBeGreaterThan(0);
+    await expect.poll(seconds).toBeGreaterThan(since);
 
     await page.getByRole('button', { name: 'All slides' }).click();
     await expect(page.locator('.presenter-tile')).toHaveCount(ids.length);
@@ -565,6 +634,190 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     await page.reload();
     await expect(page.locator('.presenter-tile').first()).toBeVisible();
     expect(await wide()).toBeCloseTo(kept, 0);
+    expect(await seconds()).toBeGreaterThan(since);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a deck changed while it is shown: Update show, and the screen never blinks', async ({ browser }) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Sermon/);
+    const ids = (await slides(page)).map((s) => s.id);
+    await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+    const { id } = await draft(page);
+    const api = await hubApi(PORT);
+    /** Somebody else's edit, saved. */
+    const change = async (edit: (list: Sl[]) => void) => {
+      const saved = await (await api.get(`presentations/${id}`)).json();
+      for (const s of saved.sections) edit(s.slides);
+      expect((await api.put(`presentations/${id}`, { data: saved })).ok()).toBe(true);
+    };
+    const reword = (s: Sl, text: string) => {
+      const o = s.objects.find((x) => x.type === 'text') as { text: string; runs?: unknown };
+      o.text = text;
+      delete o.runs;
+    };
+    await cards(page).nth(1).click();
+    const opened = page.context().waitForEvent('page');
+    await page.getByRole('button', { name: 'Where to present' }).click();
+    await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
+    const audience = await opened;
+    await page.bringToFront();
+    const on = page.locator('[data-live-slide]');
+    const next = page.locator('[data-next-slide]');
+    const update = page.getByRole('button', { name: 'Update show' });
+    await expect(on).toHaveAttribute('data-live-slide', ids[1]!);
+    const picture = async () => decodePng(await audience.locator('#out').screenshot()).data;
+    const before = await fadedIn(picture);
+    // Every frame of the audience's window from here on: the brightest part of each.
+    await audience.evaluate(() => {
+      const c = new OffscreenCanvas(32, 18).getContext('2d', { willReadFrequently: true })!;
+      const w = window as unknown as { seen: number[] };
+      w.seen = [];
+      const look = () => {
+        c.drawImage(document.getElementById('out') as HTMLCanvasElement, 0, 0, 32, 18);
+        w.seen.push(Math.max(...c.getImageData(0, 0, 32, 18).data.filter((_, i) => i % 4 < 3)));
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await expect(update).toHaveCount(0);
+
+    // The slide on screen and the next one are reworded, and a slide comes in before them.
+    await change((list) => {
+      reword(list[1]!, 'The second, reworded');
+      reword(list[2]!, 'The third, reworded');
+      list.unshift({ ...structuredClone(list[0]!), id: 'new-first' });
+    });
+    await expect(page.getByText('Deck changed')).toBeVisible();
+    await shot(page, 'presenter-changed');
+    await update.click();
+    await expect(update).toHaveCount(0);
+    await expect(page.locator('[data-count]')).toHaveText(`3 / ${ids.length + 1}`);
+    await expect(on).toHaveAttribute('data-live-slide', ids[1]!);
+    await expect(next).toHaveAttribute('data-next-slide', ids[2]!);
+    await page.waitForTimeout(700);
+    expect(differ(await picture(), before)).toBe(0);
+    await shot(page, 'presenter-updated');
+    await page.getByRole('button', { name: 'Show the new version now' }).click();
+    await expect.poll(async () => differ(await picture(), before)).toBeGreaterThan(200);
+    await expect(page.getByRole('button', { name: 'Show the new version now' })).toHaveCount(0);
+
+    // The slide on screen is deleted: it stays, and Next goes on after it.
+    await change((list) => void list.splice(2, 1));
+    await update.click();
+    await expect(page.getByText('This slide was deleted.')).toBeVisible();
+    await expect(on).toHaveAttribute('data-live-slide', ids[1]!);
+    await expect(page.locator('[data-count]')).toHaveText(`– / ${ids.length}`);
+    await expect(next).toHaveAttribute('data-next-slide', ids[2]!);
+    await page.keyboard.press('PageDown');
+    await expect(on).toHaveAttribute('data-live-slide', ids[2]!);
+    await expect(page.locator('[data-count]')).toHaveText(`3 / ${ids.length}`);
+    await page.waitForTimeout(700);
+    const seen = await audience.evaluate(() => (window as unknown as { seen: number[] }).seen);
+    expect(seen.length).toBeGreaterThan(20);
+    expect(Math.min(...seen)).toBeGreaterThan(200);
+  } finally {
+    hub.kill();
+  }
+});
+
+/** Ten seconds whose colour goes steadily from red to blue and on: a frame's hue is its time. */
+function sweep(): string {
+  const out = 'test-results/fixtures/hue.mp4';
+  mkdirSync('test-results/fixtures', { recursive: true });
+  const video = ['-f', 'lavfi', '-i', 'color=c=red:s=640x360:r=30:d=10,hue=h=30*t'];
+  const sound = ['-f', 'lavfi', '-i', 'sine=frequency=330:duration=10'];
+  const as = ['-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', out];
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...video, ...sound, ...as]);
+  return out;
+}
+
+test('a video plays on through Update show, and the presenter sees how long', async ({ browser }) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Sermon/);
+    const ids = (await slides(page)).map((s) => s.id);
+    await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+    const { id } = await draft(page);
+    const api = await hubApi(PORT);
+    const file = { name: 'clip.mp4', mimeType: 'video/mp4', buffer: readFileSync(sweep()) };
+    const up = await api.post('media', { multipart: { file } });
+    expect(up.ok(), await up.text()).toBe(true);
+    const clip = (await up.json()) as { id: string };
+    const get = async (path: string) => (await api.get(path)).json();
+    await expect.poll(async () => (await get(`media/${clip.id}`)).state, { timeout: 60_000 }).toBe('ready');
+    const { durationMs } = (await get(`media/${clip.id}`)) as { durationMs: number };
+    const change = async (edit: (list: Sl[]) => void) => {
+      const saved = await get(`presentations/${id}`);
+      for (const s of saved.sections) edit(s.slides);
+      const put = await api.put(`presentations/${id}`, { data: saved });
+      expect(put.ok(), await put.text()).toBe(true);
+    };
+    const box = { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 };
+    const image = { type: 'image', box, mediaId: clip.id, fit: 'cover', opacity: 1, radius: 0 };
+    await change((list) => {
+      const play = { mediaId: clip.id, start: 'auto', onEnd: 'hold' };
+      list[1]!.objects.push({ ...image, id: 'the-clip', play } as unknown as Sl['objects'][number]);
+    });
+    await expect
+      .poll(async () => (await slides(page))[1]!.objects.some((o) => o.id === 'the-clip'))
+      .toBe(true);
+    await cards(page).nth(0).click();
+    const opened = page.context().waitForEvent('page');
+    await page.getByRole('button', { name: 'Where to present' }).click();
+    await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
+    const audience = await opened;
+    await page.bringToFront();
+    const on = page.locator('[data-live-slide]');
+    const left = page.locator('[data-video-left]');
+    await expect(on).toHaveAttribute('data-live-slide', ids[0]!);
+    await expect(left).toHaveCount(0);
+    // The hue in the middle of every frame of the audience's window, once the clip is on it.
+    await audience.evaluate(() => {
+      const c = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!;
+      const w = window as unknown as { hues: number[] };
+      w.hues = [];
+      const look = () => {
+        const out = document.getElementById('out') as HTMLCanvasElement;
+        c.drawImage(out, out.width / 2, out.height / 2, 1, 1, 0, 0, 1, 1);
+        const [r, g, b] = c.getImageData(0, 0, 1, 1).data as unknown as [number, number, number];
+        const max = Math.max(r, g, b);
+        const d = max - Math.min(r, g, b);
+        const h = max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d;
+        w.hues.push(d < 50 ? Number.NaN : (h * 60 + 390) % 360);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await page.keyboard.press('PageDown');
+    await expect(left).toHaveText(/^00:(10|0\d)$/);
+    await expect(left).toHaveText('00:08');
+    const picture = async () => decodePng(await audience.locator('#out').screenshot()).data;
+    // The newer slide has no video at all: the one on screen plays on, to its end.
+    await change((list) => {
+      list[1]!.objects = list[1]!.objects.filter((o) => o.id !== 'the-clip');
+      list.unshift({ ...structuredClone(list[0]!), id: 'new-first' });
+    });
+    await page.getByRole('button', { name: 'Update show' }).click();
+    await expect(page.locator('[data-count]')).toHaveText(`3 / ${ids.length + 1}`);
+    await expect(left).toHaveText(/^00:0[1-7]$/);
+    await expect(left).toHaveCount(0, { timeout: durationMs + 5000 });
+    const hues = await audience.evaluate(() => (window as unknown as { hues: number[] }).hues);
+    // From the first full frame of the clip on: always the clip, never back in time, and all the way to its end.
+    const seen = hues.slice(hues.findIndex((h) => !Number.isNaN(h)));
+    expect(seen.filter((h) => Number.isNaN(h))).toEqual([]);
+    expect(seen.filter((h, i) => i > 0 && h < seen[i - 1]! - 5)).toEqual([]);
+    expect(seen.at(-1)).toBeGreaterThan(300);
+    const clipOn = await picture();
+    await page.getByRole('button', { name: 'Show the new version now' }).click();
+    await expect
+      .poll(async () => (await picture()).filter((v, i) => Math.abs(v - clipOn[i]!) > 30).length)
+      .toBeGreaterThan(100_000);
   } finally {
     hub.kill();
   }

@@ -2,6 +2,7 @@ import { SHOW_MOVING, showWindowUrl } from '@ordo/client';
 import { newId, SLIDE_LINK } from '@ordo/domain';
 import { create } from 'zustand';
 import type { LinkArea } from '../lib/linkAreas.ts';
+import { numberKey } from '../lib/slideNumber.ts';
 import { type ScreenInfo, simulatedWindowFeatures, windowFeatures } from '../lib/screens.ts';
 import { forgetShow, holdShow, letShowGo, SHOW_MARK, showOver, tellShows } from '../state/copies.ts';
 import { useLibrary } from '../state/library.ts';
@@ -24,8 +25,12 @@ export type ShowState = {
   where?: ShowWhere;
   /** The audience's window was closed while the show runs. */
   windowClosed: boolean;
+  /** When it began, by this computer's clock; the audience's window may have been opened again since. */
+  startedAt?: number;
+  /** The number of a slide being typed. */
+  typed: string;
 };
-export const useShow = create<ShowState>(() => ({ windowClosed: false }));
+export const useShow = create<ShowState>(() => ({ windowClosed: false, typed: '' }));
 
 let audience: { id: string; win: Window } | undefined;
 let watch: ReturnType<typeof setInterval> | undefined;
@@ -174,7 +179,10 @@ function attach(ctl: Controller, id: string, win: Window): void {
 }
 
 /** Remembers the show for a reload, with whose it is: it goes on for them only, and ends when they sign out. */
-function mark(ctl: Controller, v: { id: string; deckId: string; where: ShowWhere } | undefined): void {
+function mark(
+  ctl: Controller,
+  v: { id: string; deckId: string; where: ShowWhere; startedAt?: number } | undefined,
+): void {
   // Not who is signed in now: the window is opened again also after the sign-in ended.
   const scope = pageScope();
   try {
@@ -216,15 +224,16 @@ export function present(
   const win = openWindow(id, where, at);
   if (!win) return false;
   attach(ctl, id, win);
-  mark(ctl, { id, deckId, where });
-  useShow.setState({ deckId, where, windowClosed: false });
+  const startedAt = Date.now();
+  mark(ctl, { id, deckId, where, startedAt });
+  useShow.setState({ deckId, where, windowClosed: false, startedAt });
   ctl.startShow(deckId, slideId);
   return true;
 }
 
 /** Open the audience's window again after it was closed (in a click). */
 export function reopen(ctl: Controller, screens: ScreenInfo[]): boolean {
-  const { deckId, where } = useShow.getState();
+  const { deckId, where, startedAt } = useShow.getState();
   if (!deckId || !where) return false;
   if (audience) ctl.core.detachWindow(audience.id);
   const id = `show-${newId()}`;
@@ -232,7 +241,7 @@ export function reopen(ctl: Controller, screens: ScreenInfo[]): boolean {
   if (!win) return false;
   const before = shown;
   attach(ctl, id, win);
-  mark(ctl, { id, deckId, where });
+  mark(ctl, { id, deckId, where, startedAt });
   // Held by the new name first.
   if (before) void letShowGo(before.id);
   useShow.setState({ windowClosed: false });
@@ -275,7 +284,8 @@ export function endShow(ctl: Controller): void {
     void forgetWindow(was, over);
   }
   mark(ctl, undefined);
-  useShow.setState({ deckId: undefined, where: undefined, windowClosed: false });
+  forgetNumber();
+  useShow.setState({ deckId: undefined, where: undefined, windowClosed: false, startedAt: undefined });
 }
 
 /**
@@ -283,7 +293,7 @@ export function endShow(ctl: Controller): void {
  * not navigate it. A window that is gone can be opened again from the presenter view.
  */
 export function resumeShow(ctl: Controller): void {
-  let m: { id?: string; deckId?: string; where?: ShowWhere; scope?: string } | undefined;
+  let m: { id?: string; deckId?: string; where?: ShowWhere; scope?: string; startedAt?: number } | undefined;
   try {
     m = JSON.parse(sessionStorage.getItem(SHOW_MARK) ?? 'null') ?? undefined;
   } catch {
@@ -303,7 +313,12 @@ export function resumeShow(ctl: Controller): void {
   const theirs = show.scope !== pageScope();
   if (theirs) mark(ctl, undefined);
   else {
-    useShow.setState({ deckId: m.deckId, where: m.where ?? 'here', windowClosed: true });
+    useShow.setState({
+      deckId: m.deckId,
+      where: m.where ?? 'here',
+      windowClosed: true,
+      startedAt: m.startedAt,
+    });
     runs(ctl, show);
   }
   let win: Window | null = null;
@@ -335,7 +350,7 @@ export function resumeShow(ctl: Controller): void {
 
 // ---- keys (design/31 W5) ----
 
-type ShowAction = 'next' | 'prev' | 'firstSlide' | 'lastSlide' | 'toggleBlankText';
+type ShowAction = 'next' | 'prev' | 'firstSlide' | 'lastSlide' | 'toggleBlankText' | 'toggleBlack';
 
 /** Decks' own keys during a show, by `KeyboardEvent.key`: what a clicker sends, and PowerPoint's. */
 export const SHOW_KEYS: Readonly<Record<string, ShowAction>> = {
@@ -353,6 +368,9 @@ export const SHOW_KEYS: Readonly<Record<string, ShowAction>> = {
   Home: 'firstSlide',
   End: 'lastSlide',
   w: 'toggleBlankText',
+  b: 'toggleBlack',
+  // A clicker's blank button.
+  '.': 'toggleBlack',
 };
 
 export function showKey(e: {
@@ -363,6 +381,34 @@ export function showKey(e: {
 }): ShowAction | undefined {
   if (e.ctrlKey || e.metaKey || e.altKey) return undefined;
   return SHOW_KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+}
+
+let forget: ReturnType<typeof setTimeout> | undefined;
+/** A number nobody finished is forgotten: a clicker's Enter, minutes later, is Next again. */
+const NUMBER_MS = 10_000;
+
+export function forgetNumber(): void {
+  clearTimeout(forget);
+  if (useShow.getState().typed) useShow.setState({ typed: '' });
+}
+
+/** How many numbers the slides on now have: the hidden ones too, as the grid counts them. */
+export function slideCount(): number {
+  const { cues, live, armed, held } = useLive.getState().state;
+  const item = cues[live ?? armed ?? -1]?.itemIndex;
+  return cues.filter((c) => c.itemIndex === item).length - (held?.gone === undefined ? 0 : 1);
+}
+
+/** A key of a slide's number, or the Enter after it. False: the key is somebody else's. */
+export function typeNumber(ctl: Controller, key: string): boolean {
+  const r = numberKey(useShow.getState().typed, key, slideCount());
+  forgetNumber();
+  if (r.typed) {
+    useShow.setState({ typed: r.typed });
+    forget = setTimeout(forgetNumber, NUMBER_MS);
+  }
+  if (r.go) ctl.dispatch({ id: 'goToSlideItem', arg: r.go }, 'keyboard');
+  return r.taken;
 }
 
 let links: readonly LinkArea[] = [];
@@ -380,8 +426,9 @@ export function showLinks(areas: readonly LinkArea[]): void {
 export function listenToWindow(ctl: Controller, onEnd: () => void): () => void {
   const fn = (ev: MessageEvent) => {
     if (!audience || ev.source !== audience.win || ev.origin !== location.origin) return;
-    const d = ev.data as { t?: string; action?: string; link?: unknown } | null;
+    const d = ev.data as { t?: string; action?: string; link?: unknown; key?: unknown } | null;
     if (d?.t !== 'ordo.show') return;
+    if (typeof d.key === 'string' && typeNumber(ctl, d.key)) return;
     if (d.action === 'end') onEnd();
     // A window that opened after the slide was shown asks for its links.
     else if (d.action === 'links') showLinks(links);

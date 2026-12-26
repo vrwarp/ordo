@@ -36,6 +36,9 @@ const KEYS: Readonly<Record<string, string>> = {
   Home: 'firstSlide',
   End: 'lastSlide',
   w: 'toggleBlankText',
+  b: 'toggleBlack',
+  // A clicker's blank button.
+  '.': 'toggleBlack',
 };
 
 /** What a key does in a show, or nothing (a clicker's start and blank buttons do no harm). */
@@ -43,15 +46,14 @@ export function showKeyAction(
   e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>,
 ): string | undefined {
   if (e.ctrlKey || e.metaKey || e.altKey) return undefined;
+  // A slide's number: Decks puts it together, and goes there at the Enter after it.
+  if (/^\d$/.test(e.key)) return 'digit';
   return KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 }
 
-export function tellOpener(action: string, link?: string): void {
+export function tellOpener(action: string, more: { link?: string; key?: string } = {}): void {
   try {
-    (window.opener as Window | null)?.postMessage(
-      { t: 'ordo.show', action, ...(link ? { link } : {}) },
-      location.origin,
-    );
+    (window.opener as Window | null)?.postMessage({ t: 'ordo.show', action, ...more }, location.origin);
   } catch {
     /* Decks is gone: the picture stays */
   }
@@ -108,7 +110,7 @@ export function installShowLinks(picture: HTMLElement): (e: MouseEvent) => boole
   return (e) => {
     const link = at(e)?.link;
     if (!link) return false;
-    if (link.startsWith('slide:')) tellOpener('slide', link);
+    if (link.startsWith('slide:')) tellOpener('slide', { link });
     else if (/^(https?|mailto|tel):/i.test(link)) window.open(link, '_blank', 'noopener');
     return true;
   };
