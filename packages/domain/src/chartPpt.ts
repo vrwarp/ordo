@@ -4,7 +4,7 @@
  *   markers, titles as measured on PowerPoint for the web's pictures) and draws area, stacked line, scatter, bubble
  *   and radar charts too; gradients and the chart style's shadow are drawn;
  * - the converter reads those kinds and the chart style's defaults (`@ordo/pptx-scene` `chart.ts`), so its version
- *   gains `VERSION_BIT_CHART_PPT`;
+ *   gains `LATER_BIT_CHART_PPT`;
  * - the picture key (`prerender.ts` `drawnPart`) adds `chartPpt: 1` to a chart laid out this way.
  * A chart with every axis hidden and neither title nor legend (ordo's progress bar) is laid out as before, always.
  * Off: the layout and the kinds of before.

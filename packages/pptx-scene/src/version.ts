@@ -110,18 +110,33 @@ export const VERSION_BIT_GAP_OF_LINE = 65536;
 export const VERSION_BIT_OLE_PREVIEW = 131072;
 /** Animations and transition styles read (design/36). */
 export const VERSION_BIT_BUILDS = 262144;
-/** Charts read as PowerPoint draws them (`CHART_PPT_ON`). */
-export const VERSION_BIT_CHART_PPT = 524288;
+
+/**
+ * The switches after the nineteen above, each a power of two counted on its own. A version is stored in a field that
+ * takes at most 1,000,000 in every build that may read the deck, so a twentieth bit beside the others does not fit:
+ * with any of these on, the whole set is folded into the numbers no earlier converter used (`folded`).
+ */
+export const LATER_BIT_CHART_PPT = 1;
+
+/** The first number past every sum of the bits above, and how many (a prime) up to 1,000,000 the folded sets share. */
+const LATER_FROM = 524_300;
+const LATER_ROOM = 475_691;
+/**
+ * The version of a converter with later switches on: versions are only ever compared for being the same, so it need
+ * not be a sum. Sets one or two switches apart never share a number (`version.test.ts` tries them all).
+ */
+const folded = (bits: number, later: number) => LATER_FROM + ((bits + later * 104_729) % LATER_ROOM);
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
- * picture effects 4, picture shadow 8, charts 16), so every combination has its own number and Re-import's version compare (`reimport.ts`)
+ * picture effects 4, picture shadow 8, charts 16), so every combination has its own number (the later switches': `folded`) and Re-import's version compare (`reimport.ts`)
  * rebuilds a slide whenever any switch differs from the one it was stored by. All off is 3, the version of 0.13.0.
  * The hub's runtime switches (B2 `ORDO_PRERENDER_MOVING`, B3 `ORDO_EMBEDDED_FONTS`) are not in it: they are agreed
  * in the client scene's head or refused there. Never write a literal version: use this or `CONVERTER_VERSION`.
  */
 export function converterVersion(f: ConverterSwitches): number {
-  return (
+  const later = f.chartPpt ? LATER_BIT_CHART_PPT : 0;
+  const bits =
     3 +
     (f.wordart ? 1 : 0) +
     (f.songTools ? 2 : 0) +
@@ -141,9 +156,8 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.pptText ? VERSION_BIT_PPT_TEXT : 0) +
     (f.gapOfLine ? VERSION_BIT_GAP_OF_LINE : 0) +
     (f.olePreview ? VERSION_BIT_OLE_PREVIEW : 0) +
-    (f.builds ? VERSION_BIT_BUILDS : 0) +
-    (f.chartPpt ? VERSION_BIT_CHART_PPT : 0)
-  );
+    (f.builds ? VERSION_BIT_BUILDS : 0);
+  return later ? folded(bits, later) : bits;
 }
 
 /**
@@ -155,16 +169,8 @@ export function converterVersion(f: ConverterSwitches): number {
  */
 export const PPTX_SHEETS = false;
 
-/**
- * The converter version written to `Slide.pptx.version`, `source.native.version` and a client scene
- * (`PptxClientScene.version`). 2 since M9 (design/27 §15 M9, decisions.md 1): the converter that writes the
- * M9 fields (`M9_WRITES`) and draws 3-D flat. 3 since Q24.b (the first pre-render release): the converter keeps a
- * heavy, eligible slide whole instead of cutting it (`budget.ts` `wholeSlide`), the import's ladder stops such a slide
- * at 'full' or 'grid' and writes its pre-render record (`@ordo/importers` `ImportCore`), so a slide stored by this
- * version differs from one stored by 2 even for the same deck. A hub uses a client scene only from its own version,
- * and a slide of version 2 is rebuilt whole by a Re-import or a Reset slide (`reimport.ts`), never by itself.
- */
-export const CONVERTER_VERSION = converterVersion({
+/** The switches this converter runs with. */
+export const CONVERTER_SWITCHES: ConverterSwitches = {
   wordart: WORDART_ON,
   songTools: SONG_TOOLS_ON,
   pictureFx: PICTURE_FX_ON,
@@ -185,7 +191,18 @@ export const CONVERTER_VERSION = converterVersion({
   olePreview: OLE_PREVIEW_ON,
   builds: true,
   chartPpt: CHART_PPT_ON,
-});
+};
+
+/**
+ * The converter version written to `Slide.pptx.version`, `source.native.version` and a client scene
+ * (`PptxClientScene.version`). 2 since M9 (design/27 §15 M9, decisions.md 1): the converter that writes the
+ * M9 fields (`M9_WRITES`) and draws 3-D flat. 3 since Q24.b (the first pre-render release): the converter keeps a
+ * heavy, eligible slide whole instead of cutting it (`budget.ts` `wholeSlide`), the import's ladder stops such a slide
+ * at 'full' or 'grid' and writes its pre-render record (`@ordo/importers` `ImportCore`), so a slide stored by this
+ * version differs from one stored by 2 even for the same deck. A hub uses a client scene only from its own version,
+ * and a slide of version 2 is rebuilt whole by a Re-import or a Reset slide (`reimport.ts`), never by itself.
+ */
+export const CONVERTER_VERSION = converterVersion(CONVERTER_SWITCHES);
 
 /**
  * M9 fields that stay off until what reads them is on main (design/27 §15 M9 "Rollout"), the per-field kill
