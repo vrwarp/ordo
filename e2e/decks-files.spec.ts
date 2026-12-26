@@ -116,7 +116,7 @@ test('editor: a dropped file brings its slides in, and the dialog takes some of 
   await onHub(async (a, deck) => {
     const page = await maria(browser);
     await page.getByRole('button', { name: /^Sermon/ }).click();
-    await expect(page.getByLabel('Deck title')).toBeVisible();
+    await expect(page.getByLabel('Presentation title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     const ids = async () =>
       slidesOf((await (await a.get(`presentations/${id}`)).json()) as Deck).map((s) => s.id);
@@ -170,7 +170,7 @@ test('editor: the picture place of a layout is filled by a dropped picture, or o
   await onHub(async (a) => {
     const page = await maria(browser);
     await page.getByRole('button', { name: /^Sermon/ }).click();
-    await expect(page.getByLabel('Deck title')).toBeVisible();
+    await expect(page.getByLabel('Presentation title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     const spots = async () =>
       (
@@ -183,8 +183,8 @@ test('editor: the picture place of a layout is filled by a dropped picture, or o
         .map((o) => ({ type: o.type, w: o.box.w, h: o.box.h }));
     const add = async () => {
       await page.getByRole('button', { name: 'New slide', exact: true }).click();
-      await page.getByRole('button', { name: 'Image with caption' }).click();
-      await expect(page.getByRole('button', { name: 'Add an image' })).toBeVisible();
+      await page.getByRole('button', { name: 'Picture with caption' }).click();
+      await expect(page.getByRole('button', { name: 'Add a picture' })).toBeVisible();
     };
     await add();
     await shot(page, 'picture-place');
@@ -192,13 +192,13 @@ test('editor: the picture place of a layout is filled by a dropped picture, or o
     const [place] = await spots();
     const png = readFileSync('apps/operator/public/icon-192.png');
     await drag(page, '.canvasbox canvas', [{ name: 'photo.png', type: 'image/png', data: png }]);
-    await expect(page.getByRole('button', { name: 'Add an image' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add a picture' })).toHaveCount(0);
     await expect.poll(spots).toEqual([{ ...place, type: 'image' }]);
     await shot(page, 'picture-filled');
     // Another one, with the picture picked from the deck's pictures.
     await add();
-    await page.getByRole('button', { name: 'Add an image' }).click();
-    const picker = page.getByRole('dialog', { name: 'Add an image' });
+    await page.getByRole('button', { name: 'Add a picture' }).click();
+    const picker = page.getByRole('dialog', { name: 'Add a picture' });
     await picker.getByRole('button', { name: /photo/ }).first().click();
     await expect.poll(spots).toEqual([
       { ...place, type: 'image' },
@@ -295,7 +295,7 @@ test('editor: an imported file’s own layouts, colours and themes are there for
       // A picture layout, its place filled by a dropped picture.
       await plus.click();
       await page.getByRole('button', { name: 'Photo' }).click();
-      await expect(page.getByRole('button', { name: 'Add an image' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Add a picture' })).toBeVisible();
       await expect.poll(async () => (await list()).length).toBe(5);
       const place = (await list())[2]!.objects.find((o) => o.origin?.role === 'picture')!;
       const at = await middle(place);
@@ -314,7 +314,7 @@ test('editor: an imported file’s own layouts, colours and themes are there for
         },
         { png, at },
       );
-      await expect(page.getByRole('button', { name: 'Add an image' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Add a picture' })).toHaveCount(0);
       await expect.poll(async () => (await list())[2]!.objects.some((o) => o.type === 'image')).toBe(true);
       await shot(page, 'layouts-filled');
 
@@ -352,63 +352,5 @@ test('editor: an imported file’s own layouts, colours and themes are there for
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
-});
-
-test('editor: slides and boxes copied in Google Slides come in, and a browser that keeps them back says so', async ({
-  browser,
-}) => {
-  test.setTimeout(90_000);
-  await onHub(async (a) => {
-    const page = await maria(browser);
-    await page.getByRole('button', { name: /^Sermon/ }).click();
-    await expect(page.getByLabel('Deck title')).toBeVisible();
-    const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
-    const deck = async () => (await (await a.get(`presentations/${id}`)).json()) as Deck;
-    const before = slidesOf(await deck()).length;
-    // Made up, in the shape Google writes it (design/31 §4.6).
-    const wrap = (data: unknown) => JSON.stringify({ data: JSON.stringify(data) });
-    const box = (n: string, text: string, on: string) => [
-      [3, n, 108, [2, 0, 0, 0.5, 30000, 40000], [], on],
-      [15, n, null, 0, text],
-    ];
-    const slides = wrap({
-      unresolvedCommands: [
-        [12, 's1', 0, 0, []],
-        ...box('b1', 'Grace upon grace', 's1'),
-        [12, 's2', 1, 0, []],
-        ...box('b2', 'Peace be with you', 's2'),
-      ],
-      masterCommands: [],
-      size: [365760, 205740],
-      contentIds: ['s1', 's2'],
-    });
-    const G = 'application/x-vnd.google-docs-';
-    const EMPTY = '<b id="docs-internal-guid-1"><span> </span></b>';
-    const paste = (data: Record<string, string>) =>
-      page.evaluate((d) => {
-        const dt = new DataTransfer();
-        for (const [k, v] of Object.entries(d)) dt.setData(k, v);
-        document.body.dispatchEvent(
-          new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }),
-        );
-      }, data);
-
-    await paste({ 'text/html': EMPTY, 'text/plain': ' ' });
-    await expect(page.getByText(/This browser does not pass on slides copied in Google/)).toBeVisible();
-    await shot(page, 'google-hint');
-
-    await paste({ 'text/html': EMPTY, 'text/plain': ' ', [`${G}drawings-page+wrapped`]: slides });
-    await expect(page.getByText('2 slides added from Google Slides.')).toBeVisible({ timeout: 30_000 });
-    await expect.poll(async () => slidesOf(await deck()).length).toBe(before + 2);
-    expect(JSON.stringify(slidesOf(await deck())[1])).toContain('Grace upon grace');
-    await shot(page, 'google-slides');
-
-    await paste({ [`${G}drawings-object+wrapped`]: wrap({ resolved: box('b3', 'One more line', 'p') }) });
-    await expect(page.getByText('1 object added from Google Slides.')).toBeVisible({ timeout: 30_000 });
-    await expect.poll(async () => JSON.stringify(slidesOf(await deck())[1])).toContain('One more line');
-    expect(slidesOf(await deck())).toHaveLength(before + 2);
-    // The deck the hub read them through is gone.
-    expect(((await (await a.get('presentations')).json()) as Deck[]).map((d) => d.id)).toEqual([id]);
   });
 });

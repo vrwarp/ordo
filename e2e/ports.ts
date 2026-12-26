@@ -167,7 +167,7 @@ export const PORT_TABLE = {
     what: '0 hub with accounts, 1 the pretend Google',
   },
   'team-decks': {
-    offset: 725,
+    offset: 745,
     count: 2,
     spec: 'team-decks.spec.ts',
     what: '0 hub with accounts, 1 the pretend Google',
