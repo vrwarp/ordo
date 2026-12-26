@@ -14,6 +14,7 @@ export function PlaylistReadinessStrip({
   media,
   unsavedItems,
   missing,
+  waiting = [],
   note,
   offlineSlot,
 }: {
@@ -23,10 +24,15 @@ export function PlaylistReadinessStrip({
   unsavedItems: Record<string, unknown>;
   /** On a hub with accounts: why Booth does not have a deck (state/playlistCheck.ts). */
   missing?: (deck: string) => MissingDeck | undefined;
+  /** Changes to its decks that are not in them yet (lib/waitingDrafts.ts). */
+  waiting?: readonly string[];
   note?: string;
   offlineSlot?: ReactNode;
 }) {
-  const issues = computePlaylistReadiness(playlist, presentations, media, unsavedItems, missing);
+  const issues = [
+    ...computePlaylistReadiness(playlist, presentations, media, unsavedItems, missing),
+    ...waiting.map((text) => ({ level: 'warn' as const, text })),
+  ];
   const status = issues.length === 0 ? 'ok' : issues.some((i) => i.level === 'error') ? 'error' : 'warn';
 
   // Nothing wrong and nothing to offer: no strip.

@@ -6,7 +6,7 @@
  * A read asks the access rule again each time. Whoever lost the deck gets back the lines they wrote themselves, and
  * nothing of the deck; with the deck back, the draft is what it was.
  */
-import type { Presentation, Slide } from '@ordo/domain';
+import { draftChanges, type Presentation, type Slide } from '@ordo/domain';
 import {
   type DeckDraft,
   type DeckDraftPut,
@@ -40,19 +40,10 @@ type Row = {
 const iso = (ms: number) => new Date(ms).toISOString();
 const slidesOf = (p: Presentation): Slide[] => p.sections.flatMap((s) => s.slides);
 
-/** How many slides of `draft` are not as in `base`: changed, new, gone or in another place. */
+/** How many slides of `draft` are not as in `base`: changed, new or gone; one when they only stand in another order. */
 export function slidesChanged(base: Presentation, draft: Presentation): number {
-  const was = slidesOf(base);
-  const now = slidesOf(draft);
-  const before = new Map(was.map((s) => [s.id, JSON.stringify(s)]));
-  const after = new Set(now.map((s) => s.id));
-  const changed = new Set<string>(was.filter((s) => !after.has(s.id)).map((s) => s.id));
-  for (const s of now) if (before.get(s.id) !== JSON.stringify(s)) changed.add(s.id);
-  // Moved: out of the longest run that kept its order would be exact; a neighbour that changed is enough to count one.
-  const order = was.filter((s) => after.has(s.id)).map((s) => s.id);
-  const kept = now.filter((s) => before.has(s.id)).map((s) => s.id);
-  if (!changed.size && order.some((id, i) => kept[i] !== id)) return 1;
-  return changed.size;
+  const { slides, moved } = draftChanges(base, draft);
+  return slides.length || (moved ? 1 : 0);
 }
 
 function linesOf(p: Presentation): string[] {

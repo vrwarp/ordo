@@ -407,6 +407,10 @@
   background: var(--amber-bg);
   color: var(--amber-fg);
 }
+.decks-look .tag.blue {
+  background: var(--blue-bg);
+  color: var(--blue-fg);
+}
 .decks-look .tag.red {
   background: var(--red-bg);
   color: var(--red-fg);

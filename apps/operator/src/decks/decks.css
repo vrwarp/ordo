@@ -1957,3 +1957,16 @@ footer:has(> .look-note) {
     line-height: 44px;
   }
 }
+/* What was typed into a deck that is gone (LostDrafts.tsx). */
+.lost-drafts .banner {
+  margin: 12px 16px 0;
+  gap: 8px;
+}
+.lost-words {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: inherit;
+  user-select: text;
+}

@@ -4,6 +4,7 @@ import type { PlaylistCheckRes } from '@ordo/protocol';
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { MissingDeck } from '../lib/leftOut.ts';
+import type { WaitingDraft } from '../lib/waitingDrafts.ts';
 import { useLibrary } from './library.ts';
 import { useLive } from './live.ts';
 import { useOwnDecks } from './ownDecks.ts';
@@ -47,6 +48,39 @@ const set = (id: string, e: Entry | undefined) =>
     return e ? { ...rest, [id]: e } : rest;
   }, true);
 
+/** Whose changes to a deck wait outside it, by playlist (design/28 §17.4); warned of, and never in the way. */
+export const usePlaylistDrafts = create<Record<string, readonly WaitingDraft[]>>(() => ({}));
+const NONE: readonly WaitingDraft[] = [];
+
+const setDrafts = (id: string, drafts: readonly WaitingDraft[] | undefined) =>
+  usePlaylistDrafts.setState({ [id]: drafts?.length ? drafts : NONE });
+
+/** Ask which decks of a saved playlist have changes waiting. Never throws: without an answer the last one stays. */
+export async function askPlaylistDrafts(id: string): Promise<void> {
+  if (!useLibrary.getState().data.access) return;
+  try {
+    setDrafts(id, (await api<PlaylistCheckRes>(`/playlists/${encodeURIComponent(id)}/check`)).drafts);
+  } catch {
+    /* the warning is a help: a hub that does not answer has other lines */
+  }
+}
+
+/** For the pages that show a playlist before its service: asked when it opens or changes, and once a minute. */
+export function useWaitingDrafts(playlist: Playlist | undefined): readonly WaitingDraft[] {
+  const id = playlist?.id;
+  const rev = playlist?.rev;
+  const on = useLibrary((s) => !!s.data.access);
+  const connected = useLive((s) => s.hubConnected);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a saved change of the playlist is asked about again
+  useEffect(() => {
+    if (!on || !id || !connected) return;
+    void askPlaylistDrafts(id);
+    const timer = setInterval(() => void askPlaylistDrafts(id), FRESH_MS);
+    return () => clearInterval(timer);
+  }, [on, id, rev, connected]);
+  return usePlaylistDrafts((s) => (id && s[id]) || NONE);
+}
+
 /** Ask the hub about one saved playlist. Never throws: without an answer the item still shows that it is missing. */
 export async function askPlaylistCheck(id: string): Promise<void> {
   const { playlists, presentations } = useLibrary.getState().data;
@@ -61,7 +95,8 @@ export async function askPlaylistCheck(id: string): Promise<void> {
   };
   set(id, entry);
   try {
-    const { missing } = await api<PlaylistCheckRes>(`/playlists/${encodeURIComponent(id)}/check`);
+    const { missing, drafts } = await api<PlaylistCheckRes>(`/playlists/${encodeURIComponent(id)}/check`);
+    setDrafts(id, drafts);
     const deckOf = new Map(
       stored.items.flatMap((it) => (it.kind === 'presentation' ? [[it.id, it.presentationId]] : [])),
     );

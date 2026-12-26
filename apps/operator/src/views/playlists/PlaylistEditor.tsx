@@ -38,7 +38,8 @@ import { groupCues } from '../../lib/sections.ts';
 import { startService } from '../../lib/startService.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
-import { useMissingDecks } from '../../state/playlistCheck.ts';
+import { waitingLines } from '../../lib/waitingDrafts.ts';
+import { useMissingDecks, useWaitingDrafts } from '../../state/playlistCheck.ts';
 import { flushPlaylist, updatePlaylistDraft, usePlaylistOutbox } from '../../state/playlistOutbox.ts';
 import { currentRole } from '../../state/session.ts';
 import { setUi } from '../../state/ui.ts';
@@ -304,6 +305,7 @@ export function PlaylistEditor(props: {
     if (items[0]) setSel(items[0].id);
   };
   const missing = useMissingDecks(props.playlist.id);
+  const waiting = useWaitingDrafts(props.locked ? undefined : props.playlist);
   const op = useMemo(() => {
     const presentationsMap: Record<string, Presentation> = {};
     for (const p of lib.presentations) presentationsMap[p.id] = shownDeck(p);
@@ -656,6 +658,7 @@ export function PlaylistEditor(props: {
           media={lib.media}
           unsavedItems={unsavedItems}
           missing={missing}
+          waiting={waitingLines(draft, lib.presentations, waiting)}
           offlineSlot={
             props.canOperate && !demoWithoutHub() ? (
               <OfflineControl playlistId={draft.id} rev={draft.rev} />
