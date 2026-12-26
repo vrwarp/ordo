@@ -641,7 +641,7 @@ than an empty state while nothing has loaded.
   profile for tests. An iPhone in landscape (844x390) stays compact; an iPad in a narrow Split View gets
   the compact views (with its own, uncapped session).
 - **Forced profile guard**: `?profile=full` or `ordo.profile` is ignored on a device with neither Window
-  Management nor WebHID (it would give a broken operator there). The hub's cap, not this guard, is what
+  Management nor WebHID, and on a phone whatever its browser has (it would give a broken operator there). The hub's cap, not this guard, is what
   protects a phone's cookie.
 - **Routes**: the existing ones (`#/library`, `#/library/media`, `#/edit/<id>`, `#/playlists[/<id>]`,
   `#/previews/<id>/<slide>`) render compact views on the compact layout; `#/plan/<id>`, `#/view/<id>` and
