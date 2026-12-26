@@ -1,3 +1,4 @@
+import { officeAscent } from '@ordo/domain/officeAscent.ts';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LYRIC_STYLE, type TextObject, type TextPara, type TextStyle } from '@ordo/domain';
 import { LEGACY_FONT_ENV } from './fonts.ts';
@@ -326,6 +327,146 @@ describe('soft paragraphs', () => {
   });
 });
 
+describe('a word just wider than its line in an imported text (`pptText`, PowerPoint for the web, measured)', () => {
+  // The word is 100 px wide.
+  const lines = (w: number, pptText: boolean) => {
+    const o = obj('ab wwwwwwwwww cd', { lineModel: 'office', ...(pptText ? { pptText } : {}) }, box(w));
+    return layout(o).lines.map((l) => l.segs.map((s) => o.text.slice(s.start, s.end)).join(''));
+  };
+
+  it('stays whole up to 2% past the line, and is cut past that', () => {
+    expect(lines(98.2, true)).toEqual(['ab ', 'wwwwwwwwww ', 'cd']);
+    expect(lines(97.8, true)).toEqual(['ab ', 'wwwwwwwww', 'w cd']);
+  });
+
+  it('is cut at once in any other text', () => {
+    expect(lines(98.2, false)).toEqual(['ab ', 'wwwwwwwww', 'w cd']);
+  });
+});
+
+describe('line spacing of an imported text (`pptText`, PowerPoint for the web, measured)', () => {
+  const lay = (lineHeight: number, pptText: boolean, valign: 'top' | 'bottom' = 'top') =>
+    layout(
+      obj(
+        'aa\nbb\ncc',
+        { fontFamily: 'Calibri', lineModel: 'office', lineHeight, valign, ...(pptText ? { pptText } : {}) },
+        box(400, 600),
+      ),
+    );
+  const at = (l: ReturnType<typeof lay>) => l.lines.map((x) => x.baseline / 20);
+
+  it('over 100 %: half the added space above the first line of the box, all of it above the others', () => {
+    const [a, b, c] = at(lay(1.44, true)) as [number, number, number];
+    expect(a).toBeCloseTo(officeAscent('Calibri') + 0.12, 6);
+    expect(b - a).toBeCloseTo(1.44, 6);
+    expect(c - b).toBeCloseTo(1.44, 6);
+    // The text is shorter by that half, so at the bottom of its box it stands where it did.
+    const low = lay(1.44, true, 'bottom').lines[2]!;
+    expect(low.top + low.height).toBeCloseTo(600, 6);
+  });
+
+  it('under 100 %: off the top, down to three quarters of the line above the baseline', () => {
+    expect(at(lay(1.08, true))[0]).toBeCloseTo(officeAscent('Calibri') - 0.12, 6);
+    expect(at(lay(0.84, true))[0]).toBeCloseTo(0.75 * 0.84, 6);
+  });
+
+  it("is LibreOffice's in any other text", () => {
+    expect(at(lay(1.44, false))[0]).toBeCloseTo(1.24, 6);
+  });
+});
+
+describe('empty paragraphs at the end of a shrinking imported text (`pptText`, PowerPoint for the web, measured)', () => {
+  const lay = (text: string, pptText: boolean, valign: 'top' | 'bottom' = 'top') =>
+    layout(
+      obj(
+        text,
+        { lineModel: 'office', autofit: 'shrink', valign, ...(pptText ? { pptText } : {}) },
+        box(200, 60),
+      ),
+    );
+
+  it('never shrink it, and still count where it is anchored', () => {
+    const plain = lay('aa\nbb', true);
+    const l = lay('aa\nbb\n\n', true);
+    expect([l.fontScale, l.overflow]).toEqual([1, false]);
+    expect(l.lines.slice(0, 2).map((x) => x.top)).toEqual(plain.lines.map((x) => x.top));
+    expect(l.lines).toHaveLength(4);
+    // Anchored at the bottom, the empty lines are what stands there.
+    const low = lay('aa\nbb\n\n', true, 'bottom');
+    expect(low.lines[3]!.top + low.lines[3]!.height).toBeCloseTo(60, 6);
+    expect(low.fontScale).toBe(1);
+  });
+
+  it('count when nothing else is in the text or when words follow them, and in any other text', () => {
+    expect(lay('aa\n\n\nbb', true).fontScale).toBeLessThan(1);
+    expect(lay('\n\n\n\n', true).fontScale).toBeLessThan(1);
+    expect(lay('aa\nbb\n\n', false).fontScale).toBeLessThan(1);
+  });
+});
+
+describe('trailing whitespace of an imported text (`pptText`, PowerPoint for the web, measured)', () => {
+  it('hangs outside the alignment at the end of a paragraph and before an a:br, as at a wrap', () => {
+    const style = { align: 'center', pptText: true, lineModel: 'office' } as const;
+    const l = layout(obj('ab \nab \nab', style, { ...box(100), paras: [null, { soft: true }] }));
+    expect(l.lines).toHaveLength(3);
+    // To the thousandth: the letters are kept apart by a spacing of a hundred-thousandth (`NO_JOINS`).
+    for (const x of l.lines) {
+      expect(x.x).toBeCloseTo(40, 3);
+      expect(x.w).toBeCloseTo(20, 3);
+    }
+  });
+});
+
+describe("an imported text at PowerPoint's stored shrink scale (`fitScale.ptPx`)", () => {
+  // A 10 in wide slide: a point is 8/3 px. 24 pt text at 85 % is 20.4 pt, which PowerPoint draws at 20.
+  const pt = 8 / 3;
+  const at = (fitScale: { font: number; spacing: number; ptPx?: number }) =>
+    layout(
+      obj(
+        'ab\nab',
+        {
+          fontSizePx: 24 * pt,
+          lineHeight: 1.2,
+          lineModel: 'office',
+          pptText: true,
+          autofit: 'shrink',
+          fitHold: true,
+          fitScale,
+        },
+        { ...box(1000), paras: [null, { spaceBeforePx: 12 * pt }] },
+      ),
+    );
+
+  it("rounds sizes to the file's own points and leaves the gaps between paragraphs alone", () => {
+    const l = at({ font: 0.85, spacing: 0.8, ptPx: pt });
+    expect(l.lines[0]!.segs[0]!.sizePx).toBeCloseTo(20 * pt, 6);
+    const pitch = (1.2 - 0.2 * 1.2) * 20 * pt;
+    expect(l.lines[1]!.top - l.lines[0]!.top).toBeCloseTo(pitch + 12 * pt, 6);
+  });
+
+  it('is drawn as before without `ptPx`', () => {
+    const l = at({ font: 0.85, spacing: 0.8 });
+    expect(l.lines[0]!.segs[0]!.sizePx).toBe(54);
+    expect(l.lines[1]!.top - l.lines[0]!.top).toBeCloseTo((1.2 - 0.2 * 1.2) * 54 + 0.8 * 12 * pt, 6);
+  });
+});
+
+describe('a bullet hung out of its box, in an imported text', () => {
+  it('starts at the edge, and the words after it a full indent on', () => {
+    const lay = (pptText: boolean) =>
+      layout(
+        obj(
+          'ab',
+          { lineModel: 'office', ...(pptText ? { pptText } : {}) },
+          { ...box(1000), paras: [{ firstLinePx: -40 }] },
+        ),
+        { bullets: [bullet('-')] },
+      ).lines[0]!.x;
+    expect(lay(true)).toBe(40);
+    expect(lay(false)).toBe(10);
+  });
+});
+
 describe('trailing whitespace and line ends (LibreOffice 24.2, measured)', () => {
   it('aligns the whitespace at the end of a paragraph or before an a:br, and hangs it at a wrap', () => {
     // 'ab ' centred in 100: the space is text (30 wide), so the line starts at 35, not 40.
@@ -488,5 +629,44 @@ describe("PowerPoint's stored lnSpcReduction", () => {
     const l = layout(obj(`${text}\nmore\nmore\nmore`, style, box(400, 300)));
     expect(l.fontScale).toBeLessThan(1);
     expect(l.overflow).toBe(false);
+  });
+});
+
+describe("PowerPoint's baselines (`TextStyle.pptText`)", () => {
+  const office = { lineModel: 'office' as const, lineHeight: 1.2, fontFamily: 'Calibri' };
+  const calibri = (1.2 * 0.952) / (0.952 + 0.269);
+  const tops = (l: RichLayout) => l.lines.map((x) => [x.top, x.height]);
+  const drops = (l: RichLayout) => l.lines.map((x) => x.baseline - x.top);
+  const both = (text: string, style: Partial<TextStyle> = {}, extra: Partial<TextObject> = {}) =>
+    [true, undefined].map((pptText) =>
+      layout(obj(text, { ...office, ...style, ...(pptText ? { pptText } : {}) }, extra)),
+    ) as [RichLayout, RichLayout];
+
+  it("puts the baseline at the font's own share of the line; heights and line tops do not move", () => {
+    const [on, off] = both('one\ntwo\n\nfour');
+    expect(tops(on)).toEqual(tops(off));
+    for (const d of drops(on)) expect(d).toBeCloseTo(20 * calibri, 9);
+    for (const d of drops(off)) expect(d).toBe(20);
+  });
+
+  it('takes the font of the largest text on the line', () => {
+    const runs = [{ start: 2, end: 4, fontFamily: 'Arial', sizeScale: 2 }];
+    const [on] = both('ab CD', {}, { runs });
+    expect(drops(on)[0]).toBeCloseTo((40 * 1.2 * 0.905) / (0.905 + 0.212), 9);
+  });
+
+  it('takes tight spacing off the top of the line, and exact spacing too', () => {
+    const [tight] = both('one\ntwo', {}, { paras: [{ lineSpacing: 0.9 }, { lineSpacing: 0.9 }] });
+    for (const x of tight.lines) {
+      expect(x.height).toBeCloseTo(21.6, 9);
+      expect(x.baseline - x.top).toBeCloseTo(20 * calibri - 2.4, 9);
+    }
+    const [exact] = both('one', {}, { paras: [{ lineSpacingPx: 30 }] });
+    expect(drops(exact)[0]).toBeCloseTo(20 * calibri + 6, 9);
+  });
+
+  it("means nothing in ordo's own line model", () => {
+    const [on, off] = both('one\ntwo', { lineModel: 'ordo', lineHeight: 1 });
+    expect(on.lines).toEqual(off.lines);
   });
 });

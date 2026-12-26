@@ -53,6 +53,9 @@ export type HarnessFont = {
   unicodeRange?: string;
   /** Another family's face with other widths, registered under `family` (`FontFile.substitute`). */
   substitute?: boolean;
+  /** A font match's face (`--faces offers`). */
+  standIn?: true;
+  scale?: number;
   file: string;
 };
 

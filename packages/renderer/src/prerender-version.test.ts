@@ -646,7 +646,12 @@ const RECORDED = {
   // Merge of main's songs in a deck, Bible verses in boxes and accounts (#91-#98) into claude/followup-0-17-0 (same
   // pixels, PRERENDER_VERSION as main has it): both sides' entries together, nothing else of either side's drawing changes.
   // Recorded on claude/followup-0-17-0.
-  digest: '5583db50da47291ba08401d5fb928e6771b2c7cebbf9572f9ac25c9e46aa6bfe',
+  // Imported text as PowerPoint draws it (design/27 §6; PRERENDER_VERSION unchanged): only a text that carries `pptText`, a
+  // field no slide stored before has, and a font match that carries a `scale` draw otherwise, and both are part of the
+  // picture's key, so no stored picture is reused for them. Every other text draws the same pixels.
+  // Recorded on claude/visual-similarity.
+  // Then the search for a word's ends moved from text/cursor.ts to text/wordRange.ts (0.27.0): the same pixels.
+  digest: 'e4a40f11c9b4aeaabfee78f0e1183cfe2285b27cc2f32abc1c7a0b0f75f946b0',
 };
 
 /** The source without comments and layout. */

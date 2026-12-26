@@ -198,6 +198,7 @@ export function clampStyle(s: TextStyle): TextStyle {
     out.fitScale = {
       font: finite(s.fitScale.font, 1, 0.01, 1),
       spacing: finite(s.fitScale.spacing, 1, 0, 1),
+      ...(s.fitScale.ptPx !== undefined ? { ptPx: finite(s.fitScale.ptPx, 2, 0.01, 1000) } : {}),
     };
   if (s.lang !== undefined) out.lang = clipText(s.lang, 35);
   if (s.fallbackFonts)

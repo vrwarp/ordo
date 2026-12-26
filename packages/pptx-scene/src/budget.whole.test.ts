@@ -280,7 +280,7 @@ describe('the option off is the base (T1)', () => {
   it.each(fixtures)('$name: the plan, the marks and the emitted slide equal the recorded base', (f) => {
     const parts = f.deck();
     const parsed = parseDeck(parts, f.opts);
-    const emitted = convertDeck(parts, f.opts).slides[0]!;
+    const emitted = convertDeck(parts, { ...f.opts, pptText: false, gapOfLine: false }).slides[0]!;
     // The off options (absent, false, 'motion') change nothing either.
     const off = parseDeck(f.deck(), { ...f.opts, wholeSlides: false, wholeAnchors: 'motion' });
     expect(marksOf(off.slides[0]!)).toEqual(marksOf(parsed.slides[0]!));

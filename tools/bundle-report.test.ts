@@ -327,6 +327,45 @@ describe('bundle report: the compact first load', () => {
     expect(nine.stderr).toContain('(+9.0 %, budget +8 %)');
   });
 
+  it('a fixed `regularTotalLimit` takes the place of the growth budget for the regular total, and only for it', () => {
+    const files = tree('x'.repeat(100_000));
+    const raw: number = run(fakeRoot(files, BASE)).report.operator.regularTotal.raw;
+    const at = (regularTotalLimit: number, initial = 1_000_000) =>
+      run(
+        fakeRoot(files, {
+          ...BASE,
+          regularTotalLimit,
+          // The total has doubled on its baseline: the growth budget alone would fail it.
+          apps: {
+            operator: { initial, initialGzip: 1, css: 1, regularTotal: Math.round(raw / 2) },
+          },
+        }),
+        '--check',
+      );
+    const on = at(raw);
+    expect(on.status).toBe(0);
+    expect(on.stdout).toContain('within budget: operator: regular total');
+    expect(on.stdout).toContain('headroom 0.0 kB');
+    const over = at(raw - 1);
+    expect(over.status).toBe(1);
+    expect(over.stderr).toContain('over budget: operator: regular total');
+    // The first paint keeps its own growth budget.
+    const entry = at(raw, 50_000);
+    expect(entry.status).toBe(1);
+    expect(entry.stderr).toContain('over budget: operator: initial');
+    expect(entry.stderr).not.toContain('regular total');
+  });
+
+  it('--write keeps a fixed `regularTotalLimit`, and adds none', () => {
+    const written = (base: object) => {
+      const root = fakeRoot(tree('console.log(1);'), base);
+      execFileSync(process.execPath, [SCRIPT, '--root', root, '--write'], { encoding: 'utf8' });
+      return JSON.parse(readFileSync(join(root, 'tools/bundle-baseline.json'), 'utf8'));
+    };
+    expect(written({ ...BASE, regularTotalLimit: 123_456 }).regularTotalLimit).toBe(123_456);
+    expect(written(BASE)).not.toHaveProperty('regularTotalLimit');
+  });
+
   it('a baseline that names no budget falls back to 4 %, and one that names no compact cap to 600,000 B', () => {
     const noBudget = (grown: number) =>
       run(fakeRoot(tree('x'.repeat(grown)), { apps: baselineOf(100_000).apps }), '--check');
@@ -342,12 +381,14 @@ describe('bundle report: the compact first load', () => {
     expect(over.stderr).toContain('against 600,000 B');
   });
 
-  it('the repository baseline holds the owner’s caps: budget 0.08 and compact.firstLoadGzip 600,000', () => {
+  it('the repository baseline holds the owner’s caps: budget 0.08, compact.firstLoadGzip 600,000 and regularTotalLimit 4,000,000', () => {
     // The owner doubled both on 2026-11-20 (from 0.04 and 300,000; the budget was 0.02 until wave r2b), so a later
-    // change of either must be deliberate: it edits this test with it.
+    // change of either must be deliberate: it edits this test with it. The owner set the operator's regular total to
+    // 4,000 kB on 2026-12-26 (the 8 % over 0.21.0's 3,069 kB were used up).
     const real = JSON.parse(readFileSync(join(dirname(SCRIPT), 'bundle-baseline.json'), 'utf8'));
     expect(real.budget).toBe(0.08);
     expect(real.compact.firstLoadGzip).toBe(600_000);
+    expect(real.regularTotalLimit).toBe(4_000_000);
   });
 
   it('--write records the sizes and keeps the compact budget', () => {

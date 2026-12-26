@@ -1,10 +1,16 @@
 import { DEFAULT_FONT, SCRIPT_FALLBACK_FONTS } from '@ordo/domain';
 
-import { metricCompatible } from './metricFamilies.ts';
+import { metricCompatible, sizeAdjust, widthSize } from './metricFamilies.ts';
 import type { OutlineFace } from './sfnt/glyf.ts';
 import type { FaceRequest, FontEnv } from './types.ts';
 
-export { METRIC_FAMILIES, metricCompatible, type StandInFields, standInFields } from './metricFamilies.ts';
+export {
+  METRIC_FAMILIES,
+  metricCompatible,
+  sizeAdjust,
+  type StandInFields,
+  standInFields,
+} from './metricFamilies.ts';
 
 /*
  * The font resolver (design/27 §10). Owner: fonts (E).
@@ -130,6 +136,8 @@ export type FontFile = {
    * (`sync`). Any other face goes on drawing when its family leaves the list.
    */
   standIn?: boolean;
+  /** A font match's size as a share of the text's (`FontMatchFace.scale`); absent: 1. */
+  scale?: number;
 };
 
 /** What a face needs to be once created: a FontFace, or a test double. */
@@ -192,7 +200,7 @@ export type FontSyncResult = {
 
 /** The identity of a face within its family: its file, its descriptors and whether it is a stand-in or a match's. */
 export function faceKey(f: FontFile): string {
-  return `${f.hash}|${f.weight}|${f.style}|${f.unicodeRange ?? ''}${f.substitute === true ? '|substitute' : ''}${f.standIn === true ? '|standin' : ''}`;
+  return `${f.hash}|${f.weight}|${f.style}|${f.unicodeRange ?? ''}${f.substitute === true ? '|substitute' : ''}${f.standIn === true ? '|standin' : ''}${f.scale ? `|x${f.scale}` : ''}`;
 }
 
 /** 'o' + hash8 of the scope, the family and its sorted face keys: the base of a family's internal name. */
@@ -224,6 +232,8 @@ type Active = {
   faces: FaceLike[];
   /** Every face is a stand-in (`FontFile.substitute`): the family's text is not drawn in its own widths. */
   substitute: boolean;
+  /** Every face is a font match's (`FontFile.standIn`). */
+  matched: boolean;
 };
 
 type Family = {
@@ -427,9 +437,15 @@ export class FontResolver implements FontEnv {
 
   /**
    * Announce faces registered elsewhere under `internal` (a name never resolved before): the family resolves
-   * to it from now on. `substitute`: they are another family's faces (`FontFile.substitute`).
+   * to it from now on. `substitute`: they are another family's faces (`FontFile.substitute`); `standIn`: a font match's.
    */
-  loaded(f: { family: string; internal: string; scope?: string; substitute?: boolean }): void {
+  loaded(f: {
+    family: string;
+    internal: string;
+    scope?: string;
+    substitute?: boolean;
+    standIn?: boolean;
+  }): void {
     const key = familyKey(f.scope ?? '', f.family);
     let fam = this.#families.get(key);
     if (!fam) {
@@ -446,7 +462,14 @@ export class FontResolver implements FontEnv {
       };
       this.#families.set(key, fam);
     }
-    fam.active = { name: f.internal, keys: [], files: [], faces: [], substitute: f.substitute === true };
+    fam.active = {
+      name: f.internal,
+      keys: [],
+      files: [],
+      faces: [],
+      substitute: f.substitute === true,
+      matched: f.standIn === true,
+    };
     this.#used.add(f.internal);
     this.#changed([fam.family.toLowerCase()], false);
   }
@@ -511,6 +534,8 @@ export class FontResolver implements FontEnv {
           const own = self.#active(family, scope);
           return own ? !own.substitute : self.metricMatch(family, fallbacks);
         },
+        matched: (family: string) =>
+          (self.#active(family, scope) ?? self.#active(family, ''))?.matched === true,
         // Internal names are unique across scopes: the resolver answers for the scope's faces too.
         outlines: (font: string) => self.outlines(font),
         outlinesSettled: (font: string) => self.outlinesSettled(font),
@@ -658,7 +683,8 @@ export class FontResolver implements FontEnv {
           const { outlineFace } = await read();
           const face = outlineFace(new Uint8Array(data));
           if (face) {
-            e.face = face;
+            // Drawn at another size: as many more units to the em.
+            e.face = f.scale ? { ...face, upm: face.upm / f.scale } : face;
             e.bytes = data.byteLength;
           }
         }
@@ -687,7 +713,16 @@ export class FontResolver implements FontEnv {
     return e.promise;
   }
 
-  #fontIn(req: FaceRequest, scope: string): string {
+  /** `req` at the size it is drawn at: `asWide` text in a substitute whose widths are only near its family's. */
+  #sized(req: FaceRequest, scope: string): FaceRequest {
+    if (!req.asWide || (scope && this.#active(req.family, scope)) || this.#active(req.family, '')) return req;
+    const face = req.fallbacks.find((f) => this.#active(f, ''));
+    const k = face ? widthSize(req.family, face, req.weight, req.italic) : 1;
+    return k === 1 ? req : { ...req, sizePx: req.sizePx * k };
+  }
+
+  #fontIn(asked: FaceRequest, scope: string): string {
+    const req = this.#sized(asked, scope);
     if (this.#blank) return this.#bakeFont(req, scope);
     const out: string[] = [];
     const seen = new Set<string>();
@@ -793,6 +828,11 @@ export class FontResolver implements FontEnv {
     return false;
   }
 
+  /** Whether `family` is drawn in a font match (`FontEnv.matched`). */
+  matched(family: string): boolean {
+    return this.#active(family, '')?.matched === true;
+  }
+
   #active(family: string, scope: string): Active | undefined {
     if (typeof family !== 'string' || !family) return undefined;
     return this.#families.get(familyKey(scope, family))?.active ?? undefined;
@@ -896,6 +936,7 @@ export class FontResolver implements FontEnv {
       const data = known ?? (await this.#timed(host.data(file), 'reading the font'));
       const descriptors: FontFaceDescriptors = { weight: String(file.weight), style: file.style };
       if (file.unicodeRange) descriptors.unicodeRange = file.unicodeRange;
+      Object.assign(descriptors, sizeAdjust(file.scale));
       const face = (host.face ?? defaultFace)(name, data, descriptors);
       await this.#timed(face.load(), 'loading the font');
       return { key, file, face, data, error: '' };
@@ -950,6 +991,7 @@ export class FontResolver implements FontEnv {
       files: loaded.map((r) => r.file),
       faces: loaded.map((r) => r.face),
       substitute: loaded.length > 0 && loaded.every((r) => r.file.substitute === true),
+      matched: loaded.length > 0 && loaded.every((r) => r.file.standIn === true),
     };
     // The old name is never used again: its faces only cost memory now.
     if (old) this.#removeFaces(old);

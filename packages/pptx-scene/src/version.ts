@@ -6,6 +6,7 @@
  */
 import { CHART_ON } from '@ordo/domain/charts.ts';
 import { CHART_AXIS_READ_ON, CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
+import { PPT_TEXT_ON, GAP_OF_LINE_ON } from '@ordo/domain/officeAscent.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
@@ -14,6 +15,7 @@ import {
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
   STORED_FIT_HOLD_ON,
+  OLE_PREVIEW_ON,
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
@@ -51,6 +53,12 @@ export type ConverterSwitches = {
   svgBlip?: boolean;
   /** 0.16.0 N4: shrink-to-fit boxes marked `fitHold` (`STORED_FIT_HOLD_ON`). Optional; absent = off. */
   fitHold?: boolean;
+  /** Text boxes marked `pptText` (`PPT_TEXT_ON`). Optional; absent = off. */
+  pptText?: boolean;
+  /** Percentage paragraph gaps of the line (`GAP_OF_LINE_ON`). Optional; absent = off. */
+  gapOfLine?: boolean;
+  /** An embedded object drawn as its preview picture (`OLE_PREVIEW_ON`). Optional; absent = off. */
+  olePreview?: boolean;
   /**
    * 0.16.0 N7 (d): a line series without its own width stored at its chart style's (`CHART_LINE_STYLE_ON`). Optional;
    * absent = off.
@@ -89,6 +97,12 @@ export const VERSION_BIT_FIT_HOLD = 16384;
 export const VERSION_BIT_CHART_LINE_STYLE = 4096;
 /** N7 check, `CHART_AXIS_READ_ON`: the next free bit past every track's. */
 export const VERSION_BIT_CHART_AXIS_READ = 8192;
+/** PowerPoint's baselines (`PPT_TEXT_ON`). */
+export const VERSION_BIT_PPT_TEXT = 32768;
+/** PowerPoint's percentage paragraph gaps (`GAP_OF_LINE_ON`). */
+export const VERSION_BIT_GAP_OF_LINE = 65536;
+/** Embedded objects as their preview pictures (`OLE_PREVIEW_ON`). */
+export const VERSION_BIT_OLE_PREVIEW = 131072;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -114,7 +128,10 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.svgBlip ? VERSION_BIT_SVG_BLIP : 0) +
     (f.fitHold ? VERSION_BIT_FIT_HOLD : 0) +
     (f.chartLineStyle ? VERSION_BIT_CHART_LINE_STYLE : 0) +
-    (f.chartAxisRead ? VERSION_BIT_CHART_AXIS_READ : 0)
+    (f.chartAxisRead ? VERSION_BIT_CHART_AXIS_READ : 0) +
+    (f.pptText ? VERSION_BIT_PPT_TEXT : 0) +
+    (f.gapOfLine ? VERSION_BIT_GAP_OF_LINE : 0) +
+    (f.olePreview ? VERSION_BIT_OLE_PREVIEW : 0)
   );
 }
 
@@ -152,6 +169,9 @@ export const CONVERTER_VERSION = converterVersion({
   fitHold: STORED_FIT_HOLD_ON,
   chartLineStyle: CHART_LINE_STYLE_ON,
   chartAxisRead: CHART_AXIS_READ_ON,
+  pptText: PPT_TEXT_ON,
+  gapOfLine: GAP_OF_LINE_ON,
+  olePreview: OLE_PREVIEW_ON,
 });
 
 /**

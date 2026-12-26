@@ -116,6 +116,9 @@ describe('picture keys and deck-embedded faces (B3 fonts, plan §4.2 fix 1)', ()
     expect(key(matched, avenir)).not.toBe(key(inputs(), avenir));
     expect(key(inputs({ fonts: visibleFonts([...LIBRARY]) }), avenir)).toBe(key(inputs(), avenir));
     // The real font hides the match: the key is the one of a library that never had it.
+    // The same file drawn at another size is another picture.
+    const sized = LIBRARY.map((f) => ({ ...f, scale: 0.94 }));
+    expect(key(inputs({ fonts: sized }))).not.toBe(key(inputs({ fonts: LIBRARY })));
     const real = { family: 'avenir', file: { hash: 'avenir-real' } };
     expect(key(inputs({ fonts: visibleFonts([...LIBRARY, ...match, real]) }), avenir)).toBe(
       key(inputs({ fonts: [...LIBRARY, real] }), avenir),

@@ -351,6 +351,13 @@ export const TextStyle = z.object({
   transform: z.enum(['none', 'uppercase']).default('none'),
   /** How lines are spaced: ordo's (`lineHeight` × size) or LibreOffice/PowerPoint's (design/27 §6). */
   lineModel: z.enum(['ordo', 'office']).catch('ordo').optional(),
+  /**
+   * true on an imported box (`PPT_TEXT_ON`), with `lineModel` 'office': baselines where PowerPoint puts them, by the
+   * font's own ascent (`officeAscent`), each font's own stand-in tried first, and a character bullet in its font's
+   * regular weight. Absent: a whole size below the line's top, the box's stand-ins in their order, the first word's
+   * weight. An older build strips it.
+   */
+  pptText: z.boolean().optional(),
   /** Space between the box and the text on each side; replaces `padding` when present. */
   insets: z.object({ l: length, t: length, r: length, b: length }).optional(),
   /** false: lines never wrap (PowerPoint wrap="none"); they grow from their alignment. */
@@ -361,7 +368,17 @@ export const TextStyle = z.object({
    * The shrink scale in use: PowerPoint's stored normAutofit, or the last fit. Kept by edits while the text
    * still fits at it (design/27 §11).
    */
-  fitScale: z.object({ font: z.number().min(0.01).max(1), spacing: z.number().min(0).max(1) }).optional(),
+  fitScale: z
+    .object({
+      font: z.number().min(0.01).max(1),
+      spacing: z.number().min(0).max(1),
+      /**
+       * Logical px of one point of the file's slide, on a `pptText` box: PowerPoint rounds the shrunk sizes to whole
+       * points of the file, which are 2 px only on a 13.33 in wide slide. Absent: rounded at 2 px a point, as before.
+       */
+      ptPx: z.number().min(0.01).max(1000).optional().catch(undefined),
+    })
+    .optional(),
   /**
    * true on an imported shrink-to-fit box nobody has edited (0.16.0 N4, `STORED_FIT_HOLD_ON`): drawn at `fitScale`
    * (else full size) even when the text overflows there, as PowerPoint draws the file. An edit of the box's text, size
@@ -1590,6 +1607,8 @@ export type Media = z.infer<typeof Media>;
 export const FontStandIn = z.object({
   family: z.string().min(1).max(300),
   weight: z.number().min(0).max(1000),
+  /** The size it is drawn at, as a share of the text's (`FontMatchFace.scale`); absent: 1. */
+  scale: z.number().min(0.5).max(2).optional().catch(undefined),
 });
 export type FontStandIn = z.infer<typeof FontStandIn>;
 
