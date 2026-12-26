@@ -659,7 +659,10 @@ const RECORDED = {
   // Then the search for a word's ends moved from text/cursor.ts to text/wordRange.ts (0.29.0): the same pixels.
   // Slide transitions and animations (design/36; same pixels, PRERENDER_VERSION unchanged): what moves is drawn on the live layers
   // only (parts.ts and transition-*.ts, excluded above), and a picture holds the finished slide.
-  digest: '2fd8afc590cfa0b4fba93d38a84772e65c1b92398e744a549d62f58598b2d42a',
+  // Charts at PowerPoint's measures (CHART_PPT_ON; PRERENDER_VERSION unchanged): every chart laid out that way carries the
+  // mark `chartPpt` in its picture's key (`drawnPart`), so its stored pictures are keyed anew; a bare progress bar, which
+  // carries none, keeps its layout and its unsnapped lines, and no other object's drawing changed.
+  digest: '32cf16844f45f7ca151701220ee11bf78c814a628a2f1f56ad1a28ec2a033fdc',
 };
 
 /** The source without comments and layout. */
