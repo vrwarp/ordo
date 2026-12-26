@@ -322,11 +322,24 @@ test('edit a text box by touch: move, resize, rotate, double-tap, nudge, undo, s
     expect(Math.abs(size.h - (b0.h - 200))).toBeLessThanOrEqual(15);
 
     // Rotate: the rotate handle sits 64 screen px out from the box, above it unless that is off the
-    // slide (this box is now near the top, so it flips below: touchGeometry.ts). Drag it a quarter turn.
+    // canvas, which is the slide and the work area around it (touchGeometry.ts). Drag it a quarter turn.
     const cx = moved.x + size.w / 2;
     const cy = moved.y + size.h / 2;
     const c = at(cx, cy);
-    const { angle } = rotaterSpot({ x: moved.x, y: moved.y, w: size.w, h: size.h, rotation: 0 }, scale, 64);
+    const canvas = (await page.locator('.canvasbox .konvajs-content').boundingBox())!;
+    const { angle } = rotaterSpot(
+      {
+        x: moved.x + (sb.x - canvas.x) / scale,
+        y: moved.y + (sb.y - canvas.y) / scale,
+        w: size.w,
+        h: size.h,
+        rotation: 0,
+      },
+      scale,
+      64,
+      canvas.width / scale,
+      canvas.height / scale,
+    );
     const dir = (deg: number) => ({
       x: Math.sin((deg * Math.PI) / 180),
       y: -Math.cos((deg * Math.PI) / 180),
