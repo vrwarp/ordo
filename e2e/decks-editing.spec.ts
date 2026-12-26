@@ -78,7 +78,7 @@ async function menu(page: Page, name: string, ...items: string[]): Promise<void>
 
 type Box = { x: number; y: number; w: number; h: number };
 const cards = (page: Page) => page.locator('.ed-slide-card');
-const canvas = (page: Page) => page.locator('.canvasbox .konvajs-content').first();
+const canvas = (page: Page) => page.locator('.canvasbox [data-stage-box]').first();
 /** A place on the slide, in its 1920 × 1080. */
 async function at(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
   const b = (await canvas(page).boundingBox())!;

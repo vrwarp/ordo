@@ -277,7 +277,7 @@ test('editor: an imported file’s own layouts, colours and themes are there for
         'ctrTitle',
         'subTitle:1',
       ]);
-      const canvas = page.locator('.canvasbox .konvajs-content').first();
+      const canvas = page.locator('.canvasbox [data-stage-box]').first();
       const middle = async (o: { box: { x: number; y: number; w: number; h: number } }) => {
         const b = (await canvas.boundingBox())!;
         return [

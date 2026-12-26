@@ -117,7 +117,7 @@ function song(): Uint8Array {
 /** The editor's canvas as drawn, and the colour at a logical slide point. */
 async function canvas(page: Page, file: string): Promise<(x: number, y: number) => [number, number, number]> {
   await frames(page);
-  const png = await page.locator('.canvasbox .konvajs-content').first().screenshot({ path: file });
+  const png = await page.locator('.canvasbox [data-stage-box]').first().screenshot({ path: file });
   const img: Pixels = decodePng(png);
   return (x, y) => {
     const px = Math.min(img.width - 1, Math.round((x * img.width) / 1920));

@@ -277,7 +277,7 @@ test('an input method: the candidate window opens at the caret, Escape and Enter
   await expect(field).toBeFocused();
 
   // The field the canvas types through (where the IME anchors its window) is on the stage, by the text.
-  const stage = (await page.locator('.canvasbox .konvajs-content').first().boundingBox())!;
+  const stage = (await page.locator('.canvasbox [data-stage-box]').first().boundingBox())!;
   const f = (await field.boundingBox())!;
   const noteTop = await canvasPoint(page, note.box.x, note.box.y);
   const noteEnd = await canvasPoint(page, note.box.x + note.box.w, note.box.y + note.box.h);
@@ -330,7 +330,7 @@ test('an input method: the candidate window opens at the caret, Escape and Enter
 
 /** The screen colour at a slide point (1920x1080), from a 1x1 screenshot of the canvas. */
 async function screenRgbAt(page: Page, x: number, y: number): Promise<[number, number, number]> {
-  const b = (await page.locator('.canvasbox .konvajs-content').first().boundingBox())!;
+  const b = (await page.locator('.canvasbox [data-stage-box]').first().boundingBox())!;
   const clip = { x: Math.round(b.x + (x / 1920) * b.width), y: Math.round(b.y + (y / 1080) * b.height) };
   const d = decodePng(await page.screenshot({ clip: { ...clip, width: 1, height: 1 } })).data;
   return [d[0]!, d[1]!, d[2]!];

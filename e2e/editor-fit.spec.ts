@@ -19,6 +19,7 @@ import {
   closePanel,
   ED1_OFF,
 } from './editorhelpers.ts';
+import { decodePng } from './png.ts';
 import { portOf } from './ports.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -386,6 +387,158 @@ test('the floating bar fits its pane with the drawer open, and never covers the 
     }
   }
   test.info().annotations.push({ type: 'floating bar', description: JSON.stringify(report) });
+});
+
+test('every handle of a box at, or past, the slide edges is whole in the pane and works', async ({
+  page,
+}) => {
+  const a = await hubApi(PORT);
+  const p = await importDeck(a, deck);
+  const note = announcement(p);
+  const boxNow = async () =>
+    slidesOf((await editorState(page)).draft!)[1]!.objects.find((o) => o.id === note.id)!.box;
+  for (const [name, box] of [
+    ['near the full height', { x: 200, y: 40, w: 890, h: 1000, rotation: 0 }],
+    ['the whole slide', { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }],
+    ['larger than the slide', { x: -200, y: -200, w: 2320, h: 1480, rotation: 0 }],
+  ] as const) {
+    const full = (await (await a.get(`presentations/${p.id}`)).json()) as PresentationRec;
+    const stored = slidesOf(full)[1]!.objects.find((o) => o.id === note.id)!;
+    stored.box = { ...box };
+    expect((await a.put(`presentations/${p.id}`, { data: full })).ok()).toBe(true);
+    await openEditor(page, PORT, p.id);
+    await openSlide(page, 2);
+    await selectObject(page, stored);
+    await frames(page);
+    await page.screenshot({ path: join(OUT, `handles-${name.replaceAll(' ', '-')}.png`) });
+    const slide = (await page.locator('.canvasbox [data-stage-box]').first().boundingBox())!;
+    const pane = (await page.locator('.canvasbox').boundingBox())!;
+    const handles = await handleRects(page);
+    expect(handles.map((h) => h.name)).toContain('rotater');
+    expect(handles).toHaveLength(9);
+    const off = handles.filter(
+      (h) =>
+        h.x < pane.x - 1.5 ||
+        h.y < pane.y - 1.5 ||
+        h.x + h.w > pane.x + pane.width + 1.5 ||
+        h.y + h.h > pane.y + pane.height + 1.5,
+    );
+    expect(off, `handles off the pane (${name})`).toEqual([]);
+    const bar = (await page.locator('.ed-floating-bar .ed-floating-inner').boundingBox())!;
+    expect(
+      handles.filter((h) => overlaps(bar, h)).map((h) => h.name),
+      `handles under the bar (${name})`,
+    ).toEqual([]);
+
+    // The bottom right handle, held where it is drawn: the box grows or shrinks by the drag alone, no jump.
+    const zoom = slide.width / 1920;
+    const br = handles.find((h) => h.name === 'bottom-right')!;
+    const from = { x: br.x + br.w / 2, y: br.y + br.h / 2 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 60, from.y - 40, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => Math.abs((await boxNow()).w - (box.w - 60 / zoom))).toBeLessThan(4);
+    expect(Math.abs((await boxNow()).h - (box.h - 40 / zoom))).toBeLessThan(4);
+
+    // The rotate handle, a quarter turn about the box's centre.
+    await frames(page);
+    const now = await boxNow();
+    const c = await canvasPoint(page, now.x + now.w / 2, now.y + now.h / 2);
+    const rot = (await handleRects(page)).find((h) => h.name === 'rotater')!;
+    const r = { x: rot.x + rot.w / 2, y: rot.y + rot.h / 2 };
+    await page.mouse.move(r.x, r.y);
+    await page.mouse.down();
+    await page.mouse.move(c.x - (r.y - c.y), c.y + (r.x - c.x), { steps: 12 });
+    await page.mouse.up();
+    await expect.poll(async () => (await boxNow()).rotation).toBe(90);
+    await page.keyboard.press('Control+s');
+    await expect.poll(async () => (await editorState(page)).dirty).toBe(false);
+  }
+});
+
+test('an object off the slide is seen faded in the work area, selected there and dragged back', async ({
+  page,
+}) => {
+  const a = await hubApi(PORT);
+  const p = await importDeck(a, deck);
+  const note = announcement(p);
+  const full = (await (await a.get(`presentations/${p.id}`)).json()) as PresentationRec;
+  const slide = slidesOf(full)[1]!;
+  const stored = slide.objects.find((o) => o.id === note.id)!;
+  // Wholly left of the slide; a filled box so its pixels can be read.
+  stored.box = { x: -420, y: 400, w: 400, h: 240, rotation: 0 };
+  (stored as unknown as { boxFill: unknown }).boxFill = '#ff0000';
+  expect((await a.put(`presentations/${p.id}`, { data: full })).ok()).toBe(true);
+  await openEditor(page, PORT, p.id);
+  await openSlide(page, 2);
+  await page.getByLabel('Canvas zoom').selectOption('0.5');
+  await frames(page);
+  await page.screenshot({ path: join(OUT, 'off-slide.png') });
+  const pane = (await page.locator('.canvasbox').boundingBox())!;
+  expect(
+    (await handleRects(page)).filter((h) => h.x + h.w > pane.x && h.y + h.h > pane.y),
+    'no handle shows with nothing selected',
+  ).toEqual([]);
+
+  // On a light page a shadow instead: nothing by the words is lighter than the page.
+  const setPane = (v: string) =>
+    page.evaluate((c) => {
+      document.querySelector<HTMLElement>('.canvasbox')!.style.background = c;
+      const K = (window as unknown as { Konva: { stages: { draw(): void }[] } }).Konva;
+      K.stages[0]!.draw();
+    }, v);
+  await setPane('rgb(190, 190, 190)');
+  await frames(page);
+  const lit = decodePng(await page.screenshot());
+  const [la, lb] = [await canvasPoint(page, -440, 380), await canvasPoint(page, -20, 640)];
+  let lighter = 0;
+  let shaded = 0;
+  for (let y = Math.round(la.y); y < lb.y; y++)
+    for (let x = Math.round(la.x); x < lb.x; x++) {
+      const i = (y * lit.width + x) * 4;
+      if (Math.min(lit.data[i]!, lit.data[i + 1]!, lit.data[i + 2]!) > 194) lighter++;
+      else if (lit.data[i]! < 180) shaded++;
+    }
+  expect(lighter, 'no glow on a light page').toBe(0);
+  expect(shaded, 'the shadow around the words').toBeGreaterThan(100);
+  await setPane('');
+  await frames(page);
+
+  // Its dark words have a light glow on the dark page: pixels lighter than the page or the faded words (both under 25).
+  const img = decodePng(await page.screenshot());
+  const [tl, br] = [await canvasPoint(page, -420, 400), await canvasPoint(page, -20, 640)];
+  let light = 0;
+  for (let y = Math.round(tl.y); y < br.y; y++)
+    for (let x = Math.round(tl.x); x < br.x; x++) {
+      const i = (y * img.width + x) * 4;
+      if (Math.min(img.data[i]!, img.data[i + 1]!, img.data[i + 2]!) > 45) light++;
+    }
+  expect(light, 'the glow around the words').toBeGreaterThan(100);
+
+  // A press on empty work area clears; a box select from there takes the object.
+  await selectObject(page, stored);
+  await page.screenshot({ path: join(OUT, 'off-slide-selected.png') });
+  const from = await canvasPoint(page, -460, 340);
+  await page.mouse.click(from.x, from.y);
+  await expect.poll(async () => (await editorState(page)).objectIds).toEqual([]);
+  const to = await canvasPoint(page, -5, 700);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await editorState(page)).objectIds).toEqual([note.id]);
+
+  // Dragged back on to the slide.
+  const at = await canvasPoint(page, -220, 520);
+  const back = await canvasPoint(page, 700, 520);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(back.x, back.y, { steps: 10 });
+  await page.mouse.up();
+  const boxNow = async () =>
+    slidesOf((await editorState(page)).draft!)[1]!.objects.find((o) => o.id === note.id)!.box;
+  await expect.poll(async () => Math.abs((await boxNow()).x - 500)).toBeLessThan(15);
 });
 
 /** Choose a family in a font list. */

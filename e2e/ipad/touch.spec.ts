@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { type APIRequestContext, expect, type Locator, type Page, request, test } from '@playwright/test';
-import { rotaterAngle } from '../../apps/operator/src/views/editor/touchGeometry.ts';
+import { rotaterSpot } from '../../apps/operator/src/views/editor/touchGeometry.ts';
 import { HubProcess } from '../hubproc.ts';
 import { portOf } from '../ports.ts';
 import { touchDevice } from '../touchdevice.ts';
@@ -258,7 +258,7 @@ test('edit a text box by touch: move, resize, rotate, double-tap, nudge, undo, s
     await page.evaluate((id) => {
       location.hash = `#/edit/${id}`;
     }, p.id);
-    const stage = page.locator('.konvajs-content');
+    const stage = page.locator('.canvasbox [data-stage-box]');
     await expect(stage).toBeVisible();
     await expect(page.locator('.canvasbox')).toHaveCSS('touch-action', 'none');
     const sb = (await stage.boundingBox())!;
@@ -326,7 +326,7 @@ test('edit a text box by touch: move, resize, rotate, double-tap, nudge, undo, s
     const cx = moved.x + size.w / 2;
     const cy = moved.y + size.h / 2;
     const c = at(cx, cy);
-    const angle = rotaterAngle({ x: moved.x, y: moved.y, w: size.w, h: size.h, rotation: 0 }, scale, 64);
+    const { angle } = rotaterSpot({ x: moved.x, y: moved.y, w: size.w, h: size.h, rotation: 0 }, scale, 64);
     const dir = (deg: number) => ({
       x: Math.sin((deg * Math.PI) / 180),
       y: -Math.cos((deg * Math.PI) / 180),
@@ -385,7 +385,7 @@ test('a focused property field stays above the (simulated) software keyboard', a
       location.hash = `#/edit/${id}`;
     }, p.id);
     await shot(page, 'editor');
-    const stage = page.locator('.konvajs-content');
+    const stage = page.locator('.canvasbox [data-stage-box]');
     await expect(stage).toBeVisible();
     const sb = (await stage.boundingBox())!;
     await stage.tap({ position: { x: sb.width / 2, y: sb.height / 2 } });

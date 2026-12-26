@@ -123,7 +123,7 @@ test('a tap selects a shape with its text, a long press the text alone, a drag m
     await page.evaluate((id) => {
       location.hash = `#/edit/${id}`;
     }, p.id);
-    const stage = page.locator('.konvajs-content');
+    const stage = page.locator('.canvasbox [data-stage-box]');
     await expect(stage).toBeVisible({ timeout: 20_000 });
     const sb = (await stage.boundingBox())!;
     const scale = sb.width / 1920;
@@ -217,7 +217,7 @@ test('a tap or a long press on an imported background selects nothing; a drag fr
     await page.evaluate((id) => {
       location.hash = `#/edit/${id}`;
     }, p.id);
-    const stage = page.locator('.konvajs-content');
+    const stage = page.locator('.canvasbox [data-stage-box]');
     await expect(stage).toBeVisible({ timeout: 20_000 });
     const sb = (await stage.boundingBox())!;
     const scale = sb.width / 1920;
@@ -272,7 +272,7 @@ test('a locked lyric stays put under a finger drag; a tap on its badge unlocks i
     await page.evaluate((id) => {
       location.hash = `#/edit/${id}`;
     }, p.id);
-    const stage = page.locator('.konvajs-content');
+    const stage = page.locator('.canvasbox [data-stage-box]');
     await expect(stage).toBeVisible({ timeout: 20_000 });
     const sb = (await stage.boundingBox())!;
     const scale = sb.width / 1920;

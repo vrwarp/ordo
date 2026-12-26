@@ -105,7 +105,7 @@ describe('the canvas is sized from its measured pane (PR 69 CI)', () => {
 
   it('fits the slide in the pane less its margins, at the zoom, with the device scale', () => {
     const f = canvasFit({ w: 984, h: 580 }, false, 'fit', 2)!;
-    expect(f.scale).toBeCloseTo((580 - 48) / 1080, 9);
+    expect(f.scale).toBeCloseTo((580 - 64) / 1080, 9);
     expect(f.w).toBeCloseTo(1920 * f.scale, 9);
     expect(f.h).toBeCloseTo(1080 * f.scale, 9);
     expect(f.density).toBeCloseTo(f.scale * 2, 9);

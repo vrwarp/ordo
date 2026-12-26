@@ -106,7 +106,7 @@ async function withEsv(page: Page, how: 'up' | 'down') {
 }
 
 async function spot(page: Page, x: number, y: number): Promise<[number, number]> {
-  const c = (await page.locator('.canvasbox canvas').first().boundingBox())!;
+  const c = (await page.locator('.canvasbox [data-stage-box]').first().boundingBox())!;
   return [c.x + (x / 1920) * c.width, c.y + (y / 1080) * c.height];
 }
 const card = (page: Page, n: number) => page.locator('[data-slide-id]').nth(n - 1);

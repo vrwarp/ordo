@@ -68,7 +68,7 @@ test('picture and shape Effects in the docked panel are 44 px targets; a tap app
     await page.evaluate((id) => {
       location.hash = `#/edit/${encodeURIComponent(id)}`;
     }, p.id);
-    const stage = page.locator('.canvasbox .konvajs-content');
+    const stage = page.locator('.canvasbox [data-stage-box]');
     await expect(stage).toBeVisible({ timeout: 20_000 });
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
     const draft = () =>

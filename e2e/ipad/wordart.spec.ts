@@ -31,7 +31,7 @@ test('Add → Text inserts in one tap; the Text look, its Style looks and All be
     await page.evaluate((id) => {
       location.hash = `#/edit/${encodeURIComponent(id)}`;
     }, song.id);
-    await expect(page.locator('.canvasbox .konvajs-content')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.canvasbox [data-stage-box]')).toBeVisible({ timeout: 20_000 });
     const draft = () =>
       page.evaluate(
         () => (window as unknown as { __ordo: { editor(): { draft: Pres } } }).__ordo.editor().draft,

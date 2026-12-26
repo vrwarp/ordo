@@ -10,7 +10,7 @@ import { floatingBarSpot } from '../src/views/editor/touchGeometry.ts';
 
 /** The stage as SlideCanvas sizes it: Fit × zoom, centred in the pane. */
 function stageIn(pane: { w: number; h: number }, zoom: number) {
-  const fit = Math.min((pane.w - 24) / 1920, (pane.h - 48) / 1080);
+  const fit = Math.min((pane.w - 64) / 1920, (pane.h - 64) / 1080);
   const w = Math.max(160, 1920 * fit * zoom);
   const h = Math.max(90, 1080 * fit * zoom);
   return { scale: w / 1920, stage: { x: (pane.w - w) / 2, y: (pane.h - h) / 2, w, h } };

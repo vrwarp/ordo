@@ -1,29 +1,79 @@
 import type { Box } from '@ordo/domain';
 
 /**
- * Where the transformer's rotate handle goes on a touch screen (degrees around the box, 0 = above, as
- * Konva's rotateAnchorAngle). The stage clips anything outside the slide, so a handle `offset` screen px
- * above a box near the top edge could not be touched: it moves below the box, else to its right, else left.
+ * Where the transformer's rotate handle goes: `angle` in degrees around the box (0 = above, Konva's
+ * rotateAnchorAngle) and `offset` in screen px past the box's edge (Konva's rotateAnchorOffset; negative is
+ * inside the box). The canvas (`areaW` x `areaH`, in `box`'s units: the slide and the work area around it) clips
+ * what lies outside it, so a handle that would fall off it above the
+ * box goes below, else to the right, else left; when no side has room (a box that fills it) it goes
+ * inside the box, at the bottom first (the floating bar docks at the top).
  */
-export function rotaterAngle(box: Box, scale: number, offset: number, slideW = 1920, slideH = 1080): number {
-  // Konva puts the handle `offset` px past the box edge along the chosen direction, in the box's own
-  // (rotated) frame: work out where each candidate lands on screen and take the first one on the slide.
+export function rotaterSpot(
+  box: Box,
+  scale: number,
+  offset: number,
+  areaW = 1920,
+  areaH = 1080,
+): { angle: number; offset: number } {
+  // The handle lies on a ray from the box's centre, turned with the box: `d` px along it on screen.
   const margin = 16;
+  const right = areaW * scale - margin;
+  const bottom = areaH * scale - margin;
   const cx = (box.x + box.w / 2) * scale;
   const cy = (box.y + box.h / 2) * scale;
-  const rot = ((box.rotation ?? 0) * Math.PI) / 180;
-  for (const a of [0, 180, 90, 270]) {
-    const rad = (a * Math.PI) / 180;
-    const edge = (a % 180 === 0 ? box.h / 2 : box.w / 2) * scale;
-    const lx = Math.sin(rad) * (edge + offset);
-    const ly = -Math.cos(rad) * (edge + offset);
-    const sx = cx + lx * Math.cos(rot) - ly * Math.sin(rot);
-    const sy = cy + lx * Math.sin(rot) + ly * Math.cos(rot);
-    if (sx >= margin && sx <= slideW * scale - margin && sy >= margin && sy <= slideH * scale - margin) {
-      return a;
-    }
+  const side = (angle: number) => {
+    const rad = ((angle + (box.rotation ?? 0)) * Math.PI) / 180;
+    return {
+      ux: Math.sin(rad),
+      uy: -Math.cos(rad),
+      edge: ((angle % 180 === 0 ? box.h : box.w) / 2) * scale,
+    };
+  };
+  const inArea = (x: number, y: number) =>
+    x >= margin - 0.01 && x <= right + 0.01 && y >= margin - 0.01 && y <= bottom + 0.01;
+  for (const angle of [0, 180, 90, 270]) {
+    const { ux, uy, edge } = side(angle);
+    const d = edge + offset;
+    if (inArea(cx + ux * d, cy + uy * d)) return { angle, offset };
   }
-  return 0;
+  for (const angle of [180, 0, 90, 270]) {
+    const { ux, uy, edge } = side(angle);
+    // `offset` inside the box's edge, or inside the canvas's where the box runs past it: clear of the resize
+    // anchor, which `shiftsIntoView` puts there.
+    const leavesX = Math.abs(ux) < 1e-9 ? Infinity : ((ux > 0 ? areaW * scale : 0) - cx) / ux;
+    const leavesY = Math.abs(uy) < 1e-9 ? Infinity : ((uy > 0 ? areaH * scale : 0) - cy) / uy;
+    const d = Math.min(edge, leavesX, leavesY) - offset;
+    // Too near the centre it could not turn the box steadily.
+    if (d >= 24 && inArea(cx + ux * d, cy + uy * d)) return { angle, offset: d - edge };
+  }
+  return { angle: 0, offset };
+}
+
+/**
+ * How far to draw each resize handle from its own point so that it lies whole on the canvas (`area`: the
+ * slide and the work area around it; all in the same unit), which clips anything outside it: a handle past its
+ * edge could not be seen or grabbed. Such a handle slides to `inset` from the edge. Where two would meet
+ * within `gap` (a box mostly off the canvas), the one nearest its own point is moved and the other stays put.
+ */
+export function shiftsIntoView(
+  points: readonly { x: number; y: number }[],
+  area: { w: number; h: number },
+  inset: number,
+  gap: number,
+): { x: number; y: number }[] {
+  const shifts = points.map((p) => ({
+    x: Math.min(Math.max(p.x, inset), area.w - inset) - p.x,
+    y: Math.min(Math.max(p.y, inset), area.h - inset) - p.y,
+  }));
+  const far = (i: number) => Math.hypot(shifts[i]!.x, shifts[i]!.y);
+  const placed: { x: number; y: number }[] = [];
+  for (const i of points.map((_, k) => k).sort((a, b) => far(a) - far(b))) {
+    const at = { x: points[i]!.x + shifts[i]!.x, y: points[i]!.y + shifts[i]!.y };
+    if (far(i) > 0 && placed.some((q) => Math.hypot(q.x - at.x, q.y - at.y) < gap)) {
+      shifts[i] = { x: 0, y: 0 };
+    } else placed.push(at);
+  }
+  return shifts;
 }
 
 /**
@@ -47,7 +97,7 @@ export function objectToolsSpot(
   const cy = stage.y + (box.y + box.h / 2) * scale;
   let top = cy - hh * scale - 24;
   let bottom = cy + hh * scale + 24;
-  // The rotate handle sits `reach` px out on one side (angle 0 above, 180 below: touchGeometry rotaterAngle).
+  // The rotate handle sits `reach` px out on one side (angle 0 above, 180 below: `rotaterSpot`; 0 when it is inside the box).
   if (rotater.angle === 0) top -= rotater.reach;
   if (rotater.angle === 180) bottom += rotater.reach;
   const x = Math.round(Math.min(Math.max(4, cx - bar.w / 2), Math.max(4, pane.w - bar.w - 4)));
@@ -79,7 +129,8 @@ export function floatingBarSpot(
   bar: { w: number; h: number },
   opts?: {
     hasRotateHandle?: boolean;
-    rotateOffset?: number;
+    /** Where the rotate handle is (`rotaterSpot`): 50 px above the box when left out. */
+    rotater?: { angle: number; offset: number };
     avoidInsideTop?: boolean;
     clearOf?: Box;
     avoidTopRight?: { w: number; h: number };
@@ -89,7 +140,7 @@ export function floatingBarSpot(
   const stageW = stage.w ?? 1920 * scale;
   const stageH = stage.h ?? 1080 * scale;
   const hasRotate = opts?.hasRotateHandle ?? true;
-  const rotateOffset = opts?.rotateOffset ?? 50;
+  const rotater = opts?.rotater ?? { angle: 0, offset: 50 };
 
   const rad = ((box.rotation ?? 0) * Math.PI) / 180;
   const hh = (Math.abs(box.w * Math.sin(rad)) + Math.abs(box.h * Math.cos(rad))) / 2;
@@ -98,8 +149,9 @@ export function floatingBarSpot(
   const boxTop = cy - hh * scale;
   const boxBottom = cy + hh * scale;
 
-  // Desktop Konva resize anchors are 10x10 (5px overhang); rotate handle sits `rotateOffset` out from top edge.
-  const handleY = cy - ((box.h / 2) * scale + rotateOffset) * Math.cos(rad);
+  // Desktop Konva resize anchors are 10x10 (5px overhang); the rotate handle sits where `rotater` says.
+  const handleEdge = ((rotater.angle % 180 === 0 ? box.h : box.w) / 2) * scale;
+  const handleY = cy - (handleEdge + rotater.offset) * Math.cos(rad + (rotater.angle * Math.PI) / 180);
   const edgeTop = boxTop - (opts?.around?.top ?? 6);
   const edgeBottom = boxBottom + (opts?.around?.bottom ?? 6);
   const anchorTop = hasRotate ? Math.min(edgeTop, handleY - 6) : edgeTop;
@@ -127,7 +179,8 @@ export function floatingBarSpot(
     }
   } else {
     // 3b. Tall / full-slide frame: dock cleanly inside the top edge, clear of resize & rotate handles.
-    let dockY = Math.max(8, Math.round(boxTop + 14));
+    // A box that runs past the pane has its top handles at the pane's edge (`shiftsIntoView`).
+    let dockY = Math.round(Math.max(boxTop, 0) + 14);
     if (hasRotate && handleY >= dockY - 6 && handleY <= dockY + bar.h + 6) {
       dockY = Math.round(handleY + 10);
     }

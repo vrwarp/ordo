@@ -564,7 +564,7 @@ for (const [name, viewport] of [
       expect(bar!.x + bar!.width).toBeLessThanOrEqual(viewport.width);
       // The comments cover neither the top bar nor the slide.
       const panel = (await page.locator('.comments-panel').boundingBox())!;
-      const sheet = (await page.locator('.canvasbox canvas').first().boundingBox())!;
+      const sheet = (await page.locator('.canvasbox [data-stage-box]').first().boundingBox())!;
       expect(bar!.y + bar!.height).toBeLessThanOrEqual(panel.y);
       expect(sheet.x + sheet.width <= panel.x + 1 || sheet.y + sheet.height <= panel.y + 1).toBe(true);
       await page.getByRole('button', { name: 'Close comments' }).tap();
