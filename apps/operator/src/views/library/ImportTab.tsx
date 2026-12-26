@@ -18,6 +18,7 @@ import {
   PPTX_NATIVE_JOB,
   type PptxImportChoice,
   picturesOffered,
+  pro7Added,
   pro7Problems,
   readImportChoice,
   readPro7Fonts,
@@ -39,6 +40,7 @@ export function JobCard({ id, title }: { id: string; title: string }) {
   const pid = jobResultPresentationId(job);
   const state = job?.state ?? 'queued';
   const problems = pro7Problems(job);
+  const added = pro7Added(job);
   return (
     <div className="import-row" data-import-job>
       <div className="row">
@@ -51,6 +53,16 @@ export function JobCard({ id, title }: { id: string; title: string }) {
       {job?.error && (
         <div className="banner red small" role="alert">
           {job.error}
+        </div>
+      )}
+      {added.length > 0 && (
+        <div className="small" data-import-configuration>
+          Added from ProPresenter’s Configuration:
+          <ul>
+            {added.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
         </div>
       )}
       {problems.length > 0 && (
@@ -382,8 +394,13 @@ export function ImportTab() {
                   <span className="prop-section-title">ProPresenter 7</span>
                   <span className="muted small">
                     Drop individual .pro presentations, playlists, bundles or a .zip of the ProPresenter
-                    library here. Media found alongside is uploaded. Builds, macros, timers, looks and stage
-                    layouts are skipped and listed in the log.
+                    library here. Media found alongside is uploaded. Builds, timers and audience looks are
+                    skipped and listed in the log.
+                  </span>
+                  <span className="muted small">
+                    To bring in ProPresenter’s settings, first drop a .zip of its Configuration folder:
+                    lighting macros, stage layouts, plain messages and the CCLI license number. Presentations
+                    and playlists imported after that use its macros.
                   </span>
                   <DropZone
                     accept=".pro,.proplaylist,.probundle,.zip,application/zip"

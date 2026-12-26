@@ -24,6 +24,7 @@ import {
   onlyJobSaves,
   hubHasLibreOffice,
   picturesOffered,
+  pro7Added,
   pro7Problems,
   rebaseOnJobs,
   PPTX_EXTEND_KEY,
@@ -557,13 +558,26 @@ describe('pro7Problems', () => {
   it("lists a ProPresenter import's warnings and errors, not its other lines", () => {
     const log = [
       'reading zip',
-      '[info] a.pro: skipped macros (1)',
-      '[warn] a.pro: x',
+      '12:00:00 [info] a.pro: skipped macros (1)',
+      '12:00:00 [warn] a.pro: x',
       '[error] b.pro: y',
-      '[warn] font not available: Impact',
+      '12:00:01 [warn] font not available: Impact',
     ];
     expect(pro7Problems(job('pro7-import', log))).toEqual(['a.pro: x', 'b.pro: y']);
     expect(pro7Problems(job('pptx-native', log))).toEqual([]);
     expect(pro7Problems(undefined)).toEqual([]);
+  });
+});
+
+describe('pro7Added', () => {
+  const job = (result: unknown) =>
+    ({ id: 'j', kind: 'pro7-import', state: 'done', progress: 1, log: [], result }) as Job;
+  it('says what a Configuration added, and when it added nothing', () => {
+    expect(
+      pro7Added(job({ configuration: { lightingPresets: ['Next'], stageLooks: ['A', 'B'], messages: [] } })),
+    ).toEqual(['Lighting presets: Next (Settings → MIDI)', 'Stage looks: A, B (Settings → Looks)']);
+    expect(pro7Added(job({ configuration: {} }))).toHaveLength(1);
+    expect(pro7Added(job({}))).toEqual([]);
+    expect(pro7Added(undefined)).toEqual([]);
   });
 });
