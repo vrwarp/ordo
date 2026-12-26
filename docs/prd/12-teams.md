@@ -104,9 +104,9 @@ team without knowing.
 
 ### T11. The deck I need is only with the team
 
-Ben prepares Sunday's playlist in Booth. "Your decks" lists Omar's deck, which the team has and Booth does not: "Ask Omar to
-share it with Booth". **Done when** he knows why it is missing and whom to ask. Managing the team does not let him share what
-is Omar's.
+Ben prepares Sunday's playlist in Booth. "Your decks" lists Omar's deck, which the team can view and Booth does not have: "Ask
+Omar to share it with Booth". **Done when** he knows why it is missing and whom to ask. If the team can edit the deck, he shares
+it himself ([prd/13](13-sharing.md), S2); that comes from the deck's share and not from managing the team.
 
 ## Who can do what
 

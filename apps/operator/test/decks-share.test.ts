@@ -18,12 +18,14 @@ import {
   askWhom,
   boothToo,
   boothWarning,
+  fileNewsWords,
   fromFolder,
   knownShares,
   nobodyFound,
   shareChoices,
   shareLines,
   shareSent,
+  takeOutWords,
   targetsFor,
   wholeAddress,
 } from '../src/decks/shareRules.ts';
@@ -194,10 +196,52 @@ describe('what is said', () => {
       teams: ['t', 'x'],
     };
     expect(knownShares(a, [{ id: 't', name: 'Youth' }])).toEqual(['Booth: can edit', 'Youth, your team']);
-    expect(askWhom(a, 'deck')).toBe('Only Ben can share this deck. Ask them to share it.');
+    expect(askWhom(a, 'deck')).toBe('Whoever can edit this deck in Decks can share it. Ask Ben.');
     // To a PIN too: an account of one's own is not enough for it, only Booth or an admin is.
     expect(askWhom({ can: 'edit' }, 'folder')).toBe(
       'This folder belongs to the church. An admin or someone with Booth can share it.',
+    );
+  });
+
+  it('before something is taken out of a folder: only when somebody loses it', () => {
+    expect(takeOutWords('deck', { gains: [], loses: [] }, { owner: 'Omar' })).toBeUndefined();
+    const text = takeOutWords(
+      'deck',
+      { gains: [], loses: ['Booth', 'Youth', 'Ben'], playlists: 1 },
+      { owner: 'Omar', me: 'Ben' },
+    );
+    expect(text).toContain('The deck goes back to Omar, who is told.');
+    expect(text).toContain('Who loses access: you, Booth and Youth.');
+    expect(text).toContain('1 playlist uses this deck.');
+    expect(takeOutWords('deck', { gains: [], loses: ['Youth'] }, {})).toContain('stays in My decks');
+  });
+
+  it('to an owner, of what somebody else did', () => {
+    const n = { kind: 'presentation' as const, id: 'd', name: 'Story night', about: '', by: 'Ben', at: '' };
+    const booth = { kind: 'booth' as const };
+    const cleo = { with: { kind: 'user' as const, id: 'c' }, name: 'Cleo' };
+    const say = (o: object) => fileNewsWords({ ...n, ...o });
+    expect(say({ share: { with: booth, now: 'edit' } })).toBe(
+      'Ben shared your deck “Story night” with Booth: can edit.',
+    );
+    expect(say({ share: { with: booth, was: 'edit' }, by: undefined })).toBe(
+      'Somebody with the booth PIN took your deck “Story night” out of Booth.',
+    );
+    expect(say({ share: { ...cleo, was: 'edit', now: 'view' } })).toBe(
+      'Ben changed how your deck “Story night” is shared with Cleo: can view now.',
+    );
+    expect(say({ share: { ...cleo, was: 'edit' } })).toBe(
+      'Ben stopped sharing your deck “Story night” with Cleo.',
+    );
+    expect(say({ move: { from: { id: 'f', name: 'Youth slides' } } })).toBe(
+      'Ben took your deck “Story night” out of the folder “Youth slides”. It is in My decks.',
+    );
+    expect(say({ link: { now: 'comment' } })).toBe(
+      'Ben made a link to your deck “Story night”: people without an account can view it and comment.',
+    );
+    expect(say({ link: {} })).toBe('Ben ended a link to your deck “Story night”.');
+    expect(say({ move: { to: {} }, kind: 'folder' })).toBe(
+      'Ben moved your folder “Story night” to another folder.',
     );
   });
 

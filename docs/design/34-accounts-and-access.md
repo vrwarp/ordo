@@ -9,7 +9,7 @@ Packages and apps involved:
   each person.
 - `packages/protocol`, `packages/client`: who is signed in, what they may open, the new refusals.
 
-Status: **phases 1 to 4 built** (2026-12-25, 0.21.0), team managers since (0.22.0), phase 5 not. §13 says what differs from the plan below and what has
+Status: **phases 1 to 4 built** (2026-12-25, 0.21.0), team managers since (0.22.0), sharing by whoever can edit (0.24.0, [prd/13](../prd/13-sharing.md)), phase 5 not. §13 says what differs from the plan below and what has
 not been tried. Nothing was tried against the real Google.
 
 ## 1. The shape
@@ -157,7 +157,18 @@ Set for each person on the People page. The two are independent.
   **can edit**. Booth is a fixed entry in the same Share window.
 - A folder's shares apply to everything inside it. Access is the sum of all shares; there is no "deny". Moving a deck
   says who gains and who loses access before it happens.
-- The owner decides who it is shared with. Anyone who can view a deck can make a copy, which is their own and private.
+- **Whoever can edit it can share it**, as in Google Docs: with people, teams, Booth, everyone in Decks and by link, and can
+  change or end what others gave. There is no switch for this; to keep a deck to oneself, share it as "can view". Being able
+  to edit only through Booth does not count, and a PIN shares nothing but taking out of Booth: it has no name.
+- Moving it takes "can edit" on it, on the folder it is in and on the one it goes to. Taking it out of a folder is the same
+  move, to no folder: it is then in its owner's My decks, with the shares of its own. This asks first only when somebody
+  gains or loses access.
+- Only the owner archives and deletes it and gives it away, and nobody ends the owner's own access. The owner is not asked
+  but **told**: one line at the top of Decks for each change that still stands (`file_news`), with Undo where they could
+  undo it, links included. The line goes when things are as before, or with OK. Whoever puts a deck into a shared folder leaves
+  to that folder who has it: when the folder is shared or moved, the folder's owner is told, not the owner of each deck in it.
+  The access log has every share and link, and every move that is of somebody else's thing or changes who has it.
+- Anyone who can view a deck can make a copy, which is their own and private.
 - Decks shows My decks, Shared with me, one entry for each team, and Everyone.
 
 ### 4.3 Teams
@@ -177,7 +188,7 @@ makes a team** and is its first **team manager**; a manager is always one of its
   and the Teams page tells admins that it has none. Teams from before managers have none either until an admin names one.
 - A manager adds people who have Decks already. Inviting somebody to Ordo, and what they may open, stays with admins; the page
   that finds nobody names them.
-- Managing a team gives no right over its files: only a deck's owner shares it with Booth.
+- Managing a team gives no right over its files: that is for whoever can edit them, manager or not.
 - Whoever is put into a team, or made its manager, by somebody else reads so at the top of Decks until they say OK.
 - Making a team, each change of its people and managers, leaving and deleting are in the access log.
 
@@ -187,7 +198,8 @@ someone leaves the church, an admin hands their files to another person.
 ### 4.4 Booth and private files
 
 - Booth lists only what is shared with Booth, whoever is signed in there, the owner included. Someone preparing a
-  playlist under their own account also finds "Your decks", with **Share with Booth and add**.
+  playlist under their own account also finds "Your decks", with **Share with Booth and add** for those they own or can edit
+  in Decks; for one they only view it says whom to ask.
 - The check is made by the hub twice: when a deck is added to a playlist, and at Go live
   (`/internal/golive/:playlistId`, `apps/hub/src/libproc.ts`, which today resolves whatever the playlist names).
 - Sharing is by reference, not a copy. A correction by the speaker on Saturday night reaches the booth.

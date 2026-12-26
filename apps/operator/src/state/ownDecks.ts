@@ -12,7 +12,7 @@ import { errorText, toast } from './toasts.ts';
  */
 type OwnDecks = {
   list?: OwnDeckRow[];
-  /** What others share with them and not with Booth: `owner` is whom to ask. */
+  /** What others share with them and not with Booth: `may`: theirs to share too, else `owner` is whom to ask. */
   asks?: OwnDeckRow[];
   /** Decks being shared now. */
   sharing: Record<string, true>;
@@ -34,6 +34,10 @@ export async function loadOwnDecks(): Promise<OwnDeckRow[]> {
     return useOwnDecks.getState().list ?? [];
   }
 }
+
+/** The title of a deck of theirs that Booth does not have, or undefined; and whether they can share it. */
+export const shareable = (s: OwnDecks, id: string): OwnDeckRow | undefined =>
+  s.list?.find((d) => d.id === id) ?? s.asks?.find((d) => d.may && d.id === id);
 
 export const forgetOwnDecks = (): void => useOwnDecks.setState({ list: undefined, asks: undefined });
 
@@ -79,7 +83,7 @@ export function deckArrives(id: string, ms = 4000): Promise<boolean> {
 }
 
 /**
- * Share one's own deck with Booth, as can edit (§4.4: a typo can be fixed on Sunday), and wait until Booth has it. False:
+ * Share a deck of one's own, or one that is theirs to edit, with Booth, as can edit (§4.4: a typo can be fixed on Sunday), and wait until Booth has it. False:
  * it did not work, and a message said why.
  */
 export async function shareWithBooth(id: string): Promise<boolean> {
@@ -87,7 +91,10 @@ export async function shareWithBooth(id: string): Promise<boolean> {
   try {
     const json: ShareReq = { with: { kind: 'booth' }, can: 'edit' };
     await api<SharesRes>(`/presentations/${encodeURIComponent(id)}/shares`, { method: 'PUT', json });
-    useOwnDecks.setState((s) => ({ list: s.list?.filter((d) => d.id !== id) }));
+    useOwnDecks.setState((s) => ({
+      list: s.list?.filter((d) => d.id !== id),
+      asks: s.asks?.filter((d) => d.id !== id),
+    }));
     await deckArrives(id);
     return true;
   } catch (e) {

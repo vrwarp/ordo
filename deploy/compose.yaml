@@ -1,9 +1,12 @@
 # ordo hub on the Synology NAS (Container Manager → Project). See deploy/README.md.
 services:
   ordo-hub:
-    # A pinned build. Newer ones: the sha-<commit> tags at https://hub.docker.com/r/vrwarp/ordo-hub/tags
-    # (`edge` follows main and changes with every merge).
-    image: vrwarp/ordo-hub:sha-78cd411
+    # `edge` is the newest build of main. To stay on one build or go back to it, name its sha-<commit> tag from
+    # https://hub.docker.com/r/vrwarp/ordo-hub/tags instead.
+    image: vrwarp/ordo-hub:edge
+    # Building the project fetches the newest `edge`; without this the NAS keeps the one it has. It needs the internet.
+    # A restart, of the hub or the NAS, fetches nothing and keeps the build that ran.
+    pull_policy: always
     container_name: ordo-hub
     restart: unless-stopped
     # tini -> supervisor -> live + library processes; the supervisor stops both within 5 s of SIGTERM.
@@ -13,7 +16,7 @@ services:
       ORDO_TRUSTED_PROXY: 172.16.0.0/12 # DSM reverse proxy source on the Docker bridge
       ORDO_TZ: America/Los_Angeles # venue time zone on first run; Settings → General → Time zone afterwards
       ORDO_PORT: "8080"
-      # Accounts (deploy/README.md section 6), from ordo 0.21.0 on: a newer image than the one named above.
+      # Accounts (deploy/README.md section 6), from ordo 0.21.0 on.
       # ORDO_GOOGLE_CLIENT_ID: "….apps.googleusercontent.com"
       # ORDO_GOOGLE_CLIENT_SECRET: "…"
       # ORDO_ADMIN_EMAILS: name@example.org

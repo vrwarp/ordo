@@ -10,7 +10,7 @@ import { useFileDrop } from '../lib/fileDrop.ts';
 import { useVenueLive } from '../lib/venueLive.ts';
 import { useSession } from '../state/session.ts';
 import { guardedLogout } from '../state/signOut.ts';
-import { deleteFolder, patchFolder } from './actions.ts';
+import { deleteFolder, patchFolder, takeOut } from './actions.ts';
 import { useBibleOn } from './bibleOn.ts';
 import { DeckCard } from './DeckCard.tsx';
 import {
@@ -22,12 +22,14 @@ import {
   type HomeLists,
   isInside,
   marksOf,
+  mayMove,
   opened,
   type Place,
   type Shelf,
   whereIs,
 } from './deckList.ts';
 import { ask } from './dialogs.ts';
+import { FileNewsLines } from './FileNewsLines.tsx';
 import { TeamHead, TeamNews } from './TeamParts.tsx';
 import { isPin, openPlace, useFolder } from './homeStore.ts';
 import { importFiles, SERVICE_RUNS } from './importing.ts';
@@ -132,6 +134,7 @@ export function Shelves(props: {
           </p>
         )}
         <TeamNews lists={lists} />
+        <FileNewsLines />
         <Side lists={lists} shelf={shelf} row={row} searching={!!found} phone={phone} onOpen={go} />
         <section
           className="decks-main"
@@ -400,6 +403,10 @@ export function folderItems(lists: HomeLists, shelf: Shelf, row: FolderRow): Men
         if (name && name !== folder.name) void patchFolder(folder, { name });
       },
     },
+    takeout: {
+      label: `Take out of “${lists.folders.get(folder.parentId ?? '')?.name ?? ''}”`,
+      onSelect: () => void takeOut('folder', folder.id),
+    },
     move: { label: 'Move…', onSelect: () => ask({ do: 'move', what: 'folder', id: folder.id }) },
     delete: {
       label: 'Delete the folder…',
@@ -410,7 +417,10 @@ export function folderItems(lists: HomeLists, shelf: Shelf, row: FolderRow): Men
         ),
     },
   };
-  return folderActs(access).map((a) => one[a]);
+  return folderActs(access, {
+    moves: mayMove(lists, access, folder.parentId),
+    inFolder: !!folder.parentId && lists.folders.has(folder.parentId),
+  }).map((a) => one[a]);
 }
 
 /** What happens to what is inside a folder that is deleted: nothing but losing the folder, and what it gave. */

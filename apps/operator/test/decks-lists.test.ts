@@ -13,6 +13,7 @@ import {
   homeLists,
   isInside,
   marksOf,
+  mayMove,
   opened,
   type Reader,
   whereIs,
@@ -283,6 +284,36 @@ describe('a card', () => {
     expect(folderActs(theirs())).toEqual(['share']);
     expect(folderActs(theirs({ can: 'edit' }))).toEqual(['share', 'inside', 'rename']);
     expect(folderActs(own)).toEqual(['share', 'inside', 'rename', 'move', 'delete']);
+    // Theirs to edit, and in a folder they may change too: moved and taken out, never archived or deleted.
+    const shared = { moves: true, inFolder: true };
+    expect(deckActs(theirs({ can: 'edit', share: true }), false, shared)).toEqual([
+      'copy',
+      'rename',
+      'share',
+      'downloads',
+      'move',
+      'takeout',
+    ]);
+    expect(folderActs(theirs({ can: 'edit', share: true }), shared)).toEqual([
+      'share',
+      'inside',
+      'rename',
+      'move',
+      'takeout',
+    ]);
+  });
+
+  it('may be moved by whoever may edit it and the folder it is in', () => {
+    const edit = theirs({ can: 'edit', share: true });
+    const l = lists([], access({}, { open: edit, look: theirs() }), maria, [folder('open'), folder('look')]);
+    expect(mayMove(l, edit, undefined)).toBe(true);
+    expect(mayMove(l, edit, 'open')).toBe(true);
+    expect(mayMove(l, edit, 'look')).toBe(false);
+    // In a folder they do not see.
+    expect(mayMove(l, edit, 'hidden')).toBe(false);
+    // Only lent to Booth: edited there, and nothing more.
+    expect(mayMove(l, theirs({ can: 'edit' }), undefined)).toBe(false);
+    expect(mayMove(l, own, 'hidden')).toBe(true);
   });
 });
 
