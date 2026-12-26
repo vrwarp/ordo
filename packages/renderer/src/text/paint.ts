@@ -747,7 +747,7 @@ function buildPlan(o: TextObject, l: RichLayout): PaintPlan {
   const styleOf = (run: number): RunStyle => {
     let s = styles.get(run);
     if (!s) {
-      s = resolveRunStyle(style, run < 0 ? undefined : o.runs?.[run]);
+      s = resolveRunStyle(style, run < 0 ? undefined : o.runs?.[run], o.text);
       styles.set(run, s);
     }
     return s;

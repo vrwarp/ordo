@@ -117,6 +117,23 @@ describe("the browser parse measures tables with the library's faces (as the hub
     expect(faces('U', false, false)).toBeUndefined();
   });
 
+  it('measures a match drawn at another size as it is drawn', () => {
+    const metrics = () => ({
+      lineHeight: 1.2,
+      ascent: 0.9,
+      descent: 0.3,
+      advance: (cp: number) => (cp === 65 ? 0.5 : undefined),
+      kern: () => -0.1,
+    });
+    const face = faceSourceOf([{ family: 'M', weight: 400, italic: false, scale: 0.5, metrics }])(
+      'M',
+      false,
+      false,
+    )!;
+    expect([face.lineHeight, face.ascent, face.descent]).toEqual([0.6, 0.45, 0.15]);
+    expect([face.advance(65), face.advance(66), face.kern!(65, 65)]).toEqual([0.25, undefined, -0.05]);
+  });
+
   it("asks a match's slice for its metrics only when its range covers the character", () => {
     const read: string[] = [];
     const slice = (name: string, unicodeRange: string | undefined, glyphs: Record<string, number>) => ({

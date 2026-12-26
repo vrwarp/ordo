@@ -22,6 +22,7 @@ import { pictureFxLo } from './pictureFxLo.ts';
 import { refit } from './refit.ts';
 import { runShadow } from './runShadow.ts';
 import { textOutline } from './textOutline.ts';
+import { textPlace } from './textPlace.ts';
 
 /** Every rule, in report order. */
 export const COMPAT_REGISTRY = [
@@ -32,6 +33,7 @@ export const COMPAT_REGISTRY = [
   cellRows,
   escZero,
   pictureFxLo,
+  textPlace,
 ] as const;
 
 export type CompatRule = (typeof COMPAT_REGISTRY)[number]['key'];

@@ -1,6 +1,7 @@
 import { isSymbolFont, paraLabels } from '@ordo/domain';
 import type { TextObject } from '@ordo/domain';
 
+import { fallbacksFor } from './metricFamilies.ts';
 import type { BulletSpec, Itemized } from './types.ts';
 
 /*
@@ -18,7 +19,8 @@ import type { BulletSpec, Itemized } from './types.ts';
  * This file adds what drawing needs: the font (the bullet's own family, else the paragraph's first run's;
  * a symbol font's mapped character is drawn in the run's family), the size (`sizePct` × the paragraph's
  * main size, applied by lines.ts) and the colour (its own, else the first run's). Weight, slant, language,
- * shadow and outline are the first run's, as PowerPoint draws them; the label is drawn in the paragraph's
+ * shadow and outline are the first run's, as PowerPoint draws them (but a character in a font of its own is drawn in
+ * that font's regular weight, measured on PowerPoint for the web: an imported text, `TextStyle.pptText`); the label is drawn in the paragraph's
  * direction, so a right-to-left number reads as its paragraph does.
  */
 
@@ -31,11 +33,14 @@ export function paraBullets(o: TextObject, it: Itemized): (BulletSpec | null)[] 
     if (!text || !b) return null;
     const sr = p.runs[0]!;
     const first = sr.style;
+    const own = b.fontFamily && !isSymbolFont(b.fontFamily) ? b.fontFamily : undefined;
+    const family = own ?? first.family;
+    const ppt = o.style.pptText === true;
     return {
       text,
-      family: b.fontFamily && !isSymbolFont(b.fontFamily) ? b.fontFamily : first.family,
-      fallbacks: first.fallbacks,
-      weight: first.weight,
+      family,
+      fallbacks: ppt ? fallbacksFor(family, o.style.fallbackFonts ?? []) : first.fallbacks,
+      weight: ppt && own && 'char' in b ? 400 : first.weight,
       italic: first.italic,
       sizePct: b.sizePct ?? 1,
       color: b.color ?? first.color,

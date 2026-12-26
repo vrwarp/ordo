@@ -185,6 +185,42 @@ describe('metric matches', () => {
   });
 });
 
+describe('a substitute whose widths are only near (`asWide`)', () => {
+  const px = (css: string) => Number(/([\d.]+)px/.exec(css)![1]);
+  const cambria = (extra: Partial<FaceRequest> = {}): FaceRequest => ({
+    ...req('Cambria'),
+    fallbacks: ['Caladea'],
+    sizePx: 100,
+    asWide: true,
+    ...extra,
+  });
+
+  it("draws Cambria's text larger in Caladea, by its weight and slant, only when asked", () => {
+    const r = new FontResolver();
+    r.loaded({ family: 'Caladea', internal: 'o0000aaaa' });
+    expect(px(r.font(cambria()))).toBeCloseTo(105, 6);
+    expect(px(r.font(cambria({ weight: 700 })))).toBeCloseTo(102.5, 6);
+    expect(px(r.font(cambria({ italic: true })))).toBeCloseTo(103.5, 6);
+    expect(px(r.font(cambria({ weight: 700, italic: true })))).toBeCloseTo(101.5, 6);
+    expect(px(r.font(cambria({ asWide: undefined })))).toBe(100);
+    // Another family in Caladea, and one whose substitute has its widths.
+    expect(px(r.font(cambria({ family: 'Georgia' })))).toBe(100);
+    r.loaded({ family: 'Carlito', internal: 'o0000bbbb' });
+    expect(px(r.font(cambria({ family: 'Calibri', fallbacks: ['Carlito', 'Caladea'] })))).toBe(100);
+  });
+
+  it("leaves the size alone in the font itself, a deck's own copy too, and while no substitute has loaded", () => {
+    const r = new FontResolver();
+    expect(px(r.font(cambria()))).toBe(100);
+    r.loaded({ family: 'Caladea', internal: 'o0000aaaa' });
+    r.loaded({ family: 'Cambria', internal: 'o0000cccc', scope: 'deck' });
+    expect(px(r.scoped('deck').font(cambria()))).toBe(100);
+    expect(px(r.font(cambria()))).toBeCloseTo(105, 6);
+    r.loaded({ family: 'Cambria', internal: 'o0000dddd' });
+    expect(px(r.font(cambria()))).toBe(100);
+  });
+});
+
 describe('FontResolver', () => {
   it('registers every face of a family under one fresh name and uses it only once loaded', async () => {
     const h = fakeHost();

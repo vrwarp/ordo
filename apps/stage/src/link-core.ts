@@ -17,6 +17,7 @@ import {
   type SlideContent,
   fontRowKey,
   visibleFonts,
+  scaleField,
 } from '@ordo/domain';
 import { checkInvariants, isLiveStateShape } from '@ordo/live-state';
 import { APP_VERSION, type OutputConfigRes, type OutputHealth } from '@ordo/protocol';
@@ -596,6 +597,7 @@ export class StageLinkCore {
           weight: f.weight,
           style: f.style === 'italic' ? 'italic' : 'normal',
           ...(f.standIn && f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+          ...scaleField(f),
           data,
         };
         this.sentFonts.add(id);

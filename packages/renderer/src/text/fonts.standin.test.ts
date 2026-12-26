@@ -98,6 +98,28 @@ describe('standInFields', () => {
     expect(faceKey(face('X', 'h'))).toBe('h|400|normal|');
     expect(faceKey({ ...face('X', 'h'), standIn: false })).toBe('h|400|normal|');
     expect(faceKey(AVENIR[0]!)).toBe('geom300|400|normal||substitute|standin');
+    expect(faceKey({ ...AVENIR[0]!, scale: 0.94 })).toBe('geom300|400|normal||substitute|standin|x0.94');
+  });
+});
+
+describe('a match drawn at another size', () => {
+  it('is registered with it (`size-adjust`), and only then', async () => {
+    const got: [string, FontFaceDescriptors][] = [];
+    const r = new FontResolver({
+      set: { add: () => undefined, delete: () => undefined },
+      data: async () => new ArrayBuffer(1),
+      face: (name, _data, descriptors) => {
+        got.push([name, descriptors]);
+        return { load: async () => undefined };
+      },
+      timer: () => () => undefined,
+    });
+    const standIn = { family: 'Geist', weight: 400, scale: 0.94 };
+    await r.sync([...LIBRARY, face('Aptos', 'geist', 400, standInFields({ family: 'Aptos', standIn }))]);
+    expect(got.filter(([, d]) => 'sizeAdjust' in d).map(([, d]) => d)).toEqual([
+      { weight: '400', style: 'normal', sizeAdjust: '94%' },
+    ]);
+    expect(got).toHaveLength(LIBRARY.length + 1);
   });
 });
 

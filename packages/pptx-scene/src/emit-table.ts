@@ -312,6 +312,7 @@ function emitTableGroup(ctx: EmitCtx, e: TableElement, out: SlideObject[]): void
           frame: ctx.frame,
           log: ctx.log,
           ...(ctx.lo ? { lo: true } : {}),
+          ...(ctx.pptText ? { links: true } : {}),
           ...(overText(ctx) ? { plain: true } : {}),
         }),
     },
@@ -334,6 +335,7 @@ function cellRich(ctx: EmitCtx, body: TextBody, plain: boolean): RichText | unde
     frame: ctx.frame,
     log: ctx.log,
     ...(ctx.lo ? { lo: true } : {}),
+    ...(ctx.pptText ? { links: true } : {}),
     ...(plain ? { plain: true } : {}),
   });
   if (rich && !overText(ctx)) {

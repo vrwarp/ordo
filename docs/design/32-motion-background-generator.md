@@ -140,7 +140,7 @@ screen starts from it. Opened in the mixer and used again it becomes one of the 
 reason no version may change its look once it was released: `golden/look1.webp` and `golden/look2.webp` hold them to it.
 (`uLook` and `LIVELY` in the shaders say which, constants in each program.)
 
-**The movement of light and shadow** (recipes of version 3, from 0.26.0 on). Before, nearly all that moved was the
+**The movement of light and shadow** (recipes of version 3, from 0.27.0 on). Before, nearly all that moved was the
 pattern and the particles. Now the haze drifts through the light, except on water, which glitters by itself, and a shadow
 moves as what it is (`sways.ts`):
 

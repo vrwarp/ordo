@@ -745,6 +745,12 @@ export type PptwebArgs = {
   /** `--merge DIR...`: summarize earlier runs' `results.json` into `--out` instead of running. */
   merge: string[];
   worst: number;
+  /** The native column's faces: this machine's, a fresh hub's, or a hub's whose offers were taken (hub-faces.ts). */
+  faces: 'host' | 'hub' | 'offers';
+  /** With `offers`: a JSON table like `FONT_MATCHES`, tried before it. */
+  tryFaces?: string;
+  /** Where Google's files are kept between runs. */
+  fontCache?: string;
 };
 
 export function parsePptwebArgs(argv: readonly string[]): PptwebArgs {
@@ -758,6 +764,7 @@ export function parsePptwebArgs(argv: readonly string[]): PptwebArgs {
     resume: false,
     merge: [],
     worst: 40,
+    faces: 'host',
   };
   const value = (i: number, name: string) => {
     const v = argv[i];
@@ -774,6 +781,12 @@ export function parsePptwebArgs(argv: readonly string[]): PptwebArgs {
     else if (v === '--chromium') a.chromium = value(++i, v);
     else if (v === '--fresh-lo') a.freshLo = true;
     else if (v === '--resume') a.resume = true;
+    else if (v === '--faces') {
+      const m = value(++i, v);
+      if (m !== 'host' && m !== 'hub' && m !== 'offers') throw new Error('--faces takes host, hub or offers');
+      a.faces = m;
+    } else if (v === '--try-faces') a.tryFaces = value(++i, v);
+    else if (v === '--font-cache') a.fontCache = value(++i, v);
     else if (v === '--category') a.categories.push(value(++i, v));
     else if (v === '--deck') a.decks.push(value(++i, v));
     else if (v === '--worst') {
@@ -791,6 +804,7 @@ export function parsePptwebArgs(argv: readonly string[]): PptwebArgs {
     else if (merging) a.merge.push(v);
     else throw new Error(`unexpected ${v}: decks come from --corpus`);
   }
+  if (a.tryFaces && a.faces !== 'offers') throw new Error('--try-faces belongs to --faces offers');
   if (merging && !a.merge.length) throw new Error('--merge takes the run folders to merge');
   return a;
 }

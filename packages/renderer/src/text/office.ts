@@ -1,7 +1,7 @@
 import type { TextStyle } from '@ordo/domain';
 
 import { fitSwitches } from './fitSwitches.ts';
-import type { ParaStyle } from './types.ts';
+import type { FontEnv, ParaStyle } from './types.ts';
 
 /*
  * The LibreOffice line model and autofit (design/27 §6 steps 7 and 10), ported from
@@ -66,8 +66,9 @@ export const MIN_FONT_SCALE = 0.01;
 /**
  * Shrink-to-fit scales. `stored`: PowerPoint's stored scale (`TextStyle.fitScale`), whose spacing is drawn
  * the PowerPoint way (`officeLine`'s `reduce`); without it, `spacing` is LibreOffice's spacing scale k.
+ * `ptPx`: px of a point of the file, with `stored` (`fitScale.ptPx`): sizes are rounded to its points and gaps stay.
  */
-export type FitScale = { font: number; spacing: number; stored?: boolean };
+export type FitScale = { font: number; spacing: number; stored?: boolean; ptPx?: number };
 
 /** No shrinking. */
 export const NO_FIT: FitScale = { font: 1, spacing: 1 };
@@ -83,10 +84,18 @@ export function lineProportion(para: ParaStyle, lineHeight: number): number {
 }
 
 /**
+ * The least share of a tight line (under 100 %) PowerPoint keeps above the baseline: taken off the top, the cut stops
+ * there (measured at 70 to 80 %, most of them with a stored lnSpcReduction).
+ */
+const TOP_SHARE = 0.75;
+
+/**
  * Height of one line and where its baseline sits below the line's top, in the office model. `F` is the
  * line's main size after autofit, `k` the autofit spacing scale, `lineHeight` the box's (`TextStyle`), used
  * when the paragraph sets no spacing of its own. `reduce` (> 0 only at PowerPoint's stored scale): the
- * lnSpcReduction subtracted from the proportional spacing, single spacing included, in place of k.
+ * lnSpcReduction subtracted from the proportional spacing, single spacing included, in place of k. `ascent`: PowerPoint's
+ * baseline as a share of F (`TextStyle.pptText`, `officeAscent`); a line under 100 % then loses its height above the
+ * text, as PowerPoint draws it. Absent: LibreOffice's, F, and at most 80 % of a line under 100 %.
  */
 export function officeLine(
   F: number,
@@ -94,11 +103,13 @@ export function officeLine(
   k: number,
   lineHeight = OFFICE_SINGLE,
   reduce = 0,
+  ascent?: number,
 ): { height: number; ascent: number } {
   const natural = OFFICE_SINGLE * F;
+  const base = (ascent ?? 1) * F;
   if (para.lineSpacingPx !== null) {
     const h = para.lineSpacingPx * k;
-    return { height: h, ascent: F + (h - natural) };
+    return { height: h, ascent: base + (h - natural) };
   }
   let p = lineProportion(para, lineHeight);
   let scale = k;
@@ -108,12 +119,27 @@ export function officeLine(
     p = Math.max(0, p - reduce);
     scale = 1;
   } else if (p === 1)
-    return { height: natural, ascent: F }; // single spacing: k leaves it alone
+    return { height: natural, ascent: base }; // single spacing: k leaves it alone
   // 0.16.0 fit floor: ordo's k never takes a line below the smaller of single spacing and its own spacing (an 80 %
   // paragraph under k 0.8 stayed 64 % high and its lines ran into each other: church#14/6).
   else if (scale < 1 && fitSwitches().fitFloor) floor = natural * Math.min(1, p);
   const h = Math.max(floor, natural * p * scale);
-  return { height: h, ascent: p < 1 ? Math.min(F, 0.8 * h) : F + (h - natural) };
+  const cut = base + (h - natural);
+  if (p < 1)
+    return { height: h, ascent: ascent === undefined ? Math.min(F, 0.8 * h) : Math.max(cut, TOP_SHARE * h) };
+  return { height: h, ascent: cut };
+}
+
+/**
+ * The first line of an imported text box (`TextStyle.pptText`): of the space a proportional spacing over 100 % adds
+ * above a line, PowerPoint keeps half over the box's first one, so 120 % text starts 0.12 × its size below the box's
+ * top inset, not 0.24. The lines after it keep the whole. Measured over the goldens' boxes at 105 to 140 %.
+ */
+export function halveTopLead(line: { height: number; ascent: number }, F: number, para: ParaStyle): void {
+  const lead = line.height - OFFICE_SINGLE * F;
+  if (para.lineSpacingPx !== null || !(lead > 0)) return;
+  line.height -= lead / 2;
+  line.ascent -= lead / 2;
 }
 
 /** The lnSpcReduction `officeLine` subtracts at `fit`: PowerPoint's, at its stored scale only. */
@@ -124,8 +150,13 @@ export function spacingReduction(fit: FitScale): number {
 /**
  * A run size under the font scale as LibreOffice's editeng sizes it: rounded to whole points before and
  * after scaling, at least 1 pt (`max(1, round(round(pt) × scale))`). Unscaled sizes are left alone.
+ *
+ * With `ptPx` (px of a point of the file, `fitScale.ptPx`), as PowerPoint draws a box it shrank: the scaled size to
+ * whole points of the file (24 pt × 85 % is drawn at 20 pt: church#31/2).
  */
-export function officeFontPx(px: number, fontScale: number): number {
+export function officeFontPx(px: number, fontScale: number, ptPx?: number): number {
+  if (ptPx !== undefined && fontScale !== 1)
+    return Math.max(1, Math.round((px / ptPx) * fontScale + 1e-6)) * ptPx;
   if (fontScale === 1) return px;
   return Math.max(1, Math.round(Math.round(px / PX_PER_PT) * fontScale)) * PX_PER_PT;
 }
@@ -171,6 +202,31 @@ export function searchFit(
 }
 
 /**
+ * Whether an imported text nobody has edited is drawn in a font match (`FontEnv.matched`) and not in its own font's
+ * widths. A match is about as wide as the font it stands for, so PowerPoint's stored scale is taken as long as the text
+ * runs over its box by less than half a line (`autofit`'s `overPx`): PowerPoint's own text does so too. A line more, a
+ * title broken in two say, and the text is made smaller until it fits (`FIT_HOLD_SUBSTITUTES_ON` stays off).
+ */
+export function nearHold(style: TextStyle, env: FontEnv): boolean {
+  return (
+    style.pptText === true &&
+    style.fitHold === true &&
+    fitSwitches().fitHold &&
+    !fitSwitches().fitHoldSubstitutes &&
+    env.metricMatch?.(style.fontFamily, style.fallbackFonts ?? []) === false &&
+    env.matched?.(style.fontFamily) === true
+  );
+}
+
+/** The steps an imported text in a font match is made smaller by, from PowerPoint's size, until it fits. */
+const NEAR_STEP = 0.02;
+
+/** How far text may run over its box at the stored scale in a font match: half a line of the box's own size. */
+export function nearHoldOver(style: TextStyle): number {
+  return 0.5 * OFFICE_SINGLE * style.fontSizePx * (style.fitScale?.font ?? 1);
+}
+
+/**
  * The autofit scales of a box (design/27 §6 step 10). `exactHeight(fit)` is the text's height laid out at
  * `fit` with measured widths; `linearHeight(fit, ref)` the same with widths scaled linearly from the layout
  * at `ref`. `spacings` are the spacing scales the search tries (the 'ordo' model has no spacing scale: 100
@@ -178,6 +234,8 @@ export function searchFit(
  * - Not 'shrink': no scaling.
  * - An imported box nobody has edited (`style.fitHold`, 0.16.0 N4): the stored scale (else full size) whether or not
  *   the text fits at it, as PowerPoint draws the file.
+ * - With `overPx` (`nearHold`: an imported text drawn in a font match): the stored scale while the text runs over its
+ *   box by no more than that, else the largest scale under it that does.
  * - The stored `fitScale` (else full size) while the text fits at it, its spacing drawn the PowerPoint way
  *   (`FitScale.stored`). The caller leaves out a stored scale that does not hold for the faces drawing the
  *   box (rich.ts `storedFitHolds`).
@@ -197,14 +255,32 @@ export function autofit(
   spacings: readonly number[] = FIT_SPACINGS,
   minFont = MIN_FONT_SCALE,
   spacingFree = false,
+  overPx?: number,
 ): FitScale {
   if (style.autofit !== 'shrink') return NO_FIT;
   const stored: FitScale = style.fitScale
-    ? { font: style.fitScale.font, spacing: style.fitScale.spacing, stored: true }
+    ? {
+        font: style.fitScale.font,
+        spacing: style.fitScale.spacing,
+        stored: true,
+        ...(style.fitScale.ptPx !== undefined ? { ptPx: style.fitScale.ptPx } : {}),
+      }
     : { font: 1, spacing: 1 };
   // 0.16.0 N4: an imported box nobody has edited is drawn at the file's scale, overflowing or not, as PowerPoint draws it.
-  if (style.fitHold === true && fitSwitches().fitHold) return stored;
-  const atStored = fitFactor(exactHeight(stored), innerH);
+  if (style.fitHold === true && fitSwitches().fitHold && overPx === undefined) return stored;
+  const at = exactHeight(stored);
+  if (overPx !== undefined) {
+    if (at <= innerH + overPx) return stored;
+    // Down from PowerPoint's size to the first that fits: a match is only slightly wide, and a fit from full size
+    // (LibreOffice's search) lands well under it.
+    const floor = Math.max(MIN_FONT_SCALE, minFont);
+    for (let n = 1; ; n++) {
+      const font = Math.max(floor, stored.font - n * NEAR_STEP);
+      const fit = { ...stored, font };
+      if (font === floor || linearHeight(fit, stored) <= innerH + overPx) return fit;
+    }
+  }
+  const atStored = fitFactor(at, innerH);
   if (atStored >= 1) return stored;
   const memo = new Map<string, number>();
   const factorAt = (fontPct: number, spacingPct: number) => {

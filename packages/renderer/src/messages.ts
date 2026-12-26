@@ -226,6 +226,8 @@ export type FontLoad = {
   standIn?: true;
   /** A font match's face of other widths than the family's (`FontFile.substitute`). */
   substitute?: true;
+  /** The size a font match's face is drawn at (`FontFile.scale`). */
+  scale?: number;
 };
 
 export type AssetJob =

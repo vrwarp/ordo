@@ -62,9 +62,10 @@ export function ImportPage() {
           </select>
         </label>
       )}
-      {shares && (
+      {/* Its line is kept when there is nothing to say: choosing a folder does not move the box under it. */}
+      {lists && folders.length > 0 && (
         <p id="import-shares" className="muted import-shares" data-folder-shares>
-          {shares}.
+          {shares ? `${shares}.` : '\u00a0'}
         </p>
       )}
       {!serviceLive && (

@@ -3,23 +3,24 @@
   "compact": {
     "firstLoadGzip": 600000
   },
+  "regularTotalLimit": 4000000,
   "apps": {
     "operator": {
-      "initial": 664198,
-      "initialGzip": 218131,
-      "css": 130984,
-      "regularTotal": 3315848,
-      "regularTotalGzip": 1150278
+      "initial": 629567,
+      "initialGzip": 205135,
+      "css": 118385,
+      "regularTotal": 3069259,
+      "regularTotalGzip": 1045221
     },
     "output": {
-      "initial": 202778,
-      "initialGzip": 60563,
-      "css": 2026
+      "initial": 194383,
+      "initialGzip": 58043,
+      "css": 2146
     },
     "stage": {
-      "initial": 410803,
-      "initialGzip": 127465,
-      "css": 8642
+      "initial": 407040,
+      "initialGzip": 126250,
+      "css": 8379
     }
   }
 }

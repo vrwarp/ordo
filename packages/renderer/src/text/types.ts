@@ -118,6 +118,11 @@ export type FaceRequest = {
   sizePx: number;
   /** ISO 15924 code of the segment's script when it needs a script fallback face ('Hebr', 'Arab', ...), else ''. */
   script: string;
+  /**
+   * Draw at the size that makes the lines as wide as the asked family's own (`metricFamilies.ts` `widthSize`) when a
+   * substitute draws it whose widths are only near: an imported text of `lineModel: 'office'` with `pptText`.
+   */
+  asWide?: true;
 };
 
 /**
@@ -137,6 +142,11 @@ export interface FontEnv {
    * Absent: assumed true (the stored scale is kept). Its answer changes only together with `generation`.
    */
   metricMatch?(family: string, fallbacks: readonly string[]): boolean;
+  /**
+   * Whether `family` is drawn in a font match (`FontFile.standIn`): another font, picked and sized to be about as wide.
+   * An imported text (`pptText`) may then keep PowerPoint's stored scale (`office.ts` `nearHold`). Absent: no.
+   */
+  matched?(family: string): boolean;
   /**
    * C3 X2b (`WARP_OUTLINE_ON`): start reading the TrueType outlines of the faces a CSS font string names (fire and
    * forget; never throws). The warp painter asks once it plans a warped object; nothing waits for it on a live draw.

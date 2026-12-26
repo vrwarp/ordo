@@ -86,6 +86,8 @@ export type FontPayload = {
   style: 'normal' | 'italic';
   /** A font match's face only (`Font.unicodeRange`). */
   unicodeRange?: string;
+  /** The size a font match's face is drawn at (`FontStandIn.scale`). */
+  scale?: number;
   data: ArrayBuffer;
 };
 

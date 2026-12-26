@@ -552,6 +552,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
           family: f.family,
           file: { hash: f.file.hash },
           ...(f.scope ? { scope: f.scope } : {}),
+          ...(f.scale ? { scale: f.scale } : {}),
         })),
       });
     } catch {

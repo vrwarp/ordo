@@ -1,4 +1,5 @@
 import type { TextObject, TextStyle } from '@ordo/domain';
+import { officeAscent } from '@ordo/domain/officeAscent.ts';
 
 import { CLAMP } from '../clamp.ts';
 import { visualOrder } from './bidi.ts';
@@ -13,6 +14,9 @@ import {
   autofit,
   fitFactor,
   lineProportion,
+  nearHold,
+  nearHoldOver,
+  halveTopLead,
   officeFontPx,
   officeLine,
   spacingReduction,
@@ -45,8 +49,9 @@ import type {
  * - Pieces fill a line while they fit; a word (pieces with no break between them) that does not fit goes to
  *   the next line; one wider than a whole line is cut between clusters (an emergency break). Trailing
  *   whitespace never counts against the width. At a wrap it hangs, outside the alignment too; at the end of
- *   a paragraph or before an a:br it is text and is aligned with the rest, as LibreOffice and PowerPoint
- *   align it (centred "Amen " sits half a space left of centred "Amen").
+ *   a paragraph or before an a:br it is text and is aligned with the rest, as LibreOffice aligns it (centred
+ *   "Amen " sits half a space left of centred "Amen"). In an imported text (`TextStyle.pptText`) it hangs there
+ *   too, as PowerPoint for the web draws it.
  * - An emergency break costs work in proportion to the line it fills, never to the rest of the word: the cut
  *   is found by galloping from the piece's start (prefixes of 1, 2, 4, ... clusters, then a bisection of the
  *   last window), cluster boundaries are found only as far as that reaches, and the rest of the piece is
@@ -120,8 +125,8 @@ export function insetsOf(style: TextStyle): { l: number; t: number; r: number; b
  * A run size under the autofit font scale, within the render bounds of runs (2-1,000 px, design/27 §3.2):
  * scaled exactly, or rounded to whole points as LibreOffice does in the office model (never below 1 pt).
  */
-export function fitSize(sizePx: number, fontScale: number, office = false): number {
-  const s = office ? officeFontPx(sizePx, fontScale) : sizePx * fontScale;
+export function fitSize(sizePx: number, fontScale: number, office = false, ptPx?: number): number {
+  const s = office ? officeFontPx(sizePx, fontScale, ptPx) : sizePx * fontScale;
   return Math.min(CLAMP.maxFontPx, Math.max(CLAMP.minRunFontPx, s));
 }
 
@@ -241,12 +246,23 @@ type Flowed = {
   /** Width of each line's bullet text (0 without one), for the ink box. */
   bulletW: number[];
   height: number;
+  /**
+   * The height its box has to hold: `height`, but without the empty paragraphs at the end of an imported text
+   * (`pptText`). PowerPoint for the web leaves them out when it shrinks a text, and in when it anchors one.
+   */
+  fitH: number;
 };
 
 /** What a soft paragraph takes from the paragraph it continues. */
 type Continued = { style: ParaStyle; F: number; rtl: boolean };
 
 const EPS = 1e-6;
+/**
+ * How far past its line a word of an imported text (`pptText`) may reach before it is cut in two, as a share of the line.
+ * PowerPoint for the web keeps a word whole that is 0.9% too wide in its own font; the rest is what a substitute's word
+ * widths are off by.
+ */
+const WORD_OVER = 0.02;
 
 /**
  * Lay out prepared paragraphs in the object's box: absolute logical coordinates (§6). Autofit never goes
@@ -288,11 +304,12 @@ export function layoutBox(
     autofit(
       style,
       innerH,
-      (f) => flowExact(f).height,
-      (f, ref) => flowParas(mm, o, prepared, bullets, env, innerW, f, shared, ref).height,
+      (f) => flowExact(f).fitH,
+      (f, ref) => flowParas(mm, o, prepared, bullets, env, innerW, f, shared, ref).fitH,
       style.lineModel === 'office' ? FIT_SPACINGS : FIT_SPACINGS.slice(0, 1),
       minFontScale,
       spacingFree(prepared, style.lineHeight),
+      nearHold(style, env) ? nearHoldOver(style) : undefined,
     );
   const laid = flowExact(fit);
   let y0 = box.y + ins.t;
@@ -328,7 +345,7 @@ export function layoutBox(
     fontScale: fit.font,
     spacingScale: fit.spacing,
     overflow:
-      fitFactor(laid.height, innerH) < 1 ||
+      fitFactor(laid.fitH, innerH) < 1 ||
       (first !== undefined && (minX < dx - 0.01 || maxX > dx + innerW + 0.01)),
     ink,
   };
@@ -375,13 +392,17 @@ function flowParas(
   const shrink = style.autofit === 'shrink';
   const wrap = style.wrap !== false;
   const k = office ? fit.spacing : 1;
+  // PowerPoint leaves the gaps between paragraphs alone in a box it shrank (the importer took a percentage gap of the
+  // shrunk line): `fitScale.ptPx`.
+  const gapK = fit.ptPx !== undefined ? 1 : k;
   // At PowerPoint's stored scale its lnSpcReduction is subtracted from proportional spacing (office.ts).
   const reduce = office ? spacingReduction(fit) : 0;
   // The spacing scale never changes a width: only a different font scale needs the linear estimate.
   const base = linear && linear.font !== fit.font ? linear : null;
-  const size = (px: number, f: FitScale) => fitSize(px, f.font, office);
+  const size = (px: number, f: FitScale) => fitSize(px, f.font, office, f.ptPx);
   // Font strings by run style, size and script: an emergency break asks for the same one on every line.
   const fonts = new Map<RunStyle, Map<number, Map<string, string>>>();
+  const asWide = office && style.pptText ? ({ asWide: true } as const) : {};
   const fontOf = (st: RunStyle, script: string, sizePx: number): string => {
     let bySize = fonts.get(st);
     if (!bySize) fonts.set(st, (bySize = new Map()));
@@ -397,6 +418,7 @@ function flowParas(
         smallCaps: st.caps === 'small',
         sizePx,
         script,
+        ...asWide,
       });
       byScript.set(script, font);
     }
@@ -491,6 +513,10 @@ function flowParas(
   const lines: LaidLine[] = [];
   const bulletWs: number[] = [];
   let y = 0;
+  // Where the last line with words ends.
+  let wordsH = 0;
+  // Lines placed so far in PowerPoint's model.
+  let first = 0;
   // The paragraph a soft paragraph continues: its style, main size and direction.
   let hard: Continued | null = null;
   // Whether a paragraph or the soft paragraphs continuing it have text: its bullet is drawn on its first
@@ -511,7 +537,7 @@ function flowParas(
     const ps = cont ? cont.style : para.style;
     const F = cont ? cont.F : ownF;
     const rtl = cont ? cont.rtl : pp.bidi.level === 1;
-    if (prev && !cont) y += (prev.style.spaceAfterPx + ps.spaceBeforePx) * k;
+    if (prev && !cont) y += (prev.style.spaceAfterPx + ps.spaceBeforePx) * gapK;
     if (!cont) hard = { style: ps, F, rtl };
 
     const queue = pp.pieces.map((p) => measure(p, runs[p.sr]!));
@@ -532,6 +558,7 @@ function flowParas(
         smallCaps: false,
         sizePx: bpx,
         script: '',
+        ...asWide,
       };
       const font = env.font(req);
       const dir = rtl ? 'rtl' : 'ltr';
@@ -540,7 +567,9 @@ function flowParas(
         const w = m.width(env.font({ ...req, sizePx: rpx }), dir, spec.lang, 0, spec.text);
         bulletW = linearWidth(w, rpx, bpx, 0, spec.text);
       } else bulletW = m.width(font, dir, spec.lang, 0, spec.text);
-      bulletBox = Math.max(bulletW, other - x0);
+      // PowerPoint starts a bullet hung out of the box at its edge, and the words the whole hanging indent after it.
+      const hang = office && style.pptText ? Math.max(other - x0, -ps.firstLinePx) : other - x0;
+      bulletBox = Math.max(bulletW, hang);
       bullet = {
         text: spec.text,
         x: 0,
@@ -766,7 +795,9 @@ function flowParas(
         }
         continue;
       }
-      if (!wrap || adv + word <= room + EPS) {
+      // A word alone on its line that is only just too wide stays whole.
+      const whole = office && style.pptText && !cur.length && word <= room * (1 + WORD_OVER);
+      if (!wrap || whole || adv + word <= room + EPS) {
         for (let q = i; q <= j; q++) push(queue[q]!);
         i = j + 1;
         continue;
@@ -828,6 +859,11 @@ function flowParas(
       // spacing still applies. An empty line between two a:br and an empty paragraph keep the paragraph's
       // spacing. LibreOffice 24.2, measured.
       const trailingBr = office && !items.length && para.soft && !prepared[pi + 1]?.para.soft;
+      // PowerPoint's baseline: the ascent of the font of the line's main size (an empty line: of its end mark).
+      const main = style.pptText
+        ? (items.find((c) => !c.style.baseline && c.size === lineF) ?? items[0] ?? runs[0])?.style.family
+        : undefined;
+      const ascent = office && style.pptText ? officeAscent(main ?? style.fontFamily) : undefined;
       const metrics = office
         ? trailingBr
           ? officeLine(
@@ -836,11 +872,14 @@ function flowParas(
               k,
               OFFICE_SINGLE,
               reduce,
+              ascent,
             )
-          : officeLine(lineF, ps, k, style.lineHeight, reduce)
+          : officeLine(lineF, ps, k, style.lineHeight, reduce, ascent)
         : ordoLine(lineF, ps, style.lineHeight);
+      if (ascent !== undefined && !first++) halveTopLead(metrics, lineF, ps);
       if (linear) {
         y += metrics.height;
+        if (items.length) wordsH = y;
         return;
       }
       const lineStart = startX(n);
@@ -848,11 +887,12 @@ function flowParas(
       const L = rtl ? 0 : lineStart;
       const tail = items[items.length - 1];
       // The paragraph's last line ends at its end or at an a:br: its trailing whitespace is text, aligned
-      // with the rest, as LibreOffice and PowerPoint align it. Only whitespace at a wrap hangs.
+      // with the rest, as LibreOffice aligns it; whitespace at a wrap hangs. PowerPoint hangs it at both.
       const last = n === broken.length - 1;
+      const aligned = last && style.pptText !== true;
       let lineW = 0;
       for (const c of items) lineW += c.a;
-      if (tail) lineW += (last ? tail.w : tail.t) - tail.a;
+      if (tail) lineW += (aligned ? tail.w : tail.t) - tail.a;
       let spaces = 0;
       for (let q = 0; q < items.length - 1; q++) spaces += items[q]!.spaces;
       const spread = ps.align === 'distribute' || (ps.align === 'justify' && !last);
@@ -883,7 +923,7 @@ function flowParas(
         segs.push({
           start: c.piece.start,
           end: c.piece.end,
-          x: isTail && odd && !last ? sx - (c.w - c.t) : sx,
+          x: isTail && odd && !aligned ? sx - (c.w - c.t) : sx,
           w: c.w,
           run: c.run,
           level: c.piece.level,
@@ -912,8 +952,9 @@ function flowParas(
       lines.push(line);
       bulletWs.push(bw);
       y += metrics.height;
+      if (items.length) wordsH = y;
     });
   }
 
-  return { lines, bulletW: bulletWs, height: y };
+  return { lines, bulletW: bulletWs, height: y, fitH: office && style.pptText && wordsH ? wordsH : y };
 }

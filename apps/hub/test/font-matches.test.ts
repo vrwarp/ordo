@@ -148,9 +148,24 @@ describe('adding a match', () => {
     const all = Object.values(FONT_MATCHES).flat();
     const faces = all.filter((f) => !f.included);
     expect(google.asked.filter((u) => u.includes('googleapis')).sort()).toEqual(
-      faces.map((f) => cssUrl(f.family, f.faceWeight)).sort(),
+      faces.map((f) => cssUrl(f.family, f.faceWeight, f.style)).sort(),
     );
     expect(hub.lib.standInFonts()).toHaveLength(faces.length * 2 + (all.length - faces.length));
+  });
+
+  it("stores a match's italics and the size it is drawn at, and is then ready", async () => {
+    await start();
+    await ask('Aptos');
+    await hub.jobs.idle();
+    const geist = (weight: number) => ({ family: 'Geist', weight, scale: 0.94 });
+    const rows = new Map((await named('Aptos')).map((f) => [`${f.weight} ${f.style}`, f.standIn]));
+    expect(Object.fromEntries(rows)).toEqual({
+      '400 normal': geist(400),
+      '400 italic': geist(400),
+      '700 normal': geist(700),
+      '700 italic': geist(700),
+    });
+    expect(await ask('Aptos')).toEqual([{ family: 'Aptos', state: 'ready' }]);
   });
 
   it('is idempotent, and a second click joins the job', async () => {

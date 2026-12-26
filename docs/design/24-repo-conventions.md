@@ -54,8 +54,9 @@ dev:origins` adds hosts entries for `*.ordo.test` and serves each role on its or
   view, Setup, the settings pages, the output and control-surface services, the preset geometry, the import
   worker) or a worker other than the core and thumbnail workers; `--check` fails on either. The operator's
   regular total (every script but the workers: what the venue PC loads before its Shell mounts, since the code
-  split) is recorded in the baseline (`regularTotal`, `regularTotalGzip`) and held to the same 8 % budget by
-  `--check`; a baseline without it is not checked on it. What only Decks' page leads to (`decks.html`, design/31) is
+  split) is recorded in the baseline (`regularTotal`, `regularTotalGzip`) and held by `--check` to a
+  fixed `regularTotalLimit` of 4,000 kB (by the owner, 2026-12-26; the same 8 % budget until then, and still where
+  a baseline names no limit), which `--write` keeps; a baseline without the total is not checked on it. What only Decks' page leads to (`decks.html`, design/31) is
   not in that total, as the venue PC never loads it: it is printed beside it (`decksOnly`). New code
   the first paint does not need is loaded when first used: pages come from the page registry
   (`apps/operator/src/pages.ts`: one memoized load per module, rendered synchronously once loaded; not

@@ -18,7 +18,16 @@ import type { Font } from './schemas.ts';
  * One face of a match: the face of `family` at `faceWeight`, registered under the missing family at `weight`. `included`:
  * its file comes with the hub (apps/hub/assets/match-fonts); absent: the hub downloads it from Google Fonts.
  */
-export type FontMatchFace = { weight: number; family: string; faceWeight: number; included?: true };
+export type FontMatchFace = {
+  weight: number;
+  family: string;
+  faceWeight: number;
+  /** The italic face; absent: the upright one. */
+  style?: 'italic';
+  /** The size it is drawn at, as a share of the text's, so that its lines are as wide as the missing font's; absent: 1. */
+  scale?: number;
+  included?: true;
+};
 
 /** The match of a missing family: `missing` as the table spells it, its faces by weight. */
 export type FontMatch = { missing: string; faces: readonly FontMatchFace[] };
@@ -69,6 +78,134 @@ export const FONT_MATCHES: Readonly<Record<string, readonly FontMatchFace[]>> = 
   'Yu Gothic UI': [
     { weight: 400, family: 'Selawik', faceWeight: 400, included: true },
     { weight: 700, family: 'Selawik', faceWeight: 600, included: true },
+  ],
+  // The fonts of Office, chosen (2026-12-26) by slides of the public PowerPoint corpus against PowerPoint for the web's own
+  // pictures of them (mean similarity of the slides measured, drawn before with ordo's default font -> after). `scale` was
+  // chosen with the face: it brings the lines to the missing font's width, so they break where PowerPoint's do.
+  // 76.1 -> 77.6 (9 slides).
+  Aptos: [
+    { weight: 400, family: 'Geist', faceWeight: 400, scale: 0.94 },
+    { weight: 700, family: 'Geist', faceWeight: 700, scale: 0.94 },
+    { weight: 400, family: 'Geist', faceWeight: 400, style: 'italic', scale: 0.94 },
+    { weight: 700, family: 'Geist', faceWeight: 700, style: 'italic', scale: 0.94 },
+  ],
+  // 76.7 -> 77.6 (9 slides).
+  'Aptos Display': [
+    { weight: 400, family: 'Source Sans 3', faceWeight: 400, scale: 0.96 },
+    { weight: 700, family: 'Source Sans 3', faceWeight: 700, scale: 0.96 },
+    { weight: 400, family: 'Source Sans 3', faceWeight: 400, style: 'italic', scale: 0.96 },
+    { weight: 700, family: 'Source Sans 3', faceWeight: 700, style: 'italic', scale: 0.96 },
+  ],
+  // 72.6 -> 76.8 (9 slides).
+  'Aptos ExtraBold': [
+    { weight: 400, family: 'Hanken Grotesk', faceWeight: 800 },
+    { weight: 700, family: 'Hanken Grotesk', faceWeight: 800 },
+    { weight: 400, family: 'Hanken Grotesk', faceWeight: 800, style: 'italic' },
+    { weight: 700, family: 'Hanken Grotesk', faceWeight: 800, style: 'italic' },
+  ],
+  // 76.1 -> 76.7 (6 slides).
+  'Aptos Narrow': [
+    { weight: 400, family: 'Roboto Condensed', faceWeight: 400 },
+    { weight: 700, family: 'Roboto Condensed', faceWeight: 700 },
+    { weight: 400, family: 'Roboto Condensed', faceWeight: 400, style: 'italic' },
+    { weight: 700, family: 'Roboto Condensed', faceWeight: 700, style: 'italic' },
+  ],
+  // 88.0 -> 89.8 (65 slides). Its bold is Calibri Light thickened, no heavier than Carlito's regular.
+  'Calibri Light': [
+    { weight: 400, family: 'Carlito', faceWeight: 400 },
+    { weight: 700, family: 'Carlito', faceWeight: 400, scale: 0.97 },
+    { weight: 400, family: 'Carlito', faceWeight: 400, style: 'italic' },
+    { weight: 700, family: 'Carlito', faceWeight: 400, style: 'italic', scale: 0.97 },
+  ],
+  // 78.3 -> 82.9 (9 slides).
+  'Gill Sans MT': [
+    { weight: 400, family: 'Quattrocento Sans', faceWeight: 400, scale: 0.94 },
+    { weight: 700, family: 'Quattrocento Sans', faceWeight: 700, scale: 0.94 },
+    { weight: 400, family: 'Quattrocento Sans', faceWeight: 400, style: 'italic', scale: 0.94 },
+    { weight: 700, family: 'Quattrocento Sans', faceWeight: 700, style: 'italic', scale: 0.94 },
+  ],
+  // 81.0 -> 83.5 (9 slides).
+  'Trebuchet MS': [
+    { weight: 400, family: 'Ubuntu Sans', faceWeight: 400 },
+    { weight: 700, family: 'Ubuntu Sans', faceWeight: 700 },
+    { weight: 400, family: 'Ubuntu Sans', faceWeight: 400, style: 'italic' },
+    { weight: 700, family: 'Ubuntu Sans', faceWeight: 700, style: 'italic' },
+  ],
+  // 85.2 -> 90.2 (6 slides).
+  Garamond: [
+    { weight: 400, family: 'Crimson Text', faceWeight: 400, scale: 0.98 },
+    { weight: 700, family: 'Crimson Text', faceWeight: 700, scale: 0.98 },
+    { weight: 400, family: 'Crimson Text', faceWeight: 400, style: 'italic', scale: 0.98 },
+    { weight: 700, family: 'Crimson Text', faceWeight: 700, style: 'italic', scale: 0.98 },
+  ],
+  // 80.3 -> 89.5 (3 slides).
+  Constantia: [
+    { weight: 400, family: 'Vollkorn', faceWeight: 400 },
+    { weight: 700, family: 'Vollkorn', faceWeight: 700 },
+    { weight: 400, family: 'Vollkorn', faceWeight: 400, style: 'italic' },
+    { weight: 700, family: 'Vollkorn', faceWeight: 700, style: 'italic' },
+  ],
+  // 80.7 -> 80.9 over Abel, a quarter too narrow (9 slides); its letters are Funnel Sans's widths within half a percent, and PowerPoint draws its
+  // bold no heavier.
+  'Grandview Display': [
+    { weight: 400, family: 'Funnel Sans', faceWeight: 300, scale: 0.98 },
+    { weight: 700, family: 'Funnel Sans', faceWeight: 300, scale: 0.98 },
+    { weight: 400, family: 'Funnel Sans', faceWeight: 300, style: 'italic', scale: 0.98 },
+    { weight: 700, family: 'Funnel Sans', faceWeight: 300, style: 'italic', scale: 0.98 },
+  ],
+  // 88.9 -> 91.5 (7 slides).
+  'Amasis MT Pro Black': [
+    { weight: 400, family: 'Alfa Slab One', faceWeight: 400, scale: 0.96 },
+    { weight: 700, family: 'Alfa Slab One', faceWeight: 400, scale: 0.96 },
+  ],
+  // 69.5 -> 71.0 (9 slides).
+  'Neue Haas Grotesk Text Pro': [
+    { weight: 400, family: 'Libre Franklin', faceWeight: 400 },
+    { weight: 700, family: 'Libre Franklin', faceWeight: 700 },
+    { weight: 400, family: 'Libre Franklin', faceWeight: 400, style: 'italic' },
+    { weight: 700, family: 'Libre Franklin', faceWeight: 700, style: 'italic' },
+  ],
+  // 91.3 -> 92.4 (7 slides).
+  'Ink Free': [
+    { weight: 400, family: 'Shadows Into Light Two', faceWeight: 400 },
+    { weight: 700, family: 'Shadows Into Light Two', faceWeight: 400 },
+  ],
+  // 81.2 -> 82.0 (8 slides).
+  'Avenir Next LT Pro': [
+    { weight: 400, family: 'Albert Sans', faceWeight: 400, scale: 0.98 },
+    { weight: 700, family: 'Albert Sans', faceWeight: 700, scale: 0.98 },
+    { weight: 400, family: 'Albert Sans', faceWeight: 400, style: 'italic', scale: 0.98 },
+    { weight: 700, family: 'Albert Sans', faceWeight: 700, style: 'italic', scale: 0.98 },
+  ],
+  // 83.4 -> 85.7 (3 slides).
+  'Berlin Sans FB Demi': [
+    { weight: 400, family: 'Carter One', faceWeight: 400, scale: 0.88 },
+    { weight: 700, family: 'Carter One', faceWeight: 400, scale: 0.88 },
+  ],
+  // 92.4 -> 93.3 (6 slides).
+  'Bookman Old Style': [
+    { weight: 400, family: 'Gelasio', faceWeight: 400, scale: 1.02 },
+    { weight: 700, family: 'Gelasio', faceWeight: 700, scale: 1.02 },
+    { weight: 400, family: 'Gelasio', faceWeight: 400, style: 'italic', scale: 1.02 },
+    { weight: 700, family: 'Gelasio', faceWeight: 700, style: 'italic', scale: 1.02 },
+  ],
+  // 95.6 -> 96.5 (5 slides).
+  Century: [
+    { weight: 400, family: 'Old Standard TT', faceWeight: 400, scale: 1.02 },
+    { weight: 700, family: 'Old Standard TT', faceWeight: 700, scale: 1.02 },
+    { weight: 400, family: 'Old Standard TT', faceWeight: 400, style: 'italic', scale: 1.02 },
+  ],
+  // 81.2 -> 84.0 (8 slides).
+  'Sabon Next LT': [
+    { weight: 400, family: 'Crimson Text', faceWeight: 400, scale: 1.06 },
+    { weight: 700, family: 'Crimson Text', faceWeight: 700, scale: 1.06 },
+    { weight: 400, family: 'Crimson Text', faceWeight: 400, style: 'italic', scale: 1.06 },
+    { weight: 700, family: 'Crimson Text', faceWeight: 700, style: 'italic', scale: 1.06 },
+  ],
+  // 86.6 -> 88.3 (2 slides).
+  'Book Antiqua': [
+    { weight: 400, family: 'Ovo', faceWeight: 400, scale: 1.02 },
+    { weight: 700, family: 'Ovo', faceWeight: 400, scale: 1.02 },
   ],
   // The font itself, for text whose family really is Bebas Neue Book. It has no bold: its one face under 700 as well keeps
   // a browser from thickening it. Not the reference decks' font: they name BebasNeueBook in their RTF, but ask for the
@@ -142,6 +279,11 @@ export function realFonts<T extends StandInRow>(rows: readonly T[]): readonly T[
   return rows.some((f) => f.standIn) ? rows.filter((f) => !f.standIn) : rows;
 }
 
+/** A match's size (`FontMatchFace.scale`) as the field a picture's key and a drawer's face take it in; nothing for 1. */
+export function scaleField(f: Pick<Font, 'standIn'>): { scale?: number } {
+  return f.standIn?.scale ? { scale: f.standIn.scale } : {};
+}
+
 /** The stand-in rows registered under `family`, hidden ones too: pass `visibleFonts(rows)` to ask what draws. */
 export function standInsFor<T extends StandInRow>(rows: readonly T[], family: string): T[] {
   const k = famKey(family);
@@ -155,7 +297,10 @@ export function standInNames(rows: readonly (StandInRow & Pick<Font, 'weight'>)[
 }
 
 /** Whether `rows` hold a stand-in row for every face of the table's match of `family`; false without a match. */
-export function matchComplete(rows: readonly (StandInRow & Pick<Font, 'weight'>)[], family: string): boolean {
+export function matchComplete(
+  rows: readonly (StandInRow & Pick<Font, 'weight' | 'style'>)[],
+  family: string,
+): boolean {
   const match = matchFor(family);
   if (!match) return false;
   const own = standInsFor(rows, family);
@@ -163,7 +308,9 @@ export function matchComplete(rows: readonly (StandInRow & Pick<Font, 'weight'>)
     own.some(
       (f) =>
         f.weight === m.weight &&
+        f.style === (m.style ?? 'normal') &&
         f.standIn!.weight === m.faceWeight &&
+        f.standIn!.scale === m.scale &&
         famKey(f.standIn!.family) === famKey(m.family),
     ),
   );
@@ -172,12 +319,14 @@ export function matchComplete(rows: readonly (StandInRow & Pick<Font, 'weight'>)
 /**
  * The identity of a row where a list keeps one face per file (the outputs' and the stage's maps, signatures and
  * acknowledgements). One file can stand in for two families, or be a library face too, so a stand-in row is known by
- * its file, family, weight and style. Every other row keeps the caller's key, `ordinary`: by default its file and family,
+ * its file, family, weight, style and size. Every other row keeps the caller's key, `ordinary`: by default its file and family,
  * since one file can also be uploaded under two names.
  */
 export function fontRowKey(
   f: Pick<Font, 'family' | 'weight' | 'style' | 'standIn'> & { file: Pick<Font['file'], 'hash'> },
   ordinary: string = `${f.file.hash}|${famKey(f.family)}`,
 ): string {
-  return f.standIn ? `${f.file.hash}|standin|${famKey(f.family)}|${f.weight}|${f.style}` : ordinary;
+  return f.standIn
+    ? `${f.file.hash}|standin|${famKey(f.family)}|${f.weight}|${f.style}${f.standIn.scale ? `|x${f.standIn.scale}` : ''}`
+    : ordinary;
 }
