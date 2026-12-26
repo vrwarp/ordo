@@ -460,7 +460,9 @@ function Empty(props: {
         <p>No deck that you can open has these words in its name or on a slide.</p>
       </div>
     );
-  const hint = phone ? '' : 'Start a new one, or drop a PowerPoint, Google Slides (.pptx) or PDF file here.';
+  const hint = phone
+    ? 'Decks are made on a computer or a tablet.'
+    : 'Start a new one, or drop a PowerPoint, Google Slides (.pptx) or PDF file here.';
   if (row)
     return (
       <div className="decks-empty">
@@ -482,7 +484,13 @@ function Empty(props: {
   const others = lists.shelves.filter((s) => s.place !== shelf.place && s.decks.length);
   return (
     <div className="decks-empty">
-      <h2>{others.length ? 'You have no decks of your own yet' : 'Make your first deck'}</h2>
+      <h2>
+        {others.length
+          ? 'You have no decks of your own yet'
+          : phone
+            ? 'There are no decks here yet'
+            : 'Make your first deck'}
+      </h2>
       <p className="muted">{hint}</p>
       {others.length > 0 && (
         <div className="decks-others" data-others>

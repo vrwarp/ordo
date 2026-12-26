@@ -154,9 +154,17 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
               <p>No deck has “{q}” in its name or on a slide.</p>
             ) : (
               <>
-                <h2>{folder ? 'This folder is empty' : 'Make your first deck'}</h2>
+                <h2>
+                  {folder
+                    ? 'This folder is empty'
+                    : phone
+                      ? 'There are no decks here yet'
+                      : 'Make your first deck'}
+                </h2>
                 <p className="muted">
-                  Start a new one, or drop a PowerPoint, Google Slides (.pptx) or PDF file here.
+                  {phone
+                    ? 'Decks are made on a computer or a tablet.'
+                    : 'Start a new one, or drop a PowerPoint, Google Slides (.pptx) or PDF file here.'}
                 </p>
               </>
             )}
