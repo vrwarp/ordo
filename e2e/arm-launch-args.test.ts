@@ -64,6 +64,15 @@ describe('Q202: the picture arms launch without the SwiftShader GL switch', () =
     }
   });
 
+  it('editor-iw.spec.ts launches with armLaunchArgs() and opens no WebGL or WebGPU window', () => {
+    // Its timing test queues more slider and hover frames than SwiftShader draws on two CPUs: the GPU process kept
+    // growing after the page had closed, and CI's runner was lost at this file five times (2026-12-26).
+    const s = src('editor-iw.spec.ts');
+    expect(s).toMatch(/^test\.use\(\{ launchOptions: \{ args: armLaunchArgs\(\) \} \}\);$/m);
+    expect(s.match(/test\.use\(/g)).toHaveLength(1);
+    expect(s).not.toMatch(/renderer=webgpu|webgpuLaunch/);
+  });
+
   it('no arm window in prerender-arms.ts asks for another renderer than Canvas 2D', () => {
     const arms = src('prerender-arms.ts');
     expect(arms).not.toMatch(/renderer=webgpu/);
