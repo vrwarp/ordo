@@ -1,5 +1,6 @@
 import type { ChartData } from '@ordo/domain';
 import { autoScale, formatValue, niceScale } from './format.ts';
+import { layoutPpt, PPT_KINDS } from './ppt.ts';
 
 /*
  * A chart's layout (track K, `ShapeObject.chart`): the marks a chart draws, in logical px from its box's corner, laid
@@ -11,7 +12,8 @@ import { autoScale, formatValue, niceScale } from './format.ts';
  * or horizontal bars; clustered, stacked or percent; gap and overlap as PowerPoint's), lines and areas (`line`,
  * `area`; a blank point breaks the line), pies and doughnuts (`pie`, `doughnut`: the first series, one slice a point,
  * from 12 o'clock plus `firstAngle`, clockwise), and data labels. Manual layouts (`at`) are not honoured: the parts
- * are placed by these rules. Kinds it does not lay out (scatter, radar, bubble, stock) make the whole chart undrawn
+ * are placed by these rules. With `ppt` (the default build) `ppt.ts` lays the chart out instead, at PowerPoint's own
+ * measures. Kinds it does not lay out (scatter, radar, bubble, stock) make the whole chart undrawn
  * (`chartDrawable` false), and so does work past `CHART_DRAW_MAX` points: the shape then draws its legacy rect.
  */
 
@@ -46,8 +48,10 @@ export type Mark =
       y: number;
       style: number;
       align: 'left' | 'center' | 'right';
-      base: 'top' | 'middle' | 'bottom';
+      base: 'top' | 'middle' | 'bottom' | 'alphabetic';
       bold?: boolean;
+      /** Turned a quarter back round (x, y): an axis title up the side. */
+      turn?: boolean;
     };
 
 /** The width (logical px) of `text` in the chart's text style `style`. */
@@ -59,9 +63,9 @@ type Series = Group['series'][number];
 const fin = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const clip = (s: string) => (s.length > LABEL_CHARS ? `${s.slice(0, LABEL_CHARS - 1)}…` : s);
 
-/** Whether the chart is one ordo draws: every group of a drawn kind, at most `CHART_DRAW_MAX` points. */
-export function chartDrawable(d: ChartData): boolean {
-  if (!d.groups.length || !d.groups.every((g) => DRAWN.has(g.kind))) return false;
+/** Whether the chart is one ordo draws (`ppt`: by `ppt.ts`): every group of a drawn kind, at most `CHART_DRAW_MAX` points. */
+export function chartDrawable(d: ChartData, ppt = false): boolean {
+  if (!d.groups.length || !d.groups.every((g) => (ppt ? PPT_KINDS : DRAWN).has(g.kind))) return false;
   let points = 0;
   for (const g of d.groups) for (const s of g.series) points += s.values.length;
   return points <= CHART_DRAW_MAX;
@@ -118,7 +122,11 @@ function labelText(
  * value axis on the far side, the automatic value axis by `autoScale` with the axis's own major unit and a percent
  * group's range kept beside other groups, a line sample as a line series' legend key). Absent or false: 0.16.0's marks.
  */
-export type LayoutOptions = { look?: boolean };
+export type LayoutOptions = {
+  look?: boolean;
+  /** `CHART_PPT_ON`: at PowerPoint's own measures (`ppt.ts`), every kind it draws; over `look`. */
+  ppt?: boolean;
+};
 
 /** N7: a line series' legend sample is this many key sizes long. */
 const SAMPLE_KEYS = 1.5;
@@ -141,10 +149,11 @@ export function layoutChart(
   measure: Measure,
   opts: LayoutOptions = {},
 ): Mark[] | undefined {
-  if (!chartDrawable(d)) return undefined;
+  if (!chartDrawable(d, opts.ppt)) return undefined;
   const look = opts.look === true;
   const W = Math.max(0, Math.min(100_000, fin(w0)));
   const H = Math.max(0, Math.min(100_000, fin(h0)));
+  if (opts.ppt) return layoutPpt(d, W, H, measure);
   const out: Mark[] = [];
   const m = (text: string, style: number) => Math.max(0, Math.min(100_000, fin(measure(text, style))));
   if (d.area && (d.area.fill !== undefined || d.area.line !== undefined))

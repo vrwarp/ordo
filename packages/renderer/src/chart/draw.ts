@@ -1,12 +1,12 @@
-import type { ChartData, LineDash, Rgba, ShapeObject } from '@ordo/domain';
+import type { ChartData, Gradient, LineDash, Rgba, ShapeObject } from '@ordo/domain';
 import type { Ctx2D } from '../ctx.ts';
 import type { FontEnv } from '../text/types.ts';
 import { layoutChart, type Mark } from './layout.ts';
 
 /*
  * The chart drawer (track K, `ShapeObject.chart`): the marks of `layout.ts` drawn under the shape's box and
- * rotation, at `scale` device px per logical px, in the chart's own palettes (`fills`: a gradient draws its first
- * stop; `lines` with their dash; `texts` through the installed font environment, so the faces goLive ships for a
+ * rotation, at `scale` device px per logical px, in the chart's own palettes (`fills`, a
+ * gradient spanning its mark's box; `lines` with their dash; `texts` through the installed font environment, so the faces goLive ships for a
  * chart's families, `extraFontFamilies`, are the ones drawn). A chart it does not draw (`chartLive`: a kind it lays
  * out, within one draw turn's `CHART_DRAW_COST`) returns
  * false and the shape draws its legacy rect, as 0.14.0 drew every chart.
@@ -41,6 +41,17 @@ export interface ChartHost {
    * Absent or false: 0.16.0's layout.
    */
   readonly look?: boolean;
+  /** `CHART_PPT_ON` (`@ordo/domain` chartPpt.ts): whether `d` is laid out at PowerPoint's measures (`ppt.ts`). */
+  readonly ppt?: (d: ChartData) => boolean;
+  /** A palette gradient over the box (x, y, w, h); absent: its first stop, as before. */
+  readonly gradient?: (
+    ctx: Ctx2D,
+    g: Gradient,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ) => string | CanvasGradient;
 }
 
 /** Memoised layouts by clamped chart data: the box size, font generation and font strings they were made with. */
@@ -82,7 +93,7 @@ export function chartMarks(
       ctx.font = font(style);
       return ctx.measureText(text).width;
     },
-    h.look ? { look: true } : {},
+    h.ppt?.(d) ? { ppt: true } : h.look ? { look: true } : {},
   );
   memo?.set(d, { w, h: hh, gen: env.generation, fonts, marks });
   return marks;
@@ -140,14 +151,52 @@ function setLine(h: ChartHost, ctx: Ctx2D, d: ChartData, i: number | undefined):
   return true;
 }
 
-function setFill(h: ChartHost, ctx: Ctx2D, d: ChartData, i: number | undefined): boolean {
-  const f = i === undefined ? undefined : d.fills[i];
+/** The box a mark covers: what its gradient spans. */
+function boxOf(m: Exclude<Mark, { k: 'text' }>): [number, number, number, number] {
+  if (m.k === 'rect') return [m.x, m.y, m.w, m.h];
+  const xs: number[] = [];
+  const ys: number[] = [];
+  if (m.k === 'path')
+    for (const [x, y] of m.pts) {
+      xs.push(x);
+      ys.push(y);
+    }
+  else {
+    // A slice: its corners, and the circle's extremes it passes.
+    const at = (r: number, a: number) => {
+      xs.push(m.cx + Math.cos(a) * r);
+      ys.push(m.cy + Math.sin(a) * r);
+    };
+    for (const a of [m.a0, m.a1]) {
+      at(m.r, a);
+      at(m.r0, a);
+    }
+    const q = Math.PI / 2;
+    for (let i = Math.ceil(m.a0 / q); i * q < m.a1 && xs.length < 16; i++) at(m.r, i * q);
+  }
+  const x = xs.reduce((a, b) => Math.min(a, b), Number.POSITIVE_INFINITY);
+  const y = ys.reduce((a, b) => Math.min(a, b), Number.POSITIVE_INFINITY);
+  return [
+    x,
+    y,
+    xs.reduce((a, b) => Math.max(a, b), Number.NEGATIVE_INFINITY) - x,
+    ys.reduce((a, b) => Math.max(a, b), Number.NEGATIVE_INFINITY) - y,
+  ];
+}
+
+function setFill(h: ChartHost, ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: 'text' }>): boolean {
+  const f = m.fill === undefined ? undefined : d.fills[m.fill];
   if (!f || !(f.color.a > 0)) return false;
-  ctx.fillStyle = h.rgbaCss(f.color);
+  const b = f.gradient && h.gradient ? boxOf(m) : undefined;
+  ctx.fillStyle =
+    b && b.every(Number.isFinite) && b[2] > 0 && b[3] > 0
+      ? h.gradient!(ctx, f.gradient!, ...b)
+      : h.rgbaCss(f.color);
   return true;
 }
 
-function paint(h: ChartHost, ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: 'text' }>): void {
+/** `s`: device px per logical px. */
+function paint(h: ChartHost, ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: 'text' }>, s: number): void {
   ctx.beginPath();
   if (m.k === 'rect') ctx.rect(m.x, m.y, m.w, m.h);
   else if (m.k === 'path') {
@@ -166,7 +215,23 @@ function paint(h: ChartHost, ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: 'te
     }
     ctx.closePath();
   }
-  if (setFill(h, ctx, d, m.fill)) ctx.fill();
+  const effect = d.effect && h.ppt && (m.role === 'data' || m.role === 'key') ? d.effect : undefined;
+  if (setFill(h, ctx, d, m)) {
+    if (effect) {
+      // The chart style's shadow, of filled marks only (device px: a canvas shadow is not transformed).
+      ctx.shadowColor = h.rgbaCss(effect.color);
+      ctx.shadowBlur = h.num(effect.blur, 0, 1000, 0) * s;
+      ctx.shadowOffsetX = h.num(effect.dx, -1000, 1000, 0) * s;
+      ctx.shadowOffsetY = h.num(effect.dy, -1000, 1000, 0) * s;
+    }
+    ctx.fill();
+    if (effect) {
+      ctx.shadowColor = 'rgba(0,0,0,0)';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+    }
+  }
   if (setLine(h, ctx, d, m.line)) ctx.stroke();
 }
 
@@ -211,7 +276,7 @@ export function drawChartWith(
   }
   for (const m of marks) {
     if (m.k !== 'text') {
-      paint(h, ctx, d, m);
+      paint(h, ctx, d, m, s);
       continue;
     }
     const t = d.texts[m.style] ?? d.texts[0]!;
@@ -220,7 +285,13 @@ export function drawChartWith(
     ctx.fillStyle = h.rgbaCss(t.color);
     ctx.textAlign = m.align;
     ctx.textBaseline = m.base;
-    ctx.fillText(m.text, m.x, m.y);
+    if (m.turn) {
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(m.text, 0, 0);
+      ctx.restore();
+    } else ctx.fillText(m.text, m.x, m.y);
   }
   ctx.restore();
   return true;

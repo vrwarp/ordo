@@ -67,6 +67,7 @@ import {
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
+import { CHART_PPT_ON } from '@ordo/domain/chartPpt.ts';
 import { CHART_AXIS_READ_ON, CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 
@@ -255,6 +256,8 @@ export interface ParseOptions {
    * neither, as before. Tests inject it.
    */
   chartAxisRead?: boolean;
+  /** Whether charts are read as PowerPoint draws them (default `CHART_PPT_ON`): more kinds, the style's look. */
+  chartPpt?: boolean;
   /**
    * 0.16.0 HD-4: list up to this many slides (`MAX_LISTED` with `PPTX_SPLIT_ON`, the hub's split import); a caller then
    * reads them in windows of `MAX_SLIDES` (`range`). Absent: 0.15.0's `MAX_SLIDES`.
@@ -488,6 +491,7 @@ function openScene(
         satOver: opts.satOver ?? SAT_OVER_ON,
         ...((opts.chartLineStyle ?? CHART_LINE_STYLE_ON) ? { chartLineStyle: true } : {}),
         ...((opts.chartAxisRead ?? CHART_AXIS_READ_ON) ? { chartAxisRead: true } : {}),
+        ...((opts.chartPpt ?? CHART_PPT_ON) ? { chartPpt: true } : {}),
       });
       // Clip timing is read before the shape tree, which attaches it to each poster (`media.ts`).
       ctx.timing = readSlideTiming(ctx.slide);

@@ -33,7 +33,7 @@ export const GLYF_READER = 'text/sfnt/glyf.ts';
  * The chart drawer's core modules (track K: packages/renderer/src/chart, no runtime import outside the set,
  * `chart/core.test.ts`), named `chartcore` in every build whose graph has the chart drawer.
  */
-export const CHART_CORE = ['chart/format.ts', 'chart/layout.ts', 'chart/draw.ts'];
+export const CHART_CORE = ['chart/format.ts', 'chart/ppt.ts', 'chart/layout.ts', 'chart/draw.ts'];
 
 /** Whether a module id (any OS) is the renderer module `m` (a path under packages/renderer/src). */
 const isRenderer = (id: string, m: string) => id.replaceAll('\\', '/').endsWith(`packages/renderer/src/${m}`);

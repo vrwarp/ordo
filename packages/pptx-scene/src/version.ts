@@ -5,6 +5,7 @@
  * stores it can only agree or tell that they do not.
  */
 import { CHART_ON } from '@ordo/domain/charts.ts';
+import { CHART_PPT_ON } from '@ordo/domain/chartPpt.ts';
 import { CHART_AXIS_READ_ON, CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
 import { PPT_TEXT_ON, GAP_OF_LINE_ON } from '@ordo/domain/officeAscent.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
@@ -66,6 +67,8 @@ export type ConverterSwitches = {
   chartLineStyle?: boolean;
   /** N7 check: a value axis's own major unit and crossing read (`CHART_AXIS_READ_ON`). Optional; absent = off. */
   chartAxisRead?: boolean;
+  /** Chart kinds, axes and style defaults read as PowerPoint draws them (`CHART_PPT_ON`). Optional; absent = off. */
+  chartPpt?: boolean;
   /** What appears, leaves or turns on a slide, and the way slides give way (design/36). Optional; absent = off. */
   builds?: boolean;
 };
@@ -107,6 +110,8 @@ export const VERSION_BIT_GAP_OF_LINE = 65536;
 export const VERSION_BIT_OLE_PREVIEW = 131072;
 /** Animations and transition styles read (design/36). */
 export const VERSION_BIT_BUILDS = 262144;
+/** Charts read as PowerPoint draws them (`CHART_PPT_ON`). */
+export const VERSION_BIT_CHART_PPT = 524288;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -136,7 +141,8 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.pptText ? VERSION_BIT_PPT_TEXT : 0) +
     (f.gapOfLine ? VERSION_BIT_GAP_OF_LINE : 0) +
     (f.olePreview ? VERSION_BIT_OLE_PREVIEW : 0) +
-    (f.builds ? VERSION_BIT_BUILDS : 0)
+    (f.builds ? VERSION_BIT_BUILDS : 0) +
+    (f.chartPpt ? VERSION_BIT_CHART_PPT : 0)
   );
 }
 
@@ -178,6 +184,7 @@ export const CONVERTER_VERSION = converterVersion({
   gapOfLine: GAP_OF_LINE_ON,
   olePreview: OLE_PREVIEW_ON,
   builds: true,
+  chartPpt: CHART_PPT_ON,
 });
 
 /**

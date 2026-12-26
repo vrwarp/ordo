@@ -249,6 +249,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
       'adjDraw',
       'chartDraw',
       'chartLook',
+      'chartPpt',
       'chartShadow',
       'fitFloor',
       'fitHold',

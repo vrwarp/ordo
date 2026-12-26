@@ -19,6 +19,7 @@ import {
 } from './schemas.ts';
 import { sha256Text } from './sha256.ts';
 import { ADJ_WIDE_ON } from './adjWide.ts';
+import { CHART_PPT_ON, pptChart } from './chartPpt.ts';
 import { CHART_ON } from './charts.ts';
 import {
   FIT_HOLD_SUBSTITUTES_ON,
@@ -1027,6 +1028,8 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
  * its glow is blurred at a reduced resolution and enlarged.
  * N7 (the same): with charts on, a chart shape with a group other than a pie or doughnut carries `chartLook: 1` while
  * `opts.chartLook` (default `CHART_LOOK_ON`) is on: its bars, axis and legend keys are laid out as PowerPoint does.
+ * A chart laid out at PowerPoint's measures (`pptChart`: any but the progress bar) carries `chartPpt: 1` while
+ * `opts.chartPpt` (default `CHART_PPT_ON`) is on.
  */
 export function drawnPart(
   full: Slide,
@@ -1059,6 +1062,8 @@ export function drawnPart(
     fitFloor?: boolean;
     /** N7: whether charts are laid out as PowerPoint does (default `CHART_LOOK_ON`). */
     chartLook?: boolean;
+    /** Whether charts are laid out at PowerPoint's measures (default `CHART_PPT_ON`). */
+    chartPpt?: boolean;
   } = {},
 ): DrawnPart {
   const c = slideContent(full);
@@ -1082,6 +1087,7 @@ export function drawnPart(
   const insetAnchor = opts.insetAnchor ?? INSET_ANCHOR_ON;
   const fitFloor = opts.fitFloor ?? FIT_LINE_FLOOR_ON;
   const chartLook = charts && (opts.chartLook ?? CHART_LOOK_ON);
+  const chartPpt = charts && (opts.chartPpt ?? CHART_PPT_ON);
   const objects: Record<string, unknown>[] = [];
   for (const o of c.objects) {
     if (!isObj(o) || liveIds.has(idOf(o))) continue;
@@ -1105,6 +1111,7 @@ export function drawnPart(
     if (charts && o.type === 'shape' && o.chart !== undefined) out.chartDraw = 1;
     // N7: a chart laid out as PowerPoint does; off, the layout of before, so the keys differ.
     if (chartLook && o.type === 'shape' && lookedChart(o.chart)) out.chartLook = 1;
+    if (chartPpt && o.type === 'shape' && pptChart(o.chart as Parameters<typeof pptChart>[0])) out.chartPpt = 1;
     // 0.18 ET6: a chart drawn with its own shadow; without the switch its shadow is not drawn, so the keys differ.
     if (progressLook && o.type === 'shape' && o.chart !== undefined && o.shadow !== undefined)
       out.chartShadow = 1;

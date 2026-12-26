@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
  * so the chunk the operator's builds name `chartcore` (apps/operator/vite.config.ts) has the same bytes in the page
  * build and every worker build, and Vite writes it once.
  */
-export const CHART_CORE_FILES = ['format.ts', 'layout.ts', 'draw.ts'];
+export const CHART_CORE_FILES = ['format.ts', 'ppt.ts', 'layout.ts', 'draw.ts'];
 
 describe('the chart core set', () => {
   for (const file of CHART_CORE_FILES)

@@ -158,6 +158,8 @@ export function chartSchemas({ Rgba, length, Gradient, LineDash, TextRun, TextPa
     hole: z.number().min(0).max(90).optional(),
     firstAngle: z.number().min(0).max(360).optional(),
     vary: z.boolean().optional(),
+    /** Bubbles: the largest one's size over the automatic size (c:bubbleScale / 100). */
+    scale: z.number().min(0).max(3).optional(),
     /** Scatter and radar. */
     style: z.enum(['line', 'marker', 'smooth', 'filled', 'none']).catch('marker').optional(),
     /** The 2.5-D depth of pie3D and bar3D (view3D). */
@@ -260,6 +262,16 @@ export function chartSchemas({ Rgba, length, Gradient, LineDash, TextRun, TextPa
     lines: z.array(ChartLine).max(CHART_LIMITS.lines),
     /** [0] is the chart's base text style. */
     texts: z.array(ChartText).min(1).max(CHART_LIMITS.texts),
+    /** The chart style's shadow, of the filled marks (bars, slices, markers, keys); older builds draw none. */
+    effect: z
+      .object({
+        dx: z.number().min(-1000).max(1000),
+        dy: z.number().min(-1000).max(1000),
+        blur: length,
+        color: Rgba,
+      })
+      .optional()
+      .catch(undefined),
     /** Number format codes. */
     fmts: z.array(z.string().max(64)).max(CHART_LIMITS.fmts).optional(),
     /** c:lang: the decimal and group separators. */

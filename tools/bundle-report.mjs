@@ -172,6 +172,7 @@ function warpViolations(assets, js) {
  */
 const CHART_CORE = [
   'packages/renderer/src/chart/format.ts',
+  'packages/renderer/src/chart/ppt.ts',
   'packages/renderer/src/chart/layout.ts',
   'packages/renderer/src/chart/draw.ts',
 ];

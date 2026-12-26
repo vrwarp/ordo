@@ -20,12 +20,14 @@
  */
 import type { ChartData, Rgba, ShapeObject, SlideObject } from '@ordo/domain';
 import { CHART_DRAW_COST, chartDrawCost } from '@ordo/domain/chartCost.ts';
-import { type ColorCtx, colorIn, readColor } from './color.ts';
+import { type ColorCtx, colorIn, fillOf, readColor, readFill, withPhClr } from './color.ts';
 import { partOf, type SlideCtx, type Source } from './context.ts';
 import { boxOf, type EmitCtx, ordo, writes } from './emit-ctx.ts';
 import { lenPx } from './frame.ts';
-import type { ChartElement, ElementBase } from './ir.ts';
+import { gradientOf } from './geom.ts';
+import type { ChartElement, ElementBase, Fill } from './ir.ts';
 import { relIdOf } from './opc.ts';
+import { readShadow } from './text.ts';
 import { child, children, num, path, textOf, type XNode } from './xml.ts';
 
 /** The converter's caps (`CHART_LIMITS` holds more; these keep one chart's work small). */
@@ -43,6 +45,15 @@ const KINDS: Record<string, Group['kind']> = {
   'c:doughnutChart': 'doughnut',
   'c:lineChart': 'line',
 };
+/** The kinds read too with `SlideCtx.chartPpt`. */
+const PPT_KINDS: Record<string, Group['kind']> = {
+  'c:areaChart': 'area',
+  'c:scatterChart': 'scatter',
+  'c:radarChart': 'radar',
+  'c:bubbleChart': 'bubble',
+};
+/** The markers PowerPoint gives series in turn. */
+const AUTO_SYMBOLS = ['diamond', 'square', 'triangle', 'x', 'star', 'circle', 'plus', 'dot', 'dash'] as const;
 /** Plot area children that are chart groups or axes ordo does not read: the frame stays residual. */
 const OTHER_GROUPS = new Set([
   'c:bar3DChart',
@@ -60,6 +71,8 @@ const OTHER_GROUPS = new Set([
   'c:serAx',
   'c:dateAx',
 ]);
+/** The kinds that may share one pair of axes. */
+const COMBINED: ReadonlySet<string> = new Set(['bar', 'line', 'area']);
 const POSITIONS = ['bestFit', 'ctr', 'inEnd', 'inBase', 'outEnd', 't', 'b', 'l', 'r'] as const;
 const SYMBOLS = [
   'none',
@@ -154,8 +167,21 @@ interface Read {
   fmts: Pal<string>;
   base: Text;
   approx: Set<string>;
+  date1904?: boolean;
   /** A line series' width (pt) when it gives none: its chart style's (N7 d, `chartLineWidthPt`), else 2.25. */
   lineWidthPt: number;
+  /** `SlideCtx.chartPpt`: the chart's style (1-48), and what it gives parts that set nothing; absent: as before. */
+  ppt?: {
+    style: number;
+    /** Series coloured in shades of one accent (1-6), or of the text colour (0); absent: an accent each. */
+    fade?: number;
+    series: number;
+    /** The theme's fill a filled series takes (1 subtle, 3 intense). */
+    fillIdx: number;
+    markerPt: number;
+    /** Axis lines and gridlines. */
+    axis: Rgba;
+  };
   /** N7 check (`CHART_AXIS_READ_ON`): a value axis's own major unit and crossing are read. */
   axisRead: boolean;
 }
@@ -175,6 +201,189 @@ export function chartLineWidthPt(space: XNode): number {
   const style = n !== undefined && Number.isInteger(n) && n >= 1 && n <= 48 ? n : 2;
   const rel = style <= 8 ? 3 : style <= 24 ? 5 : style <= 32 ? 7 : 5;
   return 0.75 * rel;
+}
+
+/** The chart's style number, 1-48 (2, the default, for none or one outside). */
+function styleOf(space: XNode): number {
+  const alt = children(space, 'mc:AlternateContent').map((a) => path(a, 'mc:Fallback', 'c:style'));
+  const n = num(val(child(space, 'c:style') ?? alt.find((x) => x !== undefined)));
+  return n !== undefined && Number.isInteger(n) && n >= 1 && n <= 48 ? n : 2;
+}
+
+/**
+ * What a chart's style gives the parts that set nothing (ECMA-376 part 1, 21.2.2.227; the sizes measured on PowerPoint
+ * for the web's pictures of styles 2 and 18): one of eight colour schemes, and by the band of eight the theme's subtle
+ * or intense fill, its effect and the marker's size.
+ */
+function styleLook(ctx: SlideCtx, space: XNode, series: number): NonNullable<Read['ppt']> {
+  const style = styleOf(space);
+  const band = Math.floor((style - 1) / 8);
+  const colour = ((style - 1) % 8) + 1;
+  const grey = colorIn({ ...scheme(''), children: [tinted('tx1', 'a:tint', 75_000)] }, ctx.color);
+  return {
+    style,
+    ...(colour === 1 ? { fade: 0 } : colour > 2 ? { fade: colour - 2 } : {}),
+    series,
+    fillIdx: band === 2 || band === 3 || band === 5 ? 3 : 1,
+    markerPt: [5, 7, 9, 11, 7, 9][band]!,
+    axis: ordo(grey ?? { r: 134, g: 134, b: 134, a: 1 }),
+  };
+}
+
+/** The effect (the theme's style matrix) of a chart style's filled marks: none for the plain bands. */
+const effectIdx = (style: number) => [0, 1, 2, 3, 0, 3][Math.floor((style - 1) / 8)]!;
+
+/** The shadow a chart style draws its filled marks with, or undefined. */
+function styleShadow(ctx: SlideCtx, style: number): ChartData['effect'] {
+  const e = ctx.theme.effects[effectIdx(style) - 1];
+  const sh = readShadow(path(e, 'a:effectLst', 'a:outerShdw'), ctx.color);
+  if (!sh || !(sh.color.a > 0)) return undefined;
+  const at = (sh.dir * Math.PI) / 180;
+  const dist = clamp(lenPx(ctx.frame, sh.dist), 0, 1000);
+  return {
+    dx: Math.round(Math.cos(at) * dist * 100) / 100,
+    dy: Math.round(Math.sin(at) * dist * 100) / 100,
+    blur: Math.round(clamp(lenPx(ctx.frame, sh.blur), 0, 1000) * 100) / 100,
+    color: ordo(sh.color),
+  };
+}
+
+const tinted = (name: string, how: string, v: number): XNode => ({
+  ...scheme(name),
+  children: [{ name: how, attrs: { val: String(v) }, children: [], text: '' }],
+});
+
+/** A palette fill of what a fill element gives (a gradient whole); undefined: nothing drawn. */
+function addFill(r: Read, f: Fill | undefined): number | undefined {
+  if (!f || f.kind === 'none') return undefined;
+  if (f.kind === 'gradient') {
+    const gradient = gradientOf(f, 0, r.ctx.log);
+    const first = f.stops[0]?.color;
+    if (gradient && first) return r.fills.add({ color: ordo(first), gradient });
+  }
+  const c =
+    f.kind === 'solid'
+      ? f.color
+      : f.kind === 'pattern'
+        ? f.fg
+        : f.kind === 'gradient'
+          ? f.stops[0]?.color
+          : undefined;
+  return fillIx(r, c ? ordo(c) : undefined);
+}
+
+/** The fill of a filled series, point or marker of colour `c` without its own: the theme's, as its style says. */
+function styleFillIx(r: Read, c: Rgba | undefined): number | undefined {
+  const el = c && r.ppt ? r.ctx.theme.fills[r.ppt.fillIdx - 1] : undefined;
+  return c && el ? (addFill(r, fillOf(el, withPhClr(r.ctx.color, c))) ?? fillIx(r, c)) : fillIx(r, c);
+}
+
+/** A bubble drawn as a ball (`c:bubble3D`): light from above left over the colour, dark at its rim. */
+function ballFill(r: Read, c: Rgba | undefined): number | undefined {
+  if (!c) return undefined;
+  const mix = (to: number, k: number): Rgba => ({
+    r: Math.round(c.r + (to - c.r) * k),
+    g: Math.round(c.g + (to - c.g) * k),
+    b: Math.round(c.b + (to - c.b) * k),
+    a: c.a,
+  });
+  return r.fills.add({
+    color: c,
+    gradient: {
+      kind: 'radial',
+      center: { x: 0.38, y: 0.34 },
+      stops: [
+        { at: 0, color: mix(255, 0.5) },
+        { at: 0.18, color: mix(255, 0.08) },
+        { at: 0.45, color: mix(0, 0.2) },
+        { at: 0.75, color: mix(0, 0.75) },
+        { at: 1, color: mix(0, 0.9) },
+      ],
+    },
+  });
+}
+
+/** The own fill of a `c:spPr` as a palette index; undefined: none given; null: no fill. */
+function ownFill(r: Read, sp: XNode | undefined): number | null | undefined {
+  if (!r.ppt) {
+    const c = spFill(sp, r.ctx.color);
+    return c === undefined || c === null ? c : fillIx(r, c);
+  }
+  const f = readFill(sp, r.ctx.color);
+  if (!f) return undefined;
+  return f.kind === 'none' ? null : (addFill(r, f) ?? null);
+}
+
+const DATE_CODE = /[dmy]/i;
+const MONTHS = 'January February March April May June July August September October November December'.split(
+  ' ',
+);
+const DAYS = 'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' ');
+
+/** A spreadsheet's day number written by a date format code; undefined when the code is not a date's. */
+export function dateText(v: string, code: string, date1904 = false): string | undefined {
+  const n = Number(v);
+  const plain = code.split(';')[0]!.replace(/\[[^\]]*\]/g, '');
+  const bare = plain.replace(/"[^"]*"/g, '').replace(/\\./g, '');
+  if (!v.trim() || !Number.isFinite(n) || n < 0 || n > 2_958_465) return undefined;
+  if (!DATE_CODE.test(bare) || /[0#?hs]/i.test(bare)) return undefined;
+  const t = new Date(Date.UTC(1899, 11, 30) + (Math.floor(n) + (date1904 ? 1462 : 0)) * 86_400_000);
+  const y = t.getUTCFullYear();
+  const m = t.getUTCMonth();
+  const d = t.getUTCDate();
+  return plain.replace(/"([^"]*)"|\\(.)|(y+|m+|d+)/gi, (_, q?: string, esc?: string, tok?: string) => {
+    if (tok === undefined) return q ?? esc ?? '';
+    const k = tok.length;
+    const two = (x: number) => String(x).padStart(2, '0');
+    if (/^y/i.test(tok)) return k > 2 ? String(y) : two(y % 100);
+    if (/^m/i.test(tok))
+      return k > 4
+        ? MONTHS[m]![0]!
+        : k === 4
+          ? MONTHS[m]!
+          : k === 3
+            ? MONTHS[m]!.slice(0, 3)
+            : k === 2
+              ? two(m + 1)
+              : String(m + 1);
+    const day = DAYS[t.getUTCDay()]!;
+    return k > 3 ? day : k === 3 ? day.slice(0, 3) : k === 2 ? two(d) : String(d);
+  });
+}
+
+/** Whether days run evenly (or there is one): a date axis then stands as a category axis. */
+function evenDays(vals: readonly string[]): boolean {
+  const n = vals.map(Number);
+  if (vals.some((v) => !v.trim()) || n.some((v) => !Number.isFinite(v))) return false;
+  const step = n.length > 1 ? n[1]! - n[0]! : 1;
+  return step > 0 && n.every((v, i) => i === 0 || v - n[i - 1]! === step);
+}
+
+/** A manual layout's box when it is given from the chart's edges; undefined: none; null: one ordo does not follow. */
+function manualBox(
+  n: XNode | undefined,
+): { x: number; y: number; w?: number; h?: number; inner: boolean } | null | undefined {
+  const m = path(n, 'c:layout', 'c:manualLayout');
+  if (!m) return undefined;
+  const v = (k: string) => {
+    const f = num(val(child(m, k)));
+    return f !== undefined && Number.isFinite(f) && f >= -1 && f <= 2 ? f : undefined;
+  };
+  const x = v('c:x');
+  const y = v('c:y');
+  const w = v('c:w');
+  const h = v('c:h');
+  if (val(child(m, 'c:xMode')) !== 'edge' || val(child(m, 'c:yMode')) !== 'edge') return null;
+  if (x === undefined || y === undefined) return null;
+  const edgeW = val(child(m, 'c:wMode')) === 'edge';
+  const edgeH = val(child(m, 'c:hMode')) === 'edge';
+  return {
+    x,
+    y,
+    ...(w !== undefined ? { w: edgeW ? w - x : w } : {}),
+    ...(h !== undefined ? { h: edgeH ? h - y : h } : {}),
+    inner: val(child(m, 'c:layoutTarget')) === 'inner',
+  };
 }
 
 function fillIx(r: Read, color: Rgba | null | undefined): number | undefined {
@@ -225,6 +434,7 @@ function labelsOf(r: Read, n: XNode | undefined): Labels | undefined {
   if (on(child(n, 'c:showPercent'))) show.push('percent');
   if (on(child(n, 'c:showCatName'))) show.push('category');
   if (on(child(n, 'c:showSerName'))) show.push('series');
+  if (r.ppt && on(child(n, 'c:showBubbleSize'))) show.push('size');
   if (!show.length) return undefined;
   const pos = val(child(n, 'c:dLblPos'));
   const sep = textOf(child(n, 'c:separator')).slice(0, 16);
@@ -238,6 +448,7 @@ function labelsOf(r: Read, n: XNode | undefined): Labels | undefined {
     show,
     ...(pos && (POSITIONS as readonly string[]).includes(pos) ? { pos: pos as Labels['pos'] } : {}),
     ...(sep ? { sep } : {}),
+    ...(r.ppt && on(child(n, 'c:showLegendKey')) ? { key: true } : {}),
     ...(fmt !== undefined ? { fmt } : {}),
     ...(txPr ? { text: textStyle(r, txPr) } : {}),
   };
@@ -245,11 +456,31 @@ function labelsOf(r: Read, n: XNode | undefined): Labels | undefined {
 
 /** The default colour of series (or a varied point) `i`: the theme's accents in order, darker past the sixth. */
 function accent(r: Read, i: number): Rgba | undefined {
+  const fade = r.ppt?.fade;
+  if (fade !== undefined) {
+    // One colour in shades across the series, dark to light (LibreOffice's -70 % to 70 %).
+    const v = -70 + (140 * (i + 1)) / (Math.max(r.ppt!.series, i + 1) + 1);
+    const base = fade ? ACCENTS[fade - 1]! : 'tx1';
+    const how = v < 0 ? 'a:shade' : 'a:tint';
+    const shaded = readColor(tinted(base, how, Math.round((100 - Math.abs(v)) * 1000)), r.ctx.color);
+    return shaded ? ordo(shaded) : undefined;
+  }
   const c = readColor(scheme(ACCENTS[i % 6]!), r.ctx.color);
   if (!c) return undefined;
   const k = Math.floor(i / 6) % 3;
   const f = k === 0 ? 1 : k === 1 ? 0.6 : 0.8;
   return ordo({ r: c.r * f, g: c.g * f, b: c.b * f, a: c.a });
+}
+
+/** The numbers of a cache's first `count` points; null where it has none. */
+function numbersOf(at: Map<number, string>, count: number): (number | null)[] {
+  const out: (number | null)[] = [];
+  for (let i = 0; i < count; i++) {
+    const s = at.get(i);
+    const v = s === undefined || s.trim() === '' ? undefined : Number(s);
+    out.push(v !== undefined && Number.isFinite(v) && Math.abs(v) <= 1e300 ? v : null);
+  }
+  return out;
 }
 
 function readSeries(
@@ -258,53 +489,77 @@ function readSeries(
   kind: Group['kind'],
   index: number,
   vary: boolean,
-  cats: { value: string[] | undefined },
+  cats: { value: string[] | undefined; raw?: string[] },
   cells: { n: number },
+  /** Series without markers of their own have PowerPoint's (`SlideCtx.chartPpt`). */
+  auto = false,
 ): Series | undefined {
-  const values = cachePoints(cacheOf(child(ser, 'c:val')), CHART_READ_LIMITS.points);
+  const xy = kind === 'scatter' || kind === 'bubble';
+  const values = cachePoints(cacheOf(child(ser, xy ? 'c:yVal' : 'c:val')), CHART_READ_LIMITS.points);
   if (!values?.n) return undefined;
   const count = Math.min(values.n, CHART_READ_LIMITS.cells - cells.n);
   if (count <= 0) return undefined;
   if (values.cut || count < values.n) r.approx.add('chart:cut');
   cells.n += count;
-  const vals: (number | null)[] = [];
-  for (let i = 0; i < count; i++) {
-    const s = values.at.get(i);
-    const v = s === undefined || s.trim() === '' ? undefined : Number(s);
-    vals.push(v !== undefined && Number.isFinite(v) && Math.abs(v) <= 1e300 ? v : null);
-  }
-  if (!cats.value) {
-    const c = cachePoints(cacheOf(child(ser, 'c:cat')), CHART_READ_LIMITS.points);
+  const vals = numbersOf(values.at, count);
+  if (!cats.value && !xy) {
+    const cache = cacheOf(child(ser, 'c:cat'));
+    const c = cachePoints(cache, CHART_READ_LIMITS.points);
     if (c?.cut) r.approx.add('chart:cut');
     if (c?.n) {
-      const out: string[] = [];
-      for (let i = 0; i < c.n; i++) out.push((c.at.get(i) ?? '').slice(0, CHART_READ_LIMITS.label));
-      cats.value = out;
+      const raw: string[] = [];
+      for (let i = 0; i < c.n; i++) raw.push((c.at.get(i) ?? '').slice(0, CHART_READ_LIMITS.label));
+      const code = r.ppt && cache?.name === 'c:numCache' ? textOf(child(cache, 'c:formatCode')) : '';
+      cats.value = code ? raw.map((v) => dateText(v, code.slice(0, 64), r.date1904) ?? v) : raw;
+      cats.raw = raw;
     }
   }
   const name = cachePoints(cacheOf(child(ser, 'c:tx')), 4)?.at.get(0) ?? textOf(path(ser, 'c:tx', 'c:v'));
   const sp = child(ser, 'c:spPr');
-  const own = spFill(sp, r.ctx.color);
-  const colour = own === null ? undefined : (own ?? accent(r, index));
+  const own = ownFill(r, sp);
   const s: Series = { values: vals };
+  if (xy) {
+    const x = cachePoints(cacheOf(child(ser, 'c:xVal')), CHART_READ_LIMITS.points);
+    // Texts as x values stand at 1, 2, 3 … (PowerPoint).
+    const xs = x?.n ? numbersOf(x.at, count) : undefined;
+    if (xs?.some((v) => v !== null)) s.x = xs;
+    if (kind === 'bubble') {
+      const z = cachePoints(cacheOf(child(ser, 'c:bubbleSize')), CHART_READ_LIMITS.points);
+      s.size = z?.n ? numbersOf(z.at, count) : vals.map(() => 1);
+    }
+  }
   if (name) s.name = name.slice(0, CHART_READ_LIMITS.label);
-  if (kind === 'line') {
+  const strokes = kind === 'line' || kind === 'scatter' || kind === 'radar';
+  if (strokes) {
     // A line series' colour is its line's (`a:ln`), else the accent; its width its own, else its chart style's (N7 d).
     const ln = spLine(r, sp, accent(r, index), r.lineWidthPt);
     if (ln !== null && ln !== undefined) s.line = ln;
     const m = child(ser, 'c:marker');
-    const sym = val(child(m, 'c:symbol'));
+    const given = val(child(m, 'c:symbol'));
+    const sym = r.ppt && (!given || given === 'auto') ? (auto ? AUTO_SYMBOLS[index % 9] : undefined) : given;
     if (sym && (SYMBOLS as readonly string[]).includes(sym)) {
-      const fill = fillIx(r, spFill(child(m, 'c:spPr'), r.ctx.color) ?? r.lines.items[s.line ?? -1]?.color);
+      const msp = child(m, 'c:spPr');
+      const fill = r.ppt
+        ? (ownFill(r, msp) ?? (child(msp, 'a:noFill') ? undefined : styleFillIx(r, accent(r, index))))
+        : fillIx(r, spFill(msp, r.ctx.color) ?? r.lines.items[s.line ?? -1]?.color);
+      const drawn = sym === 'x' || sym === 'star' || sym === 'plus';
+      const ml = r.ppt ? spLine(r, msp, drawn ? accent(r, index) : undefined) : undefined;
       s.marker = {
         symbol: sym as (typeof SYMBOLS)[number],
-        size: clamp(Math.round(fin(num(val(child(m, 'c:size'))), 5)), 2, 72),
+        size: clamp(Math.round(fin(num(val(child(m, 'c:size'))), r.ppt?.markerPt ?? 5)), 2, 72),
         ...(fill !== undefined ? { fill } : {}),
+        ...(ml !== undefined && ml !== null ? { line: ml } : {}),
       };
     }
     if (on(child(ser, 'c:smooth'))) s.smooth = true;
   } else {
-    const fill = fillIx(r, colour);
+    const fill =
+      own === null
+        ? undefined
+        : (own ??
+          (kind === 'bubble' && r.ppt && on(child(ser, 'c:bubble3D'))
+            ? ballFill(r, accent(r, index))
+            : styleFillIx(r, accent(r, index))));
     if (fill !== undefined) s.fill = fill;
     const ln = spLine(r, sp);
     if (ln !== null && ln !== undefined) s.line = ln;
@@ -320,19 +575,69 @@ function readSeries(
     for (let i = 0; i < count; i++) {
       const d = dpts.get(i);
       if (!d && !vary) continue;
-      const f = d ? spFill(child(d, 'c:spPr'), r.ctx.color) : undefined;
-      const fi = fillIx(r, f === null ? undefined : (f ?? (vary ? accent(r, i) : colour)));
-      if (fi !== undefined) points.push([i, { fill: fi }]);
+      const f = d ? ownFill(r, child(d, 'c:spPr')) : undefined;
+      const fi = f === null ? undefined : (f ?? (vary ? styleFillIx(r, accent(r, i)) : s.fill));
+      const pl = d && r.ppt ? spLine(r, child(d, 'c:spPr')) : undefined;
+      const explode = d && r.ppt ? num(val(child(d, 'c:explosion'))) : undefined;
+      if (fi !== undefined || pl || explode)
+        points.push([
+          i,
+          {
+            ...(fi !== undefined ? { fill: fi } : {}),
+            ...(pl !== undefined && pl !== null ? { line: pl } : {}),
+            ...(explode !== undefined && explode > 0 ? { explode: clamp(explode / 100, 0, 4) } : {}),
+          },
+        ]);
     }
   if (points.length) s.points = points;
+  const all = r.ppt ? num(val(child(ser, 'c:explosion'))) : undefined;
+  if (all !== undefined && all > 0) s.explode = clamp(all / 100, 0, 4);
   const labels = labelsOf(r, child(ser, 'c:dLbls'));
   if (labels) s.labels = labels;
-  const code = textOf(path(child(ser, 'c:val'), 'c:numRef', 'c:numCache', 'c:formatCode')).slice(0, 64);
+  const code = textOf(
+    path(child(ser, xy ? 'c:yVal' : 'c:val'), 'c:numRef', 'c:numCache', 'c:formatCode'),
+  ).slice(0, 64);
   if (code && code !== 'General') {
     const fi = r.fmts.add(code);
     if (fi !== undefined) s.fmt = fi;
   }
   return s;
+}
+
+const TICKS = ['none', 'in', 'out', 'cross'];
+
+/** What an axis draws as PowerPoint does: its default line, tick marks, label side, crossing and title. */
+function readAxisLook(r: Read, ax: XNode, a: Axis, grey: Rgba): void {
+  const line = spLine(r, child(ax, 'c:spPr'), grey);
+  if (line === null || line === undefined) delete a.line;
+  else a.line = line;
+  const tick = val(child(ax, 'c:majorTickMark')) ?? 'cross';
+  if (TICKS.includes(tick) && tick !== 'none') a.majorTick = tick as Axis['majorTick'];
+  const at = val(child(ax, 'c:tickLblPos'));
+  if (at === 'low' || at === 'high') a.labels = at;
+  const crosses = val(child(ax, 'c:crosses'));
+  if (crosses === 'min' || crosses === 'max') a.crosses = crosses;
+  const crossesAt = num(val(child(ax, 'c:crossesAt')));
+  if (crossesAt !== undefined && Number.isFinite(crossesAt) && Math.abs(crossesAt) <= 1e300)
+    a.crossesAt = crossesAt;
+  if (val(child(ax, 'c:crossBetween')) === 'midCat') a.between = false;
+  else if (child(ax, 'c:crossBetween')) a.between = true;
+  const skip = num(val(child(ax, 'c:tickLblSkip')));
+  if (skip !== undefined && Number.isInteger(skip) && skip >= 1 && skip <= 1000) a.skip = skip;
+  if (val(child(child(ax, 'c:scaling'), 'c:logBase'))) r.approx.add('chart:axis');
+  const title = child(ax, 'c:title');
+  const rich = path(title, 'c:tx', 'c:rich');
+  const text = children(rich, 'a:p')
+    .slice(0, 4)
+    .map((p) =>
+      children(p, 'a:r')
+        .slice(0, 64)
+        .map((run) => textOf(child(run, 'a:t')))
+        .join(''),
+    )
+    .join(' ')
+    .slice(0, CHART_READ_LIMITS.label);
+  if (text.trim()) a.title = { text, style: textStyle(r, rich, { fontWeight: 700 }) };
 }
 
 function readAxis(r: Read, ax: XNode, kind: Axis['kind']): Axis {
@@ -350,11 +655,11 @@ function readAxis(r: Read, ax: XNode, kind: Axis['kind']): Axis {
   if (max !== undefined && Number.isFinite(max) && Math.abs(max) <= 1e300) a.max = max;
   if (val(child(scaling, 'c:orientation')) === 'maxMin') {
     a.reverse = true;
-    r.approx.add('chart:axis');
+    if (!r.ppt) r.approx.add('chart:axis');
   }
   const grid = child(ax, 'c:majorGridlines');
   if (grid) {
-    const g = spLine(r, child(grid, 'c:spPr'), { r: 217, g: 217, b: 217, a: 1 });
+    const g = spLine(r, child(grid, 'c:spPr'), r.ppt?.axis ?? { r: 217, g: 217, b: 217, a: 1 });
     if (g !== null && g !== undefined) a.grid = g;
   }
   const line = spLine(r, child(ax, 'c:spPr'));
@@ -373,9 +678,78 @@ function readAxis(r: Read, ax: XNode, kind: Axis['kind']): Axis {
     const crosses = val(child(ax, 'c:crosses'));
     if (crosses === 'min' || crosses === 'max') a.crosses = crosses;
   }
+  if (r.ppt) readAxisLook(r, ax, a, r.ppt.axis);
   const txPr = child(ax, 'c:txPr');
   if (txPr) a.text = textStyle(r, txPr);
   return a;
+}
+
+/** One chart group of the plot area; undefined when a series has no cache, or the group is one ordo does not draw. */
+function readGroup(
+  r: Read,
+  node: XNode,
+  kind: Group['kind'],
+  cats: { value: string[] | undefined; raw?: string[] },
+  cells: { n: number },
+  before: number,
+): Group | undefined {
+  const isPie = kind === 'pie' || kind === 'doughnut';
+  const serNodes = children(node, 'c:ser');
+  const vary = on(child(node, 'c:varyColors'), isPie) && (isPie || serNodes.length === 1);
+  const style = val(child(node, 'c:radarStyle'));
+  const auto =
+    kind === 'scatter' ||
+    (kind === 'radar' && style === 'marker') ||
+    (kind === 'line' && on(child(node, 'c:marker')));
+  const series: Series[] = [];
+  for (const [i, ser] of serNodes.entries()) {
+    if (before + series.length >= CHART_READ_LIMITS.series || cells.n >= CHART_READ_LIMITS.cells) {
+      // Series left unread: the chart is drawn without them, and the read says so.
+      r.approx.add('chart:cut');
+      break;
+    }
+    const idx = r.ppt ? num(val(child(ser, 'c:idx'))) : undefined;
+    const index = idx !== undefined && Number.isInteger(idx) && idx >= 0 && idx < 256 ? idx : before + i;
+    const s = readSeries(
+      r,
+      ser,
+      kind,
+      index,
+      vary && kind !== 'scatter' && kind !== 'line',
+      cats,
+      cells,
+      auto,
+    );
+    if (!s) return undefined; // a series without a cache: LibreOffice draws it from its workbook
+    series.push(s);
+  }
+  if (!series.length) return undefined;
+  const g: Group = { kind, series };
+  const grouping = val(child(node, 'c:grouping'));
+  const stack = grouping === 'stacked' ? 'stacked' : grouping === 'percentStacked' ? 'percent' : undefined;
+  if (kind === 'bar') {
+    g.dir = val(child(node, 'c:barDir')) === 'bar' ? 'bar' : 'col';
+    g.grouping = stack ?? 'clustered';
+    g.gap = clamp(fin(num(val(child(node, 'c:gapWidth'))), 150), 0, 500);
+    const overlap = num(val(child(node, 'c:overlap')));
+    if (overlap !== undefined && Number.isFinite(overlap)) g.overlap = clamp(overlap, -100, 100);
+  } else if (kind === 'line' || kind === 'area') {
+    if (stack && !r.ppt) return undefined;
+    if (stack) g.grouping = stack;
+  } else if (kind === 'radar') {
+    if (style === 'filled') g.style = 'filled';
+  } else if (kind === 'bubble') {
+    const scale = num(val(child(node, 'c:bubbleScale')));
+    if (scale !== undefined && Number.isFinite(scale) && scale !== 100) g.scale = clamp(scale / 100, 0, 3);
+  } else if (isPie) {
+    const first = num(val(child(node, 'c:firstSliceAng')));
+    if (first !== undefined && Number.isFinite(first)) g.firstAngle = clamp(first, 0, 360);
+    if (kind === 'doughnut') g.hole = clamp(fin(num(val(child(node, 'c:holeSize'))), 50), 10, 90);
+  }
+  if (vary) g.vary = true;
+  const gl = labelsOf(r, child(node, 'c:dLbls'));
+  if (gl) g.labels = gl;
+  return g;
 }
 
 /** The chart of a graphic frame, or undefined when ordo does not draw it (the frame stays residual). */
@@ -402,21 +776,27 @@ export function readChart(
   const chart = child(space, 'c:chart');
   const plot = child(chart, 'c:plotArea');
   if (!plot || child(chart, 'c:view3D')) return undefined;
-  let groupNode: XNode | undefined;
-  let kind: Group['kind'] | undefined;
+  const ppt = ctx.chartPpt === true;
+  const groupNodes: { node: XNode; kind: Group['kind'] }[] = [];
   const valAxes: XNode[] = [];
   const catAxes: XNode[] = [];
   for (const n of plot.children) {
-    if (OTHER_GROUPS.has(n.name)) return undefined;
-    const k = KINDS[n.name];
+    const k = KINDS[n.name] ?? (ppt ? PPT_KINDS[n.name] : undefined);
     if (k) {
-      if (groupNode) return undefined; // a combo, or a second group on a secondary axis
-      groupNode = n;
-      kind = k;
+      if (groupNodes.length && !ppt) return undefined; // a combo, or a second group on a secondary axis
+      groupNodes.push({ node: n, kind: k });
     } else if (n.name === 'c:valAx') valAxes.push(n);
-    else if (n.name === 'c:catAx') catAxes.push(n);
+    else if (n.name === 'c:catAx' || (ppt && n.name === 'c:dateAx')) catAxes.push(n);
+    else if (OTHER_GROUPS.has(n.name)) return undefined;
   }
-  if (!groupNode || !kind || valAxes.length > 1 || catAxes.length > 1) return undefined;
+  const kind = groupNodes[0]?.kind;
+  const groupNode = groupNodes[0]?.node;
+  if (!groupNode || !kind) return undefined;
+  const xyChart = kind === 'scatter' || kind === 'bubble';
+  // Several groups only as bars, lines and areas on one pair of axes.
+  if (groupNodes.length > 1 && (groupNodes.length > 4 || groupNodes.some((g) => !COMBINED.has(g.kind))))
+    return undefined;
+  if (valAxes.length > (xyChart ? 2 : 1) || catAxes.length > (xyChart ? 0 : 1)) return undefined;
 
   const unit = clamp(lenPx(ctx.frame, 12_700), 0.01, 100);
   const tx1 = readColor(scheme('tx1'), ctx.color);
@@ -436,54 +816,47 @@ export function readChart(
     approx: new Set(),
     lineWidthPt: ctx.chartLineStyle ? chartLineWidthPt(space) : 2.25,
     axisRead: ctx.chartAxisRead === true,
+    ...(ppt
+      ? {
+          ppt: styleLook(
+            ctx,
+            space,
+            groupNodes.reduce((n, g) => n + children(g.node, 'c:ser').length, 0),
+          ),
+          date1904: on(child(space, 'c:date1904')),
+        }
+      : {}),
   };
   // The chart space's text is the base of every other style ([0]).
   const baseIx = textStyle(r, child(space, 'c:txPr'));
   r.base = r.texts.items[baseIx] ?? base0;
 
   const isPie = kind === 'pie' || kind === 'doughnut';
-  const serNodes = children(groupNode, 'c:ser');
-  const vary = on(child(groupNode, 'c:varyColors'), isPie) && (isPie || serNodes.length === 1);
-  const cats: { value: string[] | undefined } = { value: undefined };
+  const cats: { value: string[] | undefined; raw?: string[] } = { value: undefined };
   const cells = { n: 0 };
-  const series: Series[] = [];
-  for (const [i, ser] of serNodes.entries()) {
-    if (series.length >= CHART_READ_LIMITS.series || cells.n >= CHART_READ_LIMITS.cells) {
-      // Series left unread: the chart is drawn without them, and the read says so.
-      r.approx.add('chart:cut');
-      break;
-    }
-    const s = readSeries(r, ser, kind, i, vary, cats, cells);
-    if (!s) return undefined; // a series without a cache: LibreOffice draws it from its workbook
-    series.push(s);
+  const groups: Group[] = [];
+  let read = 0;
+  for (const one of groupNodes) {
+    const g = readGroup(r, one.node, one.kind, cats, cells, read);
+    if (!g) return undefined;
+    read += g.series.length;
+    groups.push(g);
   }
-  if (!series.length) return undefined;
-  const g: Group = { kind, series };
-  if (kind === 'bar') {
-    g.dir = val(child(groupNode, 'c:barDir')) === 'bar' ? 'bar' : 'col';
-    const grouping = val(child(groupNode, 'c:grouping'));
-    g.grouping = grouping === 'stacked' ? 'stacked' : grouping === 'percentStacked' ? 'percent' : 'clustered';
-    g.gap = clamp(fin(num(val(child(groupNode, 'c:gapWidth'))), 150), 0, 500);
-    const overlap = num(val(child(groupNode, 'c:overlap')));
-    if (overlap !== undefined && Number.isFinite(overlap)) g.overlap = clamp(overlap, -100, 100);
-  } else if (kind === 'line') {
-    const grouping = val(child(groupNode, 'c:grouping'));
-    if (grouping === 'stacked' || grouping === 'percentStacked') return undefined;
-  } else {
-    const first = num(val(child(groupNode, 'c:firstSliceAng')));
-    if (first !== undefined && Number.isFinite(first)) g.firstAngle = clamp(first, 0, 360);
-    if (kind === 'doughnut') g.hole = clamp(fin(num(val(child(groupNode, 'c:holeSize'))), 50), 10, 90);
-  }
-  if (vary) g.vary = true;
-  const gl = labelsOf(r, child(groupNode, 'c:dLbls'));
-  if (gl) g.labels = gl;
+  const series = groups[0]!.series;
+  // A date axis whose days do not run evenly has gaps ordo does not draw.
+  if (catAxes[0]?.name === 'c:dateAx' && !evenDays(cats.raw ?? [])) return undefined;
 
-  const data: ChartData = { unit, groups: [g], fills: [], lines: [], texts: [] };
+  const data: ChartData = { unit, groups, fills: [], lines: [], texts: [] };
   if (cats.value) data.categories = cats.value;
   if (!isPie) {
     const axes: Axis[] = [];
     if (catAxes[0]) axes.push(readAxis(r, catAxes[0], 'cat'));
-    if (valAxes[0]) axes.push(readAxis(r, valAxes[0], 'val'));
+    for (const n of valAxes) {
+      const a = readAxis(r, n, 'val');
+      if (xyChart && (a.pos === 'b' || a.pos === 't')) a.dim = 'x';
+      axes.push(a);
+    }
+    if (xyChart && axes.length === 2 && axes[0]!.dim === axes[1]!.dim) return undefined;
     if (axes.length) data.axes = axes;
   }
   // The title: its rich text, else (one series, the title not deleted) the series' name, as PowerPoint shows it.
@@ -504,11 +877,22 @@ export function readChart(
     );
     if (text.trim()) {
       const style = textStyle(r, rich ?? child(title, 'c:txPr'), {
-        fontSizePx: clamp(r.base.fontSizePx * 1.4, 1, 1000),
+        fontSizePx: clamp(
+          r.ppt
+            ? path(space, 'c:txPr', 'a:p', 'a:pPr', 'a:defRPr')?.attrs.sz
+              ? r.base.fontSizePx * 1.2
+              : 18 * unit
+            : r.base.fontSizePx * 1.4,
+          1,
+          1000,
+        ),
+        ...(r.ppt ? { fontWeight: 700 } : {}),
       });
       data.title = { text, style, ...(on(child(title, 'c:overlay')) ? { overlay: true } : {}) };
     }
-    if (path(title, 'c:layout', 'c:manualLayout')) r.approx.add('chart:layout');
+    const at = ppt ? manualBox(title) : null;
+    if (at && data.title) data.title.at = { x: at.x, y: at.y };
+    if (at === null && path(title, 'c:layout', 'c:manualLayout')) r.approx.add('chart:layout');
   }
   const legend = child(chart, 'c:legend');
   if (legend) {
@@ -519,19 +903,40 @@ export function readChart(
       text: txPr ? textStyle(r, txPr) : baseIx,
       ...(on(child(legend, 'c:overlay')) ? { overlay: true } : {}),
     };
-    if (path(legend, 'c:layout', 'c:manualLayout')) r.approx.add('chart:layout');
+    const at = ppt ? manualBox(legend) : null;
+    if (at)
+      data.legend.at = {
+        x: at.x,
+        y: at.y,
+        ...(at.w !== undefined ? { w: at.w } : {}),
+        ...(at.h !== undefined ? { h: at.h } : {}),
+      };
+    if (at === null && path(legend, 'c:layout', 'c:manualLayout')) r.approx.add('chart:layout');
   }
-  if (path(plot, 'c:layout', 'c:manualLayout')) r.approx.add('chart:layout');
+  const plotAt = ppt ? manualBox(plot) : null;
+  if (plotAt && plotAt.w !== undefined && plotAt.h !== undefined && plotAt.w > 0 && plotAt.h > 0)
+    data.plot = { at: { x: plotAt.x, y: plotAt.y, w: plotAt.w, h: plotAt.h, inner: plotAt.inner } };
+  else if (path(plot, 'c:layout', 'c:manualLayout')) r.approx.add('chart:layout');
   const spaceSp = child(space, 'c:spPr');
-  const areaFill = fillIx(r, spFill(spaceSp, ctx.color));
+  const areaFill = ownFill(r, spaceSp) ?? undefined;
   const areaLine = spLine(r, spaceSp);
   if (areaFill !== undefined || (areaLine !== null && areaLine !== undefined))
     data.area = {
       ...(areaFill !== undefined ? { fill: areaFill } : {}),
       ...(areaLine !== null && areaLine !== undefined ? { line: areaLine } : {}),
     };
-  const plotFill = fillIx(r, spFill(child(plot, 'c:spPr'), ctx.color));
-  if (plotFill !== undefined) data.plot = { box: { fill: plotFill } };
+  const plotFill = ownFill(r, child(plot, 'c:spPr')) ?? undefined;
+  const plotLine = r.ppt ? spLine(r, child(plot, 'c:spPr')) : undefined;
+  if (plotFill !== undefined || (plotLine !== null && plotLine !== undefined))
+    data.plot = {
+      ...data.plot,
+      box: {
+        ...(plotFill !== undefined ? { fill: plotFill } : {}),
+        ...(plotLine !== null && plotLine !== undefined ? { line: plotLine } : {}),
+      },
+    };
+  const effect = r.ppt ? styleShadow(ctx, r.ppt.style) : undefined;
+  if (effect) data.effect = effect;
   const blanks = val(child(chart, 'c:dispBlanksAs'));
   if (blanks === 'zero' || blanks === 'span') data.blanks = blanks;
 

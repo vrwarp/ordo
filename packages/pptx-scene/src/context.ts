@@ -146,6 +146,8 @@ export interface SlideCtx {
   chartLineStyle?: boolean;
   /** N7 check: a value axis's own major unit and crossing are read (`ParseOptions.chartAxisRead`). */
   chartAxisRead?: boolean;
+  /** Charts read as PowerPoint draws them: every flat kind, the style's defaults (`ParseOptions.chartPpt`). */
+  chartPpt?: boolean;
 }
 
 /**
@@ -192,6 +194,7 @@ export function slideContext(
     | 'tableVert'
     | 'chartLineStyle'
     | 'chartAxisRead'
+    | 'chartPpt'
     | 'charts'
     | 'ownStyleFirst'
     | 'placeholderNoDefaultText'
@@ -251,5 +254,6 @@ export function slideContext(
     olePreview: extra.olePreview ?? OLE_PREVIEW_ON,
     ...(extra.chartLineStyle ? { chartLineStyle: true } : {}),
     ...(extra.chartAxisRead ? { chartAxisRead: true } : {}),
+    ...(extra.chartPpt ? { chartPpt: true } : {}),
   };
 }

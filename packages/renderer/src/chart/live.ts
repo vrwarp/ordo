@@ -1,4 +1,5 @@
 import type { ChartData } from '@ordo/domain';
+import { CHART_PPT_ON, pptChart } from '@ordo/domain/chartPpt.ts';
 import { CHART_DRAW_COST, CHART_SHADOW_WEIGHT, chartDrawCost } from '@ordo/domain/chartCost.ts';
 import { chartDrawable } from './layout.ts';
 
@@ -10,5 +11,8 @@ import { chartDrawable } from './layout.ts';
  */
 export function chartLive(d: ChartData, shadowed = false): boolean {
   // 0.16.0 ET6: drawn with its shape's shadow, it counts `CHART_SHADOW_WEIGHT` times (domain `chartShapeCost`).
-  return chartDrawable(d) && chartDrawCost(d) * (shadowed ? CHART_SHADOW_WEIGHT : 1) <= CHART_DRAW_COST;
+  return (
+    chartDrawable(d, CHART_PPT_ON && pptChart(d)) &&
+    chartDrawCost(d) * (shadowed ? CHART_SHADOW_WEIGHT : 1) <= CHART_DRAW_COST
+  );
 }
