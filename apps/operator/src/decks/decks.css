@@ -227,6 +227,18 @@
   text-align: center;
   padding: 80px 20px;
 }
+.show-here {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  background: #000;
+}
+.show-here iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
 .presenter {
   display: flex;
   flex-direction: column;

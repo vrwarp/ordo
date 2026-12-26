@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
+import { decodePng } from './png.ts';
 import { portOf } from './ports.ts';
 import { textDeck } from './pptxdecks.ts';
 import { auditTargets } from './touchaudit.ts';
@@ -66,35 +67,67 @@ test('a speaker makes a deck, it saves by itself, and they present it with notes
       .poll(async () => slidesOf((await decks()).find((d) => d.id === deck.id)!).length)
       .toBe(before + 1);
 
-    // Present fills this screen, every time; the arrow beside it has the other places, and is not remembered.
-    const presentOn = async (press: () => Promise<void>, where: string) => {
+    // Present fills this screen in this very tab, every time; the arrow beside it has the other places, not remembered.
+    const presentInWindow = async () => {
       const opened = page.context().waitForEvent('page');
-      await press();
+      await page.getByRole('button', { name: 'Where to present' }).click();
+      await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
       const show = await opened;
-      expect(new URL(show.url()).searchParams.get('where')).toBe(where);
+      expect(new URL(show.url()).searchParams.get('where')).toBe('window');
       await expect(page.locator('.presenter')).toBeVisible();
       return show;
     };
-    const pressPresent = () => page.getByRole('button', { name: 'Present', exact: true }).click();
-    const inWindow = async () => {
-      await page.getByRole('button', { name: 'Where to present' }).click();
-      await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
+    const over = page.locator('.show-here');
+    const slides = page.frameLocator('.show-here iframe');
+    const filled = () => page.evaluate(() => document.fullscreenElement?.className);
+    const tabs = page.context().pages().length;
+    const presentHere = async () => {
+      await page.getByRole('button', { name: 'Present', exact: true }).click();
+      await expect.poll(filled).toBe('show-here');
+      await expect(slides.locator('#out')).toBeVisible();
     };
-    for (const [press, where] of [
-      [inWindow, 'window'],
-      [pressPresent, 'here'],
-    ] as const) {
-      const one = await presentOn(press, where);
-      await page.bringToFront();
-      await page.getByRole('button', { name: 'End show' }).click();
-      await expect.poll(() => one.isClosed()).toBe(true);
-    }
-    // On this screen the window is the show: closing it leads straight back to the editor.
-    await (await presentOn(pressPresent, 'here')).close();
-    await expect(page.locator('.presenter')).toHaveCount(0);
-    await expect(page.getByLabel('Presentation title')).toBeVisible();
+    const backInEditor = async () => {
+      await expect(over).toHaveCount(0);
+      expect(await filled()).toBeUndefined();
+      await expect(page.getByLabel('Presentation title')).toBeVisible();
+      await expect(page.locator('#root')).not.toHaveAttribute('inert');
+    };
+    await page.locator('.ed-slide-card').first().click();
+    await presentHere();
+    expect(page.context().pages()).toHaveLength(tabs);
+    // The slide is drawn, not black.
+    await expect
+      .poll(async () => {
+        const { data } = decodePng(await page.screenshot());
+        return data.some((v, k) => k % 4 !== 3 && v > 100);
+      })
+      .toBe(true);
+    // A clicker, then the bar that a moved mouse shows; the editor is left on the slide shown last.
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('IFRAME');
+    await page.keyboard.press('PageDown');
+    await page.mouse.move(300, 300);
+    await page.mouse.move(320, 320);
+    // Not a click: headless Chromium in full screen gives the frame, a process of its own, no mouse buttons.
+    await slides.getByRole('button', { name: 'End show' }).dispatchEvent('click');
+    await backInEditor();
+    await expect(page.locator('.ed-slide-card').nth(1)).toHaveClass(/\bsel\b/);
+    // Escape ends it, and so does the browser when it leaves full screen by itself.
+    await presentHere();
+    await page.keyboard.press('Escape');
+    await backInEditor();
+    await presentHere();
+    await page.evaluate(() => document.exitFullscreen());
+    await backInEditor();
+    // A reload in the middle of one leaves the editor, and the next one runs.
+    await presentHere();
+    await page.reload();
+    await backInEditor();
+    await presentHere();
+    await page.keyboard.press('Escape');
+    await backInEditor();
+    await page.locator('.ed-slide-card').first().click();
     // A window for a call that is closed can be opened again: the show and the notes stay.
-    const call = await presentOn(inWindow, 'window');
+    const call = await presentInWindow();
     await call.close();
     await expect(page.locator('[data-window-closed]')).toBeVisible();
     await page.getByRole('button', { name: 'End show' }).click();
@@ -103,7 +136,7 @@ test('a speaker makes a deck, it saves by itself, and they present it with notes
     await page.getByRole('menuitem', { name: 'Present on the other screen' }).click();
     await expect(page.getByText(/^No second screen was found/)).toBeVisible();
     await expect(page.locator('.presenter')).toHaveCount(0);
-    const show = await presentOn(inWindow, 'window');
+    const show = await presentInWindow();
     await page.getByRole('button', { name: '‹ Back' }).click();
     await expect(page.locator('[data-count]')).toHaveText(new RegExp(`^1 / ${before + 1}$`));
     await expect(page.locator('.notes-text')).toHaveText('Welcome everyone');

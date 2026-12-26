@@ -1,0 +1,93 @@
+import type { Presentation, Slide } from '@ordo/domain';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { linkAreas } from '../lib/linkAreas.ts';
+import { controller } from '../services/controller.ts';
+import { onFontsChanged } from '../services/fonts.ts';
+import { endShow, listenToWindow, showKey, showLinks, useShow } from '../services/show.ts';
+import { useLive } from '../state/live.ts';
+
+export type ShowRun = {
+  running: boolean;
+  deck?: Presentation;
+  slides: Slide[];
+  slideId?: string;
+  slide?: Slide;
+  /** Ends the show, once. */
+  end: () => void;
+};
+
+/**
+ * What a running show needs of its page, with the slides in a window of their own (PresenterView) or over this page
+ * (HereShow): the keys, what the slides' page asks for, and the links on the slide. `onEnd` hears of the end with the
+ * slide shown last.
+ */
+export function useShowRun(id: string, onEnd: (last: string | undefined) => void): ShowRun {
+  const { deckId, windowClosed, where } = useShow();
+  const cues = useLive((s) => s.state.cues);
+  const live = useLive((s) => s.state.live);
+  const deck = useLive((s) => s.state.resolved?.presentations[id]);
+  const running = deckId === id;
+  const here = where === 'here';
+  const slideId = live === undefined ? undefined : cues[live]?.slideId;
+  const slides = useMemo(() => deck?.sections.flatMap((s) => s.slides) ?? [], [deck]);
+  const slide = slides.find((s) => s.id === slideId);
+
+  const [fonts, setFonts] = useState(0);
+  useEffect(() => onFontsChanged(() => setFonts((n) => n + 1)), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a font that arrives moves the words; a window opened again asks
+  useEffect(() => {
+    if (running) showLinks(slide ? linkAreas(slide) : []);
+  }, [running, slide, fonts, windowClosed]);
+
+  const ending = useRef(false);
+  const last = useRef<string | undefined>(undefined);
+  last.current = slideId ?? last.current;
+  const end = () => {
+    const ctl = controller();
+    if (!ctl || ending.current) return;
+    ending.current = true;
+    endShow(ctl);
+    onEnd(last.current);
+  };
+  const endRef = useRef(end);
+  endRef.current = end;
+
+  useEffect(() => {
+    if (!running) return;
+    const ctl = controller();
+    if (!ctl) return;
+    const off = listenToWindow(ctl, () => endRef.current());
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        !here &&
+        (e.defaultPrevented || (e.target as Element | null)?.closest?.('[data-keys="off"], input, textarea'))
+      )
+        return;
+      const a = showKey(e);
+      // The page under the slides hears nothing.
+      if (here) e.stopImmediatePropagation();
+      if (!a) {
+        // A clicker's start button sends F5 or Escape: neither reloads, and only over this page Escape ends the show.
+        if (e.key === 'F5' || e.key === 'Escape') e.preventDefault();
+        if (here && e.key === 'Escape') endRef.current();
+        return;
+      }
+      // Space and Enter on a focused button press that button.
+      if (
+        !here &&
+        (e.key === ' ' || e.key === 'Enter') &&
+        (e.target as Element | null)?.closest?.('button, a')
+      )
+        return;
+      e.preventDefault();
+      if (!e.repeat) ctl.dispatch({ id: a }, 'keyboard');
+    };
+    window.addEventListener('keydown', onKey, here);
+    return () => {
+      off();
+      window.removeEventListener('keydown', onKey, here);
+    };
+  }, [running, here]);
+
+  return { running, deck, slides, slideId, slide, end: () => endRef.current() };
+}

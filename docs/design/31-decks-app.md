@@ -200,8 +200,11 @@ prevents loss, so a lock that fails never costs work.
 - **The audience window** (§2), three ways from that menu: on the other screen, fullscreen, when there is
   one (the Window Management API); in a window, for a call, which never goes fullscreen by itself; on this
   screen, fullscreen on the only one.
-- **On this screen** a click is Next; moving the mouse shows a bar that fades: previous, next, slide list, notes
-  in a window, end. Escape leaves fullscreen and offers "Back to the show" and "End show".
+- **On this screen** (changed 2026-12-26) there is no second window: a browser does not let a new one fill the screen by
+  itself. The slides' page lies in a frame over Decks' own page (`services/show.ts` `fillScreen`), which goes full screen in
+  the click on Present. A click is Next; moving the mouse shows a bar that fades: previous, next, end. Escape, or leaving
+  full screen in any way, ends the show, so a clicker whose start button sends Escape ends it too. There is no presenter
+  view, which the slides would cover. A reload ends the show. The hub lets a page of its own origin frame the output app.
 - **Sound** plays from the audience window through the computer's default output, without the venue's channel
   routing.
 - **On the speaker's own screen** Decks shows the slide on screen, its notes, "12 / 40", Previous, Next and End
@@ -211,8 +214,9 @@ prevents loss, so a lock that fails never costs work.
   nothing, so a clicker's start button is harmless, and its blank button does nothing until W7. In the editor F5
   presents and Shift+F5 presents from this slide. The audience window passes these keys to Decks over the port;
   a venue's output ignores keys, as today.
-- **End show** returns to the editor on the slide shown last and closes the audience window. On this screen, closing the
-  window does the same. On another screen or in a window for a call the show goes on, and Decks offers to open it again.
+- **End show** returns to the editor on the slide shown last and closes the audience window; a show on this screen that was
+  begun on Home returns there. When a window on another screen or for a call is closed the show goes on, and Decks
+  offers to open it again.
 - **From home** this works with the edit PIN: a show asks nothing of the hub but the library and its files.
 - **Browsers.** Chrome and Edge on a computer. Others can edit; presenting there waits for a real test.
 - **Tests.** An e2e with two browsers: a service on the hub and a show from Decks; the venue's outputs and the

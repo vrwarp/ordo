@@ -3,18 +3,8 @@ import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { NoteText } from '../components/NoteText.tsx';
 import { Icon } from '../components/Icons.tsx';
 import { useMediaLookup, useVisible } from '../hooks.ts';
-import { linkAreas } from '../lib/linkAreas.ts';
 import { controller } from '../services/controller.ts';
-import { onFontsChanged } from '../services/fonts.ts';
-import {
-  endShow,
-  listenToWindow,
-  reopen,
-  showKey,
-  showLinks,
-  showScreens,
-  useShow,
-} from '../services/show.ts';
+import { reopen, showScreens, useShow } from '../services/show.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useLive } from '../state/live.ts';
 import { selectSlide } from '../views/editor/editorStore.ts';
@@ -30,6 +20,7 @@ import {
 } from './presenterPrefs.ts';
 import { editHash } from './route.ts';
 import { gridGroups } from './songGrid.ts';
+import { useShowRun } from './useShowRun.ts';
 
 function ShownSlide({
   slide,
@@ -112,18 +103,16 @@ function GridSlide(props: {
  * remembers the split, the grid and the size of the notes.
  */
 export function PresenterView({ id }: { id: string }) {
-  const { deckId, windowClosed } = useShow();
+  const windowClosed = useShow((s) => s.windowClosed);
   const cues = useLive((s) => s.state.cues);
   const live = useLive((s) => s.state.live);
-  const deck = useLive((s) => s.state.resolved?.presentations[id]);
   const media = useMediaLookup();
   const wordsOff = useLive((s) => !!s.state.blankText);
-  const running = deckId === id;
-  const ending = useRef(false);
-
-  const slideId = live === undefined ? undefined : cues[live]?.slideId;
-  const slides = useMemo(() => deck?.sections.flatMap((s) => s.slides) ?? [], [deck]);
-  const slide = slides.find((s) => s.id === slideId);
+  const { running, deck, slides, slideId, slide, end } = useShowRun(id, (last) => {
+    // Back in the editor, on the slide shown last.
+    location.hash = editHash(id);
+    if (last) setTimeout(() => selectSlide(last), 0);
+  });
   const shown = useMemo(() => cues.filter((c) => c.kind === 'slide' && !c.hidden), [cues]);
   const at = shown.findIndex((c) => c.index === live);
   // After a hidden slide that was jumped to, the next one is the first that is not hidden, as Next has it.
@@ -137,55 +126,6 @@ export function PresenterView({ id }: { id: string }) {
       return now;
     });
   const main = useRef<HTMLDivElement>(null);
-
-  const [fonts, setFonts] = useState(0);
-  useEffect(() => onFontsChanged(() => setFonts((n) => n + 1)), []);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a font that arrives moves the words; a window opened again asks
-  useEffect(() => {
-    if (running) showLinks(slide ? linkAreas(slide) : []);
-  }, [running, slide, fonts, windowClosed]);
-
-  const last = useRef<string | undefined>(undefined);
-  last.current = slideId ?? last.current;
-  const end = () => {
-    const ctl = controller();
-    if (!ctl || ending.current) return;
-    ending.current = true;
-    endShow(ctl);
-    // Back in the editor, on the slide shown last.
-    const back = last.current;
-    location.hash = editHash(id);
-    if (back) setTimeout(() => selectSlide(back), 0);
-  };
-  const endRef = useRef(end);
-  endRef.current = end;
-
-  useEffect(() => {
-    if (!running) return;
-    const ctl = controller();
-    if (!ctl) return;
-    const off = listenToWindow(ctl, () => endRef.current());
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || (e.target as Element | null)?.closest?.('[data-keys="off"], input, textarea'))
-        return;
-      const a = showKey(e);
-      // A clicker's start button sends F5 or Escape: neither reloads nor ends a show.
-      if (!a) {
-        if (e.key === 'F5' || e.key === 'Escape') e.preventDefault();
-        return;
-      }
-      // Space and Enter on a focused button press that button.
-      if ((e.key === ' ' || e.key === 'Enter') && (e.target as Element | null)?.closest?.('button, a'))
-        return;
-      e.preventDefault();
-      if (!e.repeat) ctl.dispatch({ id: a }, 'keyboard');
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      off();
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [running]);
 
   if (!running)
     return (

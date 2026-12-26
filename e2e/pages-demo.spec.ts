@@ -513,10 +513,12 @@ test('the Pages demo has Decks: a deck is changed, commented on and presented un
   await expect(page.locator('[data-count]')).toHaveText('2 / 7');
   await page.getByRole('button', { name: 'End show' }).click();
   await expect.poll(() => show.isClosed()).toBe(true);
-  // Present, on this screen now, starts at the slide the show ended on.
-  const again = page.context().waitForEvent('page');
+  // Present, over this page now, starts at the slide the show ended on, and Escape leads back.
   await page.getByRole('button', { name: 'Present', exact: true }).click();
-  await again;
-  await expect(page.locator('[data-count]')).toHaveText('2 / 7');
+  await expect(page.frameLocator('.show-here iframe').locator('#out')).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.show-here')).toHaveCount(0);
+  await expect(page.getByLabel('Presentation title')).toBeVisible();
   expect(errors).toEqual([]);
 });

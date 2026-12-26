@@ -79,6 +79,9 @@ describe('host routing and static apps', () => {
     expect(out.body).toContain('<title>output');
     expect(out.headers['cross-origin-opener-policy']).toBeUndefined();
     expect(out.headers['permissions-policy']).toMatch(/screen-wake-lock=\(self\)/);
+    expect(op.headers['x-frame-options']).toBe('DENY');
+    expect(out.headers['content-security-policy']).toMatch(/frame-ancestors 'self'$/);
+    expect(out.headers['x-frame-options']).toBe('SAMEORIGIN');
     const asset = await get('/assets/main-AbCd1234.js', 'out2.venue.example');
     expect(asset.body).toContain("'output'");
     expect(asset.headers['cache-control']).toMatch(/immutable/);

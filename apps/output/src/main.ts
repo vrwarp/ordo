@@ -4,6 +4,7 @@ import { outputResolution, outputSwitches } from './switches.ts';
 import type { ChaosHooks } from './host-protocol.ts';
 import type { LinkTraceSnapshot, RingSnapshot } from './picture-contract.ts';
 import {
+  adoptFrame,
   closeWithShow,
   installShowBar,
   installShowLinks,
@@ -29,6 +30,8 @@ const q = new URLSearchParams(location.search);
 const outputId = q.get('output');
 /** A show's audience window (design/31), and where it was opened; undefined: one of the venue's outputs. */
 const show = isShowWindow() ? showWhere(q) : undefined;
+/** The show is over Decks' own page, which has the full screen (show-mode.ts). */
+const framed = show !== undefined && adoptFrame();
 if (outputId && !window.name) window.name = `ordo-out-${outputId}`;
 if (outputId) registerWindowProbe(outputId, 'output');
 const testMode = import.meta.env.MODE === 'test' || q.get('test') === '1';
@@ -110,7 +113,7 @@ void ensureDemoHub('../hub-sw.js', '../').then((ok) => {
 let clicked = false;
 
 async function goFullscreen(): Promise<void> {
-  if (show === 'window') return; // a window shared in a call stays a window
+  if (show === 'window' || framed) return; // a window shared in a call stays a window
   if (document.fullscreenElement) return;
   try {
     await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
@@ -151,6 +154,11 @@ window.addEventListener(
     if (show !== undefined) {
       // A show's keys are Decks'; Escape and the browser's own keep their meaning.
       const action = showKeyAction(e);
+      if (framed && (e.key === 'Escape' || e.key === 'F5')) {
+        // Escape ends it also where the browser gave no full screen; F5 would load Decks again.
+        e.preventDefault();
+        if (e.key === 'Escape') tellOpener('end');
+      }
       if (!action) return;
       e.preventDefault();
       host.onGesture();
@@ -171,7 +179,7 @@ window.addEventListener('pointerdown', (e) => {
     if ((e.target as Element | null)?.closest?.('.show-bar')) return;
     if (e.button === 0 && followLink?.(e)) return;
     // The first click of a window that could not go fullscreen by itself does that; every other one is Next.
-    if (show !== 'window' && !document.fullscreenElement && !clicked) void goFullscreen();
+    if (show !== 'window' && !framed && !document.fullscreenElement && !clicked) void goFullscreen();
     else if (e.button === 0) tellOpener('next');
     clicked = true;
     return;
@@ -181,13 +189,13 @@ window.addEventListener('pointerdown', (e) => {
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 
 if (show && outputId) closeWithShow(outputId, q.get('who') ?? '');
-if (show === 'here') installShowBar(() => void goFullscreen());
+if (framed) installShowBar();
 if (show === undefined)
   fullScreenPrompt(() => {
     void goFullscreen();
     host.onGesture();
   });
-else {
+else if (!framed) {
   const sync = () => document.body.classList.toggle('not-fullscreen', !document.fullscreenElement);
   document.addEventListener('fullscreenchange', sync);
   sync();
