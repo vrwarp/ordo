@@ -84,6 +84,20 @@ async function press(page: Page, x: number, y: number, n = 1): Promise<void> {
   const p = await at(page, x, y);
   await page.mouse.click(p.x, p.y, { clickCount: n });
 }
+/** How many values of two pictures differ. */
+const differ = (a: Uint8Array, b: Uint8Array) => a.filter((v, i) => Math.abs(v - b[i]!) > 8).length;
+/** A picture of a slide that has faded in: two in a row are one, and it is not black. */
+async function fadedIn(picture: () => Promise<Uint8Array>): Promise<Uint8Array> {
+  let now = await picture();
+  await expect
+    .poll(async () => {
+      const last = now;
+      now = await picture();
+      return now.some((v, i) => i % 4 < 3 && v > 200) && now.every((v, i) => v === last[i]);
+    })
+    .toBe(true);
+  return now;
+}
 const shot = async (page: Page, name: string) => {
   if (!SHOTS) return;
   await page.waitForTimeout(2500);
@@ -572,10 +586,10 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     await page.bringToFront();
     // Black, from either window: the same picture is there again when it goes, and a slide ends it.
     const cover = audience.locator('.cover');
-    const lit = async () =>
-      decodePng(await audience.screenshot()).data.filter((v, i) => i % 4 < 3 && v > 24).length;
-    await expect.poll(lit).toBeGreaterThan(1000);
-    const before = await lit();
+    const picture = async () => decodePng(await audience.screenshot()).data;
+    const before = await fadedIn(picture);
+    const back = () => expect.poll(async () => differ(await picture(), before)).toBe(0);
+    const lit = async () => (await picture()).filter((v, i) => i % 4 < 3 && v > 24).length;
     await page.keyboard.press('.');
     await expect(cover).toBeVisible();
     await expect.poll(lit).toBe(0);
@@ -584,7 +598,7 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     await audience.bringToFront();
     await audience.keyboard.press('b');
     await expect(cover).toHaveCount(0);
-    await expect.poll(lit).toBe(before);
+    await back();
     await page.bringToFront();
     await page.getByRole('button', { name: 'Black', exact: true }).click();
     await expect(cover).toBeVisible();
@@ -657,16 +671,7 @@ test('a deck changed while it is shown: Update show, and the screen never blinks
     const update = page.getByRole('button', { name: 'Update show' });
     await expect(on).toHaveAttribute('data-live-slide', ids[1]!);
     const picture = async () => decodePng(await audience.locator('#out').screenshot()).data;
-    const differ = (a: Uint8Array, b: Uint8Array) => a.filter((v, i) => Math.abs(v - b[i]!) > 8).length;
-    // The slide has faded in: two pictures of it in a row are one.
-    let before = await picture();
-    await expect
-      .poll(async () => {
-        const last = before;
-        before = await picture();
-        return before.some((v, i) => i % 4 < 3 && v > 200) && differ(before, last) === 0;
-      })
-      .toBe(true);
+    const before = await fadedIn(picture);
     // Every frame of the audience's window from here on: the brightest part of each.
     await audience.evaluate(() => {
       const c = new OffscreenCanvas(32, 18).getContext('2d', { willReadFrequently: true })!;
