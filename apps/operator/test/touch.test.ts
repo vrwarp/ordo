@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { revealDelta } from '../src/components/keepVisible.ts';
-import { floatingBarSpot, objectToolsSpot, rotaterAngle } from '../src/views/editor/touchGeometry.ts';
+import {
+  floatingBarSpot,
+  objectToolsSpot,
+  rotaterSpot,
+  shiftsIntoView,
+} from '../src/views/editor/touchGeometry.ts';
 import {
   autoScrollSpeed,
   type FlatEntry,
@@ -164,21 +169,65 @@ describe('keep the edited field above the software keyboard', () => {
 describe('the rotate handle stays on the slide under a finger', () => {
   const box = (y: number, h: number, x = 120, w = 1680) => ({ x, y, w, h, rotation: 0 });
   it('sits above a box with room above it', () => {
-    expect(rotaterAngle(box(400, 300), 0.5, 64)).toBe(0);
+    expect(rotaterSpot(box(400, 300), 0.5, 64).angle).toBe(0);
   });
   it('flips below a box at the top of the slide', () => {
-    expect(rotaterAngle(box(40, 600), 0.33, 64)).toBe(180);
+    expect(rotaterSpot(box(40, 600), 0.33, 64).angle).toBe(180);
   });
   it('goes to the side of a full-height box', () => {
-    expect(rotaterAngle(box(0, 1080, 100, 1000), 0.5, 64)).toBe(90);
-    expect(rotaterAngle(box(0, 1080, 800, 1120), 0.5, 64)).toBe(270);
-    expect(rotaterAngle(box(0, 1080, 0, 1920), 0.5, 64)).toBe(0);
+    expect(rotaterSpot(box(0, 1080, 100, 1000), 0.5, 64).angle).toBe(90);
+    expect(rotaterSpot(box(0, 1080, 800, 1120), 0.5, 64).angle).toBe(270);
+  });
+  it('goes to the side of a picture that nearly fills the height, with a mouse', () => {
+    expect(rotaterSpot(box(40, 1000, 200, 890), 0.45, 50)).toEqual({ angle: 90, offset: 50 });
+  });
+  it('goes inside a box that fills the slide, clear of the bottom resize anchor', () => {
+    expect(rotaterSpot(box(0, 1080, 0, 1920), 0.5, 50)).toEqual({ angle: 180, offset: -50 });
+    expect(rotaterSpot(box(0, 1080, 0, 1920), 0.5, 64)).toEqual({ angle: 180, offset: -64 });
+  });
+  it('stays on the slide for a box larger than it', () => {
+    // The bottom edge is 100 screen px below the slide: 50 px inside the slide is 150 px inside the box.
+    const at = rotaterSpot(box(-200, 1480, -200, 2320), 0.5, 50);
+    expect(at.angle).toBe(180);
+    expect(at.offset).toBeCloseTo(-150);
   });
   it('follows the box rotation: a wide box turned 90° near the right edge puts the handle on its left', () => {
     // Unrotated it has room above, but its "up" now points right, off the slide.
-    expect(rotaterAngle({ ...box(440, 200, 1000), rotation: 90 }, 0.5, 64)).toBe(180);
+    expect(rotaterSpot({ ...box(440, 200, 1000), rotation: 90 }, 0.5, 64).angle).toBe(180);
     // Turned 180° near the top, "up" points down, which is fine.
-    expect(rotaterAngle({ ...box(40, 200), rotation: 180 }, 0.5, 64)).toBe(0);
+    expect(rotaterSpot({ ...box(40, 200), rotation: 180 }, 0.5, 64).angle).toBe(0);
+  });
+});
+
+describe('editor: resize handles at the edge of the slide', () => {
+  const slide = { w: 960, h: 540 };
+  it('leaves a handle that is whole on the slide', () => {
+    expect(shiftsIntoView([{ x: 6, y: 100 }], slide, 6, 10)).toEqual([{ x: 0, y: 0 }]);
+  });
+  it('moves a handle on or past the edge inside it', () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 960, y: 270 },
+      { x: 400, y: 700 },
+    ];
+    expect(shiftsIntoView(points, slide, 6, 10)).toEqual([
+      { x: 6, y: 6 },
+      { x: -6, y: 0 },
+      { x: 0, y: -166 },
+    ]);
+  });
+  it('never stacks two handles: the nearest one takes the spot', () => {
+    // The left corner and the top middle of a box whose left half is off the slide.
+    const points = [
+      { x: -200, y: 100 },
+      { x: -20, y: 100 },
+      { x: 160, y: 100 },
+    ];
+    expect(shiftsIntoView(points, slide, 6, 10)).toEqual([
+      { x: 0, y: 0 },
+      { x: 26, y: 0 },
+      { x: 0, y: 0 },
+    ]);
   });
 });
 

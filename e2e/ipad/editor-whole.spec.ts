@@ -47,7 +47,7 @@ function differsBy(img: Pixels, ref: Pixels, p: { x: number; y: number }): numbe
 }
 
 async function capture(page: Page): Promise<Pixels> {
-  return decodePng(await page.locator('.canvasbox .konvajs-content').screenshot());
+  return decodePng(await page.locator('.canvasbox [data-stage-box]').screenshot());
 }
 
 /** The canvas has drawn the slide: its first panel's colour is there (a blank stage is black). */

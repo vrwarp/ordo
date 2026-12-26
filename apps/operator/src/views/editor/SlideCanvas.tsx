@@ -143,7 +143,7 @@ import {
   textRasterKey,
 } from './textRaster.ts';
 import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
-import { floatingBarSpot, objectToolsSpot, rotaterAngle } from './touchGeometry.ts';
+import { floatingBarSpot, objectToolsSpot, rotaterSpot, shiftsIntoView } from './touchGeometry.ts';
 import { alignCacheRect, useWholeDraw } from './wholeDraw.ts';
 import { noteWholeDraw, wholeSlideKey } from './wholeState.ts';
 
@@ -536,7 +536,36 @@ const TOUCH_ANCHOR = 30;
 const TOUCH_DOT = 12;
 /** The rotate handle sits further out under a finger so it is not confused with the top-centre anchor. */
 const TOUCH_ROTATE_OFFSET = 64;
+const ROTATE_OFFSET = 50;
+/**
+ * Draws a resize anchor that the canvas's edge would clip inside it (`shiftsIntoView`). Only its offset
+ * changes: Konva resizes from the anchor's position, which stays on the box's own corner or side.
+ */
+function anchorInView(anchor: Konva.Rect): void {
+  const t = anchor.getParent() as Konva.Transformer | null;
+  const stage = t?.getStage();
+  const at = ALL_ANCHORS.findIndex((name) => anchor.hasName(name));
+  if (!t || !stage || at < 0) return;
+  // With nothing selected Konva parks the frame far off the canvas: its handles stay there.
+  if (!t.nodes().length) return;
+  const shown = t.enabledAnchors();
+  if (!shown.includes(ALL_ANCHORS[at]!)) return;
+  const [w, h] = [t.width(), t.height()];
+  const rad = (t.rotation() * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(rad), Math.sin(rad)];
+  const points = shown.map((name) => {
+    const x = name.includes('left') ? 0 : name.includes('right') ? w : w / 2;
+    const y = name.includes('top') ? 0 : name.includes('bottom') ? h : h / 2;
+    return { x: t.x() + x * cos - y * sin, y: t.y() + x * sin + y * cos };
+  });
+  const half = t.anchorSize() / 2;
+  const shifts = shiftsIntoView(points, { w: stage.width(), h: stage.height() }, half + 1, 10);
+  const { x, y } = shifts[shown.indexOf(ALL_ANCHORS[at]!)]!;
+  // The shift is on screen; the offset is in the anchor's own frame, turned with the box.
+  anchor.offset({ x: half - (x * cos + y * sin), y: half - (y * cos - x * sin) });
+}
 function touchAnchor(anchor: Konva.Rect): void {
+  anchorInView(anchor);
   anchor.hitStrokeWidth(18);
   anchor.hitFunc((ctx, shape) => {
     ctx.beginPath();
@@ -723,6 +752,18 @@ export const CACHE_SETTLE_MS = 250;
  */
 export function nodeInBurst(lastChange: number, now: number): boolean {
   return lastChange > 0 && now - lastChange < CACHE_SETTLE_MS;
+}
+
+/**
+ * The pointer from the slide's top left corner, in screen px over `scale`. The Stage is larger than the slide (the
+ * work area around it) and offset by it; Konva's own pointer position is from the Stage's corner.
+ */
+function pointerOnSlide(
+  stage: Konva.Stage | null | undefined,
+  scale: number,
+): { x: number; y: number } | undefined {
+  const p = stage?.getPointerPosition();
+  return p ? { x: (p.x - stage!.x()) / scale, y: (p.y - stage!.y()) / scale } : undefined;
 }
 
 function ObjectNode(props: {
@@ -929,17 +970,17 @@ function ObjectNode(props: {
         if (!canvasPresses.isDouble()) return;
         if (!props.readOnly && isPictureFrame(o)) props.onPickPicture?.(o.id);
         if (!props.readOnly && o.type === 'text' && !props.coarse && props.selected) {
-          const pos = e.target.getStage()?.getPointerPosition();
-          const idx = pos ? hitTestObjectOffset(o, pos.x / props.scale, pos.y / props.scale) : o.text.length;
+          const pos = pointerOnSlide(e.target.getStage(), props.scale);
+          const idx = pos ? hitTestObjectOffset(o, pos.x, pos.y) : o.text.length;
           props.onStartInlineEdit?.(o.id, { start: idx, end: idx, caret: idx });
         }
         // A chart's data, the one thing there is to type into it.
         if (!props.readOnly && isEditableChart(o) && !props.coarse && props.selected) openChartGrid(o.id);
         // A table's cell: double-click edits it, the caret where the click landed (design/15 "Table editing").
         if (!props.readOnly && isTable(o) && !isLocked(o) && !props.coarse && props.selected) {
-          const pos = e.target.getStage()?.getPointerPosition();
-          const x = pos ? pos.x / props.scale : Number.NaN;
-          const y = pos ? pos.y / props.scale : Number.NaN;
+          const pos = pointerOnSlide(e.target.getStage(), props.scale);
+          const x = pos ? pos.x : Number.NaN;
+          const y = pos ? pos.y : Number.NaN;
           const cell = cellAt(o, x, y);
           const t = cell >= 0 ? editTargetOf([o], o.id, cell) : undefined;
           if (t) {
@@ -953,8 +994,8 @@ function ObjectNode(props: {
         if (!canvasPresses.isDouble()) return;
         // A table: the cell under the finger is the one its panel edits.
         if (isTable(o)) {
-          const pos = e.target.getStage()?.getPointerPosition();
-          const cell = pos ? cellAt(o, pos.x / props.scale, pos.y / props.scale) : -1;
+          const pos = pointerOnSlide(e.target.getStage(), props.scale);
+          const cell = pos ? cellAt(o, pos.x, pos.y) : -1;
           if (cell >= 0) selectCell(o.id, cell);
         }
         if (!props.readOnly && isEditableChart(o)) openChartGrid(o.id);
@@ -1260,10 +1301,13 @@ function LayoutArt(props: {
 function DeckGuideLines({
   guides,
   scale,
+  around,
   onChange,
 }: {
   guides: Guides;
   scale: number;
+  /** Where the slide is on the Stage (screen px). */
+  around: { x: number; y: number };
   onChange?: (g: Guides) => void;
 }) {
   const line = (axis: 'x' | 'y', at: number, i: number) => {
@@ -1281,7 +1325,7 @@ function DeckGuideLines({
         dash={[8 / scale, 5 / scale]}
         listening={!!onChange}
         draggable={!!onChange}
-        dragBoundFunc={(p) => (axis === 'x' ? { x: p.x, y: 0 } : { x: 0, y: p.y })}
+        dragBoundFunc={(p) => (axis === 'x' ? { x: p.x, y: around.y } : { x: around.x, y: p.y })}
         onMouseEnter={(e) => {
           const c = e.target.getStage()?.container();
           if (c) c.style.cursor = axis === 'x' ? 'ew-resize' : 'ns-resize';
@@ -1389,13 +1433,203 @@ export function canvasFit(
   dpr: number,
 ): { w: number; h: number; scale: number; density: number } | undefined {
   if (!pane) return undefined;
-  const marginY = coarse ? 24 : 48;
-  const fitScale = Math.min((pane.w - 24) / LOGICAL_WIDTH, (pane.h - marginY) / LOGICAL_HEIGHT);
+  // Under a finger the slide keeps all the size it can: a smaller table's cells go under its handles.
+  const margin = coarse ? 24 : 64;
+  const fitScale = Math.min((pane.w - margin) / LOGICAL_WIDTH, (pane.h - margin) / LOGICAL_HEIGHT);
   const zoomMul = zoom && zoom !== 'fit' ? zoom : 1;
   const w = Math.max(160, LOGICAL_WIDTH * fitScale * zoomMul);
   const h = Math.max(90, LOGICAL_HEIGHT * fitScale * zoomMul);
   const scale = w / LOGICAL_WIDTH;
   return { w, h, scale, density: scale * dpr };
+}
+
+/**
+ * The work area: how far the canvas goes past the slide on each side (whole CSS px), to the pane's edges, so that
+ * objects and handles off the slide are drawn and take the pointer.
+ */
+export function workArea(
+  pane: { w: number; h: number },
+  size: { w: number; h: number },
+): { x: number; y: number } {
+  return {
+    x: Math.max(0, Math.floor((pane.w - size.w) / 2)),
+    y: Math.max(0, Math.floor((pane.h - size.h) / 2)),
+  };
+}
+
+/** How much of an object is taken away where it lies off the slide (the outputs do not show it there). */
+const OFF_SLIDE_FADE = 0.5;
+/** The glow around what lies off the slide (a shadow on a light page): how far it reaches (CSS px). */
+const OFF_SLIDE_GLOW = 4;
+/** Its colour, how far down it falls (CSS px), and the strength of each copy of its outer and inner ring (before the fade). */
+const GLOW_ON_DARK = { color: 'rgb(226, 232, 240)', down: 0, outer: 0.08, inner: 0.28 };
+const SHADOW_ON_LIGHT = { color: 'rgb(15, 23, 42)', down: 2, outer: 0.07, inner: 0.15 };
+
+/** Whether the page behind `el` is light: the first background under it that is not clear. */
+export function onLightPage(el: Element | null): boolean {
+  for (let e = el; e; e = e.parentElement) {
+    const [r, g, b, a = 1] = (getComputedStyle(e).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
+    if (r === undefined || a === 0) continue;
+    return 0.299 * r + 0.587 * g! + 0.114 * b! > 128;
+  }
+  return false;
+}
+
+/**
+ * Fades what the objects layer has drawn off the slide, so the page behind shows through, and draws a glow (on
+ * a light page a shadow) around its very shape (its letters, a cut-out picture's edge), so dark words are read on the dark page and light ones
+ * on a light page. The layer holds the objects alone, on nothing: its own alpha is their shape. The slide itself is
+ * untouched, and with nothing off it no glow is made. It reads the nodes as it draws, so it follows a drag.
+ */
+function OffSlide(props: {
+  around: { x: number; y: number };
+  scale: number;
+  objects: readonly SlideObject[];
+  nodes: Map<string, Konva.Shape>;
+}) {
+  const { scale, objects, nodes } = props;
+  const [x, y] = [props.around.x / scale, props.around.y / scale];
+  if (!(x > 0 || y > 0)) return null;
+  /** The part of the slide's plane the objects off it reach (their words past the box too); undefined: none is off. */
+  const reach = () => {
+    let r: { x0: number; y0: number; x1: number; y1: number } | undefined;
+    for (const o of objects) {
+      const n = nodes.get(o.id);
+      if (!n) continue;
+      const t = n.getTransform();
+      const at = (l: number, up: number, right: number, down: number) => {
+        const ps = [
+          t.point({ x: -l, y: -up }),
+          t.point({ x: n.width() + right, y: -up }),
+          t.point({ x: n.width() + right, y: n.height() + down }),
+          t.point({ x: -l, y: n.height() + down }),
+        ];
+        const [xs, ys] = [ps.map((p) => p.x), ps.map((p) => p.y)];
+        return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+      };
+      const b = at(0, 0, 0, 0);
+      // A box on the slide's very edge (a full-slide picture) is not off it.
+      if (b.x0 >= -1 && b.y0 >= -1 && b.x1 <= LOGICAL_WIDTH + 1 && b.y1 <= LOGICAL_HEIGHT + 1) continue;
+      const m = o.type === 'text' ? textCache.get(o)?.margins : undefined;
+      const c = m ? at(m.l, m.t, m.r, m.b) : at(40, 40, 40, 40);
+      r = r
+        ? {
+            x0: Math.min(r.x0, c.x0),
+            y0: Math.min(r.y0, c.y0),
+            x1: Math.max(r.x1, c.x1),
+            y1: Math.max(r.y1, c.y1),
+          }
+        : c;
+    }
+    return r;
+  };
+  return (
+    <Shape
+      name="off-slide"
+      listening={false}
+      sceneFunc={(context, shape) => {
+        const ctx = context._context as CanvasRenderingContext2D;
+        // The pane, not the slide's own element: that one is black behind the slide.
+        const page = shape.getStage()?.container().closest('.canvasbox') ?? null;
+        const off = reach();
+        const glow = off && glowOf(ctx, scale, off, onLightPage(page));
+        ctx.save();
+        if (glow) {
+          // Behind the shapes, before the fade: they cover it at their own sharpness (painted over them, the coarser
+          // glow lay on thin letters).
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalCompositeOperation = 'destination-over';
+          ctx.drawImage(glow.canvas, 0, 0, glow.sw, glow.sh, glow.x, glow.y, glow.w, glow.h);
+          ctx.restore();
+        }
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.globalAlpha = OFF_SLIDE_FADE;
+        // Four plain strips around the slide: a clip to them took several times as long without a GPU.
+        ctx.fillRect(-x, -y, LOGICAL_WIDTH + 2 * x, y);
+        ctx.fillRect(-x, LOGICAL_HEIGHT, LOGICAL_WIDTH + 2 * x, y);
+        ctx.fillRect(-x, 0, x, LOGICAL_HEIGHT);
+        ctx.fillRect(LOGICAL_WIDTH, 0, x, LOGICAL_HEIGHT);
+        ctx.restore();
+      }}
+    />
+  );
+}
+
+/** A scratch canvas of its own per use, at least `w` x `h` and clear there. */
+const glowScratch: Partial<Record<'shape' | 'glow', HTMLCanvasElement>> = {};
+function scratchOf(use: 'shape' | 'glow', w: number, h: number): CanvasRenderingContext2D | null {
+  glowScratch[use] ??= document.createElement('canvas');
+  const c = glowScratch[use];
+  // Only ever grown: a drag changes the size on every frame.
+  if (c.width < w) c.width = w;
+  if (c.height < h) c.height = h;
+  const g = c.getContext('2d');
+  g?.setTransform(1, 0, 0, 1, 0, 0);
+  if (g) g.globalCompositeOperation = 'source-over';
+  g?.clearRect(0, 0, w, h);
+  return g;
+}
+
+/**
+ * The glow around what is drawn off the slide on `ctx`'s canvas, a pixel of it to a CSS px. Copies of the shapes set
+ * around them, not a canvas shadow: that took over a second a draw without a GPU, and this is drawn on each frame
+ * of a drag.
+ */
+function glowOf(
+  ctx: CanvasRenderingContext2D,
+  scale: number,
+  off: { x0: number; y0: number; x1: number; y1: number },
+  light: boolean,
+):
+  | { canvas: HTMLCanvasElement; sw: number; sh: number; x: number; y: number; w: number; h: number }
+  | undefined {
+  const m = ctx.getTransform();
+  // Device px to a CSS px, and the part of the canvas to do, in device px (whole CSS px wide and high).
+  const d = m.a / scale;
+  const pad = OFF_SLIDE_GLOW + SHADOW_ON_LIGHT.down + 2;
+  const x = Math.max(0, Math.floor(off.x0 * m.a + m.e - pad * d));
+  const y = Math.max(0, Math.floor(off.y0 * m.d + m.f - pad * d));
+  const sw = Math.ceil((Math.min(ctx.canvas.width, off.x1 * m.a + m.e + pad * d) - x) / d);
+  const sh = Math.ceil((Math.min(ctx.canvas.height, off.y1 * m.d + m.f + pad * d) - y) / d);
+  if (!(sw > 0 && sh > 0)) return undefined;
+  const [w, h] = [sw * d, sh * d];
+  const shape = scratchOf('shape', sw, sh);
+  const glow = scratchOf('glow', sw, sh);
+  if (!shape || !glow) return undefined;
+  shape.drawImage(ctx.canvas, x, y, w, h, 0, 0, sw, sh);
+  // Off the slide only: a full-slide picture's edge does not glow, and no glow falls on the slide.
+  // Whole pixels, one past its edge: a pixel half on the slide holds what is on it.
+  const [left, top] = [Math.floor((m.e - x) / d) - 1, Math.floor((m.f - y) / d) - 1];
+  const clearSlide = (g: CanvasRenderingContext2D) =>
+    g.clearRect(left, top, Math.ceil(LOGICAL_WIDTH * scale) + 3, Math.ceil(LOGICAL_HEIGHT * scale) + 3);
+  clearSlide(shape);
+  const look = light ? SHADOW_ON_LIGHT : GLOW_ON_DARK;
+  for (const [r, alpha] of [
+    [OFF_SLIDE_GLOW, look.outer],
+    [OFF_SLIDE_GLOW / 2, look.inner],
+  ] as const) {
+    glow.globalAlpha = alpha;
+    // Whole pixels: a copy between them is much slower without a GPU.
+    const q = Math.round(r * 0.7);
+    for (const [dx, dy] of [
+      [r, 0],
+      [q, q],
+      [0, r],
+      [-q, q],
+      [-r, 0],
+      [-q, -q],
+      [0, -r],
+      [q, -q],
+    ] as const)
+      glow.drawImage(shape.canvas, 0, 0, sw, sh, dx, dy + look.down, sw, sh);
+  }
+  glow.globalAlpha = 1;
+  glow.globalCompositeOperation = 'source-in';
+  glow.fillStyle = look.color;
+  glow.fillRect(0, 0, sw, sh);
+  clearSlide(glow);
+  return { canvas: glow.canvas, sw, sh, x, y, w, h };
 }
 
 /** What the canvas lays itself out for until its pane is measured (no object node is mounted meanwhile). */
@@ -1515,6 +1749,7 @@ export function SlideCanvas(props: {
   const fit = canvasFit(pane, coarse, props.zoom, dpr)!;
   const size = { w: fit.w, h: fit.h };
   const scale = fit.scale;
+  const around = workArea(pane, size);
   const density = fit.density;
   const { slide } = props;
   // What the screens draw (design/27 §5): the slide's picture, then its objects (on a slide set to show its
@@ -1765,7 +2000,8 @@ export function SlideCanvas(props: {
   useEffect(() => {
     setLiveBox(null);
   }, [objectIds]);
-  const selBox = liveBox ?? (selected.length > 1 ? groupBox(selected) : selected[0] && drawnBox(selected[0]));
+  const restBox = selected.length > 1 ? groupBox(selected) : selected[0] && drawnBox(selected[0]);
+  const selBox = liveBox ?? restBox;
   // A long press under a finger (Alt-click's touch equivalent) is pending. `at`: the press event's own time.
   const press = useRef<
     { timer: ReturnType<typeof setTimeout>; x: number; y: number; at: number } | undefined
@@ -1858,8 +2094,8 @@ export function SlideCanvas(props: {
       ) {
         // Right-clicking while a multi-cell range is selected keeps the range for Merge/Copy/Clear actions.
         if (isRightClick && st.cellRange) return;
-        const pos = e.target.getStage()?.getPointerPosition();
-        if (pos) void pressTable(o, pos.x / scale, pos.y / scale, mods.shift);
+        const pos = pointerOnSlide(e.target.getStage(), scale);
+        if (pos) void pressTable(o, pos.x, pos.y, mods.shift);
         return;
       }
       const sel = clickSelection(
@@ -2030,10 +2266,27 @@ export function SlideCanvas(props: {
   /** The Transformer's box over a multi-object selection, as a slide Box (`boxFromCorner`). */
   const trBox = (t: Konva.Transformer) =>
     boxFromCorner(
-      { x: t.x(), y: t.y(), width: t.width(), height: t.height(), rotation: t.rotation() },
+      {
+        x: t.x() - around.x,
+        y: t.y() - around.y,
+        width: t.width(),
+        height: t.height(),
+        rotation: t.rotation(),
+      },
       scale,
     );
-  const rotAngle = coarse && selBox ? rotaterAngle(selBox, scale, TOUCH_ROTATE_OFFSET) : 0;
+  // From the box at rest: the handle never changes sides under the pointer that is dragging it.
+  const rotateOffset = coarse ? TOUCH_ROTATE_OFFSET : ROTATE_OFFSET;
+  // In the work area's own frame: the handle has the whole pane, not the slide alone.
+  const rotater = restBox
+    ? rotaterSpot(
+        { ...restBox, x: restBox.x + around.x / scale, y: restBox.y + around.y / scale },
+        scale,
+        rotateOffset,
+        LOGICAL_WIDTH + (2 * around.x) / scale,
+        LOGICAL_HEIGHT + (2 * around.y) / scale,
+      )
+    : { angle: 0, offset: rotateOffset };
   const showTools = !!props.objectTools && !!selBox;
   const showFloatingBar = !!props.floatingBar && !!selBox;
   const toolsAt =
@@ -2044,7 +2297,7 @@ export function SlideCanvas(props: {
           { x: (pane.w - size.w) / 2, y: (pane.h - size.h) / 2 },
           pane,
           barSize,
-          { angle: rotAngle, reach: TOUCH_ROTATE_OFFSET + TOUCH_ANCHOR / 2 },
+          { angle: rotater.angle, reach: rotater.offset < 0 ? 0 : rotater.offset + TOUCH_ANCHOR / 2 },
         )
       : undefined;
   const bg = imageFor(stillHash(props.backgroundMediaId ? props.media(props.backgroundMediaId) : undefined));
@@ -2110,6 +2363,7 @@ export function SlideCanvas(props: {
           fbarSize,
           {
             hasRotateHandle: !lockedSel && !tableSel,
+            rotater,
             avoidInsideTop: !!editingObj || (selected.length === 1 && isTable(selected[0]!)),
             clearOf:
               selected.length === 1 ? cellBoxOf(selected[0]!, inlineEditingCell ?? selectedCell) : undefined,
@@ -2243,7 +2497,7 @@ export function SlideCanvas(props: {
       inlineEditing: !!useEditor.getState().inlineEditingId,
       touches,
     });
-    const pos = e.target.getStage()?.getPointerPosition();
+    const pos = pointerOnSlide(e.target.getStage(), 1);
     if (what === 'clear' || !pos) return void (backdrop ? backdrop() : selectObject(undefined));
     const host = stageContainerRef.current;
     const at = (cx: number, cy: number) => {
@@ -2331,7 +2585,7 @@ export function SlideCanvas(props: {
         />
       ))}
       <CanvasGuides objects={drawn.objects} slideRect={props.slideRect} scale={scale} />
-      <CropHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
+      <CropHandles objects={drawn.objects} scale={scale} around={around} readOnly={props.readOnly} />
       <Transformer
         ref={(t) => {
           tr.current = t;
@@ -2371,10 +2625,10 @@ export function SlideCanvas(props: {
         rotationSnaps={[0, 90, 180, 270]}
         boundBoxFunc={(oldB, newB) => (newB.width < 8 || newB.height < 8 ? oldB : newB)}
         anchorSize={coarse ? TOUCH_ANCHOR : 10}
-        rotateAnchorOffset={coarse ? TOUCH_ROTATE_OFFSET : 50}
-        rotateAnchorAngle={rotAngle}
+        rotateAnchorOffset={rotater.offset}
+        rotateAnchorAngle={rotater.angle}
         anchorCornerRadius={coarse ? TOUCH_ANCHOR / 2 : 0}
-        anchorStyleFunc={coarse ? touchAnchor : undefined}
+        anchorStyleFunc={coarse ? touchAnchor : anchorInView}
         borderStroke={LINE}
         anchorStroke={LINE}
       />
@@ -2438,12 +2692,22 @@ export function SlideCanvas(props: {
       <div
         ref={stageContainerRef}
         data-stage-box=""
-        style={{ position: 'relative', width: size.w, height: size.h }}
+        style={{
+          position: 'relative',
+          flex: 'none',
+          width: size.w,
+          height: size.h,
+          background: '#000',
+          boxShadow: '0 0 0 1px #333',
+        }}
       >
         <Stage
-          width={size.w}
-          height={size.h}
-          style={{ background: '#000', boxShadow: '0 0 0 1px #333' }}
+          // The slide and the work area around it, the slide's corner at the Stage's own origin.
+          width={size.w + 2 * around.x}
+          height={size.h + 2 * around.y}
+          x={around.x}
+          y={around.y}
+          style={{ position: 'absolute', left: -around.x, top: -around.y }}
           onMouseDown={(e) => pressEmpty(e, false)}
           onTouchStart={(e) => pressEmpty(e, true)}
         >
@@ -2463,10 +2727,12 @@ export function SlideCanvas(props: {
               i === artAt ? [artLayer, renderNode(o)] : [renderNode(o)],
             )}
             {artAt >= drawn.objects.length && artLayer}
+            <OffSlide around={around} scale={scale} objects={drawn.objects} nodes={nodes.current} />
             {props.deckGuides && (
               <DeckGuideLines
                 guides={props.deckGuides}
                 scale={scale}
+                around={around}
                 onChange={props.readOnly ? undefined : props.onGuides}
               />
             )}

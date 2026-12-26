@@ -882,11 +882,37 @@ export function hiddenCount(p: Pick<Presentation, 'sections'>): number {
   return n;
 }
 
+/** What a ProPresenter Configuration added to the settings, a line for each kind. */
+export function pro7Added(job: Job | undefined): string[] {
+  const c = job?.kind === PRO7_JOB && (job.result as { configuration?: unknown } | undefined)?.configuration;
+  if (!c || typeof c !== 'object') return [];
+  const names = (k: string) => {
+    const v = (c as Record<string, unknown>)[k];
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  };
+  const line = (k: string, what: string, where: string) => {
+    const v = names(k);
+    return v.length ? [`${what}: ${v.join(', ')} (Settings → ${where})`] : [];
+  };
+  const out = [
+    ...line('lightingPresets', 'Lighting presets', 'MIDI'),
+    ...line('stageLooks', 'Stage looks', 'Looks'),
+    ...line('messages', 'Messages', 'Messages'),
+    ...((c as { ccliLicense?: unknown }).ccliLicense === true
+      ? ['CCLI license number (Settings → General)']
+      : []),
+  ];
+  return out.length ? out : ['Nothing new to add: the settings have it all already.'];
+}
+
 /**
  * The warnings and errors of a ProPresenter import's log, for its card: what was lost must not wait in the log.
  * Without the missing fonts, which the card shows on their own (`Pro7MissingFonts`).
  */
 export function pro7Problems(job: Job | undefined): string[] {
   if (job?.kind !== PRO7_JOB) return [];
-  return job.log.flatMap((l) => /^\[(?:warn|error)\] (?!font not available: )(.+)$/s.exec(l)?.[1] ?? []);
+  // The hub writes the time before each line.
+  return job.log.flatMap(
+    (l) => /^(?:\d\d:\d\d:\d\d )?\[(?:warn|error)\] (?!font not available: )(.+)$/s.exec(l)?.[1] ?? [],
+  );
 }

@@ -22,6 +22,8 @@ export interface Ctx {
    * named for it) without starting new background media: the running background stops there.
    */
   clearsBackground: WeakSet<Slide>;
+  /** The macros this document's slides fire. */
+  macros: { slideId: string; uuid: string; name: string }[];
   /** 0.16.0 SO-3: keep labels, hot keys and group colours (`Pro7ImportOptions.keep`). */
   keep?: boolean;
 }

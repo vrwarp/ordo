@@ -128,7 +128,7 @@ async function audienceShowsTop(
 
 /** The screen colour at a slide point (1920 x 1080) of the editor's canvas, from a 1 x 1 screenshot. */
 async function canvasRgb(page: Page, [x, y]: [number, number]): Promise<RGB> {
-  const b = (await page.locator('.canvasbox .konvajs-content').first().boundingBox())!;
+  const b = (await page.locator('.canvasbox [data-stage-box]').first().boundingBox())!;
   const clip = { x: Math.round(b.x + (x / 1920) * b.width), y: Math.round(b.y + (y / 1080) * b.height) };
   const d = decodePng(await page.screenshot({ clip: { ...clip, width: 1, height: 1 } })).data;
   return [d[0]!, d[1]!, d[2]!];

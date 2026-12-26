@@ -2011,6 +2011,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('POST', '/import/pro7', 'edit', 'full', 'booth', async (req, reply) => {
     await room(req);
     assertNotLive();
+    // A ProPresenter Configuration goes into the settings: only who may `PUT /settings` brings one in.
+    const maySet = sessionRole(req.principal) === 'operate';
     if (req.isMultipart()) {
       const { files } = await readMultipart(hub, req, { maxFiles: 1 });
       const f = files[0];
@@ -2035,11 +2037,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
           throw pro7TooLarge(f.filename, size);
         }
       }
-      const job = asBooth(req.viewer, () => hub.imports.queuePro7FromUpload(f.path, f.filename));
+      const job = asBooth(req.viewer, () => hub.imports.queuePro7FromUpload(f.path, f.filename, maySet));
       return reply.code(202).send(job);
     }
     const b = validate(z.object({ path: z.string().min(1).max(1000) }).strict(), req.body);
-    return reply.code(202).send(await asBooth(req.viewer, () => hub.imports.queuePro7FromPath(b.path)));
+    return reply
+      .code(202)
+      .send(await asBooth(req.viewer, () => hub.imports.queuePro7FromPath(b.path, maySet)));
   });
   route('POST', '/import/document', 'decks', 'full', 'filtered', async (req, reply) => {
     await room(req);

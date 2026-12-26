@@ -33,7 +33,7 @@ test('Add → Chart inserts a column chart in one tap; the grid sheet and the Ch
     await page.evaluate((id) => {
       location.hash = `#/edit/${encodeURIComponent(id)}`;
     }, song.id);
-    await expect(page.locator('.canvasbox .konvajs-content')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.canvasbox [data-stage-box]')).toBeVisible({ timeout: 20_000 });
     const except = TABLET_EXCEPTIONS.map(([s]) => s);
 
     await page.getByRole('button', { name: 'Add', exact: true }).tap();

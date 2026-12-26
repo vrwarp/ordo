@@ -57,7 +57,7 @@ test("a table's cell tools are 44 px touch targets", async ({ page }) => {
     await page.evaluate((id) => {
       location.hash = `#/edit/${encodeURIComponent(id)}`;
     }, p.id);
-    const stage = page.locator('.canvasbox .konvajs-content');
+    const stage = page.locator('.canvasbox [data-stage-box]');
     await expect(stage).toBeVisible({ timeout: 20_000 });
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
 
@@ -149,7 +149,7 @@ test('a tap and typing edit the narrow East Asian vertical cell (eaVert) of an i
     await page.evaluate((id) => {
       location.hash = `#/edit/${encodeURIComponent(id)}`;
     }, p.id);
-    const stage = page.locator('.canvasbox .konvajs-content');
+    const stage = page.locator('.canvasbox [data-stage-box]');
     await expect(stage).toBeVisible({ timeout: 20_000 });
     await tableKitReady(page);
     const b = (await stage.boundingBox())!;
