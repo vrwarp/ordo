@@ -219,6 +219,8 @@ function sentence(r: AccessLogRow): string {
     case 'owner':
       // "from Maria" says nothing when it was Maria.
       return `${who} gave ${name} ${rest.startsWith(`from ${who} to `) ? rest.slice(`from ${who} `.length) : rest}.`;
+    case 'move':
+      return `${who} moved ${name}: ${rest}.`;
     case 'link':
       return `${who} made a link to a deck, for people without an account.`;
     case 'link_ended':

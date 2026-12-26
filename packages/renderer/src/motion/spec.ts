@@ -60,7 +60,26 @@ export type MotionScene = {
   onHill: boolean;
   /** Ground, body and light in Oklab, three numbers each. */
   palette: readonly [Float32Array, Float32Array, Float32Array];
+  /** Optional fourth accent colour in Oklab for split-toning foreground layers. */
+  accent?: Float32Array;
+  /** True for parchment/daylight mode (brightness floor for dark lyrics); false for dark mode. */
+  lightTone: boolean;
+  /** Follow song sections via `uLev` (design/32 §5.7). */
+  swell: boolean;
   energy: number;
+  /** Independent movement speed 0..1; undefined uses legacy `energy` curve. */
+  speed?: number;
+  /** Independent particle density 0..1; undefined uses legacy `energy` curve. */
+  density?: number;
+  /** Spatial framing scale for shadows and patterns (0.5..2, default 1). */
+  scale: number;
+  /** Per-layer strength multipliers (0..1, default 1). */
+  lightAmt: number;
+  shadeAmt: number;
+  shapeAmt: number;
+  dustAmt: number;
+  symbolAmt: number;
+  finishAmt: number;
   sun: number;
   x: number;
   y?: number;
@@ -68,7 +87,7 @@ export type MotionScene = {
   seed: number;
   /** The way light is drawn: 1 as in 0.18.0, 2 the new light. */
   look: 1 | 2;
-  /** Where the words stand (`WORDS`), look 2 only: the height of their middle, and how much they are cared for, 0 to 1. */
+  /** Where the words stand (`WORDS`): the height of their middle, and how much they are cared for, 0 to 1. */
   words: readonly [number, number];
 };
 
@@ -82,6 +101,7 @@ export const WORDS: Record<string, readonly [number, number]> = {
 
 const has = (table: object, k: string | undefined) => k === undefined || Object.hasOwn(table, k);
 const clamp = (n: number, lo: number, hi: number) => (n >= lo ? Math.min(n, hi) : lo);
+const HEX = /^#[0-9a-f]{6}$/i;
 
 /** sRGB '#rrggbb' to Oklab. */
 export function oklab(hex: string): Float32Array {
@@ -126,12 +146,16 @@ export function motionScene(spec: GeneratedSpec): MotionScene | undefined {
   const mirror = (MIRRORS as readonly string[]).indexOf(spec.mirror ?? 'none');
   const shadow = ['none', 'ground', 'air'].indexOf(spec.shadow ?? 'none');
   if (mirror < 0 || shadow < 0) return undefined;
+  if (spec.tone !== undefined && spec.tone !== 'dark' && spec.tone !== 'light') return undefined;
   const haze = has(HAZES, spec.finish) ? spec.finish : undefined;
   const finish = haze ? undefined : spec.finish;
   if (!has(FINISHES, finish)) return undefined;
   if (spec.symbolStyle && !spec.symbol) return undefined;
   const onHill = spec.light === 'hill';
-  if (!spec.colors.every((c) => /^#[0-9a-f]{6}$/i.test(c))) return undefined;
+  if (!spec.colors.every((c) => HEX.test(c))) return undefined;
+  if (spec.accent !== undefined && !HEX.test(spec.accent)) return undefined;
+  const w = WORDS[spec.words ?? 'middle']!;
+  const zoneAmt = spec.zoneAmt !== undefined ? clamp(spec.zoneAmt, 0, 1) : 1;
   const scene: MotionScene = {
     field: spec.field,
     light: spec.light,
@@ -151,12 +175,24 @@ export function motionScene(spec: GeneratedSpec): MotionScene | undefined {
     shadow: spec.symbolStyle ? shadow : 0,
     onHill,
     palette: [oklab(spec.colors[0]), oklab(spec.colors[1]), oklab(spec.colors[2])],
+    ...(spec.accent ? { accent: oklab(spec.accent) } : {}),
+    lightTone: spec.tone === 'light',
+    swell: spec.swell === true,
     energy: clamp(spec.energy, 0, 1),
+    ...(spec.speed !== undefined ? { speed: clamp(spec.speed, 0, 1) } : {}),
+    ...(spec.density !== undefined ? { density: clamp(spec.density, 0, 1) } : {}),
+    scale: spec.scale !== undefined ? clamp(spec.scale, 0.5, 2) : 1,
+    lightAmt: spec.lightAmt !== undefined ? clamp(spec.lightAmt, 0, 1) : 1,
+    shadeAmt: spec.shadeAmt !== undefined ? clamp(spec.shadeAmt, 0, 1) : 1,
+    shapeAmt: spec.shapeAmt !== undefined ? clamp(spec.shapeAmt, 0, 1) : 1,
+    dustAmt: spec.dustAmt !== undefined ? clamp(spec.dustAmt, 0, 1) : 1,
+    symbolAmt: spec.symbolAmt !== undefined ? clamp(spec.symbolAmt, 0, 1) : 1,
+    finishAmt: spec.finishAmt !== undefined ? clamp(spec.finishAmt, 0, 1) : 1,
     sun: clamp(spec.sun, 0, 1),
     x: clamp(spec.x, -1, 1),
     seed: Math.round(clamp(spec.seed, 0, 1_000_000)),
     look: spec.v,
-    words: WORDS[spec.words ?? 'middle']!,
+    words: [w[0], w[1] * zoneAmt],
   };
   if (spec.y !== undefined) scene.y = clamp(spec.y, -1, 1);
   if (spec.height !== undefined) scene.height = clamp(spec.height, 0, 2);

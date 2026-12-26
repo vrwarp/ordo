@@ -1,7 +1,7 @@
 import type { Playlist } from '@ordo/domain';
 import { useEffect } from 'react';
 import { type MissingDeck, missingHint } from '../../lib/leftOut.ts';
-import { loadOwnDecks, shareWithBooth, useOwnDecks } from '../../state/ownDecks.ts';
+import { loadOwnDecks, shareable, shareWithBooth, useOwnDecks } from '../../state/ownDecks.ts';
 import { askPlaylistCheck } from '../../state/playlistCheck.ts';
 import {
   refusedItems,
@@ -31,11 +31,12 @@ export function MissingDeckNote({
 }) {
   const sharing = useOwnDecks((s) => !!s.sharing[deck]);
   const { why, yours } = missing;
-  // Which one it is, for its owner only: Booth itself never has the title of a deck that is not shared with it.
-  const title = useOwnDecks((s) => (yours ? s.list?.find((d) => d.id === deck)?.title : undefined));
+  const can = yours || missing.may;
+  // Which one it is, for its owner and whoever can edit it only: Booth itself never has the title of a deck that is not shared with it.
+  const title = useOwnDecks((s) => (can ? shareable(s, deck)?.title : undefined));
   useEffect(() => {
-    if (yours && !useOwnDecks.getState().list) void loadOwnDecks();
-  }, [yours]);
+    if (can && !useOwnDecks.getState().list) void loadOwnDecks();
+  }, [can]);
   return (
     <div className="col" style={{ gap: 10, padding: 16, maxWidth: 460 }} data-missing-deck={why ?? 'unknown'}>
       <b>
@@ -47,13 +48,13 @@ export function MissingDeckNote({
       </b>
       <span className="muted small">
         Go live leaves this item out and starts the rest of the playlist.
-        {why && !yours ? ` ${missingHint(missing)}.` : ''}
-        {yours
-          ? ` This deck is yours${title ? `: “${title}”` : ''}. Share it with Booth, and it is in the playlist again.`
+        {why && !can ? ` ${missingHint(missing)}.` : ''}
+        {can
+          ? ` ${yours ? 'This deck is yours' : `You can edit this deck${missing.owner ? ` of ${missing.owner}` : ''}`}${title ? `: “${title}”` : ''}. Share it with Booth, and it is in the playlist again.`
           : ''}
       </span>
       <div className="row wrap" style={{ gap: 6 }}>
-        {yours && (
+        {can && (
           <button
             type="button"
             className="primary small"
@@ -81,6 +82,7 @@ export function MissingDeckNote({
 export function RefusedItems({ playlist }: { playlist: Playlist }) {
   const entry = usePlaylistOutbox((s) => s.entries[playlist.id]);
   const own = useOwnDecks((s) => s.list);
+  const others = useOwnDecks((s) => s.asks);
   const sharing = useOwnDecks((s) => Object.keys(s.sharing).length > 0);
   const items = refusedItems(entry);
   // Whether one of them is the reader's own, and so theirs to share.
@@ -89,7 +91,7 @@ export function RefusedItems({ playlist }: { playlist: Playlist }) {
     if (asks) void loadOwnDecks();
   }, [asks]);
   if (!items.length) return null;
-  const mine = new Set(own?.map((d) => d.id));
+  const mine = new Set([...(own ?? []), ...(others ?? []).filter((d) => d.may)].map((d) => d.id));
   const yours = [...new Set(items.map((l) => l.deck))].filter((d) => mine.has(d));
   const out = new Set(items.map((l) => l.itemId));
   return (
@@ -112,7 +114,7 @@ export function RefusedItems({ playlist }: { playlist: Playlist }) {
               })()
             }
           >
-            {yours.length === 1 ? 'Share your deck with Booth' : 'Share your decks with Booth'}
+            {`Share ${yours.every((d) => own?.some((x) => x.id === d)) ? 'your' : 'the'} deck${yours.length === 1 ? '' : 's'} with Booth`}
           </button>
         )}
         <button

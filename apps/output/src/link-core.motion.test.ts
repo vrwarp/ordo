@@ -251,4 +251,21 @@ describe('generated backgrounds in the output link', () => {
     expect(b!.motion).toEqual(a!.motion);
     expect(b).not.toHaveProperty('refresh');
   });
+
+  it('sends the live cue section swell level when spec.swell is enabled, without re-sending the still', async () => {
+    t.core.applyConfig(config({ enabled: true, moving: true }));
+    const s1 = showing('hill', Date.now() - 1000);
+    s1.resolved!.media.hill = picture('hill', { ...spec(1), swell: true });
+    s1.cues[0]!.sectionLabel = 'Verse 1';
+    await t.state(s1);
+    await t.held('bg|hill|h-hill');
+    expect(t.motion().at(-1)!.slots[0]).toMatchObject({ level: 0.32 });
+
+    const s2 = structuredClone(s1);
+    s2.seq = ++seq;
+    s2.cues[0]!.sectionLabel = 'Chorus';
+    await t.state(s2);
+    expect(t.motion().at(-1)!.slots[0]).toMatchObject({ level: 0.78 });
+    expect(t.stills('hill')).toHaveLength(1);
+  });
 });

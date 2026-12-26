@@ -23,9 +23,11 @@ export function accessTo(lib: Pick<LibraryData, 'access'>, kind: AccessKind, id:
 export const hasOwners = (lib: Pick<LibraryData, 'access'>): boolean => !!lib.access;
 
 export const mayEdit = (a: ItemAccess): boolean => a.can !== 'view';
-/** Share it, move it, delete it, give it away. */
+/** Delete it, give it away. */
 export const mayOwn = (a: ItemAccess): boolean => a.can === 'own';
-/** Archive it and make links to it: its owner, or, for one of the church's, whoever may change it. */
+/** Say who has it, with links too, and move it: its owner and whoever may change it in Decks (design/34 §4.2). */
+export const mayPass = (a: ItemAccess): boolean => a.can === 'own' || !!a.share;
+/** Archive it: its owner, or, for one of the church's, whoever may change it. */
 export const mayManage = (a: ItemAccess): boolean => a.can === 'own' || (a.can === 'edit' && !a.owner);
 
 /**

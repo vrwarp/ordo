@@ -280,12 +280,30 @@ test('a scene is adjusted, and a mix made from nothing', async ({ page }) => {
   await layer(page, 'Pattern');
   await mixer(page).getByRole('button', { name: 'Rings on water', exact: true }).click();
   await mixer(page).getByLabel('How it blends').selectOption({ label: 'Screen' });
+  await layer(page, 'Colours');
+  await mixer(page).getByLabel('Surface tone').selectOption('light');
+  await expect(mixer(page).locator('.mixer-words')).toHaveClass(/\blight\b/);
+  await layer(page, 'Movement and place');
+  await mixer(page).getByLabel('Follow song sections (Swell)').check();
+  await mixer(page)
+    .getByRole('group', { name: 'Preview song section swell' })
+    .getByRole('button', { name: 'Bridge' })
+    .click();
+  await mixer(page).getByLabel('Where the words stand').selectOption('bottom');
+  await expect(mixer(page).locator('.mixer-words')).toHaveClass(/\bbottom\b/);
   await previewShown(page);
   await useIt(page);
   const made = await saved();
-  expect(made.generated).toMatchObject({ field: 'haze', shape: 'rings', shapeBlend: 'screen' });
+  expect(made.generated).toMatchObject({
+    field: 'haze',
+    shape: 'rings',
+    shapeBlend: 'screen',
+    tone: 'light',
+    swell: true,
+    words: 'bottom',
+  });
   expect(made.generated).not.toHaveProperty('dust');
-  expect(made.name).toMatch(/, Lapis$/);
+  expect(made.name).toMatch(/, Lapis \(light\)$/);
 });
 
 test('a screen drawing with WebGPU moves it too', async ({ context }) => {

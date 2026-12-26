@@ -530,4 +530,60 @@ vec3 bc(float t, float K) {
   s *= L;
 `,
   },
+  // Anamorphic flare: wide horizontal cinema streak with gentle warm/cool fringe
+  anamorphic: {
+    sun: (x, a) => [x * 0.65, 0.08 + 0.14 * a, 0],
+    glsl: `
+  vec2 q = d;
+  float sw = .028+.018*uLev+.008*S(P3);
+  float core = exp(-abs(q.y)/sw)*exp(-abs(q.x)*1.4);
+  float wide = exp(-abs(q.y)/(sw*3.4))*exp(-abs(q.x)*.75);
+  float n = .75+.35*vn(vec2(q.x*3.5, q.y*8.+3.), P4, 7).x;
+  vec3 hi = pal(.98), lo = pal(.38);
+  float fr = exp(-abs(q.y-.022)/(sw*1.8))*exp(-abs(q.x)*1.1);
+  float fr2 = exp(-abs(q.y+.022)/(sw*1.8))*exp(-abs(q.x)*1.1);
+  s = (c*core*.58+e*wide*.36+hi*fr*.22+lo*fr2*.26+c*exp(-r*r*18.)*.45)*n*L;
+`,
+  },
+  // Prismatic light leak: soft diagonal spectral dispersion across the palette stops
+  prismleak: {
+    sun: (x, a) => [x * 0.72, 0.24 + 0.18 * a, 0],
+    glsl: `
+  vec2 u = rot(.36+.14*S(P3))*d;
+  vec3 w = vn(u*1.8+4., P4, 7)-.5;
+  float x = u.x+w.x*.18;
+  float r1 = exp(-pow((x+.07)/(.15+.06*uLev), 2.));
+  float r2 = exp(-pow(x/(.18+.06*uLev), 2.));
+  float r3 = exp(-pow((x-.07)/(.15+.06*uLev), 2.));
+  float fade = exp(-abs(u.y)*1.25)*(.65+.55*vn(u*2.4+9., P5, 7).y);
+  s = (pal(.35)*r1*.52+pal(.68)*r2*.60+pal(.96)*r3*.54)*fade*L;
+`,
+  },
+  // Dual stage wash: two opposing concert washes sweeping softly through haze
+  stagewash: {
+    sun: (x, a) => [x * 0.55, 0.34 + 0.12 * a, 0],
+    glsl: `
+  vec2 L1 = vec2(-.82+.18*uSun.x, .58), L2 = vec2(.82+.18*uSun.x, .58);
+  vec2 d1 = p-L1, d2 = p-L2;
+  float a1 = atan(d1.y, d1.x), a2 = atan(d2.y, d2.x);
+  float t1 = -.58+.16*S(P3), t2 = -PI+.58-.16*S(P4);
+  float w = .24+.12*uLev;
+  float b1 = exp(-pow((a1-t1)/w, 2.))*exp(-length(d1)*.85);
+  float b2 = exp(-pow((a2-t2)/w, 2.))*exp(-length(d2)*.85);
+  float haze = .55+.65*vn(p*2.1+vec2(0., P5*2.), P5, 7).x;
+  s = (e*b1*.68+mix(e, c, .55)*b2*.62+c*(b1*b2)*.55)*haze*L;
+`,
+  },
+  // Silk caustics: smooth organic liquid-light ribbons drifting without sharp edges
+  silkcaustics: {
+    sun: (x, a) => [x * 0.5, 0.22 + 0.15 * a, 0],
+    glsl: `
+  vec3 w = vn(p*1.6+2., P3, 7)-.5;
+  vec2 q = p*2.2+w.xy*1.15;
+  float a = ridge(q, P4, 7), b_ = ridge(q*1.45+w.yz*.9+7., P5, 9);
+  float rib = pow(a*.55+b_*.45, 3.2);
+  float glow = .45+.75*exp(-r*1.5);
+  s = (e*rib*.72+c*pow(rib, 2.2)*.65+b*a*.16)*glow*L;
+`,
+  },
 };

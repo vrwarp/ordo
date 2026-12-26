@@ -295,4 +295,25 @@ export const SYMBOL_STYLES: Record<string, SymbolStyle> = {
   m = mix(e, c, .4)*(exp(-max(d, 0.)*16.)*.16+sm(a, -a, d)*.16)*(.5+.8*uLev);
 `,
   },
+  // Dissolved in mist: soft backlit atmospheric form without hard vector edges
+  hazed: {
+    blend: 'add',
+    glsl: `
+  float f = .55+.45*vn(p*2.6+4., P5, 7).x;
+  float soft = sm(.055, -.025, d)*f;
+  float halo = exp(-max(d, 0.)*9.5)*(.35+.65*f);
+  m = (e*soft*.20+c*halo*.18)*(.45+.75*uLev);
+`,
+  },
+  // Sunlit etching: whisper-soft directional relief that stays quietly behind hymn text
+  etch: {
+    blend: 'add',
+    glsl: `
+  vec2 L = normalize(uSun.xy-p+1e-4);
+  float d2 = sym(q+L*.008, h);
+  float edge = clamp((d2-d)/.008, -1., 1.)*exp(-abs(d)*36.);
+  float fill = sm(.012, -.018, d)*.05;
+  m = (c*max(edge, 0.)*.26+e*fill)*(.45+.70*uLev);
+`,
+  },
 };

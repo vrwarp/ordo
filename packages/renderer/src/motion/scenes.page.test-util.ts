@@ -204,9 +204,72 @@ export function drawSheet(quality: number, specs?: readonly GeneratedSpec[]): st
   return sheet.toDataURL('image/webp', quality);
 }
 
+export type ArtistCheck = {
+  lightMinLum: number;
+  lightMeanLum: number;
+  accentDiff: number;
+  amtDiff: number;
+  scaleDiff: number;
+  zoneDiff: number;
+  swellBrighter: number;
+};
+
+/** Verifies the six artist controls render properly in WebGL2 (parchment floor, accent, strength, scale, zone, Swell). */
+export function checkArtistControls(): ArtistCheck {
+  const { engine, read } = setup();
+  const base = presetSpec(MOTION_SCENES.find((s) => s.name === 'First Light')!);
+  const drawLum = (spec: typeof base, level?: number) => {
+    const sc = motionScene(spec)!;
+    if (engine.prepare(sc, true) !== 'ready' || !engine.draw(sc, MOTION_START, level))
+      throw new Error('artist control scene failed to draw');
+    const px = read();
+    let min = 1;
+    let sum = 0;
+    for (let k = 0; k < px.length; k += 4) {
+      const y = (0.2126 * px[k]! + 0.7152 * px[k + 1]! + 0.0722 * px[k + 2]!) / 255;
+      if (y < min) min = y;
+      sum += y;
+    }
+    return { px, min, mean: sum / (W * H) };
+  };
+
+  // Light parchment mode keeps every pixel bright enough for dark lyrics.
+  const light = drawLum({ ...base, tone: 'light', finish: 'vellum', finishAmt: 0.5 });
+  // Split-tone accent visibly shifts foreground pattern colour.
+  const pat = {
+    ...base,
+    shape: 'rings',
+    colors: ['#070b1f', '#1f3a8a', '#e0b354'] as [string, string, string],
+  };
+  const patBase = drawLum(pat);
+  const patAcc = drawLum({ ...pat, accent: '#ff3b5c' });
+  // Per-layer strength visibly dials down a pattern layer.
+  const patDim = drawLum({ ...pat, shapeAmt: 0.15 });
+  // Scale visibly reframes a pattern layer.
+  const patZoom = drawLum({ ...pat, scale: 1.7 });
+  // Word pocket placement and strength visibly move/soften the protected area.
+  const zCenter = drawLum({ ...base, light: 'stagewash', words: 'middle', zoneAmt: 1 });
+  const zNone = drawLum({ ...base, light: 'stagewash', words: 'none' });
+  // Swell visibly opens up the picture from Quiet (0.2) to Bridge (0.95).
+  const quiet = drawLum({ ...base, swell: true }, 0.2);
+  const bridge = drawLum({ ...base, swell: true }, 0.95);
+
+  engine.dispose();
+  return {
+    lightMinLum: light.min,
+    lightMeanLum: light.mean,
+    accentDiff: between(patBase.px, patAcc.px).mean,
+    amtDiff: between(patBase.px, patDim.px).mean,
+    scaleDiff: between(patBase.px, patZoom.px).mean,
+    zoneDiff: between(zCenter.px, zNone.px).mean,
+    swellBrighter: bridge.mean - quiet.mean,
+  };
+}
+
 Object.assign(window, {
   __checkScenes: checkScenes,
   __drawSheet: drawSheet,
   __checkOptions: checkOptions,
   __drawOptions: drawOptions,
+  __checkArtistControls: checkArtistControls,
 });
