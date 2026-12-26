@@ -1,20 +1,29 @@
 import type { GeneratedSpec } from '@ordo/domain';
 import { MOTION_CATALOG, type MotionFamilies, type MotionLayer } from './catalog.ts';
-import { createMotionEngine, MOTION_START, motionScene } from './index.ts';
+import { createMotionEngine, MOTION_SCENES, MOTION_START, motionScene, presetSpec } from './index.ts';
 import { PALETTE } from './palettes.ts';
 import { offSheet, type Readable, readable, setup, worse } from './scenes.page.test-util.ts';
 import { MOTION_RECIPE } from './size.ts';
 
 /** The page of `look.browser.test.ts`: how the light is drawn, now and in the recipes that songs hold already. */
 
-/** Recipes of version 1 beside their stills of 0.18.0: the average channel difference of each, 0-255. */
-export async function checkOld(specs: readonly GeneratedSpec[], sheet: string): Promise<number[]> {
+/**
+ * Recipes of an earlier version beside their pictures of the time, a sheet with all of them at each of `moments` (ms):
+ * the average channel difference of each, 0-255.
+ */
+export async function checkOld(
+  specs: readonly GeneratedSpec[],
+  sheet: string,
+  moments: readonly number[] = [0],
+): Promise<number[]> {
   const { engine, read } = setup();
   const off = await offSheet(sheet);
-  const out = specs.map((spec, i) => {
+  const out = specs.flatMap((spec, i) => {
     const scene = motionScene(spec);
-    if (!scene || engine.prepare(scene, true) !== 'ready' || !engine.draw(scene, MOTION_START)) return 255;
-    return off(read(), i);
+    const ready = scene && engine.prepare(scene, true) === 'ready';
+    return moments.map((ms, m) =>
+      ready && engine.draw(scene, MOTION_START + ms) ? off(read(), m * specs.length + i) : 255,
+    );
   });
   engine.dispose();
   return out;
@@ -135,4 +144,39 @@ export function pathOfTheMoon(seconds: number): number[] {
   return out;
 }
 
-Object.assign(window, { __checkOld: checkOld, __checkAny: checkAny, __pathOfTheMoon: pathOfTheMoon });
+/**
+ * The City on a Hill passing to the left, `frames` pictures at 60 a second in the size the layers are drawn in: how many
+ * dots of a picture go up and down again at once (3 levels of 255 each way). It flickered where an edge was hard.
+ */
+export function flicker(frames: number): number {
+  const canvas = document.createElement('canvas');
+  const [w, h] = [640, 360];
+  const engine = createMotionEngine(canvas, { width: w, height: h, divide: 1, software: true })!;
+  const scene = motionScene({
+    ...presetSpec(MOTION_SCENES.find((s) => s.name === 'City on a Hill')!),
+    pan: 'left',
+  })!;
+  engine.prepare(scene, true);
+  const gl = canvas.getContext('webgl2')!;
+  const px = new Uint8Array(w * h * 4);
+  const seen = Array.from({ length: frames }, (_, i) => {
+    engine.draw(scene, MOTION_START + 14_000 + (i * 1000) / 60);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return Float32Array.from({ length: w * h }, (_, k) => (px[k * 4]! + px[k * 4 + 1]! + px[k * 4 + 2]!) / 3);
+  });
+  engine.dispose();
+  let dots = 0;
+  for (let f = 2; f < frames; f++)
+    for (let k = 0; k < w * h; k++) {
+      const [a, b] = [seen[f - 1]![k]! - seen[f - 2]![k]!, seen[f]![k]! - seen[f - 1]![k]!];
+      if (a * b < 0 && Math.min(Math.abs(a), Math.abs(b)) > 3) dots++;
+    }
+  return dots / (frames - 2);
+}
+
+Object.assign(window, {
+  __flicker: flicker,
+  __checkOld: checkOld,
+  __checkAny: checkAny,
+  __pathOfTheMoon: pathOfTheMoon,
+});

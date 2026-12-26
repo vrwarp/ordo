@@ -4,6 +4,7 @@
  * for the same words and the same luck.
  */
 import type { GeneratedSpec } from '@ordo/domain';
+import { MOTION_RECIPE } from '@ordo/renderer/motion/size.ts';
 import { themePoints, themesOf } from './themeWords.ts';
 
 export type Feeling = 'quiet' | 'joy' | 'majesty' | 'sorrow';
@@ -294,7 +295,7 @@ export function version(
   const [lo, hi] = ENERGY[feel];
   const side = luck() < 0.5 ? -1 : 1;
   const s: GeneratedSpec = {
-    v: 2,
+    v: MOTION_RECIPE,
     finish: 'haze',
     field: 'haze',
     colors: [...colors],
