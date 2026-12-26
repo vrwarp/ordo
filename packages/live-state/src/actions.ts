@@ -27,6 +27,8 @@ export function actionToEvent(
 ): Exclude<LiveEvent, { k: 'prerender.add' }> | null {
   switch (action.id) {
     case 'go':
+      // The live slide's next click first (design/35), unless the operator picked another cue.
+      if (goIsStep(s)) return { k: 'next', at };
       if (s.armed !== undefined) return { k: 'go', cueIndex: s.armed, at };
       return { k: 'next', at };
     case 'next':

@@ -1,3 +1,4 @@
+import { animatedIds } from './build.ts';
 import { drawnMediaIds, slideContent } from './content.ts';
 import { DEFAULT_FONT, DEFAULT_LYRIC_STYLE, SCRIPT_FALLBACK_FONTS } from './defaults.ts';
 import { drawnShapeFileRefs, extraFontFamilies, extraText, tableText } from './m9-readers.ts';
@@ -541,6 +542,8 @@ export function liveAnchors(
   const out: string[] = [];
   let playing = 0;
   const lyric = opts.lyric !== false;
+  // What comes, goes or moves (design/35) is drawn over the picture, never into it.
+  const moves = animatedIds(slide);
   for (const o of slideContent(slide).objects) {
     if (!isObj(o) || out.length >= LIVE_ANCHORS_MAX) continue;
     const id = idOf(o);
@@ -551,7 +554,7 @@ export function liveAnchors(
         playing++;
         out.push(id);
       }
-    } else if (hasSteps(o)) out.push(id);
+    } else if (hasSteps(o) || moves.has(id)) out.push(id);
   }
   return out;
 }

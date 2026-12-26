@@ -1,3 +1,4 @@
+import { buildOf, buildTimeline } from './build.ts';
 import type { Cue, ResolvedMidiCue, ResolvedPlaylist } from './live.ts';
 import { withSongTitleSlide } from './lyrics.ts';
 import { extraText } from './m9-readers.ts';
@@ -135,6 +136,7 @@ export function expandCues(
           ...(clearOnEntry ? { clearOnEntry: true } : {}),
           transition: item.transition ?? slide.transition ?? p.transition,
           autoAdvanceMs: p.kind === 'loop' ? loopDelay(slide.durationMs, p.loop?.defaultSlideMs) : undefined,
+          ...(item.clicks && p.kind !== 'loop' ? slideSteps(slide) : {}),
           // On every cue of the item: the reducer starts it on whichever cue enters the item.
           ...(item.countdownTimer ? { timer: item.countdownTimer, timerId: `${item.id}-timer` } : {}),
           // A hidden PowerPoint slide or per-service hidden slide stays in the service (design/27 §9, ADR 0015):
@@ -202,6 +204,19 @@ export function expandCues(
     }
   });
   return cues;
+}
+
+/** A slide's clicks and timing for its cue, when its item plays them (design/35). */
+function slideSteps(slide: Slide): Pick<Cue, 'clicks' | 'stepMs' | 'advanceMs'> {
+  const out: Pick<Cue, 'clicks' | 'stepMs' | 'advanceMs'> = {};
+  if (buildOf(slide).length) {
+    const t = buildTimeline(slide);
+    out.clicks = t.clicks;
+    out.stepMs = t.stepMs;
+  }
+  const ms = slide.durationMs;
+  if (typeof ms === 'number' && Number.isFinite(ms) && ms > 0) out.advanceMs = ms;
+  return out;
 }
 
 /**

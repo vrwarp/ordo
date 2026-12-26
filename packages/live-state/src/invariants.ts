@@ -35,6 +35,12 @@ export function checkInvariants(s: LiveState): string[] {
     };
     inRange(s.live, 'live');
     inRange(s.armed, 'armed');
+    if (s.step !== undefined) {
+      const clicks = s.live === undefined ? undefined : s.cues[s.live]?.clicks;
+      if (clicks === undefined) v.push('a step is set but the live cue has no clicks');
+      else if (!Number.isInteger(s.step.n) || s.step.n < 0 || s.step.n > clicks)
+        v.push(`step ${s.step.n} out of range (0..${clicks})`);
+    }
     const slide = s.layers?.slide?.content;
     if (slide) {
       inRange(slide.cueIndex, 'slide layer cue');
