@@ -1,6 +1,6 @@
 import type { Presentation, Slide } from '@ordo/domain';
 import type { AccessMap, Folder, ItemAccess } from '@ordo/protocol';
-import { mayEdit, mayManage, mayOwn } from '../lib/access.ts';
+import { mayEdit, mayManage, mayOwn, mayPass } from '../lib/access.ts';
 
 /**
  * What Decks lists: slide decks and announcement loops, never songs (design/31 W2), except one's own that Booth does not
@@ -283,6 +283,13 @@ export function folderChoices(l: HomeLists): { place: string; rows: FolderRow[] 
     .filter((s) => s.rows.length);
 }
 
+/**
+ * Whether a deck or folder may go somewhere else: the owner's, and theirs who may change both it and the folder it is in,
+ * which has to be one they see. The hub looks at the folder it goes to.
+ */
+export const mayMove = (l: HomeLists, a: ItemAccess, from: string | undefined): boolean =>
+  mayManage(a) || (mayPass(a) && (!from || (l.folders.has(from) && mayPass(folderAccess(l, from)))));
+
 /** A folder cannot go into itself, or into a folder inside it. */
 export const isInside = (l: Pick<HomeLists, 'folders'>, folder: string, other: string): boolean =>
   folder === other || foldersAbove(l.folders, folder).some((f) => f.id === other);
@@ -298,9 +305,25 @@ export function marksOf(a: ItemAccess): Mark[] {
   ];
 }
 
-export type DeckAct = 'copy' | 'rename' | 'share' | 'downloads' | 'move' | 'remove' | 'restore' | 'delete';
-/** What a deck's menu offers: only what its access allows. The hub refuses the rest anyway. */
-export function deckActs(a: ItemAccess, archived = false): DeckAct[] {
+export type DeckAct =
+  | 'copy'
+  | 'rename'
+  | 'share'
+  | 'downloads'
+  | 'move'
+  | 'takeout'
+  | 'remove'
+  | 'restore'
+  | 'delete';
+/**
+ * What a deck's menu offers: only what its access allows. The hub refuses the rest anyway. `moves`: `mayMove`, and
+ * `inFolder` that it is in a folder this person sees, which it can be taken out of.
+ */
+export function deckActs(
+  a: ItemAccess,
+  archived = false,
+  { moves = mayManage(a), inFolder = false } = {},
+): DeckAct[] {
   if (archived)
     return [
       'copy',
@@ -312,14 +335,17 @@ export function deckActs(a: ItemAccess, archived = false): DeckAct[] {
     ...(mayEdit(a) ? (['rename'] as const) : []),
     'share',
     'downloads',
-    ...(mayManage(a) ? (['move', 'remove'] as const) : []),
+    ...(moves ? (['move'] as const) : []),
+    ...(moves && inFolder ? (['takeout'] as const) : []),
+    ...(mayManage(a) ? (['remove'] as const) : []),
   ];
 }
 
-export type FolderAct = 'share' | 'inside' | 'rename' | 'move' | 'delete';
-export const folderActs = (a: ItemAccess): FolderAct[] => [
+export type FolderAct = 'share' | 'inside' | 'rename' | 'move' | 'takeout' | 'delete';
+export const folderActs = (a: ItemAccess, { moves = mayManage(a), inFolder = false } = {}): FolderAct[] => [
   'share',
   ...(mayEdit(a) ? (['inside', 'rename'] as const) : []),
-  ...(mayManage(a) ? (['move'] as const) : []),
+  ...(moves ? (['move'] as const) : []),
+  ...(moves && inFolder ? (['takeout'] as const) : []),
   ...(mayOwn(a) ? (['delete'] as const) : []),
 ];

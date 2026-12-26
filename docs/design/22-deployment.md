@@ -30,7 +30,8 @@ under paths and without a process for each window: `deploy/README.md`, section 1
 ```yaml
 services:
   ordo-hub:
-    image: vrwarp/ordo-hub:sha-78cd411 # a published tag; see deploy/README, section 3
+    image: vrwarp/ordo-hub:edge # the newest build of main; see deploy/README, section 3
+    pull_policy: always
     container_name: ordo-hub
     restart: unless-stopped
     environment:

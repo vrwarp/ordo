@@ -41,6 +41,7 @@ an ADR.
 | [prd/10-mobile.md](prd/10-mobile.md)                                     | Phones outside the service: viewing the library, light changes, safety, access                  |
 | [prd/11-presenting-decks.md](prd/11-presenting-decks.md)                 | A deck presented by its author, as in PowerPoint and Google Slides (CUJs); partly built (Decks) |
 | [prd/12-teams.md](prd/12-teams.md)                                       | Teams: who makes and manages them, and what they do for Decks and Booth                         |
+| [prd/13-sharing.md](prd/13-sharing.md)                                   | Sharing: who may share, move and take out a deck, and what its owner is told                    |
 
 ### Technical design
 

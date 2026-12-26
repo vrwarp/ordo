@@ -294,7 +294,7 @@ export class Sharing {
       | { user_id: string }
       | undefined;
     const v = maker ? access.person(maker.user_id) : ({ kind: 'pin' } as const);
-    if (v && access.may(v, 'presentation', r.presentation_id, 'manage')) return true;
+    if (v && access.may(v, 'presentation', r.presentation_id, 'share')) return true;
     this.endLink(r.presentation_id, r.id);
     return false;
   }

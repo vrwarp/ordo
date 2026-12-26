@@ -52,7 +52,7 @@ each other sensible: the plain's sun brings its ground, on which a symbol stands
 floats. _Surprise me_ takes any light and colours and some of the other parts, never all of them, and only blends
 that behave with any picture. Leaving with a change asks first; every step can be undone.
 
-**Finding one** (0.24.0). For somebody who does not know what to look for, the _Generated_ tab has _Help me find one_: a
+**Finding one** (0.25.0). For somebody who does not know what to look for, the _Generated_ tab has _Help me find one_: a
 large moving picture under the first lines of the song, the five pictures of the set beside it, and two answers, _Skip_
 and _Like_. _Like_ means more in this direction; _Skip_ counts against nothing. After the fifth answer the next five
 come. _More like this_ brings five versions of the picture shown large, _Show five others_ five other ideas, the words at

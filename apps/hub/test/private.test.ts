@@ -205,6 +205,11 @@ const ASKS: Record<string, Asks> = {
     { path: `/presentations/${newId()}/move?to=${t.folder}` },
   ],
   'GET /decks/mine': nothing,
+  'GET /decks/news': nothing,
+  'POST /decks/news': (t) => [
+    { json: { kind: 'presentation', id: t.deck, about: 'booth', at: '2026-12-25T10:00:00.000Z' } },
+    { json: { kind: 'folder', id: t.folder, about: 'folder', at: '2026-12-25T10:00:00.000Z' } },
+  ],
   // ---- playlists and themes ----
   'GET /playlists': nothing,
   'GET /playlists/:id': on((t) => `/playlists/${t.deck}`),
@@ -565,7 +570,7 @@ for (const [mode, start] of MODES)
       expect(await status(emil, `/presentations/${t.deck}/comments/${own.id}`, 'DELETE')).toBe(200);
     });
 
-    it('to edit: changes the slides, and not whose it is, where it is or who has it', async () => {
+    it('to edit: changes the slides and who has it, and not whose it is, nor a folder they do not have', async () => {
       const t = w.things;
       const clara = addPerson(h, { name: 'Clara' });
       await share({ kind: 'user', id: clara.id }, 'edit');
@@ -580,14 +585,13 @@ for (const [mode, start] of MODES)
         status(clara, `/presentations/${t.deck}`, 'PUT', { ...saved, ...o });
       expect(await put({ archived: true })).toBe(403);
       expect(await put({ folderId: undefined })).toBe(403);
-      expect(await status(clara, `/presentations/${t.deck}/links`)).toBe(403);
+      expect(await status(clara, `/presentations/${t.deck}/links`)).toBe(200);
       expect(await status(clara, `/presentations/${t.deck}`, 'DELETE')).toBe(403);
-      expect(
-        await status(clara, `/presentations/${t.deck}/shares`, 'PUT', {
-          with: { kind: 'booth' },
-          can: 'edit',
-        }),
-      ).toBe(403);
+      expect(await status(clara, `/presentations/${t.deck}/owner`, 'PUT', { to: clara.id })).toBe(403);
+      // where it is is a folder she does not have: she is not told its name
+      const who = await clara.json(`/presentations/${t.deck}/shares`);
+      expect(who).toMatchObject({ may: 'share', owner: { name: 'Maria' } });
+      expect(JSON.stringify(who)).not.toContain(t.folder);
       expect((await stored(w.maria)).folderId).toBe(t.folder);
     });
 

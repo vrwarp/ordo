@@ -8,9 +8,9 @@ import type { Playlist, PlaylistItem, Presentation } from '@ordo/domain';
 
 /**
  * Why Booth does not have a deck, as the hub said (`GET /playlists/:id/check`); no `why`: not answered yet. `owner`: the
- * name of who can share it, absent for the church's own and from an older hub.
+ * name of whose it is, absent for the church's own and from an older hub. `may`: the reader can edit it, and so share it.
  */
-export type MissingDeck = { why?: 'not_shared' | 'gone'; yours?: true; owner?: string };
+export type MissingDeck = { why?: 'not_shared' | 'gone'; yours?: true; owner?: string; may?: true };
 
 /** What the item's row shows in place of a title. */
 export function missingTitle(m: MissingDeck | undefined): string {
@@ -25,9 +25,11 @@ export function missingHint(m: MissingDeck | undefined): string {
   if (m?.why === 'not_shared')
     return m.yours
       ? 'This deck is yours: share it with Booth to use it'
-      : m.owner
-        ? `Ask ${m.owner} to share it with Booth`
-        : 'Its owner can share it with Booth';
+      : m.may
+        ? `You can edit this deck${m.owner ? ` of ${m.owner}` : ''}: share it with Booth to use it`
+        : m.owner
+          ? `Ask ${m.owner} to share it with Booth`
+          : 'Its owner can share it with Booth';
   return '';
 }
 
@@ -76,12 +78,12 @@ export function leftOutItems(
 
 /** One line for a question or a warning: "Item 3, under “Message”: not shared with Booth. Ask Maria to share it". */
 export function leftOutLine(l: LeftOutItem): string {
-  const { why, yours, owner } = l.missing;
+  const { why, yours, owner, may } = l.missing;
   const reason =
     why === 'gone'
       ? 'the deck was deleted'
       : why === 'not_shared'
-        ? `not shared with Booth${yours ? ' (it is yours)' : owner ? `. Ask ${owner} to share it` : ''}`
+        ? `not shared with Booth${yours ? ' (it is yours)' : may ? '. You can share it' : owner ? `. Ask ${owner} to share it` : ''}`
         : 'not shared with Booth, or deleted';
   return `${capital(l.place)}: ${reason}`;
 }
