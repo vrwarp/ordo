@@ -6,7 +6,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { allFiles, boothFiles, compactFiles, type SetBundle } from '../src/sw/sets.ts';
+import { allFiles, boothFiles, compactFiles, laterFiles, type SetBundle } from '../src/sw/sets.ts';
 import { COMPACT_LAZY, COMPACT_START } from '../src/pageSets.ts';
 
 const ROOT = '/repo/apps/operator';
@@ -49,6 +49,18 @@ const bundle: SetBundle = {
 };
 
 describe('precache sets', () => {
+  it('leave the finder’s model for its first use, and nothing else', () => {
+    const model = ['tern_engine_bg-CBXvD3yb.wasm', 'ideaVectors-DiiAYaHU.bin', 'meaning.worker-AuID6sr5.js'];
+    const more = { ...bundle };
+    for (const f of [...model, 'other_bg-CBXvD3yb.wasm'])
+      Object.assign(more, { [`assets/${f}`]: asset(`assets/${f}`) });
+    expect(laterFiles(more)).toEqual([...model.map((f) => `assets/${f}`)].sort());
+    const all = allFiles(more);
+    expect(all).toEqual([...allFiles(bundle), 'assets/other_bg-CBXvD3yb.wasm'].sort());
+    expect(boothFiles(more)).toEqual(all);
+    for (const f of model) expect(compactFiles(more, { root: ROOT })).not.toContain(`assets/${f}`);
+  });
+
   it('all: every file but maps and the worker itself, as before', () => {
     expect(allFiles(bundle)).toEqual(
       Object.keys(bundle)

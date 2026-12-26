@@ -1507,6 +1507,10 @@ export const GeneratedSpec = z.object({
   energy: z.number().min(0).max(1),
   /** Where the light stands on its arc, 0 left to 1 right. */
   sun: z.number().min(0).max(1),
+  /** The shadow and the shape stand here, x and y from the middle, and this many times as large; else in the middle. */
+  place: z
+    .tuple([z.number().min(-1).max(1), z.number().min(-1).max(1), z.number().min(0.2).max(4)])
+    .optional(),
   /** The symbol's place: x from the middle, y of its foot, its height; the picture is 1 high. */
   x: z.number().min(-1).max(1).default(0),
   y: z.number().min(-1).max(1).optional(),

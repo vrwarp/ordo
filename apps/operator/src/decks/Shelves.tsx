@@ -119,9 +119,7 @@ export function Shelves(props: {
           </b>
         </div>
       )}
-      {!words && shelf.place !== 'archive' && (
-        <NewDeckStrip folderId={into?.folder.id} note={landingWords(lists, shelf, row)} />
-      )}
+      {!words && <NewDeckStrip folderId={into?.folder.id} note={landingWords(lists, shelf, row)} />}
       <div className="decks-home decks-shelves">
         {pin && (
           <p className="muted decks-pin" data-pin-line>
@@ -234,8 +232,8 @@ function search(l: HomeLists, words: string): Found {
 const folderOn = (l: HomeLists, p: Presentation, row: FolderRow | undefined): string | undefined =>
   p.folderId && p.folderId !== row?.folder.id ? l.folders.get(p.folderId)?.name : undefined;
 
-/** Where a new deck goes, when that is not the list on screen. */
-function landingWords(l: HomeLists, shelf: Shelf, row: FolderRow | undefined): string | undefined {
+/** Where a new deck goes, when that is not the list on screen. Never empty: the strip is as high in every place. */
+function landingWords(l: HomeLists, shelf: Shelf, row: FolderRow | undefined): string {
   const first = l.shelves[0]!;
   if (row) {
     if (!mayEdit(row.access))
@@ -243,7 +241,9 @@ function landingWords(l: HomeLists, shelf: Shelf, row: FolderRow | undefined): s
     const shares = folderShares(row.access);
     return `New decks go into “${row.folder.name}”${shares ? `. ${shares}` : ''}.`;
   }
-  return shelf.place === first.place ? undefined : `New decks go to ${first.name}. Share them from there.`;
+  return shelf.place === first.place
+    ? 'Pick a starting point. You can change everything later.'
+    : `New decks go to ${first.name}. Share them from there.`;
 }
 
 function Side(props: {

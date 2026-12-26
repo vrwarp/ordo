@@ -12,6 +12,7 @@ precision highp int;
 uniform vec2 uRes;
 uniform float uPh[8], uLev, uDepth, uCx, uFlat, uAmt, uScale, uAcc;
 uniform vec3 uP0, uP1, uP2, uP3, uSun, uSym;
+uniform vec3 uPlace;
 uniform int uSeed, uMirror, uCast;
 out vec4 o;
 #define TAU 6.2831853

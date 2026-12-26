@@ -52,6 +52,63 @@ each other sensible: the plain's sun brings its ground, on which a symbol stands
 floats. _Surprise me_ takes any light and colours and some of the other parts, never all of them, and only blends
 that behave with any picture. Leaving with a change asks first; every step can be undone.
 
+**Finding one** (0.25.0). For somebody who does not know what to look for, the _Generated_ tab has _Help me find one_: a
+large moving picture under the first lines of the song, the five pictures of the set beside it, and two answers, _Skip_
+and _Like_. _Like_ means more in this direction; _Skip_ counts against nothing. After the fifth answer the next five
+come. _More like this_ brings five versions of the picture shown large, _Show five others_ five other ideas, the words at
+the top ten subjects, and a search box takes any description. The name of the picture stands under it with the reason it
+is there. A double click counts as one, _Back_ takes back the last steps, the liked ones stay in a row at the bottom, and
+_See all_ shows them large enough to compare. A search goes on where it was left, also after the page was loaded again,
+until a picture is used or _Start over_ is pressed. A song always gets its own.
+
+**Ideas and versions.** A picture is chosen in two steps: one of 167 _ideas_ ("Lighthouse", "Cross at break of day",
+`lib/ideas.ts`), each a subject, up to four feelings and what it is made of; then one of its _versions_ by lot (colours
+that suit the feeling, light, place of the sun, particles). Choosing among recipes instead gave the same few options again
+and again, and pictures without a name. An idea may say where its shadow and shape stand and how large (`place` of the
+recipe). The rules:
+
+| Step           | What counts                                                                                                                                                 |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Words          | The song's subjects and feelings by lists of words (`themeWords.ts`, `readSong`), and pictures it names: "river" brings a river into the first five         |
+| Meaning        | How near each verse is to the description of each idea (`ideaAbout.ts`), averaged over the verses, less what is usual for that idea; added to the words     |
+| Variety        | Five different ideas, at most three of one subject, not twice the same look, and not what the song before had on the screen at last                         |
+| After a "Like" | Two of the next five are other versions of what was liked; the others lean to its subject and look                                                          |
+| The search box | Nearness to the name, the whole description and its best phrase, and words that are the same. When nothing is near the finder says so and shows the nearest |
+
+**The model** is `@ternlight/base` (MIT), an embedding model of 10 MB (7 MB behind a proxy that compresses; the hub does not) that runs in a worker of the page
+(`workers/meaning.worker.ts`). No word leaves the computer. It reads English only, like the lists. It is not in the
+service worker's sets: it is fetched when the finder is first opened and kept from then on. Where it does not run, or
+takes longer than 8 seconds, the finder goes by the words alone. `lib/ideaVectors.bin` holds the descriptions as the
+model reads them and must be made again when an idea or its description changes (`tools/idea-vectors.ts`; a test says
+so).
+
+Judged without knowing which way had chosen what, by AI helpers, not yet by volunteers; five pictures a song:
+
+| 179 songs of two songbooks          | Words only | Words and model | By chance |
+| ----------------------------------- | ---------- | --------------- | --------- |
+| Clearly suit it, of five            | 1.3        | 1.8             | 0.5       |
+| Songs without one that clearly does | 43         | 25              | 145       |
+
+97 songs got better, 43 worse. What is usual for an idea was then measured on these songs too, which made the choice less
+repetitive; that version was not judged again on them. Of 80 searches in people's own words, 89% had a clearly good
+picture in the first five with the model and 57% without it.
+
+What is stored: on the hub nothing, until a picture is used; then it goes the way of every generated background. In the
+browser (`localStorage`) are the last 60 steps of the search (`ordo.finder.search`) and the 200 newest liked recipes, the
+first 24 with their small stills (`ordo.finder.liked`). If anything in them is broken or not known to this version, it
+reads as if it were not there. What was liked in earlier searches is shown but does not steer a new one.
+
+The drawing: one worker with one engine draws the large picture and the small stills, so a picture whose still is there
+is shown large at once. Compiling shaders is what could make a live screen on the same computer late, so the engine
+takes small steps (`step` in `engine.ts`): at most four programs at the graphics driver for the picture that is waited
+for, one at a time for the stills, and a short pause after each step. When the graphics
+card goes down, the finder stops until it is opened again, and the picture it went down with is replaced by another: if
+that happens twice in a short time, Chromium leaves every window without WebGL, the screens included. The picture stops
+moving when nothing was pressed for two minutes.
+
+Not measured: the presentation PC, and whether the finder leaves a live screen on the same computer alone. Try that once
+before it is relied on in a service.
+
 **The drawing.** `packages/renderer/src/motion`: the scenes (`scenes.ts`), the options of each layer (`fields`,
 `lights`, `shades`, `shapes`, `dusts`, `blends`, `finishes`, with the larger lists of §12.2 in `library/`), song-section
 Swell (`swell.ts`), the shader of a scene put together from its options (`program.ts`) and the
@@ -122,8 +179,10 @@ draws the thumbnails again after a change). `options.browser.test.ts` draws ever
 `look.browser.test.ts` holds the light to its promises: the contrast of white words over 40 mixes made by chance, at
 the place their recipe names, a steady path of the moon, and version 1 as it was (`golden/look1.webp`, never to be
 drawn anew). `swell.test.ts`, `motion-player`, `motion-slots`, `motion-host` and `link-core.motion` cover the rules
-above with fakes, `mixer.test.ts` the mixer's. `e2e/generated-backgrounds.spec.ts` goes from the picker to a moving
-screen and back to a still, on both compositors, adjusts a scene and makes a mix.
+above with fakes, `mixer.test.ts` the mixer's, `finder.test.ts` and `ideas.test.ts` the finder's;
+`step.browser.test.ts` checks that a picture drawn in small steps is the same picture. `e2e/generated-backgrounds.spec.ts` goes from the picker to a moving
+screen and back to a still, on both compositors, adjusts a scene, makes a mix
+and finds one.
 
 ## 1. Summary
 

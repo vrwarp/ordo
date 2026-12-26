@@ -253,9 +253,17 @@ test('text overflow: the edge and the note, then Shrink to fit, Clip to box and 
   const refit = page.getByRole('button', { name: 'Re-fit text' });
   await expect(choice('Show all text')).toBeChecked();
   await expect(refit).toBeHidden();
+  // The panel's own warning is beside the name, so that the choices stay where they are when it goes.
+  const hint = page.getByRole('button', { name: 'Does not fit' });
+  await hint.click();
+  await expect(page.getByRole('dialog', { name: 'Does not fit' })).toContainText('Text does not fit');
+  await page.keyboard.press('Escape');
+  const top = (await overflow.boundingBox())!.y;
   await choice('Shrink to fit').click();
   await expect(choice('Shrink to fit')).toBeChecked();
   await expect(refit).toBeVisible();
+  await expect(hint).toBeHidden();
+  expect((await overflow.boundingBox())!.y).toBe(top);
   await expect(warn).toBeHidden();
   await expect.poll(() => guides(page, 'text-overflow')).toEqual([]);
 
@@ -290,7 +298,7 @@ test('text overflow: the edge and the note, then Shrink to fit, Clip to box and 
   await selectText(page, note);
   await page.getByRole('button', { name: 'More object options' }).click();
   await choice('Show all text').click();
-  await expect(warn).toBeVisible();
+  await expect(hint).toBeVisible();
   await expect.poll(() => guides(page, 'text-overflow')).toHaveLength(1);
 });
 
@@ -500,3 +508,57 @@ test('canvas-first floating bar, unified PaintPopover gradients, and stage outpu
   await lens.getByRole('tab', { name: 'Editing' }).click();
   await expect(page.locator('.canvasbox canvas').first()).toBeVisible();
 });
+
+for (const [name, ink, ground, outline] of [
+  ['light on light', 255, 240, 0],
+  ['dark on dark', 40, 0, 255],
+] as const)
+  test(`text that is hard to read, ${name}: the panel says so in the Fill line, Fix helps, and nothing moves`, async ({
+    page,
+  }) => {
+    const a = await hubApi(PORT);
+    const grey = (v: number) => ({ r: v, g: v, b: v, a: 1 });
+    const box = { x: 200, y: 200, w: 1200, h: 300, rotation: 0 };
+    const style = { fontFamily: 'Inter', fontSizePx: 72, color: grey(ink) };
+    const paper = {
+      id: 'p',
+      type: 'shape',
+      box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+      shape: 'rect',
+      fill: grey(ground),
+      opacity: 1,
+    };
+    const line = { id: 't', type: 'text', box, text: 'Welcome', style, opacity: 1 };
+    const p = (await (
+      await a.post('presentations', {
+        data: {
+          title: name,
+          kind: 'slides',
+          sections: [
+            {
+              id: 's',
+              label: '',
+              short: '',
+              slides: [{ id: 's1', objects: [paper, line] }],
+            },
+          ],
+        },
+      })
+    ).json()) as { id: string };
+    await openEditor(page, PORT, p.id);
+    await selectText(page, line as never);
+    await page.getByRole('button', { name: 'More object options' }).click();
+    const look = page.getByRole('button', { name: 'Look', exact: true });
+    if ((await look.getAttribute('aria-expanded')) === 'false') await look.click();
+    const hint = page.getByRole('button', { name: 'Hard to read' });
+    await hint.scrollIntoViewIfNeeded();
+    const under = page.locator('[data-look-options]');
+    const top = (await under.boundingBox())!.y;
+    await hint.click();
+    await page.getByRole('dialog', { name: 'Hard to read' }).getByRole('button', { name: 'Fix' }).click();
+    await expect(hint).toHaveCount(0);
+    expect((await under.boundingBox())!.y).toBe(top);
+    const saved = await saveAndReload(page, a, p.id);
+    const o = slidesOf(saved)[0]!.objects.find((x) => x.id === 't')!;
+    expect(o.style).toMatchObject({ outline: { color: grey(outline) } });
+  });

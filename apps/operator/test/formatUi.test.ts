@@ -935,7 +935,7 @@ describe('the Object panel of a text box', () => {
     expect(boxOpts).toBeGreaterThan(strip);
     // With a collapsed caret, UnifiedTypography edits the whole box without duplicating Font/Size/Align below.
     expect(plain(h)).toContain('Whole box');
-    expect(h).toContain('<div role="status"></div>');
+    expect(h).toContain('<span class="panel-hint-at" role="status"></span>');
 
     // Selecting characters automatically switches UnifiedTypography and FloatingContextBar to Selection scope.
     setTextRange({ start: 0, end: 5 });

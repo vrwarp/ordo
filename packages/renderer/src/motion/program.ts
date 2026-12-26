@@ -156,7 +156,7 @@ void main() {
   vec2 p = pos();
   vec2 ps = vec2((p.x-uCx)/uScale+uCx, p.y/uScale);
   ${o.lib ? SOFT_EDGE : `SB = ${softEdge('ps')};`}
-  float t = mix(1., clamp(T(ps), 0., 1.), uDepth);
+  float t = mix(1., clamp(T((ps-uPlace.xy)/uPlace.z), 0., 1.), uDepth);
   // Look 2: no sun shines through what is solid.
   ${o.air ? '' : 'if (uLook == 2) t *= sm(.17, .45, t);'}
   float A = 1.-t;
@@ -178,7 +178,7 @@ vec3 G(vec2 p, vec3 c, vec3 e, vec3 b) {${o.glsl}}
 void main() {${HEAD_ACC}
   vec2 ps = vec2((p.x-uCx)/uScale+uCx, p.y/uScale);
   ${o.lib ? SOFT_EDGE : ''}
-  vec3 l = max(G(ps, c, e, b), 0.)*(.40+.85*uLev)*uAmt;
+  vec3 l = max(G((ps-uPlace.xy)/uPlace.z, c, e, b), 0.)*(.40+.85*uLev)*uAmt;
   ${lightOut(blend)}
 }`;
 }

@@ -6,6 +6,8 @@ import { Icon } from './Icons.tsx';
 
 export function Dialog(props: {
   title: ReactNode;
+  /** Controls beside the title, not a part of the dialog's name. */
+  head?: ReactNode;
   onClose?: () => void;
   children: ReactNode;
   footer?: ReactNode;
@@ -60,6 +62,7 @@ export function Dialog(props: {
         >
           <header>
             <h3 id={titleId}>{props.title}</h3>
+            {props.head}
             {onClose && (
               <button type="button" className="ghost small" onClick={onClose} aria-label="Close">
                 <Icon name="close" size={14} />
@@ -91,6 +94,7 @@ export function Dialog(props: {
       >
         <header>
           <h3 id={titleId}>{props.title}</h3>
+          {props.head}
           {onClose && (
             <button type="button" className="ghost small" onClick={onClose} aria-label="Close">
               <Icon name="close" size={14} />

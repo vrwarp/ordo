@@ -30,8 +30,8 @@ export function CommentBox(props: {
   autoFocus?: boolean;
 }) {
   const name = useLocks((s) => s.name);
-  // Asked under the first words someone without a name writes here.
-  const [naming, setNaming] = useState(false);
+  // Asked of someone without a name from the start, and kept once it is given: nothing moves while they write.
+  const [asksName] = useState(!name);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const say = async () => {
@@ -55,13 +55,14 @@ export function CommentBox(props: {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void say();
         }}
       />
-      {text && (!name || naming) && (
+      {asksName && (
         <input
+          // Given in another box: it is in this one too.
+          key={name}
           aria-label="Your name"
           placeholder="Your name"
           maxLength={40}
           defaultValue={name}
-          onFocus={() => setNaming(true)}
           onBlur={(e) => setMyName(e.target.value)}
           onKeyDown={(e) => e.stopPropagation()}
         />

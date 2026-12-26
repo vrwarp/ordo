@@ -1863,18 +1863,22 @@ footer:has(> .look-note) {
 .share-find select {
   width: 140px;
 }
-/* In the flow, not over it: the window scrolls, and would cut a list that hangs out of it. */
+/* Over the window, and fixed: the window scrolls, and would cut a list that hangs out of it. Placed by placeList. */
 .share-found {
+  position: fixed;
+  z-index: 1;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  max-height: 264px;
   overflow-y: auto;
   padding: 4px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: var(--bg2);
+  box-shadow: 0 12px 32px #0008;
 }
 .share-found p {
+  margin: 0;
   padding: 10px;
 }
 .share-found button,
@@ -1941,8 +1945,9 @@ footer:has(> .look-note) {
 .move-to .ellipsis {
   min-width: 0;
 }
+/* Room for its three lines: choosing a place does not move the window. */
 .move-effect {
-  min-height: 44px;
+  min-height: 4.5em;
 }
 @media (pointer: coarse) {
   .app.decks .decks-side button,
