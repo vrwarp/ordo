@@ -30,7 +30,7 @@ import { useEditorTools } from './editorTools.ts';
 import { writeObject } from './objectWrite.ts';
 import { CropToShapeButton } from './editorParts.tsx';
 import { SliderField } from './SliderField.tsx';
-import { shiftsOntoSlide } from './touchGeometry.ts';
+import { shiftsIntoView } from './touchGeometry.ts';
 import { coverCrop, type PictureFlip, type PictureMask, ROUND_ADJ_MAX, roundCorner } from './ops/pictures.ts';
 
 /**
@@ -357,7 +357,12 @@ const ARROWS: Record<string, [number, number]> = {
  * (`objects` are the ones the canvas draws; `scale` is screen px per logical px). They stay only while that
  * picture is on the slide, selected, editable and unlocked.
  */
-export function CropHandles(props: { objects: readonly SlideObject[]; scale: number; readOnly: boolean }) {
+export function CropHandles(props: {
+  objects: readonly SlideObject[];
+  scale: number;
+  around: { x: number; y: number };
+  readOnly: boolean;
+}) {
   const id = useCropMode((s) => s.objectId);
   const selected = useEditor((s) => s.objectId);
   const o = props.objects.find((x): x is ImageObject => x.id === id && x.type === 'image');
@@ -366,7 +371,7 @@ export function CropHandles(props: { objects: readonly SlideObject[]; scale: num
     if (id !== undefined && !active) endCrop();
   }, [id, active]);
   if (!active || !o) return null;
-  return <CropFrame o={o} scale={props.scale} />;
+  return <CropFrame o={o} scale={props.scale} around={props.around} />;
 }
 
 // ---- the picture behind the box -------------------------------------------------------------------------
@@ -402,7 +407,15 @@ function usePicture(hash: string | undefined): HTMLImageElement | undefined {
 const HANDLE_PX = 12;
 const TOUCH_HANDLE_PX = 30;
 
-function CropFrame({ o, scale }: { o: ImageObject; scale: number }) {
+function CropFrame({
+  o,
+  scale,
+  around,
+}: {
+  o: ImageObject;
+  scale: number;
+  around: { x: number; y: number };
+}) {
   const media = useLibrary((s) => s.data.media.find((m) => m.id === o.mediaId));
   const img = usePicture(stillHash(media));
   const coarse = useCoarsePointer();
@@ -463,16 +476,18 @@ function CropFrame({ o, scale }: { o: ImageObject; scale: number }) {
   }, []);
   const hs = (coarse ? TOUCH_HANDLE_PX : HANDLE_PX) / scale;
   const line = 1.5 / scale;
-  // A handle the slide's edge would clip is drawn inside it, by its offset alone: a drag reads its position.
+  // A handle the canvas's edge would clip is drawn inside it, by its offset alone: a drag reads its position.
   const rad = ((b.rotation ?? 0) * Math.PI) / 180;
   const [cos, sin] = [Math.cos(rad), Math.sin(rad)];
-  const shifts = shiftsOntoSlide(
+  // In the work area's frame (`around`: screen px past the slide on each side).
+  const [ax, ay] = [around.x / scale, around.y / scale];
+  const shifts = shiftsIntoView(
     HANDLES.map((handle) => {
       const p = handlePoint(seen, handle);
       const [dx, dy] = [p.x - b.w / 2, p.y - b.h / 2];
-      return { x: b.x + b.w / 2 + dx * cos - dy * sin, y: b.y + b.h / 2 + dx * sin + dy * cos };
+      return { x: ax + b.x + b.w / 2 + dx * cos - dy * sin, y: ay + b.y + b.h / 2 + dx * sin + dy * cos };
     }),
-    { w: 1920, h: 1080 },
+    { w: 1920 + 2 * ax, h: 1080 + 2 * ay },
     hs / 2 + 1 / scale,
     10 / scale,
   );

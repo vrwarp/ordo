@@ -68,7 +68,7 @@ test.afterAll(() => {
 
 /** The editor's canvas, as a picture. */
 async function capture(page: Page): Promise<Pixels> {
-  return decodePng(await page.locator('.canvasbox .konvajs-content').screenshot());
+  return decodePng(await page.locator('.canvasbox [data-stage-box]').screenshot());
 }
 
 /** The mean colour of a 5 x 5 block of device px at a slide point (logical px of the 1920x1080 slide). */

@@ -50,7 +50,7 @@ test('every control of the editor is a 44 px touch target, apart from the named 
     await page.evaluate((id) => {
       location.hash = `#/edit/${encodeURIComponent(id)}`;
     }, song.id);
-    const stage = page.locator('.canvasbox .konvajs-content');
+    const stage = page.locator('.canvasbox [data-stage-box]');
     await expect(stage).toBeVisible({ timeout: 20_000 });
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
 

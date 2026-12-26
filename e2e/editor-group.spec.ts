@@ -217,7 +217,7 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     const unturned = now;
     const g3 = union(now.shape.box, now.text.box);
-    const zoom = (await page.locator('.canvasbox .konvajs-content').first().boundingBox())!.width / 1920;
+    const zoom = (await page.locator('.canvasbox [data-stage-box]').first().boundingBox())!.width / 1920;
     const gc = centre(g3);
     const handle = { x: gc.x, y: g3.y - 50 / zoom };
     await frames(page);
@@ -510,7 +510,7 @@ test('touch: a one-finger drag from empty space box-selects without scrolling; f
     const ids = async () => [...(await editorState(page)).objectIds].sort();
     const objNow = async (id: string) =>
       slidesOf((await editorState(page)).draft!)[0]!.objects.find((o) => o.id === id)!;
-    const stage = page.locator('.canvasbox .konvajs-content').first();
+    const stage = page.locator('.canvasbox [data-stage-box]').first();
     const where = async () => ({
       stage: await stage.boundingBox(),
       scroll: await page.evaluate(() => {

@@ -258,7 +258,7 @@ test('edit a text box by touch: move, resize, rotate, double-tap, nudge, undo, s
     await page.evaluate((id) => {
       location.hash = `#/edit/${id}`;
     }, p.id);
-    const stage = page.locator('.konvajs-content');
+    const stage = page.locator('.canvasbox [data-stage-box]');
     await expect(stage).toBeVisible();
     await expect(page.locator('.canvasbox')).toHaveCSS('touch-action', 'none');
     const sb = (await stage.boundingBox())!;
@@ -385,7 +385,7 @@ test('a focused property field stays above the (simulated) software keyboard', a
       location.hash = `#/edit/${id}`;
     }, p.id);
     await shot(page, 'editor');
-    const stage = page.locator('.konvajs-content');
+    const stage = page.locator('.canvasbox [data-stage-box]');
     await expect(stage).toBeVisible();
     const sb = (await stage.boundingBox())!;
     await stage.tap({ position: { x: sb.width / 2, y: sb.height / 2 } });

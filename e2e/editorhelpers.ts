@@ -408,7 +408,7 @@ export async function openPanelGroup(
 
 /** The screen point of a logical slide point (1920x1080) on the editor's canvas. */
 export async function canvasPoint(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
-  const stage = page.locator('.canvasbox .konvajs-content').first();
+  const stage = page.locator('.canvasbox [data-stage-box]').first();
   const b = (await stage.boundingBox())!;
   return { x: b.x + (x / 1920) * b.width, y: b.y + (y / 1080) * b.height };
 }

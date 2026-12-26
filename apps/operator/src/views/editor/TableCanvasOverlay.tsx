@@ -163,7 +163,7 @@ export function TableCanvasOverlay({
         setReorderDrag((cur) => (cur ? { ...cur, swiped: true } : cur));
         return;
       }
-      const stageEl = document.querySelector('.canvasbox canvas');
+      const stageEl = document.querySelector('.canvasbox [data-stage-box]');
       const rect = stageEl?.getBoundingClientRect();
       if (!rect) return;
       if (reorderDrag.axis === 'col') {

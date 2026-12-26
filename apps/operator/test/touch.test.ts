@@ -4,7 +4,7 @@ import {
   floatingBarSpot,
   objectToolsSpot,
   rotaterSpot,
-  shiftsOntoSlide,
+  shiftsIntoView,
 } from '../src/views/editor/touchGeometry.ts';
 import {
   autoScrollSpeed,
@@ -202,7 +202,7 @@ describe('the rotate handle stays on the slide under a finger', () => {
 describe('editor: resize handles at the edge of the slide', () => {
   const slide = { w: 960, h: 540 };
   it('leaves a handle that is whole on the slide', () => {
-    expect(shiftsOntoSlide([{ x: 6, y: 100 }], slide, 6, 10)).toEqual([{ x: 0, y: 0 }]);
+    expect(shiftsIntoView([{ x: 6, y: 100 }], slide, 6, 10)).toEqual([{ x: 0, y: 0 }]);
   });
   it('moves a handle on or past the edge inside it', () => {
     const points = [
@@ -210,7 +210,7 @@ describe('editor: resize handles at the edge of the slide', () => {
       { x: 960, y: 270 },
       { x: 400, y: 700 },
     ];
-    expect(shiftsOntoSlide(points, slide, 6, 10)).toEqual([
+    expect(shiftsIntoView(points, slide, 6, 10)).toEqual([
       { x: 6, y: 6 },
       { x: -6, y: 0 },
       { x: 0, y: -166 },
@@ -223,7 +223,7 @@ describe('editor: resize handles at the edge of the slide', () => {
       { x: -20, y: 100 },
       { x: 160, y: 100 },
     ];
-    expect(shiftsOntoSlide(points, slide, 6, 10)).toEqual([
+    expect(shiftsIntoView(points, slide, 6, 10)).toEqual([
       { x: 0, y: 0 },
       { x: 26, y: 0 },
       { x: 0, y: 0 },

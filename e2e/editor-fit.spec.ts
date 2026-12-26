@@ -388,7 +388,7 @@ test('the floating bar fits its pane with the drawer open, and never covers the 
   test.info().annotations.push({ type: 'floating bar', description: JSON.stringify(report) });
 });
 
-test('every handle of a box at, or past, the slide edges is whole on the slide and works', async ({
+test('every handle of a box at, or past, the slide edges is whole in the pane and works', async ({
   page,
 }) => {
   const a = await hubApi(PORT);
@@ -410,18 +410,19 @@ test('every handle of a box at, or past, the slide edges is whole on the slide a
     await selectObject(page, stored);
     await frames(page);
     await page.screenshot({ path: join(OUT, `handles-${name.replaceAll(' ', '-')}.png`) });
-    const slide = (await page.locator('.canvasbox .konvajs-content').first().boundingBox())!;
+    const slide = (await page.locator('.canvasbox [data-stage-box]').first().boundingBox())!;
+    const pane = (await page.locator('.canvasbox').boundingBox())!;
     const handles = await handleRects(page);
     expect(handles.map((h) => h.name)).toContain('rotater');
     expect(handles).toHaveLength(9);
     const off = handles.filter(
       (h) =>
-        h.x < slide.x - 0.5 ||
-        h.y < slide.y - 0.5 ||
-        h.x + h.w > slide.x + slide.width + 0.5 ||
-        h.y + h.h > slide.y + slide.height + 0.5,
+        h.x < pane.x - 1.5 ||
+        h.y < pane.y - 1.5 ||
+        h.x + h.w > pane.x + pane.width + 1.5 ||
+        h.y + h.h > pane.y + pane.height + 1.5,
     );
-    expect(off, `handles off the slide (${name})`).toEqual([]);
+    expect(off, `handles off the pane (${name})`).toEqual([]);
     const bar = (await page.locator('.ed-floating-bar .ed-floating-inner').boundingBox())!;
     expect(
       handles.filter((h) => overlaps(bar, h)).map((h) => h.name),
@@ -453,6 +454,50 @@ test('every handle of a box at, or past, the slide edges is whole on the slide a
     await page.keyboard.press('Control+s');
     await expect.poll(async () => (await editorState(page)).dirty).toBe(false);
   }
+});
+
+test('an object off the slide is seen faded in the work area, selected there and dragged back', async ({
+  page,
+}) => {
+  const a = await hubApi(PORT);
+  const p = await importDeck(a, deck);
+  const note = announcement(p);
+  const full = (await (await a.get(`presentations/${p.id}`)).json()) as PresentationRec;
+  const slide = slidesOf(full)[1]!;
+  const stored = slide.objects.find((o) => o.id === note.id)!;
+  // Wholly left of the slide; a filled box so its pixels can be read.
+  stored.box = { x: -420, y: 400, w: 400, h: 240, rotation: 0 };
+  (stored as unknown as { boxFill: unknown }).boxFill = '#ff0000';
+  expect((await a.put(`presentations/${p.id}`, { data: full })).ok()).toBe(true);
+  await openEditor(page, PORT, p.id);
+  await openSlide(page, 2);
+  await page.getByLabel('Canvas zoom').selectOption('0.5');
+  await frames(page);
+  await page.screenshot({ path: join(OUT, 'off-slide.png') });
+
+  // A press on empty work area clears; a box select from there takes the object.
+  await selectObject(page, stored);
+  await page.screenshot({ path: join(OUT, 'off-slide-selected.png') });
+  const from = await canvasPoint(page, -460, 340);
+  await page.mouse.click(from.x, from.y);
+  await expect.poll(async () => (await editorState(page)).objectIds).toEqual([]);
+  const to = await canvasPoint(page, -5, 700);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await editorState(page)).objectIds).toEqual([note.id]);
+
+  // Dragged back on to the slide.
+  const at = await canvasPoint(page, -220, 520);
+  const back = await canvasPoint(page, 700, 520);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(back.x, back.y, { steps: 10 });
+  await page.mouse.up();
+  const boxNow = async () =>
+    slidesOf((await editorState(page)).draft!)[1]!.objects.find((o) => o.id === note.id)!.box;
+  await expect.poll(async () => Math.abs((await boxNow()).x - 500)).toBeLessThan(15);
 });
 
 /** Choose a family in a font list. */

@@ -3,21 +3,22 @@ import type { Box } from '@ordo/domain';
 /**
  * Where the transformer's rotate handle goes: `angle` in degrees around the box (0 = above, Konva's
  * rotateAnchorAngle) and `offset` in screen px past the box's edge (Konva's rotateAnchorOffset; negative is
- * inside the box). The stage clips anything outside the slide, so a handle that would fall off it above the
- * box goes below, else to the right, else left; when no side has room (a box that fills the slide) it goes
+ * inside the box). The canvas (`areaW` x `areaH`, in `box`'s units: the slide and the work area around it) clips
+ * what lies outside it, so a handle that would fall off it above the
+ * box goes below, else to the right, else left; when no side has room (a box that fills it) it goes
  * inside the box, at the bottom first (the floating bar docks at the top).
  */
 export function rotaterSpot(
   box: Box,
   scale: number,
   offset: number,
-  slideW = 1920,
-  slideH = 1080,
+  areaW = 1920,
+  areaH = 1080,
 ): { angle: number; offset: number } {
   // The handle lies on a ray from the box's centre, turned with the box: `d` px along it on screen.
   const margin = 16;
-  const right = slideW * scale - margin;
-  const bottom = slideH * scale - margin;
+  const right = areaW * scale - margin;
+  const bottom = areaH * scale - margin;
   const cx = (box.x + box.w / 2) * scale;
   const cy = (box.y + box.h / 2) * scale;
   const side = (angle: number) => {
@@ -28,41 +29,41 @@ export function rotaterSpot(
       edge: ((angle % 180 === 0 ? box.h : box.w) / 2) * scale,
     };
   };
-  const onSlide = (x: number, y: number) =>
+  const inArea = (x: number, y: number) =>
     x >= margin - 0.01 && x <= right + 0.01 && y >= margin - 0.01 && y <= bottom + 0.01;
   for (const angle of [0, 180, 90, 270]) {
     const { ux, uy, edge } = side(angle);
     const d = edge + offset;
-    if (onSlide(cx + ux * d, cy + uy * d)) return { angle, offset };
+    if (inArea(cx + ux * d, cy + uy * d)) return { angle, offset };
   }
   for (const angle of [180, 0, 90, 270]) {
     const { ux, uy, edge } = side(angle);
-    // `offset` inside the box's edge, or inside the slide's where the box runs past it: clear of the resize
-    // anchor, which `shiftsOntoSlide` puts there.
-    const leavesX = Math.abs(ux) < 1e-9 ? Infinity : ((ux > 0 ? slideW * scale : 0) - cx) / ux;
-    const leavesY = Math.abs(uy) < 1e-9 ? Infinity : ((uy > 0 ? slideH * scale : 0) - cy) / uy;
+    // `offset` inside the box's edge, or inside the canvas's where the box runs past it: clear of the resize
+    // anchor, which `shiftsIntoView` puts there.
+    const leavesX = Math.abs(ux) < 1e-9 ? Infinity : ((ux > 0 ? areaW * scale : 0) - cx) / ux;
+    const leavesY = Math.abs(uy) < 1e-9 ? Infinity : ((uy > 0 ? areaH * scale : 0) - cy) / uy;
     const d = Math.min(edge, leavesX, leavesY) - offset;
     // Too near the centre it could not turn the box steadily.
-    if (d >= 24 && onSlide(cx + ux * d, cy + uy * d)) return { angle, offset: d - edge };
+    if (d >= 24 && inArea(cx + ux * d, cy + uy * d)) return { angle, offset: d - edge };
   }
   return { angle: 0, offset };
 }
 
 /**
- * How far to draw each resize handle from its own point so that it lies whole on the slide (all in the same
- * unit): the stage clips anything outside it, so a handle on the slide's edge was cut in half and one past it
- * could not be seen or grabbed. Such a handle slides to `inset` from the slide's edge. Where two would meet
- * within `gap` (a box mostly off the slide), the one nearest its own point is moved and the other stays put.
+ * How far to draw each resize handle from its own point so that it lies whole on the canvas (`area`: the
+ * slide and the work area around it; all in the same unit), which clips anything outside it: a handle past its
+ * edge could not be seen or grabbed. Such a handle slides to `inset` from the edge. Where two would meet
+ * within `gap` (a box mostly off the canvas), the one nearest its own point is moved and the other stays put.
  */
-export function shiftsOntoSlide(
+export function shiftsIntoView(
   points: readonly { x: number; y: number }[],
-  slide: { w: number; h: number },
+  area: { w: number; h: number },
   inset: number,
   gap: number,
 ): { x: number; y: number }[] {
   const shifts = points.map((p) => ({
-    x: Math.min(Math.max(p.x, inset), slide.w - inset) - p.x,
-    y: Math.min(Math.max(p.y, inset), slide.h - inset) - p.y,
+    x: Math.min(Math.max(p.x, inset), area.w - inset) - p.x,
+    y: Math.min(Math.max(p.y, inset), area.h - inset) - p.y,
   }));
   const far = (i: number) => Math.hypot(shifts[i]!.x, shifts[i]!.y);
   const placed: { x: number; y: number }[] = [];
@@ -178,8 +179,8 @@ export function floatingBarSpot(
     }
   } else {
     // 3b. Tall / full-slide frame: dock cleanly inside the top edge, clear of resize & rotate handles.
-    // A box that runs past the slide has its top handles at the slide's edge (`shiftsOntoSlide`).
-    let dockY = Math.max(8, Math.round(Math.max(boxTop, stage.y) + 14));
+    // A box that runs past the pane has its top handles at the pane's edge (`shiftsIntoView`).
+    let dockY = Math.round(Math.max(boxTop, 0) + 14);
     if (hasRotate && handleY >= dockY - 6 && handleY <= dockY + bar.h + 6) {
       dockY = Math.round(handleY + 10);
     }

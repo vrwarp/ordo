@@ -268,7 +268,7 @@ test('the island inserts from its galleries, the palette inserts text, and the l
 });
 
 async function clickRect(page: Page, o: Obj): Promise<void> {
-  const box = (await page.locator('.canvasbox canvas').first().boundingBox())!;
+  const box = (await page.locator('.canvasbox [data-stage-box]').first().boundingBox())!;
   const k = box.width / 1920;
   // Its top-left corner: the later inserts (the nudged copy, the table, the text) all cover its middle.
   await page.mouse.click(box.x + (o.box.x + 8) * k, box.y + (o.box.y + 8) * k);

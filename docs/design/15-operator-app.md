@@ -1246,6 +1246,12 @@ under a finger.
   the right zone wraps to a second row as one unit, at the right. Nothing is cut off: every control can be
   clicked at 1024x768 and 1280x720, and the editor clips rather than scrolls (`overflow: clip`), so
   focusing a control by keyboard never shifts the slide list off screen (`e2e/editor-fit.spec.ts`).
+- **Work area.** The canvas fills its pane, not the slide alone (`workArea` in `SlideCanvas.tsx`): an object off the
+  slide is drawn there, faded and outlined (`OffSlide`), and is selected, box-selected and dragged back as on the
+  slide; the screens and the thumbnails cut it at the slide's edge as ever. The slide's own element
+  (`data-stage-box`) keeps the slide's size, and the fields, rails and badges over the canvas are placed in it. The
+  Konva Stage is larger and offset by the work area, so a pointer read from it goes through `pointerOnSlide`. At
+  Fit at least 32 px are left on each side (20 px under a coarse pointer); 75% and 50% leave more.
 - **Floating bar** (`FloatingContextBar.tsx`, placed by `floatingBarSpot` in `touchGeometry.ts`). It shows
   while an object is selected, unless the side panel is open on Object; the bar is the registry's (see "Object
   bars"), and every bar ends with Arrange, Duplicate, Delete and 'More…' (the Object panel). Its tiers: above the box and its rotate handle; below a
@@ -1297,8 +1303,8 @@ finger, a line marks the slot, the list auto-scrolls near its edges, Escape or a
 back; a mouse still drags the whole row. Move buttons are always there (row arrows, Earlier/Later for
 the picked arrangement chip, slide and section up/down). The slide editor has 30 px transformer anchors
 with a wider hit area, the rotate handle 64 px out (50 px with a mouse; on both, flipped below or beside the box when it would fall
-off the slide, and inside a box that fills it: `rotaterSpot` in `touchGeometry.ts`; the resize and
-crop handles that the slide's edge would clip are drawn just inside it, `shiftsOntoSlide`), `touch-action: none` on the stage, and pinch suppressed rather than zooming: the slide is
+off the pane, and inside a box that leaves no room: `rotaterSpot` in `touchGeometry.ts`; the resize and
+crop handles that the pane's edge would clip are drawn just inside it, `shiftsIntoView`), `touch-action: none` on the stage, and pinch suppressed rather than zooming: the slide is
 already fitted to its pane, numeric fields and the nudge toolbar cover fine work, and a two-finger
 gesture must not also move an object. A double-tap on a text box focuses its text field (inside the
 gesture, so the keyboard opens). On a coarse pointer the editor toolbar is one row: Library, the title (edited in

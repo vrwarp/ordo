@@ -35,7 +35,7 @@ test('Add → Shape, Line and Progress are 44 px galleries; a star inserts; the 
     await page.evaluate((id) => {
       location.hash = `#/edit/${encodeURIComponent(id)}`;
     }, song.id);
-    await expect(page.locator('.canvasbox .konvajs-content')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.canvasbox [data-stage-box]')).toBeVisible({ timeout: 20_000 });
     const n0 = await count(page);
     const except = TABLET_EXCEPTIONS.map(([s]) => s);
 

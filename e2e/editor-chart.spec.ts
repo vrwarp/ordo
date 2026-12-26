@@ -461,7 +461,7 @@ test('charts: the data dock sits under the canvas and collapses; Progress asks i
   const dock = page.locator('[data-chart-dock]');
   await expect(dock).toBeVisible();
   await frames(page);
-  const stage = page.locator('.canvasbox .konvajs-content').first();
+  const stage = page.locator('.canvasbox [data-stage-box]').first();
   await expect
     .poll(async () => {
       const s = (await stage.boundingBox())!;
@@ -516,7 +516,7 @@ test('charts: on a phone-size window the data sheet pads the canvas, keeps its h
   await openEditor(page, PORT, p.id);
   const dock = page.locator('[data-chart-dock]');
   const pane = page.locator('.canvasbox').first();
-  const stage = page.locator('.canvasbox .konvajs-content').first();
+  const stage = page.locator('.canvasbox [data-stage-box]').first();
   const insertColumn = async () => {
     const g = await openChartGallery(page);
     await g.getByRole('gridcell', { name: 'Column', exact: true }).click();

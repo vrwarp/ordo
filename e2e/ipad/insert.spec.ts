@@ -28,7 +28,7 @@ test('Add opens the Insert panel; Table inserts and the Object panel shows it; e
     await page.evaluate((id) => {
       location.hash = `#/edit/${encodeURIComponent(id)}`;
     }, song.id);
-    await expect(page.locator('.canvasbox .konvajs-content')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.canvasbox [data-stage-box]')).toBeVisible({ timeout: 20_000 });
     const before = await page.evaluate(
       () => (window as unknown as { __ordo: { editor(): { draft: Pres } } }).__ordo.editor().draft,
     );
