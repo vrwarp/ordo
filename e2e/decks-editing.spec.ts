@@ -663,7 +663,7 @@ test('links: a click follows them in the show, on a shared deck and in the Power
 
     // The link's page: a real link, and one to a slide.
     await page.getByRole('button', { name: 'Share', exact: true }).click();
-    await page.getByRole('button', { name: 'Create link' }).click();
+    await page.getByRole('button', { name: 'Make a link' }).click();
     const url = await page.getByLabel('The link').inputValue();
     const lee = await (await browser.newContext()).newPage();
     await lee.goto(url);

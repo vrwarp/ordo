@@ -384,7 +384,7 @@ test('a link shows one deck to someone without a PIN, who comments; ending it cl
     await page.getByLabel('Deck title').fill('For Pastor Lee');
     await page.locator('[data-notes-dock="expanded"] textarea').fill('Only for me');
     await page.getByRole('button', { name: 'Share', exact: true }).click();
-    await page.getByRole('button', { name: 'Create link' }).click();
+    await page.getByRole('button', { name: 'Make a link' }).click();
     const url = await page.getByLabel('The link').inputValue();
     expect(url).toMatch(/#\/shared\/[\w-]+\.[\w-]+$/);
 
@@ -523,7 +523,7 @@ for (const [name, viewport] of [
       await page.getByRole('button', { name: 'Close comments' }).tap();
       await page.getByRole('button', { name: 'More', exact: true }).tap();
       await page.getByRole('menuitem', { name: 'Share a link…' }).tap();
-      await page.getByRole('button', { name: 'Create link' }).tap();
+      await page.getByRole('button', { name: 'Make a link' }).tap();
       await expect(page.getByLabel('The link')).toBeVisible();
       misses.push(...(await auditTargets(page, 'share', '[role=dialog]', [])));
       const url = await page.getByLabel('The link').inputValue();
