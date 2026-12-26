@@ -1,4 +1,4 @@
-import type { AudioSettings } from '@ordo/domain';
+import type { AudioSettings, Rgba } from '@ordo/domain';
 import type { RtcSignalIn } from '@ordo/client';
 import type { ClientMessageBody } from '@ordo/client';
 import type { MotionSlot } from './motion-player.ts';
@@ -188,6 +188,8 @@ export type LinkToMain =
   | { t: 'clock'; offset: number }
   /** The generated backgrounds that move now (design/32); `on` false: the operator wants still pictures only. */
   | { t: 'motion'; on: boolean; slots: MotionSlot[] }
+  /** Black (design/31 W7): the screen is covered in this colour, or null: not. Nothing under it stops. */
+  | { t: 'cover'; color: Rgba | null }
   | { t: 'title'; text: string }
   | { t: 'rtc'; m: RtcSignalIn }
   | { t: 'close'; reason: string }

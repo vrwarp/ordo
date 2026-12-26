@@ -45,6 +45,7 @@ const SHOW_ACTIONS: ReadonlySet<Action['id']> = new Set([
   'mediaPlayPause',
   'mediaRestart',
   'toggleBlankText',
+  'toggleBlack',
 ]);
 const SUPERVISION_MS = 500;
 /** After a restart of the hub its pages ask who they are over this long, not all at once. */
@@ -354,6 +355,9 @@ export class Controller {
 
   startShow(presentationId: string, slideId?: string): void {
     if (this.role === 'edit') this.core.call('startShow', presentationId, slideId);
+  }
+  updateShow(presentationId: string): void {
+    if (this.role === 'edit') this.core.call('updateShow', presentationId);
   }
   endShow(): void {
     if (this.role === 'edit') this.core.call('endShow');

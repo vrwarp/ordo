@@ -12,6 +12,7 @@ const LABELS: Record<Exclude<LiveCommand['k'], 'clear'>, string> = {
   prevItem: A.prevItem,
   goToSection: A.goToSection,
   blankText: A.toggleBlankText,
+  blackout: A.toggleBlack,
   logo: A.logo,
   lowerThird: 'Show banner',
   'media.play': 'Play media',

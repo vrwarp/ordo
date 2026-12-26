@@ -602,6 +602,13 @@ export function useOpenMenu(): string | undefined {
   return useSyncExternalStore(subscribe, getSnapshot, () => null)?.ariaLabel;
 }
 
+/**
+ * Whether a scroll moves what the menu was opened on. A one-line field scrolls its own text back when it loses the focus,
+ * as it does to the menu: that closed a menu opened after typing a title longer than its box.
+ */
+export const scrollClosesMenu = (target: EventTarget | null): boolean =>
+  (target as { tagName?: string } | null)?.tagName !== 'INPUT';
+
 /** Global host mounted once in RegularFrame; renders the active context menu in a body portal. */
 export function ContextMenuHost() {
   const state = useSyncExternalStore(subscribe, getSnapshot, () => null);
@@ -614,6 +621,9 @@ export function ContextMenuHost() {
   useEffect(() => {
     if (!state) return;
     const close = () => closeContextMenu();
+    const onScroll = (e: Event) => {
+      if (scrollClosesMenu(e.target)) close();
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -623,13 +633,13 @@ export function ContextMenuHost() {
     };
     window.addEventListener('pointerdown', close);
     window.addEventListener('keydown', onKey, true);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', close);
     window.addEventListener('blur', close);
     return () => {
       window.removeEventListener('pointerdown', close);
       window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', close);
       window.removeEventListener('blur', close);
     };

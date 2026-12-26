@@ -22,6 +22,7 @@ import {
   manifestFiles,
   playableFile,
   screenFiles,
+  shownPresentations,
   stillFile,
   visibleFonts,
 } from '@ordo/domain';
@@ -401,6 +402,8 @@ export class LinkCore {
   /** The live slide's click-start sound that waits for F8, preloaded by the audio master. */
   private waitingSound?: AudioDesc;
   private clearSent = '';
+  /** The cover last told to the page; a restarted worker tells it again. */
+  private coverSent = '';
 
   // Quarantine (design/25): keys that failed too often are skipped for the rest of the service.
   private budget = new ErrorBudget(
@@ -886,7 +889,7 @@ export class LinkCore {
     if (!plan || !d || !plan.slide.key) return undefined;
     if (clampLook(this.look).layers.slide.mode !== 'authored') return undefined;
     // The stored slide (the plan's copy is clamped for drawing): its pre-render record says whether it has a live set.
-    const stored = findSlide(state.resolved?.presentations, d.presentationId, d.slideId)?.slide;
+    const stored = findSlide(shownPresentations(state, d.cueIndex), d.presentationId, d.slideId)?.slide;
     const pre = (stored as { prerender?: { live?: unknown } } | undefined)?.prerender;
     if (!pre || !Array.isArray(pre.live)) return undefined;
     // B2 (ADR 0018): a live set is drawn over the picture (a composite); an in-slide clip only when it is in the live
@@ -1545,6 +1548,14 @@ export class LinkCore {
     this.markOutgoing(live);
     this.armSlideClips(live, armed);
     this.syncMotion(live, armed, state);
+
+    // A stage look is the platform's own screen, not the audience's.
+    const cover = state.blackout && !this.preview && look.kind !== 'stage' ? look.clearColor : null;
+    const coverSig = JSON.stringify(cover);
+    if (coverSig !== this.coverSent) {
+      this.coverSent = coverSig;
+      this.post({ t: 'cover', color: cover });
+    }
 
     const clearSig = JSON.stringify(look.clearColor);
     if (clearSig !== this.clearSent && this.renderPort) {

@@ -37,6 +37,7 @@ export function deckView(s: LiveState, connected: boolean, masterDb?: number): D
     black: s.black,
     logo: s.props.logo,
     ...(s.blankText ? { blankText: true } : {}),
+    ...(s.blackout ? { blackout: true } : {}),
     ...(slideBlanked ? { slideBlanked: true } : {}),
     mediaPlaying,
     ...(target === 'slideSound' ? { slideSoundWaiting: true } : {}),

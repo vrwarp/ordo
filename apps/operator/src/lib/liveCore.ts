@@ -427,6 +427,16 @@ export class LiveCore {
     return true;
   }
 
+  /**
+   * The show takes a newer version of its deck (**Update show**, design/31 W7): what is on the screens and what plays
+   * goes on, and the slides after it are the newer ones. False: no show is up.
+   */
+  updateShow(resolved: ResolvedPlaylist, at: number): boolean {
+    if (!this.show || this.local.mode !== 'live') return false;
+    this.applyLocal({ k: 'goLive', resolved, keep: true, at }, this.deps.newId());
+    return true;
+  }
+
   /** Take a show back after a restart of its core, from the state it saved. */
   resumeShow(): void {
     this.show = true;

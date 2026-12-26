@@ -1652,6 +1652,10 @@
   color: var(--fg3);
   font-size: 12px;
 }
+.pv-black {
+  z-index: 1;
+  background: #000;
+}
 
 .stage-dock {
   flex: 1 1 0;

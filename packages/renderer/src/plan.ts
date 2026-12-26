@@ -16,6 +16,7 @@ import {
   playableFile,
   songTitleSlide,
   withoutBackdrops,
+  shownPresentations,
 } from '@ordo/domain';
 import { CLAMP, clampLook, clampSlide, clampText } from './clamp.ts';
 import { drawableContent } from './content.ts';
@@ -364,7 +365,9 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
     const fx = look.layers.slide.mode === 'authored' ? styled(look, ls.transition) : {};
     plan.slide = { key: '', desc: null, at: ls.at, fadeMs, ...fx };
     const c = ls.content;
-    const raw = c ? findSlide(resolved?.presentations, c.presentationId, c.slideId) : undefined;
+    // Update show: the slide on air keeps the keys it was drawn with, so that it is not drawn again.
+    const held = c && c.cueIndex === state.live ? state.held : undefined;
+    const raw = c ? findSlide(shownPresentations(state, c.cueIndex), c.presentationId, c.slideId) : undefined;
     // Over a playlist item's Background override (on a look that shows backgrounds), the slide is drawn
     // without its backdrops, the colour or gradient it was imported on (`withoutBackdrops`).
     const over = !!c && state.cues[c.cueIndex]?.backgroundOverride === true && look.layers.background.visible;
@@ -396,7 +399,7 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
           animates(found.slide);
         // The words are part of the key (`wordsSig`): the slide's own, and the next slide's when this look draws it.
         const words = `${wordsSig(raw?.slide)}${rawNext ? `.${wordsSig(rawNext)}` : ''}`;
-        const key = `sl|${resolved?.manifestId ?? ''}|${sig}|${c.cueIndex}|${c.slideId}|${nextSlide?.id ?? ''}|${words}${moves ? '|m' : ''}`;
+        const key = `sl|${held?.manifestId ?? resolved?.manifestId ?? ''}|${sig}|${held?.cueIndex ?? c.cueIndex}|${c.slideId}|${nextSlide?.id ?? ''}|${words}${moves ? '|m' : ''}`;
         plan.slide = {
           key,
           desc: {
@@ -441,7 +444,8 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
     plan.media = { key: '', desc: null, at: ls.at, fadeMs };
     if (c && m && f) {
       const cue = state.cues[c.cueIndex];
-      const key = `md|${c.cueIndex}|${m.id}|${f.hash}`;
+      const was = state.held && c.cueIndex === state.live ? state.held.cueIndex : c.cueIndex;
+      const key = `md|${was}|${m.id}|${f.hash}`;
       const inSlide = c.objectId ? inSlideFor(c, m, plan.slide.desc, look) : undefined;
       if (inSlide && plan.slide.desc) {
         const size = (m.width ?? 0) > 0 && (m.height ?? 0) > 0 ? { w: m.width, h: m.height } : {};
@@ -486,7 +490,7 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
     const m = mediaById(a?.mediaId);
     const f = m ? playableFile(m) : undefined;
     if (a && m && f) {
-      const key = `au|${a.cueIndex}|${m.id}|${f.hash}`;
+      const key = `au|${a.keyCue ?? a.cueIndex}|${m.id}|${f.hash}`;
       plan.audio = {
         key,
         desc: {

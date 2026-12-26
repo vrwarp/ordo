@@ -24,6 +24,7 @@ import {
   type ManifestFile,
   newId,
   type Playlist,
+  type Presentation,
   type ResolvedPlaylist,
   resolvePlaylist,
   type TimerSpec,
@@ -735,6 +736,10 @@ export class CoreEngine {
       this.startShow(String(args[0]), args[1] as string | undefined);
       return;
     }
+    if (name === 'updateShow') {
+      this.updateShow(String(args[0]));
+      return;
+    }
     if (!this.drives()) return;
     const n = (i: number) => Number(args[i]);
     const hubNow = this.hub.clock.now();
@@ -944,19 +949,39 @@ export class CoreEngine {
       this.toast('This presentation is not on this computer yet. Try again in a moment.', 'warn');
       return;
     }
-    const playlist: Playlist = {
-      id: `${SHOW_PLAYLIST_PREFIX}${deck.id}`,
-      rev: 1,
-      name: deck.title,
-      // A show plays the clicks within its slides (design/36).
-      items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id, clicks: true }],
-    };
     try {
-      if (!this.core.startShow(this.resolveLocal(playlist.id, playlist), this.at(), slideId))
+      if (!this.core.startShow(this.resolveShow(deck), this.at(), slideId))
         this.toast('A show is already running on this computer.', 'warn');
     } catch (e) {
       this.toast(`Could not present “${deck.title}”: ${(e as Error).message}`, 'error');
     }
+  }
+
+  /** The show that is up takes its deck as this computer's copy of the library has it now (design/31 W7). */
+  private updateShow(presentationId: string): void {
+    if (this.role !== 'edit') return;
+    const deck = this.lib.data.presentations.find((p) => p.id === presentationId);
+    if (!deck || !this.core.view.resolved?.presentations[presentationId]) {
+      this.toast('The show could not be updated: this deck is not here any more. The show goes on.', 'warn');
+      return;
+    }
+    try {
+      this.core.updateShow(this.resolveShow(deck), this.at());
+    } catch (e) {
+      this.toast(`The show could not be updated, and goes on as it was: ${(e as Error).message}`, 'error');
+    }
+  }
+
+  /** One deck as a service of one item. */
+  private resolveShow(deck: Presentation): ResolvedPlaylist {
+    const id = `${SHOW_PLAYLIST_PREFIX}${deck.id}`;
+    return this.resolveLocal(id, {
+      id,
+      rev: 1,
+      name: deck.title,
+      // A show plays the clicks within its slides (design/36).
+      items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id, clicks: true }],
+    });
   }
 
   /** The cached library as goLive inputs (the same validation the hub applies). */

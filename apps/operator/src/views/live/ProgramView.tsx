@@ -146,6 +146,12 @@ export function ProgramView() {
       >
         <div className="pv-screen">
           <PvVideo stream={p?.stream} />
+          {/* The picture this screen sends is the one under the black. */}
+          {state.blackout && h?.connected && look?.kind !== 'stage' && (
+            <div className="pv-standby pv-black">
+              <span>Black</span>
+            </div>
+          )}
           {!p?.stream &&
             (h?.connected && shown ? (
               <PvLiveThumb

@@ -357,6 +357,40 @@
 .presenter-bar .clicks i.made {
   background: var(--accent);
 }
+.presenter-bar .typed {
+  color: var(--fg2);
+}
+.presenter-clock {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  /* The height of its buttons: nothing moves when one appears. */
+  min-height: 44px;
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.video-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 20px;
+}
+.show-update {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 400;
+}
+.show-update button {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+}
 .presenter-grid {
   flex: 1;
   min-height: 0;
