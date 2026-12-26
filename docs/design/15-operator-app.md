@@ -1251,7 +1251,7 @@ under a finger.
   slide; the screens and the thumbnails cut it at the slide's edge as ever. The slide's own element
   (`data-stage-box`) keeps the slide's size, and the fields, rails and badges over the canvas are placed in it. The
   Konva Stage is larger and offset by the work area, so a pointer read from it goes through `pointerOnSlide`. At
-  Fit at least 32 px are left on each side (20 px under a coarse pointer); 75% and 50% leave more.
+  Fit at least 32 px are left on each side (12 px under a coarse pointer); 75% and 50% leave more.
 - **Floating bar** (`FloatingContextBar.tsx`, placed by `floatingBarSpot` in `touchGeometry.ts`). It shows
   while an object is selected, unless the side panel is open on Object; the bar is the registry's (see "Object
   bars"), and every bar ends with Arrange, Duplicate, Delete and 'More…' (the Object panel). Its tiers: above the box and its rotate handle; below a

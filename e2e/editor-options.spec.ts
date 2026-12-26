@@ -965,7 +965,9 @@ test('the edit layer across multi-select, a group, undo and z order: no remount,
       for (let i = 0; i < s.length; i++)
         if (s[i] !== whole[i]) {
           diff++;
-          most = Math.max(most, Math.abs(s[i]! - whole[i]!));
+          // As it is seen: a colour counts by its alpha (a nearly clear pixel's stored colour is only rounding).
+          const seen = (d: Uint8ClampedArray) => (i % 4 === 3 ? d[i]! : (d[i]! * d[i | 3]!) / 255);
+          most = Math.max(most, Math.abs(seen(s) - seen(whole)));
         }
       return { ids, order: order.join(), split: !!l.attrs.editSplit, diff, most };
     }, W);

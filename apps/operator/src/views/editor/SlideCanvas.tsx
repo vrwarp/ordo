@@ -546,6 +546,8 @@ function anchorInView(anchor: Konva.Rect): void {
   const stage = t?.getStage();
   const at = ALL_ANCHORS.findIndex((name) => anchor.hasName(name));
   if (!t || !stage || at < 0) return;
+  // With nothing selected Konva parks the frame far off the canvas: its handles stay there.
+  if (!t.nodes().length) return;
   const shown = t.enabledAnchors();
   if (!shown.includes(ALL_ANCHORS[at]!)) return;
   const [w, h] = [t.width(), t.height()];
@@ -1431,7 +1433,8 @@ export function canvasFit(
   dpr: number,
 ): { w: number; h: number; scale: number; density: number } | undefined {
   if (!pane) return undefined;
-  const margin = coarse ? 40 : 64;
+  // Under a finger the slide keeps all the size it can: a smaller table's cells go under its handles.
+  const margin = coarse ? 24 : 64;
   const fitScale = Math.min((pane.w - margin) / LOGICAL_WIDTH, (pane.h - margin) / LOGICAL_HEIGHT);
   const zoomMul = zoom && zoom !== 'fit' ? zoom : 1;
   const w = Math.max(160, LOGICAL_WIDTH * fitScale * zoomMul);

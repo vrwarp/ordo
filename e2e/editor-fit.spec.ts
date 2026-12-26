@@ -474,6 +474,11 @@ test('an object off the slide is seen faded in the work area, selected there and
   await page.getByLabel('Canvas zoom').selectOption('0.5');
   await frames(page);
   await page.screenshot({ path: join(OUT, 'off-slide.png') });
+  const pane = (await page.locator('.canvasbox').boundingBox())!;
+  expect(
+    (await handleRects(page)).filter((h) => h.x + h.w > pane.x && h.y + h.h > pane.y),
+    'no handle shows with nothing selected',
+  ).toEqual([]);
 
   // A press on empty work area clears; a box select from there takes the object.
   await selectObject(page, stored);
