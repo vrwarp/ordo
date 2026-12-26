@@ -63,7 +63,7 @@ export const FINISHES: Record<string, FinishOption> = {
   float R = (p.y+.13*p.x+.13*vn(p*1.3, 0., 3).x+.016*vn(p*5., 0., 3).y+.003*vn(p*22., 0., 3).z)*58.;
   float ln = abs(fract(R)-.5)*2.;
   float ro = (vn(p*vec2(58., 58.), 0., 3).x-.5)*.34+(vn(vec2(p.x*9., floor(R)), 0., 3).y-.5)*.36;
-  float w = fwidth(R)*1.7;
+  float w = max(fwidth(R)*1.8, .08);
   float on = sm(-w, w, (t*1.34-.13)-ln-ro);
   on = mix(on, 0., sm(.17, .10, t));
   c = mix(ink(.07), ink(t < .42 ? .44 : t < .68 ? .64 : t < 1.2 ? .84 : 1.5), on);
@@ -75,10 +75,10 @@ export const FINISHES: Record<string, FinishOption> = {
     glsl: `
   vec2 q = p+(vn(p*16., 0., 3).xy-.5)*.012;
   float t = Tn(q), a = .10;
-  float cut = sm(.36, .385, t+(vn(p*40., 0., 3).x-.5)*.05);
+  float cut = sm(.34, .405, t+(vn(p*40., 0., 3).x-.5)*.05);
   vec2 g = rot(.5+1.2*vn(p*1.4, 0., 3).x)*p;
-  float ch = sm(.80, .86, vn(g*vec2(15., 95.), 0., 3).y)*sm(.10, .32, t);
-  float to = sm(.62, .64, t+(vn(p*40., 0., 3).y-.5)*.05);
+  float ch = sm(.78, .88, vn(g*vec2(15., 95.), 0., 3).y)*sm(.10, .32, t);
+  float to = sm(.60, .66, t+(vn(p*40., 0., 3).y-.5)*.05);
   c = mix(ink(.10), ink(.55), max(cut, ch*.7));
   c = mix(c, ink(.86), to);
   c = mix(c, ink(1.5), sm(1.20, 1.22, t+(vn(p*40., 0., 3).z-.5)*.05));
@@ -135,7 +135,7 @@ export const FINISHES: Record<string, FinishOption> = {
     glsl: `
   const float F = 62.;
   vec2 g = rot(.42)*p*F, i = floor(g)+.5, f = g-i;
-  float t = Tn(rot(-.42)*i/F), r = length(f), w = fwidth(g.x)*.9;
+  float t = Tn(rot(-.42)*i/F), r = length(f), w = max(fwidth(g.x)*1.2, .06);
   float R = .72*sqrt(clamp(t*1.15-.06, 0., 1.));
   c = mix(ink(.10+.16*t), ink(.36+.52*t), sm(R+w, R-w, r));
 `,
@@ -217,6 +217,15 @@ export const FINISHES: Record<string, FinishOption> = {
   float a = o_ ? f.y : f.x;
   c = ink(k)*(.42+.80*sqrt(max(1.-a*a*3.6, 0.)))*(o_ ? 1.06 : .90)*(.86
       +.28*h3(ivec3(ivec2(o_ ? i.y : i.x, o_ ? 3 : 4), 97)).x);
+`,
+  },
+  // Soft vellum: warm translucent paper grain that stays calm under slow motion
+  vellum: {
+    glsl: `
+  vec3 s = (V(p)*2.+V(p+vec2(.006, .002))+V(p-vec2(.006, .002))+V(p+vec2(.002, .006))+V(p-vec2(.002, .006)))/6.;
+  float fibre = vn(p*vec2(55., 180.), 0., 3).x*.55+vn(p*vec2(170., 60.)+7., 0., 3).y*.45;
+  float tooth = vn(p*28.+3., 0., 3).z;
+  c = s*(.88+.18*fibre+.08*(tooth-.5));
 `,
   },
 };

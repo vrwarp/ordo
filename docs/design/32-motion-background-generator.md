@@ -33,19 +33,19 @@ moving picture (`views/editor/MotionPreview.tsx`, the same worker as the still, 
 _Generated_ tab (a scene, one of the venue's own mixes, or _Make your own_) and from _Adjust_ beside a chosen generated
 background.
 
-| Part               | Choices | Its own controls                                                                                                                |
-| ------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Colours            | 60      | Three colours of one's own                                                                                                      |
-| Ground             | 20      |                                                                                                                                 |
-| Light              | 107     | Where the light stands                                                                                                          |
-| Shadow             | 202     | How it blends (26 ways, in five families)                                                                                       |
-| Pattern            | 107     | How it blends                                                                                                                   |
-| Particles          | 57      | How it blends                                                                                                                   |
-| Symbol             | 76      | 19 figures, four of each. How it appears, size and place; on the plain, its shadow (none, along the ground, in the air as well) |
-| Grace note         | 100     | _Show it now_                                                                                                                   |
-| Mirror             | 20      |                                                                                                                                 |
-| Finish             | 15      |                                                                                                                                 |
-| Movement and place |         | How lively, where the middle is, and another variation (the seed)                                                               |
+| Part               | Choices | Its own controls                                                                                                                           |
+| ------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Colours            | 60      | Three colours of one's own, optional split-tone accent colour, Dark (white words) or Light parchment (dark words) surface tone             |
+| Ground             | 20      |                                                                                                                                            |
+| Light              | 111     | Where the light stands, strength                                                                                                           |
+| Shadow             | 202     | How it blends (26 ways, in five families), strength, scale                                                                                 |
+| Pattern            | 107     | How it blends, strength, scale                                                                                                             |
+| Particles          | 57      | How it blends, strength, independent particle density                                                                                      |
+| Symbol             | 76      | 19 figures, four of each. How it appears (15 styles incl. mist & sunlit etching), strength, size and place; on the plain, its shadow       |
+| Grace note         | 100     | _Show it now_                                                                                                                              |
+| Mirror             | 20      |                                                                                                                                            |
+| Finish             | 16      | Strength (blend finish softly over motion); includes soft vellum                                                                           |
+| Movement and place |         | Independent speed (still to upbeat), particle density, Swell (follow song sections + preview strip), lyric pocket & strength, centre, seed |
 
 The names are `packages/renderer/src/motion/catalog.ts`; `catalog.test.ts` holds them to the shaders. Options keep
 each other sensible: the plain's sun brings its ground, on which a symbol stands with a shadow; without it the symbol
@@ -53,11 +53,11 @@ floats. _Surprise me_ takes any light and colours and some of the other parts, n
 that behave with any picture. Leaving with a change asks first; every step can be undone.
 
 **The drawing.** `packages/renderer/src/motion`: the scenes (`scenes.ts`), the options of each layer (`fields`,
-`lights`, `shades`, `shapes`, `dusts`, `blends`, `finishes`, with the larger lists of §12.2 in `library/`), the shader
-of a scene put together from its options (`program.ts`) and the
-WebGL 2 engine (`engine.ts`), which only knows a scene and a time. The operator's still, the screens' movement and
-the tests all use this engine. Quality is the prototype's Medium: layers at a third of the size, the last pass full.
-The haze layers use the cheaper of the prototype's two forms.
+`lights`, `shades`, `shapes`, `dusts`, `blends`, `finishes`, with the larger lists of §12.2 in `library/`), song-section
+Swell (`swell.ts`), the shader of a scene put together from its options (`program.ts`) and the
+WebGL 2 engine (`engine.ts`), which knows a scene, a time and an optional Swell level. The operator's still, the screens'
+movement and the tests all use this engine. Quality is the prototype's Medium: layers at a third of the size, the last
+pass full. The haze layers use the cheaper of the prototype's two forms.
 
 **The light** (recipes of version 2, from 0.21.1 on). In 0.18.0 the whole picture was pressed under a luminance of 0.18
 (§7.1), with a darker box behind the words (§7.2): a sun was a grey disc, colours went dull, and a dark oval stood in the
@@ -90,13 +90,13 @@ version 1; that is the time on a processor, the graphics cards were not measured
 
 **On a screen.**
 
-| Part                                                   | Does                                                                                                                                                                                                     |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Link worker (`link-core.ts`, `motion-slots.ts`)        | Finds the generated backgrounds on air, armed or fading out, gives each one of three slots and a generation, and tells the host which should move and from what moment                                   |
-| Asset worker (`asset.worker.ts`)                       | Decodes the still like any picture and answers a scene: the still, and over it a full-frame place for the slot's frames                                                                                  |
-| Host (`motion-host.ts`)                                | Starts the motion worker with the first background that needs it, connects it to the render worker, starts it again after 2, 4 and 6 s when it dies, then gives up until the switch is turned off and on |
-| Motion worker (`motion.worker.ts`, `motion-player.ts`) | Draws about 30 pictures a second per background on air, one slot a turn, at most two waiting to be shown; holds the first picture of an armed one; stops one that is too slow                            |
-| Render worker (`render.worker.ts`)                     | Takes no frame until a test frame has come back in the right colour; then draws a slot's frame while its generation matches, as it does a video's                                                        |
+| Part                                                   | Does                                                                                                                                                                                                      |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Link worker (`link-core.ts`, `motion-slots.ts`)        | Finds the generated backgrounds on air, armed or fading out, gives each one of three slots and a generation, maps live cue section labels to Swell levels when `swell` is on, and tells the host          |
+| Asset worker (`asset.worker.ts`)                       | Decodes the still like any picture and answers a scene: the still, and over it a full-frame place for the slot's frames                                                                                   |
+| Host (`motion-host.ts`)                                | Starts the motion worker with the first background that needs it, connects it to the render worker, starts it again after 2, 4 and 6 s when it dies, then gives up until the switch is turned off and on  |
+| Motion worker (`motion.worker.ts`, `motion-player.ts`) | Draws about 30 pictures a second per background on air, eases Swell levels (4 s up, 8 s down), one slot a turn, at most two waiting to be shown; holds the first picture of an armed one; stops slow ones |
+| Render worker (`render.worker.ts`)                     | Takes no frame until a test frame has come back in the right colour; then draws a slot's frame while its generation matches, as it does a video's                                                         |
 
 **Time.** `MOTION_START` plus the time since the background went live, on the hub's clock. The still is the picture
 at `MOTION_START`, so a screen that starts to move starts from the still under it, and all screens agree.
@@ -112,17 +112,18 @@ no quality setting (§9); stills in the picker and the previews (§10.3).
 Medium the 74 scenes took 0.9 to 5.1 ms of GPU time a picture, and a crossfade of the two slowest 2.4 ms, against the
 guard's 14 ms. All kept the display's rate but one (Snow, 12 late pictures at a normal 4.5 ms).
 
-**Not built.** Following the song and the service (§5.7); a floor on brightness for dark words. **Not measured:** ordo
-itself with both projectors on, a mix heavier than the scenes, and the look on a projector.
+**Not built.** One sun, Making room, Panorama and Selah (§5.7). **Not measured:** ordo itself with both projectors on,
+a mix heavier than the scenes, and the look on a projector.
 
-**Tests.** `scenes.browser.test.ts` draws all 74 in a browser: each one draws, lets white words be read, is the same picture
-for the same moment, moves, and is what its thumbnail shows (`pnpm --filter @ordo/renderer thumbs:generated` draws
-the thumbnails again after a change). `options.browser.test.ts` draws every option of the mixer. `look.browser.test.ts` holds the light to its promises: the
-contrast of white words over 40 mixes made by chance, at the place their recipe names, a steady path of the moon, and
-version 1 as it was (`golden/look1.webp`, never to be drawn anew). `motion-player`, `motion-slots`, `motion-host` and `link-core.motion` cover the
-rules above with fakes, `mixer.test.ts` the mixer's.
-`e2e/generated-backgrounds.spec.ts` goes from the picker to a moving screen and back to a still, on both compositors,
-adjusts a scene and makes a mix.
+**Tests.** `scenes.browser.test.ts` draws all 74 in a browser plus checks the artist controls (parchment light mode
+floor, split-tone accent, per-layer strength, scale, word pocket and Swell): each one draws, lets white words be read,
+is the same picture for the same moment, moves, and is what its thumbnail shows (`pnpm --filter @ordo/renderer thumbs:generated`
+draws the thumbnails again after a change). `options.browser.test.ts` draws every option of the mixer.
+`look.browser.test.ts` holds the light to its promises: the contrast of white words over 40 mixes made by chance, at
+the place their recipe names, a steady path of the moon, and version 1 as it was (`golden/look1.webp`, never to be
+drawn anew). `swell.test.ts`, `motion-player`, `motion-slots`, `motion-host` and `link-core.motion` cover the rules
+above with fakes, `mixer.test.ts` the mixer's. `e2e/generated-backgrounds.spec.ts` goes from the picker to a moving
+screen and back to a still, on both compositors, adjusts a scene and makes a mix.
 
 ## 1. Summary
 

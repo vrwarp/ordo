@@ -15,14 +15,15 @@ export function MotionPreview(props: {
   spec: GeneratedSpec;
   playing: boolean;
   moment: number;
+  level?: number;
   words: readonly string[];
 }) {
-  const { spec, playing, moment } = props;
+  const { spec, playing, moment, level } = props;
   const host = useRef<HTMLDivElement>(null);
   const worker = useRef<Worker | undefined>(undefined);
   const [state, setState] = useState<PreviewRes['state']>('waiting');
-  const first = useRef({ spec, playing });
-  first.current = { spec, playing };
+  const first = useRef({ spec, playing, level });
+  first.current = { spec, playing, level };
 
   // The canvas is made here, not by React: one that was handed to a worker cannot be handed over again.
   useEffect(() => {
@@ -51,6 +52,9 @@ export function MotionPreview(props: {
   useEffect(() => {
     worker.current?.postMessage({ t: 'spec', spec } satisfies PreviewReq);
   }, [spec]);
+  useEffect(() => {
+    if (level !== undefined) worker.current?.postMessage({ t: 'level', level } satisfies PreviewReq);
+  }, [level]);
   // Nobody sees it in a window that is hidden.
   useEffect(() => {
     const tell = () =>
@@ -64,10 +68,11 @@ export function MotionPreview(props: {
   }, [moment]);
 
   const says = SAYS[state];
+  const toneClass = spec.tone === 'light' ? ' light' : '';
   return (
     <div className="mixer-preview" ref={host} data-state={state}>
       {props.words.length > 0 && spec.words !== 'none' && (
-        <div className={`mixer-words ${spec.words ?? ''}`} aria-hidden="true">
+        <div className={`mixer-words ${spec.words ?? ''}${toneClass}`} aria-hidden="true">
           {props.words.map((line) => (
             <span key={line}>{line}</span>
           ))}

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { canOpenPages, openPages, ROOT } from './pages.test-util.ts';
 import { MOTION_SCENES } from './scenes.ts';
-import type { checkScenes, SceneCheck } from './scenes.page.test-util.ts';
+import type { ArtistCheck, checkArtistControls, checkScenes, SceneCheck } from './scenes.page.test-util.ts';
 
 /**
  * Every scene of the picker's list, drawn in headless Chromium by the engine the screens use (design/32): it draws,
@@ -16,6 +16,7 @@ const PAGES = 2;
 
 describe.skipIf(!canOpenPages)('the generated scenes in headless Chromium', () => {
   let rows: SceneCheck[] = [];
+  let artist!: ArtistCheck;
   let closeAll = async () => {};
 
   beforeAll(async () => {
@@ -23,13 +24,18 @@ describe.skipIf(!canOpenPages)('the generated scenes in headless Chromium', () =
     const sheet = `data:image/webp;base64,${file.toString('base64')}`;
     const { page, close } = await openPages();
     closeAll = close;
-    type Run = { __checkScenes: typeof checkScenes };
+    type Run = { __checkScenes: typeof checkScenes; __checkArtistControls: typeof checkArtistControls };
     const run = async (from: number) =>
       (await page()).evaluate(
         ([f, n, s]) => (window as unknown as Run).__checkScenes(f as number, n as number, s as string),
         [from, PAGES, sheet] as const,
       );
-    rows = (await Promise.all(Array.from({ length: PAGES }, (_, i) => run(i)))).flat();
+    const [sceneParts, artistRes] = await Promise.all([
+      Promise.all(Array.from({ length: PAGES }, (_, i) => run(i))),
+      (await page()).evaluate(() => (window as unknown as Run).__checkArtistControls()),
+    ]);
+    rows = sceneParts.flat();
+    artist = artistRes;
   }, 180_000);
   afterAll(() => closeAll());
 
@@ -64,5 +70,16 @@ describe.skipIf(!canOpenPages)('the generated scenes in headless Chromium', () =
 
   it('is what its thumbnail shows (else: pnpm --filter @ordo/renderer thumbs:generated)', () => {
     expect(rows.filter((r) => r.thumb > 3).map((r) => `${r.name} ${r.thumb}`)).toEqual([]);
+  });
+
+  it('renders parchment light mode, split-tone accent, per-layer strength, scale, lyric zone and Swell', () => {
+    // Parchment light mode keeps sRGB luminance high enough for dark lyrics across the frame.
+    expect(artist.lightMinLum).toBeGreaterThan(0.7);
+    expect(artist.lightMeanLum).toBeGreaterThan(0.8);
+    expect(artist.accentDiff).toBeGreaterThan(0.5);
+    expect(artist.amtDiff).toBeGreaterThan(1);
+    expect(artist.scaleDiff).toBeGreaterThan(1);
+    expect(artist.zoneDiff).toBeGreaterThan(0.5);
+    expect(artist.swellBrighter).toBeGreaterThan(0.01);
   });
 });
