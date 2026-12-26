@@ -31,10 +31,10 @@ describe('freshnessText', () => {
   });
   it("can't reach ordo while online", () => {
     expect(freshnessText({ offline: false, hubDown: true, lastContact: thu }, fmt)).toBe(
-      'Can’t reach ordo · copy from Thu 21:14',
+      "Can't reach ordo · copy from Thu 21:14",
     );
     expect(freshnessText({ offline: false, hubDown: true, lastContact: undefined }, fmt)).toBe(
-      'Can’t reach ordo · copy on this phone',
+      "Can't reach ordo · copy on this phone",
     );
   });
 });
