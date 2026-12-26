@@ -1166,6 +1166,25 @@ function findPresentation(item: Msg, refs: PresRef[], bundleDir: string): PresRe
   return best?.ref;
 }
 
+/**
+ * What a playlist item shows. A playlist made from a template (or a Planning Center plan) wraps the
+ * presentation, media cue or header the operator put in a slot ("Worship Song #1") as the slot's
+ * `linked_data`; a slot nothing was put in stays as it is. A slot hidden in the playlist hides its content.
+ */
+function linkedItem(item: Msg): Msg {
+  let it = item;
+  let hidden = it.isHidden === true;
+  for (let depth = 0; depth < PLAYLIST_MAX_DEPTH; depth++) {
+    const slot = (it.placeholder ?? it.planningCenter) as Msg | undefined;
+    const linked = slot?.linkedData as Msg | undefined;
+    // `ItemType` is the oneof that is set: without one the link is empty.
+    if (!linked?.ItemType) break;
+    it = linked;
+    hidden ||= it.isHidden === true;
+  }
+  return hidden && it.isHidden !== true ? { ...it, isHidden: true } : it;
+}
+
 function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): void {
   const name = clipText((typeof node.name === 'string' && node.name) || 'Playlist', IMPORT_LIMITS.name);
   if (depth > PLAYLIST_MAX_DEPTH) {
@@ -1193,7 +1212,8 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
   const skipped = new Map<string, number>();
   let audioAsMedia = 0;
   const bump = (k: string) => skipped.set(k, (skipped.get(k) ?? 0) + 1);
-  for (const it of items) {
+  for (const raw of items) {
+    const it = linkedItem(raw);
     if (it.presentation) {
       if (it.isHidden === true) {
         bump('hidden items');
