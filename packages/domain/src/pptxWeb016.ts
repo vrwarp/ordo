@@ -50,6 +50,12 @@ export const SYMBOL_RUNS_ON = true;
 export const SVG_BLIP_ON = true;
 
 /**
+ * An embedded object (OLE) with a PNG or JPEG preview is drawn as that preview, as PowerPoint shows it (`ole.ts`), on
+ * every hub. Off: LibreOffice draws it as a picture, and a hub without LibreOffice lists it as missing.
+ */
+export const OLE_PREVIEW_ON = true;
+
+/**
  * N4 (owner decision "Match PowerPoint fully"): an imported shrink-to-fit box that nobody has edited is drawn at the
  * file's stored `normAutofit` scale (`TextStyle.fitScale`, else full size) even when its text overflows there, as
  * PowerPoint draws a file it opens (church#31/9, edge-cases#95/34). The converter marks such a box

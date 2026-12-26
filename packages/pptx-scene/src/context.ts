@@ -7,6 +7,7 @@ import {
   BG_FILL_WINDOW_ON,
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  OLE_PREVIEW_ON,
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
@@ -135,6 +136,8 @@ export interface SlideCtx {
    * it, undefined reads as `SVG_BLIP_ON`).
    */
   svgBlip?: boolean;
+  /** An embedded object is drawn as its preview picture (`ParseOptions.olePreview`; `slideContext` sets `OLE_PREVIEW_ON`). */
+  olePreview?: boolean;
   /** N7 (d): a line series without its own width takes its chart style's (`ParseOptions.chartLineStyle`). */
   chartLineStyle?: boolean;
   /** N7 check: a value axis's own major unit and crossing are read (`ParseOptions.chartAxisRead`). */
@@ -191,6 +194,7 @@ export function slideContext(
     | 'bgFillWindow'
     | 'symbolRuns'
     | 'svgBlip'
+    | 'olePreview'
   > = {},
 ): SlideCtx {
   const parts = slideParts(pkg, ref.part);
@@ -238,6 +242,7 @@ export function slideContext(
     bgFillWindow: extra.bgFillWindow ?? BG_FILL_WINDOW_ON,
     symbolRuns: extra.symbolRuns ?? SYMBOL_RUNS_ON,
     svgBlip: extra.svgBlip ?? SVG_BLIP_ON,
+    olePreview: extra.olePreview ?? OLE_PREVIEW_ON,
     ...(extra.chartLineStyle ? { chartLineStyle: true } : {}),
     ...(extra.chartAxisRead ? { chartAxisRead: true } : {}),
   };

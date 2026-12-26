@@ -15,6 +15,7 @@ import {
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
   STORED_FIT_HOLD_ON,
+  OLE_PREVIEW_ON,
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
@@ -33,6 +34,7 @@ import {
   VERSION_BIT_FIT_HOLD,
   VERSION_BIT_PPT_TEXT,
   VERSION_BIT_GAP_OF_LINE,
+  VERSION_BIT_OLE_PREVIEW,
   VERSION_BIT_OWN_STYLE_FIRST,
   VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
   VERSION_BIT_SHEETS,
@@ -105,6 +107,7 @@ describe('converterVersion', () => {
         chartAxisRead: CHART_AXIS_READ_ON,
         pptText: PPT_TEXT_ON,
         gapOfLine: GAP_OF_LINE_ON,
+        olePreview: OLE_PREVIEW_ON,
       }),
     );
   });
@@ -208,6 +211,7 @@ describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
         chartAxisRead: CHART_AXIS_READ_ON,
         pptText: PPT_TEXT_ON,
         gapOfLine: GAP_OF_LINE_ON,
+        olePreview: OLE_PREVIEW_ON,
       }),
     );
   });
@@ -427,6 +431,9 @@ describe("the converter bits of PowerPoint's baselines and paragraph gaps", () =
     expect(converterVersion({ ...off, pptText: false, gapOfLine: false })).toBe(v);
     expect(converterVersion({ ...off, pptText: true }) - v).toBe(VERSION_BIT_PPT_TEXT);
     expect(converterVersion({ ...off, gapOfLine: true }) - v).toBe(VERSION_BIT_GAP_OF_LINE);
+    expect(converterVersion({ ...off, olePreview: false })).toBe(v);
+    expect(converterVersion({ ...off, olePreview: true }) - v).toBe(VERSION_BIT_OLE_PREVIEW);
+    expect(VERSION_BIT_OLE_PREVIEW).toBe(2 * VERSION_BIT_GAP_OF_LINE);
     expect(VERSION_BIT_PPT_TEXT).toBe(2 * VERSION_BIT_FIT_HOLD);
     expect(VERSION_BIT_GAP_OF_LINE).toBe(4 * VERSION_BIT_FIT_HOLD);
   });

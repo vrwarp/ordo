@@ -21,6 +21,7 @@ import {
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
   STORED_FIT_HOLD_ON,
+  OLE_PREVIEW_ON,
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
@@ -100,6 +101,7 @@ describe('importPptxClient', () => {
         chartAxisRead: CHART_AXIS_READ_ON,
         pptText: PPT_TEXT_ON,
         gapOfLine: GAP_OF_LINE_ON,
+        olePreview: OLE_PREVIEW_ON,
       }),
     );
     expect(
