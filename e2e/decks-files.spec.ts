@@ -183,7 +183,7 @@ test('editor: the picture place of a layout is filled by a dropped picture, or o
         .map((o) => ({ type: o.type, w: o.box.w, h: o.box.h }));
     const add = async () => {
       await page.getByRole('button', { name: 'New slide', exact: true }).click();
-      await page.getByRole('button', { name: 'Picture with caption' }).click();
+      await page.getByRole('button', { name: 'Image with caption' }).click();
       await expect(page.getByRole('button', { name: 'Add an image' })).toBeVisible();
     };
     await add();
@@ -314,7 +314,7 @@ test('editor: an imported file’s own layouts, colours and themes are there for
         },
         { png, at },
       );
-      await expect(page.getByRole('button', { name: 'Add a picture' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Add an image' })).toHaveCount(0);
       await expect.poll(async () => (await list())[2]!.objects.some((o) => o.type === 'image')).toBe(true);
       await shot(page, 'layouts-filled');
 

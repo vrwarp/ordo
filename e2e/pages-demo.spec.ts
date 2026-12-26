@@ -1,7 +1,7 @@
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { extname, join, resolve } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { shownSlideCue } from './helpers.ts';
 import { decodePng } from './png.ts';
 import { portOf } from './ports.ts';
@@ -513,11 +513,13 @@ test('the Pages demo has Decks: a deck is changed, commented on and presented un
   await expect(page.locator('[data-count]')).toHaveText('2 / 7');
   await page.getByRole('button', { name: 'End show' }).click();
   await expect.poll(() => show.isClosed()).toBe(true);
-  // Present, on this screen now, starts at the slide the show ended on.
-  const again = page.context().waitForEvent('page');
+  // Present, over this page now, starts at the slide the show ended on, and Escape leads back.
   await page.getByRole('button', { name: 'Present', exact: true }).click();
-  await again;
-  await expect(page.locator('[data-count]')).toHaveText('2 / 7');
+  await expect(page.frameLocator('.show-here iframe').locator('#out')).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.show-here')).toHaveCount(0);
+  await expect(page.getByLabel('Deck title')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -560,8 +562,8 @@ test('the Pages demo: a deck with transitions and animations is edited, played a
   await expect(count).toHaveText('2 / 19', { timeout: 20_000 });
   await expect(clicks).toHaveAttribute('data-clicks', '0/4');
   // What the audience sees: the green ground once the slide has come in, the first line only after its click.
-  const ink = async () => {
-    const png = decodePng(await show.screenshot());
+  const ink = async (seen: Page = show) => {
+    const png = decodePng(await seen.screenshot());
     const { width: w, height: h, data } = png;
     let dark = 0;
     for (let y = Math.round(h * 0.31); y < h * 0.36; y++)
@@ -578,11 +580,11 @@ test('the Pages demo: a deck with transitions and animations is edited, played a
   expect(await ink()).toBe(0);
   await page.keyboard.press('ArrowRight');
   await expect(clicks).toHaveAttribute('data-clicks', '1/4');
-  await expect.poll(ink, { timeout: 10_000 }).toBeGreaterThan(200);
+  await expect.poll(() => ink(), { timeout: 10_000 }).toBeGreaterThan(200);
   // Back takes it away again; four clicks and one more bring the next slide.
   await page.keyboard.press('ArrowLeft');
   await expect(clicks).toHaveAttribute('data-clicks', '0/4');
-  await expect.poll(ink, { timeout: 10_000 }).toBe(0);
+  await expect.poll(() => ink(), { timeout: 10_000 }).toBe(0);
   for (let i = 1; i <= 4; i++) {
     await page.keyboard.press('ArrowRight');
     await expect(clicks).toHaveAttribute('data-clicks', `${i}/4`);
@@ -592,5 +594,20 @@ test('the Pages demo: a deck with transitions and animations is edited, played a
   await page.keyboard.press('ArrowLeft');
   await expect(count).toHaveText('2 / 19');
   await expect(clicks).toHaveAttribute('data-clicks', '4/4');
+
+  // The same over this page: the slide comes without its lines, and a click brings the first.
+  await page.getByRole('button', { name: 'End show' }).click();
+  await page.getByRole('button', { name: 'Present', exact: true }).click();
+  const shot = async () => decodePng(await page.screenshot()).data[1];
+  await expect(page.frameLocator('.show-here iframe').locator('#out')).toBeVisible();
+  await expect.poll(shot, { timeout: 20_000 }).toBeGreaterThan(200);
+  await expect.poll(() => ink(page), { timeout: 10_000 }).toBe(0);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => ink(page), { timeout: 10_000 }).toBeGreaterThan(200);
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => ink(page), { timeout: 10_000 }).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.show-here')).toHaveCount(0);
+  await expect(cards.nth(1)).toBeVisible();
   expect(errors).toEqual([]);
 });

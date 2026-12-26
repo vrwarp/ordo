@@ -95,6 +95,12 @@ export function securityHeaders(
     h['Permissions-Policy'] =
       'hid=(self), midi=(self), window-management=(self), fullscreen=(self), microphone=(self), speaker-selection=(self), camera=(), geolocation=(), payment=(), usb=()';
   } else if (app === 'output') {
+    // Decks lays a show over its own page (services/show.ts `fillScreen`): this page in a frame, of its own origin only.
+    h['Content-Security-Policy'] = h['Content-Security-Policy']!.replace(
+      "frame-ancestors 'none'",
+      "frame-ancestors 'self'",
+    );
+    h['X-Frame-Options'] = 'SAMEORIGIN';
     // No COOP on outputs: the opener handle is the fallback bus (ADR 0003).
     // O46 (Q167): cross-origin isolated without COOP, so the output's workers share the GO counter
     // (apps/output, packages/renderer/src/go-counter.ts); the opener is kept. Credentialless: a cross-origin
