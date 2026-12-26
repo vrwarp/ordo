@@ -1518,6 +1518,27 @@ export const GeneratedSpec = z.object({
   seed: z.number().int().min(0).max(1_000_000),
   /** Where the words stand, so that no light dazzles there (from `v` 2): 'top', 'bottom', 'none'; else the middle. */
   words: MotionOption.optional(),
+  /** Optional fourth accent colour for split-toning patterns, particles, symbols and grace notes. */
+  accent: MotionColor.optional(),
+  /** 'dark' (default, dark ceiling for white text) or 'light' (parchment floor for dark text). */
+  tone: z.enum(['dark', 'light']).optional(),
+  /** Follow the live song's section labels (Verse/Chorus/Bridge/Tag) to open and settle the picture. */
+  swell: z.boolean().optional(),
+  /** Independent movement speed (0 still to 1 upbeat praise); absent falls back to `energy`. */
+  speed: z.number().min(0).max(1).optional(),
+  /** Independent particle density (0 sparse to 1 full); absent falls back to `energy`. */
+  density: z.number().min(0).max(1).optional(),
+  /** Spatial scale of shadows and patterns (0.5 zoomed out to 2 zoomed in); default 1. */
+  scale: z.number().min(0.5).max(2).optional(),
+  /** Per-layer strength (0 to 1, default 1). */
+  lightAmt: z.number().min(0).max(1).optional(),
+  shadeAmt: z.number().min(0).max(1).optional(),
+  shapeAmt: z.number().min(0).max(1).optional(),
+  dustAmt: z.number().min(0).max(1).optional(),
+  symbolAmt: z.number().min(0).max(1).optional(),
+  finishAmt: z.number().min(0).max(1).optional(),
+  /** Word-pocket softening/protection strength (0 to 1, default 1). */
+  zoneAmt: z.number().min(0).max(1).optional(),
 });
 export type GeneratedSpec = z.infer<typeof GeneratedSpec>;
 

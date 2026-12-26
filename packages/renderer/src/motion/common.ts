@@ -10,9 +10,9 @@
 export const COMMON = `precision highp float;
 precision highp int;
 uniform vec2 uRes;
-uniform float uPh[8], uLev, uDepth, uCx, uFlat;
+uniform float uPh[8], uLev, uDepth, uCx, uFlat, uAmt, uScale, uAcc;
+uniform vec3 uP0, uP1, uP2, uP3, uSun, uSym;
 uniform vec3 uPlace;
-uniform vec3 uP0, uP1, uP2, uSun, uSym;
 uniform int uSeed, uMirror, uCast;
 out vec4 o;
 #define TAU 6.2831853
@@ -142,6 +142,9 @@ vec3 pal(float t) {
   vec3 c = mix(a, b, t);
   if (uLook == 2) c.yz /= .35+.65*length(c.yz)/max(mix(length(a.yz), length(b.yz), t), 1e-4);
   return lin(c);
+}
+vec3 acc(vec3 base, float m) {
+  return uAcc > 0. ? mix(base, lin(uP3), m * uAcc) : base;
 }
 vec2 raw() {
   vec2 p = gl_FragCoord.xy/uRes-.5;

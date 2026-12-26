@@ -18,9 +18,17 @@ import {
   surprise,
   upToDate,
   WORD_PLACES,
+  withAccent,
+  withAmount,
   withBlend,
+  withDensity,
   withOption,
+  withScale,
+  withSpeed,
+  withSwell,
+  withTone,
   withWords,
+  withZoneAmt,
 } from '../src/lib/mixer.ts';
 
 /* The mixer's rules (lib/mixer.ts): whatever is clicked, the recipe is one the hub keeps and the engine draws. */
@@ -206,5 +214,49 @@ describe('Surprise me', () => {
       surprise(() => 0.9999999),
       'all 1',
     );
+  });
+});
+
+describe('artist controls (strength, accent, tone, swell, speed/density, scale, zone)', () => {
+  it('writes non-default values cleanly and omits defaults so recipes stay minimal', () => {
+    let s = withAmount(NEW_MIX, 'light', 0.45);
+    expect(s.lightAmt).toBe(0.45);
+    good(s, 'lightAmt');
+    s = withAmount(s, 'light', 1);
+    expect(s).not.toHaveProperty('lightAmt');
+
+    s = withScale(withAccent(withTone(withSwell(NEW_MIX, true), 'light'), '#f59e0b'), 1.5);
+    expect(s).toMatchObject({ swell: true, tone: 'light', accent: '#f59e0b', scale: 1.5 });
+    expect(layerValue(s, 'colors')).toBe('Lapis (light)');
+    expect(layerValue(s, 'place')).toContain('Swell');
+    good(s, 'rich artist mix');
+
+    s = withScale(withAccent(withTone(withSwell(s, false), 'dark'), undefined), 1);
+    expect(s).not.toHaveProperty('swell');
+    expect(s).not.toHaveProperty('tone');
+    expect(s).not.toHaveProperty('accent');
+    expect(s).not.toHaveProperty('scale');
+  });
+
+  it('decouples speed and particle density and clears per-layer controls when removing a layer', () => {
+    let s = withDensity(withSpeed(withAmount(NEW_MIX, 'dust', 0.3), 0.92), 0.8);
+    expect(s).toMatchObject({ speed: 0.92, density: 0.8, dustAmt: 0.3 });
+    expect(layerValue(s, 'place')).toBe('Upbeat');
+    good(s, 'speed + density');
+    s = withOption(s, 'dust', undefined);
+    expect(s).not.toHaveProperty('dust');
+    expect(s).not.toHaveProperty('dustAmt');
+    expect(s).not.toHaveProperty('density');
+  });
+
+  it('handles word-pocket placement and pocket strength cleanly', () => {
+    let s = withZoneAmt(withWords(NEW_MIX, 'bottom'), 0.4);
+    expect(s).toMatchObject({ words: 'bottom', zoneAmt: 0.4 });
+    good(s, 'bottom words');
+    s = withWords(s, 'none');
+    expect(s.words).toBe('none');
+    expect(s).not.toHaveProperty('zoneAmt');
+    s = withWords(s, 'middle');
+    expect(s).not.toHaveProperty('words');
   });
 });

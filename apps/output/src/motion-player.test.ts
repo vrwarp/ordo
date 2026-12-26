@@ -28,7 +28,7 @@ function rig(opts: { guard?: boolean; busy?: number; acks?: boolean; field?: str
   let left = 0;
   let lost = false;
   let hub = 0;
-  const drawn: { seed: number; time: number; ts: number }[] = [];
+  const drawn: { seed: number; time: number; ts: number; level: number | undefined }[] = [];
   const posts: MotionToRender[] = [];
   const logs: string[] = [];
   const compiling = new Set<number>();
@@ -38,8 +38,8 @@ function rig(opts: { guard?: boolean; busy?: number; acks?: boolean; field?: str
   const engine: MotionEngine = {
     prepare: (s: MotionScene) =>
       failed.has(s.seed) ? 'failed' : compiling.has(s.seed) ? 'compiling' : 'ready',
-    draw: (s: MotionScene, time: number) => {
-      drawn.push({ seed: s.seed, time, ts });
+    draw: (s: MotionScene, time: number, level?: number) => {
+      drawn.push({ seed: s.seed, time, ts, level });
       left = opts.busy ?? 0;
       return true;
     },
@@ -244,6 +244,37 @@ describe('the motion player', () => {
     r.compiling.clear();
     r.run(100);
     expect(r.drawn.filter((d) => d.seed === 5)).toHaveLength(1);
+  });
+
+  it('starts settled at the initial swell level and eases smoothly when song sections change', () => {
+    const r = rig();
+    const swellSlot = (level: number): MotionSlot => ({
+      slot: 4,
+      gen: 1,
+      spec: spec(4, { swell: true }),
+      at: 1,
+      level,
+    });
+    r.player.set([swellSlot(0.32)]);
+    r.accept();
+    r.run(100);
+    expect(r.drawn[0]!.level).toBeCloseTo(0.32, 3);
+    // Advance from Verse (0.32) to Bridge (0.95): rises partway after 1 s, settles after 4 s.
+    r.player.set([swellSlot(0.95)]);
+    r.run(1000);
+    const midRise = r.drawn.at(-1)!.level!;
+    expect(midRise).toBeGreaterThan(0.45);
+    expect(midRise).toBeLessThan(0.8);
+    r.run(3500);
+    expect(r.drawn.at(-1)!.level).toBeCloseTo(0.95, 3);
+    // Settle from Bridge (0.95) to Quiet (0.2): slower (8 s full swing).
+    r.player.set([swellSlot(0.2)]);
+    r.run(2000);
+    const midFall = r.drawn.at(-1)!.level!;
+    expect(midFall).toBeLessThan(0.8);
+    expect(midFall).toBeGreaterThan(0.5);
+    r.run(7000);
+    expect(r.drawn.at(-1)!.level).toBeCloseTo(0.2, 3);
   });
 });
 

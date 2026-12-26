@@ -7,21 +7,20 @@ import { SYMBOL_STYLES } from './shapes.ts';
 import { MOTION_DIVIDE, MOTION_HEIGHT, MOTION_WIDTH } from './size.ts';
 import type { MotionScene } from './spec.ts';
 
+import { SWELL_DEFAULT } from './swell.ts';
+
 /**
  * Draws generated backgrounds (design/32) with WebGL2, in a worker or a page: the layers one over another in
  * light (half floats) at a fraction of the size, then the last pass at full size onto the canvas. A frame depends
- * on the scene and the time alone, so any screen draws the same picture at the same time and one that starts late,
- * skips frames or restarts is right at its next frame.
+ * on the scene, the time and (when Swell is on) the current song level, so any screen draws the same picture at the
+ * same time and one that starts late, skips frames or restarts is right at its next frame.
  */
 
 /** Seconds a phase takes to go round at energy .53. Co-prime, so the whole picture does not come back for years. */
 const PERIODS = [61, 73, 89, 97, 113, 79, 83, 101] as const;
 
-/**
- * How bright and full the picture is, 0 to 1. The first version keeps it fixed, between a verse and a chorus;
- * later it follows the song (design/32 "The swell").
- */
-const LEVEL = 0.5;
+/** Default openness level when a caller passes none (steady mid-level, design/32 §5.7). */
+const LEVEL = SWELL_DEFAULT;
 /** The most light any part of the picture gives, so white words on it always read (design/32 "Rules"). */
 const CEILING = 0.18;
 
@@ -81,8 +80,8 @@ export type MotionEngine = {
    * with a new one. Call it again once `busy()` is false. The pixel may land on the canvas: not for one people see.
    */
   step(scene: MotionScene, inFlight?: number): 'ready' | 'compiling' | 'failed';
-  /** Draws the scene at `time` (ms) onto the canvas. False when it is not ready or the GPU is gone. */
-  draw(scene: MotionScene, time: number): boolean;
+  /** Draws the scene at `time` (ms) and optional swell `level` (0..1) onto the canvas. False when not ready or GPU lost. */
+  draw(scene: MotionScene, time: number, level?: number): boolean;
   /** Fills the canvas with one colour, 0-255 each. */
   plain(rgb: readonly number[]): void;
   /**
@@ -115,6 +114,8 @@ export function nextGrace(seed: number, time: number): number {
 
 /** The parts of EXT_disjoint_timer_query_webgl2 used here. */
 type TimerExt = { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number };
+
+const ZERO3 = new Float32Array(3);
 
 /** An engine on `canvas`, or undefined where WebGL2 with half-float targets is missing. */
 export function createMotionEngine(
@@ -249,11 +250,12 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
   const sun = new Float32Array(3);
   const symbol = new Float32Array(3);
   const grace = new Float32Array(4);
+  let level = LEVEL;
   let depth = 1;
   let resW = 1;
   let resH = 1;
 
-  function use(key: string, s: MotionScene): Record<string, WebGLUniformLocation> | null {
+  function use(key: string, s: MotionScene, amt = 1): Record<string, WebGLUniformLocation> | null {
     /* @hot */
     const p = want(key);
     if (!p.at) return null;
@@ -264,9 +266,11 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     if (u.uP0) gl.uniform3fv(u.uP0, s.palette[0]);
     if (u.uP1) gl.uniform3fv(u.uP1, s.palette[1]);
     if (u.uP2) gl.uniform3fv(u.uP2, s.palette[2]);
+    if (u.uP3) gl.uniform3fv(u.uP3, s.accent ?? ZERO3);
+    if (u.uAcc) gl.uniform1f(u.uAcc, s.accent ? 1 : 0);
     if (u.uSun) gl.uniform3fv(u.uSun, sun);
     if (u.uSym) gl.uniform3fv(u.uSym, symbol);
-    if (u.uLev) gl.uniform1f(u.uLev, LEVEL);
+    if (u.uLev) gl.uniform1f(u.uLev, level);
     if (u.uPlace) gl.uniform3fv(u.uPlace, s.place);
     if (u.uDepth) gl.uniform1f(u.uDepth, depth);
     if (u.uCx) gl.uniform1f(u.uCx, s.x);
@@ -276,7 +280,9 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     if (u.uCast) gl.uniform1i(u.uCast, s.shadow);
     if (u.uCore) gl.uniform1f(u.uCore, LIGHTS[s.light!]!.core ?? 1);
     if (u.uAlso) gl.uniform1i(u.uAlso, 1);
-    if (u.uFlat) gl.uniform1f(u.uFlat, s.finish && FINISHES[s.finish]!.flat ? 1 : 0);
+    if (u.uFlat) gl.uniform1f(u.uFlat, s.finish && FINISHES[s.finish]!.flat && s.finishAmt > 0.5 ? 1 : 0);
+    if (u.uAmt) gl.uniform1f(u.uAmt, amt);
+    if (u.uScale) gl.uniform1f(u.uScale, s.scale);
     return u;
   }
 
@@ -369,12 +375,16 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     }
   }
 
-  function place(s: MotionScene, time: number): void {
+  function place(s: MotionScene, time: number, lev: number): void {
+    level = lev >= 0 ? Math.min(lev, 1) : 0;
     if (s.look === 2) {
-      const slow = 1.8 - 0.8 * s.energy;
+      const slow = s.speed !== undefined ? 2.0 - s.speed * 1.65 : 1.8 - 0.8 * s.energy;
       turn(phases, time, PACE * slow, 1e-6);
       turn(own, time, (LIGHTS[s.light ?? '']?.pace ?? PACE) * slow, 1e-6);
-    } else turn(phases, time, 1.5 - s.energy * 0.95);
+    } else {
+      const speed = s.speed !== undefined ? 2.0 - s.speed * 1.68 : 1.5 - s.energy * 0.95;
+      turn(phases, time, speed);
+    }
     const x = s.sun * 2 - 1;
     if (s.light) sun.set(LIGHTS[s.light]!.sun(x, 1 - x * x, s.x));
     else sun.set([x * 0.6, 0.3, 0]);
@@ -392,7 +402,7 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
       // The sun over the plain stands that much higher in its own measure (lights.ts `hill`).
       sun[2]! += up * 24;
     }
-    depth = s.shade ? 1 - (SHADES[s.shade]!.fade ?? SHADE_FADE) * LEVEL : 1;
+    depth = s.shade ? (1 - (SHADES[s.shade]!.fade ?? SHADE_FADE) * level) * s.shadeAmt : 1;
     // On the plain the symbol stands on the low hill, as high as the ground's own distance makes it.
     if (s.onHill && s.y === undefined) symbol.set([s.x, -0.2 + 0.045 - 0.5 / 6, (3.3 * 0.5) / 6]);
     else symbol.set([s.x, s.y ?? -0.24, s.height ?? 0.46]);
@@ -427,7 +437,17 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     gl.flush();
   }
 
-  function draw(s: MotionScene, time: number): boolean {
+  function layerAmt(k: string, s: MotionScene): number {
+    if (k.startsWith('light/')) return s.lightAmt;
+    if (k.startsWith('shade/')) return s.shadeAmt;
+    if (k.startsWith('shape/')) return s.shapeAmt;
+    if (k.startsWith('dust/')) return s.dustAmt;
+    if (k.startsWith('symbol/')) return s.symbolAmt;
+    if (k.startsWith('haze/')) return s.finishAmt;
+    return 1;
+  }
+
+  function draw(s: MotionScene, time: number, lev = LEVEL): boolean {
     const ks = keys(s);
     for (const k of ks) if (!programs.get(k)?.at) return false;
     if (gl.isContextLost()) return false;
@@ -437,26 +457,34 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
       timed = s;
       if (query) gl.beginQuery(timer!.TIME_ELAPSED_EXT, query);
     }
-    place(s, time);
+    place(s, time, lev);
     onto(layers.buffer, layerW, layerH);
     gl.bindTexture(gl.TEXTURE_2D, null);
     for (const k of ks) {
       if (k.startsWith('finish')) break;
       if (k.startsWith('grace/') && !grace[3]) continue;
+      const amt = layerAmt(k, s);
+      // In Look 2 `light/` feeds `small/light -> weigh -> shine`, so keep it running (multiplying by 0).
+      if (amt <= 0 && !k.startsWith('field/') && !(s.look === 2 && k.startsWith('light/'))) continue;
       begin(k, s);
-      const u = use(k, s)!;
-      if (k.startsWith('dust/'))
-        gl.uniform1f(u.uDens ?? null, (0.18 + 0.85 * LEVEL) * (0.7 + 0.3 * s.energy));
-      else if (k.startsWith('grace/')) gl.uniform4fv(u.uGr ?? null, grace);
+      const u = use(k, s, amt)!;
+      if (k.startsWith('dust/')) {
+        const dens =
+          s.density !== undefined
+            ? (0.08 + 0.95 * s.density) * (0.65 + 0.55 * level)
+            : (0.18 + 0.85 * level) * (0.7 + 0.3 * s.energy);
+        gl.uniform1f(u.uDens ?? null, dens);
+      } else if (k.startsWith('grace/')) gl.uniform4fv(u.uGr ?? null, grace);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindTexture(gl.TEXTURE_2D, null);
     }
     gl.disable(gl.BLEND);
     onto(null, width, height);
     read(layers);
-    const u = use(ks[ks.length - 1]!, s)!;
+    const u = use(ks[ks.length - 1]!, s, s.finishAmt)!;
     gl.uniform1f(u.uCeil ?? null, CEILING * 0.955);
-    gl.uniform1f(u.uZone ?? null, 1);
+    gl.uniform1f(u.uZone ?? null, s.words[1]);
+    if (u.uTone) gl.uniform1f(u.uTone, s.lightTone ? 1 : 0);
     gl.uniform1f(u.uGrain ?? null, Math.floor(time / 40) % 4096);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (timing && query) gl.endQuery(timer!.TIME_ELAPSED_EXT);
