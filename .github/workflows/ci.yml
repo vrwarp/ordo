@@ -33,7 +33,7 @@ jobs:
           case "${{ matrix.arm }}" in leak-*) sed -i '/^closeContextsAfterEach(test);$/d' e2e/*.spec.ts;; esac
           case "${{ matrix.arm }}" in *-gl-*) sed -i '/^test.use({ launchOptions: { args: armLaunchArgs() } });$/d' e2e/editor-iw.spec.ts;; esac
           grep -c '^test.use' e2e/editor-iw.spec.ts || true
-          grep -l '^closeContextsAfterEach' e2e/*.spec.ts | wc -l
+          { grep -l '^closeContextsAfterEach' e2e/*.spec.ts || true; } | wc -l
       - name: Shard 1 up to editor-iw
         run: node tools/ci-resources.mjs --every 5 -- pnpm exec playwright test --project=chromium --grep-invert '@nightly(\s|$)' --reporter=list e2e/accounts-computers.spec.ts e2e/accounts-lists.spec.ts e2e/accounts-lock.spec.ts e2e/accounts-sharing.spec.ts e2e/accounts-tabs.spec.ts e2e/accounts-teams.spec.ts e2e/accounts.spec.ts e2e/bake.spec.ts e2e/bench-page.spec.ts e2e/bottom-third-m9.spec.ts e2e/chaos-operator.spec.ts e2e/chaos-output.spec.ts e2e/chaos-stage.spec.ts e2e/decks-editing.spec.ts e2e/decks-files.spec.ts e2e/decks-saving.spec.ts e2e/decks-songs.spec.ts e2e/decks-verses.spec.ts e2e/decks.spec.ts e2e/degraded.spec.ts e2e/editor-canvas-first.spec.ts e2e/editor-chart.spec.ts e2e/editor-css-parity.spec.ts e2e/editor-effects-deep.spec.ts e2e/editor-effects.spec.ts e2e/editor-fit.spec.ts e2e/editor-format.spec.ts e2e/editor-group.spec.ts e2e/editor-insert.spec.ts e2e/editor-iw.spec.ts
         env:

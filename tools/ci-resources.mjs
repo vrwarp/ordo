@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * What the machine has left while a command runs: `node tools/ci-resources.mjs [--every s] [--guard MB] -- cmd args…`.
- * One line every few seconds (default 5) with the memory available, swap, disk of / and /dev/shm, load, and the largest
- * processes by resident memory (Chromium's by their --type). It goes to the job's own log on purpose: a hosted runner
- * that is lost uploads no artifact, and the log's last lines are all that stays. The command's exit code is kept.
+ * One line every few seconds (default 5) with the memory available, swap, disk of / and /dev/shm, load, the number of
+ * Chromium renderers and the largest processes by resident memory. A renderer count that only rises is a spec that
+ * leaves its browser contexts open (e2e/contexts.ts). It goes to the job's own log on purpose: a hosted runner that is
+ * lost uploads no artifact, and the log's last lines are all that stays. The command's exit code is kept.
  * --own: list only the command's own processes.
  * --guard MB: end the command (exit 99) when less memory than that is available, for a reproduction on one's own machine.
  */
@@ -50,21 +51,20 @@ function descends(pid) {
 
 function largest(n) {
   const rows = [];
+  let renderers = 0;
   for (const pid of readdirSync('/proc')) {
     if (!/^\d+$/.test(pid)) continue;
+    const type = /--type=([\w-]+)/.exec(read(`/proc/${pid}/cmdline`))?.[1];
     const mb = Math.round(kb(read(`/proc/${pid}/status`), 'VmRSS') / 1024);
     if (mb < 50 || (own && !descends(Number(pid)))) continue;
-    const line = read(`/proc/${pid}/cmdline`);
-    const type = /--type=([\w-]+)/.exec(line)?.[1];
+    if (type === 'renderer') renderers++;
     const name = read(`/proc/${pid}/comm`).trim();
     const ticks = read(`/proc/${pid}/stat`).split(') ').pop().split(' ');
     const cpu = Math.round((Number(ticks[11]) + Number(ticks[12])) / 100);
     rows.push({ mb, text: `${type ? `chrome:${type}` : name}[${pid}] ${mb}MB ${cpu}s` });
   }
-  return rows
-    .sort((a, b) => b.mb - a.mb)
-    .slice(0, n)
-    .map((r) => r.text);
+  const top = rows.sort((a, b) => b.mb - a.mb).slice(0, n);
+  return `${renderers} renderers | ${top.map((r) => r.text).join(', ')}`;
 }
 
 function sample() {
@@ -74,7 +74,7 @@ function sample() {
   console.log(
     `[resources ${new Date().toISOString().slice(11, 19)}] avail ${avail}MB of ${mb('MemTotal')} swap ${mb('SwapTotal') - mb('SwapFree')}MB` +
       ` shmem ${mb('Shmem')}MB | used/free MB: / ${used('/')} /tmp ${used('/tmp')} /dev/shm ${used('/dev/shm')}` +
-      ` | load ${loadavg()[0].toFixed(1)} | ${largest(5).join(', ')}`,
+      ` | load ${loadavg()[0].toFixed(1)} | ${largest(5)}`,
   );
   return avail;
 }
@@ -89,7 +89,8 @@ const timer = setInterval(() => {
     process.kill(-child.pid, 'SIGKILL');
   }
 }, every * 1000);
-for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill(s));
+for (const s of ['SIGINT', 'SIGTERM'])
+  process.on(s, () => (guard ? process.kill(-child.pid, s) : child.kill(s)));
 child.on('error', (e) => {
   console.error(e.message);
   process.exit(127);
