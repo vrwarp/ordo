@@ -512,7 +512,7 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     await page.getByRole('button', { name: 'Next ›' }).click();
     // The hidden one is left out, as Next leaves it out.
     await expect(next).toHaveAttribute('data-next-slide', ids[3]!);
-    await expect(page.locator('[data-count]')).toHaveText(`2 / ${ids.length - 1}`);
+    await expect(page.locator('[data-count]')).toHaveText(`2 / ${ids.length}`);
 
     const notes = page.locator('.notes-text');
     await expect(notes.getByRole('link', { name: 'Calendar' })).toHaveAttribute(
@@ -533,19 +533,21 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
 
     const line = page.getByRole('separator', { name: 'Width of the slide' });
     const wide = async () => (await page.locator('.presenter-left').boundingBox())!.width;
-    const before = await wide();
+    const wasWide = await wide();
     const b = (await line.boundingBox())!;
     await page.mouse.move(b.x + b.width / 2, b.y + 200);
     await page.mouse.down();
     await page.mouse.move(b.x - 200, b.y + 200, { steps: 4 });
     await page.mouse.up();
-    expect(await wide()).toBeLessThan(before - 150);
+    expect(await wide()).toBeLessThan(wasWide - 150);
     await shot(page, 'presenter');
     await expect(page.getByRole('button', { name: 'End show' })).toBeInViewport({ ratio: 1 });
     await expect(next).toBeInViewport({ ratio: 1 });
     // A clicker still turns the slides after the drag.
     await page.keyboard.press('PageDown');
     await expect(on).toHaveAttribute('data-live-slide', ids[3]!);
+    // The number the grid and the editor have for it: what is typed to come back here.
+    await expect(page.locator('[data-count]')).toHaveText(`4 / ${ids.length}`);
 
     // A slide's number, then Enter: the hidden one too, from either window. A number no slide has goes nowhere.
     const typed = page.locator('[data-typed]');
@@ -567,6 +569,28 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     await audience.keyboard.press('Enter');
     await expect(on).toHaveAttribute('data-live-slide', ids[3]!);
     await page.bringToFront();
+    // Black, from either window: the same picture is there again when it goes, and a slide ends it.
+    const cover = audience.locator('.cover');
+    const lit = async () =>
+      decodePng(await audience.screenshot()).data.filter((v, i) => i % 4 < 3 && v > 24).length;
+    await expect.poll(lit).toBeGreaterThan(1000);
+    const before = await lit();
+    await page.keyboard.press('.');
+    await expect(cover).toBeVisible();
+    await expect.poll(lit).toBe(0);
+    await expect(page.locator('.words-tag')).toHaveText('The screen is black');
+    await shot(page, 'presenter-black');
+    await audience.bringToFront();
+    await audience.keyboard.press('b');
+    await expect(cover).toHaveCount(0);
+    await expect.poll(lit).toBe(before);
+    await page.bringToFront();
+    await page.getByRole('button', { name: 'Black', exact: true }).click();
+    await expect(cover).toBeVisible();
+    await page.keyboard.press('PageUp');
+    await expect(cover).toHaveCount(0);
+    await page.keyboard.press('PageDown');
+    await expect(on).toHaveAttribute('data-live-slide', ids[3]!);
     // The time since Present goes on, and a reload does not start it again.
     await expect(page.locator('[data-clock]')).toHaveText(/\d:\d\d/);
     const seconds = async () => {

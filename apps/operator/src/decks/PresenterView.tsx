@@ -130,7 +130,9 @@ export function PresenterView({ id }: { id: string }) {
   const slides = useMemo(() => deck?.sections.flatMap((s) => s.slides) ?? [], [deck]);
   const slide = slides.find((s) => s.id === slideId);
   const shown = useMemo(() => cues.filter((c) => c.kind === 'slide' && !c.hidden), [cues]);
-  const at = shown.findIndex((c) => c.index === live);
+  // The hidden ones count, as in the grid and the editor: the number to type for a slide is the one seen here.
+  const all = useMemo(() => cues.filter((c) => c.kind === 'slide'), [cues]);
+  const at = all.findIndex((c) => c.index === live);
   // After a hidden slide that was jumped to, the next one is the first that is not hidden, as Next has it.
   const nextCue = live === undefined ? shown[0] : shown.find((c) => c.index > live);
   const next = slides.find((s) => s.id === nextCue?.slideId);
@@ -314,7 +316,7 @@ export function PresenterView({ id }: { id: string }) {
               Next ›
             </button>
             <span className="count" data-count>
-              {at >= 0 ? `${at + 1} / ${shown.length}` : `– / ${shown.length}`}
+              {`${at < 0 ? '–' : at + 1} / ${all.length}`}
             </span>
             <TypedNumber />
             <span className="spacer" />
