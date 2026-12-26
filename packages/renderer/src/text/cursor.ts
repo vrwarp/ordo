@@ -7,7 +7,7 @@ import { graphemeBoundaries, isBreakSpace } from './breaks.ts';
 import { currentFontEnv } from './fonts.ts';
 import { itemize, resolveRunStyle } from './itemize.ts';
 import { measurerFor } from './measure.ts';
-import { clampTextObject, isRichText, layoutRich, storedFitHolds } from './rich.ts';
+import { clampTextObject, fitSource, isRichText, layoutRich } from './rich.ts';
 import { segText } from './segments.ts';
 import type { FontEnv } from './types.ts';
 
@@ -78,7 +78,7 @@ function richEditableLines(ctx: Ctx2D, o: TextObject, env: FontEnv): EditableLin
   const c = clampTextObject(o);
   const m = measurerFor(ctx);
   const layout = layoutRich(m, c, env);
-  const src = storedFitHolds(c, env) ? c : { ...c, style: { ...c.style, fitScale: undefined } };
+  const src = fitSource(c, env);
   const it = itemize(src);
   const out: EditableLine[] = [];
 
@@ -113,7 +113,7 @@ function richEditableLines(ctx: Ctx2D, o: TextObject, env: FontEnv): EditableLin
       if (seg.end > maxEnd) maxEnd = seg.end;
       const rtl = seg.level % 2 === 1;
       const run = seg.run >= 0 ? c.runs?.[seg.run] : undefined;
-      const rs = resolveRunStyle(c.style, run);
+      const rs = resolveRunStyle(c.style, run, c.text);
       const spacing = rs.letterSpacing * layout.fontScale;
       const dir = rtl ? 'rtl' : 'ltr';
       return {

@@ -1155,9 +1155,9 @@ export type PictureInputs = {
   mediaFile(mediaId: string): string | undefined;
   /**
    * The faces the drawers have: the library's, bundled ones included, and deck-embedded ones (`Font.scope`, B3; the
-   * hub lists those only while ORDO_EMBEDDED_FONTS is on).
+   * hub lists those only while ORDO_EMBEDDED_FONTS is on). `scale`: a font match drawn at another size (`scaleField`).
    */
-  fonts: readonly { family: string; file: { hash: string }; scope?: string }[];
+  fonts: readonly { family: string; file: { hash: string }; scope?: string; scale?: number }[];
   /**
    * The slide's presentation (B3 embedded fonts): its deck-embedded faces join the key's faces, and the key's scope is
    * this id, only when one of them is of a family the picture's text resolves through; otherwise the scope is '' and
@@ -1299,7 +1299,7 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
         typeof f.file?.hash === 'string' &&
         (!f.scope || (scope !== '' && f.scope === scope))
       )
-        hashes.add(f.file.hash);
+        hashes.add(f.scale ? `${f.file.hash}|x${f.scale}` : f.file.hash);
     faces[fam] = hashes.size ? [...hashes].sort() : null;
   }
   return {

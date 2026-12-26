@@ -111,9 +111,9 @@ test('a song from the library: added in a look, its order typed, a chorus change
 
     // The show: every section by its name, the one left out a click away, Next goes on in the song.
     await page.locator('.ed-slide-card').first().click();
-    await page.getByRole('button', { name: 'Present', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Where to present' }).click();
     const opened = page.context().waitForEvent('page');
-    await page.getByRole('button', { name: /A window for a video call/ }).click();
+    await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
     const show = await opened;
     // The venue's generated backgrounds move in it.
     expect(show.url()).toContain('moving=1');

@@ -595,7 +595,7 @@ As built in M3 (`packages/domain/src/size.ts`):
 - Colour elements: srgbClr; schemeClr through clrMap, overridden attribute by attribute by the slide's `clrMapOvr` (which also applies to inherited master and layout shapes and to the background); sysClr lastClr; the full prstClr table; scrgbClr (gamma-encoded); hslClr.
 - Modifiers apply in document order:
   - tint and shade work on linear values with γ 2.3 (LibreOffice: black + tint 95% = #454545);
-  - lumMod, lumOff, satMod, satOff, hueMod and hueOff work in HSL;
+  - lumMod, lumOff, satMod, satOff, hueMod and hueOff work in HSL; a saturation past 100 % is kept through the later modifiers and capped only when the colour is drawn, as PowerPoint does (`SAT_OVER_ON`; LibreOffice caps it at each step);
   - alpha, alphaMod and alphaOff.
 - `phClr` takes the referencing style's colour (fillRef, lnRef, effectRef, bgRef). Its own modifiers apply after that colour's.
 
@@ -609,7 +609,7 @@ As built in M3 (`packages/domain/src/size.ts`):
 - **Picture-filled text** (`a:blipFill` in run properties; also `a:grpFill`, which means nothing on text): ordo paints no text with a picture. When the nearest fill of a run's chain is one of them, the run takes the text colour (tx1), as it would with no fill at all, keeps its outline, and the slide is noted once ("picture-filled text is drawn in the text colour"); the shape is approx (`textFill:picture`). PowerPoint textures the letters with the picture; LibreOffice draws them in its automatic colour, the render copy having removed their outline as from any filled text (§5). Owner default (2026-11-14): the slide's text colour, not the picture's average colour. Before r2a such letters were hollow (the fill read as none), showing only their outline: the one such slide of the worship set (three picture-filled runs) scored 0.849 against LibreOffice's page, and now 0.931 as ordo draws it and 0.965 with LibreOffice's policies, on both kinds of hub.
 - Run text shadows and coloured outlines are drawn as PowerPoint draws them. **Text shadows and glows are always drawn, live, with their text** on every raster (`text2d.ts`, Canvas `shadowBlur`), never left out by the drawing budget (its text cost only feeds health's estimate) and never stored as a picture (owner decision, 2026-11-13). The one exception: a slide over 64 KB that a hub without LibreOffice stores at the `plain` level of the ladder (§3.4, `@ordo/domain` `size.ts` `plainText`) keeps each text's box style only, so a run's own shadow (one the box style does not carry) is lost; the box's shadow and glow (`TextStyle.glow`) stay. Nothing else drops a text shadow or glow.
 - **Baseline 0.** `baseline` is the nearest value along the chain, 0 included: `baseline="0"` is no shift and full size, as PowerPoint draws it, also under a non-zero inherited baseline (a presentation `defaultTextStyle` of -25000 under runs that each set 0; PowerPoint's own thumbnail of such a deck shows full-size text). LibreOffice 24.2 reads `baseline="0"` as unset at every level of the chain: with no other baseline it draws the run in place at full size; under a non-zero one it draws it shifted by that one at 58 % of its size (a lowered line grows by the shift). Measured with the probe decks of `tools/pptx-fidelity/src/esczero-probe.ts` (`LO_ESC_ZERO`: run, list style and deck default, 0, ±1 and non-zero values); LibreOffice 7.4, the Docker image's, has not been probed. ordo keeps PowerPoint's size (owner default, 2026-11-14) and changes only the measurement: the parser marks such a run `RunStyle.escZero` (the farther baseline), and the harness's `--lo-compat` writes it as that shift (rule `escZero`, §14.1). Four public worship decks of E have such runs (60 shown slides; none among the sermons and the 30 table decks); the Dutch deck that showed its text much larger than LibreOffice since wave 1 draws PowerPoint's size, and with the rule its slide 18 scores 0.735 → 0.865 against LibreOffice's page (its policy column, ordo's own drawing, is unchanged).
-- `cap="all"` → `caps` (applied at draw time, so offsets stay valid). Fields keep their stored `a:t` text (logged). Hyperlinks are dropped (logged).
+- `cap="all"` → `caps` (applied at draw time, so offsets stay valid). Fields keep their stored `a:t` text (logged). A linked run takes the theme's `hlink` colour and an underline, unless `ahyp:hlinkClr val="tx"` keeps its own look; the link itself is dropped (logged).
 - Body properties: insets (defaults 7.2/3.6 pt) → `insets`; anchor → `valign`; `wrap="none"` → `wrap:false`.
 - Autofit: `normAutofit` → `autofit:'shrink'` plus `fitScale` from fontScale/lnSpcReduction of the shape's own `a:bodyPr` (an inherited `normAutofit` keeps the policy, but its scale was fitted to the layout's prompt text, so the box shrinks from full size). `spAutoFit` keeps the stored (already grown) xfrm; the editor warns when later edits overflow it (§11).
 - Text in non-rect presets uses the preset's text rect from the POI table (M6). Before M6, rect/roundRect/ellipse text rects are computed directly; other presets are 'approx'.
@@ -1199,6 +1199,37 @@ Hidden paragraphs (M8) are laid out but not painted, so revealed lines never mov
 **Device pixels for table-cell text** (sub-wave 1b, text-lines). The table drawer paints its cells' text with `PaintHooks.devicePixels`: each run's baseline on the device row its position falls in (floor), its start on the quarter of the device column it falls in (floor of 4×), underlines and strikes on whole device rows, under an axis-aligned transform with positive scales (a turned table paints as before), at every output scale; layout stays scale-free. That is where LibreOffice's pages put text as the hub and the measuring tool draw them (pdftoppm: 162 of 162 probe lines on floor(position × scale) at 144 and 288 dpi, glyph origins on quarter pixels, underlines on whole rows), while Chromium's canvas rounds a baseline to the nearest row and draws a run at its exact x. Before tables-cells merged (2fb4499), the cell painter alone took the table decks' 43 table slides from 0.859 to 0.877 in the stored form and the 8 dense slides from 0.807 to 0.829; the whole column instead of the quarter (the diagnosis' prototype) gave 0.877 / 0.826 with a slide down 0.016. On tables-cells' head (8e8a294) the track's three changes together (office breaks, own-run lines, cell pixels) take the 8 dense slides' stored form from 0.767 to 0.848, the same on a hub with LibreOffice when asked (1000 Years 0.620 → 0.923, Matthew 16v18 0.785 → 0.907, Colossians 0.627 → 0.747, Flesh and Spirit 0.864 → 0.927, the first of the 8 to reach its question-3 target; Moral Character 0.838 → 0.847, John 0.618 → 0.633, the Boletims +0.010 and +0.013), and the tables set's 154 slides from 0.869 to 0.881 in what a hub draws, none down by more than 0.01. Imported text boxes and ordo's own text paint as before: owner question T5 (whole pixels for imported text boxes too) is open, with its numbers in the 1b report (measured on tables-cells' head with this track: the 8 dense slides 0.848 → 0.869, both Boletims then at their targets, John +0.061, Colossians +0.026; on the other 66 slides of those decks what a hub draws goes up on 39 and down on none, and one test deck's text box loses 0.06 in the compat drawing).
 
 **Not supported:** vertical text (residual until M9 emulates it), kashida, OpenType feature settings per call. harfbuzzjs (MIT) stays the escape hatch if browser-measured fitting proves non-deterministic across operating systems.
+
+### Imported text as PowerPoint draws it (`TextStyle.pptText`)
+
+The office line model above is LibreOffice's. An imported text box is drawn by PowerPoint's rules instead, measured on the
+709 kept slides of the PowerPoint for the web goldens. The converter marks it `pptText: true` (`PPT_TEXT_ON`). Tables,
+`--lo-compat` and slides stored before keep LibreOffice's rules; a Re-import marks a stored slide (converter version bits
+32768, 65536 for the percentage gaps, and 131072 for OLE previews).
+
+- **Baseline.** A line is 1.2F high in every font. The font's ascent and descent share it: the baseline is
+  1.2 × ascent / (ascent + descent) × F below the line's top. The file's font decides, not the face drawn. The ratios are in
+  `@ordo/domain` `officeAscent.ts`; those of Aptos, Garamond, Gill Sans, Sabon Next, Avenir Next and Century are measured on
+  the goldens because their tables were not at hand.
+- **Spacing over 100 %.** The space it adds goes above each line, but only half of it above the first line of the box
+  (`halveTopLead`).
+- **Spacing under 100 %.** It comes off the top of every line, the first included, but at least three quarters of the line
+  stay above the baseline. The floor matters from about 80 % down.
+- **Percentage gaps** (`spcPct` in `spcBef` or `spcAft`) are a share of the paragraph's line, 1.2 × its largest size
+  (`GAP_OF_LINE_ON`).
+- **The stored shrink scale.** Sizes are rounded to whole points of the file (`fitScale.ptPx`). Gaps in points stay whole;
+  percentage gaps are a share of the shrunk line.
+- **The stored scale on a matched font** (§10, a hub's font match drawn at a size that gives it the real font's widths). The box
+  keeps PowerPoint's size while its text overruns by at most half a line. Past that it steps down 2 % at a time from that size
+  until it fits. A stand-in that is not matched is still fitted from full size: `FIT_HOLD_SUBSTITUTES_ON` stays off (§11).
+- **Empty paragraphs at the end** do not make a box shrink or overflow. They count when the text is anchored.
+- **Bullets** are drawn in regular weight in their own font, and one hung out of its box starts at the box's edge.
+- **Trailing spaces** hang at the end of a paragraph and before an `a:br`, as they do at a wrap.
+- **A word up to 2 % wider than its line** stays whole (`WORD_OVER`).
+- **No ligatures.** The letters get a letter spacing too small to see (`NO_JOINS`), which stops Canvas from joining them.
+  Joining scripts are left alone.
+- **Cambria drawn with Caladea** is widened by 1.5 to 5 % by style (`WIDTH_SIZE` in `text/metricFamilies.ts`): Office's own
+  Cambria is wider than Caladea.
 
 ## 7. Drawing: Canvas 2D and WebGPU
 

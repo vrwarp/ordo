@@ -2,7 +2,13 @@ import { fileUrl } from '@ordo/client';
 import { type Font, fontRowKey, realFonts, visibleFonts } from '@ordo/domain';
 // The font module itself, not the @ordo/renderer barrel (which brings the preset geometry and the text
 // engine into the entry); the barrel re-exports this module, so currentFontEnv sees the same env.
-import { currentFontEnv, FontResolver, installFontEnv, standInFields } from '@ordo/renderer/text/fonts.ts';
+import {
+  currentFontEnv,
+  FontResolver,
+  installFontEnv,
+  sizeAdjust,
+  standInFields,
+} from '@ordo/renderer/text/fonts.ts';
 import { useEffect, useState } from 'react';
 import { currentLayout, type Layout, onLayoutChange } from '../lib/layout.ts';
 import { createScopedFaces } from '../lib/scopedFaces.ts';
@@ -34,11 +40,12 @@ export type FontSyncDeps = {
       unicodeRange?: string;
       standIn?: true;
       substitute?: true;
+      scale?: number;
     }[],
   ): void;
   /**
    * Add a face to the document under the family's own name and load it (CSS: the font picker, the fonts tab). `key`
-   * names it for `removeDocumentFace`; `unicodeRange` is given for a font match's face only.
+   * names it for `removeDocumentFace`; `unicodeRange` and `scale` are given for a font match's face only.
    */
   addDocumentFace?(
     family: string,
@@ -47,6 +54,7 @@ export type FontSyncDeps = {
     style: string,
     key: string,
     unicodeRange?: string,
+    scale?: number,
   ): void;
   /** Take a font match's face out of the document: the match was removed, or the real font arrived. */
   removeDocumentFace?(key: string): void;
@@ -115,6 +123,7 @@ export function createFontSync(deps: FontSyncDeps): {
           f.style,
           k,
           f.standIn ? f.unicodeRange : undefined,
+          f.standIn?.scale,
         );
       } catch {
         /* ignore broken font */
@@ -144,11 +153,12 @@ const fontSync = createFontSync({
   setThumbFonts: (fonts) => thumbs.setFonts(fonts),
   resolverSync: resolver ? (list) => void resolver.sync(list) : undefined,
   addDocumentFace: hasDocumentFonts
-    ? (family, url, weight, style, key, unicodeRange) => {
+    ? (family, url, weight, style, key, unicodeRange, scale) => {
         const face = new FontFace(family, `url(${url})`, {
           weight,
           style,
           ...(unicodeRange ? { unicodeRange } : {}),
+          ...sizeAdjust(scale),
         });
         document.fonts.add(face);
         documentFaces.set(key, face);

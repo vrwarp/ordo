@@ -6,7 +6,17 @@ import { Menu, type MenuItem } from '../components/Menu.tsx';
 import { useVisible } from '../hooks.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useUnsaved } from '../state/unsaved.ts';
-import { copyDeck, patchDeck, removeDeck, restoreDeck, takeOut } from './actions.ts';
+import {
+  archiveDeck,
+  copyDeck,
+  patchDeck,
+  removeDeck,
+  restoreDeck,
+  takeOut,
+  trashDeck,
+  unlend,
+} from './actions.ts';
+import { teamOf } from '../lib/access.ts';
 import {
   ago,
   coverSlide,
@@ -15,12 +25,13 @@ import {
   type Mark,
   marksOf,
   mayMove,
+  placeOfTeam,
   slideCount,
 } from './deckList.ts';
 import { homeListsNow } from './homeStore.ts';
 import { ask, shareDeck } from './dialogs.ts';
 import { downloadItems } from './download.ts';
-import { startPresenting } from './PresentDialog.tsx';
+import { presentItems, startPresenting } from './present.ts';
 import { editHash } from './route.ts';
 
 /** A deck on Home: its first slide, its name, and `menu`. `about`: whose it is and who has it (accounts only). */
@@ -35,6 +46,10 @@ export const DeckCard = memo(function DeckCard(props: {
   where?: string;
   /** The folder it is in, on a list that holds several. */
   folder?: string;
+  /** The team whose page this is (`booth` too): that a deck is from there says nothing on it. */
+  team?: string;
+  /** It is on that page as shared with the team. */
+  lent?: boolean;
   /** The menu of a hub without accounts. */
   menu?: (p: Presentation, locked: boolean) => MenuItem[];
 }) {
@@ -80,7 +95,9 @@ export const DeckCard = memo(function DeckCard(props: {
               </span>
             )}
           </div>
-          {access && <DeckAbout access={access} where={props.where} folder={props.folder} />}
+          {access && (
+            <DeckAbout access={access} where={props.where} folder={props.folder} team={props.team} />
+          )}
         </div>
         {away && (
           <>
@@ -114,7 +131,12 @@ export const DeckCard = memo(function DeckCard(props: {
               label="More"
               icon="moreHorizontal"
               align="right"
-              items={props.menu ? props.menu(p, locked) : deckItems(p, access!, locked)}
+              items={[
+                ...presentItems(p.id),
+                ...(props.menu
+                  ? props.menu(p, locked)
+                  : deckItems(p, access!, locked, props.lent ? props.team : undefined)),
+              ]}
             />
           </>
         )}
@@ -125,27 +147,27 @@ export const DeckCard = memo(function DeckCard(props: {
 
 export const MARKS: Record<Mark, { icon: IconName; label: string; title: string }> = {
   private: { icon: 'lock', label: 'Private', title: 'Only you can open it' },
-  shared: { icon: 'users', label: 'Shared', title: 'You share it with people, a team or everyone' },
+  shared: { icon: 'users', label: 'Shared', title: 'Shared with people, a team or everyone' },
   booth: { icon: 'monitor', label: 'Booth', title: 'Shared with Booth: it can be used in a service' },
 };
 
 /** Whose it is when it is not mine, what I may only do with it, who has it, and where it is. */
-export function DeckAbout(props: { access: ItemAccess; where?: string; folder?: string }) {
+export function DeckAbout(props: { access: ItemAccess; where?: string; folder?: string; team?: string }) {
   const { access: a, where, folder } = props;
-  const whose = a.owner?.name || 'Someone';
+  const team = teamOf(a);
+  const whose = a.owner ? a.owner.name || 'Someone' : 'Booth';
   return (
     <>
       <div className="deck-meta deck-about">
-        {!a.mine &&
-          (a.owner ? (
-            <span className="ellipsis" title={`${whose} is the owner`} data-from>
-              From {whose}
-            </span>
-          ) : (
-            <span className="ellipsis" title="The church is the owner" data-from>
-              The church
-            </span>
-          ))}
+        {!a.mine && (!team || team !== props.team) && (
+          <span
+            className="ellipsis"
+            title={team ? `It lives in ${whose}` : `${whose} is the owner`}
+            data-from
+          >
+            From {whose}
+          </span>
+        )}
         {a.can === 'view' && <span className="deck-mark">You can view</span>}
         {marksOf(a).map((m) => (
           <span key={m} className="deck-mark" title={MARKS[m].title} data-mark={m}>
@@ -160,7 +182,8 @@ export function DeckAbout(props: { access: ItemAccess; where?: string; folder?: 
           </span>
         )}
       </div>
-      {where && (
+      {/* "From Booth" says it already. */}
+      {where && where !== whose && (
         <div className="deck-meta" title={where} data-where>
           <span className="ellipsis">{where}</span>
         </div>
@@ -170,8 +193,9 @@ export function DeckAbout(props: { access: ItemAccess; where?: string; folder?: 
 }
 
 /** The menu of a deck on a hub with accounts: what its access allows, and nothing else. */
-export function deckItems(p: Presentation, access: ItemAccess, locked: boolean): MenuItem[] {
+export function deckItems(p: Presentation, access: ItemAccess, locked: boolean, lentTo?: string): MenuItem[] {
   const lists = homeListsNow();
+  const team = lists?.shelves.find((s) => !!lentTo && s.place === placeOfTeam(lentTo))?.name ?? '';
   const one: Record<DeckAct, () => MenuItem[]> = {
     copy: () => [{ label: 'Make a copy', onSelect: () => void copyDeck(p) }],
     rename: () => [renameItem(p, locked)],
@@ -187,12 +211,23 @@ export function deckItems(p: Presentation, access: ItemAccess, locked: boolean):
     move: () => [
       { label: 'Move…', disabled: locked, onSelect: () => ask({ do: 'move', what: 'deck', id: p.id }) },
     ],
-    remove: () => [
-      { label: 'Remove…', danger: true, disabled: locked, onSelect: () => void removeDeck(p.id) },
+    here: () => [
+      {
+        label: `Move to ${team}…`,
+        disabled: locked,
+        onSelect: () => ask({ do: 'move', what: 'deck', id: p.id, to: placeOfTeam(lentTo!) }),
+      },
     ],
+    unlend: () => [
+      {
+        label: `Stop sharing with ${team}`,
+        onSelect: () => void unlend('deck', p.id, p.title, lentTo!, team),
+      },
+    ],
+    archive: () => [{ label: 'Archive', disabled: locked, onSelect: () => void archiveDeck(p.id) }],
     restore: () => [{ label: 'Restore', onSelect: () => void restoreDeck(p) }],
     delete: () => [
-      { label: 'Delete…', danger: true, disabled: locked, onSelect: () => void removeDeck(p.id) },
+      { label: 'Delete…', danger: true, disabled: locked, onSelect: () => void trashDeck(p.id) },
     ],
   };
   return deckActs(
@@ -201,6 +236,7 @@ export function deckItems(p: Presentation, access: ItemAccess, locked: boolean):
     lists && {
       moves: mayMove(lists, access, p.folderId),
       inFolder: !!p.folderId && lists.folders.has(p.folderId),
+      lentTo,
     },
   ).flatMap((a) => one[a]());
 }

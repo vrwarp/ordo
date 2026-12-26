@@ -24,7 +24,7 @@ export function FileNewsLines() {
           <span className="grow">{fileNewsWords(n)}</span>
           {n.undo && (
             <button type="button" disabled={busy} onClick={() => run(undoNews(n))}>
-              Undo
+              {n.left ? `Move it to ${n.left.name} too` : 'Undo'}
             </button>
           )}
           <button

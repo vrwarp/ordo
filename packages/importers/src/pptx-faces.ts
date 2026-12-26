@@ -49,6 +49,8 @@ export type LibraryFace = {
   italic: boolean;
   /** A font match's slice: the CSS unicode-range it is read for. Absent: read whenever its family is asked for. */
   unicodeRange?: string;
+  /** A font match drawn at another size (`FontMatchFace.scale`): `metrics` are the file's own. */
+  scale?: number;
   metrics: () => FaceMetrics | undefined;
 };
 
@@ -80,10 +82,28 @@ export function faceSourceOf(faces: readonly LibraryFace[]): FaceSource {
   return source;
 }
 
+/** A face's metrics drawn at `k` times the text's size. */
+function scaled(m: FaceMetrics | undefined, k: number): FaceMetrics | undefined {
+  return (
+    m && {
+      advance: (cp) => {
+        const a = m.advance(cp);
+        return a === undefined ? undefined : a * k;
+      },
+      ...(m.lineHeight !== undefined ? { lineHeight: m.lineHeight * k } : {}),
+      ...(m.ascent !== undefined ? { ascent: m.ascent * k } : {}),
+      ...(m.descent !== undefined ? { descent: m.descent * k } : {}),
+      kern: (l, r) => (m.kern?.(l, r) ?? 0) * k,
+    }
+  );
+}
+
 /** A family's faces of a weight and slant (see the module comment). */
 function familyFaces(faces: readonly LibraryFace[]): FaceSource {
   const byFamily = new Map<string, LibraryFace[]>();
-  for (const f of faces.slice(0, FACE_LIMITS.listed)) {
+  for (const face of faces.slice(0, FACE_LIMITS.listed)) {
+    const { scale, metrics } = face;
+    const f = scale ? { ...face, metrics: () => scaled(metrics(), scale) } : face;
     const k = f.family.trim().toLowerCase();
     let list = byFamily.get(k);
     if (!list) byFamily.set(k, (list = []));
@@ -207,6 +227,8 @@ export type FaceFile = {
   bytes?: Uint8Array;
   /** A font match's slice (`LibraryFace.unicodeRange`). */
   unicodeRange?: string;
+  /** `LibraryFace.scale`. */
+  scale?: number;
 };
 
 /**
@@ -298,7 +320,13 @@ export async function loadDeckFaces(
     bytes += b.length;
     if (!sfntReadable(b)) throw new FaceUnreadable(onlyTheHub(f.family));
     const m = sfntFaceMetrics(b);
-    faces.push({ family: f.family, weight: f.weight, italic: f.italic, metrics: () => m });
+    faces.push({
+      family: f.family,
+      weight: f.weight,
+      italic: f.italic,
+      ...(f.scale ? { scale: f.scale } : {}),
+      metrics: () => m,
+    });
   }
   return faceSourceOf(faces);
 }

@@ -8,7 +8,9 @@
  *   node tools/bundle-report.mjs --check            fail when an app's initial JavaScript, or the operator's
  *                                                   regular total (what the venue PC loads before its Shell),
  *                                                   grew more than the baseline's budget (8 %) over
- *                                                   tools/bundle-baseline.json, or the operator's compact first
+ *                                                   tools/bundle-baseline.json (the regular total is held to
+ *                                                   the file's fixed regularTotalLimit instead, where it
+ *                                                   names one: 4,000 kB), or the operator's compact first
  *                                                   load is over its budget (600 KB gzip) or holds code a phone
  *                                                   must never load, or the WordArt warp code is built more
  *                                                   than once or its core chunk imports another chunk,
@@ -389,11 +391,12 @@ if (args.includes('--write')) {
     if (r.regularTotal) apps[app].regularTotalGzip = r.regularTotal.gzip;
   }
   const old = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf8')) : {};
-  // The budget and the compact budget are absolute: kept as they are. A file that names none gets the growth budget's
+  // The budget, the compact budget and the regular total's fixed limit are absolute: kept as they are. A file that names none gets the growth budget's
   // fallback, 0.04 (0.02 until the owner doubled it on 2026-11-20), and the compact budget's constant.
   const next = {
     budget: old.budget ?? 0.04,
     compact: old.compact ?? { firstLoadGzip: COMPACT_BUDGET_GZIP },
+    ...(typeof old.regularTotalLimit === 'number' ? { regularTotalLimit: old.regularTotalLimit } : {}),
     apps,
   };
   writeFileSync(BASELINE, `${JSON.stringify(next, null, 2)}\n`);
@@ -421,9 +424,14 @@ if (args.includes('--check')) {
     } else console.log(`bundle-report: within budget: ${line}`);
     // The regular total, where the baseline records one (an older baseline has none: not checked).
     if (typeof b.regularTotal === 'number' && r.regularTotal) {
-      const rlimit = Math.floor(b.regularTotal * (1 + budget));
+      // The owner's fixed limit (4,000 kB since 2026-12-26), else the growth budget.
+      const fixed = typeof base.regularTotalLimit === 'number' ? base.regularTotalLimit : undefined;
+      const rlimit = fixed ?? Math.floor(b.regularTotal * (1 + budget));
       const rgrowth = ((r.regularTotal.raw - b.regularTotal) / b.regularTotal) * 100;
-      const rline = `${app}: regular total ${kb(r.regularTotal.raw)} against the baseline's ${kb(b.regularTotal)} (${rgrowth >= 0 ? '+' : ''}${rgrowth.toFixed(1)} %, budget +${(budget * 100).toFixed(0)} %)`;
+      const rline =
+        fixed === undefined
+          ? `${app}: regular total ${kb(r.regularTotal.raw)} against the baseline's ${kb(b.regularTotal)} (${rgrowth >= 0 ? '+' : ''}${rgrowth.toFixed(1)} %, budget +${(budget * 100).toFixed(0)} %)`
+          : `${app}: regular total ${kb(r.regularTotal.raw)} against the limit of ${kb(fixed)} (headroom ${kb(fixed - r.regularTotal.raw)})`;
       if (r.regularTotal.raw > rlimit) {
         console.error(`bundle-report: over budget: ${rline}`);
         failed = true;

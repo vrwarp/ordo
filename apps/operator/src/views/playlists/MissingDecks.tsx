@@ -1,5 +1,5 @@
 import type { Playlist } from '@ordo/domain';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { type MissingDeck, missingHint } from '../../lib/leftOut.ts';
 import { loadOwnDecks, shareable, shareWithBooth, useOwnDecks } from '../../state/ownDecks.ts';
 import { askPlaylistCheck } from '../../state/playlistCheck.ts';
@@ -31,6 +31,7 @@ export function MissingDeckNote({
 }) {
   const sharing = useOwnDecks((s) => !!s.sharing[deck]);
   const { why, yours } = missing;
+  const [restoring, setRestoring] = useState(false);
   const can = yours || missing.may;
   // Which one it is, for its owner and whoever can edit it only: Booth itself never has the title of a deck that is not shared with it.
   const title = useOwnDecks((s) => (can ? shareable(s, deck)?.title : undefined));
@@ -42,9 +43,11 @@ export function MissingDeckNote({
       <b>
         {why === 'gone'
           ? 'This deck was deleted.'
-          : why === 'not_shared'
-            ? 'This deck is not shared with Booth.'
-            : 'Booth does not have this deck. It is not shared with Booth, or it was deleted.'}
+          : why === 'trash'
+            ? 'This deck is in the trash.'
+            : why === 'not_shared'
+              ? 'This deck is not shared with Booth.'
+              : 'Booth does not have this deck. It is not shared with Booth, or it was deleted.'}
       </b>
       <span className="muted small">
         Go live leaves this item out and starts the rest of the playlist.
@@ -54,6 +57,23 @@ export function MissingDeckNote({
           : ''}
       </span>
       <div className="row wrap" style={{ gap: 6 }}>
+        {missing.restore && (
+          <button
+            type="button"
+            className="primary small"
+            disabled={restoring}
+            data-restore-deck
+            onClick={() => {
+              setRestoring(true);
+              void import('../../services/trash.ts')
+                .then((t) => t.restore(missing.restore!))
+                .then(() => askPlaylistCheck(playlistId))
+                .finally(() => setRestoring(false));
+            }}
+          >
+            {restoring ? 'Restoring…' : 'Restore'}
+          </button>
+        )}
         {can && (
           <button
             type="button"

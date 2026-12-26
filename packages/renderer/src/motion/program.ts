@@ -8,6 +8,7 @@ import { LIBRARY, LIGHT_LIBRARY, SHADE_LIBRARY, SHAPE_LIBRARY } from './library/
 import { SYMBOL_LIBRARY, SYMBOLS } from './library/symbols.ts';
 import { LIGHTS } from './lights.ts';
 import { SHADES } from './shades.ts';
+import { canPanOn, FINE, SWAYS } from './sways.ts';
 import { SHAPES, SYMBOL_STYLES } from './shapes.ts';
 import type { MotionScene } from './spec.ts';
 
@@ -116,6 +117,9 @@ void main() {
 }`;
 }
 
+/** Lights that lie on water below this height: they glitter by themselves, and haze would make them swell and fade. */
+const WATERLINE: Record<string, string> = { moonpath: '-.10', river: 'uSun.y+.01' };
+
 function light(k: string, symbol: string | undefined): string {
   const o = LIGHTS[k]!;
   const symbols = symbol ? SYMBOL_LIBRARY + symbolFn(symbol) + symbolFn(PLAIN[symbol] ?? symbol, 'symS') : '';
@@ -135,6 +139,12 @@ void main() {${HEAD}
   float L = .35+.95*uLev;
   ${o.glsl}
   s = max(s, 0.)*uAmt;
+  // Haze drifts through the light. It travels, so no light grows brighter as a whole, and a core stays as it is.
+  if (LIVELY == 1) {
+    vec2 q = p.yx+.10*(vn(p*1.6+5., P6, 13).xy-.5);
+    float hz = vr(q*vec2(1.9, 1.5)+3., P5, 13).x*.62+vr(q*vec2(4.1, 3.1)+9., P5, 31).y*.38;
+    s *= mix(1., .35+1.05*sm(.22, .78, hz), sm(.05, .34, r)${k in WATERLINE ? `*sm(-.01, .12, p.y-(${WATERLINE[k]}))` : ''});
+  }
   // Look 2 weighs it by the fourth power of its strength (WEIGH), three times as much so that a faint one is not lost;
   // 15: more would not fit in half floats.
   float t_ = min(3.*max(s.r, max(s.g, s.b)), 15.);
@@ -145,6 +155,25 @@ void main() {${HEAD}
 /** How much light a shadow gives to the blends that add light: enough to see, never a glare. */
 const SHADE_LIGHT: Record<string, string> = { subtract: '.10', difference: '.10', reveal: '1.7' };
 
+/** How far and in what way a shadow is out of its place at `p` (sways.ts). */
+const SWAY = {
+  solid: 'ps.x += uSway.z;',
+  still: '',
+  rooted: `
+    float h = max(p.y+.5, 0.);
+    ps.x += h*(1.7*uSway.x+.16*(vn(p*1.7+21., P6, 31).x-.5));`,
+  hanging: `
+    float h = .25+max(.5-p.y, 0.);
+    ps += h*(vec2(1.5, .5)*uSway.xy+.18*(vn(p*1.7+21., P6, 31).xy-.5));`,
+  cloth: `
+    float h = .2+max(.5-p.y, 0.);
+    ps += h*(vec2(.6, .1)*uSway.xy+vec2(.24, .10)*(vn(p*vec2(1.9, 1.1)+21., P6, 29).xy-.5));`,
+  water: `
+    ps += .10*(vn(p*2.1+21., P6, 31).xy-.5);`,
+  flying: `
+    ps += vec2(1., .5)*uSway.xy;`,
+};
+
 function shade(k: string, blend: string): string {
   const o = SHADES[k]!;
   const soft = !BLENDS[blend]!.gpu;
@@ -152,13 +181,50 @@ function shade(k: string, blend: string): string {
   const add = `mix(vec3(1), ti, .4)*A*${SHADE_LIGHT[blend] ?? '.16'}`;
   return `${reads(blend)}${o.lib ? LIBRARY + SHADE_LIBRARY : 'float SB;\n'}${o.helpers ?? ''}
 float T(vec2 p) {${o.glsl}}
+// How much light is let through at \`ps\`, under cloud that lets through \`cl\`.
+float L(vec2 ps, float cl) {
+  ${
+    canPanOn(k)
+      ? `float W = uSway.w, R = ps.x-uCx, seam = 0.;
+  if (W > 0.) {
+    R = mod(R+W*.5, W)-W*.5;
+    seam = sm(W*.5-.33, W*.5, R);
+  }
+  float tt = T(vec2(R+uCx-uPlace.x, ps.y-uPlace.y)/uPlace.z);
+  // Where it comes round again its two ends lie over each other.
+  if (seam > 0.) tt = mix(tt, T(vec2(R-W+uCx-uPlace.x, ps.y-uPlace.y)/uPlace.z), seam);`
+      : 'float tt = T((ps-uPlace.xy)/uPlace.z);'
+  }
+  float t = mix(1., clamp(tt, 0., 1.), uDepth)*cl;
+  // Look 2: no sun shines through what is solid.
+  ${o.air ? '' : 'if (uLook == 2) t *= sm(.17, .45, t);'}
+  return t;
+}
 void main() {
   vec2 p = pos();
   vec2 ps = vec2((p.x-uCx)/uScale+uCx, p.y/uScale);
   ${o.lib ? SOFT_EDGE : `SB = ${softEdge('ps')};`}
-  float t = mix(1., clamp(T((ps-uPlace.xy)/uPlace.z), 0., 1.), uDepth);
-  // Look 2: no sun shines through what is solid.
-  ${o.air ? '' : 'if (uLook == 2) t *= sm(.17, .45, t);'}
+  ${o.air ? '' : `if (LIVELY == 1) {${SWAY[SWAYS.get(k) ?? 'solid']}}`}
+  float cl = 1.;
+  ${
+    !['solid', 'still'].includes(SWAYS.get(k) ?? 'solid') || o.air
+      ? ''
+      : `// Cloud passes over the light that falls through it or on it.
+  if (LIVELY == 1) cl = mix(.68, 1., sm(.1, .75, vr(p.yx*vec2(1.2, .85)+vec2(6.+.3*p.x+.3*vn(p*1.3, P6, 9).x, 0.), P5, 7).x));`
+  }
+  ${
+    FINE.has(k)
+      ? `// Its edges are hard: moving, they would jump from dot to dot, so each dot is the mean of four places in it.
+  float t = 0.;
+  int n = LIVELY == 1 ? 4 : 1;
+  for (int i = 0; i < n; i++) {
+    float I = float(i);
+    vec2 at = n == 1 ? vec2(0.) : vec2(I*.375-.5625, mod(I*2.+floor(I*.5), 4.)*.25-.375)/(uRes.y*uScale);
+    t += L(ps+at, cl);
+  }
+  t /= float(n);`
+      : 'float t = L(ps, cl);'
+  }
   float A = 1.-t;
   vec3 ti = pal(.42);
   ti /= max(max(ti.r, ti.g), max(ti.b, 1e-3));
@@ -558,7 +624,9 @@ export function programSource(key: string): string {
                   : kind === 'haze'
                     ? haze(a)
                     : (LOOK_2[kind] ?? finish(a || undefined));
-  return `#version 300 es\n#define uLook ${look}\n${COMMON}\n${body}`;
+  // `@3` is look 2 with the movement of recipes from version 3 on.
+  const lively = look === '3';
+  return `#version 300 es\n#define uLook ${lively ? 2 : look}\n#define LIVELY ${lively ? 1 : 0}\n${COMMON}\n${body}`;
 }
 
 /** The programs a picture is drawn with, in drawing order, the finish last. */
@@ -576,5 +644,6 @@ export function programKeys(s: MotionScene): string[] {
   if (s.look === 2) keys.push('small/all', 'glow', 'air');
   keys.push(s.finish ? `finish/${s.finish}` : 'finish');
   // Look 2 has programs of its own, and those of look 1 stay as they were.
-  return s.look === 2 ? keys.map((k) => `${k}@2`) : keys;
+  if (s.look === 1) return keys;
+  return keys.map((k) => `${k}@${s.lively && /^(light|shade)\//.test(k) ? 3 : 2}`);
 }

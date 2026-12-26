@@ -130,12 +130,11 @@ for (const [mode, start] of MODES)
         answer(c, `/presentations/${p.id}`, 'PUT', { ...p, kind: 'song' });
       const always = { status: 409, code: 'last_share' };
 
-      it('a deck Booth does not have becomes none, the church’s neither', async () => {
-        const d = await make(inDecks);
-        await share(ruth, d.id, BOOTH, null);
-        expect(await toSong(ruth, { ...d })).toMatchObject({ status: 403 }); // no Booth
+      it('a deck Booth does not have becomes none', async () => {
+        const d = await make(maria);
+        expect(await toSong(ruth, { ...d })).toMatchObject({ status: 404 });
         expect(await toSong(maria, d)).toMatchObject({ status: 400, code: 'booths_own' });
-        await share(ruth, d.id, BOOTH, 'edit');
+        await share(maria, d.id, BOOTH, 'edit');
         expect(await toSong(maria, d)).toMatchObject({ status: 200 });
         expect(await listed(d.id)).toEqual({ booth: true, maria: 'view' });
       });
@@ -150,18 +149,19 @@ for (const [mode, start] of MODES)
             ...always,
             message: 'A song is always in Booth. Turn it back into slides first.',
           });
-        // slides again, it is one deck like the others
+        // slides again, it still lives there
         const p = await pin.json<Presentation>(`/presentations/${d.id}`);
         expect((await answer(pin, `/presentations/${d.id}`, 'PUT', { ...p, kind: 'slides' })).status).toBe(
           200,
         );
-        expect((await share(pin, d.id, BOOTH, null)).may).toBeUndefined();
+        expect(
+          await answer(ben, `/presentations/${d.id}/shares`, 'PUT', { with: BOOTH, can: null }),
+        ).toMatchObject({ ...always, message: expect.stringContaining('lives in Booth') });
       });
 
       it('one that Booth had by its folder stays when it leaves the folder, or the folder leaves Booth', async () => {
         const f = await folder(ben);
         const church = await make(inDecks, { folderId: f.id });
-        await share(ruth, church.id, BOOTH, null);
         expect(await toSong(pin, church)).toMatchObject({ status: 200 });
         const p = await pin.json<Presentation>(`/presentations/${church.id}`);
         expect(
@@ -367,8 +367,10 @@ describe('accounts turned on later, and off again', () => {
   it('a first deck that lost its place in Booth stays closed to the edit PIN', async () => {
     const dataDir = tempDir();
     let h = await startHub({ dataDir, accounts: ACCOUNTS_ON, ...PINNED });
-    const f = await folder(await pinIn(h, 'decks'));
     const maria = addPerson(h, { name: 'Maria' });
+    const f = await folder(maria);
+    await share(maria, f.id, BOOTH, 'edit', 'folders');
+    h.lib.db.prepare(`DELETE FROM meta WHERE key = 'needs_format'`).run();
     const d = await make(maria, { folderId: f.id });
     expect(h.lib.access.marked()).toBe(false);
     await signIn(h, maria.id, 'decks').json(`/presentations/${d.id}`, {

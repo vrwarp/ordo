@@ -538,7 +538,8 @@ function probeFill(slide: SlideScene, cell: number, name: string): Fill | undefi
 }
 
 describe('probe deck through parseDeck', () => {
-  const scene = parseDeck(probeDeck());
+  // The table is LibreOffice's, whose saturation stops at 100%.
+  const scene = parseDeck(probeDeck(), { satOver: false });
   const table = probeTable();
 
   it('has one slide per probe slide and every probe', () => {
@@ -651,6 +652,22 @@ describe('readColor', () => {
       b: 3,
       a: 0.5,
     });
+  });
+
+  it('keeps saturation past 100% until the colour is drawn, as PowerPoint (`SAT_OVER_ON`)', () => {
+    // The last stop of a theme's background gradient: PowerPoint draws the slide's corner 890101 (a JPEG's), not brown.
+    const mods = m('shade', 78000) + m('hueMod', 44000) + m('satMod', 200000) + m('lumMod', 69000);
+    const last = scheme('phClr', mods);
+    const phClr = { r: 0x9d, g: 0x36, b: 0x0e, a: 1 };
+    const over = color(last, { ...CTX, phClr, satOver: true })!;
+    expect([over.g, over.b]).toEqual([0, 0]);
+    expect(Math.abs(over.r - 0x89)).toBeLessThan(6);
+    expect(hex(color(last, { ...CTX, phClr, satOver: false })!)).toBe('690D00');
+    // A colour within 100% is the same either way, and the excess stays finite.
+    const plain = srgb('4472C4', m('satMod', 150000));
+    expect(color(plain, { ...CTX, satOver: true })).toEqual(color(plain, { ...CTX, satOver: false }));
+    const huge = srgb('4472C4', m('satMod', 2147483647) + m('satMod', 2147483647));
+    expect(color(huge, { ...CTX, satOver: true })).toEqual({ r: 0, g: 0, b: 255, a: 1 });
   });
 
   it('resolves phClr to the style colour, its alpha kept, then applies its own modifiers', () => {

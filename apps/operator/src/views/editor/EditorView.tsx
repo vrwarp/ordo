@@ -1660,6 +1660,7 @@ export function EditorView({
                 label="More"
                 align="right"
                 items={[
+                  ...(app.presentItems?.(p.id, slide?.id) ?? []),
                   { label: 'Share a link…', onSelect: () => app.share?.(p.id) },
                   ...(app.downloads?.(p.id) ?? []),
                   { label: 'Find and replace…', onSelect: () => setFinding((v) => !v) },

@@ -26,12 +26,20 @@ export const MATCH_LIMITS = {
 export type MatchFile = {
   /** The weight it is registered under. */
   weight: number;
+  style: 'normal' | 'italic';
   standIn: FontStandIn;
   source: 'google' | 'bundled';
   unicodeRange?: string;
   buf: Uint8Array;
   ext: string;
 };
+
+/** What a face of the table says of its files' rows. */
+const rowOf = (face: FontMatchFace): Pick<MatchFile, 'weight' | 'style' | 'standIn'> => ({
+  weight: face.weight,
+  style: face.style ?? 'normal',
+  standIn: { family: face.family, weight: face.faceWeight, ...(face.scale ? { scale: face.scale } : {}) },
+});
 
 type Deps = {
   fetch: FetchLike;
@@ -53,8 +61,7 @@ export async function matchFiles(match: FontMatch, d: Deps): Promise<MatchFile[]
       const buf = await readIncluded(face, d.includedDir);
       own.set(name, (file = { buf, ext: fixedFont(buf, name, OWN) }));
     }
-    const standIn = { family: face.family, weight: face.faceWeight };
-    included.push({ weight: face.weight, standIn, source: 'bundled', ...file });
+    included.push({ ...rowOf(face), source: 'bundled', ...file });
   }
   if (own.size) d.log(`${own.size} file(s) that come with ordo`);
   const faces = match.faces.filter((f) => !f.included);
@@ -64,21 +71,21 @@ export async function matchFiles(match: FontMatch, d: Deps): Promise<MatchFile[]
 async function downloadFaces(faces: readonly FontMatchFace[], d: Deps): Promise<MatchFile[]> {
   const slices: (Omit<MatchFile, 'buf' | 'ext'> & { url: string; name: string })[] = [];
   for (const face of faces) {
-    const name = `${face.family} ${face.faceWeight}`;
+    const style = face.style ?? 'normal';
+    const name = `${face.family} ${face.faceWeight}${face.style ? ' italic' : ''}`;
     // One weight per request: asked for several, Google answers with one variable file for all of them.
-    const css = await request(cssUrl(face.family, face.faceWeight), name, d, (r) => r.text());
+    const css = await request(cssUrl(face.family, face.faceWeight, face.style), name, d, (r) => r.text());
     const parsed = parseFontCss(css);
     if (!parsed.length) throw new Error(`Google Fonts sent no font files for ${name}`);
     for (const p of parsed) {
       const same = p.family.toLowerCase() === face.family.toLowerCase();
-      if (!same || p.style !== 'normal' || p.weights[0] !== face.faceWeight)
+      if (!same || p.style !== style || p.weights[0] !== face.faceWeight)
         throw new Error(`Google Fonts sent ${p.family} ${p.weights[0]} ${p.style} instead of ${name}`);
       const u = new URL(p.url);
       if (u.protocol !== 'https:' || u.hostname !== 'fonts.gstatic.com')
         throw new Error(`Refusing font URL ${u.hostname}`);
       slices.push({
-        weight: face.weight,
-        standIn: { family: face.family, weight: face.faceWeight },
+        ...rowOf(face),
         source: 'google',
         ...(p.unicodeRange ? { unicodeRange: p.unicodeRange } : {}),
         url: p.url,

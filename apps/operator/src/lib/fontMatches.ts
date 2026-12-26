@@ -190,13 +190,20 @@ export function matchedFamilies(fonts: readonly Font[]): MatchedFamily[] {
     if (f.standIn && !seen.has(fontKey(f.family))) seen.set(fontKey(f.family), f.family);
   return [...seen.values()]
     .map((family) => {
-      const faces = new Map<number, FontMatchFace>();
+      const faces = new Map<string, FontMatchFace>();
       for (const f of standInsFor(visible, family))
-        faces.set(f.weight, { weight: f.weight, family: f.standIn!.family, faceWeight: f.standIn!.weight });
+        faces.set(`${f.weight} ${f.style}`, {
+          weight: f.weight,
+          family: f.standIn!.family,
+          faceWeight: f.standIn!.weight,
+          ...(f.style === 'italic' ? { style: f.style } : {}),
+        });
       return {
         family,
         names: standInNames(visible, family),
-        faces: [...faces.values()].sort((a, b) => a.weight - b.weight),
+        faces: [...faces.values()].sort(
+          (a, b) => a.weight - b.weight || Number(a.style === 'italic') - Number(b.style === 'italic'),
+        ),
       };
     })
     .sort((a, b) => a.family.localeCompare(b.family));
@@ -208,7 +215,7 @@ export function matchedFamilies(fonts: readonly Font[]): MatchedFamily[] {
  */
 export function fontFileName(f: Pick<Font, 'family' | 'weight' | 'style' | 'standIn'>): string {
   if (f.standIn) {
-    const file = `${f.standIn.family} ${f.standIn.weight}`;
+    const file = `${f.standIn.family} ${f.standIn.weight}${f.style === 'italic' ? ' italic' : ''}`;
     return isOwnCopy(f.family) ? file : `${file} (for ${f.family})`;
   }
   return `${f.family} ${f.weight}${f.style === 'italic' ? ' italic' : ''}`;

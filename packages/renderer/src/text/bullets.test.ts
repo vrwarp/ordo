@@ -40,6 +40,32 @@ function obj(text: string, extra: Partial<TextObject> = {}, style: Partial<TextS
 
 const verse = (startAt: number) => ({ bullet: { auto: 'arabicParenBoth', startAt } });
 
+describe('bullets of an imported text (`pptText`)', () => {
+  const spec = (bullet: object, style: Partial<TextStyle>) => {
+    const o = obj(
+      'Word',
+      { paras: [{ bullet: bullet as never }] },
+      { fontFamily: 'Calibri', fontWeight: 700, fallbackFonts: ['Carlito', 'Liberation Sans'], ...style },
+    );
+    return paraBullets(o, itemize(o))[0]!;
+  };
+
+  it("draws a character with its own font's stand-in and in regular weight beside bold words", () => {
+    const b = { char: '•', fontFamily: 'Arial' };
+    expect(spec(b, { pptText: true })).toMatchObject({
+      family: 'Arial',
+      fallbacks: ['Liberation Sans', 'Carlito'],
+      weight: 400,
+    });
+    expect(spec(b, {})).toMatchObject({ fallbacks: ['Carlito', 'Liberation Sans'], weight: 700 });
+  });
+
+  it('leaves a number, and a character of the text font, as heavy as the words', () => {
+    expect(spec({ auto: 'arabicPeriod' }, { pptText: true }).weight).toBe(700);
+    expect(spec({ char: '•' }, { pptText: true }).weight).toBe(700);
+  });
+});
+
 describe('paraBullets', () => {
   it('numbers verses from startAt, skipping empty and soft paragraphs', () => {
     const o = obj('For God\n\nso loved\nthe world', {

@@ -696,9 +696,9 @@ describe('Duplicate', () => {
 describe('Remove from Booth', () => {
   const ben: ItemAccess = { can: 'edit', booth: 'edit', owner: { id: 'u2', name: 'Ben Hart' } };
 
-  it('is offered for a person’s deck and for a church deck that stays in Decks, never for a song', () => {
+  it('is offered for a deck that somebody lends to Booth, never for Booth’s own or a song', () => {
     expect(mayLeaveBooth(ben)).toBe(true);
-    expect(mayLeaveBooth({ can: 'own', booth: 'edit', everyone: 'edit' })).toBe(true);
+    expect(mayLeaveBooth({ can: 'team', booth: 'edit', everyone: 'edit' })).toBe(false);
     expect(mayLeaveBooth({ can: 'own', booth: 'edit' })).toBe(false);
     expect(mayLeaveBooth(ben, true)).toBe(false);
     // Without accounts: nothing new.

@@ -10,6 +10,7 @@ import { oklab } from './oklab.ts';
 import { SHADES } from './shades.ts';
 import { SHAPES, SYMBOL_STYLES } from './shapes.ts';
 import { MOTION_RECIPE } from './size.ts';
+import { canPanOn } from './sways.ts';
 
 /** The mirrors, in the order the shaders number them (common.ts `pos`); the first is none. */
 export const MIRRORS = [
@@ -65,6 +66,8 @@ export type MotionScene = {
   accent?: Float32Array;
   /** True for parchment/daylight mode (brightness floor for dark lyrics); false for dark mode. */
   lightTone: boolean;
+  /** What is solid passes on and on, to the left (1) or the right (-1); 0 back and forth. */
+  pan: -1 | 0 | 1;
   /** Follow song sections via `uLev` (design/32 §5.7). */
   swell: boolean;
   energy: number;
@@ -90,6 +93,8 @@ export type MotionScene = {
   place: readonly [number, number, number];
   /** The way light is drawn: 1 as in 0.18.0, 2 the new light. */
   look: 1 | 2;
+  /** Light and shadow move as a whole (sways.ts): recipes from version 3 on. */
+  lively: boolean;
   /** Where the words stand (`WORDS`): the height of their middle, and how much they are cared for, 0 to 1. */
   words: readonly [number, number];
 };
@@ -112,7 +117,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
  * with a part missing. Numbers are clamped again here (design/25: clamp at the point of use).
  */
 export function motionScene(spec: GeneratedSpec): MotionScene | undefined {
-  if (spec.v !== 1 && spec.v !== MOTION_RECIPE) return undefined;
+  if (![1, 2, MOTION_RECIPE].includes(spec.v)) return undefined;
   if (
     !Object.hasOwn(FIELDS, spec.field) ||
     !has(LIGHTS, spec.light) ||
@@ -163,6 +168,7 @@ export function motionScene(spec: GeneratedSpec): MotionScene | undefined {
     palette: [oklab(spec.colors[0]), oklab(spec.colors[1]), oklab(spec.colors[2])],
     ...(spec.accent ? { accent: oklab(spec.accent) } : {}),
     lightTone: spec.tone === 'light',
+    pan: !spec.pan || spec.v < 3 || !canPanOn(spec.shade) ? 0 : spec.pan === 'left' ? 1 : -1,
     swell: spec.swell === true,
     energy: clamp(spec.energy, 0, 1),
     ...(spec.speed !== undefined ? { speed: clamp(spec.speed, 0, 1) } : {}),
@@ -180,7 +186,8 @@ export function motionScene(spec: GeneratedSpec): MotionScene | undefined {
     place: spec.place
       ? [clamp(spec.place[0], -1, 1), clamp(spec.place[1], -1, 1), clamp(spec.place[2], 0.2, 4)]
       : [0, 0, 1],
-    look: spec.v,
+    look: spec.v === 1 ? 1 : 2,
+    lively: spec.v >= 3,
     words: [w[0], w[1] * zoneAmt],
   };
   if (spec.y !== undefined) scene.y = clamp(spec.y, -1, 1);
