@@ -73,7 +73,13 @@ import {
   startAtPatch,
   touchedHeads,
 } from '../src/views/editor/ParagraphStrip.tsx';
-import { fitMessage, overflowingText, textOverflows } from '../src/views/editor/textFit.ts';
+import {
+  fitMessage,
+  overflowingText,
+  slideTextRunsOff,
+  textOverflows,
+  textRunsOffSlide,
+} from '../src/views/editor/textFit.ts';
 import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 
@@ -260,6 +266,56 @@ describe('the overflow test: laid out as the drawers lay it out', () => {
     const over = text({ id: 'over', text: long, runs: [], box: { ...box, h: 60 } });
     const fits = text({ id: 'fits', text: 'Amen', runs: [] });
     expect(overflowingText([shape, over, fits], probe).map((o) => o.id)).toEqual(['over']);
+  });
+});
+
+describe('text the slide edge cuts', () => {
+  // 0.5 em a character: at 80 px, 40 px each; the slide holds 48 of them.
+  const probe = { measurer: testMeasurer({ em: 0.5 }), ctx: recordingCtx(0.5), env: LEGACY_FONT_ENV };
+  const words = 'The splendor of the King, clothed in majesty, forever';
+  const wide = { x: 120, y: 300, w: 1680, h: 400, rotation: 0 };
+  const line = text({
+    text: words,
+    box: wide,
+    style: style({ fontSizePx: 80, align: 'center', wrap: false }),
+  });
+
+  it('an imported line that does not wrap, wider than the slide', () => {
+    expect(textRunsOffSlide(line, probe)).toBe(true);
+    expect(textRunsOffSlide({ ...line, style: { ...line.style, wrap: true } }, probe)).toBe(false);
+    // Out of its box, but not off the slide.
+    expect(
+      textRunsOffSlide({ ...line, text: words.slice(0, 44), box: { ...wide, x: 460, w: 1000 } }, probe),
+    ).toBe(false);
+    expect(slideTextRunsOff([line], probe)).toBe(true);
+  });
+
+  it('plain text in a box partly outside, not text wholly beside the slide', () => {
+    const plain = text({
+      text: 'Welcome',
+      box: { ...wide, x: -100 },
+      style: style({ fontSizePx: 80, padding: 0, align: 'left' }),
+    });
+    expect(textRunsOffSlide(plain, probe)).toBe(true);
+    expect(textRunsOffSlide({ ...plain, box: { ...wide, x: 0 } }, probe)).toBe(false);
+    expect(textRunsOffSlide({ ...plain, box: { ...wide, x: -1800 } }, probe)).toBe(false);
+  });
+
+  it('lines below the slide count; a turned box is looked at as it is drawn', () => {
+    const tall = text({
+      text: 'one\ntwo\nthree',
+      box: { ...wide, y: 900 },
+      style: style({ fontSizePx: 80, valign: 'top' }),
+    });
+    expect(textRunsOffSlide(tall, probe)).toBe(true);
+    const turned = { ...line, text: words.slice(0, 40), box: { ...wide, rotation: 90 } };
+    expect(textRunsOffSlide(turned, probe)).toBe(true);
+    expect(textRunsOffSlide({ ...turned, box: wide }, probe)).toBe(false);
+  });
+
+  it('unseen text and a box set to clip say nothing', () => {
+    expect(textRunsOffSlide({ ...line, opacity: 0 }, probe)).toBe(false);
+    expect(textRunsOffSlide({ ...line, style: { ...line.style, overflow: 'clip' } }, probe)).toBe(false);
   });
 });
 

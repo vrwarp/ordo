@@ -3427,6 +3427,14 @@ details.ed-collapsible > summary {
   border: 1px solid rgba(255, 255, 255, 0.2);
   color: #93c5fd;
 }
+.ed-cue-badge.cut-off {
+  gap: 3px;
+  background: #fbbf24;
+  border-color: #fbbf24;
+  color: #1c1303;
+  /* The others let the pointer through; this one says what to do. */
+  pointer-events: auto;
+}
 .ed-cue-badge.midi {
   color: #fde047;
 }

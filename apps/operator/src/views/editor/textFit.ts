@@ -1,4 +1,6 @@
 import {
+  LOGICAL_HEIGHT,
+  LOGICAL_WIDTH,
   type SlideObject,
   TEXT_OVERFLOW_LABEL,
   type TextObject,
@@ -7,6 +9,7 @@ import {
 } from '@ordo/domain';
 import { REFIT_HELD_ON } from '@ordo/domain/pptxWeb016.ts';
 import {
+  baselineOffset,
   type Ctx2D,
   clampBox,
   clampStyle,
@@ -98,6 +101,97 @@ function legacyOverflow(o: TextObject, probe: FitProbe): boolean | undefined {
   const l = layoutText(ctx, o.text, style, box, 1);
   const innerH = Math.max(1, box.h - 2 * style.padding);
   return l.lines.length * l.lineHeightPx > innerH + SLACK;
+}
+
+/** The letters of one piece of a line: logical px, before the box is turned. */
+type Letters = { x0: number; x1: number; top: number; bottom: number };
+
+/** Capitals reach this far above the baseline; what hangs below it (g, a comma) is not looked at. */
+const CAPS = 0.7;
+/** Of the text size: side bearings and rounding, which may lie outside the slide without a letter being cut. */
+const EDGE_SLACK = 0.08;
+/** Of the text size: a space, to leave the ones at the end of a line out of its width. */
+const SPACE = 0.25;
+
+function lettersOf(o: TextObject, env: FontEnv, probe: FitProbe): Letters[] | undefined {
+  const ctx = probe.ctx ?? pageCtx();
+  const out: Letters[] = [];
+  const add = (x0: number, x1: number, baseline: number, size: number) => {
+    const slack = EDGE_SLACK * size;
+    if (x1 - x0 > 2 * slack)
+      out.push({
+        x0: x0 + slack,
+        x1: x1 - slack,
+        top: baseline - CAPS * size + slack,
+        bottom: baseline - slack,
+      });
+  };
+  if (isRichText(o)) {
+    const m = probe.measurer ?? (ctx ? measurerFor(ctx) : undefined);
+    if (!m) return undefined;
+    const c = clampTextObject(o);
+    for (const line of layoutRich(m, c, env).lines)
+      for (const s of line.segs) {
+        const t = c.text.slice(s.start, s.end);
+        if (!t.trim()) continue;
+        const spaces = (t.length - t.trimEnd().length) * SPACE * s.sizePx;
+        const rtl = s.level % 2 === 1;
+        add(s.x + (rtl ? spaces : 0), s.x + s.w - (rtl ? 0 : spaces), line.baseline + s.shift, s.sizePx);
+      }
+    return out;
+  }
+  if (!ctx) return undefined;
+  const l = layoutText(ctx, o.text, clampStyle(o.style), clampBox(o.box), 1);
+  const down = baselineOffset(l, 1);
+  for (const line of l.lines)
+    if (line.text.trim()) add(line.x, line.x + line.width, line.y + down, l.fontSize);
+  return out;
+}
+
+const offMemo = new WeakMap<TextObject, { env: FontEnv; generation: number; off: boolean }>();
+
+/**
+ * Whether the slide's edge cuts the text of `o`: part of it is on the slide and part is not, whatever its box (an
+ * imported line that does not wrap grows out of its box, and out of the slide). Text wholly beside the slide was put
+ * there on purpose; text cut at its box, bent text (WordArt) and unseen text are not looked at.
+ */
+export function textRunsOffSlide(o: TextObject, probe: FitProbe = {}): boolean {
+  if (!o.text.trim() || o.opacity === 0 || o.warp || textOverflowOf(o.style) === 'clip') return false;
+  const env = probe.env ?? currentFontEnv();
+  const shared = !probe.measurer && !probe.ctx;
+  if (shared) {
+    const hit = offMemo.get(o);
+    if (hit && hit.env === env && hit.generation === env.generation) return hit.off;
+  }
+  const letters = lettersOf(o, env, probe);
+  if (!letters) return false;
+  const turn = ((o.box.rotation ?? 0) * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  const cx = o.box.x + o.box.w / 2;
+  const cy = o.box.y + o.box.h / 2;
+  let seen = false;
+  let cut = false;
+  for (const r of letters) {
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const x of [r.x0, r.x1])
+      for (const y of [r.top, r.bottom]) {
+        xs.push(cx + (x - cx) * cos - (y - cy) * sin);
+        ys.push(cy + (x - cx) * sin + (y - cy) * cos);
+      }
+    const [left, right] = [Math.min(...xs), Math.max(...xs)];
+    const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
+    if (right > 0 && left < LOGICAL_WIDTH && bottom > 0 && top < LOGICAL_HEIGHT) seen = true;
+    if (left < 0 || right > LOGICAL_WIDTH || top < 0 || bottom > LOGICAL_HEIGHT) cut = true;
+  }
+  const off = seen && cut;
+  if (shared) offMemo.set(o, { env, generation: env.generation, off });
+  return off;
+}
+
+/** Whether the slide's edge cuts any of its text (`textRunsOffSlide`). */
+export function slideTextRunsOff(objects: readonly SlideObject[], probe?: FitProbe): boolean {
+  return objects.some((o) => o.type === 'text' && textRunsOffSlide(o, probe));
 }
 
 /** The text objects of `objects` whose text does not fit their box, in order; not those set to clip it. */

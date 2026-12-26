@@ -1,6 +1,7 @@
 import type { Media, Playlist, Presentation } from '@ordo/domain';
 import type { ReactNode } from 'react';
 import type { MissingDeck } from '../lib/leftOut.ts';
+import { useCutOffNote } from '../lib/cutOffText.ts';
 import { computePlaylistReadiness } from '../lib/playlists.ts';
 
 /**
@@ -27,6 +28,8 @@ export function PlaylistReadinessStrip({
   offlineSlot?: ReactNode;
 }) {
   const issues = computePlaylistReadiness(playlist, presentations, media, unsavedItems, missing);
+  const cutOff = useCutOffNote(playlist, presentations);
+  if (cutOff) issues.push({ level: 'warn', text: cutOff });
   const status = issues.length === 0 ? 'ok' : issues.some((i) => i.level === 'error') ? 'error' : 'warn';
 
   // Nothing wrong and nothing to offer: no strip.

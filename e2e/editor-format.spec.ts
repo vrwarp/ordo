@@ -500,3 +500,51 @@ test('canvas-first floating bar, unified PaintPopover gradients, and stage outpu
   await lens.getByRole('tab', { name: 'Editing' }).click();
   await expect(page.locator('.canvasbox canvas').first()).toBeVisible();
 });
+
+test('text that runs off the slide is marked on its card and named in the playlist', async ({ page }) => {
+  test.setTimeout(240_000);
+  // Two lines of 40 pt that do not wrap, in a font the hub does not have.
+  const pptx = new pptxgen();
+  pptx.layout = 'LAYOUT_WIDE';
+  const words = [
+    'The splendor of the King, clothed in majesty',
+    'Let all the earth rejoice, all the earth rejoice',
+  ];
+  for (const wrap of [false, true]) {
+    const s = pptx.addSlide();
+    s.background = { color: '4B2E83' };
+    s.addText(words.join('\n'), {
+      x: 0.67,
+      y: 2,
+      w: 12,
+      h: 3.5,
+      align: 'center',
+      valign: 'middle',
+      bold: true,
+      color: 'FFFFFF',
+      fontSize: 48,
+      fontFace: 'No Such Font',
+      lineSpacingMultiple: 1.15,
+      wrap,
+    });
+  }
+  const file = join(OUT, 'off-slide.pptx');
+  await pptx.writeFile({ fileName: file });
+  const a = await hubApi(PORT);
+  const p = await importDeck(a, file);
+  await openEditor(page, PORT, p.id);
+  const cards = page.locator('.ed-slide-card');
+  await expect(cards.nth(0).locator('[data-text-cut-off]')).toBeVisible();
+  await expect(cards.nth(1).locator('[data-text-cut-off]')).toHaveCount(0);
+  await page.screenshot({ path: join(OUT, 'off-slide-editor.png') });
+
+  const made = await a.post('playlists', {
+    data: { name: 'Off the slide', items: [{ id: 'it-1', kind: 'presentation', presentationId: p.id }] },
+  });
+  expect(made.ok()).toBe(true);
+  const { id } = (await made.json()) as { id: string };
+  await page.goto(`http://op.localhost:${PORT}/#/playlists/${id}`);
+  await expect(page.locator('[data-readiness="warn"]')).toContainText('Text runs off the slide:');
+  await expect(page.locator('[data-readiness="warn"]')).toContainText('(slide 1)');
+  await page.screenshot({ path: join(OUT, 'off-slide-playlist.png') });
+});

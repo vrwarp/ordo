@@ -24,6 +24,7 @@ import { Menu } from '../../components/Menu.tsx';
 import { DragHandle, useSortable } from '../../components/Sortable.tsx';
 import { flatSlideMove } from '../../components/sortableMath.ts';
 import { useMediaLookup, useVisible } from '../../hooks.ts';
+import { useFontGeneration } from '../../services/fonts.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
 import { sectionCode } from '../../lib/arrangement.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -45,6 +46,7 @@ import {
 } from './slideActions.ts';
 import { flatSlides, slideMenu } from './slideMenu.ts';
 import { moveSlides, pickedSlides, pickedWith, pickSlide, useSlidePicks } from './slidePicks.ts';
+import { slideTextRunsOff } from './textFit.ts';
 
 /** How a hidden slide's number and picture are dimmed in the slide list (design/27 §11 item 9). */
 export const HIDDEN_DIM = { opacity: 0.4 } as const;
@@ -97,6 +99,9 @@ function SlideItem(props: {
     },
     visible,
   );
+  // Laid out again once a font has loaded.
+  useFontGeneration();
+  const cutOff = visible && slideTextRunsOff(props.slide.objects);
   const hidden = !!props.slide.hidden;
   const dim = hidden ? HIDDEN_DIM : undefined;
   const { decks } = useAppMode();
@@ -164,8 +169,18 @@ function SlideItem(props: {
               {holder.name || 'Someone'}
             </span>
           )}
-          {(hasNotes || hasAudio || hasMidi || loopSec !== undefined) && (
+          {(cutOff || hasNotes || hasAudio || hasMidi || loopSec !== undefined) && (
             <div className="ed-slide-cue-badges">
+              {cutOff && (
+                <span
+                  className="ed-cue-badge cut-off"
+                  title="Text runs off the slide. Turn on Wrap lines, make the text smaller or move its box"
+                  data-text-cut-off
+                >
+                  <Icon name="warning" size={12} />
+                  Cut off
+                </span>
+              )}
               {hasNotes && (
                 <span
                   className="ed-cue-badge notes"
