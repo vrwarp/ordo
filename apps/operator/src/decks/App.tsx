@@ -16,7 +16,7 @@ import { thisIsPhone } from '../lib/layout.ts';
 import { watchVenueLive } from '../lib/venueLive.ts';
 import { controller, startController } from '../services/controller.ts';
 import { syncFonts } from '../services/fonts.ts';
-import { resumeShow, useShow } from '../services/show.ts';
+import { resumeShow, useShow, useStillBackgrounds, venueMoves } from '../services/show.ts';
 import { thumbs } from '../services/thumbs.ts';
 import { installUpdateGuard, useUpdate } from '../services/update.ts';
 import { journalLeaving, shouldBypassBeforeUnload } from '../state/draftJournal.ts';
@@ -29,14 +29,14 @@ import { AccountButton } from '../views/account/AccountButton.tsx';
 import { useArrival } from '../views/auth/arrival.ts';
 import { ArrivalOver, ArrivalPage, useMustStay } from '../views/auth/ArrivalHost.tsx';
 import { LoginView } from '../views/auth/LoginView.tsx';
-import { copyDeck, newDeck, removeDeck } from './actions.ts';
+import { archiveDeck, copyDeck, newDeck, removeDeck } from './actions.ts';
 import { checkBibleOn, useBibleOn } from './bibleOn.ts';
 import { shareDeck, useAsk } from './dialogs.ts';
 import { downloadItems } from './download.ts';
 import { Home } from './Home.tsx';
 import { HubAway } from './HubAway.tsx';
 import { useImporting } from './importing.ts';
-import { PresentHost, startPresenting } from './PresentDialog.tsx';
+import { presentItems, startPresenting, stillItem } from './present.ts';
 import { type DecksRoute, presentHash, useDecksRoute } from './route.ts';
 import { saveAllNow, useUnsavedDecks } from './unsavedDecks.ts';
 
@@ -178,14 +178,20 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   useEffect(() => {
     if (loaded && !signedOut && !phone) void offerDraftRecovery('edit');
   }, [loaded, signedOut, phone]);
+  // What `presentItems` reads: the menus that show it are drawn again when either changes.
+  const still = useStillBackgrounds((s) => s.on);
+  const moves = useLibrary(venueMoves);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `still` and `moves` are read inside `stillItem`
   const mode = useMemo<AppMode>(
     () => ({
       decks: true,
       present: startPresenting,
+      presentItems: (id, slideId) => [...presentItems(id, slideId), ...stillItem()],
       downloads: downloadItems,
       share: shareDeck,
       copy: copyDeck,
       remove: (id) => void removeDeck(id),
+      archive: (id) => void archiveDeck(id),
       slidesFrom: async (file, tell) => (await import('./slidesFrom.ts')).slidesFrom(file, tell),
       googleSlides: async (copy, tell) => (await import('./googlePaste.ts')).googleSlides(copy, tell),
       file: (p) => [
@@ -197,7 +203,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
           : []),
       ],
     }),
-    [bible],
+    [bible, still, moves],
   );
 
   let body: ReactNode;
@@ -267,7 +273,6 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
         )}
         <ConfirmHost />
         <ContextMenuHost />
-        <PresentHost />
         {importing && !signedOut && (
           <ErrorBoundary name="decks imports" fallback={() => null}>
             <Suspense fallback={null}>

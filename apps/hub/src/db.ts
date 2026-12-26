@@ -454,8 +454,26 @@ END;
   },
   {
     version: 23,
+    name: 'trash',
+    // What was deleted, for 30 days (design/35 §5): `trash` has a row for each thing somebody deleted, `trash_items` one for
+    // every deck and folder in it, whole: `row` is its row of `presentations` or `folders`, `owner` and `shares` what they
+    // were. What hangs on a deck by its id (its versions, comments, links, fonts, pictures) stays in its own tables until
+    // it is deleted for good. `place` is an owner as in `owners.user_id`, nothing for Booth. `extra`: a deleted team.
+    sql: `
+CREATE TABLE IF NOT EXISTS trash (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, item TEXT NOT NULL, name TEXT NOT NULL, place TEXT, by_name TEXT,
+  at INTEGER NOT NULL, extra TEXT);
+CREATE INDEX IF NOT EXISTS trash_at ON trash(at);
+CREATE TABLE IF NOT EXISTS trash_items (
+  kind TEXT NOT NULL, id TEXT NOT NULL, entry TEXT NOT NULL, owner TEXT, shares TEXT NOT NULL, row TEXT NOT NULL,
+  PRIMARY KEY (kind, id));
+CREATE INDEX IF NOT EXISTS trash_items_entry ON trash_items(entry);
+`,
+  },
+  {
+    version: 24,
     name: 'deck-drafts',
-    // What a person changed in a deck on a phone and has not put in yet (design/28 §17.4, ADR 0029): one draft for a
+    // What a person changed in a deck on a phone and has not put in yet (design/28 §17.4, ADR 0030): one draft for a
     // person and a deck, with the version it was made from. `draft_rev` counts its saves. A draft outlives its deck
     // and the person's access to it (they may take their own words out), and ends with the person. `draft_refs`: the
     // content files a draft names, as `file_refs` has them for the saved versions. Times are ms since the epoch.
@@ -489,7 +507,7 @@ END;
 `,
   },
   {
-    version: 24,
+    version: 25,
     name: 'playlist-revisions',
     // What a playlist was before (design/28 §17.2 step 4): one full copy a version, a few KB each. `since`: when the
     // person began the changes that this version holds (ms). `playlist_times`: when its service begins (HH:MM), beside
@@ -609,9 +627,13 @@ export function migrate(
 export const NEEDS_FORMAT = 'needs_format';
 /**
  * The library format this build knows. 1: private decks (design/34), which a build that does not know them would show to
- * everyone with the edit PIN. Raise it only for the like: data an older build would give away or destroy.
+ * everyone with the edit PIN. 2: decks of teams and the trash (design/35). Raise it only for the like: data an older build would give away or destroy.
  */
-export const LIBRARY_FORMAT = 1;
+export const LIBRARY_FORMAT = 2;
+/** Marks a library with private decks. */
+export const PRIVATE_FORMAT = 1;
+/** Marks one with decks that are a team's, or with something in the trash (design/35): an older build loses both. */
+export const PLACES_FORMAT = 2;
 
 /**
  * Refuses a database that needs a newer ordo, before the migrations, so nothing is written to it. A mark that cannot be
@@ -624,7 +646,7 @@ export function refuseNewerDb(db: DB, format = LIBRARY_FORMAT): void {
     | undefined;
   if (r && !(Number(r.value) <= format))
     throw new Error(
-      'This library needs a newer ordo: it holds private decks, which this version would show to everyone. Start the newer version again.',
+      'This library needs a newer ordo: it holds private or team decks, which this version would show to everyone or lose. Start the newer version again.',
     );
 }
 

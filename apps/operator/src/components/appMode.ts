@@ -17,8 +17,10 @@ export type FileSlides = {
  */
 export type AppMode = {
   decks: boolean;
-  /** Present the deck, from a slide. Absent in Booth. */
+  /** Present the deck on this screen, from a slide. Absent in Booth. */
   present?: (id: string, slideId?: string) => void;
+  /** Every place the deck can be presented, for a menu. Absent in Booth. */
+  presentItems?: (id: string, slideId?: string) => MenuItem[];
   /** The ways to hand the deck out: print, PowerPoint, a deck file. Absent in Booth. */
   downloads?: (id: string) => MenuItem[];
   /** What the File menu does with decks: a new one, a copy, an import. Absent in Booth. */
@@ -29,6 +31,8 @@ export type AppMode = {
   share?: (id: string) => void;
   /** Archives or deletes a deck, whichever is chosen when asked. Absent in Booth. */
   remove?: (id: string) => void;
+  /** With accounts, where Remove is two entries. */
+  archive?: (id: string) => void;
   /** Reads a PowerPoint, PDF or deck file for its slides. Absent in Booth. */
   slidesFrom?: (file: File, tell: (frac: number) => void) => Promise<FileSlides>;
   /** Reads what was copied in Google Slides. Absent in Booth. */

@@ -9,6 +9,15 @@ import { newsWords, outWords, teamHas } from './teamWords.ts';
 
 /** At the head of a team's list: its people, and for its managers the way to look after them. */
 export function TeamHead({ id }: { id: string }) {
+  return id === 'booth' ? (
+    <button type="button" onClick={() => ask({ do: 'booth' })} data-team-people>
+      <Icon name="users" size={16} /> People
+    </button>
+  ) : (
+    <TeamPeople id={id} />
+  );
+}
+function TeamPeople({ id }: { id: string }) {
   const manager = useSession((s) => !!s.me?.person?.teams.find((t) => t.id === id)?.manager);
   return (
     <button type="button" onClick={() => ask({ do: 'team', id })} data-team-people>

@@ -1,7 +1,7 @@
 import type { Presentation } from '@ordo/domain';
 
 /**
- * Drafts of a person in a deck (design/28 §17.4, ADR 0029): what they changed on a phone and have not put in. Only
+ * Drafts of a person in a deck (design/28 §17.4, ADR 0030): what they changed on a phone and have not put in. Only
  * their own, only with an account. What a PIN changes stays on the phone it was made on.
  */
 

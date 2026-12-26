@@ -2106,7 +2106,7 @@ The defaults of questions 17 to 21 (§12) were taken as they stand. All of it wa
 phone; WebKit runs the same specs on CI. None of it has been on a real phone: the rehearsal gate and the device checks
 of §9 are still to be done.
 
-**Step 0, drafts on the hub** (ADR 0029): `apps/hub/src/drafts.ts`, `state/deckDrafts.ts`, `views/editor/phoneDraft.ts`.
+**Step 0, drafts on the hub** (ADR 0030): `apps/hub/src/drafts.ts`, `state/deckDrafts.ts`, `views/editor/phoneDraft.ts`.
 Computers show a waiting draft in the list, over the deck, and before Go live.
 
 **Step 1, the Decks launch**: `decks/phone/`, one chunk that a phone loads when it opens a deck.
@@ -2187,7 +2187,7 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
 
 ### 17.10 Musicians (step 5)
 
-Decided while building, and open to the owner's objection (ADR 0030): **Booth: view**, a fourth level of access between none
+Decided while building, and open to the owner's objection (ADR 0031): **Booth: view**, a fourth level of access between none
 and prepare. It is set on the People page and in invitations like the others.
 
 - They sign in with their own account, on any device, and see Plans, Library and Media: the pages of a phone, on a large

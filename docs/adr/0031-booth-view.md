@@ -1,4 +1,4 @@
-# ADR 0030: a view level in Booth, for musicians
+# ADR 0031: a view level in Booth, for musicians
 
 Status: accepted by default (the owner's plan in [design/28](../design/28-mobile.md) §17.2 left the choice open; it was made
 while building and the owner has not confirmed it). Date: 2026-12-26. Builds on ADR 0025 and 0027.

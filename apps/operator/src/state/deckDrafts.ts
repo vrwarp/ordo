@@ -11,7 +11,7 @@ import { create } from 'zustand';
 import { useSession } from './session.ts';
 
 /**
- * A person's changes that are not in a deck yet, as the hub keeps them (design/28 §17.4, ADR 0029): made on a phone,
+ * A person's changes that are not in a deck yet, as the hub keeps them (design/28 §17.4, ADR 0030): made on a phone,
  * there on every device they sign in on. A PIN has none: what it changes stays on its phone.
  */
 

@@ -1,5 +1,5 @@
 /**
- * What people changed in a deck on a phone and have not put in yet (design/28 §17.4, ADR 0029). One draft for a person
+ * What people changed in a deck on a phone and have not put in yet (design/28 §17.4, ADR 0030). One draft for a person
  * and a deck, with the version it was made from, so that any device of theirs can put it in, look at it or drop it. It
  * is a table of its own: a draft never saves the deck and reaches no revision, no other person and not the live service.
  *

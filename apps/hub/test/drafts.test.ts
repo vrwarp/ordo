@@ -1,5 +1,5 @@
 /**
- * A person's changes that are not in the deck yet (design/28 §17.4, ADR 0029): kept for them alone on every device, put
+ * A person's changes that are not in the deck yet (design/28 §17.4, ADR 0030): kept for them alone on every device, put
  * in by Done and by nothing else, and what becomes of them when the deck or the access to it goes.
  */
 import { cpSync } from 'node:fs';
@@ -200,6 +200,17 @@ describe('a draft whose deck its person has no more', () => {
     expect(await listed(emil, d.id)).toBeUndefined();
   });
 
+  it('waits out the trash, and is whole when the deck is restored', async () => {
+    const deck = await make(maria);
+    await keep(phone, deck.id, { draft: words(deck, 'Written before the trash') });
+    await maria.json(`/presentations/${deck.id}`, { method: 'DELETE' });
+    expect(await listed(phone, deck.id)).toMatchObject({ lost: true, words: ['Written before the trash'] });
+    const row = (await maria.json<{ id: string; item: string }[]>('/trash')).find((t) => t.item === deck.id)!;
+    await maria.json(`/trash/${row.id}/restore`, { method: 'POST' });
+    expect(await listed(phone, deck.id)).not.toHaveProperty('lost');
+    expect(textOf((await draftOf(phone, deck.id))!.draft)).toBe('Written before the trash');
+  });
+
   it('and one of a deleted deck', async () => {
     const d = await make(maria);
     await keep(phone, d.id, { draft: words(d, 'Kept') });
@@ -308,6 +319,24 @@ describe('what a draft names', () => {
       presentations: [{ title: 'Uses it later' }],
     });
     expect((await maria.fetch(`/media/${m.id}?force=1`, { method: 'DELETE' })).status).toBe(204);
+  });
+
+  it('stays when the deck it came from is deleted for good', async () => {
+    const [kept, unused] = [
+      await sendMedia(maria, newPicture(), 'kept.png'),
+      await sendMedia(maria, newPicture(), 'gone.png'),
+    ];
+    const from = await make(maria, words(words(deckOf('From'), 'a'), 'a', { backgroundMediaId: kept.id }));
+    const other = await make(maria, words(deckOf('Other'), 'b', { backgroundMediaId: unused.id }));
+    const to = await make(maria, deckOf('To'));
+    await keep(phone, to.id, { draft: words(to, 'x', { backgroundMediaId: kept.id }) });
+    for (const d of [from, other]) {
+      await maria.json(`/presentations/${d.id}`, { method: 'DELETE' });
+      const row = (await maria.json<{ id: string; item: string }[]>('/trash')).find((t) => t.item === d.id)!;
+      await maria.json(`/trash/${row.id}`, { method: 'DELETE' });
+    }
+    expect(hub.lib.media.get(unused.id)).toBeUndefined();
+    expect(hub.lib.media.get(kept.id)).toBeDefined();
   });
 });
 

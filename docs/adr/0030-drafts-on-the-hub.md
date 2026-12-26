@@ -1,4 +1,4 @@
-# ADR 0029: changes made on a phone wait on the hub until Done
+# ADR 0030: changes made on a phone wait on the hub until Done
 
 Status: accepted (the owner's plan in [design/28](../design/28-mobile.md) §17.4; the points marked "by default" follow
 the proposed answers of its §12, which the owner has not answered yet). Date: 2026-12-26. Builds on ADR 0027.

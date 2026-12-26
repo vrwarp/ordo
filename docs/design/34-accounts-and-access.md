@@ -145,12 +145,16 @@ Set for each person on the People page. The two are independent.
 | Access             | Gives                                                                                                           |
 | ------------------ | --------------------------------------------------------------------------------------------------------------- |
 | **Decks**          | Decks, own files, what is shared with them, and songs to copy. No playlists or booth settings                   |
-| **Booth: view**    | Plans, words and slides to read, for musicians; no slide notes or comments of decks. Changes nothing (ADR 0030) |
+| **Booth: view**    | Plans, words and slides to read, for musicians; no slide notes or comments of decks. Changes nothing (ADR 0031) |
 | **Booth: prepare** | Today's edit PIN: songs, media, playlists. Cannot go live                                                       |
 | **Booth: run**     | Today's operate PIN: also Go live, outputs and settings                                                         |
 | **Admin**          | People, teams, invitations, booth computers and backups. Does not include seeing private decks                  |
 
 ### 4.2 Files
+
+> **Since 0.28.0** ([design/35](35-team-owned-decks.md), [ADR 0029](../adr/0029-decks-that-belong-to-a-team.md)): a deck or folder
+> belongs to a person **or to a team**, Booth being one, and no longer to "the church". A team's people archive and delete what it owns, into
+> the trash for 30 days. Where this section says otherwise, design/35 holds.
 
 - Every deck and folder has one owner. A new deck made in Decks is **private**. What is made in Booth belongs to the
   church and is shared with Booth.
@@ -174,7 +178,7 @@ Set for each person on the People page. The two are independent.
 
 ### 4.3 Teams
 
-A team is a name and a list of people, for sharing only: it does not give access to Decks or Booth. **Anyone with Decks
+A team is a name and a list of people, with decks of its own: it does not give access to Decks or Booth. **Anyone with Decks
 makes a team** and is its first **team manager**; a manager is always one of its people, and there may be several.
 
 | Who          | Can                                                                                           |
@@ -189,7 +193,8 @@ makes a team** and is its first **team manager**; a manager is always one of its
   and the Teams page tells admins that it has none. Teams from before managers have none either until an admin names one.
 - A manager adds people who have Decks already. Inviting somebody to Ordo, and what they may open, stays with admins; the page
   that finds nobody names them.
-- Managing a team gives no right over its files: that is for whoever can edit them, manager or not.
+- What a team owns is its people's to change, and its managers' to move out or delete for good (design/35 §3). What is only shared with it
+  gives a manager no more than anyone else in it.
 - Whoever is put into a team, or made its manager, by somebody else reads so at the top of Decks until they say OK.
 - Making a team, each change of its people and managers, leaving and deleting are in the access log.
 

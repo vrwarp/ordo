@@ -1,0 +1,67 @@
+import type { MenuItem } from '../components/Menu.tsx';
+import { controller } from '../services/controller.ts';
+import {
+  present,
+  setStillBackgrounds,
+  showScreens,
+  type ShowWhere,
+  useStillBackgrounds,
+  venueMoves,
+} from '../services/show.ts';
+import { toast } from '../state/toasts.ts';
+import { useUnsaved } from '../state/unsaved.ts';
+import { presentHash } from './route.ts';
+
+/** Present a deck on this screen (design/31 W5), always: another place is chosen each time (`presentItems`). */
+export function startPresenting(id: string, slideId?: string): void {
+  void begin(id, slideId, 'here');
+}
+
+/** The places the slides can go, for the menus beside Present. */
+export function presentItems(id: string, slideId?: string): MenuItem[] {
+  const to = (where: ShowWhere) => () => void begin(id, slideId, where);
+  return [
+    { label: 'Present on this screen', onSelect: to('here') },
+    { label: 'Present on the other screen', onSelect: to('other') },
+    { label: 'Present in a window for a video call', onSelect: to('window') },
+  ];
+}
+
+/** For a slow computer, where the venue's generated backgrounds move: a setting of this computer. */
+export function stillItem(): MenuItem[] {
+  if (!venueMoves()) return [];
+  const { on } = useStillBackgrounds.getState();
+  return [
+    {
+      label: 'Still backgrounds (for a slow computer)',
+      checked: on,
+      toggle: true,
+      onSelect: () => setStillBackgrounds(!on),
+    },
+  ];
+}
+
+async function begin(id: string, slideId: string | undefined, where: ShowWhere): Promise<void> {
+  const ctl = controller();
+  if (!ctl) return;
+  // The draft first: the show is made from the saved deck. Both waits end well inside the click's allowance.
+  const draft = useUnsaved.getState().items[`pres:${id}`];
+  if (draft && !(await draft.save())) return;
+  const screens = where === 'other' ? await showScreens() : undefined;
+  if (where === 'other' && (screens?.length ?? 0) < 2) {
+    toast(
+      'No second screen was found. Connect one and allow this page to use it, or present on this screen.',
+      'warn',
+    );
+    return;
+  }
+  if (!present(ctl, id, slideId, where, screens)) {
+    toast(
+      'The browser blocked the window for the slides. Allow pop-ups for this page and try again.',
+      'error',
+      10_000,
+    );
+    return;
+  }
+  location.hash = presentHash(id);
+}

@@ -120,6 +120,7 @@ export async function askPlaylistCheck(id: string): Promise<void> {
           why: m.why,
           ...(m.yours ? { yours: true } : {}),
           ...(m.owner ? { owner: m.owner } : {}),
+          ...(m.restore ? { restore: m.restore } : {}),
         };
     }
     if (usePlaylistChecks.getState()[id] === entry) set(id, { key, at: Date.now(), decks });

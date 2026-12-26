@@ -7,11 +7,12 @@
  */
 import type { Playlist, Presentation } from '@ordo/domain';
 import { ACCOUNT_CODES, type PlaylistCheckRes } from '@ordo/protocol';
-import { mayBooth, type OwnedKind, type Viewer, worksInBooth } from './access.ts';
+import { mayBooth, type OwnedKind, teamOf, type Viewer, worksInBooth } from './access.ts';
 import type { Drafts } from './drafts.ts';
 import { badRequest, conflict, HttpError } from './errors.ts';
 import { type Library, slideFilesMissing } from './library.ts';
 import { mediaIdsIn, playlistPresentationIds } from './liveview.ts';
+import { trashedDeck } from './places.ts';
 import { type Maker, makerScope } from './reqctx.ts';
 
 /** What Booth has, whoever sits there: what it is shown and may go live with (§4.4). */
@@ -60,6 +61,8 @@ export function checkSong(lib: Library, v: Viewer, deck?: string): void {
       'Songs belong to Booth, where you cannot change anything.',
     );
   if (deck === undefined) return;
+  if (teamOf(lib.access.ownerOf('presentation', deck)))
+    throw badRequest('Songs belong to Booth. Move this deck to Booth first.', ACCOUNT_CODES.boothsOwn);
   if (!lib.access.church('presentation', deck)) lib.access.need(v, 'presentation', deck, 'own');
   if (!lib.access.inBooth(deck))
     throw badRequest('Songs belong to Booth. Share this deck with Booth first.', ACCOUNT_CODES.boothsOwn);
@@ -76,15 +79,35 @@ export function checkDeckChange(lib: Library, v: Viewer, id: string, next: Prese
     .get(id) as { folderId: string | null; archived: number; kind: string } | undefined;
   if (!row) return;
   if ((next.folderId || null) !== (row.folderId || null))
-    lib.access.needMove(v, 'presentation', id, next.folderId || undefined);
+    staysPut(lib, v, 'presentation', id, next.folderId || undefined);
   if ((next.archived === true) !== (row.archived === 1)) lib.access.need(v, 'presentation', id, 'manage');
   if (next.kind === 'song' && row.kind !== 'song') checkSong(lib, v, id);
+}
+
+/**
+ * A save may put something into another folder of the place it lives in. Giving it to a team, or taking it from one, is
+ * never a side effect of a save: that is `Places.move`, which says so first and can be undone.
+ */
+function staysPut(
+  lib: Library,
+  v: Viewer,
+  kind: 'presentation' | 'folder',
+  id: string,
+  folder: string | undefined,
+): void {
+  const { owner } = lib.access.planMove(v, kind, id, { folder });
+  if (owner !== (lib.access.ownerOf(kind, id) ?? null))
+    throw new HttpError(
+      409,
+      ACCOUNT_CODES.otherPlace,
+      'That folder is in another place, and moving something there gives it away. Use “Move…” in Decks.',
+    );
 }
 
 /** A folder goes into another one: whose it is, and never into itself. */
 export function checkFolderMove(lib: Library, v: Viewer, id: string, to: string | undefined): void {
   if (v.kind === 'all' || (to ?? undefined) === lib.access.folderOf('folder', id)) return;
-  lib.access.needMove(v, 'folder', id, to);
+  staysPut(lib, v, 'folder', id, to);
   if (to !== undefined && lib.access.folderInside(to, id))
     throw badRequest('A folder cannot go into itself.', 'into_itself');
 }
@@ -181,8 +204,10 @@ function playlistMissing(lib: Library, v: Viewer, p: Playlist): PlaylistCheckRes
   const missing: PlaylistCheckRes['missing'] = [];
   for (const it of p.items) {
     if (it.kind !== 'presentation') continue;
-    if (!lib.presentations.has(it.presentationId)) missing.push({ itemId: it.id, why: 'gone' });
-    else if (!lib.access.inBooth(it.presentationId)) {
+    if (!lib.presentations.has(it.presentationId)) {
+      const t = trashedDeck(lib, v, it.presentationId);
+      missing.push({ itemId: it.id, ...(t ? { why: 'trash' as const, ...t } : { why: 'gone' as const }) });
+    } else if (!lib.access.inBooth(it.presentationId)) {
       const g = lib.access.grants('presentation', it.presentationId);
       missing.push({
         itemId: it.id,

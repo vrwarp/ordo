@@ -42,6 +42,7 @@ an ADR.
 | [prd/11-presenting-decks.md](prd/11-presenting-decks.md)                 | A deck presented by its author, as in PowerPoint and Google Slides (CUJs); partly built (Decks) |
 | [prd/12-teams.md](prd/12-teams.md)                                       | Teams: who makes and manages them, and what they do for Decks and Booth                         |
 | [prd/13-sharing.md](prd/13-sharing.md)                                   | Sharing: who may share, move and take out a deck, and what its owner is told                    |
+| [prd/14-team-decks.md](prd/14-team-decks.md)                             | Decks that belong to a team, Booth as a team, the trash (CUJs)                                  |
 
 ### Technical design
 
@@ -83,6 +84,7 @@ an ADR.
 | [design/32-motion-background-generator.md](design/32-motion-background-generator.md) | First version built (0.18.0, off by default), with a mixer and a finder; the rest a proposal: abstract motion backgrounds generated on the output's GPU: layered, never looping, and able to follow the song; a scripture-named preset collection |
 | [design/33-decks-bible-verses.md](design/33-decks-bible-verses.md)                   | Built (0.20.0): Bible verses in Decks as ordinary text that knows its verses: a typed reference becomes the verse, long readings as slides, fixing where they split                                                                               |
 | [design/34-accounts-and-access.md](design/34-accounts-and-access.md)                 | Accounts with Google, access to Decks and Booth, private and shared files, teams, the booth computer and its PIN: proposed                                                                                                                        |
+| [design/35-team-owned-decks.md](design/35-team-owned-decks.md)                       | Decks that belong to a team, Booth as a built-in team, and a trash                                                                                                                                                                                |
 
 ## Glossary
 

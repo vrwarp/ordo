@@ -20,7 +20,7 @@ import {
 import { secondWords } from './useDeckEditing.ts';
 
 /**
- * Editing on a phone (design/28 §17.4, ADR 0029): a change waits as this person's draft, on the hub within a second or
+ * Editing on a phone (design/28 §17.4, ADR 0030): a change waits as this person's draft, on the hub within a second or
  * two and on this phone at once, and goes into the deck with Done and with nothing else. Without an account the draft is
  * on this phone only.
  */

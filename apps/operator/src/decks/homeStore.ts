@@ -5,7 +5,15 @@ import { mayEdit } from '../lib/access.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
 import { useLibrary } from '../state/library.ts';
 import { useSession } from '../state/session.ts';
-import { type HomeLists, homeLists, type Open, type Place, type Reader } from './deckList.ts';
+import {
+  type HomeLists,
+  homeLists,
+  type Open,
+  type Place,
+  placeOfTeam,
+  type Reader,
+  teamIn,
+} from './deckList.ts';
 
 /**
  * What Home has open: a place of the side list (accounts only), and a folder. New decks and imports go into that folder.
@@ -69,9 +77,20 @@ export function landing(l: HomeLists | undefined, folderId: string | undefined):
   return l.folders.has(folderId) && (!a || mayEdit(a)) ? folderId : undefined;
 }
 
+/**
+ * Whose a new deck is that goes into no folder: the open team's; in every other place the first one's, My decks. `query`:
+ * how the hub is told (`?place=`); in a folder it is whose the folder is.
+ */
+export const newIn = (place: Place | undefined, folderId?: string): string | undefined =>
+  folderId || (place === 'booth' && looksAtBooth()) ? undefined : teamIn(place);
+/** Someone who only looks at Booth (design/28 §17.10) sees it as a place, and puts nothing there and takes nothing out. */
+export const looksAtBooth = (): boolean => useSession.getState().me?.person?.booth === 'view';
+export const placeQuery = (team: string | undefined): string =>
+  team ? `place=${encodeURIComponent(team)}` : '';
+
 /** Something new comes from here: Home shows the list it lands in, or its maker would look for it in the wrong one. */
-export function goWhereItLands(folderId: string | undefined): void {
+export function goWhereItLands(folderId: string | undefined, team?: string): void {
   const l = homeListsNow();
   if (!l || folderId) return;
-  openPlace(l.shelves[0]!.place);
+  openPlace(team ? placeOfTeam(team) : l.shelves[0]!.place);
 }

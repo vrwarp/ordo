@@ -1,5 +1,5 @@
 /**
- * Booth: view (design/28 §17.10, ADR 0030): a musician reads the plans, the words and the slides, on any device, and can
+ * Booth: view (design/28 §17.10, ADR 0031): a musician reads the plans, the words and the slides, on any device, and can
  * change nothing; the notes and comments of a deck that they see only because Booth has it are not for them.
  */
 import { newId, type Playlist, type Presentation } from '@ordo/domain';
@@ -52,6 +52,35 @@ afterAll(async () => {
 });
 
 describe('someone who only looks at Booth', () => {
+  it('keeps nothing of Booth as a team: no making, moving, deleting or restoring there', async () => {
+    const status = async (c: Client, path: string, init?: Parameters<Client['fetch']>[1]) =>
+      (await c.fetch(path, init)).status;
+    const extra = await make(tom, 'slides', 'Notices', NOTE);
+    expect((await samDecks.fetch(`/presentations/${extra.id}`)).status).toBe(200);
+    const mine = await samDecks.json<Presentation>('/presentations', {
+      method: 'POST',
+      json: deckOf('Mine') as unknown as Presentation,
+    });
+    const body = { method: 'POST', json: deckOf('For Booth') as unknown as Presentation };
+    expect(await status(samDecks, '/presentations?place=booth', body)).toBe(403);
+    const into = { method: 'POST', json: { place: 'booth' } };
+    expect(await status(samDecks, `/presentations/${mine.id}/move`, into)).toBe(403);
+    expect(
+      await status(samDecks, `/presentations/${extra.id}/move`, { method: 'POST', json: { place: 'mine' } }),
+    ).toBe(403);
+    expect(await status(samDecks, `/presentations/${extra.id}`, { method: 'DELETE' })).toBe(403);
+    // Tom deletes it: it is in Booth's trash, which is not Sam's to see or to bring back.
+    expect(
+      await status(signIn(hub, tom.id, 'decks'), `/presentations/${extra.id}`, { method: 'DELETE' }),
+    ).toBe(204);
+    const trash = await signIn(hub, tom.id, 'decks').json<{ id: string; item: string }[]>('/trash');
+    const row = trash.find((t) => t.item === extra.id)!;
+    expect(await samDecks.json<{ item: string }[]>('/trash')).toEqual([]);
+    expect(await status(samDecks, `/trash/${row.id}/restore`, { method: 'POST' })).toBe(404);
+    const who = await samDecks.json<{ members: { name: string; can: string }[] }>('/teams/booth');
+    expect(who.members.find((m) => m.name === 'Sam')?.can).toBe('view');
+  });
+
   it('is told so, whatever cap their sign-in asked for', async () => {
     expect(await sam.json<AuthMeRes>('/auth/me')).toMatchObject({
       role: 'edit',

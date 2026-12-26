@@ -118,10 +118,10 @@ const BASE = 'http://localhost:5173/ordo/';
   await page.waitForTimeout(2500);
   // J21
   await page.locator('.ed-slide-card').first().click();
-  await page.getByRole('button', { name: 'Present', exact: true }).click();
+  await page.getByRole('button', { name: 'Where to present' }).click();
   await shot('21-where');
   const opened = ctx.waitForEvent('page');
-  await page.getByRole('button', { name: /A window for a video call/ }).click();
+  await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
   const show = await opened;
   await show.setViewportSize({ width: 1280, height: 720 });
   await page.bringToFront();

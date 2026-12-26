@@ -9,7 +9,7 @@ export function Toasts({ all = false }: { all?: boolean }) {
   // On desktop (fine pointer), routine ok/info confirmations render inline in StatusBar;
   // floating HUD alerts are reserved for warnings, errors, and sticky notices.
   const visible =
-    coarse || all ? list : list.filter((t) => t.kind === 'warn' || t.kind === 'error' || t.sticky);
+    coarse || all ? list : list.filter((t) => t.kind === 'warn' || t.kind === 'error' || t.sticky || t.act);
   if (visible.length === 0) return null;
   return (
     <div className="toasts no-print">
@@ -18,6 +18,18 @@ export function Toasts({ all = false }: { all?: boolean }) {
           <span className="grow" style={{ whiteSpace: 'pre-line' }}>
             {t.text}
           </span>
+          {t.act && (
+            <button
+              type="button"
+              className="small toast-act"
+              onClick={() => {
+                dismissToast(t.id);
+                t.act!.run();
+              }}
+            >
+              {t.act.label}
+            </button>
+          )}
           <button
             type="button"
             className="ghost small"

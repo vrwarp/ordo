@@ -2,8 +2,8 @@ import type { BibleRef, BibleVerse } from './bibleRef.ts';
 
 /**
  * The World English Bible, Protestant edition, that comes with ordo (design/33 §6): the hub and the demo answer from
- * the same file (apps/hub/assets/bible). It is `web-protestant` everywhere but on screen, where it is "WEBP": the
- * picture format of that name is all over ordo.
+ * the same file (apps/hub/assets/bible). It is `web-protestant` everywhere but on screen, where it is "WEB-P"
+ * (typed "webp" too): the picture format of that name is all over ordo.
  */
 export const WEB_PROTESTANT = 'web-protestant';
 export const WEB_PROTESTANT_NAME = 'World English Bible, Protestant edition';

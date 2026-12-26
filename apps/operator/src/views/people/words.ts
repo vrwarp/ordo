@@ -222,6 +222,14 @@ function sentence(r: AccessLogRow): string {
       return `${who} gave ${name} ${rest.startsWith(`from ${who} to `) ? rest.slice(`from ${who} `.length) : rest}.`;
     case 'move':
       return `${who} moved ${name}: ${rest}.`;
+    case 'trash':
+      return `${who} put ${about} into the trash.`;
+    case 'restore':
+      return `${who} restored ${about} from the trash.`;
+    case 'purge':
+      return `${who} deleted ${about} for good.`;
+    case 'moved_to_booth':
+      return `With the update of ordo, ${about}.`;
     case 'link':
       return `${who} made a link to a deck, for people without an account.`;
     case 'link_ended':

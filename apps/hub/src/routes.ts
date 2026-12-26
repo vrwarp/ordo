@@ -75,7 +75,16 @@ import {
 import { browserFontsOn, type HubConfig } from './config.ts';
 import type { DiskFloor } from './diskfloor.ts';
 import { writeTx } from './db.ts';
-import { badRequest, conflict, gone, HttpError, locked, notFound, unauthorized } from './errors.ts';
+import {
+  badRequest,
+  conflict,
+  forbidden,
+  gone,
+  HttpError,
+  locked,
+  notFound,
+  unauthorized,
+} from './errors.ts';
 import type { FontService } from './fonts/service.ts';
 import type { ImportService } from './imports.ts';
 import type { PrerenderKeys } from './prerenderkeys.ts';
@@ -94,9 +103,18 @@ import {
 import { LiveRejection, type LiveService } from './live.ts';
 import type { LogRing } from './log.ts';
 import { MAX_SVG_RASTER_BYTES, type MediaService } from './media/service.ts';
-import { makerScope, pacedScope } from './reqctx.ts';
+import { type Maker, makerScope, pacedScope } from './reqctx.ts';
+import { Trash } from './trash.ts';
 import type { Guard } from './http.ts';
-import { makerOf, mayBooth, onlyLooks, type OwnedKind, type Viewer } from './access.ts';
+import {
+  makerOf,
+  mayBooth,
+  onlyLooks,
+  type OwnedKind,
+  teamOwner,
+  type Viewer,
+  worksInBooth,
+} from './access.ts';
 import { logAccess } from './accesslog.ts';
 import {
   asBooth,
@@ -621,10 +639,28 @@ export function routeFn(app: FastifyInstance, opts: { paced: boolean }) {
                 : handler.call(this, req, reply);
             // Whose the things this request makes are (design/34 §4.2): on a hub without accounts everything is the
             // church's, and no scope is entered.
-            return req.viewer.kind === 'all' ? run() : makerScope.run(makerOf(p, appOf(req)), run);
+            return req.viewer.kind === 'all' ? run() : makerScope.run(makerFor(req), run);
           }
         : handler,
     });
+}
+
+/**
+ * Whose what this request makes is. `?place=` (`mine`, `booth` or a team's id) says where it is made, for a page of Decks
+ * that shows a place (design/35 §6); somebody who is not in it cannot make things for it.
+ */
+function makerFor(req: FastifyRequest): Maker {
+  const plain = makerOf(req.principal, appOf(req));
+  const place = req.method === 'POST' ? (req.query as Record<string, unknown> | undefined)?.place : undefined;
+  if (typeof place !== 'string' || !place || place === 'mine') return plain;
+  const v = req.viewer;
+  if (place === 'booth') {
+    if (!worksInBooth(v)) throw forbidden('Only somebody who works in Booth can make things there.');
+    return { owner: null, booth: true, everyone: false };
+  }
+  if (v.kind !== 'person' || !v.decks || !v.teams.includes(place))
+    throw forbidden('Only somebody in this team can make things there.');
+  return { owner: teamOwner(place), booth: false, everyone: false };
 }
 
 /** Which app a request says it is from (`HEADER_APP`); it opens nothing, it only narrows (design/34 §4.4). */
@@ -790,6 +826,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   drafts.prune();
   const editing = new Editing();
   const sharing = new Sharing(lib);
+  const trash = new Trash(hub);
   const bible = new Bible(lib);
   /**
    * A slide kept as a slide file (import-files, Q54) keeps its simple copy as it is beside its file: the picture and the
@@ -1042,7 +1079,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     hub.imports.pptx.followUp(saved);
     return saved;
   });
-  // A person's changes that are not in the deck yet (design/28 §17.4, ADR 0029): theirs alone, kept while the deck is
+  // A person's changes that are not in the deck yet (design/28 §17.4, ADR 0030): theirs alone, kept while the deck is
   // live too, since a draft never touches it.
   const draftBy = (req: FastifyRequest): string => {
     if (req.viewer.kind === 'person') return req.viewer.id;
@@ -1313,10 +1350,15 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     '/presentations/:id',
     'decks',
     'full',
-    { of: 'presentation', need: 'own' },
+    { of: 'presentation', need: 'manage' },
     async (req, reply) => {
       const id = params(req).id!;
       assertPresentationUnlocked(id);
+      if (lib.access.on) {
+        lib.presentations.mustExist(id);
+        trash.put(req, 'presentation', id);
+        return reply.code(204).send();
+      }
       if (!lib.presentations.delete(id)) throw gone('presentation');
       lib.db.prepare(`DELETE FROM presentation_revisions WHERE presentation_id = ?`).run(id);
       await hub.prerenders.forget(id);
@@ -1637,8 +1679,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     lib.emit([{ kind: 'folder', id, rev: saved.rev, entity: saved }]);
     return saved;
   });
-  route('DELETE', '/folders/:id', 'decks', 'full', { of: 'folder', need: 'own' }, async (req, reply) => {
+  route('DELETE', '/folders/:id', 'decks', 'full', { of: 'folder', need: 'manage' }, async (req, reply) => {
     const id = params(req).id!;
+    if (lib.access.on) {
+      lib.folders.mustExist(id);
+      trash.put(req, 'folder', id);
+      return reply.code(204).send();
+    }
     if (!lib.folders.delete(id)) throw gone('folder');
     lib.emit([{ kind: 'folder', id, deleted: true }]);
     return reply.code(204).send();
@@ -1719,7 +1766,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     lib.emit([{ kind: 'media', id, rev: saved.rev, entity: saved }]);
     return saved;
   });
-  route('DELETE', '/media/:id', 'decks', 'full', { of: 'media', need: 'own' }, async (req, reply) => {
+  route('DELETE', '/media/:id', 'decks', 'full', { of: 'media', need: 'manage' }, async (req, reply) => {
     const id = params(req).id!;
     if (live.locks().media.has(id)) throw locked('This media is used by the live playlist');
     const m = lib.media.must(id);
@@ -1752,7 +1799,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     return reply.code(204).send();
   });
   // "Add to shared media" (design/34 §4.3): from now on the church's, for everyone. Nothing about who had it stays.
-  route('POST', '/media/:id/share', 'decks', 'full', { of: 'media', need: 'own' }, async (req) => {
+  route('POST', '/media/:id/share', 'decks', 'full', { of: 'media', need: 'manage' }, async (req) => {
     const id = params(req).id!;
     const m = lib.media.must(id);
     if (lib.access.church('media', id)) return m;

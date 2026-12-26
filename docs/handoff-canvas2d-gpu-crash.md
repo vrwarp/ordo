@@ -72,7 +72,11 @@ The test itself, as written and unwrapped, with the WebGPU crash test beside it,
   canvas is uncovered before its first frame is on the screen. Not touched here; `neverBlack` does not see it.
 - **A crash within a second of a GO** finds the bytes of the cue before it (the hold shows that cue, and says so in
   `holdCue`), or none after the first GO of a window (the hold is the lost canvas, as before the fix). The WebGPU
-  crash test crashes right after the first copy and is in the second case.
+  crash test crashed right after the first copy and was in the second case: measured, that hold is white for about
+  0.5 s (the context is lost) and then black until the rebuild at about 2 s (the browser restores the context blank).
+  The test failed when a sample met the black part (CI, 2026-12-26) and passed on the white one. It now waits for the
+  kept bytes (`holdKept` of the window's test state) and checks the picture itself, so white fails too. The limit
+  itself stands.
 - A GO in the 3 s after the browser restored the context is drawn at once and uncovers the canvas early; the new GPU
   process may then still be cold, and that frame can come late (as every frame did before the fix).
 
