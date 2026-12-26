@@ -253,7 +253,7 @@ that an import can hold.
 | 0     | Add these counts to `tools/pptx-fidelity`'s census; run it on the private set | The numbers of §3 no longer rest on two sources                               |
 | 1     | `Slide.build`, steps in the reducer, import, state pictures with Appear and Fade; slide timings | Every deck takes PowerPoint's number of clicks (J9 in prd/11)                 |
 | 2     | The masks, shifts and turns, for transitions and animations; written to the PowerPoint export        | 56 of 70 decks have the right transitions; 61 % of animated slides are exact  |
-| 3     | The Animate panel; the transition of one slide                                                | Decks made in ordo can have them                                              |
+| 3     | The Motion panel; the transition of one slide                                                 | Decks made in ordo can have them                                              |
 | 4     | Moving parts: Float, Fly, Zoom, Peek, Spin                                                    | 94 % of animated slides are exact; Google's list is covered |
 | Later | Morph, by letter, emphasis but Spin                                                           | Only if the counts of phase 0 ask for it                                      |
 
@@ -264,7 +264,47 @@ out.
 compositors, and masks at weight 0 and 1 equal to the plain pictures. Import: clicks per slide over the reference decks
 against a count from the XML. Missed frames during an effect at 4K.
 
-## 7. To decide
+## 7. Phase 1, piece by piece
+
+Each piece can be merged alone. Until piece 5 no deck has a `build`, so nothing changes for anyone before then.
+
+1. **The counts** (phase 0). §3's census goes into `tools/pptx-fidelity`, with a count of clicks per slide taken from the XML.
+   Piece 5 is tested against it.
+2. **The model** (`packages/domain`). `Slide.build` in `schemas.ts`, with `.catch(undefined)` as `Slide.transition` has. Two pure
+   functions: `buildSteps(slide)` groups the effects by click, and `slideAtStep(slide, step)` is the slide with what is still to come
+   left out: a paragraph by `TextPara.hidden`, so the text does not move, and an object by leaving it out. `expandCues`
+   puts the number of clicks on the cue when the item plays them. `PlaylistItem` gets the switch (`clicks`).
+3. **Going forward and back** (`packages/live-state`). `step: { n, at }` beside `live` in `LiveState`, not inside the slide layer:
+   - the layer's own `at` must not change on a click, or the slide's transition and its timer would start again;
+   - the layer is empty while the words are hidden, and the place in the slide has to survive that.
+
+   `next` and `prev` as in §5.2; `go`, `goToSection` and `nextItem` start at step 0. A loop shows finished slides. A new protocol
+   version goes with it, and the hub's journal replays old events to the same state.
+4. **On the screens** (`packages/renderer`, `apps/output`). `planFrame` draws `slideAtStep`, and the step is part of the slide's
+   key. A click takes its fade from the effect and not from the cue. The next step is prepared as the next slide is
+   now. "After previous" and delays give a click more than one picture; each screen works out which one from `step.at`. Pre-rendering
+   leaves animated parts out of its picture. Stage and thumbnails keep the finished slide.
+5. **Import** (`packages/pptx-scene/timing.ts`, `packages/importers`). The main sequence is read into `build`, with the limits the reader
+   has now (`MAX_TIMING_NODES`). What cannot be drawn yet becomes a fade, or for an emphasis effect a click where nothing
+   moves, so **the number of clicks is always the file's**. `sanitize.ts` copies the field. The report says what looks different.
+   Decks imported before this keep showing finished slides until they are imported again.
+6. **What people see** (`apps/operator`). The speaker's screen: dots and "click 2 of 4", the next click beside the next slide. Booth: the switch
+   under the item's settings, "4 clicks" on a tile, "2 of 4" on the live one. Shared links play clicks as a show does.
+7. **Editing keeps it in order.** Deleting, copying, splitting or joining a paragraph or object, and undo, keep `build` pointing at the right
+   things. An effect whose object is gone is dropped.
+8. **Slide timings.** A slide with "after N seconds" moves on by itself outside a loop too, N seconds after it came up and not before
+   its last effect has ended. It stops at the item's last slide. In Booth it follows the same switch as the clicks.
+
+**Done when** a Google export and a PowerPoint file with paragraphs, objects, exits and "with/after previous" take the
+same number of clicks in ordo as in their own program, forward and back; a screen that is reloaded in the middle of a slide comes back at the
+same click; and a playlist with the switch off gives exactly today's cues and pictures.
+
+**Risks.** Fast clicking at 4K, where each step is a full picture (measured in piece 4, before piece 5 turns it on). Slides with many
+steps under the pre-render limit. A remote or Stream Deck whose user expects one press per slide: the switch in Booth is the answer.
+
+prd/11 has to change with piece 5: "Out of scope" there rules out exit and emphasis effects, and phase 2 changes its line on transitions.
+
+## 8. To decide
 
 1. **Do imported clicks count in Booth?** Suggested: on in Decks; in Booth off, with a switch on the playlist item, since a volunteer
    counts one GO per slide.
