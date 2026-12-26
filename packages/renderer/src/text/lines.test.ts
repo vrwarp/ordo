@@ -329,7 +329,7 @@ describe('soft paragraphs', () => {
 describe('trailing whitespace of an imported text (`pptText`, PowerPoint for the web, measured)', () => {
   it('hangs outside the alignment at the end of a paragraph and before an a:br, as at a wrap', () => {
     const style = { align: 'center', pptText: true, lineModel: 'office' } as const;
-    const l = layout(obj('ab \nab \nab', { ...style }, box(100), { paras: [null, { soft: true }] }));
+    const l = layout(obj('ab \nab \nab', style, { ...box(100), paras: [null, { soft: true }] }));
     expect(l.lines.map((x) => [x.x, x.w])).toEqual([
       [40, 20],
       [40, 20],

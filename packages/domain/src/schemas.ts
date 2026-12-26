@@ -1572,6 +1572,8 @@ export type Media = z.infer<typeof Media>;
 export const FontStandIn = z.object({
   family: z.string().min(1).max(300),
   weight: z.number().min(0).max(1000),
+  /** The size it is drawn at, as a share of the text's (`FontMatchFace.scale`); absent: 1. */
+  scale: z.number().min(0.5).max(2).optional().catch(undefined),
 });
 export type FontStandIn = z.infer<typeof FontStandIn>;
 

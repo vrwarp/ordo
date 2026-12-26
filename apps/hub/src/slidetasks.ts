@@ -149,7 +149,7 @@ export type PrerenderKeysTaskInput = {
     scope?: string;
   }[];
   /** The library's faces, bundled ones included, and deck-embedded ones while ORDO_EMBEDDED_FONTS is on. */
-  fonts: { family: string; hash: string; scope?: string }[];
+  fonts: { family: string; hash: string; scope?: string; scale?: number }[];
   /**
    * B2 (`movingOn`): true keys a slide whose inline record has a live set only while that set still fits it
    * (`liveSetHolds`), else none (`skipped`). Absent or false: keyed as before B2 (the screens draw such a slide live
@@ -217,6 +217,7 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
     family: f.family,
     file: { hash: f.hash },
     ...(f.scope ? { scope: f.scope } : {}),
+    ...(f.scale ? { scale: f.scale } : {}),
   }));
   const out: PrerenderKeysTaskOutput['keys'] = [];
   for (const s of input.slides) {

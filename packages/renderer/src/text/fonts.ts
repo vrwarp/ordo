@@ -1,10 +1,16 @@
 import { DEFAULT_FONT, SCRIPT_FALLBACK_FONTS } from '@ordo/domain';
 
-import { metricCompatible } from './metricFamilies.ts';
+import { metricCompatible, sizeAdjust } from './metricFamilies.ts';
 import type { OutlineFace } from './sfnt/glyf.ts';
 import type { FaceRequest, FontEnv } from './types.ts';
 
-export { METRIC_FAMILIES, metricCompatible, type StandInFields, standInFields } from './metricFamilies.ts';
+export {
+  METRIC_FAMILIES,
+  metricCompatible,
+  sizeAdjust,
+  type StandInFields,
+  standInFields,
+} from './metricFamilies.ts';
 
 /*
  * The font resolver (design/27 §10). Owner: fonts (E).
@@ -130,6 +136,8 @@ export type FontFile = {
    * (`sync`). Any other face goes on drawing when its family leaves the list.
    */
   standIn?: boolean;
+  /** A font match's size as a share of the text's (`FontMatchFace.scale`); absent: 1. */
+  scale?: number;
 };
 
 /** What a face needs to be once created: a FontFace, or a test double. */
@@ -192,7 +200,7 @@ export type FontSyncResult = {
 
 /** The identity of a face within its family: its file, its descriptors and whether it is a stand-in or a match's. */
 export function faceKey(f: FontFile): string {
-  return `${f.hash}|${f.weight}|${f.style}|${f.unicodeRange ?? ''}${f.substitute === true ? '|substitute' : ''}${f.standIn === true ? '|standin' : ''}`;
+  return `${f.hash}|${f.weight}|${f.style}|${f.unicodeRange ?? ''}${f.substitute === true ? '|substitute' : ''}${f.standIn === true ? '|standin' : ''}${f.scale ? `|x${f.scale}` : ''}`;
 }
 
 /** 'o' + hash8 of the scope, the family and its sorted face keys: the base of a family's internal name. */
@@ -658,7 +666,8 @@ export class FontResolver implements FontEnv {
           const { outlineFace } = await read();
           const face = outlineFace(new Uint8Array(data));
           if (face) {
-            e.face = face;
+            // Drawn at another size: as many more units to the em.
+            e.face = f.scale ? { ...face, upm: face.upm / f.scale } : face;
             e.bytes = data.byteLength;
           }
         }
@@ -896,6 +905,7 @@ export class FontResolver implements FontEnv {
       const data = known ?? (await this.#timed(host.data(file), 'reading the font'));
       const descriptors: FontFaceDescriptors = { weight: String(file.weight), style: file.style };
       if (file.unicodeRange) descriptors.unicodeRange = file.unicodeRange;
+      Object.assign(descriptors, sizeAdjust(file.scale));
       const face = (host.face ?? defaultFace)(name, data, descriptors);
       await this.#timed(face.load(), 'loading the font');
       return { key, file, face, data, error: '' };

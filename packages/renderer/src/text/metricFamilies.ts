@@ -77,14 +77,23 @@ export function fallbacksFor(family: string, fallbacks: readonly string[]): read
 }
 
 /** The fields of a stand-in's face a drawer needs (`FontFile`, `FontLoad` and the workers' own font messages). */
-export type StandInFields = { standIn?: true; substitute?: true };
+export type StandInFields = { standIn?: true; substitute?: true; scale?: number };
 
 /**
  * What a library row adds to the face a drawer registers for it: nothing for a font of its own; for a stand-in
- * (`Font.standIn`) `standIn`, and `substitute` unless its face has the missing family's widths (Gelasio for Georgia).
+ * (`Font.standIn`) `standIn`, and `substitute` unless its face has the missing family's widths (Gelasio for Georgia), and the `scale` it is drawn at.
  * Every mapper of a `Font` to a drawer's face spreads it, over `visibleFonts(...)` of the whole list.
  */
 export function standInFields(f: Pick<Font, 'family' | 'standIn'>): StandInFields {
   if (!f.standIn) return {};
-  return { standIn: true, ...(metricCompatible(f.family, f.standIn.family) ? {} : { substitute: true }) };
+  return {
+    standIn: true,
+    ...(metricCompatible(f.family, f.standIn.family) ? {} : { substitute: true }),
+    ...(f.standIn.scale ? { scale: f.standIn.scale } : {}),
+  };
+}
+
+/** The FontFace descriptor of a face drawn at `scale` times the text's size; nothing for 1. */
+export function sizeAdjust(scale: number | undefined): { sizeAdjust?: string } {
+  return scale ? { sizeAdjust: `${Math.round(scale * 1000) / 10}%` } : {};
 }

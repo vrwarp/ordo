@@ -27,6 +27,7 @@ import {
   slideMediaIds,
   stillFile,
   WORDART_ON,
+  scaleField,
 } from '@ordo/domain';
 import { ADJ_WIDE_ON } from '@ordo/domain/adjWide.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
@@ -419,7 +420,10 @@ export class PrerenderKeys {
     const chain = new Set([...uses.fonts.map(lower), ...FALLBACK_FAMILIES]);
     const faces = this.faces()
       .filter((f) => chain.has(lower(f.family)) && (!f.scope || f.scope === scope))
-      .map((f) => (f.scope ? [lower(f.family), f.hash, f.scope] : [lower(f.family), f.hash]))
+      .map((f) => {
+        const file = f.scale ? `${f.hash}|x${f.scale}` : f.hash;
+        return f.scope ? [lower(f.family), file, f.scope] : [lower(f.family), file];
+      })
       .sort((a, b) => (a[0]! + a[1]!).localeCompare(b[0]! + b[1]!));
     const stable: Record<string, unknown> = { ...slide };
     for (const k of UNDRAWN) delete stable[k];
@@ -534,11 +538,14 @@ export class PrerenderKeys {
     };
   }
 
-  private faces(): { family: string; hash: string; scope?: string }[] {
+  private faces(): PrerenderKeysTaskInput['fonts'] {
     // Deck-embedded faces only while ORDO_EMBEDDED_FONTS is on (`listFonts`): off, every key is the library's.
-    this.faceCache ??= this.lib
-      .listFonts()
-      .map((f) => ({ family: f.family, hash: f.file.hash, ...(f.scope ? { scope: f.scope } : {}) }));
+    this.faceCache ??= this.lib.listFonts().map((f) => ({
+      family: f.family,
+      hash: f.file.hash,
+      ...(f.scope ? { scope: f.scope } : {}),
+      ...scaleField(f),
+    }));
     return this.faceCache;
   }
 
