@@ -223,8 +223,9 @@ export const SPECKS: Record<string, string> = {
 `,
   flake: `
   v = rot(TAU*(g.x+P6*SPIN))*v;
-  m = sm(1., .55, length(v*vec2(1., 1.4+g.y))/rad*(1.+.22*sin(atan(v.y, v.x)*5.+g.z*9.)))*(k == 3 ? .32 :
-      .62);
+  m = (uLook == 2
+      ? sm(1., .22, length(v*vec2(1., 1.25+g.y*.5))/rad*(1.+.12*sin(atan(v.y, v.x)*5.+g.z*9.)))
+      : sm(1., .55, length(v*vec2(1., 1.4+g.y))/rad*(1.+.22*sin(atan(v.y, v.x)*5.+g.z*9.))))*(k == 3 ? .32 : .62);
 `,
   flame: `
   vec2 q_ = v/rad;

@@ -468,7 +468,9 @@ export const MORE_SPECKS: Record<string, string> = {
   v = rot(TAU*(g.x+P6*SPIN))*v;
   float fl = S(P5*SPIN*2.+g.y);
   v.y /= .18+.82*abs(fl);
-  m = sm(.06, -.04, (max(abs(v.x)+.2*v.y, abs(v.y)-.15*v.x)-rad*.62)/rad)*(.16+1.5*pow(max(fl, 0.), 5.));
+  float fd = (max(abs(v.x)+.2*v.y, abs(v.y)-.15*v.x)-rad*.46)/rad;
+  m = (uLook == 2 ? sm(.38, -.18, fd)*exp(-d*d*.75) : sm(.06, -.04, (max(abs(v.x)+.2*v.y, abs(v.y)-.15*v.x)-rad*.62)/rad))
+      *(.16+1.5*pow(max(fl, 0.), 5.));
   m *= k == 3 ? .5 : 1.;
 `,
   feather: `

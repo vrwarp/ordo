@@ -247,7 +247,8 @@ export const MORE_LIGHTS: Record<string, LightOption> = {
     float q = length(v);
     float n = pow(vn(vec2(a*7.+float(i)*9., 2.), P5, sl(9)).x, 1.6);
     float w = exp(-pow((a-.95)/.42, 2.));
-    s += (mix(e, c, .3)*n*w*.80+b*w*.10)*exp(-q*1.25);
+    vec3 bc = uLook == 2 && i == 1 ? acc(mix(e, c, .3), .80) : mix(e, c, .3);
+    s += (bc*n*w*.80+b*w*.10)*exp(-q*1.25);
   }
   s *= L;
 `,

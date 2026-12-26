@@ -129,20 +129,31 @@ export const LIGHTS: Record<string, LightOption> = {
       +c*exp(-r*13.)*.6)*L;
 `,
   },
-  // Aurora
+  // Aurora (Look 2: higher silky curtains without bottom-edge hotspot or harsh vertical banding)
   aurora: {
     sun: (x) => [x * 0.5, 0.3, 0],
     glsl: `
   for (int k = 0; k < 3; k++) {
     float K = float(k);
     vec3 w = vn(vec2(p.x*1.2+K*5.3, K*3.), P3, 5);
-    float y0 = -.24+.15*K+.34*(w.x-.5)+.05*sin(p.x*3.+TAU*P5+K);
-    float u = p.y-y0;
-    float q = vn(vec2(p.x*8.+w.y*5., K*9.+u*.8), P4, sl(11)).x*.65+vn(vec2(p.x*22.+w.z*6., K*4.), P6, sl(13)).y
-        *.35;
-    s += mix(e, b*1.7, sm(0., .45, u))*exp(-max(u, 0.)*(4.6-1.6*uLev))*sm(-.045, .03, u)*pow(q, 2.2)*1.5*L
-        *(k == 1 ? 1. : .6);
-    s += c*exp(-abs(u)*34.)*pow(q, 2.)*.30*L;
+    if (uLook == 2) {
+      float y0 = .02+.13*K+.18*(w.x-.5)+.04*sin(p.x*2.4+TAU*P5+K);
+      float u = p.y-y0;
+      float q = vn(vec2(p.x*3.6+w.y*3.2, K*9.+u*.6), P4, sl(9)).x*.68
+          +vn(vec2(p.x*8.5+w.z*3.5, K*4.), P6, sl(11)).y*.32;
+      vec3 topC = k == 2 ? acc(b*1.6, .65) : b*1.6;
+      s += mix(e, topC, sm(0., .42, u))*exp(-max(u, 0.)*(4.2-1.4*uLev))*sm(-.08, .05, u)*pow(q, 1.55)*1.25*L
+          *(k == 1 ? 1. : .65);
+      s += c*exp(-abs(u)*18.)*pow(q, 1.6)*.22*L;
+    } else {
+      float y0 = -.24+.15*K+.34*(w.x-.5)+.05*sin(p.x*3.+TAU*P5+K);
+      float u = p.y-y0;
+      float q = vn(vec2(p.x*8.+w.y*5., K*9.+u*.8), P4, sl(11)).x*.65+vn(vec2(p.x*22.+w.z*6., K*4.), P6, sl(13)).y
+          *.35;
+      s += mix(e, b*1.7, sm(0., .45, u))*exp(-max(u, 0.)*(4.6-1.6*uLev))*sm(-.045, .03, u)*pow(q, 2.2)*1.5*L
+          *(k == 1 ? 1. : .6);
+      s += c*exp(-abs(u)*34.)*pow(q, 2.)*.30*L;
+    }
   }
 `,
   },
@@ -155,7 +166,7 @@ export const LIGHTS: Record<string, LightOption> = {
   s = (mix(e, c, .35)*pow(n, 4.2)*1.8*sm(-.75, .6, p.y)+b*sm(-.4, .7, p.y)*.20)*L;
 `,
   },
-  // Two beams that cross
+  // Two beams that cross (Look 2: second beam picks up optional split-tone accent)
   beams: {
     sun: (x, _a) => [x * 0.3, 0.15, 0],
     glsl: `
@@ -164,7 +175,8 @@ export const LIGHTS: Record<string, LightOption> = {
   vec2 q = d;
   float n1 = dot(q, vec2(cos(a1), sin(a1))), n2 = dot(q, vec2(-sin(a2), cos(a2)));
   float f = .55+.45*vn(p*3., P4, 9).x;
-  s = (c*(exp(-n1*n1*900.)+exp(-n2*n2*900.))*.42+e*(exp(-abs(n1)*15.)+exp(-abs(n2)*15.))*.34)*f*exp(-r*.9)
+  vec3 c2 = uLook == 2 ? acc(c, .70) : c, e2 = uLook == 2 ? acc(e, .75) : e;
+  s = (c*exp(-n1*n1*900.)*.42+c2*exp(-n2*n2*900.)*.42+e*exp(-abs(n1)*15.)*.34+e2*exp(-abs(n2)*15.)*.34)*f*exp(-r*.9)
       *L+c*exp(-r*r*70.)*.5*L*(.3+.7*k);
 `,
   },
@@ -530,36 +542,40 @@ vec3 bc(float t, float K) {
   s *= L;
 `,
   },
-  // Anamorphic flare: wide horizontal cinema streak with gentle warm/cool fringe
+  // Anamorphic flare: crisp horizontal cinema streak with secondary lens ghosts
   anamorphic: {
+    core: 0.45,
     sun: (x, a) => [x * 0.65, 0.08 + 0.14 * a, 0],
     glsl: `
   vec2 q = d;
-  float sw = .028+.018*uLev+.008*S(P3);
-  float core = exp(-abs(q.y)/sw)*exp(-abs(q.x)*1.4);
-  float wide = exp(-abs(q.y)/(sw*3.4))*exp(-abs(q.x)*.75);
-  float n = .75+.35*vn(vec2(q.x*3.5, q.y*8.+3.), P4, 7).x;
+  float sw = .014+.010*uLev+.004*S(P3);
+  float core = exp(-abs(q.y)/sw)*exp(-abs(q.x)*1.10);
+  float wide = exp(-abs(q.y)/(sw*2.4))*exp(-abs(q.x)*.65);
+  float ghost = exp(-length((q-vec2(-.36*sign(uSun.x+.01), 0.))*vec2(4.5, 11.)))*.28
+      +exp(-length((q-vec2(.28*sign(uSun.x+.01), 0.))*vec2(6., 14.)))*.22;
+  float n = .78+.32*vn(vec2(q.x*3.5, q.y*8.+3.), P4, 7).x;
   vec3 hi = pal(.98), lo = pal(.38);
-  float fr = exp(-abs(q.y-.022)/(sw*1.8))*exp(-abs(q.x)*1.1);
-  float fr2 = exp(-abs(q.y+.022)/(sw*1.8))*exp(-abs(q.x)*1.1);
-  s = (c*core*.58+e*wide*.36+hi*fr*.22+lo*fr2*.26+c*exp(-r*r*18.)*.45)*n*L;
+  float fr = exp(-abs(q.y-.016)/(sw*1.6))*exp(-abs(q.x)*1.05);
+  float fr2 = exp(-abs(q.y+.016)/(sw*1.6))*exp(-abs(q.x)*1.05);
+  s = (c*core*.72+e*wide*.28+hi*(fr*.22+ghost)+lo*fr2*.22+c*exp(-r*r*28.)*.38)*n*L;
 `,
   },
-  // Prismatic light leak: soft diagonal spectral dispersion across the palette stops
+  // Prismatic light leak: diagonal spectral dispersion with optional accent highlight
   prismleak: {
     sun: (x, a) => [x * 0.72, 0.24 + 0.18 * a, 0],
     glsl: `
   vec2 u = rot(.36+.14*S(P3))*d;
   vec3 w = vn(u*1.8+4., P4, 7)-.5;
   float x = u.x+w.x*.18;
-  float r1 = exp(-pow((x+.07)/(.15+.06*uLev), 2.));
-  float r2 = exp(-pow(x/(.18+.06*uLev), 2.));
-  float r3 = exp(-pow((x-.07)/(.15+.06*uLev), 2.));
-  float fade = exp(-abs(u.y)*1.25)*(.65+.55*vn(u*2.4+9., P5, 7).y);
-  s = (pal(.35)*r1*.52+pal(.68)*r2*.60+pal(.96)*r3*.54)*fade*L;
+  float r1 = exp(-pow((x+.10)/(.13+.05*uLev), 2.));
+  float r2 = exp(-pow(x/(.16+.05*uLev), 2.));
+  float r3 = exp(-pow((x-.10)/(.13+.05*uLev), 2.));
+  float fade = exp(-abs(u.y)*1.20)*(.65+.55*vn(u*2.4+9., P5, 7).y);
+  vec3 c1 = pal(.30), c2 = pal(.68), c3 = acc(pal(.96), .75);
+  s = (c1*r1*.56+c2*r2*.62+c3*r3*.58)*fade*L;
 `,
   },
-  // Dual stage wash: two opposing concert washes sweeping softly through haze
+  // Dual stage wash: two opposing concert washes sweeping softly through haze (second beam picks up accent)
   stagewash: {
     sun: (x, a) => [x * 0.55, 0.34 + 0.12 * a, 0],
     glsl: `
@@ -571,7 +587,8 @@ vec3 bc(float t, float K) {
   float b1 = exp(-pow((a1-t1)/w, 2.))*exp(-length(d1)*.85);
   float b2 = exp(-pow((a2-t2)/w, 2.))*exp(-length(d2)*.85);
   float haze = .55+.65*vn(p*2.1+vec2(0., P5*2.), P5, 7).x;
-  s = (e*b1*.68+mix(e, c, .55)*b2*.62+c*(b1*b2)*.55)*haze*L;
+  vec3 beam2 = acc(mix(e, c, .55), .85);
+  s = (e*b1*.68+beam2*b2*.66+mix(c, beam2, .45)*(b1*b2)*.55)*haze*L;
 `,
   },
   // Silk caustics: smooth organic liquid-light ribbons drifting without sharp edges
