@@ -78,9 +78,26 @@ describe('the places', () => {
     expect(shown(lists(decks.slice(0, 4), a))).toEqual({
       mine: ['mine'],
       shared: ['given', 'team'],
-      'team:y': ['mine', 'team'],
+      'team:y': [],
       everyone: ['mine', 'all'],
     });
+  });
+
+  it('of a team: what it owns, and apart from that what others share with it', () => {
+    const youths: ItemAccess = { can: 'team', owner: { id: 'team:y', name: 'Youth' } };
+    const l = lists([...decks, deck('youth')], access({ ...a.presentations, youth: youths }), inBooth);
+    const at = (place: string) => l.shelves.find((s) => s.place === place)!;
+    expect(at('team:y').decks.map((p) => p.id)).toEqual(['youth']);
+    expect(at('team:y').lent!.decks.map((p) => p.id)).toEqual(['mine', 'team']);
+    expect(at('booth').lent!.decks).toEqual([]);
+    expect(at('mine').lent).toBeUndefined();
+    expect(shown(l).shared).not.toContain('youth');
+    // One who is not in Youth has it by somebody's share.
+    const l2 = lists([deck('youth')], access({ youth: { ...youths, can: 'view' } }), {
+      booth: false,
+      teams: [],
+    });
+    expect(shown(l2).shared).toEqual(['youth']);
   });
 
   it("show Booth's decks as a place of their own to someone with Booth", () => {
@@ -88,8 +105,8 @@ describe('the places', () => {
     expect(l.shelves.map((s) => s.name)).toEqual([
       'My decks',
       'Shared with me',
-      'Youth',
       'Booth',
+      'Youth',
       'Everyone',
     ]);
     expect(shown(l).booth).toEqual(['church']);
@@ -161,14 +178,15 @@ describe('the places', () => {
     expect(l.archive.map((p) => p.id)).toEqual(['away']);
   });
 
-  it('offer Delete for good only for one’s own, and for the church’s to whom the hub lets delete them', () => {
-    // As the hub describes a deck (access.ts `accessOf`): whoever owns it, or, for the church's, Booth and admins, has `own`.
+  it('offer Restore and Delete for one’s own, and for a team’s to its people', () => {
+    // As the hub describes a deck (access.ts `accessOf`): its owner and a team's managers have `own`, its people `team`.
     const said: Record<string, { a?: ItemAccess; restore: boolean; del: boolean }> = {
       mine: { a: { ...own, booth: 'edit', shared: true }, restore: true, del: true },
       view: { a: theirs({ everyone: 'view' }), restore: false, del: false },
       edit: { a: theirs({ can: 'edit', teams: ['y'], booth: 'edit' }), restore: false, del: false },
       churchView: { a: { can: 'view', everyone: 'view' }, restore: false, del: false },
-      churchEdit: { a: { can: 'edit', everyone: 'edit' }, restore: true, del: false },
+      churchEdit: { a: { can: 'edit', everyone: 'edit' }, restore: false, del: false },
+      churchTeam: { a: { can: 'team', booth: 'edit' }, restore: true, del: true },
       churchOwn: { a: { can: 'own', booth: 'edit' }, restore: true, del: true },
       // Not described: someone's deck may come back from a save that was answered after it was taken away.
       unknown: { restore: false, del: false },
@@ -193,8 +211,8 @@ describe('the places', () => {
           .filter((id) => said[id]!.del)
           .sort(),
       );
-      // Never from another list: a deck that is in use is archived first.
-      for (const x of Object.values(said)) if (x.a) expect(deckActs(x.a)).not.toContain('delete');
+      // From the other lists too: it goes to the trash, and comes back from there.
+      for (const x of Object.values(said)) if (x.a) expect(deckActs(x.a).includes('delete')).toBe(x.del);
     }
   });
 });
@@ -221,7 +239,9 @@ describe('folders', () => {
     ]);
   });
   it('stand at the top of a place that does not have the folder above', () => {
-    expect(tree('team:y')).toEqual([['Games', 0, 2]]);
+    expect(tree('team:y')).toEqual([]);
+    const lent = l.shelves.find((s) => s.place === 'team:y')!.lent!;
+    expect(lent.folders.map((r) => [r.folder.id, r.depth, r.decks.length])).toEqual([['Games', 0, 2]]);
   });
   it('are all listed when they are inside each other, or in one that is gone', () => {
     const odd = lists([deck('a', { folderId: 'x' })], access({ a: own }, { x: own, y: own, z: own }), maria, [
@@ -276,10 +296,22 @@ describe('a card', () => {
   it('offers what its access allows and nothing else', () => {
     expect(deckActs(theirs())).toEqual(['copy', 'share', 'downloads']);
     expect(deckActs(theirs({ can: 'edit' }))).toEqual(['copy', 'rename', 'share', 'downloads']);
-    // The church's: whoever may edit it looks after it, but does not delete it.
-    expect(deckActs({ can: 'edit' })).toContain('remove');
-    expect(deckActs({ can: 'edit' }, true)).toEqual(['copy', 'restore']);
-    expect(deckActs(own)).toEqual(['copy', 'rename', 'share', 'downloads', 'move', 'remove']);
+    // A team's: its people look after it, those it is shared with do not.
+    const all = ['copy', 'rename', 'share', 'downloads', 'move', 'archive', 'delete'];
+    expect(deckActs({ can: 'team' })).toEqual(all);
+    expect(deckActs({ can: 'edit' })).toEqual(['copy', 'rename', 'share', 'downloads']);
+    expect(deckActs({ can: 'edit' }, true)).toEqual(['copy']);
+    expect(deckActs(own)).toEqual(all);
+    // On the page of a team it is shared with: its owner can give it to the team, and its sharing there ends.
+    expect(deckActs(own, false, { lentTo: 'y' })).toEqual([
+      ...all.slice(0, 5),
+      'here',
+      'unlend',
+      'archive',
+      'delete',
+    ]);
+    expect(deckActs(theirs({ can: 'edit', share: true }), false, { lentTo: 'y' })).not.toContain('here');
+    expect(deckActs(theirs({ booth: 'view' }), false, { lentTo: 'booth' })).toContain('unlend');
     expect(deckActs(own, true)).toEqual(['copy', 'restore', 'delete']);
     expect(folderActs(theirs())).toEqual(['share']);
     expect(folderActs(theirs({ can: 'edit' }))).toEqual(['share', 'inside', 'rename']);
@@ -372,8 +404,8 @@ describe('Home', () => {
     expect(was!.shelves.map((s) => s.name)).toEqual([
       'My decks',
       'Shared with me',
-      'Youth',
       'Booth',
+      'Youth',
       'Everyone',
     ]);
     // The hub says that nobody is signed in (state/session.ts `refreshSession` keeps who it was).

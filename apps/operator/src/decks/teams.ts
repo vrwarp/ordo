@@ -9,7 +9,9 @@ export const readTeam = async (id: string): Promise<TeamRow | undefined> =>
   (await api<TeamRow[]>(ACCOUNT_ROUTES.teams)).find((t) => t.id === id);
 export const changeTeam = (id: string, json: TeamPatch): Promise<TeamRow> =>
   api<TeamRow>(at(id), { method: 'PUT', json });
-export const deleteTeam = (id: string): Promise<void> => api(at(id), { method: 'DELETE' });
+/** `to`: whose what it owns becomes first; else that goes into the trash with the team. */
+export const deleteTeam = (id: string, to?: string): Promise<void> =>
+  api(at(id, to ? `?to=${encodeURIComponent(to)}` : ''), { method: 'DELETE' });
 export const leaveTeam = (id: string): Promise<void> => api(at(id, '/leave'), { method: 'POST' });
 /** The new team, once this page knows it: its place in the side list is there then. */
 export async function makeTeam(json: TeamReq): Promise<TeamRow> {
