@@ -854,7 +854,6 @@ export async function handle(req: Request): Promise<Res> {
     if (path === '/bible/credits') return json({ credits: [] });
     if (path === '/bible/passage') return biblePassage(url);
     if (seg[0] === 'bible') return notInDemo('A Bible key');
-    if (path === '/import/google-picture') return notInDemo('Pasting pictures from Google Slides');
     if (seg[0] === 'shared') return notInDemo('A link to a deck');
     if (seg[0] === 'presentations' && seg[2] === 'editing') {
       const b = m === 'POST' ? ((await req.json()) as { holds?: string | null; ask?: string }) : {};

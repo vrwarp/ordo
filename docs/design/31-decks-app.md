@@ -562,6 +562,7 @@ Both are ordinary, editable slides and objects. Only Chromium browsers can do th
 - **Pictures.** Decks may ask nobody but the hub (`connect-src 'self'`), so `POST /import/google-picture` fetches them: only from
   Google's picture addresses, checked at every redirect, only PNG, JPEG and GIF. The addresses need no sign-in and stop working
   within about an hour of copying (fine after 20 minutes, refused after 63). Pictures that do not come are counted and reported.
+  The demo's hub has no network: its service worker fetches them (`apps/demo/src/google-picture.ts`), as Google lets any site.
 - **The format is Google's own, undocumented, and may change any day.** The numbers were read from 14 public decks (668 slides), each
   beside Google's own PowerPoint export. Read back through the importer, all 6,582 objects are there at the same place, but for 75
   slide numbers (left out: the number there is not the number here) and 5 Drive videos, which become a box with a link. A command
