@@ -256,7 +256,7 @@ test('text overflow: the edge and the note, then Shrink to fit, Clip to box and 
   // The panel's own warning is beside the name, so that the choices stay where they are when it goes.
   const hint = page.getByRole('button', { name: 'Does not fit' });
   await hint.click();
-  await expect(page.getByRole('dialog', { name: 'Does not fit' })).toContainText('Text does not fit');
+  await expect(page.getByRole('dialog', { name: 'Does not fit' })).toContainText('Text doesn’t fit');
   await page.keyboard.press('Escape');
   const top = (await overflow.boundingBox())!.y;
   await choice('Shrink to fit').click();
