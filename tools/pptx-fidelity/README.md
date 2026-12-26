@@ -133,7 +133,7 @@ tight (the summaries keep every number).
 
 ```
 npx tsx src/main.ts --reference pptweb --corpus ../../reference/3p-pptx-goldens-corpus --out <dir> \
-    [--engine native,ppv,lo|all] [--category church]... [--deck church#7]... [--chromium PATH] [--fresh-lo] [--resume] \
+    [--engine native,hub,ppv,lo|all] [--category church]... [--deck church#7]... [--chromium PATH] [--fresh-lo] [--resume] \
     [--faces host|hub|offers] [--try-faces FILE] [--font-cache DIR]
 npx tsx src/main.ts --reference pptweb --out <dir> --merge <run dir>...   # one summary of several runs
 ```
@@ -147,6 +147,10 @@ and scored in grayscale three ways (`src/pptweb-score.ts`): `ssim` (as the Libre
 saved as the goldens are, IJG quality 90 with 4:2:0 chroma, so JPEG noise is on both sides) and `blur` (both blurred,
 sigma 1.5 px: JPEG noise, antialiasing and hinting differences hidden). An all-black frame is scored the same way
 (`black`).
+
+`native` is what ordo draws itself. `hub` is what an import shows: the same page with LibreOffice's pixels where a hub
+has LibreOffice draw (the art of a hybrid slide, EMF and WMF pictures; its page for a picture slide), pasted as
+`--before paste` does. Without it a slide whose chart LibreOffice draws scores as if the chart were missing.
 
 Per slide (`<dir>/results.json`, and `result.json` per deck): the three scores of each renderer, the golden's size and
 whether it is the slide's (`sizeOk`), the harness's features (`src/features/`) with the checklist's (`pptwebFeatures`:

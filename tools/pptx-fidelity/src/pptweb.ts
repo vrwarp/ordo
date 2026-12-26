@@ -22,7 +22,7 @@ import { attributes, relatedTargets, relsPartOf, startTags } from './features/xm
 import { CLOUD_FONTS } from './pptweb-cloud-fonts.ts';
 
 /** The renderers scored against PowerPoint for the web. */
-export const PPTWEB_ENGINES = ['native', 'ppv', 'lo'] as const;
+export const PPTWEB_ENGINES = ['native', 'hub', 'ppv', 'lo'] as const;
 export type PptwebEngine = (typeof PPTWEB_ENGINES)[number];
 
 /** One deck of the corpus: its manifest entry and its rendering status. */
@@ -798,7 +798,8 @@ export function parsePptwebArgs(argv: readonly string[]): PptwebArgs {
       for (const e of got)
         if (!(PPTWEB_ENGINES as readonly string[]).includes(e))
           throw new Error(`--engine takes a list of ${PPTWEB_ENGINES.join(', ')} (or all)`);
-      a.engines = PPTWEB_ENGINES.filter((e) => got.includes(e));
+      // The hub's page is the native one with LibreOffice's pictures laid in.
+      a.engines = PPTWEB_ENGINES.filter((e) => got.includes(e) || (e === 'native' && got.includes('hub')));
     } else if (v === '--merge') merging = true;
     else if (v.startsWith('--')) throw new Error(`unknown option ${v}`);
     else if (merging) a.merge.push(v);

@@ -14,13 +14,14 @@
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 import { extractZip } from '@ordo/importers/zip-stream.ts';
 import { renderWithPptxPreview } from '@ordo/pptx-render';
 import { findChromium } from '../../find-chromium.ts';
 import { type Features, featureSource, partFeatures } from './features/index.ts';
 import { fcFamily, fcMatch, hostFamilies, isStandIn } from './fonts.ts';
 import { deckFaces, type FaceTable, HubFaces } from './hub-faces.ts';
+import { pasteLibreOffice, pasteRegions } from './beforehub.ts';
 import { drawWithLibreOffice } from './libreoffice.ts';
 import { convertDeckIsolated, NativeRenderer } from './native.ts';
 import { png } from './png.ts';
@@ -208,6 +209,13 @@ async function runDeck(
         const index = nshown[s.shown]?.index;
         if (s.png && index !== undefined) m.set(index, join(nd, s.png));
       }
+      if (a.engines.includes('hub'))
+        pics.hub = await hubPages(c, new Map([...m]), new Map(nshown.map((s, k) => [s.index, k])), {
+          file,
+          dir,
+          fresh: a.freshLo,
+          notes: result.notes,
+        });
     } catch (e) {
       result.notes.push(`native failed: ${(e as Error).message.slice(0, 300)}`);
     }
@@ -304,6 +312,54 @@ async function runDeck(
   await rm(scratch, { recursive: true, force: true });
   await writeFile(join(dir, 'result.json'), JSON.stringify(result, null, 1));
   return result;
+}
+
+/**
+ * The pages a hub shows (engine `hub`): the native page, with LibreOffice's pixels where an import has LibreOffice draw
+ * (the art of a hybrid slide, EMF and WMF pictures), and LibreOffice's page for a picture slide. The `native` column
+ * leaves those pieces out. LibreOffice draws the deck only when a slide needs it.
+ */
+async function hubPages(
+  c: Awaited<ReturnType<typeof convertDeckIsolated>>,
+  native: ReadonlyMap<number, string>,
+  shownAt: ReadonlyMap<number, number>,
+  o: { file: string; dir: string; fresh: boolean; notes: string[] },
+): Promise<Map<number, string>> {
+  const out = new Map(native);
+  const waits = c.slides.filter((s) => shownAt.has(s.index) && (s.class !== 'native' || s.metafiles?.length));
+  if (!waits.length) return out;
+  const ld = join(o.dir, 'libreoffice');
+  let pages = o.fresh ? [] : await pngsIn(ld);
+  if (!pages.length) {
+    await rm(ld, { recursive: true, force: true });
+    await mkdir(ld, { recursive: true });
+    try {
+      pages = await drawWithLibreOffice(o.file, ld);
+    } catch (e) {
+      o.notes.push(`hub: libreoffice failed: ${(e as Error).message.slice(0, 300)}`);
+      return out;
+    }
+  }
+  const hd = join(o.dir, 'hub');
+  await rm(hd, { recursive: true, force: true });
+  await mkdir(hd, { recursive: true });
+  for (const s of waits) {
+    const lo = pages[shownAt.get(s.index)!];
+    const page = native.get(s.index);
+    if (!lo) continue;
+    if (s.class === 'picture' || !page) {
+      out.set(s.index, lo);
+      continue;
+    }
+    const dest = join(hd, basename(page));
+    const at = {
+      hub: s.class,
+      ...(s.art ? { art: s.art } : {}),
+      ...(s.metafiles ? { metafiles: s.metafiles } : {}),
+    };
+    if (await pasteLibreOffice(page, lo, pasteRegions(at), c.slideRect, dest)) out.set(s.index, dest);
+  }
+  return out;
 }
 
 const fmt = (x: number | undefined) => (x === undefined ? '-' : x.toFixed(3));
