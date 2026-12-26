@@ -3,6 +3,7 @@
  * it is written here from numbers; the only text of the file's own is a word no face draws, escaped. No script, no
  * link, no reference outside the document.
  */
+import { recolorRaster } from '../bake.ts';
 import { substituteOf } from '../fontmap.ts';
 import {
   apply,
@@ -18,6 +19,7 @@ import {
   type TextOp,
 } from './display.ts';
 import { type OutlineFace, type OutlineSource, WEBDINGS } from './glyphs.ts';
+import type { Recolor } from '../ir.ts';
 import { METAFILE_LIMITS, unsupported } from './limits.ts';
 import { base64, pngOf } from './png.ts';
 
@@ -116,6 +118,28 @@ export function metafileSvgAt(svg: string, long: number): string {
     svg.slice(0, 300),
   );
   return m ? header({ w: Number(m[1]), h: Number(m[2]) }, long) + svg.slice(m[0].length) : svg;
+}
+
+/**
+ * A document written here with a blip's colour effects applied to each of its colours, as a bake applies them to each
+ * pixel (`bake.ts`). For one without bitmaps (`MetafileKind` 'vector').
+ */
+export function recolorSvg(svg: string, effects: readonly Recolor[]): string {
+  const made = new Map<string, string>();
+  return svg.replace(/="#([0-9a-f]{6})"/g, (_, from: string) => {
+    let to = made.get(from);
+    if (to === undefined) {
+      const v = Number.parseInt(from, 16);
+      const data = new Uint8Array([v >> 16, (v >> 8) & 255, v & 255, 255]);
+      recolorRaster({ width: 1, height: 1, data }, effects, 0);
+      // The alpha a colour is changed to follows it, and is left out while opaque.
+      to = [...(data[3] === 255 ? data.subarray(0, 3) : data)]
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      made.set(from, to);
+    }
+    return `="#${to}"`;
+  });
 }
 
 function defOf(d: Def, i: number, files: readonly string[]): string {

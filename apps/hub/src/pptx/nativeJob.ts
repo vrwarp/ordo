@@ -68,7 +68,7 @@
 import { MAX_SLIDES, splitParts } from '@ordo/pptx-scene/deck.ts';
 import { PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
 import { queueFinish } from './finishJob.ts';
-import { mkdtemp, open, rm, stat } from 'node:fs/promises';
+import { mkdtemp, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type Box, drawnShapeFileRefs, type Font, newId, type Presentation, type Slide } from '@ordo/domain';
 import {
@@ -91,6 +91,7 @@ import {
   type SceneLayouts,
   withoutLayoutFiles,
 } from '@ordo/importers/pptx-layouts.ts';
+import { metafileHeader, metafilesToDraw } from '@ordo/importers/pptx-metafiles.ts';
 import type { RasterCounts } from '@ordo/importers/pptx-raster.ts';
 import { ImportLog } from '@ordo/importers/pptx-report.ts';
 import {
@@ -102,6 +103,12 @@ import {
   type SlideRef,
 } from '@ordo/pptx-scene';
 import type { PictureBake } from '@ordo/pptx-scene/bake.ts';
+import {
+  METAFILE_LONG,
+  type MetafileKind,
+  metafileSvgAt,
+  recolorSvg,
+} from '@ordo/pptx-scene/metafile/index.ts';
 import { RASTER_RECIPE_BYTES } from '@ordo/pptx-scene/raster.ts';
 import type { EmittedRasterInfo, RegisteredRaster } from '@ordo/pptx-scene/raster-emit.ts';
 import { relsPartOf } from '@ordo/pptx-scene/opc.ts';
@@ -523,6 +530,8 @@ class NativeImport {
   private deferred = new Map<string, number>();
   /** Media ids of the deck's clips: queued after version 1 and its follow-up, never the presentation's background. */
   private clipIds = new Set<string>();
+  /** The metafile parts ordo drew, and what each became. */
+  private readonly drawnMetafiles = new Map<string, MetafileKind>();
   /** Bytes of the clips spilled (what the layouts' pictures leave them). */
   private clipBytes = 0;
   /** The clips this run created (`ClipImport.created`). */
@@ -955,6 +964,7 @@ class NativeImport {
         () => 0,
       );
     }
+    await this.metafiles(deck, scratch, scan, spilled, pictureSizes);
     const clipFiles = await this.spillClips(deck, scratch, scan, budget - spilledBytes);
     const mediaKinds: [string, 'video' | 'audio'][] = [];
     for (const [part, f] of clipFiles) if (f.kind) mediaKinds.push([part, f.kind]);
@@ -1067,6 +1077,15 @@ class NativeImport {
       this.log.add('info', 'the scene parsed in the browser was not used: the hub parsed the deck');
       return undefined;
     }
+    const drawnFiles = new Map<string, string>();
+    const drawnSizes: [string, PictureHeader][] = [];
+    await this.metafiles(deck, scratch, raw.scan, drawnFiles, drawnSizes);
+    if (!sameParts(raw.metafiles ?? [], this.drawnMetafiles)) {
+      // Its slides hold other metafiles as pictures than the ones this hub drew.
+      ctx.log('the scene parsed in the browser drew other metafiles than this hub: parsed here');
+      this.log.add('info', 'the scene parsed in the browser was not used: the hub parsed the deck');
+      return undefined;
+    }
     ctx.log('the deck was parsed in the browser: the hub checked its scene and builds from it');
     if (embedded?.length) ctx.log(`${embedded.length} embedded face(s) matched`);
 
@@ -1093,6 +1112,8 @@ class NativeImport {
         () => 0,
       );
     }
+    for (const [part, file] of drawnFiles) spilled.set(part, file);
+    pictureSizes.push(...drawnSizes);
     const clipFiles = await this.spillClips(deck, scratch, scan, PPTX_LIMITS.spillBytes - spilledBytes);
 
     const want = this.only?.(listed);
@@ -1314,6 +1335,83 @@ class NativeImport {
   }
 
   /**
+   * Step 2b: the metafiles ordo draws itself (`METAFILE_ON`, `metafileTask.ts`), each converted once on the pool: its
+   * picture takes the part's place in `spilled` and `sizes`, and the batches read it as a picture (`drawnMetafiles`).
+   * One the task cannot draw whole, or fails on, stays LibreOffice's. Never fails the import.
+   */
+  private async metafiles(
+    deck: string,
+    scratch: string,
+    scan: SceneScan,
+    spilled: Map<string, string>,
+    sizes: [string, PictureHeader][],
+  ): Promise<void> {
+    this.drawnMetafiles.clear();
+    if (!scan.metafiles.length) return;
+    let files: Map<string, string>;
+    try {
+      const declared = await mediaSizes(deck, this.ctx.signal, new Set(scan.metafiles.flatMap(([, p]) => p)));
+      const want = metafilesToDraw(scan, (p) => declared.get(p));
+      if (!want.length) return;
+      ({ files } = await spillDeckParts(deck, scratch, want, this.ctx.signal));
+    } catch (e) {
+      this.checkCancelled();
+      this.ctx.log(`the deck's metafiles could not be read (${logSafe(errorMessage(e), 200)})`);
+      return;
+    }
+    const fonts = sceneFontFiles(this.deps.lib.libraryFonts(), (p) => this.deps.store.abs(p));
+    const left = new Map<string, number>();
+    for (const [part, file] of files) {
+      this.checkCancelled();
+      const out = `${file}.drawn`;
+      let why: string | undefined;
+      try {
+        const t0 = performance.now();
+        const got = await this.pool
+          .run('pptx-metafile', { file, out, fonts }, { signal: this.ctx.signal })
+          .finally(() => {
+            this.poolMs += performance.now() - t0;
+          });
+        if ('unsupported' in got) why = got.unsupported;
+        else {
+          this.drawnMetafiles.set(part, got.kind);
+          spilled.set(part, out);
+          sizes.push([part, metafileHeader(got)]);
+        }
+      } catch (e) {
+        this.checkCancelled();
+        if (e instanceof WorkerStartError) this.noPool(e.message);
+        why = 'error';
+      }
+      if (why) left.set(why, (left.get(why) ?? 0) + 1);
+      await rm(file, { force: true }).catch(() => undefined);
+    }
+    this.ctx.log(
+      `${this.drawnMetafiles.size} of ${files.size} metafile(s) drawn by ordo` +
+        (left.size ? `; not: ${[...left].map(([k, n]) => `${n} ${logSafe(k, 60)}`).join(', ')}` : ''),
+    );
+  }
+
+  /**
+   * A drawn metafile's SVG for one use: at the size it is shown at (`METAFILE_SIZES`), in the blip's colours, as a file of
+   * its own.
+   */
+  private async metafileFor(
+    file: string,
+    need: number,
+    size: PictureHeader | undefined,
+    recolor?: PictureBake['recolor'],
+  ): Promise<string> {
+    const long = size ? need * Math.max(1, size.h / size.w) : need;
+    const want = METAFILE_SIZES.find((s) => s >= long) ?? METAFILE_SIZES[METAFILE_SIZES.length - 1]!;
+    if (want === METAFILE_LONG && !recolor) return file;
+    const svg = metafileSvgAt(await readFile(file, 'utf8'), want);
+    const out = join(this.scratch, `${newId()}.svg`);
+    await writeFile(out, recolor ? recolorSvg(svg, recolor) : svg);
+    return out;
+  }
+
+  /**
    * Step 2b: the scan's clip parts spilled within `bytesLeft` and sniffed (`clips.ts`); parts past the limits
    * are warned about here, and each slide that uses one warns again when its clips are stored.
    */
@@ -1410,6 +1508,7 @@ class NativeImport {
           {
             parts: send,
             pictureSizes,
+            ...(this.drawnMetafiles.size ? { drawnMetafiles: [...this.drawnMetafiles] } : {}),
             range: indexes.reduce((a, i) => ({ from: Math.min(a.from, i), to: Math.max(a.to, i + 1) }), {
               from: Number.POSITIVE_INFINITY,
               to: 0,
@@ -1589,6 +1688,7 @@ class NativeImport {
     this.checkCancelled();
     const base = {
       pictureSizes,
+      ...(this.drawnMetafiles.size ? { drawnMetafiles: [...this.drawnMetafiles] } : {}),
       options: this.options,
       mediaKinds,
       fonts,
@@ -1940,7 +2040,12 @@ class NativeImport {
     for (const [part, need] of needs) {
       const b = this.bakes.get(part);
       const file = spilled.get(b ? b.part : part);
-      if (b && file) bakeItems.push({ key: part, part: b.part, file, bake: b.bake, need });
+      const kind = this.drawnMetafiles.get(b ? b.part : part);
+      if (file && kind && kind !== 'raster') {
+        // A metafile's shapes take a blip's colours themselves: nothing is decoded.
+        const size = sizes.get(b ? b.part : part);
+        items.push({ part, file: await this.metafileFor(file, need, size, b?.bake.recolor), need });
+      } else if (b && file) bakeItems.push({ key: part, part: b.part, file, bake: b.bake, need });
       else if (file) items.push({ part, file, need });
       else if (!this.done.media.some(([p]) => p === part))
         say(`an image is missing from the deck (${logSafe(b ? b.part : part)})`, true);
@@ -1975,7 +2080,10 @@ class NativeImport {
       save: this.save,
       saveEveryMs: SAVE_EVERY_MS,
       name: (part) =>
-        `${this.title} – ${baseName(logSafe(part.slice(part.lastIndexOf('/') + 1), 100))}`.slice(0, 200),
+        `${this.title} – ${baseName(logSafe(partName(this.bakes.get(part)?.part ?? part), 100))}`.slice(
+          0,
+          200,
+        ),
       tags: ['pptx'],
       log: (msg) => {
         if (msg.startsWith('[warn] ')) say(`an image could not be imported: ${msg.slice(7)}`, true);
@@ -2306,6 +2414,18 @@ function resumedResult(
 }
 
 // ── Helpers (pure) ──────────────────────────────────────────────────────────────────────────────────────
+
+/** The longer sides a drawn metafile's SVG asks for: the least any screen draws one at, and up to a 4K screen's. */
+const METAFILE_SIZES = [METAFILE_LONG, 2_880, 3_840];
+
+/** A part's own name, without its folders. */
+const partName = (part: string) => part.slice(part.lastIndexOf('/') + 1);
+
+/** The same parts, in any order. */
+function sameParts(a: readonly string[], b: ReadonlyMap<string, unknown>): boolean {
+  const s = new Set(a);
+  return s.size === b.size && [...s].every((p) => b.has(p));
+}
 
 /** The pixel size of a spilled picture from its first bytes (64 KB, or up to 1 MB for a JPEG). */
 async function spilledSize(file: string): Promise<{ w: number; h: number } | undefined> {

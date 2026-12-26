@@ -15,6 +15,7 @@ import {
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
   STORED_FIT_HOLD_ON,
+  METAFILE_ON,
   OLE_PREVIEW_ON,
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
@@ -68,6 +69,8 @@ export type ConverterSwitches = {
   chartAxisRead?: boolean;
   /** What appears, leaves or turns on a slide, and the way slides give way (design/36). Optional; absent = off. */
   builds?: boolean;
+  /** Metafiles drawn by ordo, and the previews a legacy drawing names (`METAFILE_ON`). Optional; absent = off. */
+  metafile?: boolean;
 };
 
 /**
@@ -107,6 +110,8 @@ export const VERSION_BIT_GAP_OF_LINE = 65536;
 export const VERSION_BIT_OLE_PREVIEW = 131072;
 /** Animations and transition styles read (design/36). */
 export const VERSION_BIT_BUILDS = 262144;
+/** Metafiles drawn by ordo (`METAFILE_ON`). */
+export const VERSION_BIT_METAFILE = 524288;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -136,7 +141,8 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.pptText ? VERSION_BIT_PPT_TEXT : 0) +
     (f.gapOfLine ? VERSION_BIT_GAP_OF_LINE : 0) +
     (f.olePreview ? VERSION_BIT_OLE_PREVIEW : 0) +
-    (f.builds ? VERSION_BIT_BUILDS : 0)
+    (f.builds ? VERSION_BIT_BUILDS : 0) +
+    (f.metafile ? VERSION_BIT_METAFILE : 0)
   );
 }
 
@@ -178,6 +184,7 @@ export const CONVERTER_VERSION = converterVersion({
   gapOfLine: GAP_OF_LINE_ON,
   olePreview: OLE_PREVIEW_ON,
   builds: true,
+  metafile: METAFILE_ON,
 });
 
 /**

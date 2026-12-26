@@ -33,7 +33,17 @@
  * The deck is untrusted: the page fetches only from the harness's own origin, which answers from a fixed
  * table of generated names, and every other request is refused.
  */
-import { closeSync, existsSync, mkdtempSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { copyFile, mkdir, open, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
@@ -63,18 +73,22 @@ import {
   type Tier,
 } from '@ordo/pptx-scene';
 import type { FaceRequest } from '@ordo/renderer/text/types.ts';
-import { MAX_XML_PART_BYTES } from '@ordo/pptx-scene/opc.ts';
+import { readDeck } from '@ordo/pptx-scene/deck.ts';
+import { convertMetafile, type MetafileKind, recolorSvg } from '@ordo/pptx-scene/metafile/index.ts';
+import { MAX_XML_PART_BYTES, openPackage } from '@ordo/pptx-scene/opc.ts';
 import { WIDE_GEOMETRY } from '@ordo/pptx-scene/raster-wide.ts';
 import { M9_WRITES, PPTX_SHEETS } from '@ordo/pptx-scene/version.ts';
 import { bakeKey, type PictureBake, type SheetBake, sheetKey } from '@ordo/pptx-scene/bake.ts';
 import { MAX_DRAWN_PICTURES, MAX_SLIDE_OBJECTS_TEXT, sentToArt } from '@ordo/pptx-scene/budget.ts';
 import { BAKE_PREFIX, MEDIA_PREFIX } from '@ordo/pptx-scene/emit.ts';
+import { metafileHeader, metafilesToDraw } from '@ordo/importers/pptx-metafiles.ts';
+import { scanDeck } from '@ordo/importers/pptx-scan.ts';
 import { selectWhole } from '@ordo/importers/pptx-core.ts';
 import { planLadder, provenanceStandIn, withoutFiles } from '@ordo/importers/pptx-ladder.ts';
 import { CONVERTER_VERSION, PPTX_LIMITS } from '../../../apps/hub/src/pptx/shared.ts';
 import type { Browser, Page } from '@playwright/test';
 import { bakePicture, bakeSheet } from './bake.ts';
-import { hostFace } from './faces.ts';
+import { hostFace, hubOutlines } from './faces.ts';
 import { type NativeRasters, rasterInfoOf } from './raster-census.ts';
 import { type CompatRule, compatRules, drawingKey } from './compat/index.ts';
 import { deckFeatures, type Features, featureSource, partFeatures } from './features/index.ts';
@@ -257,7 +271,7 @@ const errorText = (e: unknown) => clean(e instanceof Error ? e.message : String(
 
 /** Entries kept in memory: XML and relationship parts up to the converter's part cap (32 MB); everything else is spilled to disk. */
 export function spillPart(path: string, size: number): boolean {
-  return !/\.(xml|rels)$/i.test(path) || size > MAX_XML_PART_BYTES;
+  return !/\.(xml|rels|vml)$/i.test(path) || size > MAX_XML_PART_BYTES;
 }
 
 /**
@@ -407,7 +421,7 @@ export async function convertDeck(
     });
     out.extractMs = performance.now() - t0;
     for (const [name, file] of zip.onDisk)
-      if (/\.(xml|rels)$/i.test(name)) {
+      if (/\.(xml|rels|vml)$/i.test(name)) {
         note(`XML part over ${MAX_XML_PART_BYTES / 1024 ** 2} MB not read: ${clean(name)}`);
         zip.files.delete(name);
         await rm(file, { force: true });
@@ -417,11 +431,14 @@ export async function convertDeck(
     t0 = performance.now();
     const spilled = caseless(zip.onDisk);
     const fileOf = (part: string) => zip.onDisk.get(part) ?? spilled.get(part.toLowerCase());
+    // Metafiles ordo draws take their part's place, as in the hub's job (`apps/hub/src/pptx/nativeJob.ts` `metafiles`).
+    const drawn = await drawMetafiles(zip.files, fileOf, note);
     const parsing = {
+      metafile: (part: string) => drawn.get(part)?.kind,
       m9Writes: M9_WRITES,
       sheets: sheetsOn,
       ...(opts.tableVert === undefined ? {} : { tableVert: opts.tableVert }),
-      pictureSize: (part: string) => spilledPictureSize(fileOf(part)),
+      pictureSize: (part: string) => drawn.get(part) ?? spilledPictureSize(fileOf(part)),
       // Table rows grow to their text measured with the faces the page draws it with.
       fontFace: hostFace,
     };
@@ -648,6 +665,14 @@ export async function convertDeck(
       const src = fileOf(m.part);
       const type = src ? sniffPicture(await head(src)) : undefined;
       const size = src ? spilledPictureSize(src) : undefined;
+      if (src && type === 'svg' && m.bake.recolor) {
+        // A metafile's shapes in the blip's colours, as the hub's job writes it.
+        const svg = `media/${k + 1}.svg`;
+        await writeFile(join(dir, svg), recolorSvg(readFileSync(src, 'utf8'), m.bake.recolor));
+        entry.file = svg;
+        entry.type = 'svg';
+        continue;
+      }
       if (!src || !type || !size) {
         note(`a baked picture's source is missing or unreadable: ${clean(m.part)}`);
         continue;
@@ -722,6 +747,30 @@ export async function convertDeck(
   }
   await writeFile(join(dir, 'slides.json'), JSON.stringify(out));
   return out;
+}
+
+/** The deck's metafiles drawn by ordo, each written over its spilled part. */
+async function drawMetafiles(
+  files: ReadonlyMap<string, Uint8Array>,
+  fileOf: (part: string) => string | undefined,
+  note: (m: string) => void,
+): Promise<Map<string, PictureHeader & { kind: MetafileKind }>> {
+  const drawn = new Map<string, PictureHeader & { kind: MetafileKind }>();
+  const pkg = openPackage(new Map(files));
+  const sizes = (part: string) => {
+    const f = fileOf(part);
+    return f ? statSync(f).size : undefined;
+  };
+  for (const part of metafilesToDraw(scanDeck(pkg, readDeck(pkg).slides), sizes)) {
+    const file = fileOf(part)!;
+    const got = await convertMetafile(new Uint8Array(readFileSync(file)), hubOutlines);
+    if ('unsupported' in got) note(`a metafile for LibreOffice (${clean(part)}): ${got.unsupported}`);
+    else {
+      await writeFile(file, got.picture.bytes);
+      drawn.set(part, { ...metafileHeader(got.picture), kind: got.picture.kind });
+    }
+  }
+  return drawn;
 }
 
 /** The conversion worker, kept between decks (warm, as the hub's pool workers are) until one fails. */

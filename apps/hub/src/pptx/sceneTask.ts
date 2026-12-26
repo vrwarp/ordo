@@ -90,6 +90,7 @@ export function sceneTask(input: SceneTaskInput): SceneTaskOutput {
   }
   const sizes = new Map(input.pictureSizes);
   const kinds = new Map(input.mediaKinds ?? []);
+  const drawn = new Map(input.drawnMetafiles ?? []);
   // The library's faces, and this computer's for a script the library has none for (rule H, `faces.ts`).
   const used = new Set<string>();
   const system = input.systemScriptFaces ?? [];
@@ -97,6 +98,7 @@ export function sceneTask(input: SceneTaskInput): SceneTaskOutput {
     range: input.range,
     pictureSize: (part) => sizes.get(part),
     mediaKind: (part) => kinds.get(part),
+    metafile: (part) => drawn.get(part),
     ...(input.fonts?.length || system.length
       ? { fontFace: libraryFaces(input.fonts ?? [], system, used) }
       : {}),
@@ -133,10 +135,12 @@ export function sceneTask(input: SceneTaskInput): SceneTaskOutput {
 export function layoutsTask(input: LayoutsTaskInput): LayoutsTaskOutput {
   const t0 = performance.now();
   const sizes = new Map(input.pictureSizes);
+  const drawn = new Map(input.drawnMetafiles ?? []);
   const got = readLayouts(input.parts, {
     range: input.range,
     numbered: input.numbered,
     pictureSize: (part) => sizes.get(part),
+    metafile: (part) => drawn.get(part),
     extendBackgrounds: input.options.extendBackgrounds ?? true,
     m9Writes: M9_WRITES,
     ...(PPTX_SPLIT_ON ? { listMax: MAX_LISTED } : {}),

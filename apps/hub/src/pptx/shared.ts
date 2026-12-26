@@ -7,6 +7,7 @@
  * their keys come from deck strings (part names). Part names are at most `PPTX_LIMITS.partName` characters.
  */
 import type { SceneFontFile } from './faces.ts';
+import type { MetafileKind } from '@ordo/pptx-scene/metafile/index.ts';
 import type { SystemFaces, SystemScriptFace } from './systemFaces.ts';
 import type { ExtractedText, ImageObject, PresentationKind } from '@ordo/domain';
 import type { EasyOptions } from '@ordo/domain/prerender.ts';
@@ -445,6 +446,8 @@ export type SceneTaskInput = {
    * size] pairs. Keep `alpha`: only a background known to be opaque becomes the slide background.
    */
   pictureSizes: [string, { w: number; h: number; alpha?: boolean }][];
+  /** The metafile parts ordo has drawn (`metafileTask.ts`): pictures like any other. Absent: none. */
+  drawnMetafiles?: [string, MetafileKind][];
   /** The batch: `SlideRef.index` in [from, to). */
   range: { from: number; to: number };
   options: PptxImportOptions;
@@ -539,7 +542,10 @@ export type SceneTaskOutput = {
  * task `pptx-layouts`): the slides' own parts may be stubs, only their relationships are read. `numbered`: the slides that
  * show their number.
  */
-export type LayoutsTaskInput = Pick<SceneTaskInput, 'parts' | 'pictureSizes' | 'range' | 'options'> & {
+export type LayoutsTaskInput = Pick<
+  SceneTaskInput,
+  'parts' | 'pictureSizes' | 'drawnMetafiles' | 'range' | 'options'
+> & {
   numbered: number[];
 };
 /** None when the deck has none or they cannot be read. */
@@ -639,6 +645,19 @@ export type BakeTaskOutput = {
   /** Some pixel is not opaque. */
   alpha: boolean;
 };
+
+/** `pptx-metafile` (`metafileTask.ts`): a metafile part drawn by ordo. */
+export type MetafileTaskInput = {
+  /** The spilled part, and where its picture is written. */
+  file: string;
+  out: string;
+  /** The library's faces, for the outlines of its words. */
+  fonts: SceneFontFile[];
+};
+export type MetafileTaskOutput =
+  | { kind: MetafileKind; mime: 'image/svg+xml' | 'image/png' | 'image/jpeg'; width: number; height: number }
+  /** What ordo does not draw in it: the part stays LibreOffice's. */
+  | { unsupported: string };
 
 /** A stub's error: the work item that will implement it (README.md). */
 export function notYet(item: string, what: string): Error {

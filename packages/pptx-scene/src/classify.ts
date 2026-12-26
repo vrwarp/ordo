@@ -50,6 +50,7 @@ import type {
   Element,
   Fill,
   Frame,
+  PictureFill,
   RectEmu,
   ShapeElement,
   SlideClass,
@@ -445,9 +446,9 @@ export function turnedCamera(scene3d: XNode | undefined): boolean {
 }
 
 /** The picture part an element draws: a `p:pic`'s, or a shape's picture fill. */
-function picturePart(e: Element): string | undefined {
-  if (e.kind === 'picture') return e.picture.part;
-  if (e.kind === 'shape' && e.fill.kind === 'picture') return e.fill.picture.part;
+function pictureOf(e: Element): PictureFill | undefined {
+  if (e.kind === 'picture') return e.picture;
+  if (e.kind === 'shape' && e.fill.kind === 'picture') return e.fill.picture;
   return undefined;
 }
 
@@ -540,10 +541,12 @@ function supportReasons(
     const reason = e.reasons?.find((r) => r.startsWith('budget:')) ?? e.what;
     (decisionOf(reason) === 'approx' ? approx : residual).push(reason);
   }
-  const part = picturePart(e);
+  const picture = pictureOf(e);
+  const part = picture?.part;
   const ext = part === undefined ? '' : extOf(part);
   if (ext === 'wdp' || ext === 'hdp') rate(`pic:${ext}`);
-  if (ext === 'emf' || ext === 'wmf') rate('metafile');
+  // One ordo draws itself is a picture like any other.
+  if ((ext === 'emf' || ext === 'wmf') && !picture?.metafile) rate('metafile');
   if (node) {
     const marks = marksOf(node);
     residual.push(...marks.residual);
@@ -810,7 +813,7 @@ export function slideCost(
   if (background.fill.kind === 'picture') pictures.add(background.fill.picture.part);
   elements.forEach((e, i) => {
     if (e.hidden || inArt.has(i) || e.kind === 'residual') return;
-    const part = picturePart(e);
+    const part = pictureOf(e)?.part;
     if (part !== undefined) pictures.add(part);
     if (e.kind === 'picture') objects++;
     // M9: a table is one object (`ShapeObject.table`, tables-conv); its M6 group for the art A/B.

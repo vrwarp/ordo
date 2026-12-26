@@ -57,11 +57,13 @@ import { MAX_DPI, MIN_DPI, type PictureHeader } from './picture.ts';
 import { movedShapes } from './builds.ts';
 import { readSlideTiming } from './timing.ts';
 import { walkSlide } from './walk.ts';
+import type { MetafileKind } from './metafile/index.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
 import {
   BG_FILL_WINDOW_ON,
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  METAFILE_ON,
   OLE_PREVIEW_ON,
   SAT_OVER_ON,
   SVG_BLIP_ON,
@@ -243,6 +245,14 @@ export interface ParseOptions {
   svgBlip?: boolean;
   /** Whether an embedded object is drawn as its preview picture (default `OLE_PREVIEW_ON`). Off: LibreOffice's art. */
   olePreview?: boolean;
+  /**
+   * What the caller has converted this metafile part (EMF, WMF) into, a picture ordo draws (`metafile/index.ts`
+   * `convertMetafile`): it is then a picture like any other, its size asked of `pictureSize`. Absent, or undefined for
+   * a part: LibreOffice converts it. Ignored while `METAFILE_ON` is false, but for a test's `metafileOn`.
+   */
+  metafile?: (part: string) => MetafileKind | undefined;
+  /** `METAFILE_ON`, injected by tests: false reads metafiles and legacy previews as before. */
+  metafileOn?: boolean;
   /** Whether saturation may pass 100% between modifiers (default `SAT_OVER_ON`). False: LibreOffice's colours. */
   satOver?: boolean;
   /**
@@ -485,6 +495,7 @@ function openScene(
         symbolRuns: opts.symbolRuns ?? SYMBOL_RUNS_ON,
         svgBlip: opts.svgBlip ?? SVG_BLIP_ON,
         olePreview: opts.olePreview ?? OLE_PREVIEW_ON,
+        ...((opts.metafileOn ?? METAFILE_ON) ? { metafile: opts.metafile ?? (() => undefined) } : {}),
         satOver: opts.satOver ?? SAT_OVER_ON,
         ...((opts.chartLineStyle ?? CHART_LINE_STYLE_ON) ? { chartLineStyle: true } : {}),
         ...((opts.chartAxisRead ?? CHART_AXIS_READ_ON) ? { chartAxisRead: true } : {}),

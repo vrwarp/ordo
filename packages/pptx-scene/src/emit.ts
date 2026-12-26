@@ -1749,13 +1749,14 @@ export function cutToClamp(box: Box, crop: Insets | undefined): { box: Box; crop
 
 /**
  * The bake of a picture used in the unit square of `xf` (M6, `bake.ts`): its colour effects, and its tile grid
- * when it is a tiled fill whose size is known (over the whole box). None for a metafile (LibreOffice converts
- * it as the deck draws it) or when the emitter keeps no bakes.
+ * when it is a tiled fill whose size is known (over the whole box). None for a metafile LibreOffice converts (as the
+ * deck draws it) or when the emitter keeps no bakes.
  */
 function pictureBake(ctx: EmitCtx, xf: Affine, p: PictureFill): PictureBake | undefined {
   // 0.16.0 N6 (`EmitOptions.svgBlip`): an SVG is never decoded where bakes are made (the hub): drawn as it is.
   const ext = extensionOf(p.part);
-  if (!ctx.bake || METAFILE_EXTENSIONS.has(ext) || (ctx.svgBlip === true && ext === 'svg')) return undefined;
+  if (!ctx.bake || (METAFILE_EXTENSIONS.has(ext) && !p.metafile) || (ctx.svgBlip === true && ext === 'svg'))
+    return undefined;
   const d = decompose(xf);
   return bakeOf(p, { w: d.w, h: d.h });
 }

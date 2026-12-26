@@ -47,6 +47,7 @@ import { embeddedFaceKey, sameEmbeddedFaces } from '@ordo/importers/fonts/keys.t
 import { type NamedGeomFile, storedShapeFileOf } from '@ordo/importers/pptx-geoms.ts';
 import type { SceneLayouts } from '@ordo/importers/pptx-layouts.ts';
 import { z } from 'zod';
+import { METAFILE_DECK_LIMITS } from '@ordo/importers/pptx-metafiles.ts';
 import { CONVERTER_VERSION, M9_WRITES, PPTX_LIMITS } from './shared.ts';
 
 const MiB = 1024 * 1024;
@@ -322,6 +323,8 @@ export const PptxClientSceneSchema = z.object({
     )
     .max(MAX_SLIDES),
   geomFiles: z.array(z.object({ hash: z.string().regex(/^[0-9a-f]{64}$/), json: z.string() })).max(100_000),
+  // Metafiles the browser drew: compared with the hub's own (`nativeJob.ts`).
+  metafiles: z.array(part).max(METAFILE_DECK_LIMITS.files).optional(),
   geomOver: z.array(int(MAX_SLIDES)).max(MAX_SLIDES).optional(),
   // Checked entry by entry (`layoutsOf`): what is wrong with a layout never refuses the slides.
   layouts: z.unknown().optional(),

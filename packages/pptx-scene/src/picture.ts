@@ -7,7 +7,7 @@
  *   0.16.0 N6 (`SVG_BLIP_ON`): a blip with no raster draws its `asvg:svgBlip` part, the SVG itself (carried as
  *   `image/svg+xml`, drawn as design/14 "Pictures" draws an SVG; nothing is baked into it).
  * - Linked (External) pictures are never fetched: logged with their host only.
- * - EMF/WMF are residual (LibreOffice converts them in M3); other formats a browser cannot decode are noted.
+ * - EMF/WMF are pictures when ordo draws them (`SlideCtx.metafile`), else residual (LibreOffice converts them); other formats a browser cannot decode are noted.
  * - A picture's pixel size is read from its header (PNG, JPEG, GIF, BMP, WebP) when its bytes are present,
  *   else asked of the caller (`SlideCtx.pictureSize`, for parts spilled to disk), so a background whose
  *   aspect differs from the slide is not cover-fitted.
@@ -38,9 +38,11 @@ import { readMediaRef } from './media.ts';
 import { externalHost } from './opc.ts';
 import { child, num, type XNode } from './xml.ts';
 
-/** Picture formats LibreOffice converts (M3): drawn by nothing in a browser, residual until then. */
+/** Metafiles: drawn by nothing in a browser as they are; residual unless ordo draws them (`metafile/`). */
 export const METAFILE_EXTENSIONS: ReadonlySet<string> = new Set(['emf', 'wmf', 'emz', 'wmz', 'pict', 'pct']);
 /** Raster formats a browser does not decode: picture preparation converts them (M3). */
+/** The metafiles ordo may draw itself (`metafile/`): the others are compressed, or QuickTime's. */
+export const DRAWN_METAFILES: ReadonlySet<string> = new Set(['emf', 'wmf']);
 export const PREPARED_EXTENSIONS: ReadonlySet<string> = new Set(['tif', 'tiff', 'wdp', 'hdp', 'jxr']);
 
 /** Blip children that are not recolouring or effects. */
@@ -115,10 +117,20 @@ export function readBlipFill(
   if (effects.length) out.effects = effects;
   const recolor = recolorOf(color, blip);
   if (recolor.length) out.recolor = recolor;
-  const bytes = ctx.pkg.bytes(rel.target);
-  const px = bytes?.length ? pictureSize(bytes) : ctx.pictureSize?.(rel.target);
-  if (px) out.px = px;
+  sizeOf(ctx, out);
   return out;
+}
+
+/** The picture's size (`PictureFill.px`), and whether its part is a metafile ordo draws (`PictureFill.metafile`). */
+export function sizeOf(ctx: SlideCtx, out: PictureFill): void {
+  const ext = extensionOf(out.part);
+  const kind = DRAWN_METAFILES.has(ext) ? ctx.metafile?.(out.part) : undefined;
+  // A tile and colour effects are baked: into a bitmap, or into the colours of shapes. Else LibreOffice draws it.
+  if (kind && (kind === 'raster' || (!out.tile && (kind === 'vector' || !out.effects))))
+    out.metafile = ext as 'emf' | 'wmf';
+  const bytes = ctx.pkg.bytes(out.part);
+  const px = bytes?.length && !out.metafile ? pictureSize(bytes) : ctx.pictureSize?.(out.part);
+  if (px) out.px = px;
 }
 
 /** The relationship id of a blip's `asvg:svgBlip` extension, if it has one (0.16.0 N6). */
@@ -255,7 +267,7 @@ export function readPicture(
   const ext = extensionOf(picture.part);
   // A picture placeholder takes its clip geometry from the layout or master when it has none.
   const { geom, adj } = geometryOf(chainOf(ctx, el, base.from));
-  if (METAFILE_EXTENSIONS.has(ext)) {
+  if (METAFILE_EXTENSIONS.has(ext) && !picture.metafile) {
     ctx.log(`a ${ext} image is converted by LibreOffice`);
     return {
       ...base,

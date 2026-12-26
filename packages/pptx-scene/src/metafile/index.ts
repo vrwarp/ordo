@@ -10,13 +10,19 @@ import { isEmf, readEmf } from './emf.ts';
 import type { OutlineSource } from './glyphs.ts';
 import { METAFILE_LIMITS, MetafileUnsupported } from './limits.ts';
 import { pngOf } from './png.ts';
-import { metafileSvgAt, svgOf } from './svg.ts';
+import { metafileSvgAt, recolorSvg, svgOf } from './svg.ts';
 import { isWmf, readWmf } from './wmf.ts';
 
 export { outlineFace, type OutlineFace, type OutlineSource } from './glyphs.ts';
-export { METAFILE_LIMITS, metafileSvgAt };
+export { METAFILE_LIMITS, metafileSvgAt, recolorSvg };
 
+/**
+ * What a drawn metafile became: an SVG of shapes alone, one that carries bitmaps too, or the bitmap it held. A blip's
+ * colour effects can be applied to the first by its colours (`recolorSvg`) and to the last as to any picture.
+ */
+export type MetafileKind = 'vector' | 'mixed' | 'raster';
 export type MetafilePicture = {
+  kind: MetafileKind;
   mime: 'image/svg+xml' | 'image/png' | 'image/jpeg';
   bytes: Uint8Array;
   /** The size it asks to be drawn at, or has. */
@@ -54,13 +60,24 @@ export async function convertMetafile(b: Uint8Array, fonts?: OutlineSource): Pro
     const only = onlyBitmap(p);
     if (only) {
       if ('rgba' in only)
-        return { picture: { mime: 'image/png', bytes: await pngOf(only), width: only.w, height: only.h } };
-      return { picture: { mime: only.mime, bytes: only.file, width: only.w, height: only.h } };
+        return {
+          picture: {
+            kind: 'raster',
+            mime: 'image/png',
+            bytes: await pngOf(only),
+            width: only.w,
+            height: only.h,
+          },
+        };
+      return {
+        picture: { kind: 'raster', mime: only.mime, bytes: only.file, width: only.w, height: only.h },
+      };
     }
     const svg = await svgOf(p, fonts, METAFILE_LONG);
     const k = METAFILE_LONG / Math.max(p.w, p.h);
     return {
       picture: {
+        kind: p.images.length ? 'mixed' : 'vector',
         mime: 'image/svg+xml',
         bytes: new TextEncoder().encode(svg),
         width: Math.max(1, Math.round(p.w * k)),

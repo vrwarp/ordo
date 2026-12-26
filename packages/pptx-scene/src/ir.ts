@@ -131,8 +131,8 @@ export interface PictureFill {
    */
   recolor?: Recolor[];
   /**
-   * M9: the part is a Windows metafile (EMF, WMF, or their compressed EMZ, WMZ), drawn as a picture once
-   * the hub converts it (`metafile-a`); undefined for any other picture.
+   * M9: the part is a Windows metafile ordo draws (`SlideCtx.metafile`): the caller has converted it into a picture,
+   * and `px` is that picture's size; undefined for any other picture, a metafile LibreOffice converts included.
    */
   metafile?: 'emf' | 'wmf';
 }
