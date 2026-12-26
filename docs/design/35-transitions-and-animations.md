@@ -47,8 +47,26 @@ not be opened from the build environment. Check it against the product before re
 
 **The Slides API gives none of this.** Its definition (v1, revision 20261217) has 155 schemas and does not contain the word
 animation or transition. The way in is therefore the PowerPoint file Google exports, or possibly the clipboard
-(design/31 §4.6). How either one writes these effects is not known yet: no deck in our reference collections was made
-by Google Slides.
+(design/31 §4.6), which has not been looked at.
+
+**What the exported file holds** (read 2026-12-26 from a test deck made in Google Slides, 9 slides). Transitions and
+animations are both there, as ordinary PowerPoint ones. The deck's seven transitions match Google's menu in number and order,
+so the names on the left are taken from that order:
+
+| Google           | In the file                                              |
+| ---------------- | -------------------------------------------------------- |
+| Dissolve         | `p:fade`, an ordinary crossfade                          |
+| Fade             | `p:fade thruBlk="1"`, **through black**                  |
+| Slide from right | `p:push` (no `dir`: it moves left)                       |
+| Slide from left  | `p:push dir="r"`                                         |
+| Flip             | `p14:flip dir="l"`, with a fade for older programs       |
+| Cube             | `p14:prism dir="l"`, the same                            |
+| Gallery          | `p14:gallery dir="l"`, the same                          |
+
+- Every transition says `spd="med"` and none has `p14:dur`, so the file gives no exact duration. ordo reads that as 750 ms.
+- Animations keep their start (click, with, after) and duration. Seen: Appear, Fade in and Zoom out (`exit`, preset 23: width
+  and height to 0). There is no `p:bldLst`, and most `p:cTn` have no `id`, so the reader must need neither.
+- Not seen yet: "By paragraph", Fly in and out, Spin, Zoom in, Fade out, Disappear.
 
 ## 3. What real decks use
 
@@ -144,6 +162,8 @@ An older build then drops `style` and crossfades. A new `kind` would make it ref
 
 - **Masks**: Wipe, Split, Circle, Wedge, Wheel, Blinds, Strips, Diamond, Dissolve. A function of place and time in the
   shader; a clip or a gradient mask on Canvas 2D.
+- **Through black**: Google's Fade, and PowerPoint's Fade with that option. The old slide fades to black, then the new one
+  comes out of it.
 - **Shifts**: Push, Pan, Cover, Uncover, and Google's Slide from left and right. The pictures are read at an offset.
 - **Turns**: Cube, Gallery and Flip. The slides turn about an upright axis only, so every column of pixels stays upright and
   is just moved and made taller or shorter. The shader works that out for each pixel. Canvas 2D draws the picture as narrow
@@ -217,13 +237,13 @@ that an import can hold.
   say what is drawn, the preset number only what it is called. Exits and emphasis: exits yes, emphasis dropped and reported.
 - **PowerPoint out**: transitions can be written at once. Animations cannot while each slide is one picture; they
   could once objects are exported.
-- **Google in**: once we know how it writes them (§7).
+- **Google in**: the same reader, for an exported file (§2). The clipboard is still to be looked at.
 
 ## 6. Order
 
 | Phase | What                                                                                          | Then                                                                          |
 | ----- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| 0     | Add these counts to `tools/pptx-fidelity`'s census; run it on the private set; a Google sample | The numbers of §3 no longer rest on two sources                               |
+| 0     | Add these counts to `tools/pptx-fidelity`'s census; run it on the private set | The numbers of §3 no longer rest on two sources                               |
 | 1     | `Slide.build`, steps in the reducer, import, state pictures with Appear and Fade; slide timings | Every deck takes PowerPoint's number of clicks (J9 in prd/11)                 |
 | 2     | The masks, shifts and turns, for transitions and animations; written to the PowerPoint export        | 56 of 70 decks have the right transitions; 61 % of animated slides are exact  |
 | 3     | The Animate panel; the transition of one slide                                                | Decks made in ordo can have them                                              |
@@ -241,5 +261,5 @@ against a count from the XML. Missed frames during an effect at 4K.
 
 1. **Do imported clicks count in Booth?** Suggested: on in Decks; in Booth off, with a switch on the playlist item, since a volunteer
    counts one GO per slide.
-2. **A Google sample is needed**: one deck with each transition and each animation once, downloaded as PowerPoint, and its slides
-   copied so that the clipboard can be read. The API cannot make one.
+2. **A second, small Google sample would help**: a list animated "By paragraph", Fly in from two sides, and Spin. Phases 1 and 2
+   do not wait for it.
