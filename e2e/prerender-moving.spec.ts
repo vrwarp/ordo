@@ -2,7 +2,7 @@ import { type APIRequestContext, type Page, expect, test } from '@playwright/tes
 import { DEFAULT_LYRIC_STYLE } from '../packages/domain/src/index.ts';
 import { bitmapCounts, snap } from './armhelpers.ts';
 import { presentationBody } from './bakefixtures.ts';
-import { armLaunchArgs } from './chromiumargs.ts';
+import { armIgnoredArgs, armLaunchArgs } from './chromiumargs.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { decodePng, PNG } from './png.ts';
@@ -79,7 +79,7 @@ const pixel = async (p: Page, x: number, y: number) =>
   PNG.firstPixel(await p.screenshot({ clip: { x, y, width: 1, height: 1 } }));
 
 test.describe.configure({ mode: 'serial' });
-test.use({ launchOptions: { args: armLaunchArgs() } });
+test.use({ launchOptions: { args: armLaunchArgs(), ignoreDefaultArgs: armIgnoredArgs() } });
 test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium only (the picture output path)');
 
 let hub: HubProcess;
