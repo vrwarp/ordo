@@ -84,6 +84,12 @@ export function lineProportion(para: ParaStyle, lineHeight: number): number {
 }
 
 /**
+ * The least share of a tight line (under 100 %) PowerPoint keeps above the baseline: taken off the top, the cut stops
+ * there (measured at 70 to 80 %, most of them with a stored lnSpcReduction).
+ */
+const TOP_SHARE = 0.75;
+
+/**
  * Height of one line and where its baseline sits below the line's top, in the office model. `F` is the
  * line's main size after autofit, `k` the autofit spacing scale, `lineHeight` the box's (`TextStyle`), used
  * when the paragraph sets no spacing of its own. `reduce` (> 0 only at PowerPoint's stored scale): the
@@ -118,7 +124,22 @@ export function officeLine(
   // paragraph under k 0.8 stayed 64 % high and its lines ran into each other: church#14/6).
   else if (scale < 1 && fitSwitches().fitFloor) floor = natural * Math.min(1, p);
   const h = Math.max(floor, natural * p * scale);
-  return { height: h, ascent: p < 1 && ascent === undefined ? Math.min(F, 0.8 * h) : base + (h - natural) };
+  const cut = base + (h - natural);
+  if (p < 1)
+    return { height: h, ascent: ascent === undefined ? Math.min(F, 0.8 * h) : Math.max(cut, TOP_SHARE * h) };
+  return { height: h, ascent: cut };
+}
+
+/**
+ * The first line of an imported text box (`TextStyle.pptText`): of the space a proportional spacing over 100 % adds
+ * above a line, PowerPoint keeps half over the box's first one, so 120 % text starts 0.12 × its size below the box's
+ * top inset, not 0.24. The lines after it keep the whole. Measured over the goldens' boxes at 105 to 140 %.
+ */
+export function halveTopLead(line: { height: number; ascent: number }, F: number, para: ParaStyle): void {
+  const lead = line.height - OFFICE_SINGLE * F;
+  if (para.lineSpacingPx !== null || !(lead > 0)) return;
+  line.height -= lead / 2;
+  line.ascent -= lead / 2;
 }
 
 /** The lnSpcReduction `officeLine` subtracts at `fit`: PowerPoint's, at its stored scale only. */

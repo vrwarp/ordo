@@ -9,6 +9,12 @@ describe('officeAscent', () => {
     expect(officeAscent('Times New Roman')).toBeCloseTo(0.9659, 4);
   });
 
+  it('has the measured baseline of fonts whose tables were not at hand', () => {
+    expect(officeAscent('Aptos')).toBe(0.924);
+    expect(officeAscent('Garamond')).toBe(0.924);
+    expect(officeAscent('Gill Sans MT')).toBe(0.942);
+  });
+
   it('reads a family whatever its case and the space around it, and has a value for any other', () => {
     expect(officeAscent(' CALIBRI ')).toBe(officeAscent('Calibri'));
     for (const f of ['', 'constructor', '__proto__', 'A Private Face']) {

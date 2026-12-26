@@ -49,10 +49,23 @@ const METRICS: readonly (readonly [number, number, readonly string[]])[] = [
   [1.05, 0.35, ['Poppins', 'Poppins Medium']],
 ];
 
+/** The baselines, as a share of the size, of fonts whose tables were not at hand: measured on the goldens. */
+const MEASURED: readonly (readonly [number, readonly string[]])[] = [
+  [0.924, ['Aptos', 'Aptos Display', 'Aptos Narrow']],
+  [0.924, ['Garamond']],
+  [0.942, ['Gill Sans MT', 'Gill Sans']],
+  [0.935, ['Sabon Next LT']],
+  [0.938, ['Avenir Next LT Pro']],
+  [0.974, ['Century']],
+];
+
 /** The baseline of a font not listed. */
 const OTHER = 0.96;
 
-const RATIO = new Map(METRICS.flatMap(([a, d, names]) => names.map((n) => [key(n), (LINE * a) / (a + d)])));
+const RATIO = new Map([
+  ...METRICS.flatMap(([a, d, names]) => names.map((n) => [key(n), (LINE * a) / (a + d)] as const)),
+  ...MEASURED.flatMap(([share, names]) => names.map((n) => [key(n), share] as const)),
+]);
 
 function key(family: string): string {
   return family.trim().toLowerCase();

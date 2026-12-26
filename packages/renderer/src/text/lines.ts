@@ -16,6 +16,7 @@ import {
   lineProportion,
   nearHold,
   nearHoldOver,
+  halveTopLead,
   officeFontPx,
   officeLine,
   spacingReduction,
@@ -514,6 +515,8 @@ function flowParas(
   let y = 0;
   // Where the last line with words ends.
   let wordsH = 0;
+  // Lines placed so far in PowerPoint's model.
+  let first = 0;
   // The paragraph a soft paragraph continues: its style, main size and direction.
   let hard: Continued | null = null;
   // Whether a paragraph or the soft paragraphs continuing it have text: its bullet is drawn on its first
@@ -873,6 +876,7 @@ function flowParas(
             )
           : officeLine(lineF, ps, k, style.lineHeight, reduce, ascent)
         : ordoLine(lineF, ps, style.lineHeight);
+      if (ascent !== undefined && !first++) halveTopLead(metrics, lineF, ps);
       if (linear) {
         y += metrics.height;
         if (items.length) wordsH = y;

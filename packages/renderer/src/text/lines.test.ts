@@ -1,3 +1,4 @@
+import { officeAscent } from '@ordo/domain/officeAscent.ts';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LYRIC_STYLE, type TextObject, type TextPara, type TextStyle } from '@ordo/domain';
 import { LEGACY_FONT_ENV } from './fonts.ts';
@@ -343,6 +344,37 @@ describe('a word just wider than its line in an imported text (`pptText`, PowerP
   });
 });
 
+describe('line spacing of an imported text (`pptText`, PowerPoint for the web, measured)', () => {
+  const lay = (lineHeight: number, pptText: boolean, valign: 'top' | 'bottom' = 'top') =>
+    layout(
+      obj(
+        'aa\nbb\ncc',
+        { fontFamily: 'Calibri', lineModel: 'office', lineHeight, valign, ...(pptText ? { pptText } : {}) },
+        box(400, 600),
+      ),
+    );
+  const at = (l: ReturnType<typeof lay>) => l.lines.map((x) => x.baseline / 20);
+
+  it('over 100 %: half the added space above the first line of the box, all of it above the others', () => {
+    const [a, b, c] = at(lay(1.44, true)) as [number, number, number];
+    expect(a).toBeCloseTo(officeAscent('Calibri') + 0.12, 6);
+    expect(b - a).toBeCloseTo(1.44, 6);
+    expect(c - b).toBeCloseTo(1.44, 6);
+    // The text is shorter by that half, so at the bottom of its box it stands where it did.
+    const low = lay(1.44, true, 'bottom').lines[2]!;
+    expect(low.top + low.height).toBeCloseTo(600, 6);
+  });
+
+  it('under 100 %: off the top, down to three quarters of the line above the baseline', () => {
+    expect(at(lay(1.08, true))[0]).toBeCloseTo(officeAscent('Calibri') - 0.12, 6);
+    expect(at(lay(0.84, true))[0]).toBeCloseTo(0.75 * 0.84, 6);
+  });
+
+  it("is LibreOffice's in any other text", () => {
+    expect(at(lay(1.44, false))[0]).toBeCloseTo(1.24, 6);
+  });
+});
+
 describe('empty paragraphs at the end of a shrinking imported text (`pptText`, PowerPoint for the web, measured)', () => {
   const lay = (text: string, pptText: boolean, valign: 'top' | 'bottom' = 'top') =>
     layout(
@@ -624,10 +656,10 @@ describe("PowerPoint's baselines (`TextStyle.pptText`)", () => {
   });
 
   it('takes tight spacing off the top of the line, and exact spacing too', () => {
-    const [tight] = both('one\ntwo', {}, { paras: [{ lineSpacing: 0.8 }, { lineSpacing: 0.8 }] });
+    const [tight] = both('one\ntwo', {}, { paras: [{ lineSpacing: 0.9 }, { lineSpacing: 0.9 }] });
     for (const x of tight.lines) {
-      expect(x.height).toBeCloseTo(19.2, 9);
-      expect(x.baseline - x.top).toBeCloseTo(20 * calibri - 4.8, 9);
+      expect(x.height).toBeCloseTo(21.6, 9);
+      expect(x.baseline - x.top).toBeCloseTo(20 * calibri - 2.4, 9);
     }
     const [exact] = both('one', {}, { paras: [{ lineSpacingPx: 30 }] });
     expect(drops(exact)[0]).toBeCloseTo(20 * calibri + 6, 9);
