@@ -8,7 +8,7 @@ index 8c37b61..f6b46b5 100644
 +++ b/apps/output/src/link-core.ts
 @@ -793,11 +793,11 @@ export class LinkCore {
      // The stored slide (the plan's copy is clamped for drawing): its pre-render record says whether it has a live set.
-     const stored = findSlide(state.resolved?.presentations, d.presentationId, d.slideId)?.slide;
+     const stored = findSlide(shownPresentations(state, d.cueIndex), d.presentationId, d.slideId)?.slide;
      const pre = (stored as { prerender?: { live?: unknown } } | undefined)?.prerender;
 -    if (!pre || !Array.isArray(pre.live)) return undefined;
 +    if (pre && !Array.isArray(pre.live)) return undefined;
