@@ -490,8 +490,8 @@ What differs from §3, and why:
   run in the library process, so they cannot delay the live one. `apps/hub/src/editing.ts`, `state/slideLocks.ts`.
 - **W5.** A show survives a reload of Decks: the core keeps its deck and state and takes the open window up again.
 - **Links in notes.** Notes stay plain text; a link is a mark in it, `[words](https://…)`, and an address written out
-  is a link as it stands (`domain/noteLinks.ts`). A PowerPoint file and slides pasted from Google Slides keep the links
-  of their notes. They open in a new tab from the presenter's screen, a shared deck, the printed page and a line under
+  is a link as it stands (`domain/noteLinks.ts`). A PowerPoint file keeps the links of its
+  notes. They open in a new tab from the presenter's screen, a shared deck, the printed page and a line under
   the notes field, and a PowerPoint export has them as links. The Stage screen shows only the words. "Link" by the notes
   (Ctrl/Cmd+K) makes one.
 - **W6.** `#/print/<id>`: a page a slide, or a portrait page with the notes as text.
@@ -553,28 +553,11 @@ What people who come from Google Slides missed in the editor (owner, 2026-12-24)
 - Both read the file as a deck that is archived from the start (`aside=1`) and deleted afterwards (`decks/slidesFrom.ts`). The
   fonts it brought along are given to the deck its slides joined (`POST /presentations/:id/fonts-from`).
 
-### 4.6 Pasting from Google Slides (built 2026-12-24)
+### 4.6 Pasting from Google Slides (built 2026-12-24, taken out 2026-12-26)
 
-Slides copied in Google Slides and pasted in the editor come in after the open slide; copied boxes come in on the open slide.
-Both are ordinary, editable slides and objects. Only Chromium browsers can do this.
-
-- **What is on the clipboard.** Copied slides leave no text and empty HTML. Two private formats have the content:
-  `application/x-vnd.google-docs-drawings-page+wrapped` (slides, layouts and master as numbered drawing commands; copied boxes use
-  `…drawings-object+wrapped`) and `…image-clip+wrapped` (an address at Google for every picture).
-- **How it is read** (`decks/googleSlides.ts`). The commands become a flat PowerPoint file in the browser, with what a slide inherits
-  worked out and written on it, and the hub reads that as it reads a dropped file (`slidesFrom`). So there is one importer, not two.
-- **Pictures.** Decks may ask nobody but the hub (`connect-src 'self'`), so `POST /import/google-picture` fetches them: only from
-  Google's picture addresses, checked at every redirect, only PNG, JPEG and GIF. The addresses need no sign-in and stop working
-  within about an hour of copying (fine after 20 minutes, refused after 63). Pictures that do not come are counted and reported.
-- **The format is Google's own, undocumented, and may change any day.** The numbers were read from 14 public decks (668 slides), each
-  beside Google's own PowerPoint export. Read back through the importer, all 6,582 objects are there at the same place, but for 75
-  slide numbers (left out: the number there is not the number here) and 5 Drive videos, which become a box with a link. A command
-  that is not known is skipped. If Google changes it, dropping a downloaded PowerPoint file still works.
-- **Left out**: animations, transitions, slide numbers, reflections. Fonts are treated as in any import.
-- **Safari hides both formats from another site** (WebKit 26.6). For copied slides nothing arrives, so the editor says so and names
-  the two ways that work. A copied text box, or words in one, arrives as formatted text and becomes a text box. Firefox is untested.
-- Paste in a menu cannot see Google's formats in any browser; it says to press Ctrl+V.
-- Not checked: copying while signed in to a restricted deck. A deck whose owner forbids copying seems to give nothing.
+Slides copied in Google Slides could be pasted into a deck. It was taken out: when Google Slides keeps a deck offline, as it can for
+someone signed in, the clipboard has only `filesystem:` addresses for the pictures, which no other site can open. Slides without
+their pictures were not worth the code. Decks come over as downloaded PowerPoint files instead.
 
 ### 4.7 Themes and layouts from a file (built 2026-12-25)
 
