@@ -4,6 +4,7 @@ import { toast } from '../state/toasts.ts';
 import { type Ask, ask, useAsk } from './dialogs.ts';
 import { MoveDialog, NewFolderDialog } from './FolderDialogs.tsx';
 import { ShareDialog } from './ShareDialog.tsx';
+import { BoothDialog } from './BoothDialog.tsx';
 import { NewTeamDialog, TeamDialog } from './TeamDialogs.tsx';
 
 export function Dialogs() {
@@ -12,6 +13,7 @@ export function Dialogs() {
   const close = () => ask(undefined);
   if (a.do === 'folder') return <NewFolderDialog inside={a.inside} place={a.place} onClose={close} />;
   if (a.do === 'new-team') return <NewTeamDialog onClose={close} />;
+  if (a.do === 'booth') return <BoothDialog onClose={close} />;
   if (a.do === 'team') return <TeamDialog key={a.id} id={a.id} onClose={close} />;
   return <About key={`${a.do} ${a.id}`} a={a} onClose={close} />;
 }
@@ -39,6 +41,6 @@ function About({ a, onClose }: { a: Extract<Ask, { do: 'share' | 'move' }>; onCl
   return a.do === 'share' ? (
     <ShareDialog what={a.what} id={a.id} name={name} onClose={onClose} />
   ) : (
-    <MoveDialog what={a.what} id={a.id} name={name} onClose={onClose} />
+    <MoveDialog what={a.what} id={a.id} name={name} at={a.to} onClose={onClose} />
   );
 }

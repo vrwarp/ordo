@@ -6,6 +6,7 @@ import type {
   FileNews,
   HandOverRes,
   MoveEffect,
+  MoveReq,
   OwnDeckRow,
   ShareCan,
   ShareReq,
@@ -14,7 +15,7 @@ import type {
   ShareWith,
 } from '@ordo/protocol';
 import { ACCOUNT_CODES } from '@ordo/protocol';
-import { type Grants, levelOf, mayDecks, type Viewer } from './access.ts';
+import { type Grants, isPersons, levelOf, mayDecks, teamOf, type Viewer } from './access.ts';
 import { type AccessLogEntry, logAccess } from './accesslog.ts';
 import type { Principal } from './auth.ts';
 import { writeTx } from './db.ts';
@@ -22,6 +23,7 @@ import { fileNews, noteChange } from './filenews.ts';
 import { badRequest, gone, HttpError, notFound } from './errors.ts';
 import { adminNames, teamRows } from './teams.ts';
 import type { Library } from './library.ts';
+import { asShares, Places } from './places.ts';
 import { playlistPresentationIds } from './liveview.ts';
 
 export type Shared = 'presentation' | 'folder';
@@ -35,8 +37,10 @@ const CAN: Record<ShareCan, string> = { view: 'can view', edit: 'can edit' };
 
 export class Shares {
   private lib: Library;
-  constructor(lib: Library) {
+  private places: Places;
+  constructor(lib: Library, places: Places = new Places(lib)) {
     this.lib = lib;
+    this.places = places;
   }
 
   // ---- people and teams ----
@@ -147,6 +151,7 @@ export class Shares {
     const { viewer: v } = by;
     const { with: w, can } = req;
     const outOfBooth = w.kind === 'booth' && can === null;
+    if (outOfBooth && access.level(v, kind, id)) this.staysInBooth(v, kind, id);
     const may = access.mayShare(v, kind, id);
     if (may !== 'share' && !(may === 'unbooth' && outOfBooth)) this.refuse(v, kind, id, 'share');
     const target = 'id' in w ? w.id : '';
@@ -157,33 +162,19 @@ export class Shares {
     const church = access.church(kind, id);
 
     if (can === null) {
-      const g = w.kind === 'booth' ? access.grants(kind, id) : undefined;
-      // Only Booth lists songs: out of it, nobody would find it any more, its owner neither.
-      if (g?.song && g.booth)
-        throw conflictOf(
-          ACCOUNT_CODES.lastShare,
-          levelOf(v, g) === 'view'
-            ? 'A song is always in Booth. Someone who can edit it can turn it back into slides.'
-            : 'A song is always in Booth. Turn it back into slides first.',
-        );
       const above = rows.find((s) => s.folder)?.folder;
       // Whoever only takes it out of Booth means just that: with a folder that gives it to Booth it would stay there.
       if (above && (!own || may === 'unbooth')) this.fromFolder(v, kind, w, above);
       if (!own) return this.read(v, kind, id);
-      if (
-        church &&
-        (w.kind === 'booth' || w.kind === 'everyone') &&
-        !access
-          .sharesOf(kind, id)
-          .some((s) => s.with.kind !== w.kind && (s.with.kind === 'booth' || s.with.kind === 'everyone'))
-      )
-        throw conflictOf(
-          ACCOUNT_CODES.lastShare,
-          `This ${thing(kind)} belongs to the church, so it stays in Booth or with everyone in Decks. Give it an owner first, or delete it.`,
-        );
     } else {
-      // Sharing with its owner gives nothing and takes nothing.
-      if (own?.can === can || (w.kind === 'user' && access.ownerOf(kind, id) === w.id))
+      // Sharing with whoever has it gives nothing and takes nothing.
+      const owner = access.ownerOf(kind, id);
+      if (
+        own?.can === can ||
+        (w.kind === 'user' && owner === w.id) ||
+        (w.kind === 'team' && teamOf(owner) === w.id) ||
+        (church && w.kind === 'booth')
+      )
         return this.read(v, kind, id);
       if (w.kind !== 'booth' && access.grants(kind, id)?.song)
         throw badRequest('Songs belong to Booth. They cannot be shared in Decks.', ACCOUNT_CODES.boothsOwn);
@@ -216,30 +207,30 @@ export class Shares {
     const { viewer: v } = by;
     const admin = v.kind === 'person' && v.admin;
     if (!this.exists(kind, id)) throw gone(kind);
-    if (!admin && !this.mayGive(v, kind, id)) this.refuse(v, kind, id, 'give');
     const was = access.ownerOf(kind, id);
+    if (to && !was && v.kind === 'person' && access.level(v, kind, id) && access.grants(kind, id)?.song)
+      throw badRequest('Songs belong to Booth. They cannot be given to a person.', ACCOUNT_CODES.boothsOwn);
+    if (!admin && !this.mayGive(v, kind, id)) this.refuse(v, kind, id, 'give');
     if (was === (to ?? undefined)) return this.read(v, kind, id);
     const next = to ? this.mustHaveDecks(to) : undefined;
-    if (next && !was && access.grants(kind, id)?.song)
-      throw badRequest('Songs belong to Booth. They cannot be given to a person.', ACCOUNT_CODES.boothsOwn);
-    // Giving away one's own keeps a way back in; an admin moves things for someone who is not asked.
-    const keep = v.kind === 'person' && was === v.id;
-    const from = was ? (this.user(was)?.name ?? 'someone who is gone') : 'the church';
-    this.change(
+    // Giving away one's own, or a team's, keeps a way back in; an admin moves things for someone who is not asked.
+    const keep = !isPersons(was) || (v.kind === 'person' && was === v.id);
+    this.places.give(
       by,
-      { what: 'owner', about: `a ${thing(kind)}: from ${from} to ${next?.name ?? 'the church'}` },
-      () => access.give(kind, id, to, keep),
+      kind,
+      id,
+      to,
+      keep,
+      `a ${thing(kind)}: from ${this.places.nameOf(was ?? null)} to ${next?.name ?? 'Booth'}`,
     );
     return this.read(v, kind, id);
   }
 
-  /** Give it to another owner: the owner, or for the church's whoever looks after Booth. */
+  /** Give it to another owner: whoever has all of it, for a team's its managers, for Booth's an admin. */
   private mayGive(v: Viewer, kind: Shared, id: string): boolean {
     const { access } = this.lib;
     if (access.mayShare(v, kind, id) !== 'share') return false;
-    return access.church(kind, id)
-      ? v.kind === 'all' || (v.kind === 'person' && (v.admin || v.booth !== 'none'))
-      : access.may(v, kind, id, 'own');
+    return access.may(v, kind, id, 'own');
   }
 
   private exists(kind: Shared, id: string): boolean {
@@ -275,16 +266,34 @@ export class Shares {
         ACCOUNT_CODES.needsAccount,
         `Sign in with your own account to ${what} this ${thing(kind)}.`,
       );
-    const church = this.lib.access.church(kind, id);
+    const owner = this.lib.access.ownerOf(kind, id);
     throw new HttpError(
       403,
       ACCOUNT_CODES.notOwner,
       what === 'share'
         ? `Only someone who can edit this ${thing(kind)} in Decks can share it.`
-        : church
-          ? `This ${thing(kind)} belongs to the church. An admin or someone with Booth can give it.`
-          : `Only the owner can give this ${thing(kind)}.`,
+        : isPersons(owner)
+          ? `Only the owner can give this ${thing(kind)}.`
+          : `This ${thing(kind)} belongs to ${this.places.nameOf(owner ?? null)}. Only ${owner ? 'its managers' : 'an admin'} can give it.`,
     );
+  }
+
+  /** Throws for what cannot be taken out of Booth: songs, which nobody would find any more, and what lives there. */
+  private staysInBooth(v: Viewer, kind: Shared, id: string): void {
+    const { access } = this.lib;
+    const g = access.grants(kind, id);
+    if (g?.song && g.booth)
+      throw conflictOf(
+        ACCOUNT_CODES.lastShare,
+        levelOf(v, g) === 'view'
+          ? 'A song is always in Booth. Someone who can edit it can turn it back into slides.'
+          : 'A song is always in Booth. Turn it back into slides first.',
+      );
+    if (access.church(kind, id))
+      throw conflictOf(
+        ACCOUNT_CODES.lastShare,
+        `This ${thing(kind)} lives in Booth. An admin can move it somewhere else.`,
+      );
   }
 
   private fromFolder(v: Viewer, kind: Shared, w: ShareWith, folder: string): never {
@@ -299,24 +308,24 @@ export class Shares {
   }
 
   // ---- moving ----
-  /** GET …/move: who gains and who loses if it goes into the folder `to` (undefined: into none), for whoever may do it. */
-  moveEffect(v: Viewer, kind: Shared, id: string, to: string | undefined): MoveEffect {
+  /** GET …/move: who gains and who loses by it, and whose it is then, for whoever may do it. */
+  moveEffect(v: Viewer, kind: Shared, id: string, to: MoveReq): MoveEffect {
     const { access } = this.lib;
-    access.needMove(v, kind, id, to);
-    if (kind === 'folder' && to !== undefined && access.folderInside(to, id))
-      throw badRequest('A folder cannot go into itself.', 'into_itself');
+    const { plan, ...hands } = this.places.effect(v, kind, id, to);
     const was = access.grants(kind, id) ?? {};
-    const then = access.grantsIn(kind, id, to);
+    const then = access.grantsIn(kind, id, plan.folder, plan.owner);
     const named = access.mayShare(v, kind, id) === 'share';
     return {
       gains: this.gainers(was, then, 'can now edit', named),
       loses: this.gainers(then, was, 'can still view', named),
       ...(was.booth && !then.booth ? { playlists: this.playlistsWith(kind, id, true) } : {}),
+      ...hands,
     };
   }
 
   /** Who has more by `b` than by `a`; `partly`: what is said of someone who has it by both, but less by `a`. */
   private gainers(a: Grants, b: Grants, partly: string, named: boolean): string[] {
+    const [sa, sb] = [asShares(a), asShares(b)];
     type Can = string | undefined;
     const say = (name: string, x: Can, y: Can): string[] =>
       !x && y ? [name] : x === 'view' && y && y !== 'view' ? [`${name} (${partly})`] : [];
@@ -329,9 +338,9 @@ export class Shares {
         .flatMap((id) => say(this.nameOf({ kind, id }), ...can(id)))
         .sort((m, n) => m.localeCompare(n));
     const inTeam = (g: Grants, t: string) => (g.everyone === 'edit' ? 'edit' : (g.teams?.[t] ?? g.everyone));
-    const teams = list('team', b.teams, (t) => [inTeam(a, t), inTeam(b, t)]);
+    const teams = list('team', sb.teams, (t) => [inTeam(sa, t), inTeam(sb, t)]);
     // Someone may have it another way, by a team or in Booth: the rule says what they really gain.
-    const people = list('user', b.users, (u) => {
+    const people = list('user', sb.users, (u) => {
       const who = this.asViewer(u);
       return who ? [levelOf(who, a), levelOf(who, b)] : [undefined, undefined];
     });

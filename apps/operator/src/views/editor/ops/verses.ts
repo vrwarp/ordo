@@ -5,6 +5,7 @@ import {
   newId,
   type Passage,
   passageBox,
+  newLabels,
   passageLabel,
   passageMade,
   passageRef,
@@ -157,7 +158,10 @@ const asMade = (o: VerseBox) => o.passage.made === passageMade(o.text.slice(0, o
 function apart(o: VerseBox): { words: VerseBox; tail?: TextObject } {
   const after = o.text.slice(o.passage.end);
   if (!after.trim()) return { words: cut(o, 0, o.passage.end) as VerseBox };
-  const own = after.replace(/^\s*[—–-]?\s*/, '').trim() === passageLabel(o.passage);
+  const own =
+    newLabels(after)
+      .replace(/^\s*[—–-]?\s*/, '')
+      .trim() === passageLabel(o.passage);
   // Words somebody added after the passage belong to it from now on: they are never dropped.
   if (!own) return { words: { ...o, passage: { ...o.passage, end: o.text.length } } };
   const { passage: _, ...tail } = replaceText(
@@ -247,9 +251,9 @@ function withWords(s: Slide, id: string, words: VerseBox, was?: string): Slide {
         ...(words.paras ? { paras: words.paras } : {}),
         passage: words.passage,
       };
-      return tail ? withTail(next, editText(tail, tail.text.replace(was ?? '\0', label))) : next;
+      return tail ? withTail(next, editText(tail, newLabels(tail.text).replace(was ?? '\0', label))) : next;
     }
-    return was && o.text.trim() === was ? editText(o, label) : o;
+    return was && newLabels(o.text).trim() === was ? editText(o, label) : o;
   });
   const { scripture: _, ...rest } = s;
   return { ...rest, objects, ...scriptureField(words.passage, words.text) };
@@ -281,7 +285,7 @@ export type VersePattern = { slide: Slide; box: string; ref?: string; tail?: str
 const bareRef = (t: string) => {
   const parts = t
     .trim()
-    .replace(/[\s,]+\(?[A-Za-z]{2,6}\d?\)?$/, '')
+    .replace(/[\s,]+\(?[A-Za-z][A-Za-z-]{1,5}\d?\)?$/, '')
     .split(',');
   return !!parseBibleRef(parts[0]!) && parts.slice(1).every((x) => /^\s*\d+(\s*[-–]\s*\d+)?\s*$/.test(x));
 };
@@ -295,7 +299,7 @@ export function versePattern(s: Slide): VersePattern | undefined {
   const texts = s.objects.filter((o): o is TextObject => o.type === 'text' && !!o.text.trim());
   const own = readingBox(s);
   if (own) {
-    const ref = texts.find((o) => o !== own && o.text.trim() === passageLabel(own.passage));
+    const ref = texts.find((o) => o !== own && newLabels(o.text).trim() === passageLabel(own.passage));
     return {
       slide: s,
       box: own.id,
@@ -635,7 +639,7 @@ export function translated(
       const { o, lost } = carried(words, fresh);
       out = { lost, changed: !asMade(old) };
       return tail
-        ? withTail(o, editText(tail, tail.text.replace(was, passageLabel(o.passage))))
+        ? withTail(o, editText(tail, newLabels(tail.text).replace(was, passageLabel(o.passage))))
         : withTail(o, dress(old, `— ${passageLabel(o.passage)}`, []));
     }),
   }));

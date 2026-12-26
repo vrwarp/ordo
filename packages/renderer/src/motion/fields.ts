@@ -36,8 +36,8 @@ export const FIELDS: Record<string, string> = {
   curtains: `.02+.36*cloth((p.x+w.x*.34)*11.+w.y*4.+p.y*.6)*(.40+.6*vn(vec2(p.x*3., p.y*.7), uPh[2], 5).x)*(.5+v)+.03*g`,
   // Folds of silk
   silk: `.02+.40*cloth(dot(p, vec2(4.2, 6.4))+w.x*8.+w.y*4.5)*(.35+v)+.05*n+.03*g`,
-  // Rough linen
-  linen: `.02+(.13*vn(vec2(p.x*1.6, p.y*96.), 0., 3).x+.13*vn(vec2(p.x*120., p.y*2.), 0., 3).y)*(.45+1.1*v)+.09*v+.04*g`,
+  // Rough linen (Look 2: organic slubbed weave that avoids 1/3-res grid aliasing)
+  linen: `uLook == 2 ? .025+(.055*vn(vec2(p.x*1.8+w.x*.25, p.y*26.+w.y*.6), 0., 3).x+.055*vn(vec2(p.x*32.+w.y*.6, p.y*2.2+w.x*.25), 0., 3).y)*(.55+.95*v)+.16*v+.04*g : .02+(.13*vn(vec2(p.x*1.6, p.y*96.), 0., 3).x+.13*vn(vec2(p.x*120., p.y*2.), 0., 3).y)*(.45+1.1*v)+.09*v+.04*g`,
   // Ridges in haze
   ridges: `ridges(p)*(.65+.55*n)+.05*g`,
 };

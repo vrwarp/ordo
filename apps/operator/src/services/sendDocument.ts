@@ -4,6 +4,9 @@ import type { HubCapabilities, Job } from '@ordo/protocol';
 import { decodesFontsHere, hubHasLibreOffice, keepsSlidesWhole, liftsAnchors } from '../lib/pptxImport.ts';
 import { clientScene } from './pptxParse.ts';
 
+/** Among the fields: the team whose deck it becomes, `booth` too (`homeStore.newIn`). */
+export const PLACE_FIELD = 'place';
+
 /** Send a PowerPoint or PDF file to the hub's import, read here first when the hub takes that; the job to follow. */
 export async function sendDocument(
   f: File,
@@ -46,7 +49,11 @@ export async function sendDocument(
     o.onProgress('Uploading', 0.5);
   }
   fd.append('file', f, f.name);
-  return upload<Job>('/import/document', fd, (pct) =>
+  // Not a field of the form: the hub has to know whose the job is before it reads the file.
+  const team = fd.get(PLACE_FIELD);
+  fd.delete(PLACE_FIELD);
+  const query = typeof team === 'string' ? `?place=${encodeURIComponent(team)}` : '';
+  return upload<Job>(`/import/document${query}`, fd, (pct) =>
     o.onProgress('Uploading', here ? 0.5 + pct * 0.5 : pct),
   );
 }

@@ -452,6 +452,24 @@ WHEN OLD.user_id IS NOT NEW.user_id BEGIN
 END;
 `,
   },
+  {
+    version: 23,
+    name: 'trash',
+    // What was deleted, for 30 days (design/35 §5): `trash` has a row for each thing somebody deleted, `trash_items` one for
+    // every deck and folder in it, whole: `row` is its row of `presentations` or `folders`, `owner` and `shares` what they
+    // were. What hangs on a deck by its id (its versions, comments, links, fonts, pictures) stays in its own tables until
+    // it is deleted for good. `place` is an owner as in `owners.user_id`, nothing for Booth. `extra`: a deleted team.
+    sql: `
+CREATE TABLE IF NOT EXISTS trash (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, item TEXT NOT NULL, name TEXT NOT NULL, place TEXT, by_name TEXT,
+  at INTEGER NOT NULL, extra TEXT);
+CREATE INDEX IF NOT EXISTS trash_at ON trash(at);
+CREATE TABLE IF NOT EXISTS trash_items (
+  kind TEXT NOT NULL, id TEXT NOT NULL, entry TEXT NOT NULL, owner TEXT, shares TEXT NOT NULL, row TEXT NOT NULL,
+  PRIMARY KEY (kind, id));
+CREATE INDEX IF NOT EXISTS trash_items_entry ON trash_items(entry);
+`,
+  },
 ];
 
 /**
@@ -546,9 +564,13 @@ export function migrate(
 export const NEEDS_FORMAT = 'needs_format';
 /**
  * The library format this build knows. 1: private decks (design/34), which a build that does not know them would show to
- * everyone with the edit PIN. Raise it only for the like: data an older build would give away or destroy.
+ * everyone with the edit PIN. 2: decks of teams and the trash (design/35). Raise it only for the like: data an older build would give away or destroy.
  */
-export const LIBRARY_FORMAT = 1;
+export const LIBRARY_FORMAT = 2;
+/** Marks a library with private decks. */
+export const PRIVATE_FORMAT = 1;
+/** Marks one with decks that are a team's, or with something in the trash (design/35): an older build loses both. */
+export const PLACES_FORMAT = 2;
 
 /**
  * Refuses a database that needs a newer ordo, before the migrations, so nothing is written to it. A mark that cannot be
@@ -561,7 +583,7 @@ export function refuseNewerDb(db: DB, format = LIBRARY_FORMAT): void {
     | undefined;
   if (r && !(Number(r.value) <= format))
     throw new Error(
-      'This library needs a newer ordo: it holds private decks, which this version would show to everyone. Start the newer version again.',
+      'This library needs a newer ordo: it holds private or team decks, which this version would show to everyone or lose. Start the newer version again.',
     );
 }
 

@@ -11,6 +11,7 @@ import { SplitPane } from '../../components/SplitPane.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { useLivePlaylistId, useLockedIds } from '../../hooks.ts';
 import { accessTo, hasOwners, mayEdit, mayLeaveBooth, mayManage, mayOwn } from '../../lib/access.ts';
+import { playlistsWith, trashText } from '../../lib/boothDeck.ts';
 import type { LibraryData } from '../../lib/libraryData.ts';
 import { removeLocal, upsertLocal, useLibrary } from '../../state/library.ts';
 import { useSearch } from '../../services/search.ts';
@@ -140,7 +141,9 @@ function FolderSide(props: {
     if (
       !(await confirmDialog(
         'Delete folder',
-        `Delete “${f.name}”? Presentations in it stay in the library.`,
+        owned
+          ? `Delete “${f.name}”? It goes to the trash for 30 days with what is in it. Anyone in Booth can restore it.`
+          : `Delete “${f.name}”? Presentations in it stay in the library.`,
         'Delete',
         true,
       ))
@@ -149,6 +152,7 @@ function FolderSide(props: {
     try {
       await api(`/folders/${f.id}`, { method: 'DELETE' });
       removeLocal('folders', f.id);
+      if (owned) void asBooth((a) => a.saidTrashed(f.id, f.name).then(() => true));
       if (folderId === f.id) setUi({ libraryFolderId: undefined });
     } catch (e) {
       toast(errorText(e), 'error');
@@ -170,8 +174,8 @@ function FolderSide(props: {
         const access = accessTo(lib, 'folders', f.id);
         const may = {
           rename: mayEdit(access),
-          del: mayOwn(access),
-          leave: mayLeaveBooth(access) && !!access.owner,
+          del: mayManage(access),
+          leave: mayLeaveBooth(access),
         };
         return (
           <div
@@ -319,7 +323,7 @@ export function PresentationsTab() {
       a,
       edit: mayEdit(a),
       manage: mayManage(a),
-      del: mayOwn(a),
+      del: mayManage(a),
       leave: mayLeaveBooth(a, p.kind === 'song'),
     };
   };
@@ -340,7 +344,9 @@ export function PresentationsTab() {
     if (
       !(await confirmDialog(
         'Delete presentation',
-        `Delete “${p.title}” and its history?${dirtyEntry ? ' Its unsaved edits will also be discarded.' : ''} Archive keeps it instead.`,
+        accounts
+          ? trashText(p, playlistsWith(lib.playlists, p.id), !!dirtyEntry)
+          : `Delete “${p.title}” and its history?${dirtyEntry ? ' Its unsaved edits will also be discarded.' : ''} Archive keeps it instead.`,
         'Delete',
         true,
       ))
@@ -350,6 +356,7 @@ export function PresentationsTab() {
       await api(`/presentations/${p.id}`, { method: 'DELETE' });
       await dirtyEntry?.discard();
       removeLocal('presentations', p.id);
+      if (accounts) void asBooth((a) => a.saidTrashed(p.id, p.title).then(() => true));
     } catch (e) {
       toast(`Could not delete: ${explainSaveError(e)}`, 'error');
     }

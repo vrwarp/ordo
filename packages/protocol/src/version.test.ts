@@ -248,8 +248,10 @@ import { APP_VERSION } from './index.ts';
 // go back to its old drawing, so it reloads on the hub's bye version. Digest recorded at the merged sources.
 // 0.27.0 for the movement of light and shadow (design/32 "Movement"): a recipe may say which way a building or a
 // landscape passes (`pan`). A tab still running 0.26.0 would drop it on saving, and draw the shadow at rest.
+// 0.28.0: decks belong to a team, and Delete is the trash (design/35). None of the shared sources changed; a tab left open takes
+// `team:` owners for people and the level `team` for nothing, so it has to reload.
 const RECORDED = {
-  version: '0.27.0',
+  version: '0.28.0',
   digest: '2d0ba1bd48d93480af908af05ea5e036b3717e5f5d4b52394bcd36550577afff',
 };
 

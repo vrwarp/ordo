@@ -425,7 +425,7 @@ describe('the Teams page', () => {
     ).toEqual({ name: 'Anna', booth: 'run' });
   });
   it('says what whoever leaves loses', () => {
-    expect(leavingWords(['Ann'], 'Youth')).toMatch(/^Ann can no longer open what is shared with Youth/);
+    expect(leavingWords(['Ann'], 'Youth')).toMatch(/^Ann can no longer open what Youth has/);
     expect(leavingWords(['Ann', 'Ben'], 'Youth')).toMatch(/^Ann and Ben can no longer/);
   });
 });
