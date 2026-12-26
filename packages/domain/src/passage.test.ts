@@ -76,49 +76,68 @@ describe('verse marks', () => {
     expect(j.passage!.marks.map((m) => m.verse)).toEqual([16, 17, 18]);
     expect(replaceText(j, a.text.length, a.text.length + 1, ' ').passage!.marks).toEqual(o.passage!.marks);
   });
-  it('after any edits every mark stands before its own verse', () => {
-    // Verses of one made-up word each, so that what a mark stands before can be told.
-    const verses = Array.from({ length: 5 }, (_, i): [number, string] => [
-      i + 1,
-      `${`w${'abcde'[i]} `.repeat(6)}`.trim(),
+  it('a verse whose number still stands keeps it while any letter of it is left', () => {
+    const at17 = o.passage!.marks[1]!.at;
+    const at18 = o.passage!.marks[2]!.at;
+    // From inside its first word to inside its last: the halves that meet are its own.
+    const joined = replaceText(o, at17 + 4, at18 - 3, '');
+    expect(joined.text).toBe('16 For God so loved. 17 Fm. 18 He who believes.');
+    expect(said(joined)).toEqual(['16:For God so loved.', '17:Fm.', '18:He who believes.']);
+    // To the end of the passage, and from its first letter to inside its last word.
+    expect(said(replaceText(o, at18 + 4, o.text.length, ''))![2]).toBe('18:H');
+    expect(said(replaceText(o, at17 + 3, at18 - 3, ''))![1]).toBe('17:m.');
+    // Into the next verse: what is left joins the verse whose number stands; the other goes with its number.
+    expect(said(replaceText(o, at17 + 4, o.text.length - 3, ''))).toEqual([
+      '16:For God so loved.',
+      '17:Fes.',
     ]);
-    // What is typed has none of the letters of those words, or a cut could make one of them out of it.
-    const edit = fc.tuple(fc.nat(200), fc.nat(40), fc.constantFrom('', 'x', ' so it is ', '\n'));
+    // Nothing but its number left: no verse.
+    expect(said(replaceText(o, at17 + 3, at18 - 1, ''))).toEqual([
+      '16:For God so loved. 17',
+      '18:He who believes.',
+    ]);
+  });
+  it('after any edits every mark stands before its own verse', () => {
+    // Each verse is written in a letter of its own that no edit types, so its words are told apart however they join.
+    const own = (v: number) => 'ABCDE'[v - 1]!;
+    const verses = [1, 2, 3, 4, 5].map((v): [number, string] => [
+      v,
+      Array(6).fill(own(v).repeat(2)).join(' '),
+    ]);
+    const edit = fc.tuple(fc.nat(200), fc.nat(40), fc.constantFrom('', 'x', ' new words ', '\n'));
     fc.assert(
       fc.property(fc.array(edit, { maxLength: 12 }), (edits) => {
         let t = box(verses, ' tail', 1);
         for (const [from, len, ins] of edits) {
           const a = Math.min(from, t.text.length);
-          t = replaceText(t, a, Math.min(a + len, t.text.length), ins);
+          const b = Math.min(a + len, t.text.length);
+          const had = new Set(t.passage!.marks.map((m) => m.verse));
+          // The words the edit does not touch.
+          const whole = [...t.text.matchAll(/\S+/g)]
+            .filter((w) => w.index + w[0].length <= a || w.index >= b)
+            .map((w) => w[0]);
+          t = replaceText(t, a, b, ins);
           const p = t.passage;
+          const marked = new Set(p?.marks.map((m) => m.verse));
+          for (const v of had) {
+            const left = t.text.includes(own(v));
+            // One word left keeps the verse, and any letter left does while its number stands.
+            if (whole.some((w) => w.includes(own(v)))) expect(marked).toContain(v);
+            if (left && t.text.includes(String(v))) expect(marked).toContain(v);
+          }
           if (!p) return;
           expect(p.end).toBeLessThanOrEqual(t.text.length);
-          // Only verses that still have a mark: one cut inside its first and its last word is gone, and what is left of the
-          // two can spell its word again (`w` and `e`), in the words of the verse before.
-          const kept = new RegExp(`w[${p.marks.map((m) => 'abcde'[m.verse - 1]).join('')}]`);
           p.marks.forEach((m, i) => {
             const s = verseSpan(p, i);
             expect(s.end).toBeGreaterThanOrEqual(s.start);
-            const own = `w${'abcde'[m.verse - 1]}`;
-            const others = kept.exec(t.text.slice(s.start, s.end));
-            if (others) expect(others[0]).toBe(own);
+            // Every letter of the verse stands after its own mark and before the next.
+            const letters = [...t.text.matchAll(new RegExp(own(m.verse), 'g'))].map((x) => x.index);
+            for (const at of letters) expect(at >= s.start && at < s.end).toBe(true);
             if (m.digits) expect(t.text.slice(m.at, m.at + m.digits)).toBe(String(m.verse));
           });
         }
       }),
-      {
-        numRuns: 400,
-        examples: [
-          [
-            [
-              [83, 15, ''],
-              [44, 22, ''],
-              [0, 1, ''],
-              [45, 10, ''],
-            ],
-          ],
-        ],
-      },
+      { numRuns: 400 },
     );
   });
   it('are kept by the schema, and dropped when damaged', () => {
