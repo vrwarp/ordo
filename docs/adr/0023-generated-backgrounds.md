@@ -1,6 +1,6 @@
 # ADR 0023: Generated backgrounds, first version (0.18.0)
 
-Status: accepted. Date: 2026-12-24, amended 2026-12-25 (the light, at the end). Accepts the first step of
+Status: accepted. Date: 2026-12-24, amended 2026-12-25 (the light) and 2026-12-26 (the finder, at the end). Accepts the first step of
 [design/32](../design/32-motion-background-generator.md) and departs from it where this record says so. Adds one
 exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on the GPU".
 
@@ -83,3 +83,26 @@ The owner found the light the weakest part: a ceiling on the whole picture made 
 - The price is a longer shader file, up to 15 programs for one picture, and about a tenth more drawing time
   (measured on a processor only).
 - An older build does not know version 2: it shows the still and does not move it.
+
+## Amendment 2026-12-26: the finder, and a small model in the browser
+
+The mixer asks for a choice in eleven lists. For somebody who only knows a good one when they see it, the picker got a
+finder (design/32 §0 "Finding one"): five pictures for the song, _Like_ or _Skip_, and a search in words.
+
+11. **It chooses a named idea first, and then one of its versions by lot.** Learning from answers which of a thousand
+    options somebody likes was built first and dropped: it took many answers to feel, and the first five did not suit the
+    song.
+12. **What words mean is told by an embedding model that runs in the operator's browser, `@ternlight/base`.** It is the
+    first such model in ordo. The alternatives were lists of words alone, which find only what is written the same way,
+    and a service on the internet, which would send the song away and fail offline. The words alone still work where it
+    does not run.
+13. **The model is fetched at first use, not with the app.** It is 10 MB, 7 MB where a proxy compresses, and most venues have generated
+    backgrounds off. The service worker keeps it from then on, until the next version of
+    ordo. A venue that opens the finder for the first time while offline gets the choice by words.
+14. **A search and the liked ones are kept in that browser only.** They do not steer a new search. What is used is in the
+    library anyway.
+
+- The package is young and has one maintainer. Its version is pinned exactly; if it is given up, the version we have goes
+  on working.
+- An older build does not know `place` or the light `underwings`: it would draw such a picture in the middle or show its
+  still. The version of the app changes with it, so open pages reload.

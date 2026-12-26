@@ -66,6 +66,7 @@ export const MOTION_CATALOG = {
         ['layers', 'Layers of evening color'],
         ['heartglow', 'A light behind the clouds'],
         ['silkcaustics', 'Silk caustics'],
+        ['underwings', 'Under wings of light'],
       ],
     ],
     [

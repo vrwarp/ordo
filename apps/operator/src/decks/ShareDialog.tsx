@@ -8,9 +8,18 @@ import {
   type ShareTargets,
   type ShareWith,
 } from '@ordo/protocol';
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Dialog } from '../components/Dialog.tsx';
 import { Icon, type IconName } from '../components/Icons.tsx';
+import { visualView } from '../components/keepVisible.ts';
 import { accessTo, mayManage, mayPass } from '../lib/access.ts';
 import { useLibrary } from '../state/library.ts';
 import { useSession } from '../state/session.ts';
@@ -321,6 +330,21 @@ function ShareRow(props: {
 
 type Found = ShareTargetRes & { failed?: string };
 
+const LIST_HEIGHT = 264;
+
+/** Puts the list under its field, or above it where there is more room, and no higher than that room. */
+function placeList(field: HTMLElement, list: HTMLElement): void {
+  const f = field.getBoundingClientRect();
+  const view = visualView();
+  const under = view.top + view.height - f.bottom - 12;
+  const above = f.top - view.top - 12;
+  const up = under < Math.min(list.scrollHeight + 2, LIST_HEIGHT) && above > under;
+  list.style.maxHeight = `${Math.max(0, Math.min(LIST_HEIGHT, up ? above : under))}px`;
+  list.style.width = `${f.width}px`;
+  list.style.left = `${f.left}px`;
+  list.style.top = `${up ? f.top - 4 - list.offsetHeight : f.bottom + 4}px`;
+}
+
 /** Finds people and teams by name. The names are asked for once, when the window opens. */
 export function Finder(props: {
   label: string;
@@ -335,28 +359,11 @@ export function Finder(props: {
   const [failed, setFailed] = useState<string>();
   const [typed, setTyped] = useState('');
   const [open, setOpen] = useState(false);
-  // Whether a button of the mouse, or a finger, is down. The list closes only once it is up: the window gets shorter then,
-  // and what is being pressed would move away from under it, and never be pressed.
-  const down = useRef(false);
-  useEffect(() => {
-    const on = () => void (down.current = true);
-    const off = () => void (down.current = false);
-    document.addEventListener('pointerdown', on, true);
-    document.addEventListener('pointerup', off, true);
-    document.addEventListener('pointercancel', off, true);
-    return () => {
-      document.removeEventListener('pointerdown', on, true);
-      document.removeEventListener('pointerup', off, true);
-      document.removeEventListener('pointercancel', off, true);
-    };
-  }, []);
-  const closeAfterPress = () => {
-    if (down.current) setTimeout(closeAfterPress, 50);
-    else if (!box.current?.contains(document.activeElement)) setOpen(false);
-  };
   const [at, setAt] = useState(0);
   const [can, setCan] = useState<ShareCan>('view');
   const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     api<ShareTargets>(ACCOUNT_ROUTES.shareTargets).then(setAll, (e) => setFailed(errorText(e)));
   }, []);
@@ -406,6 +413,19 @@ export function Finder(props: {
       setOpen(false);
     }
   };
+  // Over the window, not in it: opening the list moves nothing. After every render, as what is above may have grown.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => field.current && list.current && placeList(field.current, list.current);
+    place();
+    const views = [window, window.visualViewport];
+    for (const v of views) v?.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      for (const v of views) v?.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  });
   useEffect(() => {
     if (open) box.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [open]);
@@ -415,10 +435,10 @@ export function Finder(props: {
       className="share-find"
       onKeyDown={onKey}
       onBlur={(e) => {
-        if (!box.current?.contains(e.relatedTarget)) closeAfterPress();
+        if (!box.current?.contains(e.relatedTarget)) setOpen(false);
       }}
     >
-      <div className="row">
+      <div ref={field} className="row">
         <input
           type="text"
           role="combobox"
@@ -450,7 +470,15 @@ export function Finder(props: {
       </div>
       {failed && <span className="error-text">Couldn’t load people and teams: {failed}</span>}
       {open && all && (
-        <div id="share-found" className="share-found" role="listbox" aria-label="People and teams">
+        <div
+          ref={list}
+          id="share-found"
+          className="share-found"
+          role="listbox"
+          aria-label="People and teams"
+          // The focus stays in the field, also when the scroll bar is pressed.
+          onMouseDown={(e) => e.preventDefault()}
+        >
           {shown.map((t, i) => (
             <button
               key={`${t.with.kind} ${'id' in t.with ? t.with.id : ''}`}
@@ -459,7 +487,6 @@ export function Finder(props: {
               aria-selected={i === at}
               className={i === at ? 'at' : ''}
               tabIndex={-1}
-              onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(t)}
             >
               <Icon name={t.with.kind === 'team' ? 'users' : 'user'} size={18} />

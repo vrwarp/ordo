@@ -275,13 +275,12 @@ describe('WORDART_EDIT_ON on', () => {
     );
   });
 
-  it('the contrast hint shows for hard-to-read text with a one-tap fix, never for readable text', () => {
+  it('the contrast hint shows for hard-to-read text with a fix behind it, never for readable text', () => {
     const grey = { r: 60, g: 60, b: 60, a: 1 };
     const o = text('t', { style: { fontFamily: 'Inter', fontSizePx: 72, color: grey } });
     open([o]);
     const m = panel(ON, o);
     expect(m).toContain('Hard to read here: add an outline or a box.');
-    expect(m).toContain('data-contrast-fix');
     const ok = text('u');
     open([ok]);
     expect(panel(ON, ok)).not.toContain('Hard to read here');

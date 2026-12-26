@@ -146,7 +146,10 @@ test('sharing: whoever may edit a deck shares and moves it, and its owner is tol
     await openShare(omar, sermon.id);
     await expect(share(omar).locator('[data-owner-told]')).toContainText('Maria is told');
     await expect(share(omar).getByRole('button', { name: 'Give to someone else…' })).toHaveCount(0);
+    const frame = await omar.getByRole('dialog').last().boundingBox();
     await share(omar).getByRole('combobox').first().fill('cle');
+    await expect(omar.getByRole('option', { name: /Cleo/ })).toBeVisible();
+    expect(await omar.getByRole('dialog').last().boundingBox()).toEqual(frame);
     await omar.getByRole('option', { name: /Cleo/ }).click();
     await expect(share(omar).getByText('Cleo', { exact: true })).toBeVisible();
     await close(omar);

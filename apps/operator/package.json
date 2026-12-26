@@ -19,6 +19,7 @@
     "@ordo/protocol": "workspace:*",
     "@ordo/renderer": "workspace:*",
     "@ordo/surfaces": "workspace:*",
+    "@ternlight/base": "0.1.1",
     "dexie": "^4.4.7",
     "dictionary-en": "^4.0.0",
     "dictionary-en-gb": "^3.0.0",

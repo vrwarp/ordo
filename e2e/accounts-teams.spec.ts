@@ -122,6 +122,21 @@ test('teams: made by anyone, looked after by their managers, and what Booth gets
     await ben.reload();
     await maria.reload();
 
+    // Going from one place to another does not move what is under "Start a new deck".
+    const sideTop = async () => (await ben.locator('.decks-side').boundingBox())!.y;
+    await place(ben, 'Shared with me').click();
+    await expect(ben.getByText('New decks go to My decks.')).toBeVisible();
+    const top = await sideTop();
+    await place(ben, 'My decks').click();
+    await expect(ben.getByText('Pick a starting point.')).toBeVisible();
+    expect(await sideTop()).toBe(top);
+    const old = await makeDeck(ben, 'Old deck', 'Put away');
+    await ask(ben, 'PUT', `presentations/${old.id}`, { ...old, archived: true });
+    await place(ben, 'Archived').click();
+    await expect(ben.getByRole('heading', { name: 'Archived' })).toBeVisible();
+    expect(await sideTop()).toBe(top);
+    await place(ben, 'My decks').click();
+
     // T1: Maria starts a team, with no admin. A name that is taken says whose it is.
     await maria.getByRole('button', { name: 'New team…' }).click();
     await maria.getByLabel('Name', { exact: true }).fill('youth');
@@ -129,6 +144,11 @@ test('teams: made by anyone, looked after by their managers, and what Booth gets
     await expect(maria.getByRole('alert')).toContainText('Ben can add people to it');
     await maria.getByLabel('Name', { exact: true }).fill('Easter play');
     await expect(maria.getByRole('alert')).toHaveCount(0);
+    // The names that are found lie over the window: it neither grows nor moves.
+    const frame = await maria.getByRole('dialog').last().boundingBox();
+    await find(maria, 'om');
+    await expect(maria.getByRole('option', { name: 'Omar' })).toBeVisible();
+    expect(await maria.getByRole('dialog').last().boundingBox()).toEqual(frame);
     await find(maria, 'om', 'Omar');
     await press(maria, 'Make the team');
     await expect(maria.getByRole('heading', { name: 'Easter play' })).toBeVisible();

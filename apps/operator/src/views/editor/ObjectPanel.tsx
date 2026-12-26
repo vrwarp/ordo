@@ -66,6 +66,7 @@ import type { TextRange } from './ops/text.ts';
 import { ParagraphStrip } from './ParagraphStrip.tsx';
 import { RasterPictureNote } from './RasterPictureNote.tsx';
 import { type AlignTo, alignedBox, placementArea, presetIn } from './placement.ts';
+import { PanelHint } from './PanelHint.tsx';
 import { fitMessage } from './textFit.ts';
 import { bendName } from './bends.ts';
 import { FlipButtons, ShapeGeometryEditor, TextLookSection } from './editorParts.tsx';
@@ -607,19 +608,13 @@ function TextStyleSection(ctx: ObjectSectionContext) {
   const boxIds = boxes.map((b) => b.id);
   return (
     <fieldset className="ed-panel-fields" disabled={readOnly}>
-      <div role="status">
-        {fitMessage(o) && (
-          <div className="banner small" style={{ marginBottom: 8 }}>
-            {fitMessage(o)}
-          </div>
-        )}
-      </div>
       <TextStyleEditor
         value={o.style}
         mode="fineTune"
         box
         selected={boxes.map((b) => b.style)}
         onOverflow={(v) => !readOnly && setTextOverflow(boxIds, v)}
+        overflowHint={<PanelHint short="Does not fit" text={fitMessage(o)} />}
         onRefit={readOnly ? undefined : () => refit(...boxIds)}
         marks={themed ? marks : undefined}
         look={tools.wordart ? <TextLookSection {...ctx} /> : undefined}

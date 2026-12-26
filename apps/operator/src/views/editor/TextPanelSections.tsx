@@ -24,6 +24,7 @@ import { writeLang, writeLetterSpacing } from './selectionWrites.ts';
 import type { ObjectSectionContext } from './objectSections.ts';
 import { SliderField } from './SliderField.tsx';
 import { TextLookSection } from './editorParts.tsx';
+import { PanelHint } from './PanelHint.tsx';
 import { fitMessage } from './textFit.ts';
 import { barState } from './textFormat.ts';
 import { selectionStyle } from './ops/text.ts';
@@ -129,11 +130,13 @@ export function TextSpacingSection(ctx: ObjectSectionContext) {
             : write((st) => ({ ...st, letterSpacing: v }), 'letterSpacing', k)
         }
       />
-      <div role="status">{msg && <div className="banner small">{msg}</div>}</div>
       <div className="col" style={{ gap: 4 }}>
-        <span className="small muted">
-          {TEXT_OVERFLOW_LABEL}
-          {mark('autofit') ?? mark('overflow')}
+        <span className="row small muted">
+          <span>
+            {TEXT_OVERFLOW_LABEL}
+            {mark('autofit') ?? mark('overflow')}
+          </span>
+          <PanelHint short="Does not fit" text={msg} />
         </span>
         <Radios
           bar

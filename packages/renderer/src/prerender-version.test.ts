@@ -71,6 +71,7 @@ const NOT_PIXELS: Record<string, string> = {
   'motion/library/shared.ts': MOTION,
   'motion/library/symbols.ts': MOTION,
   'motion/lights.ts': MOTION,
+  'motion/oklab.ts': MOTION,
   'motion/palettes.ts': MOTION,
   'motion/program.ts': MOTION,
   'motion/scenes.ts': MOTION,
