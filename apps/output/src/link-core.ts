@@ -85,6 +85,7 @@ import { type FillRanks, fillOrder, pictureRanks, quietWait } from './fill-order
 import { LaneStats } from './lane-stats.ts';
 import { LATE_HOLD_MS, LATE_REDRAW_MAX_MS, LATE_RESTARTS, REFRESH_FADE_MS } from './late.ts';
 import { SlotPair } from './media.ts';
+import { swellLevel } from '@ordo/renderer/motion/swell.ts';
 import { MotionSlots, type MotionWant } from './motion-slots.ts';
 import { PerfHealth, perfDiagnostics } from './perf-health.ts';
 import {
@@ -1538,7 +1539,7 @@ export class LinkCore {
     // playing inside the live and armed slides get their slots (the slide jobs below carry them).
     this.markOutgoing(live);
     this.armSlideClips(live, armed);
-    this.syncMotion(live, armed);
+    this.syncMotion(live, armed, state);
 
     const clearSig = JSON.stringify(look.clearColor);
     if (clearSig !== this.clearSent && this.renderPort) {
@@ -1610,19 +1611,26 @@ export class LinkCore {
    * move (design/32 "Screens"). The slots are given out while the feature is on, moving or not: a still sent with a
    * slot that stays empty is just that still, so the operator's switch never sends a picture again.
    */
-  private syncMotion(live: FramePlan, armed: FramePlan | undefined): void {
+  private syncMotion(live: FramePlan, armed: FramePlan | undefined, state: LiveState): void {
     const cfg = this.config?.motion;
     if (cfg?.enabled && this.renderPort) {
-      const want = (p: FramePlan['background']): MotionWant => ({
-        key: p.key,
-        spec: p.desc?.generated,
-        at: p.at,
-        fadeMs: p.fadeMs,
-      });
+      const want = (f: FramePlan, fallbackCue: number | undefined): MotionWant => {
+        const p = f.background;
+        const spec = p.desc?.generated;
+        const cueIndex = f.slideCue >= 0 ? f.slideCue : fallbackCue;
+        const cue = cueIndex !== undefined && cueIndex >= 0 ? state.cues[cueIndex] : undefined;
+        return {
+          key: p.key,
+          spec,
+          at: p.at,
+          fadeMs: p.fadeMs,
+          ...(spec?.swell ? { level: swellLevel(cue?.sectionLabel) } : {}),
+        };
+      };
       const now = clock.now();
       const next = this.motionSlots.assign(
-        want(live.background),
-        armed && want(armed.background),
+        want(live, state.live),
+        armed && want(armed, state.armed),
         now,
         this.gens.link,
       );

@@ -1,5 +1,6 @@
 import type { GeneratedSpec, Media } from '@ordo/domain';
 import { PALETTE, PALETTE_GROUPS, paletteName } from '@ordo/renderer/motion/palettes.ts';
+import { SWELL_DEFAULT, SWELL_SECTIONS } from '@ordo/renderer/motion/swell.ts';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -7,6 +8,7 @@ import { movesNote, sameRecipe } from '../../lib/generated.ts';
 import {
   asOwn,
   families,
+  LAYER_AMOUNT,
   LAYER_BLEND,
   layerValue,
   MIX_LAYERS,
@@ -15,11 +17,20 @@ import {
   type OptionLayer,
   suggestedName,
   surprise,
+  type ToneMode,
   upToDate,
   WORD_PLACES,
+  withAccent,
+  withAmount,
   withBlend,
+  withDensity,
   withOption,
+  withScale,
+  withSpeed,
+  withSwell,
+  withTone,
   withWords,
+  withZoneAmt,
 } from '../../lib/mixer.ts';
 import { generatedBackground } from '../../services/generated.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -133,6 +144,7 @@ export default function GeneratedMixer(props: {
     () => typeof matchMedia !== 'function' || !matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
   const [moment, setMoment] = useState(0);
+  const [previewLevel, setPreviewLevel] = useState<number>(SWELL_DEFAULT);
   const [busy, setBusy] = useState<'drawing' | 'saving'>();
   const [leaving, setLeaving] = useState(false);
   const open = useRef(true);
@@ -202,7 +214,7 @@ export default function GeneratedMixer(props: {
 
   const isOn = (key: string | undefined) =>
     layer === 'colors'
-      ? layerValue(spec, 'colors') === paletteName(key ?? '')
+      ? layerValue({ ...spec, tone: undefined }, 'colors') === paletteName(key ?? '')
       : layer === 'symbol'
         ? (spec.symbolStyle ? spec.symbol : undefined) === key
         : layer !== 'place' && spec[layer as OptionLayer] === key;
@@ -211,11 +223,16 @@ export default function GeneratedMixer(props: {
   const blendNote = families('blend')
     .flatMap(([, list]) => list)
     .find(([key]) => key === blendKey)?.[2];
+  const amtField = LAYER_AMOUNT[layer];
+  const layerActive =
+    layer === 'symbol'
+      ? Boolean(spec.symbolStyle)
+      : layer !== 'colors' && layer !== 'place' && Boolean(spec[layer]);
   const set = (patch: Partial<GeneratedSpec>, tag: string) => change({ ...spec, ...patch }, tag);
   const title = MIX_LAYERS.find((l) => l.id === layer)!.name;
 
   const controls: ReactNode[] = [];
-  if (layer === 'colors')
+  if (layer === 'colors') {
     controls.push(
       <div key="own" className="row wrap" role="group" aria-label="Your own colors">
         {(['Dark', 'Middle', 'Light'] as const).map((label, i) => (
@@ -232,8 +249,39 @@ export default function GeneratedMixer(props: {
             {label}
           </label>
         ))}
+        <span className="row small" style={{ marginLeft: 6 }}>
+          <label className="row small">
+            <input
+              type="color"
+              value={spec.accent ?? spec.colors[2]}
+              onChange={(e) => change(withAccent(spec, e.target.value), 'accent')}
+            />
+            Accent
+          </label>
+          {spec.accent && (
+            <button type="button" className="small ghost" onClick={() => change(withAccent(spec, undefined))}>
+              Clear
+            </button>
+          )}
+        </span>
       </div>,
+      <label key="tone" className="row wrap small">
+        Surface tone
+        <select
+          value={spec.tone ?? 'dark'}
+          onChange={(e) => change(withTone(spec, e.target.value as ToneMode))}
+        >
+          <option value="dark">Dark (white words)</option>
+          <option value="light">Light parchment (dark words)</option>
+        </select>
+        <span className="muted">
+          {spec.tone === 'light'
+            ? 'Warm daylight paper with a brightness floor for dark lyrics.'
+            : 'Deep sanctuary ceiling so white lyrics stay legible.'}
+        </span>
+      </label>,
     );
+  }
   if (layer === 'light' && spec.light)
     controls.push(
       <Slider
@@ -244,6 +292,42 @@ export default function GeneratedMixer(props: {
         max={1}
         value={spec.sun}
         onChange={(sun) => set({ sun }, 'sun')}
+      />,
+    );
+  if (amtField && layerActive)
+    controls.push(
+      <Slider
+        key="amt"
+        label="Strength"
+        ends={['Subtle', 'Full']}
+        min={0}
+        max={1}
+        value={spec[amtField] ?? 1}
+        onChange={(v) => change(withAmount(spec, layer, v), amtField)}
+      />,
+    );
+  if ((layer === 'shade' || layer === 'shape') && layerActive)
+    controls.push(
+      <Slider
+        key="scale"
+        label="Scale"
+        ends={['Wide', 'Close']}
+        min={0.5}
+        max={2}
+        value={spec.scale ?? 1}
+        onChange={(v) => change(withScale(spec, v), 'scale')}
+      />,
+    );
+  if (layer === 'dust' && spec.dust)
+    controls.push(
+      <Slider
+        key="density"
+        label="Particle density"
+        ends={['Sparse', 'Full']}
+        min={0}
+        max={1}
+        value={spec.density ?? spec.energy}
+        onChange={(v) => change(withDensity(spec, v), 'density')}
       />,
     );
   if (blend && spec[layer as OptionLayer])
@@ -341,10 +425,17 @@ export default function GeneratedMixer(props: {
       </span>,
     );
 
+  const activeLevel = spec.swell ? previewLevel : SWELL_DEFAULT;
   const body = (
     <div className="mixer" aria-busy={!!busy}>
       <div className="mixer-side">
-        <MotionPreview spec={spec} playing={playing} moment={moment} words={words ? WORDS : []} />
+        <MotionPreview
+          spec={spec}
+          playing={playing}
+          moment={moment}
+          level={activeLevel}
+          words={words ? WORDS : []}
+        />
         <div className="row">
           <button
             type="button"
@@ -364,6 +455,22 @@ export default function GeneratedMixer(props: {
             {words ? 'Hide words' : 'Show words'}
           </button>
         </div>
+        {spec.swell && (
+          <div className="mixer-swell" role="group" aria-label="Preview song section swell">
+            <span className="muted small">Swell:</span>
+            {SWELL_SECTIONS.map((sec) => (
+              <button
+                key={sec.id}
+                type="button"
+                className={`small${Math.abs(previewLevel - sec.level) < 0.01 ? ' on' : ' ghost'}`}
+                aria-pressed={Math.abs(previewLevel - sec.level) < 0.01}
+                onClick={() => setPreviewLevel(sec.level)}
+              >
+                {sec.label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="mixer-layers" role="group" aria-label="What it is made of">
           {MIX_LAYERS.map((l) => (
             <button
@@ -399,13 +506,23 @@ export default function GeneratedMixer(props: {
         {layer === 'place' ? (
           <div className="mixer-controls">
             <Slider
-              label="Movement"
-              ends={['Barely', 'Lively']}
+              label="Movement speed"
+              ends={['Still', 'Upbeat']}
               min={0}
               max={1}
-              value={spec.energy}
-              onChange={(energy) => set({ energy }, 'energy')}
+              value={spec.speed ?? spec.energy}
+              onChange={(v) => change(withSpeed(spec, v), 'speed')}
             />
+            {spec.dust && (
+              <Slider
+                label="Particle density"
+                ends={['Sparse', 'Full']}
+                min={0}
+                max={1}
+                value={spec.density ?? spec.energy}
+                onChange={(v) => change(withDensity(spec, v), 'density')}
+              />
+            )}
             <Slider
               label="Center of the image"
               ends={['Left', 'Right']}
@@ -414,6 +531,19 @@ export default function GeneratedMixer(props: {
               value={spec.x}
               onChange={(x) => set({ x }, 'x')}
             />
+            <label className="row wrap small">
+              <input
+                type="checkbox"
+                checked={spec.swell === true}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  change(withSwell(spec, on));
+                  setPreviewLevel(on ? 0.78 : SWELL_DEFAULT);
+                }}
+              />
+              Follow song sections (Swell)
+              <span className="muted">Opens on choruses and bridges, settles on verses and prayer.</span>
+            </label>
             <label className="row wrap small">
               Where the words stand
               <select
@@ -428,6 +558,16 @@ export default function GeneratedMixer(props: {
               </select>
               <span className="muted">No light dazzles behind them.</span>
             </label>
+            {spec.words !== 'none' && (
+              <Slider
+                label="Pocket strength"
+                ends={['Soft', 'Strong']}
+                min={0}
+                max={1}
+                value={spec.zoneAmt ?? 1}
+                onChange={(v) => change(withZoneAmt(spec, v), 'zoneAmt')}
+              />
+            )}
             <span className="row wrap small">
               <button
                 type="button"

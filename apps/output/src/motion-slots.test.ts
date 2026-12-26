@@ -91,4 +91,16 @@ describe('the slots of the generated backgrounds', () => {
     }
     expect(Math.min(...seen)).toBeGreaterThanOrEqual(0);
   });
+
+  it('updates swell level in place on the live slot without restarting time or changing generation', () => {
+    const s = new MotionSlots();
+    const swellSpec: GeneratedSpec = { ...spec('a'), swell: true };
+    s.assign({ key: 'bg|a', spec: swellSpec, at: 1000, fadeMs: 500, level: 0.32 }, undefined, 1000, 0);
+    const first = s.list()[0]!;
+    expect(first.level).toBe(0.32);
+    // Advancing from Verse to Chorus on the same background keeps slot, gen, and start time.
+    s.assign({ key: 'bg|a', spec: swellSpec, at: 1000, fadeMs: 500, level: 0.78 }, undefined, 5000, 0);
+    const second = s.list()[0]!;
+    expect(second).toMatchObject({ slot: first.slot, gen: first.gen, at: 1000, level: 0.78 });
+  });
 });
