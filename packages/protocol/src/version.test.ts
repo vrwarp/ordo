@@ -238,13 +238,15 @@ import { APP_VERSION } from './index.ts';
 // the user's locks on its next save, so it must reload on the hub's bye version. Digest recorded at the merged sources.
 // 0.24.0: whoever can edit a deck or folder shares and moves it, and its owner is told (design/34 §4.2; docs/prd/13). None of the
 // shared sources changed, so the digest is 0.23.0's; a page of 0.23.0 would not offer what the hub now allows, and reloads.
-// Re-recorded on claude/visual-similarity at main's UNCHANGED version 0.24.0: schemas.ts adds the optional fields
-// `TextStyle.pptText`, `fitScale.ptPx` and `FontStandIn.scale` (imported text drawn as PowerPoint draws it, design/27 §6). A
-// 0.24.0 tab strips them on a re-save and draws such a text as before. The bump to 0.25.0, the last commit of this branch's
-// pull request, covers it.
+// 0.24.1 for generated background artist controls (PR 103): schemas.ts adds optional GeneratedSpec fields (per-layer
+// amounts, speed, density, scale, accent, tone, zoneAmt, swell, plus new light/finish/symbolStyle ids). A 0.24.0 tab
+// would reject or drop the new optional fields on re-save, so it reloads on the hub's bye version.
+// 0.25.0 for imported text drawn as PowerPoint draws it (design/27 §6): schemas.ts adds the optional fields
+// `TextStyle.pptText`, `fitScale.ptPx` and `FontStandIn.scale`. A 0.24.1 tab would strip them on a re-save, and the text would
+// go back to its old drawing, so it reloads on the hub's bye version. Digest recorded at the merged sources.
 const RECORDED = {
-  version: '0.24.0',
-  digest: '74d0a73c244c3df640a60f968368d4e3250798ef771593cec5acbbd163b852f3',
+  version: '0.25.0',
+  digest: '01f492dbe517d64aa25b89eeeac5c445b672a089b1b05ec6f95b50f99feefb8c',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

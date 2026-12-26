@@ -9,7 +9,7 @@ import type { MotionSlot } from './motion-player.ts';
  */
 
 /** A layer plan's background, as far as it matters here; `spec` absent: an ordinary background, or none. */
-export type MotionWant = { key: string; spec?: GeneratedSpec; at: number; fadeMs: number };
+export type MotionWant = { key: string; spec?: GeneratedSpec; at: number; fadeMs: number; level?: number };
 
 type Entry = {
   slot: number;
@@ -18,6 +18,8 @@ type Entry = {
   gen: number;
   spec?: GeneratedSpec;
   at?: number;
+  /** Target swell level (0..1) when `spec.swell` is enabled; absent otherwise. */
+  level?: number;
   /** Still fading out until this hub time. */
   until: number;
 };
@@ -58,12 +60,14 @@ export class MotionSlots {
       // A picture with no start of its own (a preview, a holding slide) starts when it is first shown.
       if (live.at > 0) e.at = live.at;
       else if (e.at === undefined || e.until) e.at = now;
+      e.level = live.spec.swell ? live.level : undefined;
       e.until = 0;
     }
     if (armed?.spec && armedKey) {
       const e = this.find(armedKey) ?? this.take(armedKey, armed.spec, linkGen, false);
       if (e && e.until <= now) {
         e.at = undefined;
+        e.level = armed.spec.swell ? armed.level : undefined;
         e.until = 0;
       }
     }
@@ -72,7 +76,7 @@ export class MotionSlots {
   }
 
   /** The slot of `key`, if it has one. */
-  find(key: string): { slot: number; gen: number; until: number; at?: number } | undefined {
+  find(key: string): { slot: number; gen: number; until: number; at?: number; level?: number } | undefined {
     return key ? this.entries.find((e) => e.key === key) : undefined;
   }
 
@@ -87,6 +91,7 @@ export class MotionSlots {
         gen: e.gen,
         spec: e.spec!,
         ...(e.at !== undefined ? { at: e.at } : {}),
+        ...(e.level !== undefined ? { level: e.level } : {}),
       }));
   }
 
@@ -102,6 +107,7 @@ export class MotionSlots {
     e.gen = Math.max(0, linkGen) * GENS_PER_LINK + ++this.gens;
     e.spec = spec;
     e.at = undefined;
+    e.level = undefined;
     e.until = 0;
     return e;
   }

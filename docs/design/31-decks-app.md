@@ -115,8 +115,8 @@ Sizes are Claude Code sessions, as in [milestones.md](../milestones.md), and are
   `#/present/<id>`. `decks` joins `ROLE_LABEL` in `packages/client/src/env.ts`.
 - Hub: `appFor`, the page's headers (the operator's, without HID and MIDI), the version guard as today.
 - A service worker of its own set (`sw.js?set=decks`, as the phone has `set=compact`).
-- Sign-in reuses `LoginView`. On a phone, Decks shows previews as Booth's phone pages do
-  ([prd/10](../prd/10-mobile.md)) until W12's words editor.
+- Sign-in reuses `LoginView`. On a phone, Decks lists and searches decks and opens none until the phone launch
+  ([design/28](28-mobile.md) §17.3). (The plan had previews here, as on Booth's phone pages; they were not built.)
 - design/22 and deploy/README.md: the host name.
 - **Tests.** Hub routing by host and by path; the import rule; an e2e that signs in to both on one machine.
 - **Size.** 3.
@@ -351,8 +351,9 @@ prevents loss, so a lock that fails never costs work.
   - **Since 0.20.0** verses go further (the World English Bible included with ordo, a reference typed in a box, a better split, no
     dialog): [design/33](33-decks-bible-verses.md).
 - **iPad (J18).** Decks runs the editor on an iPad as Booth does; its touch checks run on Decks' pages too. Size: 1.
-- **Phone (J18, phase C).** The words of a slide's boxes, one field a box, saved by slide and under the slide
-  locks, from design/28 §2.7's words editor. No moving, styling or adding. Size: 3.
+- **Phone (J18).** Its own launch since 2026-12-25 (owner), no longer a part of phase C: opening a deck, words with
+  all text tools, photos, the order of slides, and drafts with Done kept on the hub. [design/28](28-mobile.md) §17.
+  Larger than the size 3 this was planned with. No moving or adding of boxes at first.
 
 ### W14. Songs in a deck (J19 to J23)
 
@@ -418,11 +419,13 @@ by the owner's choice.
 | ----- | ------------------------------------------- | ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A     | A small Google Slides                       | W1 to W6, W12           | about 35 | Two people who use Google Slides make a deck together in Decks, one of them presents it with a clicker, without help; a service runs at the church meanwhile, undisturbed |
 | B     | Beyond the team                             | W11                     | about 8  | An external scan of a deck link; an exported deck opened in PowerPoint                                                                                                    |
-| C     | A good tool to speak with, safe to hand out | W7, W8, W9, W12 (phone) | about 20 | A group leader with the Decks PIN presents at home with the network off; an edit mid-show with no clear frame                                                             |
+| C     | A good tool to speak with, safe to hand out | W7, W8, W9              | about 20 | A group leader with the Decks PIN presents at home with the network off; an edit mid-show with no clear frame                                                             |
 | D     | Sunday                                      | W10                     | about 13 | A rehearsal service with a late deck, an edit and a hand-over; zero missed frames                                                                                         |
 | E     | Songs in a deck                             | W14                     | about 8  | A real youth night run by someone new to Decks: three songs, a repeated chorus, a skipped verse, a part that was not planned                                              |
 
 E waits for nothing in C or D; when it comes is open (§6, 12).
+
+The phone (W12) left phase C on 2026-12-25 and waits for nothing in C or D either: design/28 §17.2.
 
 **Phase A, task by task.** It splits in two, so people can use it after the first half.
 
