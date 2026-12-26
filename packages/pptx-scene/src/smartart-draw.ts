@@ -20,7 +20,7 @@ import { type ColorCtx, readColor } from './color.ts';
 import type { SlideCtx } from './context.ts';
 import { scriptFallbacks, substituteOf } from './fontmap.ts';
 import { lenPx } from './frame.ts';
-import { presetText } from './geom.ts';
+import { openLineGeom, presetText } from './geom.ts';
 import type { TextBody } from './ir.ts';
 import { advanceOf } from './metrics.ts';
 import { Layout, type Margins, param, type Placed, type TextFit } from './smartart-layout.ts';
@@ -832,20 +832,11 @@ class Drawing {
     }
     if (r === l) [l, r] = [l - LINE_PAD, r + LINE_PAD];
     if (bot === t) [t, bot] = [t - LINE_PAD, bot + LINE_PAD];
-    const pt = ([x, y]: readonly [number, number]) => el('a:pt', { x: x - l, y: y - t });
-    const geom = el('a:custGeom', {}, [
-      el('a:avLst'),
-      el('a:gdLst'),
-      el('a:ahLst'),
-      el('a:cxnLst'),
-      el('a:rect', { l: 0, t: 0, r: 0, b: 0 }),
-      el('a:pathLst', {}, [
-        el('a:path', { w: r - l, h: bot - t, fill: 'none' }, [
-          el('a:moveTo', {}, [pt(emu[0]!)]),
-          ...emu.slice(1).map((p) => el('a:lnTo', {}, [pt(p)])),
-        ]),
-      ]),
-    ]);
+    const geom = openLineGeom(
+      emu.map(([x, y]) => [x - l, y - t] as const),
+      r - l,
+      bot - t,
+    );
     const xfrm = el('a:xfrm', {}, [el('a:off', { x: l, y: t }), el('a:ext', { cx: r - l, cy: bot - t })]);
     this.push(n, this.sp(n, false, xfrm, geom, []));
   }

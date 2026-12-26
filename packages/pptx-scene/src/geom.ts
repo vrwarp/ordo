@@ -368,6 +368,21 @@ function spaceSide(v: number): number {
   return v > 0 && Number.isFinite(v) ? Math.min(v, 1e9) : 1;
 }
 
+/** An open line through `pts` in a box of `w` x `h`, as the `a:custGeom` that `readCustGeom` reads. */
+export function openLineGeom(pts: readonly (readonly [number, number])[], w: number, h: number): XNode {
+  const node = (name: string, attrs: Record<string, number | string> = {}, children: XNode[] = []): XNode => {
+    const a = Object.create(null) as Record<string, string>;
+    for (const k in attrs) a[k] = String(attrs[k]);
+    return { name, attrs: a, children, text: '' };
+  };
+  const at = pts.map(([x, y], i) => node(i ? 'a:lnTo' : 'a:moveTo', {}, [node('a:pt', { x, y })]));
+  return node('a:custGeom', {}, [
+    ...['a:avLst', 'a:gdLst', 'a:ahLst', 'a:cxnLst'].map((n) => node(n)),
+    node('a:rect', { l: 0, t: 0, r: 0, b: 0 }),
+    node('a:pathLst', {}, [node('a:path', { w, h, fill: 'none' }, at)]),
+  ]);
+}
+
 /**
  * A custom geometry built for a box of `w` x `h` EMU (`s`: logical px per EMU): paths in their own spaces
  * (the deck's `w`/`h`, else the box in logical px), the text rectangle and sites as fractions of the box.
