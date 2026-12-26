@@ -119,15 +119,14 @@ export function Shelves(props: {
           </b>
         </div>
       )}
-      {!phone && !words && shelf.place !== 'archive' && (
+      {!words && shelf.place !== 'archive' && (
         <NewDeckStrip folderId={into?.folder.id} note={landingWords(lists, shelf, row)} />
       )}
       <div className="decks-home decks-shelves">
         {pin && (
           <p className="muted decks-pin" data-pin-line>
-            You signed in with a PIN.
-            {!phone && ' Decks you make here belong to the church: everyone can open and change them.'} Sign
-            in with your account to see your own decks.{' '}
+            You signed in with a PIN. Decks you make here belong to the church: everyone can open and change
+            them. Sign in with your account to see your own decks.{' '}
             <button type="button" className="share-link" onClick={() => void guardedLogout()}>
               Sign in with your account
             </button>
@@ -460,7 +459,9 @@ function Empty(props: {
         <p>No deck that you can open has these words in its name or on a slide.</p>
       </div>
     );
-  const hint = phone ? '' : 'Start a new one, or drop a PowerPoint, Google Slides (.pptx) or PDF file here.';
+  const hint = phone
+    ? 'Start a new one above.'
+    : 'Start a new one, or drop a PowerPoint, Google Slides (.pptx) or PDF file here.';
   if (row)
     return (
       <div className="decks-empty">

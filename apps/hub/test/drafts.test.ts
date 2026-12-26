@@ -4,7 +4,14 @@
  */
 import { cpSync } from 'node:fs';
 import { newId, type Presentation } from '@ordo/domain';
-import type { DeckDraftPut, DeckDraftRes, DeckDraftSaved, DraftRow, PlaylistCheckRes } from '@ordo/protocol';
+import type {
+  DeckDraftPut,
+  DeckDraftRes,
+  DeckDraftSaved,
+  DraftRow,
+  PlaylistCheckRes,
+  RevisionInfo,
+} from '@ordo/protocol';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { restoreBackup } from '../src/backup.ts';
 import { DRAFT_DAYS, DRAFTS_PER_PERSON, Drafts, ownWords, slidesChanged } from '../src/drafts.ts';
@@ -220,6 +227,38 @@ describe('Booth before Go live', () => {
     const out = await ask(booth);
     expect(out.drafts).toBeUndefined();
     expect(out.missing).toHaveLength(1);
+  });
+
+  it('hears of a deck a phone changed in the last day, by whom, and nothing of what a computer saved', async () => {
+    const d = await make(maria);
+    const booth = await pinIn(hub, 'booth');
+    await share(maria, d.id, { kind: 'booth' }, 'view');
+    const itemId = newId();
+    const list = await booth.json<{ id: string }>('/playlists', {
+      method: 'POST',
+      json: { name: 'Sunday', items: [{ id: itemId, kind: 'presentation', presentationId: d.id }] },
+    });
+    const late = async () => (await booth.json<PlaylistCheckRes>(`/playlists/${list.id}/check`)).late;
+    const save = (c: Client, p: Presentation, text: string) =>
+      c.json<Presentation>(`/presentations/${d.id}`, {
+        method: 'PUT',
+        json: { ...words(p, text), rev: p.rev },
+      });
+    const one = await save(maria, d, 'At her desk');
+    expect(await late()).toBeUndefined();
+    const two = await save(phone, one, 'On the bus');
+    const at = two.updatedAt!;
+    expect(await late()).toEqual([{ itemId, at, name: 'Maria' }]);
+    await save(maria, two, 'At her desk again');
+    expect(await late()).toEqual([{ itemId, at, name: 'Maria' }]);
+    const history = await maria.json<RevisionInfo[]>(`/presentations/${d.id}/revisions`);
+    expect(history.slice(0, 3).map((r) => r.savedBy)).toEqual(['Maria', 'Maria, phone', 'Maria']);
+    hub.lib.db
+      .prepare(
+        `UPDATE revision_summaries SET saved_at = '2026-01-01T00:00:00.000Z' WHERE presentation_id = ?`,
+      )
+      .run(d.id);
+    expect(await late()).toBeUndefined();
   });
 
   it('says so to the person themselves, and not of somebody who can no longer put it in', async () => {

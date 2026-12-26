@@ -123,6 +123,7 @@ import {
 import { Bible } from './bible.ts';
 import { googlePicture } from './googlePicture.ts';
 import { Drafts } from './drafts.ts';
+import { savedByOf } from './revisions.ts';
 import { Editing } from './editing.ts';
 import { LINK_DAYS_MAX, Sharing } from './sharing.ts';
 import { CLIENT_SCENE_LIMITS } from './pptx/clientScene.ts';
@@ -779,7 +780,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const name = p?.person
       ? plain(p.person.name)
       : [plain(q), p?.booth && 'Booth computer'].filter(Boolean).join(', ');
-    return name ? `${name} (${who})` : who;
+    return savedByOf(name, who, !!p && p.cap !== 'full');
   };
   const drafts = new Drafts(lib);
   drafts.prune();

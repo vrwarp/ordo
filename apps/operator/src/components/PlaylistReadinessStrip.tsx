@@ -15,6 +15,7 @@ export function PlaylistReadinessStrip({
   unsavedItems,
   missing,
   waiting = [],
+  late = [],
   note,
   offlineSlot,
 }: {
@@ -26,6 +27,8 @@ export function PlaylistReadinessStrip({
   missing?: (deck: string) => MissingDeck | undefined;
   /** Changes to its decks that are not in them yet (lib/waitingDrafts.ts). */
   waiting?: readonly string[];
+  /** What a phone changed in the last day (lib/waitingDrafts.ts): news, with nothing to put right. */
+  late?: readonly string[];
   note?: string;
   offlineSlot?: ReactNode;
 }) {
@@ -36,7 +39,7 @@ export function PlaylistReadinessStrip({
   const status = issues.length === 0 ? 'ok' : issues.some((i) => i.level === 'error') ? 'error' : 'warn';
 
   // Nothing wrong and nothing to offer: no strip.
-  if (status === 'ok' && !offlineSlot && !note) return null;
+  if (status === 'ok' && !offlineSlot && !note && !late.length) return null;
 
   return (
     <div className={`readiness col ${status}`} data-readiness={status}>
@@ -45,6 +48,11 @@ export function PlaylistReadinessStrip({
         <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
           <span className={`dot sm ${status === 'error' ? 'red' : 'amber'}`} />
           <span className="grow">{issues.map((i) => i.text).join(' · ')}</span>
+        </div>
+      )}
+      {late.length > 0 && (
+        <div className="muted" data-late-changes={late.length}>
+          {late.join(' · ')}
         </div>
       )}
       {offlineSlot}

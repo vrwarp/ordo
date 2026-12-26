@@ -129,6 +129,60 @@ export function ThemeSwitch({
   );
 }
 
+/** The deck's layouts as pictures: a tap adds a slide in one, or with `apply` lays out the open slide in it. */
+export function LayoutTiles({ p, apply, onDone }: { p: Presentation; apply?: boolean; onDone: () => void }) {
+  const [chosen, setChosen] = useState<string>();
+  const grid = useRef<HTMLDivElement>(null);
+  const slideId = useEditor((s) => s.slideId);
+  const slide = getSlide(p, slideId);
+  const groups = useMemo(() => layoutGroups(p), [p]);
+  const group = groups.some((g) => g.id === chosen) ? chosen! : layoutGroupOf(p, slide);
+  const tiles = useMemo(
+    () =>
+      deckLayouts(p, group).map((l) => ({
+        ...l,
+        slide: layoutTile(
+          p,
+          l.id,
+          l.id === 'quote' ? { body: 'The passage', caption: 'John 1:1' } : SAMPLE,
+          group,
+        ),
+      })),
+    [p, group],
+  );
+  return (
+    <>
+      <ThemeSwitch
+        p={p}
+        groups={groups}
+        value={group}
+        onPick={(id) => {
+          setChosen(id);
+          grid.current?.scrollTo?.({ top: 0 });
+        }}
+      />
+      <div ref={grid} className="layout-grid">
+        {tiles.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className="layout-tile"
+            title={t.name}
+            aria-current={(apply && slide?.layout === t.id) || undefined}
+            onClick={() => {
+              onDone();
+              (apply ? layOutSlide : newSlideOf)(t.id, group);
+            }}
+          >
+            <SlidePic slide={t.slide} deck={p} />
+            <span>{t.name}</span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 /** The layouts, drawn in the deck's look (design/31 W3): "New slide", or "Layout" for the open slide. */
 export function LayoutMenu({
   p,
@@ -146,25 +200,8 @@ export function LayoutMenu({
   onFind?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [chosen, setChosen] = useState<string>();
   const btn = useRef<HTMLButtonElement>(null);
-  const grid = useRef<HTMLDivElement>(null);
-  const slideId = useEditor((s) => s.slideId);
-  const slide = getSlide(p, slideId);
-  const groups = useMemo(() => (open ? layoutGroups(p) : []), [open, p]);
-  const group = groups.some((g) => g.id === chosen) ? chosen! : layoutGroupOf(p, slide);
-  const tiles = useMemo(() => {
-    if (!open) return [];
-    return deckLayouts(p, group).map((l) => ({
-      ...l,
-      slide: layoutTile(
-        p,
-        l.id,
-        l.id === 'quote' ? { body: 'The passage', caption: 'John 1:1' } : SAMPLE,
-        group,
-      ),
-    }));
-  }, [open, p, group]);
+  const themes = useMemo(() => open && layoutGroups(p).length > 1, [open, p]);
   const name = apply ? 'Layout' : 'New slide';
   return (
     <>
@@ -178,7 +215,6 @@ export function LayoutMenu({
         aria-label={icon ? name : undefined}
         title={icon ? name : undefined}
         onClick={() => {
-          setChosen(undefined);
           setOpen((v) => !v);
         }}
       >
@@ -199,35 +235,9 @@ export function LayoutMenu({
         onClose={() => setOpen(false)}
         label={name}
         width={432}
-        className={`layout-pop${groups.length > 1 ? ' themes' : ''}`}
+        className={`layout-pop${themes ? ' themes' : ''}`}
       >
-        <ThemeSwitch
-          p={p}
-          groups={groups}
-          value={group}
-          onPick={(id) => {
-            setChosen(id);
-            grid.current?.scrollTo?.({ top: 0 });
-          }}
-        />
-        <div ref={grid} className="layout-grid">
-          {tiles.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className="layout-tile"
-              title={t.name}
-              aria-current={(apply && slide?.layout === t.id) || undefined}
-              onClick={() => {
-                setOpen(false);
-                (apply ? layOutSlide : newSlideOf)(t.id, group);
-              }}
-            >
-              <SlidePic slide={t.slide} deck={p} />
-              <span>{t.name}</span>
-            </button>
-          ))}
-        </div>
+        {open && <LayoutTiles p={p} apply={apply} onDone={() => setOpen(false)} />}
         {onFind && (
           <button
             type="button"

@@ -406,6 +406,8 @@ export type PlaylistCheckRes = {
   missing: { itemId: string; why: 'not_shared' | 'gone'; yours?: true; owner?: string; may?: true }[];
   /** Whose changes to a deck Booth has are not in it yet (design/28 §17.4), by name; `mine`: the caller's own. */
   drafts?: { itemId: string; name: string; mine?: true }[];
+  /** Decks and songs changed from a phone in the last day, and when; `name`: by whom, with accounts. */
+  late?: { itemId: string; at: string; name?: string }[];
 };
 
 /** GET /access-log?before=<id>&limit=<n>: newest first; `before` is the last row's `id` for the page after it. */

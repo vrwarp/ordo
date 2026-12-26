@@ -2072,6 +2072,34 @@ Not planned, and none of it on the live path of a service: a phone as the clicke
 edits suggested by a reviewer (a link that looks or comments is enough for now); a message to the booth about a late
 edit; help from an AI with placing text on a slide.
 
+### 17.9 Boxes on a phone (step 3)
+
+Written before it was built, as §17.3 asks. It covers moving, resizing, adding and deleting what is on a slide in Decks.
+
+- **A page of its own**, "Boxes", from the row under the slide. On the slide's page a tap opens words or a photo and a
+  swipe turns the slide, so a finger that moves boxes there would be in the way of both.
+- **Layouts first.** "Layout" is beside "Boxes" and comes before it. Most slides need another layout and not a dragged
+  box.
+- **Choose, then move.** A tap chooses the topmost box under the finger, and another tap there the one below it. Only the
+  chosen box moves, so scrolling past the slide moves nothing. The names of the boxes are under the slide too, for a
+  screen reader and for boxes too small to tap.
+- **One finger moves, one corner resizes.** The handle is at the lower right corner, 44 px, outside the box. The upper left
+  corner stays where it is. A picture keeps its shape. There is no second handle: moving and one corner reach every
+  place, and eight handles cover a small box on a slide 360 px wide.
+- **Lines to snap to** are the slide's edges and middle and those of the other boxes (`snapping.ts`), within 5 px of the
+  screen, and they show while they hold.
+- **Buttons do the same** without dragging: Left, Right, Up, Down, Wider, Narrower, Taller, Shorter, 20 px of the slide
+  a tap.
+- **The outline moves with the finger and the slide is drawn again when it lifts.** There is no canvas (§17.3), and a
+  picture for each step of a drag would not keep up.
+- **A group moves and resizes whole**, as on a computer. What is locked cannot be chosen, and a picture over the whole
+  slide is its background.
+- **Add**: a text box, in the middle and with its words open at once, or a photo, which opens the photo page. **Delete**,
+  **To front** and **To back** are for the chosen box.
+- **Not here**: turning a box, shapes, tables and charts, and choosing several boxes. They stay on computers. One that is
+  on the slide already can be moved, resized and deleted.
+- Each finished drag is one step of Undo. What is changed waits for Done, as everything else does.
+
 ### 17.8 As built
 
 The defaults of questions 17 to 21 (§12) were taken as they stand. All of it was tried in Chromium modelled as an Android
@@ -2113,3 +2141,20 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
   lighting stays.
 - Booth's phone page changes songs only. Decks changes the slides of the others.
 - A phone that asks for the desktop site still gets the previews for `#/edit/<id>`.
+
+**Step 3, the fast follows.**
+
+- **Version history** (§2.11): `views/editor/phone/PhoneHistory.tsx`, the same in Decks and Booth. The list comes without
+  slides; a version is fetched when it is opened, one at a time, and its first six slides are drawn. It says how many
+  slides are different now. Restoring makes a new version at once, so it waits until this phone's own changes are in or
+  discarded.
+- **A new deck** starts from the strip that computers have. The deck exists from then on; what is changed in it waits for
+  Done, as in any other. Its name is in the deck's sheet, with the history and Delete for the open slide.
+- **A new slide and Layout** use the computer's layouts (`LayoutTiles` in `DeckTools.tsx`), the words kept.
+- **Boxes** (§17.9): `decks/phone/PhoneBoxes.tsx` and `phoneBoxes.ts`, loaded when the page is opened.
+- **The order of a song**: `views/words/SongOrder.tsx`, the computer's arrangement editor in a sheet. Making, naming and
+  deleting arrangements stays on computers.
+- **The mark for a late edit**: the hub writes "phone" beside who saved a version, so the histories say it too, and `GET
+  /playlists/:id/check` names the decks and songs that a phone changed in the last 24 hours. Booth's playlist page says it
+  in its readiness strip, as news and not as a warning, and Live says nothing. This took the place of `updatedBy` on
+  presentations (§3.5): an older hub refuses a top-level field that it does not know.

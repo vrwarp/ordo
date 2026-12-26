@@ -27,7 +27,12 @@ And grace my fears relieved
 CCLI Song # 1234567
 John Newton
 `;
-type Song = { id: string; rev: number; sections: { slides: Slide[] }[] };
+type Song = {
+  id: string;
+  rev: number;
+  sections: { id: string; slides: Slide[] }[];
+  arrangements: { sectionIds: string[] }[];
+};
 type Slide = {
   id: string;
   hidden?: boolean;
@@ -114,6 +119,30 @@ test('words are split, noted and hidden, wait, and go into the song with Done', 
     expect(texts(now)[0]).toBe(first);
     expect(texts(now)).toHaveLength(before.length + 1);
     expect(now.sections[0]!.slides[0]).toMatchObject({ hidden: true, notes: 'Quiet' });
+
+    // The order it is sung in, and the version from before.
+    await tap(p, 'Song settings');
+    await settings.getByRole('button', { name: 'Order…' }).tap();
+    const order = p.getByRole('dialog', { name: 'Order' });
+    await order.getByRole('button', { name: '+ V1', exact: true }).tap();
+    await order.locator('[data-arr-chip="2"]').tap();
+    await order.getByRole('button', { name: 'Earlier' }).tap();
+    await shot(p, 'order');
+    expect(await layoutChecks(p, 'the order', { root: '.sheet', focusFields: false })).toEqual([]);
+    await order.getByRole('button', { name: 'Close' }).tap();
+    await tap(p, 'Done');
+    await expect(waits(p)).toHaveCount(0);
+    const [v1, v2] = now.sections.map((s) => s.id);
+    expect((await get()).arrangements[0]!.sectionIds).toEqual([v1, v1, v2]);
+    await tap(p, 'Song settings');
+    await settings.getByRole('button', { name: 'Version history…' }).tap();
+    const history = p.getByRole('dialog', { name: 'Version history' });
+    await expect(history.getByRole('listitem').first()).toContainText('Phone');
+    await history.getByRole('listitem').last().getByRole('button').tap();
+    await tap(p, 'Restore this version');
+    await p.getByRole('dialog', { name: 'Restore version' }).getByRole('button', { name: 'Restore' }).tap();
+    await expect(field(p, 0)).not.toHaveValue(first);
+    expect(texts(await get())).toEqual(before);
     expect(await refusals()).toEqual([]);
   } finally {
     await api.dispose();

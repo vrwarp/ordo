@@ -40,10 +40,6 @@
   padding: 0;
   overflow: hidden;
 }
-.ph-worded {
-  gap: 6px;
-  font-size: 14px;
-}
 .ph-cut {
   margin: 0;
   padding: 6px 12px;
@@ -68,4 +64,16 @@
 }
 .ph-settings h4 {
   margin: 8px 0 0;
+}
+/* The steps of the order: the card as it is on a computer, with room for a finger. */
+.ph-order :is(.arr-card button, .arr-move button, .row.wrap > button) {
+  min-width: 44px !important;
+  min-height: 44px !important;
+}
+/* Under a long song they would be a page away from the step they move. */
+.ph-order .arr-move {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 0;
+  background: var(--bg2);
 }

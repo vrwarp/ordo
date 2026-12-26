@@ -52,7 +52,7 @@
 }
 .ph-acts {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 .ph-act {
   display: flex;
@@ -61,8 +61,8 @@
   justify-content: center;
   gap: 2px;
   min-height: 52px;
-  padding: 2px;
-  font-size: 12px;
+  padding: 2px 0;
+  font-size: 11.5px;
 }
 .ph-strip {
   position: relative;
@@ -83,6 +83,23 @@
   border-radius: 4px;
   overflow: hidden;
   background: #000;
+}
+.ph-strip .ph-new {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  border-style: dashed;
+  background: none;
+}
+.ph-layouts {
+  max-height: none;
+}
+.ph-layouts .layout-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+}
+.ph-layouts .layout-tile {
+  font-size: 14px;
 }
 .ph-strip button[aria-current] {
   border-color: var(--accent);
@@ -196,6 +213,56 @@
   display: flex;
   align-items: center;
   font-weight: 600;
+}
+
+/* ---- boxes ---- */
+.ph-boxes {
+  overflow: visible;
+  margin-bottom: 26px;
+}
+.ph-boxes .slide-pic,
+.ph-boxes .ph-spot {
+  pointer-events: none;
+}
+.ph-chosen {
+  position: absolute;
+  outline: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  /* A chosen box takes the finger, not the page. */
+  touch-action: none;
+}
+.ph-handle {
+  position: absolute;
+  left: 100%;
+  top: 100%;
+  width: 44px;
+  height: 44px;
+  margin: -10px;
+  touch-action: none;
+}
+.ph-handle::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.ph-line {
+  position: absolute;
+  border: 0 dashed var(--accent);
+  border-width: 1px 0 0 1px;
+  pointer-events: none;
+}
+.ph-names button {
+  max-width: 100%;
+}
+.ph-names button.on {
+  border-color: var(--accent);
+  background: var(--surface-active);
 }
 
 /* ---- photos ---- */

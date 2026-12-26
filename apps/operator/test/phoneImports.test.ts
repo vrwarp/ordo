@@ -23,6 +23,9 @@ describe('the deck editor of a phone', () => {
   for (const f of [
     'decks/phone/PhoneEditor.tsx',
     'decks/phone/PhoneTextTools.tsx',
+    'decks/phone/PhoneBoxes.tsx',
+    'views/editor/phone/PhoneHistory.tsx',
+    'views/words/SongOrder.tsx',
     'views/editor/BackgroundPicker.tsx',
   ])
     it(`${f} has no canvas and no bent text`, () => {

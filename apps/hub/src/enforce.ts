@@ -130,9 +130,12 @@ export function checkPlaylist(lib: Library, v: Viewer, next: Playlist): void {
     );
 }
 
+/** How long Booth is told that a deck was changed from a phone (design/28 §5.2). */
+const LATE_MS = 24 * 3600_000;
+
 /**
- * `GET /playlists/:id/check`: the items Go live will leave out, and the decks somebody has changed on a phone without
- * putting it in (design/28 §17.4): by their name, never which deck it is.
+ * `GET /playlists/:id/check`: the items Go live will leave out, the decks somebody has changed on a phone without
+ * putting it in (design/28 §17.4), by their name, never which deck it is, and those a phone changed in the last day.
  */
 export function playlistCheck(lib: Library, v: Viewer, p: Playlist, waiting: Drafts): PlaylistCheckRes {
   const missing = playlistMissing(lib, v, p);
@@ -150,7 +153,12 @@ export function playlistCheck(lib: Library, v: Viewer, p: Playlist, waiting: Dra
         ...(v.kind === 'person' && v.id === w.id ? { mine: true as const } : {}),
       });
   }
-  return { missing, ...(drafts.length ? { drafts } : {}) };
+  const since = new Date(Date.now() - LATE_MS).toISOString();
+  const late = p.items.flatMap((it) => {
+    const by = it.kind === 'presentation' && !out.has(it.id) && lib.changedOnPhone(it.presentationId, since);
+    return by ? [{ itemId: it.id, at: by.at, ...(by.name ? { name: by.name } : {}) }] : [];
+  });
+  return { missing, ...(drafts.length ? { drafts } : {}), ...(late.length ? { late } : {}) };
 }
 
 /** The items Go live will leave out, and why. */

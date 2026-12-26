@@ -1,10 +1,10 @@
-import { api } from '@ordo/client';
+import { api, DEMO } from '@ordo/client';
 import type { Playlist, Presentation } from '@ordo/domain';
 import type { PlaylistCheckRes } from '@ordo/protocol';
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { MissingDeck } from '../lib/leftOut.ts';
-import type { WaitingDraft } from '../lib/waitingDrafts.ts';
+import type { LateChange, WaitingDraft } from '../lib/waitingDrafts.ts';
 import { useLibrary } from './library.ts';
 import { useLive } from './live.ts';
 import { useOwnDecks } from './ownDecks.ts';
@@ -52,32 +52,44 @@ const set = (id: string, e: Entry | undefined) =>
 export const usePlaylistDrafts = create<Record<string, readonly WaitingDraft[]>>(() => ({}));
 const NONE: readonly WaitingDraft[] = [];
 
-const setDrafts = (id: string, drafts: readonly WaitingDraft[] | undefined) =>
-  usePlaylistDrafts.setState({ [id]: drafts?.length ? drafts : NONE });
+/** What phones changed in a playlist's decks and songs in the last day. */
+export const usePlaylistLate = create<Record<string, readonly LateChange[]>>(() => ({}));
+const NO_LATE: readonly LateChange[] = [];
+export const useLateChanges = (id: string): readonly LateChange[] => usePlaylistLate((s) => s[id] ?? NO_LATE);
 
-/** Ask which decks of a saved playlist have changes waiting. Never throws: without an answer the last one stays. */
-export async function askPlaylistDrafts(id: string): Promise<void> {
-  if (!useLibrary.getState().data.access) return;
+const setDrafts = (id: string, { drafts, late }: PlaylistCheckRes) => {
+  usePlaylistDrafts.setState({ [id]: drafts?.length ? drafts : NONE });
+  usePlaylistLate.setState({ [id]: late?.length ? late : NO_LATE });
+};
+
+async function askChanges(id: string): Promise<void> {
   try {
-    setDrafts(id, (await api<PlaylistCheckRes>(`/playlists/${encodeURIComponent(id)}/check`)).drafts);
+    setDrafts(id, await api<PlaylistCheckRes>(`/playlists/${encodeURIComponent(id)}/check`));
   } catch {
     /* the warning is a help: a hub that does not answer has other lines */
   }
+}
+
+/**
+ * Ask which decks of a saved playlist have changes waiting, before Go live. Never throws: without an answer the last one
+ * stays. A hub without accounts keeps no drafts, and Go live asks it nothing.
+ */
+export async function askPlaylistDrafts(id: string): Promise<void> {
+  if (useLibrary.getState().data.access) await askChanges(id);
 }
 
 /** For the pages that show a playlist before its service: asked when it opens or changes, and once a minute. */
 export function useWaitingDrafts(playlist: Playlist | undefined): readonly WaitingDraft[] {
   const id = playlist?.id;
   const rev = playlist?.rev;
-  const on = useLibrary((s) => !!s.data.access);
   const connected = useLive((s) => s.hubConnected);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a saved change of the playlist is asked about again
   useEffect(() => {
-    if (!on || !id || !connected) return;
-    void askPlaylistDrafts(id);
-    const timer = setInterval(() => void askPlaylistDrafts(id), FRESH_MS);
+    if (DEMO || !id || !connected) return;
+    void askChanges(id);
+    const timer = setInterval(() => void askChanges(id), FRESH_MS);
     return () => clearInterval(timer);
-  }, [on, id, rev, connected]);
+  }, [id, rev, connected]);
   return usePlaylistDrafts((s) => (id && s[id]) || NONE);
 }
 
@@ -95,13 +107,13 @@ export async function askPlaylistCheck(id: string): Promise<void> {
   };
   set(id, entry);
   try {
-    const { missing, drafts } = await api<PlaylistCheckRes>(`/playlists/${encodeURIComponent(id)}/check`);
-    setDrafts(id, drafts);
+    const said = await api<PlaylistCheckRes>(`/playlists/${encodeURIComponent(id)}/check`);
+    setDrafts(id, said);
     const deckOf = new Map(
       stored.items.flatMap((it) => (it.kind === 'presentation' ? [[it.id, it.presentationId]] : [])),
     );
     const decks: Record<string, MissingDeck> = {};
-    for (const m of missing) {
+    for (const m of said.missing) {
       const deck = deckOf.get(m.itemId);
       if (deck)
         decks[deck] = {

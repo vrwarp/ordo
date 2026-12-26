@@ -38,8 +38,8 @@ import { groupCues } from '../../lib/sections.ts';
 import { startService } from '../../lib/startService.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
-import { waitingLines } from '../../lib/waitingDrafts.ts';
-import { useMissingDecks, useWaitingDrafts } from '../../state/playlistCheck.ts';
+import { lateLines, waitingLines } from '../../lib/waitingDrafts.ts';
+import { useLateChanges, useMissingDecks, useWaitingDrafts } from '../../state/playlistCheck.ts';
 import { flushPlaylist, updatePlaylistDraft, usePlaylistOutbox } from '../../state/playlistOutbox.ts';
 import { currentRole } from '../../state/session.ts';
 import { setUi } from '../../state/ui.ts';
@@ -306,6 +306,7 @@ export function PlaylistEditor(props: {
   };
   const missing = useMissingDecks(props.playlist.id);
   const waiting = useWaitingDrafts(props.locked ? undefined : props.playlist);
+  const late = useLateChanges(props.playlist.id);
   const op = useMemo(() => {
     const presentationsMap: Record<string, Presentation> = {};
     for (const p of lib.presentations) presentationsMap[p.id] = shownDeck(p);
@@ -659,6 +660,7 @@ export function PlaylistEditor(props: {
           unsavedItems={unsavedItems}
           missing={missing}
           waiting={waitingLines(draft, lib.presentations, waiting)}
+          late={lateLines(draft, lib.presentations, late)}
           offlineSlot={
             props.canOperate && !demoWithoutHub() ? (
               <OfflineControl playlistId={draft.id} rev={draft.rev} />

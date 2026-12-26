@@ -473,7 +473,7 @@ export const PORT_TABLE = {
     offset: 725,
     count: 8,
     spec: 'phone/decks.spec.ts',
-    what: 'test k: 4k webkit-iphone (hub, the pretend Google), 4k+2 chromium-android (the same)',
+    what: '0 webkit-iphone (hub, the pretend Google), 2 chromium-android (the same); 4 and 6 test 2, 5 and 7 test 3 (hub)',
   },
   'phone-words': {
     offset: 733,

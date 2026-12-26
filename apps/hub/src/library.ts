@@ -658,6 +658,10 @@ export class Library {
   }
 
   // ---- presentations with revisions ----
+  /** The newest save of a presentation from a phone since `since`, and whose, if it has a name. */
+  changedOnPhone(id: string, since: string): { at: string; name?: string } | undefined {
+    return this.summaries.fromPhone(id, since);
+  }
   savePresentation(
     p: Presentation,
     opts: {

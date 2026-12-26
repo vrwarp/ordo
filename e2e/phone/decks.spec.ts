@@ -264,3 +264,119 @@ test('without accounts: photos, the order of the slides, and leaving puts nothin
     hub.kill();
   }
 });
+
+test('a new deck gets slides, another layout and moved boxes, and goes back to an older version', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const port = portOf('phone-decks', 5 + phoneSlot() * 2);
+  const decks = `http://decks.localhost:${port}`;
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  try {
+    const p = await phone(browser);
+    await p.goto(decks);
+    await p.locator('input.pin').fill(EDIT_PIN);
+    await tap(p, 'OK');
+    await shot(p, 'home');
+    expect(await layoutChecks(p, 'the decks')).toEqual([]);
+    await tap(p, 'Sermon');
+    await expect(p.locator('[data-slide-position]')).toContainText('of 6');
+    const id = decodeURIComponent(new URL(p.url()).hash.split('/').pop()!);
+    // The strip of slides is longer than the screen, and scrolls.
+    const strip = /button "(Slide \d+|New slide)" outside the viewport|ph-strip scrollLeft/;
+    const checks = async (...a: Parameters<typeof layoutChecks>) =>
+      (await layoutChecks(...a)).filter((x) => !strip.test(x));
+    expect(await checks(p, 'a new deck')).toEqual([]);
+
+    await tap(p, 'Deck settings');
+    await p.getByRole('textbox', { name: 'Name' }).fill('Harvest sermon');
+    await shot(p, 'deck-sheet');
+    await tap(p, 'Close');
+    await tap(p, 'New slide');
+    await shot(p, 'new-slide');
+    expect(await checks(p, 'the layouts', { root: '.ph-sheet', focusFields: false })).toEqual([]);
+    await tap(p, 'Two columns');
+    await expect(p.locator('[data-slide-position]')).toContainText('Slide 2 of 7');
+    await tap(p, 'Deck settings');
+    await tap(p, 'Delete slide 2');
+    await expect(p.locator('[data-slide-position]')).toContainText('Slide 2 of 6');
+
+    // Another layout keeps the words.
+    await tap(p, 'Slide 3');
+    await tap(p, 'Layout');
+    await tap(p, 'Two columns');
+    await expect(part(p, 'First point')).toBeVisible();
+
+    // A box: chosen, dragged, made larger, and the same with buttons.
+    await tap(p, 'Boxes');
+    const names = p.getByRole('group', { name: 'Boxes on this slide' });
+    await names.getByRole('button', { name: 'First point' }).tap();
+    const chosen = p.locator('[data-chosen-box]');
+    const at = async () => (await chosen.getAttribute('data-chosen-box'))!.split(',').map(Number);
+    const [x0, y0, w0, h0] = await at();
+    await shot(p, 'boxes');
+    expect(await checks(p, 'the boxes', { focusFields: false })).toEqual([]);
+    const drag = async (el: typeof chosen, dx: number, dy: number) => {
+      const b = (await el.boundingBox())!;
+      const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+      await p.mouse.move(x, y);
+      await p.mouse.down();
+      await p.mouse.move(x + dx, y + dy, { steps: 5 });
+      await p.mouse.up();
+    };
+    await drag(p.locator('[data-box-handle]'), -90, 0);
+    const [x1, , w1, h1] = await at();
+    expect([x1, h1]).toEqual([x0, h0]);
+    expect(w1).toBeLessThan(w0! - 200);
+    await drag(chosen, 40, 30);
+    const [x2, y2, w2] = await at();
+    expect(w2).toBe(w1);
+    expect(x2).toBeGreaterThan(x0! + 100);
+    expect(y2).toBeGreaterThan(y0! + 80);
+    await tap(p, 'Left');
+    expect((await at())[0]).toBe(x2! - 20);
+    await shot(p, 'boxes-moved');
+    await tap(p, 'Undo');
+    expect((await at())[0]).toBe(x2);
+    // A tap beside every box chooses none.
+    const stage = (await p.locator('[data-boxes]').boundingBox())!;
+    await p.touchscreen.tap(stage.x + stage.width - 3, stage.y + 3);
+    await expect(chosen).toHaveCount(0);
+    await tap(p, 'Add text');
+    await expect(words(p)).toHaveValue('Your words');
+    await words(p).fill('Harvest home');
+    await tap(p, 'OK');
+    await expect(names.getByRole('button', { name: 'Harvest home' })).toBeVisible();
+    await tap(p, 'OK');
+    await tap(p, 'Done');
+    await expect(waits(p)).toHaveCount(0);
+    const now = await slidesOf(p, id);
+    expect(now).toHaveLength(6);
+    expect(now[2]!.objects.find((o) => o.text === 'First point')!.box).toMatchObject({ w: w1, h: h0 });
+    expect((await deckOf(p, id)).title).toBe('Harvest sermon');
+
+    // Back to the version before all of it; its own changes wait first.
+    await tap(p, 'Hide');
+    await tap(p, 'Deck settings');
+    await tap(p, 'Version history…');
+    const history = p.getByRole('dialog', { name: 'Version history' });
+    await history.getByRole('listitem').nth(1).getByRole('button').tap();
+    await expect(history.getByRole('button', { name: 'Restore this version' })).toBeDisabled();
+    await history.getByRole('button', { name: 'Close' }).tap();
+    await waits(p).getByRole('button', { name: 'Discard' }).tap();
+    await p.getByRole('dialog').getByRole('button', { name: 'Discard' }).tap();
+    await tap(p, 'Deck settings');
+    await tap(p, 'Version history…');
+    await history.getByRole('listitem').nth(1).getByRole('button').tap();
+    await expect(history.locator('[data-version] img').first()).toBeVisible();
+    await shot(p, 'history');
+    expect(await checks(p, 'the history', { root: '.sheet', focusFields: false })).toEqual([]);
+    await tap(p, 'Restore this version');
+    await p.getByRole('dialog', { name: 'Restore version' }).getByRole('button', { name: 'Restore' }).tap();
+    await expect(p.locator('.ph-title')).toHaveText('Sermon');
+    expect((await deckOf(p, id)).title).toBe('Sermon');
+  } finally {
+    hub.kill();
+  }
+});

@@ -117,8 +117,58 @@
   padding: 0;
   font-size: 17px;
 }
+.ph-worded {
+  gap: 6px;
+  font-size: 14px;
+}
 .ph-tool.on,
 .ph-tools .on {
   background: var(--on, var(--surface-active));
   color: var(--on-fg, inherit);
+}
+
+/* ---- the version history ---- */
+.ph-history ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ph-history li {
+  border-bottom: 1px solid var(--line);
+}
+.ph-history li > button {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  text-align: start;
+  font-size: 16px;
+}
+.ph-history li > button .muted {
+  font-size: 14px;
+}
+.ph-history li > div {
+  padding: 0 4px 12px;
+}
+.ph-history li > div button,
+.ph-history > button {
+  min-height: 44px;
+  margin-top: 8px;
+}
+.ph-history p {
+  margin: 4px 0;
+}
+.ph-history-slides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ph-history-slides img {
+  display: block;
+  width: 100%;
 }

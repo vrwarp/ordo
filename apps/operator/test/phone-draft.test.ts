@@ -7,7 +7,7 @@ import {
   journalFlushNow,
   setDraftJournalBackendForTests,
 } from '../src/state/draftJournal.ts';
-import { waitingLines } from '../src/lib/waitingDrafts.ts';
+import { lateLines, waitingLines } from '../src/lib/waitingDrafts.ts';
 import { useLibrary } from '../src/state/library.ts';
 import { startApp, useSession } from '../src/state/session.ts';
 import { useToasts } from '../src/state/toasts.ts';
@@ -346,5 +346,20 @@ describe('the warning before a service', () => {
       '“Sermon”: changes by Maria are not in the deck yet',
       'Item 2: changes by Jo are not in the deck yet',
     ]);
+  });
+
+  it('says once what a phone changed, when and by whom, and nothing of a deck Booth does not have', () => {
+    const at = new Date(2026, 10, 26, 21, 14).toISOString();
+    const lines = lateLines(
+      { items } as never,
+      [{ id: 'd1', title: 'Sermon' }],
+      [
+        { itemId: 'i1', at, name: 'Maria' },
+        { itemId: 'i3', at, name: 'Maria' },
+        { itemId: 'i2', at },
+      ],
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^“Sermon” was changed on a phone Thu.* .*14.*, by Maria$/);
   });
 });

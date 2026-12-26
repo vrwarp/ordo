@@ -1,22 +1,27 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/Icons.tsx';
 import { useLockedIds } from '../../hooks.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { toast } from '../../state/toasts.ts';
 import { ClosedBar, NotYoursBar } from '../../views/editor/ClosedBar.tsx';
-import { LockBar, PeopleHere, SlidePic } from '../../views/editor/DeckTools.tsx';
+import { LayoutTiles, LockBar, PeopleHere, SlidePic } from '../../views/editor/DeckTools.tsx';
 import { change, selectObject, selectSlide, useEditor } from '../../views/editor/editorStore.ts';
 import { Steps, useDraftEditing, WaitsBar } from '../../views/editor/phone/PhoneParts.tsx';
 import { useViewportHeight } from '../../views/editor/phone/viewport.ts';
 import { done } from '../../views/editor/phoneDraft.ts';
-import { duplicateOnPhone } from '../../views/editor/phone/phoneSlides.ts';
+import { duplicateOnPhone, slideStays } from '../../views/editor/phone/phoneSlides.ts';
+import { deleteSlideAction } from '../../views/editor/slideActions.ts';
 import { skipSlides } from '../../views/editor/slidePicks.ts';
 import { useClosed } from '../../views/editor/useDeckEditing.ts';
 import './phone.css';
 import { type Part, partsOf, shiftSlide, slidesOf } from './phoneEdit.ts';
 import { PhonePhoto } from './PhonePhoto.tsx';
+import { PhoneSheet } from './PhoneSheet.tsx';
 import { PhoneWords } from './PhoneWords.tsx';
+
+const PhoneBoxes = lazy(() => import('./PhoneBoxes.tsx'));
+const PhoneHistory = lazy(() => import('../../views/editor/phone/PhoneHistory.tsx'));
 
 /**
  * A deck on a phone (design/28 §17.3 to §17.5): its slides, and their words, photos and order. The slide is a drawn
@@ -29,7 +34,8 @@ export default function PhoneEditor({ id }: { id: string }) {
   const closed = useClosed(id);
   const opened = useDraftEditing(id, !closed);
   useViewportHeight();
-  const [part, setPart] = useState<Part>();
+  const [part, setPart] = useState<Pick<Part, 'key' | 'id' | 'kind' | 'cell'>>();
+  const [boxes, setBoxes] = useState(false);
   const slideId = useEditor((s) => s.slideId);
 
   const slides = useMemo(() => (p ? slidesOf(p) : []), [p]);
@@ -51,7 +57,7 @@ export default function PhoneEditor({ id }: { id: string }) {
         </div>
       </div>
     );
-  const pick = (x: Part) => {
+  const pick = (x: Pick<Part, 'key' | 'id' | 'kind' | 'cell'>) => {
     selectObject(x.id);
     if (x.cell !== undefined) useEditor.setState({ cell: x.cell, cellRange: undefined });
     setPart(x);
@@ -61,13 +67,34 @@ export default function PhoneEditor({ id }: { id: string }) {
     selectObject(undefined);
   };
   return (
-    <div className="ph-ed" data-phone-editor={open ? kind : 'slides'}>
+    <div className="ph-ed" data-phone-editor={open ? kind : boxes ? 'boxes' : 'slides'}>
       {open && asText ? (
         <PhoneWords key={open.key} p={p} slide={slide} part={open} closed={!!closed} onBack={back} />
       ) : open ? (
         <PhonePhoto key={open.id} slide={slide} part={open} closed={!!closed} onBack={back} />
+      ) : boxes ? (
+        <Suspense>
+          <PhoneBoxes
+            key={slide.id}
+            p={p}
+            slide={slide}
+            closed={!!closed}
+            onOpen={pick}
+            onBack={() => {
+              setBoxes(false);
+              selectObject(undefined);
+            }}
+          />
+        </Suspense>
       ) : (
-        <SlidesPage p={p} slides={slides} slide={slide} parts={parts} onPart={pick} />
+        <SlidesPage
+          p={p}
+          slides={slides}
+          slide={slide}
+          parts={parts}
+          onPart={pick}
+          onBoxes={() => setBoxes(true)}
+        />
       )}
     </div>
   );
@@ -85,14 +112,18 @@ function SlidesPage({
   slide,
   parts,
   onPart,
+  onBoxes,
 }: {
   p: Presentation;
   slides: readonly Slide[];
   slide: Slide;
   parts: readonly Part[];
   onPart: (x: Part) => void;
+  onBoxes: () => void;
 }) {
   const id = p.id;
+  const [sheet, setSheet] = useState<'new' | 'layout' | 'deck' | 'history'>();
+  const shut = () => setSheet(undefined);
   const closed = useClosed(id);
   const live = useLockedIds().has(id);
   const dirty = useEditor((s) => s.dirty);
@@ -122,6 +153,15 @@ function SlidesPage({
         {!closed && (
           <>
             <Steps off={false} />
+            <button
+              type="button"
+              className="ghost ph-icon"
+              aria-label="Deck settings"
+              aria-haspopup="dialog"
+              onClick={() => setSheet('deck')}
+            >
+              <Icon name="moreHorizontal" size={22} />
+            </button>
             <button
               type="button"
               className="primary ph-done"
@@ -210,10 +250,34 @@ function SlidesPage({
               onPress={() => skipSlides([slide.id], !slide.hidden)}
             />
             <Act icon="copy" label="Duplicate" off={off} onPress={() => duplicateOnPhone(slide)} />
+            <Act icon="grid" label="Layout" off={off} onPress={() => setSheet('layout')} />
+            <Act icon="arrange" label="Boxes" off={off} onPress={onBoxes} />
           </div>
         )}
-        <Strip p={p} slides={slides} open={slide.id} />
+        <Strip p={p} slides={slides} open={slide.id} onNew={off ? undefined : () => setSheet('new')} />
       </footer>
+      {(sheet === 'new' || sheet === 'layout') && (
+        <PhoneSheet title={sheet === 'new' ? 'New slide' : 'Layout'} onClose={shut}>
+          <div className="layout-pop ph-layouts">
+            <LayoutTiles p={p} apply={sheet === 'layout'} onDone={shut} />
+          </div>
+        </PhoneSheet>
+      )}
+      {sheet === 'deck' && (
+        <DeckSheet
+          p={p}
+          slide={slide}
+          n={at + 1}
+          held={held}
+          onHistory={() => setSheet('history')}
+          onClose={shut}
+        />
+      )}
+      {sheet === 'history' && (
+        <Suspense>
+          <PhoneHistory id={id} readOnly={!!closed || live} onClose={shut} />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -226,7 +290,7 @@ const partName = (x: Part): string =>
       : x.label || 'Empty text box';
 
 function Act(props: {
-  icon: 'arrowUp' | 'arrowDown' | 'eye' | 'eyeOff' | 'copy';
+  icon: 'arrowUp' | 'arrowDown' | 'eye' | 'eyeOff' | 'copy' | 'grid' | 'arrange';
   label: string;
   off: boolean;
   onPress: () => void;
@@ -297,7 +361,62 @@ const spot = (b: SlideObject['box']) => ({
   ...(b.rotation ? { transform: `rotate(${b.rotation}deg)` } : {}),
 });
 
-function Strip({ p, slides, open }: { p: Presentation; slides: readonly Slide[]; open: string }) {
+/** The deck's name and its history, and the one thing for a slide that has no place in the row under it. */
+function DeckSheet(props: {
+  p: Presentation;
+  slide: Slide;
+  n: number;
+  held: boolean;
+  onHistory: () => void;
+  onClose: () => void;
+}) {
+  const { p, slide } = props;
+  const stays = slideStays(slide);
+  return (
+    <PhoneSheet title="Deck" onClose={props.onClose}>
+      <div className="ph-tools">
+        <label className="field">
+          <span>Name</span>
+          <input
+            value={p.title}
+            maxLength={1000}
+            onChange={(e) => {
+              const title = e.target.value;
+              change((q) => ({ ...q, title }), 'title');
+            }}
+          />
+        </label>
+        <button type="button" onClick={props.onHistory}>
+          <Icon name="history" size={18} /> Version history…
+        </button>
+        <button
+          type="button"
+          className="danger"
+          disabled={props.held || !!stays}
+          onClick={() => {
+            if (deleteSlideAction(slide.id)) toast('The slide is deleted. Undo brings it back.', 'info');
+            props.onClose();
+          }}
+        >
+          <Icon name="trash" size={18} /> Delete slide {props.n}
+        </button>
+        {stays && <p className="muted small">{stays}</p>}
+      </div>
+    </PhoneSheet>
+  );
+}
+
+function Strip({
+  p,
+  slides,
+  open,
+  onNew,
+}: {
+  p: Presentation;
+  slides: readonly Slide[];
+  open: string;
+  onNew?: () => void;
+}) {
   const box = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the open slide is kept in sight, also when it moves
   useEffect(() => {
@@ -308,17 +427,24 @@ function Strip({ p, slides, open }: { p: Presentation; slides: readonly Slide[];
   return (
     <div ref={box} className="ph-strip" role="group" aria-label="All slides">
       {slides.map((s, i) => (
-        <button
-          key={s.id}
-          type="button"
-          aria-label={`Slide ${i + 1}${s.hidden ? ', hidden' : ''}`}
-          aria-current={s.id === open || undefined}
-          className={s.hidden ? 'hidden-slide' : ''}
-          onClick={() => selectSlide(s.id)}
-        >
-          <SlidePic slide={s} deck={p} width={160} />
-          <span className="ph-n">{i + 1}</span>
-        </button>
+        <Fragment key={s.id}>
+          <button
+            type="button"
+            aria-label={`Slide ${i + 1}${s.hidden ? ', hidden' : ''}`}
+            aria-current={s.id === open || undefined}
+            className={s.hidden ? 'hidden-slide' : ''}
+            onClick={() => selectSlide(s.id)}
+          >
+            <SlidePic slide={s} deck={p} width={160} />
+            <span className="ph-n">{i + 1}</span>
+          </button>
+          {/* A new slide goes after the open one, so its button is there. */}
+          {onNew && s.id === open && (
+            <button type="button" className="ph-new" aria-label="New slide" onClick={onNew}>
+              <Icon name="plus" size={22} />
+            </button>
+          )}
+        </Fragment>
       ))}
     </div>
   );

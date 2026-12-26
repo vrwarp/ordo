@@ -1,5 +1,5 @@
 import { firstText, type Presentation, type Slide, type TextObject } from '@ordo/domain';
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { flatSlideMove } from '../../components/sortableMath.ts';
@@ -30,6 +30,9 @@ import { scriptLines, scriptText, twoLinePieces } from '../editor/songScript.ts'
 import { ThemeControl } from '../editor/ThemeControl.tsx';
 import { useClosed } from '../editor/useDeckEditing.ts';
 import './words.css';
+
+const SongOrder = lazy(() => import('./SongOrder.tsx'));
+const PhoneHistory = lazy(() => import('../editor/phone/PhoneHistory.tsx'));
 
 /**
  * The words of a song on a phone (design/28 §2.7, §17.6): the Lyric Script of the computer, with one bar over the keyboard
@@ -70,7 +73,7 @@ const Back = ({ id }: { id: string }) => (
   </button>
 );
 
-type Sheet = 'song' | 'slide' | 'screens' | undefined;
+type Sheet = 'song' | 'slide' | 'screens' | 'order' | 'history' | undefined;
 
 function Words({ p }: { p: Presentation }) {
   const { id } = p;
@@ -229,6 +232,7 @@ function Words({ p }: { p: Presentation }) {
             setSheet(undefined);
             setFinding(true);
           }}
+          onSheet={setSheet}
         />
       )}
       {sheet === 'slide' && slide && (
@@ -239,6 +243,12 @@ function Words({ p }: { p: Presentation }) {
           <LookPreviews presentation={p} slideId={slide.id} compact />
         </Dialog>
       )}
+      <Suspense>
+        {sheet === 'order' && <SongOrder p={p} readOnly={off} onClose={() => setSheet(undefined)} />}
+        {sheet === 'history' && (
+          <PhoneHistory id={id} readOnly={off || live} onClose={() => setSheet(undefined)} />
+        )}
+      </Suspense>
       {finding && (
         <FindReplaceDialog
           readOnly={off}
@@ -315,13 +325,25 @@ function useGrowingFields(root: { current: HTMLElement | null }, p: Presentation
   }, [p]);
 }
 
-function SongSheet(props: { p: Presentation; readOnly: boolean; onClose: () => void; onFind: () => void }) {
+function SongSheet(props: {
+  p: Presentation;
+  readOnly: boolean;
+  onClose: () => void;
+  onFind: () => void;
+  onSheet: (s: Sheet) => void;
+}) {
   const { p, readOnly } = props;
   return (
     <Dialog title="Song settings" onClose={props.onClose}>
       <div className="ph-settings" data-song-sheet>
+        <button type="button" onClick={() => props.onSheet('order')}>
+          <Icon name="arrange" size={18} /> Order…
+        </button>
         <button type="button" onClick={props.onFind}>
           <Icon name="search" size={18} /> Find and replace…
+        </button>
+        <button type="button" onClick={() => props.onSheet('history')}>
+          <Icon name="history" size={18} /> Version history…
         </button>
         <Part title="Theme">
           <ThemeControl p={p} readOnly={readOnly} />

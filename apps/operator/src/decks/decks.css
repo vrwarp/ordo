@@ -32,6 +32,7 @@
   font-weight: 700;
   color: var(--fg);
   text-decoration: none;
+  min-height: 44px;
 }
 .decks-brand svg,
 .gs-home svg {

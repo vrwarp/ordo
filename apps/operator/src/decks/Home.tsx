@@ -122,7 +122,7 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
           </b>
         </div>
       )}
-      {!phone && !words && <NewDeckStrip folderId={folder} />}
+      {!words && <NewDeckStrip folderId={folder} />}
       <div className="decks-home">
         <nav className="decks-folders" aria-label="Folders">
           <button
@@ -165,7 +165,9 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
               <>
                 <h2>{folder ? 'This folder is empty' : 'Make your first deck'}</h2>
                 <p className="muted">
-                  Start a new one, or drop a PowerPoint, Google Slides (.pptx) or PDF file here.
+                  {phone
+                    ? 'Start a new one above.'
+                    : 'Start a new one, or drop a PowerPoint, Google Slides (.pptx) or PDF file here.'}
                 </p>
               </>
             )}
