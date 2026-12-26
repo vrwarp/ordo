@@ -408,6 +408,8 @@ function flowParas(
   // Font strings by run style, size and script: an emergency break asks for the same one on every line.
   const fonts = new Map<RunStyle, Map<number, Map<string, string>>>();
   const asWide = office && style.pptText ? ({ asWide: true } as const) : {};
+  // PowerPoint sizes a shrinking box's lines by their own letters too (`TEXT_PPT_ON`).
+  const ownLines = TEXT_PPT_ON && style.pptText === true;
   const scriptScale = TEXT_PPT_ON && office && style.pptText ? PPT_RAISED_SCALE : SCRIPT_SCALE;
   const fontOf = (st: RunStyle, script: string, sizePx: number): string => {
     let bySize = fonts.get(st);
@@ -851,11 +853,12 @@ function flowParas(
       // paragraph's main size (LibreOffice's editeng sizes each line by the portions on it): a citation in a
       // smaller size than the paragraph's first run that wraps onto lines of its own makes short lines
       // (dense-b B, Matthew 16v18's right column; text-falls probe B: plain boxes and table cells). Ordo's own
-      // model keeps F as every line's floor, and so does a box that shrinks its text (autofit 'shrink'): there
+      // model keeps F as every line's floor, and so does a box that shrinks its text (autofit 'shrink') unless it is
+      // an imported one (`ownLines`, PowerPoint's): there
       // LibreOffice's lines are its own runs' too, but its autofit search is not ordo's model of it yet (its
       // spacing scale applies to single spacing; some boxes take the face's metrics: text-falls notes), and the
       // own-run lines alone moved eight shrinking slides below the owner's current point (8e8a294).
-      let lineF = office && items.length && !shrink ? 0 : !items.length && para.soft ? 0 : F;
+      let lineF = office && items.length && (!shrink || ownLines) ? 0 : !items.length && para.soft ? 0 : F;
       for (const c of items) if (!c.style.baseline && c.size > lineF) lineF = c.size;
       if (!items.length)
         for (const r of runs) if (!r.style.baseline) lineF = Math.max(lineF, size(r.style.sizePx, fit));

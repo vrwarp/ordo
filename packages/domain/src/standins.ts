@@ -207,12 +207,12 @@ export const FONT_MATCHES: Readonly<Record<string, readonly FontMatchFace[]>> = 
     { weight: 400, family: 'Ovo', faceWeight: 400, scale: 1.02 },
     { weight: 700, family: 'Ovo', faceWeight: 400, scale: 1.02 },
   ],
-  // 82.8 -> 83.3 (14 slides). It has no bold: PowerPoint thickens it a little.
+  // 82.8 -> 88.0 with its line position (14 slides). It has no bold: PowerPoint thickens it a little.
   'Lucida Sans Unicode': [
-    { weight: 400, family: 'Open Sans', faceWeight: 400, scale: 1.02 },
-    { weight: 700, family: 'Open Sans', faceWeight: 500, scale: 1.02 },
-    { weight: 400, family: 'Open Sans', faceWeight: 400, style: 'italic', scale: 1.02 },
-    { weight: 700, family: 'Open Sans', faceWeight: 500, style: 'italic', scale: 1.02 },
+    { weight: 400, family: 'Noto Sans', faceWeight: 400, scale: 1.02 },
+    { weight: 700, family: 'Noto Sans', faceWeight: 500, scale: 1.02 },
+    { weight: 400, family: 'Noto Sans', faceWeight: 400, style: 'italic', scale: 1.02 },
+    { weight: 700, family: 'Noto Sans', faceWeight: 500, style: 'italic', scale: 1.02 },
   ],
   // A weight of a family Google Fonts has, asked for by a name of its own. 80.2 -> 87.4 (5 slides).
   'Poppins Medium': [

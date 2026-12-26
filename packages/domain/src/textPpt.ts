@@ -6,6 +6,7 @@
  * - a bullet that is a blank (Office's Retrospect theme) keeps its room: the words start after it when it is wider than
  *   the hanging indent;
  * - a small capital is a capital at 80 % of the size (the browser's own: about 70 %, or the font's drawn small capitals);
+ * - in a box that shrinks its text, a line is as tall as its own largest letters, not as the paragraph's;
  * - the picture key (`prerender.ts` `drawnPart`) adds `textPpt: 1` to a text with any of them.
  * Off: the drawing and the keys of before.
  */
@@ -29,12 +30,13 @@ type TextLike = {
   paras?: unknown;
 };
 
-/** Whether text object `o` is drawn otherwise with `TEXT_PPT_ON`: an imported one with a shifted run, small capitals or a blank bullet. */
+/** Whether text object `o` is drawn otherwise with `TEXT_PPT_ON`: an imported one with a shifted run, small capitals, a blank bullet, or sizes that differ in a box that shrinks. */
 export function pptMeasured(o: TextLike): boolean {
   if ((o.style as { pptText?: unknown } | undefined)?.pptText !== true) return false;
+  const shrinks = (o.style as { autofit?: unknown }).autofit === 'shrink';
   const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
   return (
-    list(o.runs).some((r) => !!r?.baseline || r?.caps === 'small') ||
+    list(o.runs).some((r) => !!r?.baseline || r?.caps === 'small' || (shrinks && r?.sizeScale !== undefined)) ||
     list(o.paras).some((p) => blankBullet(p?.bullet))
   );
 }

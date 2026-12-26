@@ -7,6 +7,7 @@ describe('officeAscent', () => {
     expect(officeAscent('Arial')).toBeCloseTo(0.9722, 4);
     expect(officeAscent('Georgia')).toBeCloseTo(0.9687, 4);
     expect(officeAscent('Times New Roman')).toBeCloseTo(0.9659, 4);
+    expect(officeAscent('Lucida Sans Unicode')).toBeCloseTo(0.8565, 4);
   });
 
   it('has the measured baseline of fonts whose tables were not at hand', () => {

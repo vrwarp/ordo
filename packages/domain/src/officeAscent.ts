@@ -38,6 +38,7 @@ const METRICS: readonly (readonly [number, number, readonly string[]])[] = [
   [0.939, 0.222, ['Trebuchet MS']],
   [1.079, 0.251, ['Segoe UI']],
   [1.006, 0.22, ['Century Gothic']],
+  [1.097, 0.44, ['Lucida Sans Unicode']],
   // Read from copies embedded in decks.
   [0.923, 0.282, ['Book Antiqua']],
   [0.942, 0.232, ['Bookman Old Style']],

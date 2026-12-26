@@ -218,6 +218,8 @@ export interface RunStyle {
   /** A text outline (`a:ln` in the run properties). */
   outline?: Line;
   shadow?: Shadow;
+  /** `a:glow` of the run properties: radius in EMU. */
+  glow?: { radius: Emu; color: Rgba };
   lang?: string;
   /** `a:highlight`. */
   highlight?: Rgba;

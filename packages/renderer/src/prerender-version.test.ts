@@ -662,10 +662,10 @@ const RECORDED = {
   // Charts at PowerPoint's measures (CHART_PPT_ON; PRERENDER_VERSION unchanged): every chart laid out that way carries the
   // mark `chartPpt` in its picture's key (`drawnPart`), so its stored pictures are keyed anew; a bare progress bar, which
   // carries none, keeps its layout and its unsnapped lines, and no other object's drawing changed.
-  // PowerPoint's raised letters, small capitals and blank bullets (TEXT_PPT_ON; PRERENDER_VERSION unchanged): an imported text with any
+  // PowerPoint's raised letters, small capitals, blank bullets and a shrinking box's line heights (TEXT_PPT_ON; PRERENDER_VERSION unchanged): an imported text with any
   // carries the mark `textPpt` in its picture's key (`drawnPart`), so its stored pictures are keyed anew; every other text
   // draws the same pixels.
-  digest: '844c770b9718021e29dc963081c71babb72326fe4fc06f67700a7de8e13ae17a',
+  digest: 'eb6906429cd15a3480391814ea9a03b7f3c0323335c9917ba561a6735ad89d51',
 };
 
 /** The source without comments and layout. */

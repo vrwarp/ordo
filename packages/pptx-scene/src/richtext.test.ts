@@ -169,6 +169,18 @@ describe('runs', () => {
     ]);
   });
 
+  it('writes a glow all the words share, and no copy of the words for a slanted or squashed shadow', () => {
+    const fx = (x: string) => `<a:effectLst>${x}</a:effectLst>`;
+    const glow = '<a:glow rad="25400"><a:srgbClr val="FF0000"/></a:glow>';
+    const cast = (at: string) => `<a:outerShdw dist="25400" ${at}><a:srgbClr val="000000"/></a:outerShdw>`;
+    const all = one(body(para(run('one ', '', fx(glow)) + run('two', 'b="1"', fx(glow))))).style;
+    expect(all.glow).toEqual({ radius: 4, color: { r: 255, g: 0, b: 0, a: 1 } });
+    expect(one(body(para(run('mostly glowing', '', fx(glow)) + run('not')))).style.glow).toBeUndefined();
+    for (const at of ['sy="30000" kx="1300200"', 'sy="23000"', 'ky="-600000"'])
+      expect(one(body(para(run('words', '', fx(cast(at)))))).style.shadow).toBeUndefined();
+    expect(one(body(para(run('words', '', fx(cast('sx="102000" sy="102000"')))))).style.shadow).toBeDefined();
+  });
+
   it('draws each script in its run typeface: Latin, East Asian, complex; weak characters take their neighbours', () => {
     const faces = '<a:latin typeface="Arial"/><a:ea typeface="SimSun"/><a:cs typeface="Times New Roman"/>';
     const t = one(body(para(run('Grace 恩典 and “سلام” «1»', '', faces))));

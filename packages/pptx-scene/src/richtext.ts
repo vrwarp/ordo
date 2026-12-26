@@ -197,6 +197,12 @@ export function richText(source: TextBody, opts: RichOptions): RichText | undefi
   if (outline) style.outline = outline;
   const shadow = runShadow(f, (lo ? undefined : st.shadow) ?? opts.shapeShadow);
   if (shadow) style.shadow = shadow;
+  // ordo's glow is the box's: written when all the words have the same one.
+  const glow = st.glow;
+  const glows = (p: (typeof pieces)[number]) =>
+    p.style.glow?.radius === glow?.radius && sameColor(p.style.glow?.color, glow?.color);
+  if (glow && !lo && pieces.every(glows))
+    style.glow = { radius: bound(lenPx(f, glow.radius), 0, 500), color: ordo(glow.color) };
   if (!body.wrap) style.wrap = false;
   if (body.autofit.kind === 'shrink' && (!lo || body.autofit.own)) {
     style.autofit = 'shrink';
