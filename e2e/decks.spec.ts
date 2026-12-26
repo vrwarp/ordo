@@ -434,7 +434,7 @@ test('a link shows one deck to someone without a PIN, who comments; ending it cl
     await expect(lee.locator('.comment')).toContainText('Resolved by Maria', { timeout: 25_000 });
 
     await page.getByRole('button', { name: 'Share', exact: true }).click();
-    await page.getByRole('button', { name: 'Revoke', exact: true }).click();
+    await page.getByRole('button', { name: 'End it', exact: true }).click();
     await expect(page.locator('[data-links]')).toHaveCount(0);
     await lee.reload();
     await expect(lee.locator('[data-link-problem]')).toContainText('This link has ended');
