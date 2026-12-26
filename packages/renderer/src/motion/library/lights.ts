@@ -1,5 +1,21 @@
 import type { LightOption } from '../lights.ts';
 
+const PLUME = `
+// Soft strokes that leave a root at 0,0 and bend on their way: a0 to a1 the angles they fan over, l their length, n how many.
+float plume(vec2 q, float a0, float a1, float l, float n, float bend, float seed) {
+  float R = length(q)+1e-4;
+  float a = atan(q.y, q.x)+bend*R*R;
+  float u = (a-a0)/(a1-a0);
+  float sway = .5*(vn(vec2(u*2.+seed, R*1.4), P5, 5).x-.5);
+  float k = u*n+sway;
+  float i = floor(k), f = fract(k)-.5;
+  float len = l*(.62+.38*sm(1.05, .25, abs(u-.55)*1.6))*(.86+.28*hsh(i+seed, 7.));
+  float fold = pow(.5+.5*cos(6.2832*f), 1.4);
+  float along = sm(.02, .34, R)*exp(-pow(R/len, 3.)*1.5);
+  return fold*along*sm(-.16, .16, u)*sm(1.16, .84, u);
+}
+`;
+
 /** The rest of the lights (`LIGHTS`), by the catalogue's families. */
 export const MORE_LIGHTS: Record<string, LightOption> = {
   // ---- Glows
@@ -1165,6 +1181,23 @@ vec2 n_(vec2 p) {
   float k = pow(sm(.34, .74, n), 1.4);
   s = (pal(.40+.5*vn(vec2(p.x*1.3, 2.), P6, 5).x)*k*.42+c*pow(k, 3.)*.14)*(.45+.65*exp(-abs(d.x)*1.4))
       *sm(-.75, .15, p.y+.25*n)*L;
+`,
+  },
+  // Under wings of light
+  underwings: {
+    core: 0.5,
+    pace: 2,
+    sun: () => [0, 0.55, 0],
+    lib: true,
+    helpers: PLUME,
+    glsl: `
+  vec2 q = vec2(abs(p.x)+.04, -(p.y-.66));
+  float si = p.x < 0. ? 2. : 9.;
+  float br = .04*S(P5*4.);
+  float w = plume(q, -.05, .92+br, 1.30, 6., .24, si);
+  float v = plume(q, .02, .80+br, .82, 5., .30, si+4.);
+  float n = .74+.5*(vn(p*1.5, P6, 5).x-.5);
+  s = (mix(b, e, sm(.2, 1., length(q)))*w*.55+mix(e, c, .5)*v*.45)*n*L+e*exp(-length(q)*2.6)*.16*L;
 `,
   },
 };

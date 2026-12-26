@@ -241,9 +241,11 @@ import { APP_VERSION } from './index.ts';
 // 0.24.1 for generated background artist controls (PR 103): schemas.ts adds optional GeneratedSpec fields (per-layer
 // amounts, speed, density, scale, accent, tone, zoneAmt, swell, plus new light/finish/symbolStyle ids). A 0.24.0 tab
 // would reject or drop the new optional fields on re-save, so it reloads on the hub's bye version.
+// 0.25.0 for the finder of generated backgrounds (design/32): a recipe may say where its shadow and shape stand (`place`),
+// and there is the light `underwings`. A tab still running 0.24.1 would draw such a picture in the middle, or not at all.
 const RECORDED = {
-  version: '0.24.1',
-  digest: '2114ceffff292ca435b8cb22e04959b18ac7b0e8f65e583b97a05351b71b6d1d',
+  version: '0.25.0',
+  digest: '13e81027f440a54e4936361cdc247bd873772249d5c65a5c403f8376682c80d8',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
