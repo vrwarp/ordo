@@ -502,7 +502,7 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     const opened = page.context().waitForEvent('page');
     await page.getByRole('button', { name: 'Present', exact: true }).first().click();
     await page.getByRole('button', { name: /A window for a video call/ }).click();
-    await opened;
+    const audience = await opened;
     await page.bringToFront();
     const on = page.locator('[data-live-slide]');
     const next = page.locator('[data-next-slide]');
@@ -547,6 +547,36 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     await page.keyboard.press('PageDown');
     await expect(on).toHaveAttribute('data-live-slide', ids[3]!);
 
+    // A slide's number, then Enter: the hidden one too, from either window. A number no slide has goes nowhere.
+    const typed = page.locator('[data-typed]');
+    await page.keyboard.type('99');
+    await expect(typed).toHaveText('No slide 99');
+    await page.keyboard.press('Enter');
+    await expect(on).toHaveAttribute('data-live-slide', ids[3]!);
+    await page.keyboard.press('Escape');
+    await expect(typed).toBeEmpty();
+    await page.keyboard.type('3');
+    await expect(typed).toHaveText('Slide 3: press Enter');
+    await shot(page, 'presenter-number');
+    await page.keyboard.press('Enter');
+    await expect(on).toHaveAttribute('data-live-slide', ids[2]!);
+    await expect(typed).toBeEmpty();
+    await audience.bringToFront();
+    await audience.keyboard.type('4');
+    await expect(typed).toHaveText('Slide 4: press Enter');
+    await audience.keyboard.press('Enter');
+    await expect(on).toHaveAttribute('data-live-slide', ids[3]!);
+    await page.bringToFront();
+    // The time since Present goes on, and a reload does not start it again.
+    await expect(page.locator('[data-clock]')).toHaveText(/\d:\d\d/);
+    const seconds = async () => {
+      const [m, sec] = (await page.locator('[data-elapsed]').innerText()).split(':').map(Number);
+      return m! * 60 + sec!;
+    };
+    const since = await seconds();
+    expect(since).toBeGreaterThan(0);
+    await expect.poll(seconds).toBeGreaterThan(since);
+
     await page.getByRole('button', { name: 'All slides' }).click();
     await expect(page.locator('.presenter-tile')).toHaveCount(ids.length);
     await shot(page, 'presenter-grid');
@@ -565,6 +595,7 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     await page.reload();
     await expect(page.locator('.presenter-tile').first()).toBeVisible();
     expect(await wide()).toBeCloseTo(kept, 0);
+    expect(await seconds()).toBeGreaterThan(since);
   } finally {
     hub.kill();
   }
