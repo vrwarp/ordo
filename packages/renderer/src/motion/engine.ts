@@ -8,6 +8,7 @@ import { MOTION_DIVIDE, MOTION_HEIGHT, MOTION_WIDTH } from './size.ts';
 import type { MotionScene } from './spec.ts';
 
 import { SWELL_DEFAULT } from './swell.ts';
+import { roundOf } from './sways.ts';
 
 /**
  * Draws generated backgrounds (design/32) with WebGL2, in a worker or a page: the layers one over another in
@@ -34,6 +35,13 @@ const GLOW_DIVIDE = 4;
 
 /** Look 2 has brighter lights: no part may grow bright or dark quickly, so at energy 1 its times are stretched by this. */
 const PACE = 0.8;
+
+/** `lively`: how far a plant, a cloth or a bird moves to each side, in heights of the picture (program.ts `SWAY`). */
+const WANDER = 0.12;
+/** `lively`: how far the view pans to each side along what is solid. */
+const PAN = 0.26;
+/** And how far in a second where it pans on and on, at energy 1. */
+const PAN_ON = 0.07;
 
 /** How often a grace note may pass, ms, and how many of those times one does. */
 const GRACE_SLOT_MS = 47_000;
@@ -247,6 +255,8 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
   const phases = new Float32Array(PERIODS.length);
   /** Look 2: those of the light, which may have a pace of its own (lights.ts). */
   const own = new Float32Array(PERIODS.length);
+  /** `lively`: how far the shadow is from where its recipe has it (`WANDER`). */
+  const sway = new Float32Array(4);
   const sun = new Float32Array(3);
   const symbol = new Float32Array(3);
   const grace = new Float32Array(4);
@@ -272,6 +282,7 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     if (u.uSym) gl.uniform3fv(u.uSym, symbol);
     if (u.uLev) gl.uniform1f(u.uLev, level);
     if (u.uPlace) gl.uniform3fv(u.uPlace, s.place);
+    if (u.uSway) gl.uniform4fv(u.uSway, sway);
     if (u.uDepth) gl.uniform1f(u.uDepth, depth);
     if (u.uCx) gl.uniform1f(u.uCx, s.x);
     if (u.uSeed) gl.uniform1i(u.uSeed, s.seed);
@@ -377,8 +388,8 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
 
   function place(s: MotionScene, time: number, lev: number): void {
     level = lev >= 0 ? Math.min(lev, 1) : 0;
+    const slow = s.speed !== undefined ? 2.0 - s.speed * 1.65 : 1.8 - 0.8 * s.energy;
     if (s.look === 2) {
-      const slow = s.speed !== undefined ? 2.0 - s.speed * 1.65 : 1.8 - 0.8 * s.energy;
       turn(phases, time, PACE * slow, 1e-6);
       turn(own, time, (LIGHTS[s.light ?? '']?.pace ?? PACE) * slow, 1e-6);
     } else {
@@ -401,6 +412,12 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
       sun[1] = y + up;
       // The sun over the plain stands that much higher in its own measure (lights.ts `hill`).
       sun[2]! += up * 24;
+      // Two rates that do not meet for a long time, whole numbers of a period, so that it closes on itself.
+      const wave = (i: number, n: number) => Math.sin(2 * Math.PI * phases[i]! * n);
+      sway[0] = WANDER * (0.7 * wave(5, 9) + 0.3 * wave(6, 14));
+      sway[1] = WANDER * wave(7, 8);
+      sway[3] = s.pan ? roundOf(s.shade!) * Math.max(s.place[2], 1) : 0;
+      sway[2] = s.pan ? s.pan * ((((time / 1000) * PAN_ON) / slow) % sway[3]!) : PAN * wave(5, 3);
     }
     depth = s.shade ? (1 - (SHADES[s.shade]!.fade ?? SHADE_FADE) * level) * s.shadeAmt : 1;
     // On the plain the symbol stands on the low hill, as high as the ground's own distance makes it.

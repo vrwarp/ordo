@@ -1541,6 +1541,8 @@ export const GeneratedSpec = z.object({
   tone: z.enum(['dark', 'light']).optional(),
   /** Follow the live song's section labels (Verse/Chorus/Bridge/Tag) to open and settle the picture. */
   swell: z.boolean().optional(),
+  /** A building or a landscape passes on and on, this way; else back and forth. */
+  pan: z.enum(['left', 'right']).optional(),
   /** Independent movement speed (0 still to 1 upbeat praise); absent falls back to `energy`. */
   speed: z.number().min(0).max(1).optional(),
   /** Independent particle density (0 sparse to 1 full); absent falls back to `energy`. */

@@ -38,7 +38,7 @@ background.
 | Colours            | 60      | Three colours of one's own, optional split-tone accent colour, Dark (white words) or Light parchment (dark words) surface tone             |
 | Ground             | 20      |                                                                                                                                            |
 | Light              | 111     | Where the light stands, strength                                                                                                           |
-| Shadow             | 202     | How it blends (26 ways, in five families), strength, scale                                                                                 |
+| Shadow             | 202     | How it blends (26 ways, in five families), strength, scale; what is solid: back and forth, or on and on to the left or right               |
 | Pattern            | 107     | How it blends, strength, scale                                                                                                             |
 | Particles          | 57      | How it blends, strength, independent particle density                                                                                      |
 | Symbol             | 76      | 19 figures, four of each. How it appears (15 styles incl. mist & sunlit etching), strength, size and place; on the plain, its shadow       |
@@ -136,9 +136,28 @@ bright together every few seconds. In version 2 each point changes at a moment o
 would still change fast has a slower pace (`pace` in `lights.ts`).
 
 **A recipe of version 1 looks as it did in 0.18.0**, to the pixel: a song's stored still is its first moment, and the
-screen starts from it. Opened in the mixer and used again it becomes version 2, a new item. For the same reason version 2
-may not change its look once it was released; the next change is version 3. (`uLook` in the shaders is the version, a
-constant in each program.)
+screen starts from it. Opened in the mixer and used again it becomes one of the newest version, a new item. For the same
+reason no version may change its look once it was released: `golden/look1.webp` and `golden/look2.webp` hold them to it.
+(`uLook` and `LIVELY` in the shaders say which, constants in each program.)
+
+**The movement of light and shadow** (recipes of version 3, from 0.27.0 on). Before, nearly all that moved was the
+pattern and the particles. Now the haze drifts through the light, except on water, which glitters by itself, and a shadow
+moves as what it is (`sways.ts`):
+
+| Shadow                       | Moves                                                                                                    |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Rooted: wheat, trees         | Bends from the ground up                                                                                 |
+| Hanging: branches, vines     | Bends from the top down                                                                                  |
+| Cloth, water, birds          | Billows, wavers, glides                                                                                  |
+| Solid: buildings, landscapes | Never bends: the view pans along it, and soft cloud passes over the light that falls through it or on it |
+| What frames the picture      | Stays; cloud passes                                                                                      |
+
+A view pans back and forth, or (`pan` in the recipe) on and on to the left or to the right. One thing, a church or a
+window, leaves on one side and comes back on the other; a wall or hills go on, and repeat after 40 heights of the
+picture. What is drawn in perspective or round a middle (stairs, a dome) would be stretched out of shape and only goes
+back and forth. Twelve shadows with edges as hard as a dot of the picture flickered as they moved: there each dot is the
+mean of four places in it (`FINE`), which takes up to twice as long to draw, in all no longer than the slowest others.
+That was measured on a processor, not on a graphics card.
 
 Measured in software WebGL, at the still and later moments, over the 74 scenes, every light, finish and mirror, and 40 mixes
 made by chance: white words of two lines have a contrast of at least 4.5 to 1 at every pixel under them, four lines that
@@ -177,7 +196,7 @@ floor, split-tone accent, per-layer strength, scale, word pocket and Swell): eac
 is the same picture for the same moment, moves, and is what its thumbnail shows (`pnpm --filter @ordo/renderer thumbs:generated`
 draws the thumbnails again after a change). `options.browser.test.ts` draws every option of the mixer.
 `look.browser.test.ts` holds the light to its promises: the contrast of white words over 40 mixes made by chance, at
-the place their recipe names, a steady path of the moon, and version 1 as it was (`golden/look1.webp`, never to be
+the place their recipe names, a steady path of the moon, and versions 1 and 2 as they were (`golden/look1.webp`, `golden/look2.webp`, never to be
 drawn anew). `swell.test.ts`, `motion-player`, `motion-slots`, `motion-host` and `link-core.motion` cover the rules
 above with fakes, `mixer.test.ts` the mixer's, `finder.test.ts` and `ideas.test.ts` the finder's;
 `step.browser.test.ts` checks that a picture drawn in small steps is the same picture. `e2e/generated-backgrounds.spec.ts` goes from the picker to a moving
