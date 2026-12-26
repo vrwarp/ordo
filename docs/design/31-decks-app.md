@@ -202,7 +202,7 @@ prevents loss, so a lock that fails never costs work.
   screen, fullscreen on the only one.
 - **On this screen** (changed 2026-12-26) there is no second window: a browser does not let a new one fill the screen by
   itself. The slides' page lies in a frame over Decks' own page (`services/show.ts` `fillScreen`), which goes full screen in
-  the click on Present. A click is Next; moving the mouse shows a bar that fades: previous, next, end. Escape, or leaving
+  the click on Present. A click is Next; moving the mouse, or a touch, shows a bar that fades: previous, next, end. Escape, or leaving
   full screen in any way, ends the show, so a clicker whose start button sends Escape ends it too. There is no presenter
   view, which the slides would cover. A reload ends the show. The hub lets a page of its own origin frame the output app.
 - **Sound** plays from the audience window through the computer's default output, without the venue's channel

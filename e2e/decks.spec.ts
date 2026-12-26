@@ -545,6 +545,17 @@ for (const [name, viewport] of [
       await page.locator('[data-comments]').getByRole('button', { name: 'Send' }).tap();
       await expect(page.locator('.comment')).toHaveCount(1);
       misses.push(...(await auditTargets(page, 'editor and comments', '.app.decks', [])));
+      // A show on this screen can be ended with a finger: the bar is there at the start and comes back with a tap.
+      await page.getByRole('button', { name: 'Present', exact: true }).tap();
+      const slides = page.frameLocator('.show-here iframe');
+      const shown = slides.locator('body.show-controls .show-bar');
+      await expect(shown).toBeVisible();
+      await expect(slides.locator('body.show-controls')).toHaveCount(0);
+      // Not real taps: headless Chromium in full screen gives none to the frame, a process of its own.
+      await slides.locator('#out').dispatchEvent('pointerdown', { pointerType: 'touch', bubbles: true });
+      await expect(shown).toBeVisible();
+      await slides.getByRole('button', { name: 'End show' }).dispatchEvent('click');
+      await expect(page.locator('.show-here')).toHaveCount(0);
       // The top bar fits: its last control is inside the screen.
       const bar = await page.getByRole('button', { name: 'Present', exact: true }).boundingBox();
       expect(bar!.x + bar!.width).toBeLessThanOrEqual(viewport.width);

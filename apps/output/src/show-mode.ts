@@ -114,7 +114,7 @@ export function installShowLinks(picture: HTMLElement): (e: MouseEvent) => boole
   };
 }
 
-/** The bar of a show on this screen: shown while the mouse moves, gone after 2.5 s. */
+/** The bar of a show on this screen: shown while the mouse moves and on a touch, gone after 2.5 s. */
 export function installShowBar(): void {
   const bar = document.createElement('div');
   bar.className = 'show-bar';
@@ -143,4 +143,9 @@ export function installShowBar(): void {
     }, 2500);
   };
   window.addEventListener('pointermove', show);
+  // A finger moves nothing before it taps, and a tablet has no Escape: the bar is there at the start and after each tap.
+  window.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse') show();
+  });
+  if (matchMedia('(hover: none)').matches) show();
 }
