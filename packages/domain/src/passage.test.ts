@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { passageLabel, passageRef, scriptureOf, verseSpan } from './passage.ts';
+import { newLabels, passageLabel, passageRef, scriptureOf, verseSpan } from './passage.ts';
 import { type Passage, Slide, TextObject } from './schemas.ts';
 import { editText, joinText, replaceText } from './textEdit.ts';
 
@@ -158,10 +158,11 @@ describe('a passage’s reference', () => {
     [m([3, 16], [3, 18], [4, 1]), 'John 3:16, 18, 4:1'],
     [m([0, 0]), 'John'],
   ])('%#', (marks, said) => expect(passageRef('John', marks)).toBe(said));
-  it('WEBP is only what people read', () => {
+  it('WEB-P is only what people read', () => {
     expect(
       passageLabel({ book: 'John', marks: box([[16, 'x']]).passage!.marks, translation: 'web-protestant' }),
-    ).toBe('John 3:16 (WEBP)');
+    ).toBe('John 3:16 (WEB-P)');
+    expect(newLabels('— John 3:16 (WEBP)')).toBe('— John 3:16 (WEB-P)');
   });
 });
 

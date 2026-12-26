@@ -7,7 +7,7 @@ import type { Passage, Slide, TextObject, VerseMark } from './schemas.ts';
  */
 
 /** A translation as people read it: only `web-protestant` is stored under another name (design/33 §6 "Its name"). */
-export const translationLabel = (id: string): string => (id === WEB_PROTESTANT ? 'WEBP' : id);
+export const translationLabel = (id: string): string => (id === WEB_PROTESTANT ? 'WEB-P' : id);
 
 const words = (s: string) => s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
 
@@ -104,6 +104,9 @@ export function passageLabel(p: Pick<Passage, 'book' | 'marks' | 'translation'>)
   const t = translationLabel(p.translation);
   return [passageRef(p.book, p.marks), t && `(${t})`].filter(Boolean).join(' ');
 }
+
+/** `text` with the name the World English Bible had on slides made up to 0.26. */
+export const newLabels = (text: string): string => text.replace('(WEBP)', '(WEB-P)');
 
 /** The mark of a passage's words as they were added (FNV-1a), to tell later whether someone changed them. */
 export function passageMade(text: string): string {

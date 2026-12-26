@@ -22,6 +22,8 @@ const LOOK = { ...DEFAULT_LOOK, ...LOOK_PRESETS.find((x) => x.name === 'Night')!
 async function computer(browser: Browser): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await ctx.addInitScript(() => localStorage.setItem('ordo.test', '1'));
+  // A step that waits for something that is not there says so soon.
+  ctx.setDefaultTimeout(15_000);
   return ctx.newPage();
 }
 async function ask<T>(page: Page, method: string, path: string, data?: unknown): Promise<T> {
@@ -58,8 +60,7 @@ const makeDeck = (page: Page, title: string, line: string, folderId?: string) =>
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Search decks' });
 const place = (page: Page, name: string) =>
   page.locator(`.decks-side button[title="${name}"]:not([data-folder])`);
-const inside = (page: Page, folder: string) =>
-  page.locator(`.decks-side button[title="${folder}"][data-folder]`);
+const inside = (page: Page, folder: string) => page.locator(`button[title="${folder}"][data-folder]`);
 const card = (page: Page, id: string) => page.locator(`[data-deck="${id}"]`);
 const news = (page: Page) => page.locator('[data-file-news]');
 const share = (page: Page) => page.locator('[data-share]');

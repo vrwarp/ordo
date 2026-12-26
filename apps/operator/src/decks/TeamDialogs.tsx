@@ -6,6 +6,8 @@ import { Icon } from '../components/Icons.tsx';
 import { Menu, type MenuItem } from '../components/Menu.tsx';
 import { capOf, useSession } from '../state/session.ts';
 import { toast, whyNot } from '../state/toasts.ts';
+import { DeleteTeam } from '../views/people/DeleteTeam.tsx';
+import { teamIn } from './deckList.ts';
 import { openPlace, useHomeLists } from './homeStore.ts';
 import { Finder } from './ShareDialog.tsx';
 import type { ShareLine, Target } from './shareRules.ts';
@@ -132,6 +134,7 @@ export function TeamDialog({ id, onClose }: { id: string; onClose: () => void })
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState<Who>();
   const [name, setName] = useState<string>();
+  const [ending, setEnding] = useState(false);
   const asked = useRef(0);
   const close = useRef(onClose);
   close.current = onClose;
@@ -207,17 +210,11 @@ export function TeamDialog({ id, onClose }: { id: string; onClose: () => void })
     )
       await run(() => leaveTeam(id), `You left ${team.name}.`);
   };
-  const end = async () => {
-    const others = members.filter((m) => m.id !== me.id).map((m) => m.name);
-    const text = [
-      others.length
-        ? `${others.length === 1 ? others[0] : `${others.length} people`} and you can no longer open what is shared with it${has ? ` (${has})` : ''}, unless it is shared in another way.`
-        : 'Nobody else is in it.',
-      'The decks and folders stay with their owners.',
-    ].join('\n\n');
-    if (await confirmDialog(`Delete the team ${team.name}?`, text, 'Delete the team', true))
-      await run(() => deleteTeam(id), `${team.name} is deleted.`);
-  };
+  const own = teamHas(lists, id, true);
+  const elsewhere = (lists?.shelves ?? []).flatMap((x) => {
+    const t = teamIn(x.place);
+    return t && t !== id ? [{ id: t, name: x.name }] : [];
+  });
   const rename = async (e: FormEvent) => {
     e.preventDefault();
     const to = name?.trim();
@@ -245,6 +242,28 @@ export function TeamDialog({ id, onClose }: { id: string; onClose: () => void })
       ? [{ label: 'Remove from the team…', danger: true, onSelect: () => void remove(m) }]
       : []),
   ];
+  if (ending)
+    return (
+      <DeleteTeam
+        name={team.name}
+        has={own ?? ''}
+        places={elsewhere}
+        busy={busy}
+        onBack={() => setEnding(false)}
+        onDelete={(to) =>
+          void run(
+            () => deleteTeam(id, own ? to?.id : undefined),
+            `${team.name} is deleted.${own && to ? ` Its decks are in ${to.name} now.` : ''}`,
+          )
+        }
+      >
+        <p className="muted small" style={{ margin: 0 }}>
+          {members.length > 1
+            ? `${members.length} people are in it. What others shared with it stays theirs, and is not shared with these people any more.`
+            : 'Nobody else is in it.'}
+        </p>
+      </DeleteTeam>
+    );
   return (
     <Dialog
       title={team.name}
@@ -253,7 +272,7 @@ export function TeamDialog({ id, onClose }: { id: string; onClose: () => void })
       footer={
         <>
           {may && (
-            <button type="button" disabled={busy} onClick={() => void end()}>
+            <button type="button" disabled={busy} onClick={() => setEnding(true)}>
               Delete the team…
             </button>
           )}
@@ -272,7 +291,7 @@ export function TeamDialog({ id, onClose }: { id: string; onClose: () => void })
       <div className="share" data-team-window>
         {name === undefined ? (
           <p className="muted" style={{ margin: 0 }}>
-            {aboutTeam(team)}. {has ? `It has ${has}.` : 'Nothing is shared with it yet.'}{' '}
+            {aboutTeam(team)}. {has ? `It has ${has}.` : 'It has no decks yet.'}{' '}
             {may && (
               <button type="button" className="share-link" onClick={() => setName(team.name)}>
                 Rename

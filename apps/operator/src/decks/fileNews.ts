@@ -67,7 +67,12 @@ export async function newsOk(list: readonly FileNews[]): Promise<void> {
 export async function undoNews(n: FileNews): Promise<void> {
   const what = n.kind === 'folder' ? 'folder' : 'deck';
   if (n.move) {
-    if (await moveTo(what, n.id, n.move.from?.id)) drop(n);
+    const { from } = n.move;
+    if (await moveTo(what, n.id, from ? { folder: from.id } : {}, n.name)) drop(n);
+    return;
+  }
+  if (n.left) {
+    if (await moveTo(what, n.id, { place: n.left.place }, n.name, n.left.name)) drop(n);
     return;
   }
   if (n.link) {

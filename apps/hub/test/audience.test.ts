@@ -346,10 +346,16 @@ for (const mode of ['one process', 'two processes'] as const)
         scope: d.id,
       } as never);
       await during(() => lib().emit([{ kind: 'font', id: face.id, entity: face }]));
+      // already shared with some team: that it is shared at all is news to those who keep it
+      const choir = { kind: 'team', id: addTeam(h, 'Choir') };
+      await during(() => share(ben, f.id, choir, 'view', 'folders'));
       const team = { kind: 'team', id: youth };
       let heard = await during(() => share(ben, f.id, team, 'view', 'folders'));
-      for (const id of [f.id, d.id, face.id]) expect(names(heard, id)).toEqual(['cleo']);
-      for (const who of ['ben', 'pin', 'maria in Booth']) expect(heard[who]).toEqual([]);
+      for (const id of [d.id, face.id]) expect(names(heard, id)).toEqual(['cleo']);
+      expect(names(heard, f.id)).toContain('cleo');
+      // Ben shared something of Booth's, which its admins are told of with the folder itself: nothing in it is said again
+      for (const who of ['ben', 'pin', 'maria in Booth'])
+        expect(heard[who]!.map((c) => c.id)).toEqual([f.id]);
       // more than before is said
       heard = await during(() => share(ben, f.id, team, 'edit', 'folders'));
       expect(names(heard, d.id)).toEqual(['cleo']);

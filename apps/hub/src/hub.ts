@@ -42,6 +42,7 @@ import { BENCH_PAGE_ON, registerBenchPage } from './benchPage.ts';
 import { registerAccountRoutes } from './routes-accounts.ts';
 import { registerBoothRoutes } from './routes-booth.ts';
 import { registerShareRoutes } from './routes-shares.ts';
+import { startTrash } from './trash.ts';
 import { StaticApps } from './static.ts';
 import { Store } from './store.ts';
 import { SocketHub } from './ws.ts';
@@ -143,6 +144,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     warn: (m) => log.warn(m),
   });
   void disk.state();
+  let stopTrash: (() => void) | undefined;
   const diskTimer = setInterval(() => void disk.state(), DISK_MEASURE_MS);
   diskTimer.unref();
   const auth = new Auth(db, lib, log, {
@@ -313,6 +315,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
       prerenderKeys.stop();
       backfill.stop();
       collector.stop();
+      stopTrash?.();
       fonts.stop();
       clearInterval(diskTimer);
       await withTimeout(jobs.stop(), 1500, () => log.warn('jobs did not stop in time'));
@@ -436,5 +439,6 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   sockets.start();
   if (cfg.scheduleBackups) backups.schedule();
   revisionTitles.start();
+  stopTrash = startTrash(libCtx);
   return hub;
 }

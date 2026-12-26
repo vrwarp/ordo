@@ -2,7 +2,7 @@ import { type Presentation, type Slide, type TextObject, translationLabel, verse
 import { fontString } from '@ordo/renderer';
 import { create } from 'zustand';
 import { toast } from '../../state/toasts.ts';
-import { chosenTranslation, lookUp, useBible } from './bibleText.ts';
+import { lookUp } from './bibleText.ts';
 import { change, selectObject, selectSlide, startInlineEditing, useEditor } from './editorStore.ts';
 import { overQuoted } from './ops/bible.ts';
 import { pasteSlides } from './ops/clipboard.ts';
@@ -270,5 +270,3 @@ export function verseKey(
   }
   return e.key === 'Backspace' && !mod && !start && !end && !!o.passage?.reading && rejoinHere();
 }
-
-export const currentTranslation = () => chosenTranslation(useBible.getState());

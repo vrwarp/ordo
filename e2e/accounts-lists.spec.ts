@@ -121,7 +121,7 @@ test('a new link is in sight and ready to copy, a name is not cut beside a long 
     await pin.locator('input.pin').fill(EDIT_PIN);
     await pin.getByRole('button', { name: 'OK' }).click();
     await expect(pin.locator('[data-pin-line]')).toContainText(
-      'Decks you make here belong to the church: everyone can open and change them.',
+      'Decks you make here belong to Booth: everyone can open and change them.',
     );
   } finally {
     hub.kill();

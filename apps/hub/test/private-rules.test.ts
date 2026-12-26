@@ -329,10 +329,14 @@ describe('where a deck and a folder may go', () => {
     expect(back.archived).toBe(true);
   });
 
-  it('a deleted deck’s id is spent for everyone but who could delete it', async () => {
+  it('a deleted deck’s id is spent, for its owner too while it is in the trash', async () => {
     const d = await make(maria);
     await answer(maria, `/presentations/${d.id}`, 'DELETE');
     const again = { ...deckOf('x'), id: d.id };
+    for (const c of [emil, maria])
+      expect((await answer(c, '/presentations', 'POST', again)).status).toBe(409);
+    const [row] = await maria.json<{ id: string }[]>('/trash');
+    await answer(maria, `/trash/${row!.id}`, 'DELETE');
     expect((await answer(emil, '/presentations', 'POST', again)).status).toBe(409);
     expect((await answer(maria, '/presentations', 'POST', again)).status).toBe(201);
   });
@@ -412,7 +416,7 @@ describe('songs and playlists', () => {
       missing: [{ itemId, why: 'not_shared', owner: 'Ben' }],
     });
     await answer(decks, `/presentations/${own.id}`, 'DELETE');
-    expect(await pin.json(`/playlists/${p.id}/check`)).toEqual({ missing: [{ itemId, why: 'gone' }] });
+    expect(await pin.json(`/playlists/${p.id}/check`)).toEqual({ missing: [{ itemId, why: 'trash' }] });
   });
 });
 

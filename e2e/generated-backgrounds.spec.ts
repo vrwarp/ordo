@@ -145,7 +145,7 @@ test('a scene chosen for a song moves on the screen, and one switch makes it a s
     isBackground: true,
     width: 1920,
     height: 1080,
-    generated: { v: 2, preset: 'Over the Waters' },
+    generated: { v: 3, preset: 'Over the Waters' },
   });
 
   // Live on an Audience screen: it moves, and the words over it do not.
@@ -227,6 +227,8 @@ test('a scene is adjusted, and a mix made from nothing', async ({ page }) => {
   await layer(page, 'Shadow');
   await mixer(page).getByPlaceholder('Search shadow').fill('gothic');
   await mixer(page).getByRole('button', { name: 'Gothic window' }).click();
+  await mixer(page).getByLabel('It moves').selectOption('On and on to the right');
+  await page.screenshot({ path: test.info().outputPath('shadow.png') });
   await layer(page, 'Colours');
   await mixer(page).getByRole('button', { name: 'Iris', exact: true }).click();
   await previewShown(page);
@@ -236,7 +238,7 @@ test('a scene is adjusted, and a mix made from nothing', async ({ page }) => {
   await useIt(page);
   const mine = await saved();
   expect(mine.name).toBe('Evening prayer');
-  expect(mine.generated).toMatchObject({ shade: 'gothic', symbol: scene.generated!.symbol });
+  expect(mine.generated).toMatchObject({ shade: 'gothic', pan: 'right', symbol: scene.generated!.symbol });
   expect(mine.generated).not.toHaveProperty('preset');
   expect((await list()).find((m) => m.id === scene.id)).toMatchObject({ generated: scene.generated });
 
@@ -501,7 +503,7 @@ test('a background is found by liking some and skipping others', async ({ page }
   const made = (await json<{ id: string; name: string; generated?: object }[]>(api.get('media'))).find(
     (m) => m.id === id,
   )!;
-  expect(made.generated).toMatchObject({ v: 2 });
+  expect(made.generated).toMatchObject({ v: 3 });
   expect(made.generated).not.toHaveProperty('preset');
   // It has the name of the idea.
   expect(idea).toContain(made.name);

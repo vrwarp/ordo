@@ -1,3 +1,4 @@
+import { Places } from './places.ts';
 import { randomBytes } from 'node:crypto';
 import {
   AudioSettings,
@@ -425,6 +426,7 @@ export class Library {
     this.unowned = access.adopt();
     access.indexNames();
     access.settle();
+    new Places(this).settle();
   }
 
   /** Items without an owner's record in a library with private decks: a fault, for the log. Nobody can open them. */
@@ -694,6 +696,41 @@ export class Library {
       this.pruneRevisions(saved.id);
       return saved;
     });
+  }
+
+  /**
+   * A deck or folder goes into another folder (undefined: none) and is otherwise as it was: a new version, with the keys of
+   * the pictures the one before had. Undefined: it is there already.
+   */
+  refile(
+    kind: 'presentation' | 'folder',
+    id: string,
+    folder: string | undefined,
+  ): Presentation | (Folder & { rev?: number }) | undefined {
+    if (kind === 'folder') {
+      const f = this.folders.must(id);
+      return (f.parentId || undefined) === folder
+        ? undefined
+        : this.folders.update(id, { ...f, parentId: folder });
+    }
+    const cur = this.presentations.must(id);
+    if ((cur.folderId || undefined) === folder) return undefined;
+    const saved = this.savePresentation({ ...cur, folderId: folder }, { expectedRev: cur.rev });
+    this.db
+      .prepare(
+        `INSERT OR IGNORE INTO prerender_keys (presentation_id, rev, slide_id, key, standby_id, sig, created_at)
+           SELECT presentation_id, ?, slide_id, key, standby_id, sig, created_at FROM prerender_keys
+            WHERE presentation_id = ? AND rev = ? ORDER BY rowid`,
+      )
+      .run(saved.rev, id, cur.rev);
+    return saved;
+  }
+
+  /** What the indexes hold of a deck that is deleted for good (the hook `deleted` does it for one deleted at once). */
+  forgetDeck(id: string): void {
+    this.prerenderIndex.forgetFailures(id);
+    this.refs.forget(id);
+    this.access.forgetNames(id);
   }
 
   /** The running group of automatic saves of each presentation: whose, since when, its newest revision. */

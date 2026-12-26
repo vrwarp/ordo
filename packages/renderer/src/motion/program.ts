@@ -8,6 +8,7 @@ import { LIBRARY, LIGHT_LIBRARY, SHADE_LIBRARY, SHAPE_LIBRARY } from './library/
 import { SYMBOL_LIBRARY, SYMBOLS } from './library/symbols.ts';
 import { LIGHTS } from './lights.ts';
 import { SHADES } from './shades.ts';
+import { canPanOn, FINE, SWAYS } from './sways.ts';
 import { SHAPES, SYMBOL_STYLES } from './shapes.ts';
 import type { MotionScene } from './spec.ts';
 
@@ -116,6 +117,9 @@ void main() {
 }`;
 }
 
+/** Lights that lie on water below this height: they glitter by themselves, and haze would make them swell and fade. */
+const WATERLINE: Record<string, string> = { moonpath: '-.10', river: 'uSun.y+.01' };
+
 function light(k: string, symbol: string | undefined): string {
   const o = LIGHTS[k]!;
   const symbols = symbol ? SYMBOL_LIBRARY + symbolFn(symbol) + symbolFn(PLAIN[symbol] ?? symbol, 'symS') : '';
@@ -135,6 +139,12 @@ void main() {${HEAD}
   float L = .35+.95*uLev;
   ${o.glsl}
   s = max(s, 0.)*uAmt;
+  // Haze drifts through the light. It travels, so no light grows brighter as a whole, and a core stays as it is.
+  if (LIVELY == 1) {
+    vec2 q = p.yx+.10*(vn(p*1.6+5., P6, 13).xy-.5);
+    float hz = vr(q*vec2(1.9, 1.5)+3., P5, 13).x*.62+vr(q*vec2(4.1, 3.1)+9., P5, 31).y*.38;
+    s *= mix(1., .35+1.05*sm(.22, .78, hz), sm(.05, .34, r)${k in WATERLINE ? `*sm(-.01, .12, p.y-(${WATERLINE[k]}))` : ''});
+  }
   // Look 2 weighs it by the fourth power of its strength (WEIGH), three times as much so that a faint one is not lost;
   // 15: more would not fit in half floats.
   float t_ = min(3.*max(s.r, max(s.g, s.b)), 15.);
@@ -145,6 +155,25 @@ void main() {${HEAD}
 /** How much light a shadow gives to the blends that add light: enough to see, never a glare. */
 const SHADE_LIGHT: Record<string, string> = { subtract: '.10', difference: '.10', reveal: '1.7' };
 
+/** How far and in what way a shadow is out of its place at `p` (sways.ts). */
+const SWAY = {
+  solid: 'ps.x += uSway.z;',
+  still: '',
+  rooted: `
+    float h = max(p.y+.5, 0.);
+    ps.x += h*(1.7*uSway.x+.16*(vn(p*1.7+21., P6, 31).x-.5));`,
+  hanging: `
+    float h = .25+max(.5-p.y, 0.);
+    ps += h*(vec2(1.5, .5)*uSway.xy+.18*(vn(p*1.7+21., P6, 31).xy-.5));`,
+  cloth: `
+    float h = .2+max(.5-p.y, 0.);
+    ps += h*(vec2(.6, .1)*uSway.xy+vec2(.24, .10)*(vn(p*vec2(1.9, 1.1)+21., P6, 29).xy-.5));`,
+  water: `
+    ps += .10*(vn(p*2.1+21., P6, 31).xy-.5);`,
+  flying: `
+    ps += vec2(1., .5)*uSway.xy;`,
+};
+
 function shade(k: string, blend: string): string {
   const o = SHADES[k]!;
   const soft = !BLENDS[blend]!.gpu;
@@ -152,13 +181,50 @@ function shade(k: string, blend: string): string {
   const add = `mix(vec3(1), ti, .4)*A*${SHADE_LIGHT[blend] ?? '.16'}`;
   return `${reads(blend)}${o.lib ? LIBRARY + SHADE_LIBRARY : 'float SB;\n'}${o.helpers ?? ''}
 float T(vec2 p) {${o.glsl}}
+// How much light is let through at \`ps\`, under cloud that lets through \`cl\`.
+float L(vec2 ps, float cl) {
+  ${
+    canPanOn(k)
+      ? `float W = uSway.w, R = ps.x-uCx, seam = 0.;
+  if (W > 0.) {
+    R = mod(R+W*.5, W)-W*.5;
+    seam = sm(W*.5-.33, W*.5, R);
+  }
+  float tt = T(vec2(R+uCx-uPlace.x, ps.y-uPlace.y)/uPlace.z);
+  // Where it comes round again its two ends lie over each other.
+  if (seam > 0.) tt = mix(tt, T(vec2(R-W+uCx-uPlace.x, ps.y-uPlace.y)/uPlace.z), seam);`
+      : 'float tt = T((ps-uPlace.xy)/uPlace.z);'
+  }
+  float t = mix(1., clamp(tt, 0., 1.), uDepth)*cl;
+  // Look 2: no sun shines through what is solid.
+  ${o.air ? '' : 'if (uLook == 2) t *= sm(.17, .45, t);'}
+  return t;
+}
 void main() {
   vec2 p = pos();
   vec2 ps = vec2((p.x-uCx)/uScale+uCx, p.y/uScale);
   ${o.lib ? SOFT_EDGE : `SB = ${softEdge('ps')};`}
-  float t = mix(1., clamp(T((ps-uPlace.xy)/uPlace.z), 0., 1.), uDepth);
-  // Look 2: no sun shines through what is solid.
-  ${o.air ? '' : 'if (uLook == 2) t *= sm(.17, .45, t);'}
+  ${o.air ? '' : `if (LIVELY == 1) {${SWAY[SWAYS.get(k) ?? 'solid']}}`}
+  float cl = 1.;
+  ${
+    !['solid', 'still'].includes(SWAYS.get(k) ?? 'solid') || o.air
+      ? ''
+      : `// Cloud passes over the light that falls through it or on it.
+  if (LIVELY == 1) cl = mix(.68, 1., sm(.1, .75, vr(p.yx*vec2(1.2, .85)+vec2(6.+.3*p.x+.3*vn(p*1.3, P6, 9).x, 0.), P5, 7).x));`
+  }
+  ${
+    FINE.has(k)
+      ? `// Its edges are hard: moving, they would jump from dot to dot, so each dot is the mean of four places in it.
+  float t = 0.;
+  int n = LIVELY == 1 ? 4 : 1;
+  for (int i = 0; i < n; i++) {
+    float I = float(i);
+    vec2 at = n == 1 ? vec2(0.) : vec2(I*.375-.5625, mod(I*2.+floor(I*.5), 4.)*.25-.375)/(uRes.y*uScale);
+    t += L(ps+at, cl);
+  }
+  t /= float(n);`
+      : 'float t = L(ps, cl);'
+  }
   float A = 1.-t;
   vec3 ti = pal(.42);
   ti /= max(max(ti.r, ti.g), max(ti.b, 1e-3));
@@ -390,7 +456,7 @@ void main() {
  */
 const SHINE = `${FROM}
 ${WORDS}
-uniform float uCore;
+uniform float uCore, uSwell;
 void main() {
   vec3 s = texelFetch(uBelow, ivec2(gl_FragCoord.xy), 0).rgb;
   vec4 w = texelFetch(uAlso, ivec2(0), 0);
@@ -398,7 +464,8 @@ void main() {
   k *= k;
   // The more of the light stands behind the words, the less all of it shines, so that no edge runs through it.
   k = uCore*32.*k/(k+9.)*exp2(-1.5*calm(raw()))/(1.+uWords.y*1.5*w.y);
-  o = vec4(s*(1.+k/t), 1);
+  float sw = uSwell > .5 ? mix(.55, 1.22, uLev) : 1.;
+  o = vec4(s*(1.+k/t)*sw, 1);
 }`;
 
 /**
@@ -421,11 +488,13 @@ void main() {
 
 /** Look 2: lays the glow on the picture. It lies in the air behind what stands dark before a light. */
 const AIR = `${FROM}
+uniform float uSwell;
 void main() {
   vec4 g = texture(uAlso, gl_FragCoord.xy/uRes);
   vec3 c = max(texelFetch(uBelow, ivec2(gl_FragCoord.xy), 0).rgb, 0.);
   float y = dot(c, vec3(.2126, .7152, .0722))+.004;
-  o = vec4(c+.36*g.rgb*y/(y+.35*g.a), g.a);
+  float bloom = uSwell > .5 ? .36*mix(.65, 1.10, uLev) : .36;
+  o = vec4(c+bloom*g.rgb*y/(y+.35*g.a), g.a);
 }`;
 
 /**
@@ -519,16 +588,17 @@ void main() {
   if (z > top) c *= top/z;
   if (uTone > .5) {
     vec3 lab = toLab(c);
-    float t = clamp(sqrt(max(dot(c, Y), 0.)/max(uLook == 2 ? .55 : uCeil, 1e-4)), 0., 1.);
-    vec3 baseHue = mix(uP2, uP1, .28);
+    float t = pow(clamp(sqrt(max(dot(c, Y), 0.)/max(uLook == 2 ? .28 : uCeil, 1e-4)), 0., 1.), .82);
+    vec3 baseHue = mix(uP2, uP1, .32);
     float zm = uZone*exp(-pow(length((p-vec2(0., uWords.x))/vec2(.68, .22)), 4.));
-    float L = mix(.955, .805, t*.85);
-    L = mix(L, .965, zm*.45);
-    vec2 ab = mix(baseHue.yz*.22, lab.yz*.58, sm(.08, .85, t));
-    ab *= 1.-zm*.35;
+    float L = mix(.955, .695, t*.92);
+    L = mix(L, max(L, .91), zm*.65);
+    vec2 ab = mix(baseHue.yz*.30, lab.yz*.88, sm(.05, .75, t));
+    ab *= 1.-zm*.32;
     c = clamp(lin(vec3(L, ab)), 0., 1.);
     float yl = dot(c, Y);
-    if (yl < .56) c = mix(c, vec3(.92), clamp((.56-yl)/max(.92-yl, 1e-3), 0., 1.));
+    float floorY = mix(.48, .64, zm);
+    if (yl < floorY) c = mix(c, vec3(.93, .91, .87), clamp((floorY-yl)/max(.91-yl, 1e-3), 0., 1.));
   }
   vec3 n = vec3(pcg(uvec3(gl_FragCoord.xy, uint(uGrain))))/4294967295.;
   o = vec4(srgb(c)+(n.x+n.y-1.)*1.3/255., 1);
@@ -558,7 +628,9 @@ export function programSource(key: string): string {
                   : kind === 'haze'
                     ? haze(a)
                     : (LOOK_2[kind] ?? finish(a || undefined));
-  return `#version 300 es\n#define uLook ${look}\n${COMMON}\n${body}`;
+  // `@3` is look 2 with the movement of recipes from version 3 on.
+  const lively = look === '3';
+  return `#version 300 es\n#define uLook ${lively ? 2 : look}\n#define LIVELY ${lively ? 1 : 0}\n${COMMON}\n${body}`;
 }
 
 /** The programs a picture is drawn with, in drawing order, the finish last. */
@@ -576,5 +648,6 @@ export function programKeys(s: MotionScene): string[] {
   if (s.look === 2) keys.push('small/all', 'glow', 'air');
   keys.push(s.finish ? `finish/${s.finish}` : 'finish');
   // Look 2 has programs of its own, and those of look 1 stay as they were.
-  return s.look === 2 ? keys.map((k) => `${k}@2`) : keys;
+  if (s.look === 1) return keys;
+  return keys.map((k) => `${k}@${s.lively && /^(light|shade)\//.test(k) ? 3 : 2}`);
 }

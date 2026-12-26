@@ -124,6 +124,7 @@ const ASKS: Record<string, Asks> = {
   'GET /teams': nothing,
   'POST /teams': () => [{ json: { name: 'Another team' } }],
   'PUT /teams/:id': (_t, c) => [{ path: `/teams/${c.team}`, json: { name: 'Youth' } }],
+  'GET /teams/booth': nothing,
   'DELETE /teams/:id': on((t) => `/teams/${t.folder}`),
   'POST /teams/:id/leave': (_t, c) => [{ path: `/teams/${c.team}/leave` }],
   'POST /teams/:id/seen': (_t, c) => [{ path: `/teams/${c.team}/seen` }],
@@ -204,6 +205,15 @@ const ASKS: Record<string, Asks> = {
     { path: `/presentations/${t.deck}/move?to=` },
     { path: `/presentations/${newId()}/move?to=${t.folder}` },
   ],
+  'POST /presentations/:id/move': (t) => [
+    { path: `/presentations/${t.deck}/move`, json: { place: 'booth' } },
+    { path: `/presentations/${t.deck}/move`, json: {} },
+    { path: `/presentations/${newId()}/move`, json: { folder: t.folder } },
+  ],
+  'POST /moves/:id/undo': on((t) => `/moves/${t.deck}/undo`),
+  'GET /trash': nothing,
+  'POST /trash/:id/restore': on((t) => `/trash/${t.deck}/restore`),
+  'DELETE /trash/:id': on((t) => `/trash/${t.deck}`),
   'GET /decks/mine': nothing,
   'GET /decks/news': nothing,
   'POST /decks/news': (t) => [
@@ -250,6 +260,7 @@ const ASKS: Record<string, Asks> = {
     json: { with: { kind: 'booth' }, can: 'edit' },
   }),
   'PUT /folders/:id/owner': on((t) => `/folders/${t.folder}/owner`, { json: { to: null } }),
+  'POST /folders/:id/move': on((t) => `/folders/${t.folder}/move`, { json: { place: 'booth' } }),
   'GET /folders/:id/move': on((t) => `/folders/${t.folder}/move?to=`),
   // ---- media ----
   'GET /media': nothing,
@@ -480,8 +491,14 @@ for (const [mode, start] of MODES)
             if (same || ask.alike === false) continue;
             // About something private, the answer is the one about something that is not there.
             const b = await send(c, caller.app, route, twin);
-            const plain = (x: typeof a) =>
-              `${x.status} ${x.status < 400 ? '' : x.text.replace(/[\w-]{21,}|Nothing [A-Z]|Holunderschrift/g, '#')}`;
+            // How long to wait still counts down between the two: a second or so apart is the same answer.
+            const WAIT = /(?<="retryAfterS":)\d+/;
+            const wait = (x: typeof a) => Number(WAIT.exec(x.text)?.[0] ?? 0);
+            const near = Math.abs(wait(a) - wait(b)) <= 5;
+            const plain = (x: typeof a) => {
+              const text = x.text.replace(/[\w-]{21,}|Nothing [A-Z]|Holunderschrift/g, '#');
+              return `${x.status} ${x.status < 400 ? '' : near ? text.replace(WAIT, '#') : text}`;
+            };
             if (plain(a) !== plain(b)) told.push(`${where} differs: ${plain(a)} | ${plain(b)}`);
           }
           if (SIGNS_OUT.includes(route)) c = await caller.enter();

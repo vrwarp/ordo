@@ -107,9 +107,9 @@ async function makeDeck(page: Page, title = TITLE): Promise<string> {
 }
 
 async function presentIt(page: Page): Promise<Page> {
-  await page.getByRole('button', { name: 'Present', exact: true }).click();
+  await page.getByRole('button', { name: 'Where to present' }).click();
   const opened = page.waitForEvent('popup');
-  await page.getByRole('button', { name: /^A window for a video call/ }).click();
+  await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
   const audience = await opened;
   await expect(page.locator('.presenter')).toBeVisible();
   return audience;

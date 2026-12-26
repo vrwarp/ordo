@@ -18,6 +18,8 @@ const LOOK = { ...DEFAULT_LOOK, ...LOOK_PRESETS.find((x) => x.name === 'Night')!
 async function computer(browser: Browser): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await ctx.addInitScript(() => localStorage.setItem('ordo.test', '1'));
+  // A step that waits for something that is not there says so soon.
+  ctx.setDefaultTimeout(15_000);
   return ctx.newPage();
 }
 async function ask<T>(page: Page, method: string, path: string, data?: unknown): Promise<T> {
@@ -54,8 +56,7 @@ const makeDeck = (page: Page, title: string, line: string, folderId?: string) =>
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Search decks' });
 const place = (page: Page, name: string) =>
   page.locator(`.decks-side button[title="${name}"]:not([data-folder])`);
-const inside = (page: Page, folder: string) =>
-  page.locator(`.decks-side button[title="${folder}"][data-folder]`);
+const inside = (page: Page, folder: string) => page.locator(`button[title="${folder}"][data-folder]`);
 const team = (page: Page) => page.locator('[data-team-window]');
 const member = (page: Page, name: string) => page.locator(`[data-member="${name}"]`);
 const press = (page: Page, name: string) =>
@@ -154,7 +155,7 @@ test('teams: made by anyone, looked after by their managers, and what Booth gets
     expect(await maria.getByRole('dialog').last().boundingBox()).toEqual(frame);
     await find(maria, 'om', 'Omar');
     await press(maria, 'Make the team');
-    await expect(maria.getByRole('heading', { name: 'Easter play' })).toBeVisible();
+    await expect(maria.getByRole('heading', { name: 'Easter play', exact: true })).toBeVisible();
 
     // T9: Omar is told, on the page that is open.
     const news = omar.locator('[data-team-news]');
@@ -186,7 +187,7 @@ test('teams: made by anyone, looked after by their managers, and what Booth gets
     await openTeam(ben, 'Youth');
     await find(ben, 'om');
     await find(ben, 'om', 'Omar');
-    await expect(ben.locator('[data-team-adding]')).toContainText('1 folder and');
+    await expect(ben.locator('[data-team-adding]')).toContainText('1 folder');
     await press(ben, 'Add Omar');
     await expect(member(ben, 'Omar')).toBeVisible();
     await expect(place(omar, 'Youth')).toBeVisible();
@@ -253,7 +254,7 @@ test('teams: made by anyone, looked after by their managers, and what Booth gets
     await expect(none).toHaveCount(2);
     await ask(ruth, 'PUT', `people/${maria1}`, { state: 'active' });
 
-    // T8: a manager ends a team; the decks stay with whoever has them.
+    // T8: a manager ends a team; what was shared with it stays with whoever has it.
     await enter(maria, 'Maria');
     await openTeam(maria, 'Youth');
     await press(maria, 'Delete the team…');

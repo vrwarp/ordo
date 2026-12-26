@@ -1,6 +1,6 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
 import { type ReactNode, useRef } from 'react';
-import { accessTo, mayManage, mayOwn } from '../../lib/access.ts';
+import { accessTo, mayManage, useHasOwners } from '../../lib/access.ts';
 import { setSpelling, spellingOn } from '../../spelling/spelling.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useAppMode } from '../../components/appMode.ts';
@@ -12,7 +12,7 @@ import {
   useOpenMenu,
 } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
-import type { MenuItem } from '../../components/Menu.tsx';
+import { Menu, type MenuItem } from '../../components/Menu.tsx';
 import {
   alignSelection,
   copySelection,
@@ -218,9 +218,10 @@ export function DecksHeader(h: DecksHeaderProps) {
     );
   };
   const present = () => app.present?.(p.id, slide?.id);
-  // With accounts an editor of somebody's deck neither archives nor deletes it.
+  // With accounts somebody else's editor neither archives nor deletes it.
   const access = useLibrary((s) => accessTo(s.data, 'presentations', p.id));
-  const removes = mayManage(access) || mayOwn(access);
+  const removes = mayManage(access);
+  const accounts = useHasOwners();
 
   const menus: { name: string; items: () => Entry[] }[] = [
     {
@@ -241,8 +242,11 @@ export function DecksHeader(h: DecksHeaderProps) {
         ...(removes
           ? [
               LINE,
+              ...(accounts && !p.archived
+                ? [{ label: 'Archive', disabled: deckLocked, onSelect: () => app.archive?.(p.id) }]
+                : []),
               {
-                label: 'Remove…',
+                label: accounts ? 'Delete…' : 'Remove…',
                 disabled: deckLocked,
                 danger: true,
                 onSelect: () => app.remove?.(p.id),
@@ -569,10 +573,18 @@ export function DecksHeader(h: DecksHeaderProps) {
           <CommentsButton deckId={p.id} open={h.comments} onClick={h.onComments} icon />
         </span>
         {app.present && (
-          <button type="button" className="gs-present" onClick={present}>
-            <Icon name="play" size={16} />
-            Present
-          </button>
+          <span className="gs-present-split">
+            <button type="button" className="gs-present" onClick={present}>
+              <Icon name="play" size={16} />
+              Present
+            </button>
+            <Menu
+              label="Where to present"
+              icon="chevronDown"
+              align="right"
+              items={app.presentItems?.(p.id, slide?.id) ?? []}
+            />
+          </span>
         )}
         {app.share && (
           <button type="button" className="gs-share primary" onClick={() => app.share?.(p.id)}>
