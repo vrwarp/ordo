@@ -97,7 +97,8 @@ finder (design/32 §0 "Finding one"): five pictures for the song, _Like_ or _Ski
     and a service on the internet, which would send the song away and fail offline. The words alone still work where it
     does not run.
 13. **The model is fetched at first use, not with the app.** It is 10 MB, 7 MB where a proxy compresses, and most venues have generated
-    backgrounds off. A venue that opens the finder for the first time while offline gets the choice by words.
+    backgrounds off. The service worker keeps it from then on, until the next version of
+    ordo. A venue that opens the finder for the first time while offline gets the choice by words.
 14. **A search and the liked ones are kept in that browser only.** They do not steer a new search. What is used is in the
     library anyway.
 

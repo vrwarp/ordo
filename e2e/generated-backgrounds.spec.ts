@@ -434,6 +434,15 @@ test('a background is found by liking some and skipping others', async ({ page }
   await ask('ships need this to find the harbour');
   await expect(says).toContainText('Fits “ships need this to find the harbour”.');
   await page.screenshot({ path: test.info().outputPath('finder-search.png') });
+  // It is kept from now on, for a day without a network.
+  const kept = () =>
+    page.evaluate(async () => {
+      const all = await Promise.all(
+        (await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => r.url)),
+      );
+      return all.flat().filter((url) => /tern_engine|ideaVectors|meaning\.worker/.test(url)).length;
+    });
+  await expect.poll(kept, { timeout: 20_000 }).toBe(3);
   await ask('income tax form');
   await expect(says).toContainText('Nothing is close to “income tax form”.');
   await back.click();

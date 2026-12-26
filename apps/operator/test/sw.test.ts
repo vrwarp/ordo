@@ -45,7 +45,9 @@ function boot(
     skipWaiting: () => Promise.resolve(),
     clients: { claim: () => Promise.resolve() },
   };
-  const src = swSource(['index.html', 'assets/app.js'], 'v-test');
+  const src = swSource(['index.html', 'assets/app.js'], 'v-test', SW_NAV_TIMEOUT_MS, undefined, undefined, [
+    'assets/model.wasm',
+  ]);
   new Function('self', 'caches', 'fetch', 'setTimeout', 'clearTimeout', src)(
     self,
     caches,
@@ -130,6 +132,15 @@ describe('service worker (ADR 0013: network-first navigation, cache-first assets
     expect(miss.store.get(asset)?.body).toBe('from network');
   });
 
+  it('keeps a file left for its first use once it was used, and serves it with the network gone', async () => {
+    const model = `${ORIGIN}/assets/model.wasm`;
+    let up = true;
+    const sw = boot(() => (up ? Promise.resolve(response('model')) : Promise.reject(new Error('offline'))));
+    expect(((await sw.request(model)) as FakeResponse).body).toBe('model');
+    up = false;
+    expect(((await sw.request(model)) as FakeResponse).body).toBe('model');
+  });
+
   it('never touches /api, /ws, other origins, POSTs or unknown paths', () => {
     const sw = boot(() => Promise.resolve(response('x')));
     expect(sw.request(`${ORIGIN}/api/v1/auth/me`)).toBeUndefined();
@@ -189,6 +200,8 @@ describe('precache sets by device class (design/28 §3.1)', () => {
     expect(await precached(both, `${ORIGIN}/sw.js`)).toEqual(booth);
     expect(await precached(both, `${ORIGIN}/sw.js?set=decks`)).toEqual(all);
     expect(await precached(both, `${ORIGIN}/sw.js?set=compact`)).toEqual(compact);
+    const later = swSource(all, 'v-later', SW_NAV_TIMEOUT_MS, compact, booth, ['assets/model.wasm']);
+    expect(await precached(later, `${ORIGIN}/sw.js`)).toEqual(booth);
   });
 
   it('a phone’s worker still serves every app file cache-first when fetched', () => {

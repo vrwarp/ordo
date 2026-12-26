@@ -40,7 +40,7 @@ function rel(root: string, id: string): string {
 
 /**
  * The model that tells the finder what words mean (design/32): 10 MB that most venues never use. No set fetches it; the
- * service worker keeps it from the first use on, as it does with any file of the app.
+ * service worker is told of it (laterFiles) and keeps it from the first use on, until the next version of the app.
  */
 const AT_FIRST_USE = /(^|\/)(tern_engine_bg|ideaVectors|meaning\.worker)-[\w-]+\.\w+$/;
 
@@ -52,6 +52,12 @@ export function allFiles(bundle: SetBundle): string[] {
   if (!files.includes('index.html')) files.push('index.html');
   return files.sort();
 }
+
+/** The files the service worker keeps once they were used. */
+export const laterFiles = (bundle: SetBundle): string[] =>
+  Object.keys(bundle)
+    .filter((f) => AT_FIRST_USE.test(f))
+    .sort();
 
 const DECKS_PAGE = /(^|\/)decks\.html$/;
 
