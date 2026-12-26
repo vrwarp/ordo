@@ -6,6 +6,7 @@ import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { decodePng } from './png.ts';
 import { portOf } from './ports.ts';
+import { verseDeck } from './versedeck.ts';
 
 closeContextsAfterEach(test);
 
@@ -973,3 +974,110 @@ test('links: a click follows them in the show, on a shared deck and in the Power
     hub.kill();
   }
 });
+
+/** Slide `n` pressed in the slide list with the page's animation frames kept back, until `frames(page)` lets them go. */
+async function changeSlideWithoutAFrame(page: Page, n: number): Promise<void> {
+  // By its place: Playwright's own click waits for animation frames.
+  const card = page.locator('[data-slide-id]').nth(n - 1);
+  const b = (await card.boundingBox())!;
+  await page.evaluate(() => {
+    const w = window as unknown as { kept?: FrameRequestCallback[]; raf?: typeof requestAnimationFrame };
+    w.raf ??= window.requestAnimationFrame.bind(window);
+    w.kept = [];
+    window.requestAnimationFrame = (f) => w.kept!.push(f);
+  });
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  await expect(card).toHaveAttribute('aria-current', 'true');
+  // The canvas is waiting for a frame to draw the slide.
+  expect(await page.evaluate(() => (window as unknown as { kept: unknown[] }).kept.length)).toBeGreaterThan(
+    0,
+  );
+}
+const frames = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { kept: FrameRequestCallback[]; raf: typeof requestAnimationFrame };
+    window.requestAnimationFrame = w.raf;
+    for (const f of w.kept.splice(0)) w.raf(f);
+  });
+
+for (const touch of [false, true])
+  test(`a ${touch ? 'tap' : 'press'} right after a slide change, before the canvas has drawn the slide, lands on its boxes`, async ({
+    browser,
+  }) => {
+    const hub = HubProcess.fresh(PORT);
+    await hub.start();
+    try {
+      const api = await hubApi(PORT);
+      const data = verseDeck('quick-press');
+      // Slide 2's background is the look's own, which a press goes through: beside the boxes is empty space.
+      Object.assign(data.sections[0]!.slides[1]!.objects[0]!, { origin: { src: 'ordo', role: 'bg' } });
+      const made = await (await api.post('presentations', { data })).json();
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: touch });
+      const page = await ctx.newPage();
+      await page.addInitScript(() => {
+        localStorage.setItem('ordo.test', '1');
+        localStorage.setItem('ordo.myName', 'Maria');
+      });
+      await page.goto(`http://decks.localhost:${PORT}/`);
+      await page.locator('input.pin').fill('018642');
+      await page.getByRole('button', { name: 'OK' }).click();
+      await expect(page.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+      await page.goto(`http://decks.localhost:${PORT}/#/edit/${made.id}`);
+      await expect(page.locator('[data-slide-id]')).toHaveCount(4);
+      const chosen = () =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __ordo: { editor(): { objectIds: string[] } } }).__ordo.editor()
+              .objectIds,
+        );
+      const inBox = await at(page, 250, 465);
+      const backToFirst = async () => {
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await page.locator('[data-slide-id]').first().click();
+        await expect.poll(async () => (await openSlide(page)).id).toBe('v1');
+        // The first slide is drawn, so that only the change to the second is waiting.
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      };
+
+      await backToFirst();
+      await changeSlideWithoutAFrame(page, 2);
+      if (touch) {
+        await page.touchscreen.tap(inBox.x, inBox.y);
+        await frames(page);
+        await expect.poll(chosen).toEqual(['v2v']);
+        return;
+      }
+      // A double-click opens the box for typing.
+      await page.mouse.dblclick(inBox.x, inBox.y);
+      await frames(page);
+      await expect(page.locator('#ordo-text-editor')).toBeFocused();
+
+      // A drag moves the box.
+      await backToFirst();
+      await changeSlideWithoutAFrame(page, 2);
+      const to = await at(page, 350, 565);
+      await page.mouse.move(inBox.x, inBox.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 5 });
+      await page.mouse.up();
+      await frames(page);
+      await expect
+        .poll(async () => (await openSlide(page)).objects.find((o) => o.id === 'v2v')!.box.x)
+        .toBeGreaterThan(200);
+
+      // A press beside every box starts a box selection: over the two lines at the top.
+      await backToFirst();
+      await changeSlideWithoutAFrame(page, 2);
+      const from = await at(page, 60, 60);
+      const end = await at(page, 900, 330);
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(end.x, end.y, { steps: 5 });
+      await page.mouse.up();
+      await frames(page);
+      await expect.poll(async () => (await chosen()).sort()).toEqual(['v2p', 'v2t']);
+    } finally {
+      hub.kill();
+    }
+  });
