@@ -116,7 +116,7 @@ test('editor: a dropped file brings its slides in, and the dialog takes some of 
   await onHub(async (a, deck) => {
     const page = await maria(browser);
     await page.getByRole('button', { name: /^Sermon/ }).click();
-    await expect(page.getByLabel('Presentation title')).toBeVisible();
+    await expect(page.getByLabel('Deck title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     const ids = async () =>
       slidesOf((await (await a.get(`presentations/${id}`)).json()) as Deck).map((s) => s.id);
@@ -170,7 +170,7 @@ test('editor: the picture place of a layout is filled by a dropped picture, or o
   await onHub(async (a) => {
     const page = await maria(browser);
     await page.getByRole('button', { name: /^Sermon/ }).click();
-    await expect(page.getByLabel('Presentation title')).toBeVisible();
+    await expect(page.getByLabel('Deck title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     const spots = async () =>
       (
@@ -183,7 +183,7 @@ test('editor: the picture place of a layout is filled by a dropped picture, or o
         .map((o) => ({ type: o.type, w: o.box.w, h: o.box.h }));
     const add = async () => {
       await page.getByRole('button', { name: 'New slide', exact: true }).click();
-      await page.getByRole('button', { name: 'Picture with caption' }).click();
+      await page.getByRole('button', { name: 'Image with caption' }).click();
       await expect(page.getByRole('button', { name: 'Add an image' })).toBeVisible();
     };
     await add();
@@ -362,7 +362,7 @@ test('editor: slides and boxes copied in Google Slides come in, and a browser th
   await onHub(async (a) => {
     const page = await maria(browser);
     await page.getByRole('button', { name: /^Sermon/ }).click();
-    await expect(page.getByLabel('Presentation title')).toBeVisible();
+    await expect(page.getByLabel('Deck title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     const deck = async () => (await (await a.get(`presentations/${id}`)).json()) as Deck;
     const before = slidesOf(await deck()).length;

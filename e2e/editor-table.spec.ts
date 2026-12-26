@@ -237,8 +237,8 @@ test('a table cell typed in, Tab, a row below and a fill, saved, live on the Aud
     const pop = page.getByRole('dialog', { name: 'Paint picker' });
     await expect(pop).toBeVisible();
     await pop.getByRole('tab', { name: 'Solid' }).click();
-    await pop.getByLabel('Hex color value').fill('#00b050');
-    await pop.getByLabel('Hex color value').press('Enter');
+    await pop.getByLabel('Hex color').fill('#00b050');
+    await pop.getByLabel('Hex color').press('Enter');
     await expect
       .poll(async () => {
         const t = await draftTable(page);

@@ -424,7 +424,7 @@ test('the Pages demo imports PowerPoint without LibreOffice: classes, missing li
   const pictures = page.locator('[data-import-job]', { hasText: 'table_styles_and_cells.pptx' }).first();
   await expect(pictures.getByText(/^Done$/)).toBeVisible({ timeout: 60_000 });
   await pictures.getByRole('button', { name: 'Edit' }).click();
-  await expect(page.locator('[data-pptx-stage-pill]')).toContainText('Imported as a picture (page 1)');
+  await expect(page.locator('[data-pptx-stage-pill]')).toContainText('Imported as an image (page 1)');
   expect(errors).toEqual([]);
 });
 
@@ -474,10 +474,10 @@ test('the Pages demo has Decks: a deck is changed, commented on and presented un
   await drop();
   await corner.getByRole('button', { name: 'Close' }).click();
   await expect(corner).toHaveCount(0);
-  await expect(page.getByText('“Dropped” is imported.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Imported “Dropped”.')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('link', { name: 'Edit Dropped' })).toHaveCount(2);
   await page.getByRole('link', { name: 'Edit The Good Samaritan' }).click();
-  await expect(page.getByLabel('Presentation title')).toHaveValue('The Good Samaritan');
+  await expect(page.getByLabel('Deck title')).toHaveValue('The Good Samaritan');
   await page.getByRole('button', { name: 'New slide', exact: true }).click();
   await page.getByRole('button', { name: 'Two columns' }).click();
   await expect(page.locator('[data-slide-id]')).toHaveCount(7);

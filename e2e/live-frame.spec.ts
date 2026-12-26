@@ -594,7 +594,7 @@ test('(F) W46: a frame dropped past its time budget is named in the operator, to
   await cacheReady(w);
   await go(w, 1);
   await go(w, 0);
-  const line = "Slide 1 of 'Crowded' was too slow to draw, so a simpler version of it is shown.";
+  const line = 'Slide 1 of “Crowded” was too slow to draw, so a simpler version of it is shown.';
   const notes = page.locator('[data-output-notes]');
   await expect
     .poll(async () => (await notes.getAttribute('title', { timeout: 1000 }).catch(() => null)) ?? '', {

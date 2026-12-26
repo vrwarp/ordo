@@ -240,8 +240,8 @@ describe('Lock in the multi-selection panel (OBJECT_LOCK_ON, follow-up 0.17.0 it
   it('Opacity leaves a Lock out (it keeps its own)', () => {
     lockAll(['b'], 'all');
     // a and c (opacity 1) are what the field shows: no longer Mixed.
-    expect(panel(LOCK_ON)).not.toContain('Mixed');
-    expect(panel(LOCK_OFF)).toContain('Mixed');
+    expect(panel(LOCK_ON)).not.toContain('(mixed)');
+    expect(panel(LOCK_OFF)).toContain('(mixed)');
   });
 
   it('off: no Lock control', () => {

@@ -55,7 +55,7 @@ test('preserves multiple presentation, theme, and settings drafts across tabs, g
   await page.evaluate((id) => {
     location.hash = `#/edit/${encodeURIComponent(id)}`;
   }, songA.id);
-  const titleInput = page.getByLabel('Presentation title');
+  const titleInput = page.getByLabel('Deck title');
   await expect(titleInput).toHaveValue('Amazing Grace');
   await titleInput.fill('Amazing Grace (Edited)');
   await page.getByRole('button', { name: 'Slide canvas' }).click();
@@ -90,8 +90,8 @@ test('preserves multiple presentation, theme, and settings drafts across tabs, g
   await page.evaluate((id) => {
     location.hash = `#/edit/${encodeURIComponent(id)}`;
   }, songB.id);
-  await expect(page.getByLabel('Presentation title')).toHaveValue('Be Thou My Vision');
-  await page.getByLabel('Presentation title').fill('Be Thou My Vision (Draft)');
+  await expect(page.getByLabel('Deck title')).toHaveValue('Be Thou My Vision');
+  await page.getByLabel('Deck title').fill('Be Thou My Vision (Draft)');
   await expect(navPill).toContainText('3 unsaved');
 
   // 3. Edit Settings -> General, switch to Screens, switch back to General: settings draft stays intact!
@@ -117,7 +117,7 @@ test('preserves multiple presentation, theme, and settings drafts across tabs, g
   const pop = page.locator('[data-unsaved-popover]');
   await expect(pop).toBeVisible();
   await pop.locator(`[data-unsaved-item="pres:${songA.id}"]`).getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByLabel('Presentation title')).toHaveValue('Amazing Grace (Edited)');
+  await expect(page.getByLabel('Deck title')).toHaveValue('Amazing Grace (Edited)');
   // Still in Slide Canvas mode (not reset to Lyric Script!).
   await expect(page.locator('.canvasbox canvas').first()).toBeVisible();
   expect((await editorState(page)).dirty).toBe(true);
@@ -148,13 +148,13 @@ test('preserves multiple presentation, theme, and settings drafts across tabs, g
   await page.evaluate((id) => {
     location.hash = `#/edit/${encodeURIComponent(id)}`;
   }, songA.id);
-  await expect(page.getByLabel('Presentation title')).toHaveValue('Amazing Grace (Edited)');
+  await expect(page.getByLabel('Deck title')).toHaveValue('Amazing Grace (Edited)');
   await page.waitForTimeout(600);
   page.once('dialog', (d) => void d.accept());
   await page.reload();
   await expect(recoveryDialog).toContainText('Amazing Grace (Edited)');
   await recoveryDialog.getByRole('button', { name: 'Restore' }).click();
-  await expect(page.getByLabel('Presentation title')).toHaveValue('Amazing Grace (Edited)');
+  await expect(page.getByLabel('Deck title')).toHaveValue('Amazing Grace (Edited)');
   await page.evaluate((h) => {
     location.hash = h;
   }, at);

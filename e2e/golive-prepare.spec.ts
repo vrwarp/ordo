@@ -138,7 +138,7 @@ test('Go live again during a service with a slow library: GO flips on time, the 
     const toast = page.locator('[data-golive-prepare]');
     await expect(toast).toBeVisible({ timeout: 10_000 });
     await expect(toast).toContainText(
-      /^Getting 'Sunday service' ready to go live \(\d+ %\)\. The screens keep showing the current service until then\./,
+      /^Getting “Sunday service” ready to go live \(\d+%\)\. The screens keep showing the current service until then\./,
     );
     // The progress moves while the copy arrives.
     await expect

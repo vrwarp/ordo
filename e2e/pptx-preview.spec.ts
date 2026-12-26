@@ -61,7 +61,7 @@ test('a PowerPoint sent with renderer=pptx-preview is drawn by pptx-preview', as
     });
     // The import screen: editable slides by default; the choice is remembered on this device.
     const editable = page.getByRole('radio', { name: /Editable \(recommended\)/ });
-    const pictures = page.getByRole('radio', { name: /Pictures \(LibreOffice\)/ });
+    const pictures = page.getByRole('radio', { name: /Images \(LibreOffice\)/ });
     const extend = page.getByRole('checkbox', { name: /Extend plain backgrounds to 16:9/ });
     await expect(editable).toBeChecked();
     await expect(extend).toBeEnabled();

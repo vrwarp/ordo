@@ -380,13 +380,13 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
     const degraded = (
       await hubCall<{ state: { resolved?: { degraded?: { reason: string }[] } } }>(page, 'live')
     ).state.resolved?.degraded?.map((d) => d.reason);
-    const w33 = degraded?.find((r) => r.includes(' no picture yet. '));
+    const w33 = degraded?.find((r) => r.includes(' no image yet. '));
     expect(w33, `W33 among ${JSON.stringify(degraded)}`).toBeDefined();
-    expect(w33).toMatch(new RegExp(`^${n} slides of ".*" have no picture yet\\.`));
+    expect(w33).toMatch(new RegExp(`^${n} slides of ".*" have no image yet\\.`));
     await page.evaluate(() => {
       location.hash = '#/live';
     });
-    await expect(page.locator('[data-degraded]')).toContainText('no picture yet', { timeout: 30_000 });
+    await expect(page.locator('[data-degraded]')).toContainText('no image yet', { timeout: 30_000 });
     await page.getByRole('button', { name: 'Launch screens', exact: true }).click();
     await expect.poll(() => outs().length, { timeout: 30_000 }).toBe(1);
     const heavyOut = outs()[0]!;

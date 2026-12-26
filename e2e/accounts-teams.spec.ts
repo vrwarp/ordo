@@ -186,7 +186,7 @@ test('teams: made by anyone, looked after by their managers, and what Booth gets
     await ben.keyboard.press('Escape');
     await place(omar, 'Youth').click();
     await inside(omar, 'Youth slides').click();
-    await expect(omar.getByText('and so does Booth')).toBeVisible();
+    await expect(omar.getByText('and so can Booth')).toBeVisible();
 
     // T11: in Booth, Ben sees the deck the team has and Booth does not, and whose it is.
     await enter(ben, 'Ben', BOOTH);

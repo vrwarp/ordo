@@ -57,7 +57,7 @@ test('a song from the library: added in a look, its order typed, a chorus change
     await a.put('settings/motion', { data: { enabled: true, moving: true } });
     const page = await person(browser, 'Maria');
     await page.getByRole('button', { name: /^Sermon/ }).click();
-    await expect(page.getByLabel('Presentation title')).toBeVisible();
+    await expect(page.getByLabel('Deck title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     const deck = async () => (await (await a.get(`presentations/${id}`)).json()) as Presentation;
     const songSlides = async () =>

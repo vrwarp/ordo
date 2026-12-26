@@ -102,7 +102,7 @@ test('a private deck is in Booth only while its owner shares it, and a service g
     await maria.locator('[data-google]').click();
     await expect(home(maria)).toBeVisible();
     await maria.getByRole('button', { name: /^Sermon/ }).click();
-    const title = maria.getByLabel('Presentation title');
+    const title = maria.getByLabel('Deck title');
     await title.fill(DRAFT);
     const hers = async () =>
       (await ask<Library>(maria, 'GET', 'library/snapshot')).presentations.find((p) => p.title === DRAFT);

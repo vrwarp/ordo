@@ -132,7 +132,7 @@ async function importEditable(page: Page, a: APIRequestContext, deck: string): P
   await page.evaluate(() => {
     location.hash = '#/library/import';
   });
-  await expect(page.getByText(/anything it cannot draw is listed on the import card/)).toBeVisible({
+  await expect(page.getByText(/anything it can’t draw is listed on the import card/)).toBeVisible({
     timeout: 30_000,
   });
   await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);

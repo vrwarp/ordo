@@ -245,7 +245,7 @@ describe('pptx-native: a synthetic service deck', () => {
         slideRect: { x: 0, y: 0, w: 1920, h: 1080 },
       },
     });
-    expect(p.source!.log).toMatch(/4 slide\(s\): 3 native, 1 hybrid, 0 picture/);
+    expect(p.source!.log).toMatch(/4 slide\(s\): 3 native, 1 hybrid, 0 image/);
     // The stored presentation is valid as it is.
     expect(Presentation.safeParse(p).success).toBe(true);
     // The LibreOffice follow-up is queued for the hybrid slide only, with version 1's digest.
@@ -361,7 +361,7 @@ describe('pptx-native: classes, budgets and timing', () => {
       pending: 0,
     });
     expect(result.notes.filter((n) => /\bslide 1\b/.test(n))).toEqual([
-      expect.stringMatching(/^slide 1 is over 64 KB with only its text and pictures .*: it keeps them all$/),
+      expect.stringMatching(/^slide 1 is over 64 KB with only its text and images .*: it keeps them all$/),
     ]);
     const [budget, fine, bad] = slidesOf(p) as [Slide, Slide, Slide];
     expect(budget.objects.filter((o) => o.type === 'text')).toHaveLength(160);
@@ -449,7 +449,7 @@ describe('pptx-native: classes, budgets and timing', () => {
     expect(s2.pptx!.artText).toMatch(/^w0 w1 /);
     expect(s2.pptx!.notes).toContain('over 64 KB: LibreOffice draws its page');
     expect(slideBytes(s2)).toBeLessThanOrEqual(64 * 1024);
-    expect(result.notes).toContain("1 slide(s) over their size budget show LibreOffice's page, as before M9");
+    expect(result.notes).toContain('1 slide(s) over their size budget show a LibreOffice-rendered page');
     const lo = loJobs(p.id);
     expect(lo).toHaveLength(1);
     expect(lo[0]!.slides.map((x) => [x.index, x.class])).toEqual([[1, 'picture']]);
@@ -541,7 +541,7 @@ describe('pptx-native: the presentation budget', () => {
     const last = all.at(-1)!.objects.find((o) => o.type === 'text');
     expect(last?.type === 'text' && last.text).toMatch(/^Slide 720 Lorem/);
     expect(result.notes.join('\n')).toMatch(
-      new RegExp(`slide ${first + 1} and later keep only their text and pictures`),
+      new RegExp(`slide ${first + 1} and later keep only their text and images`),
     );
   }, 60_000);
 });
@@ -819,7 +819,7 @@ describe('pptx-native: picture failures in the logs (re-review)', () => {
     const importLog = p.source!.log!;
     for (const log of [jobLog, importLog])
       expect(log).toContain(
-        '[warn] a picture could not be imported: ppt/media/image1.bmp: BMP picture could not be converted',
+        '[warn] an image could not be imported: ppt/media/image1.bmp: BMP image could not be converted',
       );
     expect(importLog).toContain('ppt/media/image2.png: kept as it is: it could not be downscaled');
     for (const log of [jobLog, importLog]) {

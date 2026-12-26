@@ -602,8 +602,8 @@ test('the fonts that come with ordo: used from the card without any network, nam
     await card.getByRole('link', { name: 'Upload fonts' }).click();
     const matched = page.getByRole('region', { name: 'Matched fonts' });
     await expect(matched).toContainText('Drawn with TeX Gyre Adventor');
-    await matched.getByRole('button', { name: "Remove ordo's copy of Bebas Neue Book" }).click();
-    const ask = page.getByRole('dialog').filter({ hasText: "Remove ordo's copy" });
+    await matched.getByRole('button', { name: 'Remove ordo’s copy of Bebas Neue Book' }).click();
+    const ask = page.getByRole('dialog').filter({ hasText: 'Remove ordo’s copy' });
     await expect(ask).toContainText('Stop drawing Bebas Neue Book with the copy that comes with ordo?');
     await ask.getByRole('button', { name: 'Remove', exact: true }).click();
     const missing = page.getByRole('region', { name: 'Missing fonts' });

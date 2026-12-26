@@ -83,7 +83,7 @@ describe('SVG media', () => {
     expect(m.delivery?.mime).toBe('image/png');
     expect(m.delivery?.path).toMatch(/\.png$/);
     expect([m.width, m.height]).toEqual([1920, 1080]);
-    expect(jobLog(m.id)).toMatch(/still picture from the upload/);
+    expect(jobLog(m.id)).toMatch(/still image from the upload/);
     // Deleting the item removes both files.
     const files = [m.original.hash, m.delivery!.hash];
     expect((await ed.fetch(`/media/${m.id}`, { method: 'DELETE' })).status).toBe(204);
@@ -156,7 +156,7 @@ describe('SVG media', () => {
     expect(m.state).toBe('ready');
     expect(m.delivery).toBeUndefined();
     expect([m.width, m.height]).toEqual([1920, 1080]);
-    expect(jobLog(m.id)).toMatch(/still picture dropped/);
+    expect(jobLog(m.id)).toMatch(/still image dropped/);
   });
 
   it('serves an SVG as a download and every API response as a sandboxed document', async () => {
@@ -222,7 +222,7 @@ describe('SVG media', () => {
       expect(done.state).toBe('ready');
       expect(done.delivery?.hash).toBe(back.delivery?.hash);
       expect([done.width, done.height]).toEqual([1920, 1080]);
-      expect(jobLog(m.id)).toMatch(/still picture from the upload/);
+      expect(jobLog(m.id)).toMatch(/still image from the upload/);
       expect(seen.some((e) => e.delivery?.hash === back.delivery?.hash)).toBe(true);
       expect(seen.at(-1)?.state).toBe('ready');
       // It has one now: a second still is refused, and the first stays.

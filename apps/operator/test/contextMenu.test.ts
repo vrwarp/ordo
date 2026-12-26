@@ -591,7 +591,7 @@ describe('Lock in the canvas menus (OBJECT_LOCK_ON, follow-up 0.17.0 item 2)', (
       expect((un as { shortcut?: string }).shortcut).toBe(hint);
       for (const label of ['Delete', 'Delete table', 'Cut', 'Cut table', 'Arrange', 'Align to slide'])
         if (find(m, label)) expect(enabled(m, label), `${id} ${label}`).toBe(false);
-      for (const label of ['Edit text', 'Crop', 'Replace picture…', 'Screen placement', 'Contrast'])
+      for (const label of ['Edit text', 'Crop', 'Replace image…', 'Screen placement', 'Contrast'])
         if (find(m, label)) expect(enabled(m, label), `${id} ${label}`).toBe(false);
       expect(enabled(m, 'Copy') || enabled(m, 'Copy table'), id).toBe(true);
       expect(enabled(m, 'Duplicate') || enabled(m, 'Duplicate table'), id).toBe(true);
@@ -608,7 +608,7 @@ describe('Lock in the canvas menus (OBJECT_LOCK_ON, follow-up 0.17.0 item 2)', (
     const i = buildCanvasContextMenu(lockedArgs(['img-1'], { 'img-1': 'position' }));
     expect(enabled(i, 'Flip')).toBe(false);
     expect(enabled(i, 'Crop')).toBe(true);
-    expect(enabled(i, 'Replace picture…')).toBe(true);
+    expect(enabled(i, 'Replace image…')).toBe(true);
   });
 
   it('a mixed selection keeps its actions (they act on the unlocked members) and offers Lock; all locked, Unlock', () => {

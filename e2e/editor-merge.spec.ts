@@ -79,9 +79,7 @@ test('two editors save different slides: both edits stored; the same box on both
     await typeOver(other, title, CHURCH.welcome.title.length, CHURCH.welcome.title.length, '!');
     expect((await editorState(other)).baseRev).toBe(p.rev);
     await save(other);
-    await expect(
-      other.getByText('Saved together with the changes someone else saved meanwhile.'),
-    ).toBeVisible();
+    await expect(other.getByText('Saved and combined with changes someone else made.')).toBeVisible();
     const both = await stored(a, p.id);
     expect(both.rev).toBe(first.rev + 1);
     const textOf = (rec: typeof both, slide: number, id: string) =>

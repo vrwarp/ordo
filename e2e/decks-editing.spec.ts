@@ -56,7 +56,7 @@ async function deck(browser: Browser, starter: RegExp): Promise<Page> {
   await page.locator('input.pin').fill('018642');
   await page.getByRole('button', { name: 'OK' }).click();
   await page.getByRole('button', { name: starter }).click();
-  await expect(page.getByLabel('Presentation title')).toBeVisible();
+  await expect(page.getByLabel('Deck title')).toBeVisible();
   return page;
 }
 
@@ -147,10 +147,10 @@ test('words: a list as it is typed, a misspelling put right, a link, and a look 
       [text.indexOf('our site'), text.length],
     );
     await page.keyboard.press('Control+k');
-    await page.getByLabel('Web or mail address').fill('javascript:alert(1)');
+    await page.getByLabel('Web or email address').fill('javascript:alert(1)');
     await page.getByRole('button', { name: 'Link', exact: true }).click();
-    await expect(page.getByText('This is not a web or mail address.')).toBeVisible();
-    await page.getByLabel('Web or mail address').fill('ourchurch.org/kids');
+    await expect(page.getByText('This isn’t a valid web or email address.')).toBeVisible();
+    await page.getByLabel('Web or email address').fill('ourchurch.org/kids');
     await shot(page, 'link');
     await page.getByRole('button', { name: 'Link', exact: true }).click();
     await expect
@@ -531,7 +531,7 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     // The controls stay in sight, whatever the notes' length.
     await expect(page.getByRole('button', { name: 'End show' })).toBeInViewport({ ratio: 1 });
 
-    const line = page.getByRole('separator', { name: 'Width of the slide' });
+    const line = page.getByRole('separator', { name: 'Resize slide and notes panes' });
     const wide = async () => (await page.locator('.presenter-left').boundingBox())!.width;
     const before = await wide();
     const b = (await line.boundingBox())!;

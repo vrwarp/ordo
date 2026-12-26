@@ -447,7 +447,7 @@ test('the Look cuts keep every removed control reachable by keyboard: Style, Ben
   await look.locator('[aria-label="Text fill"]').focus();
   await page.keyboard.press('Enter');
   const picker = page.getByRole('dialog', { name: /Paint picker|Color picker/ });
-  const hex = picker.getByLabel('Hex color value');
+  const hex = picker.getByLabel('Hex color');
   await expect(hex).toBeVisible();
   await expect(picker.getByLabel('Opacity percentage')).toBeVisible();
   await hex.fill('#ff0000');

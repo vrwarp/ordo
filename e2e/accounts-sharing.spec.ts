@@ -156,7 +156,9 @@ test('sharing: whoever may edit a deck shares and moves it, and its owner is tol
 
     // S4: what she only lets him look at stays hers to share.
     await openShare(omar, draft.id);
-    await expect(share(omar)).toContainText('Whoever can edit this deck in Decks can share it. Ask Maria.');
+    await expect(share(omar)).toContainText(
+      'Anyone who can edit this deck in Decks can share it. Ask Maria.',
+    );
     await expect(share(omar).getByRole('combobox')).toHaveCount(0);
     await close(omar);
 

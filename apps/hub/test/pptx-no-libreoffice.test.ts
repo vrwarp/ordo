@@ -917,7 +917,7 @@ describe('the budget ladder without LibreOffice (M9)', () => {
     expect(textsOf(s1)).toEqual(['Slide 1']);
     expect(s1.objects.filter((o) => o.type === 'shape').map((o) => o.origin?.role)).toEqual(['bg']);
     expect(s1.objects.some((o) => o.id === bad)).toBe(false);
-    expect(s1.pptx!.notes).toContain('not storable as converted: only its text and pictures are kept');
+    expect(s1.pptx!.notes).toContain('not storable as converted: only its text and images are kept');
     expect(s1.pptx!.class).toBe('hybrid');
     // Slide 2: its text object refused itself, so it is rebuilt from its text and box alone.
     expect(textsOf(s2)).toEqual(['Slide 2']);

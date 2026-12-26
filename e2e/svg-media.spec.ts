@@ -229,8 +229,8 @@ test.describe('SVG media', () => {
     const note = page
       .locator('span.col', { has: page.locator('b', { hasText: /^Big wave$/ }) })
       .locator('[data-svg-note]');
-    await expect(note).toHaveAttribute('title', /show it as a still picture/, { timeout: 15_000 });
-    expect(await note.getAttribute('title')).not.toMatch(/without a still picture|do not show it/);
+    await expect(note).toHaveAttribute('title', /show it as a still image/, { timeout: 15_000 });
+    expect(await note.getAttribute('title')).not.toMatch(/without a still image|won’t show it/);
 
     const out = await showOnAudience(api, context, m!.id);
     await expect

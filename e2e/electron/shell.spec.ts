@@ -186,7 +186,7 @@ test('the connect form refuses what is not an address and comes back when the hu
   const dead = `localhost:${DEAD_PORT}`;
   await form.locator('#hub').fill(dead);
   await form.getByRole('button', { name: 'Connect' }).click();
-  await expect(form.locator('.err')).toContainText('Could not reach', { timeout: 20_000 });
+  await expect(form.locator('.err')).toContainText('Couldn’t reach', { timeout: 20_000 });
   await expect(form.locator('#hub')).toHaveValue(dead);
 });
 

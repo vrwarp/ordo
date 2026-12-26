@@ -204,7 +204,7 @@ test('"Lock now" asks before it stops an upload', async ({ browser }) => {
     await expect.poll(() => parts).toBeGreaterThan(1);
     await page.locator('[data-lock]').click();
     const asks = page.locator('.backdrop');
-    await expect(asks).toContainText('Locking stops it.');
+    await expect(asks).toContainText('Locking stops the upload.');
     await asks.getByRole('button', { name: 'Cancel' }).click();
     await expect(cover(page)).toHaveCount(0);
     go();

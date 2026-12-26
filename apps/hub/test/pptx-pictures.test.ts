@@ -601,14 +601,14 @@ describe('picture preparation', () => {
     ).rejects.toBeInstanceOf(PictureError);
     await expect(
       preparePicture(file('junk.png', Buffer.from('not a picture')), 1920, opts()),
-    ).rejects.toThrow(/not a picture/);
+    ).rejects.toThrow(/not an image/);
   });
 
   it('keeps a picture as it is when the import budget is spent, and refuses one that must be converted', async () => {
     const budget = new PictureBudget(1);
     const p = await preparePicture(pic.bigPng(), 1000, { ...opts(), budget });
     expect(p).toMatchObject({ ext: 'png', width: 4000, height: 3000 });
-    expect(p.notes.join(' ')).toMatch(/kept as it is: the import's picture budget is spent/);
+    expect(p.notes.join(' ')).toMatch(/kept as it is: the import's image budget is spent/);
     await expect(
       preparePicture(pic.bmp(), 1000, { ...opts(), budget: new PictureBudget(0) }),
     ).rejects.toThrow(/budget/);
@@ -709,7 +709,7 @@ describe('ready pictures and the media hash index', () => {
         },
         { name: 'x', tags: [] },
       ),
-    ).rejects.toThrow(/not a still picture/);
+    ).rejects.toThrow(/not a still image/);
   });
 
   it('storePictures resumes from its pairs and never stores a picture twice', async () => {
@@ -803,7 +803,7 @@ describe('ready pictures and the media hash index', () => {
     }
     expect(res.failed).toEqual([
       ['ppt/media/gone.png', 'it could not be stored'],
-      ['ppt/media/image1.bmp', 'BMP picture could not be converted'],
+      ['ppt/media/image1.bmp', 'BMP image could not be converted'],
     ]);
     // The picture clients read as it is stays, unscaled, with a note that names no file.
     expect([...res.media.keys()]).toEqual(['ppt/media/image2.png']);

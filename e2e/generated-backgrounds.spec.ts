@@ -227,7 +227,7 @@ test('a scene is adjusted, and a mix made from nothing', async ({ page }) => {
   await layer(page, 'Shadow');
   await mixer(page).getByPlaceholder('Search shadow').fill('gothic');
   await mixer(page).getByRole('button', { name: 'Gothic window' }).click();
-  await layer(page, 'Colours');
+  await layer(page, 'Colors');
   await mixer(page).getByRole('button', { name: 'Iris', exact: true }).click();
   await previewShown(page);
   await page.screenshot({ path: test.info().outputPath('mixer.png') });

@@ -185,7 +185,7 @@ test('many-point shapes come in as one picture: stored, drawn on the screen, res
       shapes: CONTINENTS.shapes,
     });
     expect(result.rasters!.off).toBeUndefined();
-    expect(job.log.join('\n')).toMatch(/1 of 1 picture\(s\) of shapes stored/);
+    expect(job.log.join('\n')).toMatch(/1 of 1 shape image\(s\) stored/);
 
     const p = await stored(a, result.presentationId);
     expect(slidesOf(p)).toHaveLength(CONTINENTS.slides);
@@ -263,26 +263,26 @@ test('many-point shapes come in as one picture: stored, drawn on the screen, res
     await openPanel(page, 'Presentation');
     const report = page.getByRole('region', { name: 'Import report' });
     await expect(report.locator('[data-rasters]').first()).toContainText(
-      `${CONTINENTS.shapes} shapes were drawn into 1 picture`,
+      `${CONTINENTS.shapes} shapes were rendered into 1 image`,
     );
     // A whole Re-import says it draws the pictures again (Q67); closed without starting it.
     await report.getByRole('button', { name: 'Re-import from PowerPoint…' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.locator('[data-plan]')).toBeVisible();
-    await expect(dialog.locator('[data-rasters]')).toContainText('drawn into pictures again');
+    await expect(dialog.locator('[data-rasters]')).toContainText('drawn into images again');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
 
     await openPanel(page, 'Slide');
     const card = page.getByRole('region', { name: 'PowerPoint options' });
     await expect(card.locator('[data-raster-picture]')).toContainText(
-      'A picture of shapes made when the file was imported.',
+      'An image of shapes created during import.',
     );
     const reset = card.getByRole('button', { name: 'Reset slide from PowerPoint' });
     await expect(reset).toBeEnabled();
     await expect(card).toContainText('Brings the shapes back as shapes.');
     await reset.click();
-    await expect(page.getByRole('dialog')).toContainText('Pictures drawn from shapes become shapes again');
+    await expect(page.getByRole('dialog')).toContainText('Images rendered from shapes become shapes again');
     await page.getByRole('dialog').getByRole('button', { name: 'Reset slide' }).click();
     await editorAt(page, settledDeck.rev + 1);
 

@@ -93,7 +93,7 @@ test('reloaded during a service with a draft unsaved, the restore prompt waits f
     await page.evaluate((id) => {
       location.hash = `#/edit/${encodeURIComponent(id)}`;
     }, other.id);
-    const title = page.getByLabel('Presentation title');
+    const title = page.getByLabel('Deck title');
     await expect(title).toHaveValue('Draft Song');
     await title.fill('Draft Song (edited)');
     await expect(page.locator('[data-unsaved-pill]')).toContainText('1 unsaved');

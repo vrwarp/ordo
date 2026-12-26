@@ -94,7 +94,7 @@ test('a new link is in sight and ready to copy, a name is not cut beside a long 
     const copy = share.locator('[data-new-link]').getByRole('button', { name: 'Copy' });
     await expect(copy).toBeFocused();
     await expect(copy).toBeInViewport({ ratio: 1 });
-    await expect(copy).toHaveAccessibleDescription(/not shown again/);
+    await expect(copy).toHaveAccessibleDescription(/won’t be shown again/);
     await expect(share.getByText('Links for people without an account (1)')).toBeVisible();
     expect(await ask<unknown[]>(maria, 'GET', `presentations/${deck.id}/links`)).toHaveLength(1);
 
@@ -118,7 +118,7 @@ test('a new link is in sight and ready to copy, a name is not cut beside a long 
     await pin.locator('input.pin').fill(EDIT_PIN);
     await pin.getByRole('button', { name: 'OK' }).click();
     await expect(pin.locator('[data-pin-line]')).toContainText(
-      'Decks you make here belong to the church: everyone can open and change them.',
+      'Decks you create here belong to the church; everyone can open and edit them.',
     );
   } finally {
     hub.kill();

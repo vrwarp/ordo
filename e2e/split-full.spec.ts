@@ -78,7 +78,7 @@ test('(b) the editor opens at once from the live view, with no Loading…', asyn
       new Promise<number>((resolve) => {
         const t0 = performance.now();
         const done = () => {
-          if (document.querySelector('[aria-label="Presentation title"]')) {
+          if (document.querySelector('[aria-label="Deck title"]')) {
             obs.disconnect();
             resolve(performance.now() - t0);
           }

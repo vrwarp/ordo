@@ -474,7 +474,7 @@ describe('deleting media that presentations use (design/27 §11 item 15)', () =>
       error: { code: string; message: string; presentations: { id: string; title: string }[] };
     };
     expect(body.error.code).toBe('media_in_use');
-    expect(body.error.message).toMatch(/“logo” is used by the presentation “Harvest”/);
+    expect(body.error.message).toMatch(/"logo" is used by the presentation "Harvest"/);
     expect(body.error.presentations).toEqual([{ id: p.id, title: 'Harvest' }]);
     expect(hub.lib.media.get(m.id)).toBeDefined();
     expect((await ed.fetch(`/media/${m.id}?force=1`, { method: 'DELETE' })).status).toBe(204);
