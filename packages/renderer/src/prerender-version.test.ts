@@ -645,7 +645,7 @@ const RECORDED = {
   // Merge of main's songs in a deck, Bible verses in boxes and accounts (#91-#98) into claude/followup-0-17-0 (same
   // pixels, PRERENDER_VERSION as main has it): both sides' entries together, nothing else of either side's drawing changes.
   // Recorded on claude/followup-0-17-0.
-  digest: '694fef0c08e5c7736b64706d4514f2aec08077b79877dae30c529a9822757676',
+  digest: '5583db50da47291ba08401d5fb928e6771b2c7cebbf9572f9ac25c9e46aa6bfe',
 };
 
 /** The source without comments and layout. */

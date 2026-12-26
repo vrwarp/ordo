@@ -241,9 +241,11 @@ import { APP_VERSION } from './index.ts';
 // 0.24.1 for generated background artist controls (PR 103): schemas.ts adds optional GeneratedSpec fields (per-layer
 // amounts, speed, density, scale, accent, tone, zoneAmt, swell, plus new light/finish/symbolStyle ids). A 0.24.0 tab
 // would reject or drop the new optional fields on re-save, so it reloads on the hub's bye version.
+// 0.25.0: phones edit decks, songs and plans (design/28 §17): drafts on the hub, a playlist's service time, history and copy,
+// and Booth's view level. A 0.24.1 tab drops the time from the playlists it saves, so it reloads on the bye version.
 const RECORDED = {
-  version: '0.24.1',
-  digest: '2114ceffff292ca435b8cb22e04959b18ac7b0e8f65e583b97a05351b71b6d1d',
+  version: '0.25.0',
+  digest: '49a50e1c897b0d0429fec8ff01c95478a8e09343d3bc42bd5d853c68bf4a6ff3',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
