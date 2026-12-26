@@ -562,6 +562,9 @@ Both are ordinary, editable slides and objects. Only Chromium browsers can do th
 - **Pictures.** Decks may ask nobody but the hub (`connect-src 'self'`), so `POST /import/google-picture` fetches them: only from
   Google's picture addresses, checked at every redirect, only PNG, JPEG and GIF. The addresses need no sign-in and stop working
   within about an hour of copying (fine after 20 minutes, refused after 63). Pictures that do not come are counted and reported.
+  **With Google's offline mode on**, the clipboard has `filesystem:https://docs.google.com/persistent/…` addresses instead: Chrome's own
+  store of that site, which neither the hub nor this page can open. The editor says so and names the ways out. Exactly one picture among
+  copied boxes is also in the HTML, cropped and at its size on the slide, and is taken from there (`onlyPicture`).
   The demo's hub has no network: its service worker fetches them (`apps/demo/src/google-picture.ts`), as Google lets any site.
 - **The format is Google's own, undocumented, and may change any day.** The numbers were read from 14 public decks (668 slides), each
   beside Google's own PowerPoint export. Read back through the importer, all 6,582 objects are there at the same place, but for 75

@@ -70,7 +70,7 @@ export async function insertSlides(
         dismissToast(id);
         id = toast(`Reading ${f.name}… ${pct}%`, 'info', 0);
       });
-      const { deck, lost } = got;
+      const { deck, lost, offline } = got;
       if (useEditor.getState().draft?.id !== deckId || !deckId || !canEdit()) {
         toast(`${f.name} was not added: its deck is closed or locked now.`, 'warn', 8000);
         continue;
@@ -94,7 +94,13 @@ export async function insertSlides(
       if (!added) continue;
       await bringFonts(deckId, [deck.id]);
       toast(`${added} added from ${f.name}.`, 'ok');
-      if (lost)
+      if (offline)
+        toast(
+          `${lost ? `${count(lost, 'picture')} did not come` : 'The picture is only as sharp as it was on the slide'}: Google Slides keeps this deck offline on this computer, and other sites cannot open its pictures there. In Google Slides choose File → Download → PowerPoint and drop that file here. Or turn off Offline in the settings of Google Slides, reload the deck, and copy again.`,
+          'warn',
+          20_000,
+        );
+      else if (lost)
         toast(
           `${count(lost, 'picture')} did not come from Google. If you copied a while ago, copy again and paste right away.`,
           'warn',

@@ -2,7 +2,7 @@
  * What Google Slides puts on the clipboard (design/31 §4.6). Chrome passes its own formats on to other sites; Safari
  * keeps them back, and copied slides leave there only an empty text.
  */
-export type GoogleCopy = { kind: 'slides' | 'boxes'; page: string; pictures: string };
+export type GoogleCopy = { kind: 'slides' | 'boxes'; page: string; pictures: string; html?: string };
 type Readable = Pick<DataTransfer, 'getData'>;
 
 const G = 'application/x-vnd.google-docs-';
@@ -20,7 +20,12 @@ export function googleCopy(d: Readable | null | undefined): GoogleCopy | undefin
   const slides = d?.getData(PAGE);
   const page = slides || d?.getData(BOXES);
   if (!d || !page) return undefined;
-  return { kind: slides ? 'slides' : 'boxes', page, pictures: d.getData(PICTURES) };
+  return {
+    kind: slides ? 'slides' : 'boxes',
+    page,
+    pictures: d.getData(PICTURES),
+    html: d.getData('text/html'),
+  };
 }
 
 /** Something was copied in a Google editor, and nothing of it is here. */

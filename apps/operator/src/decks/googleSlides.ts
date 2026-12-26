@@ -15,6 +15,8 @@ import { type PptxPage, type PptxPart, pptxFile, type Rel, xmlText } from './ppt
  */
 /** A picture of the copied slides: its address at Google, and what to call it in the file. */
 export type GooglePicture = { id: string; url: string };
+/** One that came. `cropped`: only what the slide shows of it. */
+export type GottenPicture = { data: Blob; ext: 'png' | 'jpeg' | 'gif'; cropped?: boolean };
 
 type Props = Map<number, unknown>;
 type Matrix = readonly [number, number, number, number, number, number];
@@ -348,6 +350,8 @@ function parents(page: Page, pages: Map<string, Page>): Page[] {
 type Ctx = {
   colours: readonly string[];
   pictures: ReadonlyMap<string, PptxPart>;
+  /** Those of them that are cropped already. */
+  cropped: ReadonlySet<string>;
   /** Copied slides by id: a link to one becomes a link to its place in the file. */
   slides: ReadonlyMap<string, number>;
   rels: Rel[];
@@ -555,7 +559,7 @@ function pictureFill(p: Props, ctx: Ctx, tag: string): string | undefined {
   const contrast = num(p.get(103));
   const look = `${alpha < 1 ? `<a:alphaModFix amt="${Math.round(clamp(alpha, 0, 1) * 100_000)}"/>` : ''}${bright || contrast ? `<a:lum bright="${Math.round(clamp(bright, -1, 1) * 100_000)}" contrast="${Math.round(clamp(contrast, -1, 1) * 100_000)}"/>` : ''}`;
   let crop = '';
-  if (CROPPED.some((k) => p.has(k))) {
+  if (!ctx.cropped.has(str(p.get(49))) && CROPPED.some((k) => p.has(k))) {
     const side = (scale: number, off: number, a: string, b: string) => {
       const s = num(p.get(scale), 1) || 1;
       const near = -num(p.get(off)) / s;
@@ -838,12 +842,20 @@ export function googlePictures(copy: GoogleCopy): GooglePicture[] {
   });
 }
 
+/** Google's id for the picture of copied boxes when they have just one. */
+export function onlyPicture(copy: GoogleCopy): string | undefined {
+  if (copy.kind !== 'boxes') return undefined;
+  const all = (items: readonly Item[]): Item[] => items.flatMap((i) => [i, ...all(i.children ?? [])]);
+  const shown = all(readCopy(copy)?.slides[0]?.items ?? []).filter((i) => i.props.get(49));
+  return shown.length === 1 && shown[0]!.type === PICTURE ? str(shown[0]!.props.get(49)) : undefined;
+}
+
 export type GoogleDeck = { slides: number; lostPictures: number; parts: PptxPart[] };
 
 /** The PowerPoint file of what was copied; `pictures` by Google's id for them. */
 export function googleToPptx(
   copy: GoogleCopy,
-  pictures: ReadonlyMap<string, { data: Blob; ext: 'png' | 'jpeg' | 'gif' }>,
+  pictures: ReadonlyMap<string, GottenPicture>,
 ): GoogleDeck | undefined {
   const c = readCopy(copy);
   if (!c) return undefined;
@@ -855,6 +867,7 @@ export function googleToPptx(
   );
   const order = new Map(c.slides.map((s, i) => [s.id, i]));
   const lost = { pictures: 0 };
+  const cropped = new Set([...pictures].filter(([, x]) => x.cropped).map(([id]) => id));
   const written = new Set<string>();
   const out = c.slides.map((s): PptxPage => {
     const chain = parents(s, c.pages);
@@ -863,6 +876,7 @@ export function googleToPptx(
     const ctx: Ctx = {
       colours: colours.length ? colours : COLOURS,
       pictures: files,
+      cropped,
       slides: order,
       rels: [],
       files: new Map(),

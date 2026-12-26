@@ -9,6 +9,8 @@ export type FileSlides = {
   close: () => Promise<void>;
   /** Pictures that could not be had. */
   lost?: number;
+  /** Google Slides keeps the deck offline on this computer, and gave only addresses no other site can open. */
+  offline?: boolean;
 };
 
 /**

@@ -423,6 +423,45 @@ test('editor: slides and boxes copied in Google Slides come in, and a browser th
           .map((o) => o.type),
       )
       .toEqual(['image', 'text']);
+    // Google's offline mode: addresses nobody else can open. One copied picture is in the HTML too; slides say why.
+    const kept = wrap({
+      image_urls: { pic: 'filesystem:https://docs.google.com/persistent/docs/documents/d/image/pic' },
+    });
+    const picture = (on: string) => [
+      3,
+      'pp',
+      3,
+      [100, 0, 0, 100, 30000, 40000],
+      [49, 'pic', 8, 900, 9, 900],
+      on,
+    ];
+    const images = async () => JSON.stringify(slidesOf(await deck())).split('"type":"image"').length - 1;
+    const had = await images();
+    await paste({
+      'text/html': `<b id="docs-internal-guid-3"><img src="data:image/png;base64,${dot}" /></b>`,
+      [`${G}drawings-object+wrapped`]: wrap({ resolved: [picture('p')] }),
+      [`${G}image-clip+wrapped`]: kept,
+    });
+    await expect(page.getByText(/The picture is only as sharp as it was on the slide/)).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect.poll(images).toBe(had + 1);
+    await paste({
+      'text/html': EMPTY,
+      [`${G}drawings-page+wrapped`]: wrap({
+        unresolvedCommands: [[12, 's3', 0, 0, []], picture('s3')],
+        masterCommands: [],
+        size: [365760, 205740],
+        contentIds: ['s3'],
+      }),
+      [`${G}image-clip+wrapped`]: kept,
+    });
+    await expect(page.getByText(/1 picture did not come: Google Slides keeps this deck offline/)).toBeVisible(
+      {
+        timeout: 30_000,
+      },
+    );
+    await shot(page, 'google-offline');
     // The deck the hub read them through is gone.
     expect(((await (await a.get('presentations')).json()) as Deck[]).map((d) => d.id)).toEqual([id]);
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { googlePictures, googleToPptx } from '../src/decks/googleSlides.ts';
+import { googlePictures, googleToPptx, onlyPicture } from '../src/decks/googleSlides.ts';
 import { googleCopy, googleEmbedded, googleHint, googleLeftNothing } from '../src/lib/googleClip.ts';
 
 /** Made-up copies in the shape Google Slides writes them. */
@@ -155,6 +155,23 @@ describe('slides copied in Google Slides', () => {
     const copy = slides(['s1'], slide('s1', pic('a'), pic('b')), { pic: URL, other: URL });
     expect(googlePictures(copy)).toEqual([{ id: 'pic', url: URL }]);
     expect(googleToPptx(copy, new Map())!.lostPictures).toBe(2);
+  });
+
+  it('know the one picture of copied boxes, and do not crop it twice', () => {
+    const pic = (id: string, type = 3) => [3, id, type, [1, 0, 0, 1, 0, 0], [49, id, 8, 9, 9, 9, 79, 2], 'p'];
+    const boxes = (...resolved: unknown[]) => ({
+      kind: 'boxes' as const,
+      page: wrap({ resolved }),
+      pictures: '',
+    });
+    const one = boxes(pic('a'), [3, 't', 108, [1, 0, 0, 1, 0, 0], [], 'p']);
+    expect(onlyPicture(one)).toBe('a');
+    expect(onlyPicture(boxes(pic('a'), pic('b')))).toBeUndefined();
+    expect(onlyPicture(boxes(pic('a', 8)))).toBeUndefined();
+    expect(onlyPicture({ ...one, kind: 'slides' })).toBeUndefined();
+    const got = { data: new Blob(['x']), ext: 'png' as const };
+    expect(xml(googleToPptx(one, new Map([['a', got]])))).toContain('<a:srcRect');
+    expect(xml(googleToPptx(one, new Map([['a', { ...got, cropped: true }]])))).not.toContain('<a:srcRect');
   });
 
   it('take copied boxes as one slide', () => {
