@@ -65,6 +65,28 @@ describe('host routing and static apps', () => {
     expect(cacheControlFor('sw.js')).toBe('no-cache');
   });
 
+  it('lets only the output app lie in a frame, and only of its own address', async () => {
+    const framing = async (path: string, host: string) => {
+      const { headers } = await get(path, host);
+      return [
+        /frame-ancestors [^;]+/.exec(String(headers['content-security-policy']))?.[0],
+        headers['x-frame-options'],
+      ];
+    };
+    // Where Decks shows its slides: beside it on the bare domain, on a subdomain, on an address without a name.
+    for (const host of ['venue.example', 'decks.venue.example', '10.0.0.2'])
+      expect(await framing('/output/', host)).toEqual(["frame-ancestors 'self'", 'SAMEORIGIN']);
+    for (const [path, host] of [
+      ['/', 'venue.example'],
+      ['/decks/', 'venue.example'],
+      ['/', 'decks.venue.example'],
+      ['/', 'op.venue.example'],
+      ['/output/', 'op.venue.example'],
+      ['/', 'stage.venue.example'],
+    ] as const)
+      expect(await framing(path, host)).toEqual(["frame-ancestors 'none'", 'DENY']);
+  });
+
   it('serves each origin its app with SPA fallback, placeholders and per-role headers', async () => {
     const op = await get('/', 'op.venue.example');
     expect(op.body).toContain('<title>operator');
@@ -79,6 +101,9 @@ describe('host routing and static apps', () => {
     expect(out.body).toContain('<title>output');
     expect(out.headers['cross-origin-opener-policy']).toBeUndefined();
     expect(out.headers['permissions-policy']).toMatch(/screen-wake-lock=\(self\)/);
+    expect(op.headers['x-frame-options']).toBe('DENY');
+    expect(out.headers['content-security-policy']).toMatch(/frame-ancestors 'self'$/);
+    expect(out.headers['x-frame-options']).toBe('SAMEORIGIN');
     const asset = await get('/assets/main-AbCd1234.js', 'out2.venue.example');
     expect(asset.body).toContain("'output'");
     expect(asset.headers['cache-control']).toMatch(/immutable/);

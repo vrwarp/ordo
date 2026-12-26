@@ -1,8 +1,11 @@
 import type { MenuItem } from '../components/Menu.tsx';
 import { controller } from '../services/controller.ts';
 import {
+  fillScreen,
+  leaveScreen,
   present,
   setStillBackgrounds,
+  screenFilled,
   showScreens,
   type ShowWhere,
   useStillBackgrounds,
@@ -44,9 +47,16 @@ export function stillItem(): MenuItem[] {
 async function begin(id: string, slideId: string | undefined, where: ShowWhere): Promise<void> {
   const ctl = controller();
   if (!ctl) return;
+  // At once, while the browser still takes it as the click's.
+  if (where === 'here') fillScreen();
   // The draft first: the show is made from the saved deck. Both waits end well inside the click's allowance.
   const draft = useUnsaved.getState().items[`pres:${id}`];
-  if (draft && !(await draft.save())) return;
+  if (draft && !(await draft.save())) {
+    leaveScreen();
+    return;
+  }
+  // Escape, before the first slide.
+  if (where === 'here' && !screenFilled()) return;
   const screens = where === 'other' ? await showScreens() : undefined;
   if (where === 'other' && (screens?.length ?? 0) < 2) {
     toast(
@@ -63,5 +73,5 @@ async function begin(id: string, slideId: string | undefined, where: ShowWhere):
     );
     return;
   }
-  location.hash = presentHash(id);
+  if (where !== 'here') location.hash = presentHash(id);
 }

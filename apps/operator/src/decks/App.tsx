@@ -34,6 +34,7 @@ import { checkBibleOn, useBibleOn } from './bibleOn.ts';
 import { shareDeck, useAsk } from './dialogs.ts';
 import { downloadItems } from './download.ts';
 import { Home } from './Home.tsx';
+import { HereShow } from './HereShow.tsx';
 import { HubAway } from './HubAway.tsx';
 import { useImporting } from './importing.ts';
 import { presentItems, startPresenting, stillItem } from './present.ts';
@@ -133,6 +134,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   const loaded = useLibrary((s) => s.loaded);
   const fonts = useLibrary((s) => s.data.fonts);
   const showing = useShow((s) => s.deckId);
+  const here = useShow((s) => s.where === 'here');
   const importing = useImporting((s) => s.on);
   const asking = useAsk((s) => !!s.ask);
   const [timedOut, setTimedOut] = useState(false);
@@ -237,7 +239,8 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
     <AppModeContext.Provider value={mode}>
       <div className={`app decks at-${route.name}`}>
         {!full && <TopBar route={route} phone={phone} q={q} onSearch={setQ} />}
-        {showing && route.name !== 'present' && (
+        {showing && here && <HereShow key={showing} id={showing} />}
+        {showing && !here && route.name !== 'present' && (
           <a className="decks-onair" href={presentHash(showing)} data-show-chip>
             ● Presenting now. Go back to your show
           </a>
