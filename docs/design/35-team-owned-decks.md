@@ -62,6 +62,9 @@ into an app, and a team manager must not be able to let people run a service.
 - The second sentence of the first row is left out for a manager.
 - Shares set on the deck itself go with it. Those it had from its old folder end. The window lists the outcome before the
   move, as today, and says when a playlist loses the deck.
+- **Undo.** The message after a move has "Undo", for whoever moved it and nobody else. It puts the deck or folder back where it was,
+  with the shares it had there, also when a member could not move it out. The hub allows it for 10 minutes, and only while nobody
+  has moved or deleted it since. Slides changed in between are kept. After that it takes a manager.
 - **A folder with other people's decks in it.** Ben moves his folder Youth slides to Youth. He cannot give away Omar's deck
   that lies in it. It goes to Omar's My decks and stays shared with everybody who had it through the folder. Omar is told,
   with one button: "Move it to Youth too". Ben reads how many decks this concerns before he moves.
@@ -124,7 +127,7 @@ After, it goes to the trash. Somebody with "can edit" through Everyone alone can
 - **Going back.** An older build would show what is in the trash, and give a team's decks to everybody with Booth. The database
   is marked as needing this version from the first team deck or trashed item on, as for private decks (ADR 0027, 10).
 - **Tests.** The stranger test (`private.test.ts`) gets a member of another team, a member, a manager and the PIN. Property tests: an item
-  always has one place; a member can never cause a team to lose one; delete then restore changes nothing.
+  always has one place; a member can never cause a team to lose one, but by Undo of their own move; delete then restore changes nothing.
 
 Each step is a release that can stay in use:
 
@@ -140,3 +143,4 @@ By the owner, 2026-12-26:
    makes S1 of prd/13 wait for somebody. The managers are told, as §3 says.
 2. **The PIN may delete to the trash**, as it can be undone for 30 days. The trash says "Booth computer".
 3. **Archive stays** beside the trash: removing it would leave the decks archived today without a place.
+4. **Whoever moves a deck to a team can undo it** right after (§4).

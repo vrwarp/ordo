@@ -43,7 +43,8 @@ _Today:_ it goes to his My decks, and he has to share it or make it inside a sha
 ### D4. Hand my draft to the team
 
 Omar has a games night deck in My decks. It is ready, and he moves it to Youth. The window says "Youth will own this. You can still edit
-it, but not move it out again." **Done when** it is the team's, and he knew that before he pressed Move.
+it, but not move it out again." **Done when** it is the team's, and he knew that before he pressed Move. If he picked
+the wrong team, "Undo" in the message after the move puts it back.
 
 _Today:_ "Move…" knows folders only. The deck in Ben's folder is still Omar's, which neither of them can see at a glance.
 
@@ -113,8 +114,7 @@ when** what matters is kept, and Ruth could bring all of it back for 30 days.
 
 - **There are two ways to give a team a deck**, share it or move it, and people have to choose. The rule of thumb for the pages: _still
   mine? Share. Ours now? Move._
-- **Moving to a team cannot be taken back by a member.** Omar who picks the wrong team has to ask its manager. An **Undo** in the
-  message after the move, for whoever moved it, would cover the slip. _Proposed, not decided._
+- **Moving to a team cannot be taken back by a member**, except with Undo right after (D4). Later they ask its manager.
 - **D6 takes a copy**, where today one may move. Two copies then go their own ways.
 
 ## Journeys that change elsewhere
