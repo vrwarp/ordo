@@ -2,21 +2,29 @@ import { fileUrl } from '@ordo/client';
 import type { Media } from '@ordo/domain';
 import { MOTION_SCENES, type MotionPreset, presetSpec } from '@ordo/renderer/motion/scenes.ts';
 import { type ReactNode, useMemo, useState } from 'react';
+import { THEME } from '../../lib/finder.ts';
 import { findGenerated } from '../../lib/generated.ts';
 import { type MixStart, NEW_MIX, upToDate } from '../../lib/mixer.ts';
+import { hasTheme, type Theme } from '../../lib/themes.ts';
+import { themesOf } from '../../lib/themeWords.ts';
 import { tileHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
+import BackgroundFinder from './BackgroundFinder.tsx';
 import GeneratedMixer from './GeneratedMixer.tsx';
 import { paletteThumb, sceneThumb } from './generatedThumbs.ts';
 
 const wordsOf = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 
-/** The scenes that have every word of `q` in their name, family or description. */
+/** What somebody who types `q` looks for a background about: "river" is water. */
+export const searchedTheme = (q: string): Theme | undefined => themesOf(q)[0];
+
+/** The scenes that have every word of `q` in their name, family or description; for one word, also those about it. */
 export function scenesFor(q: string): { scene: MotionPreset; at: number }[] {
   const want = wordsOf(q);
+  const theme = want.length === 1 ? searchedTheme(q) : undefined;
   return MOTION_SCENES.map((scene, at) => ({ scene, at })).filter(({ scene }) => {
     const all = `${scene.name} ${scene.family} ${scene.about}`.toLowerCase();
-    return want.every((w) => all.includes(w));
+    return want.every((w) => all.includes(w)) || (theme && hasTheme(presetSpec(scene), theme));
   });
 }
 
@@ -44,6 +52,9 @@ function Tile(props: { name: string; about?: string; style?: object; plus?: bool
   );
 }
 
+/** Three of the scenes for the way into the finder, unlike each other. */
+const FINDER_THUMBS = [0, 9, 21];
+
 const Family = (props: { name: string; children: ReactNode }) => (
   <section className="col" aria-label={props.name}>
     <h4>{props.name}</h4>
@@ -52,12 +63,13 @@ const Family = (props: { name: string; children: ReactNode }) => (
 );
 
 /**
- * The picker's Generated tab (design/32): the venue's own mixes, then the scenes ordo can draw, by family. Each opens
- * in the mixer, where it moves and can be used as it is or changed first.
+ * The picker's Generated tab (design/32): the finder, the venue's own mixes, then the scenes ordo can draw, by family.
+ * Each opens in the mixer, where it moves and can be used as it is or changed first.
  */
 export default function GeneratedScenes({ q, onPick }: { q: string; onPick: (m: Media) => void }) {
   const media = useLibrary((s) => s.data.media);
   const [start, setStart] = useState<MixStart>();
+  const [finding, setFinding] = useState(false);
   const mine = useMemo(() => ownMixes(media, q), [media, q]);
   const families = useMemo(() => {
     const by = new Map<string, { scene: MotionPreset; at: number }[]>();
@@ -65,9 +77,26 @@ export default function GeneratedScenes({ q, onPick }: { q: string; onPick: (m: 
     return [...by];
   }, [q]);
   const searching = wordsOf(q).length > 0;
+  const theme = searchedTheme(q);
+  const examples = theme ? families.flatMap(([, list]) => list.map((s) => s.at)).slice(0, 3) : FINDER_THUMBS;
 
   return (
     <div className="col generated-scenes">
+      {(!searching || theme) && (
+        <button type="button" className="finder-open" onClick={() => setFinding(true)}>
+          <span className="pics" aria-hidden="true">
+            {examples.map((at) => (
+              <span key={at} className="img" style={sceneThumb(at)} />
+            ))}
+          </span>
+          <span>
+            <b>Help me find one{theme && `: ${THEME[theme].name}`}</b>
+            <span className="muted">
+              Like a few pictures, skip the others, and the next ones come closer to what you like.
+            </span>
+          </span>
+        </button>
+      )}
       {(mine.length > 0 || !searching) && (
         <Family name="Your own">
           {!searching && (
@@ -109,6 +138,7 @@ export default function GeneratedScenes({ q, onPick }: { q: string; onPick: (m: 
         <span className="muted">No generated background matches “{q}”.</span>
       )}
       {start && <GeneratedMixer start={start} onPick={onPick} onClose={() => setStart(undefined)} />}
+      {finding && <BackgroundFinder theme={theme} onPick={onPick} onClose={() => setFinding(false)} />}
     </div>
   );
 }

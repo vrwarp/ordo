@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { createLogger, defineConfig, type Logger, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { allFiles, boothFiles, compactFiles, type SetBundle } from './src/sw/sets.ts';
+import { allFiles, boothFiles, compactFiles, laterFiles, type SetBundle } from './src/sw/sets.ts';
 import { swSource } from './src/sw/template.ts';
 import { manualChunks, workerMapPath } from '../../tools/vite-chunks.ts';
 
@@ -23,11 +23,12 @@ function serviceWorker(): Plugin {
       let h = 0;
       for (const f of files) for (let i = 0; i < f.length; i++) h = (h * 31 + f.charCodeAt(i)) | 0;
       const compact = compactFiles(bundle as unknown as SetBundle, { root });
+      const later = laterFiles(bundle as unknown as SetBundle);
       const booth = boothFiles(bundle as unknown as SetBundle);
       this.emitFile({
         type: 'asset',
         fileName: 'sw.js',
-        source: swSource(files, `op-${(h >>> 0).toString(36)}`, undefined, compact, booth),
+        source: swSource(files, `op-${(h >>> 0).toString(36)}`, undefined, compact, booth, later),
       });
     },
   };

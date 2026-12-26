@@ -1,5 +1,5 @@
 import type { Slide } from '@ordo/domain';
-import { type ReactNode, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Icon } from '../components/Icons.tsx';
 import { useMediaLookup, useVisible } from '../hooks.ts';
 import { useThumb } from '../services/thumbs.ts';
@@ -29,14 +29,18 @@ export function NewDeckStrip({
   folderId?: string;
   /** Whose a deck in no folder is (`newIn`). */
   team?: string;
-  note?: ReactNode;
+  note?: string;
 }) {
   const tiles = useMemo(() => STARTERS.map((s) => ({ ...s, slide: starterDeck(s.id).slides[0]! })), []);
   return (
     <section className="decks-start" aria-label="Start a new deck">
       <div>
         <h2>Start a new deck</h2>
-        {note && <p className="muted decks-start-note">{note}</p>}
+        {note && (
+          <p className="muted decks-start-note ellipsis" title={note}>
+            {note}
+          </p>
+        )}
         <div className="decks-starters">
           {tiles.map((s) => (
             <button

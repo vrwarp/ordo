@@ -89,6 +89,13 @@
 .people-form p {
   margin: 0;
 }
+/* One over the other: as high as the longest, whichever is shown. */
+.invite-hints {
+  display: grid;
+}
+.invite-hints > span {
+  grid-area: 1 / 1;
+}
 .people-form fieldset {
   display: flex;
   flex-direction: column;

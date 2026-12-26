@@ -10,7 +10,7 @@ surprised.
 deck. When somebody shares the folder with more people, its owner is told, not the owner of each deck in it. A deck that must not
 go further stays out of a folder that others can edit.
 
-**Not here:** approvals, a switch that keeps editors from sharing, and what a team owns: since 0.25.0 a deck belongs to a person or to a
+**Not here:** approvals, a switch that keeps editors from sharing, and what a team owns: since 0.26.0 a deck belongs to a person or to a
 team, and [prd/14](14-team-decks.md) has those journeys.
 
 ## The people in these journeys

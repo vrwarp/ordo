@@ -186,13 +186,19 @@ const precached = (page: Page) =>
     return (await c.keys()).map((r) => new URL(r.url).pathname.replace(/^\//, '')).sort();
   });
 
+/** The model of the background finder, 10 MB that few venues use: kept from its first use on (src/sw/sets.ts). */
+const AT_FIRST_USE = ['ideaVectors', 'meaning.worker', 'tern_engine_bg'];
 /** Every built file (no source maps) and index.html: what the venue PC's service worker precaches. */
-/** But what only Decks' page opens (design/31): its own service worker set holds that. */
+/** But what only Decks' page opens (design/31): its own service worker set holds that. And AT_FIRST_USE's three. */
 const everyBuiltFile = () => {
   const decks = decksOnlyFiles();
+  const later = readdirSync(operatorAssets()).filter(
+    (f) => !f.endsWith('.map') && AT_FIRST_USE.some((n) => f.startsWith(`${n}-`)),
+  );
+  expect(later, 'the files left for their first use').toHaveLength(AT_FIRST_USE.length);
   return [
     ...readdirSync(operatorAssets())
-      .filter((f) => !f.endsWith('.map') && !decks.has(f) && !/^decks-.*\.css$/.test(f))
+      .filter((f) => !f.endsWith('.map') && !decks.has(f) && !later.includes(f) && !/^decks-.*\.css$/.test(f))
       .map((f) => `assets/${f}`),
     'index.html',
   ].sort();
@@ -215,7 +221,9 @@ function chunkOf(source: string): string {
   return `assets/${files[0]!.file}`;
 }
 
-test('(e) the service worker precaches every built file of the booth, as before', async ({ page }) => {
+test('(e) the service worker precaches every built file of the booth but the finder’s model', async ({
+  page,
+}) => {
   await login(page, op);
   const expected = everyBuiltFile();
   await expect.poll(() => precached(page), { timeout: 30_000 }).toEqual(expected);

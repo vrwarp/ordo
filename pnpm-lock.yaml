@@ -172,6 +172,9 @@ importers:
       '@ordo/surfaces':
         specifier: workspace:*
         version: link:../../packages/surfaces
+      '@ternlight/base':
+        specifier: 0.1.1
+        version: 0.1.1
       dexie:
         specifier: ^4.4.7
         version: 4.4.7
@@ -1348,6 +1351,10 @@ packages:
   '@szmarczak/http-timer@4.0.6':
     resolution: {integrity: sha512-4BAffykYOgO+5nzBWYwE3W90sBgLJoUPRWWcL8wlyiM8IB8ipJz3UMJ9KXQd1RKQXpKp8Tutn80HZtWsu2u76w==}
     engines: {node: '>=10'}
+
+  '@ternlight/base@0.1.1':
+    resolution: {integrity: sha512-G+/awDQq6AdLGR7GaIq7RCTdriR+DlqpSjiqfYdev6mCDR0HKLhlp5ZF2GiXX3CM6ZwY8g2AI8937IERqTxIkQ==}
+    engines: {node: '>=18'}
 
   '@types/babel__core@7.20.5':
     resolution: {integrity: sha512-qoQprZvz5wQFJwMDqeseRXWv3rqMvhgpbXFfVyWhbx9X47POIA6i/+dXefEmZKoAgOaTdaIgNSMqMIU61yRyzA==}
@@ -3820,6 +3827,8 @@ snapshots:
   '@szmarczak/http-timer@4.0.6':
     dependencies:
       defer-to-connect: 2.0.1
+
+  '@ternlight/base@0.1.1': {}
 
   '@types/babel__core@7.20.5':
     dependencies:

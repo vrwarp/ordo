@@ -38,12 +38,26 @@ function rel(root: string, id: string): string {
   return p.startsWith(`${r}/`) ? p.slice(r.length + 1) : p;
 }
 
-/** Today's list: every emitted file but source maps and the worker itself, plus index.html. */
+/**
+ * The model that tells the finder what words mean (design/32): 10 MB that most venues never use. No set fetches it; the
+ * service worker is told of it (laterFiles) and keeps it from the first use on, until the next version of the app.
+ */
+const AT_FIRST_USE = /(^|\/)(tern_engine_bg|ideaVectors|meaning\.worker)-[\w-]+\.\w+$/;
+
+/** Today's list: every emitted file but source maps, the worker itself and AT_FIRST_USE's, plus index.html. */
 export function allFiles(bundle: SetBundle): string[] {
-  const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && f !== 'sw.js');
+  const files = Object.keys(bundle).filter(
+    (f) => !f.endsWith('.map') && f !== 'sw.js' && !AT_FIRST_USE.test(f),
+  );
   if (!files.includes('index.html')) files.push('index.html');
   return files.sort();
 }
+
+/** The files the service worker keeps once they were used. */
+export const laterFiles = (bundle: SetBundle): string[] =>
+  Object.keys(bundle)
+    .filter((f) => AT_FIRST_USE.test(f))
+    .sort();
 
 const DECKS_PAGE = /(^|\/)decks\.html$/;
 
@@ -122,6 +136,7 @@ export function compactFiles(bundle: SetBundle, opts: SetOptions): string[] {
       !f.endsWith('.js') &&
       !f.endsWith('.map') &&
       f !== 'sw.js' &&
+      !AT_FIRST_USE.test(f) &&
       !/(^|\/)decks[-.]/.test(f) &&
       !leftOut(f)
     )

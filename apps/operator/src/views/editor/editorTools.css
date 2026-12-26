@@ -277,14 +277,39 @@
   gap: 6px;
   padding: 6px 0;
 }
-.contrast-hint {
+/* Without a height: the line it is in does not grow when it comes. */
+.panel-hint-at {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
+  height: 0;
+  margin-inline-start: auto;
+}
+.panel-hint-at > button.panel-hint {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  min-height: 0;
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--amber-line, #d9a400);
   border-radius: 6px;
-  border: 1px solid var(--warn, #d9a400);
+  background: var(--amber-bg, none);
+  color: var(--amber-fg, var(--fg));
+  font-size: 12px;
+  white-space: nowrap;
+}
+button.panel-hint::after {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
+}
+.panel-hint-say {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
 .all-bends {
   width: 100%;
@@ -389,7 +414,7 @@
     .options-panel
     .color-pill.swatch-only
     .color-pill-chip,
-  .contrast-hint button,
+  .panel-hint-say button,
   .look-options summary,
   .look-slider input {
     min-width: 44px;

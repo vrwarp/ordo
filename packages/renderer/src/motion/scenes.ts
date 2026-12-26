@@ -336,11 +336,10 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   {
     name: 'Shadow of Wings',
     family: 'Wings',
-    about: 'Two great soft shadows, slowly breathing. The words sit in their shade.',
+    about: 'Two great soft wings of light from above, slowly breathing.',
     spec: {
       field: 'haze',
-      light: 'behind',
-      shade: 'wings',
+      light: 'underwings',
       dust: 'dust',
       dustBlend: 'reveal',
       grace: 'ember',
@@ -633,13 +632,12 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   {
     name: 'Healing in Its Wings',
     family: 'Wings',
-    about: 'The sun coming up beneath sheltering wings.',
+    about: 'Wings of light in the colours of morning.',
     spec: {
       field: 'rise',
-      light: 'dusk',
-      shade: 'shelter',
+      light: 'underwings',
       grace: 'ember',
-      colors: PALETTE.saffron,
+      colors: PALETTE.adventRose,
       energy: 0.2,
       sun: 0.5,
       x: 0,
