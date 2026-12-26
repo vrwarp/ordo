@@ -3,7 +3,7 @@ import { DEFAULT_LYRIC_STYLE } from './defaults.ts';
 import { drawnPart, pictureSource, prerenderKey } from './prerender.ts';
 import type { Slide, TextObject } from './schemas.ts';
 
-/** `TEXT_PPT_ON`: only an imported text with a raised run or a blank bullet is drawn otherwise, and only it keys anew. */
+/** `TEXT_PPT_ON`: only an imported text with a raised run, small capitals or a blank bullet is drawn otherwise, and only it keys anew. */
 const text = (extra: Partial<TextObject>, pptText = true): Slide => ({
   id: 's',
   objects: [
@@ -30,7 +30,8 @@ const raised = { runs: [{ start: 0, end: 2, baseline: 0.3 }] };
 
 describe('the picture key and TEXT_PPT_ON', () => {
   it('keys raised text and blank bullets of an imported text anew', () => {
-    for (const extra of [raised, { paras: [{ bullet: { char: ' ' } }] }] as Partial<TextObject>[]) {
+    const small = { runs: [{ start: 3, end: 6, caps: 'small' }] };
+    for (const extra of [raised, small, { paras: [{ bullet: { char: ' ' } }] }] as Partial<TextObject>[]) {
       expect(key(text(extra), true)).not.toBe(key(text(extra), false));
       expect(key(text(extra))).toBe(key(text(extra), true));
       expect(drawnPart(text(extra), [], {}).objects[0]).toMatchObject({ textPpt: 1 });

@@ -175,10 +175,11 @@ type Measured = {
 
 /**
  * The drawn size of a run `sz` px after autofit: for a raised or lowered run `script` × it (0.58, PowerPoint's 2/3 in an
- * imported text), at least 4 px.
+ * imported text), for a small capital `capScale` × it, at least 4 px.
  */
-function drawnPx(sz: number, baseline: number, script: number): number {
-  return baseline ? Math.max(CLAMP.minFontPx, sz * script) : sz;
+function drawnPx(sz: number, st: RunStyle, script: number): number {
+  const k = (st.baseline ? script : 1) * (st.capScale ?? 1);
+  return k === 1 ? sz : Math.max(CLAMP.minFontPx, sz * k);
 }
 
 /** A bullet's size: `sizePct` × the paragraph's main size, within the render bounds (4-1,000 px). */
@@ -431,15 +432,15 @@ function flowParas(
   };
   /** Width of `s` drawn in run style `st`, measured at the scale `f`. */
   const measureAt = (st: RunStyle, script: string, dir: 'ltr' | 'rtl', s: string, f: FitScale): number => {
-    const px = drawnPx(size(st.sizePx, f), st.baseline, scriptScale);
+    const px = drawnPx(size(st.sizePx, f), st, scriptScale);
     return m.width(fontOf(st, script, px), dir, st.lang, st.letterSpacing, s);
   };
   /** Width of `s` drawn in run style `st` at the layout's size: measured, or scaled from `base`. */
   const widthOf = (st: RunStyle, script: string, dir: 'ltr' | 'rtl', s: string): number => {
     if (!base) return measureAt(st, script, dir, s, fit);
     const w = measureAt(st, script, dir, s, base);
-    const ref = drawnPx(size(st.sizePx, base), st.baseline, scriptScale);
-    return linearWidth(w, ref, drawnPx(size(st.sizePx, fit), st.baseline, scriptScale), st.letterSpacing, s);
+    const ref = drawnPx(size(st.sizePx, base), st, scriptScale);
+    return linearWidth(w, ref, drawnPx(size(st.sizePx, fit), st, scriptScale), st.letterSpacing, s);
   };
   /** A piece's drawn string and its width without the trailing whitespace, measured at `f`. */
   const pieceWidths = (piece: Piece, st: RunStyle, f: FitScale): { w: number; t: number } => {
@@ -457,7 +458,7 @@ function flowParas(
   const measure = (piece: Piece, sr: StyleRun, keep = true): Measured => {
     const st = sr.style;
     const sz = size(st.sizePx, fit);
-    const sizePx = drawnPx(sz, st.baseline, scriptScale);
+    const sizePx = drawnPx(sz, st, scriptScale);
     let w: number;
     let t: number;
     if (base) {
@@ -466,7 +467,7 @@ function flowParas(
       if (!b) {
         const gaps = (e: number) =>
           st.letterSpacing ? st.letterSpacing * spacingGaps(segText(text, piece.start, e, st.caps)) : 0;
-        const refPx = drawnPx(size(st.sizePx, base), st.baseline, scriptScale);
+        const refPx = drawnPx(size(st.sizePx, base), st, scriptScale);
         b = { ...pieceWidths(piece, st, base), refPx, sw: gaps(piece.end), st: gaps(piece.trail) };
         if (keep) shared.bases.set(piece, b);
       }
@@ -512,7 +513,7 @@ function flowParas(
       kept = { q, ref: base, k: joined() };
       shared.kerns.set(p, kept);
     }
-    return kept.k * (c.sizePx / drawnPx(size(st.sizePx, base), st.baseline, scriptScale));
+    return kept.k * (c.sizePx / drawnPx(size(st.sizePx, base), st, scriptScale));
   };
 
   const lines: LaidLine[] = [];
@@ -935,6 +936,7 @@ function flowParas(
           font: c.font,
           sizePx: c.sizePx,
           shift: c.shift,
+          ...(c.style.capScale === undefined ? {} : { capScale: c.style.capScale }),
         });
         sx += isTail ? c.t : c.a;
         if (!odd) sx += gap;

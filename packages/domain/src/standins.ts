@@ -58,10 +58,12 @@ export const FONT_MATCHES: Readonly<Record<string, readonly FontMatchFace[]>> = 
     { weight: 400, family: 'Asta Sans', faceWeight: 400 },
     { weight: 700, family: 'Asta Sans', faceWeight: 700 },
   ],
-  // Regular 75.1 -> 86.7 (1 slide); bold not measured. Gelasio has Georgia's widths.
+  // Regular 75.1 -> 86.7 (1 slide). Gelasio has Georgia's widths; its italic is a little narrower: 92.7 -> 93.6 (39 slides).
   Georgia: [
     { weight: 400, family: 'Gelasio', faceWeight: 400 },
     { weight: 700, family: 'Gelasio', faceWeight: 700 },
+    { weight: 400, family: 'Gelasio', faceWeight: 400, style: 'italic', scale: 1.02 },
+    { weight: 700, family: 'Gelasio', faceWeight: 700, style: 'italic', scale: 1.02 },
   ],
   // Bold 65.1 -> 83.4 (4 slides, each of them better); regular not measured. Google Fonts' best gained one point (66.2).
   'Century Gothic': [
@@ -79,15 +81,12 @@ export const FONT_MATCHES: Readonly<Record<string, readonly FontMatchFace[]>> = 
     { weight: 400, family: 'Selawik', faceWeight: 400, included: true },
     { weight: 700, family: 'Selawik', faceWeight: 600, included: true },
   ],
-  // The fonts of Office, chosen (2026-12-26) by slides of the public PowerPoint corpus against PowerPoint for the web's own
-  // pictures of them (mean similarity of the slides measured, drawn before with ordo's default font -> after). `scale` was
-  // chosen with the face: it brings the lines to the missing font's width, so they break where PowerPoint's do.
-  // 76.1 -> 77.6 (9 slides).
+  // 76.1 -> 77.6 (9 slides); its bold a little narrower: 84.8 -> 85.4 (55 slides).
   Aptos: [
     { weight: 400, family: 'Geist', faceWeight: 400, scale: 0.94 },
-    { weight: 700, family: 'Geist', faceWeight: 700, scale: 0.94 },
+    { weight: 700, family: 'Geist', faceWeight: 700, scale: 0.92 },
     { weight: 400, family: 'Geist', faceWeight: 400, style: 'italic', scale: 0.94 },
-    { weight: 700, family: 'Geist', faceWeight: 700, style: 'italic', scale: 0.94 },
+    { weight: 700, family: 'Geist', faceWeight: 700, style: 'italic', scale: 0.92 },
   ],
   // 76.7 -> 77.6 (9 slides).
   'Aptos Display': [
@@ -110,11 +109,12 @@ export const FONT_MATCHES: Readonly<Record<string, readonly FontMatchFace[]>> = 
     { weight: 400, family: 'Roboto Condensed', faceWeight: 400, style: 'italic' },
     { weight: 700, family: 'Roboto Condensed', faceWeight: 700, style: 'italic' },
   ],
-  // 88.0 -> 89.8 (65 slides). Its bold is Calibri Light thickened, no heavier than Carlito's regular.
+  // 88.0 -> 89.8 (65 slides), a hundredth narrower: 92.7 -> 93.1 (70 slides). Its bold is Calibri Light thickened, no heavier
+  // than Carlito's regular.
   'Calibri Light': [
-    { weight: 400, family: 'Carlito', faceWeight: 400 },
+    { weight: 400, family: 'Carlito', faceWeight: 400, scale: 0.99 },
     { weight: 700, family: 'Carlito', faceWeight: 400, scale: 0.97 },
-    { weight: 400, family: 'Carlito', faceWeight: 400, style: 'italic' },
+    { weight: 400, family: 'Carlito', faceWeight: 400, style: 'italic', scale: 0.99 },
     { weight: 700, family: 'Carlito', faceWeight: 400, style: 'italic', scale: 0.97 },
   ],
   // 78.3 -> 82.9 (9 slides).
@@ -124,12 +124,12 @@ export const FONT_MATCHES: Readonly<Record<string, readonly FontMatchFace[]>> = 
     { weight: 400, family: 'Quattrocento Sans', faceWeight: 400, style: 'italic', scale: 0.94 },
     { weight: 700, family: 'Quattrocento Sans', faceWeight: 700, style: 'italic', scale: 0.94 },
   ],
-  // 81.0 -> 83.5 (9 slides).
+  // 81.0 -> 83.5 (9 slides); its italic a little wider: 83.7 -> 84.4 (14 slides).
   'Trebuchet MS': [
     { weight: 400, family: 'Ubuntu Sans', faceWeight: 400 },
     { weight: 700, family: 'Ubuntu Sans', faceWeight: 700 },
-    { weight: 400, family: 'Ubuntu Sans', faceWeight: 400, style: 'italic' },
-    { weight: 700, family: 'Ubuntu Sans', faceWeight: 700, style: 'italic' },
+    { weight: 400, family: 'Ubuntu Sans', faceWeight: 400, style: 'italic', scale: 1.04 },
+    { weight: 700, family: 'Ubuntu Sans', faceWeight: 700, style: 'italic', scale: 1.04 },
   ],
   // 85.2 -> 90.2 (6 slides).
   Garamond: [
@@ -158,12 +158,12 @@ export const FONT_MATCHES: Readonly<Record<string, readonly FontMatchFace[]>> = 
     { weight: 400, family: 'Alfa Slab One', faceWeight: 400, scale: 0.96 },
     { weight: 700, family: 'Alfa Slab One', faceWeight: 400, scale: 0.96 },
   ],
-  // 69.5 -> 71.0 (9 slides).
+  // 69.5 -> 71.0 (9 slides), then by weight 79.4 -> 81.0.
   'Neue Haas Grotesk Text Pro': [
-    { weight: 400, family: 'Libre Franklin', faceWeight: 400 },
-    { weight: 700, family: 'Libre Franklin', faceWeight: 700 },
-    { weight: 400, family: 'Libre Franklin', faceWeight: 400, style: 'italic' },
-    { weight: 700, family: 'Libre Franklin', faceWeight: 700, style: 'italic' },
+    { weight: 400, family: 'Libre Franklin', faceWeight: 400, scale: 1.01 },
+    { weight: 700, family: 'Libre Franklin', faceWeight: 700, scale: 1.02 },
+    { weight: 400, family: 'Libre Franklin', faceWeight: 400, style: 'italic', scale: 1.01 },
+    { weight: 700, family: 'Libre Franklin', faceWeight: 700, style: 'italic', scale: 1.02 },
   ],
   // 91.3 -> 92.4 (7 slides).
   'Ink Free': [
@@ -206,6 +206,56 @@ export const FONT_MATCHES: Readonly<Record<string, readonly FontMatchFace[]>> = 
   'Book Antiqua': [
     { weight: 400, family: 'Ovo', faceWeight: 400, scale: 1.02 },
     { weight: 700, family: 'Ovo', faceWeight: 400, scale: 1.02 },
+  ],
+  // 82.8 -> 83.3 (14 slides). It has no bold: PowerPoint thickens it a little.
+  'Lucida Sans Unicode': [
+    { weight: 400, family: 'Open Sans', faceWeight: 400, scale: 1.02 },
+    { weight: 700, family: 'Open Sans', faceWeight: 500, scale: 1.02 },
+    { weight: 400, family: 'Open Sans', faceWeight: 400, style: 'italic', scale: 1.02 },
+    { weight: 700, family: 'Open Sans', faceWeight: 500, style: 'italic', scale: 1.02 },
+  ],
+  // A weight of a family Google Fonts has, asked for by a name of its own. 80.2 -> 87.4 (5 slides).
+  'Poppins Medium': [
+    { weight: 400, family: 'Poppins', faceWeight: 500 },
+    { weight: 700, family: 'Poppins', faceWeight: 700 },
+    { weight: 400, family: 'Poppins', faceWeight: 500, style: 'italic' },
+    { weight: 700, family: 'Poppins', faceWeight: 700, style: 'italic' },
+  ],
+  // As Poppins Medium; not measured.
+  'Poppins Light': [
+    { weight: 400, family: 'Poppins', faceWeight: 300 },
+    { weight: 700, family: 'Poppins', faceWeight: 600 },
+    { weight: 400, family: 'Poppins', faceWeight: 300, style: 'italic' },
+    { weight: 700, family: 'Poppins', faceWeight: 600, style: 'italic' },
+  ],
+  // As Poppins Medium; not measured.
+  'Poppins SemiBold': [
+    { weight: 400, family: 'Poppins', faceWeight: 600 },
+    { weight: 700, family: 'Poppins', faceWeight: 800 },
+    { weight: 400, family: 'Poppins', faceWeight: 600, style: 'italic' },
+    { weight: 700, family: 'Poppins', faceWeight: 800, style: 'italic' },
+  ],
+  // The same letters as Gill Sans MT, by the name a Mac gives them; not measured apart.
+  'Gill Sans': [
+    { weight: 400, family: 'Quattrocento Sans', faceWeight: 400, scale: 0.94 },
+    { weight: 700, family: 'Quattrocento Sans', faceWeight: 700, scale: 0.94 },
+    { weight: 400, family: 'Quattrocento Sans', faceWeight: 400, style: 'italic', scale: 0.94 },
+    { weight: 700, family: 'Quattrocento Sans', faceWeight: 700, style: 'italic', scale: 0.94 },
+  ],
+  // 74.3 -> 76.0 (7 slides).
+  'Oh Now!': [
+    { weight: 400, family: 'Reenie Beanie', faceWeight: 400, scale: 0.91 },
+    { weight: 700, family: 'Reenie Beanie', faceWeight: 400, scale: 0.91 },
+  ],
+  // 84.2 -> 85.5 (7 slides).
+  'Fave Script Bold Pro': [
+    { weight: 400, family: 'Cookie', faceWeight: 400, scale: 0.82 },
+    { weight: 700, family: 'Cookie', faceWeight: 400, scale: 0.82 },
+  ],
+  // 80.4 -> 81.6 (6 slides).
+  'Boucherie Block': [
+    { weight: 400, family: 'Fjalla One', faceWeight: 400, scale: 0.94 },
+    { weight: 700, family: 'Fjalla One', faceWeight: 400, scale: 0.94 },
   ],
   // The font itself, for text whose family really is Bebas Neue Book. It has no bold: its one face under 700 as well keeps
   // a browser from thickening it. Not the reference decks' font: they name BebasNeueBook in their RTF, but ask for the

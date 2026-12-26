@@ -78,6 +78,23 @@ describe("an imported text's room, as PowerPoint measures it (`TEXT_PPT_ON`)", (
     expect(at({})).toBeCloseTo(20 * 0.58, 9);
   });
 
+  it("draws small capitals as capitals at 80 %, in a line as tall as the run's own size", () => {
+    const o = obj('the Lord', { runs: [{ start: 4, end: 8, caps: 'small', underline: true }] }, office);
+    const l = lay(o);
+    expect(l.lines[0]!.segs.map((s) => [o.text.slice(s.start, s.end), s.sizePx])).toEqual([
+      ['the ', 20],
+      ['L', 20],
+      ['ord', 16],
+    ]);
+    const all = obj('ord', { runs: [{ start: 0, end: 3, caps: 'small' }] }, office);
+    expect(lay(all).lines[0]!.height).toBeCloseTo(lay(obj('ord', {}, office)).lines[0]!.height, 9);
+    const ctx = recordingCtx();
+    drawRichText(ctx, o, 1, LEGACY_FONT_ENV);
+    const drawn = JSON.stringify(ctx.ops);
+    expect(drawn).toMatch(/"L".*"ORD"/s);
+    expect(drawn).not.toContain('small-caps');
+  });
+
   it('starts the words after a blank bullet wider than its hanging indent, and draws nothing for it', () => {
     const start = (char: string, hang: number, style: Partial<TextStyle>) => {
       const paras = [{ bullet: { char }, indentPx: hang, firstLinePx: -hang }];
