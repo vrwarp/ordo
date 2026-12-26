@@ -28,7 +28,7 @@ import { optionThumb, paletteThumb } from './generatedThumbs.ts';
 import { MotionPreview } from './MotionPreview.tsx';
 
 /** Words of a hymn in the public domain, to see the picture as the room will. */
-const WORDS = ['When peace, like a river,', 'attendeth my way'];
+export const WORDS = ['When peace, like a river,', 'attendeth my way'];
 const UNDO_STEPS = 60;
 
 /** A recipe and the ones before it; `tag` names the slider a run of changes comes from, which is one step back. */
@@ -116,9 +116,12 @@ function useTiles(layer: MixLayer, q: string): [family: string, items: TileItem[
  */
 export default function GeneratedMixer(props: {
   start: MixStart;
+  /** What stands over the picture, if not the hymn. */
+  lines?: readonly string[];
   onPick: (m: Media) => void;
   onClose: () => void;
 }) {
+  const { lines = WORDS } = props;
   // The first one: what is changed is measured against it.
   const [start] = useState<MixStart>(() => ({ ...props.start, spec: upToDate(props.start.spec) }));
   const media = useLibrary((s) => s.data.media);
@@ -344,7 +347,7 @@ export default function GeneratedMixer(props: {
   const body = (
     <div className="mixer" aria-busy={!!busy}>
       <div className="mixer-side">
-        <MotionPreview spec={spec} playing={playing} moment={moment} words={words ? WORDS : []} />
+        <MotionPreview spec={spec} playing={playing} moment={moment} words={words ? lines : []} />
         <div className="row">
           <button
             type="button"

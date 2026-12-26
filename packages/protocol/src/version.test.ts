@@ -236,9 +236,11 @@ import { APP_VERSION } from './index.ts';
 // 0.23.0 for fixed backgrounds, object locks and Select one (PR 77, ADR 0028): schemas.ts adds the optional object `lock`
 // ('all', 'position' or 'none'; `.catch(undefined)`), the user's lock, never drawn. A tab still running 0.22.0 would drop
 // the user's locks on its next save, so it must reload on the hub's bye version. Digest recorded at the merged sources.
+// 0.24.0 for the finder of generated backgrounds (design/32): a recipe may say where its shadow and shape stand (`place`),
+// and there is the light `underwings`. A tab still running 0.23.0 would draw such a picture in the middle, or not at all.
 const RECORDED = {
-  version: '0.23.0',
-  digest: 'dfa2b6b135a78b6bc73b21ea0ba0ffd871e1d75ae31334fcec9bc1c995d14e97',
+  version: '0.24.0',
+  digest: '322f6e1c8938f2945b0d1794b7a25f1562c3e0913e3edf6643bab62469027de4',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

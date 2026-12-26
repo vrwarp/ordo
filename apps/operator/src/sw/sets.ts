@@ -38,9 +38,17 @@ function rel(root: string, id: string): string {
   return p.startsWith(`${r}/`) ? p.slice(r.length + 1) : p;
 }
 
-/** Today's list: every emitted file but source maps and the worker itself, plus index.html. */
+/**
+ * The model that tells the finder what words mean (design/32): 10 MB that most venues never use. No set fetches it; the
+ * service worker keeps it from the first use on, as it does with any file of the app.
+ */
+const AT_FIRST_USE = /(^|\/)(tern_engine_bg|ideaVectors|meaning\.worker)-[\w-]+\.\w+$/;
+
+/** Today's list: every emitted file but source maps, the worker itself and AT_FIRST_USE's, plus index.html. */
 export function allFiles(bundle: SetBundle): string[] {
-  const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && f !== 'sw.js');
+  const files = Object.keys(bundle).filter(
+    (f) => !f.endsWith('.map') && f !== 'sw.js' && !AT_FIRST_USE.test(f),
+  );
   if (!files.includes('index.html')) files.push('index.html');
   return files.sort();
 }
@@ -122,6 +130,7 @@ export function compactFiles(bundle: SetBundle, opts: SetOptions): string[] {
       !f.endsWith('.js') &&
       !f.endsWith('.map') &&
       f !== 'sw.js' &&
+      !AT_FIRST_USE.test(f) &&
       !/(^|\/)decks[-.]/.test(f) &&
       !leftOut(f)
     )

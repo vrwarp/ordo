@@ -90,18 +90,26 @@ describe('the scene list', () => {
     expect(scenesFor('CROSS').length).toBeGreaterThanOrEqual(7);
     expect(scenesFor('dark water').every((s) => /dark/i.test(JSON.stringify(s.scene)))).toBe(true);
     expect(scenesFor('zebra')).toEqual([]);
+    // One word is also looked for by what it is about.
+    expect(scenesFor('river').map((s) => s.scene.name)).toContain('Still Waters');
     // The place in the thumbnail sheet is the place in the whole list, whatever is filtered out.
     const one = scenesFor('first light')[0]!;
     expect(MOTION_SCENES[one.at]).toBe(one.scene);
   });
 
-  it('shows a button per scene under its family, after the way to make one', () => {
+  it('shows a button per scene under its family, after the finder and the way to make one', () => {
     const draw = (q: string) => renderToStaticMarkup(createElement(GeneratedScenes, { q, onPick: () => {} }));
-    expect(draw('').match(/<button/g)).toHaveLength(75);
+    expect(draw('').match(/<button/g)).toHaveLength(76);
+    expect(draw('').indexOf('Help me find one')).toBeGreaterThan(-1);
+    expect(draw('').indexOf('Help me find one')).toBeLessThan(draw('').indexOf('Make your own'));
     expect(draw('')).toContain('aria-label="Water"');
     expect(draw('')).toContain('Make your own');
     expect(draw('zebra')).toContain('No generated background matches');
     expect(draw('zebra')).not.toContain('<button');
+    // Who searches by a name knows what for; who names something of which there is more gets the finder for it.
+    expect(draw('sixth')).toContain('<button');
+    expect(draw('sixth')).not.toContain('Help me find one');
+    expect(draw('river')).toContain('Help me find one: Water');
   });
 
   it('shows the mixes made here first, and not the scenes used before', () => {
@@ -120,7 +128,7 @@ describe('the scene list', () => {
     expect(ownMixes(twice, '').map((m) => m.id)).toEqual(['new']);
     store(items);
     const html = renderToStaticMarkup(createElement(GeneratedScenes, { q: '', onPick: () => {} }));
-    expect(html.match(/<button/g)).toHaveLength(77);
+    expect(html.match(/<button/g)).toHaveLength(78);
     expect(html.indexOf('Harvest')).toBeLessThan(html.indexOf('aria-label="Sky"'));
   });
 });

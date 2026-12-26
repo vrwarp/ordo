@@ -149,7 +149,7 @@ float T(vec2 p) {${o.glsl}}
 void main() {
   vec2 p = pos();
   ${o.lib ? SOFT_EDGE : `SB = ${softEdge('p')};`}
-  float t = mix(1., clamp(T(p), 0., 1.), uDepth);
+  float t = mix(1., clamp(T((p-uPlace.xy)/uPlace.z), 0., 1.), uDepth);
   // Look 2: no sun shines through what is solid.
   ${o.air ? '' : 'if (uLook == 2) t *= sm(.17, .45, t);'}
   float A = 1.-t;
@@ -170,7 +170,7 @@ function shape(k: string, blend: string): string {
 vec3 G(vec2 p, vec3 c, vec3 e, vec3 b) {${o.glsl}}
 void main() {${HEAD}
   ${o.lib ? SOFT_EDGE : ''}
-  vec3 l = max(G(p, c, e, b), 0.)*(.40+.85*uLev);
+  vec3 l = max(G((p-uPlace.xy)/uPlace.z, c, e, b), 0.)*(.40+.85*uLev);
   ${lightOut(blend)}
 }`;
 }

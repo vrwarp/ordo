@@ -11,6 +11,7 @@ export const COMMON = `precision highp float;
 precision highp int;
 uniform vec2 uRes;
 uniform float uPh[8], uLev, uDepth, uCx, uFlat;
+uniform vec3 uPlace;
 uniform vec3 uP0, uP1, uP2, uSun, uSym;
 uniform int uSeed, uMirror, uCast;
 out vec4 o;
