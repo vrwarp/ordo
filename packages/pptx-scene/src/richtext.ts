@@ -202,7 +202,8 @@ export function richText(source: TextBody, opts: RichOptions): RichText | undefi
     style.autofit = 'shrink';
     const font = bound(body.autofit.fontScale, 0.01, 1);
     const spacing = bound(1 - body.autofit.lnSpcReduction, 0, 1);
-    if ((font < 1 || spacing < 1) && !lo) style.fitScale = { font, spacing };
+    if ((font < 1 || spacing < 1) && !lo)
+      style.fitScale = { font, spacing, ...(style.pptText ? { ptPx: ptPx(f, 1) } : {}) };
     if (opts.fitHold === true && !lo) style.fitHold = true;
   }
   style.direction = rtl ? 'rtl' : 'ltr';
@@ -638,7 +639,9 @@ function paraStyle(p: OrdoPara, box: TextStyle, f: Frame, log: Log, gapOfLine: b
   const mainPt = mainSize(ir);
   // A percentage gap is a share of the paragraph's largest run, as LibreOffice sizes it (oox
   // TextParagraph::insertAt takes the largest character height); of that run's line in PowerPoint (`gapOfLine`).
-  const gapPt = largestSize(ir) * (gapOfLine ? SINGLE_LINE : 1);
+  // In a box PowerPoint shrank, the line is the shrunk one (`fitScale.ptPx`: a pptText box); a gap in points stays whole.
+  const shrink = box.fitScale?.ptPx !== undefined ? box.fitScale.font : 1;
+  const gapPt = largestSize(ir) * (gapOfLine ? SINGLE_LINE * shrink : 1);
   const space = (s: Para['spaceBefore']) =>
     s === undefined ? 0 : bound('pts' in s ? ptPx(f, s.pts) : s.pct * ptPx(f, gapPt), 0, MAX_COORD);
   const before = space(ir.spaceBefore);

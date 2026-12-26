@@ -330,11 +330,62 @@ describe('trailing whitespace of an imported text (`pptText`, PowerPoint for the
   it('hangs outside the alignment at the end of a paragraph and before an a:br, as at a wrap', () => {
     const style = { align: 'center', pptText: true, lineModel: 'office' } as const;
     const l = layout(obj('ab \nab \nab', style, { ...box(100), paras: [null, { soft: true }] }));
-    expect(l.lines.map((x) => [x.x, x.w])).toEqual([
-      [40, 20],
-      [40, 20],
-      [40, 20],
-    ]);
+    expect(l.lines).toHaveLength(3);
+    // To the thousandth: the letters are kept apart by a spacing of a hundred-thousandth (`NO_JOINS`).
+    for (const x of l.lines) {
+      expect(x.x).toBeCloseTo(40, 3);
+      expect(x.w).toBeCloseTo(20, 3);
+    }
+  });
+});
+
+describe("an imported text at PowerPoint's stored shrink scale (`fitScale.ptPx`)", () => {
+  // A 10 in wide slide: a point is 8/3 px. 24 pt text at 85 % is 20.4 pt, which PowerPoint draws at 20.
+  const pt = 8 / 3;
+  const at = (fitScale: { font: number; spacing: number; ptPx?: number }) =>
+    layout(
+      obj(
+        'ab\nab',
+        {
+          fontSizePx: 24 * pt,
+          lineHeight: 1.2,
+          lineModel: 'office',
+          pptText: true,
+          autofit: 'shrink',
+          fitHold: true,
+          fitScale,
+        },
+        { ...box(1000), paras: [null, { spaceBeforePx: 12 * pt }] },
+      ),
+    );
+
+  it("rounds sizes to the file's own points and leaves the gaps between paragraphs alone", () => {
+    const l = at({ font: 0.85, spacing: 0.8, ptPx: pt });
+    expect(l.lines[0]!.segs[0]!.sizePx).toBeCloseTo(20 * pt, 6);
+    const pitch = (1.2 - 0.2 * 1.2) * 20 * pt;
+    expect(l.lines[1]!.top - l.lines[0]!.top).toBeCloseTo(pitch + 12 * pt, 6);
+  });
+
+  it('is drawn as before without `ptPx`', () => {
+    const l = at({ font: 0.85, spacing: 0.8 });
+    expect(l.lines[0]!.segs[0]!.sizePx).toBe(54);
+    expect(l.lines[1]!.top - l.lines[0]!.top).toBeCloseTo((1.2 - 0.2 * 1.2) * 54 + 0.8 * 12 * pt, 6);
+  });
+});
+
+describe('a bullet hung out of its box, in an imported text', () => {
+  it('starts at the edge, and the words after it a full indent on', () => {
+    const lay = (pptText: boolean) =>
+      layout(
+        obj(
+          'ab',
+          { lineModel: 'office', ...(pptText ? { pptText } : {}) },
+          { ...box(1000), paras: [{ firstLinePx: -40 }] },
+        ),
+        { bullets: [bullet('-')] },
+      ).lines[0]!.x;
+    expect(lay(true)).toBe(40);
+    expect(lay(false)).toBe(10);
   });
 });
 

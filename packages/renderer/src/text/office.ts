@@ -66,8 +66,9 @@ export const MIN_FONT_SCALE = 0.01;
 /**
  * Shrink-to-fit scales. `stored`: PowerPoint's stored scale (`TextStyle.fitScale`), whose spacing is drawn
  * the PowerPoint way (`officeLine`'s `reduce`); without it, `spacing` is LibreOffice's spacing scale k.
+ * `ptPx`: px of a point of the file, with `stored` (`fitScale.ptPx`): sizes are rounded to its points and gaps stay.
  */
-export type FitScale = { font: number; spacing: number; stored?: boolean };
+export type FitScale = { font: number; spacing: number; stored?: boolean; ptPx?: number };
 
 /** No shrinking. */
 export const NO_FIT: FitScale = { font: 1, spacing: 1 };
@@ -128,8 +129,13 @@ export function spacingReduction(fit: FitScale): number {
 /**
  * A run size under the font scale as LibreOffice's editeng sizes it: rounded to whole points before and
  * after scaling, at least 1 pt (`max(1, round(round(pt) × scale))`). Unscaled sizes are left alone.
+ *
+ * With `ptPx` (px of a point of the file, `fitScale.ptPx`), as PowerPoint draws a box it shrank: the scaled size to
+ * whole points of the file (24 pt × 85 % is drawn at 20 pt: church#31/2).
  */
-export function officeFontPx(px: number, fontScale: number): number {
+export function officeFontPx(px: number, fontScale: number, ptPx?: number): number {
+  if (ptPx !== undefined && fontScale !== 1)
+    return Math.max(1, Math.round((px / ptPx) * fontScale + 1e-6)) * ptPx;
   if (fontScale === 1) return px;
   return Math.max(1, Math.round(Math.round(px / PX_PER_PT) * fontScale)) * PX_PER_PT;
 }
@@ -204,7 +210,12 @@ export function autofit(
 ): FitScale {
   if (style.autofit !== 'shrink') return NO_FIT;
   const stored: FitScale = style.fitScale
-    ? { font: style.fitScale.font, spacing: style.fitScale.spacing, stored: true }
+    ? {
+        font: style.fitScale.font,
+        spacing: style.fitScale.spacing,
+        stored: true,
+        ...(style.fitScale.ptPx !== undefined ? { ptPx: style.fitScale.ptPx } : {}),
+      }
     : { font: 1, spacing: 1 };
   // 0.16.0 N4: an imported box nobody has edited is drawn at the file's scale, overflowing or not, as PowerPoint draws it.
   if (style.fitHold === true && fitSwitches().fitHold) return stored;

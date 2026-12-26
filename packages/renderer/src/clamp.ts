@@ -303,7 +303,11 @@ function clampRichStyle(x: Partial<TextStyle>, out: TextStyle): void {
   if (typeof x.wrap === 'boolean') out.wrap = x.wrap;
   if (x.autofit !== undefined) out.autofit = x.autofit === 'shrink' ? 'shrink' : 'none';
   if (x.fitScale && typeof x.fitScale === 'object')
-    out.fitScale = { font: num(x.fitScale.font, 0.01, 1, 1), spacing: num(x.fitScale.spacing, 0, 1, 1) };
+    out.fitScale = {
+      font: num(x.fitScale.font, 0.01, 1, 1),
+      spacing: num(x.fitScale.spacing, 0, 1, 1),
+      ...(x.fitScale.ptPx !== undefined ? { ptPx: num(x.fitScale.ptPx, 0.01, 1000, 2) } : {}),
+    };
   if (x.fitHold === true) out.fitHold = true;
   if (typeof x.justify === 'boolean') out.justify = x.justify;
   if (x.direction !== undefined)

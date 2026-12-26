@@ -368,7 +368,17 @@ export const TextStyle = z.object({
    * The shrink scale in use: PowerPoint's stored normAutofit, or the last fit. Kept by edits while the text
    * still fits at it (design/27 §11).
    */
-  fitScale: z.object({ font: z.number().min(0.01).max(1), spacing: z.number().min(0).max(1) }).optional(),
+  fitScale: z
+    .object({
+      font: z.number().min(0.01).max(1),
+      spacing: z.number().min(0).max(1),
+      /**
+       * Logical px of one point of the file's slide, on a `pptText` box: PowerPoint rounds the shrunk sizes to whole
+       * points of the file, which are 2 px only on a 13.33 in wide slide. Absent: rounded at 2 px a point, as before.
+       */
+      ptPx: z.number().min(0.01).max(1000).optional().catch(undefined),
+    })
+    .optional(),
   /**
    * true on an imported shrink-to-fit box nobody has edited (0.16.0 N4, `STORED_FIT_HOLD_ON`): drawn at `fitScale`
    * (else full size) even when the text overflows there, as PowerPoint draws the file. An edit of the box's text, size

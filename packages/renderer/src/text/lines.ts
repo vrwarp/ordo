@@ -122,8 +122,8 @@ export function insetsOf(style: TextStyle): { l: number; t: number; r: number; b
  * A run size under the autofit font scale, within the render bounds of runs (2-1,000 px, design/27 §3.2):
  * scaled exactly, or rounded to whole points as LibreOffice does in the office model (never below 1 pt).
  */
-export function fitSize(sizePx: number, fontScale: number, office = false): number {
-  const s = office ? officeFontPx(sizePx, fontScale) : sizePx * fontScale;
+export function fitSize(sizePx: number, fontScale: number, office = false, ptPx?: number): number {
+  const s = office ? officeFontPx(sizePx, fontScale, ptPx) : sizePx * fontScale;
   return Math.min(CLAMP.maxFontPx, Math.max(CLAMP.minRunFontPx, s));
 }
 
@@ -377,11 +377,14 @@ function flowParas(
   const shrink = style.autofit === 'shrink';
   const wrap = style.wrap !== false;
   const k = office ? fit.spacing : 1;
+  // PowerPoint leaves the gaps between paragraphs alone in a box it shrank (the importer took a percentage gap of the
+  // shrunk line): `fitScale.ptPx`.
+  const gapK = fit.ptPx !== undefined ? 1 : k;
   // At PowerPoint's stored scale its lnSpcReduction is subtracted from proportional spacing (office.ts).
   const reduce = office ? spacingReduction(fit) : 0;
   // The spacing scale never changes a width: only a different font scale needs the linear estimate.
   const base = linear && linear.font !== fit.font ? linear : null;
-  const size = (px: number, f: FitScale) => fitSize(px, f.font, office);
+  const size = (px: number, f: FitScale) => fitSize(px, f.font, office, f.ptPx);
   // Font strings by run style, size and script: an emergency break asks for the same one on every line.
   const fonts = new Map<RunStyle, Map<number, Map<string, string>>>();
   const fontOf = (st: RunStyle, script: string, sizePx: number): string => {
@@ -513,7 +516,7 @@ function flowParas(
     const ps = cont ? cont.style : para.style;
     const F = cont ? cont.F : ownF;
     const rtl = cont ? cont.rtl : pp.bidi.level === 1;
-    if (prev && !cont) y += (prev.style.spaceAfterPx + ps.spaceBeforePx) * k;
+    if (prev && !cont) y += (prev.style.spaceAfterPx + ps.spaceBeforePx) * gapK;
     if (!cont) hard = { style: ps, F, rtl };
 
     const queue = pp.pieces.map((p) => measure(p, runs[p.sr]!));
@@ -542,7 +545,9 @@ function flowParas(
         const w = m.width(env.font({ ...req, sizePx: rpx }), dir, spec.lang, 0, spec.text);
         bulletW = linearWidth(w, rpx, bpx, 0, spec.text);
       } else bulletW = m.width(font, dir, spec.lang, 0, spec.text);
-      bulletBox = Math.max(bulletW, other - x0);
+      // PowerPoint starts a bullet hung out of the box at its edge, and the words the whole hanging indent after it.
+      const hang = office && style.pptText ? Math.max(other - x0, -ps.firstLinePx) : other - x0;
+      bulletBox = Math.max(bulletW, hang);
       bullet = {
         text: spec.text,
         x: 0,

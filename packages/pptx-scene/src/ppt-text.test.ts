@@ -61,6 +61,37 @@ describe("an imported text box has PowerPoint's baselines and gaps", () => {
   });
 });
 
+describe('a shrunk text box', () => {
+  const shrunk = (how: string, opts: EmitOptions = {}) => {
+    const shapes = sp({
+      id: 2,
+      x: IN,
+      y: IN,
+      cx: 6 * IN,
+      cy: 2 * IN,
+      txBody: body(gap('Bef', how)).replace(
+        '<a:bodyPr/>',
+        '<a:bodyPr><a:normAutofit fontScale="85000" lnSpcReduction="20000"/></a:bodyPr>',
+      ),
+    });
+    const [s] = emitSlides(parseDeck(buildDeck({ slides: [{ shapes }] })), opts).slides;
+    return s!.slide.objects.find((o): o is TextObject => o.type === 'text')!;
+  };
+
+  it("carries the size of the file's point, by which PowerPoint rounds the shrunk sizes", () => {
+    const t = shrunk(PCT);
+    expect(t.style.fitScale).toMatchObject({ font: 0.85, spacing: 0.8 });
+    expect(t.style.fitScale!.ptPx).toBeCloseTo(t.style.fontSizePx / 40, 6);
+    expect(shrunk(PCT, { pptText: false }).style.fitScale).toEqual({ font: 0.85, spacing: 0.8 });
+  });
+
+  it('takes a percentage gap of the shrunk line, and a gap in points whole', () => {
+    const t = shrunk(PCT);
+    expect(paraOf(t).spaceBeforePx).toBeCloseTo(0.2 * 1.2 * 0.85 * t.style.fontSizePx, 3);
+    expect(paraOf(shrunk('<a:spcPts val="1000"/>')).spaceBeforePx).toBeCloseTo(t.style.fontSizePx / 4, 3);
+  });
+});
+
 describe('a link in an imported text', () => {
   const link = (more = '', ext = '') =>
     `<a:r><a:rPr lang="en-US"${more}><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:hlinkClick r:id="rId9">${ext}</a:hlinkClick></a:rPr><a:t>site</a:t></a:r>`;
