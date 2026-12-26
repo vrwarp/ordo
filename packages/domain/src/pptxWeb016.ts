@@ -56,6 +56,14 @@ export const SVG_BLIP_ON = true;
 export const OLE_PREVIEW_ON = true;
 
 /**
+ * A colour whose modifiers take its saturation past 100% (`a:satMod val="200000"`, in most themes' gradients) keeps the
+ * excess until it is drawn, and each channel is cut off then: PowerPoint's darker, purer colour. Off: saturation stops
+ * at 100% at every modifier, as LibreOffice computes it. It has no version bit of its own: it was added with
+ * `OLE_PREVIEW_ON`, whose bit marks the slides read with both.
+ */
+export const SAT_OVER_ON = true;
+
+/**
  * N4 (owner decision "Match PowerPoint fully"): an imported shrink-to-fit box that nobody has edited is drawn at the
  * file's stored `normAutofit` scale (`TextStyle.fitScale`, else full size) even when its text overflows there, as
  * PowerPoint draws a file it opens (church#31/9, edge-cases#95/34). The converter marks such a box

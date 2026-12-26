@@ -62,6 +62,7 @@ import {
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
   OLE_PREVIEW_ON,
+  SAT_OVER_ON,
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
@@ -241,6 +242,8 @@ export interface ParseOptions {
   svgBlip?: boolean;
   /** Whether an embedded object is drawn as its preview picture (default `OLE_PREVIEW_ON`). Off: LibreOffice's art. */
   olePreview?: boolean;
+  /** Whether saturation may pass 100% between modifiers (default `SAT_OVER_ON`). False: LibreOffice's colours. */
+  satOver?: boolean;
   /**
    * N7 (d): whether a line series without its own width takes its chart style's (default `CHART_LINE_STYLE_ON`).
    * False: 2.25 pt, as before. Tests inject it.
@@ -481,6 +484,7 @@ function openScene(
         symbolRuns: opts.symbolRuns ?? SYMBOL_RUNS_ON,
         svgBlip: opts.svgBlip ?? SVG_BLIP_ON,
         olePreview: opts.olePreview ?? OLE_PREVIEW_ON,
+        satOver: opts.satOver ?? SAT_OVER_ON,
         ...((opts.chartLineStyle ?? CHART_LINE_STYLE_ON) ? { chartLineStyle: true } : {}),
         ...((opts.chartAxisRead ?? CHART_AXIS_READ_ON) ? { chartAxisRead: true } : {}),
       });
