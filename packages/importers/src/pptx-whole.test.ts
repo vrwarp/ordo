@@ -228,7 +228,9 @@ describe('the option off is the base (T1)', () => {
     '845d60628a717600',
     '3cad6c3a50e12ab3',
     '7e30fd6e09592f43',
-    '2dcfb87285121bfc',
+    // Re-recorded when the ladder began to count the note it leads to (`RECORD_BYTES`): 78 of 400 decorations left out, not
+    // 77. With 77 the slide was stored at 65,560 bytes, 24 over its 64 KB.
+    '40d6b5985d6eb050',
     '08ebd99331563969',
     'a96ff72c22a9e2c1',
     'fb4d478cb21ce465',

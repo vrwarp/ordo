@@ -315,6 +315,11 @@ export type BudgetFit = {
 
 export type FitOptions = {
   /**
+   * Bytes the caller writes on a slide something was left out of (its note, what it misses), so the slide fits with
+   * them too: left out until there is room for them, and counted in `bytes`. Default 0.
+   */
+  record?: number;
+  /**
    * The slide's size as its store counts it (the hub: sanitized, parsed, with its provenance); default
    * `slideBytes`. A measure that throws or answers a non-finite number counts as `slideBytes`.
    */
@@ -366,21 +371,25 @@ export function fitSlideBudget(
   const grid = gridSlide(slide);
   const gridBytes = size(grid);
   if (gridBytes <= limit) return fit(grid, 'grid', gridBytes);
-  const plain = shed(grid, formattingCandidates(objectsOf(grid)), limit, gridBytes, size);
-  if (plain.bytes <= limit) return fit(plain.slide, 'plain', plain.bytes, { plain: plain.applied.length });
+  const record = Math.min(Math.max(0, opts.record ?? 0), limit);
+  const room = limit - record;
+  const plain = shed(grid, formattingCandidates(objectsOf(grid)), room, gridBytes, size);
+  if (plain.bytes <= room)
+    return fit(plain.slide, 'plain', plain.bytes + record, { plain: plain.applied.length });
   // Minimal: from the grid form, so a slide whose shapes alone pass the budget keeps its formatting.
-  const bare = shed(grid, dropCandidates(objectsOf(grid)), limit, gridBytes, size);
+  const bare = shed(grid, dropCandidates(objectsOf(grid)), room, gridBytes, size);
   const left =
-    bare.bytes <= limit
+    bare.bytes <= room
       ? undefined
-      : shed(bare.slide, formattingCandidates(objectsOf(bare.slide)), limit, bare.bytes, size);
+      : shed(bare.slide, formattingCandidates(objectsOf(bare.slide)), room, bare.bytes, size);
   const missing: MissingKind[] = [];
   for (const c of bare.applied) {
     const k = c.kind ?? 'decoration';
     if (!missing.includes(k)) missing.push(k);
   }
   const out = left ?? bare;
-  return fit(withLyric(out.slide), 'minimal', out.bytes, {
+  const less = bare.applied.length + (left?.applied.length ?? 0) > 0;
+  return fit(withLyric(out.slide), 'minimal', out.bytes + (less ? record : 0), {
     dropped: bare.applied.length,
     plain: left?.applied.length ?? 0,
     missing,
