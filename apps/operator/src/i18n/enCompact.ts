@@ -90,12 +90,12 @@ export const enCompact = {
   'live.unknown': 'Live status unknown',
   'live.sheetTitle': 'Live at the venue',
   'live.sheet': {
-    one: 'A service is running at the venue. {name} and its {n} presentation are locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
+    one: 'A service is running at the venue. {name} and its {n} presentation are locked until it ends. You can look at everything here.',
     other:
-      'A service is running at the venue. {name} and its {n} presentations are locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
+      'A service is running at the venue. {name} and its {n} presentations are locked until it ends. You can look at everything here.',
   },
   'live.sheetNoneLocked':
-    'A service is running at the venue. {name} is locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
+    'A service is running at the venue. {name} is locked until it ends. You can look at everything here.',
   'live.sheetOffline':
     'This device is offline, so it cannot tell whether a service is running at the venue. Presentations a service uses stay locked until it ends.',
   'live.sheetUnreachable':

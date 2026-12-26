@@ -296,8 +296,7 @@ The rows marked P1 and later are not built.
   /live/summary`, `apps/hub/src/routes.ts:253`; shown by `views/Nav.tsx:15-34`), and that does not reach a
   phone. Nor does the strip use `health.summary`, which the hub sends only to operate sockets at hello
   (`apps/hub/src/ws.ts:404`). Tapping it opens a sheet: "A service is running at the venue. Sunday Service and
-  its 6 presentations are locked until it ends. You can look at everything here. Changes are made on a computer
-  or iPad." (P1 and P2, which bring changes to the phone, change that sentence and the sign-in's line below.)
+  its 6 presentations are locked until it ends. You can look at everything here."
 - **Freshness line**, under the strip when needed: "Offline · copy from Thu 21:14" or "Can't reach ordo ·
   copy from Thu 21:14".
 - **Tab bar**: Plans, Library, Media, More; 56 px plus `--safe-bottom`; labels under icons; no gesture
@@ -320,7 +319,7 @@ The rows marked P1 and later are not built.
   (§8). The docked editor's controls under 44 px on the iPad are #24's regressions, fixed in the same PR
   (§16), not by this design.
 - **Sign-in**: the PIN keypad as today, no "Remember this device", the request carries `cap` (§3.2), and one
-  line under it: "On a phone you can look at everything. Changes are made on a computer or iPad." Locked out (429): "Too many wrong PINs from this network. Try again at 21:40. Everyone on the same
+  line under it: "On a phone you can change songs and plans. Services are run from a computer or iPad." Locked out (429): "Too many wrong PINs from this network. Try again at 21:40. Everyone on the same
   Wi-Fi may share this wait."
 
 Status (P0, as built by the compact shell): the compact frame is its own chunk (`apps/operator/src/views/compact/`,
@@ -630,7 +629,7 @@ _Since 2026-12-25 this is step 4 of §17.2: it starts with the playlist revision
 | State                                  | What the phone shows                                                                                                                                |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | First sign-in                          | "Getting the library (1.4 MB)…" with progress; Plans fills first. Later starts paint from the IndexedDB copy at once.                               |
-| Empty                                  | Plans: "No plans yet. Plans are made on a computer or iPad." Library: "Nothing in the library yet." Media: "No media yet."                          |
+| Empty                                  | Plans: "No plans yet. The first one is made on a computer or iPad." Library: "Nothing in the library yet." Media: "No media yet."                   |
 | Offline                                | "Offline · copy from Thu 21:14". Previews for kept items, words for all. Edits become drafts; plans are read-only.                                  |
 | Copy expired (14 days without contact) | "This phone has not reached ordo for 14 days. Sign in to see the library again." The copy stays until sign-in or sign-out.                          |
 | Session ended, online                  | The copy stays readable with "Sign in to refresh"; Save opens the sign-in sheet over the editor and continues after it.                             |

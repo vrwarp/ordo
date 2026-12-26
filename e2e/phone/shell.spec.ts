@@ -509,7 +509,7 @@ test('Live now: the plan and its lock count, never the live slide; offline it sa
     await expect(page.locator('[data-live-chip]')).toHaveCount(0);
     await strip.tap();
     await expect(page.locator('[data-live-sheet]')).toHaveText(
-      'A service is running at the venue. Sunday Service and its 1 presentation are locked until it ends. You can look at everything here. Changes are made on a computer or iPad.',
+      'A service is running at the venue. Sunday Service and its 1 presentation are locked until it ends. You can look at everything here.',
     );
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-live-sheet]')).toHaveCount(0);
@@ -550,7 +550,7 @@ async function tapPin(page: Page, pin: string): Promise<void> {
   await ok.tap();
 }
 
-const PHONE_LINE = 'On a phone you can look at everything. Changes are made on a computer or iPad.';
+const PHONE_LINE = 'On a phone you can change songs and plans. Services are run from a computer or iPad.';
 
 test('sign-in on a phone: cap light and never remembered, its line and host, the lockout says when', async ({
   page,
