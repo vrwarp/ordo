@@ -6,10 +6,10 @@ Packages and apps involved:
   bar), `verseTools.ts` (what they do to the deck, and the previews), `bibleText.ts` (lookups), and the pure
   `ops/verseSplit.ts` and `ops/verses.ts`.
 - `packages/domain`: `passage.ts`, the verse marks on a text object, kept in place by `textEdit.ts`.
-- `apps/hub`: `bible.ts` also serves the WEBP, whose text comes with ordo (§6). No new route; the keys, limits and
+- `apps/hub`: `bible.ts` also serves the WEB-P, whose text comes with ordo (§6). No new route; the keys, limits and
   cache of the other translations stay.
 
-**WEBP in this document is a Bible, not a picture**: the World English Bible, Protestant edition. It has nothing to do
+**WEB-P in this document is a Bible, not a picture**: the World English Bible, Protestant edition. It has nothing to do
 with the WebP image format, which ordo also handles. §6 "Its name" says how code keeps the two apart.
 
 Status: built (2026-12-25, 0.20.0). It extends [design/31](31-decks-app.md) W12, which built the lookup, the first splitter
@@ -28,7 +28,7 @@ that verses can move between slides and formatting moves with them.
 
 ## 2. The journeys
 
-Four journeys, most important first, and two conditions that hold in all of them. The examples use the WEBP and
+Four journeys, most important first, and two conditions that hold in all of them. The examples use the WEB-P and
 `e2e/versedeck.ts`, and are tested in `e2e/decks-verses.spec.ts`. The owner ranked 25 candidate journeys on
 2026-12-25. B1 to B4 are made of those ranked medium or higher that are about verses. The order is a judgement from
 that ranking, not a count.
@@ -38,18 +38,19 @@ that ranking, not a count.
 _Saturday night. The speaker is writing a slide called "What fills your mind shapes you". There is a line of their own on
 it, and they want John 3:16 under it. They know the reference._
 
-| The speaker                            | Decks                                                                                                                             |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Clicks an empty box, types `john 3 16` | Shows the verse faintly under the typing, and **Turn into John 3:16 (WEBP)** `Tab` on the frame                                   |
-| Presses `Tab`                          | The box holds "For God so loved the world…" and "— John 3:16 (WEBP)", in the box's own font, size and colour. The box is selected |
-| Presses **ESV** on the frame           | The same box in the ESV                                                                                                           |
-| Carries on with the next box           | Nothing to close or confirm                                                                                                       |
+| The speaker                            | Decks                                                                                                                              |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Clicks an empty box, types `john 3 16` | Shows the verse faintly under the typing, and **Turn into John 3:16 (WEB-P)** `Tab` on the frame                                   |
+| Presses `Tab`                          | The box holds "For God so loved the world…" and "— John 3:16 (WEB-P)", in the box's own font, size and colour. The box is selected |
+| Presses **ESV** on the frame           | The same box in the ESV                                                                                                            |
+| Carries on with the next box           | Nothing to close or confirm                                                                                                        |
 
 Variations:
 
 - **Two or three verses on one slide.** The same again in another box; each keeps its own reference.
 - **Parts of a chapter.** `heb 11:8,17` becomes one box with verses 8 and 17, their numbers shown, and "Hebrews 11:8, 17".
-- **The translation in the reference.** `john 3:16 esv` looks this verse up in the ESV on `Tab`. The next one is in the WEBP again.
+- **The translation in the reference.** `john 3:16 esv` looks this verse up in the ESV on `Tab`; `john 3:16 e` is
+  enough. The next verse starts from the ESV.
 - **Only a mention.** "see Romans 8:28" stays as typed, and nothing is offered.
 - **Too long for the box.** `romans 8 28-39` offers **Make 4 slides** instead.
 - **A slide of its own.** `Ctrl+Enter` makes the verse a new slide and leaves the box alone.
@@ -117,8 +118,8 @@ _The speaker wants "gave" to stand out, and to leave out the end of a long verse
 
 _A church has just installed ordo. No one has asked for a Bible key, and the building's internet is down._
 
-`john 3 16` and `Tab` still gives the verse, in the WEBP. A key adds the ESV and others, a press away. When the ESV cannot be
-reached, a line under the box says so and offers **Use the WEBP**; it is never swapped in unasked.
+`john 3 16` and `Tab` still gives the verse, in the WEB-P. A key adds the ESV and others, a word away. When the ESV cannot be
+reached, a line under the box says so and offers **Use the WEB-P**; it is never swapped in unasked.
 
 ### Always: the publishers' rules are kept without the speaker thinking of them
 
@@ -138,59 +139,71 @@ uses none (§9).
 
 **When it is offered.** The box holds one reference and nothing else ("John 3:16", "jn 3 16", "Rom 8:28-39", "Heb 11:8-10,
 17-19", "John 3:16 ESV"), the
-cursor is in it and typing has paused for about half a second. A reference after other words ("see Romans 8:28") is a
+cursor is in it. A reference after other words ("see Romans 8:28") is a
 citation: nothing is offered. `parseBibleRef` reads only one unbroken range today, and has to learn the space, the comma
 and the translation.
 
 **What is shown.**
 
-- The words of the verse, faint, below what is typed. They are the exact words Tab will insert, and they are
-  only ever the WEBP: no setting and no earlier choice changes that. The cursor does not move.
-- A label on the box's frame: **Turn into John 3:16 (WEBP)** `Tab`, and **New slide** `Ctrl+Enter` (`⌘↵`). It is never wider
+- The words of the verse, faint, below what is typed. They are only ever the WEB-P, which is free and instant: no
+  earlier choice changes that. The cursor does not move.
+- A tag, **WEB-P preview**, just after the typing, so that nobody takes those words for another version.
+- A label on the box's frame: **Turn into John 3:16 (WEB-P)** `Tab`, and **New slide** `Ctrl+Enter` (`⌘↵`). It is never wider
   than the box; under 240 px it goes below the box.
 - Pointing at **New slide** shows the slide dashed in the slide list.
 - Where words are typed in the side panel (a tablet), the same offer stands on the selected box, its two parts as
   buttons.
 
-**Which version it will be.** The label always names it, and says **Look up** only where Tab uses one of the month's
-lookups:
+**Which version Tab gives** (owner, 2026-12-26). The one typed after the reference, else the one used last on this
+computer, at first the WEB-P. Used means put on a slide, chosen on a verse's frame, or picked in **Bible passage**. The label always names
+it, and says **Look up** only where Tab uses one of the month's lookups:
 
-| Typed           | Faint words | Label                                  | After Tab                                     |
-| --------------- | ----------- | -------------------------------------- | --------------------------------------------- |
-| `john 3 16`     | The WEBP    | **Turn into John 3:16 (WEBP)** `Tab`   | The WEBP's words; ESV and others a press away |
-| `john 3 16 esv` | None        | **Look up John 3:16 in the ESV** `Tab` | **Looking up…**, then the ESV's words         |
+| Typed                        | List                          | Label                                 |
+| ---------------------------- | ----------------------------- | ------------------------------------- |
+| `john 3:4`, nothing used yet |                               | **Turn into John 3:4 (WEB-P)** `Tab`  |
+| `john 3:4` and a space       | Every version, how to type it | The same                              |
+| `john 3:4 n`                 | NIV, NIrV                     | **Look up John 3:4 in the NIV** `Tab` |
+| `john 3:4 niv`               |                               | The same                              |
+| `john 3:5`, after that       |                               | **Look up John 3:5 in the NIV** `Tab` |
+| `john 3:5 w`                 | WEB-P                         | **Turn into John 3:5 (WEB-P)** `Tab`  |
 
-In a narrow box the reference is cut short, never the version. **New slide** goes first, below 440 px. If the words turn
-out too long for the box, Tab makes slides of them, as it would for the WEBP.
+- **The list** is how people find out that a version can be typed. It stands under the cursor, marks the one Tab gives,
+  and each line can be pressed, which puts that version in. The first that fits what is typed is the one Tab gives. After
+  `john 3` and a space it waits for a letter, because a verse may follow. With no key there is one version and no list.
+- While the ESV is looked up the label says **Looking up…**. The WEB-P words stay until the ESV's take their place.
+- Where a service gave nothing, **Use the WEB-P** is for that verse only and does not change what Tab gives next.
+- In a narrow box the reference is cut short, never the version, and **New slide** goes first, below 440 px.
+- Two versions of a verse in one box are out of scope.
 
 **What the keys do.**
 
-| Key                | Does                                                                                                     |
-| ------------------ | -------------------------------------------------------------------------------------------------------- |
-| `Tab`              | The box becomes the verse, with "— John 3:16 (WEBP)" under it. The box is selected, with no cursor in it |
-| `Ctrl+Enter`, `⌘↵` | The verse becomes a slide, or slides, after this one (§4), and the box keeps what was typed              |
-| `Escape`           | The offer goes, and does not return until the words change                                               |
-| anything else      | Types as usual                                                                                           |
+| Key                | Does                                                                                                      |
+| ------------------ | --------------------------------------------------------------------------------------------------------- |
+| `Tab`              | The box becomes the verse, with "— John 3:16 (WEB-P)" under it. The box is selected, with no cursor in it |
+| `Ctrl+Enter`, `⌘↵` | The verse becomes a slide, or slides, after this one (§4), and the box keeps what was typed               |
+| `Escape`           | The offer goes, and does not return until the words change                                                |
+| anything else      | Types as usual                                                                                            |
 
 Tab keeps its present meaning wherever there is no offer: a point in a list, a table cell, leaving the canvas.
 
 **Too long for the box.** When the words would have to be drawn under 60 % of the box's size, Tab makes slides instead
-and the label says so: **Romans 8:28–39 (WEBP): Make 4 slides** `Tab`.
+and the label says so: **Romans 8:28–39 (WEB-P): Make 4 slides** `Tab`.
 
 **Afterwards.** While the box is selected its frame shows the translations and **Make it a slide**. Changing the
-translation is one lookup and replaces the words. It is for this verse only. Bold and other formatting stay where the same words are found; if some is lost, or the
+translation is one lookup and replaces the words, and the next verse starts from it. Bold and other formatting stay where the same words are found; if some is lost, or the
 speaker had changed the words, a message says so and Undo brings them back.
 
 **When there is nothing to show.** An unknown verse, or no connection or a limit reached for a translation that is looked
-up: one quiet line under the box gives the reason, and typing is never blocked. Where the WEBP has the verse, the line
-offers it: **Use the WEBP**. ordo never changes the translation by itself.
+up: one quiet line under the box gives the reason, and typing is never blocked. Where the WEB-P has the verse, the line
+offers it: **Use the WEB-P**. ordo never changes the translation by itself.
 
 ## 4. A long reading
 
 **Bible passage** opens a row under the slide. There is no dialog.
 
-- **Passage** and **translation**. In the WEBP the new slides show as you type: dashed in the slide list, and one of
-  them large. The row opens with the translation used there last, at first the WEBP. In one that is looked up, nothing
+- **Passage** and **translation**. In the WEB-P the new slides show as you type: dashed in the slide list, and one of
+  them large. The row opens with the version used last, in a box or here, at first the WEB-P, and one can be
+  typed after the reference too. In one that is looked up, nothing
   is asked for while typing: the button says **Look up in the ESV**, and `Enter` once gets the words and again adds the slides.
   Picking a translation for a reference already typed looks it up at once.
 - **−  4 slides  +**, from the fewest that stay readable to one a verse.
@@ -221,16 +234,16 @@ again.
 
 | Translation    | Where the words come from      | Needs            |
 | -------------- | ------------------------------ | ---------------- |
-| **WEBP**       | Included with ordo, on the hub | Nothing          |
+| **WEB-P**      | Included with ordo, on the hub | Nothing          |
 | ESV            | api.esv.org (design/31 W12)    | The church's key |
 | NIV, NLT, NIrV | API.Bible (design/31 W12)      | The church's key |
 
-**The WEBP is included** (owner, 2026-12-25): the whole Bible, 66 books, in modern English and in the public domain. So:
+**The WEB-P is included** (owner, 2026-12-25): the whole Bible, 66 books, in modern English and in the public domain. So:
 
 - Verses work on the first day, before anyone has added a key, and on a hub with no internet.
 - It uses up no lookups and has no limit on verses: it is left out of the 500-verse warning, the half-a-book rule and
   the cache.
-- The translation list always has it, and it is what a typed reference gives (§9). Slides say "(WEBP)".
+- The translation list always has it, and it is what a typed reference gives (§9). Slides say "(WEB-P)".
 - The public demo, where lookups are turned off today, can use it.
 
 **The text.** Taken from eBible.org's USFM of the updated 66-book edition (`engwebp`) by a script kept in the repository,
@@ -243,20 +256,20 @@ W12 says the hub stores no Bible text of its own. That stays true of the license
 
 **Its name.** ordo already uses `webp` for pictures (file types, uploads, conversions), so:
 
-| Where                                    | Written                                                              |
-| ---------------------------------------- | -------------------------------------------------------------------- |
-| Code, file names, the stored translation | `web-protestant`, `webProtestant`. Never `webp`, in any case         |
-| Data files                               | `web-protestant.json`. Never a name that ends in `.webp`             |
-| Lists and settings                       | "WEBP · World English Bible, Protestant edition", never "WEBP" alone |
-| Slides, beside a reference               | "John 3:16 (WEBP)"                                                   |
-| Documents and commit messages            | The full name at first use                                           |
+| Where                                    | Written                                                                |
+| ---------------------------------------- | ---------------------------------------------------------------------- |
+| Code, file names, the stored translation | `web-protestant`, `webProtestant`. Never `webp`, in any case           |
+| Data files                               | `web-protestant.json`. Never a name that ends in `.webp`               |
+| Lists and settings                       | "WEB-P · World English Bible, Protestant edition", never "WEB-P" alone |
+| Slides, beside a reference               | "John 3:16 (WEB-P)"                                                    |
+| Documents and commit messages            | The full name at first use                                             |
 
 So the stored translation and the label people read are separate for this one, where "ESV" serves as both. Only the
-label map knows the word "WEBP". A search of the code for `webp` finds pictures and that one line.
+label map knows the word "WEB-P". A search of the code for `webp` finds pictures and that one line.
 
 **What must change with it.** `BibleDialog` takes an empty translation list to mean "no keys", and shows pasting and the
-note about adding keys. With the WEBP the list is never empty, so these must ask `configured` instead. The copyright
-page stays tied to the keys; the WEBP needs no notice.
+note about adding keys. With the WEB-P the list is never empty, so these must ask `configured` instead. The copyright
+page stays tied to the keys; the WEB-P needs no notice.
 
 ## 7. Where a passage splits
 
@@ -275,10 +288,10 @@ leaves a short one last.
 
 **By paragraph** instead makes as few breaks as it can inside a paragraph, then shares the paragraphs, then the words.
 The services' plain text does not reliably mark paragraphs and `readVerses` does not keep them, so the starts come from
-the WEBP's, for every translation. A translation's own paragraphs may differ.
+the WEB-P's, for every translation. A translation's own paragraphs may differ.
 
 **Why even words is the default.** Both rules were run on 18 passages that real speakers had split over slides, 8 of the
-owner's and 10 from the sermon decks in `reference/`, with each speaker's own number of slides and the WEBP's
+owner's and 10 from the sermon decks in `reference/`, with each speaker's own number of slides and the WEB-P's
 words:
 
 | Rule             | Same break | Same or one verse off |
@@ -299,7 +312,7 @@ passage?: {
   id: Id;                    // the same on every slide of one reading
   translation: string;       // "ESV", "web-protestant" (§6)
   book: string;
-  provider: string;          // "ordo" (the WEBP), "esv.org", "api.bible", "pasted"
+  provider: string;          // "ordo" (the WEB-P), "esv.org", "api.bible", "pasted"
   fetchedAt: string;
   reading?: boolean;         // its slides were made for it, so it can be spread again; absent: a verse in someone's box
   split?: 'paragraphs';      // absent: even words
@@ -329,22 +342,22 @@ Duplicating a slide gives the copy a new `id`, so that the two are not spread as
 - **The rule: typing never uses a lookup** (owner, 2026-12-26). The other translations can only be asked for so many times
   a month (API.Bible: 5,000 calls for the whole church; esv.org has limits of its own), and a half-typed reference is
   itself a reference: "John 3:1" on the way to "John 3:16". A pause cannot tell the two apart.
-- **The WEBP is on the hub**, so it is asked for with each key typed and is there almost at once, with no pause.
+- **The WEB-P is on the hub**, so it is asked for with each key typed and is there almost at once, with no pause.
 
-  | What the speaker does                                     | WEBP            | ESV, NIV, NLT, NIrV |
+  | What the speaker does                                     | WEB-P           | ESV, NIV, NLT, NIrV |
   | --------------------------------------------------------- | --------------- | ------------------- |
   | Types a reference, in a box or in the passage row         | Shown at once   | No lookup           |
-  | Names a translation after it (`john 3:16 esv`)            | Shown at once   | None until `Tab`    |
+  | Names a version after it (`john 3:16 esv`)                | Shown at once   | None until `Tab`    |
   | `Tab` or `Ctrl+Enter` on **Look up John 3:16 in the ESV** |                 | One                 |
   | Presses it on a verse's frame, or picks it in the row     | At once         | One                 |
   | Presses `Enter` in the row                                | Adds the slides | One; again adds     |
 
   Each separate part ("Hebrews 11:8, 17") is a call of its own. Repeats are answered from Decks' memory and the hub's
-  cache. Until 0.20.0 the translation used last was looked up after half a second's pause, and with a key the ESV came
+  cache. In 0.20.0 the translation used last was looked up after half a second's pause, and with a key the ESV came
   first.
 - **Copyright.** Unchanged from W12: initials with every passage, at most half a book of the ESV, the 500-verse warning
   (`overQuoted`, which must count verses in boxes too), and words never changed by ordo.
-- **Offline.** Slides keep their words, so presenting needs no connection. Adding one from the WEBP needs the hub only;
+- **Offline.** Slides keep their words, so presenting needs no connection. Adding one from the WEB-P needs the hub only;
   the other translations need the hub to reach the internet.
 - **Speed.** The mockup's first version froze for almost 7 s on Psalm 119: it measured every range of verses anew for each
   plan. Measurements must be shared between plans and the size found by halving (1.4 s in the mockup, then under 0.1 s).
@@ -356,7 +369,7 @@ Each step can ship alone.
 
 | Step | What                                                                                 | Size |
 | ---- | ------------------------------------------------------------------------------------ | ---- |
-| V0   | The WEBP on the hub, in today's dialog and in the demo                               | 1    |
+| V0   | The WEB-P on the hub, in today's dialog and in the demo                              | 1    |
 | V1   | `passage` with its marks, kept through every edit; `Slide.scripture` written from it | 2    |
 | V2   | References in parts; the new splitter, behind today's dialog                         | 1    |
 | V3   | A verse in a box: the offer, Tab, Ctrl+Enter, the frame's translations               | 3    |
@@ -367,9 +380,9 @@ V0 needs none of the others, and is useful by itself. V3 to V5 rest on V1. V3 is
 
 **Done when** the journeys of §2 can be done as written, by hand and in an e2e test each, and:
 
-- On a new hub with no keys and no internet, "john 3 16" and Tab gives the verse in the WEBP.
+- On a new hub with no keys and no internet, "john 3 16" and Tab gives the verse in the WEB-P.
 - A `web-protestant` passage and a `.webp` picture on the same slide both save, reopen, export and draw.
-- The WEBP's text in ordo equals the source's, verse by verse, in a test over all 66 books.
+- The WEB-P's text in ordo equals the source's, verse by verse, in a test over all 66 books.
 - Tab in a list and in a table does what it did.
 - Undo after each action gives back the deck exactly, words, formatting and reference.
 - Property tests: after any run of edits every mark still stands before its own verse; spreading a passage over any
@@ -379,7 +392,7 @@ V0 needs none of the others, and is useful by itself. V3 to V5 rest on V1. V3 is
 
 **Built.** All of it, V0 to V5, in one change. The tests are `packages/domain/src/passage.test.ts` (marks through any
 edits), `apps/operator/test/verses.test.ts` (the split, moves and joins, translations), `apps/hub/test/bible.test.ts`
-(the whole WEBP) and `e2e/decks-verses.spec.ts` (a test or two for each journey).
+(the whole WEB-P) and `e2e/decks-verses.spec.ts` (a test or two for each journey).
 
 ## 11. Open questions
 
@@ -390,9 +403,10 @@ edits), `apps/operator/test/verses.test.ts` (the split, moves and joins, transla
 4. **How slides look alike.** "Like slide 3" copies that slide's boxes, art and background. _Default: the first slide in
    the deck that holds a passage, or Plain when there is none._
 5. **The KJV too?** The mockup has it, and it could be included in the same way. In the United Kingdom its printing is
-   a Crown right. _Default: no; the WEBP is enough._
-6. **The short name on slides.** "(WEBP)" may puzzle someone who knows only the image format. "(WEB)" would be wrong: the
-   classic World English Bible has different words in about a quarter of its verses. _Default: "(WEBP)"._
+   a Crown right. _Default: no; the WEB-P is enough._
+6. **The short name on slides.** Settled 2026-12-26: "(WEB-P)", because "WEBP" reads as the image format. "(WEB)" would be
+   wrong: the classic World English Bible has different words in about a quarter of its verses. Slides made before keep
+   "(WEBP)" until their verse is changed, and ordo reads both.
 
 ## 12. As built
 

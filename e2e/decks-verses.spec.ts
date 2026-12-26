@@ -66,13 +66,17 @@ async function open(browser: Browser, opts: { phone?: boolean; picture?: string;
   return { page, slides };
 }
 
-/** A hub with a key for the ESV: its two answers made up, the rest the hub's own. */
+/** A hub with keys for the ESV, the NIV and the NIrV: their answers made up, the rest the hub's own. */
 async function withEsv(page: Page, how: 'up' | 'down') {
   const own = await (await a.get('bible')).json();
-  own.configured.esv = true;
-  own.translations.unshift({ id: 'ESV', name: 'English Standard Version', by: 'esv' });
+  own.configured = { esv: true, apiBible: true };
+  own.translations.unshift(
+    { id: 'ESV', name: 'English Standard Version', by: 'esv' },
+    { id: 'NIV', name: 'New International Version', by: 'apiBible' },
+    { id: 'NIrV', name: 'New International Reader’s Version', by: 'apiBible' },
+  );
   await page.route('**/api/v1/bible', (r) => r.fulfill({ json: own }));
-  await page.route('**/api/v1/bible/passage?*ESV*', (r) =>
+  await page.route(/bible\/passage\?.*translation=(ESV|NIV|NIrV)/, (r) =>
     how === 'down'
       ? r.fulfill({
           status: 502,
@@ -80,7 +84,7 @@ async function withEsv(page: Page, how: 'up' | 'down') {
         })
       : r.fulfill({
           json: {
-            translation: 'ESV',
+            translation: new URL(r.request().url()).searchParams.get('translation'),
             reference: 'John 3:16',
             provider: 'esv.org',
             copyright: 'A copyright line',
@@ -120,7 +124,7 @@ async function luke(page: Page) {
 test('B1: a verse beside my point, in the box’s own look, and Undo gives the typing back', async ({
   browser,
 }) => {
-  // A picture in the WEBP file format on the slide with a verse in the WEBP: two things of one name.
+  // A picture in the WEBP file format on the slide with a verse in the World English Bible: two things of one name.
   const sent = await a.post('media', {
     multipart: { file: { name: 'leaf.webp', mimeType: 'image/webp', buffer: WEBP_PICTURE } },
   });
@@ -141,7 +145,7 @@ test('B1: a verse beside my point, in the box’s own look, and Undo gives the t
 
   await page.keyboard.press('Tab');
   await expect(page.locator('#ordo-text-editor')).toHaveValue(
-    /^For God so loved the world, .* eternal life\.\n— John 3:16 \(WEBP\)$/,
+    /^For God so loved the world, .* eternal life\.\n— John 3:16 \(WEB-P\)$/,
   );
   await expect.poll(async () => boxOf(await slides()).passage?.translation).toBe('web-protestant');
   expect(boxOf(await slides()).style).toMatchObject({ fontFamily: 'Calibri', fontSizePx: 60 });
@@ -152,7 +156,7 @@ test('B1: a verse beside my point, in the box’s own look, and Undo gives the t
   await typeInBox(page, 'heb 11:8,17');
   await page.keyboard.press('Tab');
   await expect(page.locator('#ordo-text-editor')).toHaveValue(
-    /^8 By faith.* 17 By faith.*\n— Hebrews 11:8, 17 \(WEBP\)$/,
+    /^8 By faith.* 17 By faith.*\n— Hebrews 11:8, 17 \(WEB-P\)$/,
   );
   await page.keyboard.press('ControlOrMeta+z');
   await expect(page.locator('#ordo-text-editor')).toHaveValue('heb 11:8,17');
@@ -181,11 +185,11 @@ test('B1: a mention offers nothing, Escape sends the offer away, a slide of its 
   await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.locator('[data-slide-id]')).toHaveCount(5);
   await expect(card(page, 3)).toHaveAttribute('aria-current', 'true');
-  await expect.poll(async () => refsOf(await slides(), 'John')).toEqual(['3:16–17 (WEBP)']);
+  await expect.poll(async () => refsOf(await slides(), 'John')).toEqual(['3:16–17 (WEB-P)']);
   expect(boxOf(await slides()).text).toBe('john 3 16-17');
 
   await typeInBox(page, 'romans 8 28-39');
-  await expect(offer(page)).toContainText(/Romans 8:28–39\(WEBP\): Make \d slides/);
+  await expect(offer(page)).toContainText(/Romans 8:28–39\(WEB-P\): Make \d slides/);
   await page.keyboard.press('Tab');
   await expect.poll(async () => refsOf(await slides(), 'Romans').length).toBeGreaterThan(2);
   // The box is done with, and one Undo gives all of it back.
@@ -202,7 +206,7 @@ test('B2: a long reading on slides that look like the team’s own', async ({ br
   await expect(page.getByLabel('Look')).toHaveValue('v3');
   await expect(page.locator('.verse-draft').first()).toHaveAttribute(
     'aria-label',
-    'New slide 1: Luke 1:26–29 (WEBP)',
+    'New slide 1: Luke 1:26–29 (WEB-P)',
   );
   // One more, one fewer, by paragraph; the cursor stays in the field, so Enter adds them.
   await page.getByRole('button', { name: 'More slides' }).click();
@@ -213,7 +217,7 @@ test('B2: a long reading on slides that look like the team’s own', async ({ br
   await page.keyboard.press('Enter');
   await expect
     .poll(async () => refsOf(await slides(), 'Luke'))
-    .toEqual(['1:26–28 (WEBP)', '1:29–33 (WEBP)', '1:34–37 (WEBP)', '1:38 (WEBP)']);
+    .toEqual(['1:26–28 (WEB-P)', '1:29–33 (WEB-P)', '1:34–37 (WEB-P)', '1:38 (WEB-P)']);
   // The one looked at is open.
   await expect(card(page, 7)).toHaveAttribute('aria-current', 'true');
   await expect(page.locator('.verse-ask')).toHaveCount(0);
@@ -227,8 +231,8 @@ test('B2: a long reading on slides that look like the team’s own', async ({ br
   const drafts = page.locator('.verse-draft');
   await expect(drafts.first()).toHaveAttribute('aria-label', /Hebrews 11:8/);
   while ((await drafts.count()) < 2) await page.getByRole('button', { name: 'More slides' }).click();
-  await expect(drafts.nth(0)).toHaveAttribute('aria-label', 'New slide 1: Hebrews 11:8–10 (WEBP)');
-  await expect(drafts.nth(1)).toHaveAttribute('aria-label', 'New slide 2: Hebrews 11:17–19 (WEBP)');
+  await expect(drafts.nth(0)).toHaveAttribute('aria-label', 'New slide 1: Hebrews 11:8–10 (WEB-P)');
+  await expect(drafts.nth(1)).toHaveAttribute('aria-label', 'New slide 2: Hebrews 11:17–19 (WEB-P)');
   await page.keyboard.press('Escape');
   await expect(drafts).toHaveCount(0);
   await expect(page.locator('[data-slide-id]')).toHaveCount(4);
@@ -251,7 +255,7 @@ test('B3: one verse moves with one press, words stay bold, and a split inside a 
   await luke(page);
   await expect(page.locator('.verse-draft')).toHaveCount(4);
   await page.keyboard.press('Enter');
-  const luke4 = ['1:26–29 (WEBP)', '1:30–33 (WEBP)', '1:34–35 (WEBP)', '1:36–38 (WEBP)'];
+  const luke4 = ['1:26–29 (WEB-P)', '1:30–33 (WEB-P)', '1:34–35 (WEB-P)', '1:36–38 (WEB-P)'];
   await expect.poll(async () => refsOf(await slides(), 'Luke')).toEqual(luke4);
   await card(page, 7).click();
   const bar = page.getByRole('toolbar', { name: 'Where the passage splits' });
@@ -260,7 +264,7 @@ test('B3: one verse moves with one press, words stay bold, and a split inside a 
   await bar.getByRole('button', { name: 'Bring verse 37 here' }).click();
   await expect
     .poll(async () => refsOf(await slides(), 'Luke'))
-    .toEqual(['1:26–29 (WEBP)', '1:30–33 (WEBP)', '1:34–37 (WEBP)', '1:38 (WEBP)']);
+    .toEqual(['1:26–29 (WEB-P)', '1:30–33 (WEB-P)', '1:34–37 (WEB-P)', '1:38 (WEB-P)']);
 
   // Bold on a word; the whole passage spread again keeps it, over three slides.
   await page.mouse.dblclick(...(await spot(page, 1200, 540)));
@@ -334,10 +338,10 @@ test('B4: the words are ordinary text, and a change of translation keeps bold an
     el.setSelectionRange(i, el.value.indexOf('\n'));
   });
   await page.keyboard.type('…');
-  await expect(field).toHaveValue(/should not perish…\n— John 3:16 \(WEBP\)$/);
+  await expect(field).toHaveValue(/should not perish…\n— John 3:16 \(WEB-P\)$/);
   await page.keyboard.press('Escape');
-  const frame = page.getByRole('group', { name: 'John 3:16 (WEBP)' });
-  await expect(frame.getByRole('button', { name: 'WEBP' })).toHaveAttribute('aria-pressed', 'true');
+  const frame = page.getByRole('group', { name: 'John 3:16 (WEB-P)' });
+  await expect(frame.getByRole('button', { name: 'WEB-P' })).toHaveAttribute('aria-pressed', 'true');
   await page.waitForTimeout(700);
   expect(asked).toEqual([]);
   await frame.getByRole('button', { name: 'ESV' }).click();
@@ -363,16 +367,17 @@ test('the ESV cannot be reached: a line says so and offers the World English Bib
 }) => {
   const { page } = await open(browser, { esv: 'down' });
   await typeInBox(page, 'john 3 16 esv');
-  // Nothing is asked for yet, and no words are shown: the label says what Tab would do.
+  // Nothing is asked for yet: the words shown are marked as another version's, the label says what Tab would do.
   await expect(offer(page)).toContainText('Look up John 3:16in the ESV');
-  await expect(page.locator('.verse-ghost')).toHaveCount(0);
+  await expect(page.locator('.verse-ghost')).toBeVisible();
+  await expect(page.locator('.verse-tag')).toHaveText('WEB-P preview');
   await page.keyboard.press('Tab');
   await expect(page.getByText('api.esv.org did not answer.')).toBeVisible();
   await expect(offer(page)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Use the WEBP' }).click();
+  await page.getByRole('button', { name: 'Use the WEB-P' }).click();
   await expect(offer(page)).toContainText('Turn into John 3:16');
   await page.keyboard.press('Tab');
-  await expect(page.locator('#ordo-text-editor')).toHaveValue(/\n— John 3:16 \(WEBP\)$/);
+  await expect(page.locator('#ordo-text-editor')).toHaveValue(/\n— John 3:16 \(WEB-P\)$/);
 });
 
 test('Bible passage: a translation with a monthly limit is asked for once, on Enter, however slowly it is typed', async ({
@@ -397,16 +402,60 @@ test('Bible passage: a translation with a monthly limit is asked for once, on En
   await expect.poll(async () => refsOf(await slides(), 'John')).toEqual(['3:16 (ESV)']);
   expect(asked).toHaveLength(1);
 
-  // Named in a box: one more, on Tab, however long the words stand there; the next verse is in the WEBP again.
-  await typeInBox(page, 'john 3 17 esv');
-  await expect(offer(page)).toContainText('Look up John 3:17');
+  // The box starts from the version used last, and asks for it only on Tab, however long the words stand there.
+  await typeInBox(page, 'john 3 17');
+  await expect(offer(page)).toContainText('Look up John 3:17in the ESV');
   await page.waitForTimeout(900);
   expect(asked).toHaveLength(1);
   await page.keyboard.press('Tab');
   await expect.poll(async () => boxOf(await slides()).text).toMatch(/\n— John 3:16 \(ESV\)$/);
   expect(asked).toHaveLength(2);
-  await typeInBox(page, 'john 3 18');
-  await expect(offer(page)).toContainText('Turn into John 3:18(WEBP)');
+});
+
+test('the version is typed after the reference: a list after a space, the first that fits, and the last one used stays', async ({
+  browser,
+}) => {
+  const { page, slides } = await open(browser, { esv: 'up' });
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    const t = /bible\/passage\?.*translation=(ESV|NIV|NIrV)/.exec(r.url());
+    if (t) asked.push(t[1]!);
+  });
+  const list = page.getByRole('group', { name: 'Bible versions' });
+  await typeInBox(page, 'john 3:16');
+  await expect(offer(page)).toContainText('Turn into John 3:16(WEB-P)');
+  await expect(list).toHaveCount(0);
+  await page.keyboard.type(' ');
+  await expect(list.getByRole('button')).toHaveText([/^ESV/, /^NIV/, /^NIrV/, /^WEB-P/]);
+  await expect(list.getByRole('button', { pressed: true })).toHaveText(/^WEB-P/);
+  await page.screenshot({ path: test.info().outputPath('list.png') });
+  await page.keyboard.type('n');
+  await expect(list.getByRole('button')).toHaveText([/^NIV/, /^NIrV/]);
+  await expect(list.getByRole('button', { pressed: true })).toHaveText(/^NIV/);
+  await expect(offer(page)).toContainText('Look up John 3:16in the NIV');
+  await page.screenshot({ path: test.info().outputPath('n.png') });
+  expect(asked).toEqual([]);
+  await page.keyboard.press('Tab');
+  await expect.poll(async () => boxOf(await slides()).text).toMatch(/\n— John 3:16 \(NIV\)$/);
+  expect(asked).toEqual(['NIV']);
+
+  // The next verse starts from the NIV, still after a reload; a letter goes back to the one that is free.
+  await page.reload();
+  await typeInBox(page, 'john 3:17');
+  await expect(offer(page)).toContainText('Look up John 3:17in the NIV');
+  await expect(page.locator('.verse-tag')).toHaveText('WEB-P preview');
+  await page.screenshot({ path: test.info().outputPath('next.png') });
+  await page.keyboard.type(' w');
+  await expect(offer(page)).toContainText('Turn into John 3:17(WEB-P)');
+  await page.keyboard.press('Tab');
+  await expect.poll(async () => boxOf(await slides()).text).toMatch(/\n— John 3:17 \(WEB-P\)$/);
+  expect(asked).toEqual(['NIV']);
+
+  // Pressed in the list, for a hand on the mouse.
+  await typeInBox(page, 'john 3:18 ');
+  await list.getByRole('button', { name: /^NIrV/ }).click();
+  await expect.poll(async () => boxOf(await slides()).text).toMatch(/ \(NIrV\)$/);
+  expect(asked).toEqual(['NIV', 'NIrV']);
 });
 
 test('on a phone the row, the new slides and the bar can be reached and used', async ({ browser }) => {
@@ -443,5 +492,5 @@ test('on a phone the row, the new slides and the bar can be reached and used', a
   await offer(page)
     .getByRole('button', { name: /^Turn into John 3:16/ })
     .tap();
-  await expect.poll(async () => boxOf(await slides()).text).toMatch(/— John 3:16 \(WEBP\)$/);
+  await expect.poll(async () => boxOf(await slides()).text).toMatch(/— John 3:16 \(WEB-P\)$/);
 });

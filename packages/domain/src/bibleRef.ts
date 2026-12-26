@@ -142,19 +142,40 @@ export function bibleRefText(r: BibleRef): string {
 /** A reference as it is typed in a box or the passage field: a passage in one or more parts, and maybe a translation. */
 export type TypedRef = { parts: BibleRef[]; translation?: string };
 
+const LAST_WORD = /\s\(?([A-Za-z][A-Za-z-]*)\)?$/;
+const bare = (name: string) => name.toLowerCase().replaceAll('-', '');
+/** The names that begin with `typed`, in their own order: "n" is NIV, NLT and NIrV. */
+const namesFrom = (typed: string, names: readonly string[]) =>
+  names.filter((t) => bare(t).startsWith(bare(typed)));
+
+/** The names to show under a reference while one may be typed after it: after a space all, then those that fit. */
+export function namesToOffer(text: string, names: readonly string[]): string[] {
+  const word = LAST_WORD.exec(text.trimEnd())?.[1];
+  if (word) return names.some((t) => bare(t) === bare(word)) ? [] : namesFrom(word, names);
+  // "john 3 " may go on with a verse.
+  return /\s$/.test(text) && readTypedRef(text)?.parts[0]?.verse ? [...names] : [];
+}
+
 /** Parts of one passage at most. */
 const MAX_PARTS = 12;
 
 /**
  * "Heb 11:8-10, 17-19", "John 3:16, 4:2", "john 3:16 esv": the parts in the order of the book, none twice.
- * `translations` are the names that may stand at the end, as people write them. Undefined for anything else.
+ * `translations` are the names that may stand at the end, as people write them; with `start` the beginning of one is
+ * enough, and the first that fits is meant. Undefined for anything else.
  */
-export function readTypedRef(text: string, translations: readonly string[] = []): TypedRef | undefined {
+export function readTypedRef(
+  text: string,
+  translations: readonly string[] = [],
+  start = false,
+): TypedRef | undefined {
   let rest = text.trim();
   let translation: string | undefined;
-  const last = /\s\(?([A-Za-z][A-Za-z-]*)\)?$/.exec(rest);
+  const last = LAST_WORD.exec(rest);
   if (last) {
-    translation = translations.find((t) => t.toLowerCase() === last[1]!.toLowerCase());
+    translation =
+      translations.find((t) => bare(t) === bare(last[1]!)) ??
+      (start ? namesFrom(last[1]!, translations)[0] : undefined);
     if (!translation) return undefined;
     rest = rest.slice(0, last.index).trim();
   }

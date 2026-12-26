@@ -1,10 +1,13 @@
 import {
+  type BibleRef,
   bibleRefText,
+  namesToOffer,
   parseBibleRef,
   passageLabel,
   passageRef,
   type Presentation,
   readTypedRef,
+  replaceText,
   type Slide,
   type TextObject,
   translationLabel,
@@ -12,7 +15,15 @@ import {
   type VerseMark,
   WEB_PROTESTANT,
 } from '@ordo/domain';
-import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { fmtShortcut, isMac } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { onFontsChanged } from '../../services/fonts.ts';
@@ -117,23 +128,53 @@ const over = (o: TextObject, scale: number): CSSProperties => ({
 const placeOf = (o: TextObject, scale: number) =>
   o.box.w * scale < 240 ? ' under free' : o.box.y * scale < 34 ? ' under' : '';
 
+/** The typed line of a box, in slide units from the box's corner. */
+export type TypedLine = { from: number; to: number; top: number; h: number };
+
+/** Room for the tag and the list, in px. */
+const TAG_W = 116;
+const LIST_W = 200;
+
+/** `parts` in `translation`, asked for while there is one. */
+function useFound(
+  translation: string | undefined,
+  parts: readonly BibleRef[] | undefined,
+): { found?: Found; error?: string } {
+  const key = translation && parts ? `${translation}|${typedRefText(parts)}` : undefined;
+  const [got, setGot] = useState<{ key: string; found?: Found; error?: string }>();
+  useEffect(() => {
+    if (!key || !translation || !parts) return;
+    let off = false;
+    lookUp(translation, parts).then(
+      (found) => !off && setGot({ key, found }),
+      (e) => !off && setGot({ key, error: errorText(e) }),
+    );
+    return () => {
+      off = true;
+    };
+  }, [key, translation, parts]);
+  return key && got?.key === key ? got : {};
+}
+
 /**
  * The offer on box `o`, being typed in, while it holds only a reference: its words faintly below the typing, and what
- * Tab and Ctrl+Enter do. The cursor does not move and typing goes on as usual. `caretEnd`: the bottom of the typed
- * line, in slide units from the box's top.
+ * Tab and Ctrl+Enter do. The cursor does not move and typing goes on as usual. The faint words are only ever the
+ * Bible that comes with ordo, and a tag says so: a service's lookups are few, so a translation of theirs is looked up
+ * on Tab, and the label names it (design/33 §3, §9).
  */
 export function VerseOffer({
   p,
   o,
   scale,
-  caretEnd,
+  line,
 }: {
   p: Presentation;
   o: TextObject;
   scale: number;
-  caretEnd: number;
+  line: TypedLine;
 }) {
   const bible = useBible();
+  const { status } = bible;
   const fonts = useFontTick();
   const slideId = useEditor((s) => s.slideId);
   const text = o.text.trim();
@@ -141,81 +182,74 @@ export function VerseOffer({
   useEffect(() => {
     if (maybe) void loadBible();
   }, [maybe]);
-  const typed = useMemo(
-    () => (maybe ? readTypedRef(text, typedNames(bible.status)) : undefined),
-    [maybe, text, bible.status],
-  );
-  // "Use the WEBP" is for these words only: "john 3:16 esv", when the ESV cannot be reached.
-  const [instead, setInstead] = useState<string>();
-  // Only the Bible that comes with ordo is shown for typing: a service's lookups are few, so a translation the words
-  // name is looked up on Tab, and the label says so (design/33 §9).
-  const own = bible.status?.translations.some((t) => t.id === WEB_PROTESTANT) ? WEB_PROTESTANT : '';
+  const names = useMemo(() => typedNames(status), [status]);
+  const typed = useMemo(() => (maybe ? readTypedRef(text, names, true) : undefined), [maybe, text, names]);
+  // Pressed for these words only: one of the list, or the World English Bible where a service gave nothing.
+  const [pick, setPick] = useState<{ text: string; id: string; once?: true }>();
+  const picked = pick?.text === text ? pick : undefined;
+  const own = status?.translations.some((t) => t.id === WEB_PROTESTANT) ? WEB_PROTESTANT : '';
   const translation =
-    (instead !== text && typed?.translation && typedTranslation(bible.status, typed.translation)) || own;
+    picked?.id ||
+    (typed?.translation && typedTranslation(status, typed.translation)) ||
+    chosenTranslation(bible);
+  const free = translation === WEB_PROTESTANT;
   const [quiet, setQuiet] = useState<string>();
   const ref = typed && typedRefText(typed.parts);
   const key = ref && translation ? `${translation}|${ref}` : undefined;
-  const [got, setGot] = useState<{ key: string; found?: Found; error?: string }>();
-  const here = got?.key === key ? got : undefined;
-  // Tab before the words have come: done when they have, if they are still wanted.
-  const wanted = useRef<'take' | 'slide' | undefined>(undefined);
-  const [hurry, setHurry] = useState<string>();
-  const free = translation === WEB_PROTESTANT;
-  useEffect(() => {
-    if (!key || !typed || quiet === text || !(free || hurry === key)) return;
-    let off = false;
-    lookUp(translation, typed.parts).then(
-      (found) => !off && setGot({ key, found }),
-      (e) => !off && setGot({ key, error: errorText(e) }),
-    );
-    return () => {
-      off = true;
-    };
-  }, [key, typed, translation, free, hurry, quiet, text]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another reference is another wish
-  useEffect(() => {
-    wanted.current = undefined;
-    setHurry(undefined);
-  }, [key]);
+  // What was pressed before the words had come: done when they have, if the box still says the same.
+  const [wanted, setWanted] = useState<{ key: string; text: string; what: 'take' | 'slide' }>();
+  const hurry = !!key && wanted?.key === key && wanted.text === text;
+  useEffect(() => setWanted((w) => (w && w.text !== text ? undefined : w)), [text]);
 
-  const found = here?.found;
+  const parts = quiet === text ? undefined : typed?.parts;
+  const shown = useFound(own, parts);
+  const got = useFound(!free && hurry ? translation : undefined, parts);
+  const here = free ? shown : got;
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: `fonts`: measured again in the font that came
-  const made = useMemo(() => {
-    if (!found) return undefined;
-    let box = verseInBox(o, found, now());
-    const run = mainRun(o);
-    const size = boxFitter(box, measureFor(box), run.sizeScale)(box.text);
-    if (size < 1 && box.style.autofit === 'none')
-      box = { ...box, style: { ...box.style, autofit: 'shrink' } };
-    const slides = slidesFor(p, slideId, found);
-    return { box, size, slides, many: size < TIGHT, name: passageRef(found.book, box.passage.marks) };
-  }, [found, o, p, slideId, fonts]);
+  const fit = useCallback(
+    (found: Found) => {
+      let box = verseInBox(o, found, now());
+      const run = mainRun(o);
+      const size = boxFitter(box, measureFor(box), run.sizeScale)(box.text);
+      if (size < 1 && box.style.autofit === 'none')
+        box = { ...box, style: { ...box.style, autofit: 'shrink' } };
+      const slides = slidesFor(p, slideId, found);
+      return { box, size, slides, many: size < TIGHT, name: passageRef(found.book, box.passage.marks) };
+    },
+    [o, p, slideId, fonts],
+  );
+  const preview = useMemo(() => shown.found && fit(shown.found), [shown.found, fit]);
+  const paid = useMemo(() => got.found && fit(got.found), [got.found, fit]);
+  const made = free ? preview : paid;
 
   const ghost = useMemo(() => {
-    if (!made || made.many) return undefined;
-    const { passage: _, ...box } = made.box;
+    if (!preview || preview.many) return undefined;
+    const { passage: _, ...all } = preview.box;
+    // Under a label that names another version, the reference stands without this one's name.
+    const box = free ? all : replaceText(all, all.text.lastIndexOf(' ('), all.text.length, '');
     const { fontSizePx, insets, padding } = o.style;
     return {
-      top: caretEnd - (insets?.t ?? padding),
+      top: line.top + line.h - (insets?.t ?? padding),
       o: {
         ...box,
         box: { ...o.box, h: 1080, rotation: 0 },
-        style: { ...o.style, fontSizePx: fontSizePx * made.size, valign: 'top', autofit: 'none' },
+        style: { ...o.style, fontSizePx: fontSizePx * preview.size, valign: 'top', autofit: 'none' },
       } as TextObject,
     };
-  }, [made, o, caretEnd]);
+  }, [preview, free, o, line.top, line.h]);
 
   const act = {
     take: () => {
       if (!made || !slideId) {
-        wanted.current = 'take';
-        setHurry(key);
+        if (key) setWanted({ key, text, what: 'take' });
         return;
       }
       if (made.many) {
         act.slide(true);
         return;
       }
+      if (!picked?.once) rememberTranslation(translation);
       change((q) => updateObject(q, slideId, o.id, () => made.box));
       stopInlineEditing();
       selectObject(o.id);
@@ -224,17 +258,17 @@ export function VerseOffer({
     /** A slide of its own; the box is emptied when the words were too long for it. */
     slide: (empty = false) => {
       if (!made || !slideId) {
-        wanted.current = 'slide';
-        setHurry(key);
+        if (key) setWanted({ key, text, what: 'slide' });
         return;
       }
+      if (!picked?.once) rememberTranslation(translation);
       stopInlineEditing();
       const id = o.id;
       addVerseSlides(made.slides, 0, (q) => (empty ? withoutWords(q, slideId, id) : q));
     },
     dismiss: () => setQuiet(text),
   };
-  const live = !!key && quiet !== text && !here?.error;
+  const live = !!key && quiet !== text && !here.error;
   const latest = useRef(act);
   latest.current = act;
   useLayoutEffect(() => {
@@ -248,23 +282,27 @@ export function VerseOffer({
     });
     return () => setOfferKeys(undefined);
   }, [live, o.id, o.text]);
+  const due = made && hurry ? wanted?.what : undefined;
   useEffect(() => {
-    const what = made && wanted.current;
-    if (!what) return;
-    wanted.current = undefined;
-    latest.current[what]();
-  }, [made]);
+    if (!due) return;
+    setWanted(undefined);
+    latest.current[due]();
+  }, [due]);
   useEffect(() => () => showDraft(undefined), []);
 
   if (!key || quiet === text) return null;
-  if (here?.error) {
-    const other = own && translation !== own;
+  if (here.error) {
     return (
       <div className="verse-over" style={over(o, scale)}>
         <div className="verse-say" role="status">
           <span>{here.error}</span>
-          {other && (
-            <button type="button" className="small" onMouseDown={keep} onClick={() => setInstead(text)}>
+          {own && !free && (
+            <button
+              type="button"
+              className="small"
+              onMouseDown={keep}
+              onClick={() => setPick({ text, id: own, once: true })}
+            >
               Use the {translationLabel(WEB_PROTESTANT)}
             </button>
           )}
@@ -274,19 +312,38 @@ export function VerseOffer({
   }
   if (!made && free) return null;
   const n = made?.slides.length ?? 1;
-  const many = !!made?.many;
+  const many = !!(made ?? preview)?.many;
   // The version is its own part: a narrow box may cut the reference short, never the version.
   const label = translationLabel(translation);
   const [what, version] = !made
-    ? [`${hurry === key ? 'Looking up' : 'Look up'} ${ref}`, `in the ${label}`]
+    ? [`${hurry ? 'Looking up' : 'Look up'} ${ref}`, `in the ${label}${many ? ': Make slides' : ''}`]
     : many
       ? [made.name, `(${label}): Make ${n === 1 ? 'a slide' : `${n} slides`}`]
       : [`Turn into ${made.name}`, `(${label})`];
   const point = () => made && showDraft({ after: slideId, slides: made.slides, at: -1 });
+  const offered = names.length > 1 && !hurry ? namesToOffer(o.text, names) : [];
+  const right = (1920 - o.box.x) * scale;
+  const end = line.to * scale;
   return (
     <>
       <div className="verse-over" style={over(o, scale)}>
-        {ghost && <Ghost o={ghost.o} y={ghost.top * scale} scale={scale} />}
+        {ghost && (
+          <>
+            <Ghost o={ghost.o} y={ghost.top * scale} scale={scale} />
+            <span
+              className="verse-tag"
+              aria-hidden
+              style={{
+                top: (line.top + line.h / 2) * scale,
+                ...(end + TAG_W <= right
+                  ? { left: end + 10 }
+                  : { right: (o.box.w - line.from) * scale + 10 }),
+              }}
+            >
+              {translationLabel(WEB_PROTESTANT)} preview
+            </span>
+          </>
+        )}
         <div className={`verse-label${placeOf(o, scale)}`} role="group" aria-label="Bible verse">
           <button
             type="button"
@@ -312,9 +369,45 @@ export function VerseOffer({
             </button>
           )}
         </div>
+        {offered.length > 0 && (
+          <div
+            className="verse-names"
+            role="group"
+            aria-label="Bible versions"
+            style={{
+              top: (line.top + line.h) * scale + 4,
+              left: Math.min(end, right - LIST_W - 4),
+              width: LIST_W,
+            }}
+          >
+            {offered.map((name) => {
+              const id = typedTranslation(status, name)!;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={id === translation}
+                  onMouseDown={keep}
+                  onClick={() => {
+                    setPick({ text, id });
+                    setWanted({ key: `${id}|${ref}`, text, what: 'take' });
+                  }}
+                >
+                  <b>{name}</b>
+                  <span>
+                    add <i>{name.toLowerCase().replace('-', '')}</i>
+                  </span>
+                  {id === translation && <kbd>Tab</kbd>}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
       <span className="sr-only" role="status">
-        {`${what} ${version}: Tab.${many ? '' : ` New slide: ${NEW_SLIDE}.`}`}
+        {`${what} ${version}: Tab.${many ? '' : ` New slide: ${NEW_SLIDE}.`}${
+          offered.length ? ` Or add ${offered.join(', ')}.` : ''
+        }`}
       </span>
     </>
   );
@@ -337,6 +430,7 @@ export function VerseFrame({ o, scale }: { o: TextObject; scale: number }) {
     setFailed('');
     try {
       await retranslate(o, id);
+      rememberTranslation(id);
     } catch (e) {
       setFailed(errorText(e));
     } finally {
@@ -430,10 +524,10 @@ export function PassageRow({ p, onClose }: { p: Presentation; onClose: () => voi
     return () => showDraft(undefined);
   }, []);
 
-  const read = useMemo(() => readTypedRef(typed, typedNames(status)), [typed, status]);
+  const read = useMemo(() => readTypedRef(typed, typedNames(status), true), [typed, status]);
   const [instead, setInstead] = useState<string>();
   const named = read?.translation && typedTranslation(status, read.translation);
-  const translation = named ? (instead === typed ? WEB_PROTESTANT : named) : chosenTranslation(bible);
+  const translation = instead === typed ? WEB_PROTESTANT : named || chosenTranslation(bible);
   const ref = read && typedRefText(read.parts);
   const key = !pasting && ref && translation ? `${translation}|${ref}` : undefined;
   // Typing alone never asks a service with a monthly limit: picking the translation or Enter does.
@@ -499,7 +593,7 @@ export function PassageRow({ p, onClose }: { p: Presentation; onClose: () => voi
   const add = () => {
     if (toAsk) setAsked({ key });
     if (!made) return;
-    if (!pasting) rememberTranslation(translation);
+    if (!pasting && instead !== typed) rememberTranslation(translation);
     const slides = made.slides;
     showDraft(undefined);
     if (addVerseSlides(slides, at)) onClose();
@@ -552,6 +646,7 @@ export function PassageRow({ p, onClose }: { p: Presentation; onClose: () => voi
           aria-label="Translation"
           value={translation}
           onChange={(e) => {
+            setInstead(undefined);
             rememberTranslation(e.target.value);
             if (ref) setAsked({ key: `${e.target.value}|${ref}` });
             again();
@@ -627,11 +722,7 @@ export function PassageRow({ p, onClose }: { p: Presentation; onClose: () => voi
           {say ?? (ref ? (read.parts.length > 1 ? ref : bibleRefText(read.parts[0]!)) : '')}
         </span>
         {web && (
-          <button
-            type="button"
-            className="small"
-            onClick={() => (named ? setInstead(typed) : rememberTranslation(WEB_PROTESTANT))}
-          >
+          <button type="button" className="small" onClick={() => setInstead(typed)}>
             Use the {translationLabel(WEB_PROTESTANT)}
           </button>
         )}
