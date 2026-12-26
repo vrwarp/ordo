@@ -991,8 +991,9 @@ test('the edit layer across multi-select, a group, undo and z order: no remount,
     await page.getByRole('menuitem', { name: item }).click();
   };
   await expect.poll(async () => Object.keys((await probe()).ids).length, { timeout: 10_000 }).toBe(6);
+  // The first draw with every node cached lands a frame after the nodes are there.
+  await expect.poll(async () => (await probe()).diff, { timeout: 5_000 }).toBe(0);
   const base = await probe();
-  expect(base.diff).toBe(0);
   const during = async (label: string) => {
     const d = await probe();
     expect(d.ids, label).toEqual(base.ids);
