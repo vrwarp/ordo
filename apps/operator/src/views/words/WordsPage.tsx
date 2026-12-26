@@ -18,7 +18,7 @@ import { LookPreviews } from '../editor/LookPreviews.tsx';
 import { mergePair, moveSlide, resetSlideToTheme, setTitleSlide, updateSlide } from '../editor/ops.ts';
 import { Steps, useDraftEditing, WaitsBar } from '../editor/phone/PhoneParts.tsx';
 import { duplicateOnPhone, sectionStays, slideStays } from '../editor/phone/phoneSlides.ts';
-import { useKeyboardUp, useViewportHeight } from '../editor/phone/viewport.ts';
+import { useKeyboardUp, useViewportHeight } from '../../components/viewport.ts';
 import { done } from '../editor/phoneDraft.ts';
 import { ReflowLines } from '../editor/ReflowLines.tsx';
 import { flatSlides } from '../editor/slideList.ts';

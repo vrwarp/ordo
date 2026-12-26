@@ -8,7 +8,7 @@ import { ClosedBar, NotYoursBar } from '../../views/editor/ClosedBar.tsx';
 import { LayoutTiles, LockBar, PeopleHere, SlidePic } from '../../views/editor/DeckTools.tsx';
 import { change, selectObject, selectSlide, useEditor } from '../../views/editor/editorStore.ts';
 import { Steps, useDraftEditing, WaitsBar } from '../../views/editor/phone/PhoneParts.tsx';
-import { useViewportHeight } from '../../views/editor/phone/viewport.ts';
+import { useViewportHeight } from '../../components/viewport.ts';
 import { done } from '../../views/editor/phoneDraft.ts';
 import { duplicateOnPhone, slideStays } from '../../views/editor/phone/phoneSlides.ts';
 import { deleteSlideAction } from '../../views/editor/slideActions.ts';

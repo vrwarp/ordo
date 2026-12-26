@@ -32,7 +32,7 @@ import {
 } from '../../views/editor/textFormat.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { Steps } from '../../views/editor/phone/PhoneParts.tsx';
-import { useKeyboardUp } from '../../views/editor/phone/viewport.ts';
+import { useKeyboardUp } from '../../components/viewport.ts';
 import type { Part } from './phoneEdit.ts';
 import { PhoneSheet } from './PhoneSheet.tsx';
 

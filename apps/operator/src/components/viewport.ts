@@ -1,25 +1,33 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-/** The height left over the keyboard, as `--ph-h`: iOS lays its keyboard over a page and leaves its height as it was. */
-export function useViewportHeight(): void {
+let users = 0;
+
+/**
+ * What the keyboard leaves of the screen, as `--ph-h` and `--ph-top` for as long as anyone asks: iOS, and Chrome on Android,
+ * lay the keyboard over a page and leave its height as it was. A page that is pinched larger keeps its size.
+ */
+export function useViewportHeight(on = true): void {
   useLayoutEffect(() => {
     const vv = window.visualViewport;
-    if (!vv) return;
+    if (!vv || !on) return;
+    const s = document.documentElement.style;
     const set = () => {
-      const s = document.documentElement.style;
-      s.setProperty('--ph-h', `${Math.round(vv.height)}px`);
-      s.setProperty('--ph-top', `${Math.round(vv.offsetTop)}px`);
+      const zoomed = vv.scale > 1.01;
+      s.setProperty('--ph-h', `${Math.round(vv.height * vv.scale)}px`);
+      s.setProperty('--ph-top', `${zoomed ? 0 : Math.round(vv.offsetTop)}px`);
     };
+    users++;
     set();
     vv.addEventListener('resize', set);
     vv.addEventListener('scroll', set);
     return () => {
       vv.removeEventListener('resize', set);
       vv.removeEventListener('scroll', set);
-      document.documentElement.style.removeProperty('--ph-h');
-      document.documentElement.style.removeProperty('--ph-top');
+      if (--users > 0) return;
+      s.removeProperty('--ph-h');
+      s.removeProperty('--ph-top');
     };
-  }, []);
+  }, [on]);
 }
 
 /** Whether the keyboard is up: there is much less to see than there was. A keyboard on the table takes nothing. */

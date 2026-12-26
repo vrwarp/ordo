@@ -1,6 +1,14 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { portOf } from '../ports.ts';
-import { layoutChecks, phoneSlot, signInPhone, startPhoneHub, watchRefusals } from './phonehelpers.ts';
+import {
+  behindKeyboard,
+  layoutChecks,
+  phoneKeyboard,
+  phoneSlot,
+  signInPhone,
+  startPhoneHub,
+  watchRefusals,
+} from './phonehelpers.ts';
 
 /**
  * A plan on a phone (design/28 §17.8): read, changed, undone, copied and put back, and kept for where there is no network.
@@ -71,6 +79,7 @@ test('a plan is changed on a phone, and every change can be taken back', async (
     const { ids, next, get } = await seed(api);
     const order = async () => (await get()).items.map((i) => i.presentationId);
     const p = await phone(browser);
+    const keyboard = await phoneKeyboard(p);
     const refusals = watchRefusals(p);
     await signInPhone(p, url);
     await p.goto(`${url}#/playlists`);
@@ -95,6 +104,11 @@ test('a plan is changed on a phone, and every change can be taken back', async (
     await tap(p, 'Add a song or deck');
     await p.getByRole('searchbox', { name: 'Search songs and decks' }).fill('fount');
     await expect(p.locator('[data-plan-add] li')).toHaveCount(1);
+    // What was found stands above the keyboard, and the sheet comes down with it.
+    await keyboard.up(true);
+    await expect.poll(() => behindKeyboard(p.locator('[data-plan-add] li button'))).toBe(0);
+    await expect(p.getByRole('dialog').getByRole('button', { name: 'Close' })).toBeInViewport();
+    await keyboard.up(false);
     await shot(p, 'add');
     await p.locator('[data-plan-add] li button').tap();
     await expect.poll(order).toEqual(ids);
@@ -144,7 +158,12 @@ test('a plan is changed on a phone, and every change can be taken back', async (
     await tap(p, 'Copy for a new date…');
     await p.locator('[data-plan-copy]').getByLabel('Date').fill(day(30));
     await p.locator('[data-plan-copy]').getByLabel('Name').fill('The month after');
+    await keyboard.up(true);
+    await expect
+      .poll(() => behindKeyboard(p.getByRole('button', { name: 'Make the copy', exact: true })))
+      .toBe(0);
     await tap(p, 'Make the copy');
+    await keyboard.up(false);
     await expect(p.locator('[data-compact-header] h1')).toHaveText('The month after');
     const copy = await get(new URL(p.url()).hash.split('/')[2]);
     expect(copy.serviceDate).toBe(day(30));

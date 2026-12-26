@@ -157,7 +157,8 @@
 /* ---- sheets ---- */
 .ph-backdrop {
   position: fixed;
-  inset: 0;
+  inset: var(--ph-top, 0) 0 auto;
+  height: var(--ph-h, 100dvh);
   z-index: 90;
   display: flex;
   align-items: flex-end;

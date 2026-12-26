@@ -5,7 +5,7 @@ import { layoutSlide } from '../../apps/operator/src/views/editor/ops/layouts.ts
 import { HubProcess } from '../hubproc.ts';
 import { portOf } from '../ports.ts';
 import { touchDevice } from '../touchdevice.ts';
-import { EDIT_PIN, layoutChecks, phoneSlot } from './phonehelpers.ts';
+import { behindKeyboard, EDIT_PIN, layoutChecks, phoneKeyboard, phoneSlot } from './phonehelpers.ts';
 
 /**
  * Decks on a phone (design/28 §17.3 to §17.5): a deck's words, photos and slides are changed there, and what is changed
@@ -275,6 +275,7 @@ test('a new deck gets slides, another layout and moved boxes, and goes back to a
   await hub.start();
   try {
     const p = await phone(browser);
+    const keyboard = await phoneKeyboard(p);
     await p.goto(decks);
     await p.locator('input.pin').fill(EDIT_PIN);
     await tap(p, 'OK');
@@ -291,6 +292,10 @@ test('a new deck gets slides, another layout and moved boxes, and goes back to a
 
     await tap(p, 'Deck settings');
     await p.getByRole('textbox', { name: 'Name' }).fill('Harvest sermon');
+    // The sheet stands on the keyboard.
+    await keyboard.up(true);
+    await expect.poll(() => behindKeyboard(p.getByRole('dialog'))).toBe(0);
+    await keyboard.up(false);
     await shot(p, 'deck-sheet');
     await tap(p, 'Close');
     await tap(p, 'New slide');

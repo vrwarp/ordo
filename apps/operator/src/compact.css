@@ -207,6 +207,9 @@ html[data-layout="compact"] .compact-wide {
 
 /* ---- sheets: every dialog from the bottom, full width (components/Dialog.tsx's compact branch) ---- */
 html[data-layout="compact"] .backdrop.sheet-backdrop {
+  /* What the keyboard leaves of the screen (components/viewport.ts). */
+  inset: var(--ph-top, 0) 0 auto;
+  block-size: var(--ph-h, 100dvh);
   align-items: flex-end;
   justify-content: stretch;
 }
@@ -214,7 +217,7 @@ html[data-layout="compact"] .dialog.sheet {
   inline-size: 100%;
   min-inline-size: 0;
   max-inline-size: none;
-  max-block-size: calc(100dvh - var(--safe-top));
+  max-block-size: calc(var(--ph-h, 100dvh) - var(--safe-top));
   border-radius: 12px 12px 0 0;
   border-inline: 0;
   border-block-end: 0;
@@ -257,8 +260,8 @@ html[data-layout="compact"] .dialog.sheet video {
 }
 @media (max-height: 499px) {
   html[data-layout="compact"] .dialog.sheet {
-    block-size: 100dvh;
-    max-block-size: 100dvh;
+    block-size: var(--ph-h, 100dvh);
+    max-block-size: var(--ph-h, 100dvh);
     border-radius: 0;
   }
 }
