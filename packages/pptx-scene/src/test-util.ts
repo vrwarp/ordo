@@ -519,8 +519,8 @@ export function chartXml(values: number[] = [3, 5, 2], color = 'C00000'): string
 }
 
 /**
- * `chartXml` as a 3-D column chart (`c:view3D`, `c:bar3DChart`): a chart ordo never reads (`chart.ts` leaves 3-D to
- * LibreOffice), so it stays a residual element whether charts are on or off (track K). For tests whose chart stands
+ * `chartXml` as a 3-D chart of cylinders (`c:bar3DChart`, `c:shape`): a chart ordo never reads (`chart.ts` leaves them
+ * to LibreOffice), so it stays a residual element whether charts are on or off (track K). For tests whose chart stands
  * for "something LibreOffice draws".
  */
 export function chart3dXml(values: number[] = [3, 5, 2], color = 'C00000'): string {
@@ -530,7 +530,7 @@ export function chart3dXml(values: number[] = [3, 5, 2], color = 'C00000'): stri
       '<c:view3D><c:rotX val="15"/><c:rotY val="20"/><c:rAngAx val="1"/></c:view3D><c:plotArea>',
     )
     .replace('<c:barChart>', '<c:bar3DChart>')
-    .replace('</c:barChart>', '</c:bar3DChart>');
+    .replace('</c:barChart>', '<c:shape val="cylinder"/></c:bar3DChart>');
 }
 
 /** Add a part (with a content-type override when `contentType` is given) to a built deck. */
