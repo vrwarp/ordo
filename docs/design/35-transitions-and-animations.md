@@ -49,7 +49,7 @@ not be opened from the build environment. Check it against the product before re
 animation or transition. The way in is therefore the PowerPoint file Google exports, or possibly the clipboard
 (design/31 §4.6), which has not been looked at.
 
-**What the exported file holds** (read 2026-12-26 from a test deck made in Google Slides, 9 slides). Transitions and
+**What the exported file holds** (read 2026-12-26 from a test deck made in Google Slides, 12 slides). Transitions and
 animations are both there, as ordinary PowerPoint ones. The deck's seven transitions match Google's menu in number and order,
 so the names on the left are taken from that order:
 
@@ -66,7 +66,13 @@ so the names on the left are taken from that order:
 - Every transition says `spd="med"` and none has `p14:dur`, so the file gives no exact duration. ordo reads that as 750 ms.
 - Animations keep their start (click, with, after) and duration. Seen: Appear, Fade in and Zoom out (`exit`, preset 23: width
   and height to 0). There is no `p:bldLst`, and most `p:cTn` have no `id`, so the reader must need neither.
-- Not seen yet: "By paragraph", Fly in and out, Spin, Zoom in, Fade out, Disappear.
+- **By paragraph** is one click effect for each paragraph, aimed as PowerPoint aims it (`p:txEl`/`p:pRg st end`).
+- **Fly in** is preset 2 from all four sides (subtype 8 left, 2 right, 1 top, 4 bottom). It starts exactly one slide width or
+  height away (`#ppt_x-1`), where PowerPoint starts just outside the edge. So the reader takes the distance from the file.
+- **Spin** is an emphasis (`emph`, preset 8, `p:animRot by="-21600000"`): one full turn, anticlockwise.
+- One effect (Fly in from top) has a duration of 1 ms where the others have 1,000. Whether it was set to 0 seconds or Google
+  wrote it so is not known.
+- Not seen, and expected to be the same backwards: Fly out, Fade out, Disappear, Zoom in.
 
 ## 3. What real decks use
 
@@ -234,7 +240,8 @@ that an import can hold.
 ### 5.4 Files in and out
 
 - **PowerPoint in**: read the main sequence of `p:timing` into `build`. The behaviours (`animEffect filter="wipe(left)"`)
-  say what is drawn, the preset number only what it is called. Exits and emphasis: exits yes, emphasis dropped and reported.
+  say what is drawn, the preset number only what it is called. Exits are read. Of the emphasis
+  effects only Spin is, since Google has it; the others are dropped and reported.
 - **PowerPoint out**: transitions can be written at once. Animations cannot while each slide is one picture; they
   could once objects are exported.
 - **Google in**: the same reader, for an exported file (§2). The clipboard is still to be looked at.
@@ -248,7 +255,7 @@ that an import can hold.
 | 2     | The masks, shifts and turns, for transitions and animations; written to the PowerPoint export        | 56 of 70 decks have the right transitions; 61 % of animated slides are exact  |
 | 3     | The Animate panel; the transition of one slide                                                | Decks made in ordo can have them                                              |
 | 4     | Moving parts: Float, Fly, Zoom, Peek, Spin                                                    | 94 % of animated slides are exact; Google's list is covered |
-| Later | Morph, by letter, emphasis                                                                    | Only if the counts of phase 0 ask for it                                      |
+| Later | Morph, by letter, emphasis but Spin                                                           | Only if the counts of phase 0 ask for it                                      |
 
 Phase 3 can come before 2 if making decks in ordo matters more than imports. Motion paths, triggers and animation sounds are left
 out.
@@ -261,5 +268,3 @@ against a count from the XML. Missed frames during an effect at 4K.
 
 1. **Do imported clicks count in Booth?** Suggested: on in Decks; in Booth off, with a switch on the playlist item, since a volunteer
    counts one GO per slide.
-2. **A second, small Google sample would help**: a list animated "By paragraph", Fly in from two sides, and Spin. Phases 1 and 2
-   do not wait for it.
