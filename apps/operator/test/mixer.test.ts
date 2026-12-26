@@ -7,6 +7,7 @@ import {
   asOwn,
   families,
   freeName,
+  isKnown,
   layerValue,
   MIX_LAYERS,
   mixName,
@@ -72,6 +73,37 @@ describe('the light and the words', () => {
     for (const [place] of WORD_PLACES) good(withWords(NEW_MIX, place), place);
     expect(withWords(withWords(NEW_MIX, 'top'), 'middle')).toEqual(NEW_MIX);
     expect(motionScene({ ...NEW_MIX, words: 'later' })).toBeUndefined();
+  });
+});
+
+describe('whether a recipe is known', () => {
+  const both = (spec: GeneratedSpec) => {
+    expect(isKnown(spec), JSON.stringify(spec)).toBe(motionScene(spec) !== undefined);
+    return isKnown(spec);
+  };
+
+  it('is answered as the engine answers it: every option, one nobody knows, and any mix', () => {
+    const options = [...optionLayers, 'symbolStyle', 'shadeBlend', 'shapeBlend', 'dustBlend'] as const;
+    let n = 0;
+    for (const field of options) {
+      const list = field.endsWith('Blend') ? 'blend' : (field as OptionLayer);
+      for (const [key] of families(list).flatMap(([, all]) => all)) {
+        expect(both({ ...NEW_MIX, symbol: 'cross', [field]: key })).toBe(true);
+        n++;
+      }
+      // Of a later version, of another layer, and a word every object of the page has.
+      for (const key of ['later', field === 'light' ? 'gothic' : 'hill', 'constructor'])
+        expect(both({ ...NEW_MIX, symbol: 'cross', [field]: key })).toBe(false);
+    }
+    expect(n).toBeGreaterThan(500);
+    for (const shadow of ['none', 'ground', 'air']) expect(both({ ...hill, shadow })).toBe(true);
+    expect(both({ ...hill, shadow: 'later' })).toBe(false);
+    expect(both({ ...NEW_MIX, symbolStyle: 'glow' })).toBe(false);
+    for (const v of [1, 2]) expect(both({ ...hill, v })).toBe(true);
+    expect(both({ ...hill, v: 3 })).toBe(false);
+    for (const scene of MOTION_SCENES) expect(both(presetSpec(scene))).toBe(true);
+    const random = numbers(11);
+    for (let i = 0; i < 2000; i++) expect(both(surprise(random))).toBe(true);
   });
 });
 

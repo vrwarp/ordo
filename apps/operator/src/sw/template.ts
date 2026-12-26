@@ -12,6 +12,7 @@
  * (a phone) only FILES_COMPACT, what a phone can open (src/sw/sets.ts), so it never downloads the editor, the
  * live view, Setup, the settings pages or the import worker (design/28 §3.1). Either way every app file is
  * handled cache-first when fetched, and the cache's name is the same.
+ * `laterFiles` are in no set and kept from their first use on (sets.ts AT_FIRST_USE).
  */
 export const SW_NAV_TIMEOUT_MS = 4000;
 
@@ -23,6 +24,7 @@ export function swSource(
   navTimeoutMs = SW_NAV_TIMEOUT_MS,
   compactFiles: string[] = files,
   boothFiles: string[] = files,
+  laterFiles: string[] = [],
 ): string {
   return `/* ordo operator service worker ${version} (generated) */
 const VERSION = ${JSON.stringify(version)};
@@ -30,9 +32,10 @@ const CACHE = 'ordo-shell-' + VERSION;
 const FILES = ${clean(files)};
 const FILES_COMPACT = ${clean(compactFiles)};
 const FILES_BOOTH = ${clean(boothFiles)};
+const FILES_LATER = ${clean(laterFiles)};
 const NAV_TIMEOUT_MS = ${navTimeoutMs};
 const scopeUrl = new URL(self.registration ? self.registration.scope : './', self.location.href);
-const KNOWN = FILES.map((f) => new URL(f, scopeUrl).href);
+const KNOWN = [...FILES, ...FILES_LATER].map((f) => new URL(f, scopeUrl).href);
 const COMPACT = new URL(self.location.href).searchParams.get('set') === 'compact';
 const DECKS = new URL(self.location.href).searchParams.get('set') === 'decks';
 const PRECACHE = (COMPACT ? FILES_COMPACT : DECKS ? FILES : FILES_BOOTH).map((f) => new URL(f, scopeUrl).href);
