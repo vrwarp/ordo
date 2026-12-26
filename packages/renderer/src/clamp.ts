@@ -294,7 +294,7 @@ export function clampStyle(s: unknown, dflt: TextStyle = DEFAULT_STYLE): TextSty
  */
 function clampRichStyle(x: Partial<TextStyle>, out: TextStyle): void {
   if (x.lineModel !== undefined) out.lineModel = x.lineModel === 'office' ? 'office' : 'ordo';
-  if (x.fontAscent === true) out.fontAscent = true;
+  if (x.pptText === true) out.pptText = true;
   if (x.insets && typeof x.insets === 'object') {
     const i = x.insets;
     const side = (v: unknown) => num(v, 0, CLAMP.maxPadding, 0);

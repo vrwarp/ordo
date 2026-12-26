@@ -77,8 +77,8 @@ export interface EmitCtx {
   lo: boolean;
   /** 0.16.0 N4: shrink-to-fit text boxes are marked `fitHold` (`EmitOptions.fitHold`). Absent: off. */
   fitHold?: boolean;
-  /** Text boxes are marked `fontAscent` (`EmitOptions.fontAscent`). Absent: off. */
-  fontAscent?: boolean;
+  /** Text boxes are marked `pptText` (`EmitOptions.pptText`). Absent: off. */
+  pptText?: boolean;
   /** Percentage paragraph gaps of the line (`EmitOptions.gapOfLine`). Absent: off. */
   gapOfLine?: boolean;
   /**

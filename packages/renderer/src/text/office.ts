@@ -87,7 +87,7 @@ export function lineProportion(para: ParaStyle, lineHeight: number): number {
  * line's main size after autofit, `k` the autofit spacing scale, `lineHeight` the box's (`TextStyle`), used
  * when the paragraph sets no spacing of its own. `reduce` (> 0 only at PowerPoint's stored scale): the
  * lnSpcReduction subtracted from the proportional spacing, single spacing included, in place of k. `ascent`: PowerPoint's
- * baseline as a share of F (`TextStyle.fontAscent`, `officeAscent`); a line under 100 % then loses its height above the
+ * baseline as a share of F (`TextStyle.pptText`, `officeAscent`); a line under 100 % then loses its height above the
  * text, as PowerPoint draws it. Absent: LibreOffice's, F, and at most 80 % of a line under 100 %.
  */
 export function officeLine(

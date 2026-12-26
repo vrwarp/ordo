@@ -9,10 +9,10 @@
  */
 
 /**
- * The switch (converter side): on, an imported text box is marked `TextStyle.fontAscent` and drawn this way. Off: no
+ * The switch (converter side): on, an imported text box is marked `TextStyle.pptText` and drawn this way. Off: no
  * mark, LibreOffice's baseline. A slide stored before keeps its drawing until a Re-import (`converterVersion`).
  */
-export const FONT_ASCENT_ON = true;
+export const PPT_TEXT_ON = true;
 
 /**
  * The switch (converter side) of a percentage gap between paragraphs (`a:spcBef`/`a:spcAft` with `a:spcPct`): on, it

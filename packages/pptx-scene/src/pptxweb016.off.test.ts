@@ -65,7 +65,7 @@ const spec: DeckSpec = {
 /** The emitted deck as stored JSON, each slide's conversion time left out. */
 function stored(opts: ParseOptions): string {
   const out = JSON.parse(
-    JSON.stringify(emitSlides(parseDeck(buildDeck(spec), opts), { fontAscent: false, gapOfLine: false })),
+    JSON.stringify(emitSlides(parseDeck(buildDeck(spec), opts), { pptText: false, gapOfLine: false })),
   );
   for (const s of out.slides) delete s.ms;
   return JSON.stringify(out);

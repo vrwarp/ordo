@@ -257,8 +257,8 @@ describe('convertDeck', () => {
     expect(outlined(first!.compatSlide!)).toBe(false);
     // The second's text is only placed otherwise: its baselines (`textPlace`).
     expect(outlined(second!.compatSlide!)).toBe(outlined(second!.slide));
-    expect(JSON.stringify(second!.slide)).toContain('fontAscent');
-    expect(JSON.stringify(second!.compatSlide)).not.toContain('fontAscent');
+    expect(JSON.stringify(second!.slide)).toContain('pptText');
+    expect(JSON.stringify(second!.compatSlide)).not.toContain('pptText');
   });
 
   it("emits a hub without LibreOffice from its own parse where the guard gave pictures to LibreOffice's art", async () => {

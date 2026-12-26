@@ -304,7 +304,7 @@ markdown's line: `equivalence: E of N deck(s) equal; P parsed on the hub (script
   `warpRuns`, `vertLo`, `mirrorTurn`, `chartLo`) as a file and one line there. The rules: `runShadow`,
   `textOutline` (it counts picture-filled text as filled: the converter draws it in the text colour, and the
   render copy LibreOffice draws has its outline removed), `refit`, `inheritedFit`, `cellRows`, `textPlace`
-  (every text box: LibreOffice's baselines and percentage gaps, `FONT_ASCENT_ON` and `GAP_OF_LINE_ON`) and `escZero`
+  (every text box: LibreOffice's baselines and percentage gaps, `PPT_TEXT_ON` and `GAP_OF_LINE_ON`) and `escZero`
   (a run's `baseline="0"` under a non-zero inherited baseline, which LibreOffice reads as unset: drawn shifted
   by that one at 58 %, as `src/esczero-probe.ts` measured). `cellRows` (LibreOffice's columns, rows, sizes,
   spill and lift) is harness-only for the M6 group alone (the kill switch, `m9Writes` without 'table'): since

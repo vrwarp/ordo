@@ -25,6 +25,26 @@ function obj(text: string, extra: Partial<TextObject> = {}, style: Partial<TextS
   });
 }
 
+describe("a run's stand-in fonts (`pptText`)", () => {
+  const fallbackFonts = ['Carlito', 'Liberation Sans', 'Noto Sans Hebrew'];
+  const of = (family: string, style: Partial<TextStyle>) =>
+    itemize(obj('ab', { runs: [{ start: 0, end: 1, fontFamily: family }] }, { fallbackFonts, ...style }))
+      .paras[0]!.runs[0]!.style.fallbacks;
+
+  it("tries the run's own font's stand-in before the other fonts' of the box", () => {
+    expect(of('Arial', { pptText: true })).toEqual(['Liberation Sans', 'Carlito', 'Noto Sans Hebrew']);
+    expect(of('Calibri Light', { pptText: true, fallbackFonts: ['Liberation Sans', 'Carlito'] })).toEqual([
+      'Carlito',
+      'Liberation Sans',
+    ]);
+    expect(of('Papyrus', { pptText: true })).toEqual(fallbackFonts);
+  });
+
+  it('keeps the order of a text without the mark', () => {
+    expect(of('Arial', {})).toEqual(fallbackFonts);
+  });
+});
+
 describe('paragraphs', () => {
   it('are the newline pieces, with styles over the box defaults', () => {
     const it = itemize(

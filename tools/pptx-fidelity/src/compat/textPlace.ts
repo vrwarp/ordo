@@ -2,7 +2,7 @@ import { compatRule, shapeText } from './rule.ts';
 
 /**
  * Every text box: LibreOffice's font-independent spacing puts a baseline a whole size below the line's top, and takes
- * a percentage gap between paragraphs from the size. PowerPoint and ordo (`FONT_ASCENT_ON`, `GAP_OF_LINE_ON`) share the
+ * a percentage gap between paragraphs from the size. PowerPoint and ordo (`PPT_TEXT_ON`, `GAP_OF_LINE_ON`) share the
  * line by the font's own ascent and descent, and take the gap from the line.
  */
 export const textPlace = compatRule({

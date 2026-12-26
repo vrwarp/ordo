@@ -12,7 +12,7 @@ import {
 } from '@ordo/pptx-scene/test-util.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
 import { CHART_AXIS_READ_ON, CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
-import { FONT_ASCENT_ON, GAP_OF_LINE_ON } from '@ordo/domain/officeAscent.ts';
+import { PPT_TEXT_ON, GAP_OF_LINE_ON } from '@ordo/domain/officeAscent.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
@@ -98,7 +98,7 @@ describe('importPptxClient', () => {
         fitHold: STORED_FIT_HOLD_ON,
         chartLineStyle: CHART_LINE_STYLE_ON,
         chartAxisRead: CHART_AXIS_READ_ON,
-        fontAscent: FONT_ASCENT_ON,
+        pptText: PPT_TEXT_ON,
         gapOfLine: GAP_OF_LINE_ON,
       }),
     );

@@ -65,6 +65,17 @@ export function metricCompatible(family: string, face: string): boolean {
   return g !== undefined && g === metricGroup.get(b);
 }
 
+/**
+ * A box's stand-in fonts (`TextStyle.fallbackFonts`, one list for every font of the box) in the order text of `family`
+ * tries them: those standing in for `family` first, so Arial words in a Calibri box are not drawn in Carlito.
+ */
+export function fallbacksFor(family: string, fallbacks: readonly string[]): readonly string[] {
+  // Carlito is the nearest face to Calibri Light, though not of its widths.
+  const of = family.trim().toLowerCase() === 'calibri light' ? 'Calibri' : family;
+  const own = fallbacks.filter((f) => metricCompatible(of, f));
+  return own.length ? [...own, ...fallbacks.filter((f) => !own.includes(f))] : fallbacks;
+}
+
 /** The fields of a stand-in's face a drawer needs (`FontFile`, `FontLoad` and the workers' own font messages). */
 export type StandInFields = { standIn?: true; substitute?: true };
 

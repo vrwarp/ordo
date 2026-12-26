@@ -88,7 +88,7 @@ describe('N4 switched off (fitHold: false)', () => {
 
   it('stores exactly the output of before N4', () => {
     // The later switches of text boxes off too.
-    expect(hash(stored(all, { fitHold: false, fontAscent: false, gapOfLine: false }))).toEqual(BEFORE);
+    expect(hash(stored(all, { fitHold: false, pptText: false, gapOfLine: false }))).toEqual(BEFORE);
   });
 
   it('on (the default), the stored output differs', () => {

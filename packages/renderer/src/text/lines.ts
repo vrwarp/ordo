@@ -830,10 +830,10 @@ function flowParas(
       // spacing. LibreOffice 24.2, measured.
       const trailingBr = office && !items.length && para.soft && !prepared[pi + 1]?.para.soft;
       // PowerPoint's baseline: the ascent of the font of the line's main size (an empty line: of its end mark).
-      const main = style.fontAscent
+      const main = style.pptText
         ? (items.find((c) => !c.style.baseline && c.size === lineF) ?? items[0] ?? runs[0])?.style.family
         : undefined;
-      const ascent = office && style.fontAscent ? officeAscent(main ?? style.fontFamily) : undefined;
+      const ascent = office && style.pptText ? officeAscent(main ?? style.fontFamily) : undefined;
       const metrics = office
         ? trailingBr
           ? officeLine(

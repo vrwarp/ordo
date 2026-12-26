@@ -1,6 +1,6 @@
 /**
- * PowerPoint's baselines and paragraph gaps (`FONT_ASCENT_ON`, `GAP_OF_LINE_ON`): an imported text box is marked
- * `TextStyle.fontAscent`, and a percentage gap is a share of the line (1.2 × the largest size), not of the size. Not
+ * PowerPoint's baselines and paragraph gaps (`PPT_TEXT_ON`, `GAP_OF_LINE_ON`): an imported text box is marked
+ * `TextStyle.pptText`, and a percentage gap is a share of the line (1.2 × the largest size), not of the size. Not
  * in the harness's LibreOffice policy (`loCompat`) and never in a table's cells. Synthetic decks only.
  */
 import { Slide, type TextObject } from '@ordo/domain';
@@ -22,11 +22,11 @@ const PCT = '<a:spcPct val="20000"/>';
 const paraOf = (t: TextObject) => t.paras?.[0] ?? {};
 
 describe("an imported text box has PowerPoint's baselines and gaps", () => {
-  it('is marked fontAscent, unless switched off or drawn as LibreOffice does', () => {
+  it('is marked pptText, unless switched off or drawn as LibreOffice does', () => {
     const p = gap('Bef', PCT);
-    expect(text(p).style.fontAscent).toBe(true);
-    expect(text(p, { fontAscent: false }).style).not.toHaveProperty('fontAscent');
-    expect(text(p, { loCompat: true }).style).not.toHaveProperty('fontAscent');
+    expect(text(p).style.pptText).toBe(true);
+    expect(text(p, { pptText: false }).style).not.toHaveProperty('pptText');
+    expect(text(p, { loCompat: true }).style).not.toHaveProperty('pptText');
   });
 
   it('takes a percentage gap from the line, before and after a paragraph', () => {
@@ -57,6 +57,6 @@ describe("an imported text box has PowerPoint's baselines and gaps", () => {
       );
     const on = of({});
     expect(JSON.stringify(on)).toContain('Words');
-    expect(on).toEqual(of({ fontAscent: false, gapOfLine: false }));
+    expect(on).toEqual(of({ pptText: false, gapOfLine: false }));
   });
 });

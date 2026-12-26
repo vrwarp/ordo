@@ -80,9 +80,9 @@ export interface RichOptions {
    * scale (else full size) until it is edited, as PowerPoint draws the file. Never with `lo`.
    */
   fitHold?: boolean;
-  /** `EmitOptions.fontAscent`: the box is marked `TextStyle.fontAscent`. Never with `lo`, nor in a table's cells. */
-  fontAscent?: boolean;
-  /** `EmitOptions.gapOfLine`: a percentage gap is a share of the line, not of the size. Never as `fontAscent`. */
+  /** `EmitOptions.pptText`: the box is marked `TextStyle.pptText`. Never with `lo`, nor in a table's cells. */
+  pptText?: boolean;
+  /** `EmitOptions.gapOfLine`: a percentage gap is a share of the line, not of the size. Never as `pptText`. */
   gapOfLine?: boolean;
   /**
    * The text and its box style only, without runs and paragraph styles: what `emit.ts` writes once a slide
@@ -175,7 +175,7 @@ export function richText(body: TextBody, opts: RichOptions): RichText | undefine
     insets: ins,
   };
   const lo = opts.lo === true;
-  if (opts.fontAscent === true && !lo) style.fontAscent = true;
+  if (opts.pptText === true && !lo) style.pptText = true;
   const outline = runOutline(f, st, lo);
   if (outline) style.outline = outline;
   const shadow = runShadow(f, (lo ? undefined : st.shadow) ?? opts.shapeShadow);

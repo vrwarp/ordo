@@ -1,6 +1,7 @@
 import type { TextObject, TextPara, TextRun, TextStyle } from '@ordo/domain';
 
 import { runFontPx } from '../clamp.ts';
+import { fallbacksFor } from './metricFamilies.ts';
 import type { ItemPara, Itemized, ParaStyle, RunStyle, StyleRun } from './types.ts';
 
 /*
@@ -29,9 +30,11 @@ import type { ItemPara, Itemized, ParaStyle, RunStyle, StyleRun } from './types.
 export function resolveRunStyle(style: TextStyle, run: TextRun | undefined): RunStyle {
   const outline = run?.outline === null ? null : (run?.outline ?? style.outline ?? null);
   const shadow = run?.shadow === null ? null : (run?.shadow ?? style.shadow ?? null);
+  const family = run?.fontFamily ?? style.fontFamily;
+  const fallbacks = style.fallbackFonts ?? [];
   return {
-    family: run?.fontFamily ?? style.fontFamily,
-    fallbacks: style.fallbackFonts ?? [],
+    family,
+    fallbacks: style.pptText ? fallbacksFor(family, fallbacks) : fallbacks,
     weight: run?.fontWeight ?? style.fontWeight,
     italic: (run?.fontStyle ?? style.fontStyle) === 'italic',
     sizePx: runFontPx(style, run),

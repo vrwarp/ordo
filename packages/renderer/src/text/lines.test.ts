@@ -491,14 +491,14 @@ describe("PowerPoint's stored lnSpcReduction", () => {
   });
 });
 
-describe("PowerPoint's baselines (`TextStyle.fontAscent`)", () => {
+describe("PowerPoint's baselines (`TextStyle.pptText`)", () => {
   const office = { lineModel: 'office' as const, lineHeight: 1.2, fontFamily: 'Calibri' };
   const calibri = (1.2 * 0.952) / (0.952 + 0.269);
   const tops = (l: RichLayout) => l.lines.map((x) => [x.top, x.height]);
   const drops = (l: RichLayout) => l.lines.map((x) => x.baseline - x.top);
   const both = (text: string, style: Partial<TextStyle> = {}, extra: Partial<TextObject> = {}) =>
-    [true, undefined].map((fontAscent) =>
-      layout(obj(text, { ...office, ...style, ...(fontAscent ? { fontAscent } : {}) }, extra)),
+    [true, undefined].map((pptText) =>
+      layout(obj(text, { ...office, ...style, ...(pptText ? { pptText } : {}) }, extra)),
     ) as [RichLayout, RichLayout];
 
   it("puts the baseline at the font's own share of the line; heights and line tops do not move", () => {
