@@ -27,21 +27,26 @@ describe('the deck editor of a phone', () => {
     'views/editor/phone/PhoneHistory.tsx',
     'views/words/SongOrder.tsx',
     'views/editor/BackgroundPicker.tsx',
+    'views/plans/PlanSheets.tsx',
+    'components/PlanHistory.tsx',
   ])
     it(`${f} has no canvas and no bent text`, () => {
       const r = from(f);
       expect(NEVER.filter((m) => r.has(m)).map((m) => r.get(m)!.join(' -> '))).toEqual([]);
     });
 
-  it('Booth’s words page has nothing a phone may not load', () => {
-    const r = from('views/words/WordsPage.tsx');
+  it.each([
+    ['words', 'views/words/WordsPage.tsx', 'SongScript.tsx'],
+    ['plan', 'views/plans/PlanPage.tsx', undefined],
+  ])('Booth’s %s page has nothing a phone may not load', (_, page, has) => {
+    const r = from(page);
     const bad = [...r.keys()].filter((m) =>
       COMPACT_FORBIDDEN.some((e) =>
         sourceMatches(m.replace(/^pkg:/, 'node_modules/').replace(/$/, m.startsWith('pkg:') ? '/' : ''), e),
       ),
     );
     expect(bad.map((m) => r.get(m)!.join(' -> '))).toEqual([]);
-    expect(r.has(`${EDITOR}SongScript.tsx`)).toBe(true);
+    if (has) expect(r.has(`${EDITOR}${has}`)).toBe(true);
   });
 
   it('opens without the preset shapes', () => {

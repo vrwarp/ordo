@@ -488,6 +488,33 @@ CREATE TRIGGER IF NOT EXISTS deck_drafts_person AFTER DELETE ON users BEGIN
 END;
 `,
   },
+  {
+    version: 24,
+    name: 'playlist-revisions',
+    // What a playlist was before (design/28 §17.2 step 4): one full copy a version, a few KB each. `since`: when the
+    // person began the changes that this version holds (ms). `playlist_times`: when its service begins (HH:MM), beside
+    // the playlist and not in it, because a hub from before this refuses to save a playlist with a field it does not
+    // know, and must go on saving those it finds here.
+    sql: `
+CREATE TABLE IF NOT EXISTS playlist_revisions (
+  playlist_id TEXT NOT NULL,
+  rev INTEGER NOT NULL,
+  json TEXT NOT NULL,
+  saved_by TEXT,
+  saved_at TEXT NOT NULL,
+  since INTEGER NOT NULL,
+  PRIMARY KEY (playlist_id, rev)
+) STRICT;
+CREATE TABLE IF NOT EXISTS playlist_times (
+  playlist_id TEXT PRIMARY KEY,
+  service_time TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TRIGGER IF NOT EXISTS playlists_gone AFTER DELETE ON playlists BEGIN
+  DELETE FROM playlist_revisions WHERE playlist_id = OLD.id;
+  DELETE FROM playlist_times WHERE playlist_id = OLD.id;
+END;
+`,
+  },
 ];
 
 /**

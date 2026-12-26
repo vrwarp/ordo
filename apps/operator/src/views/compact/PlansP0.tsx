@@ -1,129 +1,134 @@
 import type { Playlist } from '@ordo/domain';
-import { useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useLivePlaylistId, useMediaLookup, usePresentationLookup } from '../../hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
-import { routeHash } from '../../lib/route.ts';
-import { itemNumbers, itemSubtitle, itemTitle, serviceItemCount } from '../../lib/playlistItems.ts';
+import { toCheck, venueToday } from '../../lib/planWords.ts';
+import { serviceItemCount } from '../../lib/playlistItems.ts';
 import { isPastServiceDate, sortPlaylistsUpcoming } from '../../lib/playlists.ts';
-import { useMissingDecks } from '../../state/playlistCheck.ts';
+import { KEPT_KEY } from '../../state/copies.ts';
 import { useLibrary } from '../../state/library.ts';
+import { useLive } from '../../state/live.ts';
 
-/** "Sun 22 Nov · 6 items" (just the count for a plan without a date). */
+const PlanPage = lazy(() => import('../plans/PlanPage.tsx'));
+
+/** "Sun 22 Nov · 10:00 · 6 items" (just the count for a plan without a date). */
 function planMeta(p: Playlist): string {
   // SO-1: headers are dividers, not items.
   const items = t('plans.items', { n: serviceItemCount(p.items) });
-  return p.serviceDate ? t('plans.rowMeta', { date: formatDate(p.serviceDate), items }) : items;
+  if (!p.serviceDate) return items;
+  const date = [formatDate(p.serviceDate), p.serviceTime].filter(Boolean).join(' · ');
+  return t('plans.rowMeta', { date, items });
 }
 
-/** The plans in the venue PC's order (PlaylistsView): the next service first, past ones after and marked. */
+/** A plan in the list; the coming ones say whether something is not ready (design/28 §2.3). */
+type Find = typeof import('../../lib/planFindings.ts').planFindings;
+function PlanRow({
+  find,
+  p,
+  live,
+  checked,
+  past,
+}: {
+  find: Find | undefined;
+  p: Playlist;
+  live: boolean;
+  checked: boolean;
+  past: boolean;
+}) {
+  const presentation = usePresentationLookup();
+  const media = useMediaLookup();
+  const fonts = useLibrary((s) => s.data.fonts);
+  const n = useMemo(
+    () => (find && checked && p.items.length ? toCheck(find(p, { presentation, media, fonts })) : undefined),
+    [find, checked, p, presentation, media, fonts],
+  );
+  return (
+    <li>
+      <a className="compact-row" href={`#/playlists/${encodeURIComponent(p.id)}`}>
+        <span className="compact-row-text">
+          <span className="compact-row-title" dir="auto">
+            {p.name}
+          </span>
+          <span className="compact-row-meta">
+            {past && !live ? t('plans.past', { meta: planMeta(p) }) : planMeta(p)}
+          </span>
+          {n !== undefined && (
+            <span className="compact-row-meta" data-plan-checks={n}>
+              <span className={`dot sm ${n ? 'amber' : 'green'}`} aria-hidden="true" />{' '}
+              {n ? t('plans.check', { n }) : t('plans.ready')}
+            </span>
+          )}
+          {live && (
+            <span className="compact-live" data-plan-live>
+              <span className="dot red sm" aria-hidden="true" /> {t('plans.live')}
+            </span>
+          )}
+        </span>
+      </a>
+    </li>
+  );
+}
+
+/** The plans in the venue PC's order (PlaylistsView): the next service first, those that are over folded away below. */
 function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string | undefined }) {
-  const sorted = useMemo(() => sortPlaylistsUpcoming(playlists), [playlists]);
+  const zone = useLibrary((s) => s.data.settings.general.timeZone);
+  const today = venueToday(zone);
+  // Not with the shell: it reads every slide of the coming plans.
+  const [find, setFind] = useState<Find>();
+  useEffect(() => {
+    void import('../../lib/planFindings.ts').then(
+      (m) => setFind(() => m.planFindings),
+      () => undefined,
+    );
+  }, []);
+  const connected = useLive((s) => s.hubConnected);
+  useEffect(() => {
+    if (!connected || !localStorage.getItem(KEPT_KEY)) return;
+    // Not at once: what the page itself needs comes first.
+    const t = setTimeout(() => void import('../../services/keepOffline.ts').then((m) => m.keepNext()), 3000);
+    return () => clearTimeout(t);
+  }, [connected]);
+  const sorted = useMemo(() => sortPlaylistsUpcoming(playlists, today), [playlists, today]);
   if (!sorted.length)
     return (
       <div className="compact-body" data-compact-plans>
         <p className="compact-empty">{t('plans.empty')}</p>
       </div>
     );
+  const over = (p: Playlist) => p.id !== liveId && isPastServiceDate(p.serviceDate, today);
+  const now = sorted.filter((p) => !over(p));
+  const past = sorted.filter(over);
+  const rows = (list: Playlist[]) => (
+    <ul className="compact-list">
+      {list.map((p) => (
+        <PlanRow
+          key={p.id}
+          find={find}
+          p={p}
+          live={p.id === liveId}
+          checked={!!p.serviceDate && p.serviceDate >= today}
+          past={over(p)}
+        />
+      ))}
+    </ul>
+  );
   return (
     <div className="compact-body" data-compact-plans>
-      <ul className="compact-list">
-        {sorted.map((p) => (
-          <li key={p.id}>
-            <a className="compact-row" href={`#/playlists/${encodeURIComponent(p.id)}`}>
-              <span className="compact-row-text">
-                <span className="compact-row-title" dir="auto">
-                  {p.name}
-                </span>
-                <span className="compact-row-meta">
-                  {p.id !== liveId && isPastServiceDate(p.serviceDate)
-                    ? t('plans.past', { meta: planMeta(p) })
-                    : planMeta(p)}
-                </span>
-                {p.id === liveId && (
-                  <span className="compact-live" data-plan-live>
-                    <span className="dot red sm" aria-hidden="true" /> {t('plans.live')}
-                  </span>
-                )}
-              </span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** One plan: its items in order; a presentation opens its page, in the order this plan has for it. */
-function PlanDetail({ plan }: { plan: Playlist }) {
-  const presentation = usePresentationLookup();
-  const media = useMediaLookup();
-  const missing = useMissingDecks(plan.id);
-  const op = useMemo(() => ({ presentation, media, missing }), [presentation, media, missing]);
-  const numbers = useMemo(() => itemNumbers(plan.items), [plan.items]);
-  return (
-    <div className="compact-body" data-compact-plan>
-      <p className="compact-note">{planMeta(plan)}</p>
-      {!plan.items.length ? (
-        <p className="compact-empty">{t('plans.noItems')}</p>
-      ) : (
-        <ol className="compact-list compact-items">
-          {plan.items.map((it, i) => {
-            if (it.kind === 'header')
-              // 0.16.0 SO-1: a header is a divider row in a compact plan.
-              return (
-                <li key={it.id} className="compact-divider" data-plan-header>
-                  <span className="compact-row-title" dir="auto" style={{ fontWeight: 600 }}>
-                    {itemTitle(it, op)}
-                  </span>
-                </li>
-              );
-            const text = (
-              <>
-                <span className="compact-num" aria-hidden="true">
-                  {numbers[i]}
-                </span>
-                <span className="compact-row-text">
-                  <span className="compact-row-title" dir="auto">
-                    {itemTitle(it, op)}
-                  </span>
-                  {itemSubtitle(it, op) && (
-                    <span className="compact-row-meta" dir="auto">
-                      {itemSubtitle(it, op)}
-                    </span>
-                  )}
-                </span>
-              </>
-            );
-            return (
-              <li key={it.id}>
-                {it.kind === 'presentation' && presentation(it.presentationId) ? (
-                  <a
-                    className="compact-row"
-                    href={routeHash({
-                      name: 'view',
-                      id: it.presentationId,
-                      planId: plan.id,
-                      itemId: it.id,
-                    })}
-                  >
-                    {text}
-                  </a>
-                ) : (
-                  <div className="compact-row static">{text}</div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+      {rows(now)}
+      {past.length > 0 && (
+        // With nothing to come, what was is what one looks for.
+        <details className="compact-past" open={!now.length}>
+          <summary>{t('plans.earlier', { n: past.length })}</summary>
+          {rows(past)}
+        </details>
       )}
     </div>
   );
 }
 
 /**
- * The Plans tab in P0 (design/28 §2.2; P1's Plans and Plan with readiness replace it): the plans with their date
- * and item count and the one live at the venue marked; a plan's detail lists its items, numbered (the Live
- * now strip above says when it runs). Read-only: plans are made and changed on a computer or an iPad.
+ * The Plans tab (design/28 §2.2, §2.3): the plans with their date, item count and whether they are ready, and the one live
+ * at the venue marked. A plan opens on a page of its own (views/plans/), where it is changed too.
  */
 export function PlansP0({ id }: { id?: string }) {
   const playlists = useLibrary((s) => s.data.playlists);
@@ -145,5 +150,9 @@ export function PlansP0({ id }: { id?: string }) {
         <p className="compact-empty">{t('plans.missing')}</p>
       </div>
     );
-  return <PlanDetail plan={plan} />;
+  return (
+    <Suspense fallback={<div className="compact-body" data-plan-opens />}>
+      <PlanPage key={id} plan={plan} />
+    </Suspense>
+  );
 }

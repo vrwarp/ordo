@@ -51,12 +51,14 @@ export const enCompact = {
   'media.state.ready': 'Ready',
   'media.state.failed': 'Failed',
   // ---- Plans ----
-  'plans.empty': 'No plans yet. Plans are made on a computer or iPad.',
+  'plans.empty': 'No plans yet. The first one is made on a computer or iPad.',
+  'plans.ready': 'Ready',
+  'plans.check': '{n} to check',
+  'plans.earlier': { one: 'Earlier plan', other: 'Earlier plans ({n})' },
   'plans.items': { one: '{n} item', other: '{n} items' },
   'plans.rowMeta': '{date} · {items}',
   'plans.live': 'Live at the venue',
   'plans.past': '{meta} (past)',
-  'plans.noItems': 'No items yet.',
   'plans.missing': 'This plan is not in the library.',
   // ---- previews ----
   'preview.previous': 'Previous',

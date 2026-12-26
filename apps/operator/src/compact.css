@@ -588,3 +588,8 @@ html[data-layout="compact"] .compact-slide-meta {
   display: block;
   padding-block-start: 0.25rem;
 }
+html[data-layout="compact"] .compact-past > summary {
+  min-block-size: max(44px, 2.75rem);
+  padding: 0.75rem 1rem;
+  color: var(--fg2);
+}

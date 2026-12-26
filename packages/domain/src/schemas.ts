@@ -1723,6 +1723,11 @@ export const Playlist = z.object({
   rev: z.number().int().min(0).default(1),
   name: name(),
   serviceDate: z.string().max(100).optional(),
+  /** When the service begins on that day (HH:MM), in the venue's time zone. */
+  serviceTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .optional(),
   items: z.array(PlaylistItem).max(5000).default([]),
   createdAt: z.string().max(100).optional(),
   updatedAt: z.string().max(100).optional(),

@@ -231,6 +231,10 @@ const ASKS: Record<string, Asks> = {
   'PUT /playlists/:id': (t, c) => [
     { path: `/playlists/${c.playlist}`, json: { id: c.playlist, name: 'x', rev: 1, items: [item(t.deck)] } },
   ],
+  'GET /playlists/:id/revisions': (_, c) => [{ path: `/playlists/${c.playlist}/revisions` }],
+  'GET /playlists/:id/revisions/:rev': (_, c) => [{ path: `/playlists/${c.playlist}/revisions/1` }],
+  'POST /playlists/:id/restore/:rev': (_, c) => [{ path: `/playlists/${c.playlist}/restore/1` }],
+  'POST /playlists/:id/copy': (_, c) => [{ path: `/playlists/${c.playlist}/copy`, json: { name: 'Next' } }],
   'DELETE /playlists/:id': on((t) => `/playlists/${t.deck}`),
   'GET /themes': nothing,
   'GET /themes/:id': on((t) => `/themes/${t.deck}`),

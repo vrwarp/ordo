@@ -130,6 +130,17 @@ export function checkPlaylist(lib: Library, v: Viewer, next: Playlist): void {
     );
 }
 
+/** Whether what an item of an older version shows can still be shown, for a playlist that is put back. */
+export function itemStillThere(lib: Library, it: Playlist['items'][number], now: Playlist): boolean {
+  if (it.kind === 'media') return lib.media.has(it.mediaId);
+  if (it.kind !== 'presentation') return true;
+  return (
+    lib.presentations.has(it.presentationId) &&
+    // One that the playlist has now stays, also when it was taken out of Booth: Go live says so.
+    (lib.access.inBooth(it.presentationId) || playlistPresentationIds(now).includes(it.presentationId))
+  );
+}
+
 /** How long Booth is told that a deck was changed from a phone (design/28 §5.2). */
 const LATE_MS = 24 * 3600_000;
 

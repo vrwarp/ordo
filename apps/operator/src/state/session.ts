@@ -212,6 +212,26 @@ export const answersAreOld = (): void => {
 let leaving = false;
 export const isLeaving = (): boolean => leaving;
 
+/** A phone goes home with its owner and gets lost, so Booth's copy on one ends (design/28 §3.10). The booth computer's stays. */
+const onPhone = (): boolean => app === 'booth' && !DEMO && thisIsPhone();
+/** How long a phone that has not reached the hub shows what it has. */
+const COPY_MS = 14 * 86_400_000;
+export const COPY_OLD =
+  'This phone has not reached ordo for 14 days, so its copy of the library is gone. Sign in when ordo can be reached.';
+/** The last contact is written by the page (lib/freshness.ts); without one the copy is as new as anybody knows. */
+const copyIsOld = (): boolean => {
+  const at = Number(stored('ordo.op.lastContact') ?? Number.NaN);
+  return Number.isFinite(at) && Date.now() - at > COPY_MS;
+};
+/** Nobody opens Booth's copy on this phone again without signing in. What was typed and not saved waits for them. */
+function endPhoneCopy(): void {
+  nobodyHere();
+  const what: Forget = { ...copiesOf(''), keepDrafts: true };
+  // A page that runs would write its copy again: the next one takes it.
+  if (running) willForget(what);
+  else void forgetCopies(what).catch(() => undefined);
+}
+
 /** Asks the hub who is here. */
 export async function refreshSession(): Promise<void> {
   await ask(false);
@@ -276,6 +296,7 @@ async function ask(quiet: boolean, again = false): Promise<boolean> {
       setApiPerson(personHeader(app, scopeOf(me)));
     }
     if (me.person) forgetKeepChoice();
+    if (onPhone() && !role && stored(LAST_ROLE) !== null) endPhoneCopy();
     const was = useSession.getState();
     if (app === 'decks' && role && !me.person && !(was.me && roleOf(was.me))) tellTabs({ t: 'who?' });
     if (app === 'booth' && !role && !running && !isBoothPage(me) && boothOwed()) void forgetOwedBooth();
@@ -300,6 +321,12 @@ async function ask(quiet: boolean, again = false): Promise<boolean> {
       return false;
     }
     // Hub unreachable. If this device was signed in before, continue offline from the local cache.
+    if (onPhone() && stored(LAST_ROLE) !== null && copyIsOld()) {
+      endPhoneCopy();
+      useSession.setState({ status: 'error', me: undefined, error: COPY_OLD });
+      if (running) startAgain();
+      return false;
+    }
     const last = lastSignedIn();
     if (last) {
       const scope = app === 'decks' ? (last.person?.id ?? '') : '';
@@ -622,6 +649,7 @@ export const hasAccounts = (): boolean => {
 /** Signing out here deletes what this computer keeps of a person, the unsaved work of earlier visits included. */
 export const signOutForgets = (): boolean => {
   const s = useSession.getState();
+  if (onPhone() && s.me) return true;
   return !!(s.me?.person ?? s.offlinePerson) && !(app === 'booth' && isBooth(s));
 };
 

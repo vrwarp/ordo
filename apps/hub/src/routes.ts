@@ -20,6 +20,7 @@ import {
   SONG_TOOLS_ON,
   sectionSplits,
   Theme,
+  copiedPlaylist,
 } from '@ordo/domain';
 import { hasFileForm, staleStandIns } from '@ordo/domain/slidefile.ts';
 import { actionToEvent } from '@ordo/live-state';
@@ -46,6 +47,7 @@ import {
   SETTINGS_BODY,
   type Settings,
   type SettingsKey,
+  type PlaylistRestoreRes,
 } from '@ordo/protocol';
 import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods, RouteHandlerMethod } from 'fastify';
 import JSZip from 'jszip';
@@ -109,6 +111,7 @@ import {
   playlistCheck,
   redactor,
   savedByName,
+  itemStillThere,
 } from './enforce.ts';
 import { noteChange, noteMove } from './filenews.ts';
 import type { Store } from './store.ts';
@@ -202,6 +205,7 @@ const DraftBody = z
   })
   .strict();
 const PlaylistBody = Playlist.strict();
+const PlaylistCopyBody = Playlist.pick({ name: true, serviceDate: true, serviceTime: true }).strict();
 const ThemeBody = Theme.extend(Meta).strict();
 const FolderBody = FolderSchema.extend(Meta).strict();
 const SongselectBody = z
@@ -1491,7 +1495,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     if (lib.playlists.get(p.id)) throw conflict('This playlist already exists');
     refuseFields(req, () => playlistRefusal(undefined, p));
     checkPlaylist(lib, req.viewer, p);
-    const saved = lib.playlists.insert(p);
+    const saved = lib.playlists.insert(p, by(req));
     lib.emit([{ kind: 'playlist', id: saved.id, rev: saved.rev, entity: saved }]);
     return reply.code(201).send(saved);
   });
@@ -1506,9 +1510,47 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       return stored && stored.rev === body.rev ? playlistRefusal(stored, next) : undefined;
     });
     checkPlaylist(lib, req.viewer, next);
-    const saved = lib.playlists.update(id, next, body.rev);
+    const saved = lib.playlists.update(id, next, body.rev, by(req));
     lib.emit([{ kind: 'playlist', id, rev: saved.rev, entity: saved }]);
     return saved;
+  });
+  route('GET', '/playlists/:id/revisions', 'edit', 'light', 'booth', async (req) => {
+    const id = params(req).id!;
+    lib.playlists.mustExist(id);
+    return savedByName(req.viewer, lib.playlistHistory.list(id));
+  });
+  route('GET', '/playlists/:id/revisions/:rev', 'edit', 'light', 'booth', async (req) => {
+    const id = params(req).id!;
+    lib.playlists.mustExist(id);
+    return lib.playlistHistory.revision(id, Number(params(req).rev));
+  });
+  // The version goes back without the items whose deck or file is not there any more: Go live would stop at them.
+  route('POST', '/playlists/:id/restore/:rev', 'edit', 'light', 'filtered', async (req) => {
+    const id = params(req).id!;
+    assertPlaylistUnlocked(id);
+    const { saved, leftOut } = writeTx(lib.db, () => {
+      const cur = lib.playlists.must(id);
+      const old = lib.playlistHistory.revision(id, Number(params(req).rev));
+      const items = old.items.filter((it) => itemStillThere(lib, it, cur));
+      const next = { ...old, items };
+      refuseFields(req, () => playlistRefusal(cur, next));
+      checkPlaylist(lib, req.viewer, next);
+      lib.playlistHistory.close(id);
+      const saved = lib.playlists.update(id, next, cur.rev, by(req));
+      lib.playlistHistory.close(id);
+      return { saved, leftOut: old.items.length - items.length };
+    });
+    lib.emit([{ kind: 'playlist', id, rev: saved.rev, entity: saved }]);
+    return { playlist: saved, leftOut } satisfies PlaylistRestoreRes;
+  });
+  // The same items for another day. The hub copies them, so a phone, which may not make a timer or an action, can too.
+  route('POST', '/playlists/:id/copy', 'edit', 'light', 'filtered', async (req, reply) => {
+    const to = validate(PlaylistCopyBody, req.body ?? {});
+    const p = copiedPlaylist(lib.playlists.must(params(req).id!), to);
+    checkPlaylist(lib, req.viewer, p);
+    const saved = lib.playlists.insert(p, by(req));
+    lib.emit([{ kind: 'playlist', id: saved.id, rev: saved.rev, entity: saved }]);
+    return reply.code(201).send(saved);
   });
   route('DELETE', '/playlists/:id', 'edit', 'full', 'booth', async (req, reply) => {
     const id = params(req).id!;

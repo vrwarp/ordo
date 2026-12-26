@@ -42,3 +42,4 @@ export * from './dressed.ts';
 export * from './noteLinks.ts';
 export * from './links.ts';
 export * from './draftChanges.ts';
+export * from './playlistOps.ts';

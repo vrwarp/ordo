@@ -8,8 +8,11 @@
 /** Modules the compact layout loads at startup, beside the entry: the compact chunk (its frame and P0 views). */
 export const COMPACT_START: readonly string[] = ['src/views/compact/index.ts'];
 
-/** Modules the compact path opens later (and a phone precaches): the words of a song. */
-export const COMPACT_LAZY: readonly string[] = ['src/views/words/WordsPage.tsx'];
+/** Modules the compact path opens later (and a phone precaches): the words of a song, and a plan. */
+export const COMPACT_LAZY: readonly string[] = [
+  'src/views/words/WordsPage.tsx',
+  'src/views/plans/PlanPage.tsx',
+];
 
 /**
  * The workers a phone needs: the core (hub connection, library copy) and the thumbnails. A worker is its own
