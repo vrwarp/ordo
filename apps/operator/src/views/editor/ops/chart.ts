@@ -101,12 +101,41 @@ export function gridLimits(g: ChartGrid): { categories: number; series: number }
   };
 }
 
+type Group = ChartData['groups'][number];
+type Series = Group['series'][number];
+
+/** Every series of a chart, bars and lines on the same axes alike, in the order of its groups. */
+const seriesOf = (d: ChartData): Series[] => d.groups.flatMap((g) => g.series);
+
+/** `series` back in the groups they came from, a group with none left gone; the ones past them join the last group. */
+function regroup(groups: ChartData['groups'], series: Series[]): ChartData['groups'] {
+  let at = 0;
+  const out = groups.map((g, i): Group => {
+    const end = i === groups.length - 1 ? series.length : at + g.series.length;
+    const mine = series.slice(at, end);
+    at = end;
+    return { ...g, series: mine };
+  });
+  const kept = out.filter((g) => g.series.length > 0);
+  return kept.length ? kept : out.slice(0, 1);
+}
+
+/** The x values all the series of a scatter or bubble chart share, which its grid shows in place of categories. */
+function sharedX(d: ChartData): Series['x'] {
+  const series = seriesOf(d);
+  const x = series[0]?.x;
+  if (!x || d.categories?.length) return undefined;
+  const first = JSON.stringify(x);
+  return series.every((s) => JSON.stringify(s.x) === first) ? x : undefined;
+}
+
 /**
- * The chart's data grid: its categories and the first group's series, padded to the categories, exactly as stored
- * (no cut: the grid's bounds limit what is typed, pasted or added, never what a chart already holds).
+ * The chart's data grid: its categories (or shared x values) and every series, padded to the categories, exactly as
+ * stored (no cut: the grid's bounds limit what is typed, pasted or added, never what a chart already holds).
  */
 export function gridOf(d: ChartData): ChartGrid {
-  const series = d.groups[0]?.series ?? [];
+  const series = seriesOf(d);
+  const x = sharedX(d);
   const n = Math.min(
     CHART_LIMITS.points,
     Math.max(d.categories?.length ?? 0, ...series.map((s) => s.values.length), 1),
@@ -114,7 +143,9 @@ export function gridOf(d: ChartData): ChartGrid {
   // Deepen 1: the progress look's one category is its goal text, written by `withProgressLook` (the label reads
   // "value of category"); the grid shows it empty, so it is never typed over nor carried into another kind.
   const look = hasProgressLook(d);
-  const categories = Array.from({ length: n }, (_, i) => (look ? '' : String(d.categories?.[i] ?? '')));
+  const categories = Array.from({ length: n }, (_, i) =>
+    look ? '' : String((x ?? d.categories)?.[i] ?? ''),
+  );
   return {
     categories,
     series: series.map((s, i) => ({
@@ -173,14 +204,33 @@ function progressAxes(d: ChartData, goal: number | null): ChartData['axes'] {
 /** `d` with the grid's data: each series keeps its look (fill, line, labels); a new one takes the next colour. */
 export function withGrid(d: ChartData, grid: ChartGrid): ChartData {
   const g = bounded(grid, gridOf(d));
-  const group = d.groups[0]!;
+  const last = d.groups[d.groups.length - 1]!;
   const fills = Math.max(1, d.fills.length);
+  const olds = seriesOf(d);
+  const shared = sharedX(d);
+  const x =
+    shared &&
+    g.categories.map((c, i) =>
+      c === String(shared[i] ?? '') ? (shared[i] ?? null) : boundValue(numberOf(c)),
+    );
+  const n = g.categories.length;
   const series = g.series.map((s, i) => {
-    const old = group.series[i];
-    const base: ChartData['groups'][number]['series'][number] = old
+    const old = olds[i];
+    const base: Series = old
       ? { ...old }
-      : { values: [], fill: i % fills, ...(group.kind === 'line' ? { line: lineFor(d, i) } : {}) };
-    if (base.points) base.points = base.points.filter(([j]) => j < g.categories.length);
+      : {
+          values: [],
+          fill: i % fills,
+          ...(last.kind === 'line' ? { line: lineFor(d, i) } : {}),
+          ...(olds[0]?.x ? { x: olds[0].x } : {}),
+          ...(olds[0]?.size ? { size: olds[0].size } : {}),
+        };
+    if (base.points) base.points = base.points.filter(([j]) => j < n);
+    if (x) base.x = x;
+    else if (base.x) base.x = base.x.slice(0, n);
+    // A new bubble is as large as the one before it.
+    const size = base.size;
+    if (size) base.size = Array.from({ length: n }, (_, j) => size[j] ?? size[size.length - 1] ?? 1);
     return { ...base, name: s.name, values: s.values };
   });
   // Categories placed by their dates keep their days only while the categories are the ones imported.
@@ -189,8 +239,8 @@ export function withGrid(d: ChartData, grid: ChartGrid): ChartData {
   const out: ChartData = {
     ...d,
     ...(dated ? { axes: d.axes!.map(({ days: _d, dayTicks: _t, ...a }) => a) } : {}),
-    categories: g.categories,
-    groups: [{ ...group, series }, ...d.groups.slice(1)],
+    ...(x ? {} : { categories: g.categories }),
+    groups: regroup(d.groups, series),
   };
   if (chartKindOf(d) !== 'progress') return out;
   // Still the progress shape: its scale follows the goal. Grown past it (+ Row, + Series, a paste): a bar chart, as
@@ -214,7 +264,8 @@ function lineFor(d: ChartData, i: number): number {
 /** The gallery kind a chart is, or undefined for one this editor did not make and cannot name. */
 export function chartKindOf(d: ChartData): ChartKind | undefined {
   const g = d.groups[0];
-  if (!g || d.groups.length !== 1) return undefined;
+  // A chart in three dimensions is none of them: choosing one draws it flat.
+  if (!g || d.groups.length !== 1 || d.view) return undefined;
   if (g.kind === 'pie') return 'pie';
   if (g.kind === 'line') return 'line';
   if (g.kind !== 'bar') return undefined;
@@ -275,7 +326,8 @@ export function withKind(from: ChartData, kind: ChartKind, colours: ChartColours
   const d = kind !== 'progress' && hasProgressLook(from) ? withoutLookLabels(from) : from;
   const grid = gridOf(from);
   const old = d.groups[0]!;
-  const labels = old.labels ?? old.series.find((s) => s.labels)?.labels;
+  const olds = seriesOf(d);
+  const labels = old.labels ?? olds.find((s) => s.labels)?.labels;
   const ink = d.texts[0]?.color ?? colours.ink;
   const fills = d.fills.length >= 8 ? d.fills : fillsFor(colours);
   const lineColours = fills.slice(0, CHART_GRID.series).map((f) => f.color);
@@ -287,7 +339,7 @@ export function withKind(from: ChartData, kind: ChartKind, colours: ChartColours
   const series = grid.series.map((s, i) => ({
     name: s.name,
     values: s.values,
-    fill: old.series[i]?.fill ?? i % fills.length,
+    fill: olds[i]?.fill ?? i % fills.length,
     ...(kind === 'line'
       ? {
           line: 1 + (i % lineColours.length),
@@ -719,17 +771,20 @@ export function removeCategory(g: ChartGrid, i: number): ChartGrid {
  * finding correct-K-remove-row-misaligns-point-overrides).
  */
 export function withoutCategory(d: ChartData, i: number): ChartData {
-  const g = d.groups[0];
   const grid = gridOf(d);
-  if (!g || grid.categories.length <= 1 || i < 0 || i >= grid.categories.length) return d;
-  const series = g.series.map((s) => {
-    if (!s.points) return s;
-    const points = s.points
-      .filter(([j]) => j !== i)
-      .map(([j, p]): NonNullable<typeof s.points>[number] => [j > i ? j - 1 : j, p]);
-    return { ...s, points };
+  if (!d.groups.length || grid.categories.length <= 1 || i < 0 || i >= grid.categories.length) return d;
+  const without = <T>(xs: T[]) => xs.filter((_, j) => j !== i);
+  const series = seriesOf(d).map((s) => {
+    const out = { ...s };
+    if (s.x) out.x = without(s.x);
+    if (s.size) out.size = without(s.size);
+    if (s.points)
+      out.points = s.points
+        .filter(([j]) => j !== i)
+        .map(([j, p]): NonNullable<Series['points']>[number] => [j > i ? j - 1 : j, p]);
+    return out;
   });
-  const kept = { ...d, groups: [{ ...g, series }, ...d.groups.slice(1)] };
+  const kept = { ...d, groups: regroup(d.groups, series) };
   return withGrid(kept, removeCategory(grid, i));
 }
 
@@ -743,14 +798,18 @@ export function removeSeries(g: ChartGrid, i: number): ChartGrid {
  * the removed one's look is dropped first).
  */
 export function withoutSeries(d: ChartData, i: number): ChartData {
-  if (!d.groups[0] || d.groups[0].series.length <= 1) return d;
+  if (seriesOf(d).length <= 1) return d;
   // Deepen 1 (ed2-1): a removed series ends the progress shape, and once one is gone `hasProgressLook` can no longer
   // tell, so the look's label parts (category, " of ") come off before the series does.
   const from = hasProgressLook(d) ? withoutLookLabels(d) : d;
-  const g = from.groups[0]!;
-  const kept = {
-    ...from,
-    groups: [{ ...g, series: g.series.filter((_, j) => j !== i) }, ...from.groups.slice(1)],
-  };
+  let at = -1;
+  const groups = from.groups.map((g) => ({
+    ...g,
+    series: g.series.filter(() => {
+      at++;
+      return at !== i;
+    }),
+  }));
+  const kept = { ...from, groups: groups.filter((g) => g.series.length > 0) };
   return withGrid(kept, removeSeries(gridOf(d), i));
 }
