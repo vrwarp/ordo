@@ -74,6 +74,12 @@ test('a private deck is in Booth only while its owner shares it, and a service g
       .getByRole('button', { name: /^Invite/ })
       .first()
       .click();
+    // Choosing how to invite does not move the window.
+    const frame = await ruth.getByRole('dialog').last().boundingBox();
+    for (const how of ['QR code', 'Link', 'Address']) {
+      await ruth.getByRole('radio', { name: how, exact: true }).click();
+      expect(await ruth.getByRole('dialog').last().boundingBox()).toEqual(frame);
+    }
     await ruth.getByLabel('Address of their Google account').fill(MARIA.email);
     await ruth
       .locator('[data-access-fields]')
