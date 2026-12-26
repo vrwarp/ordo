@@ -397,7 +397,7 @@ export function PlaylistEditor(props: {
             ]}
           />
         </div>
-        <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+        <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
           <DateField
             value={draft.serviceDate ?? ''}
             disabled={props.locked}
@@ -415,44 +415,47 @@ export function PlaylistEditor(props: {
               update((p) => ({ ...p, serviceTime: at || undefined }));
             }}
           />
-          <span className="muted" style={{ fontSize: 12 }}>
-            {saving === 'pending'
-              ? 'Unsaved'
-              : saving === 'saving'
-                ? 'Saving…'
-                : saving === 'error'
-                  ? 'Not saved'
-                  : 'Saved'}
-          </span>
-          <span className="spacer" />
-          {props.canOperate && !props.locked && (
-            <button
-              type="button"
-              className="primary small btn-golive"
-              disabled={isLive || draft.items.length === 0}
-              title={
-                isLive
-                  ? 'Another playlist is live: end that service first'
-                  : draft.items.length === 0
-                    ? 'Add an item first'
-                    : 'Go live with this playlist'
-              }
-              onClick={async () => {
-                await flushPlaylist(draft.id);
-                if (await startService(draft.id)) {
-                  location.hash = '#/live';
+          {/* One unit, so a narrow pane moves Go live to a second line instead of cutting it off. */}
+          <div className="row" style={{ flex: '1 0 auto' }}>
+            <span className="muted" style={{ fontSize: 12 }}>
+              {saving === 'pending'
+                ? 'Unsaved'
+                : saving === 'saving'
+                  ? 'Saving…'
+                  : saving === 'error'
+                    ? 'Not saved'
+                    : 'Saved'}
+            </span>
+            <span className="spacer" />
+            {props.canOperate && !props.locked && (
+              <button
+                type="button"
+                className="primary small btn-golive"
+                disabled={isLive || draft.items.length === 0}
+                title={
+                  isLive
+                    ? 'Another playlist is live: end that service first'
+                    : draft.items.length === 0
+                      ? 'Add an item first'
+                      : 'Go live with this playlist'
                 }
-              }}
-            >
-              <Icon name="live" size={12} />
-              Go live
-            </button>
-          )}
-          {props.canOperate && props.locked && (
-            <button type="button" className="small" onClick={() => navigate({ name: 'live' })}>
-              Open on Live
-            </button>
-          )}
+                onClick={async () => {
+                  await flushPlaylist(draft.id);
+                  if (await startService(draft.id)) {
+                    location.hash = '#/live';
+                  }
+                }}
+              >
+                <Icon name="live" size={12} />
+                Go live
+              </button>
+            )}
+            {props.canOperate && props.locked && (
+              <button type="button" className="small" onClick={() => navigate({ name: 'live' })}>
+                Open on Live
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

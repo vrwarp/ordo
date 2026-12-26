@@ -111,8 +111,15 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     ProPresenter itself resolves by), then a relative path; a bare file name that several
     entries share is taken only when one sits next to the document, else left unlinked.
   - Playlist items carry `arrangement_name` (field 5, added to the vendored proto); the
-    arrangement is found by UUID, else by name. Headers are logged by name (ordo has no
-    divider item yet), hidden items are skipped, a missing document is a warning.
+    arrangement is found by UUID, else by name. Headers become header items, hidden items are
+    skipped, a missing document is a warning. What is linked in a template placeholder or a Planning Center
+    item (`linked_data`) is imported as the item itself; an empty slot is skipped.
+  - A foreground video action becomes the slide's video (`ImageObject.play`: heard, once unless it loops), as
+    ordo's backgrounds are silent and loop. Loop, end behavior and volume are read from the media element; the
+    action's own playback block is empty in real files.
+  - Losses are warnings: skipped content people would see, hear or read (`LOST` in `pro7.ts`), and the
+    presentations an exported playlist brought that none of its items names. The import card lists the
+    warnings; macros, looks, transitions and the like are only in the log.
   - A document's ordo id is `pro7-<uuid>`, so importing the library again updates the
     earlier copy. A copy with the same UUID but other content gets a numbered suffix. An "Untitled"
     presentation name falls back to the `.pro` filename stem.

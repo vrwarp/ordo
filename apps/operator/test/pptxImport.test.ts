@@ -24,6 +24,7 @@ import {
   onlyJobSaves,
   hubHasLibreOffice,
   picturesOffered,
+  pro7Problems,
   rebaseOnJobs,
   PPTX_EXTEND_KEY,
   PPTX_IMPORT_KEY,
@@ -548,5 +549,21 @@ describe('the operator keeps no import core in its main chunks (M7 bundle, Q24.b
         expect(wholeLine(n, dev), `${n} ${dev}`).toBe(
           keptWholeLine(n ?? 0, dev === false ? { deviceCanBake: false } : {}),
         );
+  });
+});
+
+describe('pro7Problems', () => {
+  const job = (kind: string, log: string[]) => ({ id: 'j', kind, state: 'done', progress: 1, log }) as Job;
+  it("lists a ProPresenter import's warnings and errors, not its other lines", () => {
+    const log = [
+      'reading zip',
+      '[info] a.pro: skipped macros (1)',
+      '[warn] a.pro: x',
+      '[error] b.pro: y',
+      '[warn] font not available: Impact',
+    ];
+    expect(pro7Problems(job('pro7-import', log))).toEqual(['a.pro: x', 'b.pro: y']);
+    expect(pro7Problems(job('pptx-native', log))).toEqual([]);
+    expect(pro7Problems(undefined)).toEqual([]);
   });
 });

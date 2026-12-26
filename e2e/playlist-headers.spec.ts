@@ -108,6 +108,39 @@ test('header items: dividers in the grid, never live, skipped by Next and Next i
     await expect(page.getByRole('button', { name: 'Add header' })).toHaveCount(PLAYLIST_HEADERS_ON ? 1 : 0);
     // A stored header shows as a divider in the editor list whatever the switch.
     await expect(page.locator('.pl-item[data-kind="header"]')).toHaveCount(3);
+
+    // Go live is whole at the list's default width and at both ends of its divider, with and without a date.
+    const list = page.locator('.split-cell').filter({ has: page.getByLabel('Playlist name') });
+    const pane = list.last();
+    const goLive = pane.getByRole('button', { name: 'Go live', exact: true });
+    const divider = page.getByRole('separator', { name: 'Resize rundown and workspace' });
+    const whole = async (where: string) => {
+      const [p, b] = [(await pane.boundingBox())!, (await goLive.boundingBox())!];
+      expect(b.x, where).toBeGreaterThanOrEqual(p.x);
+      expect(b.x + b.width, where).toBeLessThanOrEqual(p.x + p.width);
+      return p.width;
+    };
+    const dragTo = async (dx: number) => {
+      const d = (await divider.boundingBox())!;
+      await page.mouse.move(d.x + d.width / 2, d.y + 200);
+      await page.mouse.down();
+      await page.mouse.move(d.x + d.width / 2 + dx, d.y + 200, { steps: 4 });
+      await page.mouse.up();
+    };
+    for (const serviceDate of [undefined, '2026-12-20']) {
+      if (serviceDate) {
+        const now = await json<Record<string, unknown>>(page.request.get(`${api}/playlists/${pl.id}`));
+        const put = await page.request.put(`${api}/playlists/${pl.id}`, { data: { ...now, serviceDate } });
+        expect(put.ok(), await put.text()).toBe(true);
+        await expect(pane.getByText('No date')).toHaveCount(0);
+      }
+      expect(await whole(`default, ${serviceDate}`)).toBe(300);
+      await dragTo(-300);
+      expect(await whole(`narrowest, ${serviceDate}`)).toBe(240);
+      await dragTo(400);
+      expect(await whole(`widest, ${serviceDate}`)).toBe(440);
+      await divider.dblclick();
+    }
     expect(errors).toEqual([]);
   } finally {
     hub.kill();

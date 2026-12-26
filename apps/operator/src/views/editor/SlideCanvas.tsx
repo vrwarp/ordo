@@ -2191,10 +2191,24 @@ export function SlideCanvas(props: {
     />
   ) : null;
   const artAt = Math.min(props.dressing?.at ?? 0, drawn.objects.length);
+  // Konva finds what is pressed in the layer's hit canvas, which it draws in the next animation frame: until then a
+  // press right after a slide change was looked up on the slide before, and lost. `hitStale`: the objects changed
+  // and the layer has not drawn since. A layout effect: the Stage's own has put the new nodes on the layer.
+  const hitStale = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what places the nodes on the layer
+  useLayoutEffect(() => {
+    hitStale.current = true;
+  }, [drawn.objects, scale, measured]);
   // Every press on the page, so a click on the panel between two on the canvas parts them (doublePress.ts).
   useEffect(() => {
-    const onPress = (e: PointerEvent) =>
-      canvasPresses.press(!!box.current?.contains(e.target as Node | null));
+    const onPress = (e: PointerEvent) => {
+      const onCanvas = !!box.current?.contains(e.target as Node | null);
+      canvasPresses.press(onCanvas);
+      // Captured on the document, so before Konva looks the press up.
+      if (!onCanvas || !hitStale.current) return;
+      hitStale.current = false;
+      objectsLayer.current?.drawHit();
+    };
     document.addEventListener('pointerdown', onPress, true);
     return () => document.removeEventListener('pointerdown', onPress, true);
   }, []);
@@ -2436,7 +2450,14 @@ export function SlideCanvas(props: {
           <Layer scaleX={scale} scaleY={scale} listening={false}>
             <Shape name="bg" sceneFunc={drawBackground} />
           </Layer>
-          <Layer scaleX={scale} scaleY={scale} ref={objectsLayer}>
+          <Layer
+            scaleX={scale}
+            scaleY={scale}
+            ref={objectsLayer}
+            onDraw={() => {
+              hitStale.current = false;
+            }}
+          >
             <Rect name="bg" x={0} y={0} width={LOGICAL_WIDTH} height={LOGICAL_HEIGHT} fill="rgba(0,0,0,0)" />
             {(measured ? drawn.objects : []).flatMap((o, i) =>
               i === artAt ? [artLayer, renderNode(o)] : [renderNode(o)],
