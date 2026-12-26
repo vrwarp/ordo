@@ -475,7 +475,9 @@ design/27 §4 "Pictures", §5 "Element support", §15 M6 ("SmartArt from its dra
 - **SmartArt** (`smartart.ts`, called by the walk for a graphic frame of the diagram URI): the frame's
   `dgm:relIds r:dm` names the data model, whose `dgm:extLst` holds `dsp:dataModelExt relId`, a relationship of
   the part holding the frame to PowerPoint's drawing of it (`diagramDrawing`, `ppt/diagrams/drawingN.xml`).
-  Without one the frame stays residual ('smartart'). The drawing's `dsp:` shape elements are PresentationML's
+  Without one ordo lays the diagram out from its data model, layout, quick style and colours parts into the same
+  `dsp:` shapes (`smartart-model.ts`, `smartart-layout.ts`, `smartart-draw.ts`; design/27 "SmartArt without a drawing,
+  laid out by ordo"); a diagram that uses anything they do not read stays residual whole ('smartart'). The drawing's `dsp:` shape elements are PresentationML's
   vocabulary: a copy of its tree with them named `p:` (DrawingML children shared, made once per drawing)
   goes through `walkTree`, so geometry, fills, lines, effects, style references and text are read as any
   shape's, with the drawing part's relationships for picture fills. The coordinates are the frame's at scale

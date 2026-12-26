@@ -102,6 +102,8 @@ class Look {
     }
     const seen = new Map<string, number>();
     for (const n of nodes) {
+      // Only what shows takes a colour, as PowerPoint counts them (`presStyleCnt`).
+      if (!n.shape || n.shape.hidden) continue;
       const l = labelOf(n);
       const i = seen.get(l) ?? 0;
       seen.set(l, i + 1);

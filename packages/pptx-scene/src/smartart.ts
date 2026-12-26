@@ -358,8 +358,8 @@ function holdsShape(tree: XNode): boolean {
   return false;
 }
 
-/** What laying diagrams out may cost a package, in `Budget`'s steps and characters. */
-export const DIAGRAM_LAYOUT_BUDGET = 40_000_000;
+/** What laying diagrams out may cost a package (`Budget.spent`): some ten seconds. */
+export const DIAGRAM_LAYOUT_BUDGET = 10_000_000;
 const laid = new WeakMap<object, number>();
 
 /**

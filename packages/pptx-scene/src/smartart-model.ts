@@ -32,18 +32,18 @@ export const DGM_LIMITS = {
   /** Constraints read, over all nodes. */
   constraints: 60_000,
   /** Steps of the solver and the layout. */
-  steps: 6_000_000,
+  steps: 2_000_000,
   /** Characters laid out while fitting text. */
-  chars: 1_500_000,
+  chars: 300_000,
 } as const;
 
 /** What a diagram may still cost; every loop over deck data spends from it. */
 export class Budget {
   private steps: number = DGM_LIMITS.steps;
   private chars: number = DGM_LIMITS.chars;
-  /** Steps and characters spent, for the deck's total. */
+  /** Steps spent, a character measured as eight (about what it takes), for the deck's total. */
   get spent(): number {
-    return DGM_LIMITS.steps - this.steps + (DGM_LIMITS.chars - this.chars);
+    return DGM_LIMITS.steps - this.steps + 8 * (DGM_LIMITS.chars - this.chars);
   }
   step(n = 1): void {
     this.steps -= n;

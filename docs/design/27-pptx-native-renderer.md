@@ -25,7 +25,7 @@ It makes PowerPoint slides native to ordo:
 - Every screen draws them with the same code. They stay sharp at any output resolution.
 - Embedded clips play in place.
 
-What ordo cannot reasonably model (SmartArt without a drawing, OLE, 3D, and the charts it does not read: 3D, combos and kinds other than bar, column, pie, doughnut and line) becomes a locked, transparent LibreOffice art picture at its place in the z-order. The background, the pictures and the text around it stay native and editable. Since 0.15.0 (track K, `CHART_ON`) a 2-D bar, column, pie, doughnut or line chart is read from its cached values and written as a native, unlocked `ShapeObject.chart` ("k:charts" below); with the switch off every chart is art, as in 0.14.0.
+What ordo cannot reasonably model (SmartArt without a drawing whose layout ordo does not read, OLE, 3D, and the charts it does not read: 3D, combos and kinds other than bar, column, pie, doughnut and line) becomes a locked, transparent LibreOffice art picture at its place in the z-order. The background, the pictures and the text around it stay native and editable. Since 0.15.0 (track K, `CHART_ON`) a 2-D bar, column, pie, doughnut or line chart is read from its cached values and written as a native, unlocked `ShapeObject.chart` ("k:charts" below); with the switch off every chart is art, as in 0.14.0.
 
 ## Decisions
 
@@ -698,7 +698,7 @@ classified and drawn as before.
 **Element support**
 - **Residual:**
   - a chart (`a:graphicData uri` …/chart);
-  - SmartArt without `ppt/diagrams/drawingN.xml` (with it, the shapes are drawn natively as a locked group with editable text);
+  - SmartArt without `ppt/diagrams/drawingN.xml` whose layout ordo does not read (with a drawing, or laid out by ordo, the shapes are drawn natively as a locked group with editable text);
     _as built (M6 wave 2, `pptx-scene` `smartart.ts`):_ the drawing is the one the data model's `dsp:dataModelExt` names; its `dsp:` shapes are read through the ordinary shape walk at the frame's coordinates, each node's text in PowerPoint's text rectangle (`dsp:txXfrm`) and in the colors part's node text color (LibreOffice's rule); a drawing is native or in the art as a whole (a residual shape in it, an art element above part of it inside the art range, or the 150-object budget sends all of it), and the render copy keeps its frame;
   - OLE;
   - maths;
@@ -3038,7 +3038,7 @@ LibreOffice becomes optional at run time. Every element that M3 to M6 leave resi
   - _As built (0.15.0, C1 and C2; the 0.14.0 exception closed):_ the four follow-ups shipped, each behind its own compile-time switch (on; off gives 0.14.0's path exactly; design/15 "0.15.0 switches"). (1) `LIVE_BENT_PICTURES_ON` (domain `liveBentPictures.ts`, read by the output's asset worker only, `apps/output/src/live-bent.ts`): a live B2 composite or live slide job of heavy bent WordArt pictures its bent texts in turns of its own, held by the job (`TransientPictures`), never by the shared sprite cache, and its draw turn copies them. The extra memory was not reproduced on 0.14.0 as merged (arm N 3840 moving + WordArt + shared pictures: 0.14.0 808.7 MB late median, 875.3 MB max; with the job's holder 819.7 / 862.4 MB; no sprite eviction, forced GC frees 0-1 MB, GPU process 97 MB in both), so the cut is the holder plus closing a refused picture. Release close (2026-12-19, 2 CPUs, `taskset -c 0,1`): the 3840 composite GO's longest task p95 22.6-32.8 ms per job (median 26.1, max 38.7 ms) over 5 x 120 GOs, against 52-61 ms p95 drawn directly in 0.14.0; arm N 3840 x5 all pass, highest judged max 891.1 MB, highest raw sample 904 MB, against O34's 950 MB. (2) `PREPARE_AWAY_ON` (domain `prepareAway.ts`, track H): a 3840 full-frame picture target (4 Mi px or more, no mask, rotation or effect) is allocated, first touched and drawn in a prepare worker the output window starts, the bitmap handed back; cancel, timeout or failure prepare it on the asset thread as before. The asset thread's longest gap while it is prepared away: p50 0.4 / 0.6 ms, p95 1.8 / 7.7 ms over 2 x 20 runs, against a first band of 18.4 ms p50 in the asset thread (the 0.14.0 path). (3) `BROWSER_FONTS_ON` (track B): a deck's embedded faces (EOT, MTX, ODTTF) are decoded in the browser, lazily, so such a deck keeps the client-side parse and matches the hub's (warm decode, measured only: four large MTX faces 94.8 / 143.7 ms p50 / p95, a 21 MB face 185.4 / 204.1 ms). (4) The warp core is built once (`tools/vite-chunks.ts` `manualChunks`: one `warpcore` chunk shared by the page and every worker build; `tools/bundle-report.mjs --check` fails if it is built twice). Known limit carried: a GO over two 1,024-unit charts and four effect pictures at 3840 (both caps) has a draw turn p95 of about 57-89 ms on 2 CPUs, over the 50 ms step (ADR 0018 Addendum H).
 - `custGeom` limits raised (paths, points, nesting), with the evaluator's time bound unchanged.
 - Shear: a skewed group or shape is drawn through the object's matrix instead of being residual.
-- SmartArt without a drawing cache: fallback layouts for the common families (list, process, cycle, hierarchy) from the data model, as a locked group with editable text.
+- SmartArt without a drawing cache: laid out from its own layout part, as a locked group with editable text ("SmartArt without a drawing, laid out by ordo" below; cycles and pyramids are left to LibreOffice).
 - `anchorCtr`, and vertical text (vert, vert270 by rotation, eaVert by stacked upright CJK; brought forward from M8).
 - Metafiles: a native EMF/EMF+/WMF renderer in TypeScript for pictures and OLE fallback images (records to Canvas 2D paths, bounded record count and time).
 - Charts: bar, column, line and pie from the chart part's cached values (`c:numCache`, `c:strCache`) as a locked group of native shapes and text; other chart types draw their fallback image.
@@ -3173,7 +3173,7 @@ _Built for M9 (wave 1, track `conv-seams`): the converter's seams, so that each 
 <!-- /m9:conv-seams -->
 
 <!-- dgm-layout -->
-**SmartArt without a drawing, laid out by ordo (plan).** A SmartArt frame whose drawing part is missing or holds
+**SmartArt without a drawing, laid out by ordo (as built, `smartart-model.ts`, `smartart-layout.ts`, `smartart-draw.ts`).** A SmartArt frame whose drawing part is missing or holds
 no shape has its text in the data model, its rules in the layout part (ECMA-376 `dgm:layoutDef`) and its look in
 the quick style and colours parts. ordo reads those four and writes the drawing PowerPoint would have saved, as the
 same `dsp:` tree, so everything after it (walk, classification, locking, the art range) is the drawing cache's path.
@@ -3190,9 +3190,25 @@ same `dsp:` tree, so everything after it (walk, classification, locking, the art
 - **All or nothing.** An algorithm, parameter, axis, constraint or customization the reader does not know leaves the
   whole diagram with LibreOffice, as today. So does running out of any bound: points, layout nodes, nesting, steps of
   the solver and characters measured are all counted, per diagram and per deck.
-- **Checked** against PowerPoint: the drawings it saved for `process1`, `default`, `vList3`, `vList5`, `hList1`,
-  `hProcess3`, `hierarchy4`, `venn1` and the hexagons (laid out again without looking at the saved drawing), and
-  its pictures of edge-cases#100 to #104.
+- **Also not laid out** (LibreOffice draws the diagram, the import's notes say why): arrows outside a row, text on
+  an arrow, turned shapes that are not square, text in a shape turned by other than quarters and kept upright, colours
+  spread over the nodes from more than two or in a cycle, pictures the layout itself brings, unknown sizes and moves of
+  the author, a diagram that comes out larger than its frame.
+- **Author's changes** are kept: scale and moves (`cust*`), a node's own fill, outline and effects, its shape style
+  (`dgm:style`), text sizes, direction and branch style.
+- **Colours** spread over the nodes (`meth="span"`) move from the first colour to the second by equal shares of their
+  difference in hue, saturation, luminance and opacity, as PowerPoint writes them (`hueOff` ...).
+- **Bounds** (`DGM_LIMITS`, `DIAGRAM_LAYOUT_BUDGET`): 5,000 points, 1,500 nodes, 2,000,000 steps and 300,000 measured
+  characters a diagram, some ten seconds a deck; past them LibreOffice draws it.
+- **Faces.** Fitting text needs the fonts' widths, so a deck with such a diagram asks for its faces as one with a table
+  does (`pptx-faces.ts` `deckFaceNeeds`).
+- **Checked** by laying a diagram out again without looking at the drawing PowerPoint saved: `process1`, `default`,
+  `hList1`, `hProcess3`, `hierarchy4`, `venn1` and `vList5` give its boxes to 0.1 in or better (most to 2 EMU) and its
+  colours; font sizes are the same or one point off, but three
+  in `vList5` (its font is not at hand) and 8 for 13 pt in one `hierarchy4` whose boxes are narrower than its words. `vList3` (sizes changed
+  by the author) is within 5%, the circle process 2% too large. Against PowerPoint's pictures (similarity on the hub,
+  LibreOffice's layout before): edge-cases#100 0.868 to 0.980, #101 0.903 to 0.934, #102 0.901 to 0.997, #103 0.883 to
+  0.985, #104 0.871 to 0.993. In #101 the text is 39 pt where PowerPoint has about 33: no rule found for it.
 <!-- /dgm-layout -->
 
 <!-- m9:decor-conv -->
