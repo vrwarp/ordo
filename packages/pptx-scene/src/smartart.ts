@@ -1,13 +1,14 @@
 /**
  * SmartArt from its drawing cache (design/27 §5 "Element support", §15 M6): a SmartArt graphic frame whose
  * deck holds PowerPoint's drawing of it (`ppt/diagrams/drawingN.xml`) is drawn natively, as a locked group of
- * ordinary shapes and pictures with editable text; without a drawing it stays residual (LibreOffice lays it
- * out and draws it into the art).
+ * ordinary shapes and pictures with editable text. Without a drawing ordo lays the diagram out from its data
+ * model, layout, style and colours parts (`laidOut`, `smartart-draw.ts`) into the same shapes; a diagram that
+ * uses anything ordo does not read there stays residual whole (LibreOffice lays it out and draws it into the art).
  *
  * - **Finding the drawing** as PowerPoint and LibreOffice do: the frame's `dgm:relIds r:dm` names the data
  *   model part; its `dgm:extLst` holds `dsp:dataModelExt relId`, a relationship of the part holding the frame
  *   (slide, layout or master) to the drawing part (`diagramDrawing`). Anything missing, external or malformed
- *   on the way: no drawing (residual). A drawing whose `dsp:spTree` holds no `dsp:sp` at any depth is no drawing
+ *   on the way: no drawing (`laidOut`, else residual). A drawing whose `dsp:spTree` holds no `dsp:sp` at any depth is no drawing
  *   either: PowerPoint writes such empty caches. LibreOffice counts top-level `dsp:sp` only
  *   (`DiagramShapeCounter`) and lays a diagram without them out itself; ordo also accepts grouped ones, as
  *   PowerPoint draws them. An empty cache whose data model holds no text and no picture draws nothing in
@@ -40,12 +41,13 @@
  * Bounded like any shape tree: the drawing's shapes count against the slide's 5,000, its groups against the
  * depth of 32; the renamed copy is made once per drawing part (iterative, linear in its size). A drawing can
  * be named from every slide, so the drawings read per package are bounded too (`DIAGRAM_NODE_BUDGET`
- * elements; past it SmartArt stays residual).
+ * elements; past it SmartArt stays residual), and so is what laying out may cost (`DIAGRAM_LAYOUT_BUDGET`).
  */
 import { partOf, type SlideCtx, type Source } from './context.ts';
 import { childSpace, type Xfrm } from './frame.ts';
 import type { Affine, ElementBase, ShapeElement } from './ir.ts';
 import { type Package, relType } from './opc.ts';
+import { drawDiagram } from './smartart-draw.ts';
 import type { WalkState } from './walk.ts';
 import { child, num, path, textOf, type XNode } from './xml.ts';
 import type { SlideObject } from '@ordo/domain';
@@ -299,7 +301,7 @@ export function smartArtDrawing(
       ctx.log('a SmartArt graphic holds no shapes, text, or images: nothing is drawn');
       return 'blank';
     }
-    ctx.log('a SmartArt drawing holds no shapes: LibreOffice lays the diagram out');
+    ctx.log('a SmartArt drawing holds no shapes');
     return undefined;
   }
   return { part: rel.target, tree };
@@ -356,6 +358,61 @@ function holdsShape(tree: XNode): boolean {
   return false;
 }
 
+/** What laying diagrams out may cost a package, in `Budget`'s steps and characters. */
+export const DIAGRAM_LAYOUT_BUDGET = 40_000_000;
+const laid = new WeakMap<object, number>();
+
+/**
+ * The drawing of a frame without a saved one, laid out from its data model, layout, style and colours parts
+ * (`smartart-draw.ts`), or undefined: LibreOffice draws it, as it does anything ordo does not read there.
+ */
+function laidOut(
+  ctx: SlideCtx,
+  from: Source,
+  frame: XNode,
+  place: Xfrm,
+): { part: string; tree: XNode } | undefined {
+  const left = (why: string) => {
+    ctx.log(`a SmartArt diagram without a drawing (${why}): LibreOffice lays the diagram out`);
+    return undefined;
+  };
+  const source = partOf(ctx, from);
+  const ids = path(frame, 'a:graphic', 'a:graphicData', 'dgm:relIds')?.attrs;
+  if (source === undefined || !ids) return undefined;
+  const spent = laid.get(ctx.pkg) ?? 0;
+  if (spent > DIAGRAM_LAYOUT_BUDGET) {
+    ctx.log('more SmartArt than an import lays out: LibreOffice draws the rest');
+    return undefined;
+  }
+  const part = (id: string | undefined): { name: string; root: XNode } | undefined => {
+    const rel = id ? ctx.pkg.rel(source, id) : undefined;
+    if (!rel || rel.external || !ctx.pkg.has(rel.target)) return undefined;
+    try {
+      const root = ctx.pkg.xml(rel.target);
+      return root ? { name: rel.target, root } : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const data = part(ids['r:dm']);
+  const layout = part(ids['r:lo']);
+  const style = part(ids['r:qs']);
+  const colors = part(ids['r:cs']);
+  if (!data || !layout || !style || !colors) return left('no layout, style or colours');
+  const r = drawDiagram(
+    ctx,
+    { data: data.root, layout: layout.root, style: style.root, colors: colors.root },
+    place.cx,
+    place.cy,
+  );
+  laid.set(ctx.pkg, spent + r.spent);
+  // The reason can name what the layout part holds: letters and digits of it only.
+  if (!r.tree) return left(r.why.replace(/[^\w ,'-]/g, ''));
+  ctx.log('a SmartArt diagram without a drawing is laid out by ordo');
+  // A picture on a shape is a relationship of the data part.
+  return holdsShape(r.tree) ? { part: data.name, tree: r.tree } : undefined;
+}
+
 /** The context the drawing's shapes are read in: their relationships are the drawing part's. */
 function drawingCtx(ctx: SlideCtx, from: Source, part: string): SlideCtx {
   if (from === 'slide') return { ...ctx, part };
@@ -399,7 +456,8 @@ export function readSmartArt(
   st: WalkState,
   walker: Walker,
 ): boolean {
-  const drawing = smartArtDrawing(ctx, from, frame);
+  const saved = smartArtDrawing(ctx, from, frame);
+  const drawing = saved ?? laidOut(ctx, from, frame, place);
   if (!drawing) return false;
   // Nothing to draw (no shapes, text or pictures): read, and blank.
   if (drawing === 'blank') return true;
@@ -412,7 +470,8 @@ export function readSmartArt(
   smartArtReads.reads++;
   smartArtReads.elements += sizeOf(drawing.tree);
   const source = partOf(ctx, from)!;
-  const { tree, shapes } = renamed(drawing.tree, nodeTextColor(ctx, source, frame));
+  // A drawing ordo laid out has each text's own colour already.
+  const { tree, shapes } = renamed(drawing.tree, saved ? nodeTextColor(ctx, source, frame) : undefined);
   // The drawing's own child space, when it states one; else the frame's coordinates at scale 1.
   const x = child(child(tree, 'p:grpSpPr'), 'a:xfrm');
   const chOff = child(x, 'a:chOff');

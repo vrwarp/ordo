@@ -635,6 +635,18 @@ export function textRectOf(e: Element): [number, number, number, number] {
   return [g.text.l / g.w, g.text.t / g.h, g.text.r / g.w, g.text.b / g.h];
 }
 
+/** The text rectangle of a preset at `w` x `h`, as fractions of its box (l, t, r, b). */
+export function presetText(
+  name: string,
+  w: number,
+  h: number,
+  adj: readonly [string, number][],
+): [number, number, number, number] {
+  const g = name === 'rect' ? undefined : preset(name, w, h, adj);
+  if (!g || !(g.w > 0) || !(g.h > 0)) return [0, 0, 1, 1];
+  return [g.text.l / g.w, g.text.t / g.h, g.text.r / g.w, g.text.b / g.h];
+}
+
 /** The connection sites of an element's geometry, as fractions of its box. */
 export function sitesOf(e: Element): { x: number; y: number; angle: number }[] {
   if (e.kind !== 'shape' && e.kind !== 'picture') return [];

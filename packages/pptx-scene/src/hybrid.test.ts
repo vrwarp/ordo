@@ -341,8 +341,8 @@ describe('without LibreOffice (EmitOptions.libreoffice: false, M9)', () => {
         'more SmartArt than an import reads natively: the rest is not drawn',
       ],
       [
-        'a SmartArt drawing holds no shapes: LibreOffice lays the diagram out',
-        'a SmartArt drawing holds no shapes: not drawn',
+        'a SmartArt diagram without a drawing (conn dim): LibreOffice lays the diagram out',
+        'a SmartArt diagram without a drawing (conn dim): not drawn',
       ],
       [
         "custom geometry past the slide's drawing budget is drawn by LibreOffice",

@@ -70,6 +70,8 @@ export type ConverterSwitches = {
   builds?: boolean;
   /** Text turned a quarter (`vert`, `vert270`) drawn in shapes and SmartArt. Optional; absent = off. */
   turnedText?: boolean;
+  /** SmartArt without a saved drawing laid out by ordo (`smartart-draw.ts`). Optional; absent = off. */
+  smartArtLayout?: boolean;
 };
 
 /**
@@ -111,6 +113,11 @@ export const VERSION_BIT_OLE_PREVIEW = 131072;
 export const VERSION_BIT_BUILDS = 262144;
 /** Text turned a quarter drawn, not left to LibreOffice (`TURNED_VERT`). Provisional: the next free bit of this track. */
 export const VERSION_BIT_TURNED_TEXT = 524288;
+/**
+ * SmartArt without a saved drawing laid out by ordo. Provisional, as the one above: neither fits the field a version is
+ * stored in (at most 1,000,000), so the integrator gives both a place among the later switches.
+ */
+export const VERSION_BIT_SMARTART_LAYOUT = 1048576;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -141,7 +148,8 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.gapOfLine ? VERSION_BIT_GAP_OF_LINE : 0) +
     (f.olePreview ? VERSION_BIT_OLE_PREVIEW : 0) +
     (f.builds ? VERSION_BIT_BUILDS : 0) +
-    (f.turnedText ? VERSION_BIT_TURNED_TEXT : 0)
+    (f.turnedText ? VERSION_BIT_TURNED_TEXT : 0) +
+    (f.smartArtLayout ? VERSION_BIT_SMARTART_LAYOUT : 0)
   );
 }
 
@@ -184,6 +192,7 @@ export const CONVERTER_VERSION = converterVersion({
   olePreview: OLE_PREVIEW_ON,
   builds: true,
   turnedText: true,
+  smartArtLayout: true,
 });
 
 /**

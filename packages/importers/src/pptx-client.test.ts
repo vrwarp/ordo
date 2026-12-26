@@ -104,6 +104,7 @@ describe('importPptxClient', () => {
         olePreview: OLE_PREVIEW_ON,
         builds: true,
         turnedText: true,
+        smartArtLayout: true,
       }),
     );
     expect(
