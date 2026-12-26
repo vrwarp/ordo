@@ -48,6 +48,7 @@ export const ACCOUNT_ROUTES = {
   boothPin: '/booth-pin',
   shareTargets: '/share-targets',
   ownDecks: '/decks/mine',
+  fileNews: '/decks/news',
   accessLog: '/access-log',
 } as const;
 

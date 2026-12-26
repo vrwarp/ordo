@@ -9,21 +9,19 @@ import {
   type ShareWith,
 } from '@ordo/protocol';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { confirmDialog } from '../components/Confirm.tsx';
 import { Dialog } from '../components/Dialog.tsx';
 import { Icon, type IconName } from '../components/Icons.tsx';
-import { accessTo, mayManage } from '../lib/access.ts';
+import { accessTo, mayManage, mayPass } from '../lib/access.ts';
 import { useLibrary } from '../state/library.ts';
 import { useSession } from '../state/session.ts';
 import { errorText, toast } from '../state/toasts.ts';
-import { pathOf, putShare, refused } from './actions.ts';
+import { outOfBoothAgreed, pathOf, putShare, refused } from './actions.ts';
 import { ask } from './dialogs.ts';
 import { savedDeck } from './download.ts';
 import { sharedUrl } from './route.ts';
 import {
   askWhom,
   boothToo,
-  boothWarning,
   CAN,
   fromFolder,
   knownShares,
@@ -47,7 +45,7 @@ export function ShareDialog(props: { what: Shared; id: string; name: string; onC
   const { what, id, name, onClose } = props;
   const accounts = useLibrary((s) => !!s.data.access);
   const access = useLibrary((s) => accessTo(s.data, what === 'deck' ? 'presentations' : 'folders', id));
-  const links = what === 'deck' && mayManage(access);
+  const links = what === 'deck' && (mayManage(access) || mayPass(access));
   if (!accounts)
     return (
       <Dialog title={`Share “${name}”`} onClose={onClose} width={520}>
@@ -120,12 +118,15 @@ function People({
   const put = async (w: ShareWith, can: ShareCan | null) => {
     if (w.kind === 'booth' && can === null) {
       // Asked for now: a playlist may have taken the deck in since this window opened.
-      const latest = await api<SharesRes>(`${at}/shares`).catch(() => res);
-      const warning = boothWarning(latest?.playlists, what);
-      if (warning && !(await confirmDialog('Remove from Booth?', warning, 'Remove from Booth', true))) return;
+      if (!(await outOfBoothAgreed(what, id))) return;
     }
     const r = await change(() => putShare(at, { with: w, can }));
-    if (r && !r.can) toast(`“${name}” is not in Booth any more.`, 'ok');
+    // Whoever ends their own share, or takes out of Booth what they only have there, has it no longer.
+    if (r && !r.can)
+      toast(
+        w.kind === 'booth' ? `“${name}” is not in Booth any more.` : `You no longer have “${name}”.`,
+        'ok',
+      );
   };
 
   if (!res)
@@ -218,11 +219,18 @@ function People({
         {openTo(res, what)} Whoever runs the church's server can still read it.
         {what === 'folder' && ' Decks inside keep their owners.'}
       </p>
-      <div>
-        <button type="button" className="ghost" disabled={busy} onClick={() => setGiving(true)}>
-          Give to someone else…
-        </button>
-      </div>
+      {res.owner && !res.give && (
+        <p className="muted small" data-owner-told>
+          {res.owner.name} is told what you change here, and can put it back.
+        </p>
+      )}
+      {res.give && (
+        <div>
+          <button type="button" className="ghost" disabled={busy} onClick={() => setGiving(true)}>
+            Give to someone else…
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -492,8 +500,8 @@ function Give(props: {
       {to ? (
         <p style={{ margin: 0 }}>
           {to.id
-            ? `${to.name} will be the owner: only they can share it, move it or delete it.`
-            : `The church will own it, and Booth has it. Admins and people with Booth can share it, move it or delete it.`}{' '}
+            ? `${to.name} will be the owner: only they can delete it or give it away.`
+            : `The church will own it, and Booth has it. Admins and people with Booth can delete it or give it to somebody.`}{' '}
           {mine && 'You can still edit it. '}
           {what === 'folder' && 'The decks inside keep their owners.'}
         </p>

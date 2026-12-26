@@ -6,8 +6,18 @@ import { Menu, type MenuItem } from '../components/Menu.tsx';
 import { useVisible } from '../hooks.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useUnsaved } from '../state/unsaved.ts';
-import { copyDeck, patchDeck, removeDeck, restoreDeck } from './actions.ts';
-import { ago, coverSlide, deckActs, type DeckAct, type Mark, marksOf, slideCount } from './deckList.ts';
+import { copyDeck, patchDeck, removeDeck, restoreDeck, takeOut } from './actions.ts';
+import {
+  ago,
+  coverSlide,
+  deckActs,
+  type DeckAct,
+  type Mark,
+  marksOf,
+  mayMove,
+  slideCount,
+} from './deckList.ts';
+import { homeListsNow } from './homeStore.ts';
 import { ask, shareDeck } from './dialogs.ts';
 import { downloadItems } from './download.ts';
 import { startPresenting } from './PresentDialog.tsx';
@@ -161,11 +171,19 @@ export function DeckAbout(props: { access: ItemAccess; where?: string; folder?: 
 
 /** The menu of a deck on a hub with accounts: what its access allows, and nothing else. */
 export function deckItems(p: Presentation, access: ItemAccess, locked: boolean): MenuItem[] {
+  const lists = homeListsNow();
   const one: Record<DeckAct, () => MenuItem[]> = {
     copy: () => [{ label: 'Make a copy', onSelect: () => void copyDeck(p) }],
     rename: () => [renameItem(p, locked)],
     share: () => [{ label: 'Share…', onSelect: () => shareDeck(p.id) }],
     downloads: () => downloadItems(p.id),
+    takeout: () => [
+      {
+        label: `Take out of “${lists?.folders.get(p.folderId!)?.name ?? ''}”`,
+        disabled: locked,
+        onSelect: () => void takeOut('deck', p.id),
+      },
+    ],
     move: () => [
       { label: 'Move…', disabled: locked, onSelect: () => ask({ do: 'move', what: 'deck', id: p.id }) },
     ],
@@ -177,7 +195,14 @@ export function deckItems(p: Presentation, access: ItemAccess, locked: boolean):
       { label: 'Delete…', danger: true, disabled: locked, onSelect: () => void removeDeck(p.id) },
     ],
   };
-  return deckActs(access, p.archived).flatMap((a) => one[a]());
+  return deckActs(
+    access,
+    p.archived,
+    lists && {
+      moves: mayMove(lists, access, p.folderId),
+      inFolder: !!p.folderId && lists.folders.has(p.folderId),
+    },
+  ).flatMap((a) => one[a]());
 }
 
 export const renameItem = (p: Presentation, locked: boolean): MenuItem => ({

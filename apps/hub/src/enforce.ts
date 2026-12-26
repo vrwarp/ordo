@@ -117,8 +117,8 @@ export function checkPlaylist(lib: Library, v: Viewer, next: Playlist): void {
       409,
       ACCOUNT_CODES.notInBooth,
       refused.length === 1
-        ? 'This deck is not shared with Booth, so it cannot go into a playlist. Its owner can share it.'
-        : `${refused.length} decks are not shared with Booth, so they cannot go into a playlist. Their owners can share them.`,
+        ? 'This deck is not shared with Booth, so it cannot go into a playlist. Whoever can edit it can share it.'
+        : `${refused.length} decks are not shared with Booth, so they cannot go into a playlist. Whoever can edit them can share them.`,
       seen.length ? { presentations: seen } : undefined,
     );
   }
@@ -146,7 +146,12 @@ export function playlistMissing(lib: Library, v: Viewer, p: Playlist): PlaylistC
           : v.kind === 'person' && g.owner === v.id
             ? { yours: true as const }
             : g.ownerName
-              ? { owner: g.ownerName }
+              ? {
+                  owner: g.ownerName,
+                  ...(lib.access.may(v, 'presentation', it.presentationId, 'share')
+                    ? { may: true as const }
+                    : {}),
+                }
               : {}),
       });
     }
