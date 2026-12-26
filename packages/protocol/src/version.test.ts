@@ -246,11 +246,13 @@ import { APP_VERSION } from './index.ts';
 // 0.26.0 for imported text drawn as PowerPoint draws it (design/27 §6): schemas.ts adds the optional fields
 // `TextStyle.pptText`, `fitScale.ptPx` and `FontStandIn.scale`. A 0.25.0 tab would strip them on a re-save, and the text would
 // go back to its old drawing, so it reloads on the hub's bye version. Digest recorded at the merged sources.
-// 0.27.0: phones edit decks, songs and plans (design/28 §17): drafts on the hub, a playlist's service time, history and copy,
-// and Booth's view level. A 0.26.0 tab drops the time from the playlists it saves, so it reloads on the bye version.
+// 0.27.0 for the movement of light and shadow (design/32 "Movement"): a recipe may say which way a building or a
+// landscape passes (`pan`). A tab still running 0.26.0 would drop it on saving, and draw the shadow at rest.
+// 0.28.0: phones edit decks, songs and plans (design/28 §17): drafts on the hub, a playlist's service time, history and copy,
+// and Booth's view level. A 0.27.0 tab drops the time from the playlists it saves, so it reloads on the bye version.
 const RECORDED = {
-  version: '0.27.0',
-  digest: 'a9fc685e7c2d7a41a9a98cc34ef53d6f35669eab62f8c7a154998a723dcc5d39',
+  version: '0.28.0',
+  digest: 'd6e651d0b4a5f5f7fbf282ea9a296650def4a0b19432aeaebd6f49372ccfd204',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

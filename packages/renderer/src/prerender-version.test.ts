@@ -79,6 +79,7 @@ const NOT_PIXELS: Record<string, string> = {
   'motion/shapes.ts': MOTION,
   'motion/size.ts': MOTION,
   'motion/spec.ts': MOTION,
+  'motion/sways.ts': MOTION,
   'motion/swell.ts': MOTION,
   'plan.ts': 'the live planner: what a screen draws and when, not how a picture is drawn',
   'prescale.ts': 'the scale-once of a received B1 picture or stand-in to the window on a screen (O28)',
@@ -650,7 +651,7 @@ const RECORDED = {
   // field no slide stored before has, and a font match that carries a `scale` draw otherwise, and both are part of the
   // picture's key, so no stored picture is reused for them. Every other text draws the same pixels.
   // Recorded on claude/visual-similarity.
-  // Then the search for a word's ends moved from text/cursor.ts to text/wordRange.ts (0.27.0): the same pixels.
+  // Then the search for a word's ends moved from text/cursor.ts to text/wordRange.ts (0.28.0): the same pixels.
   digest: 'e4a40f11c9b4aeaabfee78f0e1183cfe2285b27cc2f32abc1c7a0b0f75f946b0',
 };
 

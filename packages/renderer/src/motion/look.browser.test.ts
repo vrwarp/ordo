@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { GeneratedSpec } from '@ordo/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { checkAny, checkOld, pathOfTheMoon } from './look.page.test-util.ts';
+import type { checkAny, checkOld, flicker, pathOfTheMoon } from './look.page.test-util.ts';
 import { canOpenPages, openPages, ROOT } from './pages.test-util.ts';
 
 /**
  * How light is drawn (design/32 "The light"), in headless Chromium: whatever is mixed, white words read on it; a
- * light does not grow bright and dark by itself; and a recipe of version 1 still looks as it did in 0.18.0, for the
- * songs that hold one beside its still.
+ * light does not grow bright and dark by itself; and a recipe of version 1 or 2 still looks as it did, for the songs that
+ * hold one beside its still.
  */
 
 const PAGES = 2;
@@ -19,6 +19,7 @@ type Run = {
   __checkOld: typeof checkOld;
   __checkAny: typeof checkAny;
   __pathOfTheMoon: typeof pathOfTheMoon;
+  __flicker: typeof flicker;
 };
 
 describe.skipIf(!canOpenPages)('the light of the generated backgrounds in headless Chromium', () => {
@@ -28,20 +29,31 @@ describe.skipIf(!canOpenPages)('the light of the generated backgrounds in headle
   }, 60_000);
   afterAll(() => open?.close());
 
-  it('leaves recipes of version 1 as they were (golden/look1.webp is never drawn anew)', async () => {
-    const specs = JSON.parse(
-      readFileSync(join(ROOT, 'packages/renderer/golden/look1.json'), 'utf8'),
-    ) as GeneratedSpec[];
-    const file = readFileSync(join(ROOT, 'packages/renderer/golden/look1.webp'));
-    const sheet = `data:image/webp;base64,${file.toString('base64')}`;
+  const old = async (look: 'look1' | 'look2', moments: number[]) => {
+    const file = (type: string) => readFileSync(join(ROOT, `packages/renderer/golden/${look}.${type}`));
+    const specs = JSON.parse(file('json').toString()) as GeneratedSpec[];
+    const sheet = `data:image/webp;base64,${file('webp').toString('base64')}`;
     const off = await (await open.page()).evaluate(
-      ([l, s]) => (window as unknown as Run).__checkOld(l as GeneratedSpec[], s as string),
-      [specs, sheet] as const,
+      ([l, s, m]) => (window as unknown as Run).__checkOld(l, s, m),
+      [specs, sheet, moments] as const,
     );
-    console.log(`recipes of version 1: off by ${Math.max(...off).toFixed(2)} levels at most`);
-    expect(off).toHaveLength(specs.length);
+    console.log(`${look}: off by ${Math.max(...off).toFixed(2)} levels at most`);
+    expect(off).toHaveLength(specs.length * moments.length);
     expect(off.map((d, i) => [i, d]).filter(([, d]) => d! > 3)).toEqual([]);
-  }, 120_000);
+  };
+
+  it(
+    'leaves recipes of version 1 as they were (golden/look1.webp is never drawn anew)',
+    () => old('look1', [0]),
+    120_000,
+  );
+
+  // Drawn by 0.25.0: the stills, and the same pictures 40 s later.
+  it(
+    'leaves recipes of version 2 as they were, moving too (golden/look2.webp is never drawn anew)',
+    () => old('look2', [0, 40_000]),
+    120_000,
+  );
 
   it('lets white words be read whatever is mixed, where the recipe says they stand', async () => {
     const run = async (from: number) =>
@@ -68,5 +80,12 @@ describe.skipIf(!canOpenPages)('the light of the generated backgrounds in headle
     );
     expect(Math.min(...light)).toBeGreaterThan(15);
     expect(most).toBeLessThan(3);
+  }, 120_000);
+
+  it('passes along a city without a flicker', async () => {
+    const dots = await (await open.page()).evaluate(() => (window as unknown as Run).__flicker(24));
+    console.log(`the city on its hill: ${dots.toFixed(1)} dots of a picture flicker`);
+    // With hard edges: 4.
+    expect(dots).toBeLessThan(0.5);
   }, 120_000);
 });
