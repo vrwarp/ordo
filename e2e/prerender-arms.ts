@@ -28,7 +28,7 @@ import {
   type Snap,
   snap,
 } from './armhelpers.ts';
-import { armLaunchArgs } from './chromiumargs.ts';
+import { armIgnoredArgs, armLaunchArgs } from './chromiumargs.ts';
 import { causalCheck, permitWaitLine, unattributedBound } from './causalcheck.ts';
 import { presentationBody } from './bakefixtures.ts';
 import {
@@ -241,7 +241,11 @@ export const ARMS_TRACE = { mode: 'retain-on-failure', screenshots: false, snaps
  * put every Canvas 2D draw of the arms' `renderer=2d` windows into SwiftShader's GPU process (CI nightly: arm N's GPU
  * process past its memory ceiling, arm J 3840 stalled in `newPage`). CHROMIUM_KEEP_GL_SWITCHES=1 keeps the switch.
  */
-export const ARMS_USE = { trace: ARMS_TRACE, launchOptions: { args: armLaunchArgs() } };
+export const ARMS_USE = {
+  trace: ARMS_TRACE,
+  // Shared memory in RAM, as at a venue, not in files on the runner's disk.
+  launchOptions: { args: armLaunchArgs(), ignoreDefaultArgs: armIgnoredArgs() },
+};
 
 /**
  * O59 (Q179): the arms' Chrome-trace switch, OFF by default and test-only (a diagnostic; it never changes a verdict).
