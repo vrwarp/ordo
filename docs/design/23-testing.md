@@ -570,6 +570,15 @@ CPUs took 8 to 12 minutes for it), so 35 minutes were spent before the last test
 set-up 23 minutes of slack, and the phones job (61 tests, about 9 to 10 minutes on a runner, so 35 to 44 minutes
 with that slow set-up) has 60.
 
+**Memory of a shard.** A shard runs nearly all its Chromium specs in one browser, which only a failed test or a spec
+with launch options of its own replaces. A context a spec opens with `browser.newContext()` is not closed by Playwright:
+its renderers stay to the end of the shard. The accounts and Decks specs left about 160 of them, 12 GB, so a runner of
+16 GB had about 2 GB left for the editor specs, and it was lost without a report in `editor-iw`'s timing test, whose
+frames pile up in SwiftShader's GPU process (2026-12-26; a run in which an earlier test had failed survived, because the
+restart freed them). Such a spec calls `closeContextsAfterEach(test)` (`e2e/contexts.ts`) or closes its contexts itself;
+`e2e/contexts.test.ts` checks it. The shards run under `tools/ci-resources.mjs`, which writes the memory available, the
+renderer count and the largest processes into the job's log every 5 s, so a lost runner leaves its last figures there.
+
 **Nightly** (`.github/workflows/nightly.yml`). Tests tagged `@nightly` run here, without retries: the picture arms of
 B1 (design/29 §1.6) that are long (E, E4k, J, K, L, M, N on the hub without LibreOffice) and EVERY arm on the
 2-CPU hub with LibreOffice (owner decision Q124.a; the arms are one set, `e2e/prerender-arms.ts`, registered per hub,
