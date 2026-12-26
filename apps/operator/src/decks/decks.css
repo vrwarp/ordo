@@ -1164,27 +1164,6 @@ footer:has(> .look-note) {
   color: var(--amber-fg);
   border-bottom: 1px solid var(--amber-line);
 }
-/* What an edit changes: the slide and its repeats. Amber, as red is live or wrong and blue is the selection. */
-.stagewrap.song-repeats .canvasbox [data-stage-box] {
-  outline: 5px solid #f59e0b;
-}
-.ed-slide-card.changing .ed-slide-thumb-wrap {
-  outline: 4px solid #f59e0b;
-}
-.ed-song-tag {
-  position: absolute;
-  left: 4px;
-  bottom: 4px;
-  max-width: calc(100% - 8px);
-  padding: 1px 6px;
-  border-radius: 3px;
-  overflow: hidden;
-  background: rgb(0 0 0 / 0.75);
-  color: #fff;
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 @media (max-width: 760px) {
   .song-add {
     display: block;
