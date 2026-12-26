@@ -36,7 +36,8 @@ export function pptMeasured(o: TextLike): boolean {
   const shrinks = (o.style as { autofit?: unknown }).autofit === 'shrink';
   const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
   return (
-    list(o.runs).some((r) => !!r?.baseline || r?.caps === 'small' || (shrinks && r?.sizeScale !== undefined)) ||
-    list(o.paras).some((p) => blankBullet(p?.bullet))
+    list(o.runs).some(
+      (r) => !!r?.baseline || r?.caps === 'small' || (shrinks && r?.sizeScale !== undefined),
+    ) || list(o.paras).some((p) => blankBullet(p?.bullet))
   );
 }

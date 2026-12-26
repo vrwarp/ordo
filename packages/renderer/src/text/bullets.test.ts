@@ -98,7 +98,11 @@ describe("an imported text's room, as PowerPoint measures it (`TEXT_PPT_ON`)", (
   it("makes a shrinking box's lines as tall as their own letters", () => {
     const heights = (style: Partial<TextStyle>) =>
       lay(
-        obj('big\nsmall', { runs: [{ start: 4, end: 9, sizeScale: 0.5 }], paras: [null, { soft: true }] }, style),
+        obj(
+          'big\nsmall',
+          { runs: [{ start: 4, end: 9, sizeScale: 0.5 }], paras: [null, { soft: true }] },
+          style,
+        ),
       ).lines.map((l) => l.height);
     const [big, small] = heights({ ...office, autofit: 'shrink' });
     expect(small).toBeCloseTo(big! / 2, 9);
