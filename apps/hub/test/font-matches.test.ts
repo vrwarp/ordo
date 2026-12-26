@@ -157,13 +157,13 @@ describe('adding a match', () => {
     await start();
     await ask('Aptos');
     await hub.jobs.idle();
-    const geist = (weight: number) => ({ family: 'Geist', weight, scale: 0.94 });
+    const geist = (weight: number, scale: number) => ({ family: 'Geist', weight, scale });
     const rows = new Map((await named('Aptos')).map((f) => [`${f.weight} ${f.style}`, f.standIn]));
     expect(Object.fromEntries(rows)).toEqual({
-      '400 normal': geist(400),
-      '400 italic': geist(400),
-      '700 normal': geist(700),
-      '700 italic': geist(700),
+      '400 normal': geist(400, 0.94),
+      '400 italic': geist(400, 0.94),
+      '700 normal': geist(700, 0.92),
+      '700 italic': geist(700, 0.92),
     });
     expect(await ask('Aptos')).toEqual([{ family: 'Aptos', state: 'ready' }]);
   });
