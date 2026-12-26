@@ -1,0 +1,165 @@
+import { DEFAULT_LOOKS, LOOK_STAGE, type Playlist, type Presentation } from '@ordo/domain';
+import { type Pro7Config, remapMediaIds } from '@ordo/importers';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Pro7Configuration } from '../src/pro7Config.ts';
+import { EDIT_PIN, login, OPERATE_PIN, startHub, type TestHub } from './helpers.ts';
+
+type Settings = ReturnType<TestHub['lib']['getSettings']>;
+
+let hub: TestHub | undefined;
+afterEach(async () => {
+  await hub?.cleanup();
+  hub = undefined;
+});
+
+const cue = (number: number) => ({ id: `c${number}`, channel: 1, type: 'noteOn' as const, number, value: 1 });
+const config: Pro7Config = {
+  macros: [
+    { uuid: 'next', name: 'Next Lighting Scene', cues: [cue(72)], lost: [] },
+    { uuid: 'pre', name: 'Pre-Service', cues: [], countdownTo: '09:30', lost: ['audio playlist "Music"'] },
+    { uuid: 'set1', name: 'Worship Set 1', cues: [], clearsMessages: true, clearsBackground: true, lost: [] },
+  ],
+  stageLooks: [{ ...LOOK_STAGE, id: 'pro7-stage-1', name: 'Sermon' }],
+  messages: ['Move the blue car'],
+  ccliLicense: '123',
+};
+const deck = (id: string) =>
+  ({
+    id,
+    title: id,
+    sections: [{ id: `${id}-s`, slides: [{ id: `${id}-1`, objects: [] }] }],
+  }) as unknown as Presentation;
+const playlist = (...ids: string[]) =>
+  ({
+    id: 'pl',
+    name: 'pl',
+    items: ids.map((p, i) =>
+      p === '-'
+        ? { id: `i${i}`, kind: 'header', name: 'H' }
+        : { id: `i${i}`, kind: 'presentation', presentationId: p },
+    ),
+  }) as unknown as Playlist;
+const use = (p: string, uuid: string, name = uuid) => ({ presentationId: p, slideId: `${p}-1`, uuid, name });
+
+/** Just enough of the library: settings and internal rows. */
+function fakeLib() {
+  const settings = {
+    surfaces: { midiPresets: [], messagePresets: [], midiEnabled: true },
+    looks: [...DEFAULT_LOOKS],
+    general: {},
+  } as unknown as Settings;
+  const internal = new Map<string, unknown>();
+  const lib = {
+    getSetting: (k: keyof Settings) => settings[k],
+    putSetting: (k: keyof Settings, v: never) => {
+      settings[k] = v;
+    },
+    getInternal: (k: string) => internal.get(k),
+    putInternal: (k: string, v: unknown) => internal.set(k, v),
+  };
+  return { settings, c: new Pro7Configuration(lib as never) };
+}
+const midiOf = (p: Presentation) => p.sections[0]!.slides[0]!.midi;
+const countdowns = (pl: Playlist) =>
+  pl.items
+    .map((it) => (it.kind === 'presentation' ? it.countdownTimer : undefined))
+    .map((t) => (t?.kind === 'countdownTo' ? t.timeOfDay : ''));
+
+describe('ProPresenter Configuration in the settings', () => {
+  it('adds once, and keeps what the venue changed', () => {
+    const { settings, c } = fakeLib();
+    expect(c.apply(config, true, () => {})).toEqual({
+      lightingPresets: ['Next Lighting Scene'],
+      stageLooks: ['Sermon'],
+      messages: ['Move the blue car'],
+      ccliLicense: true,
+    });
+    settings.surfaces.midiPresets[0]!.cues[0]!.number = 99;
+    settings.looks.at(-1)!.name = 'Mine';
+    expect(c.apply(config, true, () => {})).toEqual({ lightingPresets: [], stageLooks: [], messages: [] });
+    expect(settings.surfaces.midiPresets).toHaveLength(1);
+    expect(settings.surfaces.midiPresets[0]!.cues[0]!.number).toBe(99);
+    expect(settings.looks.at(-1)!.name).toBe('Mine');
+    expect(settings.looks).toHaveLength(DEFAULT_LOOKS.length + 1);
+  });
+
+  it('links slides and items that fire its macros', () => {
+    const { c } = fakeLib();
+    c.apply(config, true, () => {});
+    const log: string[] = [];
+    const presentations = ['trigger', 'loop', 'song', 'light', 'after'].map(deck);
+    const pl = playlist('trigger', '-', 'loop', 'song', 'light', 'after');
+    const macroUses = [
+      use('trigger', 'pre'),
+      use('song', 'set1'),
+      use('light', 'next'),
+      use('after', 'gone'),
+    ];
+    c.link({ presentations, playlists: [pl], macroUses }, (m) => log.push(m));
+    expect(midiOf(presentations[3]!)).toEqual({ kind: 'preset', presetId: 'pro7-macro-next' });
+    expect(midiOf(presentations[2]!)).toBeUndefined();
+    expect(presentations[2]!.sections[0]!.slides[0]!.clearBackground).toBe(true);
+    // Up to the item whose macro clears the messages.
+    expect(countdowns(pl)).toEqual(['09:30', '', '09:30', '', '', '']);
+    expect(log.join('\n')).toContain('macro "Pre-Service": not imported: audio playlist "Music"');
+    expect(log.find((l) => l.startsWith('[warn]'))).toContain('"gone"');
+  });
+
+  it('a countdown nothing clears goes no further than the next item', () => {
+    const { c } = fakeLib();
+    c.apply(config, true, () => {});
+    const pl = playlist('trigger', '-', 'loop', 'song');
+    c.link(
+      { presentations: [deck('trigger')], playlists: [pl], macroUses: [use('trigger', 'pre')] },
+      () => {},
+    );
+    expect(countdowns(pl)).toEqual(['09:30', '', '09:30', '']);
+  });
+
+  it('uses a preset of the same name without a Configuration, and keeps both of two triggers', () => {
+    const { settings, c } = fakeLib();
+    settings.surfaces.midiPresets.push({ id: 'mine', name: 'next lighting scene', cues: [cue(50)] });
+    const p = deck('light');
+    p.sections[0]!.slides[0]!.midi = { kind: 'cues', cues: [cue(48)] };
+    const r = { presentations: [p], playlists: [], macroUses: [use('light', 'next', 'Next Lighting Scene')] };
+    c.link(r, () => {});
+    expect(midiOf(p)).toMatchObject({ kind: 'cues', cues: [{ number: 48 }, { number: 50 }] });
+  });
+
+  it('through the API: an editor cannot change the settings, an operator can', async () => {
+    hub = await startHub({
+      importers: {
+        remapMediaIds,
+        importPro7: () => ({
+          presentations: [],
+          playlists: [],
+          media: [],
+          log: [],
+          protoVersion: 't',
+          config,
+        }),
+      } as never,
+    });
+    for (const [pin, count] of [
+      [EDIT_PIN, 0],
+      [OPERATE_PIN, 1],
+    ] as const) {
+      const c = await login(hub.url, pin);
+      const form = new FormData();
+      form.set('file', new Blob([new Uint8Array([1])]), 'Any.pro');
+      const res = await c.fetch('/import/pro7', { method: 'POST', body: form });
+      expect(res.status).toBe(202);
+      const { id } = (await res.json()) as { id: string };
+      await expect
+        .poll(async () => ((await (await c.fetch(`/jobs/${id}`)).json()) as { state: string }).state, {
+          timeout: 10_000,
+        })
+        .toBe('done');
+      const { log } = (await (await c.fetch(`/jobs/${id}`)).json()) as { log: string[] };
+      const warned = log.filter((l) => l.includes('[warn]'));
+      expect(warned).toEqual([expect.stringContaining(count ? 'MIDI is off' : 'was not taken over')]);
+      expect(hub.lib.getSetting('surfaces').midiPresets).toHaveLength(count);
+      expect(hub.lib.getSetting('looks').some((l) => l.id === 'pro7-stage-1')).toBe(count === 1);
+    }
+  });
+});

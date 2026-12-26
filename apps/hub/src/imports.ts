@@ -14,7 +14,7 @@ import {
   type Theme,
 } from '@ordo/domain';
 import * as realImporters from '@ordo/importers';
-import type { Pro7FontUse, Pro7ImportOptions, Pro7PresRef } from '@ordo/importers';
+import type { Pro7FontUse, Pro7Config, Pro7ImportOptions, Pro7MacroUse, Pro7PresRef } from '@ordo/importers';
 import { type Annotation, annotatePptx, renderWithPptxPreview } from '@ordo/pptx-render';
 import { extractZip, ZIP_MAX_IN_MEMORY_BYTES } from '@ordo/importers/zip-stream.ts';
 import type { Job } from '@ordo/protocol';
@@ -27,6 +27,7 @@ import { fitPage, pdfToPngs } from './media/ffmpeg.ts';
 import { ToolError } from './media/tools.ts';
 import { baseName, type MediaService } from './media/service.ts';
 import { GOOGLE_FONTS } from './fonts/google.ts';
+import { Pro7Configuration } from './pro7Config.ts';
 import { pro7FontReport } from './pro7Fonts.ts';
 import { cpuPool, transferables, WorkerStartError } from './pool.ts';
 import { renderCopyForDocument, sofficeToPdf } from './pptx/fallback.ts';
@@ -49,6 +50,10 @@ export type Pro7Result = {
   protoVersion: string;
   /** The families the text uses (absent: an importer that does not say). */
   fonts?: Pro7FontUse[];
+  /** Slides that fire a ProPresenter macro (absent: an importer that does not say). */
+  macroUses?: Pro7MacroUse[];
+  /** ProPresenter's Configuration files, when the import has them. */
+  config?: Pro7Config;
   /** The documents decoded so far (batched imports; see `importPro7Batched`). */
   refs?: Pro7PresRef[];
 };
@@ -114,7 +119,14 @@ export type Pro7Progress = {
   /** original playlist id -> saved id */
   playlists: Record<string, string>;
 };
-export type Pro7Payload = { upload?: string; path?: string; name?: string; done?: Pro7Progress };
+export type Pro7Payload = {
+  upload?: string;
+  path?: string;
+  name?: string;
+  /** Whoever started it may change the settings: a ProPresenter Configuration is taken into them. */
+  maySet?: boolean;
+  done?: Pro7Progress;
+};
 export type DocPayload = {
   hash: string;
   name: string;
@@ -166,6 +178,7 @@ export class ImportService {
   private cfg: HubConfig;
   private log: Logger;
   /** `locked`: whether a presentation is frozen in the live session (ADR 0007); imports never write it then. */
+  private config7: Pro7Configuration;
   constructor(
     lib: Library,
     store: Store,
@@ -179,6 +192,7 @@ export class ImportService {
     holding?: () => boolean,
   ) {
     this.lib = lib;
+    this.config7 = new Pro7Configuration(lib);
     this.store = store;
     this.jobs = jobs;
     this.media = media;
@@ -236,7 +250,7 @@ export class ImportService {
   }
 
   // ---- ProPresenter 7 ----
-  async queuePro7FromPath(path: string) {
+  async queuePro7FromPath(path: string, maySet = false) {
     const abs = resolve(path);
     const real = await realpath(abs).catch(() => {
       throw badRequest(`The hub found nothing at ${path}.`);
@@ -257,7 +271,7 @@ export class ImportService {
       if (st.size > MAX_INLINE_BYTES && sniff(await readHead(real))?.kind !== 'zip')
         throw pro7TooLarge(basename(real), st.size);
     } else if (!st.isDirectory()) throw badRequest(`Not a folder or a file: ${path}`);
-    return this.jobs.enqueue('pro7-import', { path: real, name: baseName(real) }, 'light');
+    return this.jobs.enqueue('pro7-import', { path: real, name: baseName(real), maySet }, 'light');
   }
 
   /**
@@ -307,8 +321,8 @@ export class ImportService {
     return { files, onDisk };
   }
 
-  queuePro7FromUpload(uploadPath: string, name: string) {
-    return this.jobs.enqueue('pro7-import', { upload: uploadPath, name }, 'light');
+  queuePro7FromUpload(uploadPath: string, name: string, maySet = false) {
+    return this.jobs.enqueue('pro7-import', { upload: uploadPath, name, maySet }, 'light');
   }
 
   private async readDir(root: string, scratch: string, signal: AbortSignal): Promise<ImportFiles> {
@@ -458,6 +472,11 @@ export class ImportService {
       }
       files.clear();
       for (const l of result.log) ctx.log(`[${l.level}] ${l.item ? `${l.item}: ` : ''}${l.message}`);
+      const say = (m: string) => ctx.log(m);
+      const configuration = result.config
+        ? this.config7.apply(result.config, pl.maySet === true, say)
+        : undefined;
+      this.config7.link(result, say);
       // Once per family, not per slide; nothing is downloaded here, the import card offers it.
       const matches = result.fonts ? this.lib.drawnFonts() : [];
       const fonts = result.fonts
@@ -554,6 +573,7 @@ export class ImportService {
         presentationIds: [...presIds.values()],
         protoVersion: result.protoVersion,
         log: result.log,
+        ...(configuration ? { configuration } : {}),
         ...(fonts
           ? {
               missingFonts: fonts.missingFonts,
@@ -907,6 +927,8 @@ export async function importPro7Batched(
     merged.protoVersion = r.protoVersion;
     merged.refs = r.refs;
     if (r.fonts) fonts.push(r.fonts);
+    if (r.macroUses) merged.macroUses = [...(merged.macroUses ?? []), ...r.macroUses];
+    if (r.config) merged.config = r.config;
   };
   let refs: Pro7PresRef[] = [];
   for (let i = 0; i < docs.length; i += batch) {
@@ -924,7 +946,7 @@ export async function importPro7Batched(
   }
   if (opts.signal?.aborted) throw new Error('cancelled');
   const playlistFiles = new Map<string, Uint8Array>(
-    others.map((k) => [k, isPlaylist(k) ? files.get(k)! : EMPTY]),
+    others.map((k) => [k, isPlaylist(k) || realImporters.isPro7ConfigFile(k) ? files.get(k)! : EMPTY]),
   );
   take(await opts.run(playlistFiles, { refs, phase: 'playlists' }), false);
   merged.media = [...media.values()];

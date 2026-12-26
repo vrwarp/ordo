@@ -12,18 +12,34 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
   the import log.
 - Mapping:
 
-| ProPresenter 7                                                                     | ordo                                                                                                                                                       |
-| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Presentation.name`, `ccli`, `copyright`, `author`                                 | `title` ("Untitled" falls back to the `.pro` filename stem), `meta`                                                                                        |
-| `cue_groups` (group name) → cues                                                   | `Section` with the group label; each cue's slide → `Slide`                                                                                                 |
-| `Slide.elements` of type text: `rect` and `text` (RTF)                             | `TextObject`: multi-run rich text (`runs`), per-paragraph styles (`paras`), `lineMask` overlays; empty-RTF boxes with fills/strokes route to `ShapeObject` |
-| `Slide.elements` of type shape                                                     | `ShapeObject`: box, preset shapes, custom cubic bezier paths (`geom`), solid and gradient fills, strokes, shadows, soft edges                              |
-| `Slide.elements` of type image or video                                            | `ImageObject` or slide background; path masks, crop insets, custom bounds, shadows, soft edges; media located relative to import root and uploaded         |
-| `Presentation.background`                                                          | a backdrop shape on each slide without its own color (`role: 'bg'`, below); media → `backgroundMediaId`                                                    |
-| `arrangements`                                                                     | `Arrangement[]`                                                                                                                                            |
-| Playlists referencing `.pro` by UUID                                               | `Playlist` items referencing imported presentations                                                                                                        |
-| Builds, transitions per slide, macros, timers, looks, stage layouts, audio routing | Skipped, logged                                                                                                                                            |
+| ProPresenter 7                                              | ordo                                                                                                                                                       |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Presentation.name`, `ccli`, `copyright`, `author`          | `title` ("Untitled" falls back to the `.pro` filename stem), `meta`                                                                                        |
+| `cue_groups` (group name) → cues                            | `Section` with the group label; each cue's slide → `Slide`                                                                                                 |
+| `Slide.elements` of type text: `rect` and `text` (RTF)      | `TextObject`: multi-run rich text (`runs`), per-paragraph styles (`paras`), `lineMask` overlays; empty-RTF boxes with fills/strokes route to `ShapeObject` |
+| `Slide.elements` of type shape                              | `ShapeObject`: box, preset shapes, custom cubic bezier paths (`geom`), solid and gradient fills, strokes, shadows, soft edges                              |
+| `Slide.elements` of type image or video                     | `ImageObject` or slide background; path masks, crop insets, custom bounds, shadows, soft edges; media located relative to import root and uploaded         |
+| `Presentation.background`                                   | a backdrop shape on each slide without its own color (`role: 'bg'`, below); media → `backgroundMediaId`                                                    |
+| `arrangements`                                              | `Arrangement[]`                                                                                                                                            |
+| Playlists referencing `.pro` by UUID                        | `Playlist` items referencing imported presentations                                                                                                        |
+| Builds, transitions per slide, timers, looks, audio routing | Skipped, logged                                                                                                                                            |
+| Macros a slide fires, MIDI commands on a slide              | `Slide.midi`, `clearBackground`, the item's `countdownTimer` ("Configuration" below); the rest logged                                                      |
 
+- **Configuration** (`pro7-config.ts`, hub `pro7Config.ts`). An export names the macros its slides fire, not what they
+  do: that is in ProPresenter's Configuration folder, which is imported as a .zip of its own. Its files have no
+  extension (`Macros`, `Stage`, `Timers`, `Messages`, `CCLI`; the others are not read). They go into the settings, so
+  only a session that may write settings brings them in; for another one the import warns. An import only adds: what is
+  there by id (`pro7-macro-<uuid>`, `pro7-stage-<uuid>`) or name keeps the venue's changes.
+  - A macro that sends MIDI → a lighting preset. A stage layout → a stage look with its boxes (slide words, notes,
+    clock, timers, video time left, messages); a picture of a slide becomes its words in that box, a countdown of a
+    fixed length the elapsed timer's box. A message of plain words → a message preset. The CCLI number → General,
+    when it has none.
+  - The macros are kept in the internal settings row `pro7-macros`. Each import after that links its slides by the
+    macro's UUID, else its name: the lighting preset (`Slide.midi`; two triggers become one list of commands), a cleared
+    background, a countdown to a time of day (`countdownTimer`). ProPresenter leaves a countdown on until something
+    clears its messages, so the items up to the one whose macro does get it too; where none does, the next item only.
+  - Logged as not imported: a macro's stage layout changes, fixed-length timers, audio playlists and clears of other
+    layers. A macro no Configuration explains is a warning.
 - RTF & Typography: RTF bytes are read as UTF-8 when valid UTF-8, else Latin-1; `\'hh` escapes decode
   in the font's `\fcharsetN` (136 Big5, 134 GBK, 128 Shift-JIS, 129 Korean, 204 Cyrillic…) or the
   document's `\ansicpgN` (default Windows-1252), grouping multi-byte runs together. Multi-run RTF

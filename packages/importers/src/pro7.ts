@@ -8,6 +8,7 @@ import {
   LOGICAL_WIDTH,
   newId,
   parseSectionLabel,
+  type MidiCue,
   type Playlist,
   type PlaylistItem,
   type Presentation,
@@ -20,6 +21,14 @@ import {
 } from '@ordo/domain';
 import { pro7KeyCombo, usableHotKey } from '@ordo/domain/hotkeys.ts';
 import { DEFAULT_KEYMAP } from '@ordo/domain/defaults.ts';
+import {
+  MIDI_CUES_MAX,
+  macroOf,
+  midiCueOf,
+  type Pro7Config,
+  type Pro7MacroUse,
+  readPro7Config,
+} from './pro7-config.ts';
 import { PLAYLIST_HEADERS_ON, PRO7_KEEP_ON } from '@ordo/domain/serviceOrder.ts';
 import { FontUsage, type Pro7FontUse } from './font-usage.ts';
 import { approx, type Ctx, type ImportLogEntry, note, skip } from './pro7-context.ts';
@@ -57,6 +66,10 @@ export type Pro7ImportResult = {
    * not know which of them the library has. Batches are summed with `mergePro7Fonts`.
    */
   fonts: Pro7FontUse[];
+  /** The slides of this call's documents that fire a macro. */
+  macroUses: Pro7MacroUse[];
+  /** The Configuration files of the import, when it has any. */
+  config?: Pro7Config;
 };
 
 /**
@@ -617,6 +630,8 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
   let backgroundMediaId: string | undefined;
   let foreground: { id: string; media: Msg } | undefined;
   let hasTransition = false;
+  const macros: { uuid: string; name: string }[] = [];
+  const midi: MidiCue[] = [];
   let clears = false;
   for (const a of (cue.actions ?? []) as Msg[]) {
     if (a.isEnabled === false) continue;
@@ -684,6 +699,16 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
         note(ctx, 'info', `foreground media ${basename(path)} imported as the slide background`);
       }
       backgroundMediaId = ctx.media.resolve(paths, (msg) => note(ctx, 'warn', msg), ctx.item);
+      continue;
+    }
+    if (kind === 'ACTION_TYPE_MACRO') {
+      const macro = macroOf(a);
+      if (macro) macros.push(macro);
+    }
+    // A MIDI command on the slide itself is the slide's own trigger.
+    const cueOut = kind === 'ACTION_TYPE_COMMUNICATION' ? midiCueOf(a) : undefined;
+    if (cueOut && midi.length < MIDI_CUES_MAX) {
+      midi.push(cueOut);
       continue;
     }
     const what = SKIPPED_ACTIONS[kind];
@@ -834,6 +859,8 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
   }
   const slide: Slide = { id: newId(), objects };
   if (clears && !backgroundMediaId) ctx.clearsBackground.add(slide);
+  if (midi.length) slide.midi = { kind: 'cues', cues: midi };
+  for (const m of macros) ctx.macros.push({ slideId: slide.id, ...m });
   if (lyricObjectId) slide.lyricObjectId = lyricObjectId;
   if (backgroundMediaId) slide.backgroundMediaId = backgroundMediaId;
   if (notes) slide.notes = notes;
@@ -864,6 +891,7 @@ export type Pro7PresentationResult = {
   arrangementNames: Map<string, string>;
   /** The font families of its text. */
   fonts: Pro7FontUse[];
+  macroUses: Pro7MacroUse[];
 };
 
 /** Map a decoded rv.data.Presentation to an ordo presentation. */
@@ -891,6 +919,7 @@ export function mapPresentation(
     cut: new Set(),
     byProPresenter: (doc.applicationInfo as Msg | undefined)?.application === 'APPLICATION_PROPRESENTER',
     clearsBackground: new WeakSet(),
+    macros: [],
   };
   const cuesById = new Map<string, Msg>();
   for (const c of (doc.cues ?? []) as Msg[]) {
@@ -1057,6 +1086,7 @@ export function mapPresentation(
     arrangementIds,
     arrangementNames,
     fonts: ctx.fonts.list(),
+    macroUses: ctx.macros.map((m) => ({ presentationId: presentation.id, ...m })),
   };
 }
 
@@ -1093,6 +1123,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
   const presentations: Presentation[] = [];
   const refs: PresRef[] = [...(opts.refs ?? [])];
   const fonts = new FontUsage();
+  const macroUses: Pro7MacroUse[] = [];
   const paths = [...files.keys()].sort();
 
   for (const path of paths) {
@@ -1145,6 +1176,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
       });
       presentations.push(result.presentation);
       fonts.merge(result.fonts);
+      macroUses.push(...result.macroUses);
       refs.push({
         path,
         id: result.presentation.id,
@@ -1199,6 +1231,8 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
     log.push({ level: 'info', item, message: `imported ${playlists.length - before} playlist(s)` });
   }
 
+  const config = phase !== 'documents' ? readPro7Config(files, log) : undefined;
+
   const usedMedia = new Map<string, string>(media.found);
   // Media a slide or presentation uses as its background is marked so the hub files it as a background.
   const backgrounds = new Set<string>();
@@ -1215,6 +1249,8 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
     protoVersion: PRO7_PROTO_VERSION,
     refs,
     fonts: fonts.list(),
+    macroUses,
+    ...(config ? { config } : {}),
   };
 }
 

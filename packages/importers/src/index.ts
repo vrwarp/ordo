@@ -65,3 +65,9 @@ export {
   parsePptxScene,
   sniffMediaKind,
 } from './pptx-client.ts';
+export {
+  isPro7ConfigFile,
+  type Pro7Config,
+  type Pro7Macro,
+  type Pro7MacroUse,
+} from './pro7-config.ts';
