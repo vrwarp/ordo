@@ -1247,7 +1247,7 @@ under a finger.
   clicked at 1024x768 and 1280x720, and the editor clips rather than scrolls (`overflow: clip`), so
   focusing a control by keyboard never shifts the slide list off screen (`e2e/editor-fit.spec.ts`).
 - **Work area.** The canvas fills its pane, not the slide alone (`workArea` in `SlideCanvas.tsx`): an object off the
-  slide is drawn there, faded and outlined (`OffSlide`), and is selected, box-selected and dragged back as on the
+  slide is drawn there, faded, with a light glow around its very shape on a dark page and a soft shadow on a light one (`OffSlide`), and is selected, box-selected and dragged back as on the
   slide; the screens and the thumbnails cut it at the slide's edge as ever. The slide's own element
   (`data-stage-box`) keeps the slide's size, and the fields, rails and badges over the canvas are placed in it. The
   Konva Stage is larger and offset by the work area, so a pointer read from it goes through `pointerOnSlide`. At

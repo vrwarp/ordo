@@ -19,6 +19,7 @@ import {
   closePanel,
   ED1_OFF,
 } from './editorhelpers.ts';
+import { decodePng } from './png.ts';
 import { portOf } from './ports.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -479,6 +480,41 @@ test('an object off the slide is seen faded in the work area, selected there and
     (await handleRects(page)).filter((h) => h.x + h.w > pane.x && h.y + h.h > pane.y),
     'no handle shows with nothing selected',
   ).toEqual([]);
+
+  // On a light page a shadow instead: nothing by the words is lighter than the page.
+  const setPane = (v: string) =>
+    page.evaluate((c) => {
+      document.querySelector<HTMLElement>('.canvasbox')!.style.background = c;
+      const K = (window as unknown as { Konva: { stages: { draw(): void }[] } }).Konva;
+      K.stages[0]!.draw();
+    }, v);
+  await setPane('rgb(190, 190, 190)');
+  await frames(page);
+  const lit = decodePng(await page.screenshot());
+  const [la, lb] = [await canvasPoint(page, -440, 380), await canvasPoint(page, -20, 640)];
+  let lighter = 0;
+  let shaded = 0;
+  for (let y = Math.round(la.y); y < lb.y; y++)
+    for (let x = Math.round(la.x); x < lb.x; x++) {
+      const i = (y * lit.width + x) * 4;
+      if (Math.min(lit.data[i]!, lit.data[i + 1]!, lit.data[i + 2]!) > 194) lighter++;
+      else if (lit.data[i]! < 180) shaded++;
+    }
+  expect(lighter, 'no glow on a light page').toBe(0);
+  expect(shaded, 'the shadow around the words').toBeGreaterThan(100);
+  await setPane('');
+  await frames(page);
+
+  // Its dark words have a light glow on the dark page: pixels lighter than the page or the faded words (both under 25).
+  const img = decodePng(await page.screenshot());
+  const [tl, br] = [await canvasPoint(page, -420, 400), await canvasPoint(page, -20, 640)];
+  let light = 0;
+  for (let y = Math.round(tl.y); y < br.y; y++)
+    for (let x = Math.round(tl.x); x < br.x; x++) {
+      const i = (y * img.width + x) * 4;
+      if (Math.min(img.data[i]!, img.data[i + 1]!, img.data[i + 2]!) > 45) light++;
+    }
+  expect(light, 'the glow around the words').toBeGreaterThan(100);
 
   // A press on empty work area clears; a box select from there takes the object.
   await selectObject(page, stored);
