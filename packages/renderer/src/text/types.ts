@@ -118,6 +118,11 @@ export type FaceRequest = {
   sizePx: number;
   /** ISO 15924 code of the segment's script when it needs a script fallback face ('Hebr', 'Arab', ...), else ''. */
   script: string;
+  /**
+   * Draw at the size that makes the lines as wide as the asked family's own (`metricFamilies.ts` `widthSize`) when a
+   * substitute draws it whose widths are only near: an imported text of `lineModel: 'office'` with `pptText`.
+   */
+  asWide?: true;
 };
 
 /**

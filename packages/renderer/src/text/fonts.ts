@@ -1,6 +1,6 @@
 import { DEFAULT_FONT, SCRIPT_FALLBACK_FONTS } from '@ordo/domain';
 
-import { metricCompatible, sizeAdjust } from './metricFamilies.ts';
+import { metricCompatible, sizeAdjust, widthSize } from './metricFamilies.ts';
 import type { OutlineFace } from './sfnt/glyf.ts';
 import type { FaceRequest, FontEnv } from './types.ts';
 
@@ -713,7 +713,16 @@ export class FontResolver implements FontEnv {
     return e.promise;
   }
 
-  #fontIn(req: FaceRequest, scope: string): string {
+  /** `req` at the size it is drawn at: `asWide` text in a substitute whose widths are only near its family's. */
+  #sized(req: FaceRequest, scope: string): FaceRequest {
+    if (!req.asWide || (scope && this.#active(req.family, scope)) || this.#active(req.family, '')) return req;
+    const face = req.fallbacks.find((f) => this.#active(f, ''));
+    const k = face ? widthSize(req.family, face, req.weight, req.italic) : 1;
+    return k === 1 ? req : { ...req, sizePx: req.sizePx * k };
+  }
+
+  #fontIn(asked: FaceRequest, scope: string): string {
+    const req = this.#sized(asked, scope);
     if (this.#blank) return this.#bakeFont(req, scope);
     const out: string[] = [];
     const seen = new Set<string>();

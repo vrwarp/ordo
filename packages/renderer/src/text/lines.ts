@@ -390,6 +390,7 @@ function flowParas(
   const size = (px: number, f: FitScale) => fitSize(px, f.font, office, f.ptPx);
   // Font strings by run style, size and script: an emergency break asks for the same one on every line.
   const fonts = new Map<RunStyle, Map<number, Map<string, string>>>();
+  const asWide = office && style.pptText ? ({ asWide: true } as const) : {};
   const fontOf = (st: RunStyle, script: string, sizePx: number): string => {
     let bySize = fonts.get(st);
     if (!bySize) fonts.set(st, (bySize = new Map()));
@@ -405,6 +406,7 @@ function flowParas(
         smallCaps: st.caps === 'small',
         sizePx,
         script,
+        ...asWide,
       });
       byScript.set(script, font);
     }
@@ -540,6 +542,7 @@ function flowParas(
         smallCaps: false,
         sizePx: bpx,
         script: '',
+        ...asWide,
       };
       const font = env.font(req);
       const dir = rtl ? 'rtl' : 'ltr';

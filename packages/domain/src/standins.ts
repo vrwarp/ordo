@@ -110,12 +110,12 @@ export const FONT_MATCHES: Readonly<Record<string, readonly FontMatchFace[]>> = 
     { weight: 400, family: 'Roboto Condensed', faceWeight: 400, style: 'italic' },
     { weight: 700, family: 'Roboto Condensed', faceWeight: 700, style: 'italic' },
   ],
-  // 79.8 -> 81.8 (9 slides).
+  // 88.0 -> 89.8 (65 slides). Its bold is Calibri Light thickened, no heavier than Carlito's regular.
   'Calibri Light': [
-    { weight: 400, family: 'Carlito', faceWeight: 400, scale: 0.94 },
-    { weight: 700, family: 'Carlito', faceWeight: 700, scale: 0.94 },
-    { weight: 400, family: 'Carlito', faceWeight: 400, style: 'italic', scale: 0.94 },
-    { weight: 700, family: 'Carlito', faceWeight: 700, style: 'italic', scale: 0.94 },
+    { weight: 400, family: 'Carlito', faceWeight: 400 },
+    { weight: 700, family: 'Carlito', faceWeight: 400, scale: 0.97 },
+    { weight: 400, family: 'Carlito', faceWeight: 400, style: 'italic' },
+    { weight: 700, family: 'Carlito', faceWeight: 400, style: 'italic', scale: 0.97 },
   ],
   // 78.3 -> 82.9 (9 slides).
   'Gill Sans MT': [
@@ -145,10 +145,12 @@ export const FONT_MATCHES: Readonly<Record<string, readonly FontMatchFace[]>> = 
     { weight: 400, family: 'Vollkorn', faceWeight: 400, style: 'italic' },
     { weight: 700, family: 'Vollkorn', faceWeight: 700, style: 'italic' },
   ],
-  // 76.3 -> 78.4 (9 slides).
+  // 80.7 -> 80.9 over Abel, a quarter too narrow (9 slides); its letters are Funnel Sans's widths within half a percent.
   'Grandview Display': [
-    { weight: 400, family: 'Abel', faceWeight: 400, scale: 0.88 },
-    { weight: 700, family: 'Abel', faceWeight: 400, scale: 0.88 },
+    { weight: 400, family: 'Funnel Sans', faceWeight: 300, scale: 0.98 },
+    { weight: 700, family: 'Funnel Sans', faceWeight: 600, scale: 0.98 },
+    { weight: 400, family: 'Funnel Sans', faceWeight: 300, style: 'italic', scale: 0.98 },
+    { weight: 700, family: 'Funnel Sans', faceWeight: 600, style: 'italic', scale: 0.98 },
   ],
   // 88.9 -> 91.5 (7 slides).
   'Amasis MT Pro Black': [
@@ -192,12 +194,12 @@ export const FONT_MATCHES: Readonly<Record<string, readonly FontMatchFace[]>> = 
     { weight: 700, family: 'Old Standard TT', faceWeight: 700, scale: 1.02 },
     { weight: 400, family: 'Old Standard TT', faceWeight: 400, style: 'italic', scale: 1.02 },
   ],
-  // 81.2 -> 82.0 (8 slides).
+  // 81.2 -> 84.0 (8 slides).
   'Sabon Next LT': [
-    { weight: 400, family: 'Crimson Text', faceWeight: 400, scale: 1.05 },
-    { weight: 700, family: 'Crimson Text', faceWeight: 700, scale: 1.05 },
-    { weight: 400, family: 'Crimson Text', faceWeight: 400, style: 'italic', scale: 1.05 },
-    { weight: 700, family: 'Crimson Text', faceWeight: 700, style: 'italic', scale: 1.05 },
+    { weight: 400, family: 'Crimson Text', faceWeight: 400, scale: 1.06 },
+    { weight: 700, family: 'Crimson Text', faceWeight: 700, scale: 1.06 },
+    { weight: 400, family: 'Crimson Text', faceWeight: 400, style: 'italic', scale: 1.06 },
+    { weight: 700, family: 'Crimson Text', faceWeight: 700, style: 'italic', scale: 1.06 },
   ],
   // 86.6 -> 88.3 (2 slides).
   'Book Antiqua': [

@@ -66,6 +66,22 @@ export function metricCompatible(family: string, face: string): boolean {
 }
 
 /**
+ * The size a bundled substitute is drawn at, as a share of the text's, for its lines to be as wide as the family's own:
+ * regular, bold, italic, bold italic. Caladea is always named with Cambria's widths, yet the Cambria that Office ships
+ * (read from two decks of the public corpus that embed it) sets running text 1 to 5% wider, digits 8 to 10%. PowerPoint
+ * for the web's lines are 4% wider than Caladea's too.
+ */
+const WIDTH_SIZE: Readonly<Record<string, readonly [number, number, number, number]>> = {
+  'cambria|caladea': [1.05, 1.025, 1.035, 1.015],
+};
+
+/** The share of the text's size `face` draws `family` at in an imported text (`FaceRequest.asWide`); 1 but for a few. */
+export function widthSize(family: string, face: string, weight: number, italic: boolean): number {
+  const k = `${family.trim()}|${face.trim()}`.toLowerCase();
+  return Object.hasOwn(WIDTH_SIZE, k) ? WIDTH_SIZE[k]![(weight >= 600 ? 1 : 0) + (italic ? 2 : 0)]! : 1;
+}
+
+/**
  * A box's stand-in fonts (`TextStyle.fallbackFonts`, one list for every font of the box) in the order text of `family`
  * tries them: those standing in for `family` first, so Arial words in a Calibri box are not drawn in Carlito.
  */
