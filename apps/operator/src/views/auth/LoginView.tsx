@@ -147,7 +147,7 @@ function DemoPin() {
   const pin = useDemoWho()?.pin;
   return pin ? (
     <span className="muted small" data-demo-pin>
-      The PIN of this demo is {pin}
+      The demo PIN is {pin}
     </span>
   ) : null;
 }

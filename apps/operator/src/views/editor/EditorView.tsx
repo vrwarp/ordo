@@ -18,7 +18,7 @@ import {
   useState,
 } from 'react';
 import { type FindQuery, FindReplaceDialog, NO_QUERY } from './FindReplaceDialog.tsx';
-import { openContextMenu } from '../../components/ContextMenu.tsx';
+import { fmtShortcut, openContextMenu } from '../../components/ContextMenu.tsx';
 import { ErrorBoundary, PaneError } from '../../components/ErrorBoundary.tsx';
 import { DeckSwatchesSource, deckColorCounts, type SwatchSource } from '../../components/deckSwatches.ts';
 import { Icon } from '../../components/Icons.tsx';
@@ -276,8 +276,8 @@ function ModeSwitch({
   onPick(script: boolean): void;
 }) {
   const list = song
-    ? { label: 'Script', name: 'Lyric Script', title: "Lyric Script: every slide's words in one list" }
-    : { label: 'Notes', name: 'Speaker Notes', title: "Speaker Notes: every slide's notes in one list" };
+    ? { label: 'Script', name: 'Lyric script', title: 'Lyric script: every slide’s lyrics in one list' }
+    : { label: 'Notes', name: 'Speaker notes', title: 'Speaker notes: every slide’s notes in one list' };
   // After a click the keys are the view's again (Tab, Delete and the arrows on the canvas), not the button's.
   const pick = (script: boolean) => (e: MouseEvent<HTMLButtonElement>) => {
     if (e.detail > 0) e.currentTarget.blur();
@@ -298,9 +298,9 @@ function ModeSwitch({
       <button
         type="button"
         className={`small ${script ? 'ghost' : 'on'}`}
-        aria-label="Slide Canvas"
+        aria-label="Slide canvas"
         aria-pressed={!script}
-        title="Slide Canvas: one slide at a time"
+        title="Slide canvas: one slide at a time"
         onClick={pick(false)}
       >
         Canvas
@@ -345,7 +345,7 @@ function EditorBanners(props: {
         <div className="banner" style={style} data-locked-banner>
           {props.remote
             ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
-            : 'This presentation is in the live playlist. Editing is locked until End service.'}
+            : 'This presentation is in the live playlist. Editing is locked until the service ends.'}
         </div>
       )}
       {props.theirs !== undefined && (
@@ -776,7 +776,7 @@ export function EditorView({
         if (pastedMatrix) {
           addToSlide(st.slideId, newTable(curTheme, { cells: pastedMatrix }));
           toast(
-            `Inserted a table of ${sizeWords(pastedMatrix.length, Math.max(...pastedMatrix.map((r) => r.length)))}`,
+            `Inserted a table (${sizeWords(pastedMatrix.length, Math.max(...pastedMatrix.map((r) => r.length)))}).`,
             'ok',
           );
           return true;
@@ -1182,7 +1182,7 @@ export function EditorView({
     }
     if (other.length)
       toast(
-        `${other.map((f) => f.name).join(', ')}: drop pictures, or PowerPoint, PDF or deck files. Videos: Insert → Video.`,
+        `${other.map((f) => f.name).join(', ')}: drop images, PowerPoint, PDF, or deck files. To add a video, use Insert → Video.`,
         'warn',
         8000,
       );
@@ -1230,7 +1230,7 @@ export function EditorView({
         text: closed
           ? closedWords(closed, true, app.decks)
           : readOnly
-            ? `“${p.title}” is in the live playlist and cannot be saved until End service. Keep your draft or discard changes?`
+            ? `“${p.title}” is in the live playlist and can’t be saved until the service ends. Keep your draft or discard changes?`
             : `Save changes to “${p.title}” before returning to the library?`,
         cancelValue: 'cancel',
         choices: closed
@@ -1558,7 +1558,7 @@ export function EditorView({
       )}
       {tools.insert && stageNote > 0 && !app.decks && (
         <div className="ed-stage-note" role="status">
-          Stage and lower third will now show this text.
+          The Stage screen and lower-third looks will now show this text.
         </div>
       )}
       {coarse ? (
@@ -1568,7 +1568,7 @@ export function EditorView({
           </a>
           {app.decks ? (
             <input
-              aria-label="Presentation title"
+              aria-label="Deck title"
               className="ed-title"
               value={p.title}
               disabled={deckLocked}
@@ -1585,7 +1585,7 @@ export function EditorView({
             aria-label={saveWord}
             disabled={deckLocked || !ed.dirty || ed.saving}
             onClick={() => void save()}
-            title="Ctrl+S"
+            title={fmtShortcut('S')}
           >
             {saveWord}
           </button>
@@ -1594,7 +1594,7 @@ export function EditorView({
             aria-label="Undo"
             disabled={readOnly || !ed.canUndo}
             onClick={() => undo()}
-            title="Undo (Ctrl+Z)"
+            title={`Undo (${fmtShortcut('Z')})`}
           >
             <Icon name="undo" size={16} />
           </button>
@@ -1603,7 +1603,7 @@ export function EditorView({
             aria-label="Redo"
             disabled={readOnly || !ed.canRedo}
             onClick={() => redo()}
-            title="Redo (Ctrl+Y)"
+            title={`Redo (${fmtShortcut('Y')})`}
           >
             <Icon name="redo" size={16} />
           </button>
@@ -1631,7 +1631,7 @@ export function EditorView({
               title={insertWhy}
               items={[
                 { label: 'Text', onSelect: () => add(newText(theme)) },
-                { label: 'Picture…', name: 'Picture', onSelect: () => setImagePick(true) },
+                { label: 'Image…', name: 'Image', onSelect: () => setImagePick(true) },
                 { label: 'Video…', name: 'Video', onSelect: () => setVideoPick(true) },
                 { label: 'Rectangle', onSelect: () => add(newShape('rect')) },
                 { label: 'Oval', onSelect: () => add(newShape('ellipse')) },
@@ -1683,7 +1683,11 @@ export function EditorView({
             </>
           ) : (
             <>
-              <button type="button" onClick={() => setFinding((v) => !v)} title="Find and replace (Ctrl+F)">
+              <button
+                type="button"
+                onClick={() => setFinding((v) => !v)}
+                title={`Find and replace (${fmtShortcut('F')})`}
+              >
                 Find…
               </button>
               <button
@@ -1780,7 +1784,7 @@ export function EditorView({
               aria-label={saveWord}
               disabled={deckLocked || !ed.dirty || ed.saving}
               onClick={() => void save()}
-              title="Save presentation (Ctrl+S)"
+              title={`Save presentation (${fmtShortcut('S')})`}
             >
               {saveWord}
             </button>
@@ -1803,7 +1807,7 @@ export function EditorView({
             className="small ghost"
             disabled={readOnly || !ed.canUndo}
             onClick={() => undo()}
-            title="Undo (Ctrl+Z)"
+            title={`Undo (${fmtShortcut('Z')})`}
             aria-label="Undo"
           >
             <Icon name="undo" size={14} />
@@ -1813,7 +1817,7 @@ export function EditorView({
             className="small ghost"
             disabled={readOnly || !ed.canRedo}
             onClick={() => redo()}
-            title="Redo (Ctrl+Y)"
+            title={`Redo (${fmtShortcut('Y')})`}
             aria-label="Redo"
           >
             <Icon name="redo" size={14} />
@@ -1861,7 +1865,7 @@ export function EditorView({
                   setImagePick(true);
                 }}
               >
-                + Picture
+                + Image
               </button>
               <button
                 type="button"
@@ -1988,7 +1992,7 @@ export function EditorView({
               type="button"
               className={`small ghost ${finding ? 'on' : ''}`}
               onClick={() => setFinding((v) => !v)}
-              title="Find and replace (Ctrl+F)"
+              title={`Find and replace (${fmtShortcut('F')})`}
             >
               Find…
             </button>
@@ -2008,7 +2012,7 @@ export function EditorView({
         <ErrorBoundary
           name="editor Lyric Script"
           resetKey={p}
-          fallback={(retry) => <PaneError what="The Lyric Script" retry={retry} undo={() => undo()} />}
+          fallback={(retry) => <PaneError what="Lyric script" retry={retry} undo={() => undo()} />}
         >
           <SongReflowEditor
             presentation={p}
@@ -2022,7 +2026,7 @@ export function EditorView({
         <ErrorBoundary
           name="editor Speaker Notes"
           resetKey={p}
-          fallback={(retry) => <PaneError what="Speaker Notes" retry={retry} undo={() => undo()} />}
+          fallback={(retry) => <PaneError what="Speaker notes" retry={retry} undo={() => undo()} />}
         >
           <Suspense fallback={<div className="center muted">Opening the speaker notes…</div>}>
             <DeckNotesEditor
@@ -2084,7 +2088,7 @@ export function EditorView({
               <div className="ed-pptx-stage-pill" data-pptx-stage-pill>
                 <span className="small muted">
                   {slide.imported
-                    ? `Imported as a picture (page ${slide.imported.page})`
+                    ? `Imported as an image (page ${slide.imported.page})`
                     : `Not imported from PowerPoint: ${pptxMissing.join(', ')}`}
                 </span>
                 {slide.imported?.textBoxes?.length && !readOnly ? (
@@ -2382,7 +2386,7 @@ export function EditorView({
           <b>
             {deckTool === 'find'
               ? 'Drop to choose from its slides'
-              : 'Drop to add its slides, or a picture, to this deck'}
+              : 'Drop to add slides or an image to this deck'}
           </b>
         </div>
       )}
@@ -2414,7 +2418,7 @@ export function EditorView({
       )}
       {imagePick && !readOnly && (
         <MediaPickerDialog
-          title="Insert picture"
+          title="Insert image"
           kinds={['image']}
           onClose={() => setImagePick(false)}
           onPick={(m) => {
@@ -2445,7 +2449,7 @@ export function EditorView({
             selectObject(added.id);
             if (added.playing)
               toast(
-                `This slide already plays “${media(added.playing.play.mediaId)?.name ?? 'a video'}”. A slide plays one video, so the new one shows its poster: choose Play this one instead in its Video options to switch.`,
+                `This slide already plays “${media(added.playing.play.mediaId)?.name ?? 'a video'}”. A slide can play only one video, so the new one shows its poster image. Choose “Play this one instead” in its Video options to switch.`,
                 'warn',
                 10000,
               );
@@ -2456,8 +2460,8 @@ export function EditorView({
         <MediaPickerDialog
           title={
             slide?.objects.some((o) => o.id === replacePicId && isPictureFrame(o))
-              ? 'Add a picture'
-              : 'Replace picture'
+              ? 'Add an image'
+              : 'Replace image'
           }
           kinds={['image']}
           needsSize

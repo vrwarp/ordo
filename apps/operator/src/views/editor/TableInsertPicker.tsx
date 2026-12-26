@@ -89,11 +89,11 @@ export function TableInsertPicker({
       onInsert(newTable(theme, { cells: matrix, headerRow, bandedRows }));
       setOpen(false);
       toast(
-        `Inserted a table of ${sizeWords(matrix.length, Math.max(...matrix.map((r) => r.length)))}`,
+        `Inserted a table (${sizeWords(matrix.length, Math.max(...matrix.map((r) => r.length)))}).`,
         'ok',
       );
     } catch {
-      toast(`The browser did not let ordo read the clipboard: ${CLIPBOARD_HINT}`, 'warn');
+      toast(`The browser didn’t let ordo read the clipboard: ${CLIPBOARD_HINT}`, 'warn');
     }
   };
 

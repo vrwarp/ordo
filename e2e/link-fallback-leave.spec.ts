@@ -37,7 +37,7 @@ test('outputs leave the fallback bus when the operator tab closes, and a new tab
 
     // The hub dies; the operator becomes the authority and GOes to cue 1 over the fallback bus.
     hub.kill();
-    await expect(page.locator('body')).toContainText('running from this PC', { timeout: 20_000 });
+    await expect(page.locator('body')).toContainText('running from this computer', { timeout: 20_000 });
     await page.waitForTimeout(1000);
     await go(page);
     await expectCue(outs, 1);

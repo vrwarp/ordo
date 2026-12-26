@@ -9,7 +9,7 @@ import {
   sortPlaylistsUpcoming,
 } from '../lib/playlists.ts';
 
-const DUPLICATE_TITLE = 'Make a copy, dated next Sunday';
+const DUPLICATE_TITLE = 'Duplicate, dated next Sunday';
 
 /**
  * Shared playlist picker used by Playlists (`variant="sidebar"`) and Live (`variant="compact"`).
@@ -76,7 +76,7 @@ export function PlaylistPicker({
           {current && !locked && isPastServiceDate(current.serviceDate) && (
             <span
               className="tag amber xs"
-              title="This playlist's service date is in the past"
+              title="This playlist’s service date is in the past"
               data-past-date-warning
             >
               Past date
@@ -101,7 +101,7 @@ export function PlaylistPicker({
               className="ghost small"
               disabled={busy || locked}
               onClick={() => onCreate()}
-              title={lockTitle ?? 'Create a new playlist'}
+              title={lockTitle ?? 'Create playlist'}
               data-compact-new-playlist
             >
               <Icon name="plus" size={11} />

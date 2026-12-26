@@ -14,6 +14,16 @@ export type MotionPreset = {
 };
 
 /** A scene of the list as a media item's recipe. */
+/** Legacy preset names that map to their current US-English name. */
+export const MOTION_PRESET_ALIASES: Readonly<Record<string, string>> = {
+  'Colour Haze': 'Color Haze',
+};
+
+/** Normalize a stored preset name to its current canonical name. */
+export function canonicalMotionPresetName(name: string): string {
+  return MOTION_PRESET_ALIASES[name] ?? name;
+}
+
 export function presetSpec(p: MotionPreset): GeneratedSpec {
   return { v: MOTION_RECIPE, preset: p.name, ...p.spec };
 }
@@ -140,7 +150,7 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   {
     name: 'Pillar',
     family: 'Fire',
-    about: 'One tall soft column, off centre: cloud in the pale palettes, fire in the warm ones.',
+    about: 'One tall soft column, off center: cloud in the pale palettes, fire in the warm ones.',
     spec: {
       field: 'haze',
       light: 'pillar',
@@ -239,7 +249,7 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   {
     name: 'Heavens Declare',
     family: 'Sky',
-    about: 'A slow bright cloud of colour among stars.',
+    about: 'A slow bright cloud of color among stars.',
     spec: {
       field: 'void',
       light: 'nebula',
@@ -756,7 +766,7 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   {
     name: 'Transfigured',
     family: 'Sky',
-    about: 'A brightness with rays, and cloud closing round it.',
+    about: 'A brightness with rays, and cloud closing around it.',
     spec: {
       field: 'haze',
       light: 'star',
@@ -806,7 +816,7 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
     name: 'The Hill',
     family: 'Cross',
     about:
-      'A cross half lost in low light, and its long shadow. Move the place in the service and the shadow swings.',
+      'A cross half lost in low light, and its long shadow. Move through the service and the shadow swings.',
     spec: {
       field: 'plain',
       light: 'hill',
@@ -1084,7 +1094,7 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   {
     name: 'Living Stones',
     family: 'Made',
-    about: 'Stones of colour, each lit in turn.',
+    about: 'Stones of color, each lit in turn.',
     spec: {
       field: 'void',
       light: 'corner',
@@ -1172,7 +1182,7 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
   {
     name: 'Rose Window',
     family: 'Made',
-    about: 'Panes of colour that stay still while the light behind them moves.',
+    about: 'Panes of color that stay still while the light behind them moves.',
     spec: {
       field: 'void',
       shape: 'glass',
@@ -1218,9 +1228,9 @@ export const MOTION_SCENES: readonly MotionPreset[] = [
     },
   },
   {
-    name: 'Colour Haze',
+    name: 'Color Haze',
     family: 'Plain',
-    about: 'Slow colour and nothing else.',
+    about: 'Slow color and nothing else.',
     spec: {
       field: 'milky',
       light: 'leaks',

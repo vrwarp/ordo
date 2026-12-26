@@ -250,10 +250,10 @@ describe('run properties through the chain', () => {
     expect(c!.style.textFill).toBeUndefined();
     expect(d!.style).toMatchObject({ fill: { kind: 'solid', color: ink }, textFill: 'group' });
     // Noted once for the slide, however many runs.
-    expect(s.notes.filter((n) => n.startsWith('picture-filled text'))).toEqual([
-      'picture-filled text is drawn in the text colour',
+    expect(s.notes.filter((n) => n.startsWith('image-filled text'))).toEqual([
+      'image-filled text is drawn in the text color',
     ]);
-    expect(s.notes).toContain('text with a group fill is drawn in the text colour');
+    expect(s.notes).toContain('text with a group fill is drawn in the text color');
   });
 
   it('marks baseline 0 under a non-zero inherited baseline (escZero), where LibreOffice reads the 0 as unset', () => {

@@ -211,7 +211,7 @@ describe('storeRasters (H1: the store step with a stub loop)', () => {
     const res = await storeRasters(hub.imports.pptx.deps, fresh, o);
     expect(res.made).toBe(1);
     expect(res.failed.map(([, why]) => why)).toEqual(['count']);
-    expect(o.logs.some((l) => /past the 3 one import makes/.test(l))).toBe(true);
+    expect(o.logs.some((l) => /past the 3 limit per import/.test(l))).toBe(true);
     expect(draw.seen).toHaveLength(1);
   });
 
@@ -235,7 +235,7 @@ describe('storeRasters (H1: the store step with a stub loop)', () => {
     expect(res.failed).toEqual([[fresh[0]!.key, 'bytes']]);
     expect(res.made).toBe(1);
     expect(res.bytes).toBeLessThanOrEqual(20_000);
-    expect(o.logs.some((l) => /would pass the \d+ MB one import may store/.test(l))).toBe(true);
+    expect(o.logs.some((l) => /would exceed the \d+ MB limit per import/.test(l))).toBe(true);
   });
 
   it('asks the disk floor before each stored picture and fails the whole import, saving nothing, on a 507', async () => {

@@ -231,27 +231,27 @@ describe('the option off is the base (T1)', () => {
     // Re-recorded when the ladder began to count the note it leads to (`RECORD_BYTES`): 78 of 400 decorations left out, not
     // 77. With 77 the slide was stored at 65,560 bytes, 24 over its 64 KB.
     '40d6b5985d6eb050',
-    '08ebd99331563969',
-    'a96ff72c22a9e2c1',
-    'fb4d478cb21ce465',
-    '708417923bf6514f',
-    '181ed475feecfea1',
+    '058fd7a56bcbb7be',
+    '52f35f4d8c945341',
+    '148e90ad267f2b65',
+    'a697cbde56e7f85a',
+    '43fa3c67dd4865cc',
     '1a0f4ab93341ec38',
     'd89b726554c2ccbe',
-    '359e79a71c03cf38',
+    'c3171871a09f71e6',
     '3464e39e604a7cbf',
     '845d60628a717600',
-    '2e42644153cc832d',
-    'c51074eab42eaaf1',
-    '8f56918a07f47398',
-    '08ebd99331563969',
-    'a96ff72c22a9e2c1',
-    '0b8f4f4a2cb39e32',
-    '708417923bf6514f',
-    '181ed475feecfea1',
+    'e026ab08e8d17be5',
+    '5105ef67109d3f01',
+    '53036ae2ddc79dd8',
+    '058fd7a56bcbb7be',
+    '52f35f4d8c945341',
+    '692360ac5b7deb74',
+    'a697cbde56e7f85a',
+    '43fa3c67dd4865cc',
     '1a0f4ab93341ec38',
     'd89b726554c2ccbe',
-    '359e79a71c03cf38',
+    'c3171871a09f71e6',
     '3464e39e604a7cbf',
     '7d80aefd3f1e4f49',
     '84e483c908290a65',
@@ -479,11 +479,11 @@ describe('the 2 MiB share (T4)', () => {
       expect(cut!.slide.objects.length).toBeLessThanOrEqual(MAX_DRAWN_OBJECTS);
       expect(cut!.dropped).toContain('element');
       expect(cut!.cls).toBe('hybrid');
-      expect(cut!.notes.some((n) => /2 MiB/.test(n))).toBe(true);
+      expect(cut!.notes.some((n) => /2 MB/.test(n))).toBe(true);
     }
-    const lines = r.warns.filter(([, m]) => /past the 2 MiB of detailed slides/.test(m));
+    const lines = r.warns.filter(([, m]) => /past the 2 MB of detailed slides/.test(m));
     expect(lines).toHaveLength(1);
-    expect(lines[0]![1]).toMatch(/^2 slides past the 2 MiB of detailed slides a presentation keeps whole/);
+    expect(lines[0]![1]).toMatch(/^2 slides past the 2 MB of detailed slides a presentation keeps whole/);
     expect(lines[0]![1]).toMatch(/first 200 shapes/);
     expect(lines[0]![0]).toBe('budget');
   });
@@ -505,7 +505,7 @@ describe('the 2 MiB share (T4)', () => {
       new Set(d.slide.objects.flatMap((o) => (o.type === 'image' ? [o.mediaId] : []))).size,
     ).toBeLessThanOrEqual(MAX_DRAWN_PICTURES);
     expect(d.dropped).toEqual(expect.arrayContaining(['element']));
-    expect(r.warns.filter(([, m]) => /past the 2 MiB/.test(m))).toHaveLength(1);
+    expect(r.warns.filter(([, m]) => /past the 2 MB/.test(m))).toHaveLength(1);
   });
 
   it('a re-import counts the kept heavy slides against the share (heavyReserve)', () => {
@@ -909,16 +909,16 @@ describe('the record at assemble (step 4)', () => {
   it('T7: the report line, singular and plural, none, and the wording for a device that cannot make pictures', () => {
     expect(keptWholeLine(0)).toBe('');
     expect(keptWholeLine(1)).toBe(
-      '1 slide is very detailed and was kept whole; the screens show a picture of it, made on this computer',
+      '1 slide is very detailed and was kept whole; the screens show an image of it, created on this computer',
     );
     expect(keptWholeLine(3)).toBe(
-      '3 slides are very detailed and were kept whole; the screens show a picture of each, made on this computer',
+      '3 slides are very detailed and were kept whole; the screens show an image of each, created on this computer',
     );
     expect(keptWholeLine(1, { deviceCanBake: false })).toBe(
-      '1 slide is very detailed and was kept whole; its picture is made on a computer with Chrome or Edge',
+      '1 slide is very detailed and was kept whole; its image is created on a computer with Chrome or Edge',
     );
     expect(keptWholeLine(2, { deviceCanBake: false })).toBe(
-      '2 slides are very detailed and were kept whole; their pictures are made on a computer with Chrome or Edge',
+      '2 slides are very detailed and were kept whole; their images are created on a computer with Chrome or Edge',
     );
     expect(keptWholeLine(2, { deviceCanBake: true })).toBe(keptWholeLine(2));
     expect(keptWholeLine(-1)).toBe('');

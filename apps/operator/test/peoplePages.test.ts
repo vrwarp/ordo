@@ -174,9 +174,9 @@ describe('the People page', () => {
 
   it('says what private does not mean', () => {
     // An admin can take them, so it must not say that nobody but the owner ever can.
-    expect(PRIVATE_LINE).toContain("do not see other people's private decks");
-    expect(PRIVATE_LINE).toContain("can hand somebody's files to another person, also to themselves");
-    expect(PRIVATE_LINE).toContain("Whoever runs the church's server can read its files.");
+    expect(PRIVATE_LINE).toContain('don’t see other people’s private decks');
+    expect(PRIVATE_LINE).toContain('can hand over someone’s files to another person, including themselves');
+    expect(PRIVATE_LINE).toContain('Whoever runs the hub can read its files.');
     expect(html(createElement(PeoplePage))).toContain(PRIVATE_LINE);
   });
 
@@ -296,17 +296,17 @@ describe('the People page', () => {
     expect(receivers(all, 'ann').map((p) => p.id)).toEqual(['d', 'e']);
     // What moved, not what they have now: they may have had decks before.
     expect(handedWords({ decks: 1, folders: 0, media: 2 }, 'Ann', 'Ben')).toBe(
-      'Ben got 1 deck and 2 pictures and clips from Ann',
+      'Ben received 1 deck and 2 images and clips from Ann.',
     );
     expect(handedWords({ decks: 2, folders: 1, media: 1 }, 'Ann', 'Ben')).toBe(
-      'Ben got 2 decks, 1 folder and 1 picture or clip from Ann',
+      'Ben received 2 decks, 1 folder and 1 image or clip from Ann.',
     );
-    expect(handedWords({ decks: 0, folders: 0, media: 0 }, 'Ann', 'Ben')).toBe('Ben got the files of Ann');
+    expect(handedWords({ decks: 0, folders: 0, media: 0 }, 'Ann', 'Ben')).toBe('Ben received Ann’s files.');
   });
 
   it('an admin who takes the files themselves is told what that means', () => {
     session(me({ accounts, person: ruth }));
-    expect(html(createElement(ToMyself, { to: 'ruth' }))).toContain('also their private decks');
+    expect(html(createElement(ToMyself, { to: 'ruth' }))).toContain('including their private decks');
     expect(html(createElement(ToMyself, { to: 'ben' }))).toBe('');
     expect(html(createElement(ToMyself, { to: '' }))).toBe('');
   });
@@ -329,7 +329,7 @@ describe('the People page', () => {
       expect(confirm.mock.calls).toEqual([
         [
           'A service is running now',
-          expect.stringContaining('If Tom runs it, they are stopped in the middle of it'),
+          expect.stringContaining('If Tom is running it, they’ll be signed out mid-service'),
           'Sign out',
           true,
         ],
@@ -542,8 +542,8 @@ describe('Settings → Booth computers', () => {
     expect(at.title).toBe('Retire Booth PC?');
     const during = retireWords('Booth PC', { here: true, live: true });
     expect(during.title).toBe('A service is running now');
-    expect(during.text).toMatch(/^This is the computer you are at\. If the service runs on Booth PC/);
-    expect(during.text).toContain('wait until the service has ended');
+    expect(during.text).toMatch(/^This is the computer you are at\. If the service is running on Booth PC/);
+    expect(during.text).toContain('Wait until the service ends');
   });
 
   it('knows of a service on this computer, and of one it only hears of', () => {

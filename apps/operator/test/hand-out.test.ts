@@ -101,9 +101,11 @@ describe('a deck file', () => {
     });
   });
   it('reads a damaged or foreign description without trusting it', () => {
-    expect(() => readDeckJson('nope')).toThrow(/not a deck file/);
-    expect(() => readDeckJson('null')).toThrow(/not a deck file/);
-    expect(() => readDeckJson('{"format":"ordo-deck","version":2,"sections":[]}')).toThrow(/newer ordo/);
+    expect(() => readDeckJson('nope')).toThrow(/isn’t a valid ordo deck file/);
+    expect(() => readDeckJson('null')).toThrow(/isn’t a valid ordo deck file/);
+    expect(() => readDeckJson('{"format":"ordo-deck","version":2,"sections":[]}')).toThrow(
+      /newer version of ordo/,
+    );
     const d = readDeckJson(
       JSON.stringify({
         format: 'ordo-deck',

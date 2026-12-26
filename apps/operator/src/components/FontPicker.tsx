@@ -100,7 +100,10 @@ export function FontTag(props: { family: string; fonts: readonly Font[]; deck?: 
     return null;
   if (coming)
     return (
-      <span className="tag" title={`The hub is downloading ${family}; until then another font is shown`}>
+      <span
+        className="tag"
+        title={`The hub is downloading ${family}; a fallback font is shown until it finishes.`}
+      >
         Downloading…
       </span>
     );
@@ -111,8 +114,8 @@ export function FontTag(props: { family: string; fonts: readonly Font[]; deck?: 
   const title = own
     ? `${family} is drawn with ${drawnWithText(family, names)}`
     : matched
-      ? `${family} is not on the hub: screens draw it with ${drawnWithText(family, names)}`
-      : 'Not installed: screens will use a system fallback font';
+      ? `${family} isn’t on the hub. Screens draw it with ${drawnWithText(family, names)}.`
+      : 'Not installed. Screens will use a system fallback font.';
   // In the bar only the warning is worth its place: a match is an answer, and the panel gives it.
   if (props.compact)
     return matched ? null : (
@@ -168,11 +171,11 @@ export function GoogleFontsDialog(props: { onClose: () => void; onAdded?: (famil
     setAdding(family);
     try {
       const job = await api<Job | unknown>('/fonts/google', { method: 'POST', json: { family } });
-      toast(`Adding ${family}: the hub is downloading it.`, 'info');
+      toast(`Downloading ${family} to the hub…`, 'info');
       if (job && typeof job === 'object' && 'id' in job) void followFontDownload((job as Job).id, family);
       props.onAdded?.(family);
     } catch (e) {
-      toast(`Could not add ${family}: ${errorText(e)}`, 'error');
+      toast(`Couldn’t add ${family}: ${errorText(e)}`, 'error');
     } finally {
       setAdding(null);
     }
@@ -182,7 +185,7 @@ export function GoogleFontsDialog(props: { onClose: () => void; onAdded?: (famil
       <div className="col">
         <input
           autoFocus
-          placeholder="Search Google Fonts (e.g. Montserrat)"
+          placeholder="Search Google Fonts (e.g., Montserrat)"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -192,7 +195,7 @@ export function GoogleFontsDialog(props: { onClose: () => void; onAdded?: (famil
         {busy && <span className="muted">Searching…</span>}
         {err && <div className="banner red">{err}</div>}
         {!busy && !err && found && !results.length && (
-          <span className="muted">No font called “{found}” on Google Fonts.</span>
+          <span className="muted">No font named “{found}” was found on Google Fonts.</span>
         )}
         <div className="col" style={{ maxHeight: 360, overflow: 'auto' }}>
           {results.map((r) => (
@@ -237,19 +240,19 @@ export async function followFontDownload(jobId: string, family: string): Promise
       });
       if (j === null) return;
       if (j?.state === 'done') {
-        toast(`${family} is on the hub.`, 'ok');
+        toast(`${family} was downloaded to the hub.`, 'ok');
         return;
       }
       if (j?.state === 'failed') {
         toast(
-          `Could not download ${family}: ${j.error ?? 'unknown error'}. Text in it is shown in another font.`,
+          `Couldn’t download ${family}: ${j.error ?? 'unknown error'}. Text using it will show in a fallback font.`,
           'error',
         );
         return;
       }
       if (!told && waited >= SLOW_MS) {
         told = true;
-        toast(`${family} is taking longer to download. It is used as soon as the hub has it.`, 'info');
+        toast(`${family} is taking longer to download. It will be used as soon as it finishes.`, 'info');
       }
     }
   } finally {

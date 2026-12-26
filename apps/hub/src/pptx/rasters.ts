@@ -163,7 +163,7 @@ export async function renderRecipe(
     });
     if (!r.ok) return { ok: false, reason: r.reason, ...(r.detail ? { detail: r.detail } : {}) };
     if (r.w !== recipe.w || r.h !== recipe.h)
-      return { ok: false, reason: 'page', detail: "the picture is not the recipe's size" };
+      return { ok: false, reason: 'page', detail: "the image does not match the recipe's size" };
     return r;
   } catch (e) {
     return { ok: false, reason: 'page', detail: String((e as Error).message).slice(0, 200) };
@@ -273,7 +273,7 @@ export async function drawRasters(
       const checked = checkRecipe(item.recipe);
       if (!checked.ok) {
         failed.set(item.hash, 'recipe');
-        opts.log?.(`picture ${item.hash.slice(0, 8)} not made: recipe refused (${checked.reason})`);
+        opts.log?.(`image ${item.hash.slice(0, 8)} not created: recipe refused (${checked.reason})`);
         continue;
       }
       let outcome: RenderOk | RenderFail | undefined;
@@ -306,7 +306,7 @@ export async function drawRasters(
                 break;
               }
               // No browser: this picture and every later one.
-              opts.log?.(`picture browser did not start: ${String((e as Error).message).slice(0, 200)}`);
+              opts.log?.(`image browser did not start: ${String((e as Error).message).slice(0, 200)}`);
               for (let k = i; k < items.length; k++) failed.set(items[k]!.hash, 'no-browser');
               stopped = 'no-browser';
               break;
@@ -352,7 +352,7 @@ export async function drawRasters(
       if (!outcome.ok) {
         failed.set(item.hash, outcome.reason);
         opts.log?.(
-          `picture ${item.hash.slice(0, 8)} not made: ${outcome.reason}${outcome.detail ? ` (${outcome.detail})` : ''}`,
+          `image ${item.hash.slice(0, 8)} not created: ${outcome.reason}${outcome.detail ? ` (${outcome.detail})` : ''}`,
         );
         if (outcome.reason === 'live' || outcome.reason === 'aborted') stopped = outcome.reason;
         continue;
@@ -367,9 +367,7 @@ export async function drawRasters(
           ms: outcome.ms,
         });
       } catch (e) {
-        opts.log?.(
-          `picture ${item.hash.slice(0, 8)} not kept: ${String((e as Error).message).slice(0, 200)}`,
-        );
+        opts.log?.(`image ${item.hash.slice(0, 8)} not kept: ${String((e as Error).message).slice(0, 200)}`);
         taken = { ok: false, reason: 'accept', stop: true };
       }
       if (taken.ok) made++;

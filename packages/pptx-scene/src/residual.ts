@@ -181,14 +181,14 @@ export const RESIDUAL_ROWS: readonly ResidualRow[] = [
     features: ['softEdge'],
     decision: 'approx',
     by: 'classify',
-    note: "a picture's soft edge while not written (a shape's is drawn; C3 X1 writes a picture's)",
+    note: "an image's soft edge",
   },
   {
     reason: 'shadow:perspective',
     features: [],
     decision: 'approx',
     by: 'reader',
-    note: "a picture's scaled or skewed outer shadow is not drawn",
+    note: "an image's scaled or skewed outer shadow is not drawn",
   },
   // ── Text bodies ──
   {
@@ -221,14 +221,14 @@ export const RESIDUAL_ROWS: readonly ResidualRow[] = [
     decision: 'residual',
     missing: 'element',
     by: 'classify',
-    note: 'a centred text block that moves text',
+    note: 'a centered text block that moves text',
   },
   {
     reason: 'textFill:picture',
     features: [],
     decision: 'approx',
     by: 'classify',
-    note: 'picture-filled text: drawn in the text colour (tx1), its outline kept',
+    note: 'image-filled text: drawn in the text color (tx1), with its outline kept',
   },
   // ── Pictures ──
   {
@@ -266,7 +266,7 @@ export const RESIDUAL_ROWS: readonly ResidualRow[] = [
     decision: 'residual',
     missing: 'element',
     by: 'classify',
-    note: 'an HD Photo picture',
+    note: 'an HD Photo image',
   },
   {
     reason: 'pic:hdp',
@@ -274,21 +274,21 @@ export const RESIDUAL_ROWS: readonly ResidualRow[] = [
     decision: 'residual',
     missing: 'element',
     by: 'classify',
-    note: 'an HD Photo picture',
+    note: 'an HD Photo image',
   },
   {
     reason: 'mask:*',
     features: [],
     decision: 'approx',
     by: 'reader',
-    note: 'a picture clipped to an unknown preset: drawn as a rect',
+    note: 'an image clipped to an unknown preset: drawn as a rectangle',
   },
   {
     reason: 'recolor',
     features: ['recolor'],
     decision: 'approx',
     by: 'reader',
-    note: 'colour effects no bake reproduces',
+    note: 'color effects that baking does not reproduce',
   },
   // ── Geometry ──
   {
@@ -325,7 +325,7 @@ export const RESIDUAL_ROWS: readonly ResidualRow[] = [
     features: ['pattFill'],
     decision: 'approx',
     by: 'reader',
-    note: 'a pattern drawn as its blended colour',
+    note: 'a pattern drawn as its blended color',
   },
   {
     reason: 'shear',
@@ -355,7 +355,7 @@ export const RESIDUAL_ROWS: readonly ResidualRow[] = [
     decision: 'residual',
     missing: 'decoration',
     by: 'budget',
-    note: "the topmost pictures past the render clamp's pictures, to LibreOffice's art (M9: with LibreOffice)",
+    note: 'topmost images past the slide image limit are drawn by LibreOffice',
   },
   {
     reason: '3d:flat-in-decoration',

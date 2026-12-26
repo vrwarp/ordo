@@ -55,26 +55,26 @@ async function withProgress<T>(
 async function asPowerPoint(id: string): Promise<void> {
   const p = await savedDeck(id);
   if (!p) return;
-  const file = await withProgress('Making the PowerPoint file', async (tell) =>
+  const file = await withProgress('Creating PowerPoint file', async (tell) =>
     (await import('./pptxExport.ts')).deckToPptx(p, lookup(), tell),
   );
   if (!file) return;
   giveFile(file, `${p.title}.pptx`);
-  toast('The PowerPoint file has each slide as a picture, with your notes as text.', 'ok', 8000);
+  toast('Exported PowerPoint file with each slide as an image and your notes as text.', 'ok', 8000);
 }
 
 async function asDeckFile(id: string): Promise<void> {
   const p = await savedDeck(id);
   if (!p) return;
-  const r = await withProgress('Making the deck file', async (tell) =>
+  const r = await withProgress('Creating deck file', async (tell) =>
     (await import('./deckFile.ts')).saveDeckFile(p, lookup(), useLibrary.getState().data.fonts, tell),
   );
   if (!r) return;
   giveFile(r.file, `${p.title}.ordo`);
   toast(
     r.pictured
-      ? `Saved. ${r.pictured === 1 ? '1 slide is' : `${r.pictured} slides are`} a picture in the file and cannot be edited there.`
-      : 'Saved. Open it from Import in another ordo.',
+      ? `Saved. ${r.pictured === 1 ? '1 slide was saved as an image' : `${r.pictured} slides were saved as images`} and can’t be edited in the file.`
+      : 'Saved. Open it from Import on another ordo hub.',
     'ok',
     10_000,
   );
@@ -91,7 +91,7 @@ export async function openDeckFiles(files: readonly File[], folderId?: string, t
         (families) =>
           confirmDialog(
             'Add its fonts too?',
-            `This deck uses fonts this library does not have: ${families.slice(0, 8).join(', ')}${families.length > 8 ? '…' : ''}. Adding them lets every deck use them. Without them its text is drawn in a close font.`,
+            `This deck uses fonts not in this library: ${families.slice(0, 8).join(', ')}${families.length > 8 ? '…' : ''}. Adding them makes them available to every deck. Without them, text will use a similar font.`,
             'Add the fonts',
           ),
         false,
@@ -101,8 +101,12 @@ export async function openDeckFiles(files: readonly File[], folderId?: string, t
     if (!r) continue;
     upsertLocal('presentations', r.deck);
     if (r.missing)
-      toast(`${r.deck.title}: ${r.missing} picture, clip or font could not be brought in.`, 'warn', 10_000);
-    else toast(`“${r.deck.title}” is in.`, 'ok');
+      toast(
+        `${r.deck.title}: ${r.missing} ${r.missing === 1 ? 'image, clip, or font' : 'images, clips, or fonts'} couldn’t be imported.`,
+        'warn',
+        10_000,
+      );
+    else toast(`Imported “${r.deck.title}”.`, 'ok');
     if (files.length === 1) location.hash = editHash(r.deck.id);
   }
 }

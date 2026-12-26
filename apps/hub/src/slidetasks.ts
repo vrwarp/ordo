@@ -89,7 +89,7 @@ export function slideFileTask(input: SlideFileTaskInput): SlideFileTaskOutput {
   if (name !== input.name)
     return refuse(400, 'bad_name', 'the name is not the SHA-256 of the head as the hub stores it');
   if (input.pages.length !== head.data.pages.length)
-    return refuse(400, 'bad_head', 'the pages given are not the head’s');
+    return refuse(400, 'bad_head', 'The pages provided do not match the head.');
   const pages: SlideFilePage[] = [];
   let total = 0;
   for (let i = 0; i < input.pages.length; i++) {
@@ -106,7 +106,7 @@ export function slideFileTask(input: SlideFileTaskInput): SlideFileTaskOutput {
     pages.push(p.data);
   }
   if (total > SLIDE_FILE_LIMITS.bytes)
-    return refuse(413, 'slide_too_large', 'a slide’s file is at most 16 MiB of pages');
+    return refuse(413, 'slide_too_large', "A slide's file can be at most 16 MB of pages.");
   let full: Slide;
   try {
     full = slideFromFile({ id: 'file', objects: [] }, head.data, pages);

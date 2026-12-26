@@ -68,7 +68,7 @@ describe('media library hygiene (design/27 §11 item 15)', () => {
       { id: 'l1', name: 'Sunday' },
     ]);
     expect(mediaInUseText('Organ', [], [{ name: 'Sunday' }])).toBe(
-      '“Organ” is used by the playlist “Sunday”. Until it is replaced they go live without it, or cannot go live. Delete it anyway?',
+      '“Organ” is used by the playlist “Sunday”. Until you replace it, affected playlists will go live without it or won’t be able to go live. Delete it anyway?',
     );
     expect(mediaInUseText('Organ', [{ title: 'Welcome' }], [{ name: 'Sunday' }, { name: 'Easter' }])).toMatch(
       /^“Organ” is used by the presentation “Welcome” and 2 playlists: “Sunday”, “Easter”\. /,

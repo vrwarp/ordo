@@ -9,7 +9,7 @@ const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 };
 
-const title = (page: Page) => page.getByLabel('Presentation title');
+const title = (page: Page) => page.getByLabel('Deck title');
 const home = (page: Page) => page.getByRole('button', { name: /^Lesson/ });
 const card = (page: Page, name: string) => page.locator('.deck-card', { hasText: name });
 const line = (page: Page) => page.locator('[data-hub-away]');

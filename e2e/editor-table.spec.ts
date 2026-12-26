@@ -237,8 +237,8 @@ test('a table cell typed in, Tab, a row below and a fill, saved, live on the Aud
     const pop = page.getByRole('dialog', { name: 'Paint picker' });
     await expect(pop).toBeVisible();
     await pop.getByRole('tab', { name: 'Solid' }).click();
-    await pop.getByLabel('Hex color value').fill('#00b050');
-    await pop.getByLabel('Hex color value').press('Enter');
+    await pop.getByLabel('Hex color').fill('#00b050');
+    await pop.getByLabel('Hex color').press('Enter');
     await expect
       .poll(async () => {
         const t = await draftTable(page);
@@ -413,14 +413,14 @@ test('the Speaker Notes view over a selected cell or text box: the canvas keys l
     await expect(page.locator('[data-notes-dock]')).toHaveAttribute('data-notes-dock', 'expanded');
     await page
       .locator('.ed-slides')
-      .getByRole('button', { name: /^Speaker Notes/ })
+      .getByRole('button', { name: /^Speaker notes/ })
       .click();
     await expect(studio).toHaveCount(1, { timeout: 20_000 });
     await pressInStudio({ objectId: 'table', cell: 2 });
 
     // 2. Back on the canvas the keys are the canvas's again: Tab moves to the next cell.
     await page
-      .getByRole('button', { name: /Slide Canvas/ })
+      .getByRole('button', { name: /Slide canvas/ })
       .first()
       .click();
     await expect(studio).toHaveCount(0);
@@ -436,7 +436,7 @@ test('the Speaker Notes view over a selected cell or text box: the canvas keys l
     await expect.poll(async () => (await state(page)).objectId).toBe('words');
     await page
       .locator('.ed-slides')
-      .getByRole('button', { name: /^Speaker Notes/ })
+      .getByRole('button', { name: /^Speaker notes/ })
       .click();
     await expect(studio).toHaveCount(1, { timeout: 20_000 });
     await pressInStudio({ objectId: 'words' });

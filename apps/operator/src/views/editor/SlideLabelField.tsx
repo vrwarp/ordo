@@ -17,7 +17,7 @@ export function SlideLabelField({ slide }: { slide: Pick<Slide, 'label' | 'hotKe
       )}
       {slide.hotKey !== undefined && (
         <span className="muted small" data-slide-hotkey>
-          Hot key: <kbd>{slide.hotKey}</kbd>
+          Hotkey: <kbd>{slide.hotKey}</kbd>
         </span>
       )}
     </div>

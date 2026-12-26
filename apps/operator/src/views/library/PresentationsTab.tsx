@@ -41,7 +41,7 @@ export function explainSaveError(e: unknown): string {
   if (e instanceof ApiFailure && e.status === 423)
     return 'It is used by the live playlist and locked until End service.';
   if (e instanceof ApiFailure && e.status === 409 && (e.code === 'conflict' || e.code.startsWith('http_')))
-    return 'Someone else changed it meanwhile. Reload and try again.';
+    return 'Someone else changed it in the meantime. Reload and try again.';
   return errorText(e);
 }
 

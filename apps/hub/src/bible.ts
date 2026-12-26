@@ -39,7 +39,7 @@ const WANTED: readonly { id: string; name: string; is: RegExp }[] = [
     is: /^(the holy bible,?\s*)?new international version(\s*\(?(us|2011)\)?)?$/i,
   },
   { id: 'NLT', name: 'New Living Translation', is: /^(the holy bible,?\s*)?new living translation$/i },
-  { id: 'NIrV', name: 'New International Reader’s Version', is: /new international reader.?s version/i },
+  { id: 'NIrV', name: "New International Reader's Version", is: /new international reader.?s version/i },
 ];
 const ESV: Translation & { by: 'esv' } = { id: 'ESV', name: 'English Standard Version', by: 'esv' };
 const WEB: Translation = { id: WEB_PROTESTANT, name: WEB_PROTESTANT_NAME, by: 'ordo' };
@@ -357,7 +357,7 @@ export class Bible {
       throw new HttpError(
         502,
         'bible_offline',
-        `The hub could not reach ${who}. Check its internet connection.`,
+        `The hub could not reach ${who.replace(/^The /, 'the ')}. Check its internet connection.`,
       );
     }
     if (res.status === 401 || res.status === 403)
@@ -368,7 +368,11 @@ export class Bible {
       );
     if (res.status === 404) throw new HttpError(404, 'bible_none', 'That passage was not found.');
     if (res.status === 429)
-      throw new HttpError(503, 'bible_limit', `${who} has had enough requests for now. Try again later.`);
+      throw new HttpError(
+        503,
+        'bible_limit',
+        `Too many requests to ${who.replace(/^The /, 'the ')} right now. Try again later.`,
+      );
     if (!res.ok) throw new HttpError(502, 'bible_error', `${who} could not answer (HTTP ${res.status}).`);
     try {
       const body = await res.text();

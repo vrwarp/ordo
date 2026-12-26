@@ -4,7 +4,7 @@
 
 A small gathering runs its songs from Decks (prd/11 J19 to J23). The words are in the library already. A deck needs them as
 slides it can present, export, share and lock like any other, and the presenter needs to find "the chorus" while the band
-plays. Sunday's song must not change because of Friday's deck, nor the other way round.
+plays. Sunday's song must not change because of Friday's deck, nor the other way around.
 
 ## Decision
 

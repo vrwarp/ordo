@@ -137,7 +137,7 @@ describe('save on 409', () => {
     expect(ed.base?.rev).toBe(6);
     expect(ed.draft).toEqual(hub.stored);
     expect(useToasts.getState().list.map((t) => t.text)).toEqual([
-      'Saved together with the changes someone else saved meanwhile.',
+      'Saved and combined with changes someone else made.',
     ]);
   });
 
@@ -385,6 +385,6 @@ describe('the conflict dialog', () => {
       createElement(ConflictDialogView, { conflicts: [], onCancel: noop, onReload: noop, onSaveMine: noop }),
     );
     expect(html).not.toContain('<ul');
-    expect(text(html)).toContain('Saving yours replaces theirs (their version stays in the history)');
+    expect(text(html)).toContain('Save yours to replace theirs (their version stays in version history)');
   });
 });

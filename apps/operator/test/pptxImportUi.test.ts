@@ -50,7 +50,7 @@ describe('the PowerPoint choice on the import screen', () => {
     expect(radios[1]).toContain('value="libreoffice"');
     expect(radios[1]).not.toContain('checked');
     expect(text(html)).toContain('Editable (recommended)');
-    expect(text(html)).toContain('Pictures (LibreOffice)');
+    expect(text(html)).toContain('Images (LibreOffice)');
     expect(text(html)).toContain('Extend plain backgrounds to 16:9');
     // Each control is inside its label (design/15: the label is the hit area under a finger).
     expect(html.match(/<label class="check"/g)).toHaveLength(3);
@@ -125,9 +125,9 @@ describe('the import card', () => {
     const t = text(html);
     expect(t).toContain('17 slides:');
     expect(t).toContain('15 editable');
-    expect(t).toContain('1 partly a picture');
-    expect(t).toContain('1 picture');
-    expect(t).toContain('Partly pictures: what ordo cannot edit');
+    expect(t).toContain('1 partly an image');
+    expect(t).toContain('1 image');
+    expect(t).toContain('Partly images: what ordo can’t edit');
     expect(html).toMatch(/<button[^>]*>Edit<\/button>/);
     // Done: no bar left standing at 100 %.
     expect(html).not.toContain('role="progressbar"');
@@ -183,7 +183,7 @@ describe('the import card', () => {
       },
     });
     const t = text(html);
-    expect(t).toContain('3 slides became pictures to keep the presentation small enough');
+    expect(t).toContain('3 slides became images to keep the presentation small enough');
     expect(t).toContain('Upload Century Gothic for exact line breaks.');
     expect(html).toContain('href="#/library/fonts"');
     expect(t).toContain('Approximated on 1 slide');
@@ -202,7 +202,7 @@ describe('the import card', () => {
       fallbackJob: job({ id: 'd1', kind: 'document', state: 'done', result: { presentationId: 'p9' } }),
     });
     expect(text(fb)).toContain(
-      'The slides could not be made editable here (the CPU pool cannot start): they are imported as pictures with LibreOffice instead (done).',
+      'The slides could not be made editable here (the CPU pool cannot start): they’re imported as images with LibreOffice instead (done).',
     );
     expect(fb).toMatch(/>Edit<\/button>/);
   });
@@ -248,7 +248,7 @@ describe('the PowerPoint card in the editor', () => {
     });
     const t = text(html);
     expect(html).toContain('aria-label="PowerPoint options"');
-    expect(t).toContain('Partly a picture');
+    expect(t).toContain('Partly an image');
     expect(t).toContain('Part of this slide is still being drawn');
     expect(t).toContain('What was approximated');
     expect(html.match(/<li>/g)).toHaveLength(2);
@@ -266,20 +266,20 @@ describe('the PowerPoint card in the editor', () => {
       { on: true, job: { id: 'j', state: 'running', progress: 0.4 } },
     );
     expect(toggle(drawing)).toContain('checked');
-    expect(text(drawing)).toContain('The hub is drawing the PowerPoint pictures (40%).');
+    expect(text(drawing)).toContain('The hub is rendering the PowerPoint images (40%).');
     expect(drawing).toContain('role="status"');
     const shown = slideCard({ id: 's', objects: [], pptx: pptx({ refMediaId: 'ref' }) }, { on: true });
     expect(toggle(shown)).toContain('checked');
-    expect(text(shown)).toContain('The screens still show the slide as rebuilt.');
+    expect(text(shown)).toContain('The screens still show the rebuilt slide.');
   });
 
   it('cannot draw a hidden slide, nor draw anything while the presentation is live', () => {
     const hidden = slideCard({ id: 's', objects: [], hidden: true, pptx: pptx({ shown: undefined }) });
     expect(toggle(hidden)).toContain('disabled');
-    expect(text(hidden)).toContain('A hidden slide has no PowerPoint picture');
+    expect(text(hidden)).toContain('A hidden slide has no PowerPoint image');
     const live = slideCard({ id: 's', objects: [], pptx: pptx() }, { readOnly: true });
     expect(toggle(live)).toContain('disabled');
-    expect(text(live)).toContain('can be drawn after the service');
+    expect(text(live)).toContain('can be rendered after the service');
     // A picture already drawn can be looked at while live: it writes nothing.
     const liveRef = slideCard(
       { id: 's', objects: [], pptx: pptx({ refMediaId: 'ref' }) },
@@ -291,9 +291,9 @@ describe('the PowerPoint card in the editor', () => {
   it('has no toggle on a picture slide, and says when a slide shows its picture on the screens', () => {
     const pic = slideCard({ id: 's', objects: [], pptx: pptx({ class: 'picture' }) });
     expect(toggle(pic)).toBeUndefined();
-    expect(text(pic)).toContain('ordo could not rebuild this slide');
+    expect(text(pic)).toContain('ordo couldn’t rebuild this slide');
     const set = slideCard({ id: 's', objects: [], pptx: pptx({ refMediaId: 'ref', show: 'picture' }) });
-    expect(text(set)).toContain('set to show its PowerPoint picture on the screens');
+    expect(text(set)).toContain('set to show its PowerPoint image on the screens');
     expect(text(set)).toContain('Show the objects instead');
   });
 
@@ -303,7 +303,7 @@ describe('the PowerPoint card in the editor', () => {
       { job: { id: 'j', state: 'failed', progress: 0, error: 'soffice timed out' } },
     );
     expect(html).toContain('role="alert"');
-    expect(text(html)).toContain('The hub could not draw the PowerPoint pictures: soffice timed out');
+    expect(text(html)).toContain('The hub couldn’t render the PowerPoint images: soffice timed out');
   });
 });
 
@@ -327,7 +327,7 @@ describe('without LibreOffice on the hub (design/27 M9)', () => {
     expect(t).toContain('Editable slides');
     expect(t).not.toContain('(recommended)');
     expect(t).not.toContain('LibreOffice');
-    expect(t).toContain('anything it cannot draw is listed on the import card');
+    expect(t).toContain('anything it can’t draw is listed on the import card');
     expect(html.match(/<input type="checkbox"[^>]*>/)![0]).not.toContain('disabled');
     // Not known yet (no answer from the hub): nothing that needs LibreOffice is offered either.
     const unknown = renderToStaticMarkup(
@@ -401,13 +401,13 @@ describe('without LibreOffice on the hub (design/27 M9)', () => {
     const t = text(html);
     expect(t).toContain('2 partly drawn');
     expect(t).toContain(
-      '2 slides have something ordo cannot draw: a chart, a vector picture. It is left out; open them in the editor to see what.',
+      '2 slides have something ordo can’t draw: a chart, a vector image. Those parts were left out; open those slides in the editor for details.',
     );
     expect(t).not.toContain('LibreOffice');
     expect(html).toContain('data-missing');
     // Without the presentation the result's count still says it.
     expect(text(card({ result: result({ missing: 1, libreoffice: false }) }))).toContain(
-      '1 slide has something ordo cannot draw. It is left out; open it in the editor to see what.',
+      '1 slide has something ordo can’t draw. Those parts were left out; open the slide in the editor for details.',
     );
   });
 
@@ -421,7 +421,7 @@ describe('without LibreOffice on the hub (design/27 M9)', () => {
     expect(toggle(html)).toContain('disabled');
     expect(t).toContain('Export the deck as PDF from PowerPoint to compare with the original.');
     expect(html).toContain('data-reference-pdf');
-    expect(t).toContain("Add PowerPoint's pictures (PDF)…");
+    expect(t).toContain('Add PowerPoint images (PDF)…');
     expect(html).toMatch(/<input type="file" accept=".pdf,application\/pdf"/);
     // A slide that has its picture already: 'Compare with PowerPoint' works without LibreOffice, and no PDF is asked.
     const has = slideCard(
@@ -436,27 +436,27 @@ describe('without LibreOffice on the hub (design/27 M9)', () => {
       onAddPdf: noop,
     });
     expect(bare).not.toContain('data-reference-pdf');
-    expect(text(bare)).toContain('This hub has no LibreOffice to draw the PowerPoint pictures.');
+    expect(text(bare)).toContain('This hub doesn’t have LibreOffice installed to render PowerPoint images.');
     // A slide nothing could rebuild on such a hub keeps only its text.
     const lost = slideCard(
       { id: 's', objects: [], pptx: pptx({ class: 'picture', missing: ['slide'] }) },
       { caps: LITE },
     );
     expect(text(lost)).toContain('Not drawn');
-    expect(text(lost)).toContain('only its text is kept, for search');
+    expect(text(lost)).toContain('Only its text was kept for search');
     expect(text(lost)).toContain('Not drawn: the slide itself.');
   });
 });
 
 describe('the line for the slides kept whole (Q24.b: static text, W1 and W4; W2 for a device that cannot make pictures)', () => {
   const ONE =
-    '1 slide is very detailed and was kept whole; the screens show a picture of it, made on this computer';
+    '1 slide is very detailed and was kept whole; the screens show an image of it, created on this computer';
   const MANY =
-    '3 slides are very detailed and were kept whole; the screens show a picture of each, made on this computer';
+    '3 slides are very detailed and were kept whole; the screens show an image of each, created on this computer';
   const W2_ONE =
-    '1 slide is very detailed and was kept whole; its picture is made on a computer with Chrome or Edge';
+    '1 slide is very detailed and was kept whole; its image is created on a computer with Chrome or Edge';
   const W2_MANY =
-    '3 slides are very detailed and were kept whole; their pictures are made on a computer with Chrome or Edge';
+    '3 slides are very detailed and were kept whole; their images are created on a computer with Chrome or Edge';
 
   it('the import card shows it under the class counts, singular and plural, and not for none or an older hub', () => {
     expect(text(card({ result: result({ whole: 1 }) }))).toContain(ONE);

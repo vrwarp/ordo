@@ -236,7 +236,7 @@ export function OutputsPage() {
           onClick={() => addScreen('stream')}
         >
           <Icon name="plus" size={12} />
-          Bottom-third stream
+          Lower-third stream
         </button>
       </div>
 
@@ -303,7 +303,7 @@ function ScreenOptions(props: {
           style={{ fontWeight: 600, fontSize: 16 }}
         />
         <span className="tag">
-          {isStage ? 'Stage screen' : look && isStreamLook(look) ? 'Bottom-third stream' : 'Audience screen'}
+          {isStage ? 'Stage screen' : look && isStreamLook(look) ? 'Lower-third stream' : 'Audience screen'}
         </span>
         <span className="spacer" />
         <Check
@@ -482,7 +482,7 @@ function LookOptions(props: { stage: boolean; look: Look; onLook: (look: Look) =
       {stream && (
         <PropertyRow
           label="Empty screen"
-          hint="What shows while there are no words: black, or a color that the switcher or OBS keys out"
+          hint="What shows while there’s no text: black, or a color that the switcher or OBS keys out."
         >
           <SegmentedControl
             ariaLabel="Empty screen"

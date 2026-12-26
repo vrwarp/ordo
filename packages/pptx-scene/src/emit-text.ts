@@ -164,7 +164,7 @@ export function textObject(ctx: EmitCtx, e: ShapeElement, shapeVisible: boolean)
         ? 'right'
         : 'left';
   if (para.align === 'justify' || para.align === 'distribute')
-    ctx.log(`${para.align} text is drawn ${align}-aligned (M2)`);
+    ctx.log(`${para.align} text is drawn ${align}-aligned`);
   if (!body.wrap) {
     const g = NO_WRAP_GROWTH;
     box =
@@ -182,7 +182,7 @@ export function textObject(ctx: EmitCtx, e: ShapeElement, shapeVisible: boolean)
   )
     box = quarterTurn(box, body.vert === 'vert270' ? -90 : 90);
   if (body.vert || (body.warp && !warpWritten(ctx, body)) || body.numCol)
-    ctx.log('vertical, warped or multi-column text is drawn as plain text (M8)');
+    ctx.log('vertical, warped, or multi-column text is drawn as plain text');
 
   const face = scriptOf(dom.text);
   const family = (face === 'ea' ? st.ea : face === 'cs' ? st.cs : undefined) ?? st.latin ?? 'Calibri';
@@ -215,7 +215,7 @@ export function textObject(ctx: EmitCtx, e: ShapeElement, shapeVisible: boolean)
       color: ordo(shadow.color),
     };
   }
-  if (st.caps === 'small') ctx.log('small caps are drawn as capitals (M2)');
+  if (st.caps === 'small') ctx.log('small caps are drawn as capitals');
   return { id: ctx.newId(), type: 'text', box: clampBox(box), text, style, opacity: 1 };
 }
 
@@ -247,7 +247,7 @@ function richTextObject(ctx: EmitCtx, e: ShapeElement, shapeVisible: boolean): T
   )
     box = quarterTurn(box, body.vert === 'vert270' ? -90 : 90);
   if (body.vert || body.warp || body.numCol)
-    ctx.log('vertical, warped or multi-column text is drawn as plain text (M8)');
+    ctx.log('vertical, warped, or multi-column text is drawn as plain text');
   const o: TextObject = {
     id: ctx.newId(),
     type: 'text',

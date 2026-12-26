@@ -58,10 +58,10 @@ export function OpenWithoutHub() {
   return (
     <div className="center">
       <div className="card col" style={{ width: 400, gap: 12, padding: 24 }} data-open-without-hub>
-        <h2 style={{ margin: 0 }}>The hub does not answer</h2>
+        <h2 style={{ margin: 0 }}>The hub isn’t responding</h2>
         <span>
-          The PIN cannot be checked now. You can open Booth from the copy on this computer and run a service
-          with it. When the hub is back, it asks for the PIN again.
+          The PIN can’t be checked right now. You can open Booth using the copy on this computer and run a
+          service with it. When the hub reconnects, it will ask for the PIN again.
         </span>
         <button type="button" className="primary big" autoFocus onClick={openWithoutHub}>
           Open without the PIN

@@ -62,8 +62,9 @@ export function LooksPage() {
 
   const usedBy = (l: Look) => nameList(outputs.draft.filter((o) => o.lookId === l.id).map((o) => o.name));
   const whyKept = (l: Look) => {
-    const used = usedBy(l);
-    if (used) return `Used by ${used}. Give it another look on Screens first.`;
+    const usedScreens = outputs.draft.filter((o) => o.lookId === l.id);
+    if (usedScreens.length)
+      return `Used by ${nameList(usedScreens.map((o) => o.name))}. Give ${usedScreens.length === 1 ? 'it' : 'them'} another look on Screens first.`;
     return draft.length <= 1 ? 'The last look stays.' : undefined;
   };
   const duplicate = (l: Look) => {
@@ -143,9 +144,9 @@ export function LooksPage() {
                 onChange={(visible) => setLayers({ background: { visible } })}
               />
               {!look.layers.background.visible && (
-                <Field group label="Picture shown in its place (optional)">
+                <Field group label="Image shown in its place (optional)">
                   <BackgroundPicker
-                    title="Choose the picture"
+                    title="Choose an image"
                     value={look.holdingMediaId}
                     onChange={(holdingMediaId) => set({ holdingMediaId })}
                   />
@@ -164,7 +165,7 @@ export function LooksPage() {
               {ITEM_MEDIA_ON && !look.layers.media.visible && look.kind !== 'stream' && (
                 // 0.16.0 SO-2 (prd/04 "Lower third: per-item option").
                 <Check
-                  label="Show an item's video when the item asks"
+                  label="Show an item’s video when enabled on the item"
                   value={look.layers.media.itemMedia === true}
                   onChange={(on) => {
                     const { itemMedia: _i, ...rest } = look.layers.media;

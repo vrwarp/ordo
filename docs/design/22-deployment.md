@@ -8,7 +8,7 @@
 | Hub container   | Synology NAS, Container Manager, Compose project | Pulled by tag; manual upgrade                                                                                                     |
 | TLS and routing | DSM reverse proxy                                | One rule per hostname to `ordo-hub:8080`, WebSocket headers enabled                                                               |
 | Certificate     | DSM certificate store                            | Let's Encrypt wildcard for `*.<venue>.synology.me` issued by DSM, assigned to the reverse proxy rules                             |
-| Presentation PC | Windows 11, Chrome stable                        | Hosts entries, Chrome policies, PWA install, auto-login                                                                           |
+| Booth computer  | Windows 11, Chrome stable                        | Hosts entries, Chrome policies, PWA install, auto-login                                                                           |
 
 ## Hostnames to verify first (M1 task 1)
 
@@ -46,7 +46,7 @@ services:
     mem_limit: 4g # honoured by `docker compose up`; deploy.resources.limits is swarm-only
 ```
 
-`ORDO_TZ` seeds the venue time zone on first run; afterwards Settings → General → Time zone
+`ORDO_TZ` seeds the venue time zone on first run; afterward Settings → General → Time zone
 is the single source for countdowns and the nightly backup.
 
 Backups land in `/volume1/docker/ordo/data/backups`, which the venue's Hyper Backup task
@@ -60,7 +60,7 @@ lists them.
 For each hostname (`op`, `hub`, `decks`, `stage`, `out1`..`out6`): source `HTTPS`, hostname
 `<name>.<venue>.synology.me`, port 443, HSTS on; destination `HTTP localhost 8080`.
 Custom headers: enable the WebSocket preset (`Upgrade` and `Connection`) on every rule,
-plus `X-Forwarded-Proto https` and `X-Forwarded-Host $host`. The hub needs the host name for more than the app: the sign-in with
+plus `X-Forwarded-Proto https` and `X-Forwarded-Host $host`. The hub needs the hostname for more than the app: the sign-in with
 Google comes back to the name it started from, and cookies belong to one name. Set the proxy timeout to
 3600 s so WebSockets are not cut.
 
@@ -103,16 +103,16 @@ registered from `ORDO_FONTS_DIR=/usr/share/fonts`), in a second
 layer `fonts-noto-cjk`'s Sans collections (Noto Sans CJK, about 40 MB, a dpkg rule leaving out its Serif
 collections and removed again after the install; for LibreOffice and the hub's measuring of Chinese, Japanese and
 Korean table cells, never registered as library fonts), and copies `apps/hub/dist` and the built browser apps.
-`dist/match-fonts` holds the fonts that come with ordo for font matches (about 540 KB, design/20) and their licences.
+`dist/match-fonts` holds the fonts that come with ordo for font matches (about 540 KB, design/20) and their licenses.
 The copyright file of every package the image installs stays in `/usr/share/doc/<package>/copyright` (the
-licence notices of ffmpeg, Chromium, LibreOffice and the rest, as Debian ships them, not only the fonts'; every
-other file of that folder is removed, but the fonts' folders, which stay as they were; the licence texts the notices
+license notices of ffmpeg, Chromium, LibreOffice and the rest, as Debian ships them, not only the fonts'; every
+other file of that folder is removed, but the fonts' folders, which stay as they were; the license texts the notices
 point to, `/usr/share/common-licenses`, are outside the folder and stay); the pull-request job lists the packages
 without one and fails for the product's own and for the font packages `apps/hub/src/fonts/LICENSES.md` records, and
 for a missing `common-licenses` text. In the Docker dry run of PR #40 (the 0.10.0 sub-wave 2 tree, amd64) no
-package lacked a copyright file, `/usr/share/doc` held 16,396 KiB (`du -sk`, which counts each small file as a whole
-4 KiB block; the fonts' folders and the base image's are in it) and the image was 1,702,499,184 bytes: the notices
-cost at most 16 MB of the image, about 1 % of it (the earlier command kept the fonts' folders too, and the job
+package lacked a copyright file, `/usr/share/doc` held 16,396 KB (`du -sk`, which counts each small file as a whole
+4 KB block; the fonts' folders and the base image's are in it) and the image was 1,702,499,184 bytes: the notices
+cost at most 16 MB of the image, about 1% of it (the earlier command kept the fonts' folders too, and the job
 did not print the folder's size before, so the exact difference is not known).
 Runs as a non-root user under tini, entrypoint the supervisor. Health check `GET /api/v1/health` (answered by the live process; it reports the library
 process state too).
@@ -166,9 +166,9 @@ that the product's own packages kept their copyright files.
   an older tag while a service runs does not bring that service back: the older hub reads the
   new snapshot as invalid, writes an idle one and starts idle, and the service is started again
   with Go live (the data folder itself opens cleanly; the owner's question OQ-LBR1).
-  `ORDO_LIVE_BYREF=off` writes the older whole form for as long as a roll-back is wanted.
+  `ORDO_LIVE_BYREF=off` writes the older whole form for as long as a rollback is wanted.
 
-## Presentation PC setup
+## Booth computer setup
 
 1. Windows 11, local account with auto-login, no sleep, display power never off, Windows
    Update active hours set to weekdays. Set each display to 1920x1080 at 60 Hz and

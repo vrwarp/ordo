@@ -602,8 +602,8 @@ test('the fonts that come with ordo: used from the card without any network, nam
     await card.getByRole('link', { name: 'Upload fonts' }).click();
     const matched = page.getByRole('region', { name: 'Matched fonts' });
     await expect(matched).toContainText('Drawn with TeX Gyre Adventor');
-    await matched.getByRole('button', { name: "Remove ordo's copy of Bebas Neue Book" }).click();
-    const ask = page.getByRole('dialog').filter({ hasText: "Remove ordo's copy" });
+    await matched.getByRole('button', { name: 'Remove ordo’s copy of Bebas Neue Book' }).click();
+    const ask = page.getByRole('dialog').filter({ hasText: 'Remove ordo’s copy' });
     await expect(ask).toContainText('Stop drawing Bebas Neue Book with the copy that comes with ordo?');
     await ask.getByRole('button', { name: 'Remove', exact: true }).click();
     const missing = page.getByRole('region', { name: 'Missing fonts' });
@@ -741,7 +741,7 @@ test('the fonts that come with ordo on the Fonts page: Enter twice asks Google n
     await upload('Century Gothic', ['selawik/selawksb.ttf']);
     await expect(
       page.getByText(
-        'Added selawksb.ttf as Selawik 600, the name in the file. It is not used for Century Gothic.',
+        'Added selawksb.ttf as Selawik 600 (the name in the file), so it isn’t used for Century Gothic.',
       ),
     ).toBeVisible();
     await expect(matched).toContainText('Matched fonts (3)');
@@ -751,7 +751,7 @@ test('the fonts that come with ordo on the Fonts page: Enter twice asks Google n
     await expect(page.getByText('Added BebasNeue-Book.otf as Bebas Neue Book 400.')).toBeVisible();
     await expect(
       page.getByText(
-        'Added selawk.ttf as Selawik 400, the name in the file. It is not used for Bebas Neue Book.',
+        'Added selawk.ttf as Selawik 400 (the name in the file), so it isn’t used for Bebas Neue Book.',
       ),
     ).toBeVisible();
     await expect(matched).toContainText('Matched fonts (2)');

@@ -215,7 +215,7 @@ export function ItemSettings(props: {
                 <button
                   type="button"
                   className="small"
-                  title="Change this arrangement, everywhere the song is used"
+                  title="Change this arrangement everywhere the song is used"
                   onClick={() => setEditing({ ...current })}
                 >
                   Edit
@@ -268,7 +268,7 @@ export function ItemSettings(props: {
                     });
                     upsertLocal('presentations', saved);
                   } catch (e) {
-                    toast(`Could not add the verse: ${errorText(e)}`, 'error');
+                    toast(`Couldn’t add the section: ${errorText(e)}`, 'error');
                   }
                 }}
               />
@@ -332,7 +332,7 @@ export function ItemSettings(props: {
                 />
               </DeckSwatchesSource.Provider>
               <Check
-                label="Keep the background of the item before"
+                label="Keep the previous item’s background"
                 value={it.keepBackground ?? false}
                 disabled={props.disabled}
                 onChange={(keepBackground) =>

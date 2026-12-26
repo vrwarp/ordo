@@ -141,14 +141,14 @@ export function replacedMessage(n: number, slides: number, unseen: number): stri
   const which =
     unseen === slides
       ? slides === 1
-        ? 'That slide shows its PowerPoint picture'
-        : 'Those slides show their PowerPoint pictures'
-      : `${unseen} of those slides ${unseen === 1 ? 'shows its PowerPoint picture' : 'show their PowerPoint pictures'}`;
+        ? 'That slide shows its PowerPoint image'
+        : 'Those slides show their PowerPoint images'
+      : `${unseen} of those slides ${unseen === 1 ? 'shows its PowerPoint image' : 'show their PowerPoint images'}`;
   const hidden =
     unseen > 0
-      ? ` ${which} on the screens, so the change does not show there ('Show the objects instead' on the PowerPoint card shows it).`
+      ? ` ${which} on the screens, so the change won’t appear there (choose “Show the objects instead” on the PowerPoint card to display it).`
       : '';
-  return `Replaced ${n} match${n === 1 ? '' : 'es'} on ${s(slides)}.${hidden} Undo puts them back.`;
+  return `Replaced ${n} match${n === 1 ? '' : 'es'} on ${s(slides)}.${hidden} Undo restores ${n === 1 ? 'it' : 'them'}.`;
 }
 
 /** '3 matches on 2 slides', 'No matches', or what to do first. */
@@ -372,9 +372,9 @@ export function FindReplaceView(props: FindReplaceViewProps) {
                 {r.unseen && (
                   <span
                     className="tag amber"
-                    title="This slide shows its PowerPoint picture on the screens: the change does not show there."
+                    title="This slide shows its PowerPoint image on the screens, so this change won’t appear there."
                   >
-                    Shown as the PowerPoint picture
+                    Shown as the PowerPoint image
                   </span>
                 )}
               </li>

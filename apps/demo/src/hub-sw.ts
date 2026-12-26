@@ -77,7 +77,7 @@ async function relay(request: Request, path: string, clientId: string): Promise<
       () =>
         fail(
           503,
-          'The demo hub runs in the ordo operator tab of this browser: open the operator (the demo’s main page) to use it.',
+          "The demo hub runs in the ordo operator tab of this browser: open the operator (the demo's main page) to use it.",
         ),
       ACCEPT_MS,
     );

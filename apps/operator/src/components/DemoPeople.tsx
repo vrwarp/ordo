@@ -52,13 +52,13 @@ export function DemoPeople({ signedOut = false }: { signedOut?: boolean }) {
       location.reload();
     } catch (e) {
       setBusy(undefined);
-      toast(`That did not work: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      toast(`Couldn’t switch account: ${e instanceof Error ? e.message : String(e)}`, 'error');
     }
   };
   return (
     <div className="col" style={{ gap: 8 }} data-demo-people>
       <div style={{ fontWeight: 600 }}>
-        {signedOut ? 'Sign in as' : `Who you are in ${thisApp() === 'decks' ? 'Decks' : 'Booth'}`}
+        {signedOut ? 'Sign in as' : `Signed in to ${thisApp() === 'decks' ? 'Decks' : 'Booth'} as`}
       </div>
       <div className="col" style={{ gap: 6 }}>
         {w.people.map((p) => {
@@ -84,7 +84,7 @@ export function DemoPeople({ signedOut = false }: { signedOut?: boolean }) {
         })}
       </div>
       <p className="small muted" style={{ margin: 0, lineHeight: 1.5 }}>
-        These people are samples. On your church’s own hub, everyone signs in with their Google account.
+        These are sample accounts. On your church’s own hub, everyone signs in with their Google account.
       </p>
     </div>
   );

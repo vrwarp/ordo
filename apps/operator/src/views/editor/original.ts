@@ -152,10 +152,10 @@ export async function requestOriginals(
       json: { showPicture },
     });
   } catch (e) {
-    toast(`Could not ask for the PowerPoint pictures: ${errorText(e)}`, 'error');
+    toast(`Couldn’t request PowerPoint images: ${errorText(e)}`, 'error');
     return false;
   }
-  follow(p.id, job, 'The hub could not draw the PowerPoint pictures');
+  follow(p.id, job, 'The hub couldn’t render the PowerPoint images');
   return true;
 }
 
@@ -175,10 +175,10 @@ export async function requestOriginalsPdf(p: Pick<Presentation, 'id'>, file: Fil
   try {
     job = await upload<Job>(`/presentations/${p.id}/pptx-reference`, fd);
   } catch (e) {
-    toast(`Could not add the PowerPoint pictures: ${errorText(e)}`, 'error');
+    toast(`Couldn’t add the PowerPoint images: ${errorText(e)}`, 'error');
     return false;
   }
-  follow(p.id, job, "The PDF's pages could not be used as the PowerPoint pictures");
+  follow(p.id, job, 'The PDF pages couldn’t be used as PowerPoint images');
   return true;
 }
 
@@ -203,10 +203,10 @@ function follow(pid: string, job: Job, failed: string): void {
       }
       try {
         await takeOver(p.id);
-        toast('The PowerPoint pictures are ready.', 'ok');
+        toast('The PowerPoint images are ready.', 'ok');
       } catch (e) {
         toast(
-          `The PowerPoint pictures are ready; reload the presentation to see them (${errorText(e)}).`,
+          `The PowerPoint images are ready; reload the presentation to see them (${errorText(e)}).`,
           'warn',
         );
       }

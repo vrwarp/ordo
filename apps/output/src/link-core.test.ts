@@ -773,7 +773,7 @@ describe('link worker core', () => {
     } satisfies FromAsset);
     await tick(20);
     expect((t.core.introspect() as { missingImages: unknown }).missingImages).toEqual({ [key]: ['img1'] });
-    expect(t.core.buildHealth().error).toMatch(/1 slide shown without a picture/);
+    expect(t.core.buildHealth().error).toMatch(/1 slide is shown without an image/);
     // Still missing: the held slide is not drawn again on a sync.
     t.toAsset.length = 0;
     t.core.sync();

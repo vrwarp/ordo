@@ -154,23 +154,24 @@ export function reimportMessage(
   if (what === 'reset')
     return r.regenerated
       ? heldPicture
-        ? { text: "The slide's shapes are shapes again; shapes too large for ordo stay boxes.", tone: 'ok' }
-        : { text: 'The slide is as the PowerPoint file has it again.', tone: 'ok' }
-      : { text: 'Nothing to reset: the slide is as the PowerPoint file has it.', tone: 'ok' };
+        ? { text: 'The slide’s shapes are editable again; shapes too large for ordo stay boxes.', tone: 'ok' }
+        : { text: 'The slide has been reset to match the PowerPoint file.', tone: 'ok' }
+      : { text: 'Nothing to reset: the slide already matches the PowerPoint file.', tone: 'ok' };
   if (what === 'make-editable')
     return r.replaced
       ? {
-          text: 'The slide was rebuilt from the PowerPoint file: its text, pictures and shapes are editable.',
+          text: 'The slide was rebuilt from the PowerPoint file: its text, images, and shapes are editable.',
           tone: 'ok',
         }
       : {
-          text: 'ordo could not rebuild this slide from the PowerPoint file: it stays a picture.',
+          text: 'ordo couldn’t rebuild this slide from the PowerPoint file, so it stays an image.',
           tone: 'warn',
         };
-  if (!r.rev) return { text: 'Nothing changed: every slide is as the PowerPoint file has it.', tone: 'ok' };
+  if (!r.rev)
+    return { text: 'Nothing changed: every slide already matches the PowerPoint file.', tone: 'ok' };
   const parts = [
     ...(r.regenerated ? [`${n(r.regenerated, 'slide')} rebuilt`] : []),
-    ...(r.replaced ? [`${n(r.replaced, 'picture slide')} made editable`] : []),
+    ...(r.replaced ? [`${n(r.replaced, 'image slide')} made editable`] : []),
     ...(r.keptEdited
       ? [`${n(r.keptEdited, 'edited slide')} kept as ${r.keptEdited === 1 ? 'it is' : 'they are'}`]
       : []),

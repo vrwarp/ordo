@@ -312,7 +312,7 @@ describe('Editor context menu builders', () => {
     );
     expect(labels(sub.items)).toEqual([
       'Text',
-      'Picture…',
+      'Image…',
       'Video…',
       'Shape…',
       'Line…',
@@ -338,7 +338,7 @@ describe('Editor context menu builders', () => {
     if (sub?.kind !== 'submenu') throw new Error('no Insert submenu');
     expect(labels(sub.items)).toEqual([
       'Text box',
-      'Picture…',
+      'Image…',
       'Video…',
       '---',
       'Rectangle',
@@ -364,7 +364,7 @@ describe('Editor context menu builders', () => {
     const entries = buildCanvasContextMenu(makeCanvasArgs({ objectIds: ['img-1'], primaryId: 'img-1' }));
     const l = labels(entries);
     expect(l).toContain('Crop');
-    expect(l).toContain('Replace picture…');
+    expect(l).toContain('Replace image…');
     expect(l).toContain('Crop to shape >');
     expect(l).toContain('Fit >');
     expect(l).toContain('Flip >');
@@ -411,7 +411,7 @@ describe('Editor context menu builders', () => {
     );
     const l = labels(buildCanvasContextMenu({ ...base, slide: { ...base.slide, objects: still } }));
     expect(l).toContain('Crop');
-    expect(l).toContain('Replace picture…');
+    expect(l).toContain('Replace image…');
     expect(l).toContain('Play the video in the slide');
     expect(l).not.toContain('Replace video…');
     expect(l).not.toContain('Playback >');
@@ -592,7 +592,7 @@ describe('Lock in the canvas menus (OBJECT_LOCK_ON, follow-up 0.17.0 item 2)', (
       expect((un as { shortcut?: string }).shortcut).toBe(hint);
       for (const label of ['Delete', 'Delete table', 'Cut', 'Cut table', 'Arrange', 'Align to slide'])
         if (find(m, label)) expect(enabled(m, label), `${id} ${label}`).toBe(false);
-      for (const label of ['Edit text', 'Crop', 'Replace picture…', 'Screen placement', 'Contrast'])
+      for (const label of ['Edit text', 'Crop', 'Replace image…', 'Screen placement', 'Contrast'])
         if (find(m, label)) expect(enabled(m, label), `${id} ${label}`).toBe(false);
       expect(enabled(m, 'Copy') || enabled(m, 'Copy table'), id).toBe(true);
       expect(enabled(m, 'Duplicate') || enabled(m, 'Duplicate table'), id).toBe(true);
@@ -609,7 +609,7 @@ describe('Lock in the canvas menus (OBJECT_LOCK_ON, follow-up 0.17.0 item 2)', (
     const i = buildCanvasContextMenu(lockedArgs(['img-1'], { 'img-1': 'position' }));
     expect(enabled(i, 'Flip')).toBe(false);
     expect(enabled(i, 'Crop')).toBe(true);
-    expect(enabled(i, 'Replace picture…')).toBe(true);
+    expect(enabled(i, 'Replace image…')).toBe(true);
   });
 
   it('a mixed selection keeps its actions (they act on the unlocked members) and offers Lock; all locked, Unlock', () => {

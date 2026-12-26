@@ -114,9 +114,9 @@ export function fitMessage(o: TextObject, probe?: FitProbe, refitHeld = REFIT_HE
   const choice = textOverflowOf(o.style);
   if (choice === 'clip' || !textOverflows(o, probe)) return undefined;
   if (refitHeld && heldAtStoredFit(o.style, probe?.env ?? currentFontEnv()))
-    return 'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.';
+    return 'Text doesn’t fit at the size PowerPoint stored: use Refit text, enlarge the box, or shorten the text.';
   const wrap = o.style.wrap === false ? ', turn on Wrap lines' : '';
   return choice === 'shrink'
-    ? `Text does not fit, even shrunk: enlarge the box${wrap} or shorten the text.`
-    : `Text does not fit: set ${TEXT_OVERFLOW_LABEL} to ${textOverflowLabel('shrink')}${wrap} or enlarge the box.`;
+    ? `Text doesn’t fit, even shrunk: enlarge the box${wrap}, or shorten the text.`
+    : `Text doesn’t fit: set ${TEXT_OVERFLOW_LABEL} to ${textOverflowLabel('shrink')}${wrap}, or enlarge the box.`;
 }

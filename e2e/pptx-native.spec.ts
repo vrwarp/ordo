@@ -465,7 +465,7 @@ test.describe('without LibreOffice on the hub (ORDO_LIBREOFFICE=off)', () => {
       await expect(card.getByText(/^Done$/)).toBeVisible({ timeout: 120_000 });
       await expect(card).toContainText('2 slides:');
       await expect(card).toContainText('1 partly drawn');
-      await expect(card).toContainText('1 slide has something ordo cannot draw: a chart');
+      await expect(card).toContainText('1 slide has something ordo can’t draw: a chart');
       // Nothing on the card speaks of LibreOffice (the collapsed lists of notes are not read here).
       await expect(card).not.toContainText('LibreOffice', { useInnerText: true });
 

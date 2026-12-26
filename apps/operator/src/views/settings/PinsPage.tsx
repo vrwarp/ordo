@@ -29,7 +29,7 @@ export const pinChangedText = (which: Which): string =>
 const SIGNED_OUT_ACCOUNTS: Record<Which, string> = {
   operatePin: 'Computers and phones that were opened with it are signed out.',
   editPin:
-    'Whoever signed in with it and every phone opened with a PIN are signed out, and links to decks made with a PIN end.',
+    'Whoever signed in with it and every phone opened with a PIN are signed out, and deck links created with a PIN stop working.',
 };
 export const pinChangedAccounts = (which: Which): string =>
   `${which === 'operatePin' ? 'Booth' : 'Edit'} PIN changed. ${SIGNED_OUT_ACCOUNTS[which]}`;
@@ -39,7 +39,7 @@ export async function mayChangeNow(which: 'operatePin' | 'editPin'): Promise<boo
   if (which !== 'operatePin' || !(await serviceRuns())) return true;
   return confirmDialog(
     'A service is running',
-    'The booth computer will ask for the new PIN at once, and nobody can run the service there until it is typed. The screens go on as they are.',
+    'The booth computer will ask for the new PIN at once, and nobody can run the service there until it’s entered. The screens keep running as they are.',
     'Change PIN',
     true,
   );

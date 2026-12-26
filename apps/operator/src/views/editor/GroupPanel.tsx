@@ -142,7 +142,7 @@ export function GroupNoteView(props: {
             Select the group ({group.length})
           </button>
           <button type="button" className="small" disabled={props.readOnly} onClick={props.onUngroup}>
-            {props.groupCmd ? 'Take out of group' : 'Take out of the group'}
+            Take out of group
           </button>
         </div>
       </div>
@@ -280,7 +280,7 @@ export function GroupBoxView(props: {
       <BoxEditor value={box} rotation={false} onChange={props.onChange} />
       {props.keepsAspect && (
         <span className="muted small" data-group-aspect>
-          Width and height keep the group's shape; its text and lines scale with it.
+          Width and height keep the group’s proportions; its text and lines scale with it.
         </span>
       )}
       {props.canTurn && (

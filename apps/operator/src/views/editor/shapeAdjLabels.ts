@@ -6,7 +6,7 @@
  * handle of every curated preset has a name here.
  */
 
-const ARROW = { adj1: 'Shaft thickness', adj2: 'Arrow head size' } as const;
+const ARROW = { adj1: 'Shaft thickness', adj2: 'Arrowhead size' } as const;
 const CALLOUT = { adj1: 'Tail position (across)', adj2: 'Tail position (down)' } as const;
 const RIBBON = { adj1: 'Band thickness', adj2: 'Middle width' } as const;
 const WAVE = { adj1: 'Wave height', adj2: 'Wave shift' } as const;
@@ -37,26 +37,26 @@ export const SHAPE_ADJ_LABELS: Readonly<Record<string, Readonly<Record<string, s
   notchedRightArrow: ARROW,
   chevron: { adj: 'Point depth' },
   homePlate: { adj: 'Point depth' },
-  curvedRightArrow: { adj1: 'Shaft thickness', adj2: 'Arrow head width', adj3: 'Arrow head size' },
+  curvedRightArrow: { adj1: 'Shaft thickness', adj2: 'Arrowhead width', adj3: 'Arrowhead size' },
   uturnArrow: {
     adj1: 'Shaft thickness',
-    adj2: 'Arrow head width',
-    adj3: 'Arrow head size',
+    adj2: 'Arrowhead width',
+    adj3: 'Arrowhead size',
     adj4: 'Bend roundness',
     adj5: 'Height',
   },
   circularArrow: {
     adj1: 'Shaft thickness',
-    adj2: 'Arrow head width',
+    adj2: 'Arrowhead width',
     adj3: 'Head angle',
     adj4: 'Start angle',
     adj5: 'Ring size',
   },
-  quadArrow: { adj1: 'Shaft thickness', adj2: 'Arrow head width', adj3: 'Arrow head size' },
+  quadArrow: { adj1: 'Shaft thickness', adj2: 'Arrowhead width', adj3: 'Arrowhead size' },
   bentArrow: {
     adj1: 'Shaft thickness',
-    adj2: 'Arrow head width',
-    adj3: 'Arrow head size',
+    adj2: 'Arrowhead width',
+    adj3: 'Arrowhead size',
     adj4: 'Bend roundness',
   },
   wedgeRectCallout: CALLOUT,

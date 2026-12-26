@@ -7,15 +7,15 @@ present one composited frame per vsync with nothing on the critical path that ca
 
 The window follows design/25: a main thread that hosts and three supervised workers that compute.
 
-| Thread        | Owns                                                                                                                                                                                                                                                                                                          | Never does                                                                      |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Main (host)   | The `<canvas>` (control transferred) and the 2D hold canvas, the `<video>`/`<audio>` elements and `requestVideoFrameCallback` → `VideoFrame` transfer, the audio engine, fullscreen, Wake Lock, keys, the diagnostics overlay, the program-view `RTCPeerConnection`, the opener's port offers, the supervisor | Networking, state, storage, planning, decoding, text, anything a worker can do  |
-| Link worker   | WebSocket and clock sync, the live mirror and reducer, the fallback-bus client, OPFS service-cache fill (streamed) and pruning, IndexedDB persistence, cue planning and arm orchestration, props scheduling, health assembly, preview, ended-event queueing                                                   | Touching the DOM; it drives the host's media elements with commands             |
-| Render worker | WebGPU device, `OffscreenCanvas`, the frame loop, layer stacks, transitions, uniform buffers                                                                                                                                                                                                                  | Fetching, decoding, allocation inside the loop                                  |
-| Asset worker  | OPFS reads, picture decoding (`createImageBitmap`, `ImageDecoder` for scaled JPEG decodes; an SVG without a still is drawn by the window), font loading (`self.fonts`), layer rasterization to a software-backed `OffscreenCanvas` 2D, in raster lanes                                                        | Touching the GPU device except to upload prepared bitmaps via the render worker |
+| Thread        | Owns                                                                                                                                                                                                                                                                                                           | Never does                                                                      |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Main (host)   | The `<canvas>` (control transferred) and the 2D hold canvas, the `<video>`/`<audio>` elements and `requestVideoFrameCallback` → `VideoFrame` transfer, the audio engine, full screen, Wake Lock, keys, the diagnostics overlay, the program-view `RTCPeerConnection`, the opener's port offers, the supervisor | Networking, state, storage, planning, decoding, text, anything a worker can do  |
+| Link worker   | WebSocket and clock sync, the live mirror and reducer, the fallback-bus client, OPFS service-cache fill (streamed) and pruning, IndexedDB persistence, cue planning and arm orchestration, props scheduling, health assembly, preview, ended-event queueing                                                    | Touching the DOM; it drives the host's media elements with commands             |
+| Render worker | WebGPU device, `OffscreenCanvas`, the frame loop, layer stacks, transitions, uniform buffers                                                                                                                                                                                                                   | Fetching, decoding, allocation inside the loop                                  |
+| Asset worker  | OPFS reads, picture decoding (`createImageBitmap`, `ImageDecoder` for scaled JPEG decodes; an SVG without a still is drawn by the window), font loading (`self.fonts`), layer rasterization to a software-backed `OffscreenCanvas` 2D, in raster lanes                                                         | Touching the GPU device except to upload prepared bitmaps via the render worker |
 
 With generated backgrounds on (`settings.motion`, "Generated backgrounds" below), the host also starts a **motion
-worker** with the first one a cue needs: it draws them with WebGL 2 and hands `VideoFrame`s to the render worker. It is
+worker** with the first one a cue needs: it draws them with WebGL2 and hands `VideoFrame`s to the render worker. It is
 outside the supervisor, because nothing waits for it: when it dies, the background's still stays.
 
 Topology. The host creates the three workers and three `MessageChannel`s (asset↔render, link↔render,
@@ -23,7 +23,7 @@ link↔asset) and hands the ends over with a `ports` message (`packages/renderer
 after any worker restart. Arming runs link → asset → render (jobs, bitmaps, flips) without the main
 thread. The host ⇄ link protocol is `apps/output/src/host-protocol.ts`: the link sends media commands
 (`load {slot, key, blob|url, gen}`, `apply {transport}`, `pauseAt`, `holdPaused`, `route`, `vclear`,
-`unload`), audio commands (`config`, `fadeOut`), `clock`, `title`, `rtc` signalling, `close`,
+`unload`), audio commands (`config`, `fadeOut`), `clock`, `title`, `rtc` signaling, `close`,
 `reload`, `restartWorker`, `portRequest`, `mediaAck`, and a `view` (telemetry, introspection, diagnostics,
 log) that the host caches so `window.__ordo.telemetry()`/`state()` stay synchronous. The host sends `tick`
 (250 ms), `host` status (500 ms, and at once to every new link generation: media slots with their key,
@@ -55,7 +55,7 @@ display's pixel ratio; `?res=3840x2160` is the override (a 1920 picture is upsca
 `?picture=off` (test mode only) is the base path without pictures.
 
 Liveness is judged on the host's timers, so it assumes a visible window. That holds by design: an output
-is a fullscreen window on its own display and is never hidden or occluded during a service (Chrome
+is a full-screen window on its own display and is never hidden or occluded during a service (Chrome
 throttles a hidden window's timers to once a second and, after five minutes, to once a minute; the
 stall-tolerant clock advances at most 500 ms per tick, so a worker that dies while the window is hidden
 is restarted only once it is visible again, within its dead time). A hidden output is seen by nobody,
@@ -213,11 +213,11 @@ decodes two large photos never holds up the props layer, which flips on every se
   job that started before a GO therefore pauses at its next decode instead of decoding beside the slide
   job; one decode it had started already runs to its end (a decode cannot be stopped). With six 24 MP
   photos per cue at 4K and a warm job running when the GO arrives (the real lanes, pictures and cache, a
-  fake decoder), the peak of pinned and cached bitmaps fell from 380 to 253 MiB (the cache's budget is
-  256) and of live bitmaps from 531 to 376 MiB.
+  fake decoder), the peak of pinned and cached bitmaps fell from 380 to 253 MB (the cache's budget is
+  256) and of live bitmaps from 531 to 376 MB.
 - **Turns.** Synchronous work (preparing a picture, drawing and taking the layer) runs in slices, each in a
   task of its own once it is the most urgent waiting slice; the messages that arrived meanwhile are handled
-  first. A picture over 2 MiB-pixels (a 4K frame) is prepared in bands of whole rows
+  first. A picture over 2 MB-pixels (a 4K frame) is prepared in bands of whole rows
   (`preparePictureSteps`, byte for byte the one-pass bitmap: a masked picture is cut by its mask once, in a
   slice after its bands, unclipped; only a turned picture's own edge, where its mask shows it, may differ by
   a few levels, design/27 §7.5), so the longest slice is a band, the first
@@ -233,7 +233,7 @@ decodes two large photos never holds up the props layer, which flips on every se
   (`picture-effects.ts`, through `effects.ts` as a shape's shadow), so the bitmap is the same with or
   without one.
 - **Cancellation.** After each plan, the link cancels the jobs no live or armed layer, props or warm job
-  needs any more (the armed cue changed before its job ran, a props second passed): a queued job is dropped,
+  needs anymore (the armed cue changed before its job ran, a props second passed): a queued job is dropped,
   a running one stops at its next slice, unpins and closes what it holds, and sends nothing. The link
   forgets them at once; a key needed again later is simply sent again, and a slide waiting for a late image
   keeps waiting for it.
@@ -243,7 +243,7 @@ decodes two large photos never holds up the props layer, which flips on every se
 - **Timing.** Each `done` (and `warmed`) carries its lane, the time it waited (queue, fonts, turns),
   `busyMs`, the time all its slices ran on the thread (picture bands included, the slice running when the
   result is sent counted so far), and its longest slice; the link keeps per-lane p50/p95 over the last 128
-  jobs and the number cancelled (`__ordo.telemetry().lanes`, the diagnostics view's `rasterLanes`). The
+  jobs and the number canceled (`__ordo.telemetry().lanes`, the diagnostics view's `rasterLanes`). The
   draw alone is `done.rasterMs`, which health reports (below).
 - **Surface.** One CPU-backed canvas: shrunk to 1x1 while a job measures its reach (so a tight sprite never
   pays for a frame-sized backing), then sized to the sprite or the frame, drawn on and taken in the same
@@ -299,7 +299,7 @@ repair (decodes bounded across chains, the coverage probe in slices of its own; 
 before M7 172 and 249 ms p50, 4 and 6 of 7 late.
 
 **Measuring on a venue machine.** The asset worker's costs are CPU costs (a software canvas on purpose), so
-they are measured on the venue's presentation PC itself, with its own Chrome: on the PC (Windows: a
+they are measured on the venue's booth computer itself, with its own Chrome: on the PC (Windows: a
 checkout with Node and pnpm, `pnpm install`), run
 `pnpm --filter @ordo/output bench:lanes --chrome "C:\Program Files\Google\Chrome\Application\chrome.exe" --headed --runs 9 --json lanes.json`
 with the machine on mains power and nothing else running, once at the start of a service day and once after
@@ -309,13 +309,13 @@ figures (uploads, frame time) belong to the render worker and are measured by `b
 venue machines" below).
 
 <!-- m9:render-seams -->
-**Seams for M9's drawers** (design/27 M9 render-seams). Each is empty, or holds only today's behaviour, until an
+**Seams for M9's drawers** (design/27 M9 render-seams). Each is empty, or holds only today's behavior, until an
 M9 area track registers into it, so every existing picture is drawn exactly as before (the renderer's goldens
 are byte-identical, and the tests pin each seam's calls by digest against the code before it):
 
 - **Slide prepare steps** (`apps/output/src/prepare/index.ts`): what a worker reads, decodes or lays out before it
   draws a slide, besides its pictures. The asset worker runs them in the job's lane turns (`host.slice`, a
-  cancelled job stops at `host.check`), the operator's thumbnail worker at once, from one registry
+  canceled job stops at `host.check`), the operator's thumbnail worker at once, from one registry
   (`registerPrepareStep`), so thumbnails draw what outputs draw. Steps run in order and return the files they
   found missing, which the asset worker reports with the missing pictures. Built in: the M9 shape drawers the
   slides need (`shape drawers`, below), the geometry files (`ShapeGeom.ref`) and the decoration files
@@ -329,22 +329,22 @@ are byte-identical, and the tests pin each seam's calls by digest against the co
   time a slide holds that kind (`registerShapeDrawerLoader`: the renderer's index registers the table's and the
   decoration's, so their code stays out of the operator's first paint, design/24 "Bundle budget"); the workers' prepare step `shape
   drawers` and the editor canvas call `loadShapeDrawers` before they draw (the canvas draws again once loaded).
-  A registered 3-D look (`registerLook3d`) resolves a plan the effect composite draws (`EffectSource.look3d`).
+  A registered 3D look (`registerLook3d`) resolves a plan the effect composite draws (`EffectSource.look3d`).
   A decoration (`decor/draw.ts`) is one draw: at its caps (16,384 points, 24 shadows) about 100 ms cold at 3840,
   past the 50 ms asset-worker task until the effect units (wave r2b) make it in slices of `drawDecorRange`: an
   open must item before release (design/27 §13), not a relaxed bound.
 - **Paint hooks** (`renderer/src/text/paint.ts`): `paintRich` puts glyphs on the context through a glyph painter
   (`PLAIN_PAINTER`; upright and warp ones registered by kind), and its rectangles too (a line mask's straps,
   highlights, underlines and strikes: `rect` with the pass) and draws its face on a face target
-  (`DIRECT_TARGET`; a face sprite registered by the 3-D look, whose alpha casts the shadow and glow), chosen per
+  (`DIRECT_TARGET`; a face sprite registered by the 3D look, whose alpha casts the shadow and glow), chosen per
   object and independently. A caller may ask for device pixels (`PaintHooks.devicePixels`): the plain painter
   then puts each baseline on its device row, each run start on the quarter of its device column and underlines
   and strikes on whole rows (`DEVICE_PIXEL_PAINTER`, axis-aligned transforms only). The table drawer asks for
   it for its cells' text (design/27 §6); nothing else does.
 - **One sprite cache** (`renderer/src/spritecache.ts`): for every kind of sprite (effects today; geometry,
-  decorations, 3-D faces and charts in M9), least recently used first, with counted pins as the bitmap cache has.
-  Its budget is 64 MiB, raised to 4 frames of the largest raster its thread draws (127 MB on a 4K output's asset
-  worker, at most 128 MiB): a slide's sprites grow with its device pixels. A slide's draw is one raster: its own
+  decorations, 3D faces and charts in M9), least recently used first, with counted pins as the bitmap cache has.
+  Its budget is 64 MB, raised to 4 frames of the largest raster its thread draws (127 MB on a 4K output's asset
+  worker, at most 128 MB): a slide's sprites grow with its device pixels. A slide's draw is one raster: its own
   sprites never evict each other, and one that does not fit beside them is not kept (a decoration's sprite is
   then not made at all), so a 4K slide whose sprites pass the budget draws from those that fit instead of
   making every one again on every draw (r2a repair; design/27 `spritecache.ts`).
@@ -382,8 +382,8 @@ copy stays.
   fit in about 5 ms (`SLICE_MS` 10 halved), after a turn that plans them; a step is one call of a shape within
   `GEOM_COST.slide` (about 38 ms at 4K cold), within design/27 §13's 50 ms. Bounded per job: at most
   `UNIT_WAIT_MS` (1 s) of making; the rest draw as their legacy copies this time and the next job of the slide
-  goes on. A job cancelled meanwhile keeps nothing of a half-made unit.
-- **Unit cache** (`unitCache`, one per asset worker): 192 MiB (the owner's figure for all units; effect units
+  goes on. A job canceled meanwhile keeps nothing of a half-made unit.
+- **Unit cache** (`unitCache`, one per asset worker): 192 MB (the owner's figure for all units; effect units
   extend it, never a second cache), least recently used first, keyed by what a unit draws (`unitKey`: its drawn
   fields with its geometry file's hash, never its id; scale, origin and cut; `UNIT_VERSION`). The asset worker
   pins a slide job's units from its prepare step to its raster and keeps them pinned while that job is its
@@ -394,7 +394,7 @@ copy stays.
   waits for them (owner decision 2026-11-13): a jump (a cue neither armed nor warmed) is drawn and shown at
   once with the units not ready as their legacy copies, and a GO while the cue's armed or warm job is still
   making them stops that wait; the units are made in a late job and fade in ("Late units"). Cold, the leaf
-  template's first slide (one unit of 10.7 MiB at 4K) takes 239 ms at 3840 for its pictures, its units and its
+  template's first slide (one unit of 10.7 MB at 4K) takes 239 ms at 3840 for its pictures, its units and its
   first draw (r2b base, median of three under the bench lock), which is now late making, not a GO's wait.
 - **Thumbnails.** The operator's thumbnail worker runs the same step, only when its page says the pointer is
   fine (`init`, `lib/capabilities.ts` `coarsePointer`): a desktop's thumbnails draw the shapes whole, a phone or
@@ -417,7 +417,7 @@ drawing budget (`geombudget.ts`) would draw as a lesser legacy copy on the outpu
   half of `SLICE_MS` at 4K; one sub-path past `GEOM_COST.geometry`, the per-call bound, keeps its legacy copy,
   counted `unitsLeft` 'alone', which the census fails). A masked picture past the budget is drawn from its prepared
   bitmap, which holds its mask (`of: 'prepared'`: no bitmap of its own; `slidePictures` asks for it). Never
-  units: text (always live), tables, charts, 3-D looks, video, prepared picture feathers, a picture's effects past
+  units: text (always live), tables, charts, 3D looks, video, prepared picture feathers, a picture's effects past
   the budget (they keep their legacy copy, `kind`: a picture unit needs the decoded picture at the prepare step).
 - **Key** (`unitKey`): a digest (`digest.ts`) of canonical JSON (`palette.ts` `canonicalJson`) of `UNIT_VERSION`
   (2), the kind, what it is of and the drawn fields (no `id`, `origin` or `locked`; a geometry file by its hash; a
@@ -451,8 +451,8 @@ drawing budget (`geombudget.ts`) would draw as a lesser legacy copy on the outpu
   units the job left (`done.unitsLeft`), so its late job makes them and the link fades them in ("Late units"
   below). Without it (the harness, thumbnails, the editor) it is drawn directly, as before.
 - **Bounded**: a slide's units cover at most `UNIT_SLIDE_AREAS` (one frame, z-order first; a prepared picture has
-  no area of its own), so a cue (the slide and the next one a look shows) holds at most two frames, about 63 MiB
-  at 4K, in the one unit cache (`UNIT_CACHE_BYTES`, 192 MiB, `unitCacheBytes`). A slide whose units would pass that
+  no area of its own), so a cue (the slide and the next one a look shows) holds at most two frames, about 63 MB
+  at 4K, in the one unit cache (`UNIT_CACHE_BYTES`, 192 MB, `unitCacheBytes`). A slide whose units would pass that
   frame is split by the underlay frame ("The underlay frame" below) so that its direct part's units fit one frame and
   the objects under it are made one by one: no object keeps its legacy copy for want of area (`unitsLeft` 'area' is
   0 on every slide of the collection; the census counts over the direct part and the frame).
@@ -478,7 +478,7 @@ drawn this time, and the parts fade in when they are made (`apps/output/src/late
 `REFRESH_FADE_MS` 300).
 
 - **Who waits.** Only an armed job waits for its units (bounded by `UNIT_WAIT_MS`, as before), and a warm job.
-  A live job (a jump to a cue neither armed nor warmed) and a re-draw (`role: 'late'`) never do: the asset worker
+  A live job (a jump to a cue neither armed nor warmed) and a redraw (`role: 'late'`) never do: the asset worker
   tells the units step through `unitJob` (keyed by the job's prepare host, as `holdUnits`), whose `stop` is
   checked before each unit (`SlideUnitsOptions.stop`, renderer units.ts) and at each turn of the unit being made.
   The harness, the thumbnail worker and bakes pass no job and wait for complete drawing as before.
@@ -487,7 +487,7 @@ drawn this time, and the parts fade in when they are made (`apps/output/src/late
   abandoned at its next turn (nothing of it kept), and it is drawn and sent with what is ready, within one turn
   of the hurry (a turn is about `SLICE_MS` / 2 plus the step running, design/27 §13). The link finds a warm job
   by the slide key of the plan it warmed (a warm key also holds the background and media keys). A hurry lasts
-  as long as its job: once the job ends or is cancelled, the same key sent again waits as any job of its role.
+  as long as its job: once the job ends or is canceled, the same key sent again waits as any job of its role.
 - **Stand-in at the arm** (track G, C1; `GO_ARM_STANDIN` in packages/renderer `stacks.ts`, off for a window with
   `?arm=wait`; ADR 0018 addendum G). Under CPU load the hurry above waited behind a units slice (5-25 ms) and the
   stand-in it drew took 9-60 ms, so a GO 50 ms after its arm missed its frame in about a quarter of runs on two
@@ -495,8 +495,8 @@ drawn this time, and the parts fade in when they are made (`apps/output/src/late
   job would (no unit waits, cut by the counts, no WordArt picture made in its draw) and sends that stand-in at once
   (role armed); then it makes its units and sends its full copy (the same key: a silent swap). A GO or a rush after
   the stand-in was sent draws nothing more: the stand-in is the content, and every unit it drew as a legacy copy goes
-  to its late job, those its job made since included (reported, so the re-draw copies them). A warm armed slide, a
-  composite, a B1 fallback, a re-draw and a job a GO already took are drawn once as before. Two more parts keep the
+  to its late job, those its job made since included (reported, so the redraw copies them). A warm armed slide, a
+  composite, a B1 fallback, a redraw and a job a GO already took are drawn once as before. Two more parts keep the
   stand-in on the GO's path: the render stacks queue an armed newcomer that arrives while the GO's live-role content
   waits for its flip, instead of letting it go (O84; `LayerStack.armQueue`; live-role content, protected targets and
   a pending flip's target are still never evicted), and the link draws nothing of the GOed slide again before its
@@ -516,26 +516,26 @@ drawn this time, and the parts fade in when they are made (`apps/output/src/late
   the live and armed cues, above bulk work; chain `late`), which pins what it makes into the slide job's own hold
   (`holdInto`: while the slide is live or armed) and reports them with `{t: 'unitsReady', slideKey, keys,
   left}`, coalesced: once all are made, or at most once per `REFRESH_FADE_MS` while some remain. Its last report
-  says so (`ended`, its `left` the parts it did not make; a cancelled late job reports nothing). It makes its parts
+  says so (`ended`, its `left` the parts it did not make; a canceled late job reports nothing). It makes its parts
   in rounds of at most `UNIT_WAIT_MS`, `LATE_ROUNDS` (4) a lane job; while its last round made one of its parts (or
   found one unmakeable, or a draw added some) it goes on in a new lane job after the late work queued meanwhile, so
   rounds running out never leave a part unmade, and a round that made none of its parts ends it. A unit it makes
   again that is not one of its parts (evicted after it made it) never counts: at 36f06d2 it did, and a late job
-  whose units were evicted as fast as it made them went on for ever (70,000 units in 6 s for an 8-unit slide in the
+  whose units were evicted as fast as it made them went on forever (70,000 units in 6 s for an 8-unit slide in the
   review's test), holding the bulk lane off (repair 4). So a late job goes on at most once per part. A draw of the
-  slide while its late job runs (a re-draw) hands its hold on before the older one is let go, so a part made after a
-  re-draw is never evicted before the next re-draw copies it, and adds the parts it left (one evicted meanwhile is
+  slide while its late job runs (a redraw) hands its hold on before the older one is let go, so a part made after a
+  redraw is never evicted before the next redraw copies it, and adds the parts it left (one evicted meanwhile is
   made again).
 - **Its hold let go.** The hold a late job pins into is its layer's live or armed one (`keepUnits`), and the next
-  job of that role lets it go. On the live chain (another slide's hurried arm or fading re-draw, a restart's `units`)
+  job of that role lets it go. On the live chain (another slide's hurried arm or fading redraw, a restart's `units`)
   that slide is on screen now, so the late job stops at its next turn (`stopped`: the unit it is making is
   abandoned) and ends, its last report saying `stopped` with the parts it did not make; nothing copies them and the
   late lane and bulk work go on (a GO to an armed cue sends the worker nothing, so before repair 4 such a job went
   on while nothing would show its parts). On the armed chain (the next cue armed) its slide either went live by a
   GO to its armed cue or left, which the worker cannot tell: the job keeps the hold itself (`owns`) until it ends or a
-  draw of the slide takes it over, so what it made stays pinned until the slide's re-draw copies it, and each part
+  draw of the slide takes it over, so what it made stays pinned until the slide's redraw copies it, and each part
   is made once. The link draws a slide again for a `stopped` end that left parts when that slide is on screen all
-  the same (a late re-draw of the slide before it, sent while that one was on screen, ran after the GO): that draw
+  the same (a late redraw of the slide before it, sent while that one was on screen, ran after the GO): that draw
   makes them in a new late job, at most `LATE_RESTARTS` (2) times a showing. A slide that left the screen keeps its
   parts for when it is shown again, which draws it again. A unit whose making fails (no canvas, a drawing error,
   the cache refused it; renderer `unitUnmade`, remembered until made) is skipped by late rounds and queues no late
@@ -557,38 +557,38 @@ drawn this time, and the parts fade in when they are made (`apps/output/src/late
   (`refresh`, as for a late image or font) as late work (`role: 'late'`, `RANK.late`), with `refreshFadeMs` 300
   while it is on screen (it fades in over the old copy, "Layer stacks" below) and none while it is only armed (a
   silent swap). A key is drawn again at most once per `REFRESH_FADE_MS` and never while a GO's live job is in
-  flight (it goes after that raster); a refresh of a slide that left the screen is cancelled with it
+  flight (it goes after that raster); a refresh of a slide that left the screen is canceled with it
   (`cancelSuperseded`). A slide shown again whose late parts never came (its late job was dropped) is drawn
   again in place when it goes live, which makes them late again. Every late part fades in on screen (owner decision
-  2026-11-13). A re-draw is one slice of the asset worker, and a jump arriving meanwhile (a GO that needs its own
+  2026-11-13). A redraw is one slice of the asset worker, and a jump arriving meanwhile (a GO that needs its own
   raster, or one to an armed cue still being drawn; a GO to an armed cue already drawn flips its picture and waits
-  for nothing) waits for it. So a re-draw's own time (`done.rasterMs` of the 'late' job at the output's size, kept
+  for nothing) waits for it. So a redraw's own time (`done.rasterMs` of the 'late' job at the output's size, kept
   per key) decides the next: past one task (`LATE_REDRAW_MAX_MS` 50) the slide is drawn again on screen only once
   more, when its late job reports its last part (`left` 0) or ends (`ended`), and every part left fades in then (a
-  showing usually has two such re-draws, the first part's and the last's); that wait lasts at most `LATE_HOLD_MS`
+  showing usually has two such redraws, the first part's and the last's); that wait lasts at most `LATE_HOLD_MS`
   (1 s) after the late job's last report, so a job that stops reporting never keeps a made part off the screen. A
   report that names no part (a late job that ends having made nothing more) draws nothing again, but a `stopped`
   end of the slide on screen (above, at most twice a showing): no loop. The
   slide's first draw does not decide it: that cold job
-  decodes its pictures, builds its geometry and makes or leaves its units, and a re-draw copies the made units.
-  Parts made while a re-draw runs are drawn in after it (the link syncs on a late job's `done`), and a slide shown
+  decodes its pictures, builds its geometry and makes or leaves its units, and a redraw copies the made units.
+  Parts made while a redraw runs are drawn in after it (the link syncs on a late job's `done`), and a slide shown
   again starts a new late job (reviews of r2b sub-wave 1, rounds 1-3). Measured at 3840 in software Canvas 2D: the
-  leaf template's slide 1 is shown by a 75-109 ms cold draw and re-drawn in 61-71 ms, its line art fading in
+  leaf template's slide 1 is shown by a 75-109 ms cold draw and redrawn in 61-71 ms, its line art fading in
   0.95-1.03 s after the jump (at c9c7a39, which judged by the cold draw, never); that slide has one late part, so
   the wait never applies to it. With three more copies of its line art (9 late parts; `?unitTurnMs=40` to spread
-  their making), at d1636fb: two re-draws a jump, 1.03-1.07 s and 1.67-1.72 s after it, the re-draw waiting
-  0.53-0.62 s between them (re-draws of 64-97 ms), every part on screen at the end (the screen identical to the
+  their making), at d1636fb: two redraws a jump, 1.03-1.07 s and 1.67-1.72 s after it, the redraw waiting
+  0.53-0.62 s between them (redraws of 64-97 ms), every part on screen at the end (the screen identical to the
   slide drawn whole), 5 of 5 jumps; at 1d38fd1 (repair 4) the same, 1.02-1.22 s and 1.70-1.86 s, held 0.55-0.74 s.
   Reached by a GO to its armed cue instead (its arm leaving parts, the next cue armed at once, so the late job keeps
-  the hold; `?unitTurnMs=80`): the GO flips on time (-4 to 9 ms), two re-draws 52-71 ms and 0.99-1.06 s after it,
-  every part on screen, 9 units made for its 9 parts, 5 of 5. Which slides re-draw past one task
-  on an output is not counted: E has 65 whose warm draw passes 50 ms in the harness, and the leaf slide re-draws
+  the hold; `?unitTurnMs=80`): the GO flips on time (-4 to 9 ms), two redraws 52-71 ms and 0.99-1.06 s after it,
+  every part on screen, 9 units made for its 9 parts, 5 of 5. Which slides redraw past one task
+  on an output is not counted: E has 65 whose warm draw passes 50 ms in the harness, and the leaf slide redraws
   slower on an output than in the harness (35-50 ms), so more do; live-frame and render-bounds take the slowest off
   the screens.
 - **Warm-up.** When the live playlist changes, the link sends the slides this look draws as authored, in cue order
   from the live cue (the rest after it, then those before; each slide once, at most 200) in one `warmUnits` job;
   the asset worker makes their units in bulk work (`RANK.bulk`), unpinned, until its unit cache holds two thirds
-  of `UNIT_CACHE_BYTES` (128 MiB), touching the nearer cues' units last so they are evicted last, and says per cue
+  of `UNIT_CACHE_BYTES` (128 MB), touching the nearer cues' units last so they are evicted last, and says per cue
   what it made (`unitsWarmed`, `__ordo.state().units.warmed`). Every live job cancels it at its next turn (a GO
   waits for at most the step running) and it goes on from that slide once the live work is done.
 - **Health** (design/13 "Output health: units"): `unitsMade`, `unitsLate` (slides shown with parts that came
@@ -618,11 +618,11 @@ top objects, within the live counts: what `drawSlide2D` draws in one task, the w
 objects under it: made once in slices, kept as one unit, copied 1:1 under the direct part in the same raster).
 `renderer/src/frame.ts`.
 
-- **The split** (`splitFrame(slide, scale, {anchors, video, look})`, a pure function memoised on the bake-clamped
+- **The split** (`splitFrame(slide, scale, {anchors, video, look})`, a pure function memoized on the bake-clamped
   slide): the direct part is the longest top-down run of objects that holds (a) at most `FRAME_DIRECT_OBJECTS` (200)
   objects, (b) at most `FRAME_DIRECT_IMAGES` (16) distinct pictures, (c) at most `FRAME_DIRECT_TARGETS` (32)
   distinct prepared picture draws (a picture's `pictureTarget` key; a picture drawn from its source counts once per
-  file), (d) at most `FRAME_DIRECT_BYTES` (192 MiB) of prepared pictures, (e) units that fit one frame of area
+  file), (d) at most `FRAME_DIRECT_BYTES` (192 MB) of prepared pictures, (e) units that fit one frame of area
   (`slideUnitsLeft(direct)` reports no 'area': found by halving, the exact condition and not a bound). The rules only
   add up, so the run is as long as it can be. A slide none of them holds back is not split (`undefined`: drawn as it
   always was). Anchors (a playing video's object, the live set's ids) are always direct; what the live clamp still cuts
@@ -637,10 +637,10 @@ objects under it: made once in slices, kept as one unit, copied 1:1 under the di
 - **Making** (`makeFrame`, resumable): one scratch canvas of the frame at the job's scale, each under object drawn
   "alone" at the frame's transform in z-order, one step each: a picture through the picture provider (decoded and
   prepared one at a time, released after its draw), a shape or decoration past the budget by itself through its own unit
-  (`makeUnitPicture`, copied in in bands), anything else with one draw call. Turns of at most `SLICE_MS` / 2 (5 ms) on the
+  (`makeUnitPicture`, copied in bands), anything else with one draw call. Turns of at most `SLICE_MS` / 2 (5 ms) on the
   lane's clock, each ending with a one-pixel read so the canvas has drawn; the plan of the steps (an under object each, about 7 µs) comes first,
   in turns of its own and kept across a stop (at 20,000 objects it was one turn of 130-170 ms). Its work (the canvas and the next step) is
-  kept by key, at most `FRAME_WORK_MAX` (2) of them (about 66 MB at 4K), so a hurried or cancelled call resumes at the step
+  kept by key, at most `FRAME_WORK_MAX` (2) of them (about 66 MB at 4K), so a hurried or canceled call resumes at the step
   it stopped: no step is drawn twice. The time a frame may take, its turns summed, is `FRAME_BUDGET_MS`
   (10 s: the larger of 10 s and three times the 20,000-object frame's summed turn time, 0.5-1.7 s in the bench's runs); past it the frame is dropped (`frameStats().over`, `done.frames.over`, a line in the diagnostics) and the
   slide keeps its direct part. A frame bounds at `FRAME_MAX_OBJECTS` (20,000), the bake profile's.
@@ -657,7 +657,7 @@ objects under it: made once in slices, kept as one unit, copied 1:1 under the di
   counts (a)-(d) alone (`splitFrame` `area: false`), because rule (e) plans every unit of the direct part (about 150 ms
   of a crowded line-art slide cold) and a GO never waits for planning; a slide that fits the counts is drawn as it always
   was, and its late job works the whole split out off the GO's path (`LateJob.approx`, `replan`: the frame and the units
-  of the full direct part replace the cut draw's parts), so the re-draw the link sends is the whole split's. The link carries the
+  of the full direct part replace the cut draw's parts), so the redraw the link sends is the whole split's. The link carries the
   whole slide in the job (`SlideDesc.full`/`AssetJob.full`, only for a slide the live clamp cuts, so the descriptor of
   every other slide is unchanged) and the files of every picture of it; `prepare/frame.ts` supplies the pictures and
   `underSlides(split)` (chunks of at most 200 objects and 16 pictures) are prepared like slides, so the frame's
@@ -688,7 +688,7 @@ objects under it: made once in slices, kept as one unit, copied 1:1 under the di
   The final raster is the direct part over the frame copied under it: the copy of the whole frame (33 MB at 3840) is most of
   the difference from the cut draw (the first 200 objects), which leaves the rest out. The machine was shared (load 12 on 4
   CPUs) and the clock is wall time: a turn or a step that was put off the CPU shows as long, so the worst figures are
-  the machine's more than the frame's, and the 4K figures are a venue PC's to confirm. One step is over 50 ms by itself
+  the machine's more than the frame's, and the 4K figures are a booth computer's to confirm. One step is over 50 ms by itself
   and not load: the 20-shadows frame's one object, a soft-edged full-frame shape, is its own unit's step, 97-119 ms at 3840 in all
   five runs (render-bounds' D11 list).
 <!-- /r2b2:live-frame -->
@@ -716,16 +716,16 @@ every rAF (render worker, via requestAnimationFrame on the OffscreenCanvas's wor
 - All 14 pipelines (single sources t, e, v; the nine crossfade pairs; the test-pixel solid; the
   unblended single t for an opaque layer, `replace-t`) are compiled at startup, before the window
   reports ready.
-- Every draw is a fullscreen triangle cut by a scissor rect to what its sources can cover (a tight
+- Every draw is a full screen triangle cut by a scissor rect to what its sources can cover (a tight
   sprite's rect, a contained video's fitted rect, a scene's base and over rects and its video's
   frame, the union of both sides of a crossfade), so a lyric band costs fragments for its band only.
 - Uploads (design/27 §7.3) never run in `draw`. Armed content is uploaded after the frame's submit,
   in horizontal strips (`copyExternalImageToTexture` with a source and destination origin), the
-  content a pending flip waits for first, at most 8 MiB per frame (`UPLOAD_BUDGET_BYTES`, whatever
+  content a pending flip waits for first, at most 8 MB per frame (`UPLOAD_BUDGET_BYTES`, whatever
   the output's size: a 4K frame, 33.2 MB, takes four) and no further strip once the frame's copies
   took 4 ms of the render worker's CPU time (`UPLOAD_BUDGET_MS`). A flip that is already due when its
   content arrives (late content: a GO to a cue that was not armed) is held to the time budget alone,
-  right after the tick (`uploadDue`): its first copy of the frame is one 8 MiB strip, which times the
+  right after the tick (`uploadDue`): its first copy of the frame is one 8 MB strip, which times the
   frame's copies, and the rest follows in one go when that cost says it ends within the 4 ms, else as
   many rows as do. At about 2 ms a strip (what a 1080p copy costs here and on venue machines), late
   content at 1280x720, 1920x1080, 1920x1200 (9.2 MB, common WUXGA projectors) and 2560x1440 (14.7 MB)
@@ -748,7 +748,7 @@ every rAF (render worker, via requestAnimationFrame on the OffscreenCanvas's wor
   uploads and no gating. `e2e/outputs.spec.ts` runs its outputs on Canvas 2D (a software adapter is
   refused, design/27 §7.2); `slide-media.spec.ts` and `pptx-media.spec.ts` force one output onto
   WebGPU on SwiftShader (`?renderer=webgpu`), so the strip path runs end to end there at 1280x720
-  (every frame one strip under the 8 MiB budget). Strips of several frames, the cue's layers waiting
+  (every frame one strip under the 8 MB budget). Strips of several frames, the cue's layers waiting
   for each other and the whole uploads are covered by the compositor fakes (`gpu.sprites.test.ts`),
   the compositor golden and `bench:gpu`.
 - `missed` is derived from rAF gaps. The frame period is learned from the median of the
@@ -784,7 +784,7 @@ Arm sequence for a cue (asset worker, then render worker):
    `armed` (and, for the cue after the armed one, a `warm` job that only prepares its
    pictures); the asset worker runs them in its raster lanes ("Asset worker: raster lanes
    and picture decoding" below). A job draws the whole layer of the cue under the look, every
-   object of it in z order, onto the asset worker's software-backed `OffscreenCanvas` 2D at
+   object of it in z-order, onto the asset worker's software-backed `OffscreenCanvas` 2D at
    output resolution (ADR 0013) and takes it with `transferToImageBitmap`: text through the
    shared drawers (fill, padding, wrap, alignment, outline, shadow, the rich text engine),
    shapes and pictures. The canvas is the size of what the layer reaches (`slideReach` and
@@ -793,14 +793,14 @@ Arm sequence for a cue (asset worker, then render worker):
    outline and effect layers (`geomShapeReach`), its effects, turned with its box; M9's
    fields are known too: a table by its registered drawer's reach (`tableReach`: its grown rows,
    lines and each cell's text), a chart or decoration by its drawer's reach once one is
-   registered and by its legacy shape until then, warped, vertical or 3-D text and 3-D or
+   registered and by its legacy shape until then, warped, vertical or 3D text and 3D or
    vector pictures as their plain text and box while no painter, face target or picture look
    is registered for them; an object such a hook draws reaches the frame), cut
    to the frame and drawn at that offset; the sprite's origin is aligned to a multiple of
    8 device px (`SPRITE_ALIGN`), since Chromium dithers gradients by device position and a
    sprite at any other offset differed from the full-frame draw by a level on thousands of
    gradient pixels;
-   when that is most of the frame (over 80 %), or unknown (a slide's PowerPoint picture, an
+   when that is most of the frame (over 80%), or unknown (a slide's PowerPoint picture, an
    object with fields the reach does not know, a logo), the canvas is the frame. A drawing
    that touches the sprite's edge ring is drawn again full-frame, so a sprite never cuts what
    is drawn (`drawSprite`). Text is measured on the canvas shrunk to 1x1, so a sprite never
@@ -815,11 +815,11 @@ Arm sequence for a cue (asset worker, then render worker):
 3. Pictures are read from OPFS (or the hub) and decoded off the worker's thread; a picture a
    slide draws unrotated is resampled once into an sRGB bitmap of its device rectangle and
    copied 1:1 (design/27 §7.1), from a decode of only the part and scale its uses show where
-   that is cheaper (crop-aware decode, below). Decoded pictures are kept in a 256 MiB LRU by
+   that is cheaper (crop-aware decode, below). Decoded pictures are kept in a 256 MB LRU by
    file and target size, pinned while a draw holds them.
 4. Post the bitmap (and its offset; `opaque` for a full-frame bitmap known to have no
    transparency: a cover-fitted JPEG or PNG without alpha, read from the file's header, or
-   the props logo over an opaque clear colour) to the render worker, which uploads it into
+   the props logo over an opaque clear color) to the render worker, which uploads it into
    its stack's layer texture (`copyExternalImageToTexture`, a sub-rect copy at the
    sprite's offset) in strips, outside `draw` (Frame loop above). A stack is uploaded once
    per content (`Stack.version`), and again only after a device loss. An opaque layer at
@@ -889,8 +889,8 @@ A generated background ([design/32](32-motion-background-generator.md) §0, [ADR
 is a picture with a recipe. Its still goes the way of every picture. While `settings.motion.enabled`, the asset worker
 answers its job with a scene instead of a bitmap: the still as the base, and a full-frame plane for frame slot 4, 5 or 6
 (`MOTION_SLOT_FIRST`, `MOTION_SLOTS`; `MAX_VIDEO_SLOTS` is 7), drawn only while a frame of the matching generation is
-there. The motion worker sends those frames straight to the render worker, which takes none until a plain-coloured
-test frame has come back in the right colour (`RenderEngine.testMotionFrame`), again after a lost device: a frame the
+there. The motion worker sends those frames straight to the render worker, which takes none until a plain-colored
+test frame has come back in the right color (`RenderEngine.testMotionFrame`), again after a lost device: a frame the
 device cannot import would fail the whole draw, words included. The engine's own layers are enlarged from a third of
 the size; that is the one exception to the one-to-one rule above, and no text or picture passes through it.
 
@@ -930,7 +930,7 @@ A hidden DOM text layer exists for a diagnostics overlay (Ctrl+Shift+D) only.
 
 Crossfade: both stacks drawn, incoming alpha `t = smoothstep((now - at) / ms)`.
 Backgrounds crossfade only when the background asset changes. Cut sets `t = 1`.
-Key-colour looks fade text over the key colour; the clear colour never fades.
+Key-color looks fade text over the key color; the clear color never fades.
 
 ## Compositor selection and canvas swaps
 
@@ -958,9 +958,9 @@ While no playlist is live, the hub relays the operator's `preview` message to on
 presentation's background when the look shows backgrounds and the media is known (the
 message may embed the media records as `presentation.media`), else the look's holding
 slide. `clear` returns the output to idle. The message is ignored while a playlist is live
-and a GO live discards any preview. The operator sends only the previewed slide's section
+and a Go live discards any preview. The operator sends only the previewed slide's section
 with the presentation-level fields (`previewSlice`, design/27 §3.4): the slide after it
-travels too for the next-slide band, and a section over 1 MiB is cut to those two slides.
+travels too for the next-slide band, and a section over 1 MB is cut to those two slides.
 
 ## Looks
 
@@ -976,14 +976,14 @@ nothing is scaled on the GPU: the compositors copy every bitmap 1:1.
 
 Clock, countdown and elapsed timers are rasterized once per second by the asset worker,
 as a tight sprite of the props it draws (the logo covers the frame: full-frame, opaque over
-an opaque clear colour); the render worker swaps the layer's content atomically on the
+an opaque clear color); the render worker swaps the layer's content atomically on the
 second's flip, and a sprite that fits the frame's upload budget flips on its frame. Props in
 opposite corners make one box over most of the frame, which stays full-frame. Messages are
 rasterized on send. This keeps the frame loop free of text work. The stage look also
 renders the live video's remaining time (`videoRemaining`, prd/04) as a prop. Props jobs
 go first in the asset worker's raster lanes, so a slide that decodes meanwhile delays a
 props bitmap by at most one slice (above); a props job of an earlier second still waiting
-is cancelled by the next one.
+is canceled by the next one.
 
 The per-second tick wakes 150 ms before each whole second, rasterizes that second's text
 and flips exactly on the boundary. Every other evaluation of the props model (state
@@ -1002,7 +1002,7 @@ not a renderer-only change and is left for the domain model.
 3. Load the manifest; fill OPFS; load fonts; report `cache.progress`. The fill waits for the
    first live state (hub or the cached one); it never prunes on an idle manifest, and a
    complete live fill prunes only files that none of the recently filled manifests used
-   (`cache-policy.ts`: 14 days, 6 GiB, 12 manifests), so End service followed by Go live
+   (`cache-policy.ts`: 14 days, 6 GB, 12 manifests), so End service followed by Go live
    downloads nothing.
 4. Apply `live.state`: arm the live cue, present it; arm the armed cue.
 5. Request full screen on the assigned display (triggered by the operator's launch gesture
@@ -1025,9 +1025,9 @@ distinct images per slide, finite numbers everywhere, unknown objects dropped; l
 the main look. That is the LIVE profile (`clampSlide(slide, 'live')`, the direct part of a slide: what one raster
 draws in a task). The BAKE profile (`'bake'`: up to 20,000 objects, no image cap, its own memo, `bakeCuts()`) holds a
 whole slide for the underlay frame ("The underlay frame" above) and for the bake; `SlideDesc.full` carries it, only for a
-slide the live clamp cuts. `planFrame`/`planPreview` carry clamped copies (memoised by identity) and the rasterizer
+slide the live clamp cuts. `planFrame`/`planPreview` carry clamped copies (memoized by identity) and the rasterizer
 re-applies the cheap clamps and culls lines far outside the canvas. The asset worker bounds the decoded
-image bytes per cue (192 MiB) and reports text in a font family that is not loaded
+image bytes per cue (192 MB) and reports text in a font family that is not loaded
 (`health.fontFallbacks`; run, bullet and fallback fonts count, and so does Inter, which ships like any
 other face) and characters no face it has covers (`health.fontCoverage`, "Health message"). Property tests (`plan.fuzz.test.ts`) feed random slides and looks within and
 far beyond the clamps: never throws, output within bounds.
@@ -1097,7 +1097,7 @@ output's size:
 `alarms` lists the budgets passed now: `raster` (only once 20 slides were drawn: the first draws pay for
 compiling and cold caches) and `upload`. The `raster` alarm reads the slides within the raster budget by
 their content: a slide job whose drawing estimate (`rasterEstimateMs`, the units its drawing budget charges)
-is past 80 % of the p95 budget at the output's size comes back `done.heavy` (`heavySlide`, design/27 §13's
+is past 80% of the p95 budget at the output's size comes back `done.heavy` (`heavySlide`, design/27 §13's
 named exception: traced decorations near the drawing budget take 45 to 48 ms at 4K on the bench machine,
 held to the 50 ms of a task), and the link keeps its time in `rasterMs` but out of the alarm's window;
 `rasterHeavy` counts such slides in the window, and the diagnostics and the alarm's detail name them.
@@ -1187,7 +1187,7 @@ strips, sprites, replace path and live runs (`gpu-venue.page.ts` in a worker, it
 It shows one summary line per part and downloads the whole report as one JSON; no Node, pnpm or checkout on the
 machine. The steps below remain for a machine without a hub.
 
-1. On the machine (the Windows 11 presentation PC with its iGPU; a PC with a discrete GPU; a Mac): Node 22
+1. On the machine (the Windows 11 booth computer with its iGPU; a PC with a discrete GPU; a Mac): Node 22
    and pnpm, a checkout, `pnpm install`, Google Chrome installed. Mains power, other programs closed, the
    venue display connected at its native resolution.
 2. From the checkout: `pnpm --filter @ordo/renderer bench:venue` (Chrome visible on that display and kept
@@ -1231,13 +1231,13 @@ The "one full-frame copy" column is the worst case, which the render worker no l
 it uploads in strips within its per-frame budget (the strips column). An alpha video should be checked by eye
 on each venue GPU (external textures may not keep alpha, design/27 §7.2).
 
-The procedure needs a checkout, Node, pnpm and `pnpm install` on the presentation PC, which is heavy for a
+The procedure needs a checkout, Node, pnpm and `pnpm install` on the booth computer, which is heavy for a
 church's tech. The hub's bench page (above, 0.16.0, on by the owner's answer of 2026-12-21) runs `venue.page.ts`,
 `gpu-venue.page.ts` and the slide raster in the venue's own browser with nothing installed.
 
-| Machine                    | GPU | Slide raster p50 / p95 ms at 1080p: photo, lyric, table, scene; at 4K: the same | One full-frame copy, done p50 1080p / 4K | 4K upload in strips per frame p95, CPU / GPU | 4K compose GPU p95: 5 full-frame / sprites / replace | Live 4K: missed, late flips |
-| -------------------------- | --- | ------------------------------------------------------------------------------- | ---------------------------------------- | -------------------------------------------- | ---------------------------------------------------- | --------------------------- |
-| (venue PC, to be measured) |     |                                                                                 |                                          |                                              |                                                      |                             |
+| Machine                          | GPU | Slide raster p50 / p95 ms at 1080p: photo, lyric, table, scene; at 4K: the same | One full-frame copy, done p50 1080p / 4K | 4K upload in strips per frame p95, CPU / GPU | 4K compose GPU p95: 5 full-frame / sprites / replace | Live 4K: missed, late flips |
+| -------------------------------- | --- | ------------------------------------------------------------------------------- | ---------------------------------------- | -------------------------------------------- | ---------------------------------------------------- | --------------------------- |
+| (booth computer, to be measured) |     |                                                                                 |                                          |                                              |                                                      |                             |
 
 Measured in this container (2026-11-07, after the integration's repair; Chromium 153 headless, 4 shared
 cores at a load average of 3 to 6, CPU canvas; `bench:venue --swiftshader --live 2`, so every GPU column
@@ -1255,15 +1255,15 @@ Read there:
   in and cleared, then the transfer. The photo's 1:1 copy, the dimming rectangle and the text add about
   7 ms. Meeting 12 ms here needs the photo not to be copied into the slide's bitmap at all (its prepared
   bitmap sent to the renderer as a layer of its own, with the text as a sprite over it: not built), or a
-  venue CPU that faults pages in faster; the venue PC's `bench:venue` row says which.
+  venue CPU that faults pages in faster; the booth computer's `bench:venue` row says which.
 - The lyric with a shadow (six bold lines in the default lyric style) is over its p95 budget at 1080p (13.0
   against 10 ms) and at 4K (45.7 against 30 ms), and the scene (a title and a footer with shadows over a
   video) at 4K (34.6 against 30 ms): the canvas shadow is drawn per glyph run on the software canvas. The
-  lyric's lines with their shadow reach 84 % of the frame, over `SPRITE_MAX_SHARE`, so it is drawn
+  lyric's lines with their shadow reach 84% of the frame, over `SPRITE_MAX_SHARE`, so it is drawn
   full-frame; the scene's over is a sprite, but its title and footer span the frame's height. The effect
   sprite cache of design/27 §7.5 is what would shrink both. The table is within budget at both sizes, now a
-  sprite of 77 % of the frame.
-- On the render worker's CPU, a 4K full frame uploaded in its default strips (8 MiB a frame) costs at most
+  sprite of 77% of the frame.
+- On the render worker's CPU, a 4K full frame uploaded in its default strips (8 MB a frame) costs at most
   2.3 ms per frame (p50 1.9) over four frames, against 8.9 ms p50 (12.6 p95) in one copy: within the 4 ms
   budget. A 1080p frame is one strip (1.8 ms p50, 2.1 p95), so late content still flips on the frame it
   arrives (the live run: one frame from the late content's arrival to its flip at 1080p, with and without
@@ -1293,7 +1293,7 @@ the absolute times):
 
 The reach of text is its laid-out lines (the box itself is not painted) grown by 0.3 em for glyph overhang,
 united with the ink each line or glyph run measures (`TextMetrics.actualBoundingBox*`), and grown by its
-effects, so the authored lyric in regular weight is now a sprite of 46 % of the frame (it was full-frame
+effects, so the authored lyric in regular weight is now a sprite of 46% of the frame (it was full-frame
 with a margin of one line height). The 0.3 em is not a bound: a tone mark stacked over a circumflex on a
 Vietnamese capital reaches 1.11 em above its baseline, 0.46 em above its line box at a line height of 0.7,
 and lies wholly outside the 0.3 em, where the sprite's edge ring cannot see it (only drawing that crosses

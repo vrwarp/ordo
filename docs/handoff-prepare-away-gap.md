@@ -137,7 +137,7 @@ git log --oneline origin/main | grep -i -E 'prepare worker|opaque'
 git grep -n 'shadowSkipOn' -- packages/renderer/src/picture.ts apps/output/src
 ```
 
-That fix only removes the wasted read; it does not make the test robust. Main fails the same way under load, so
+That fix only removes the wasted read; it does not make the test reliable under load. Main fails the same way under load, so
 expect the test to stay sensitive after it.
 
 ## Follow-ups

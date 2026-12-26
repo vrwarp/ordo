@@ -321,7 +321,7 @@ function emitTableGroup(ctx: EmitCtx, e: TableElement, out: SlideObject[]): void
   );
   for (const o of texts) chargeText(ctx, o);
   if (e.support !== 'residual' && e.cells.some((c) => c.diag))
-    ctx.log('diagonal lines of table cells are not drawn (M6 group)');
+    ctx.log('diagonal lines in table cells are not drawn');
 }
 
 // ── Cells ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -492,7 +492,7 @@ function tableFill(fill: Fill, log: (msg: string) => void): TableFill | undefine
   const color = legacyColor(fill);
   if (!color) return undefined;
   const gradient = fill.kind === 'gradient' ? gradientOf(fill, 0, log) : undefined;
-  if (fill.kind === 'pattern') log('a table cell filled with a pattern is drawn as its blended colour');
+  if (fill.kind === 'pattern') log('a table cell filled with a pattern is drawn as its blended color');
   return gradient ? { color, gradient } : { color };
 }
 

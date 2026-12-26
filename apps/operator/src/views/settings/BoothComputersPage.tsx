@@ -29,7 +29,7 @@ export function retireWords(
   return o.live
     ? {
         title: 'A service is running now',
-        text: `${it}If the service runs on ${name}, it is signed out in the middle of it, and the booth PIN may not open it again. Better wait until the service has ended.`,
+        text: `${it}If the service is running on ${name}, that computer will be signed out mid-service, and the booth PIN may not open it again. Wait until the service ends.`,
       }
     : {
         title: `Retire ${name}?`,
@@ -81,7 +81,7 @@ export function BoothComputersPage() {
     <div className="col" style={{ gap: 14, maxWidth: 720 }} data-booths-page>
       <h2>Booth computers</h2>
       <p className="muted" style={{ margin: 0 }}>
-        A booth computer belongs to the church, not to a person. It opens with the booth PIN, also when the
+        A booth computer belongs to the church, not to a person. It opens with the booth PIN, even when the
         internet is down.
       </p>
       <ThisComputer here={here} onChanged={changed} />
@@ -142,7 +142,7 @@ function NameDialog(props: { onClose: () => void; onDone: () => Promise<void> })
     setBusy(true);
     try {
       await api(ACCOUNT_ROUTES.boothComputers, { method: 'POST', json: { name: name.trim() } });
-      toast('This is a booth computer now', 'ok');
+      toast('This is a booth computer now.', 'ok');
       await props.onDone();
       props.onClose();
     } catch (err) {
@@ -170,7 +170,7 @@ function NameDialog(props: { onClose: () => void; onDone: () => Promise<void> })
       <form id="booth-name" className="col" style={{ gap: 12 }} onSubmit={(e) => void save(e)}>
         <p style={{ margin: 0 }}>
           This browser then opens Booth with the booth PIN. Do it only on a computer that belongs to the
-          church, in the browser that runs the services. Clearing that browser's data undoes it.
+          church, in the browser that runs the services. Clearing that browser’s data undoes it.
         </p>
         <TextField label="Name" value={name} onChange={setName} />
       </form>
@@ -273,7 +273,7 @@ function BoothDialog(props: {
   const retire = async () => {
     const { title, text, yes } = retireQuestion(row.name, props.here);
     if (await confirmDialog(title, text, yes, true))
-      await send(() => api(path, { method: 'DELETE' }), `${row.name} is retired`);
+      await send(() => api(path, { method: 'DELETE' }), `${row.name} is retired.`);
   };
   const times = LOCK_AFTER.includes(row.lockAfterMin)
     ? LOCK_AFTER
@@ -325,8 +325,8 @@ function BoothDialog(props: {
           />
         </Field>
         <span className="muted small">
-          It never locks by itself during a service, or while its output windows are open. "Lock now" is
-          always there.
+          It never locks by itself during a service, or while its screen windows are open. “Lock now” is
+          always available.
         </span>
       </form>
     </Dialog>

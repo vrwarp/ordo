@@ -636,11 +636,11 @@ export function fitBudgets(
   if (m.runs)
     ctx.log(`${m.members} shapes of one look are drawn as ${m.runs} objects (the slide's object budget)`);
   if (d.runs) ctx.log(`${d.members} shapes are drawn as ${d.runs} decoration(s) (the slide's object budget)`);
-  if (s.runs) ctx.log(`${s.members} pictures are drawn as ${s.runs} picture(s) (the slide's object budget)`);
+  if (s.runs) ctx.log(`${s.members} images are drawn as ${s.runs} image(s) (the slide's object budget)`);
   if (plan.flat3d)
     ctx.log(`${plan.flat3d} 3-D shape(s) are drawn flat in decorations (the slide's object budget)`);
   if (plan.atlas.length)
-    ctx.log(`${plan.atlas.length} pictures are drawn from one picture (the slide's picture budget)`);
+    ctx.log(`${plan.atlas.length} images are drawn from one image (the slide's image budget)`);
   if (plan.left) ctx.log(`${plan.left} element(s) past the slide's budgets are not drawn`);
   if (plan.art) ctx.log(`${plan.art} element(s) past the slide's budgets: LibreOffice draws them`);
   return plan;

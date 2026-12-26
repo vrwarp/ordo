@@ -280,7 +280,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
         throw new HttpError(404, ACCOUNT_CODES.accountsOff, 'This hub has no sign-in with Google.');
       if (!atAppHost(cfg, b.app, req.host)) {
         const { host } = new URL(appOrigin(cfg, b.app, req.host));
-        throw new HttpError(409, ACCOUNT_CODES.otherHost, `Open ${host} for this`, { host });
+        throw new HttpError(409, ACCOUNT_CODES.otherHost, `Open ${host} for this.`, { host });
       }
       let secret = b.secret;
       if (b.again) {

@@ -835,7 +835,7 @@ describe('the pictures of many-point shapes in a scene (Q53, C-SR10, H4)', () =>
 
   it('a hub that draws the pictures refuses it and parses the deck itself; one that cannot takes it as it is', () => {
     expect(checkClientScene(structuredClone(withShapes), { libreoffice: true, rasters: true })).toEqual({
-      refused: 'it holds shapes this hub draws as pictures',
+      refused: 'it holds shapes this hub draws as images',
     });
     const taken = checkClientScene(structuredClone(withShapes), { libreoffice: true });
     expect('scene' in taken && taken.scene.rasterCandidates).toBe(1);

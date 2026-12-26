@@ -108,7 +108,7 @@ describe('things to check on an output (design/27 §13, M7)', () => {
     }
     expect(issues[0]!.detail).toMatch(/p50 6 ms, p95 12 ms over the last 40 slides; target p95 ≤ 10 ms/);
     expect(issues[1]!.detail).toMatch(/up to 5.1 ms in one frame over the last minute; target ≤ 4 ms/);
-    expect(issues[1]!.detail).toMatch(/2 frames uploaded what was on screen whole .* up to 9.1 ms/);
+    expect(issues[1]!.detail).toMatch(/2 frames uploaded the entire screen at once .* up to 9.1 ms/);
     // The label does not blame the graphics card for what the render worker's CPU time shows.
     expect(issues[1]!.label).toMatch(/^This computer/);
     expect(outputDot(entry({ ...perf, alarms: ['upload'] }))).toBe('amber');
@@ -144,7 +144,7 @@ describe('things to check on an output (design/27 §13, M7)', () => {
     ]);
     expect(issues[0]!.detail).toMatch(/Not loaded here: calibri, aptos/);
     expect(issues[1]!.detail).toMatch(
-      /3 characters no font of this screen has: ☧ 中 … \(scripts Hani, Zyyy\)/,
+      /3 characters missing from this screen’s fonts: ☧ 中 … \(scripts: Hani, Zyyy\)/,
     );
     // Notes for the tech: the dot stays green (nothing to do during the service) and the tooltip lists them.
     expect(outputDot(entry({ fontFallbacks: ['calibri'] }))).toBe('green');
@@ -159,9 +159,9 @@ describe('things to check on an output (design/27 §13, M7)', () => {
     // design 29 §3, W49, word for word.
     expect(issues[0]!.label).toBe('Parts of 2 slides appeared a moment late on this screen.');
     expect(issues[0]!.detail).toMatch(
-      /41 parts made ahead on this screen; 2 slides shown before all were ready, the rest faded in/,
+      /41 parts prepared ahead on this screen; 2 slides shown before all parts were ready, and the rest faded in/,
     );
-    expect(issues[0]!.detail).toMatch(/Unit cache 101 MB of 201 MB/);
+    expect(issues[0]!.detail).toMatch(/Unit cache: 101 MB of 201 MB/);
     expect(outputIssues(entry({ unitsLate: 1 }))[0]!.label).toBe(
       'Parts of 1 slide appeared a moment late on this screen.',
     );
@@ -473,10 +473,10 @@ describe('W46: a slide too slow to draw (d/svc item 7, FRAMES_OVER_NOTICE_ON)', 
     const w46 = issues.find((i) => i.id === 'framesOver');
     expect(w46).toMatchObject({
       level: 'warn',
-      label: "Slide 3 of 'Easter' was too slow to draw, so a simpler version of it is shown.",
+      label: 'Slide 3 of “Easter” was too slow to draw, so a simpler version of it is shown.',
     });
     expect(topBarNotes([{ id: 'o', name: 'Main screen' }], { o: h }, state(3))).toContain(
-      "Main screen: Slide 3 of 'Easter' was too slow to draw, so a simpler version of it is shown.",
+      'Main screen: Slide 3 of “Easter” was too slow to draw, so a simpler version of it is shown.',
     );
   });
 

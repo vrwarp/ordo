@@ -29,7 +29,7 @@ import {
 } from './words.ts';
 
 const PINNED =
-  "Named as an admin in the settings of the church's server (ORDO_ADMIN_EMAILS). Only whoever runs the server can change that.";
+  'Listed as an admin in the hub settings (ORDO_ADMIN_EMAILS). Only whoever manages the hub can change that.';
 
 /** What Save sends: what was changed since the window opened, and nothing another admin changed meanwhile. */
 export function personPatch(
@@ -86,8 +86,8 @@ export function PersonDialog(props: {
       patch.admin === false &&
       me &&
       !(await confirmDialog(
-        'You will not be an admin',
-        'You cannot open People any more. Another admin can make you an admin again.',
+        'You’ll no longer be an admin',
+        'You’ll no longer be able to open People. Another admin can make you an admin again.',
         'Stop being an admin',
         true,
       ))
@@ -103,11 +103,11 @@ export function PersonDialog(props: {
       `Suspend ${p.name}?`,
       [
         runs && `A service is running now. ${runsWords(p.name)}`,
-        `${p.name} is signed out everywhere and cannot sign in.`,
+        `${p.name} will be signed out everywhere and won’t be able to sign in.`,
         'Their decks stay, and stay shared as they are. Links they made to a deck end.',
         'You can let them in again at any time.',
         p.pinnedAdmin &&
-          "They are named as an admin in the settings of the church's server (ORDO_ADMIN_EMAILS), so their next sign-in lets them in again. Take the address out there first.",
+          'They’re listed as an admin in the hub settings (ORDO_ADMIN_EMAILS), so their next sign-in will let them in again. Remove the email address there first.',
       ]
         .filter(Boolean)
         .join('\n\n'),
@@ -182,7 +182,7 @@ export function PersonDialog(props: {
         />
         {opensNothing(access) && (
           <span className="muted">
-            Choose what {p.name} can open. To keep someone out for a time, use Suspend below.
+            Choose what {p.name} can open. To block access temporarily, use Suspend below.
           </span>
         )}
         <TeamPicks teams={teams} value={mine} onChange={setMine} />
@@ -303,7 +303,7 @@ function Devices({ person }: { person: PersonRow }) {
       <h4>Signed in on</h4>
       {error && <span className="muted">{error}</span>}
       {!rows && !error && <span className="muted">Loading…</span>}
-      {rows?.length === 0 && <span className="muted">No device now.</span>}
+      {rows?.length === 0 && <span className="muted">Not signed in on any device.</span>}
       {!!rows?.length && (
         <ul className="people-list two">
           {rows.map((r) => (

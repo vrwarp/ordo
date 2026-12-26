@@ -213,7 +213,7 @@ export const uploadText = (family: string, names?: readonly string[], adds = tru
 export function addingText(stand: Extract<FontStand, { k: 'adding' }>): string {
   return stand.waiting
     ? `${stand.names[0]} is added after the service ends.`
-    : `${stand.cancelling ? 'Cancelling' : 'Adding'} ${stand.names[0]}…`;
+    : `${stand.cancelling ? 'Canceling' : 'Adding'} ${stand.names[0]}…`;
 }
 
 function standText(family: string, stand: FontStand, adds: boolean): string | undefined {
@@ -241,7 +241,7 @@ const FAILED = { offer: 'add', adding: 'cancel', matched: 'stop using' } as cons
 /** What a button and its failure name: 'Geom for Avenir', or the font alone when the match is the font itself. */
 function matchText(family: string, stand: { k: string; names: readonly string[] }): string {
   if (!isOwnCopy(family)) return `${stand.names[0]} for ${family}`;
-  return stand.k === 'matched' ? `ordo's copy of ${family}` : family;
+  return stand.k === 'matched' ? `ordo’s copy of ${family}` : family;
 }
 
 /** The bar of a long download, and the reason of a failed press. */
@@ -287,7 +287,7 @@ export function MatchButton(props: {
         : [`Use ${stand.names[0]}`, `Use ${what}`]
       : stand.k === 'adding'
         ? stand.cancelling
-          ? ['Cancelling…', `Cancelling ${what}`]
+          ? ['Canceling…', `Canceling ${what}`]
           : ['Cancel', `Cancel adding ${what}`]
         : stand.undoing
           ? ['Undoing…', `Undoing ${what}`]

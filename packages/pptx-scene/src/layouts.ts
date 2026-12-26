@@ -312,11 +312,11 @@ const TYPE_NAMES: Record<string, string> = Object.assign(Object.create(null), {
   title: 'Title slide',
   obj: 'Title and content',
   tx: 'Title and text',
-  twoObj: 'Two contents',
+  twoObj: 'Two content',
   titleOnly: 'Title only',
   secHead: 'Section header',
   blank: 'Blank',
-  picTx: 'Picture with caption',
+  picTx: 'Image with caption',
 });
 
 /** A layout's name in the file; without one, what kind it is, else its number `n`. */

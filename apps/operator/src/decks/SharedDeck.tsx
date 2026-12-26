@@ -102,7 +102,7 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
       setComments(list);
       return true;
     } catch (e) {
-      toast(`The comment was not sent: ${errorText(e)}`, 'error');
+      toast(`Couldn’t post comment: ${errorText(e)}`, 'error');
       return false;
     }
   };
@@ -111,11 +111,7 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
     return (
       <div className="center">
         <div className="card col" style={{ maxWidth: 380 }}>
-          {problem ? (
-            <span data-link-problem>{problem}</span>
-          ) : (
-            <span className="muted">Opening the deck…</span>
-          )}
+          {problem ? <span data-link-problem>{problem}</span> : <span className="muted">Opening deck…</span>}
         </div>
       </div>
     );
@@ -221,7 +217,7 @@ function Picture({ slide, deck, n }: { slide: Slide; deck: Shared; n: number }) 
           })}
         </>
       ) : (
-        <span>{failed ? 'This slide could not be drawn.' : ''}</span>
+        <span>{failed ? 'This slide couldn’t be displayed.' : ''}</span>
       )}
     </div>
   );

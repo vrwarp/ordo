@@ -100,17 +100,18 @@ export function ConflictDialog() {
       footer={
         <>
           <button type="button" onClick={() => controller()?.resolveConflict('hub')}>
-            Take the hub's service
+            Take the hub’s service
           </button>
           <button type="button" className="primary" onClick={() => controller()?.resolveConflict('local')}>
-            Keep this PC's service
+            Keep this computer’s service
           </button>
         </>
       }
     >
       <p style={{ marginTop: 0 }}>
-        While the hub was not reachable this PC ran <b>{conflict.localPlaylist ?? 'the service'}</b>. The hub
-        now has <b>{conflict.hubPlaylist ?? 'another playlist'}</b> live (someone went live elsewhere).
+        While the hub wasn’t reachable, this computer ran <b>{conflict.localPlaylist ?? 'the service'}</b>.
+        The hub now has <b>{conflict.hubPlaylist ?? 'another playlist'}</b> live (someone went live
+        elsewhere).
       </p>
       <p>Which one should the screens show?</p>
     </Dialog>
@@ -194,7 +195,7 @@ export function LocalGoLiveDialog() {
             disabled={!hubConnected && !check?.ok}
             onClick={go}
           >
-            {hubConnected ? 'Go live through the hub' : 'Go live from this PC'}
+            {hubConnected ? 'Go live through the hub' : 'Go live from this computer'}
           </button>
         </>
       }
@@ -204,11 +205,11 @@ export function LocalGoLiveDialog() {
       ) : (
         <>
           <p>
-            The hub is not reachable. This PC can run <b>{playlist?.name ?? 'this playlist'}</b> from its own
-            copy of the library. The screens follow this PC until you press End service, even if the hub comes
-            back meanwhile; the next service goes through the hub again.
+            The hub isn’t reachable. This computer can run <b>{playlist?.name ?? 'this playlist'}</b> from its
+            own copy of the library. The screens follow this computer until you press “End service”, even if
+            the hub comes back in the meantime; the next service goes through the hub again.
           </p>
-          {!check && <p className="muted">Checking the playlist on this PC…</p>}
+          {!check && <p className="muted">Checking the playlist on this computer…</p>}
           {check && !check.ok && (
             <div className="banner red" style={{ whiteSpace: 'pre-line' }}>
               {check.error}
@@ -227,15 +228,17 @@ export function LocalGoLiveDialog() {
           )}
           {check?.ok && missing.length === 0 && (
             <div className="banner green" data-offline-ready>
-              Every file this service uses is on this PC ({check.files}).
+              Every file this service uses is on this computer ({check.files}).
             </div>
           )}
           {check?.ok && missing.length > 0 && (
             <div className="banner" data-offline-missing>
-              <b>{missing.length === 1 ? 'One file is' : `${missing.length} files are`} not on this PC</b> and
-              will be missing from the screens: {missing.slice(0, 8).join(', ')}
+              <b>
+                {missing.length === 1 ? 'One file is' : `${missing.length} files are`} not on this computer
+              </b>{' '}
+              and will be missing from the screens: {missing.slice(0, 8).join(', ')}
               {missing.length > 8 ? `, and ${missing.length - 8} more` : ''}. Text slides show as usual. Next
-              time, use Download for offline use on the playlist beforehand.
+              time, use “Download for offline use” on the playlist beforehand.
             </div>
           )}
         </>

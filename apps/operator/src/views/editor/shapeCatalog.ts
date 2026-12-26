@@ -28,7 +28,7 @@ export const LINE_TILES = ['line', 'arrow', 'doubleArrow'] as const;
 export const SHAPE_ROWS: readonly ShapeRow[] = [
   {
     id: 'lines',
-    label: 'Lines & arrows',
+    label: 'Lines and arrows',
     tiles: ['line', 'arrow', 'doubleArrow', 'bentConnector3', 'curvedConnector3'],
   },
   {
@@ -82,7 +82,7 @@ export const SHAPE_ROWS: readonly ShapeRow[] = [
   },
   {
     id: 'stars',
-    label: 'Stars & banners',
+    label: 'Stars and banners',
     tiles: [
       'star5',
       'star6',
@@ -243,11 +243,11 @@ const NAMES: Readonly<Record<string, string>> = {
   plus: 'Cross',
   lightningBolt: 'Lightning bolt',
   smileyFace: 'Smiley face',
-  noSmoking: '"No" symbol',
+  noSmoking: '“No” symbol',
   straightConnector1: 'Straight connector',
   mathPlus: 'Plus sign',
   mathMinus: 'Minus sign',
-  mathMultiply: 'Multiply sign',
+  mathMultiply: 'Multiplication sign',
   mathDivide: 'Division sign',
   mathEqual: 'Equal sign',
   mathNotEqual: 'Not equal sign',

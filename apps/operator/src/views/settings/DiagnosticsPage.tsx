@@ -21,7 +21,7 @@ export function DiagnosticsPage() {
       <OperatorLog limit={200} />
       <div className="row">
         <a className="btn primary" href={`${API_PREFIX}/diagnostics/export`} download>
-          Download hub diagnostics (zip)
+          Download hub diagnostics (ZIP)
         </a>
         <button type="button" onClick={downloadOperatorLog}>
           Download operator log

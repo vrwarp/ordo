@@ -173,9 +173,9 @@ test('during a service the cover says what ended the sign-in, and every way in l
     await expect(page.getByText('Hub not reachable').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-lock]')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
-    await expect(page.getByText('running from this PC').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('running from this computer').first()).toBeVisible({ timeout: 30_000 });
     await page.locator('[data-lock]').click();
-    await expect(page.locator('.toast', { hasText: 'it cannot be locked' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: 'it can’t be locked' })).toBeVisible();
     await expect(cover(page)).toHaveCount(0);
   });
 });
@@ -204,7 +204,7 @@ test('"Lock now" asks before it stops an upload', async ({ browser }) => {
     await expect.poll(() => parts).toBeGreaterThan(1);
     await page.locator('[data-lock]').click();
     const asks = page.locator('.backdrop');
-    await expect(asks).toContainText('Locking stops it.');
+    await expect(asks).toContainText('Locking stops the upload.');
     await asks.getByRole('button', { name: 'Cancel' }).click();
     await expect(cover(page)).toHaveCount(0);
     go();

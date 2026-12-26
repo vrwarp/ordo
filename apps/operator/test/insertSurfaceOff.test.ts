@@ -72,13 +72,13 @@ async function editorMarkup(props: Record<string, unknown> = { tools: { insert: 
   return html(createElement(EditorView, { id: deck.id, ...props } as never));
 }
 
-const PALETTE_0140 = 'b579f24a9c5f9329';
+const PALETTE_0140 = '4f26a5d86c74012e';
 
 describe('track I off: the 0.14.0 insert controls (characterisation)', () => {
   it('the desktop island is the flat one', async () => {
     expect(buttonsOf(islandOf(await editorMarkup()))).toEqual([
       '+ Text',
-      '+ Picture',
+      '+ Image',
       '+ Video',
       'Shapes (menu)',
       'Table (dialog)',
@@ -89,8 +89,8 @@ describe('track I off: the 0.14.0 insert controls (characterisation)', () => {
   it("the coarse toolbar's Add is a menu", async () => {
     coarse(true);
     expect(buttonsOf(touchBarOf(await editorMarkup()))).toEqual([
-      'Speaker Notes',
-      'Slide Canvas',
+      'Speaker notes',
+      'Slide canvas',
       'Saved',
       'Undo',
       'Redo',

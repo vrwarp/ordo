@@ -16,7 +16,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** The confirmation's question: 'Apply to 12 boxes on 12 slides?'. */
 export function similarQuestion(boxes: number, slides: number): string {
-  return `Apply to ${plural(boxes, 'box', 'boxes')} on ${plural(slides, 'slide')}? They take this box's style and paragraph styles; their text stays as it is.`;
+  return `Apply to ${plural(boxes, 'box', 'boxes')} on ${plural(slides, 'slide')}? ${boxes === 1 ? 'It takes this box’s style and paragraph styles; its' : 'They take this box’s style and paragraph styles; their'} text stays as it is.`;
 }
 
 /** 'Apply to similar boxes…' (the panel and the right-click menu): asks with the count, applies, says what changed. */
@@ -28,7 +28,12 @@ export async function applyToSimilarBoxes(objectId: string): Promise<void> {
   const ok = await confirmDialog('Apply to similar boxes', similarQuestion(similar.length, slides), 'Apply');
   if (!ok) return;
   const n = applyToSimilar(objectId);
-  toast(n ? `Applied to ${plural(n, 'box', 'boxes')}.` : 'They already look like this box.', 'ok');
+  toast(
+    n
+      ? `Applied to ${plural(n, 'box', 'boxes')}.`
+      : `${similar.length === 1 ? 'It already looks' : 'They already look'} like this box.`,
+    'ok',
+  );
 }
 
 export type ObjectSlideOpsViewProps = {
@@ -53,8 +58,8 @@ export function ObjectSlideOpsView(props: ObjectSlideOpsViewProps) {
             Apply to similar boxes…
           </button>
           <span className="muted small">
-            {plural(props.similar, 'box', 'boxes')} on {plural(props.similarSlides, 'other slide')} come from
-            the same PowerPoint placeholder or layout shape.
+            {plural(props.similar, 'box', 'boxes')} on {plural(props.similarSlides, 'other slide')}{' '}
+            {props.similar === 1 ? 'comes' : 'come'} from the same PowerPoint placeholder or layout shape.
           </span>
         </div>
       )}
@@ -64,7 +69,7 @@ export function ObjectSlideOpsView(props: ObjectSlideOpsViewProps) {
             Use as background
           </button>
           <span className="muted small">
-            Moves this picture to the slide's background, where Replace… can change it on every slide.
+            Moves this image to the slide’s background, where “Replace…” can change it on every slide.
           </span>
         </div>
       )}

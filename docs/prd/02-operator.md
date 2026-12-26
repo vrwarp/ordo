@@ -9,7 +9,7 @@ operator's monitor; the outputs are separate windows on the other displays.
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Top bar      | Warnings, clock with ON AIR / Not live, End service, Launch, the Audience and Stage lamps (each lists its screens)                         |
 | Left column  | The live playlist: presentations and media in order, the live item highlighted                                                             |
-| Centre       | Slides of the selected presentation, grouped by section, following the active arrangement; the live slide outlined, the armed slide marked |
+| Center       | Slides of the selected presentation, grouped by section, following the active arrangement; the live slide outlined, the armed slide marked |
 | Right column | Program view: a live picture of each screen; below it stage tools: message, timers, banner and notes                                       |
 | Bottom bar   | Clear layer menu, play, restart, time and Stop audio, lighting presets, volume and Mute, Blank slide, Clear all                            |
 
@@ -42,14 +42,14 @@ data at small sizes. Program thumbnails are video streamed from the outputs
 
 ## Navigation and GO
 
-| Action                | Default keys                                              | Behaviour                                                                                                                                                                     |
+| Action                | Default keys                                              | Behavior                                                                                                                                                                      |
 | --------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Next slide            | Space, Right, Down                                        | Arms and goes to the next slide in arrangement order; at the end of a presentation, moves to the next playlist item                                                           |
 | Previous slide        | Left, Up                                                  | Previous slide in arrangement order                                                                                                                                           |
 | Go to slide           | Click, or 1 to 9 for the Nth slide of the current section | Jumps anywhere; if the target is not armed, holds the current slide until armed                                                                                               |
 | Next presentation     | Page Down                                                 | First slide of the next item                                                                                                                                                  |
 | Previous presentation | Page Up                                                   | First slide of the previous item                                                                                                                                              |
-| Section jump          | Click a section label                                     | First slide of that section in the presentation shown in the centre column (which may not be the live one); Stream Deck and MIDI section actions act on the live presentation |
+| Section jump          | Click a section label                                     | First slide of that section in the presentation shown in the center column (which may not be the live one); Stream Deck and MIDI section actions act on the live presentation |
 | Blank slide           | F1, Escape                                                | Clears the Slide layer; background keeps playing. While a dialog is open (Diagnostics, a confirmation), Escape only closes it and F1 does nothing (see Dialogs below)         |
 | Black                 | None; Settings, Keyboard can map one                      | A black cover over every audience output; what is under it plays on. Again, or going to a slide, lifts it                                                                     |
 | Clear all to black    | F2 (press twice within 2 s, or hold for 1 s)              | Every layer black on every output. Confirmed by the double press, or by holding the key or the Clear all button for one second, to avoid accidents                            |
@@ -77,7 +77,7 @@ and MIDI keep working meanwhile.
 ### Arming
 
 - Selecting a slide (highlight without GO) arms it on every output. The slide shows a
-  per-output dot: grey (not armed), amber (arming), green (armed), red (failed).
+  per-output dot: gray (not armed), amber (arming), green (armed), red (failed).
 - GO on an armed slide is a pointer flip at a hub-scheduled frame; every output switches
   on the same vsync.
 - GO on a slide that is not yet armed holds the current content until all outputs report

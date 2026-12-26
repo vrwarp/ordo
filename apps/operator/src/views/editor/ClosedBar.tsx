@@ -76,8 +76,8 @@ export function NotYoursBar({ p, margin = 8 }: { p: Presentation; margin?: numbe
     <div className="banner row wrap" style={{ margin }} role="status" data-deck-not-yours>
       <span className="grow" style={{ flexBasis: 160 }}>
         {n
-          ? `This deck cannot be saved: ${n === 1 ? 'a picture, video or sound in it is' : `${n} pictures, videos or sounds in it are`} not shared with you. Take ${n === 1 ? 'it' : 'them'} out to save your changes.`
-          : 'This deck cannot be saved: something you put into it is not shared with you. Undo your last step, then it saves again.'}
+          ? `This deck can’t be saved: ${n === 1 ? 'an image, video, or sound in it isn’t' : `${n} images, videos, or sounds in it aren’t`} shared with you. Remove ${n === 1 ? 'it' : 'them'} to save your changes.`
+          : 'This deck can’t be saved: something you added isn’t shared with you. Undo your last step to save again.'}
       </span>
       {n > 0 && (
         <button
@@ -88,7 +88,7 @@ export function NotYoursBar({ p, margin = 8 }: { p: Presentation; margin?: numbe
             void save();
           }}
         >
-          {n === 1 ? 'Take it out' : 'Take them out'}
+          {n === 1 ? 'Remove it' : 'Remove them'}
         </button>
       )}
     </div>

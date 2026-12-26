@@ -240,7 +240,9 @@ describe('WORDART_EDIT_ON on', () => {
     const o = text('t');
     open([o], 'song', 'theme-default');
     const m = panel(ON, o).replace(/&#x27;/g, "'");
-    expect(m).toContain("Bends aren't shown on stage or lower thirds, so they're off for the lyrics box.");
+    expect(m).toContain(
+      'Bends aren’t shown on the Stage screen or lower thirds, so they’re disabled for the lyric box.',
+    );
     const bend = m.slice(
       m.indexOf('data-look-row="bend"'),
       m.indexOf('Options', m.indexOf('data-look-row="bend"')),

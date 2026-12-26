@@ -38,7 +38,7 @@ export async function makeSlideEditable(
   const ok = await confirmDialog(
     'Make this slide editable',
     native
-      ? 'ordo rebuilds this slide from the PowerPoint file: its text, pictures and shapes become objects you can edit, in place of the page picture. Objects you added stay on top, and its notes stay.'
+      ? 'ordo rebuilds this slide from the PowerPoint file: its text, images, and shapes become editable objects in place of the page image. Objects you added stay on top, and its notes stay.'
       : 'Text boxes are created from the PowerPoint text with approximate position and size. The rendered page stays as the background until you remove it.\n\nFonts will not match PowerPoint exactly.',
     'Make editable',
   );
@@ -100,8 +100,8 @@ export function SlidePanel({
     <div className="col" style={{ gap: 10 }}>
       <SlideLabelField slide={slide} />
       {p.kind === 'song' && texts.length > 1 && (
-        <label className="field" title="The words the Stage screen and lower-third looks show">
-          <span>Box with the lyrics</span>
+        <label className="field" title="The lyrics shown on the Stage screen and lower-third looks">
+          <span>Lyric text box</span>
           <select
             value={slide.lyricObjectId ?? ''}
             disabled={readOnly}
@@ -133,11 +133,11 @@ export function SlidePanel({
                 }));
               }}
             />
-            Show on the Bottom-third stream
+            Show on the Lower-third stream
           </label>
           {strapShown ? (
             <TextField
-              label="Bottom-third text (1 or 2 lines)"
+              label="Lower-third text (1 or 2 lines)"
               multiline
               rows={2}
               value={slide.bottomThirdText ?? defaultStrap}
@@ -148,7 +148,7 @@ export function SlidePanel({
               }}
             />
           ) : (
-            <span className="muted">Not shown on the Bottom-third stream or on a lower-third look.</span>
+            <span className="muted">Not shown on the Lower-third stream or on a lower-third look.</span>
           )}
           <button
             type="button"
@@ -161,11 +161,11 @@ export function SlidePanel({
             }}
             title={
               slide.bottomThirdText === undefined
-                ? "It shows the slide's own words"
-                : "Show the slide's own words again"
+                ? 'Shows the slide’s own text'
+                : 'Use the slide’s own text again'
             }
           >
-            Use the slide's words
+            Use the slide’s text
           </button>
         </div>
       )}
@@ -215,7 +215,7 @@ export function SlidePanel({
       {notes && <SlideNotesField slide={slide} readOnly={readOnly} />}
       {slide.overrides && slide.overrides.length > 0 && (
         <div className="col">
-          <span className="override-mark">This slide's text has a look or a place of its own.</span>
+          <span className="override-mark">This slide’s text has custom styling or positioning.</span>
           <button
             type="button"
             className="small"
@@ -229,7 +229,7 @@ export function SlidePanel({
       <PptxSlideCard slide={slide} p={p} readOnly={readOnly} />
       {slide.imported && (
         <div className="card col small">
-          <span>Page {slide.imported.page}, imported as a picture</span>
+          <span>Page {slide.imported.page}, imported as an image</span>
           {slide.imported.textBoxes?.length ? (
             <button
               type="button"
@@ -249,7 +249,7 @@ export function SlidePanel({
               disabled={readOnly}
               onClick={() => set((s) => ({ ...s, imported: undefined }))}
             >
-              Remove the page picture
+              Remove the page image
             </button>
           )}
         </div>
@@ -337,7 +337,7 @@ export function SongSlideTools({ slide, readOnly }: { slide: Slide; readOnly: bo
             type="button"
             className="small"
             disabled={readOnly}
-            title="One slide per line or paragraph; each shows one more, in place"
+            title="Creates one slide per line or paragraph, revealing one more item on each slide"
             onClick={() => splitRevealAction(slide.id)}
           >
             Split reveal into slides
@@ -347,7 +347,7 @@ export function SongSlideTools({ slide, readOnly }: { slide: Slide; readOnly: bo
       {choices.length > 0 && (
         <label
           className="field"
-          title="Shown with the lyric on the Bottom-third stream and lower-third looks"
+          title="Shown with the lyrics on the Lower-third stream and lower-third looks"
         >
           <span>Translation box</span>
           <select

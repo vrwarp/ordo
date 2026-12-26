@@ -33,14 +33,14 @@ export function hubStatus(l: HubStatusInput): HubStatus {
   let text: string;
   if (fallback && l.held) {
     text = l.hubConnected
-      ? 'Running from this PC (hub back; takes over after End service)'
-      : 'Running from this PC (hub not reachable)';
+      ? 'Running from this computer (hub back; takes over after End service)'
+      : 'Running from this computer (hub not reachable)';
   } else if (fallback) {
     if (l.reconcile === 'conflict') text = 'Hub back: choose which service to keep';
     else if (l.reconcile === 'adopting' || l.reconcile === 'awaitState' || l.hubConnected)
       text = 'Hub back: handing over…';
-    else if (refused) text = 'Running from this PC — session ended; sign in to hand back to the hub';
-    else text = 'Hub not reachable: running from this PC';
+    else if (refused) text = 'Running from this computer: session ended; sign in to hand back to the hub';
+    else text = 'Hub not reachable: running from this computer';
   } else if (refused) text = 'Session ended: sign in again (the screens stay on the hub)';
   else if (l.hubConnected) text = 'Hub connected';
   else if (l.everConnected) text = 'Hub reconnecting…';
@@ -53,7 +53,7 @@ const STILL_THERE = 'What was open is still there, and the screens go on as they
 /** The sign-in overlay's banner: what the outputs are doing meanwhile, and what signing in does. */
 export function sessionEndedMessage(fallback: boolean): string {
   return fallback
-    ? 'Your session ended while this PC is running the screens. They keep running from this PC, and the keys, Stream Deck and MIDI keep working. Sign in (between songs) to hand the service back to the hub.'
+    ? 'Your session ended while this computer is running the screens. They keep running from this computer, and the keyboard, Stream Deck, and MIDI keep working. Sign in (between songs) to hand the service back to the hub.'
     : 'Your session ended. Sign in again to keep operating. The screens keep showing the service from the hub.';
 }
 
@@ -76,6 +76,6 @@ export function signedOutMessage(me: AuthMeRes | undefined, fallback: boolean, l
       ? 'Your access no longer lets you run the service.'
       : 'Booth is no longer part of your access.';
   return fallback
-    ? `${lost} This PC is still running the outputs, and the keys, Stream Deck and MIDI keep working. Someone who may run it can sign in here to hand the service back to the hub.`
-    : `${lost} The outputs keep showing the service from the hub.`;
+    ? `${lost} This computer is still running the screens, and the keyboard, Stream Deck, and MIDI keep working. Someone who can run services can sign in here to hand the service back to the hub.`
+    : `${lost} The screens keep showing the service from the hub.`;
 }

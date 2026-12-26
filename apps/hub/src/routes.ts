@@ -324,7 +324,7 @@ export function documentKind(
     return { refused: `OpenDocument presentations (.odp) cannot be imported. ${SAVE_AS_PPTX}` };
   if (ext === 'key') return { refused: `Keynote presentations (.key) cannot be imported. ${SAVE_AS_PPTX}` };
   if (s?.kind === 'zip' && PPTX_EXTS.has(ext)) return { kind: 'pptx' };
-  return { refused: 'Upload a PowerPoint file (.pptx, .ppsx, .potx or .pptm) or a .pdf file' };
+  return { refused: 'Upload a PowerPoint file (.pptx, .ppsx, .potx, or .pptm) or a .pdf file.' };
 }
 
 /** `POST /import/document`'s form fields; an unknown value is refused (400), absent fields are defaults. */
@@ -537,7 +537,7 @@ function isCapped(p: Principal | null): boolean {
 
 /** What `PUT /presentations/:id` says to a save that changes the simple copy of a slide kept as a slide file. */
 const STAND_IN_STALE_WORDS =
-  'The simple copy of a detailed slide was changed beside its full copy; reload the presentation. The shapes of a detailed slide cannot be edited, its notes and timing can.';
+  'The simple copy of a detailed slide was changed beside its full copy; reload the presentation. The shapes of a detailed slide cannot be edited; its notes and timing can.';
 
 /** `POST /presentations/:id/editing` (design/31 W4). */
 const EditingId = z.string().min(1).max(100);
@@ -937,7 +937,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     'full',
     'none',
     async (req, reply) => {
-      if (!auth.setupRequired()) throw new HttpError(409, 'already_setup', 'PINs are already set');
+      if (!auth.setupRequired()) throw new HttpError(409, 'already_setup', 'PINs are already set.');
       auth.checkRate(req.ip);
       const b = validate(SetupBody, req.body);
       const o = { ua: req.headers['user-agent'] ?? '', remember: false, device: req.cookies[DEVICE_COOKIE] };
@@ -1325,7 +1325,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   const commentLink = (req: FastifyRequest) => {
     const l = linkIn(req);
-    if (l.can !== 'comment') throw new HttpError(403, 'view_only', 'This link shows the deck only');
+    if (l.can !== 'comment') throw new HttpError(403, 'view_only', 'This link is view-only.');
     return l;
   };
   route('GET', '/shared/:link/comments', 'public', 'view', 'link', async (req) =>
@@ -1454,7 +1454,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
           assertPresentationUnlocked(id);
           lib.access.need(req.viewer, 'presentation', id, 'edit');
           if (sniff(await readHead(f.path))?.kind !== 'pdf')
-            throw new HttpError(415, 'unsupported', 'Add the PDF PowerPoint exports (File, Export, PDF)');
+            throw new HttpError(
+              415,
+              'unsupported',
+              'Add a PDF exported from PowerPoint (File → Export → PDF).',
+            );
           await tools.settled();
           if (!tools.has('pdfinfo')) throw new HttpError(501, 'pdf_unavailable', NO_PDF_TOOLS);
           if (fields.showPicture !== undefined) {
@@ -1706,7 +1710,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     try {
       if (!files.length) throw badRequest('No file in the upload');
       if (rasters.length && (rasters.length > 1 || files.length > 1))
-        throw badRequest('A still picture comes with exactly one file');
+        throw badRequest('A still image must include exactly one file.');
       // The recipe of a generated background comes with its still, so the item never exists without it.
       const generated = fields.generated === undefined ? undefined : generatedField(fields.generated);
       if (generated && files.length > 1)
@@ -1807,7 +1811,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       logAccess(lib.db, {
         by: req.principal,
         what: 'share',
-        about: 'a picture or clip: added to the shared media',
+        about: 'an image or clip: added to shared media',
         ip: req.ip,
       });
     });
@@ -1832,7 +1836,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const { files } = await readMultipart(hub, req, { maxFiles: 1, limit: MAX_SVG_RASTER_BYTES });
     try {
       const raster = files[0];
-      if (raster?.fieldname !== 'raster') throw badRequest('Send the still picture alone');
+      if (raster?.fieldname !== 'raster') throw badRequest('Send the still image alone.');
       if (live.locks().media.has(id)) throw locked('This media is used by the live playlist');
       return await hub.media.attachStill(id, raster);
     } finally {
@@ -2020,7 +2024,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
         throw new HttpError(
           415,
           'unsupported',
-          'Upload a .pro file, .proPlaylist, .probundle or a .zip of the ProPresenter library',
+          'Upload a .pro, .proPlaylist, .probundle, or .zip file of the ProPresenter library.',
         );
       }
       // A single document is read into memory by the job: past MAX_INLINE_BYTES it is refused here, unread.
@@ -2142,7 +2146,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       req.query,
     );
     const ref = readTypedRef(q.ref);
-    if (!ref) throw badRequest('That is not a passage ordo can read. Write it like “John 3:16-18”.');
+    if (!ref) throw badRequest('That is not a passage ordo can read. Write it like "John 3:16-18".');
     return bible.passage(q.translation, ref.parts);
   });
   // Write only: a key is never sent back to any browser.
@@ -2271,7 +2275,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       const q = req.query as Record<string, unknown>;
       const body = req.body as Readable | undefined;
       if (!body || typeof body.pipe !== 'function')
-        throw badRequest('Send the picture as image/png or image/webp', 'bad_picture');
+        throw badRequest('Send the image as image/png or image/webp.', 'bad_picture');
       const madeBy = typeof q.madeBy === 'string' && q.madeBy ? q.madeBy.slice(0, 120) : undefined;
       try {
         const out = await hub.prerenders.put(id!, KEY_RE.test(key!) ? key! : '', Number(q.size), body, {
@@ -2402,12 +2406,12 @@ export function assertOneAudioMaster(
   if (masters.length !== 1)
     throw badRequest(
       masters.length === 0
-        ? 'One screen has to play the sound; none is set'
-        : `Only one screen can play the sound; ${masters.length} are set (${masters.map((m) => m.name).join(', ')})`,
+        ? 'One screen has to play the sound; none is set.'
+        : `Only one screen can play the sound; ${masters.length} are set (${masters.map((m) => m.name).join(', ')}).`,
       'audio_master',
     );
   const m = masters[0]!;
-  if (m.kind === 'stage') throw badRequest('The stage screen cannot play the sound', 'audio_master');
+  if (m.kind === 'stage') throw badRequest('The stage screen cannot play the sound.', 'audio_master');
   if (m.enabled === false)
     throw badRequest(
       `${m.name} plays the sound but is turned off. Turn it on, or choose another screen for the sound.`,
@@ -2495,7 +2499,7 @@ export function playlistsUsingMedia(
 
 /** "the presentation “A”", "3 playlists: “A”, “B”, “C”" (five named at most). */
 function usersText(kind: string, names: string[]): string {
-  const shown = names.slice(0, 5).map((n) => `“${n}”`);
+  const shown = names.slice(0, 5).map((n) => `"${n}"`);
   const more = names.length > shown.length ? ` and ${names.length - shown.length} more` : '';
   const what = names.length === 1 ? `the ${kind}` : `${names.length} ${kind}s:`;
   return `${what} ${shown.join(', ')}${more}`;
@@ -2528,13 +2532,13 @@ function mediaInUseMessage(
   ];
   // A playlist's music is left out with a warning at Go live; a missing picture or media item refuses it.
   const after = lists.length
-    ? 'Until it is replaced they go live without it, or cannot go live.'
-    : 'Without it they cannot go live until it is replaced.';
+    ? 'Until it is replaced, they will go live without it or will not be able to go live.'
+    : 'They cannot go live until it is replaced.';
   if (more) {
-    const hidden = `${more} ${more === 1 ? 'deck or playlist' : 'decks or playlists'} you cannot open`;
-    return `“${name}” is used by ${[...parts, hidden].join(' and ')}, so it stays.`;
+    const hidden = `${more} ${more === 1 ? 'presentation or playlist' : 'presentations or playlists'} you cannot open`;
+    return `"${name}" is used by ${[...parts, hidden].join(' and ')}, so it stays.`;
   }
-  return `“${name}” is used by ${parts.join(' and ')}. ${after}`;
+  return `"${name}" is used by ${parts.join(' and ')}. ${after}`;
 }
 
 function isForced(query: unknown): boolean {

@@ -255,8 +255,8 @@ export function TextStyleEditor(props: {
                     className={s.valign === v ? 'active' : ''}
                     aria-pressed={s.valign === v}
                     onClick={() => set('valign', v)}
-                    aria-label={`Vertical align ${v}`}
-                    title={`Vertical align ${v}`}
+                    aria-label={`Align ${v}`}
+                    title={`Align ${v}`}
                   >
                     <VAlignIcon valign={v} />
                   </button>
@@ -405,18 +405,18 @@ export function TextStyleEditor(props: {
                   type="button"
                   className="small"
                   disabled={!props.onRefit || !boxes.some((b) => canRefit(b))}
-                  title="Size the text again from its full size"
+                  title="Recalculate text size from its base size"
                   onClick={props.onRefit}
                 >
-                  Re-fit text
+                  Refit text
                 </button>
                 {(boxes.some((b) => b.fitScale) || heldAlone) && (
                   <span className="muted small">
                     {s.fitScale && boxes.length === 1
-                      ? `Shrunk to ${Math.round(s.fitScale.font * 100)}%, kept while the text fits. Re-fit sizes it again from full size.`
+                      ? `Shrunk to ${Math.round(s.fitScale.font * 100)}% while the text fits. Refit recalculates from the base size.`
                       : heldAlone
-                        ? 'Drawn at full size, as PowerPoint draws the file. Re-fit sizes it to the box.'
-                        : 'Kept at their sizes while the text fits. Re-fit sizes them again from full size.'}
+                        ? 'Shown at full size, matching PowerPoint. Refit shrinks it to fit the box.'
+                        : 'Kept at current size while the text fits. Refit recalculates from the base size.'}
                   </span>
                 )}
               </div>
@@ -459,7 +459,7 @@ export function TextStyleEditor(props: {
               onChange={(f) => props.onChange(withFallback(s, f), 'fallbackFonts')}
             />
             <Select
-              label={<>Line spacing like{mark('lineModel')}</>}
+              label={<>Line spacing model{mark('lineModel')}</>}
               value={s.lineModel ?? 'ordo'}
               options={[
                 { value: 'ordo', label: 'ordo' },
@@ -474,7 +474,7 @@ export function TextStyleEditor(props: {
       {!props.look && (
         <>
           <div className="col" style={{ gap: 6 }}>
-            <h4>Box{mark('fill')}</h4>
+            <h4>Background box{mark('fill')}</h4>
             <div className="row" style={{ gap: 6 }}>
               {s.fill ? (
                 <>

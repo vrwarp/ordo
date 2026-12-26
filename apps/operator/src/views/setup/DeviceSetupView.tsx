@@ -59,7 +59,7 @@ function useKeptFiles() {
         granted ? 'info' : 'warn',
       );
     } catch {
-      toast('Could not ask the browser to keep the files', 'error');
+      toast('Couldn’t ask the browser to keep the files.', 'error');
     }
   };
   return { kept, keep };
@@ -158,7 +158,7 @@ export function DeviceSetupView() {
                       }
                       note={
                         popups === 'blocked'
-                          ? "The browser lets this site open only one window at a time, or none. Always allow pop-ups for it in the browser's address bar, then test again."
+                          ? 'The browser lets this site open only one window at a time, or none. Always allow pop-ups for this site in the browser’s address bar, then test again.'
                           : 'Needed to open all the screens at once.'
                       }
                     >
@@ -262,7 +262,7 @@ export function DeviceSetupView() {
                         disabled={!StreamDeckDriver.supported}
                         onClick={() => void surfaces()?.connectDeck()}
                       >
-                        {surf.deck ? 'Use a different deck' : 'Connect Stream Deck'}
+                        {surf.deck ? 'Use a different Stream Deck' : 'Connect Stream Deck'}
                       </button>
                     </SetupRow>
                   </div>

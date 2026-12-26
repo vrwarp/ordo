@@ -249,7 +249,7 @@ describe('baked pictures through the native import', () => {
     expect(node.locked).toBe(true);
     // The same part with the same recipe: one baked picture, whatever box it fills.
     expect(node.mediaId).toBe(gray!.mediaId);
-    expect(job.log.join('\n')).toMatch(/baked picture\(s\) stored/);
+    expect(job.log.join('\n')).toMatch(/baked image\(s\) stored/);
     // red plain + duotone, checker tile, photo grayscale (the SmartArt node shares it): 4 new items.
     expect(hub.lib.media.list().length - before).toBe(4);
 
@@ -318,8 +318,8 @@ describe('baked pictures through the native import', () => {
     const capped = await storeBakes(hub.imports.pptx.deps, pool, items, opts({ maxBakes: 4 }));
     expect(capped.media.size).toBe(4);
     expect(capped.failed.map(([, why]) => why)).toEqual([
-      'more than 4 baked pictures in one deck',
-      'more than 4 baked pictures in one deck',
+      'more than 4 baked images in one deck',
+      'more than 4 baked images in one deck',
     ]);
     expect(logs.filter((l) => /past the 4 an import bakes/.test(l))).toHaveLength(1);
     expect(runs).toBe(capped.baked); // one of them may be found already (an earlier test made it)

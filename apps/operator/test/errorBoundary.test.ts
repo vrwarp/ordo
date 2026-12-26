@@ -61,14 +61,14 @@ describe('ErrorBoundary', () => {
   it("a page's fallback: on Live it says the screens, keys and pedals still work, never 'use the menu'", () => {
     const retry = () => undefined;
     const live = renderToStaticMarkup(createElement(PageError, { route: 'live', retry }));
-    expect(live).toContain('The live page could not be shown');
+    expect(live).toContain('The Live page couldn’t be shown');
     expect(live).toContain('the keyboard and pedals still work');
     expect(live).not.toContain('menu');
     expect(live).toContain('data-page-error="live"');
     // 'Try again' is the action there.
     expect(live).toMatch(/<button[^>]*>Try again<\/button>/);
     const library = renderToStaticMarkup(createElement(PageError, { route: 'library', retry }));
-    expect(library).toContain('use the menu above to go on');
+    expect(library).toContain('Use the menu above to continue');
     expect(library).not.toContain('data-page-held');
   });
 
@@ -77,7 +77,7 @@ describe('ErrorBoundary', () => {
     const held = renderToStaticMarkup(createElement(PageError, { route: 'import', retry, held: true }));
     expect(held).toContain('data-page-held');
     expect(held).toContain(PAGE_HELD_TEXT);
-    expect(PAGE_HELD_TEXT).toContain('does not reload this window');
+    expect(PAGE_HELD_TEXT).toContain('won’t reload this window');
     expect(PAGE_HELD_TEXT).toContain('once the service has ended');
     expect(held).toMatch(/<button[^>]*>Try again<\/button>/);
   });

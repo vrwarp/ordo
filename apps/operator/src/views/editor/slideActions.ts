@@ -61,7 +61,7 @@ export function mergeSlidesAction(slideId: string): void {
   change((q) => mergeWithNext(q, slideId));
   if (drops.length)
     toast(
-      `Merged. The second slide's ${drops.join(', ')} did not come along: Undo brings the slide back.`,
+      `Merged. The second slide’s ${drops.join(', ')} couldn’t be kept; Undo restores the slide.`,
       'warn',
       8000,
     );

@@ -18,11 +18,11 @@ export interface ColorSwatch {
 
 export const DEFAULT_SWATCHES: readonly ColorSwatch[] = [
   { name: 'White', color: { r: 255, g: 255, b: 255, a: 1 } },
-  { name: 'Warm Cream', color: { r: 245, g: 242, b: 234, a: 1 } },
-  { name: 'Amber Gold', color: { r: 253, g: 224, b: 71, a: 1 } },
-  { name: 'Sky Blue', color: { r: 125, g: 211, b: 252, a: 1 } },
-  { name: 'Royal Blue', color: { r: 59, g: 130, b: 246, a: 1 } },
-  { name: 'Coral Red', color: { r: 239, g: 68, b: 68, a: 1 } },
+  { name: 'Warm cream', color: { r: 245, g: 242, b: 234, a: 1 } },
+  { name: 'Amber gold', color: { r: 253, g: 224, b: 71, a: 1 } },
+  { name: 'Sky blue', color: { r: 125, g: 211, b: 252, a: 1 } },
+  { name: 'Royal blue', color: { r: 59, g: 130, b: 246, a: 1 } },
+  { name: 'Coral red', color: { r: 239, g: 68, b: 68, a: 1 } },
   { name: 'Emerald', color: { r: 16, g: 185, b: 129, a: 1 } },
   { name: 'Midnight', color: { r: 15, g: 23, b: 42, a: 1 } },
 ];

@@ -75,6 +75,8 @@ shape, and no GO that was shown has it:
 No rule in "Rules" was changed. Arm L 3840 is unchanged (report-only, O32): 6 and 7 of 13 lost in its hooked window
 in that run.
 
+## Original handoff
+
 This document is self-contained. It was written at `702f8ae6` (the head of PR 76, vrwarp/ordo) on 2026-12-24.
 Nothing here needs the machine it was written on: every log line that matters is quoted, and the instrumentation
 patches are inline.
@@ -154,17 +156,17 @@ Job ids are under `https://github.com/vrwarp/ordo/actions/runs/<run>/job/<job>`.
 count from the `arm L hook pictures: N/13 lost` line. Confirm with `gh api
 repos/vrwarp/ordo/commits/<sha>/check-runs` (REST; GraphQL is refused in these sessions).
 
-| Commit     | What it added                                | Nightly run | lo job: hook lost                                 | no-lo job: hook lost                                                           |
-| ---------- | -------------------------------------------- | ----------- | ------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `b8c4b7ea` | (before the three fixes)                     | 51560659617 | 159354816888: **1/13** (GO 8, cue 5)              | 159354816800: **3/13** (GO 0, 10 and 11)                                       |
-| `403271f7` | merge of the armed-picture resend `2bd8d14a` | 51571283333 | 159390354542: 0/13 (job red on other arms)        | 159390354985: 0/13                                                             |
-| `1be6b0eb` | (unrelated merge)                            | 51588360546 | 159447445524: **1/13** (GO 5, cue 12)             | 159447445025: **1/13** (GO 0, cue 2; the job was cancelled later, after arm L) |
-| `73d641b8` | (unrelated merge)                            | 51596341238 | 159474063429: **1/13** (GO 4, cue 10)             | 159474064223: **1/13** (GO 2, cue 6; the job was cancelled later, after arm L) |
-| `f59cf24e` | merge of the copy-hold fix `22fa5893`        | 51610504716 | 159521481099: 0/13                                | 159521481769: 0/13                                                             |
-| `cc9bf667` | (a golden)                                   | 51619442752 | 159551311406: 0/13 (job red on arm L 3840, below) | 159551311833: 0/13                                                             |
-| `702f8ae6` | merge of the stand-in copy queue `883cf409`  | 51633999719 | 159600035934: **2/13** (GO 0 and GO 1)            | 159600036228: **1/13** (GO 0)                                                  |
+| Commit     | What it added                                | Nightly run | lo job: hook lost                                 | no-lo job: hook lost                                                          |
+| ---------- | -------------------------------------------- | ----------- | ------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `b8c4b7ea` | (before the three fixes)                     | 51560659617 | 159354816888: **1/13** (GO 8, cue 5)              | 159354816800: **3/13** (GO 0, 10 and 11)                                      |
+| `403271f7` | merge of the armed-picture resend `2bd8d14a` | 51571283333 | 159390354542: 0/13 (job red on other arms)        | 159390354985: 0/13                                                            |
+| `1be6b0eb` | (unrelated merge)                            | 51588360546 | 159447445524: **1/13** (GO 5, cue 12)             | 159447445025: **1/13** (GO 0, cue 2; the job was canceled later, after arm L) |
+| `73d641b8` | (unrelated merge)                            | 51596341238 | 159474063429: **1/13** (GO 4, cue 10)             | 159474064223: **1/13** (GO 2, cue 6; the job was canceled later, after arm L) |
+| `f59cf24e` | merge of the copy-hold fix `22fa5893`        | 51610504716 | 159521481099: 0/13                                | 159521481769: 0/13                                                            |
+| `cc9bf667` | (a golden)                                   | 51619442752 | 159551311406: 0/13 (job red on arm L 3840, below) | 159551311833: 0/13                                                            |
+| `702f8ae6` | merge of the stand-in copy queue `883cf409`  | 51633999719 | 159600035934: **2/13** (GO 0 and GO 1)            | 159600036228: **1/13** (GO 0)                                                 |
 
-- That is 8 of the 14 job runs; every one of them reached the arm (the two cancelled no-LO jobs were cancelled
+- That is 8 of the 14 job runs; every one of them reached the arm (the two canceled no-LO jobs were canceled
   after arm L had run and failed). The rate did not visibly change across the three fixes: losses before them
   (`b8c4b7ea`) and after all three (`702f8ae6`).
 - The lost GO is not always the same one: GO 0, 1, 2, 4, 5, 8, 10 and 11 have each been lost. GO 0 was lost in 4

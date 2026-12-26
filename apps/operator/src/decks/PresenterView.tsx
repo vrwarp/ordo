@@ -192,7 +192,7 @@ export function PresenterView({ id }: { id: string }) {
     <div className="presenter">
       {windowClosed && (
         <div className="banner amber row" data-window-closed>
-          <span className="grow">The window with the slides was closed. The audience sees nothing.</span>
+          <span className="grow">The slide window was closed. The audience currently sees nothing.</span>
           <button
             type="button"
             className="primary"
@@ -203,7 +203,7 @@ export function PresenterView({ id }: { id: string }) {
               })()
             }
           >
-            Open it again
+            Reopen window
           </button>
         </div>
       )}
@@ -240,7 +240,7 @@ export function PresenterView({ id }: { id: string }) {
                       >
                         <h4>
                           {x.label}
-                          {x.hidden && <span> · not in the plan</span>}
+                          {x.hidden && <span> · not in the arrangement</span>}
                         </h4>
                         <div>{tiles(x.tiles)}</div>
                       </div>
@@ -306,14 +306,14 @@ export function PresenterView({ id }: { id: string }) {
             <button
               type="button"
               className={wordsOff ? 'words-off' : ''}
-              title="The key W"
+              title="Shortcut: W"
               onClick={(e) => {
                 e.currentTarget.blur();
                 controller()?.dispatch({ id: 'toggleBlankText' });
               }}
             >
-              <span className="steady-label" data-widest="Show words">
-                {wordsOff ? 'Show words' : 'Hide words'}
+              <span className="steady-label" data-widest="Show text">
+                {wordsOff ? 'Show text' : 'Hide text'}
               </span>
             </button>
             <button
@@ -359,7 +359,7 @@ export function PresenterView({ id }: { id: string }) {
           {prefs.grid && (
             <div className="presenter-previews">
               <figure>
-                <figcaption>On screen{wordsOff && ' · words hidden'}</figcaption>
+                <figcaption>On screen{wordsOff && ' · Text hidden'}</figcaption>
                 <span className="slide-pic" data-live-slide={slideId}>
                   {onScreen && deck && (
                     <ShownSlide
@@ -525,7 +525,7 @@ function Splitter(props: {
       className="presenter-split"
       role="separator"
       tabIndex={0}
-      aria-label="Width of the slide"
+      aria-label="Resize slide and notes panes"
       aria-orientation="vertical"
       aria-valuemin={MIN_SPLIT}
       aria-valuemax={MAX_SPLIT}

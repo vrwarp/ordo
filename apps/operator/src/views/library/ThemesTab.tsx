@@ -336,7 +336,7 @@ export function ThemesTab() {
                 <div className="studio-well col" style={{ padding: 18, gap: 16 }}>
                   <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
                     <span className="prop-section-title" style={{ margin: 0 }}>
-                      Lyrics on a 1920 × 1080 slide
+                      Lyrics on a 1920×1080 slide
                     </span>
                     <SegmentedControl<SampleLabel>
                       size="xs"

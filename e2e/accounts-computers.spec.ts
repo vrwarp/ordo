@@ -155,7 +155,7 @@ test('signing out in one tab takes the other tabs along, and the next person fin
     const id = await makeDeck(list);
     const editor = await office.newPage();
     await editor.goto(`${p.decks}/#/edit/${id}`);
-    await expect(editor.getByLabel('Presentation title')).toHaveValue(TITLE);
+    await expect(editor.getByLabel('Deck title')).toHaveValue(TITLE);
     await expect.poll(() => stored(editor)).toContain(NOTE);
 
     await list.locator('[data-account]').first().click();
@@ -204,7 +204,7 @@ test('a page whose sign-in was ended is covered, and gives nothing away; a show 
     await signIn(page, p, MARIA, true);
     const id = await makeDeck(page);
     await page.goto(`${p.decks}/#/edit/${id}`);
-    const title = page.getByLabel('Presentation title');
+    const title = page.getByLabel('Deck title');
     await expect(title).toHaveValue(TITLE);
 
     const audience = await presentIt(page);
@@ -213,7 +213,7 @@ test('a page whose sign-in was ended is covered, and gives nothing away; a show 
     const ended = page.locator('[data-session-expired]');
     await expect(ended).toBeVisible({ timeout: 45_000 });
     await expect(cover(page)).toHaveCount(0);
-    await expect(ended).toContainText('Your show goes on until you end it.');
+    await expect(ended).toContainText('Your presentation will continue until you end it.');
     expect(audience.isClosed()).toBe(false);
     await page.getByRole('button', { name: 'End show' }).click();
 
@@ -250,7 +250,7 @@ test('a page whose sign-in was ended is covered, and gives nothing away; a show 
     await expect(page.getByLabel(/^Keep me signed in/)).not.toBeChecked();
     p.hub.kill();
     await page.reload();
-    await expect(page.getByText(/hub is unreachable/)).toBeVisible();
+    await expect(page.getByText(/hub isn’t reachable/)).toBeVisible();
     expect(await words(page)).not.toContain(TITLE);
   });
 });
@@ -390,13 +390,11 @@ test('who runs a service without "Keep me signed in" still has the screens after
     await expect.poll(library).toBe(true);
 
     p.hub.kill();
-    await expect(page.locator('.toast')).toContainText('running from this PC', { timeout: 30_000 });
+    await expect(page.locator('.toast')).toContainText('running from this computer', { timeout: 30_000 });
     // Signed out now, nothing could open the page again.
     await page.locator('[data-account]').first().click();
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-    await expect(
-      page.locator('.toast').filter({ hasText: 'Sign out when the service has ended' }),
-    ).toBeVisible();
+    await expect(page.locator('.toast').filter({ hasText: 'Sign out after the service ends' })).toBeVisible();
     await expect(page.locator('nav.nav')).toBeVisible();
 
     await page.reload();

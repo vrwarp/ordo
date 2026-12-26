@@ -300,7 +300,7 @@ function applySizeAndPitch(style: TextStyle, box: Box, input: TextIn): Lines {
   const max = positive(para.maximumLineHeight);
   if (min || max) {
     pitch = Math.max((min ?? 0) * scale, max ? Math.min(max * scale, pitch) : pitch);
-    approx(ctx, 'minimum and maximum line heights');
+    approx(ctx, 'minimum and maximum line heights approximated as fixed line height');
   }
   style.lineHeight = Math.round(((pitch + leading) / F) * 10_000) / 10_000;
   return { ...m, leading, storedPt, enlarged };
@@ -505,7 +505,7 @@ function applyTextFill(style: TextStyle, runs: TextRun[], input: TextIn): TextRu
         out = overlayRuns(out, [range], { color: middleColor(g) });
         approximated = true;
       }
-      if (approximated) approx(ctx, 'gradient over part of a text (imported as its middle colour)');
+      if (approximated) approx(ctx, 'gradient over part of the text (imported as its middle color)');
     }
   }
   const gradient = gradientFrom(fill?.gradient as Msg | undefined);

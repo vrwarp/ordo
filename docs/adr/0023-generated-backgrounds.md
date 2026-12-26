@@ -6,14 +6,14 @@ exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on 
 
 ## Context
 
-- Design/31 proposed abstract backgrounds that the screens draw themselves in place of a video loop. A prototype
+- design/32 proposed abstract backgrounds that the screens draw themselves in place of a video loop. A prototype
   (design/32 §12.1, §12.2) settled the look and the speed on the owner's phone, and the owner asked for the first
   version: choose one of the 74 scenes in the background picker, see it move on the screens, one switch that makes
   every one a still, off by default.
 - The proposal put the drawing into the render worker as WebGPU passes, and the recipe into a fourth media kind with
   no file. Both reach into the parts a service depends on: every reader of `Media.original` (the hub's pipeline, the
   service cache's manifest, thumbnails, importers, older builds), and the one worker that must never miss a frame.
-- What was not known when this was decided: the speed on the venue's presentation PC, and the look on a projector.
+- What was not known when this was decided: the speed on the venue's booth computer, and the look on a projector.
 
 ## Decision
 
@@ -25,7 +25,7 @@ exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on 
 2. **The recipe is whole.** It holds every option by name, not a pointer into the app's list, so a song keeps its
    background when a later version changes the list. The scene's name is kept to find the item again: choosing the
    same scene twice gives the same item.
-3. **The movement is drawn in a worker of its own** (`motion.worker.ts`), with WebGL 2, and handed to the render
+3. **The movement is drawn in a worker of its own** (`motion.worker.ts`), with WebGL2, and handed to the render
    worker as `VideoFrame`s through the path a video's frames take. The render worker's own work per frame is that of
    one more video. The worker is outside the supervised set: when it dies the still is under it, it is started again
    three times, and the service never waits for it. A pipeline per scene is compiled there, never in the render
@@ -35,7 +35,7 @@ exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on 
    alone and the first moving frame is the still, so there is no jump, nothing to wait for at GO, and stopping is
    always possible.
 5. **Three checks decide whether an output moves.** (a) WebGPU: a machine without it draws on the CPU, and stays a
-   still. (b) One plain-coloured test frame must come back from the compositor in the right colour before any other
+   still. (b) One plain-colored test frame must come back from the compositor in the right color before any other
    is taken: a graphics driver that cannot import such a frame fails the whole draw, the words included. (c) A guard
    on the drawing time stops a background that takes over 14 ms of GPU time, or 40 ms until done, over two windows
    of 90 pictures, and keeps its still.
@@ -45,7 +45,7 @@ exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on 
 7. **A venue's own mixes are recipes like the scenes.** The mixer (design/32 §0) starts from a scene, a mix or
    nothing and writes the same `GeneratedSpec`. It never changes an item of the library: a changed recipe is a new
    item, because a song elsewhere may use the old one, and its still would no longer be its first moment. An option
-   is stored by its name, so a name of the catalogue is kept for good once a version with it is released.
+   is stored by its name, so a name of the catalog is kept for good once a version with it is released.
 8. **Two switches in Settings, General** (`settings.motion`): `enabled`, off by default, and `moving`, the still
    switch. Both act on the click, also during a service. With `enabled` off, the outputs behave as before this
    version, and a background made earlier shows its still.
@@ -54,7 +54,7 @@ exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on 
 
 - Nothing in the hub's media pipeline, the service cache or the importers had to learn a new kind, and there is no
   migration. The price is a file of about 3 MB per scene used, and that the still must be drawn by a browser with
-  WebGL 2: the hub cannot make one.
+  WebGL2: the hub cannot make one.
 - Two outputs at the same moment draw the same picture, and an output opened again in the middle of a song rejoins
   where the others are: the time counts from the moment the background went live, on the hub's clock.
 - Three slots, of the seven frames the compositor holds, are kept for generated backgrounds. A fourth at the same
@@ -65,7 +65,7 @@ exception to [design/14](../design/14-output-renderer.md) "nothing is scaled on 
   a scene, and the preview shows sample words over it.
 - Not in this version, and still as design/32 proposes: following the song and the service (§5.7), a brightness floor
   for dark text.
-- Measured after the decision, on the presentation PC (NVIDIA T600): at most 5.1 ms a scene (design/32 §0). To be
+- Measured after the decision, on the booth computer (NVIDIA T600): at most 5.1 ms a scene (design/32 §0). To be
   checked by the owner before it is used in a service: ordo itself with both projectors on, and the look on them.
 
 ## Amendment 2026-12-25: light that shines, as version 2 of the recipe

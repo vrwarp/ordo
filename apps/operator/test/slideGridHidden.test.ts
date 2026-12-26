@@ -42,7 +42,7 @@ describe('SlideGrid: hidden slides', () => {
     expect(thumbs.map((t) => t.includes('hidden-slide'))).toEqual([false, true, false]);
     const tags = out.match(/<span class="tag"[^>]*data-hidden-slide[^>]*>[^<]*<\/span>/g) ?? [];
     expect(tags).toEqual([
-      '<span class="tag" title="Next skips this slide. On Live, a double click shows it." data-hidden-slide="true">hidden</span>',
+      '<span class="tag" title="Next skips this slide. On Live, a double-click shows it." data-hidden-slide="true">hidden</span>',
     ]);
     expect(out).toContain('<span class="num">2</span>');
   });

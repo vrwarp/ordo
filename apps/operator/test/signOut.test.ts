@@ -101,7 +101,7 @@ describe('sign out', () => {
         .getState()
         .list.map((t) => t.text)
         .join(),
-    ).toContain('runs the service without the hub');
+    ).toContain('is currently running the service without the hub');
     // A show of Decks is no service.
     app.now = 'decks';
     await guardedLogout();

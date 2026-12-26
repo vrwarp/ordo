@@ -488,7 +488,7 @@ describe('tables: lines', () => {
     });
     const { s, lines } = convert(shapes);
     expect(lines).toHaveLength(0);
-    expect(s.notes).toContain('diagonal lines of table cells are not drawn (M6 group)');
+    expect(s.notes).toContain('diagonal lines in table cells are not drawn');
     const scene = parseDeck(buildDeck({ slides: [{ shapes }] }));
     const t = scene.slides[0]!.elements[0] as TableElement;
     expect(t.support).toBe('native');
@@ -1233,7 +1233,7 @@ describe('tables: what stays residual', () => {
       { tableVert: false },
     );
     expect(s.classification.reasons).toContain('art:table');
-    expect(s.notes).toContain('a table with vertical cell text is drawn by LibreOffice (M8)');
+    expect(s.notes).toContain('a table with vertical cell text is drawn by LibreOffice');
   });
 
   // Rule V (sub-wave 1c): LibreOffice 24.2 draws `eaVert` table cells exactly as `horz` ones (probe deck A:
@@ -1269,9 +1269,7 @@ describe('tables: what stays residual', () => {
       [2, 1, 1, undefined],
       [3, 1, 1, undefined],
     ]);
-    expect(scene.slides[0]!.notes).not.toContain(
-      'a table with vertical cell text is drawn by LibreOffice (M8)',
-    );
+    expect(scene.slides[0]!.notes).not.toContain('a table with vertical cell text is drawn by LibreOffice');
     // Stored as the table object on every hub: no art, nothing left to LibreOffice.
     const s = convertDeck(deck(), { fontFace: HALF_EM }).slides[0]!;
     expect(s.classification.class).toBe('native');
@@ -1293,7 +1291,7 @@ describe('tables: what stays residual', () => {
       expect(e, vert).toMatchObject({ kind: 'residual', what: 'table', support: 'residual' });
       expect(e.reasons, vert).toContain('vert');
       expect(scene.slides[0]!.notes, vert).toContain(
-        'a table with vertical cell text is drawn by LibreOffice (M8)',
+        'a table with vertical cell text is drawn by LibreOffice',
       );
     }
   });

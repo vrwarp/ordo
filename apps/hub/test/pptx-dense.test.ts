@@ -20,7 +20,7 @@ import { slidesOf, storeDeck, waitJob, zipDeck } from './pptx-helpers.ts';
 const MiB = 1024 * 1024;
 /** W17 (design/29 section 3) with the number this hub enforces. */
 const W17 =
-  'ordo could not read this file: it holds more slide data than ordo reads (1 GB at most). Nothing was imported. In PowerPoint, save very detailed artwork as pictures and import again.';
+  'ordo could not read this file: it holds more slide data than ordo reads (1 GB at most). Nothing was imported. In PowerPoint, save very detailed artwork as images and import again.';
 
 let hub: TestHub;
 let dir: string;

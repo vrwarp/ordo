@@ -303,7 +303,7 @@ for (const mode of ['one process', 'two processes'] as const)
       ]);
       const r = await refused(maria, `/presentations/${d.id}/shares`, { with: user(ann), can: null });
       expect(r).toMatchObject({ status: 409, code: 'from_folder' });
-      expect(r.message).toContain('“Conference”');
+      expect(r.message).toContain('"Conference"');
       // the deck's own share beside it can go; the folder's stays
       await share(maria, d.id, BOOTH, 'edit');
       expect(await refused(pin, `/presentations/${d.id}/shares`, { with: BOOTH, can: null })).toMatchObject({
@@ -705,7 +705,7 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(log()).toEqual({
         who: 'Ruth',
         what: 'hand_over',
-        about: 'from Olaf to Nina: 2 decks, 1 folders, 0 pictures and clips',
+        about: 'from Olaf to Nina: 2 decks, 1 folder, 0 images and clips',
       });
       const s = await snap(next);
       for (const id of [d.id, lent.id])
@@ -722,7 +722,7 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(await status(gone, lent.id)).toBe(404);
       // now he can be removed; Nina cannot
       lib().access.dropPerson(old.id);
-      expect(() => lib().access.dropPerson(next.id)).toThrow(/Hand them over/);
+      expect(() => lib().access.dropPerson(next.id)).toThrow(/Transfer them/);
     });
 
     it('a team gets its folder, and loses it when someone leaves or the team ends', async () => {

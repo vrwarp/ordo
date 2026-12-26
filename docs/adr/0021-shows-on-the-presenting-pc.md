@@ -23,6 +23,6 @@ newer window of the same output closes the older one.
 - Opening a show anywhere cannot close, move or change a screen at the venue.
 - A show has no health on the hub, no program view, no stage and no slide pictures.
 - A show's window shares its origin with its opener, unlike the venue's outputs (design/10). What that costs in
-  frames is not measured yet; a host name of its own is the way out.
+  frames is not measured yet; a hostname of its own is the way out.
 - An editor core that restarts loses its show: the window keeps its last picture. To solve before Decks ships
   (design/31 W5).

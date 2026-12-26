@@ -302,7 +302,7 @@ test("'Reset slide from PowerPoint' brings back an edited slide, keeping what wa
     const kept = two as SlideRec & { bottomThirdText?: string; midiCues?: unknown[] };
     expect(kept.bottomThirdText).toBe(strap);
     expect(kept.midiCues).toEqual([midiCue]);
-    await expect(page.locator('label', { hasText: 'Bottom-third text' }).locator('textarea')).toHaveValue(
+    await expect(page.locator('label', { hasText: 'Lower-third text' }).locator('textarea')).toHaveValue(
       strap,
     );
     // The other slides are as they were.

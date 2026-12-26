@@ -123,8 +123,8 @@ export function PptxImportChoices(props: {
   const set = (patch: Partial<PptxImportChoice>) => props.onChange({ ...c, ...patch });
   const editableDescription =
     props.caps && !props.caps.pptx.art
-      ? 'Text, pictures, shapes, charts, SmartArt, 3D and WordArt become objects ordo draws; anything it cannot draw is listed on the import card.'
-      : 'Text, pictures and shapes become objects you can edit. What ordo cannot draw (a chart, SmartArt, 3D) becomes a picture on its slide.';
+      ? 'Text, images, shapes, charts, SmartArt, 3D, and WordArt become objects ordo draws; anything it can’t draw is listed on the import card.'
+      : 'Text, images, and shapes become objects you can edit. What ordo can’t draw (a chart, SmartArt, or 3D) becomes an image on its slide.';
   return (
     <fieldset className="col" style={{ gap: 6, border: 0, margin: 0, padding: 0 }} data-pptx-import-mode>
       <legend className="small" style={{ padding: 0, marginBottom: 4, color: 'var(--fg2)' }}>
@@ -154,9 +154,9 @@ export function PptxImportChoices(props: {
               onChange={() => set({ mode: 'libreoffice' })}
             />
             <span className="col" style={{ gap: 2 }}>
-              <span>Pictures (LibreOffice)</span>
+              <span>Images (LibreOffice)</span>
               <span className="muted small">
-                Each slide becomes one picture, as LibreOffice draws it. Its text can be made editable later,
+                Each slide becomes one image rendered by LibreOffice. Its text can be made editable later,
                 slide by slide.
               </span>
             </span>
@@ -183,7 +183,7 @@ export function PptxImportChoices(props: {
         <span className="col" style={{ gap: 2 }}>
           <span>Extend plain backgrounds to 16:9</span>
           <span className="muted small">
-            A 4:3 slide's plain background color fills the whole screen instead of leaving black bars.
+            A 4:3 slide’s plain background color fills the whole screen instead of leaving black bars.
           </span>
         </span>
       </label>
@@ -386,8 +386,8 @@ export function ImportTab() {
                   <div className="row" style={{ gap: 8 }}>
                     <input
                       className="grow"
-                      aria-label="Folder or file on the hub's computer"
-                      placeholder="…or a folder or file on the hub's computer, e.g. /import/ProPresenter"
+                      aria-label="Folder or file on the hub’s computer"
+                      placeholder="…or a folder or file on the hub’s computer, e.g., /import/ProPresenter"
                       value={nasPath}
                       onChange={(e) => setNasPath(e.target.value)}
                     />
@@ -428,7 +428,7 @@ export function ImportTab() {
                   <span className="prop-section-title">PowerPoint &amp; PDF</span>
                   <span className="muted small">
                     PowerPoint slides (.pptx, .ppsx, .potx, .pptm) become slides you can edit
-                    {caps?.pptx.pictures === false ? '' : ', or one picture each if you prefer'}. PDF pages
+                    {caps?.pptx.pictures === false ? '' : ', or one image each if you prefer'}. PDF pages
                     become picture slides at 1920×1080.
                   </span>
                   {caps && !caps.pdf && (

@@ -98,7 +98,7 @@ settings-only delta so they refetch; they also refetch on every `welcome`.
 goLive against the library: a library that is merely restarting is waited for up to 1.5 s. The goLive copy
 then has 1.5 s to its response headers (`FETCH_TIMEOUT_MS`), after which its body may take as long as it
 keeps arriving: no bytes for 1.5 s (`PROGRESS_TIMEOUT_MS`) ends it, and so does a 30 s ceiling
-(`BUNDLE_CEILING_MS`); a copy over 64 MiB is not read (its service would be refused, W58). If the library
+(`BUNDLE_CEILING_MS`); a copy over 64 MB is not read (its service would be refused, W58). If the library
 stays down, or is up but does not answer in time (stalled), a cached copy is used and the goLive carries a
 `degraded` entry (cue -1) naming the copy's time ("Went live from the copy of this playlist saved 3 days
 ago …"), so the operator sees it is not the current playlist. Without a cached copy the goLive is
@@ -115,17 +115,17 @@ enters the live process's command queue, so GO, Next and Clear sent meanwhile ap
 at once (before, every command behind a goLive waited for its fetch, up to about 3 s). The operator first
 calls `POST /live/prepare` (design/13 "Prepare before goLive"), which starts the fetch above; the copy's
 bytes go, without a copy on the loop (shared memory), to a worker thread (`src/golive-worker.ts`, one,
-started on first use, gone after a minute idle; heap 1 GiB; a check past 60 s is abandoned and its worker
+started on first use, gone after a minute idle; heap 1 GB; a check past 60 s is abandoned and its worker
 terminated) that parses them, checks and quarantines every presentation (`quarantinePresentation` through
-`resolvePlaylist`, as the loop did), resolves, serialises the resolved copy once and hashes that buffer:
+`resolvePlaylist`, as the loop did), resolves, serializes the resolved copy once and hashes that buffer:
 its SHA-256 is the copy's `resolvedId` (design/29 M2). The operator sends goLive once the prepare reports
 `ready` (or `failed`: the goLive is then refused with its reason); the goLive applies at once with one
 `JSON.parse` of the prepared buffer. A goLive that arrives without a prepare (an older operator, the
 `/actions` bridge, a test) prepares itself the same way, outside the queue; goLives keep their order among
 themselves, and End service keeps its order with them (a goLive sent before it and still being prepared is
-cancelled: "Go live cancelled by End service"). A prepared copy not used within 10 s is dropped; only the
+canceled: "Go live canceled by End service"). A prepared copy not used within 10 s is dropped; only the
 latest prepare's copy is kept ready, and at most two prepares are in flight (each holds its copy, up to
-64 MiB, in the live process), a third refused with a reason. The in-process source (`createHub`, `--single`)
+64 MB, in the live process), a third refused with a reason. The in-process source (`createHub`, `--single`)
 still resolves on its loop.
 Sessions live in ordo.db, which the live process opens directly (WAL readers never wait for the library;
 its sliding-expiry writes use a 50 ms busy timeout and are skipped when busy; it never checkpoints).
@@ -133,7 +133,7 @@ Output tokens come from the context copy; a rotated or removed token closes that
 Until the live process has a context copy at all (it started before the library and has never fetched
 one, or a restore cleared the copies) it cannot tell a valid token from a revoked one, so a socket
 arriving with a token then gets `bye retry`, which the client treats as an ordinary reconnect (back in
-0.5 to 5 s), not `bye unauthorized`, which it treats as revoked credentials (minutes of back-off and an
+0.5 to 5 s), not `bye unauthorized`, which it treats as revoked credentials (minutes of backoff and an
 "output revoked" notice to the operator).
 
 **One process** for tests and debugging: `createHub()` (in-process, the hub tests use it) and
@@ -149,7 +149,7 @@ deepen round 2; a GO is the live process's and never reaches the pool). Each tas
 pptx 2 min, font 15 s); a stuck or aborted task
 terminates its worker and the next task gets a fresh one. Each worker has its own small heap (512 MB old
 generation, 64 MB young): a runaway parse fails within seconds inside its worker, with "… needs more
-memory than an import may use (512 MB) …", instead of growing the library process towards the container's
+memory than an import may use (512 MB) …", instead of growing the library process toward the container's
 memory limit. Only a worker that cannot start at all falls
 back to inline parsing (never for a PowerPoint deck: that import fails instead, design/27 §12); a worker
 that dies while working fails that task.
@@ -232,13 +232,13 @@ absent reads as off.
 _Pre-rendered slides (r2b sub-wave 2, design/29 §1.3), all edit role, `full` cap (a capped phone session gets 403
 `cap`), each of the storing ones first checked against the free-space floor (507 `disk`, "Storage" below)._
 
-| Route                                               | Answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUT /files/slide/:hash`                            | A slide page (at most 500 objects and 256 KiB of canonical JSON) or its head (at most 129 pages, 16 MiB of pages together, 20,000 objects), checked in the CPU pool and stored as an `application/json` file named by what is stored; 201 new, 200 known; 400 `bad_name`, `bad_page`, `bad_head`; 409 `pages_missing` (the first 20 pages the hub lacks); 413 `slide_too_large`                                                                                                                            |
-| `PUT /presentations/:id/prerenders/:key?size=`      | A picture (PNG or WebP, not animated, exactly 3840x2160, 1920x1080 or 640x360, at most 32 MiB; the 413 closes the connection); the first picture of a key and size wins, a baker's second is dropped (200 `dropped`), the operator's replaces; 400 `bad_size`, `bad_picture`; 404; 409 `unknown_key` (the key is in no kept revision); 503 `paused_during_service` with `Retry-After` (during a service only the live service's own current keys are taken); 507 `budget` (past the 1 GiB below) or `disk` |
-| `GET /presentations/:id/prerenders`                 | `{ keys: [{ slideId, key, standbyId, sizes, madeBy?, at? }], failures, budget: { usedBytes, limitBytes } }` (at most 5,000 keys; no library change is emitted)                                                                                                                                                                                                                                                                                                                                             |
-| `DELETE /presentations/:id/prerenders/:key[?size=]` | "Make picture again": the key's pictures and its failure go, and so do their files when no other row names them; 423 while the presentation is live; 204                                                                                                                                                                                                                                                                                                                                                   |
-| `POST /presentations/:id/prerenders/:key/failed`    | `{ reason, madeBy? }`: a baker's remembered failure of a key (listed, not retried until deleted); 409 `unknown_key`                                                                                                                                                                                                                                                                                                                                                                                        |
+| Route                                               | Answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT /files/slide/:hash`                            | A slide page (at most 500 objects and 256 KB of canonical JSON) or its head (at most 129 pages, 16 MB of pages together, 20,000 objects), checked in the CPU pool and stored as an `application/json` file named by what is stored; 201 new, 200 known; 400 `bad_name`, `bad_page`, `bad_head`; 409 `pages_missing` (the first 20 pages the hub lacks); 413 `slide_too_large`                                                                                                                            |
+| `PUT /presentations/:id/prerenders/:key?size=`      | A picture (PNG or WebP, not animated, exactly 3840x2160, 1920x1080 or 640x360, at most 32 MB; the 413 closes the connection); the first picture of a key and size wins, a baker's second is dropped (200 `dropped`), the operator's replaces; 400 `bad_size`, `bad_picture`; 404; 409 `unknown_key` (the key is in no kept revision); 503 `paused_during_service` with `Retry-After` (during a service only the live service's own current keys are taken); 507 `budget` (past the 1 GB below) or `disk` |
+| `GET /presentations/:id/prerenders`                 | `{ keys: [{ slideId, key, standbyId, sizes, madeBy?, at? }], failures, budget: { usedBytes, limitBytes } }` (at most 5,000 keys; no library change is emitted)                                                                                                                                                                                                                                                                                                                                           |
+| `DELETE /presentations/:id/prerenders/:key[?size=]` | "Make picture again": the key's pictures and its failure go, and so do their files when no other row names them; 423 while the presentation is live; 204                                                                                                                                                                                                                                                                                                                                                 |
+| `POST /presentations/:id/prerenders/:key/failed`    | `{ reason, madeBy? }`: a baker's remembered failure of a key (listed, not retried until deleted); 409 `unknown_key`                                                                                                                                                                                                                                                                                                                                                                                      |
 
 A presentation save names a pre-rendered slide's head (`prerender.file.ref`) only when the hub has it (409 `slide_files_missing`
 otherwise, naming the missing hashes) and computes the keys of the saved revision in the pool before it is
@@ -271,11 +271,11 @@ stage) or `?token=` (outputs). Message schemas in `packages/protocol`
 Broadcast fan-out keeps per-socket queues; if an output's queue exceeds 100 messages the
 hub sends a full `live.state` instead of deltas and resets the queue.
 
-A library delta is serialised once (design/28 P0): operate sockets get the whole batch, edit sockets
+A library delta is serialized once (design/28 P0): operate sockets get the whole batch, edit sockets
 (capped ones included) the same string unless the batch carries the outputs with their tokens, when a
 second string without tokens is built for them; outputs and the stage get ids only, for what their config
 holds. Before P0 every batch was stringified twice on the live process's main thread (37 ms together for one
-4 MiB deck on the test machine); the bytes each socket receives are unchanged
+4 MB deck on the test machine); the bytes each socket receives are unchanged
 (`apps/hub/test/phones-broadcast.test.ts` compares them with the old code).
 
 Command validation on the hub (`live.ts`):
@@ -317,8 +317,8 @@ part a prepared picture was made from, design/20 "Pictures of the native import"
 simple numbered-SQL runner; every migration is idempotent and tested.
 
 **Revision summaries** (migration 15, `apps/hub/src/revisions.ts`; design/28 P2, the title only). A revision
-is a full copy of its presentation (up to the 8 MiB budget), so listing them used to parse every kept
-revision: 57 revisions of 8 MiB took 5.4 s and a 2.2 GiB peak in the library process. `GET
+is a full copy of its presentation (up to the 8 MB budget), so listing them used to parse every kept
+revision: 57 revisions of 8 MB took 5.4 s and a 2.2 GB peak in the library process. `GET
 /presentations/:id/revisions` now reads `revision_summaries (presentation_id, rev, title_json, saved_by,
 saved_at)`, written in the same transaction as the revision (`savePresentation`), and never reads a
 revision's JSON: the keys come from the index of `presentation_revisions` and the rest from the summary. The
@@ -328,8 +328,8 @@ the migration test re-applies every migration), with three triggers on `presenta
 a summary when its row is replaced, edited or deleted, whoever does it: an older hub that opens the folder
 (it ignores the table) writes revisions as it always did, and a summary is never wrong or left behind. A
 revision with no summary (an older hub saved it, or the backfill has not reached it) is read once, one row at
-a time, inside SQLite: the first 16 KiB of its JSON are scanned for the top-level `"title"` (where a stored
-presentation keeps it, third), then the first 1 MiB, then SQLite's own parse (`json -> '$.title'`), and only
+a time, inside SQLite: the first 16 KB of its JSON are scanned for the top-level `"title"` (where a stored
+presentation keeps it, third), then the first 1 MB, then SQLite's own parse (`json -> '$.title'`), and only
 for what none of them answers (a title that is not a string, no title) the old parse of that one body; the
 summary is recorded. The backfill (`RevisionTitleBackfill`, library process only, 2 minutes after the start)
 makes the summaries of the revisions that have none: slices of at most 5 ms, a rest of four times the slice
@@ -373,8 +373,8 @@ Files under `/data/media/<hh>/<hash>.<ext>`, `/data/fonts/`, `/data/uploads/` (t
 **Pre-rendered slides** (migration 14, design/29 §1.3; all tables `IF NOT EXISTS`, nothing copied, so a hub of the
 version before opens the folder at 14 and ignores them, and an update again scans the revisions it missed):
 `slide_heads` and `slide_head_pages` (a head's index: bytes, object count, the files and media it uses, its pages
-in order), `prerender_keys` (per revision, slide and key: the stand-by id and a signature), `prerenders` (a picture
-per presentation, key and size, with the slide's stand-by id; the first upload wins), `prerender_failures`,
+in order), `prerender_keys` (per revision, slide and key: the standby id and a signature), `prerenders` (a picture
+per presentation, key and size, with the slide's standby id; the first upload wins), `prerender_failures`,
 `file_refs`, `refs_scanned` and `collect_marks` (below). A slide page, a head, a shape or mask or decoration file
 and a client scene are `files` rows of mime `application/json` under `media/<hh>/<hash>.json`, named by the SHA-256
 of their canonical bytes; a picture is a `files` row of its own mime, shared between rows of equal bytes.
@@ -414,7 +414,7 @@ start every mark again every night); the clock sample of each pass is kept in `m
 (Linux's `boot_id`), because a reboot starts a monotonic clock of its own and nothing then tells a wrong clock of the
 earlier boot from a right one (the pass of a boot whose clock was wrong and set right by a reboot is the case that no
 test sees: a follow-up for the decision to turn `on`). A clock before 2026 has not been set, and a pass on it marks
-nothing and deletes nothing. Pictures of a key in no kept revision whose stand-by is no current slide's are a cache and
+nothing and deletes nothing. Pictures of a key in no kept revision whose standby is no current slide's are a cache and
 go at the pass, their file with them when no other row names it. `ORDO_COLLECT=report` (the default) records the
 marks and logs one line a pass (`collection run`: counts and bytes that `on` would delete) and deletes nothing;
 `on` deletes; `off` runs nothing. `GET /health` carries `collectedFiles`, `collectedBytes` and `lastCollectAt`;
@@ -456,8 +456,8 @@ is held, nothing niced, no timer.
 | `pdf-render`       | `pdftoppm -r 144 -png` then scale to 1920x1080                                                                                                                                                                                                                                                                                                                                                                                                                                                               | one PNG media per page                                                                    |
 | `pptx-render`      | the render copy (pool task `pptx-render-copy`: shown slides only, External targets, macros and OLE binaries removed, outlines stripped), then `soffice --headless --convert-to pdf` hardened (design/21), then `pdf-render`                                                                                                                                                                                                                                                                                  | PNGs                                                                                      |
 | `pptx-text`        | part of `document`: `@ordo/pptx-scene` on the CPU pool (task `pptx-scene`, 150 slides per task; XML parts only in memory, media spilled and dropped), each slide's text objects in the page's 1920x1080 frame (uniform contain mapping), keyed by the slide each page shows (`pagesOf`: LibreOffice leaves hidden slides out)                                                                                                                                                                                | ExtractedText[] per page, `textAligned`                                                   |
-| `pptx-text-repair` | one-shot, queued at start-up while a stored legacy picture import has unchecked pages (boxes matched by list index before M3): re-reads the stored deck as `pptx-text` does, one revision per presentation; live-locked ones retried after End service, decks gone skipped (design/27 §11)                                                                                                                                                                                                                   | re-keyed `textBoxes`, `textAligned`                                                       |
-| `pptx-lo`          | heavy, after a native import (design/27 §5): render copy (art slides twice over forced white and yellow, picture-class slides, metafiles), soffice once, `pdftoppm -f k -l k` at 2 px per logical px, pool task `pptx-art` (alpha from the two pages, colour un-blended, cropped)                                                                                                                                                                                                                            | transparent art, page and metafile pictures; version 2 of the presentation (one revision) |
+| `pptx-text-repair` | one-shot, queued at startup while a stored legacy picture import has unchecked pages (boxes matched by list index before M3): re-reads the stored deck as `pptx-text` does, one revision per presentation; live-locked ones retried after End service, decks gone skipped (design/27 §11)                                                                                                                                                                                                                    | re-keyed `textBoxes`, `textAligned`                                                       |
+| `pptx-lo`          | heavy, after a native import (design/27 §5): render copy (art slides twice over forced white and yellow, picture-class slides, metafiles), soffice once, `pdftoppm -f k -l k` at 2 px per logical px, pool task `pptx-art` (alpha from the two pages, color un-blended, cropped)                                                                                                                                                                                                                             | transparent art, page and metafile pictures; version 2 of the presentation (one revision) |
 | `pptx-reference`   | heavy, 'Show PowerPoint picture': render copy of every shown slide, soffice once, `pdftoppm` per page                                                                                                                                                                                                                                                                                                                                                                                                        | `Slide.pptx.refMediaId`, `show: picture`                                                  |
 | `pptx-reimport`    | light, 'Re-import from PowerPoint' (design/27 §11): the native import's steps on the stored deck (only the slides asked for), merged into the presentation: unedited native slides and legacy pages rebuilt, edited ones kept, ids, notes, timings, backgrounds, sections, arrangements and objects added in ordo kept; then `pptx-lo` for the slides that wait (earlier follow-ups' pictures reused)                                                                                                        | one revision (`savedBy` `pptx-reimport`), or none when nothing changes                    |
 | `pro7-import`      | `packages/importers` (protobuf decode) in a `worker_threads` worker, 500 documents per task so the worker's 512 MB heap bounds a task, not the library (the playlists are a last task against the index of every document decoded); zip uploads are streamed from disk, media entries spilled to `tmp/`, documents capped at 256 MB in memory                                                                                                                                                                | presentations, playlists, media uploads                                                   |
@@ -499,7 +499,7 @@ makes the hub parse the deck itself (the job's log says why); the scene file is 
 saved or the import fails. Steps 3-5 are the import core's in `@ordo/importers` (`pptx-core.ts`,
 `pptx-scan.ts`, `pptx-geoms.ts`, `pptx-pictures.ts`, `pptx-ladder.ts`), which the browser's parse and the Pages
 demo share, so both paths store the same presentation. The job then stores the pictures the
-slides use (recoloured pictures and tiled fills baked into new prepared pictures first: ffmpeg decodes the
+slides use (recolored pictures and tiled fills baked into new prepared pictures first: ffmpeg decodes the
 source to RGBA at the size the bake needs, pool task `pptx-bake` applies the recipe and encodes a PNG, at
 most 16 MP in and out and 60 s, deduplicated by the source's hash and the recipe; design/27 §4), and saves
 version 1 of the presentation. In the same synchronous step it queues the heavy
@@ -583,7 +583,7 @@ Rollback to 0.13.0 (downgrade note): migration 17 only adds the `deck_fonts` tab
 data folder and never reads it. A deck's embedded faces are therefore invisible to 0.13.0: it does not list them, its
 Fonts tab cannot delete them, its upload or Google download of a family a deck embeds writes a library row and never
 replaces the deck's, and no deck draws with another deck's faces (every deck draws with the library's faces, as 0.13.0
-always did). Deleting a presentation on 0.13.0 leaves its faces behind, and the start-up sweep of 0.14.0 drops them.
+always did). Deleting a presentation on 0.13.0 leaves its faces behind, and the startup sweep of 0.14.0 drops them.
 One case loses a face: 0.13.0 releases a file when it deletes a library face and nothing it knows names the file, so a
 library face on the very same bytes as a deck's face, deleted on 0.13.0, takes the deck's file with it; 0.14.0 then
 drops that row at start and the deck draws with the library's faces until it is imported again. Upgrading again
@@ -681,10 +681,10 @@ warnings, the goLive quarantine list, socket limit closures, the CPU pool counte
 `GET /health` adds `library` (the library process state as the live process sees it), `processes` and
 `librarySnapshotBytes`: the size of a full `GET /library/snapshot`, which every operator downloads
 (design/27 §3.4). It is summed from the stored JSON in SQL (no entity is parsed; within a few bytes per
-entity of the real answer), at most every few seconds; past 32 MiB the hub logs once that the library
+entity of the real answer), at most every few seconds; past 32 MB the hub logs once that the library
 needs archiving, or the summary-only snapshot that design/27 leaves as a follow-up. A year of weekly
 17-slide imported sermon decks measures about 1.5 MB (the test keeps it under 6 MB). On a hub with accounts its sizes are
-rounded up to whole MiB (`roughSizes`), since `/health` is public and an exact size tells of a private save.
+rounded up to whole MB (`roughSizes`), since `/health` is public and an exact size tells of a private save.
 
 ## Bad data at the boundary
 
@@ -693,9 +693,9 @@ Design/25's table, as implemented in the hub:
 - **HTTP bodies**: every body schema is `.strict()` at the top level (unknown keys are 400) and bounded
   (string lengths, array sizes, numeric ranges). Entities may echo the server's `rev`, `createdAt` and
   `updatedAt`. The domain schemas carry generous bounds (ids 200 chars, text 20,000, 1,000 objects per
-  slide, 5,000 slides per section, coordinates ±100,000, colours 0..255 and alpha 0..1, durations a day).
-- **WebSocket from clients**: 64 KiB per message (an operator's `live.adopt` and `preview` up to 16 MiB;
-  the operator never sends either above 15 MiB, and a preview carries only the previewed slide's section,
+  slide, 5,000 slides per section, coordinates ±100,000, colors 0..255 and alpha 0..1, durations a day).
+- **WebSocket from clients**: 64 KB per message (an operator's `live.adopt` and `preview` up to 16 MB;
+  the operator never sends either above 15 MB, and a preview carries only the previewed slide's section,
   design/27 §3.4), a token bucket of 50 messages refilled at 50/s per socket. A socket that breaks a
   limit gets `bye too-large` or `bye rate-limited` and close 1008; others are unaffected.
 - **goLive**: every presentation is validated against the schema. A slide that fails is replaced by an
@@ -707,7 +707,7 @@ Design/25's table, as implemented in the hub:
   slides play in place (design/27 §8): those are left out with a `degraded` note at each cue of their
   slide, and the slide shows its poster.
 - **Files**: images up to 16384×16384, video and audio up to 4 h, video up to 8K (7680×4320), GIFs up to
-  20,000 frames, font files up to 256 tables, 4 MiB per table read, 64 MiB of WOFF2 table data. A file
+  20,000 frames, font files up to 256 tables, 4 MB per table read, 64 MB of WOFF2 table data. A file
   beyond a limit fails its media job with the reason and is not retried automatically.
 - **Settings**: read through their schema with defaults for missing fields (a document with a bad field
   keeps its valid fields; an invalid look or output is dropped from the list); writes check exactly one
@@ -716,18 +716,18 @@ Design/25's table, as implemented in the hub:
 
 ## The running service by reference
 
-Design/29 §2.3 M2 (live-by-ref). The resolved copy of the running service (`state.resolved`, up to 32 MiB) is
-named by its SHA-256 (`resolvedId`, the id golive-prepare's worker computes over the bytes it serialised) and kept
+Design/29 §2.3 M2 (live-by-ref). The resolved copy of the running service (`state.resolved`, up to 32 MB) is
+named by its SHA-256 (`resolvedId`, the id golive-prepare's worker computes over the bytes it serialized) and kept
 ONCE in two rows of `live.db`: `live_resolved (resolved_id, copy, bytes, json, saved_at)`, copy 0 and 1 holding the
 same bytes, each verified against the id and its length on every read. Everything else names the copy:
 
-- **The goLive's apply** (the take-over) writes the first row of the copy, the journal row
+- **The goLive's apply** (the takeover) writes the first row of the copy, the journal row
   `{"k":"goLive","resolvedId":...}`, the snapshot and the cue list's row in one transaction, then calls its listeners;
   the copy is parsed once from the prepared bytes, which the live service keeps as the copy's bytes. Nothing on the
-  live loop serialises the copy again. The copy's second row is written in a transaction of its own after the loop has
+  live loop serializes the copy again. The copy's second row is written in a transaction of its own after the loop has
   polled once more (two `setImmediate` hops): a GO pressed during the apply reaches its socket while the loop is
-  held, and is read and applied by that poll before the second write, not behind it (measured at 20 MiB with real
-  sockets, a GO 10 ms after the take-over: applied 288 ms after its press with the write beside the apply, 223-261 ms
+  held, and is read and applied by that poll before the second write, not behind it (measured at 20 MB with real
+  sockets, a GO 10 ms after the takeover: applied 288 ms after its press with the write beside the apply, 223-261 ms
   after: the apply's own time and nothing more). An event whose write fails (the data folder's disk is full) is
   applied all the same ([ADR 0019](../adr/0019-full-disk-live-in-memory.md), prd/08; until 0.16.0 it was not, and a
   full disk stopped every key): the state goes on in memory, the delta is sent, the caller gets its seq, and
@@ -742,13 +742,13 @@ same bytes, each verified against the id and its length on every read. Everythin
   might raise; `applyHubEvent` (the library's `prerender.add`) applies the picture in memory the same way.
   A start with the disk full comes up too: the job queue's tidying (`JobQueue.start`: jobs left running are queued
   again, old rows go) and the start of a queued job log a write that fails and try again every `JOBS_RETRY_MS` (30 s),
-  where they used to throw out of the library process's start, which the supervisor then restarted for ever.
+  where they used to throw out of the library process's start, which the supervisor then restarted forever.
 - **The snapshot** (at every goLive, End service and adopt, and every 5 s while the service changes) is the state
   without its copy and without its cue list, ending `,"cuesId":"<id>","resolvedId":"<id>"}`: a few kilobytes at any
-  size. The cue list (about 360 bytes a cue: 3.1 MB at 20 MiB) is built once at the goLive and never changes, so it
+  size. The cue list (about 360 bytes a cue: 3.1 MB at 20 MB) is built once at the goLive and never changes, so it
   has a row of its own, `live_cues (cues_id, bytes, json, saved_at)`, `cues_id` the SHA-256 of its bytes, written
   once per cue list in the same transaction as the goLive's snapshot and never by a periodic snapshot (which wrote
-  it twice before: its own row and the rotation's copy of the previous row, 10-19 ms at 6-20 MiB). The ids sit at
+  it twice before: its own row and the rotation's copy of the previous row, 10-19 ms at 6-20 MB). The ids sit at
   fixed places at the end of the row, so the collection reads them without parsing it. An idle state, or any state
   with `ORDO_LIVE_BYREF=off`, is written whole as before.
 - **Restore** reads both forms: a snapshot or goLive journal row that names a copy joins it from the rows (copy 0,
@@ -758,7 +758,7 @@ same bytes, each verified against the id and its length on every read. Everythin
   service: the cue list is built from the copy as the goLive's reducer built it (the replay of a journal-only goLive
   does the same), with a warning, and the next snapshot writes the row again. A whole (older) snapshot or row, and
   the first by-name form with the cue list inside the snapshot, are read as they are and named at the next
-  snapshot. The verified bytes are kept, so the first state sent after a restart serialises nothing.
+  snapshot. The verified bytes are kept, so the first state sent after a restart serializes nothing.
 - **Collection**: a copy's rows are deleted when the running service, a retained snapshot (the current and the two
   before it) and a goLive journal row newer than the oldest of those no longer name it, after each snapshot that
   rotated, each goLive, End service and adopt, and once at start: at most three ids, two rows each. A cue list's row
@@ -771,8 +771,8 @@ same bytes, each verified against the id and its length on every read. Everythin
   0.16.0 (d/svc 10b, `HELLO_PACING_ON`): the states hellos and resyncs ask for are sent four a loop turn; a socket
   whose state is queued is sent no delta before it (its state is built when sent and holds them). d/svc 10a
   (`CUES_IN_WORKER_ON`): the goLive worker also returns the cue list's bytes and SHA-256, so the live loop writes the
-  cue list's row without serialising or hashing it (the same bytes and id).
-- **Roll-back**: a hub from before this reads a snapshot without its copy as invalid and starts idle, so rolling the
+  cue list's row without serializing or hashing it (the same bytes and id).
+- **Rollback**: a hub from before this reads a snapshot without its copy as invalid and starts idle, so rolling the
   hub back while a service runs does not bring that service back; update and roll back between services (the older
   hub opens the folder cleanly, it ignores the new table). `ORDO_LIVE_BYREF=off` writes and sends the whole forms for
   as long as a venue wants; a data folder written either way restores either way.
@@ -785,41 +785,41 @@ The one-process hub (tests, development) keeps its live tables in `ordo.db`; the
 Imported PowerPoint slides are about ten times larger than picture slides, so every path that carries a
 whole presentation has a budget (design/27 §3.4, `packages/domain/src/size.ts`):
 
-- A native import stays within 8 MiB (4 MiB until the owner's answer of 2026-11-20, Q1.c): a slide over 64 KB, and every slide once the presentation passes its
+- A native import stays within 8 MB (4 MB until the owner's answer of 2026-11-20, Q1.c): a slide over 64 KB, and every slide once the presentation passes its
   budget, becomes compact picture class (logged, counted on the import card).
   <!-- m9:ladder -->
   Since M9's budget ladder (`pptx/ladder.ts`, design/27 M9) a hub without LibreOffice makes no slide a
   picture for a budget: a slide over 64 KB as stored is re-gridded, then loses its largest text formatting,
-  then its largest decorations (`fitSlideBudget`), the tail past 6 MiB (3 MiB before) is stored minimal (text, pictures,
+  then its largest decorations (`fitSlideBudget`), the tail past 6 MB (3 MB before) is stored minimal (text, pictures,
   background), and what is left out is listed in `Slide.pptx.missing` and counted in the result's
   `simplified`. A hub with LibreOffice keeps LibreOffice's page instead for a slide over 64 KB that would lose
   formatting or decorations (picture class, as before M9; `ImportCore.pageForBudget`), so it never shows less
   than a hub without it; its tail is minimal too. A slide whose conversion fails keeps its text (the rescue).
   <!-- /m9:ladder -->
-- The running service at goLive (design/29 D13): a resolved playlist over 32 MiB (`GOLIVE_MAX_BYTES`) is
+- The running service at goLive (design/29 D13): a resolved playlist over 32 MB (`GOLIVE_MAX_BYTES`) is
   refused (W58: "This service is too large to go live (40 MB). Split the longest presentations into smaller
-  ones."); one over 6 MiB (`GOLIVE_SLOW_BYTES`, the size whose first save on a screen passes the 33 ms GO
-  lead; 3 MiB until the owner's answer of 2026-11-21, Q16.b, who wrote "6mb", read as 6 MiB) goes live with
+  ones."); one over 6 MB (`GOLIVE_SLOW_BYTES`, the size whose first save on a screen passes the 33 ms GO
+  lead; 3 MB until the owner's answer of 2026-11-21, Q16.b, who wrote "6mb", read as 6 MB) goes live with
   W59's critical line as a `degraded` entry (`cueIndex` -1): "Going live with this service takes a few
-  seconds on the screens. Go live before the service starts." Both are defaults until a venue PC confirms
-  them (owner question 14). The operator still never sends a hand-back above 15 MiB (design/17 "Hub
-  returns"); the takeover warning above 12 MiB is gone (design/29 A10).
-- `preview` carries only the previewed slide's section; the editor warns on save above 8 MiB and refuses
-  above the 32 MiB body limit.
+  seconds on the screens. Go live before the service starts." Both are defaults until a booth computer confirms
+  them (owner question 14). The operator still never sends a hand-back above 15 MB (design/17 "Hub
+  returns"); the takeover warning above 12 MB is gone (design/29 A10).
+- `preview` carries only the previewed slide's section; the editor warns on save above 8 MB and refuses
+  above the 32 MB body limit.
 - Revisions are full copies (design/11 "Revisions"): an imported presentation of 1 MB edited often costs
   up to 50 MB of revision rows.
-  At the 8 MiB budget that is up to 400 MB for one deck. The History list used to parse every kept revision
-  (57 revisions of 8 MiB: 5.4 s and a 2.2 GiB peak in the library process, measured at the raise, design/27
+  At the 8 MB budget that is up to 400 MB for one deck. The History list used to parse every kept revision
+  (57 revisions of 8 MB: 5.4 s and a 2.2 GB peak in the library process, measured at the raise, design/27
   §3.4); it now reads a summary per revision ("Storage": `revision_summaries`) and no body, so what stays to
   watch is the disk, not the list.
 - `GET /health` reports the library snapshot's size (Logging and diagnostics).
 
 <!-- prerender-store:sizes -->
 
-- **A presentation's files, 1 GiB** (design/29 A24, W29; `PRERENDER_BUDGET_BYTES`): the bytes of the files only its
+- **A presentation's files, 1 GB** (design/29 A24, W29; `PRERENDER_BUDGET_BYTES`): the bytes of the files only its
   saved versions name (slide pages and heads, shape files and pictures, each file once; a file two presentations
   name counts for neither, so a duplicate costs nothing), read from the indexes. Past it a picture first drops the
-  pictures of the oldest versions' keys (never a current key, never a current slide's stand-by); when that frees too
+  pictures of the oldest versions' keys (never a current key, never a current slide's standby); when that frees too
   little the picture is refused, 507 `budget` with `usedBytes` and `limitBytes`, and the screens draw the slide.
   Slide pages, heads and shape files are never refused for the budget (the only copy of a big slide); they count, so
   the picture routes feel them. The listing and `GET /health` (`budgetLimitBytes`, `budgetUsedBytes`: the largest
@@ -831,22 +831,22 @@ whole presentation has a budget (design/27 §3.4, `packages/domain/src/size.ts`)
 
 ## Configuration
 
-`ORDO_LIVE_BYREF` (`on` by default and when unset; `off`; any other value is on with a start-up warning): the
+`ORDO_LIVE_BYREF` (`on` by default and when unset; `off`; any other value is on with a startup warning): the
 running service is kept and sent by reference ("The running service by reference" above). Read once at start.
 
 <!-- store-2:config -->
 
 `ORDO_PRERENDER` (`auto` by default and when unset; `on`; `off`; `1`, `true` and `yes` are on, `0`, `false` and `no` are off; any
-other value is auto with a start-up warning): the release's one switch for pictures of heavy slides, read once at start by
+other value is auto with a startup warning): the release's one switch for pictures of heavy slides, read once at start by
 each hub process (a change needs a restart). `auto` follows the release's own switch, the domain constant `PRERENDER_ON` (true since B1, 0.13.0: a hub on auto, the
 demo's VM hub included, is on); before
 the release's switch commit it is the 0.10.0 hub (operators are told off, the picture line of a Go-live check is not judged, and
 the store stays open: a picture is accepted and keys are computed). `on` turns the release's pictures on whatever the build
 says. `off` closes what the release adds: a picture is refused (503 `prerender_off`), no key is computed (a save writes no key
-row; the start-up scan of the next start that is not off fills what was saved meanwhile, two minutes after it starts), a
+row; the startup scan of the next start that is not off fills what was saved meanwhile, two minutes after it starts), a
 goLive lists no picture rows and no key set and judges no 'not pre-rendered yet' line, and operators are told off, so they
 make no pictures. Nothing stored is deleted by off: records, picture rows and picture files stay, unused; each presentation's
-1 GiB picture budget and the collection in report mode apply as before. The hub logs one plain sentence at start for off, and the
+1 GB picture budget and the collection in report mode apply as before. The hub logs one plain sentence at start for off, and the
 warning for a value it does not understand.
 <!-- /store-2:config -->
 <!-- import-whole:begin config -->
@@ -861,46 +861,46 @@ them so) and true would keep them whole on such a hub too (Q27.a). With the swit
 <!-- b2b5:switches -->
 
 `ORDO_PRERENDER_MOVING` (B2, ADR 0018; `auto` by default and when unset; `on`; `off`; the same spellings as
-`ORDO_PRERENDER`; any other value is auto with a start-up warning): pictures of heavy slides with something moving in
+`ORDO_PRERENDER`; any other value is auto with a startup warning): pictures of heavy slides with something moving in
 them (a clip in the slide, step text, a song's lyric box, a moving own background): the still part is pictured and the
 moving part (the slide's live set) is drawn live on top on the screens. `auto` follows the domain constant
 `PRERENDER_ANCHORED` (true since B2). It is effective only under `ORDO_PRERENDER` (`movingOn`: with `ORDO_PRERENDER` off it
 is off too), read once at start by each hub process (a change needs a restart), and told to operators as
 `prerender.moving` in `GET /capabilities`, which the operator's import, parse and baker follow. Off is today's
-behaviour: no import keeps a moving slide whole, a save re-plans nothing, a goLive lists no picture row and no 'not
+behavior: no import keeps a moving slide whole, a save re-plans nothing, a goLive lists no picture row and no 'not
 pre-rendered yet' line for a slide whose record has a live set, so it is drawn live, and the keys job keys every record
 as before; nothing stored is changed or deleted (records with a live set stay, unused). A setting other than auto is
-said in one start-up line.
+said in one startup line.
 
 `ORDO_EMBEDDED_FONTS` (B3; `auto` by default and when unset; `on`; `off`; the same spellings; any other value is auto
-with a start-up warning): a PowerPoint deck's own embedded faces (EOT, MTX, obfuscated) are decoded at import, in the
-CPU pool only and within the import's bounds (64 MiB decoded per face, 256 MiB per import, 20 s per face), stored as
+with a startup warning): a PowerPoint deck's own embedded faces (EOT, MTX, obfuscated) are decoded at import, in the
+CPU pool only and within the import's bounds (64 MB decoded per face, 256 MB per import, 20 s per face), stored as
 library `Font` rows scoped to that presentation (`Font.scope`) and used for that deck only: its slides, thumbnails,
-editor, picture keys and the screens ("Fonts on outputs" above). A face whose licence forbids embedding (OpenType `fsType` restricted with neither
+editor, picture keys and the screens ("Fonts on outputs" above). A face whose license forbids embedding (OpenType `fsType` restricted with neither
 preview nor editable set) is skipped and listed as not used. `auto` follows pptx-scene's constant `EMBEDDED_FONTS_ON`
 (true since B3). It is read once at start by each hub process (a change needs a restart); a setting other than auto is said
-in one start-up line. Off is today's behaviour: an import decodes nothing and logs that the faces were not used, and
+in one startup line. Off is today's behavior: an import decodes nothing and logs that the faces were not used, and
 every list a client, an output or a picture key reads leaves scoped rows out (`GET /fonts`, the snapshot and deltas,
 the goLive fonts, and the keys, which are then 0.13.0's byte for byte). Nothing stored is deleted by off: scoped rows
 and their files stay, unused, are still dropped with their presentation and copied with a duplicate, and come back
 when the switch is on again.
 
 `ORDO_BROWSER_FONTS` (C4; `auto` by default and when unset; `on`; `off`; the same spellings; any other value is auto
-with a start-up warning): the operator's browser parse decodes a deck's embedded faces too, with the hub's own decoder
+with a startup warning): the operator's browser parse decodes a deck's embedded faces too, with the hub's own decoder
 (`@ordo/importers/fonts/`, in a font decode worker the import worker starts only for a deck that lists such faces, one
 face at a time within the hub's bounds), measures its tables with them and names them in its scene; the hub keeps that
 scene only when those are exactly the faces it decoded itself, else it parses the deck itself. The hub still decodes and
 stores only its own bytes: browser-decoded bytes are never uploaded. Effective only under ORDO_EMBEDDED_FONTS (both on:
 `embeddedFonts.browser` in `GET /capabilities`). `auto` follows pptx-scene's constant `BROWSER_FONTS_ON` (true since
 C4). It is read
-once at start by each hub process; a setting other than auto is said in one start-up line. Off is 0.14.0's behaviour:
+once at start by each hub process; a setting other than auto is said in one startup line. Off is 0.14.0's behavior:
 the operator starts no decode worker and its scene names no face, and the hub refuses a browser scene for a deck with
 embedded faces and parses the deck itself. Nothing is stored by it.
 <!-- /b2b5:switches -->
 
 Environment variables: `ORDO_DOMAIN` (`<venue>.synology.me`), `ORDO_DATA=/data`,
 `ORDO_TRUSTED_PROXY` (DSM's address), `ORDO_TZ`, `ORDO_PORT=8080`,
-`ORDO_ALLOWED_HOSTS` (optional extra host names), `ORDO_GOOGLE_CLIENT_ID` and `ORDO_GOOGLE_CLIENT_SECRET` (both: people sign in with
+`ORDO_ALLOWED_HOSTS` (optional extra hostnames), `ORDO_GOOGLE_CLIENT_ID` and `ORDO_GOOGLE_CLIENT_SECRET` (both: people sign in with
 Google), `ORDO_ADMIN_EMAILS` (admins at every sign-in), `ORDO_ACCOUNTS=on` (accounts without Google, for the demo and tests), `ORDO_CHROMIUM` and `ORDO_CHROMIUM_SANDBOX`
 (the pptx-preview renderer's browser), `ORDO_CPU_WORKERS` (worker threads for
 CPU-heavy parsing, 1 to 8, default 1), `ORDO_SINGLE_PROCESS=1` (one process instead of the
@@ -909,7 +909,7 @@ development and tests only `ORDO_DEV_PIN`, `ORDO_APPS_DIR` and `ORDO_GOOGLE_TEST
 `ORDO_DOMAIN=localhost`). The supervisor sets
 `ORDO_INTERNAL_SECRET`, `ORDO_LIBRARY_URL`, `ORDO_LIVE_URL` and `ORDO_LIVE_LOCKS` for its
 children; they are not configuration. `ORDO_PACE_GRACE_MS` (default 120000): how long held heavy jobs keep
-waiting after End service (design/28 P0, "Jobs paced while live" below). Settings that switch behaviour are settings, not environment
+waiting after End service (design/28 P0, "Jobs paced while live" below). Settings that switch behavior are settings, not environment
 variables (design/24): `settings.phones.enabled` ("Phones are used during services", Settings → PINs and phones, off by
 default) makes the library process hold heavy jobs while a service is live and both processes need the
 `x-ordo` header on writes from signed-in full sessions (design/28 P0); each process caches it and follows the
@@ -939,17 +939,17 @@ Unset or any other value follows the build constant. Read once at start.
 <!-- prerender-store:floor -->
 
 `ORDO_MIN_FREE_GB` (r2b sub-wave 2, design/29 §1.3 A25, W44): the free-space floor of the data volume, a whole
-number of GB from 0 to 10,000; unset, it is 5 % of the volume, never less than 5 GiB and never more than 25 GiB
+number of GB from 0 to 10,000; unset, it is 5% of the volume, never less than 5 GB and never more than 25 GB
 (a shared NAS volume of 4 TB would otherwise refuse every upload under 200 GB free). Below it every route that
 stores a user's file (media upload, resumable create and chunks, an SVG's still, font upload and download, the
 PowerPoint, PDF, ProPresenter and SongSelect imports, the PDF of reference pictures, a re-import from a stored
 deck, and the slide-file and picture routes) answers `507` with the reason `disk`, `freeBytes` and `floorBytes`
 and W44's sentence; saving a presentation or a playlist, settings, deleting, GO and everything on the live
-process go on. 0 turns the floor off (one start-up line says so; the value the hubs that tests, e2e specs, the demo
+process go on. 0 turns the floor off (one startup line says so; the value the hubs that tests, e2e specs, the demo
 seed and the fidelity tool start use, except the tests of the floor itself, design/23 "Multi-origin in tests": a
-volume with less free than the floor, 5 % of the volume and 5 to 25 GiB, would refuse their first upload; a
+volume with less free than the floor, 5% of the volume and 5 to 25 GB, would refuse their first upload; a
 development hub on such a volume sets it too, `ORDO_MIN_FREE_GB=0 pnpm dev`); anything else is the computed floor
-with one start-up warning. The volume is read with `statfs` at most once per 2 s, every 30 s by the library process,
+with one startup warning. The volume is read with `statfs` at most once per 2 s, every 30 s by the library process,
 and the floor fails open: a volume that does not answer is one warning and no refusal. `GET /health` carries
 `diskFreeBytes` and `diskFloorBytes` (numbers only), relayed from the library process on its stats message.
 <!-- /prerender-store:floor -->
@@ -971,7 +971,7 @@ HTTP and on the WebSocket upgrade. Behind the trusted proxy the browser's host a
 
 `ORDO_LIBREOFFICE` (design/27 M9): `auto` (the default: `soffice`, else `libreoffice`, on the PATH), `off`
 (also `0`, `false`, `no`: no office code runs on a deck), or soffice's absolute path; anything else is a
-start-up warning and auto. The library process looks the tools up at start and asks their version in the
+startup warning and auto. The library process looks the tools up at start and asks their version in the
 background (soffice through its hardened command, 30 s), logging one line each (`libreoffice: available
 (LibreOffice 24.2.7.2)`, or `libreoffice: absent: ordo draws PowerPoint slides itself; …`). Without
 LibreOffice the native import leaves nothing waiting: no `pptx-lo` follow-up is queued, and what ordo cannot

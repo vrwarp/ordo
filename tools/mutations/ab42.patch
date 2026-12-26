@@ -9,7 +9,7 @@ diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
        if (!go) return;
        let decodeStartAt: number | undefined;
        const timer = setTimeout(
--        () => abort.abort(new UnavailableError('picture read timed out')),
+-        () => abort.abort(new UnavailableError('image read timed out')),
 +        () => undefined,
          PICTURE_READ_TIMEOUT_MS,
        );

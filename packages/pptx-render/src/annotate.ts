@@ -1254,7 +1254,7 @@ async function renameMedia(
     });
     if (next !== types) zip.file('[Content_Types].xml', next);
   }
-  notes.push(`${renames.size} picture(s) renamed for pptx-preview, which loads only media named image*`);
+  notes.push(`${renames.size} image(s) renamed for pptx-preview, which loads only media named image*`);
   return true;
 }
 
@@ -1399,10 +1399,10 @@ export async function stripColorProfiles(
       stripped++;
     }
   }
-  if (stripped) notes.push(`${stripped} picture colour profile(s) removed`);
+  if (stripped) notes.push(`${stripped} image color profile(s) removed`);
   if (spent)
     notes.push(
-      `colour profiles: pictures past ${Math.round(budget / 1024 / 1024)} MB in all are left as they are`,
+      `color profiles: images past ${Math.round(budget / 1024 / 1024)} MB in all are left as they are`,
     );
   return stripped > 0;
 }
@@ -1774,7 +1774,7 @@ export async function applyColorOverrides(zip: JSZip, notes: string[]): Promise<
     let newLayout = copies.get(`${layout}|${key}`);
     if (!newLayout) {
       if (made >= MAX_OVERRIDE_COPIES) {
-        notes.push(`${slide}: colour mapping left to its master (more than ${MAX_OVERRIDE_COPIES} copies)`);
+        notes.push(`${slide}: color mapping left to its master (more than ${MAX_OVERRIDE_COPIES} copies)`);
         continue;
       }
       let newMaster = copies.get(`${master}|${key}`);

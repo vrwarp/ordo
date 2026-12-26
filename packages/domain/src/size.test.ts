@@ -192,9 +192,9 @@ describe('size estimates (design/27 §3.4)', () => {
 
   it('formats sizes for people', () => {
     expect(formatBytes(512)).toBe('512 bytes');
-    expect(formatBytes(640 * KiB)).toBe('640 KiB');
-    expect(formatBytes(13.26 * MiB)).toBe('13.2 MiB');
-    expect(formatBytes(15 * MiB + 1)).toBe('15.0 MiB');
+    expect(formatBytes(640 * KiB)).toBe('640 KB');
+    expect(formatBytes(13.26 * MiB)).toBe('13.2 MB');
+    expect(formatBytes(15 * MiB + 1)).toBe('15.0 MB');
     expect(formatBytes(Number.NaN)).toBe('0 bytes');
   });
 

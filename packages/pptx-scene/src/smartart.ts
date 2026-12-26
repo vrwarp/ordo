@@ -296,7 +296,7 @@ export function smartArtDrawing(
   // draw: then nothing draws anything for it.
   if (!holdsShape(tree)) {
     if (!modelHoldsContent(ctx, source, frame)) {
-      ctx.log('a SmartArt graphic holds no shapes, text or pictures: nothing is drawn');
+      ctx.log('a SmartArt graphic holds no shapes, text, or images: nothing is drawn');
       return 'blank';
     }
     ctx.log('a SmartArt drawing holds no shapes: LibreOffice lays the diagram out');

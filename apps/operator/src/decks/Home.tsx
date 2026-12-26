@@ -32,7 +32,7 @@ const plainMenu =
     ...(p.folderId
       ? [
           {
-            label: 'Take out of its folder',
+            label: 'Remove from folder',
             disabled: locked,
             onSelect: () => void patchDeck(p, { folderId: undefined }),
           },
@@ -101,7 +101,7 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
   const media = useMediaLookup();
   const menu = useMemo(() => plainMenu(folders), [folders]);
   const newFolder = async () => {
-    const name = prompt('Name of the new folder')?.trim();
+    const name = prompt('New folder name')?.trim();
     if (!name) return;
     try {
       upsertLocal('folders', await api<Folder>('/folders', { method: 'POST', json: { name } }));
@@ -163,11 +163,11 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
               <p>No deck has “{q}” in its name or on a slide.</p>
             ) : (
               <>
-                <h2>{folder ? 'This folder is empty' : 'Make your first deck'}</h2>
+                <h2>{folder ? 'This folder is empty' : 'Create your first deck'}</h2>
                 <p className="muted">
                   {phone
                     ? 'Start a new one above.'
-                    : 'Start a new one, or drop a PowerPoint, Google Slides (.pptx) or PDF file here.'}
+                    : 'Start a new one, or drop a PowerPoint, Google Slides (.pptx), PDF, or deck (.ordo) file here.'}
                 </p>
               </>
             )}

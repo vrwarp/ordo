@@ -116,7 +116,7 @@ test('a scene chosen for a song moves on the screen, and one switch makes it a s
     location.hash = `#/edit/${id}`;
   }, songId);
   await openPicker(page);
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Pictures', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Images', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Generated', exact: true })).toHaveCount(
     0,
   );
@@ -229,7 +229,7 @@ test('a scene is adjusted, and a mix made from nothing', async ({ page }) => {
   await mixer(page).getByRole('button', { name: 'Gothic window' }).click();
   await mixer(page).getByLabel('It moves').selectOption('On and on to the right');
   await page.screenshot({ path: test.info().outputPath('shadow.png') });
-  await layer(page, 'Colours');
+  await layer(page, 'Colors');
   await mixer(page).getByRole('button', { name: 'Iris', exact: true }).click();
   await previewShown(page);
   await page.screenshot({ path: test.info().outputPath('mixer.png') });
@@ -282,7 +282,7 @@ test('a scene is adjusted, and a mix made from nothing', async ({ page }) => {
   await layer(page, 'Pattern');
   await mixer(page).getByRole('button', { name: 'Rings on water', exact: true }).click();
   await mixer(page).getByLabel('How it blends').selectOption({ label: 'Screen' });
-  await layer(page, 'Colours');
+  await layer(page, 'Colors');
   await mixer(page).getByLabel('Surface tone').selectOption('light');
   await expect(mixer(page).locator('.mixer-words')).toHaveClass(/\blight\b/);
   await layer(page, 'Movement and place');

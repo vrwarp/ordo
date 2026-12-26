@@ -1,49 +1,49 @@
 # Deploying the ordo hub on a Synology NAS
 
-The hub is a single container (`vrwarp/ordo-hub`) that serves the API, the WebSocket and the operator,
-output and stage apps. TLS is terminated by DSM's reverse proxy. Background: `docs/design/22-deployment.md`
+The hub is a single container (`vrwarp/ordo-hub`) that serves the API, the WebSocket, and the operator,
+output, stage, and Decks apps. TLS is terminated by DSM's reverse proxy. Background: `docs/design/22-deployment.md`
 and `docs/design/21-security.md`.
 
 ## 1. Hostnames and certificate (do this first)
 
 The apps run on separate origins under your DDNS name, written `<venue>.synology.me` below:
 
-| Host                                 | Serves                     |
-| ------------------------------------ | -------------------------- |
-| `op.<venue>.synology.me`             | Operator app (also `hub.`) |
-| `out1.` … `out6.<venue>.synology.me` | Output windows             |
-| `stage.<venue>.synology.me`          | Stage display              |
-| `decks.<venue>.synology.me`          | Decks, for speakers        |
+| Host                               | Serves                     |
+| ---------------------------------- | -------------------------- |
+| `op.<venue>.synology.me`           | Operator app (also `hub.`) |
+| `out1.`–`out6.<venue>.synology.me` | Output windows             |
+| `stage.<venue>.synology.me`        | Stage display              |
+| `decks.<venue>.synology.me`        | Decks, for speakers        |
 
 **None of these names is required.** The bare `<venue>.synology.me` serves everything by path: Booth at `/`, Decks at `/decks/`,
 and the output and stage windows that Booth opens at `/output/` and `/stage/`. With only the bare name, one certificate without
-a wildcard, one reverse proxy rule (section 4) and one return address at Google (section 6) are enough. What the names add:
+a wildcard, one reverse proxy rule (section 4), and one return address at Google (section 6) are enough. What the names add:
 
-- `op.` with `out1.` … `out6.` (one for each output you use) and `stage.`, if you have a stage display: Chrome runs each window
+- `op.` with `out1.`–`out6.` (one for each output you use) and `stage.`, if you have a stage display: Chrome runs each window
   in a process of its own, so a busy or crashed Booth page does not disturb the screens. Recommended where services are run. Set
   these up together: Booth opened at `op.` opens its windows at `out<k>.` and `stage.`.
-- `decks.`: a sign-in of its own. On the bare name Booth and Decks share one per browser: signing in to or out of one does the
-  same to the other. On the booth computer do not sign in to Decks there during a service. With `op.`, set up `decks.` too, as
+- `decks.`: a sign-in of its own. On the bare name, Booth and Decks share one per browser: signing in to or out of one does the
+  same to the other. On the booth computer, do not sign in to Decks there during a service. With `op.`, set up `decks.` too, as
   Booth at `op.` links to it.
 - `hub.`: only another name for `op.`; leave it out.
 
-1. DSM, Control Panel, External Access, DDNS: confirm the name and that `op.<venue>.synology.me` resolves
+1. DSM → Control Panel → External Access → DDNS: confirm the name and that `op.<venue>.synology.me` resolves
    from outside the LAN.
-2. DSM, Control Panel, Security, Certificate: add a Let's Encrypt certificate for `<venue>.synology.me`
+2. DSM → Control Panel → Security → Certificate: add a Let's Encrypt certificate for `<venue>.synology.me`
    with the wildcard `*.<venue>.synology.me`. If DSM refuses the wildcard, see design/22 for the
    Cloudflare fallback. Only `ORDO_DOMAIN` changes.
 
 ## 2. Data folder
 
-Create `/volume1/docker/ordo/data`. The container runs as uid 1000 (`node`), so give that uid write
-access (File Station, Properties, Permission, or `sudo chown -R 1000:1000 /volume1/docker/ordo/data`
+Create `/volume1/docker/ordo/data`. The container runs as UID 1000 (`node`), so give that UID write
+access (File Station → Properties → Permission, or `sudo chown -R 1000:1000 /volume1/docker/ordo/data`
 over SSH). Inside it the hub creates:
 
 | Path               | What                                                                                                                                                       |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ordo.db`          | The library: presentations, playlists, media records, settings, PINs and sessions (with `-wal` and `-shm` beside it)                                       |
+| `ordo.db`          | The library: presentations, playlists, media records, settings, PINs, and sessions (with `-wal` and `-shm` beside it)                                      |
 | `live.db`          | The live process's own database: the live journal and snapshots, and its copies of the library's settings and recently live playlists (with `-wal`/`-shm`) |
-| `supervisor.json`  | Pids, states and restart counts of the two hub processes, rewritten on every change (informative only)                                                     |
+| `supervisor.json`  | PIDs, states, and restart counts of the two hub processes, rewritten on every change (informational only)                                                  |
 | `media/`, `fonts/` | Content-addressed files                                                                                                                                    |
 | `uploads/`         | Uploads in progress (resumable uploads keep theirs for 7 days; temp files of interrupted ones are removed at start)                                        |
 | `tmp/`             | Scratch files of running jobs (emptied at start)                                                                                                           |
@@ -55,7 +55,7 @@ not part of a backup: it holds the state of a service in progress, which a resto
 
 ## 3. Compose project
 
-Container Manager, Project, Create, with `deploy/compose.yaml` from this repo.
+Container Manager → Project → Create, with `deploy/compose.yaml` from this repo.
 
 The `image` tag must be one that is published on [Docker Hub](https://hub.docker.com/r/vrwarp/ordo-hub/tags),
 or the pull fails with `manifest unknown`. The project uses `edge`, the newest build of `main`: each time the project is built
@@ -69,12 +69,12 @@ Set:
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ORDO_DOMAIN`                                        | `<venue>.synology.me`                                                                                                                                                                    |
 | `ORDO_TRUSTED_PROXY`                                 | `172.16.0.0/12` (requests from DSM's reverse proxy arrive from the Docker bridge). Only these addresses may set `X-Forwarded-For`/`-Proto`                                               |
-| `ORDO_TZ`                                            | The venue's IANA time zone, e.g. `America/Los_Angeles`. Seeds Settings → General → Time zone on first run; that setting is the one source afterwards (countdowns and the nightly backup) |
-| `ORDO_ALLOWED_HOSTS`                                 | Optional, comma separated. Extra host names the hub answers for besides `ORDO_DOMAIN` and its labels, `localhost` and loopback; any other `Host` gets 421                                |
+| `ORDO_TZ`                                            | The venue's IANA time zone, e.g., `America/Los_Angeles`. Seeds Settings → General → Time zone on first run; that setting is the one source afterward (countdowns and the nightly backup) |
+| `ORDO_ALLOWED_HOSTS`                                 | Optional, comma-separated. Extra hostnames the hub answers for besides `ORDO_DOMAIN` and its labels, `localhost`, and loopback; any other `Host` gets 421                                |
 | `ORDO_PORT`                                          | `8080`, the port inside the container; leave it. For another NAS port change only the left-hand number in `ports` (`127.0.0.1:6736:8080`) and the reverse proxy's destination            |
-| `ORDO_IMPORT_ROOTS`                                  | Optional, colon separated. Folders `POST /import/pro7 {path}` may read from (default `/data/import:/import`)                                                                             |
+| `ORDO_IMPORT_ROOTS`                                  | Optional, colon-separated. Folders `POST /import/pro7 {path}` may read from (default `/data/import:/import`)                                                                             |
 | `ORDO_GOOGLE_CLIENT_ID`, `ORDO_GOOGLE_CLIENT_SECRET` | Optional. Both together turn on accounts: people sign in with Google (section 6). Without them the hub has PINs only                                                                     |
-| `ORDO_ADMIN_EMAILS`                                  | With accounts: the first admins' Google addresses, comma separated. They are admins at every sign-in, so nobody can lock them out                                                        |
+| `ORDO_ADMIN_EMAILS`                                  | With accounts: the first admins' Google email addresses, comma-separated. They are admins at every sign-in, so nobody can lock them out                                                  |
 
 The client secret and the addresses stay in the project on the NAS. They are not in the database and not in its backups.
 Do not put them in a file that is shared or committed.
@@ -84,26 +84,26 @@ Never set `ORDO_DEV_PIN` in production.
 
 ## 4. DSM reverse proxy rules
 
-Control Panel, Login Portal, Advanced, Reverse Proxy. Create one rule per hostname you use
-(section 1): the bare `<venue>.synology.me`, and `op`, `decks`, `stage`, `out1` … `out6`.
+Control Panel → Login Portal → Advanced → Reverse Proxy. Create one rule per hostname you use
+(section 1): the bare `<venue>.synology.me`, and `op`, `decks`, `stage`, and `out1`–`out6`.
 
 | Field                                  | Value                                                               |
 | -------------------------------------- | ------------------------------------------------------------------- |
 | Source protocol / hostname / port      | HTTPS / `<name>.<venue>.synology.me` / 443, enable HSTS             |
 | Destination protocol / hostname / port | HTTP / `localhost` / 8080                                           |
-| Custom header (Create, WebSocket)      | adds `Upgrade: $http_upgrade` and `Connection: $connection_upgrade` |
+| Custom header (Create → WebSocket)     | adds `Upgrade: $http_upgrade` and `Connection: $connection_upgrade` |
 | Custom header                          | `X-Forwarded-Proto: https`                                          |
 | Custom header                          | `X-Forwarded-Host: $host`                                           |
-| Advanced Settings, proxy timeouts      | 3600 s (connect, send and read), so WebSockets are not cut          |
-| Advanced Settings, max body size       | large enough for video uploads, or use the resumable upload API     |
+| Advanced Settings → proxy timeouts     | 3600 s (connect, send, and read), so WebSockets are not cut         |
+| Advanced Settings → max body size      | large enough for video uploads, or use the resumable upload API     |
 
-Assign the wildcard certificate to every rule (Security, Certificate, Settings).
+Assign the wildcard certificate to every rule (Security → Certificate → Settings).
 
-The hub picks the app by the `Host` label: `op`/`hub` serve the operator, `out<k>` serve the output app,
-`stage` serves the stage display. Behind the proxy the browser's host arrives in `X-Forwarded-Host`, which
-the hub honours only from `ORDO_TRUSTED_PROXY` addresses. Every host serves `/api/v1/*` and `/ws`. A
-plain-HTTP request that comes through the trusted proxy is redirected to HTTPS. Requests for any other
-host name are refused with 421.
+The hub picks the app by the `Host` label: `op`/`hub` serve the operator, `decks` serves Decks, `out<k>` serve
+the output app, and `stage` serves the stage display. Behind the proxy the browser's host arrives in
+`X-Forwarded-Host`, which the hub honors only from `ORDO_TRUSTED_PROXY` addresses. Every host serves `/api/v1/*`
+and `/ws`. A plain-HTTP request that comes through the trusted proxy is redirected to HTTPS. Requests for any
+other hostname are refused with 421.
 
 ## 5. First run
 
@@ -112,11 +112,11 @@ the Operate PIN and the Edit PIN (6 to 12 digits, different from each other). Se
 PINs exist. To change PINs later, an Operate session calls `PUT /api/v1/auth/pins`.
 
 With accounts (section 6), the operate PIN is the booth's PIN. Five wrong PINs from one IP lock that IP out for 15 minutes; each attempt counts as soon as it arrives, so
-five sent at once are all the tries an address gets. Fifty wrong PINs from public addresses lock the login
+five sent at once are all the tries an address gets. Fifty wrong PINs from public addresses lock sign-in
 for every public address for 15 minutes; addresses on the venue's own network (10/8, 172.16/12, 192.168/16,
 loopback, link-local, IPv6 ULA) are never locked by them, so a scanner on the public name cannot lock out the
-venue PC or a phone on church Wi-Fi. Each LAN address keeps its own five (design/21 "Authentication"; the
-trade-off is design/28 §4). Lockouts are logged with the IP.
+booth computer or a phone on church Wi-Fi. Each LAN address keeps its own five (design/21 "Authentication"; the
+tradeoff is design/28 §4). Lockouts are logged with the IP.
 
 ## 6. Accounts: people sign in with Google
 
@@ -128,7 +128,7 @@ Google account, decks can be private, and the operate PIN can be limited to the 
 
 1. Accounts need ordo **0.21.0 or later**. If the hub is older, upgrade it first (section 9): an older one ignores
    what follows and says nothing. `https://op.<venue>.synology.me/api/v1/auth/me` answers with the `version` that runs.
-2. Make a backup (section 8), and copy `ordo-….db` and its `media-manifest-….json` from `backups/` to **another folder**: the hub deletes
+2. Make a backup (section 8), and copy `ordo-*.db` and its `media-manifest-*.json` from `backups/` to **another folder**: the hub deletes
    backups after 30 days. A version of ordo from before accounts does not know what a private deck is and would show it to everyone, so
    to go back to one you need this backup.
 
@@ -136,11 +136,11 @@ Google account, decks can be private, and the operate PIN can be limited to the 
 
 1. Sign in at `https://console.cloud.google.com` with an account that belongs to the church, and make a project, for example
    `ordo`. Under IAM add a second person as owner, so that the church does not lose it with one account.
-2. Google Auth Platform, Branding and Audience: the name people will see, an address for support, **External**, then **Publish
-   app**. While it says Testing, only the people listed there can sign in. Ordo asks only who somebody is (`openid`, `email`,
-   `profile`), never for mail or Drive.
-3. Clients, Create client, **Web application**. Under Authorized redirect URIs add those of the names
-   you use: the first two for `op.` and `decks.`, the third for the bare name. Adding all three does no harm.
+2. Google Auth Platform → Branding and Audience: the name people will see, an email address for support, **External**, then **Publish
+   app**. While it says Testing, only the people listed there can sign in. ordo asks only who somebody is (`openid`, `email`,
+   `profile`), never for email or Drive.
+3. Clients → Create client → **Web application**. Under Authorized redirect URIs, add those for the names
+   you use: the first two for `op.` and `decks.`, and the third for the bare name. Adding all three does no harm.
 
    ```
    https://op.<venue>.synology.me/api/v1/auth/google/callback
@@ -150,31 +150,30 @@ Google account, decks can be private, and the operate PIN can be limited to the 
 
    A sign-in ends at the name it started from. If Google says `redirect_uri_mismatch`, that name's address is missing here.
 
-4. Google shows the client secret once. Put the id, the secret and the admins' addresses into the project's environment (section 3) and deploy it again.
+4. Google shows the client secret once. Put the ID, the secret, and the admins' email addresses into the project's environment (section 3) and deploy it again.
 
 Google deletes a client that nobody used for six months.
 
 ### In ordo
 
-1. An address in `ORDO_ADMIN_EMAILS` opens `https://decks.<venue>.synology.me`, **Continue with Google**, then the button with their
-   name at the top right, **People and teams**. Invite the others by address, link or QR code. Each invitation says whether they may use Decks, and prepare or run in Booth.
-2. On the computer in the booth: Settings, Booth computers, **This is the booth computer**. It opens with the operate PIN.
-3. When everyone who works from home has an account: in Booth, signed in with your Google account and not with the PIN, Settings,
-   PINs, **Where the booth PIN works**, and choose **On booth computers, and from the church network**. The church network is a way back in when a browser's data was cleared. **Check it first**: open
-   that page on a computer that is online through the mobile data of a phone, not the church's Wi-Fi. If it says that the visit
-   comes from the church network, the router hides where visitors come from; then choose **On booth computers only**. The page asks
-   about booth computers that somebody set up with only the PIN. Retire those you do not know.
+1. An address in `ORDO_ADMIN_EMAILS` opens `https://decks.<venue>.synology.me`, clicks **Continue with Google**, then opens their name menu
+   at the top right and selects **People and teams**. Invite others by email address, link, or QR code. Each invitation sets whether they may use Decks, and prepare or run in Booth.
+2. On the booth computer: open Settings → Booth computers → **This is the booth computer**. It opens with the operate PIN.
+3. When everyone who works from home has an account: in Booth, signed in with your Google account and not with the PIN, open Settings →
+   PINs and phones → **Where the booth PIN works**, and choose **On booth computers, and from the church network**. The church network is a way back in when a browser's data was cleared. **Check it first**: open
+   that page on a computer that is online through a phone's mobile data, not the church's Wi-Fi. If it says that the visit
+   comes from the church network, the router hides where visitors come from; then choose **On booth computers only**. The page lists
+   any booth computers that somebody set up with only the PIN; retire those you do not recognize.
 
-What existed before stays open to everyone in Booth and in Decks. What a person makes in Decks from now on is private until they
+What existed before stays open to everyone in Booth and in Decks. What a person creates in Decks from now on is private until they
 share it. Ask everyone to save before the change: what somebody typed under a PIN and did not save is offered again only after
 signing in with that PIN on the same computer, not to whoever signs in with Google.
 
 ### When somebody leaves
 
-People, the person: hand over their files to somebody, then remove them. **Suspend** shuts them out at once and keeps everything.
-Neither during a service that they may be running: they would be stopped in the middle of it.
-Whoever ran services has also seen the addresses of the output windows, and those open the screens without signing in. Give each
-screen a new one in Booth under Settings, Screens, **Reset link**, but not during a service: its window is opened again.
+Open People, select the person, hand over their files to someone else, and then remove them. **Suspend** shuts them out immediately while keeping their files.
+Do not remove or suspend someone during a service they may be running, or you will interrupt it.
+Anyone who has run services has also seen the output window URLs, which open the screens without signing in. Reset each screen's link in Booth under Settings → Screens → **Reset link**, outside of a service (each window reopens with the new link).
 
 ### When Google, or the only admin, is not available
 
@@ -188,9 +187,9 @@ docker exec ordo-hub node /app/apps/hub/dist/main.js signin name@example.org
 It prints a link that works once, for ten minutes, for the person it names, also as it is written on the bare name. It works for people the hub knows and for the addresses in
 `ORDO_ADMIN_EMAILS`.
 
-## 7. Presentation PC hosts entries
+## 7. Booth computer hosts entries
 
-The presentation PC must reach the hub when the WAN is down. Add one line to
+The booth computer must reach the hub when the WAN is down. Add one line to
 `C:\Windows\System32\drivers\etc\hosts` (open Notepad as administrator), using the NAS's LAN address:
 
 ```
@@ -200,7 +199,7 @@ The presentation PC must reach the hub when the WAN is down. Add one line to
 Check it with `ping op.<venue>.synology.me`, which must answer from the LAN address. DSM's reverse proxy
 listens on the LAN too, and the wildcard certificate still matches.
 
-Chrome policies, the PWA install and the rest of the PC setup are in design/22, "Presentation PC setup".
+Chrome policies, the PWA install, and the rest of the booth computer setup are in design/22, "Booth computer setup".
 
 ## 8. Backups and restore
 
@@ -208,7 +207,7 @@ Chrome policies, the PWA install and the rest of the PC setup are in design/22, 
   `VACUUM INTO /data/backups/ordo-YYYY-MM-DD.db` and writes `media-manifest-YYYY-MM-DD.json`, which lists
   every content hash. A restart after 03:00 does not repeat the day's backup. Backups are kept for 30 days;
   the `ordo-pre-restore-*.db` copies made by `restore` are capped at the newest three.
-- **Back up now** under Settings, Backups makes one at once and lists them (`POST /api/v1/backup/run`, `GET /api/v1/backup/list`):
+- **Back up now** under Settings → Backups makes one at once and lists them (`POST /api/v1/backup/run`, `GET /api/v1/backup/list`):
   for an admin, or, on a hub without accounts, with the operate PIN.
 - Restore (never during a service):
 
@@ -220,11 +219,11 @@ Chrome policies, the PWA install and the rest of the PC setup are in design/22, 
 
   `restore` checks the backup's integrity and verifies every media hash in the manifest, then keeps the
   current database as `backups/ordo-pre-restore-<time>.db` before swapping. A database that is damaged is moved
-  to `backups/ordo-damaged-<time>.db` instead; delete it when nobody needs it any more. If any media file is missing
+  to `backups/ordo-damaged-<time>.db` instead; delete it when nobody needs it anymore. If any media file is missing
   or its content differs, it refuses to restore. Add `--force` to restore anyway. It also clears the live
   process's copies of the old library in `live.db` (settings, output tokens, recently live playlists), so
-  the restarted hub serves the restored settings; the live journal and snapshot stay. It ends every person's sign-in, invitation
-  and link to a deck, because the backup may know people, teams and shares that were removed since: sign in again and look
+  the restarted hub serves the restored settings; the live journal and snapshot stay. It ends every person's sign-in, invitation,
+  and link to a deck, because the backup may include people, teams, and shares that were removed since: sign in again and look
   through People. The booth computers and the PINs stay.
 
 - A backup is written under a temporary `.partial` name and renamed when complete; a day's backup that
@@ -233,17 +232,20 @@ Chrome policies, the PWA install and the rest of the PC setup are in design/22, 
 ## 9. Upgrades
 
 Build the project again: it fetches the newest `edge`. Note first which build runs: `https://op.<venue>.synology.me/api/v1/auth/me`
-answers with its `version`, and the newest `sha-<commit>` on Docker Hub is what you are about to get. To go back, name the earlier
-`sha-<commit>` as the image tag and build again. **Never start a version from before accounts on a library that has private decks**: it does
-not check, and shows them to anyone with the edit PIN. Restore the backup from before accounts for it. Later versions refuse a
-library that is too new for them. Never upgrade on a Saturday evening or a Sunday. Jobs
-that were running (transcodes, imports) resume after the restart; imports continue from the last item they
-wrote; a job that was running when its process died three times is failed instead of retried. The live
-state is restored from its snapshot and journal (a damaged snapshot falls back to one of the two before
-it). On `SIGTERM` the hub stops within about 2 s even if an output window is frozen. The first start after
-upgrading to the two-process hub copies the live state from `ordo.db` into the new `live.db`. Imports are refused (423) while a playlist is live; large
-ProPresenter libraries with videos are best imported from a mounted folder (`/import`), zip uploads hold
-at most 256 MB of documents in memory and stream media to disk.
+answers with its `version`, and the newest `sha-<commit>` on Docker Hub is what you are about to get. To roll back, name the earlier
+`sha-<commit>` as the image tag and build again. Never upgrade on a Saturday evening or a Sunday. **Never start a version from before accounts on a library that has private decks**:
+it does not check permissions and shows them to anyone with the edit PIN. Restore the backup from before
+accounts instead. Later versions refuse a library that is too new for them.
+
+Jobs that were running (transcodes, imports) resume after the restart, and imports continue from the last item
+they wrote. A job that was running when its process died three times is marked failed instead of retried. The
+live state is restored from its snapshot and journal (a damaged snapshot falls back to one of the two before
+it). On `SIGTERM` the hub stops within about 2 s even if an output window is frozen.
+
+The first start after upgrading to the two-process hub copies the live state from `ordo.db` into the new
+`live.db`. Imports are refused (423) while a playlist is live. Large ProPresenter libraries with videos are
+best imported from a mounted folder (`/import`); zip uploads hold at most 256 MB of documents in memory and
+stream media to disk.
 
 ## 10. Diagnostics
 
@@ -258,7 +260,7 @@ The container runs a small supervisor with two children: the **live** process (e
 service needs: WebSocket, GO, output config, the live playlist's files, the apps) and the **library**
 process (editing, media processing, imports, backups). If one crashes it is restarted within a second.
 
-- `docker exec ordo-hub cat /data/supervisor.json` shows each process's pid, state and restart count.
+- `docker exec ordo-hub cat /data/supervisor.json` shows each process's PID, state, and restart count.
 - `GET /api/v1/health` shows `library: up|down|failed`. `failed` means it crashed more than five times
   in a minute and was left down: the service keeps running, but editing and uploads answer 503. Restart
   the container after the service.

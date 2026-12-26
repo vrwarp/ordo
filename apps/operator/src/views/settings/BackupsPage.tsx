@@ -51,15 +51,15 @@ export function BackupsPage() {
     <div className="col" style={{ gap: 12, maxWidth: 640 }}>
       <h2>Backups</h2>
       <p className="muted" style={{ margin: 0 }}>
-        Every night at 03:00 (venue time) the hub saves songs, playlists and settings, and keeps 30 days.
+        Every night at 03:00 (venue time), the hub saves songs, playlists, and settings, and keeps 30 days.
         Media files are not in the backup, only a list of them. To go back to one, stop the hub and run its
-        restore command on the hub's computer.
+        restore command on the hub’s computer.
       </p>
       {accounts && (
         <p className="muted" style={{ margin: 0 }} data-restore-people>
-          After a restore, everyone signs in again with their account, and open invitations have ended. Booth
-          computers and the PINs go on working. People, teams and shares are as they were at the backup: look
-          at <a href="#/settings/people">People</a>, someone you removed since may be back.
+          After a restore, everyone must sign in again with their account, and open invitations no longer
+          work. Booth computers and PINs keep working. People, teams, and shares return to how they were in
+          the backup; check <a href="#/settings/people">People</a>, as someone you removed since may be back.
         </p>
       )}
       <div className="row">

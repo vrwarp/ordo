@@ -55,10 +55,10 @@ export function AccessLogPage() {
   const oldest = rows[rows.length - 1];
   return (
     <div className="people-page" data-access-log-page>
-      <h2>History of access</h2>
+      <h2>Access history</h2>
       <p className="muted">
-        Sign-ins, wrong PINs, and changes to people, teams, sharing and booth computers. It never names a
-        deck.
+        Sign-ins, wrong PINs, and changes to people, teams, sharing, and booth computers. This log never names
+        a deck.
       </p>
       <label className="field" style={{ maxWidth: 320 }}>
         <span>About</span>
@@ -76,7 +76,7 @@ export function AccessLogPage() {
             </option>
           ))}
           {others.length > 0 && (
-            <optgroup label="Removed, or renamed since">
+            <optgroup label="Removed or renamed">
               {others.map((name) => (
                 <option key={name} value={nameKey(name)}>
                   {name}

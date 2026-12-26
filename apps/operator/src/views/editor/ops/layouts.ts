@@ -48,7 +48,7 @@ export const LAYOUTS: readonly { id: LayoutId; name: string }[] = [
   { id: 'points', name: 'Title and points' },
   { id: 'section', name: 'Section' },
   { id: 'quote', name: 'Quote or scripture' },
-  { id: 'picture', name: 'Picture with caption' },
+  { id: 'picture', name: 'Image with caption' },
   { id: 'columns', name: 'Two columns' },
   { id: 'blank', name: 'Blank' },
 ];

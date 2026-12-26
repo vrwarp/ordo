@@ -165,7 +165,7 @@ describe('budgets map every red state to one action', () => {
       (s) => s.title === 'Before the service',
     )!.items;
     const line =
-      'After importing or editing slides, leave ordo open on this computer for a few minutes before the service so it can make pictures.';
+      'After importing or editing slides, leave ordo open on this computer for a few minutes before the service so it can prepare slide images.';
     expect(before).toContain(line);
     expect(before.indexOf(line)).toBeLessThan(before.findIndex((i) => i.includes('press Go live')));
   });

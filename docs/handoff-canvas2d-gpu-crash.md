@@ -84,11 +84,11 @@ The test itself, as written and unwrapped, with the WebGPU crash test beside it,
 
 - File: `e2e/chaos-output.spec.ts`, test at line 1012: "a GPU process crash under a Canvas 2D window: the pictures
   come back, the next GOs flip" (added in fb65dec5, close-016 leak check).
-- Set-up: a fresh hub, a song with a navy PNG background, one audience output opened with `&test=1&renderer=2d`
+- Setup: a fresh hub, a song with a navy PNG background, one audience output opened with `&test=1&renderer=2d`
   (Canvas 2D compositor, GL switches kept by `webgpuLaunch()`, so the 2D canvas and the GPU assist run on the GPU
   process). GO cue 0, wait for compositor `'2d'`, then `neverBlack(o, 2000)`.
 - The crash: `Browser.crashGpuProcess` over a browser CDP session.
-- What fails: lines 1046-1054, a poll of the centre pixel's `r + g + b`, `{ timeout: 3000, intervals: [100] }`,
+- What fails: lines 1046-1054, a poll of the center pixel's `r + g + b`, `{ timeout: 3000, intervals: [100] }`,
   must become `> 30`. On failure: "Received 0" at line 1054.
 - After it (not the failing part): `neverBlack(o, 3000)`, compositor still `'2d'`, two more GOs each
   `expectCue(..., 30_000)` and `neverBlack(o, 2000)`.
@@ -190,7 +190,7 @@ the output window.
 
 ## 3. Local measurements (2 pinned CPUs, `taskset -c 0,1`)
 
-Time from `Browser.crashGpuProcess` to the first centre sample with `r + g + b > 30` (a temporary log-only print;
+Time from `Browser.crashGpuProcess` to the first center sample with `r + g + b > 30` (a temporary log-only print;
 the test's poll and threshold were untouched and the print was reverted).
 
 | Run set                                      | Commit   | Passed | Crash to non-black (min / max / mean) |
@@ -592,7 +592,7 @@ checked first.
   picture-key or prerender traffic, no repeated writes.
 - **CI keyed on the version.** No cache key, env or harness setting reads it; runner image, Chromium and mesa are the
   same in every run.
-- **Stand-by or picture keys.** A song has no picture rows, so the output's picture link is never created and nothing
+- **Standby or picture keys.** A song has no picture rows, so the output's picture link is never created and nothing
   calls `prerenderKey` or `standbyId` (`apps/output/src/picture-link.ts` header: "A cue with no picture row never
   reaches it"). The Canvas 2D window has no picture keys in this test.
 
@@ -603,7 +603,7 @@ What does fit: the runner class (section 2.1). Every failure is on a slow runner
 - Can the **first composited frame after a GPU process restart** show anything ordo holds? In attempt 2 even the
   main thread's CPU hold canvas was not on screen in that frame (white or black). Is that frame the browser's own
   (the compositor's surface not yet re-established), whatever the page draws? The plain-page probe was never black
-  with a hold canvas, so something differs in ordo: the output window's layer tree (video elements, the hold canvas'
+  with a hold canvas, so something differs in ordo: the output window's layer tree (video elements, the hold canvas's
   size and CSS, the transferred OffscreenCanvas of the render worker), or timing under load.
 - Why does ordo's window stay black 1.7-2.65 s locally when a bare OffscreenCanvas 2D is restored in about 530 ms?
   The ADR's split (context back at about 0.6 s, then 1.2-1.9 s with no animation frame in the render worker) points at
@@ -618,8 +618,8 @@ What does fit: the runner class (section 2.1). Every failure is on a slow runner
    prints (log-only, reverted after). Record the first-screenshot duration and the page-side time of the first drawn
    frame after the crash.
 2. Instrument the output window: `contextlost` / `contextrestored` times in the render worker, the worker's first
-   rAF after the restore, the main thread's first rAF, and the hold canvas' visibility, all against the crash time.
-3. Rebuild the plain-page probe step by step towards the output window (a hold canvas the size and CSS of ordo's, a
+   rAF after the restore, the main thread's first rAF, and the hold canvas's visibility, all against the crash time.
+3. Rebuild the plain-page probe step by step toward the output window (a hold canvas the size and CSS of ordo's, a
    transferred OffscreenCanvas in a worker, a video element) to find what makes the first frame white or black.
 4. Chrome flags to look at, with the GL switches the e2e uses (`e2e/chromiumargs.ts`, `webgpuLaunch()`): how the GPU
    process restart is handled (e.g. whether the display compositor runs in the GPU process or the browser process),
@@ -629,7 +629,7 @@ What does fit: the runner class (section 2.1). Every failure is on a slow runner
    copy) from `contextlost` until the render worker reports a drawn, copied frame on the restored context, and the
    hold is a plain DOM layer that does not depend on the GPU process. Attempt 2 is the start of this; what is missing
    is making the hold itself visible in the first frames after the restart.
-6. Whatever the fix: failing-first (a unit test that pins the new behaviour, e.g. the patch's
+6. Whatever the fix: failing-first (a unit test that pins the new behavior, e.g. the patch's
    `engine.canvas2d-loss.test.ts`), then the real test x10 under the lock on 2 CPUs with a hog, the WebGPU crash test
    (line 952) alongside, and a CI run on a slow runner (check the ratio and the bench p95 of that run, section 2.2).
 

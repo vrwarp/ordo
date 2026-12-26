@@ -197,7 +197,7 @@ export function MidiPage() {
       maps.length &&
       !(await confirmDialog(
         'Replace the input mappings',
-        `Replace all ${maps.length} input mappings with those for ${name}?`,
+        `${maps.length === 1 ? 'Replace the input mapping' : `Replace all ${maps.length} input mappings`} with those for ${name}?`,
         'Replace',
         true,
       ))
@@ -248,7 +248,7 @@ export function MidiPage() {
   const copyLog = async () => {
     try {
       await navigator.clipboard.writeText(visibleLog.map(formatLogLine).join('\n'));
-      toast(`Copied ${visibleLog.length} lines.`, 'ok', 2000);
+      toast(`Copied ${visibleLog.length} ${visibleLog.length === 1 ? 'line' : 'lines'}.`, 'ok', 2000);
     } catch {
       toast('Could not copy to the clipboard.', 'warn');
     }
@@ -335,7 +335,7 @@ export function MidiPage() {
             type="button"
             className="small"
             disabled={presets.length >= MAX_PRESETS}
-            title={presets.length >= MAX_PRESETS ? `There can be ${MAX_PRESETS} presets` : undefined}
+            title={presets.length >= MAX_PRESETS ? `You can have up to ${MAX_PRESETS} presets` : undefined}
             onClick={() => {
               const id = newId();
               setPresets([
@@ -585,7 +585,7 @@ export function MidiPage() {
                       className={`small ${learning === m.id ? 'on' : ''}`}
                       style={{ minWidth: 82, justifyContent: 'center' }}
                       disabled={!midiReady || learning !== null}
-                      title={midiReady ? 'Take over the next key, pedal or button pressed' : off}
+                      title={midiReady ? 'Assign the next key, pedal, or button pressed' : off}
                       onClick={() => void learn(m)}
                     >
                       {learning === m.id ? 'Listening…' : 'Learn'}
@@ -818,7 +818,7 @@ export function MidiPage() {
                         {ev.loopWarning && (
                           <span
                             className="tag"
-                            title="The same message was sent within 50 ms before: a device may send back what it gets"
+                            title="The same message was sent less than 50 ms earlier: a device may be echoing what it receives"
                             style={{ color: 'var(--amber)' }}
                           >
                             Loop?
@@ -841,7 +841,7 @@ export function MidiPage() {
         dirty={dirty}
         saving={saving}
         also={also}
-        problem={nameless ? 'Every lighting preset needs a name' : undefined}
+        problem={nameless ? 'Every lighting preset needs a name.' : undefined}
         onSave={() => void save()}
         onRevert={revert}
       />

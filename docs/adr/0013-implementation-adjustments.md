@@ -21,10 +21,10 @@ Chrome resolves `*.localhost` to loopback and treats it as a secure context. Wit
 `http://op.localhost:8080` and `http://out1.localhost:8080` are real separate origins, as at the venue. The
 end-to-end tests use this, so they exercise process isolation and the postMessage fallback bus.
 
-## Fullscreen popups (design/15)
+## Full screen pop-ups (design/15)
 
-Outputs are opened with `window.open(url, name, 'popup,fullscreen,left,top,width,height')`, Chrome's fullscreen
-popup, which works with the Window Management permission. `getScreenDetails()` is abandoned after 4 s while a
+Outputs are opened with `window.open(url, name, 'popup,fullscreen,left,top,width,height')`, Chrome's full screen
+pop-up, which works with the Window Management permission. `getScreenDetails()` is abandoned after 4 s while a
 permission prompt is pending, and outputs open on the current screen instead. Re-acquiring windows after an
 operator reload happens only when this browser session launched outputs before, and never in the same gesture
 as Launch or Relaunch, because that raced the launch and lost the windows.
@@ -46,7 +46,7 @@ WebGPU stays the primary path. If no adapter is available, the adapter is a soft
 switches to a Canvas 2D compositor that draws the same bitmaps. Every switch is drawn on a fresh canvas, since a
 canvas keeps its first context kind. After a fallback WebGPU is tried again on a slow timer (60 s, doubling to
 15 min), except after three losses, which keep Canvas 2D for the session. The output keeps showing correct
-content and reports the compositor in health. This does not replace verifying WebGPU on the venue PC: the venue
+content and reports the compositor in health. This does not replace verifying WebGPU on the booth computer: the venue
 measurement (`pnpm --filter @ordo/renderer bench:venue`, design/14 "Measuring on venue machines") records the
 adapter Chrome gives the output and whether it is a software one.
 
@@ -55,7 +55,7 @@ adapter Chrome gives the output and whether it is a software one.
 Navigations are network-first with a 4 s timeout and fall back to the cached shell. Assets are cache-first. A
 pure cache-first `index.html` would never pick up a new deploy. The operator's install precaches one of two
 lists generated at build (`apps/operator/src/sw/sets.ts`), chosen by the URL it was registered with, once at
-startup from the device class: `./sw.js` every built file (the venue PC, iPads, Android tablets: unchanged),
+startup from the device class: `./sw.js` every built file (the booth computer, iPads, Android tablets: unchanged),
 `./sw.js?set=compact` (a phone, after load and idle, so it does not compete with the first load) the entry, the
 playlists and previews with their imports, the core and thumbnail workers and the stylesheet (design/28 §3.1).
 A layout change never re-registers; every app file stays cache-first once fetched, and the cache's name is

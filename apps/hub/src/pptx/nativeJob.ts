@@ -668,7 +668,7 @@ class NativeImport {
       sizes = await mediaSizes(deck, this.ctx.signal, partMedia.flat());
     } catch (e) {
       this.checkCancelled();
-      throw new Error(`The deck's pictures could not be read: ${logSafe(errorMessage(e))}`);
+      throw new Error(`The deck's images could not be read: ${logSafe(errorMessage(e))}`);
     }
     const need = partMedia.map((names) => {
       let bytes = 0;
@@ -781,7 +781,7 @@ class NativeImport {
       const result = this.saveVersion1(await this.steps(deck, scratch));
       this.ctx.log(
         `version 1 saved in ${Math.round(performance.now() - t0)} ms: ${result.native} native, ${result.hybrid} hybrid, ` +
-          `${result.picture} picture slide(s)${result.pending ? `, ${result.pending} waiting for LibreOffice` : ''}` +
+          `${result.picture} image slide(s)${result.pending ? `, ${result.pending} waiting for LibreOffice` : ''}` +
           (result.missing ? `, ${result.missing} with something ordo cannot draw` : ''),
       );
       return result;
@@ -887,7 +887,7 @@ class NativeImport {
       ctx.log(
         '[warn] LibreOffice does not answer yet: what ordo cannot draw waits for it, tried again later',
       );
-      this.log.add('warn', 'LibreOffice does not answer yet: its pictures are tried again later');
+      this.log.add('warn', 'LibreOffice is not responding yet: its images will be retried later');
     }
     if (!this.lo) {
       ctx.log('this hub has no LibreOffice: ordo draws the slides, and lists what it cannot draw');
@@ -939,7 +939,7 @@ class NativeImport {
     // The slides' heads served the slide list; each call reads its own slides from the stored deck.
     this.dropHeads(parts, listed);
     for (const n of first.result.notes) this.log.add('info', n);
-    ctx.log(`${listed.length} slide(s), ${scan.pictures.length} picture(s) referenced`);
+    ctx.log(`${listed.length} slide(s), ${scan.pictures.length} image(s) referenced`);
     ctx.progress(0.1);
 
     // 2b. Referenced pictures spilled, their sizes read; then the clips, within what the pictures left.
@@ -1079,7 +1079,7 @@ class NativeImport {
     const listed = raw.listed;
     if (!listed.length) throw new Error('The deck has no slides');
     for (const n of raw.notes ?? []) this.log.add('info', n);
-    ctx.log(`${listed.length} slide(s), ${scan.pictures.length} picture(s) referenced (parsed on client)`);
+    ctx.log(`${listed.length} slide(s), ${scan.pictures.length} image(s) referenced (parsed on client)`);
     ctx.progress(0.1);
 
     const spilled = await this.spillPictures(deck, scratch, scan);
@@ -1289,7 +1289,7 @@ class NativeImport {
     if (scan.picturesOver)
       this.warn(
         'picture',
-        `${scan.picturesOver} picture(s) past the ${PPTX_LIMITS.pictures} a deck may hold are not imported`,
+        `${scan.picturesOver} image(s) past the ${PPTX_LIMITS.pictures} a deck may hold are not imported`,
       );
     if (!scan.pictures.length) return new Map();
     let spilled: Awaited<ReturnType<typeof spillDeckParts>>;
@@ -1303,12 +1303,12 @@ class NativeImport {
       );
     } catch (e) {
       this.checkCancelled();
-      throw new Error(`The deck's pictures could not be read: ${logSafe(errorMessage(e))}`);
+      throw new Error(`The deck's images could not be read: ${logSafe(errorMessage(e))}`);
     }
     if (spilled.skippedCount)
       this.warn(
         'picture',
-        `${spilled.skippedCount} picture(s) past the ${PPTX_LIMITS.spillBytes / 1024 ** 3} GiB an import may extract are not imported`,
+        `${spilled.skippedCount} image(s) past the ${PPTX_LIMITS.spillBytes / 1024 ** 3} GB an import may extract are not imported`,
       );
     return spilled.files;
   }
@@ -1905,7 +1905,7 @@ class NativeImport {
     quiet = false,
   ): Promise<Map<string, string>> {
     const say = (msg: string, warn: boolean) => {
-      if (quiet) this.ctx.log(`a layout's picture: ${logSafe(msg, 400)}`);
+      if (quiet) this.ctx.log(`a layout's image: ${logSafe(msg, 400)}`);
       else if (warn) this.warn('picture', msg);
       else this.log.add('info', msg);
     };
@@ -1929,7 +1929,7 @@ class NativeImport {
         got = displayNeeds(slides, list, sizeOf);
       } catch (e) {
         // Without a measured need every picture is prepared for the widest output.
-        say(`picture sizes could not be measured (${logSafe(errorMessage(e))})`, true);
+        say(`image sizes could not be measured (${logSafe(errorMessage(e))})`, true);
         got = new Map(list.map((m) => [m.part, DEFAULT_NEED_PX]));
       }
       for (const m of list) if (!got.has(m.part)) got.set(m.part, DEFAULT_NEED_PX);
@@ -1943,7 +1943,7 @@ class NativeImport {
       if (b && file) bakeItems.push({ key: part, part: b.part, file, bake: b.bake, need });
       else if (file) items.push({ part, file, need });
       else if (!this.done.media.some(([p]) => p === part))
-        say(`a picture is missing from the deck (${logSafe(b ? b.part : part)})`, true);
+        say(`an image is missing from the deck (${logSafe(b ? b.part : part)})`, true);
     }
     // M6: recoloured pictures and tiled fills, baked; one that cannot be shows its source picture as it is.
     const budget = this.pictureBudget;
@@ -1978,7 +1978,7 @@ class NativeImport {
         `${this.title} – ${baseName(logSafe(part.slice(part.lastIndexOf('/') + 1), 100))}`.slice(0, 200),
       tags: ['pptx'],
       log: (msg) => {
-        if (msg.startsWith('[warn] ')) say(`a picture could not be imported: ${msg.slice(7)}`, true);
+        if (msg.startsWith('[warn] ')) say(`an image could not be imported: ${msg.slice(7)}`, true);
         else say(msg, false);
       },
       progress: (n, of) => this.ctx.progress(0.6 + (0.35 * n) / Math.max(1, of)),
@@ -1988,7 +1988,7 @@ class NativeImport {
       say(`${logSafe(part)} is a metafile under another name: not imported`, true);
     this.save();
     this.ctx.log(
-      `${res.media.size} of ${items.length} picture(s) stored (${res.prepared} prepared, ${res.reused} found already, ${res.resumed} resumed)`,
+      `${res.media.size} of ${items.length} image(s) stored (${res.prepared} prepared, ${res.reused} already found, ${res.resumed} resumed)`,
     );
     return withBakes(res.media);
   }
@@ -2063,7 +2063,7 @@ class NativeImport {
     }
     if (again.length) {
       this.ctx.log(
-        `${again.length} slide(s) whose pictures of shapes were not made are converted again as before`,
+        `${again.length} slide(s) whose shape images were not created are converted again as before`,
       );
       await this.reconvertWithoutPictures(deck, scratch, listed, again, pictureSizes, mediaKinds, converted);
     }
@@ -2094,7 +2094,7 @@ class NativeImport {
     };
     if (wanted.size)
       this.ctx.log(
-        `${kept} of ${wanted.size} picture(s) of shapes stored (${res?.made ?? 0} drawn, ${(res?.reused ?? 0) + (res?.resumed ?? 0)} found already, ${wanted.size - kept} not made: their slides are as before)`,
+        `${kept} of ${wanted.size} shape image(s) stored (${res?.made ?? 0} drawn, ${(res?.reused ?? 0) + (res?.resumed ?? 0)} already found, ${wanted.size - kept} not made: their slides are as before)`,
       );
   }
 
@@ -2116,7 +2116,7 @@ class NativeImport {
       } catch (e) {
         this.checkCancelled();
         throw new Error(
-          `the deck could not be read again for the slides without pictures (${logSafe(errorMessage(e))})`,
+          `the deck could not be read again for the slides without images (${logSafe(errorMessage(e))})`,
         );
       }
       this.deferred = xml.deferred ?? new Map();
@@ -2165,7 +2165,7 @@ class NativeImport {
     });
     if (this.ctx.signal.aborted) throw new Cancelled();
     this.ctx.log(
-      `${res.media.size} of ${items.length} baked picture(s) stored (${res.baked} baked, ${res.reused} found already)`,
+      `${res.media.size} of ${items.length} baked image(s) stored (${res.baked} baked, ${res.reused} already found)`,
     );
     return res;
   }

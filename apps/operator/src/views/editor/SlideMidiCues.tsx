@@ -127,7 +127,7 @@ export function SlideMidiCues({
             type="button"
             className="small"
             disabled={full}
-            title={full ? `There can be ${MAX_CUES} cues` : undefined}
+            title={full ? `Maximum of ${MAX_CUES} cues` : undefined}
             onClick={addCue}
           >
             <Icon name="plus" size={11} />
@@ -203,7 +203,7 @@ export function SlideMidiCues({
                 {decoded.action === 'goToCue' && (
                   <Labeled
                     text="Cue"
-                    title="Whole numbers from 1 to 127: over MIDI a QuickQ has no cues between them or above"
+                    title="Whole numbers from 1 to 127. Over MIDI, QuickQ only supports integer cue numbers in this range."
                   >
                     <NumberField
                       ariaLabel="Cue number"
@@ -302,7 +302,7 @@ export function SlideMidiCues({
               />
               <Labeled
                 text="Delay"
-                title="Wait this long before it is sent. Another slide that goes live first cancels it."
+                title="Wait this long before sending the cue. Going live with another slide first cancels it."
               >
                 <NumberField
                   ariaLabel="Delay"
@@ -320,7 +320,7 @@ export function SlideMidiCues({
                 type="button"
                 className="small"
                 disabled={!midiReady}
-                title={midiReady ? 'Send it now' : 'MIDI is off. Turn it on in Settings → MIDI.'}
+                title={midiReady ? 'Send cue now' : 'MIDI is off. Turn it on in Settings → MIDI.'}
                 onClick={() => testCue(c)}
               >
                 Test
@@ -330,7 +330,7 @@ export function SlideMidiCues({
                   type="button"
                   className="small ghost danger"
                   disabled={last}
-                  title={last ? 'A preset needs one cue' : 'Remove cue'}
+                  title={last ? 'A preset needs at least one cue' : 'Remove cue'}
                   aria-label="Remove cue"
                   onClick={() => removeCue(c.id)}
                 >

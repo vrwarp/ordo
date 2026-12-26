@@ -239,7 +239,7 @@ export default function GeneratedMixer(props: {
   const controls: ReactNode[] = [];
   if (layer === 'colors') {
     controls.push(
-      <div key="own" className="row wrap" role="group" aria-label="Your own colours">
+      <div key="own" className="row wrap" role="group" aria-label="Your own colors">
         {(['Dark', 'Middle', 'Light'] as const).map((label, i) => (
           <label key={label} className="row small">
             <input
@@ -543,7 +543,7 @@ export default function GeneratedMixer(props: {
               />
             )}
             <Slider
-              label="The middle of the picture"
+              label="Center of the image"
               ends={['Left', 'Right']}
               min={-0.6}
               max={0.6}
@@ -676,7 +676,7 @@ export default function GeneratedMixer(props: {
           }
         >
           <p style={{ margin: 0 }}>
-            What you changed is lost if you leave now. To keep it, go back and press “Use this background”.
+            Your changes will be lost if you leave now. To keep them, go back and press “Use this background”.
           </p>
         </Dialog>
       )}

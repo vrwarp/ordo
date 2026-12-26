@@ -1,6 +1,6 @@
 /**
  * M4 item F (design/27 §11 item 12, "Round trip and migration", §15 M4; apps/operator/src/views/editor/M4.md):
- * the editor's PowerPoint card ('Show the PowerPoint picture' guarded by the digest, 'Reset
+ * the editor's PowerPoint card ('Show the PowerPoint image' guarded by the digest, 'Reset
  * slide from PowerPoint', the fonts to upload), the Presentation panel's import report and 'Re-import from
  * PowerPoint…' dialog, the readers they use, the slide op through the editor store, and a re-import job
  * followed and taken over. Components are rendered to markup, as `pptxImportUi.test.ts` does.
@@ -210,23 +210,21 @@ describe('the PowerPoint card', () => {
     expect(card(imported([]))).not.toContain('data-missing-fonts');
   });
 
-  it("offers 'Show the PowerPoint picture', warning when the slide was edited", () => {
+  it("offers 'Show the PowerPoint image', warning when the slide was edited", () => {
     const fresh = card(imported([], { refMediaId: 'ref' }));
-    expect(button(fresh, 'Show the PowerPoint picture')).not.toContain('disabled');
-    expect(text(fresh)).toContain('the screens show the picture instead of its objects');
+    expect(button(fresh, 'Show the PowerPoint image')).not.toContain('disabled');
+    expect(text(fresh)).toContain('screens show the image instead of its objects');
     const edited = card(imported([], { refMediaId: 'ref' }), { edited: true });
     expect(text(edited)).toContain('Edited in ordo since the import.');
-    expect(text(edited)).toContain('without the changes made in ordo');
+    expect(text(edited)).toContain('without edits made in ordo');
     // Without a picture yet it is offered too (LibreOffice draws it first), but not while live.
-    expect(button(card(imported([])), 'Show the PowerPoint picture')).toBeDefined();
-    expect(button(card(imported([]), { readOnly: true }), 'Show the PowerPoint picture')).toContain(
-      'disabled',
-    );
+    expect(button(card(imported([])), 'Show the PowerPoint image')).toBeDefined();
+    expect(button(card(imported([]), { readOnly: true }), 'Show the PowerPoint image')).toContain('disabled');
     // A picture slide is a picture already; a slide set to show it says so, with the warning when edited.
     expect(card(imported([], { class: 'picture' }))).not.toContain('data-show-picture');
     const shows = card(imported([], { refMediaId: 'ref', show: 'picture' }), { edited: true });
     expect(shows).not.toContain('data-show-picture');
-    expect(text(shows)).toContain('The picture does not show the changes made in ordo since the import.');
+    expect(text(shows)).toContain('The image doesn’t show edits made in ordo since import.');
     expect(text(shows)).toContain('Show the objects instead');
   });
 
@@ -266,7 +264,7 @@ describe('the PowerPoint card', () => {
     expect(button(c, 'Reset slide from PowerPoint')).not.toContain('disabled');
     expect(text(c)).toContain('Brings the shapes back as shapes. Shapes too large for ordo stay boxes.');
     // The slide panel says what the picture is and what editing it can do; a slide without one does not.
-    expect(text(c)).toContain('A picture of shapes made when the file was imported.');
+    expect(text(c)).toContain('An image of shapes created during import.');
     expect(text(card(imported([])))).not.toContain('A picture of shapes');
     expect(holdsRaster(withPicture)).toBe(true);
     expect(holdsRaster(imported([]))).toBe(false);
@@ -397,7 +395,7 @@ describe('the import report', () => {
       );
     const t = text(line(false));
     expect(t).toContain('PowerPoint plays this deck as a loop');
-    expect(t).toContain('the Stage screen and the Bottom-third stream show none of its words');
+    expect(t).toContain('the Stage screen and the Lower-third stream show none of its text');
     expect(line(false)).toMatch(/<button[^>]*>Treat as slides<\/button>/);
     expect(line(false)).toMatch(/<button[^>]*>Import report<\/button>/);
     expect(line(false)).toMatch(/<button[^>]*>Keep as a loop<\/button>/);
@@ -409,7 +407,7 @@ describe('the import report', () => {
     expect(html).toContain('aria-label="Import report"');
     const t = text(html);
     expect(t).toContain('3 editable');
-    expect(t).toContain('1 partly a picture');
+    expect(t).toContain('1 partly an image');
     expect(t).toContain('1 hidden slide');
     expect(t).toContain('1 slide edited in ordo since the import: a re-import keeps it as it is.');
     expect(t).toContain('Part of 1 slide is still being drawn.');
@@ -417,7 +415,7 @@ describe('the import report', () => {
     expect(html).toMatch(/href="#\/library\/fonts"[^>]*>Upload fonts</);
     expect(html).toMatch(/<button type="button" class="small ghost">Slide 1<\/button>/);
     expect(t).toContain('Import log (3 lines)');
-    expect(t).toContain('warning slide 3: a picture could not be imported');
+    expect(t).toContain('Warning slide 3: a picture could not be imported');
     expect(html).toMatch(/<button[^>]*>Re-import from PowerPoint…<\/button>/);
   });
 
@@ -441,7 +439,7 @@ describe('the import report', () => {
     const t = text(html);
     expect(t).toContain('PowerPoint plays this deck as a loop');
     expect(t).toContain(
-      'the Stage screen shows “Service Starting Soon” and the Bottom-third stream shows nothing',
+      'the Stage screen shows “Service starting soon” and the Lower-third stream shows nothing',
     );
     expect(html).toMatch(/<button type="button" class="small"[^>]*>Treat as slides<\/button>/);
     expect(view()).not.toContain('data-loop');
@@ -476,7 +474,7 @@ describe('the import report', () => {
         onOpenSlide: noop,
       }),
     );
-    expect(text(legacy)).toContain('Imported as pictures: its text is not editable.');
+    expect(text(legacy)).toContain('Imported as images: text isn’t editable.');
     expect(legacy).toMatch(/<button[^>]*disabled=""[^>]*>Re-import from PowerPoint…/);
     expect(text(legacy)).toContain('can be re-imported after the service');
     const running = view({ run: { id: 'j', what: 'reimport', state: 'running', progress: 0.3 } });
@@ -527,7 +525,7 @@ describe("the 'Re-import from PowerPoint' dialog", () => {
     });
     const t = text(dialog({ dirty: true }));
     expect(t).toContain('1 slide not edited in ordo is rebuilt from it.');
-    expect(t).toContain('1 picture slide becomes an editable slide.');
+    expect(t).toContain('1 image slide becomes an editable slide.');
     expect(t).toContain('1 slide edited in ordo stays as it is');
     expect(t).toContain('1 other slide (not from this file) stays as it is.');
     expect(t).toContain('4 objects added in ordo stay on top');
@@ -584,36 +582,36 @@ describe('the re-import job in the editor', () => {
   it('says what it did', () => {
     const r = (o: Record<string, unknown>) => readReimportResult({ presentationId: 'p1', ...o });
     expect(reimportMessage('reimport', r({ rev: 4, regenerated: 2, replaced: 3, keptEdited: 1 })).text).toBe(
-      'Re-imported from PowerPoint: 2 slides rebuilt, 3 picture slides made editable, 1 edited slide kept as it is.',
+      'Re-imported from PowerPoint: 2 slides rebuilt, 3 image slides made editable, 1 edited slide kept as it is.',
     );
     expect(reimportMessage('reimport', r({ keptEdited: 2 })).text).toBe(
-      'Nothing changed: every slide is as the PowerPoint file has it.',
+      'Nothing changed: every slide already matches the PowerPoint file.',
     );
     expect(reimportMessage('reset', r({ rev: 4, regenerated: 1 })).text).toBe(
-      'The slide is as the PowerPoint file has it again.',
+      'The slide has been reset to match the PowerPoint file.',
     );
     // Q57.d: a Reset slide of a slide that held a picture of shapes says its shapes are shapes again.
     expect(reimportMessage('reset', r({ rev: 4, regenerated: 1 }), true).text).toBe(
-      "The slide's shapes are shapes again; shapes too large for ordo stay boxes.",
+      'The slide’s shapes are editable again; shapes too large for ordo stay boxes.',
     );
     expect(reimportMessage('reset', r({ rev: 4, regenerated: 1 }), false).text).toBe(
-      'The slide is as the PowerPoint file has it again.',
+      'The slide has been reset to match the PowerPoint file.',
     );
     expect(reimportMessage('make-editable', r({ rev: 4, replaced: 1 })).tone).toBe('ok');
-    expect(reimportMessage('make-editable', r({})).text).toContain('it stays a picture');
+    expect(reimportMessage('make-editable', r({})).text).toContain('it stays an image');
     expect(reimportMessage('reimport', undefined).tone).toBe('warn');
     // 'Make shapes editable': the hub's answer, whether the shapes are back or the picture stays.
     const shapes = (unpictured: unknown) => reimportMessage('unpicture', r({ rev: 4, unpictured }));
     expect(shapes({ shapes: 8, placed: 'same' })).toEqual({
-      text: 'The picture is 8 shapes again.',
+      text: 'The image is 8 shapes again.',
       tone: 'ok',
     });
     expect(shapes({ refused: 'limit' })).toEqual({
-      text: 'The picture stays a picture: one of its shapes is too large for ordo.',
+      text: 'The image stays an image: one of its shapes is too large for ordo.',
       tone: 'warn',
     });
     // A reason of a later hub, and an answer that is none.
-    expect(shapes({ refused: 'later' }).text).toBe('The picture stays a picture: ordo could not do it.');
+    expect(shapes({ refused: 'later' }).text).toBe('The image stays an image: ordo couldn’t convert it.');
     expect(shapes(7).text).toBe('Done. Reload the presentation to see it.');
   });
 

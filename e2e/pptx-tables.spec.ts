@@ -307,7 +307,7 @@ test('tables imported in the browser for a hub without LibreOffice are table obj
       location.hash = '#/library/import';
     });
     // The tab parses for the hub's kind once it has heard the hub's capabilities.
-    await expect(page.getByText(/anything it cannot draw is listed on the import card/)).toBeVisible({
+    await expect(page.getByText(/anything it can’t draw is listed on the import card/)).toBeVisible({
       timeout: 30_000,
     });
     await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);
@@ -480,7 +480,7 @@ test('a table with East Asian vertical cells is the table object on both kinds o
       await page.evaluate(() => {
         location.hash = '#/library/import';
       });
-      await expect(page.getByText(/anything it cannot draw is listed on the import card/)).toBeVisible({
+      await expect(page.getByText(/anything it can’t draw is listed on the import card/)).toBeVisible({
         timeout: 30_000,
       });
       await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);

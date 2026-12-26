@@ -17,7 +17,7 @@ export function shapeName(o: ShapeObject): string {
 /** What an object is, in one or two words: the panel's title, the floating bar's pill, the start of a list entry. */
 export function objectName(o: SlideObject): string {
   if (o.type === 'text') return 'Text box';
-  if (o.type === 'image') return o.play ? 'Video' : 'Picture';
+  if (o.type === 'image') return o.play ? 'Video' : 'Image';
   if (o.table) return 'Table';
   if (o.chart) return 'Chart';
   if (o.decor) return 'Decoration';

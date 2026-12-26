@@ -159,7 +159,7 @@ const TODAY: Record<'withLibreOffice' | 'withoutLibreOffice', ReturnType<typeof 
     },
     {
       slide: 'ccb45777821d4c705e5f648b1f2270707232d0831a0b0763ee912d8458255be6',
-      notes: '59d360749a2e7203c1a3f35ed8499198dc7369e35ebc7c6a4a552623a7d853ea',
+      notes: '62b4ed674afe7543bb25d88d97b936a8b2bf4c7d20159dd648b933a6419a20ec',
       missing: '74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b',
       class: 'hybrid',
     },
@@ -197,7 +197,7 @@ const TODAY: Record<'withLibreOffice' | 'withoutLibreOffice', ReturnType<typeof 
     },
     {
       slide: 'ccb45777821d4c705e5f648b1f2270707232d0831a0b0763ee912d8458255be6',
-      notes: 'f46d1fc0b66daf3cf28c50d655591e11ed6f13eebde7f00c38cae10606a77e44',
+      notes: 'ebb5db39752bdeb634e67f678b3ac4660858eda686784dbdcbd704ff3a2c4df7',
       missing: 'a0f9dae699de49ea8b8df7332e6e7c5c32d00eda6d013ac1f0102ac298e4a322',
       class: 'hybrid',
     },

@@ -100,11 +100,11 @@ const picture = (p: Partial<ImageObject> = {}): ImageObject =>
 describe('catalogue (shapeCatalog.ts)', () => {
   it('every curated tile is a preset or a legacy line tile, about 60 of them, rows in design order', () => {
     expect(SHAPE_ROWS.map((r) => r.label)).toEqual([
-      'Lines & arrows',
+      'Lines and arrows',
       'Basic',
       'Arrows',
       'Callouts (with text)',
-      'Stars & banners',
+      'Stars and banners',
       'Symbols',
     ]);
     for (const id of CURATED)

@@ -92,8 +92,8 @@ function showUnsupported(detail: string): void {
   h.textContent = 'This demo needs a browser with service workers and site storage enabled.';
   const p = document.createElement('p');
   p.textContent =
-    'The ordo demo runs the hub inside your browser. Private or incognito windows, blocked site data and some ' +
-    'older browsers cannot do that: open the demo in a regular window of a current Chrome, Edge, Firefox or ' +
+    'The ordo demo runs the hub inside your browser. Private or incognito windows, blocked site data, and some ' +
+    'older browsers can’t do that. Open the demo in a regular window of a current Chrome, Edge, Firefox, or ' +
     'Safari.';
   const why = document.createElement('p');
   why.style.cssText = 'opacity: 0.7; font-size: 0.9rem;';
@@ -213,7 +213,7 @@ function bootScreen(): { set(p: VmProgress): void; fail(message: string): void; 
   document.body.append(box);
   return {
     set(p) {
-      line.textContent = p.text + (p.frac !== undefined ? ` (${Math.round(p.frac * 100)} %)` : '');
+      line.textContent = p.text + (p.frac !== undefined ? ` (${Math.round(p.frac * 100)}%)` : '');
       fill.style.width =
         p.frac !== undefined
           ? `${Math.round(p.frac * 100)}%`

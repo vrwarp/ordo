@@ -54,7 +54,7 @@ export function registerBoothRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
       : db.prepare(`${LIST} WHERE b.id = ?`).all(id)) as Listed[];
   const must = (req: FastifyRequest): Listed => {
     const b = list((req.params as { id: string }).id)[0];
-    if (!b) throw notFound('This booth computer is not in the list any more');
+    if (!b) throw notFound('This booth computer is no longer in the list.');
     return b;
   };
   /** Whoever runs services, by account or PIN, and admins (who may have no Booth of their own). */

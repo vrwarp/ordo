@@ -33,9 +33,11 @@ export function signinCommand(
   const only = flags.find((f) => f.startsWith('--app='))?.slice(6);
   const known = flags.every((f) => f === '--json' || f === '--app=decks' || f === '--app=booth');
   if (!address || more.length || !known) return no(`Usage:\n\n${SIGNIN_USAGE}`);
-  if (!address.includes('@')) return no(`${address} is not an address, such as name@example.org.`);
+  if (!address.includes('@')) return no(`${address} is not an email address, such as name@example.org.`);
   if (!cfg.accounts.on)
-    return no('This hub has no accounts, only PINs. Accounts come with ORDO_GOOGLE_CLIENT_ID and _SECRET.');
+    return no(
+      'This hub has no accounts, only PINs. Accounts require ORDO_GOOGLE_CLIENT_ID and ORDO_GOOGLE_CLIENT_SECRET.',
+    );
   let db: DB;
   try {
     db = new Database(join(cfg.dataDir, 'ordo.db'), { fileMustExist: true });

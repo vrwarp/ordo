@@ -803,7 +803,7 @@ export function pasteTableFromClipboard(
   if (rowsAdded > 0) extra.push(`${rowsAdded} ${rowsAdded === 1 ? 'row' : 'rows'} added`);
   if (colsAdded > 0) extra.push(`${colsAdded} ${colsAdded === 1 ? 'column' : 'columns'} added`);
   const suffix = extra.length ? ` · ${extra.join(', ')}` : '';
-  toast(`Pasted ${sizeWords(matrix.length, Math.max(...matrix.map((r) => r.length)))}${suffix}`, 'ok');
+  toast(`Pasted ${sizeWords(matrix.length, Math.max(...matrix.map((r) => r.length)))}${suffix}.`, 'ok');
   return true;
 }
 
@@ -1276,7 +1276,7 @@ export function duplicateSelection(): void {
   });
   if (copies.length) selectObjects(copies, objectId ? copies[objectIds.indexOf(objectId)] : undefined);
   else if (tried && currentObjects().length)
-    toast(`A slide holds at most ${MAX_OBJECTS} objects: the copy was not made.`, 'warn');
+    toast(`A slide can hold at most ${MAX_OBJECTS} objects, so nothing was duplicated.`, 'warn');
 }
 
 /** Z-order the selection as one block (follow-up 0.17.0 item 2: a Lock keeps its place, Q4). */
@@ -1556,7 +1556,7 @@ export function pasteCopiedObjects(
   if (copies.length) {
     selectObjects(copies, copies[copies.length - 1]);
   } else if (full) {
-    toast(`A slide holds at most ${MAX_OBJECTS} objects: the paste was not made.`, 'warn');
+    toast(`A slide can hold at most ${MAX_OBJECTS} objects, so nothing was pasted.`, 'warn');
   }
   return copies;
 }
@@ -1823,7 +1823,7 @@ export function pasteCopiedSlides(
     selectSlide(ids[0]);
     if (ids.length > 1) useSlidePicks.setState({ ids });
   } else if (full) {
-    toast(`A section holds at most ${MAX_SECTION_SLIDES} slides: the paste was not made.`, 'warn');
+    toast(`A section can hold at most ${MAX_SECTION_SLIDES} slides, so nothing was pasted.`, 'warn');
   }
   return ids;
 }

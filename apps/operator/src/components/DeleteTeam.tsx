@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react';
-import { Dialog } from '../../components/Dialog.tsx';
+import { Dialog } from './Dialog.tsx';
 
 /**
  * Before a team is deleted: where the decks and folders it owns go (design/35 §5), with it into the trash or first to another

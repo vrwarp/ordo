@@ -36,9 +36,9 @@ export function notChoosable(
   needsSize: boolean,
 ): string | undefined {
   if (!needsSize) return undefined;
-  if (m.state === 'failed') return 'It could not be processed.';
+  if (m.state === 'failed') return 'This file couldn’t be processed.';
   if (!(m.width && m.width > 0 && m.height && m.height > 0))
-    return 'Still being processed: it can be chosen when it is ready.';
+    return 'Still processing. You can choose it once it’s ready.';
   return undefined;
 }
 
@@ -125,7 +125,7 @@ export function MediaPickerDialog(props: {
               {(
                 [
                   ['all', 'All'],
-                  ['image', 'Pictures'],
+                  ['image', 'Images'],
                   ['video', 'Videos'],
                   ...(canGenerate ? [['generated', 'Generated'] as const] : []),
                 ] as const
@@ -167,7 +167,7 @@ export function MediaPickerDialog(props: {
                   : { ok: f, rejected: [] };
                 if (rejected.length && props.kinds)
                   toast(
-                    `Only ${kindsText(props.kinds)} can be chosen here: ${rejected.map((x) => x.name).join(', ')} not uploaded.`,
+                    `Only ${kindsText(props.kinds)} can be chosen here: ${rejected.map((x) => x.name).join(', ')} ${rejected.length === 1 ? 'was' : 'were'} not uploaded.`,
                     'warn',
                     8000,
                   );
@@ -268,12 +268,12 @@ export function MediaPickerDialog(props: {
             {!list.length && (
               <span className="muted">
                 {q
-                  ? 'Nothing found.'
+                  ? 'Nothing found'
                   : tab === 'mine' && all
-                    ? 'Nothing of yours here yet. Pictures you add to your decks appear here.'
+                    ? 'Nothing of yours here yet. Media you add to your decks appears here.'
                     : all
-                      ? 'Nothing to choose from yet: add a file above.'
-                      : 'No backgrounds yet: add a file above, or show all media.'}
+                      ? 'Nothing to choose from yet. Add a file above.'
+                      : 'No backgrounds yet. Add a file above, or show all media.'}
               </span>
             )}
           </>

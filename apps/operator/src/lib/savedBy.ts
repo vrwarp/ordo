@@ -4,7 +4,7 @@ const SAVERS: Readonly<Record<string, string>> = {
   edit: 'Editor',
   'pptx-import': 'PowerPoint import',
   'pptx-lo': 'PowerPoint import',
-  'pptx-reference': 'PowerPoint pictures',
+  'pptx-reference': 'PowerPoint images',
   'pptx-text-repair': 'PowerPoint text repair',
   'pptx-reimport': 'PowerPoint re-import',
   'pro7-import': 'ProPresenter import',

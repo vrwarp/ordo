@@ -572,7 +572,7 @@ export class JobQueue {
     if (!access.jobMaker(id, payload)) return makerScope.run(undefined as unknown as Maker, fn);
     const now = (): Maker => {
       const m = access.jobMaker(id, payload);
-      if (!m) throw new Error('Whoever started this has no account any more');
+      if (!m) throw new Error('Whoever started this no longer has an account.');
       return m;
     };
     const maker: Maker = {
@@ -595,7 +595,7 @@ export class JobQueue {
    */
   private logged(id: string, e: unknown): string {
     return this.access?.on && this.access.ownerOf('job', id)
-      ? 'left out: a person’s own import'
+      ? "left out: a person's own import"
       : errorMessage(e);
   }
 

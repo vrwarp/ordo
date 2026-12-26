@@ -160,7 +160,7 @@ test('the stage follows the fallback bus across a link worker restart', async ({
     await expect(current()).toContainText('First line of verse one', { timeout: 15_000 });
 
     hub.kill();
-    await expect(page.locator('body')).toContainText('running from this PC', { timeout: 20_000 });
+    await expect(page.locator('body')).toContainText('running from this computer', { timeout: 20_000 });
     await expect.poll(bus, { timeout: 15_000 }).toBe('fallback');
     await go(page);
     await expect(current()).toContainText('Chorus line alpha', { timeout: 15_000 });

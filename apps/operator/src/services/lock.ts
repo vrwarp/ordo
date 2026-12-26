@@ -159,7 +159,7 @@ export function canLock(s: Session = useSession.getState()): boolean {
 
 /** This PC shows the service without the hub: its keys are all there is, so nothing may cover the page. */
 const RUNS_ALONE =
-  'This computer runs the service without the hub now, so it cannot be locked. Lock it when the service has ended.';
+  'This computer is currently running the service without the hub, so it can’t be locked. Lock it after the service ends.';
 
 /** Whether it can be locked at this moment; says why not when this computer runs the service alone. */
 function mayLock(): boolean {
@@ -176,7 +176,7 @@ export async function lockNow(): Promise<void> {
     uploadingSince() !== undefined &&
     !(await confirmDialog(
       'An upload is running',
-      'Locking stops it. To go on with it later, choose the same file again.',
+      'Locking stops the upload. To resume it later, choose the same file again.',
       'Lock',
       true,
     ))

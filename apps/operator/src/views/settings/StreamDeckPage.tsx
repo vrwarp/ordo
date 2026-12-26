@@ -170,7 +170,7 @@ export function StreamDeckPage() {
                 { label: 'Duplicate page', onSelect: () => duplicatePage(i) },
                 { kind: 'separator' },
                 {
-                  label: 'Delete page',
+                  label: 'Delete page…',
                   danger: true,
                   disabled: pages.length === 1,
                   onSelect: () => void deletePage(i),
@@ -193,7 +193,7 @@ export function StreamDeckPage() {
         </button>
         <span className="spacer" />
         <Select
-          ariaLabel="Deck to edit for"
+          ariaLabel="Stream Deck size"
           value={String(keys)}
           options={[
             ...DECKS.map((d) => ({ value: String(d.keys), label: d.name })),
@@ -231,7 +231,7 @@ export function StreamDeckPage() {
               type="button"
               className="small danger"
               disabled={pages.length === 1}
-              title={pages.length === 1 ? 'A deck needs one page' : undefined}
+              title={pages.length === 1 ? 'A deck needs at least one page' : undefined}
               onClick={() => void deletePage(at)}
             >
               Delete page
@@ -344,7 +344,7 @@ function KeyOptions(props: {
           { value: 'none', label: 'Does nothing' },
           { value: 'action', label: 'Does an action' },
           { value: 'section', label: 'Goes to a section of the live item' },
-          { value: 'nextItem', label: 'Goes to a coming playlist item' },
+          { value: 'nextItem', label: 'Goes to an upcoming playlist item' },
           { value: 'page', label: 'Switches the page' },
         ]}
         onChange={(m) => {

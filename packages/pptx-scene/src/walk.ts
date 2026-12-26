@@ -690,7 +690,7 @@ function readShape(
         if (!w.exact)
           ctx.log('a shape filled with the slide background shows it approximately (turned or tiled)');
       } else {
-        ctx.log('a shape filled with a picture or gradient background is not drawn');
+        ctx.log('a shape filled with an image or gradient background is not drawn');
         fill = { kind: 'none' };
       }
     }
@@ -838,15 +838,12 @@ function chargeCustom(
   if (custom.over) return custom;
   const points = custom.points * times;
   if ((led.points ?? 0) + points > MAX_SLIDE_PATH_POINTS) {
-    say(`more than ${MAX_SLIDE_PATH_POINTS} path points: further custom geometry is drawn by LibreOffice`);
+    say(`more than ${MAX_SLIDE_PATH_POINTS} path points: remaining custom geometry is drawn by LibreOffice`);
     return { ...custom, over: true };
   }
   // A margin under the renderer's budgets, for the rounding of the stored coordinates.
   const costly = (custom.fillCost ?? 0) > GEOM_COST.geometry * COST_MARGIN;
-  if (costly)
-    say(
-      "a custom geometry too costly to draw at once (its edges cross the box many times) is drawn as its legacy shape until the slide's decoration plate holds it",
-    );
+  if (costly) say('a complex custom shape is drawn simplified until its slide image is ready');
   led.points = (led.points ?? 0) + points;
   if (costly || !chargeDrawing(led, (custom.cost ?? 0) + points * GEOM_COST.point, floor)) {
     chargeFloor(led, floor ?? 0);

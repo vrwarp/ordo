@@ -16,7 +16,7 @@ const SLIDES: Record<StarterId, readonly (readonly [LayoutId, LayoutText?])[]> =
   blank: [['title']],
   sermon: [
     ['title', { title: 'Sermon title', subtitle: 'Speaker · Date' }],
-    ['quote', { body: 'The passage', caption: 'Book 1:1-3' }],
+    ['quote', { body: 'The passage', caption: 'Book 1:1–3' }],
     ['points', { title: 'First point', body: 'What it says\nWhat it means\nWhat we do' }],
     ['points', { title: 'Second point', body: 'What it says\nWhat it means\nWhat we do' }],
     ['points', { title: 'Third point', body: 'What it says\nWhat it means\nWhat we do' }],
@@ -30,7 +30,7 @@ const SLIDES: Record<StarterId, readonly (readonly [LayoutId, LayoutText?])[]> =
   ],
   lesson: [
     ['title', { title: 'Lesson title', subtitle: 'Series · Week 1' }],
-    ['quote', { body: 'The passage', caption: 'Book 1:1-3' }],
+    ['quote', { body: 'The passage', caption: 'Book 1:1–3' }],
     ['points', { title: 'What do you see?', body: 'Who?\nWhat?\nWhy?' }],
     ['section', { title: 'Big idea' }],
     ['section', { title: 'Small groups' }],

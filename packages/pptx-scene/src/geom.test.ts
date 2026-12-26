@@ -354,7 +354,9 @@ describe('custom geometry (a:custGeom → ShapeGeom.paths)', () => {
     expect(e.reasons).toBeUndefined();
     expect(e.custom!.over).toBeUndefined();
     expect(e.custom!.cost).toBeGreaterThan(GEOM_COST.geometry);
-    expect(hostile.scene.slides[0]!.notes.join(' ')).toMatch(/too costly to draw at once/);
+    expect(hostile.scene.slides[0]!.notes.join(' ')).toMatch(
+      /drawn simplified until its slide image is ready/,
+    );
     const kept = shapes(hostile.objects)[0]!;
     expect(kept.geom?.paths?.length).toBeGreaterThan(0);
     expect(hostile.emitted.plate?.pastBudget).toEqual([kept.id]);
@@ -453,7 +455,7 @@ describe('custom geometry (a:custGeom → ShapeGeom.paths)', () => {
       expect(e.custom!.fillCost!).toBeLessThan(GEOM_COST.geometry);
       expect(e.custom!.cost!).toBeGreaterThan(GEOM_COST.slide);
       expect(out.notes.join(' ')).toMatch(
-        /1 object\(s\) past the slide's drawing budget are drawn as their legacy shapes until effect units are made/,
+        /1 object\(s\) past the slide's drawing budget are drawn as simplified shapes/,
       );
       expect(out.notes.join(' ')).not.toMatch(/geometry unit/);
       const o = shapes(out.objects)[0]!;
@@ -558,7 +560,9 @@ describe('custom geometry (a:custGeom → ShapeGeom.paths)', () => {
     expect(past.size).toBeLessThanOrEqual(4);
     const drawnWith = drawn.filter((o) => !past.has(o));
     expect(drawnWith.reduce((a, o) => a + drawnEffectArea(o), 0)).toBeLessThanOrEqual(EFFECT_COST.slide);
-    expect(out.notes.join(' ')).toMatch(/past the slide's effect budget are drawn from its decoration plate/);
+    expect(out.notes.join(' ')).toMatch(
+      /past the slide's effect budget are pre-rendered into the slide image/,
+    );
     // No text: all of it is the static decoration stack, the background included.
     expect(out.emitted.plate?.stack).toHaveLength(13);
     expect(out.emitted.plate?.pastBudget).toEqual([...past.keys()].map((o) => o.id));
@@ -620,9 +624,7 @@ describe('custom geometry (a:custGeom → ShapeGeom.paths)', () => {
       true,
     );
     // Plain shapes past the budget for their gradients: no geometry unit draws them (r2a repair: the note says so).
-    expect(out.notes.join(' ')).toMatch(
-      /past the slide's drawing budget are drawn as their legacy shapes until effect units are made/,
-    );
+    expect(out.notes.join(' ')).toMatch(/past the slide's drawing budget are drawn as simplified shapes/);
     expect(out.notes.join(' ')).not.toMatch(/geometry unit/);
     const past = slideBudget(out.slide.objects);
     expect(past.size).toBeGreaterThan(130);
@@ -961,7 +963,7 @@ describe('gradients (a:gradFill → Gradient)', () => {
     expect(shapes(objects)[0]).toMatchObject({ fill: { r: 127.5, g: 127.5, b: 127.5, a: 1 } });
     expect(shapes(objects)[0]!.gradient).toBeUndefined();
     expect(scene.slides[0]!.elements[0]).toMatchObject({ support: 'approx', reasons: ['pattFill'] });
-    expect(notes.join(' ')).toMatch(/a pattern fill is drawn as its blended colour/);
+    expect(notes.join(' ')).toMatch(/a pattern fill is drawn as its blended color/);
   });
 
   it('draws a gradient background, its stops laid on white', () => {

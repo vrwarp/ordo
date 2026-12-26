@@ -186,7 +186,7 @@ export class PictureBudget {
   spend(mp: number): void {
     if (mp > this.megapixels)
       throw new PictureError(
-        `the import's picture budget is spent (${PICTURE_LIMITS.importMegapixels.toLocaleString('en')} MP decoded)`,
+        `the import's image budget is spent (${PICTURE_LIMITS.importMegapixels.toLocaleString('en')} MP decoded)`,
       );
     this.megapixels -= mp;
   }
@@ -223,16 +223,16 @@ const FORMAT_NAME: { readonly [f: string]: string } = {
 /** The checks every source passes before anything decodes it; throws a `PictureError`. */
 export function checkSource(h: PictureHeader | undefined): asserts h is PictureHeader {
   const L = PICTURE_LIMITS;
-  if (!h) throw new PictureError('not a picture ordo reads (unknown or malformed header)');
+  if (!h) throw new PictureError('not an image format ordo reads (unknown or malformed header)');
   if (isMetafile(h))
-    throw new PictureError(`${FORMAT_NAME[h.format]} picture: LibreOffice converts it`, 'metafile');
-  if (h.format === 'other') throw new PictureError('not a picture ordo reads');
-  if (!h.width || !h.height) throw new PictureError(`${FORMAT_NAME[h.format]} picture of unknown size`);
+    throw new PictureError(`${FORMAT_NAME[h.format]} image: LibreOffice converts it`, 'metafile');
+  if (h.format === 'other') throw new PictureError('not an image format ordo reads');
+  if (!h.width || !h.height) throw new PictureError(`${FORMAT_NAME[h.format]} image of unknown size`);
   if (h.width > L.sourceSide || h.height > L.sourceSide)
-    throw new PictureError(`picture is ${h.width}x${h.height}; the limit is ${L.sourceSide} px a side`);
+    throw new PictureError(`image is ${h.width}×${h.height}; the limit is ${L.sourceSide} px per side`);
   if (h.format !== 'jpeg' && h.width * h.height > L.sourceMegapixels * 1e6)
     throw new PictureError(
-      `picture is ${h.width}x${h.height} (${Math.round((h.width * h.height) / 1e6)} MP); the limit is ${L.sourceMegapixels} MP`,
+      `image is ${h.width}×${h.height} (${Math.round((h.width * h.height) / 1e6)} MP); the limit is ${L.sourceMegapixels} MP`,
     );
 }
 
@@ -364,7 +364,7 @@ async function prepareChecked(
   };
   if (!target.scaled && passable) return keep();
   if (READY_FORMATS.has(h.format) && bytes > plausibleBytes(shown.width, shown.height))
-    notes.push(`re-encoded: ${bytes} bytes is more than a ${shown.width}x${shown.height} picture holds`);
+    notes.push(`re-encoded: ${bytes} bytes is more than a ${shown.width}×${shown.height} image holds`);
 
   // JPEG decodes at 1/2, 1/4 or 1/8 when the output is still no larger: less memory and time.
   let lowres = 0;
@@ -427,7 +427,7 @@ async function prepareChecked(
       got.width !== target.width ||
       got.height !== target.height
     )
-      throw new PictureError('the converted picture is not the size asked for');
+      throw new PictureError('the converted image is not the requested size');
     if (target.scaled)
       notes.push(
         `${shown.width}x${shown.height} downscaled to ${target.width}x${target.height} (display need ${clampNeed(needPx)} px)`,
@@ -468,7 +468,7 @@ async function prepareChecked(
     }
     throw e instanceof PictureError
       ? e
-      : new PictureError(`${name} picture could not be converted`, 'refused', detail);
+      : new PictureError(`${name} image could not be converted`, 'refused', detail);
   } finally {
     for (const f of scratch) await rm(f, { force: true });
   }
@@ -501,17 +501,17 @@ async function storeReady(
     : !(h.format in EXT_OF) || EXT_OF[h.format as keyof typeof EXT_OF] !== picture.ext
       ? `a ${FORMAT_NAME[h.format] ?? h.format} file named .${picture.ext}`
       : h.animated || h.partial || h.convert || h.orientation
-        ? 'not a still picture every client decodes as stored'
+        ? 'not a still image every client decodes as stored'
         : h.width !== picture.width || h.height !== picture.height
           ? `${h.width}x${h.height}, not the ${picture.width}x${picture.height} it claims`
           : Math.max(h.width, h.height) > L.side || h.width * h.height > L.megapixels * 1e6
             ? `${h.width}x${h.height} is over ${L.side} px a side or ${L.megapixels} MP`
             : (await stat(picture.path)).size > plausibleBytes(h.width, h.height)
-              ? `more bytes than a ${h.width}x${h.height} picture holds`
+              ? `more bytes than a ${h.width}×${h.height} image holds`
               : undefined;
   if (why || !h) {
     await rm(picture.path, { force: true });
-    throw new PictureError(`prepared picture refused: ${why}`);
+    throw new PictureError(`prepared image refused: ${why}`);
   }
   const index = new MediaHashes(deps.lib.db);
   const source = /^[0-9a-f]{64}$/.test(picture.sourceHash) ? picture.sourceHash : undefined;
@@ -533,7 +533,7 @@ async function storeReady(
   const media = deps.lib.media.insert({
     id: newId(),
     rev: 1,
-    name: opts.name.slice(0, 200) || 'Picture',
+    name: opts.name.slice(0, 200) || 'Image',
     tags: opts.tags,
     kind: 'image',
     original,
@@ -621,10 +621,10 @@ export async function svgPictureFor(
   const size = (await stat(src)).size;
   if (size > SVG_SCREEN_MAX_BYTES)
     throw new PictureError(
-      `SVG picture of ${Math.round(size / 1024)} KB: screens draw one of at most ${SVG_SCREEN_MAX_BYTES / 1024 ** 2} MB`,
+      `SVG image of ${Math.round(size / 1024)} KB: screens draw one of at most ${SVG_SCREEN_MAX_BYTES / 1024 ** 2} MB`,
     );
   const head = await readHead(src, SVG_HEAD_BYTES);
-  if (!looksLikeSvg(head)) throw new PictureError('not a picture ordo reads');
+  if (!looksLikeSvg(head)) throw new PictureError('not an image format ordo reads');
   const px = svgRasterSizeFor(svgIntrinsicSize(Buffer.from(head).toString('utf8')), SVG_DEFAULT_SIZE);
   const usable = (m: Media) => m.kind === 'image' && m.state !== 'failed' && isSvgMime(m.original.mime);
   const { hash, bytes } = await hashFile(src);
@@ -637,7 +637,7 @@ export async function svgPictureFor(
   const media = deps.lib.media.insert({
     id: newId(),
     rev: 1,
-    name: opts.name.slice(0, 200) || 'Picture',
+    name: opts.name.slice(0, 200) || 'Image',
     tags: opts.tags,
     kind: 'image',
     original,
@@ -749,7 +749,7 @@ export async function storePictures(
                 budget,
                 name: opts.name(item.part),
                 tags: opts.tags,
-                detail: (err) => hubLog(err, 'pptx picture kept unscaled'),
+                detail: (err) => hubLog(err, 'pptx image kept unscaled'),
                 ...(sniffed ? { sniffed } : {}),
               });
         res.media.set(item.part, got.media.id);
@@ -764,7 +764,7 @@ export async function storePictures(
         else {
           // The job log and the import log get the part and ordo's own reason only, as a clip's failure does.
           const detail = e instanceof PictureError ? e.detail : errorMessage(e);
-          if (detail) hubLog(detail.slice(0, 2_000), 'pptx picture not stored');
+          if (detail) hubLog(detail.slice(0, 2_000), 'pptx image not stored');
           const why = e instanceof PictureError ? e.message.slice(0, 300) : 'it could not be stored';
           res.failed.push([item.part, why]);
           opts.log(`[warn] ${item.part}: ${why}`);

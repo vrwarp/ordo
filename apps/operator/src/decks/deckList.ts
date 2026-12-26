@@ -163,7 +163,7 @@ export const placesOf = (reader: Reader | undefined): { place: Place; name: stri
 export const folderShares = (a: ItemAccess): string | undefined =>
   marksOf(a).includes('private')
     ? undefined
-    : `Whoever has the folder has the decks in it too${a.booth ? ', and so does Booth: they can be used in a service' : ''}`;
+    : `Anyone with access to this folder can open the decks inside${a.booth ? ', and so can Booth: they can be used in a service' : ''}`;
 
 /** An item the hub has not described yet is one this page has just made (lib/access.ts `accessTo`). */
 const NEW: ItemAccess = { can: 'own', mine: true };

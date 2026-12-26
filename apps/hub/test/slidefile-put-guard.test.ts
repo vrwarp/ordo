@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 const STALE_WORDS =
-  'The simple copy of a detailed slide was changed beside its full copy; reload the presentation. The shapes of a detailed slide cannot be edited, its notes and timing can.';
+  'The simple copy of a detailed slide was changed beside its full copy; reload the presentation. The shapes of a detailed slide cannot be edited; its notes and timing can.';
 
 /** A hub holding a presentation whose first slide is kept as a file (its stand-in) and a second, ordinary slide. */
 async function saved(extra: (s: Slide) => Slide = (s) => s) {

@@ -119,7 +119,7 @@ export function InlineArrangementStrip({
                   minHeight: 20,
                 }}
                 onClick={() => onChangeSections([...validIds, s.id])}
-                title={`Append ${s.label}`}
+                title={`Add ${s.label}`}
               >
                 +{s.short || s.label}
               </button>
@@ -129,14 +129,14 @@ export function InlineArrangementStrip({
       </div>
 
       <div className="row" style={{ gap: 4, alignItems: 'center', flexShrink: 0 }}>
-        {isCustom && <span className="tag amber xs">custom order</span>}
+        {isCustom && <span className="tag amber xs">Custom order</span>}
         {isCustom && canEdit && (
           <button
             type="button"
             className="ghost small"
             style={{ fontSize: 11 }}
             onClick={() => onChangeSections(null)}
-            title="Back to the song's arrangement"
+            title="Reset to the song’s arrangement"
           >
             Reset
           </button>

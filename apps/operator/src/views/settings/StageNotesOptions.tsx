@@ -157,7 +157,7 @@ export function StageNotesOptions(props: { look: Look; onChange: (look: Look) =>
       <h4>Speaker notes</h4>
       <StageLayoutRows look={look} onChange={onChange} />
       <span className="muted small">
-        Long notes are cut to their box. They never cover the current words.
+        Long notes are clipped to their box. They never cover the current text.
       </span>
       {own ? (
         <>

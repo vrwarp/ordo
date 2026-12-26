@@ -44,7 +44,7 @@ core and thumbnail workers, the outbox            fallback file serving, Stream 
 The `keydown` handler maps the key and posts `{ t: 'action', aid, action }`; the core computes the
 event (`actionToEvent` with the GO lead), applies it optimistically and writes it to the socket in
 the same task. Nothing on the path waits for React. Every action carries an id (`aid`) that becomes
-the command id, so a re-sent action is de-duplicated by the hub.
+the command id, so a re-sent action is deduplicated by the hub.
 
 ### Supervision and recovery
 
@@ -102,7 +102,7 @@ that does not know the flag.
 In that state the UI must not block the service: the top bar reads "Running from this
 PC — session ended; sign in to hand back to the hub", the sign-in is a non-modal card in the corner
 of the live view (`.signin-overlay.nonmodal`) whose banner says the same, the PIN field is not
-auto-focused (a focused text field would take the GO key), and the keyboard, Stream Deck and MIDI
+autofocused (a focused text field would take the GO key), and the keyboard, Stream Deck and MIDI
 keep working (`keysOn` stays true while `authority === 'fallback'`), so a volunteer advances slides
 during worship and signs in between songs. Once signed in, the hub accepts the socket, the core
 adopts the operator's state at the hub (the "Hub back: handing over…" line wins over the refusal
@@ -116,7 +116,7 @@ and the unsaved drafts are kept for each person apart. A copy is never opened fo
 - **Signing out of Decks** asks about unsaved work, that of the person's other tabs too (`state/signOut.ts`), and deletes their library,
   show and drafts (`state/copies.ts`). Their other tabs of this browser leave their pages at once (`watchOtherTabs`,
   `state/session.ts`). A show ends with it: its window closes and what it kept goes. Under one address for both apps the pictures of a
-  show stay in the file cache, where they have no name; with a host name for Decks they go too. The words somebody added to the spelling
+  show stay in the file cache, where they have no name; with a hostname for Decks they go too. The words somebody added to the spelling
   dictionary in Decks are theirs (`ordo.words:<person>`) and go with their drafts.
 - **A save whose answer got lost** may be on the hub all the same. What was sent without an answer is kept with the draft, in
   the journal too (`lib/sent.ts`): when the hub has it, also under a save of somebody else, the page goes on from there. Until
@@ -146,7 +146,7 @@ and the unsaved drafts are kept for each person apart. A copy is never opened fo
 - **After a reconnect** the page asks the hub once who it is, within three seconds, and draws nothing again when the answer is the same
   (`askQuietly`). A page that may run the service waits until none is live. A save refused with `forbidden` asks too.
 - **A sign-in that ends by itself** (its time, a suspension, "End" on another device): once the hub has said so, the library goes from the
-  computer, with or without "Keep me signed in", and nothing opens without the hub any more. An open page is covered whole
+  computer, with or without "Keep me signed in", and nothing opens without the hub anymore. An open page is covered whole
   (`components/useWall.ts`, the wall of the booth's lock); while a show runs it is a card in the corner. Drafts wait for the same
   person, at most 14 days, and go as soon as somebody else signs in. A hub that does not answer has said nothing.
   Booth is different: its copy opens after the sign-in ended, since it may be what runs the service.
@@ -200,7 +200,7 @@ Each output reports its drawing figures; `outputIssues` (`src/lib/health.ts`) tu
 the top bar turns amber and the top bar says it. Since B1 (0.13.0) the performance alarms of a screen running above
 1080 (its raster budget is past the 1080 one, as with `?res=3840x2160`) are notes, like the font notes: only
 Diagnostics and the dot's tooltip list them, for the tech to look at before the next service (Q105.d,
-[ADR 0017](../adr/0017-b1-picture-chain.md)). The 1080 bounds keep their top-bar behaviour.
+[ADR 0017](../adr/0017-b1-picture-chain.md)). The 1080 bounds keep their top-bar behavior.
 
 ### Own service cache
 
@@ -254,7 +254,7 @@ Dialogs: Escape closes the dialog opened last and does nothing else (it is also 
 playlists and library screens). Each open dialog marks Escape handled in the capture phase on `window`
 (`preventDefault`, so the live keys, which skip handled events, never see it whatever order the listeners
 were added in) and closes in the bubble phase (`components/dialogEscape.ts`). A popover inside the dialog
-(a menu, the colour picker) that stops Escape to close itself keeps the dialog open.
+(a menu, the color picker) that stops Escape to close itself keeps the dialog open.
 
 Every dialog is modal (`aria-modal`), closable or not: while one is open no live key acts, not even with focus
 outside it (the keyboard driver's `blocked()` asks the dialogs' registry, `modalOpen`, and so does the Clear
@@ -263,12 +263,12 @@ focused button presses that button: Space on End service's confirmation ends the
 the button never pressed). A dialog takes the focus when it opens unless one of its controls did (autoFocus),
 and keeps it while it is the topmost (`registerModal` with its box): Tab past its last control goes to its
 first and Shift+Tab before its first to its last, focus that lands outside it comes back to it, and when it
-closes the dialog below it gets the focus back. A popup a control of the dialog opened and the page renders at
-the end of the body (a Menu's list since #26, the colour picker) is the dialog's (`components/popupOf.ts`,
+closes the dialog below it gets the focus back. A pop-up a control of the dialog opened and the page renders at
+the end of the body (a Menu's list since #26, the color picker) is the dialog's (`components/popupOf.ts`,
 `registerPopup`): the focus may move into it, Tab in it is its own, and it carries the dialog's
 `data-keys="off"`, so Enter and Space press its items and the arrows move its slider; any other element (a
-popup of the page behind, the editor's non-modal Find card) stays outside (menuDialog.browser.test.ts). Such a
-popup open when a dialog opens (a key or the hub opened it, no click closed the popup first) closes then: it is
+pop-up of the page behind, the editor's non-modal Find card) stays outside (menuDialog.browser.test.ts). Such a
+pop-up open when a dialog opens (a key or the hub opened it, no click closed the pop-up first) closes then: it is
 drawn above every backdrop, so a click on one of its items would act behind the dialog (`registerPopup`'s
 `close`; land re-review of #26). A key that
 still reaches the page behind it (focus on the body) acts on nothing and, for Space, Enter, the arrows, Page
@@ -363,7 +363,7 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   `checkStartupDraftRecovery` drops journal entries that already match the hub and prompts `Restore unsaved drafts?`
   (`[Restore]` / `[Discard all]`). On a device that runs services the prompt waits until the page knows the live
   state (`mayPromptRecovery`: the hub's first `live.state` since the load, `stateKnown`; with the hub unreachable,
-  the start-up wait and what the core restored), and looks again just before the dialog opens: decided on the empty
+  the startup wait and what the core restored), and looks again just before the dialog opens: decided on the empty
   state a reloaded page starts with, it covered the live view in the middle of a service and kept Right and Escape
   to itself until it was answered.
 - **Whose draft it is.** Two tabs may hold unsaved work on one deck, and a reloaded page opens the deck again before anybody has answered for the
@@ -376,7 +376,7 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
 - **Which page is still open.** A page holds a Web Lock, `ordo-page-<id>`, from its first draft on. A draft whose page is open is that
   page's work, and no other tab offers it (`journalLeftBehind`). Without Web Locks (no HTTPS) it is offered, as before.
 - **When it is written.** 400 ms after the last change, and at the latest 2 s after the first one, so typing without a pause is kept too. A page that is asked to
-  close, or goes, cannot count on IndexedDB any more: what is not written yet goes to `localStorage` (`ordo-drafts-last`, `journalLeaving`),
+  close, or goes, cannot count on IndexedDB anymore: what is not written yet goes to `localStorage` (`ordo-drafts-last`, `journalLeaving`),
   and whoever reads the journal next takes it in.
 - **Whose save it was.** A save may be stored by the hub and its answer lost on the way. The next one then meets a newer version, which is the page's
   own: the editor and the playlists remember what they sent without an answer, and take it for what it is instead of keeping
@@ -415,7 +415,7 @@ cells in place of the shape fields).
   keystroke or a drag copies the slide's other objects instead of drawing them. A node's cache starts on the
   stage's device pixel grid (`alignCacheRect`, wholeDraw.ts; a turned node keeps its rectangle), so the copy onto
   the layer is one pixel to one pixel and the edges in it are not blurred: with the dashed red overflow guides
-  hidden the stage then scores 0.9477 to 0.9829 against the Audience page's drawing (greyscale 960x540 SSIM, a
+  hidden the stage then scores 0.9477 to 0.9829 against the Audience page's drawing (grayscale 960x540 SSIM, a
   device scale of 2, the 17 survey slides: 0.01 to 0.02 more than with the corner between two device px). The floating bar's and the
   touch tools' sizes are kept by a ResizeObserver (`useMeasuredSize`), not read on every render. On a slide
   of 181 objects (90 shapes with gradients, dashed strokes and shadows, 91 text boxes) an idle caret cost
@@ -476,8 +476,8 @@ cells in place of the shape fields).
   the focus (never a cut in the middle of a word); Auto-split (2 lines) by the raw lines that hold words.
   The stream tag ('3 lines: too long for the livestream (2 lines)') counts those raw lines.
 - Text ops (M4; `views/editor/ops/text.ts`, applied through `actions.ts`, one undo step each, nothing
-  recorded when nothing changes): `formatRange` formats the textarea's selection (runs split, normalised,
-  equal neighbours merged, at most 2,000, values bounded as the schema bounds them; Clear formatting
+  recorded when nothing changes): `formatRange` formats the textarea's selection (runs split, normalized,
+  equal neighbors merged, at most 2,000, values bounded as the schema bounds them; Clear formatting
   removes every run field), `resizeRange` scales its sizes relative to the box size (an effective
   2-1,000 px; back to the box size drops the override), `setParas` styles the whole PowerPoint paragraphs
   it touches (a soft line inherits the change; exact and proportional line spacing replace each other),
@@ -485,7 +485,7 @@ cells in place of the shape fields).
   as the engine resolves them, mixed fields listed), and `refitText` is 'Re-fit text'. A text edit never
   touches the box style, so PowerPoint's stored fit scale (`fitScale`) holds while the text fits and the
   engine fits smaller when it does not; only 'Re-fit text' clears it.
-- Themes keep the lyric runs' structure (`themedRuns`): applying one drops each run's face, colour, size,
+- Themes keep the lyric runs' structure (`themedRuns`): applying one drops each run's face, color, size,
   letter spacing, outline, shadow and highlight, keeps weight, italics, underline, strike, caps, language
   and the verse superscripts (`baseline`) and paragraph styles, and drops the stored fit scale (the theme's
   box is fitted again). Formatting the lyric object of a themed presentation marks the slide's override
@@ -513,7 +513,7 @@ cells in place of the shape fields).
   `clipboardHtml.fuzz.test.ts`). An object pasted from the system clipboard is kept only if it passes the
   slide object schema (its parsed data: unknown keys dropped), the importers' sanitize dispatch
   (`@ordo/importers` `sanitizeObject`, loaded with the first such paste so it stays in the importer's chunk;
-  M9's tables, charts, decorations, warps and 3-D looks included) and the render clamp; its re-import
+  M9's tables, charts, decorations, warps and 3D looks included) and the render clamp; its re-import
   identity (`origin.shapeId`, `ph`, `role`) is dropped and only `origin.group` kept, renumbered, so a pasted
   shape with its text still selects as one. A paste inside ordo (the in-memory copy) and Duplicate keep the
   whole origin and `locked`, as before. A text paste never takes a box past 20,000 characters. When objects
@@ -546,7 +546,7 @@ cells in place of the shape fields).
     mirrored picture's Left is its source's right share), each kept short of its opposite side; a negative
     share leaves that side empty. 'Reset crop' shows the whole picture. A stretched picture whose cropped
     part is not the shape of its box (a 4:3 photo stretched over a 16:9 box) says so and offers 'Keep
-    proportions': the largest part of it with the box's aspect, centred where it is.
+    proportions': the largest part of it with the box's aspect, centered where it is.
   - 'Crop' (`aria-pressed`): the whole picture is drawn faintly around its box; dragging it
     (or the box) moves the picture behind the box, the arrow keys move it by 1 px (Shift: 10), and eight
     handles (30 px under a finger) scale it at its own aspect about the opposite corner or side, so the
@@ -559,7 +559,7 @@ cells in place of the shape fields).
     only the importer's stand-in for it. A PowerPoint mask the radio group does not offer (another preset,
     custom paths or a geometry file) checks no choice; picking one replaces it. Flip horizontal and Flip vertical are toggle buttons.
   - 'Replace' keeps the look, not the crop numbers: a stretched picture is cover-cropped to its box,
-    centred on the old crop's centre, so a picture of another aspect is never distorted; a contained or
+    centered on the old crop's center, so a picture of another aspect is never distorted; a contained or
     covered one keeps its fit and drops the crop. Box, mask, flips, opacity, radius and a video's clip stay.
   - All of these are read-only on locked art and while the presentation is locked.
 - Saves via `PUT /presentations/:id` with `rev`. On 409 a revision only the PowerPoint jobs saved is taken
@@ -618,7 +618,7 @@ cells in place of the shape fields).
   Shift-click adds or takes out an object's group (Shift+Alt one member). The Transformer spans every
   selected object: a drag of any of them moves them all (the group box snaps as one), its handles scale every
   member's box about the group box (font sizes, insets and stroke widths do not scale) and turn them about
-  its centre. Delete, Ctrl+D (the copy is a group of its own, 20 px off, selected), the arrow keys and the
+  its center. Delete, Ctrl+D (the copy is a group of its own, 20 px off, selected), the arrow keys and the
   touch nudge bar, the z-order buttons (the selection moves as one contiguous block) and Ungroup (toolbar;
   the touch Arrange menu while a group is selected) act on the selection, one undo step each. With several
   objects selected the panel says so, offers 'Select one' (Alt-click's equivalent) and Ungroup, and its box
@@ -627,13 +627,13 @@ cells in place of the shape fields).
   the canvas and 'From PowerPoint (not editable)' in the panel: it can be moved, resized (art keeps its
   aspect: corner handles only, W and H linked), deleted and reordered; it does not turn, and its text, style
   and geometry fields are disabled.
-- 'Align to slide' (the box section's bar in the Object panel: left, centre, right, top, middle, bottom; and,
+- 'Align to slide' (the box section's bar in the Object panel: left, center, right, top, middle, bottom; and,
   for a selection of several objects, the floating bar's Align menu) and 'Screen placement' (a text box's
   cards: Center, Lower third, Tall lower third, Top; `lib/placements.ts`, the theme editor's too) act on the whole selection as one block, as
   the box fields and the Transformer do (`actions.ts` `placeSelection` through `placement.ts`
   `placeObjects`, one undo step): a
   PowerPoint shape with its text, a group or a table's cells never come apart. The block is the
-  selection's bounds as drawn (`groupBox`: each member turned about its centre), so a turned box aligns by
+  selection's bounds as drawn (`groupBox`: each member turned about its center), so a turned box aligns by
   what the screens show and keeps its turn; a placement card scales the block onto its box (members keep
   their place in it, a locked picture its aspect). On a deck that is not 16:9 both work inside the deck's
   own area (`source.native.slideRect`, the canvas's 4:3 guide), the cards' boxes scaled into it
@@ -644,7 +644,7 @@ cells in place of the shape fields).
   applying `ops/text.ts` through `actions.ts`, one undo step each; their values and actions are
   `textFormat.ts`). The panel's 'Typography' controls over the text field and the floating bar work on the
   selected characters (the panel's pill says 'Selection'), else on the box ('Whole box'): font, size (typed, or − / + by 4 px, within
-  `TEXT_SIZE`), Bold, Italic, Underline, All caps, weight, colour (a solid colour takes the place of a
+  `TEXT_SIZE`), Bold, Italic, Underline, All caps, weight, color (a solid color takes the place of a
   gradient) and alignment (it ends Justify; on a selection it is the touched paragraphs'). Strikethrough,
   Superscript and Subscript (verse numbers), the highlight, Clear formatting and, under 'More for selected
   characters', caps, letter spacing, outline, shadow and language are for characters only: they keep their
@@ -720,7 +720,7 @@ cells in place of the shape fields).
 - Media playing in place (design/27 §8, §11 item 14; `views/editor/MediaPanels.tsx`, pure ops in
   `mediaOps.ts`, one undo step each). '+ Video' (touch: Add → Video…) adds an ImageObject whose `mediaId`
   is the video, so every drawer shows its poster, with `play` {start automatically, no loop, hold the last
-  frame}, sized to the video and centred. Its Object panel has a Video section: Start (automatically, or on
+  frame}, sized to the video and centered. Its Object panel has a Video section: Start (automatically, or on
   click: live paused at 0, F8 plays it), Loop, At the end (hold the last frame, rewind to the poster, go to
   the next slide), Volume (dB, default the media's gain), Mute, Hide while not playing, 'Replace video…' (the
   object then shows the new video's poster) and Use poster only. A slide plays one video, the lowest object
@@ -735,9 +735,9 @@ cells in place of the shape fields).
 - PowerPoint shapes (design/27 §11 "Mapping", §15 M6; `views/editor/ObjectShapeFields.tsx`, its patches pure
   functions in the same file). The Shape section shows a stored geometry read-only in place of the
   rect/ellipse/line picker: the preset's name with each adjust value (the stored one, else the preset's
-  default, evaluated as the drawer evaluates it), or a freeform's path count. Fill is none, a solid colour,
-  or a linear (angle) or radial gradient of 2 to 16 stops, each with a colour and a position; every gradient
-  edit also writes the legacy `fill` as the first stop's colour, which an older build draws. The stroke has
+  default, evaluated as the drawer evaluates it), or a freeform's path count. Fill is none, a solid color,
+  or a linear (angle) or radial gradient of 2 to 16 stops, each with a color and a position; every gradient
+  edit also writes the legacy `fill` as the first stop's color, which an older build draws. The stroke has
   a dash and, on an open outline (a line, an arc, a bracket, a connector, or a shape that already has one), a
   start and an end arrowhead with its size; a solid dash and no arrowheads store nothing, so a plain shape
   keeps its legacy drawing. Shadow on adds PowerPoint's 'Offset: Bottom Right' outer shadow, or keeps an
@@ -770,13 +770,13 @@ bars render them by order in the group each names (`main` or `look`), with `INSE
 Every bar is built alike, so that one learned is all of them:
 
 - **Groups** (`BarGroup.tsx`) with a line between two, always in this order: what the object is or holds (font and
-  size; Change shape; Crop, Crop to shape, Replace…), its colours and lines, its look (Contrast and Bend; Opacity and
+  size; Change shape; Crop, Crop to shape, Replace…), its colors and lines, its look (Contrast and Bend; Opacity and
   Effects), then the tail: Arrange, Duplicate, Delete, and More…. Ungroup is in the Arrange menu, there only while a
   selected object is of a group.
 - **One button**: flat, 28 px, no box; blue while it is on or its menu is open. Only what is typed or picked in place
   has a box: the font and the size. The warning of a font the hub does not have is inside the font's box.
-- **Words** where a picture would not say it, and a colour always with what it paints: `Fill ■`, `Outline ■`, an `A`
-  and a marker over their colours (`PaintFace`), never a bare hex code. The dash is drawn as it is.
+- **Words** where a picture would not say it, and a color always with what it paints: `Fill ■`, `Outline ■`, an `A`
+  and a marker over their colors (`PaintFace`), never a bare hex code. The dash is drawn as it is.
 - **Nothing off for long**: what works only on selected characters is one menu, `Aa` (All caps; Strikethrough,
   Superscript, Subscript, Clear formatting), under a heading that says so. The highlight alone keeps its place and is off.
 - **Nothing moves**: no button comes, goes or changes its width as the selection inside the object changes. The bar
@@ -796,12 +796,12 @@ the Insert panel (96 x 80 tiles; a bottom sheet below 700 px), Table included, s
 gallery replaces the panel's content with a Back button and its name. A gallery opened from its own button does not write
 the name again (the button is lit right above it), except in a bottom sheet. Every gallery sits on `InsertPopover` (portal, outside press
 and Escape close it, focus back to the trigger, the live lock closes it) and closes after one insert. An insert lands
-at the centre of the visible slide (zoom and scroll aware), nudged 24 px off an equal object, as one undo step; on a
+at the center of the visible slide (zoom and scroll aware), nudged 24 px off an equal object, as one undo step; on a
 song slide whose lyric box is the fallback the box is pinned first (`lyricObjectId`), and a slide whose stage or
 strap text changes shows a 6 s note. A slide kept as a file disables the entries with its reason. After an insert a
 laptop selects the object (a text box in inline edit, "Your words" selected); a tablet scrolls the docked Object panel
 to the kind's section (`data-ed-section`) with the focus on its first tile. Every write of the new tools reads the
-lock when it runs (`lockedWrite.ts`: `liveLocked` in the store, a frame writer for drags cancelled on lock), and a
+lock when it runs (`lockedWrite.ts`: `liveLocked` in the store, a frame writer for drags canceled on lock), and a
 desktop hover can preview a cheap style (`previewOverride`, drawn by the canvas before the budget, never stored).
 Tested by `test/insertSurface.test.ts`, `test/insertLock.test.ts`, `test/insertUi.test.ts`,
 `e2e/editor-insert.spec.ts` and `e2e/ipad/insert.spec.ts` (touch audit with the panel and galleries open).
@@ -815,12 +815,12 @@ No new stored field: a bend is `TextObject.warp`, drawn while `WORDART_ON` (desi
 - **Insert.** `WordArt` (island, Insert panel, Command Palette "Insert: WordArt…") opens the look gallery (eight
   tiles drawn as real text in the theme font, "Outline + shadow" first); one tap inserts an unbent 1200 x 300 text box,
   120 px bold, "Your words" selected (a tablet focuses the Text look tiles). White on a dark or media background; on a
-  light solid background a deck colour with 4.5:1 contrast, else black, with a white outline or glow.
+  light solid background a deck color with 4.5:1 contrast, else black, with a white outline or glow.
 - **Text look** (Object panel; replaces the contrast cards): Style tiles (`textLooks.ts`, one table; its first four
   are the 0.14.0 cards' values), Fill (solid, linear, radial), Glow, Bend (None, six common bends and `All bends…`, the
   40 presets drawn by the renderer's warp painter, lazily), the bend's adjust sliders with Reset, Options (outline,
   shadow, box, glow size) and a contrast hint with Fix. A look picked on a themed lyric box marks every field it writes
-  (`LOOK_FIELDS`: colour, fill, glow, paint, outline, shadow) as the box's own, so a later theme change keeps them; the
+  (`LOOK_FIELDS`: color, fill, glow, paint, outline, shadow) as the box's own, so a later theme change keeps them; the
   0.14.0 cards marked only outline and shadow. Owner decision R3-Q2 (2026-12-19): kept as designed.
 - **Bar.** `Bend` on the text bar (track I's action slot): None, six bends and "All bends…". Choosing a bend while
   the box is edited ends the edit first; a bent box being typed in is drawn flat and says "The bend shows when you
@@ -855,7 +855,7 @@ switch on is served by a build with it off.
 
 `WARP_OUTLINE_ON` stays off in 0.15.0 by owner decision (2026-12-18): turning it on moves two measured text bounds by
 1 px (`textInflate` 12 vs 11, `textStop` 31 vs 30). It is a named follow-up (B3a-c2: recover them by a real line-box or
-rasterisation fix, or the owner revisits the 1 px re-baseline then); do not turn it on without that. Off, warped text
+rasterization fix, or the owner revisits the 1 px re-baseline then); do not turn it on without that. Off, warped text
 keys and draws as in 0.14.0. 0.16.0 tried B3a-c2 (owner 2026-12-19: on only if all six presets meet their bounds
 unchanged) and keeps it off: the product's rule still gives Inflate 12 (bound 11) and Stop 31 (bound 30); an
 experimental "inner" line-box rule met all six bounds but moved 47 of 105 ink boxes the wrong way, by up to 4 px, and
@@ -863,7 +863,7 @@ was rejected. Judging it against PowerPoint's own pictures is a 0.17.0 follow-up
 
 ### 0.16.0 switches
 
-Each 0.16.0 behaviour has its own compile-time switch, read as an injected default and tested both ways (a test
+Each 0.16.0 behavior has its own compile-time switch, read as an injected default and tested both ways (a test
 never edits one). With every switch below at its off value the app behaves as 0.15.0. Where a switch changes what an
 output or the operator does at run time, a per-window URL override gives its off path on one build, so a measurement
 compares on and off without a second build.
@@ -877,7 +877,7 @@ compares on and off without a second build.
 | `FRAMES_OVER_NOTICE_ON`    | domain `framesOverNotice.ts` (output health + operator `health.ts`) | SS    | on      | no framesOver fields, no W46 line in the top bar                     |
 | `VENUE_POLL_BACKOFF_ON`    | operator `lib/venueLive.ts`                                         | RB    | on      | the venue summary polled every 8 s, also while unreachable           |
 | `LIVE_STALE_MARK_ON`       | operator `lib/venueLive.ts` (`views/Nav.tsx` chip)                  | RB    | on      | no stale mark on the iPad's Live now chip                            |
-| `CUES_IN_WORKER_ON`        | hub `golive-worker.ts`                                              | RB    | on      | the cue list serialised and hashed on the live loop                  |
+| `CUES_IN_WORKER_ON`        | hub `golive-worker.ts`                                              | RB    | on      | the cue list serialized and hashed on the live loop                  |
 | `HELLO_PACING_ON`          | hub `hello-pacing.ts` (`ws.ts`)                                     | RB    | on      | every hello's state sent in its own turn                             |
 | `BENCH_PAGE_ON`            | hub `benchPage.ts` (`ORDO_BENCH_PAGE=on` per hub)                   | RB    | on      | no bench route, no bench assets served, no Diagnostics link          |
 | `GPU_LOSS_FRESH_CANVAS_ON` | renderer `engine.ts` (render worker)                                | RB    | on      | a lost device rebuilt on the same canvas (black after a GPU crash)   |
@@ -968,12 +968,12 @@ build override that turned these two on for them before the close (`ORDO_E2E_SWI
 - `PLAYLIST_HEADERS_ON` (domain `serviceOrder.ts`): "Add header" in the playlist editor. A stored header always shows as a
   divider row (no number, no Skip entry) in the playlist editor, the live playlist pane, the slide grid and the compact
   plan. Its title is renamed in place (double-click the title in the playlist editor; Enter or leaving keeps it, Escape
-  does not; not while the playlist is locked) or in its settings (title, one of five colours, a note). Headers are not
+  does not; not while the playlist is locked) or in its settings (title, one of five colors, a note). Headers are not
   items: the shown numbers, `goToItem`, the readiness check ("Playlist is empty" for a playlist of headers only) and the
   compact plan's item count leave them out.
 - `ITEM_MEDIA_ON`: an item's "Show media" checkbox and a look's "item media" sub-toggle (lower-third looks).
-- `PRO7_KEEP_ON` / `HOTKEYS_ON`: ProPresenter slide labels, hot keys and group colours are kept; the slide grid shows the
-  label and a section's own colour, the editor's slide panel shows the label and hot key read only, and a slide's hot key
+- `PRO7_KEEP_ON` / `HOTKEYS_ON`: ProPresenter slide labels, hotkeys and group colors are kept; the slide grid shows the
+  label and a section's own color, the editor's slide panel shows the label and hotkey read-only, and a slide's hotkey
   acts during a service (mapped keys win; inputs and dialogs never reach it).
 - `LOOK_PROPS_ON`: look previews draw the look's props (clock, countdown "5:00", elapsed, a sample message when the look
   shows messages, the venue logo when it shows the logo) over the slide at a fixed sample instant; the thumbnail key
@@ -988,7 +988,7 @@ build override that turned these two on for them before the close (`ORDO_E2E_SWI
 
 Each item of the editor-options and editor-speed track has its own compile-time switch, read as an injected default
 (`toolsOf(...).options`, `useEditorOptions()`) and tested both ways; a test never edits one. With every switch below
-off the editor behaves as 0.15.0 (`toolsOf({ options: ALL_OPTIONS_OFF })` is 0.15.0's value exactly; the characterisation digests of
+off the editor behaves as 0.15.0 (`toolsOf({ options: ALL_OPTIONS_OFF })` is 0.15.0's value exactly; the characterization digests of
 `test/ObjectPanel.test.ts` and `test/objectBars.test.ts` stay green). An end-to-end spec turns them on for its own
 window with `?edopts=all` (or a comma list of names) on the operator page (`windowOptions`); `-name` in the list turns
 that switch off for the window (the off path of a switch shipped on, e.g. `?edopts=-editLayer`); no real window passes
@@ -1013,12 +1013,12 @@ it.
 0.16.0 ships EO-1 to EO-9 on (owner 2026-12-21: `OPTIONS_PANEL_ON` and `THEME_RESET_ON` after the six Look cuts, the
 others as the track recommended); `EDIT_LAYER_ON` ships on after its close-016 rebuild (owner 2026-12-21: on only if
 the slider's worst frame and frames over 16 ms are no worse than off and nothing else regresses, measured with every JS
-entry timed): no object changes layer any more, the objects layer draws a burst's other objects from two snapshots
+entry timed): no object changes layer anymore, the objects layer draws a burst's other objects from two snapshots
 (`views/editor/editLayerDraw.ts`), drawn while idle for the selection. During a burst the split frame equals the whole
 draw only up to rounding at the edges of see-through, shadowed or turned snapshot objects (at most 10 levels measured);
 the settled stage is exact. The chart grid's batched writes (EP-2) are their own switch, `GRID_BATCH_ON`, off.
 `EDITOR_CSS_LAZY_ON` (the editor tools' CSS with the editor chunk, build env `ORDO_EDITOR_CSS_LAZY`) was removed in
-0.16.0 (no measured gain: 11 kB less entry CSS, the same bytes fetched before the editor opens since its chunk is
+0.16.0 (no measured gain: 11 KB less entry CSS, the same bytes fetched before the editor opens since its chunk is
 prefetched at idle); `RELEASE_CANVASES_ON` ships on (same pixels, drawing digest re-recorded at version 1). Each
 flipped in a commit of its own; `?edopts=-name` is a window's off path.
 
@@ -1027,14 +1027,14 @@ flipped in a commit of its own; `?edopts=-name` is a window's off path.
 _`Shape`, `Line` and `Progress` open galleries of the Insert surface; a shape's geometry is edited in place
 (switch `SHAPE_TOOLS_ON`, `editorTools.ts`; off is 0.14.0's three shapes, legacy select and read-only geometry,
 pinned by `test/objectBars.test.ts` and `test/editorShapes.test.ts` with the switches injected off)._ The shape
-gallery (`ShapeTools.tsx`, `shapeCatalog.ts`) shows about 60 curated presets in rows with visible headings (Basic,
+gallery (`ShapeTools.tsx`, `shapeCatalog.ts`) shows about 60 built-in presets in rows with visible headings (Basic,
 Arrows, Callouts with text, Stars & banners, Symbols; `Line` opens the lines and arrows alone, and `Change shape`
 shows them first), a Recent row (`localStorage`
 `ordo-shape-recents`, eight, try/catch), Search (names and aliases: "cross", "speech") and `All 187` in
 PowerPoint's nine categories (`Fewer` returns). Tiles are 44 px icons drawn from `PRESET_GEOMS`; a caption strip names
 the tile under the pointer, focused with a key or pressed (on a laptop `Line`'s few tiles have a tooltip and no strip), and a long press names a tile without inserting. On a laptop the first tile takes the
-focus and typing searches; under a finger nothing takes the focus. A tile inserts at the visible centre in a deck
-colour with 3:1 contrast (`pickDeckColour`; lines white or black, white over pictures): a preset stores its nearest
+focus and typing searches; under a finger nothing takes the focus. A tile inserts at the visible center in a deck
+color with 3:1 contrast (`pickDeckColour`; lines white or black, white over pictures): a preset stores its nearest
 legacy kind beside `geom.preset`; Rectangle, Oval, Line, Arrow and Double arrow store legacy objects. Callouts and
 word banners come with a text box in the preset's text rectangle, readable on the fill, typed into at once (one
 undo step for both; the panel's "Words are a separate text box" selects it). `Progress` asks for Goal, Raised and a
@@ -1079,7 +1079,7 @@ _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanva
   `tableKit` once it has. Escape goes from the cell back to the whole table, a second Escape drops the selection;
   Delete and Backspace with a cell selected empty that cell (with the whole table selected they delete the
   table). The cell is edited as its edit view (`cellEditView`): the drawn cell text in slide coordinates (the
-  table's corner plus the cell's, moved by its vertical anchor), memoised per laid cell and box, so the caret,
+  table's corner plus the cell's, moved by its vertical anchor), memoized per laid cell and box, so the caret,
   the selection, a click and the arrow keys (`text/cursor.ts`) land on the drawn glyphs (same line breaks,
   caret within 0.5 px: `table/edit.test.ts`); the selected cell is outlined on the editing layer. Typing a
   character lays out that one cell again (the cell layout cache is keyed by each cell's content: in a
@@ -1090,7 +1090,7 @@ _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanva
   rotate handle; a stored turn is kept and drawn).
 - **The table bar and the Table section** (`TableTools.tsx`; the bar is `OBJECT_BARS`' table line, the section
   `OBJECT_SECTIONS`' one, in place of the shape section). With a cell selected the bar is the text bar on the
-  cell's view (font, size, bold, italic, underline, the `Aa` menu, colour, highlight,
+  cell's view (font, size, bold, italic, underline, the `Aa` menu, color, highlight,
   alignment; `TextControls.tsx`), without the contrast menu or shrink-to-fit (a cell style holds neither,
   domain `cellStyleOf`; a cell's row grows instead of its text shrinking), and All caps for selected characters only.
   With a cell or the whole table selected it has `Table`, `Fill` ('Cell fill': solid or none,
@@ -1169,12 +1169,12 @@ _Picture and shape effects as presets first, numbers second (`Effects.tsx`, `eff
 `editorTools.ts`; off is 0.14.0's shape Shadow toggle and no picture effects)._ The Object panel has an Effects section
 after Picture (`picture-effects`) and after Shape (`shape-effects`): a row of plain-word tiles per effect, None first
 (pictures: Shadow None/Subtle/Strong, Soft edges None/Small/Medium/Large, Reflection Off/On, Inner shadow None/Soft/Strong; shapes: Shadow, Glow
-None/Small/Medium/Large with its colour, Soft edges), and one Options disclosure with two sliders per effect and the
-number in a readout (shadow softness and distance, four direction chips and a colour; glow size; reflection size and gap; soft edge size as a share of the box's shorter side). Subtle is the old toggle's
+None/Small/Medium/Large with its color, Soft edges), and one Options disclosure with two sliders per effect and the
+number in a readout (shadow softness and distance, four direction chips and a color; glow size; reflection size and gap; soft edge size as a share of the box's shorter side). Subtle is the old toggle's
 value, so the toggle is gone while the switch is on. A row shows only when its drawer is on too (`PICTURE_SHADOW_ON`
 for a picture's shadow and soft edge, `PICTURE_FX_ON` for its reflection and inner shadow). On a laptop the shape and
 picture bars carry `Effects` (two rows and "More effects…", which opens the section), registered through the bar
-slot registry. Every write is bounded (`CLAMP.maxEffectPx`, finite numbers, colour channels) and goes through
+slot registry. Every write is bounded (`CLAMP.maxEffectPx`, finite numbers, color channels) and goes through
 `lockedWrite`; a tile is one undo step, a slider drag one step under `fx:<id>:<effect>` (one write per frame; a
 picture's soft edge and inner shadow, which re-prepare its pixels, one per 100 ms and no hover preview). Tables,
 charts, decorations and videos take none; picture glow is not in the schema. Tested by `test/effectsOps.test.ts`,
@@ -1183,7 +1183,7 @@ charts, decorations and videos take none; picture glow is not in the schema. Tes
 
 ### Charts (0.15.0, track K)
 
-0.16.0 (`CHART_DOCK_ON`): the data grid is docked in the editor's centre column above the speaker notes, so the canvas
+0.16.0 (`CHART_DOCK_ON`): the data grid is docked in the editor's center column above the speaker notes, so the canvas
 pane shrinks and the slide refits above it; its toggle collapses it to one line and its top edge resizes it (120 px
 to 60% of the column), both remembered per viewer (localStorage, private mode tolerated); a narrow window gets a
 bottom sheet. 0.16.0 (`PROGRESS_CHART_ONLY_ON`, owner 2026-12-19 evening, superseding the R3 "keep both entries"
@@ -1199,7 +1199,7 @@ read as `EditorTools.charts`; off is 0.14.0: no Chart entry, and a chart shape s
 Insert registry's last entry (island, coarse Insert panel, Ctrl/Cmd+K "Insert: Chart…"): its gallery's tiles Column,
 Bar, Line, Pie and Progress (progress to goal: the same word as the Progress entry's bar, and Ctrl/Cmd+K "goal" or
 "progress" finds both paths, one value set for both; P8, review finding ux-6) insert a chart with sample data (3 categories x 1 series; progress: Goal 100,000 and
-Raised 40,000 as one horizontal bar over another with a 96 px value label) at the visible centre, one undo step, and
+Raised 40,000 as one horizontal bar over another with a 96 px value label) at the visible center, one undo step, and
 open its data grid at once. The grid is a dock at the bottom of the editor on a laptop and a full sheet on a coarse
 or narrow (< 700 px) screen: the first column is the categories, the header row the series; type, or paste a
 spreadsheet's copy (tab- or comma-separated) at any cell; Add row, Add series and the remove buttons change its
@@ -1213,7 +1213,7 @@ before it drops the others), Title,
 Legend and Data labels checkboxes, the title's words, Edit data. Every write goes through `lockedWrite` and is one
 history step (typing merges per cell). The chart is the stored `ShapeObject.chart` (no new field); its text is
 projection-sized (at least 32 pt, 64 px, P9: axes, legend and data labels 64 px, title 80 px, the progress
-value 96 px; review finding ux-7) in the theme's font, its colours the deck colour
+value 96 px; review finding ux-7) in the theme's font, its colors the deck color
 rule's first and a fixed palette after it, its ink white or black by the slide's background. A chart keeps the
 neutral floating bar. Tested by `test/chartOps.test.ts`, `test/chartUi.test.ts`, `e2e/editor-chart.spec.ts` and
 `e2e/ipad/chart.spec.ts` (touch audit with the gallery, the grid and the section open).
@@ -1233,8 +1233,8 @@ under a finger.
   canvas (the insert island, zoom, the panels) goes with it. A Go-live lock or a shown screen disables a control
   and says why in its title; it never takes it away.
 - **Top bar, three zones.** Left: Library, the title (edited in place), Save with 'Version N' (the version
-  history), the view switch (Script | Canvas on a song, Notes | Canvas on a deck), Undo, Redo. Centre, the insert
-  island: Text, Image, Video, Shapes, Background. Right: zoom (Fit, 50 %, 75 %, 100 % = Fit), the panels'
+  history), the view switch (Script | Canvas on a song, Notes | Canvas on a deck), Undo, Redo. Center, the insert
+  island: Text, Image, Video, Shapes, Background. Right: zoom (Fit, 50%, 75%, 100% = Fit), the panels'
   tabs Object, Slide and Presentation, Find… and Full screen. The tabs are the same three, in the same order and
   place, with the side panel open or closed: the open panel's tab is pressed, and nothing on the bar moves when
   it opens (while they show, the side panel names its panel instead of repeating them). Full screen is the whole
@@ -1258,27 +1258,27 @@ under a finger.
   panel open at 1024 px leaves 484 px) it goes on in a second row by whole groups, instead of
   running under the slide list or the side panel. It keeps clear of a selected table's column rail and "+ Add row" (`around`). SlideCanvas
   measures that size and `floatingBarSpot` clamps the bar inside the pane, so it never starts past the
-  pane's left edge, and it never covers the selection's handles at Fit, 75 % and 50 %.
+  pane's left edge, and it never covers the selection's handles at Fit, 75% and 50%.
 - **Font select.** The family select is named 'Font' wherever it is shown (the floating bar, the Typography
   card, the text style editor, the Themes tab); over a selection of several fonts it shows 'Mixed' and is
   named 'Font (mixed)' (`e2e/editor-fit.spec.ts`), and a family picked there applies to the whole selection.
-- **Paint picker** (`PaintPopover` in `components/ColorPicker.tsx`; every colour field opens it). Tabs
-  None (where the field allows it), Solid, Linear, Radial; the colour square, hue and alpha sliders, the hex
-  and % fields and the eyedropper act on the solid colour or the active stop; then the deck's swatches and
+- **Paint picker** (`PaintPopover` in `components/ColorPicker.tsx`; every color field opens it). Tabs
+  None (where the field allows it), Solid, Linear, Radial; the color square, hue and alpha sliders, the hex
+  and % fields and the eyedropper act on the solid color or the active stop; then the deck's swatches and
   Recent; a gradient has its ramp (a click adds a stop there, pins drag), the angle chips and one bar for the
   active stop (hex, position, + in the widest gap, ×). Each edit is a pure function of `paintStops.ts`: the
   stops stay sorted by position and the stop being edited stays active, so a pin dragged past another keeps
   moving the same stop; a gradient keeps 2 to 16 stops; Linear ↔ Radial keeps the stops, the angle, the
-  focus (`center`) and `scaled`; Solid keeps the colour shown; a gradient from a colour runs to a darker
-  shade of it. The sliders follow the colour by value, so an open picker on None is idle (#24's
+  focus (`center`) and `scaled`; Solid keeps the color shown; a gradient from a color runs to a darker
+  shade of it. The sliders follow the color by value, so an open picker on None is idle (#24's
   re-rendered for as long as it was open; `e2e/editor-fit.spec.ts`).
-- **Deck swatches** (`components/deckSwatches.ts`). Up to 8: the applied theme's text colour, then the
-  deck's most used colours (text and run colours, shape fills, gradient stops of shapes and gradient text,
-  and M9's palettes: a table's text, run and fill colours, a decoration's fills, gradients and outlines, a
-  chart's fills), then the curated defaults. The scan stops after 50,000 colours and skips anything that
-  is not a colour (a deck's objects are untrusted). The editor hands the deck to the pickers through a
+- **Deck swatches** (`components/deckSwatches.ts`). Up to 8: the applied theme's text color, then the
+  deck's most used colors (text and run colors, shape fills, gradient stops of shapes and gradient text,
+  and M9's palettes: a table's text, run and fill colors, a decoration's fills, gradients and outlines, a
+  chart's fills), then the built-in defaults. The scan stops after 50,000 colors and skips anything that
+  is not a color (a deck's objects are untrusted). The editor hands the deck to the pickers through a
   React context (`DeckSwatchesSource`), so no shared component imports the editor's store and the editor
-  route can be loaded on its own; a picker outside the editor offers the curated defaults.
+  route can be loaded on its own; a picker outside the editor offers the built-in defaults.
 - **Stage lens.** Under the stage, 'Editing' and one pill per look (`previewLooks`: Main, Lobby,
   Livestream, Stage) and 'All 4 screens' (as many as there are), the tray of look previews.
   A look's pill replaces the canvas with that look drawn at 1280 px by the thumbnail worker (`SingleLookStagePreview`, 100 ms after the last
@@ -1291,9 +1291,9 @@ under a finger.
 Under a finger (iPad Safari) every gesture has a button and nothing depends on hover, `title` tooltips
 or HTML5 drag and drop; all of it is gated by `(pointer: coarse)`, so a mouse sees the desktop layout.
 Reordering (playlist items, arrangement chips, slides across sections, sections) uses one pointer-event
-sortable (`components/Sortable.tsx`, maths in `sortableMath.ts`): a visible grip with
+sortable (`components/Sortable.tsx`, math in `sortableMath.ts`): a visible grip with
 `touch-action: none` picks the item up after a 300 ms hold (a quicker swipe scrolls), the item follows the
-finger, a line marks the slot, the list auto-scrolls near its edges, Escape or a cancelled touch puts it
+finger, a line marks the slot, the list auto-scrolls near its edges, Escape or a canceled touch puts it
 back; a mouse still drags the whole row. Move buttons are always there (row arrows, Earlier/Later for
 the picked arrangement chip, slide and section up/down). The slide editor has 30 px transformer anchors
 with a wider hit area, the rotate handle 64 px out (flipped below or beside the box when it would fall
@@ -1317,7 +1317,7 @@ Controls are 44 px with 16 px inputs (no focus zoom), the canvas-first editor's 
 (the paint picker's tabs, the Stage lens pills, the selected slide card's actions, which wrap in the slide
 list, and the Lyric Script's arrangement pills get 44 px back under a coarse pointer);
 `e2e/ipad/touch-targets.spec.ts` audits every visible control of the editor, the docked panel, the slides
-list, the paint picker and the Lyric Script in both orientations, the ramp's stop pins and a colour pill's
+list, the paint picker and the Lyric Script in both orientations, the ramp's stop pins and a color pill's
 chip its named exceptions; `e2e/ipad/table-targets.spec.ts` does the same with a table's cell
 selected (its Table section: the cell's text, its format row, Cell fill, Rows & columns; `TABLE_TOOLS`, with
 the same exceptions, `TABLET_EXCEPTIONS`) in the three tablet projects. The audit itself is
@@ -1382,7 +1382,7 @@ PINs, output tokens, backups, diagnostics export; with accounts also booth compu
 
 The import screen (`views/library/ImportTab.tsx`) asks how a PowerPoint is imported
 ([design/27](27-pptx-native-renderer.md) §2, M3): 'Editable (recommended)', the native import, or 'Pictures
-(LibreOffice)', plus 'Extend plain backgrounds to 16:9' for the native import; radio buttons and a check box
+(LibreOffice)', plus 'Extend plain backgrounds to 16:9' for the native import; radio buttons and a checkbox
 inside their labels, remembered per device (`ordo.pptxImport`, `ordo.pptxExtendBackgrounds`; the hub
 defaults to editable). A PDF is always pictures. A native import's card (`PptxImportCard.tsx`) shows the
 slides per class (editable, partly a picture, picture), slides made compact to fit the size budget, the
@@ -1544,7 +1544,7 @@ font and size. Phones have none of this.
 ## Service checklist
 
 One page generated from the current settings (`lib/checklist.ts`): launch steps with the keys that are set,
-health colours, Relaunch, and the ProPresenter switch procedure. It names what is on the page, so a change of a
+health colors, Relaunch, and the ProPresenter switch procedure. It names what is on the page, so a change of a
 button's words changes it too. Setup shows it, and its Print prints the checklist alone, black on white with
 boxes to tick (`views/checklist/ChecklistView.tsx`). `/checklist` opens Setup.
 
@@ -1552,18 +1552,18 @@ boxes to tick (`views/checklist/ChecklistView.tsx`). `/checklist` opens Setup.
 
 The worship lead builds the service from home on an iPad in Safari (prd/03): library, search, the
 editor, playlists and arrangements, imports, media and fonts, and previews of every look. Running a
-service stays on the venue PC's Chrome. Everything below is gated by capability or input type, never by
-the user agent, so Chrome on the venue PC behaves exactly as before.
+service stays on the booth computer's Chrome. Everything below is gated by capability or input type, never by
+the user agent, so Chrome on the booth computer behaves exactly as before.
 
 ### Capability profile
 
 `src/lib/capabilities.ts` detects once: `hid`, `midi`, `windowManagement` (`getScreenDetails`),
 `sinkId`, `opfs`, `webgpu`, `coarsePointer` (`pointer: coarse` and `hover: none`) and `standalone`
 (`display-mode: standalone` or `navigator.standalone`). The **profile** is `full` only where the
-device has Window Management or WebHID (both Chromium-only: the venue PC); it is `edit` otherwise
+device has Window Management or WebHID (both Chromium-only: the booth computer); it is `edit` otherwise
 (iPadOS Safari, a phone, Firefox, desktop Safari) or when the session role is `edit`. A phone
 (`phoneTouch`: `pointer: coarse` and a screen under 600 CSS px on its shorter side) is `edit` also where its
-browser has those APIs. The Fullscreen
+browser has those APIs. The Full screen
 API is deliberately not a qualifier: iPadOS has it, and reports a fine pointer with hover as soon as a
 trackpad or mouse is attached (a Magic Keyboard), which must not turn the worship lead's iPad into an
 operator. `?profile=edit|full` or localStorage `ordo.profile` forces it for
@@ -1575,7 +1575,7 @@ give a broken operator, so it is ignored there, and a forced `edit` works everyw
 The **layout class** (`src/lib/layout.ts`, design/28 decision 3) is `compact` when the device's
 capability profile (`deviceProfile('operate')`, never the session's profile: the edit role gives every
 device the edit profile) is not `full` and `matchMedia('(max-width: 699px), (max-height: 499px)')`
-matches, `regular` otherwise; the venue PC never gets it, whatever its window or PIN. `useLayout` runs
+matches, `regular` otherwise; the booth computer never gets it, whatever its window or PIN. `useLayout` runs
 once at the top of `App` and follows the viewport, except that a change from regular to compact waits
 while the editor is open (an iPad Split View narrowing switches at the next navigation); compact to
 regular is immediate. `main.tsx` decides it before the first render (`startLayout`), so the sign-in
@@ -1614,10 +1614,10 @@ true })`), so the refused page's chunk is never requested (design/28 §2.1, §3.
   phone, on either layout, never loads or precaches the canvas editor (`SlideCanvas`, #24's floating bar,
   the side panel, `PaintPopover`, the docked panel), the live view, Setup, the settings pages, the output
   and control-surface services, the preset geometry or the import worker; its first load is the entry, the
-  stylesheet and the core worker (262.5 kB gzip), and the thumbnail worker and the library's fonts wait for
+  stylesheet and the core worker (262.5 KB gzip), and the thumbnail worker and the library's fonts wait for
   the first preview.
-- A playlist shows "Go live from the venue PC." instead of Go live; the nav says "This device edits;
-  run services from the venue PC" (operate PIN, wide screens).
+- A playlist shows "Go live from the booth computer." instead of Go live; the nav says "This device edits;
+  run services from the booth computer" (operate PIN, wide screens).
 - **Live now.** The hub sends live state only to operators and outputs, so an iPad (edit or operate PIN)
   polls `GET /live/summary` (8 s, and at once when the page becomes visible; `src/lib/venueLive.ts`):
   `{ seq, mode, playlistId?, playlistName?, liveLabel?, lockedPresentationIds }`, no tokens and no full
@@ -1642,7 +1642,7 @@ A phone (the phone class above) gets the compact layout when its viewport is sma
 (design/28 decision 3; `html[data-layout="compact"]`, `lib/layout.ts`), and the edit profile whatever PIN it
 signs in with; a forced `?profile=full` meets the forced-profile guard. The compact views are their own chunk
 (`views/compact/`: the frame with the Live now strip, the freshness line, the header with Back, `.page` and the
-tab bar; More; the P0 bodies of the Library, Media, Plans and a presentation's previews), which the venue PC and
+tab bar; More; the P0 bodies of the Library, Media, Plans and a presentation's previews), which the booth computer and
 the iPad's regular layout never load; every dialog is a bottom sheet there (see "Dialogs"); every compact
 control is at least 44 px. When the session ends on the compact layout every open sheet closes
 (`dismissSheets`, each through its own onClose) and the sign-in over it is a layer of its own, portalled
@@ -1669,7 +1669,7 @@ byte for byte (nothing autofocused on the compact layout). **Pre-upgrade session
 (a `sessionStorage` mark stops a loop; none where the storage is blocked) and the sign-in says "Phones now sign
 in for an hour at a time. Enter the PIN again."; the next sign-in is capped. A phone that never loads this
 release keeps its old session until it expires: the hub cannot tell a phone's session from an iPad's. The first
-run's setup form is not offered on the compact layout: "ordo is not set up yet. Set it up on the venue PC: it
+run's setup form is not offered on the compact layout: "ordo is not set up yet. Set it up on the booth computer: it
 sets the PINs." `pageFor` is restricted for a capped session (`capOf(me) !== 'full'`) as for a phone.
 
 **The hub's side** of these contracts is in design/12 ("Auth": capped sessions in `capped_sessions`, the
@@ -1682,12 +1682,12 @@ refusal (design/23 "Projects", `watchRefusals`).
 ### Look previews
 
 `LookPreviews` (`src/views/editor/LookPreviews.tsx`) draws the selected slide under every look in
-settings, main first, then the lobby lower third, the livestream key (on its key colour) and the stage
+settings, main first, then the lobby lower third, the livestream key (on its key color) and the stage
 look with the next slide (following the presentation's first arrangement, as the stage display does
 when the song is played through it; a playlist naming another arrangement is not known here), in the
 thumbnail worker with the shared rasterizer (480 px wide in the
 editor's compact form, 960 px on the Previews page), ~150 ms after the last edit. A preview job carries
-the look's clear colour and the next slide (`ThumbJob.clear`, `ThumbJob.nextSlide`; both absent for
+the look's clear color and the next slide (`ThumbJob.clear`, `ThumbJob.nextSlide`; both absent for
 ordinary thumbnails, which render as before); the background shows only when the look's background
 layer is visible, else the look's holding image, as the outputs do. The Previews page
 (`#/previews/<presentation>/<slide>`) picks a presentation, steps through its slides in a strip, and
@@ -1715,7 +1715,7 @@ itself). The editor and the Go-live check read `state/bake.ts` (a store; its wor
   more where the browser says, `OffscreenCanvas` and `Worker`, an operate or edit session, the hub's own switch
   (`ORDO_PRERENDER`, from `GET /capabilities`) on, and no `?bake=off` (or `localStorage` `ordo.bake` = `off`). An iPad
   with a mouse has none of the three APIs and does not bake; it still LISTS (`list`), so the editor can say "pictures
-  are made on the venue PC". A phone and the demo do nothing at all and never fetch the service's chunk; the boot reads
+  are made on the booth computer". A phone and the demo do nothing at all and never fetch the service's chunk; the boot reads
   `GET /capabilities` (the gate needs the hub's switch) at its start and on each reconnect of the hub link only where the page
   may, so a phone on the regular layout (Request Desktop Website) and a session capped below `full` ask nothing, as the hub
   would refuse the question with 403 `cap`.
@@ -1734,13 +1734,13 @@ itself). The editor and the Go-live check read `state/bake.ts` (a store; its wor
   of 300 objects or more by a tiny keys worker rather than on the main thread. A key the hub does not list yet waits; before each picture and before its first
   upload the slide is read again, so a copy that moved under the bake drops it. Only the sizes the hub lacks are sent,
   1920 then 3840 then 640, never a replace; a key with 1920 and 3840 is ready. A slide kept in a slide file is keyed by
-  the hub (the page never loads or keys a 16 MiB slide): the worker rebuilds the full slide, computes the key itself and
+  the hub (the page never loads or keys a 16 MB slide): the worker rebuilds the full slide, computes the key itself and
   uploads only if it equals the listed one.
 - **A failure** of the slide itself (a character no face has, a file past the limit, 60 s, an object that would not
   draw) is posted once with its one-line reason and not tried again until the slide changes or someone presses "Make
   picture again". A cause that is not the slide's (a service, the network, the hub's budget or disk, a worker that
   broke) is never posted: it is retried after 10 s and 60 s, or held.
-- **Cost** (measured on a 4-core machine that draws 4K on the CPU, software canvases; a venue PC decides): from 0.4 s
+- **Cost** (measured on a 4-core machine that draws 4K on the CPU, software canvases; a booth computer decides): from 0.4 s
   (a 340-object slide) to 2.9 s (300 distinct 1600 x 1200 photographs) of one core a picture, 130 to 230 MB above an
   idle page while it runs, only after an idle callback and a one-second gap, the worker released 30 seconds after its
   last picture and a hard stop at 65 s.
@@ -1748,14 +1748,14 @@ itself). The editor and the Go-live check read `state/bake.ts` (a store; its wor
 ### Installable web app and lifecycle
 
 - `public/manifest.webmanifest` (name and short name ordo, standalone, `start_url` and `scope` `./`,
-  the operator's background and bar colours, 192/512 and maskable icons), an `apple-touch-icon`
+  the operator's background and bar colors, 192/512 and maskable icons), an `apple-touch-icon`
   (180), the `apple-mobile-web-app-*` metas and `viewport-fit=cover` without disabling zoom.
   `src/ipad.css` defines `--safe-top/right/bottom/left` (from `env(safe-area-inset-*)`, 0 on the venue
   PC), pads `#root` with them and sets `touch-action: manipulation` on controls (no double-tap zoom;
   pinch zoom stays). The icons are committed PNGs; the manifest and icons are not precached (the
   installed app keeps its icon; the shell is precached as before). The service worker precaches by
   device class, decided once at startup (`src/sw/register.ts`): an iPad, an Android tablet and the
-  venue PC register `./sw.js` at once and precache every built file, as before (an iPad starting in a
+  booth computer register `./sw.js` at once and precache every built file, as before (an iPad starting in a
   narrow Split View too, so it keeps the editor offline); a phone registers `./sw.js?set=compact` after
   load and idle and precaches only the compact set (`src/sw/sets.ts`: the entry, the playlists and
   previews, the core and thumbnail workers). A layout change never re-registers.

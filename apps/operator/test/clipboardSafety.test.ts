@@ -258,7 +258,7 @@ describe('every add stops at what the screens draw (canAdd)', () => {
     expect(canAdd({ objects: pics }, [text('x')])).toBeNull();
     expect(canAdd({ objects: [] }, [])).toBeNull();
     expect(addRefusalText('objects')).toMatch(/most objects a slide can show/);
-    expect(addRefusalText('pictures')).toMatch(/most pictures a slide can show/);
+    expect(addRefusalText('pictures')).toMatch(/maximum number of images \(16\)/);
   });
 
   beforeEach(() => useToasts.setState({ list: [] }));
@@ -288,7 +288,7 @@ describe('every add stops at what the screens draw (canAdd)', () => {
   it('a 17th picture is refused, with its own message', () => {
     openPresentation(deck(Array.from({ length: 16 }, (_, i) => picture(`p${i}`, `m${i}`))));
     expect(actions.mayAdd('s1', picture('n', 'm99'))).toBe(false);
-    expect(lastToast()).toMatch(/most pictures a slide can show/);
+    expect(lastToast()).toMatch(/maximum number of images \(16\)/);
     expect(actions.mayAdd('s1', picture('n', 'm0'))).toBe(true);
   });
 });

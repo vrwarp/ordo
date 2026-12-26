@@ -17,7 +17,7 @@ or API to trim or re-trim video and audio items in the Media Library.
 ## Decision
 
 1. **Hub compliant-H.264 remux fast-path (`canRemuxH264` / `remuxH264`).** When `ffprobe`
-   confirms an opaque, untrimmed video already satisfies Ordo's delivery spec — 8-bit
+   confirms an opaque, untrimmed video already satisfies ordo's delivery spec — 8-bit
    progressive `yuv420p` H.264 (`Baseline`, `Constrained Baseline`, `Main`, or `High`
    profile), even dimensions `<= 1920x1080`, square SAR, `<= 60.5 fps`, bitrate `<= 20 Mbps`,
    and AAC audio `<= 2` channels (or silent) — the Hub remuxes with
@@ -35,7 +35,7 @@ or API to trim or re-trim video and audio items in the Media Library.
      hardware-transcoded in the worker to a full-timeline 1080p60 H.264 + AAC `.mp4` and
      uploaded alone as `Media.original`.
    - Legacy containers (`.wmv`, `.avi`, `.mpg`, `.vob`), alpha videos, compact phone layouts,
-     unsupported browser codecs, worker errors, and venue PCs currently driving live output
+     unsupported browser codecs, worker errors, and booth computers currently driving live output
      windows (`mode === 'live'` with open output windows) transparently upload the raw file to
      the Hub's `ffmpeg` pipeline.
 3. **Non-destructive video & audio trimming (`PUT /media/:id/trim`).** Any `video` or `audio`

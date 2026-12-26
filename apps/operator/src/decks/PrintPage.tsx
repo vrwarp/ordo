@@ -19,8 +19,8 @@ export function PrintPage({ id }: { id: string }) {
     return (
       <div className="center">
         {accounts
-          ? 'This deck is not here for you. It was deleted, or nobody shares it with you now.'
-          : 'This deck was not found.'}
+          ? 'This deck is no longer available. It was deleted or is no longer shared with you.'
+          : 'This deck wasn’t found.'}
       </div>
     );
   return <Pages key={deck.id} deck={deck} />;
@@ -70,14 +70,14 @@ function Pages({ deck: now }: { deck: Presentation }) {
       <style>{`@page { margin: 0; size: ${withNotes ? 'portrait' : '13.333in 7.5in'}; }`}</style>
       <div className="print-bar">
         <a href={editHash(deck.id)}>
-          <Icon name="chevronLeft" size={13} /> Back to the deck
+          <Icon name="chevronLeft" size={13} /> Back to deck
         </a>
         <label className="check">
           <input type="checkbox" checked={withNotes} onChange={(e) => setWithNotes(e.target.checked)} />
           With notes
         </label>
         <button type="button" className="primary" disabled={!ready} onClick={() => window.print()}>
-          {ready ? 'Print or save as PDF' : `Drawing ${pictures.length} of ${slides.length}…`}
+          {ready ? 'Print or save as PDF' : `Preparing slide ${pictures.length} of ${slides.length}…`}
         </button>
         <span className="muted small">For a PDF, choose “Save as PDF” as the printer.</span>
         {problem && <span className="tag red">{problem}</span>}

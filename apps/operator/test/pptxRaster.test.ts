@@ -39,20 +39,20 @@ describe('the import card lines of the picture step', () => {
   it('says what was drawn into pictures, with the words in them', () => {
     const lines = rasterLines({ ...base, shapes: 743, pictures: 4, stored: 3, reused: 1, words: 2 });
     expect(lines).toEqual([
-      "743 shapes were drawn into 4 pictures so the slide shows them whole (the pictures can be moved and resized, but the shapes in them cannot be edited; Reset slide from PowerPoint brings back the shapes that fit ordo's limits as shapes, and shapes too large stay boxes)",
-      '2 shapes have words: the words are part of the picture now (they cannot be edited and the font is fixed); search finds them, and the cue label and the Stage show them when the slide has no other text',
+      '743 shapes were rendered into 4 images so the slide shows them intact (the images can be moved and resized, but their shapes can’t be edited; “Reset slide from PowerPoint” restores shapes within ordo’s limits, while shapes that are too large stay boxes)',
+      '2 shapes have text: the text is part of the image now (it can’t be edited and the font is fixed); search still finds it, and the cue label and Stage screen show it when the slide has no other text',
     ]);
     expect(rasterLines({ ...base, shapes: 1, pictures: 1, stored: 1, words: 1 })[1]).toMatch(
-      /^1 shape has words/,
+      /^1 shape has text/,
     );
   });
 
   it('says why a hub made none: needs Chromium, or LibreOffice draws them as before', () => {
     expect(rasterLines({ ...base, off: 'no-maker' })).toEqual([
-      'this computer cannot draw pictures of shapes (it needs Chromium): these shapes are as they were',
+      'This computer can’t draw images of shapes (it needs Chromium), so these shapes were kept as they were.',
     ]);
     expect(rasterLines({ ...base, off: 'libreoffice' })).toEqual([
-      'the pictures of these shapes come from LibreOffice, as before',
+      'The images of these shapes come from LibreOffice, as before.',
     ]);
     // Nothing to say when the deck holds none of these shapes.
     expect(rasterLines({ ...base, candidates: 0, off: 'no-maker' })).toEqual([]);
@@ -61,20 +61,20 @@ describe('the import card lines of the picture step', () => {
 
   it('names the shapes that stay as they were and the pictures that were not made', () => {
     expect(rasterLines({ ...base, skipped: { ...base.skipped, effects: 2, fill: 1 } })).toEqual([
-      '3 shapes with a shadow, a glow, a soft edge, a 3-D look or a picture fill stay as they were',
+      '3 shapes with a shadow, glow, soft edge, 3D look, or image fill stay as they were',
     ]);
     const one = (putBack: number, reasons: string[]) => rasterLines({ ...base, putBack, reasons });
     expect(one(2, ['timeout'])).toEqual([
-      '2 pictures could not be made in time and the shapes are as before',
+      '2 images couldn’t be created in time, so the shapes stay as they were.',
     ]);
     expect(one(1, ['live'])[0]).toBe(
-      '1 picture was not made because a service started; the shapes are as before: use Re-import from PowerPoint after the service',
+      '1 image was not created because a service started; the shapes remain unchanged. Use “Re-import from PowerPoint” after the service',
     );
     expect(one(3, ['bytes'])[0]).toBe(
-      'the pictures of this presentation would pass the picture limit: the shapes of 3 pictures stay as they were',
+      'The images in this presentation would exceed the image limit, so the shapes from 3 images stay as they were.',
     );
-    expect(one(1, ['font'])[0]).toContain('a font for the words in it is missing');
-    expect(one(1, ['crash'])[0]).toBe('1 picture could not be made; the shapes are as before');
+    expect(one(1, ['font'])[0]).toContain('a font for the text in it is missing');
+    expect(one(1, ['crash'])[0]).toBe('1 image couldn’t be created, so the shapes stay as they were.');
   });
 
   it('uses no jargon in any line, any card text or the dialog line', () => {

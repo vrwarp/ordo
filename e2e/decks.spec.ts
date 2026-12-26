@@ -47,7 +47,7 @@ test('a speaker makes a deck, it saves by itself, and they present it with notes
     const decks = async () => (await (await a.get('presentations')).json()) as Deck[];
     const page = await person(browser, 'Maria');
     await page.getByRole('button', { name: /^Sermon/ }).click();
-    const title = page.getByLabel('Presentation title');
+    const title = page.getByLabel('Deck title');
     await expect(title).toBeVisible();
     await title.fill('Youth night');
 
@@ -89,7 +89,7 @@ test('a speaker makes a deck, it saves by itself, and they present it with notes
     const backInEditor = async () => {
       await expect(over).toHaveCount(0);
       expect(await filled()).toBeUndefined();
-      await expect(page.getByLabel('Presentation title')).toBeVisible();
+      await expect(page.getByLabel('Deck title')).toBeVisible();
       await expect(page.locator('#root')).not.toHaveAttribute('inert');
     };
     await page.locator('.ed-slide-card').first().click();
@@ -187,7 +187,7 @@ test('two people in one deck: one edits a slide at a time, and a clash keeps bot
     const maria = await person(browser, 'Maria');
     const sam = await person(browser, 'Sam');
     await maria.getByRole('button', { name: /^Sermon/ }).click();
-    await expect(maria.getByLabel('Presentation title')).toBeVisible();
+    await expect(maria.getByLabel('Deck title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(maria.url())![1]!;
     const deck = async () => (await (await a.get(`presentations/${id}`)).json()) as Deck;
     const notes = (p: Page) => p.locator('[data-notes-dock="expanded"] textarea');
@@ -294,7 +294,7 @@ test('a passage comes as slides that fit, a slide from another deck joins, and t
     await page.getByRole('button', { name: /^Lesson/ }).click();
     await page.getByRole('link', { name: 'Decks home' }).first().click();
     await page.getByRole('button', { name: /^Announcements/ }).click();
-    await expect(page.getByLabel('Presentation title')).toHaveValue('Announcements');
+    await expect(page.getByLabel('Deck title')).toHaveValue('Announcements');
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     type Full = {
       sections: {
@@ -321,7 +321,7 @@ test('a passage comes as slides that fit, a slide from another deck joins, and t
 
     await tools.click();
     await page.getByRole('menuitem', { name: 'Slides from a deck or file…' }).click();
-    await page.getByRole('searchbox', { name: 'Words on the slide' }).fill('big idea');
+    await page.getByRole('searchbox', { name: 'Text on the slide' }).fill('big idea');
     await page.locator('.slide-finder button').first().click();
     const n = (await slides()).length;
     await page.getByRole('button', { name: 'Add slide', exact: true }).click();
@@ -353,7 +353,7 @@ test('a deck is handed out: on paper, as PowerPoint, and as a file another ordo 
     const page = await person(browser, 'Maria');
     await page.getByRole('button', { name: /^Sermon/ }).click();
     await page.locator('[data-notes-dock="expanded"] textarea').fill('Welcome <everyone> & all');
-    await page.getByLabel('Presentation title').fill('Hand out');
+    await page.getByLabel('Deck title').fill('Hand out');
 
     // PowerPoint: the unsaved words are in it. The file keeps its parts as they are, so they can be read here.
     const download = async () => {
@@ -414,7 +414,7 @@ test('a link shows one deck to someone without a PIN, who comments; ending it cl
   try {
     const page = await person(browser, 'Maria');
     await page.getByRole('button', { name: /^Sermon/ }).click();
-    await page.getByLabel('Presentation title').fill('For Pastor Lee');
+    await page.getByLabel('Deck title').fill('For Pastor Lee');
     await page.locator('[data-notes-dock="expanded"] textarea').fill('Only for me');
     await page.getByRole('button', { name: 'Share', exact: true }).click();
     await page.getByRole('button', { name: 'Make a link' }).click();
@@ -449,7 +449,7 @@ test('a link shows one deck to someone without a PIN, who comments; ending it cl
 
     // Maria hears of it, answers and resolves; what she changes reaches the link's page.
     await page.getByRole('button', { name: 'Close' }).first().click();
-    await page.getByLabel('Presentation title').fill('For Pastor Lee, again');
+    await page.getByLabel('Deck title').fill('For Pastor Lee, again');
     await expect(lee.getByRole('heading', { name: 'For Pastor Lee, again' })).toBeVisible({
       timeout: 25_000,
     });
@@ -458,8 +458,8 @@ test('a link shows one deck to someone without a PIN, who comments; ending it cl
     await panel.getByRole('button', { name: 'All slides' }).click();
     await expect(panel).toContainText('Slide 2');
     await expect(panel.locator('.comment')).toContainText('Lee');
-    await panel.getByRole('button', { name: 'Answer' }).click();
-    await panel.getByLabel('Answer', { exact: true }).fill('Yes, it is');
+    await panel.getByRole('button', { name: 'Reply' }).click();
+    await panel.getByLabel('Reply', { exact: true }).fill('Yes, it is');
     await panel.getByRole('button', { name: 'Send' }).click();
     await expect(panel).toContainText('Yes, it is');
     await panel.getByRole('button', { name: 'Resolve' }).click();
@@ -539,7 +539,7 @@ for (const [name, viewport] of [
       await page.getByRole('button', { name: 'OK' }).tap();
       const misses = await auditTargets(page, 'new deck', '.app.decks', []);
       await page.getByRole('button', { name: /^Sermon/ }).tap();
-      await expect(page.getByLabel('Presentation title')).toBeVisible();
+      await expect(page.getByLabel('Deck title')).toBeVisible();
       await page.getByRole('button', { name: 'Comments', exact: true }).tap();
       await page.getByLabel('Comment on this slide').fill('Hello');
       await page.locator('[data-comments]').getByRole('button', { name: 'Send' }).tap();
@@ -578,7 +578,7 @@ for (const [name, viewport] of [
       await expect(page.locator('.deck-card')).toHaveCount(1);
       misses.push(...(await auditTargets(page, 'home', '.app.decks', [])));
       await page.getByRole('link', { name: 'Import' }).tap();
-      await expect(page.getByRole('heading', { name: 'Bring decks in' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Import decks' })).toBeVisible();
       misses.push(...(await auditTargets(page, 'import', '.app.decks', [])));
       expect(misses).toEqual([]);
     } finally {

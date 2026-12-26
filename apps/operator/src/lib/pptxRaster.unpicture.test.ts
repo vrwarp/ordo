@@ -55,14 +55,14 @@ describe('the words', () => {
     expect(RASTER_UNPICTURE_BUTTON).toBe('Make shapes editable');
     expect(RASTER_PICTURE_CARD).toMatch(/Make shapes editable/);
     expect(unpictureMessage({ shapes: 8, placed: 'same' })).toEqual({
-      text: 'The picture is 8 shapes again.',
+      text: 'The image is 8 shapes again.',
       tone: 'ok',
     });
     expect(unpictureMessage({ refused: 'limit' }).tone).toBe('warn');
     expect(unpictureMessage({ shapes: 1, placed: 'imported' }).text).toMatch(/where it was imported/);
     // OQ5 as built: a flip or a crop counts as a turn or a resize, and the words say so.
     expect(unpictureMessage({ shapes: 1, placed: 'imported' }).text).toMatch(
-      /resized, turned, flipped or cropped/,
+      /resized, rotated, flipped, or cropped/,
     );
   });
 

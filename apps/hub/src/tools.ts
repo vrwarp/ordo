@@ -56,10 +56,10 @@ export const RECHECK_MS = 60_000;
 
 /** What the start-up line says LibreOffice's absence turns off. */
 const WITHOUT_LIBREOFFICE =
-  "ordo draws PowerPoint slides itself; 'Pictures (LibreOffice)' and LibreOffice reference pictures are off";
-const WITHOUT_PDFTOPPM = 'PDF import and PDF reference pictures are off (install poppler-utils)';
+  'ordo draws PowerPoint slides itself; "Images (LibreOffice)" and LibreOffice reference images are off';
+const WITHOUT_PDFTOPPM = 'PDF import and PDF reference images are off (install poppler-utils)';
 /** Chromium draws the pictures of many-point shapes at import (design/29 decision 4: the hub's own headless browser). */
-const WITHOUT_CHROMIUM = 'pictures of many-point shapes are off';
+const WITHOUT_CHROMIUM = 'images of many-point shapes are off';
 
 /** An executable regular file of that name on `path` (or the absolute path itself); no process is started. */
 export function findOnPath(cmd: string, path = process.env.PATH ?? ''): string | undefined {

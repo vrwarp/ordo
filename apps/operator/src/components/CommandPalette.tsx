@@ -91,7 +91,7 @@ export function CommandPalette({
         id: 'nav-library',
         group: 'Navigate',
         title: 'Library: Presentations',
-        subtitle: 'Songs, slides and loops',
+        subtitle: 'Songs, slides, and loops',
         icon: 'library',
         run: () => navigate({ name: 'library', tab: 'presentations' }),
       },
@@ -99,7 +99,7 @@ export function CommandPalette({
         id: 'nav-media',
         group: 'Navigate',
         title: 'Library: Media',
-        subtitle: 'Pictures, videos and sound',
+        subtitle: 'Images, videos, and audio',
         icon: 'video',
         run: () => navigate({ name: 'library', tab: 'media' }),
       },
@@ -115,7 +115,7 @@ export function CommandPalette({
         id: 'nav-fonts',
         group: 'Navigate',
         title: 'Library: Fonts',
-        subtitle: 'Typefaces, also from Google Fonts',
+        subtitle: 'Typefaces, including Google Fonts',
         icon: 'font',
         run: () => navigate({ name: 'library', tab: 'fonts' }),
       },
@@ -123,7 +123,7 @@ export function CommandPalette({
         id: 'nav-import',
         group: 'Navigate',
         title: 'Library: Import',
-        subtitle: 'ProPresenter, SongSelect, PowerPoint, PDF',
+        subtitle: 'ProPresenter, SongSelect, PowerPoint, and PDF',
         icon: 'import',
         run: () => navigate({ name: 'library', tab: 'import' }),
       },
@@ -144,7 +144,7 @@ export function CommandPalette({
           id: 'nav-setup',
           group: 'Navigate',
           title: 'Setup',
-          subtitle: 'Screens, MIDI and Stream Deck on this computer',
+          subtitle: 'Screens, MIDI, and Stream Deck on this computer',
           icon: 'setup',
           run: () => navigate({ name: 'setup' }),
         },
@@ -197,7 +197,7 @@ export function CommandPalette({
           id: 'live-clear-slide',
           group: 'Live',
           title: 'Blank slide',
-          subtitle: 'Hides the words and keeps the background',
+          subtitle: 'Hides the text and keeps the background',
           icon: 'slideLayer',
           badge: keyOf(keymap, 'clearSlide'),
           keywords: 'clear hold show',
@@ -216,7 +216,7 @@ export function CommandPalette({
           id: 'live-clear-props',
           group: 'Live',
           title: 'Clear props',
-          subtitle: 'The logo and the countdown',
+          subtitle: 'Hides the logo and countdown',
           icon: 'propsLayer',
           badge: keyOf(keymap, 'clearProps'),
           run: () => dispatch({ id: 'clearProps' }),
@@ -321,13 +321,13 @@ export function CommandPalette({
               setQuery(e.target.value);
               setActiveIdx(0);
             }}
-            placeholder="Find a song, playlist, setting or command…"
+            placeholder="Find a song, playlist, setting, or command…"
           />
           <span className="kbd">Esc</span>
         </div>
         <div ref={listRef} className="cmd-list">
           {filtered.length === 0 ? (
-            <div className="cmd-empty muted">Nothing found.</div>
+            <div className="cmd-empty muted">Nothing found</div>
           ) : (
             filtered.map((item, idx) => {
               const showGroup = item.group !== lastGroup;

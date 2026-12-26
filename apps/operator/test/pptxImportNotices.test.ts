@@ -19,12 +19,12 @@ const base = {
 describe('W7 split line', () => {
   it('names every part, in W7 wording', () => {
     expect(splitLine({ listed: 2350, titles: ['Hymnal (part 1 of 2)', 'Hymnal (part 2 of 2)'] })).toBe(
-      "This file has 2,350 slides. ordo imported it as 2 presentations: 'Hymnal (part 1 of 2)' and 'Hymnal (part 2 of 2)'.",
+      'This file has 2,350 slides. ordo imported it as 2 presentations: “Hymnal (part 1 of 2)” and “Hymnal (part 2 of 2)”.',
     );
     expect(
       splitLine({ listed: 4100, titles: ['D (part 1 of 3)', 'D (part 2 of 3)', 'D (part 3 of 3)'] }),
     ).toBe(
-      "This file has 4,100 slides. ordo imported it as 3 presentations: 'D (part 1 of 3)', 'D (part 2 of 3)' and 'D (part 3 of 3)'.",
+      'This file has 4,100 slides. ordo imported it as 3 presentations: “D (part 1 of 3)”, “D (part 2 of 3)” and “D (part 3 of 3)”.',
     );
   });
   it('none without a split', () => {
@@ -43,12 +43,12 @@ describe('W7 split line', () => {
 describe('W8 finish-later line', () => {
   it('a range, in W8 wording', () => {
     expect(finishLaterLine({ from: 1201, to: 1581 })).toBe(
-      'This file took a long time to read. Slides 1,201 to 1,581 show only their text for now; ordo finishes them when the hub is not busy (never during a service).',
+      'This file took a long time to read. Slides 1,201 to 1,581 show only their text for now; ordo will finish them when the hub is not busy (never during a service).',
     );
   });
   it('one slide', () => {
     expect(finishLaterLine({ from: 7, to: 7 })).toBe(
-      'This file took a long time to read. Slide 7 shows only its text for now; ordo finishes it when the hub is not busy (never during a service).',
+      'This file took a long time to read. Slide 7 shows only its text for now; ordo will finish it when the hub is not busy (never during a service).',
     );
   });
   it('none without the field; read from the result', () => {

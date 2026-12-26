@@ -387,7 +387,7 @@ describe('drawn', () => {
   });
 
   it('Import says that a folder’s people get the deck, only for a folder that others have', () => {
-    const words = 'Whoever has the folder has the decks in it too.';
+    const words = 'Anyone with access to this folder can open the decks inside.';
     const page = (id?: string) => {
       Object.assign(useFolder.getInitialState(), { id });
       useFolder.setState({ id });

@@ -410,7 +410,7 @@ test('a contrast choice on a themed lyric survives a theme change, from the floa
 
   await applyThemeHere(page, 'theme-evening');
   await expect.poll(async () => (await draft()).themeId).toBe('theme-evening');
-  await page.getByRole('button', { name: 'Slide Canvas' }).click();
+  await page.getByRole('button', { name: 'Slide canvas' }).click();
   await expect(page.locator('.canvasbox canvas').first()).toBeVisible();
 
   // Slide 1: Soft shadow from the floating bar's contrast menu.
@@ -454,7 +454,7 @@ test('a contrast choice on a themed lyric survives a theme change, from the floa
   );
 
   // The song's theme changes to Evening 2 (outline only): both lyrics keep a shadow and no outline.
-  await page.getByRole('button', { name: 'Lyric Script', exact: true }).click();
+  await page.getByRole('button', { name: 'Lyric script', exact: true }).click();
   await applyThemeHere(page, 'theme-evening-2');
   await expect.poll(async () => (await draft()).themeId).toBe('theme-evening-2');
   const after = await draft();

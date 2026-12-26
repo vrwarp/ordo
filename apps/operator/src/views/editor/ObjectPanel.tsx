@@ -385,12 +385,12 @@ function TextSection({ o: obj, readOnly, themed, marks, set }: ObjectSectionCont
       </div>
       {keyClash && (
         <div className="banner small">
-          The live stream may cut this text out: its color is too close to the stream's key color.
+          The livestream may cut this text out: its color is too close to the stream’s key color.
         </div>
       )}
       <Disclosure
         key={o.id}
-        title="Lists, indents & paragraph spacing"
+        title="Lists, indents, and paragraph spacing"
         initial={o.paras?.some(
           (p) => p && (p.bullet || p.indentPx || p.level || p.spaceBeforePx || p.spaceAfterPx),
         )}
@@ -683,7 +683,7 @@ function PictureSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext
       <CropControl o={o} readOnly={readOnly} />
       {picking && !readOnly && (
         <MediaPickerDialog
-          title={o.play ? 'Choose a poster picture' : 'Choose a picture'}
+          title={o.play ? 'Choose a poster image' : 'Choose an image'}
           kinds={['image']}
           needsSize={o.fit !== 'contain' && o.fit !== 'cover'}
           onClose={() => setPicking(false)}

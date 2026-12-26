@@ -55,7 +55,7 @@ export function cueWords(s: LiveState | undefined, cue: number): string | undefi
   const item = s.resolved?.playlist.items[c.itemIndex];
   const title =
     item?.kind === 'presentation' ? s.resolved?.presentations[item.presentationId]?.title : undefined;
-  return title ? `Slide ${n} of '${title}'` : `Slide ${n}`;
+  return title ? `Slide ${n} of “${title}”` : `Slide ${n}`;
 }
 
 /**
@@ -79,7 +79,7 @@ export function outputIssues(
         id: 'framesOver',
         level: 'warn',
         label: `${words} was too slow to draw, so a simpler version of it is shown.`,
-        detail: `${h.framesOver} frame(s) past their time budget dropped on this screen; the slide keeps the part it draws at once. A simpler slide (fewer pictures or effects) draws in time.`,
+        detail: `${h.framesOver} frame${h.framesOver === 1 ? '' : 's'} missed the time budget on this screen; the slide keeps the part it draws immediately. A simpler slide (fewer images or effects) draws in time.`,
       });
   }
   if (h.fontFallbacks?.length)
@@ -87,7 +87,7 @@ export function outputIssues(
       id: 'fontMissing',
       level: 'note',
       label: 'A font is missing on this screen, so some text looks different. Tell the tech team.',
-      detail: `Not loaded here: ${list(h.fontFallbacks)}. Text in these fonts is drawn in a fallback font. Upload the font (Library, Fonts) or check that the screen's cache is complete.`,
+      detail: `Not loaded here: ${list(h.fontFallbacks)}. Text in these fonts is drawn in a fallback font. Upload the font in Library → Fonts or check that the screen’s cache is complete.`,
     });
   const fc = h.fontCoverage;
   if (fc?.count)
@@ -95,7 +95,7 @@ export function outputIssues(
       id: 'fontCoverage',
       level: 'note',
       label: 'Some letters or symbols are not in any font, so they may look different or show as boxes.',
-      detail: `${fc.count} character${fc.count === 1 ? '' : 's'} no font of this screen has: ${[...fc.chars].join(' ')}${fc.count > [...fc.chars].length ? ' …' : ''} (scripts ${fc.scripts.join(', ')}). This computer's own fonts draw them. Upload a font that has them.`,
+      detail: `${fc.count} character${fc.count === 1 ? '' : 's'} missing from this screen’s fonts: ${[...fc.chars].join(' ')}${fc.count > [...fc.chars].length ? ' …' : ''} (scripts: ${fc.scripts.join(', ')}). This computer’s own fonts draw them. Upload a font that includes them.`,
     });
   // W49 (design 29 §3, decided 2026-11-13): a GO never waits for drawing, so a slide shown before its slow parts
   // were ready showed them a moment later (they faded in). Nothing to do during a service.
@@ -104,7 +104,7 @@ export function outputIssues(
       id: 'unitsLate',
       level: 'note',
       label: `Parts of ${h.unitsLate} slide${h.unitsLate === 1 ? '' : 's'} appeared a moment late on this screen.`,
-      detail: `${h.unitsMade ?? 0} parts made ahead on this screen; ${h.unitsLate} slide${h.unitsLate === 1 ? '' : 's'} shown before all were ready, the rest faded in. Unit cache ${mb(h.unitCacheBytes ?? 0)} MB of ${mb(UNIT_CACHE_BYTES)} MB.`,
+      detail: `${h.unitsMade ?? 0} parts prepared ahead on this screen; ${h.unitsLate} slide${h.unitsLate === 1 ? '' : 's'} shown before all parts were ready, and the rest faded in. Unit cache: ${mb(h.unitCacheBytes ?? 0)} MB of ${mb(UNIT_CACHE_BYTES)} MB.`,
     });
   const alarms = new Set(h.alarms ?? []);
   const b = h.budgets;
@@ -122,14 +122,14 @@ export function outputIssues(
       id: 'raster',
       level,
       label: 'This computer is slow to prepare slides, so a slide may appear a moment late.',
-      detail: `Slide drawing p50 ${alarmed(h)?.p50 ?? '?'} ms, p95 ${alarmed(h)?.p95 ?? '?'} ms over the last ${alarmed(h)?.n ?? '?'} slides${h.rasterHeavy ? ` whose content fits the budget (${h.rasterHeavy} more are past it by their content, such as large traced decorations, and not counted: p95 ${h.rasterMs?.p95 ?? '?'} ms with them)` : ''}; target p95 ≤ ${b?.rasterP95Ms ?? '?'} ms. Check the computer's power plan and close other heavy apps.${why}`,
+      detail: `Slide drawing p50 ${alarmed(h)?.p50 ?? '?'} ms, p95 ${alarmed(h)?.p95 ?? '?'} ms over the last ${alarmed(h)?.n ?? '?'} slides${h.rasterHeavy ? ` whose content fits the budget (${h.rasterHeavy} more are past it by their content, such as large traced decorations, and not counted: p95 ${h.rasterMs?.p95 ?? '?'} ms with them)` : ''}; target p95 ≤ ${b?.rasterP95Ms ?? '?'} ms. Check the computer’s power plan and close other heavy apps.${why}`,
     });
   if (alarms.has('upload'))
     out.push({
       id: 'upload',
       level,
       label: 'This computer is slow to send new slides to the screen, so motion may stutter at a change.',
-      detail: `Texture upload in strips up to ${h.uploadMs ?? '?'} ms in one frame over the last minute; target ≤ ${b?.uploadMs ?? '?'} ms.${wholeText(h)} Check the computer's power plan and close other heavy apps.${why}`,
+      detail: `Texture upload in strips up to ${h.uploadMs ?? '?'} ms in one frame over the last minute; target ≤ ${b?.uploadMs ?? '?'} ms.${wholeText(h)} Check the computer’s power plan and close other heavy apps.${why}`,
     });
   return out;
 }
@@ -156,7 +156,7 @@ function alarmed(h: OutputHealthEntry): OutputHealthEntry['rasterMs'] {
 function wholeText(h: OutputHealthEntry): string {
   const w = h.wholeUploads;
   return w?.count
-    ? ` Apart from these, ${w.count} frame${w.count === 1 ? '' : 's'} uploaded what was on screen whole (a slide drawn again, recovery after a GPU reset), up to ${w.maxMs} ms in the last minute: by design, not counted.`
+    ? ` Apart from these, ${w.count} frame${w.count === 1 ? '' : 's'} uploaded the entire screen at once (a redrawn slide or recovery after a GPU reset), up to ${w.maxMs} ms in the last minute; this is by design and not counted.`
     : '';
 }
 

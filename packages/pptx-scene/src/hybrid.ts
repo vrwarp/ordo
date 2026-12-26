@@ -212,7 +212,7 @@ const ART_NOTES: readonly [RegExp, string][] = [
   [/: LibreOffice draws the rest$/, ': the rest is not drawn'],
   [/: LibreOffice lays the diagram out$/, ': not drawn'],
   [/ is drawn by LibreOffice$/, ' is not drawn'],
-  [/ drawn by LibreOffice as a picture$/, ' not drawn'],
+  [/ drawn by LibreOffice as an image$/, ' not drawn'],
   [/ is converted by LibreOffice$/, ' is not drawn'],
   [/ is placed as LibreOffice places it$/, ' is placed without the shear'],
 ];

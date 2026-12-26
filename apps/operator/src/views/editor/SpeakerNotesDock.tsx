@@ -73,7 +73,7 @@ export function SpeakerNotesDock(props: {
           title="Open speaker notes (Alt+N)"
         >
           <Icon name="notes" size={14} className="ed-notes-icon" />
-          <strong className="ed-notes-label">Speaker Notes</strong>
+          <strong className="ed-notes-label">Speaker notes</strong>
           <span className={`ed-notes-snippet${trimmed ? ' has-text' : ''}`}>
             {trimmed
               ? withoutNoteLinks(trimmed).replace(/\s+/g, ' ')
@@ -107,7 +107,7 @@ export function SpeakerNotesDock(props: {
             style={{ fontWeight: 700, padding: '2px 8px' }}
           >
             <Icon name="notes" size={14} />
-            <span>Speaker Notes</span>
+            <span>Speaker notes</span>
             <Icon name="chevronDown" size={12} />
           </button>
           {decks && <span className="muted small">Only you see these</span>}
@@ -142,8 +142,8 @@ export function SpeakerNotesDock(props: {
             : p.kind === 'song'
               ? 'Type chords or band cues (Key: G · Capo 2 | **Build on bridge** | [HOLD])…'
               : decks
-                ? 'Click to add speaker notes'
-                : 'Type speaker notes… **words** are highlighted on the Stage screen, • starts a bullet, [PAUSE] is a cue.'
+                ? 'Click to add speaker notes…'
+                : 'Type speaker notes… **words** are highlighted on the Stage screen; • starts a bullet; [PAUSE] is a cue.'
         }
       />
       {decks && <NoteLinks notes={notes} />}

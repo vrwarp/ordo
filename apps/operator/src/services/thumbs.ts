@@ -65,9 +65,9 @@ export function svgNote(m: Pick<Media, 'original' | 'delivery'> | undefined): st
   if (!m || !isSvgMime(m.original.mime)) return undefined;
   if (!m.delivery)
     return m.original.bytes > SVG_SCREEN_MAX_BYTES
-      ? `SVG without a still picture, over ${SVG_SCREEN_MAX_BYTES / 1024 ** 2} MB: Audience screens do not show it. Upload it again from this browser, or a PNG of it.`
-      : 'SVG without a still picture: each Audience screen draws it itself when it is shown. Upload it again from this browser to give it one.';
-  return 'SVG: Audience screens show it as a still picture (an animated one at its first frame); it moves in previews only.';
+      ? `SVG without a still image (over ${SVG_SCREEN_MAX_BYTES / 1024 ** 2} MB): Audience screens won’t show it. Upload it again from this browser, or upload a PNG instead.`
+      : 'SVG without a still image: each Audience screen draws it live when shown. Upload it again from this browser to create a still image.';
+  return 'SVG: Audience screens show it as a still image (animated SVGs show their first frame); animation plays in previews only.';
 }
 
 type Pending = { resolve: (blob: Blob | undefined, keep: boolean) => void };

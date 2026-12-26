@@ -76,7 +76,7 @@ export function MatchedFontsSection(
               <button
                 type="button"
                 className="small font-match"
-                aria-label={`${removing ? 'Removing' : 'Remove'} ${isOwnCopy(m.family) ? "ordo's copy of" : 'the match for'} ${m.family}`}
+                aria-label={`${removing ? 'Removing' : 'Remove'} ${isOwnCopy(m.family) ? 'ordo’s copy of' : 'the match for'} ${m.family}`}
                 aria-disabled={off || undefined}
                 aria-describedby={live ? liveNote : undefined}
                 onClick={() => {
@@ -246,7 +246,7 @@ export function MatchSpecimen(props: {
           {own
             ? `This is ${match.family} itself, from the copy that comes with ordo.`
             : sameLineBreaks(match.family, match.names)
-              ? `${namesText(match.names)} has the same line breaks as ${match.family}, but other letters.`
+              ? `${namesText(match.names)} ${match.names.length === 1 ? 'has' : 'have'} the same line breaks as ${match.family}, but different letters.`
               : 'A match is close, not the same: a line can break elsewhere.'}{' '}
           {own
             ? 'A copy you upload is used everywhere instead.'

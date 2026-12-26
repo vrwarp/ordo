@@ -78,7 +78,7 @@ async function follow(key: string, id: number, first: Job, adopted = false): Pro
   let job = first;
   for (let asked = 0; current(key, id); asked++) {
     if (job.state === 'failed') {
-      patch(key, id, { phase: 'failed', progress: undefined, error: job.error ?? 'unknown error' });
+      patch(key, id, { phase: 'failed', progress: undefined, error: job.error ?? 'Unknown error.' });
       return;
     }
     if (job.state === 'done') {
@@ -100,7 +100,7 @@ async function follow(key: string, id: number, first: Job, adopted = false): Pro
       // Gone from the hub: it will never end. Anything else is a hub out of reach for now.
       if (!(e instanceof ApiFailure && e.status === 404)) continue;
       if (adopted) clear(key, id);
-      else job = { ...job, state: 'failed', error: 'the hub no longer has the download.' };
+      else job = { ...job, state: 'failed', error: 'The hub no longer has the download.' };
     }
   }
 }
@@ -169,7 +169,7 @@ export async function addMatches(families: readonly string[]): Promise<void> {
         const a = answers.get(key);
         if (a?.state === 'ready') await settle(key, id, true);
         else if (a?.state === 'queued' && a.job) await follow(key, id, a.job);
-        else patch(key, id, { phase: 'failed', error: 'the hub has no match for it.' });
+        else patch(key, id, { phase: 'failed', error: 'The hub has no match for it.' });
       }),
     );
   } catch (e) {

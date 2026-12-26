@@ -213,7 +213,7 @@ export function ProgramView() {
       </div>
       {fallback && !demoWithoutHub() && (
         <span className="muted" style={{ fontSize: 10.5 }}>
-          Live pictures come back with the hub; this is what should be showing.
+          Live images come back with the hub; this is what should be showing.
         </span>
       )}
       {primary ? (

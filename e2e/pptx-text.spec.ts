@@ -106,7 +106,7 @@ test('picture-filled text imported in the browser and by the hub draws its lette
     // The tab parses for the hub's kind once it has heard the hub's capabilities (`hubHasLibreOffice`: unknown
     // counts as with LibreOffice, and this hub would refuse that scene): wait for the text it shows a hub
     // without LibreOffice before dropping the deck.
-    await expect(page.getByText(/anything it cannot draw is listed on the import card/)).toBeVisible({
+    await expect(page.getByText(/anything it can’t draw is listed on the import card/)).toBeVisible({
       timeout: 30_000,
     });
     await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);
@@ -231,7 +231,7 @@ test('WordArt is drawn bent', async ({ context, page }) => {
     await page.evaluate(() => {
       location.hash = '#/library/import';
     });
-    await expect(page.getByText(/anything it cannot draw is listed on the import card/)).toBeVisible({
+    await expect(page.getByText(/anything it can’t draw is listed on the import card/)).toBeVisible({
       timeout: 30_000,
     });
     await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);

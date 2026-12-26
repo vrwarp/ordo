@@ -37,25 +37,25 @@ export type FieldRefusal = { field: CapField; slideId?: string; itemId?: string 
 
 /** What the phone shows when a save is refused for a field (the client shows the hub's message). */
 export const FIELD_MESSAGES: Record<CapField, string> = {
-  midiCues: "A phone can't change a slide's lighting (MIDI) cues.",
-  midi: "A phone can't change the lighting (MIDI) of a section, a plan item or a background.",
-  'slide.audio': "A phone can't change a slide's sound.",
-  durationMs: "A phone can't change how long a slide shows before the next one.",
-  pptx: "A phone can't change a slide's PowerPoint data.",
-  source: "A phone can't change where a presentation was imported from.",
-  loopTiming: "A phone can't change how long a loop shows each slide.",
-  keepBackground: "A phone can't change whether an item keeps the background.",
-  audioMediaId: "A phone can't change an item's music.",
-  countdownTimer: "A phone can't change an item's countdown.",
-  'item.action': "A phone can't add, change or remove an action item.",
-  'item.timer': "A phone can't add, change or remove a timer item.",
-  'item.header': "A phone can't add, change or remove a header.",
-  showMedia: "A phone can't change whether an item's video shows on lower thirds.",
-  loop: "A phone can't change whether a video loops.",
-  onEnd: "A phone can't change what happens when a video ends.",
-  audio: "A phone can't change a video's sound settings.",
-  isBackground: "A phone can't change whether media is a background.",
-  prerender: "A phone can't change how a big slide is drawn.",
+  midiCues: "A phone cannot change a slide's lighting (MIDI) cues.",
+  midi: 'A phone cannot change the lighting (MIDI) of a section, a playlist item, or a background.',
+  'slide.audio': "A phone cannot change a slide's sound.",
+  durationMs: 'A phone cannot change how long a slide shows before the next one.',
+  pptx: "A phone cannot change a slide's PowerPoint data.",
+  source: 'A phone cannot change where a presentation was imported from.',
+  loopTiming: 'A phone cannot change how long a loop shows each slide.',
+  keepBackground: 'A phone cannot change whether an item keeps the background.',
+  audioMediaId: "A phone cannot change an item's music.",
+  countdownTimer: "A phone cannot change an item's countdown.",
+  'item.action': 'A phone cannot add, change, or remove an action item.',
+  'item.timer': 'A phone cannot add, change, or remove a timer item.',
+  'item.header': 'A phone cannot add, change, or remove a header.',
+  showMedia: "A phone cannot change whether an item's video shows on lower thirds.",
+  loop: 'A phone cannot change whether a video loops.',
+  onEnd: 'A phone cannot change what happens when a video ends.',
+  audio: "A phone cannot change a video's sound settings.",
+  isBackground: 'A phone cannot change whether media is a background.',
+  prerender: 'A phone cannot change how a detailed slide is drawn.',
 };
 
 /** The 403 `cap` for a field refusal: `{ code: 'cap', message, field, slideId? | itemId? }`. */
@@ -120,7 +120,7 @@ export function presentationRefusal(
       if (!same(old?.durationMs, s.durationMs)) return { field: 'durationMs', slideId: id };
       if (!same(old?.pptx, s.pptx)) return { field: 'pptx', slideId: id };
       // A slide's pre-render record and its Draw as (design/29 §1.8): a phone can neither forge nor orphan a slide
-      // file's reference, nor change how a big slide is drawn.
+      // file's reference, nor change how a detailed slide is drawn.
       if (!same(old?.prerender, s.prerender) || !same(old?.draw, s.draw))
         return { field: 'prerender', slideId: id };
     }

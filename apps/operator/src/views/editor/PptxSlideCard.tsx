@@ -40,14 +40,14 @@ import { type ReimportRun, reimportRunning, startReimport, useReimport } from '.
  * The PowerPoint card of a slide imported natively (design/27 §5, §11 item 12; M3 item H, M4 item F): what
  * kind of slide it became, what the import approximated (`Slide.pptx.notes`), LibreOffice work still to
  * come, the fonts this hub lacks for it ('Upload font', the Fonts tab), 'Compare with PowerPoint' (the PowerPoint
- * picture over the slide in the editor, to compare), 'Show the PowerPoint picture'
+ * picture over the slide in the editor, to compare), 'Show the PowerPoint image'
  * (`Slide.pptx.show`; it warns when the slide was edited, since the picture does not show edits, and asks
  * LibreOffice for the pictures when there are none yet) and 'Reset slide from PowerPoint' (a re-import of
  * this slide, `reset`).
  *
  * Design/27 M9: what nothing draws on the slide ('Not drawn: a chart', `Slide.pptx.missing`); on a hub
  * without LibreOffice (`useHubCaps`) 'Compare with PowerPoint' needs a picture the slide already has, and the card offers
- * 'Add PowerPoint's pictures (PDF)…' instead of asking LibreOffice.
+ * 'Add PowerPoint images (PDF)…' instead of asking LibreOffice.
  */
 export function PptxSlideCard({ slide, p, readOnly }: { slide: Slide; p: Presentation; readOnly: boolean }) {
   const caps = useHubCaps();
@@ -67,7 +67,7 @@ export function PptxSlideCard({ slide, p, readOnly }: { slide: Slide; p: Present
     const ok = await confirmDialog(
       'Compare with PowerPoint',
       `The hub first draws every slide of this presentation as PowerPoint shows it. This takes a minute or two and does not change what the screens show.${savedFirst}`,
-      'Draw the pictures',
+      'Render images',
     );
     if (ok) await requestOriginals(p);
   };
@@ -79,9 +79,9 @@ export function PptxSlideCard({ slide, p, readOnly }: { slide: Slide; p: Present
       if (
         edited &&
         !(await confirmDialog(
-          'Show the PowerPoint picture',
-          `The screens show the PowerPoint picture of this slide instead of its objects.${warn}`,
-          'Show the picture',
+          'Show the PowerPoint image',
+          `The screens show the PowerPoint image of this slide instead of its objects.${warn}`,
+          'Show the image',
         ))
       )
         return;
@@ -89,16 +89,16 @@ export function PptxSlideCard({ slide, p, readOnly }: { slide: Slide; p: Present
       return;
     }
     const ok = await confirmDialog(
-      'Show the PowerPoint picture',
-      `The hub first draws every slide of this presentation as PowerPoint shows it (a minute or two); then the screens show this slide's picture instead of its objects.${warn}${savedFirst}`,
-      'Draw the pictures',
+      'Show the PowerPoint image',
+      `The hub first renders every slide of this presentation as PowerPoint displays it (a minute or two); then the screens show this slide’s image instead of its objects.${warn}${savedFirst}`,
+      'Render images',
     );
     if (ok) await requestOriginals(p, [slide.id]);
   };
   const reset = async () => {
     const ok = await confirmDialog(
       'Reset slide from PowerPoint',
-      `The slide becomes again what the PowerPoint file has: the changes made to its text, pictures and shapes in ordo are replaced. Objects you added in ordo stay on top, and its notes, timing and background stay.${holdsRaster(slide) ? ` ${RASTER_RESET_CONFIRM}` : ''} The version history keeps the slide as it is now.${savedFirst}`,
+      `This resets the slide to the original PowerPoint content: changes made to its text, images, and shapes in ordo will be replaced. Objects you added in ordo stay on top, and its notes, timing, and background stay.${holdsRaster(slide) ? ` ${RASTER_RESET_CONFIRM}` : ''} Version history keeps the slide as it is now.${savedFirst}`,
       'Reset slide',
       true,
     );
@@ -181,18 +181,18 @@ export function PptxSlideCardView(props: {
   if (running)
     hint =
       props.caps && !props.caps.pptx.reference
-        ? `The PowerPoint pictures are made from the PDF (${Math.round((job?.progress ?? 0) * 100)}%).`
-        : `The hub is drawing the PowerPoint pictures (${Math.round((job?.progress ?? 0) * 100)}%).`;
+        ? `Creating PowerPoint images from the PDF (${Math.round((job?.progress ?? 0) * 100)}%).`
+        : `The hub is rendering the PowerPoint images (${Math.round((job?.progress ?? 0) * 100)}%).`;
   else if (has)
     hint = props.on
-      ? 'The canvas shows the PowerPoint picture of this slide. The screens still show the slide as rebuilt.'
-      : 'Shows the PowerPoint picture of this slide on the canvas. The screens do not change.';
-  else if (!canDrawOriginal(slide)) hint = 'A hidden slide has no PowerPoint picture to compare with.';
+      ? 'The canvas shows the PowerPoint image of this slide. The screens still show the rebuilt slide.'
+      : 'Shows the PowerPoint image of this slide on the canvas. The screens don’t change.';
+  else if (!canDrawOriginal(slide)) hint = 'A hidden slide has no PowerPoint image to compare with.';
   else if (!drawable)
     hint = pdf
       ? 'Export the deck as PDF from PowerPoint to compare with the original.'
-      : 'This hub has no LibreOffice to draw the PowerPoint pictures.';
-  else if (props.readOnly) hint = 'The PowerPoint pictures can be drawn after the service.';
+      : 'This hub doesn’t have LibreOffice installed to render PowerPoint images.';
+  else if (props.readOnly) hint = 'PowerPoint images can be rendered after the service.';
   else hint = 'The hub first draws every slide of the presentation as PowerPoint shows it.';
   const resetting = !!reimport && reimportRunning(reimport) && reimport.slideId === slide.id;
   const busy = reimportRunning(reimport);
@@ -257,12 +257,12 @@ export function PptxSlideCardView(props: {
           {fonts.length > 0 && (
             <span>
               {fonts.length === 1 ? 'A font' : 'Fonts'} this hub does not have: {fonts.join(', ')}. The text
-              is drawn in another font, so its lines can break elsewhere than in PowerPoint.
+              is drawn in a fallback font, so its lines may break differently than in PowerPoint.
             </span>
           )}
           {matched.map((f) => (
             <span key={f}>
-              {f} is drawn with {drawnWith(f)[0]}, a close match, so a line can break elsewhere than in
+              {f} is drawn with {drawnWith(f)[0]}, a close match, so lines may break differently than in
               PowerPoint.
             </span>
           ))}
@@ -284,7 +284,7 @@ export function PptxSlideCardView(props: {
       )}
       {pdf && (
         <label className={`btn small${props.readOnly || running ? ' disabled' : ''}`} data-reference-pdf>
-          Add PowerPoint's pictures (PDF)…
+          Add PowerPoint images (PDF)…
           <input
             type="file"
             accept=".pdf,application/pdf"
@@ -301,8 +301,8 @@ export function PptxSlideCardView(props: {
       {job?.state === 'failed' && (
         <div className="banner red small" role="alert">
           {props.caps && !props.caps.pptx.reference
-            ? "The PDF's pages could not be used as the PowerPoint pictures"
-            : 'The hub could not draw the PowerPoint pictures'}
+            ? 'The PDF pages couldn’t be used as PowerPoint images'
+            : 'The hub couldn’t render the PowerPoint images'}
           {job.error ? `: ${job.error}` : '.'}
         </div>
       )}
@@ -315,19 +315,19 @@ export function PptxSlideCardView(props: {
             onClick={props.onShowPicture}
             style={{ alignSelf: 'flex-start' }}
           >
-            Show the PowerPoint picture
+            Show the PowerPoint image
           </button>
           <span className="muted">
             {edited
-              ? 'The picture shows the slide as it was imported, without the changes made in ordo.'
-              : 'For a slide ordo does not rebuild closely enough: the screens show the picture instead of its objects.'}
+              ? 'The image shows the slide as imported, without edits made in ordo.'
+              : 'For slides ordo doesn’t rebuild closely enough, screens show the image instead of its objects.'}
           </span>
         </div>
       )}
       {showsPicture(slide) && (
         <div className="banner small col" style={{ gap: 6 }} data-shows-picture>
-          <span>This slide is set to show its PowerPoint picture on the screens instead of its objects.</span>
-          {edited && <span>The picture does not show the changes made in ordo since the import.</span>}
+          <span>This slide is set to show its PowerPoint image on the screens instead of its objects.</span>
+          {edited && <span>The image doesn’t show edits made in ordo since import.</span>}
           <button
             type="button"
             className="small"

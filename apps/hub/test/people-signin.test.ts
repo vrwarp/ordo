@@ -133,7 +133,7 @@ for (const mode of ['one process', 'two processes'] as const)
 
     it('refuses what it cannot do, plainly, and logs only that a link was made', () => {
       expect(run('nobody@example.org').text).toContain('Nobody here has the address nobody@example.org');
-      expect(run('maria').text).toContain('is not an address');
+      expect(run('maria').text).toContain('is not an email address');
       for (const args of [
         [],
         ['a@example.org', 'b@example.org'],

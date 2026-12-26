@@ -191,8 +191,7 @@ export class MotionPlayer {
       this.testAfter = now + TEST_AGAIN_MS;
     } else {
       this.tested = m.ok;
-      if (!m.ok)
-        this.deps.log('the renderer cannot draw the motion worker’s pictures: still pictures instead');
+      if (!m.ok) this.deps.log("the renderer cannot draw the motion worker's images: still images instead");
     }
   }
 
@@ -208,7 +207,7 @@ export class MotionPlayer {
     r.stopped = why;
     this.deps.log(
       why === 'slow'
-        ? `a generated background is too slow for this computer (${Math.round(ms ?? 0)} ms a picture): its still shows`
+        ? `a generated background is too slow for this computer (${Math.round(ms ?? 0)} ms per frame): showing a still image instead`
         : 'the graphics driver refused a generated background: its still shows',
     );
     for (const i of this.items)

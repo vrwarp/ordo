@@ -175,9 +175,9 @@ function useMayNotRun(): boolean {
   }, [role, edits, stays]);
   return stays;
 }
-const MAY_PREPARE = 'Your access lets you prepare now, but not run the service.';
+const MAY_PREPARE = 'Your access now lets you prepare, but not run the service.';
 const MAY_PREPARE_HERE =
-  'The hub answers, and the last sign-in here may prepare, but not run the service. To run it, lock Booth and enter the booth PIN.';
+  'The hub is back, and the current sign-in can prepare, but not run the service. To run it, lock Booth and enter the booth PIN.';
 
 /**
  * The venue PC (the operate role on the full profile) mounts its Shell once every regular page and the operate

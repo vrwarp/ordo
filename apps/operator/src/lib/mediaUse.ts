@@ -85,7 +85,7 @@ export function mediaInUseText(
   ];
   // A playlist's music is left out with a warning at Go live; a missing picture or media item refuses it.
   const after = lists.length
-    ? 'Until it is replaced they go live without it, or cannot go live.'
-    : 'Without it they cannot go live until it is replaced.';
+    ? 'Until you replace it, affected playlists will go live without it or won’t be able to go live.'
+    : 'They can’t go live until it’s replaced.';
   return `“${name}” is used by ${parts.join(' and ')}. ${after} Delete it anyway?`;
 }

@@ -113,9 +113,9 @@ describe('the control in the text box options', () => {
     const h = html({ value: styled(stored) });
     expect(h.match(/role="radiogroup" aria-label="Text overflow"/g)).toHaveLength(1);
     expect(options(h)).toEqual(TEXT_OVERFLOW_OPTIONS.map((o) => [o.label, o.value === shown]));
-    // One tab stop, and 'Re-fit text' with the option it belongs to.
+    // One tab stop, and 'Refit text' with the option it belongs to.
     expect(h.match(/role="radio"[^>]*tabindex="0"/gi)).toHaveLength(1);
-    expect(h.includes('Re-fit text')).toBe(shown === 'shrink');
+    expect(h.includes('Refit text')).toBe(shown === 'shrink');
   });
 
   it('a pick names both fields; the option shown already says nothing', () => {
@@ -134,8 +134,8 @@ describe('the control in the text box options', () => {
       options(html({ value: selected[0]!, selected })).filter(([, on]) => on);
     expect(checked([clip, clip])).toEqual([['Clip to box', true]]);
     expect(checked([shrink, clip])).toEqual([]);
-    expect(html({ value: shrink, selected: [shrink, clip] })).not.toContain('Re-fit text');
-    expect(html({ value: shrink, selected: [shrink, shrink] })).toContain('Kept at their sizes');
+    expect(html({ value: shrink, selected: [shrink, clip] })).not.toContain('Refit text');
+    expect(html({ value: shrink, selected: [shrink, shrink] })).toContain('Kept at current size');
     const onOverflow = vi.fn();
     pick({ value: shrink, selected: [shrink, clip], onOverflow }, 'shrink');
     expect(onOverflow).toHaveBeenCalledWith('shrink');
@@ -258,7 +258,7 @@ describe('on a presentation', () => {
     expect(useEditor.getState().draft).toBe(before);
   });
 
-  it("'Re-fit text' and typing keep a clip stored beside the shrink", () => {
+  it("'Refit text' and typing keep a clip stored beside the shrink", () => {
     actions.refit('a', 'b');
     expect(styleOf('a').fitScale).toBeUndefined();
     actions.typeText('a', 'Other words');

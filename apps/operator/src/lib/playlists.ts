@@ -149,7 +149,7 @@ export function computePlaylistReadiness(
   const unsavedCount = [...decks].filter((id) => presMap.has(id) && unsavedItems[`pres:${id}`]).length;
   if (notShared.length)
     issues.push({ level: 'error', text: `Not shared with Booth: ${placesText(notShared)}` });
-  if (deleted.length) issues.push({ level: 'error', text: `Deleted deck: ${placesText(deleted)}` });
+  if (deleted.length) issues.push({ level: 'error', text: `Deleted presentation: ${placesText(deleted)}` });
   if (missingPres > 0)
     issues.push({
       level: 'error',
@@ -173,7 +173,7 @@ export function computePlaylistReadiness(
   if (unsavedCount > 0)
     issues.push({
       level: 'warn',
-      text: `${unsavedCount} presentation${unsavedCount === 1 ? '' : 's'} with unsaved editor edits`,
+      text: `${unsavedCount} presentation${unsavedCount === 1 ? '' : 's'} with unsaved edits`,
     });
   return issues;
 }

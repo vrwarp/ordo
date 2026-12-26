@@ -40,7 +40,7 @@ describe('onGaveUp', () => {
     const r = rig();
     onGaveUp('asset', 'crash', r.d);
     expect(r.fatal).toEqual([]);
-    expect(r.logs.join('\n')).toMatch(/pictures and prepared slides are off/);
+    expect(r.logs.join('\n')).toMatch(/slide images and prepared slides are off/);
     expect(r.timers.map((t) => t.ms)).toEqual([ASSET_REVIVE_MS]);
     expect(ASSET_REVIVE_MS).toBe(60_000);
     expect(r.revived).toEqual([]);

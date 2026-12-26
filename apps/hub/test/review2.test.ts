@@ -126,7 +126,7 @@ describe('items 12 and 13: goLive and the library process', () => {
       .submitQueued({ k: 'goLive', playlistId: 'pl' }, { role: 'operate' })
       .catch((e) => e);
     expect(err).toBeInstanceOf(LiveRejection);
-    expect(String(err.message)).toBe('The library did not answer; try Go live again in a moment');
+    expect(String(err.message)).toBe('The library did not respond; try Go live again in a moment.');
     expect(Date.now() - t0).toBeLessThan(3000);
     expect(live.state.mode).toBe('idle');
   });

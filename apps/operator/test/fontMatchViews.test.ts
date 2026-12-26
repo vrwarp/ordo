@@ -163,9 +163,9 @@ describe('the rows of an import', () => {
     // The hub withdraws nothing during a service.
     expect(buttons(waiting)[0]).toMatchObject({ text: 'Cancel', off: true });
     const cancelling = rows({ entries: entry({ phase: 'cancelling' }) });
-    expect(text(cancelling)).toContain('Cancelling Geom…');
+    expect(text(cancelling)).toContain('Canceling Geom…');
     expect(buttons(cancelling)).toEqual([
-      { text: 'Cancelling…', name: 'Cancelling Geom for Avenir', off: true },
+      { text: 'Canceling…', name: 'Canceling Geom for Avenir', off: true },
     ]);
     const kept = rows({ entries: entry({ error: 'no answer' }) });
     expect(text(kept)).toContain('Could not cancel Geom for Avenir: no answer');
@@ -228,9 +228,9 @@ describe('the rows of an import', () => {
     );
     expect(buttons(states[4]!)[0]).toMatchObject({
       text: 'Undo',
-      name: "Undo: stop using ordo's copy of TeX Gyre Adventor",
+      name: 'Undo: stop using ordo’s copy of TeX Gyre Adventor',
     });
-    expect(text(states[5]!)).toContain("Could not stop using ordo's copy of TeX Gyre Adventor: no answer");
+    expect(text(states[5]!)).toContain('Could not stop using ordo’s copy of TeX Gyre Adventor: no answer');
   });
   it('says why it failed, with the button back', () => {
     const h = rows({ entries: entry({ phase: 'failed', error: 'The hub could not reach Google Fonts.' }) });
@@ -357,7 +357,7 @@ describe('the Fonts page', () => {
     expect(text(h)).toContain('TeX Gyre Adventor Drawn with the copy that comes with ordo');
     expect(buttons(h).flatMap((b) => b.name ?? [])).toEqual([
       'Remove the match for Century Gothic',
-      "Remove ordo's copy of TeX Gyre Adventor",
+      'Remove ordo’s copy of TeX Gyre Adventor',
     ]);
     const m = missing({
       items: ['Century Gothic', 'Bebas Neue Book'].map((family) => ({ family, presentations: 1 })),
@@ -469,7 +469,7 @@ describe('the Fonts page', () => {
       onText: noop,
       onUpload: noop,
     });
-    expect(text(georgia)).toContain('Gelasio has the same line breaks as Georgia, but other letters.');
+    expect(text(georgia)).toContain('Gelasio has the same line breaks as Georgia, but different letters.');
     expect(text(georgia)).not.toContain('break elsewhere');
   });
   it('shows the font itself without calling it close, and says which face draws a weight it lacks', () => {
@@ -496,7 +496,7 @@ describe('the font picker', () => {
   it('says what a matched family is drawn with, without a warning', () => {
     const h = tag({ fonts: AVENIR });
     expect(h).toContain('class="tag"');
-    expect(h).toContain('title="Avenir is not on the hub: screens draw it with Geom and Nunito Sans"');
+    expect(h).toContain('title="Avenir isn’t on the hub. Screens draw it with Geom and Nunito Sans."');
     expect(text(h).trim()).toBe('Drawn with Geom');
     // The bar has room for a warning only.
     expect(tag({ fonts: AVENIR, compact: true })).toBe('');
@@ -512,7 +512,7 @@ describe('the font picker', () => {
   });
   it('keeps today’s warning without a match, and nothing for a font of the hub', () => {
     expect(tag()).toBe(
-      '<span class="tag amber" title="Not installed: screens will use a system fallback font">System font</span>',
+      '<span class="tag amber" title="Not installed. Screens will use a system fallback font.">System font</span>',
     );
     expect(text(tag({ compact: true })).trim()).toBe('!');
     expect(tag({ fonts: [font('Avenir')] })).toBe('');
@@ -553,9 +553,9 @@ describe('the slide’s PowerPoint card', () => {
 
   it('tells a matched font from one that is only missing', () => {
     const t = card(['Avenir', 'Tahoma'], { Avenir: ['Geom'] });
-    expect(t).toContain('A font this hub does not have: Tahoma. The text is drawn in another font');
+    expect(t).toContain('A font this hub does not have: Tahoma. The text is drawn in a fallback font');
     expect(t).toContain(
-      'Avenir is drawn with Geom, a close match, so a line can break elsewhere than in PowerPoint.',
+      'Avenir is drawn with Geom, a close match, so lines may break differently than in PowerPoint.',
     );
     expect(card(['Avenir'], { Avenir: ['Geom'] })).not.toContain('does not have');
   });

@@ -90,7 +90,7 @@ export function LayoutsPanel({
       n &&
       !(await confirmDialog(
         'Delete this layout?',
-        `${n === 1 ? 'One slide uses' : `${n} slides use`} it. They keep their words, and lose what only the layout shows.`,
+        `${n === 1 ? 'One slide uses it. It keeps its text, but loses' : `${n} slides use it. They keep their text, but lose`} what only the layout shows.`,
         'Delete',
         true,
       ))

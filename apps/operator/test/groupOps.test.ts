@@ -685,11 +685,11 @@ describe('the Object panel on a selection', () => {
     expect(objectLabel(pairText())).toBe('Text “Coffee after the service”');
     expect(objectLabel({ ...pairText(), text: '  ' })).toBe('Text (empty)');
     expect(objectLabel(pairShape())).toBe('Rounded rectangle');
-    expect(objectLabel(art())).toBe('Picture (from PowerPoint)');
-    expect(objectLabel(photo())).toBe('Picture');
+    expect(objectLabel(art())).toBe('Image (from PowerPoint)');
+    expect(objectLabel(photo())).toBe('Image');
     // In a sentence only the kind word is lowercased: the volunteer's text keeps its letters.
     expect(objectLabel(pairText(), { inSentence: true })).toBe('text “Coffee after the service”');
-    expect(objectLabel(art(), { inSentence: true })).toBe('picture (from PowerPoint)');
+    expect(objectLabel(art(), { inSentence: true })).toBe('image (from PowerPoint)');
     expect(objectLabel(pairShape(), { inSentence: true })).toBe('rounded rectangle');
   });
 
@@ -863,7 +863,7 @@ describe('the Object panel on a selection', () => {
     const off = inputs(fields).filter((i) => i.includes('disabled'));
     const names = off.map((i) => /aria-label="([^"]*)"/.exec(i)?.[1] ?? /title="([^"]*)"/.exec(i)?.[1] ?? '');
     expect(names).toEqual([
-      'Select some characters first',
+      'Select characters first',
       'Strikethrough',
       'Superscript',
       'Subscript',

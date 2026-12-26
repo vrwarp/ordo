@@ -706,7 +706,10 @@ export async function assemblePptxScene(
   for (const p of scene.oversized)
     core.warn('part', `${logSafe(p)} is over ${L.xmlPartBytes / MiB} MB: not read`);
   if (scene.fonts)
-    log.add('info', `${scene.fonts} embedded font part(s) not used (embedded fonts come later)`);
+    log.add(
+      'info',
+      `${scene.fonts} embedded font part(s) not used (browser import does not read embedded fonts)`,
+    );
   for (const n of scene.notes) log.add('info', n);
   // Shape files as the hub admits a client's: each checked and re-hashed by its kind (`storedShapeFileOf`).
   const names = new Map<string, string>();
@@ -786,7 +789,7 @@ export async function assemblePptxScene(
       if (!layoutOnly) core.warn('picture', msg);
     };
     if (!zip.has(part)) {
-      warn(`a picture is missing from the deck (${logSafe(part)})`);
+      warn(`an image is missing from the deck (${logSafe(part)})`);
       continue;
     }
     const declared = zip.declared(part);
@@ -799,13 +802,13 @@ export async function assemblePptxScene(
     try {
       bytes = await zip.read(part, L.pictureBytes);
     } catch {
-      warn(`a picture could not be read (${logSafe(part)})`);
+      warn(`an image could not be read (${logSafe(part)})`);
       continue;
     }
     total += bytes.length;
     const header = pictureHeader(bytes, { complete: true });
     if (!header || header.format === 'other') {
-      warn(`a picture could not be imported: ${logSafe(part)} is not a picture ordo reads`);
+      warn(`an image could not be imported: ${logSafe(part)} is not an image format ordo reads`);
       continue;
     }
     // 0.16.0 N6: an SVG (a blip without a raster) is stored as it is, as the hub stores it (`SVG_BLIP_ON`).

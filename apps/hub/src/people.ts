@@ -772,7 +772,7 @@ export class People {
       const u = this.need(user);
       const all = this.identities(user);
       const one = all.find((i) => accountId(i.sub) === account);
-      if (!one) throw notFound('This account is not theirs any more');
+      if (!one) throw notFound('This account is no longer theirs.');
       const [first] = all.filter((i) => i !== one);
       if (!first)
         throw new HttpError(
@@ -836,7 +836,7 @@ export class People {
         throw new HttpError(
           409,
           'has_files',
-          `${u.name} still has decks, folders or pictures. Hand them over to someone else first.`,
+          `${u.name} still has decks, folders, or images. Hand them over to someone else first.`,
           own,
         );
       this.access?.dropPerson(id);
@@ -864,12 +864,12 @@ export class People {
   private teamsThatExist(ids: string[]): string[] {
     const known = this.knownTeams(ids);
     if (known.length !== new Set(ids).size)
-      throw badRequest('One of these teams is not here any more', 'unknown_team');
+      throw badRequest('One of these teams no longer exists.', 'unknown_team');
     return known;
   }
   private peopleThatExist(ids: string[]): string[] {
     if (ids.some((u) => !this.user(u)))
-      throw badRequest('One of these people is not here any more', 'unknown_person');
+      throw badRequest('One of these people no longer exists.', 'unknown_person');
     return ids;
   }
   /**

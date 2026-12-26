@@ -259,7 +259,7 @@ import { APP_VERSION } from './index.ts';
 // while the operator's screen says it is black. Digest recorded at the merged sources.
 const RECORDED = {
   version: '0.31.0',
-  digest: '69d8ca845fd97940b7cb240d8dabde439faf81581fee03cf336ecd67fcfb9839',
+  digest: 'a856dbf19b08a7bd5bbaabf84a5a1e3662c0937344b7299f79fd4260b73b509a',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

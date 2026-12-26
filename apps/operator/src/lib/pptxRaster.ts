@@ -17,11 +17,11 @@ export const RASTER_RESET_HINT =
 
 /** The sentence the confirm dialog of Reset slide adds for such a slide. */
 export const RASTER_RESET_CONFIRM =
-  'Pictures drawn from shapes become shapes again; shapes too large for ordo stay boxes.';
+  'Images rendered from shapes become shapes again; shapes too large for ordo stay boxes.';
 
 /** The card of the picture of shapes in the slide panel (what it is, what editing it can do). */
 export const RASTER_PICTURE_CARD =
-  'A picture of shapes made when the file was imported. Move, resize or delete it. Select it and press Make shapes editable to bring its shapes back as shapes you can edit; the rest of the slide stays. Reset slide from PowerPoint brings back every shape of the slide; shapes too large for ordo stay boxes.';
+  'An image of shapes created during import. You can move, resize, or delete it. Select it and press “Make shapes editable” to restore its shapes for editing; the rest of the slide stays as is. “Reset slide from PowerPoint” restores every shape on the slide; shapes too large for ordo stay boxes.';
 
 // ── "Make shapes editable" (B5 Part A, Q62, Q91) ─────────────────────────────────────────────────────────
 
@@ -30,7 +30,7 @@ export const RASTER_UNPICTURE_BUTTON = 'Make shapes editable';
 
 /** Its hint. */
 export const RASTER_UNPICTURE_HINT =
-  "Brings this picture's shapes back as shapes you can edit. The rest of the slide stays as it is. A picture with a shape too large for ordo stays a picture.";
+  'Restores this image’s shapes so you can edit them. The rest of the slide stays as is. An image with a shape too large for ordo stays an image.';
 
 /**
  * Whether the editor offers "Make shapes editable" for `o`: a picture of shapes with what the import recorded of it
@@ -59,25 +59,25 @@ export function unpictureMessage(u: PptxUnpictured | undefined): { text: string;
     const n = `${u.shapes} ${u.shapes === 1 ? 'shape' : 'shapes'}`;
     return u.placed === 'imported'
       ? {
-          text: `The picture is ${n} again, placed where it was imported (the picture had been resized, turned, flipped or cropped).`,
+          text: `The image is ${n} again, placed where it was imported (it had been resized, rotated, flipped, or cropped).`,
           tone: 'ok',
         }
-      : { text: `The picture is ${n} again.`, tone: 'ok' };
+      : { text: `The image is ${n} again.`, tone: 'ok' };
   }
   const why: Record<typeof u.refused, string> = {
     limit: 'one of its shapes is too large for ordo',
     objects: 'the slide would hold more than 200 objects',
     points: 'the slide would hold too many shape points to draw live',
-    changed: 'the PowerPoint file no longer makes this picture the same way',
-    gone: 'the picture is no longer on the slide, or this hub does not offer it',
-    whole: 'the slide is stored whole for its pre-made picture, so part of it cannot be changed here',
+    changed: 'the PowerPoint file no longer generates this image the same way',
+    gone: 'the image is no longer on the slide, or this hub doesn’t support it',
+    whole: 'the slide is stored whole for its prerendered image, so part of it can’t be changed here',
   };
-  return { text: `The picture stays a picture: ${why[u.refused] ?? 'ordo could not do it'}.`, tone: 'warn' };
+  return { text: `The image stays an image: ${why[u.refused] ?? 'ordo couldn’t convert it'}.`, tone: 'warn' };
 }
 
 /** The line of the Re-import dialog (Q67): a whole Re-import draws the pictures again. */
 export const RASTER_REIMPORT_LINE =
-  'Slides you did not edit that have many-point shapes are drawn into pictures again, also the ones you reset to shapes.';
+  'Slides you didn’t edit that have many-point shapes are drawn into images again, including ones you reset to shapes.';
 
 // ── The import report (Q53, C-SR11; the hub's `PptxNativeResult.rasters`) ──────────────────────────────────
 
@@ -142,12 +142,12 @@ const many = (n: number, one: string, more: string): string =>
  * so it says the same after a re-open as the card said at import).
  */
 export function rasterDrawnLine(shapes: number, pictures: number): string {
-  return `${many(shapes, 'shape was', 'shapes were')} drawn into ${many(pictures, 'picture', 'pictures')} so the slide shows ${shapes === 1 ? 'it' : 'them'} whole (the pictures can be moved and resized, but the shapes in them cannot be edited; Reset slide from PowerPoint brings back the shapes that fit ordo's limits as shapes, and shapes too large stay boxes)`;
+  return `${many(shapes, 'shape was', 'shapes were')} rendered into ${many(pictures, 'image', 'images')} so the slide shows ${shapes === 1 ? 'it' : 'them'} intact (the images can be moved and resized, but their shapes can’t be edited; “Reset slide from PowerPoint” restores shapes within ordo’s limits, while shapes that are too large stay boxes)`;
 }
 
 /** The line for pictured shapes that carry words (Q68). */
 export function rasterWordsLine(words: number): string {
-  return `${many(words, 'shape has', 'shapes have')} words: the words are part of the picture now (they cannot be edited and the font is fixed); search finds them, and the cue label and the Stage show them when the slide has no other text`;
+  return `${many(words, 'shape has', 'shapes have')} text: the text is part of the image now (it can’t be edited and the font is fixed); search still finds it, and the cue label and Stage screen show it when the slide has no other text`;
 }
 
 /** The lines the import card shows for the picture step, in plain words; empty when the deck had nothing to say. */
@@ -161,34 +161,37 @@ export function rasterLines(r: RasterResult | undefined): string[] {
   }
   if (r.off === 'no-maker' && r.candidates > 0)
     lines.push(
-      'this computer cannot draw pictures of shapes (it needs Chromium): these shapes are as they were',
+      'This computer can’t draw images of shapes (it needs Chromium), so these shapes were kept as they were.',
     );
   if (r.off === 'libreoffice' && r.candidates > 0)
-    lines.push('the pictures of these shapes come from LibreOffice, as before');
+    lines.push('The images of these shapes come from LibreOffice, as before.');
   const left = r.skipped.effects + r.skipped.fill;
   if (left > 0)
     lines.push(
-      `${many(left, 'shape with', 'shapes with')} a shadow, a glow, a soft edge, a 3-D look or a picture fill ${left === 1 ? 'stays' : 'stay'} as ${left === 1 ? 'it was' : 'they were'}`,
+      `${many(left, 'shape with', 'shapes with')} a shadow, glow, soft edge, 3D look, or image fill ${left === 1 ? 'stays' : 'stay'} as ${left === 1 ? 'it was' : 'they were'}`,
     );
   if (r.putBack > 0) {
     const why = new Set(r.reasons);
     if (why.has('live'))
       lines.push(
-        `${many(r.putBack, 'picture was', 'pictures were')} not made because a service started; the shapes are as before: use Re-import from PowerPoint after the service`,
+        `${many(r.putBack, 'image was', 'images were')} not created because a service started; the shapes remain unchanged. Use “Re-import from PowerPoint” after the service`,
       );
     else if (why.has('timeout') || why.has('budget'))
       lines.push(
-        `${many(r.putBack, 'picture', 'pictures')} could not be made in time and the shapes are as before`,
+        `${many(r.putBack, 'image', 'images')} couldn’t be created in time, so the shapes stay as they were.`,
       );
     else if (why.has('bytes') || why.has('count') || why.has('pixels'))
       lines.push(
-        `the pictures of this presentation would pass the picture limit: the shapes of ${many(r.putBack, 'picture', 'pictures')} stay as they were`,
+        `The images in this presentation would exceed the image limit, so the shapes from ${many(r.putBack, 'image', 'images')} stay as they were.`,
       );
     else if (why.has('font'))
       lines.push(
-        `${many(r.putBack, 'picture was', 'pictures were')} not made because a font for the words in ${r.putBack === 1 ? 'it is' : 'them are'} missing; the shapes are as before`,
+        `${many(r.putBack, 'image was', 'images were')} not created because a font for the text in ${r.putBack === 1 ? 'it' : 'them'} is missing; the shapes are as before`,
       );
-    else lines.push(`${many(r.putBack, 'picture', 'pictures')} could not be made; the shapes are as before`);
+    else
+      lines.push(
+        `${many(r.putBack, 'image', 'images')} couldn’t be created, so the shapes stay as they were.`,
+      );
   }
   return lines;
 }

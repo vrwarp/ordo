@@ -196,7 +196,7 @@ export class LiveCore {
           this.deferredGoLive = command;
           return id;
         }
-        this.deps.onNotice({ kind: 'unavailable', reason: 'The hub is unreachable', command });
+        this.deps.onNotice({ kind: 'unavailable', reason: 'The hub isn’t reachable.', command });
         return id;
       }
       this.applyLocal(command, id);
@@ -257,7 +257,7 @@ export class LiveCore {
       if (this.deferredGoLive) {
         const command = this.deferredGoLive;
         this.deferredGoLive = undefined;
-        this.deps.onNotice({ kind: 'unavailable', reason: 'The hub is unreachable', command });
+        this.deps.onNotice({ kind: 'unavailable', reason: 'The hub isn’t reachable.', command });
       }
       if (this.authority === 'hub' && this.view.mode === 'live' && !this.hubRefused) this.armGrace();
     }
@@ -383,11 +383,15 @@ export class LiveCore {
       return;
     }
     if (this.view.mode === 'live') {
-      this.deps.onNotice({ kind: 'unavailable', reason: 'A service is live: end it first', command });
+      this.deps.onNotice({
+        kind: 'unavailable',
+        reason: 'A service is already live. End it first.',
+        command,
+      });
       return;
     }
     if (!this.deps.resolveLocal) {
-      this.deps.onNotice({ kind: 'unavailable', reason: 'The hub is unreachable', command });
+      this.deps.onNotice({ kind: 'unavailable', reason: 'The hub isn’t reachable.', command });
       return;
     }
     let resolved: ResolvedPlaylist;

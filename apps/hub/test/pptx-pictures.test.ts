@@ -588,7 +588,7 @@ describe('picture preparation', () => {
       preparePicture(file('p.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')), 1000, opts()),
     ).rejects.toMatchObject({ route: 'metafile' });
     await expect(preparePicture(file('huge.png', pngClaiming(20_000, 20_000)), 1000, opts())).rejects.toThrow(
-      /limit is 16384 px a side/,
+      /limit is 16384 px per side/,
     );
     await expect(preparePicture(file('mp.png', pngClaiming(12_000, 12_000)), 1000, opts())).rejects.toThrow(
       /limit is 100 MP/,
@@ -601,14 +601,14 @@ describe('picture preparation', () => {
     ).rejects.toBeInstanceOf(PictureError);
     await expect(
       preparePicture(file('junk.png', Buffer.from('not a picture')), 1920, opts()),
-    ).rejects.toThrow(/not a picture/);
+    ).rejects.toThrow(/not an image/);
   });
 
   it('keeps a picture as it is when the import budget is spent, and refuses one that must be converted', async () => {
     const budget = new PictureBudget(1);
     const p = await preparePicture(pic.bigPng(), 1000, { ...opts(), budget });
     expect(p).toMatchObject({ ext: 'png', width: 4000, height: 3000 });
-    expect(p.notes.join(' ')).toMatch(/kept as it is: the import's picture budget is spent/);
+    expect(p.notes.join(' ')).toMatch(/kept as it is: the import's image budget is spent/);
     await expect(
       preparePicture(pic.bmp(), 1000, { ...opts(), budget: new PictureBudget(0) }),
     ).rejects.toThrow(/budget/);
@@ -709,7 +709,7 @@ describe('ready pictures and the media hash index', () => {
         },
         { name: 'x', tags: [] },
       ),
-    ).rejects.toThrow(/not a still picture/);
+    ).rejects.toThrow(/not a still image/);
   });
 
   it('storePictures resumes from its pairs and never stores a picture twice', async () => {
@@ -803,21 +803,21 @@ describe('ready pictures and the media hash index', () => {
     }
     expect(res.failed).toEqual([
       ['ppt/media/gone.png', 'it could not be stored'],
-      ['ppt/media/image1.bmp', 'BMP picture could not be converted'],
+      ['ppt/media/image1.bmp', 'BMP image could not be converted'],
     ]);
     // The picture clients read as it is stays, unscaled, with a note that names no file.
     expect([...res.media.keys()]).toEqual(['ppt/media/image2.png']);
     expect(lines).toEqual([
       '[warn] ppt/media/gone.png: it could not be stored',
-      '[warn] ppt/media/image1.bmp: BMP picture could not be converted',
+      '[warn] ppt/media/image1.bmp: BMP image could not be converted',
       'ppt/media/image2.png: kept as it is: it could not be downscaled',
     ]);
     for (const l of lines) for (const scratch of [dir, fx]) expect(l).not.toContain(scratch);
     // The hub's log has what happened, paths and all.
     expect(hubLog.map((h) => h.msg)).toEqual([
-      'pptx picture not stored',
-      'pptx picture not stored',
-      'pptx picture kept unscaled',
+      'pptx image not stored',
+      'pptx image not stored',
+      'pptx image kept unscaled',
     ]);
     expect(hubLog[0]!.err).toContain('never-spilled.png');
     expect(hubLog[1]!.err).toMatch(/ffmpeg exited with 1: Error opening input file .*opaque\.bmp/);

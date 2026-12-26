@@ -353,7 +353,7 @@ export function Nav({
       type="button"
       className="nav-mode-btn"
       onClick={() => void lockNow()}
-      title="Lock this computer. The screens go on as they are."
+      title="Lock this computer. The screens continue as they are."
       aria-label="Lock"
       data-lock
     >

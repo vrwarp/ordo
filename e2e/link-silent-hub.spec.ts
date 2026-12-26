@@ -36,7 +36,7 @@ test('a silently dead hub is noticed within 12 s and the operator is the authori
     proxy.freeze();
     await expect(page.locator('body')).toContainText('Hub reconnecting', { timeout: 13_000 });
     const noticedMs = Date.now() - t0;
-    await expect(page.locator('body')).toContainText('running from this PC', { timeout: 10_000 });
+    await expect(page.locator('body')).toContainText('running from this computer', { timeout: 10_000 });
     const authorityMs = Date.now() - t0;
     console.log(`silent hub: noticed after ${noticedMs} ms, authority after ${authorityMs} ms`);
     expect(noticedMs).toBeLessThanOrEqual(12_000);
@@ -51,7 +51,7 @@ test('a silently dead hub is noticed within 12 s and the operator is the authori
     proxy.thaw();
     a = await hubApi(HUB_PORT);
     await expect.poll(() => hubLive(a), { timeout: 30_000 }).toBe(1);
-    await expect(page.locator('body')).not.toContainText('running from this PC', { timeout: 15_000 });
+    await expect(page.locator('body')).not.toContainText('running from this computer', { timeout: 15_000 });
     await go(page);
     await expectCue(outs, 2);
     await expect.poll(() => hubLive(a), { timeout: 10_000 }).toBe(2);

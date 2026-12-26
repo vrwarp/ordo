@@ -192,7 +192,7 @@ export async function stageEmbeddedFonts(a: EmbeddedFontsArgs): Promise<StagedFa
         continue;
       }
       if (decoded >= bound) {
-        notNow(r, 'size (the import’s decoded fonts are at their bound)');
+        notNow(r, "size (the import's decoded fonts are at their limit)");
         continue;
       }
       const buf = new Uint8Array(await readFile(file));
@@ -215,7 +215,7 @@ export async function stageEmbeddedFonts(a: EmbeddedFontsArgs): Promise<StagedFa
       }
       if (decoded + out.ttf.length > bound) {
         decoded = bound;
-        notNow(r, 'size (the import’s decoded fonts are at their bound)');
+        notNow(r, "size (the import's decoded fonts are at their limit)");
         continue;
       }
       decoded += out.ttf.length;

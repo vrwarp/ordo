@@ -342,8 +342,8 @@ describe('without LibreOffice (EmitOptions.libreoffice: false, M9)', () => {
         "custom geometry past the slide's drawing budget is drawn by LibreOffice",
         "custom geometry past the slide's drawing budget is not drawn",
       ],
-      ['chart drawn by LibreOffice as a picture', 'chart not drawn'],
-      ['table drawn by LibreOffice as a picture', 'table not drawn'],
+      ['chart drawn by LibreOffice as an image', 'chart not drawn'],
+      ['table drawn by LibreOffice as an image', 'table not drawn'],
       ['a emf picture is converted by LibreOffice', 'a emf picture is not drawn'],
       [
         'a shape turned in an unevenly scaled group is placed as LibreOffice places it',

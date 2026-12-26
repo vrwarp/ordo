@@ -33,7 +33,7 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
   per 15 min) on `/auth/pin`. Lockouts are logged with the IP. Since design/28 P0 the global bucket counts
   failures from public addresses only (`auth_global_failures`) and never locks out a LAN or loopback address
   (10/8, 172.16/12, 192.168/16, 127/8, 169.254/16, ::1, fc00::/7, fe80::/10; carrier-grade NAT 100.64/10 is
-  public), so a scanner on the public name cannot lock out the venue PC or a phone on church Wi-Fi. The 429
+  public), so a scanner on the public name cannot lock out the booth computer or a phone on church Wi-Fi. The 429
   carries `scope`: `network` (this address's bucket) or `everyone` (the global one). Each attempt is counted as
   a failure in the same tick that checks the buckets, before its PIN is verified, and settled after
   (`Auth.beginAttempt`, `settleAttempt`): a burst of concurrent guesses from one address gets 5 verified, and
@@ -75,7 +75,7 @@ of a wrong PIN, so nobody outside learns that a PIN is right. The church network
 `ORDO_TRUSTED_PROXY`; no header can claim it. The live process checks the PIN and writes the session, waiting for the database beside
 the event loop (`Auth.soon`), so a GO never waits for a sign-in.
 
-## Authorisation
+## Authorization
 
 - Every route declares `role: 'operate' | 'edit' | 'output' | 'public'`; a startup check
   fails the process if a route lacks one.
@@ -112,7 +112,7 @@ the event loop (`Auth.soon`), so a GO never waits for a sign-in.
   the copy names and, for a commenting link, the comments on the slides it shows. With accounts a link ends when its maker could no
   longer make it, asked at every use. `apps/hub/test/sharing.test.ts` holds
   what a guest cannot reach.
-- Output tokens authorise `GET /files/*`, `GET /cache/manifest`, `GET /live` and the
+- Output tokens authorize `GET /files/*`, `GET /cache/manifest`, `GET /live` and the
   WebSocket as role `output`, nothing else. A token opens any file whose hash is known, also of a deck that Booth does not
   have (design/34): whoever ran services has seen the tokens, so they are renewed when somebody leaves (`deploy/README.md` section 6).
 
@@ -124,7 +124,7 @@ the event loop (`Auth.soon`), so a GO never waits for a sign-in.
 - Headers on every response: `Strict-Transport-Security: max-age=31536000`,
   `Origin-Agent-Cluster: ?1`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`
-  on the operator origin (keeps the opener for popups it opens while isolating from
+  on the operator origin (keeps the opener for pop-ups it opens while isolating from
   others), `Document-Isolation-Policy: isolate-and-credentialless` on output origins (cross-origin
   isolated without COOP, so the opener stays and the output's workers share the GO counter; ADR 0017,
   Q167/O46, ADR 0003), and a CSP:
@@ -180,11 +180,11 @@ sandbox` and `X-Content-Type-Options: nosniff` instead: opened as a page, any of
   in the media job. ffmpeg, LibreOffice and pdftoppm run with a timeout, a memory
   limit, and no network.
 - LibreOffice never sees a deck as uploaded (design/27 §5 "Render copy", §12). A CPU-pool task writes
-  a render copy: every XML part re-written from the bounded parser's tree (no declaration or entity
+  a render copy: every XML part rewritten from the bounded parser's tree (no declaration or entity
   survives), every relationship and the content types rebuilt under generated part names, and
   External targets, `vbaProject.bin`, OLE binaries, embedded packages and fonts, ActiveX, media
   payloads, notes, comments and custom XML left out. soffice then runs through `sofficeToPdf`
-  (`apps/hub/src/pptx/fallback.ts`): `prlimit --as` (2 GiB), `unshare -rn` (an empty network
+  (`apps/hub/src/pptx/fallback.ts`): `prlimit --as` (2 GB), `unshare -rn` (an empty network
   namespace) where the container allows it, else proxy variables pointing at a dead port, a
   throwaway profile and `HOME` in the job's scratch directory, a minimal environment, and the
   `tools.run` timeout that kills its whole process group (`soffice.bin` included). The native
@@ -195,10 +195,10 @@ sandbox` and `X-Content-Type-Options: nosniff` instead: opened as a page, any of
   the import fails cleanly (the picture import cannot build its render copy either, and LibreOffice never
   sees a deck as uploaded: a 'Pictures (LibreOffice)' import whose copy cannot be built fails too). Zip reading skips what is never read (embeddings,
   `vbaProject.bin`, custom XML, document properties), keeps XML parts within 8 MB each and 64 MB in all,
-  extracts only referenced pictures (≤ 2,000, ≤ 1 GiB) under generated names, and expands no nested zip;
+  extracts only referenced pictures (≤ 2,000, ≤ 1 GB) under generated names, and expands no nested zip;
   the LibreOffice follow-up, reference pictures, the picture import and the text repair read decks the same
   way, and a zip whose entries' data overlap is refused. A picture is kept as it is only within its pixels'
-  bytes (4 a pixel plus 1 MiB, at most 64 MiB); a larger one is re-encoded, so no deck ships padding.
+  bytes (4 a pixel plus 1 MB, at most 64 MB); a larger one is re-encoded, so no deck ships padding.
   A part or slide that cannot be read keeps its text (M9's rescue), never fails the deck.
 - A deck the operator imports as editable slides is also parsed in the uploading browser (design/27 §2
   "Where the deck is parsed"), in a Web Worker with a deadline after which it is terminated, never on the
@@ -215,7 +215,7 @@ sandbox` and `X-Content-Type-Options: nosniff` instead: opened as a page, any of
   so it is released once version 1 is saved or the import fails.
 - Deck-derived strings (titles, file names, section and part names, hosts) reach a job log line or
   `source.log` only with control characters and line breaks removed and cut to 200 characters, so a deck
-  cannot forge `[warn]`/`[error]` lines or a log line's time stamp.
+  cannot forge `[warn]`/`[error]` lines or a log line's timestamp.
 - Clipboard HTML pasted into the editor is untrusted (any page a volunteer copies from can write it,
   `data-ordo-objects` included). The editor reads it with a bounded tokenizer (4 M characters, 100,000
   nodes, 256 levels, linear time, no throw: `CLIPBOARD_LIMITS`, fuzzed), keeps only slide objects that pass

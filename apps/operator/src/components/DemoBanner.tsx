@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useProfile } from '../lib/capabilities.ts';
-import { currentRole } from '../state/session.ts';
+import { currentRole, thisApp } from '../state/session.ts';
 import { toast } from '../state/toasts.ts';
 import { confirmDialog } from './Confirm.tsx';
 import { DemoPeople, useDemoWho } from './DemoPeople.tsx';
@@ -31,7 +31,7 @@ function VmHubTools({ onClose }: { onClose: () => void }) {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) {
-      toast(`The logs could not be collected: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      toast(`Couldn’t collect the logs: ${e instanceof Error ? e.message : String(e)}`, 'error');
     } finally {
       setBusy(false);
     }
@@ -39,8 +39,8 @@ function VmHubTools({ onClose }: { onClose: () => void }) {
   return (
     <div className="col" style={{ gap: 8 }} data-demo-vm-tools>
       <p className="small muted" style={{ margin: 0, lineHeight: 1.5 }}>
-        The hub runs here, in a Linux machine inside this tab. For debugging: a shell in that machine, or its
-        logs and this page's in one file (the hub's own export is in Settings → Diagnostics).
+        The hub runs in a Linux VM inside this tab. For debugging, you can open a shell or download the VM and
+        browser logs as one file (the hub’s own export is in Settings → Diagnostics).
       </p>
       <div className="row" style={{ gap: 8 }}>
         <button
@@ -50,7 +50,7 @@ function VmHubTools({ onClose }: { onClose: () => void }) {
             onClose();
             void vm
               .showConsole()
-              .catch((e: unknown) => toast(`The console did not open: ${String(e)}`, 'error'));
+              .catch((e: unknown) => toast(`Couldn’t open the console: ${String(e)}`, 'error'));
           }}
         >
           Hub console
@@ -74,8 +74,10 @@ const KNOWN_DATABASES = ['ordo-demo-hub', 'ordo-operator', 'ordo-output', 'ordo-
 export async function resetDemo(): Promise<void> {
   if (
     !(await confirmDialog(
-      'Reset the demo',
-      'Remove your songs, playlists, imports and settings from this browser and start again from the sample service?',
+      'Reset demo',
+      thisApp() === 'decks'
+        ? 'Remove your decks, folders, imports, and settings from this browser and reset to the sample decks?'
+        : 'Remove your songs, playlists, imports, and settings from this browser and start again from the sample service?',
       'Reset',
       true,
     ))
@@ -153,20 +155,26 @@ export function DemoDialog({ onClose }: { onClose: () => void }) {
     >
       <div className="col" style={{ gap: 12 }}>
         <p style={{ margin: 0, lineHeight: 1.6, color: 'var(--fg)', fontSize: 14 }}>
-          Everything runs in this browser and stays in it: import a ProPresenter song or playlist, edit the
-          sample service
-          {runsServices && (
+          {thisApp() === 'decks' ? (
+            'Everything runs locally in this browser. Import PowerPoint, Google Slides, or PDF files, edit the sample decks, and try presenting.'
+          ) : (
             <>
-              , press <b>Go live</b> and <b>Launch</b>
+              Everything runs locally in this browser. Import a ProPresenter song or playlist, edit the sample
+              service
+              {runsServices && (
+                <>
+                  , and press <b>Go live</b> and <b>Launch</b>
+                </>
+              )}
+              .
             </>
           )}
-          .
         </p>
         <DemoPeople />
         {simple && (
           <p className="small muted" style={{ margin: 0, lineHeight: 1.5 }} data-demo-simple>
-            This is the simple demo, for one person. People, teams and private decks need the full demo, in a
-            current Chrome or Edge.
+            This is the single-person demo. People, teams, and private decks require the full demo in an
+            up-to-date version of Chrome or Edge.
           </p>
         )}
         <VmHubTools onClose={onClose} />

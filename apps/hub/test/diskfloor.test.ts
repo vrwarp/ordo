@@ -79,7 +79,7 @@ describe('the formula (FL3)', () => {
     expect(formatGb(3.99 * GIB)).toBe('3.9 GB');
     expect(formatGb(0)).toBe('0.0 GB');
     expect(diskMessage(3.2 * GIB)).toBe(
-      "The hub's disk is almost full (3.2 GB free). New uploads and pictures are paused so the service keeps running. Delete old media or presentations.",
+      "The hub's disk is almost full (3.2 GB free). New uploads and slide images are paused so the service keeps running. Delete old media or presentations.",
     );
   });
 });

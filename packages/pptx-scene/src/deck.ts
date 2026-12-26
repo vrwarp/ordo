@@ -320,7 +320,7 @@ export function readDeck(pkg: Package, opts: { listMax?: number } = {}): DeckInf
   }
   if (repeats) pkg.log(`${repeats} repeated slide list entr${repeats === 1 ? 'y' : 'ies'}: read once each`);
   if (notSlide.size)
-    pkg.log(`${notSlide.size} listed part${notSlide.size === 1 ? ' is' : 's are'} not a slide`);
+    pkg.log(`${notSlide.size} listed part${notSlide.size === 1 ? ' is not a slide' : 's are not slides'}`);
   return {
     presentationPart,
     size: sizeOf(pkg, pres),

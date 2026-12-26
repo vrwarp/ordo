@@ -778,7 +778,7 @@ export function lyricTextFor(
   const rule = look?.layers.slide;
   if (rule?.mode !== 'lyricOnly') return null;
   if (kindOrIsSong === 'loop') {
-    return look?.kind === 'stage' ? 'Service Starting Soon' : null;
+    return look?.kind === 'stage' ? 'Service starting soon' : null;
   }
   const isSong = kindOrIsSong === true || kindOrIsSong === 'song';
   if (slide.bottomThirdText !== undefined) {

@@ -123,7 +123,7 @@ describe('the motion worker’s host', () => {
     r.host.set(true, one);
     r.workers[0]!.say({ t: 'gone', why: 'refused' });
     expect(r.count.clears).toBe(1);
-    expect(r.host.status()).toMatch(/still pictures/);
+    expect(r.host.status()).toMatch(/still images/);
     r.host.set(true, one);
     expect(r.workers).toHaveLength(1);
     r.host.set(false, []);
@@ -169,7 +169,7 @@ describe('the motion worker’s host', () => {
       t: 'report',
       report: { moving: 1, held: 1, stopped: 0, frames: 30, gpuMs: 2.4 },
     });
-    expect(r.host.status()).toBe('1 moving, 1 ready, 30 pictures/s, 2.4 ms each');
+    expect(r.host.status()).toBe('1 moving, 1 ready, 30 frames/s, 2.4 ms each');
   });
 });
 

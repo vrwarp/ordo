@@ -525,7 +525,7 @@ describe('loCompat (the fidelity harness only)', () => {
     expect(t!.style.color).toEqual({ r: 0, g: 0, b: 0, a: 1 }); // tx1 = dk1, black in the default theme
     expect(t!.style.outline).toEqual({ width: 6, color: { r: 0xab, g: 0, b: 0x43, a: 1 } });
     expect(t!.runs).toBeUndefined();
-    expect(notes).toContain('picture-filled text is drawn in the text colour');
+    expect(notes).toContain('image-filled text is drawn in the text color');
     const lo = emitSlides(parseDeck(buildDeck(spec)), { loCompat: true });
     const l = lo.slides[0]!.slide.objects.find((o): o is TextObject => o.type === 'text')!;
     expect(l.style.color).toEqual({ r: 0, g: 0, b: 0, a: 1 });
@@ -623,7 +623,7 @@ describe('gradient text (M6)', () => {
       ['!', { r: 0, g: 255, b: 0, a: 1 }],
       ['?', { r: 255, g: 255, b: 0, a: 1 }],
     ]);
-    expect(notes.join(' ')).toMatch(/text in a gradient other than its box’s is drawn in its first colour/);
+    expect(notes.join(' ')).toMatch(/text in a gradient other than its box's is drawn in its first color/);
     expect(notes.join(' ')).not.toMatch(/M6/);
   });
 });

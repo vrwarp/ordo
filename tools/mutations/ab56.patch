@@ -13,6 +13,6 @@ index 7677a83..90c3e54 100644
 -          refusePicture(blob.size, ph) ??
 -          (ph && !pictureAspectOk(ph.width, ph.height, w, h) ? 'not the window aspect' : null);
 +          null;
-         if (why) throw new RefusedPicture(`picture ${job.hash.slice(0, 8)}: ${why}`);
+         if (why) throw new RefusedPicture(`image ${job.hash.slice(0, 8)}: ${why}`);
          steps.check();
          // Never above the window: a narrower window decodes at exactly its own size (the aspect check allows one

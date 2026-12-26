@@ -58,9 +58,9 @@ describe('saveSizeCheck', () => {
     const big = saveSizeCheck(presentation(Array.from({ length: 600 }, (_, i) => slide(i, 15_000))));
     expect(big.bytes).toBeGreaterThan(SIZE_BUDGETS.presentationMax);
     expect(big.refuse).toBeUndefined();
-    expect(big.warn).toMatch(/^This presentation is 8\.\d MiB, more than the 8\.0 MiB ordo is made for/);
+    expect(big.warn).toMatch(/^This presentation is 8\.\d MB, more than the 8\.0 MB ordo is made for/);
     const huge = saveSizeCheck(presentation(Array.from({ length: 1700 }, (_, i) => slide(i, 20_000))));
     expect(huge.bytes).toBeGreaterThan(SIZE_BUDGETS.putMax);
-    expect(huge.refuse).toMatch(/more than the hub accepts \(32\.0 MiB\)/);
+    expect(huge.refuse).toMatch(/more than the hub accepts \(32\.0 MB\)/);
   });
 });

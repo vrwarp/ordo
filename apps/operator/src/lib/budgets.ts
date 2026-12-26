@@ -45,42 +45,42 @@ export const BUDGET_INFO: Record<BudgetKind, BudgetInfo> = {
     actionLabel: 'Reconnect',
     action: 'reconnectHub',
     checklist:
-      'Red "Hub connection keeps dropping": press Reconnect. If it comes back, check the network cables of this PC and the hub after the service.',
+      'Red “Hub connection keeps dropping”: press Reconnect. If it comes back, check the network cables on this computer and the hub after the service.',
   },
   rejected: {
     label: 'The hub did not accept several actions',
     actionLabel: 'Reload from the hub',
     action: 'resync',
     checklist:
-      'Red "The hub did not accept several actions": press Reload from the hub. This page takes what is live on the hub and goes on.',
+      'Red “The hub did not accept several actions”: press Reload from the hub. This page syncs with what’s live on the hub and continues.',
   },
   workerRestart: {
     label: 'This page restarted itself several times',
     actionLabel: 'Reload page',
     action: 'reload',
     checklist:
-      'Red "This page restarted itself several times": press Reload page. The screens keep showing the current slide while it reloads.',
+      'Red “This page restarted itself several times”: press Reload page. The screens keep showing the current slide while it reloads.',
   },
   fallback: {
     label: 'The hub was lost several times',
     actionLabel: 'Diagnostics',
     action: 'diagnostics',
     checklist:
-      'Red "The hub was lost several times": keep going (this PC runs the service), press Diagnostics and download the log for the tech team.',
+      'Red “The hub was lost several times”: keep going (this computer runs the service). Press Diagnostics and download the log for the tech team.',
   },
   cacheFill: {
-    label: 'Some files of this service did not download to this PC',
+    label: 'Some files for this service didn’t download to this computer',
     actionLabel: 'Try again',
     action: 'retryCache',
     checklist:
-      'Red "Some files of this service did not download to this PC": press Try again. Without them this PC cannot play them if the hub is lost.',
+      'Red “Some files for this service didn’t download to this computer”: press Try again. Without them, this computer can’t play those files if the hub disconnects.',
   },
   surface: {
     label: 'Stream Deck or MIDI errors',
     actionLabel: 'Reconnect Stream Deck',
     action: 'reconnectDeck',
     checklist:
-      'Red "Stream Deck or MIDI errors": press Reconnect Stream Deck (re-plug the USB cable first if it stays dark). The keyboard keeps working.',
+      'Red “Stream Deck or MIDI errors”: press Reconnect Stream Deck (unplug and reconnect the USB cable first if it stays dark). The keyboard keeps working.',
   },
 };
 
@@ -90,7 +90,7 @@ export const CORE_GAVE_UP: BudgetInfo = {
   actionLabel: 'Reload page',
   action: 'reload',
   checklist:
-    'Red "This page stopped working": press Reload page. If it happens again, use the Stream Deck and tell the tech team.',
+    'Red “This page stopped working”: press Reload page. If it happens again, use the Stream Deck and tell the tech team.',
 };
 
 /** The first red state to show in the top bar, if any. */

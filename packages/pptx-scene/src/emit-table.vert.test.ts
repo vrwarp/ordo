@@ -43,7 +43,7 @@ describe('vertical table cells (HD-2)', () => {
     it(`${v}: residual off (0.15.0), the table object on`, () => {
       const off = conv(v, false);
       expect(tablesOf(off.slide.objects)).toEqual([]);
-      expect(off.notes).toContain('a table with vertical cell text is drawn by LibreOffice (M8)');
+      expect(off.notes).toContain('a table with vertical cell text is drawn by LibreOffice');
       const on = conv(v, true);
       expect(on.classification.class).toBe('native');
       expect(cellVert(on)).toBe(v === 'vert270' ? 'vert270' : 'vert');

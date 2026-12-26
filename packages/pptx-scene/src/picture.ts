@@ -89,8 +89,8 @@ export function readBlipFill(
   if (!rel || rel.external || !ctx.pkg.has(rel.target)) {
     ctx.log(
       rel?.external
-        ? `a linked picture (${externalHost(rel.target)}) was not imported`
-        : 'a picture part is missing',
+        ? `a linked image (${externalHost(rel.target)}) was not imported`
+        : 'an image part is missing',
     );
     return undefined;
   }
@@ -256,7 +256,7 @@ export function readPicture(
   // A picture placeholder takes its clip geometry from the layout or master when it has none.
   const { geom, adj } = geometryOf(chainOf(ctx, el, base.from));
   if (METAFILE_EXTENSIONS.has(ext)) {
-    ctx.log(`a ${ext} picture is converted by LibreOffice`);
+    ctx.log(`a ${ext} image is converted by LibreOffice`);
     return {
       ...base,
       kind: 'residual',

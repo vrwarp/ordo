@@ -197,7 +197,7 @@ describe('the table object (M9, ShapeObject.table)', () => {
     const s = out.slides[0]!;
     expect(tablesOf(s.slide.objects)).toEqual([]);
     expect(s.classification.reasons).toContain('art:table');
-    expect(s.notes).toContain('a table with vertical cell text is drawn by LibreOffice (M8)');
+    expect(s.notes).toContain('a table with vertical cell text is drawn by LibreOffice');
   });
 
   it("stores a table with East Asian vertical cells (eaVert) as the table object, the cell style's vert 'eaVert'", () => {

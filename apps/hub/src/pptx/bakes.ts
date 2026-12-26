@@ -140,7 +140,7 @@ async function bakeOne(
   const h = await readPictureHeader(item.file);
   checkSource(h);
   if (!DECODABLE.has(h.format) || (h.format === 'webp' && h.animated))
-    throw new PictureError('a picture of this kind is not baked');
+    throw new PictureError('an image of this kind is not baked');
   const { hash } = await hashFile(item.file);
   const derived = bakeHash(hash, item.bake);
   const out = bakeSize(item.bake, h.width, h.height, item.need);
@@ -173,7 +173,7 @@ async function bakeOne(
     const data = new Uint8Array(await readFile(raw));
     await rm(raw, { force: true });
     if (data.length !== read.width * read.height * 4)
-      throw new PictureError('the decoded picture is not the size asked for');
+      throw new PictureError('the decoded image is not the requested size');
     const t0 = performance.now();
     let baked: Awaited<ReturnType<typeof pool.run<'pptx-bake'>>>;
     try {
@@ -248,7 +248,7 @@ export async function storeBakes(
       if (res.media.has(item.key)) continue;
       // Past the import's bakes (those resumed count): the source picture is shown, once noted for all.
       if (res.media.size >= max) {
-        res.failed.push([item.key, `more than ${max} baked pictures in one deck`]);
+        res.failed.push([item.key, `more than ${max} baked images in one deck`]);
         over++;
         continue;
       }
@@ -262,7 +262,7 @@ export async function storeBakes(
         if (opts.signal.aborted) throw e;
         const own = e instanceof PictureError ? e.message.slice(0, 300) : 'it could not be baked';
         const detail = e instanceof PictureError ? e.detail : errorMessage(e);
-        if (detail) deps.log.warn({ part: item.part, err: detail.slice(0, 2_000) }, 'pptx picture not baked');
+        if (detail) deps.log.warn({ part: item.part, err: detail.slice(0, 2_000) }, 'pptx image not baked');
         res.failed.push([item.key, own]);
         opts.log(`[warn] ${item.part}: ${own}; it is drawn without its effects or tiles`);
       }
@@ -272,7 +272,7 @@ export async function storeBakes(
   }
   if (over)
     opts.log(
-      `[warn] ${over} recoloured or tiled picture(s) past the ${max} an import bakes are drawn without their effects or tiles`,
+      `[warn] ${over} recolored or tiled image(s) past the ${max} an import bakes are drawn without their effects or tiles`,
     );
   return res;
 }

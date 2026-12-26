@@ -5,9 +5,9 @@ import type { PreviewReq, PreviewRes } from '../../workers/generated.worker.ts';
 const SAYS: Record<PreviewRes['state'], string | undefined> = {
   waiting: 'Getting ready…',
   shown: undefined,
-  failed: 'This computer cannot draw this one. Try another option.',
+  failed: 'This computer can’t draw this background. Try another option.',
   webgl:
-    'This browser cannot draw generated backgrounds: it has no WebGL 2. Try an up-to-date Chrome, Edge or Firefox with graphics acceleration turned on.',
+    'This browser can’t draw generated backgrounds because WebGL 2 isn’t available. Try an up-to-date version of Chrome, Edge, or Firefox with graphics acceleration turned on.',
 };
 
 /** A generated background, moving. A new `moment` shows its passing moment now. */

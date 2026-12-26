@@ -305,7 +305,7 @@ describe('pictures keep no padding (design/27 §4)', () => {
         },
         { name: 'padded', tags: ['pptx'] },
       ),
-    ).rejects.toThrow(/more bytes than a 64x64 picture holds/);
+    ).rejects.toThrow(/more bytes than a 64×64 image holds/);
     expect(PICTURE_LIMITS.maxBytes).toBe(64 * 1024 * 1024);
   });
 });

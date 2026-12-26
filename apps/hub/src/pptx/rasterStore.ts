@@ -103,33 +103,33 @@ export function rasterReasonWords(reason: string): string {
     case 'live':
       return 'a service started';
     case 'aborted':
-      return 'the import was cancelled';
+      return 'the import was canceled';
     case 'budget':
-      return 'the import used its time for pictures';
+      return 'the import used its time budget for images';
     case 'timeout':
-      return 'the picture took too long';
+      return 'the image took too long';
     case 'crash':
-      return 'the picture maker stopped';
+      return 'the image renderer stopped';
     case 'no-browser':
-      return 'the picture maker did not start';
+      return 'the image renderer did not start';
     case 'font':
       return 'a font for the words in it is missing';
     case 'empty':
-      return 'the picture was empty';
+      return 'the image was empty';
     case 'recipe':
       return 'the drawing was refused';
     case 'bytes':
-      return `the pictures would pass ${Math.round(RASTER_LIMITS_HUB.importBytes / 1024 / 1024)} MB`;
+      return `the images would exceed ${Math.round(RASTER_LIMITS_HUB.importBytes / 1024 / 1024)} MB`;
     case 'count':
-      return `more than ${RASTER_LIMITS_HUB.perImport} pictures in one deck`;
+      return `more than ${RASTER_LIMITS_HUB.perImport} images in one deck`;
     case 'pixels':
-      return 'the import used its picture budget';
+      return 'the import used its image budget';
     case 'refused':
-      return 'the picture was refused';
+      return 'the image was refused';
     case 'disk':
       return 'there is no room for it';
     default:
-      return 'the picture could not be made';
+      return 'the image could not be created';
   }
 }
 
@@ -199,7 +199,7 @@ export async function storeRasters(
     }
     if (over)
       opts.log(
-        `[warn] ${over} picture(s) of shapes past the ${max} one import makes are not made: their shapes are as before`,
+        `[warn] ${over} shape image(s) past the ${max} limit per import were not created: their shapes stay as before`,
       );
     if (!todo.length) return res;
 
@@ -251,7 +251,7 @@ export async function storeRasters(
         return { ok: true };
       } catch (e) {
         if (e instanceof PictureError)
-          deps.log.warn({ err: e.message.slice(0, 300) }, 'pptx picture of shapes refused by the store');
+          deps.log.warn({ err: e.message.slice(0, 300) }, 'pptx shape image refused by the store');
         return { ok: false, reason: 'refused' };
       } finally {
         await rm(file, { force: true });
@@ -283,7 +283,7 @@ export async function storeRasters(
     if (diskError) throw diskError;
     if (capped)
       opts.log(
-        `[warn] ${capped} picture(s) of shapes would pass the ${Math.round(maxBytes / 1024 / 1024)} MB one import may store: their shapes are as before`,
+        `[warn] ${capped} shape image(s) would exceed the ${Math.round(maxBytes / 1024 / 1024)} MB limit per import: their shapes stay as before`,
       );
     if (out.stopped) res.stopped = out.stopped;
     // Everything neither made nor accepted is put back by the job: tried and failed (named), or left undrawn by a stopped loop.
@@ -294,14 +294,14 @@ export async function storeRasters(
     }
     if (out.stopped && out.stopped !== 'accept')
       opts.log(
-        `[warn] pictures of shapes stopped: ${rasterReasonWords(out.stopped)}; the shapes of the ones not made are as before`,
+        `[warn] shape images stopped: ${rasterReasonWords(out.stopped)}; remaining shapes stay as before`,
       );
     const kinds = new Map<string, number>();
     for (const [, why] of res.failed) kinds.set(why, (kinds.get(why) ?? 0) + 1);
     for (const [why, n] of kinds)
       if (why !== 'count' && why !== 'bytes')
         opts.log(
-          `[warn] ${n} picture(s) of shapes not made: ${rasterReasonWords(why)}; the shapes are as before`,
+          `[warn] ${n} shape image(s) not created: ${rasterReasonWords(why)}; their shapes stay as before`,
         );
   } finally {
     opts.save();
@@ -326,7 +326,7 @@ export function deferForService(
   const ms = end === undefined ? deferDelay(n) : Math.max(1_000, end - now + 500);
   throw new JobDeferred(
     ms,
-    `waiting: a service is live; the pictures of shapes wait for it, so the import tries again in ${Math.round(ms / 1000)} s`,
+    `waiting: a service is live; shape images wait for it, so the import retries in ${Math.round(ms / 1000)} s`,
   );
 }
 

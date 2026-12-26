@@ -26,7 +26,7 @@ const FORMAT = 'ordo-deck';
 const VERSION = 1;
 const MEDIA_MAX = 1000;
 const FONTS_MAX = 64;
-const DAMAGED = 'This is not a deck file from ordo, or it is damaged.';
+const DAMAGED = 'This isn’t a valid ordo deck file, or it’s damaged.';
 const TYPE = 'application/vnd.ordo.deck+zip';
 
 type FileMedia = {
@@ -116,7 +116,7 @@ export function swapIds<T>(v: T, map: ReadonlyMap<string, string>): T {
 
 async function hubFile(hash: string): Promise<Blob> {
   const r = await fetch(fileUrl(hash), { credentials: 'same-origin' });
-  if (!r.ok) throw new Error('A file of this deck could not be read from the hub.');
+  if (!r.ok) throw new Error('Couldn’t download a file in this deck from the hub.');
   return r.blob();
 }
 
@@ -244,7 +244,7 @@ const str = (v: unknown, max = 300): string | undefined =>
 
 /** `deck.json`, read defensively: the file came from someone else. The hub checks the slides again when they are saved. */
 export function readDeckJson(text: string): DeckFile {
-  const bad = new Error('This is not a deck file from ordo, or it is damaged.');
+  const bad = new Error(DAMAGED);
   let v: Partial<DeckFile>;
   try {
     v = JSON.parse(text) as Partial<DeckFile>;
@@ -253,7 +253,7 @@ export function readDeckJson(text: string): DeckFile {
   }
   if (!v || typeof v !== 'object' || v.format !== FORMAT || !Array.isArray(v.sections)) throw bad;
   if (typeof v.version !== 'number' || v.version > VERSION)
-    throw new Error('This deck file comes from a newer ordo. Update this one first.');
+    throw new Error('This deck file was created by a newer version of ordo. Update ordo first.');
   const media = (Array.isArray(v.media) ? v.media : []).flatMap((m): FileMedia[] => {
     const id = str(m?.id);
     const file = str(m?.file);
@@ -308,8 +308,7 @@ export async function openDeckFile(
 ): Promise<{ deck: Presentation; missing: number }> {
   const zip = await readZip(file);
   const json = zip.get('deck.json');
-  if (!json || json.size > 60_000_000)
-    throw new Error('This is not a deck file from ordo, or it is damaged.');
+  if (!json || json.size > 60_000_000) throw new Error(DAMAGED);
   const d = readDeckJson(await json.text());
   // The deck is checked before anything of it is uploaded.
   const sections = Presentation.shape.sections.safeParse(d.sections);

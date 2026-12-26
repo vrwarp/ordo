@@ -103,11 +103,9 @@ describe('historyKey', () => {
 
 describe('notChoosable', () => {
   it('a picture still being processed (no size yet) cannot be chosen where its size is needed', () => {
-    expect(notChoosable({ state: 'uploaded' }, true)).toMatch(/Still being processed/);
-    expect(notChoosable({ state: 'processing', width: 800 }, true)).toMatch(/Still being processed/);
-    expect(notChoosable({ state: 'failed', width: 800, height: 600 }, true)).toMatch(
-      /could not be processed/,
-    );
+    expect(notChoosable({ state: 'uploaded' }, true)).toMatch(/Still processing/);
+    expect(notChoosable({ state: 'processing', width: 800 }, true)).toMatch(/Still processing/);
+    expect(notChoosable({ state: 'failed', width: 800, height: 600 }, true)).toMatch(/couldn’t be processed/);
     expect(notChoosable({ state: 'ready', width: 800, height: 600 }, true)).toBeUndefined();
     // A picture whose size the upload already gave can be chosen while its delivery file is made.
     expect(notChoosable({ state: 'processing', width: 800, height: 600 }, true)).toBeUndefined();

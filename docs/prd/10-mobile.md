@@ -1,11 +1,11 @@
 # PRD 10: Phones, outside the service
 
 Team members use their own phones during the week to look at the library and to make small changes:
-from home, on the bus, at rehearsal. Running a service stays on the venue PC. A phone can look at
+from home, on the bus, at rehearsal. Running a service stays on the booth computer. A phone can look at
 everything and change a little; it never changes what is live. The design is
 [design/28](../design/28-mobile.md); its phases P0 to P3 are referred to below. A phone uses the venue
 PC's words: Audience, Stage and Bottom-Third Stream for the screens, the Lyric Script for a song's words;
-Setup, Screens and the Banner belong to the venue PC.
+Setup, Screens and the Banner belong to the booth computer.
 
 **The order since 2026-12-25** ([design/28](../design/28-mobile.md) §17). This document was written for what is now
 Booth. Phone editing starts in Decks: drafts kept on the hub, then speakers fixing their own decks, then Booth's
@@ -78,7 +78,7 @@ Lyrics come first. What changes a plan waits until plans have a history, and the
 - Two people changing the same song or plan: different parts are combined; the same line asks which to
   keep and can copy the phone's text; plan changes are re-applied to the newer plan.
 - Changes that affect every plan using a song say how many plans and ask twice.
-- Within the hour before a plan's service time a change warns first, and the venue PC's playlist editor
+- Within the hour before a plan's service time a change warns first, and the booth computer's playlist editor
   marks changes made from phones. Media that is not ready cannot be added within 12 hours of a service.
 - Phones never slow a service: heavy processing and large uploads wait until it ends, and the load of
   phones in use is measured at a rehearsal before each phase ships.
@@ -92,7 +92,7 @@ Lyrics come first. What changes a plan waits until plans have a history, and the
 - P1: an optional view PIN for musicians: reading only, without deck notes or unapproved photos.
 - With accounts ([design/34](../design/34-accounts-and-access.md)) a phone signs in with Google, for 90 days when kept.
   This covers most of what the passes below were for. View-only access for musicians is still to be designed.
-- P3: per-phone passes, issued from the iPad or the venue PC by QR code or invite link, unlocked with
+- P3: per-phone passes, issued from the iPad or the booth computer by QR code or invite link, unlocked with
   Face ID or a fingerprint, named in History, revocable one by one.
 - A lost phone: change the edit PIN, which signs out every phone (P0 to P2), or revoke its pass (P3); the
   phone's copy is removed on its next contact. A phone that has not reached ordo for 14 days hides its copy until someone signs in.
@@ -106,22 +106,22 @@ op.church.example") and says "On a phone you can look at everything. Changes are
 In Safari it adds that the home-screen app signs in on its own. Too many wrong PINs give the time
 the wait ends, and say when everyone on the same Wi-Fi may share it. A phone that signed in before this release
 is signed out once, with "Phones now sign in for an hour at a time. Enter the PIN again." A phone never sees the
-first-run setup: "ordo is not set up yet. Set it up on the venue PC: it sets the PINs." When a phone's hour is up
+first-run setup: "ordo is not set up yet. Set it up on the booth computer: it sets the PINs." When a phone's hour is up
 or a PIN changes, whatever was open on it closes and the sign-in says "Signed out. A phone signs in for an hour
 at a time, and a PIN change signs it out. Enter the PIN to keep looking."; while it connects it says
 "Connecting to ordo…", and "Can't reach ordo. Trying again…" when it cannot. A video waiting for the service
-says "Waiting for the service to end". The venue PC, iPads and Android tablets sign in as before.
+says "Waiting for the service to end". The booth computer, iPads and Android tablets sign in as before.
 
 With the hub's side in place (P0 integrated, 2026-11-14), that sign-in gets a session of at most an hour that is
 never remembered, and the hub refuses a phone everything a phone must never do (running or changing the
 service, deleting, settings, fonts, themes, imports, a slide's lighting cues), with a line the phone shows. The
-venue PC's **Phones are used during services** (Settings → PINs and phones, off by default) is turned on for the rehearsal
-service with phones that is P0's gate; until then nothing changes on the venue PC.
+booth computer's **Phones are used during services** (Settings → PINs and phones, off by default) is turned on for the rehearsal
+service with phones that is P0's gate; until then nothing changes on the booth computer.
 
 ## Accessibility and languages
 
 - Usable with one hand: primary actions, search and sheets at the bottom; every control at least 44 px
-  (P0); text follows the phone's text size up to 200 %.
+  (P0); text follows the phone's text size up to 200%.
 - VoiceOver, TalkBack, Voice Control and Switch Control can do everything, including reordering without
   dragging.
 - Slide text in any direction is shown per paragraph; the phone screens can be translated, including

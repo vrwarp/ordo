@@ -231,13 +231,13 @@ export const DEFAULT_SURFACES: SurfaceSettings = {
 export const QUICKQ_STARTER_MIDI_PRESETS = [
   {
     id: 'qq-lights-full',
-    name: 'Lights: Full',
+    name: 'Lights: full',
     color: '#f59e0b',
     cues: [{ id: 'qq-full-1', channel: 1, type: 'noteOn' as const, number: 48, value: 1 }],
   },
   {
     id: 'qq-lights-half',
-    name: 'Lights: Half',
+    name: 'Lights: half',
     color: '#3b82f6',
     cues: [{ id: 'qq-half-1', channel: 1, type: 'noteOn' as const, number: 48, value: 2 }],
   },

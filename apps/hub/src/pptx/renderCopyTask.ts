@@ -59,7 +59,7 @@ export async function renderCopyTask(input: RenderCopyTaskInput): Promise<Render
     else missing++;
   }
   const notes = [...copy.notes];
-  if (missing) notes.push(`${missing} picture(s) of the deck were not extracted and are left out`);
+  if (missing) notes.push(`${missing} image(s) of the deck were not extracted and are left out`);
   const bytes = await writeZip(input.out, entries);
   const out: RenderCopyTaskOutput = {
     pages: copy.pages,
@@ -194,10 +194,10 @@ export async function writeZip(path: string, entries: readonly ZipEntry[]): Prom
         let copied = 0;
         for await (const chunk of createReadStream((e as { file: string }).file)) {
           copied += (chunk as Buffer).length;
-          if (copied > size) throw new Error('a picture changed while the copy was written');
+          if (copied > size) throw new Error('an image changed while the copy was written');
           await write(chunk as Buffer);
         }
-        if (copied !== size) throw new Error('a picture changed while the copy was written');
+        if (copied !== size) throw new Error('an image changed while the copy was written');
       }
       const c = Buffer.alloc(46);
       c.writeUInt32LE(0x02014b50, 0);

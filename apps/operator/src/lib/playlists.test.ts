@@ -107,7 +107,7 @@ describe('playlists helpers', () => {
     expect(issues.map((i) => i.text)).toEqual([
       '1 missing presentation',
       '1 media item still processing',
-      '1 presentation with unsaved editor edits',
+      '1 presentation with unsaved edits',
     ]);
     // A failed import never becomes ready: it is not counted as processing.
     const failed = computePlaylistReadiness(list, [pres], [{ ...m, state: 'failed' }], {});

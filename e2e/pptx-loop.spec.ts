@@ -46,7 +46,7 @@ test('a lyric deck that PowerPoint loops: the report explains it and "Treat as s
   const loop = report.locator('[data-loop]');
   await expect(loop).toContainText('PowerPoint plays this deck as a loop');
   await expect(loop).toContainText(
-    'the Stage screen shows “Service Starting Soon” and the Bottom-third stream shows nothing',
+    'the Stage screen shows “Service starting soon” and the Lower-third stream shows nothing',
   );
   await loop.getByRole('button', { name: 'Treat as slides' }).click();
   await expect
@@ -72,6 +72,6 @@ test('a lyric deck that PowerPoint loops: the report explains it and "Treat as s
   await liveEvent(a, { k: 'go', cueIndex: 0, at: Date.now() });
   await stage.bringToFront();
   await expect(stage.locator('.current')).toContainText(LYRIC_LOOP[0]!, { timeout: 30_000 });
-  await expect(stage.locator('body')).not.toContainText('Service Starting Soon');
+  await expect(stage.locator('body')).not.toContainText('Service starting soon');
   await liveEvent(a, { k: 'endService', at: Date.now() });
 });

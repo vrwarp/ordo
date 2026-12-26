@@ -516,11 +516,11 @@ describe('what the volunteer is told', () => {
     expect(describeObject(text('t', ''))).toBe('an empty text box');
     expect(describeObject(text('t', 'x'.repeat(50)))).toBe(`the text box “${'x'.repeat(31)}…”`);
     const pic = { id: 'i', type: 'image', box, mediaId: 'm', fit: 'cover', opacity: 1, radius: 0 } as const;
-    expect(describeObject(pic)).toBe('the picture');
-    expect(describeObject({ ...pic, origin: { src: 'pptx', role: 'bg' } })).toBe('the background picture');
+    expect(describeObject(pic)).toBe('the image');
+    expect(describeObject({ ...pic, origin: { src: 'pptx', role: 'bg' } })).toBe('the background image');
     expect(describeObject({ ...pic, play: { mediaId: 'v' } } as never)).toBe('the video');
     expect(describeObject({ id: 's', type: 'shape', box, shape: 'ellipse', opacity: 1, radius: 0 })).toBe(
-      'the ellipse',
+      'the oval',
     );
   });
 });

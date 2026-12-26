@@ -278,7 +278,7 @@ function buildTextObjectMenu(o: TextObject, args: CanvasContextMenuArgs): Contex
     },
     alignSubmenu(readOnly),
     textOverflowOf(o.style) === 'shrink' && {
-      label: 'Re-fit text',
+      label: 'Refit text',
       disabled: readOnly,
       onSelect: () => refit(o.id),
     },
@@ -311,7 +311,7 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
     { kind: 'separator' },
     isPictureFrame(o) &&
       !openLayout(useEditor.getState().draft, slide.id) && {
-        label: 'Add a picture…',
+        label: 'Add an image…',
         disabled: readOnly,
         onSelect: () => args.onReplacePicture(o.id),
       },
@@ -449,7 +449,7 @@ function buildImageOrVideoMenu(o: ImageObject, args: CanvasContextMenuArgs): Con
     !play &&
       !!o.crop && { label: 'Reset crop', disabled: readOnly, onSelect: () => cropPicture(o.id, undefined) },
     {
-      label: play ? 'Replace video…' : 'Replace picture…',
+      label: play ? 'Replace video…' : 'Replace image…',
       disabled: readOnly,
       onSelect: () => (play ? args.onReplaceVideo(o.id) : args.onReplacePicture(o.id)),
     },
@@ -563,7 +563,7 @@ function tableModelEntries(o: ShapeObject, args: CanvasContextMenuArgs): (Contex
       onSelect: () => void mergeTableCells(o.id, cmds.merge!),
     },
     cmds.unmerge !== undefined && {
-      label: 'Unmerge cells',
+      label: 'Unmerge cell',
       disabled: readOnly,
       onSelect: () => void splitTableCell(o.id, cmds.unmerge!),
     },
@@ -677,7 +677,7 @@ function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMen
         },
       !args.tools018?.tableMenus &&
         canSplit && {
-          label: 'Split cell',
+          label: 'Unmerge cell',
           disabled: readOnly,
           onSelect: () => void splitTableCell(o.id, cell!),
         },
@@ -908,7 +908,7 @@ function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
             }))
           : [
               { label: 'Text box', disabled: readOnly, onSelect: () => args.onAddObject(newText(theme)) },
-              { label: 'Picture…', disabled: readOnly, onSelect: () => args.onOpenImagePicker() },
+              { label: 'Image…', disabled: readOnly, onSelect: () => args.onOpenImagePicker() },
               { label: 'Video…', disabled: readOnly, onSelect: () => args.onOpenVideoPicker() },
               { kind: 'separator' },
               { label: 'Rectangle', disabled: readOnly, onSelect: () => args.onAddObject(newShape('rect')) },
@@ -1071,7 +1071,7 @@ function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
         onSelect: () => selectObjects(members, primary.id),
       },
       {
-        label: 'Take out of the group',
+        label: 'Take out of group',
         disabled: readOnly,
         onSelect: () => ungroupSelection(),
       },

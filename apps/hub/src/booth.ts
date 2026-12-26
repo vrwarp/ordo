@@ -151,7 +151,8 @@ export function logLater(auth: Auth, cfg: HubConfig, e: AccessLogEntry): void {
 
 /** Refuses what only a hub with accounts has. */
 export function needAccounts(cfg: HubConfig): void {
-  if (!cfg.accounts.on) throw new HttpError(404, ACCOUNT_CODES.accountsOff, 'This hub has no accounts');
+  if (!cfg.accounts.on)
+    throw new HttpError(404, ACCOUNT_CODES.accountsOff, 'This hub has no accounts, only PINs.');
 }
 
 // ---- signing in with a PIN ----
@@ -184,7 +185,7 @@ export function registerSignIn(
     async (req, reply) => {
       const setup = () => {
         const pins = auth.storedPins();
-        if (!pins) throw new HttpError(409, 'setup_required', 'Set the PINs first');
+        if (!pins) throw new HttpError(409, 'setup_required', 'Set the PINs first.');
         return pins;
       };
       // What needs no writing first: whoever is locked out, or did not send a PIN, waits for nothing and counts nothing.
@@ -262,7 +263,7 @@ export function registerSignIn(
       const openBooth = () => {
         const booth = boothByKey(auth.db, boothKey(req));
         if (booth?.pin === 0) return booth;
-        throw new HttpError(401, 'pin_needed', 'This computer opens with the booth PIN');
+        throw new HttpError(401, 'pin_needed', 'This computer opens with the booth PIN.');
       };
       // Read first: a stranger's request never takes the write lock.
       await auth.soon(openBooth, { read: true });

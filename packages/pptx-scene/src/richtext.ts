@@ -556,7 +556,7 @@ function runColor(fill: Fill, log: Log, boxFill: Fill): OrdoRgba {
       return { r: 0, g: 0, b: 0, a: 0 };
     case 'gradient': {
       if (fill !== boxFill && JSON.stringify(fill) !== JSON.stringify(boxFill))
-        log('text in a gradient other than its box’s is drawn in its first colour');
+        log("text in a gradient other than its box's is drawn in its first color");
       let first = fill.stops[0];
       for (const s of fill.stops) if (first && s.at < first.at) first = s;
       return first ? ordo(first.color) : { r: 0, g: 0, b: 0, a: 1 };
@@ -689,7 +689,7 @@ function bulletOf(
 ): TextPara['bullet'] | undefined {
   if (!b) return none ? null : undefined;
   if (b.kind === 'picture') {
-    log('picture bullets are drawn as •');
+    log('image bullets are drawn as •');
     return { char: PICTURE_BULLET };
   }
   const out: NonNullable<TextPara['bullet']> = {};

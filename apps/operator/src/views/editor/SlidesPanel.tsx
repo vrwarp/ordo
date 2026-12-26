@@ -155,7 +155,7 @@ function SlideItem(props: {
         <div className="ed-slide-thumb-wrap">
           {url ? <img src={url} alt="" draggable={false} style={dim} /> : <div className="ph" style={dim} />}
           {decks && hidden && (
-            <span className="ed-hidden-eye" title={`${hiddenAs}: skipped in the show`} data-hidden-slide>
+            <span className="ed-hidden-eye" title={`${hiddenAs}: skipped while presenting`} data-hidden-slide>
               <Icon name="eyeOff" size={20} />
               <span className={props.slide.secondOf ? undefined : 'sr-only'}>{hiddenAs}</span>
             </span>
@@ -192,7 +192,7 @@ function SlideItem(props: {
                 </span>
               )}
               {hasAudio && (
-                <span className="ed-cue-badge" title="Has a sound">
+                <span className="ed-cue-badge" title="Has slide sound">
                   <Icon name="audio" size={12} />
                 </span>
               )}
@@ -202,7 +202,7 @@ function SlideItem(props: {
                 </span>
               )}
               {loopSec !== undefined && (
-                <span className="ed-cue-badge" title={`Auto-advance after ${loopSec}s`}>
+                <span className="ed-cue-badge" title={`Auto-advance after ${loopSec} s`}>
                   {loopSec}s
                 </span>
               )}
@@ -281,7 +281,7 @@ function TitleCard({ p, onOpen }: { p: Presentation; onOpen?: () => void }) {
       type="button"
       className="ghost ed-title-card"
       onClick={onOpen}
-      title="The title slide is made from the song's title and details. Open Song info"
+      title="The title slide is generated from the song’s title and details. Open Song info."
       data-title-card
     >
       <span className="muted small">Title</span>
@@ -406,7 +406,7 @@ export function SlidesPanel({
           >
             <span className="row" style={{ gap: 6, alignItems: 'center' }}>
               <Icon name="notes" size={14} />
-              <span>Speaker Notes</span>
+              <span>Speaker notes</span>
             </span>
             {withNotes > 0 && (
               <span className="muted" style={{ fontSize: 11 }}>

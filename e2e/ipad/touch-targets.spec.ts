@@ -96,7 +96,7 @@ test('every control of the editor is a 44 px touch target, apart from the named 
     await expect(pop).toHaveCount(0);
 
     // The Lyric Script.
-    await page.getByRole('button', { name: 'Lyric Script' }).tap();
+    await page.getByRole('button', { name: 'Lyric script' }).tap();
     await expect(page.locator('.ed-reflow')).toBeVisible();
     misses.push(...(await audit(page, 'lyric script', '.editor')));
     await shot(page, 'targets-script');

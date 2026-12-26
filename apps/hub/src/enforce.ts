@@ -42,13 +42,13 @@ export function checkNames(lib: Library, v: Viewer, p: Presentation, deck?: stri
   }
   if (lib.access.mayNotName(v, JSON.stringify(p), deck).length)
     throw notYours(
-      'This deck uses a picture, clip or file that you cannot open. Add the picture again from your computer, or ask its owner to share it.',
+      'This deck uses an image, clip, or file that you cannot open. Add the image again from your computer, or ask its owner to share it.',
     );
 }
 
 /** The id a client chose for a new item: taken for good once used, whoever's it was (`AccessStore.mayMakeAs`). */
 export function checkNewId(lib: Library, v: Viewer, kind: OwnedKind, id: string): void {
-  if (!lib.access.mayMakeAs(v, kind, id)) throw conflict(`This ${kind} already exists`);
+  if (!lib.access.mayMakeAs(v, kind, id)) throw conflict(`This ${kind} already exists.`);
 }
 
 /** Songs are Booth's (§4.1): made by someone with Booth, and a deck becomes one only where Booth has it. */
@@ -121,7 +121,7 @@ export function checkSharedMedia(lib: Library, v: Viewer, next: unknown, before:
   const had = mediaIdsIn(before);
   if ([...mediaIdsIn(next)].some((m) => !had.has(m) && !lib.access.church('media', m)))
     throw notYours(
-      'Only shared media can be used here. Open the picture and choose “Add to shared media” first.',
+      'Only shared media can be used here. Open the image and choose "Add to shared media" first.',
     );
 }
 
@@ -153,7 +153,7 @@ export function checkPlaylist(lib: Library, v: Viewer, next: Playlist): void {
   const hadMedia = mediaIdsIn(stored);
   if (media.some((m) => !hadMedia.has(m)))
     throw notYours(
-      'This playlist uses a picture or clip that Booth cannot open. Open it in Decks and choose “Add to shared media” first.',
+      'This playlist uses an image or clip that Booth cannot open. Open it in Decks and choose "Add to shared media" first.',
     );
 }
 

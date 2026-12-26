@@ -66,7 +66,7 @@ describe('resolvePlaylist: slides with missing elements', () => {
     ]);
     const reason = missingSlideReason(['chart', 'ole', 'element']);
     expect(reason).toBe(
-      'PowerPoint slide with something ordo cannot draw (a chart, an embedded object, an element): it is left out',
+      'PowerPoint slide with something ordo cannot draw (a chart, an embedded object, an element): they are left out',
     );
     expect(r.degraded).toEqual([{ cueIndex: 1, presentationId: 'deck', slideId: 'b', reason }]);
     expect(degradedKind(reason)).toBe('drawing');
@@ -104,7 +104,7 @@ describe('resolvePlaylist: decoration files', () => {
     expect(r.geoms).toEqual([files.get('d'.repeat(64))]);
     expect(r.files.map((f) => f.hash)).toContain('d'.repeat(64));
     expect(r.degraded).toEqual([
-      expect.objectContaining({ slideId: 'm9', reason: expect.stringContaining('1 shape outline(s)') }),
+      expect.objectContaining({ slideId: 'm9', reason: expect.stringContaining('1 shape outline') }),
     ]);
   });
 });

@@ -16,7 +16,7 @@ first, so this roadmap ships after them.
   screens are 4K).
 - During the release a comparison with PowerPoint for the web (owner 2026-12-20) added the PowerPoint fidelity fixes N1
   to N8, and two judge-pilot bugs and the judge-40 themes B and D on bent text were fixed on the owner's word.
-- The rule of 0.15.0 holds: every behaviour has its own compile-time switch, read as an injected default and tested both
+- The rule of 0.15.0 holds: every behavior has its own compile-time switch, read as an injected default and tested both
   ways (a test never edits one); with every new switch off the app is 0.15.0. Stored data stays compatible (every new
   field optional; 0.15.0 strips or skips what it does not know).
 
@@ -40,14 +40,14 @@ because the rebuild met the owner's rule (below).
 - The iPad's "Live now" chip says "last seen" when it cannot reach the hub, and stops asking so often while the hub is
   away.
 - Many screens joining at once hold up the hub less.
-- Settings, Diagnostics has "Measure this computer": it opens a page that measures the venue computer and gives you a
+- Settings, Diagnostics has "Measure this computer": it opens a page that measures the booth computer and gives you a
   file to send to whoever looks after ordo.
 
 **Playlists and songs**
 
 - Playlists can have headers ("Welcome", "Worship", "Sermon") that divide the order without being items.
 - A playlist item can show its own media behind a lower third.
-- ProPresenter imports keep slide labels, hot keys and group colours (the hot keys do not act yet).
+- ProPresenter imports keep slide labels, hotkeys and group colors (the hotkeys do not act yet).
 - The stage display shows right-to-left lines (Hebrew, Arabic) right to left.
 - Look previews show the clock, countdown, message and logo the look would show.
 
@@ -76,7 +76,7 @@ because the rebuild met the owner's rule (below).
   row, Merge and Distribute only when they apply.
 - Chart data sits in a panel above the speaker notes. "Progress" in Insert is now the progress chart, with a "$40,000 of
   $100,000" label, an outlined track and a shadow over photos.
-- The options panel is reorganised (Content, Look, Arrange, Advanced; each setting in one place; "Reset to theme" per
+- The options panel is reorganized (Content, Look, Arrange, Advanced; each setting in one place; "Reset to theme" per
   group); sliders have number fields; the shadow direction is a dial; a multi-selection gets its own panel; one Effects
   menu on the text bar (WordArt moved there from Insert).
 - Dragging sliders and typing in the chart grid are smoother: while you change one object, the editor no longer redraws
@@ -98,7 +98,7 @@ never served by a build with it off, 0.15.0 included.
 | editor speed (design/15)   | `EDIT_LAYER_ON` on, `RELEASE_CANVASES_ON` on; `GRID_BATCH_ON` **off**                                                                                                                                                                                                                           | edit layer: the rebuild met the owner's rule (below); `GRID_BATCH_ON`: at one keystroke a frame there is nothing to batch, and it raised grid frames over 16 ms |
 | bent text and effects      | `WARP_SPACING_ON`, `WARP_BOX_ON`, `SHADOW_SKIP_OPAQUE_ON`, `GLOW_AROUND_OUTLINE_ON`, `EVEN_BENT_OUTLINE_ON`, `GLOW_REDUCED_BLUR_ON` on; `WARP_OUTLINE_ON` (0.15.0) stays **off**                                                                                                                | owner "fix" (2026-12-20) and the 19 close flips (2026-12-21T08:40Z); outline warp: Known limits                                                                 |
 | PowerPoint fidelity        | `OWN_STYLE_FIRST_ON`, `PLACEHOLDER_NO_DEFAULT_TEXT_ON`, `BG_FILL_WINDOW_ON`, `SYMBOL_RUNS_ON`, `SVG_BLIP_ON`, `STORED_FIT_HOLD_ON`, `REFIT_HELD_ON`, `INSET_ANCHOR_ON`, `FIT_LINE_FLOOR_ON`, `CHART_LOOK_ON`, `CHART_LINE_STYLE_ON`, `CHART_AXIS_READ_ON` on; `FIT_HOLD_SUBSTITUTES_ON` **off** | owner 2026-12-20T21:44Z (N1-N8, "Match PowerPoint fully"); substitutes off by owner 2026-12-21T06:16Z                                                           |
-| service order and decks    | `PLAYLIST_HEADERS_ON`, `ITEM_MEDIA_ON`, `PRO7_KEEP_ON`, `STAGE_RTL_ON`, `LOOK_PROPS_ON`, `TABLE_VERT_ON`, `PPTX_SPLIT_ON`, `PPTX_PREVIEW_RETIRED` on; `HOTKEYS_ON`, `FINISH_LATER_ON`, `SCRIPTURE_PROVIDERS_ON`, `PPTX_SHEETS` **off**                                                          | close flips 2026-12-21T08:40Z; the four off: no keyboard or venue check (hot keys), review open (finish later), no provider ships, no qualifying slide (sheets) |
+| service order and decks    | `PLAYLIST_HEADERS_ON`, `ITEM_MEDIA_ON`, `PRO7_KEEP_ON`, `STAGE_RTL_ON`, `LOOK_PROPS_ON`, `TABLE_VERT_ON`, `PPTX_SPLIT_ON`, `PPTX_PREVIEW_RETIRED` on; `HOTKEYS_ON`, `FINISH_LATER_ON`, `SCRIPTURE_PROVIDERS_ON`, `PPTX_SHEETS` **off**                                                          | close flips 2026-12-21T08:40Z; the four off: no keyboard or venue check (hotkeys), review open (finish later), no provider ships, no qualifying slide (sheets)  |
 
 - **Removed (not shipped off), owner 2026-12-21T15:16Z "delete both":** `SOFT_EDGE_FAST_ON` (FX3, no measured gain; the
   bottleneck is the editor's React and compositing; +8 MB cache) and `EDITOR_CSS_LAZY_ON` with its build env
@@ -116,7 +116,7 @@ never served by a build with it off, 0.15.0 included.
   layer and only Konva's draw is split into runs, the objects below and above the edited ones copied from two snapshots
   drawn while idle; the hit graph is drawn whole as with the switch off.
 - Measurement (every JS entry timed per frame interval, off `?edopts=-editLayer` and on interleaved on one build, fresh
-  context per run, 20 pairs; on minus off with 95 % ranges): slider worst frame -19.7 ms [-28.0, -0.5], slider frames
+  context per run, 20 pairs; on minus off with 95% ranges): slider worst frame -19.7 ms [-28.0, -0.5], slider frames
   over 16 ms -0.51 points [-2.11, +1.30]; grid typing frames over 16 ms -2.61 points [-5.13, -0.21]; entering a burst,
   settling, selection change and a first edit no worse.
 - An independent re-run that also timed `requestIdleCallback` (where the snapshots are drawn), 8 runs per side: slider
@@ -124,11 +124,11 @@ never served by a build with it off, 0.15.0 included.
   commit mid-burst, not the split), median worst frame per run -1.2 ms [-8.4, +13.8]; grid typing worst frame -13.8 ms
   [-19.2, -3.3]; selection change p95 +0.2 ms [+0.1, +0.5] (the idle snapshot, now counted). Every slider range holds
   0, so the rule is met; the single worst frame is a fragile number and its direction did not repeat.
-- No remount: an e2e test (editor-options) checks over one object, two objects far apart in z order, a group, Undo and
+- No remount: an e2e test (editor-options) checks over one object, two objects far apart in z-order, a group, Undo and
   Redo inside a burst, and z-order changes between bursts that no Konva node id changes and every settled stage equals
   the whole draw exactly; it fails (255 levels) when the canvas's redraw on a changed object is disabled.
 - Off path: `ALL_OPTIONS_OFF` or `?edopts=-editLayer` installs no split and the React tree is 0.15.0's; the editor's
-  characterisation digests are unchanged.
+  characterization digests are unchanged.
 
 ### GPU_FENCE_ON and GPU_UPLOAD_ON: the arm N memory fix, and the evidence
 
@@ -231,9 +231,9 @@ never served by a build with it off, 0.15.0 included.
 - **PRERENDER_VERSION is raised to 2** (owner 2026-12-24, "Raise it to 2"). The even-outline fix (judge-40 D on a
   hinting machine, e0b618ea, merged in b8c4b7ea) draws an envelope run's graphemes unhinted, which moves them by up to
   about 1 px on a Linux machine whose fontconfig hints; no drawn-part bit marks it, so the version is raised and every
-  stored slide picture is stale once after the update: it stands by (its stand-by id holds no version, W39) until it is
+  stored slide picture is stale once after the update: it stands by (its standby id holds no version, W39) until it is
   drawn again. The hub's key rows carry the version in their `sig` past 1 (`apps/hub/src/prerenderkeys.ts`): without
-  it a save copied the version-1 row and the start-up fill kept it, so the old picture stayed the slide's own and the
+  it a save copied the version-1 row and the startup fill kept it, so the old picture stayed the slide's own and the
   new bake's key was refused (`apps/hub/test/prerender-keys-version.test.ts`). The digest is recorded at version 2
   with the same sources. Before that, the digest was re-recorded at version 1 with a note each time 0.16.0 changed a
   digested source: where the slide pixels are the
@@ -265,14 +265,14 @@ never served by a build with it off, 0.15.0 included.
 
 ## Technical: bundle
 
-`node tools/bundle-report.mjs --check` at the release head, against the 0.15.0 baseline (within every +8 % budget):
+`node tools/bundle-report.mjs --check` at the release head, against the 0.15.0 baseline (within every +8% budget):
 
 | bundle                      | 0.15.0 baseline | 0.16.0                     | change |
 | --------------------------- | --------------- | -------------------------- | ------ |
-| operator initial            | 576.2 kB        | 583.1 kB                   | +1.2 % |
-| operator regular total      | 2,597.7 kB      | 2,714.8 kB (gzip 905.3 kB) | +4.5 % |
-| output initial              | 193.5 kB        | 195.8 kB                   | +1.2 % |
-| stage initial               | 405.5 kB        | 407.3 kB                   | +0.5 % |
+| operator initial            | 576.2 KB        | 583.1 KB                   | +1.2%  |
+| operator regular total      | 2,597.7 KB      | 2,714.8 KB (gzip 905.3 KB) | +4.5%  |
+| output initial              | 193.5 KB        | 195.8 KB                   | +1.2%  |
+| stage initial               | 405.5 KB        | 407.3 KB                   | +0.5%  |
 | operator compact first load | (cap 600,000 B) | 326,726 B gzip             | -      |
 
 The baseline is re-recorded once (`--write`, owner-approved) at the close, before the APP_VERSION commit.
@@ -300,9 +300,9 @@ timeout.
   "inner" line-box rule met all six bounds but moved 47 of 105 ink boxes the wrong way, by up to 4 px, and was found by
   trial rather than derived, so it was rejected. Warped text keys and draws as in 0.15.0. Follow-up for 0.17.0 (owner
   2026-12-21T15:18Z): judge on against off with PowerPoint for the web's pictures; re-set the Inflate and Stop bounds
-  from PowerPoint if on is closer, else derive a line-box rule from PowerPoint's behaviour.
+  from PowerPoint if on is closer, else derive a line-box rule from PowerPoint's behavior.
 - **`EDIT_LAYER_ON` ships on** (evidence above), with these limits: during a burst the split frame is not pixel-exact
-  with see-through, shadowed or turned objects in a snapshot (up to 10 levels on 68 px, 1-2 levels on 99 % of the
+  with see-through, shadowed or turned objects in a snapshot (up to 10 levels on 68 px, 1-2 levels on 99% of the
   differing bytes, only on those objects' edges; the settled stage is exact; the e2e allows 16 levels during a burst, a
   stale snapshot shows as 255). Not measured: screens at 2x pixel density (the two snapshot copies move 4x the bytes),
   slides other than the 40-object test slide, and memory: two extra full-size canvases per editor, about 23 MB each at
@@ -375,7 +375,7 @@ timeout.
   two rows can cover a full-slide table's first row (the Take-out-of-group label that caused the wrap is fixed). The
   chart dock's edge drag costs 22-31 ms a frame. The progress chart's shadow cost needs a look before 4K screens.
   live-4 (a Re-import paused in place during a service) is designed, not built.
-- **Not run.** iPad and iPhone (WebKit) specs: WebKit is not installed on the release box; iPad behaviour was checked in
+- **Not run.** iPad and iPhone (WebKit) specs: WebKit is not installed on the release box; iPad behavior was checked in
   chromium-tablet emulation only. Hardware items (venue soak and rehearsals, real phones and iPads, PowerPoint
   reference pictures, Safari, the audio interface) were skipped by owner choice. The bench page's live runs need a
   display and were not exercised by the e2e.

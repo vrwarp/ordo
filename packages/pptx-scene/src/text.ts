@@ -380,7 +380,7 @@ export function runStyle(
   if (textFill) {
     out.textFill = textFill;
     ctx.log(
-      `${textFill === 'picture' ? 'picture-filled text' : 'text with a group fill'} is drawn in the text colour`,
+      `${textFill === 'picture' ? 'image-filled text' : 'text with a group fill'} is drawn in the text color`,
     );
   }
   const lang = firstAttr(props, 'lang');

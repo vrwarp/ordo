@@ -38,7 +38,7 @@ draw the scene (B, C). The end-to-end check is `e2e/slide-media.spec.ts`.
 
 | Floats | Content                                                                                                                                                                                       |
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0..5   | inverse affine `a, b, c, d, e, f`: frame `u = a·x + c·y + e`, `v = b·x + d·y + f` from device px; rotation (clockwise about the box centre, as the Canvas 2D drawers) and flips folded in     |
+| 0..5   | inverse affine `a, b, c, d, e, f`: frame `u = a·x + c·y + e`, `v = b·x + d·y + f` from device px; rotation (clockwise about the box center, as the Canvas 2D drawers) and flips folded in     |
 | 6..9   | `u0, v0, u1, v1`: texture UV at frame (0, 0) and (1, 1), linear between; crop and fit folded in; UV outside 0..1 is transparent                                                               |
 | 10     | mask kind: `MASK_RECT` 0, `MASK_ELLIPSE` 1, `MASK_ROUND` 2                                                                                                                                    |
 | 11, 12 | rounded-rect corner radii in frame units x, y                                                                                                                                                 |
@@ -46,7 +46,7 @@ draw the scene (B, C). The end-to-end check is `e2e/slide-media.spec.ts`.
 | 14     | AA width in device px (1); per-axis widths in frame units are `aa·hypot(a, c)` and `aa·hypot(b, d)` (no derivatives)                                                                          |
 | 15     | flags: `PLANE_HAS_OVER` 1 (set by `encodePlane`), `PLANE_VIDEO` 2 (set per frame by the compositor in its own copy, only while `video.gen[slot] === stack.videoGen` and the slot has a frame) |
 
-`planeSample(plane, x, y)` is the reference for what both compositors draw at a pixel centre: the weight is
+`planeSample(plane, x, y)` is the reference for what both compositors draw at a pixel center: the weight is
 the mask's coverage within the source, times opacity. Rect masks take, per axis, the nearer of the mask edge
 and the source edge, and multiply the axes; rounded and elliptical masks take the smaller of their coverage
 and the source's. Write the WGSL and the Canvas 2D path to match it.
@@ -73,7 +73,7 @@ shows in its box; its slot's paused frame shows while it is stopped.
 `splitScene(objects, playIndex, { showWhenStopped, bounds })`: base = the objects below the playing one, the
 playing one (its poster) unless `showWhenStopped === false`, and the upper objects that overlap neither the
 video nor anything already in over; over = the upper objects that overlap the video, or overlap an object
-already in over (so z order holds where they meet outside the video). Overlap uses axis-aligned bounds
+already in over (so z-order holds where they meet outside the video). Overlap uses axis-aligned bounds
 widened by effects; text that overflows its box needs measured bounds (`bounds` callback, item E).
 The split is over what the slide draws (`slideContent`, design/27 §5, M3 wave 2): base starts with the
 slide's picture (an imported page, or the PowerPoint reference picture with only the operator's objects),
@@ -100,8 +100,8 @@ bindings; the video-present bit from `f.video.gen`; `drawLayer`/`writeRect`/`wri
 Device loss re-uploads base and over. The compositor golden of §14.5 (SwiftShader WebGPU against Canvas 2D:
 masks, crops, rotation, crossfade midpoints, stale generation and no frame show the poster).
 Done: `pnpm --filter @ordo/renderer golden:compositor` (`golden/compositor-run.ts`, CI) draws 19 cases with
-two real engines and compares WebGPU with Canvas 2D (40 per channel, 0.4 %) and with the CPU reference of
-`planeSample` (8, 0.05 %). The WebGPU side passes `allowFallbackAdapter` (SwiftShader is a fallback adapter),
+two real engines and compares WebGPU with Canvas 2D (40 per channel, 0.4%) and with the CPU reference of
+`planeSample` (8, 0.05%). The WebGPU side passes `allowFallbackAdapter` (SwiftShader is a fallback adapter),
 and the run fails if the Canvas 2D compositor draws no scene video.
 
 **(C) canvas-scene.** `packages/renderer/src/canvas2d.ts`: per scene stack `drawImage(base)`; when the video
@@ -163,7 +163,7 @@ images only, a `SlideGrid.tsx` tag for slides with video or sound.
 
 ## Rules for every item
 
-- Read §7.2 and §8 in full. Legacy behaviour stays unchanged for slides without the new fields.
+- Read §7.2 and §8 in full. Legacy behavior stays unchanged for slides without the new fields.
 - `/* @hot */` frame-path code stays allocation-free (`hot-lint.test.ts`); renderer goldens stay unchanged.
 - Additive, minimal edits in shared files (`schemas.ts`, `clamp.ts`, `text2d.ts`): M1 and M2 change them
   on other branches.

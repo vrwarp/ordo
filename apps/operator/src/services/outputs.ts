@@ -70,7 +70,7 @@ export const LAUNCH_LOADING_TEXT =
  * saved copy. The library loads again when the hub connects (core/engine.ts, on welcome).
  */
 export const LAUNCH_UNLOADED_TEXT =
-  "Can't load the library: ordo did not answer, and this computer has no saved copy, so the screens are not known. Press Launch again once ordo is connected.";
+  'Can’t load the library: ordo didn’t respond, and this computer has no saved copy, so the screens aren’t known. Press Launch again once ordo is connected.';
 export const LAUNCH_ALL_OFF_TEXT = 'Every screen is turned off. Turn one on in Settings → Screens.';
 
 /** Whether an address shows the same output page (the page itself may add to its query, as the lectern view does). */
@@ -340,7 +340,7 @@ export class OutputWindows {
     this.ensureBroadcastRelays();
     const url = this.urlFor(o);
     if (!url) {
-      toast(`${o.name}: it has no link. Reset its link in Settings → Screens.`, 'error');
+      toast(`${o.name} has no link. Reset its link in Settings → Screens.`, 'error');
       return null;
     }
     const isSim = useLaunch.getState().simulated;

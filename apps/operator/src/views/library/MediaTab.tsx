@@ -199,8 +199,8 @@ export function MediaTab() {
     : kind || bgOnly
       ? 'No media of this kind.'
       : coarse
-        ? 'No media yet. Press Upload media to add video, pictures or audio.'
-        : 'No media yet. Drop video, pictures or audio here, or press Upload media.';
+        ? 'No media yet. Press Upload media to add video, images, or audio.'
+        : 'No media yet. Drop video, images, or audio here, or press Upload media.';
 
   const browserPane = (
     <div
@@ -250,7 +250,7 @@ export function MediaTab() {
           options={[
             { value: '', label: 'All' },
             { value: 'video', label: 'Video' },
-            { value: 'image', label: 'Pictures' },
+            { value: 'image', label: 'Images' },
             { value: 'audio', label: 'Audio' },
           ]}
         />
@@ -265,10 +265,10 @@ export function MediaTab() {
         <label
           className="check small"
           style={{ gap: 5 }}
-          title="Pages and pictures that imports made for presentations"
+          title="Pages and images created by imports for presentations"
         >
           <input type="checkbox" checked={showPictures} onChange={(e) => setShowPictures(e.target.checked)} />
-          Slide pictures
+          Slide images
         </label>
         <span className="spacer" />
         <input
@@ -426,7 +426,7 @@ export function MediaTab() {
       {dragOver && (
         <div className="drop-overlay">
           <Icon name="upload" size={28} />
-          <b>Drop video, pictures or audio to upload</b>
+          <b>Drop video, images, or audio to upload</b>
         </div>
       )}
     </div>
@@ -570,9 +570,9 @@ export function MediaTab() {
                 )}
               {selected.kind !== 'image' && (
                 <>
-                  <PropertyRow label="Stereo pair">
+                  <PropertyRow label="Sound output">
                     <Select
-                      ariaLabel="Stereo pair"
+                      ariaLabel="Sound output"
                       value={selected.audio?.pairId ?? ''}
                       options={[
                         { value: '', label: 'Default pair' },
@@ -585,7 +585,7 @@ export function MediaTab() {
                       }
                     />
                   </PropertyRow>
-                  <PropertyRow label="Gain">
+                  <PropertyRow label="Volume">
                     <NumberField
                       value={selected.audio?.gainDb ?? 0}
                       min={-40}
@@ -612,7 +612,7 @@ export function MediaTab() {
                   className="small"
                   style={{ minWidth: 78 }}
                   disabled={!canListen}
-                  title={canListen ? undefined : 'Audio can be played on the venue PC.'}
+                  title={canListen ? undefined : 'Audio can be played on the booth computer.'}
                   onClick={() => void listen(selected)}
                 >
                   <Icon name={playing === selected.id ? 'stop' : 'play'} size={12} />

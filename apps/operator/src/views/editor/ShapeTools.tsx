@@ -447,7 +447,7 @@ export function ProgressGallery({ theme, colours, onInsert }: ShapeInsertProps) 
   const g = amountOf(goal);
   const r = amountOf(raised);
   const why =
-    g === undefined || g <= 0 ? 'Enter a goal above 0' : r === undefined ? 'Enter the amount raised' : '';
+    g === undefined || g <= 0 ? 'Enter a goal above 0.' : r === undefined ? 'Enter the amount raised.' : '';
   const insert = () => {
     if (why || done.current || g === undefined || r === undefined) return;
     done.current = true;
@@ -492,7 +492,7 @@ export function ProgressGallery({ theme, colours, onInsert }: ShapeInsertProps) 
         <input value={prefix} maxLength={PREFIX_MAX} onChange={(e) => setPrefix(e.target.value)} />
       </label>
       <span className="muted small" role="status">
-        {why || 'A bar, its fill and a label: edit the label and drag the fill to update it later.'}
+        {why || 'A bar, its fill, and a label. Edit the label and drag the fill to update it later.'}
       </span>
       <button type="submit" className="small primary" disabled={!!why}>
         Insert progress bar

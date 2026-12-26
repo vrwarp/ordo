@@ -350,7 +350,7 @@ export function currentText(
   const isSong = p?.kind === 'song';
   if (!isSong && layout.nonSong === 'none') return null;
   if (p?.kind === 'loop') {
-    return { text: 'Service Starting Soon', label: p.title };
+    return { text: 'Service starting soon', label: p.title };
   }
   const slide = findSlide(s, content.presentationId, content.slideId);
   let text = slideText(slide);

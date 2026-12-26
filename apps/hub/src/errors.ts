@@ -17,7 +17,7 @@ export const notFound = (message = 'Not found') => new HttpError(404, 'not_found
 export const gone = (thing: string) => notFound(`This ${thing} no longer exists. Reload the page.`);
 export const forbidden = (message = 'You are not allowed to do this') =>
   new HttpError(403, 'forbidden', message);
-export const unauthorized = (message = 'Sign in required') => new HttpError(401, 'unauthorized', message);
+export const unauthorized = (message = 'Sign-in required') => new HttpError(401, 'unauthorized', message);
 export const conflict = (message: string, extra?: Record<string, unknown>) =>
   new HttpError(409, 'conflict', message, extra);
 export const locked = (message = 'Locked while live') => new HttpError(423, 'locked', message);

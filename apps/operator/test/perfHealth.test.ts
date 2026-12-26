@@ -117,9 +117,9 @@ describe('performance and fonts in the diagnostics view', () => {
     const html = renderToStaticMarkup(createElement(PerformanceTable));
     expect(html).toContain('data-issue="framesOver" data-level="warn"');
     expect(html).toContain(
-      '<b>Slide 2 of &#x27;Easter&#x27; was too slow to draw, so a simpler version of it is shown.</b>',
+      '<b>Slide 2 of “Easter” was too slow to draw, so a simpler version of it is shown.</b>',
     );
-    expect(html).toContain('2 frame(s) past their time budget dropped on this screen');
+    expect(html).toContain('2 frames missed the time budget on this screen');
     // Another cue live: the line is gone (the count stays in the health).
     Object.assign(useLive.getInitialState(), { state: { ...state, live: 0 } });
     expect(renderToStaticMarkup(createElement(PerformanceTable))).not.toContain('data-issue="framesOver"');

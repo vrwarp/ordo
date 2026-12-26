@@ -57,7 +57,7 @@ test('a song from the library: added in a look, its order typed, a chorus change
     await a.put('settings/motion', { data: { enabled: true, moving: true } });
     const page = await person(browser, 'Maria');
     await page.getByRole('button', { name: /^Sermon/ }).click();
-    await expect(page.getByLabel('Presentation title')).toBeVisible();
+    await expect(page.getByLabel('Deck title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     const deck = async () => (await (await a.get(`presentations/${id}`)).json()) as Presentation;
     const songSlides = async () =>
@@ -128,7 +128,7 @@ test('a song from the library: added in a look, its order typed, a chorus change
     for (const s of shapes) expect(s).toBeCloseTo(16 / 9, 1);
     await page.setViewportSize(size);
     const part = (name: string) => page.locator('.presenter-part', { hasText: name });
-    await expect(part('Bridge')).toContainText('not in the plan');
+    await expect(part('Bridge')).toContainText('not in the arrangement');
     await part('Bridge').getByRole('button').click();
     await expect(part('Bridge')).toHaveClass(/now/);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/grid.png` });
@@ -136,10 +136,10 @@ test('a song from the library: added in a look, its order typed, a chorus change
     await expect(page.locator('.presenter-part').nth(4)).toHaveClass(/now/);
     // One key hides the words, on either window, and brings them back.
     await page.keyboard.press('w');
-    await expect(page.getByRole('button', { name: 'Show words' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Show text' })).toBeVisible();
     await show.bringToFront();
     await show.keyboard.press('w');
-    await expect(page.getByRole('button', { name: 'Hide words' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Hide text' })).toBeVisible();
     await page.getByRole('button', { name: 'End show' }).click();
     // The library's song is as it was.
     const now = (await (await a.get(`presentations/${song.id}`)).json()) as Presentation;
@@ -159,7 +159,7 @@ test('the background finder has the booth’s layout: a large picture, the five 
     await a.put('settings/motion', { data: { enabled: true, moving: true } });
     const page = await person(browser, 'Maria');
     await page.getByRole('button', { name: /^Sermon/ }).click();
-    await expect(page.getByLabel('Presentation title')).toBeVisible();
+    await expect(page.getByLabel('Deck title')).toBeVisible();
     await page.getByRole('button', { name: 'Background', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Generated', exact: true }).click();
     await page.getByRole('button', { name: 'Help me find one' }).click();

@@ -20,7 +20,7 @@ export const LOOK_KINDS: Record<Look['kind'], string> = {
   main: 'Audience screen',
   stage: 'Stage screen',
   lowerThird: 'Lower third',
-  stream: 'Bottom-third stream',
+  stream: 'Lower-third stream',
   custom: 'Other',
 };
 
@@ -31,7 +31,7 @@ export const OVER_SLIDES: Record<OverSlides, string> = {
   countdown: 'Countdown',
   clock: 'Clock',
   elapsed: 'Elapsed time',
-  mediaRemaining: 'Time left of a video',
+  mediaRemaining: 'Time left in a video',
   messages: 'Stage messages',
   notes: 'Speaker notes',
 };

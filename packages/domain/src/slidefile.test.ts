@@ -184,7 +184,7 @@ describe('slide files (design/29 §1.2)', () => {
       { length: 70 },
       (_, i) => ({ ...rect(i), decorBlob: blob }) as unknown as SlideObject,
     );
-    expect(() => slideFileOf({ id: 's', objects: many })).toThrow(/16 MiB/);
+    expect(() => slideFileOf({ id: 's', objects: many })).toThrow(/16 MB/);
     expect(slideFileOf({ id: 's', objects: many.slice(0, 60) }).pages).toHaveLength(60);
   });
 });

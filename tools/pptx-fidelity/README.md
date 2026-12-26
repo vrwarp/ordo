@@ -3,7 +3,7 @@
 How faithfully ordo draws PowerPoint decks (design/27 §14). LibreOffice 24.2 is the reference: each deck is
 drawn by LibreOffice (as the hub draws it: outline repair, PDF export, 144 dpi pages), by pptx-preview and
 natively (`@ordo/pptx-scene` drawn by `@ordo/renderer` in headless Chromium), and every slide is scored
-against LibreOffice's page with SSIM of greyscale pictures at 960x540 (1 = identical, ffmpeg). The native
+against LibreOffice's page with SSIM of grayscale pictures at 960x540 (1 = identical, ffmpeg). The native
 page's browser draws text with glyph hinting off, whatever the machine's fontconfig asks for
 (`unhintedFontconfig` in `native.ts`), so lines keep the fonts' own advances as an output draws them.
 
@@ -72,16 +72,16 @@ tight (the summaries keep every number).
   LibreOffice's form (the owner, 2026-11-15: every table is the table object): its stored form, `policySsim`
   where `--lo-compat` drew it both ways, else `nativeSsim` (the two drawings are equal). Decks have the mean as
   `beforeHubSsim`, the summary as `beforeHubMean` (and `before`).
-- `beforeHubPaste` (`--before`, F only): the labelled fallback. LibreOffice's pixels inside the art box and
+- `beforeHubPaste` (`--before`, F only): the labeled fallback. LibreOffice's pixels inside the art box and
   the metafiles' boxes (grown by 2 px before and 3 px after) pasted over the native page, scored as the
   native page is; a picture slide (or a slide the converter did not emit) scores 1. It stands in as
   `beforeHubSsim` where the hub gave no score (its import failed, or the slide is still pending there:
   `beforeHubFrom: 'paste'`; `--before paste` uses it alone).
   It is no bound of the real picture: it takes LibreOffice's background inside the box, misses art that
-  spills past it (a 3-D extrusion), and resamples a page of another size twice. Measured over E's F (the
+  spills past it (a 3D extrusion), and resamples a page of another size twice. Measured over E's F (the
   186 slides the hub drew with their art), it is within ±0.012 of the hub on 114, up to 0.19 above it where
   a large box covers a textured background, at least 0.02 above it on 23 of the 37 picture slides (the hub
-  shows its stored page, not LibreOffice's), and up to 0.04 below it on extruded 3-D.
+  shows its stored page, not LibreOffice's), and up to 0.04 below it on extruded 3D.
 - `noLoSsim` (`--no-libreoffice`): what a hub **without** LibreOffice shows: the deck emitted with
   `EmitOptions.libreoffice: false` (M9: the art and the metafile conversions left out and listed), each slide
   as the hub stores it (`hubStoredSlide`: a picture slide loses its objects; the budget ladder will fill that
@@ -95,11 +95,11 @@ tight (the summaries keep every number).
   (`src/hub-import.ts` `toolsOnlyPath`: no soffice) and `ORDO_LIBREOFFICE=off` (its capabilities must say off
   or absent), no follow-up waited for; the hub's version 1 of those slides is drawn and scored
   (`noLoHubFrom: 'hub'`), or `noLoHubFrom` says why not ('import failed', 'pending', 'not drawn', 'no hub').
-  `all-tables` asks for every slide whose `reasons` hold `table`, `deco:table` or `art:table` (or `table`).
+  `all-tables` requests every slide whose `reasons` contain `table`, `deco:table`, or `art:table`.
   For a table slide this is the hub's column: `noLoSsim` measures table cells with this computer's fontconfig
   faces (`src/faces.ts` `hostFace`) where a real hub measures with its font library's (and, for a glyph
   script the library lacks, the computer's face it resolved at start), so it is reported beside, never
-  instead. summary.json's `askedHubs` records each hub asked: with or without LibreOffice, its entry
+  instead. `summary.json`'s `askedHubs` records each hub asked: with or without LibreOffice, its entry
   (`source` unless `--hub dist`) and LibreOffice's state there.
 - `table` (M9): the slide holds a table object; its two hub columns score it as stored (above). `nativeSsim`
   stays the converter's drawing under the LibreOffice policies (with `--lo-compat`: LibreOffice's rows,
@@ -143,7 +143,7 @@ in the goldens corpus), not LibreOffice; the LibreOffice mode above is unchanged
 `manifest.json` is drawn natively (ordo's own policies: PowerPoint's, no `--lo-compat`), by pptx-preview and by
 LibreOffice (its pages reused from `<dir>/<category>-<id>/libreoffice/` unless `--fresh-lo`), and each picture is
 scaled to its golden's own size (the slide at 96 dpi, `round(EMU / 9525)`, which is not always 1280x720 or 960x720)
-and scored in greyscale three ways (`src/pptweb-score.ts`): `ssim` (as the LibreOffice mode scores), `jpeg` (the picture
+and scored in grayscale three ways (`src/pptweb-score.ts`): `ssim` (as the LibreOffice mode scores), `jpeg` (the picture
 saved as the goldens are, IJG quality 90 with 4:2:0 chroma, so JPEG noise is on both sides) and `blur` (both blurred,
 sigma 1.5 px: JPEG noise, antialiasing and hinting differences hidden). An all-black frame is scored the same way
 (`black`).
@@ -213,7 +213,7 @@ A census line names its deck. Tables made from a census of private decks print c
 `--whole` (Q24.b; `--whole-anchors own|motion`, default motion, Q25.c.b) reads every deck with `ParseOptions.wholeSlides` and adds per
 slide `wholeKept` (the converter keeps it whole), `planned` (its planned objects), `anchorKinds`, `bgOwn`, `pictures`, `heavy`,
 `wouldCut` and `wouldCutPictures`, per deck `heavyBytes`; the hub columns (`stored`, `hub`, `level`, `missing`, `hubWhy`) then model
-the ladder that keeps heavy slides whole, through the import core's own `selectWhole` (the 2 MiB share, the cut past it), and
+the ladder that keeps heavy slides whole, through the import core's own `selectWhole` (the 2 MB share, the cut past it), and
 `hubWhole` says which slides it keeps whole. The fidelity harness takes `--whole` (it implies `--hub-budget`) and
 `--whole-anchors` too.
 <!-- import-whole:end -->
@@ -275,7 +275,7 @@ The M9 exit's import of the whole worship set through a real hub (plan §6.3). I
 `hub-import.json` and `hub-import.md`: per deck the job state, the time to version 1, the classes,
 `pending`, the `missing` kinds, `simplified`, the presentation's bytes and its largest slide's, and whether
 a goLive of it resolves every file it names (`resolvePlaylist`, then each file fetched); then the gates
-(every job done, nothing pending, no picture slide, no slide over 64 KB, no presentation over the 8 MiB budget (`SIZE_BUDGETS.presentationMax`), every
+(every job done, nothing pending, no picture slide, no slide over 64 KB, no presentation over the 8 MB budget (`SIZE_BUDGETS.presentationMax`), every
 reference resolved, no LibreOffice command in the hub log, sermon decks at version 1 within 5 s, RSS within
 `--mem-limit-mb`). `--libreoffice` runs with LibreOffice on the PATH and counts the slides left to it.
 `--dry-run` lists the decks and the dangling links (unreadable) without a hub. Decks under `--sermons` are
@@ -304,11 +304,11 @@ markdown's line: `equivalence: E of N deck(s) equal; P parsed on the hub (script
 - `src/compat/`: one LibreOffice policy rule per file (`compatRule`: key, text, `hits(element, slide)`),
   listed once in `COMPAT_REGISTRY` (`index.ts`), in report order. An M9 track adds its rule (`flat3d`,
   `warpRuns`, `vertLo`, `mirrorTurn`, `chartLo`) as a file and one line there. The rules: `runShadow`,
-  `textOutline` (it counts picture-filled text as filled: the converter draws it in the text colour, and the
+  `textOutline` (it counts picture-filled text as filled: the converter draws it in the text color, and the
   render copy LibreOffice draws has its outline removed), `refit`, `inheritedFit`, `cellRows`, `textPlace`
   (every text box: LibreOffice's baselines and percentage gaps, `PPT_TEXT_ON` and `GAP_OF_LINE_ON`) and `escZero`
   (a run's `baseline="0"` under a non-zero inherited baseline, which LibreOffice reads as unset: drawn shifted
-  by that one at 58 %, as `src/esczero-probe.ts` measured). `cellRows` (LibreOffice's columns, rows, sizes,
+  by that one at 58%, as `src/esczero-probe.ts` measured). `cellRows` (LibreOffice's columns, rows, sizes,
   spill and lift) is harness-only for the M6 group alone (the kill switch, `m9Writes` without 'table'): since
   sub-wave 1b (`tables-form`) the table object stores that form on every hub, so a slide whose tables are table
   objects draws alike with and without `--lo-compat` there and keeps no `cellRows` (`drawingKey`;
@@ -324,7 +324,7 @@ markdown's line: `equivalence: E of N deck(s) equal; P parsed on the hub (script
   features are `xmlFeatures`, tabled the same way.
 - `src/exceptions.ts`: the named exceptions of the M9 gates, each a deck's SHA-256 prefix, a slide and a
   reason (no deck names), and the gates it lifts (`gate`: 'hub', the default, or 'all'). A run writes
-  `exception` (and `exceptionGate`) on each slide one names; `exit_ssim.py` honours them.
+  `exception` (and `exceptionGate`) on each slide one names; `exit_ssim.py` honors them.
 - `src/libreoffice.ts`: LibreOffice's reference pictures (`pptxToPdf`, moved here from the hub, which keeps
   its own sandboxed LibreOffice path).
 <!-- /m9:harness -->
@@ -349,9 +349,9 @@ something out), `hubWhy` (`slide`, `presentation`, `geoms`), `level` (when not `
 - `src/table-probe.ts`: the probe deck that measured LibreOffice's table row rule; `table-probe.test.ts` checks
   the converter's rows (`TableElement.lo`) against its 324 rows and the layouter slides' columns and merged rows
   to the 1/100 mm (LibreOffice's logic unit: the PDF's points over the page's 0.998969 drawing scale, rounded;
-  sub-wave 1b, tables-cells; within 0.05 pt + 0.15 % before, which hid the 1/100 mm of a 10 or 18 pt line).
-- `src/cell-probe.ts`: the cell probe deck (1b, tables-cells): centred cells full, overflowing (font-independent
-  rows after an autogrow text box) and with room, with and without top and bottom margins, 107 %, 2 pt spacer
+  sub-wave 1b, tables-cells; within 0.05 pt + 0.15% before, which hid the 1/100 mm of a 10 or 18 pt line).
+- `src/cell-probe.ts`: the cell probe deck (1b, tables-cells): centered cells full, overflowing (font-independent
+  rows after an autogrow text box) and with room, with and without top and bottom margins, 107%, 2 pt spacer
   paragraphs, mixed sizes, Carlito 10 and 12 pt. `LO_CELL_PROBE` holds LibreOffice 24.2.7's 80 rows and 272
   baselines (read from its PDF with `pdftocairo -svg`: the borders' strokes, each glyph's position, `pdfRowEdges`,
   `pdfBaselines`); `cell-probe.test.ts` checks the converter's rows and the model's line rule and anchoring

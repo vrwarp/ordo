@@ -11,11 +11,11 @@ measured rehearsal (see [milestones.md](../milestones.md)).
 
 | Item                       | Value                                                                                                                             |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Presentation computer      | Windows PC running Google Chrome, all displays on its graphics outputs                                                            |
+| Booth computer             | Windows PC running Google Chrome, all displays on its graphics outputs                                                            |
 | Audience screens           | Two or more, identical content, 1920x1080 at 60 Hz                                                                                |
 | Stage screen               | One, facing band and speakers                                                                                                     |
 | Lobby and overflow screens | One or more, lower-third look, 1920x1080 at 60 Hz                                                                                 |
-| Livestream                 | OBS captures a dedicated output window showing lower-third lyrics on a key colour                                                 |
+| Livestream                 | OBS captures a dedicated output window showing lower-third lyrics on a key color                                                  |
 | Audio                      | A multichannel USB interface on the PC into the house mixer; model not yet chosen                                                 |
 | Hub                        | Docker container on the venue's Synology NAS                                                                                      |
 | Domain                     | An existing Synology DDNS name (`<venue>.synology.me`), wildcard certificate issued by DSM, TLS terminated by DSM's reverse proxy |
@@ -59,7 +59,7 @@ measured rehearsal (see [milestones.md](../milestones.md)).
   code; P1 the library in your pocket; P2 light changes, the words editor reusing the Lyric Script's
   operations; P3 passes for the whole team), after the first live service. Since 2026-12-25 they are built
   in another order, with Decks first (design/28 §17.2). Canvas editing stays on computers and tablets.
-- Outputs on machines other than the presentation PC (the design allows it; it is not exercised).
+- Outputs on machines other than the booth computer (the design allows it; it is not exercised).
 - Multi-tenant or cloud-hosted hub.
 - Right-to-left text and auto-shrink (the editor leaves room for them).
 
@@ -76,7 +76,7 @@ measured rehearsal (see [milestones.md](../milestones.md)).
 
 - Chrome stable, current version, on Windows 11. WebGPU must be available on the PC's GPU
   (verified in M1 setup; see [design/22-deployment.md](../design/22-deployment.md)).
-- Chrome policies on the presentation PC are managed by the venue (auto-update paused
+- Chrome policies on the booth computer are managed by the venue (auto-update paused
   around services, restore-pages prompt suppressed).
 - Synology DDNS resolves `*.<venue>.synology.me` and DSM issues a wildcard certificate
   for it. This is verified as the first task of M1; the fallback if it does not is in

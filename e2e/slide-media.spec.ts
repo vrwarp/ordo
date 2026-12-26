@@ -402,7 +402,7 @@ test.describe('video and sound playing in place in a slide', () => {
     // ---- Go live: the late clip is left out with a degraded note; nothing is refused.
     const degraded = (await live(api)).resolved?.degraded ?? [];
     const lateNote = degraded.find((d) => d.slideId === 'late-slide');
-    expect(lateNote?.reason).toMatch(/still processing; showing its poster; Go live again once it is ready/);
+    expect(lateNote?.reason).toMatch(/still processing; showing its poster\. Go live again once it is ready/);
     const failedNote = degraded.find((d) => d.slideId === 'failed-slide');
     expect(failedNote?.reason).toMatch(/failed; showing its poster/);
 

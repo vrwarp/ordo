@@ -39,7 +39,10 @@ export function runCacheCheck(now = () => Date.now()): Promise<void> {
       } else {
         const total = rows.reduce((m, r) => Math.max(m, r.total), 0);
         log('info', `cache check: complete on ${rows.length} window(s), ${total} files`);
-        toast(`Media ready on every screen${total ? ` (${total} files)` : ''}.`, 'ok');
+        toast(
+          `Media ready on every screen${total ? ` (${total} ${total === 1 ? 'file' : 'files'})` : ''}.`,
+          'ok',
+        );
       }
       resolve();
     };

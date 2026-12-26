@@ -201,7 +201,7 @@ export const scopeNow = (): string => {
 export const pageScope = (): string => running?.scope ?? scopeNow();
 
 /** The session error while the hub cannot be reached at all (the compact layout words it its own way). */
-export const HUB_UNREACHABLE = 'The hub is unreachable. Trying again…';
+export const HUB_UNREACHABLE = 'The hub isn’t reachable. Trying again…';
 
 /** Requests of `refreshSession` in the order they were sent: an old answer never replaces a newer one. */
 let asked = 0;

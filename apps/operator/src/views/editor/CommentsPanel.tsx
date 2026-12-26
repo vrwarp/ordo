@@ -83,7 +83,15 @@ export function CommentsPanel(props: {
       </div>
       <div className="comments-list">
         {shown.length === 0 && (
-          <p className="muted small">{all ? 'No open comments.' : 'No open comments on this slide.'}</p>
+          <p className="muted small">
+            {resolved
+              ? all
+                ? 'No comments.'
+                : 'No comments on this slide.'
+              : all
+                ? 'No open comments.'
+                : 'No open comments on this slide.'}
+          </p>
         )}
         {shown.map((t) => (
           <div key={t.first.id}>
@@ -104,8 +112,8 @@ export function CommentsPanel(props: {
                 void confirmDialog(
                   'Delete this comment?',
                   c.id === t.first.id && t.answers.length
-                    ? 'Its answers go with it.'
-                    : 'It cannot be brought back.',
+                    ? 'Its replies will be deleted too.'
+                    : 'This can’t be undone.',
                   'Delete',
                 ).then((ok) => {
                   if (ok) void deleteComment(p.id, c.id);

@@ -25,10 +25,10 @@ function png(img: { width: number; height: number; data: Uint8Array }, alpha: bo
 export function bakeTask(input: BakeTaskInput): BakeTaskOutput {
   const src = input.source;
   if (src.channels !== 4) throw new Error('a bake source must be RGBA');
-  checkSize(src.width, src.height, 'source picture');
-  if (input.out) checkSize(input.out.width, input.out.height, 'baked picture');
+  checkSize(src.width, src.height, 'source image');
+  if (input.out) checkSize(input.out.width, input.out.height, 'baked image');
   if (!(src.data instanceof Uint8Array) || src.data.length !== src.width * src.height * 4)
-    throw new Error('the source picture has the wrong number of pixels');
+    throw new Error('the source image has the wrong number of pixels');
   const recolor = input.bake.recolor?.slice(0, BAKE_LIMITS.effects);
   const bake = { ...(recolor ? { recolor } : {}), ...(input.bake.tile ? { tile: input.bake.tile } : {}) };
   const out = applyBake(

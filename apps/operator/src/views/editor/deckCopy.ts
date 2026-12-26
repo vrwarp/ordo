@@ -154,7 +154,7 @@ function made(saved: Presentation): Presentation {
 export function keptWords(title: string, left: number): string {
   const head = `Saved as ${own() ? 'your own copy' : 'a copy'}: “${title}”.`;
   if (!left) return head;
-  return `${head} ${left === 1 ? '1 picture or shape' : `${left} pictures and shapes`} stayed with the other deck.`;
+  return `${head} ${left === 1 ? '1 image or shape' : `${left} images or shapes`} couldn’t be copied from the original deck.`;
 }
 
 /**

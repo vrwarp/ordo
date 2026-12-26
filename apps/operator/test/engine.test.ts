@@ -344,7 +344,7 @@ describe('CoreEngine (operator core worker)', () => {
       expect(inflight.get('h1')!.signal.aborted).toBe(false);
       expect(inflight.get('h1')!.calls).toBe(1);
       expect(inflight.has('h3')).toBe(true);
-      expect(posts.some((p) => p.t === 'log' && /1 download\(s\) cancelled/.test(p.text))).toBe(true);
+      expect(posts.some((p) => p.t === 'log' && /1 download\(s\) canceled/.test(p.text))).toBe(true);
       inflight.get('h1')!.resolve();
       inflight.get('h3')!.resolve();
       await second;

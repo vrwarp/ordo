@@ -490,7 +490,7 @@ test('charts: the data dock sits under the canvas and collapses; Progress asks i
   await form.getByLabel('Goal').fill('250000');
   await form.getByLabel('Raised').fill('90000');
   await form.getByLabel('Before numbers').fill('€');
-  await form.getByRole('button', { name: 'Insert progress' }).click();
+  await form.getByRole('button', { name: 'Insert progress chart' }).click();
   await expect
     .poll(async () => {
       const c = (await objects(page)).filter((o) => o.chart).at(-1)?.chart as

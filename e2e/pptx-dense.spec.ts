@@ -59,10 +59,10 @@ const slidesIn = (p: Pres) => p.sections.flatMap((s) => s.slides);
 
 /** W9 (a slide), W10 and W17 as the owner reads them (design/29 section 3). */
 const W9 =
-  'Slide 1 has too much drawing detail for ordo to read, so only its text was imported. In PowerPoint, save the artwork as a picture and import again.';
+  'Slide 1 has too much drawing detail for ordo to read, so only its text was imported. In PowerPoint, save the artwork as an image and import again.';
 const W10 = 'Slide 1 has more shapes than ordo keeps on one slide, so the topmost shapes were left out.';
 const W17 =
-  'ordo could not read this file: it holds more slide data than ordo reads (1 GB at most). Nothing was imported. In PowerPoint, save very detailed artwork as pictures and import again.';
+  'ordo could not read this file: it holds more slide data than ordo reads (1 GB at most). Nothing was imported. In PowerPoint, save very detailed artwork as images and import again.';
 
 /** Upload a deck and wait for the job, done or failed (`importPptx` expects done). */
 async function importAny(a: APIRequestContext, file: string): Promise<Job> {
@@ -220,7 +220,7 @@ test('a dense deck on the Import tab: the browser parses 12 MB and declines 80 M
     await page.evaluate(() => {
       location.hash = '#/library/import';
     });
-    await expect(page.getByText(/anything it cannot draw is listed on the import card/)).toBeVisible({
+    await expect(page.getByText(/anything it can’t draw is listed on the import card/)).toBeVisible({
       timeout: 30_000,
     });
 

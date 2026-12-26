@@ -39,7 +39,7 @@ export function applyHubEvent(
   } catch (err) {
     log?.warn(
       { err: (err as Error).message },
-      'a picture of the running service could not be journalled; the service goes on without it',
+      'a snapshot of the running service could not be journaled; the service continues without it',
     );
     return undefined;
   }

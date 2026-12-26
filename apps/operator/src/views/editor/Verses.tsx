@@ -708,7 +708,7 @@ export function PassageRow({ p, onClose }: { p: Presentation; onClose: () => voi
       {pasting && (
         <textarea
           aria-label="The words"
-          placeholder="Paste the words here. They are shared out over as many slides as they need."
+          placeholder="Paste the text here. It will be split across as many slides as needed."
           rows={4}
           value={words}
           onChange={(e) => {
@@ -826,7 +826,7 @@ export function SplitBar({ p, slide }: { p: Presentation; slide: Slide }) {
       />
       {marks.length > 1 &&
         tool(
-          `Move ${named(last)} to ${next ? 'next' : 'a new'} slide`,
+          `Move ${named(last)} to ${next ? 'the next' : 'a new'} slide`,
           () => act((q) => verseOn(q, slide.id)),
           () => showHover(faded(slide, (c, v) => c === last.chapter && v === last.verse)),
         )}

@@ -75,7 +75,7 @@ async function withdraw(i: InvitationRow): Promise<void> {
   const ok = await confirmDialog(
     'Withdraw the invitation?',
     i.email && !i.person
-      ? `${i.email} can then not sign in. You can invite them again.`
+      ? `${i.email} won’t be able to sign in anymore. You can invite them again.`
       : 'Its link or code stops working. You can make a new one.',
     'Withdraw',
     true,
@@ -146,7 +146,7 @@ export function PeopleLists(props: {
           type="search"
           className="people-find"
           aria-label="Find a person"
-          placeholder="Find a name, an address or a team"
+          placeholder="Find a name, email address, or team"
           value={q}
           onChange={(e) => props.onSearch(e.target.value)}
         />

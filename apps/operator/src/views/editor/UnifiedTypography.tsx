@@ -25,7 +25,7 @@ import {
 } from './textFormat.ts';
 
 /** Why a control that only works on characters is off. */
-const SELECT_FIRST = 'Select some characters first';
+const SELECT_FIRST = 'Select characters first';
 
 const CAPS = [
   { value: 'none', label: 'None' },
@@ -250,8 +250,8 @@ export function UnifiedTypography(props: {
               type="button"
               className={s.valign === v ? 'active' : ''}
               aria-pressed={s.valign === v}
-              aria-label={`Vertical align ${v}`}
-              title={`Vertical align ${v}`}
+              aria-label={`Align ${v}`}
+              title={`Align ${v}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => f.box('valign', v)}
             >

@@ -144,7 +144,7 @@ async function openSongWithOptions(page: Page, id: string): Promise<void> {
   await login(page, opOrigin(PORT));
   await page.goto(`${opOrigin(PORT)}/#/edit/${encodeURIComponent(id)}`);
   await expect.poll(async () => (await editorState(page).catch(() => undefined))?.id).toBe(id);
-  const canvasBtn = page.getByRole('button', { name: /Slide Canvas/ }).first();
+  const canvasBtn = page.getByRole('button', { name: /Slide canvas/ }).first();
   await expect(async () => {
     if (await canvasBtn.isVisible().catch(() => false)) await canvasBtn.click();
     await expect(page.locator('.canvasbox canvas').first()).toBeVisible({ timeout: 2_000 });
@@ -242,7 +242,7 @@ test('the options panel, slider fields and the multi-selection panel (ed1, as sh
   }
   const multi = page.locator('[data-multi-panel]');
   await expect(multi).toBeVisible();
-  await multi.getByRole('button', { name: 'Distribute horizontally' }).click();
+  await multi.getByRole('button', { name: 'Space evenly horizontally' }).click();
   await expect
     .poll(async () => {
       const [a, b, c] = await Promise.all(['a', 'b', 'c'].map((id) => objOf(page, id)));
@@ -447,7 +447,7 @@ test('the Look cuts keep every removed control reachable by keyboard: Style, Ben
   await look.locator('[aria-label="Text fill"]').focus();
   await page.keyboard.press('Enter');
   const picker = page.getByRole('dialog', { name: /Paint picker|Color picker/ });
-  const hex = picker.getByLabel('Hex color value');
+  const hex = picker.getByLabel('Hex color');
   await expect(hex).toBeVisible();
   await expect(picker.getByLabel('Opacity percentage')).toBeVisible();
   await hex.fill('#ff0000');

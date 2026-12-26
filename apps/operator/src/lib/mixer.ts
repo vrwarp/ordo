@@ -26,7 +26,7 @@ export type AmountField = 'lightAmt' | 'shadeAmt' | 'shapeAmt' | 'dustAmt' | 'sy
 export type ToneMode = 'dark' | 'light';
 
 export const MIX_LAYERS: readonly { id: MixLayer; name: string; none?: string }[] = [
-  { id: 'colors', name: 'Colours' },
+  { id: 'colors', name: 'Colors' },
   { id: 'field', name: 'Ground' },
   { id: 'light', name: 'Light', none: 'No light' },
   { id: 'shade', name: 'Shadow', none: 'No shadow' },

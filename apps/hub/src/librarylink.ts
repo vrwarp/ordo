@@ -491,11 +491,11 @@ export class LibraryLink implements LiveSource {
     const b = this.bundles.get(playlistId);
     if (!b) {
       if (why === 'unanswered')
-        throw new LiveRejection('The library did not answer; try Go live again in a moment');
+        throw new LiveRejection('The library did not respond; try Go live again in a moment.');
       throw new LiveRejection(
         this.state === 'failed'
-          ? 'The library has stopped and this playlist was never live before; restart the hub to go live with it'
-          : 'The library is restarting; try Go live again in a moment',
+          ? 'The library has stopped and this playlist was never live before; restart the hub to go live with it.'
+          : 'The library is restarting; try Go live again in a moment.',
       );
     }
     return {

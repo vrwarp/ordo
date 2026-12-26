@@ -201,9 +201,9 @@ async function audienceDraws(
  * is made. `n` is exactly 3 with moving on (the video slide is kept whole too) and 2 with it off.
  */
 function expectPictureLine(degraded: string[], n: 2 | 3): void {
-  const line = degraded.find((r) => r.includes(' no picture yet. '));
+  const line = degraded.find((r) => r.includes(' no image yet. '));
   expect(line, `W33 among ${JSON.stringify(degraded)}`).toBeDefined();
-  expect(line).toMatch(new RegExp(`^${n} slides of ".*" have no picture yet\\.`));
+  expect(line).toMatch(new RegExp(`^${n} slides of ".*" have no image yet\\.`));
 }
 
 /** How many slides a hub keeps whole: the video slide too when moving is on (B2). */

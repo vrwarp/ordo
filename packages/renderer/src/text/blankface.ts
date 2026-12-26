@@ -275,7 +275,7 @@ export function boxFont(face: BoxFace): Uint8Array {
 /** The sentinel's bytes: a box for .notdef, and every code point on one empty glyph of no advance. */
 export function blankFont(): Uint8Array {
   return boxFont({
-    family: 'Ordo Blank',
+    family: 'ordo Blank',
     glyphs: [{ advance: 500, box: [50, 0, 450, 700] }, { advance: 0 }],
     ranges: [[0, 0x10ffff, 1]],
   });

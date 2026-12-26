@@ -308,7 +308,7 @@ describe('media slides play are referenced and optional at goLive', () => {
         presentationId: 'd',
         slideId: 'a',
         reason:
-          '"Media clip" (slide video) is still processing; showing its poster; Go live again once it is ready',
+          '"Media clip" (slide video) is still processing; showing its poster. Go live again once it is ready.',
       },
       {
         cueIndex: 1,
@@ -336,7 +336,7 @@ describe('media slides play are referenced and optional at goLive', () => {
     );
     expect(r.media).toEqual({});
     expect(r.degraded?.map((d) => d.reason)).toEqual([
-      '"Media clip" (slide video) is still processing; the slide shows without it; Go live again once it is ready',
+      '"Media clip" (slide video) is still processing; the slide shows without it. Go live again once it is ready.',
     ]);
   });
 
@@ -360,7 +360,7 @@ describe('media slides play are referenced and optional at goLive', () => {
     const r = resolvePlaylist(inputs(lib, playlist('d'), imported), 'pl', { digest: localDigest });
     expect(Object.keys(r.media).sort()).toEqual(['pic', 'wall']);
     expect(r.degraded?.map((d) => d.reason)).toEqual([
-      '"Media clip" (slide background) is still processing; the slide shows without it; Go live again once it is ready',
+      '"Media clip" (slide background) is still processing; the slide shows without it. Go live again once it is ready.',
     ]);
     const cues = expandCues(r);
     expect(cues.map((c) => c.backgroundMediaId)).toEqual(['wall', 'pic']);
@@ -418,7 +418,7 @@ describe('media slides play are referenced and optional at goLive', () => {
     // Still processing, or failed.
     const named = { name: 'Organ prelude' };
     expect(go([media('music', 'audio', { ...named, state: 'processing' })]).degraded?.[0]?.reason).toBe(
-      '"Organ prelude" (the music of "Welcome loop") is still processing; the item plays without music; Go live again once it is ready',
+      '"Organ prelude" (the music of "Welcome loop") is still processing; the item plays without music. Go live again once it is ready.',
     );
     expect(go([media('music', 'audio', { ...named, state: 'failed' })]).degraded?.[0]?.reason).toBe(
       '"Organ prelude" (the music of "Welcome loop") failed; the item plays without music',

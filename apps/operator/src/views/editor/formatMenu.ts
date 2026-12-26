@@ -47,7 +47,7 @@ export const FORMATS: readonly { name: string; items: () => ContextMenuEntry[] }
           ['left', 'Left'],
           ['center', 'Center'],
           ['right', 'Right'],
-          ['justify', 'Justified'],
+          ['justify', 'Justify'],
         ] as const
       ).map(([align, label]) => ({
         label,

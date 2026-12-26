@@ -111,19 +111,19 @@ export function PlaylistItemRowContent({
             {itemTitle(item, lookup)}
           </span>
           {skipped && (
-            <span className="tag xs" title="Next steps over this item">
-              skipped
+            <span className="tag xs" title="Next skips this item">
+              Skipped
             </span>
           )}
           {unsaved && (
             <span className="tag amber xs" title="Unsaved changes in the editor">
-              unsaved
+              Unsaved
             </span>
           )}
           {bgBadge && (
             <span
               className="tag xs"
-              title={`From the background: ${bgBadge.title}`}
+              title={`From background: ${bgBadge.title}`}
               style={{
                 borderLeft: bgBadge.color ? `3px solid ${bgBadge.color}` : undefined,
                 opacity: 0.85,

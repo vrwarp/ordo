@@ -145,7 +145,7 @@ export function SelectedItemSlidePreview({
             className={showArrange ? 'on small' : 'ghost small'}
             aria-pressed={showArrange}
             onClick={() => setArrange(!showArrange)}
-            title="Show or hide the order of the song's sections"
+            title="Show or hide the order of the song’s sections"
           >
             <Icon name="arrange" size={12} />
             Arrange
@@ -518,7 +518,7 @@ export function PlaylistEditor(props: {
                     ? []
                     : [
                         {
-                          label: it.skipped ? "Don't skip" : 'Skip',
+                          label: it.skipped ? 'Don’t skip' : 'Skip',
                           disabled: locked,
                           onSelect: () => setItem(it.id, (x) => withSkipped(x, !it.skipped)),
                         },
@@ -539,7 +539,7 @@ export function PlaylistEditor(props: {
                   ...(it.kind === 'presentation' && it.backgroundMediaId
                     ? [
                         {
-                          label: "Use the presentation's own background",
+                          label: 'Use the presentation’s own background',
                           disabled: locked,
                           onSelect: () =>
                             setItem(it.id, (x) =>
@@ -749,7 +749,7 @@ export function PlaylistEditor(props: {
             <div className="pl-pane pl-pane-alt">
               <div className="pl-pane-head">
                 <span className="prop-section-title" style={{ margin: 0 }}>
-                  {props.locked ? 'Settings (read only during the service)' : 'Settings'}
+                  {props.locked ? 'Settings (read-only during the service)' : 'Settings'}
                 </span>
               </div>
               <div className="pl-pane-scroll">{itemSettings}</div>

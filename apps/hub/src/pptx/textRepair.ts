@@ -337,7 +337,7 @@ async function repairOne(
   const p = deps.lib.presentations.get(id);
   if (!p || !needsTextRepair(p)) return 'skipped';
   if (deps.locked(id)) return 'deferred';
-  const title = `“${logSafe(p.title, 80)}”`;
+  const title = `"${logSafe(p.title, 80)}"`;
   // The decks its pages come from, each with the highest page still held (`storedPagesOf`).
   const decks = new Map<string, number>();
   for (const imp of legacyPages(p)) decks.set(imp.fileId, Math.max(decks.get(imp.fileId) ?? 0, imp.page));

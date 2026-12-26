@@ -139,7 +139,7 @@ const other = (s: Side): Side => (s === 'mine' ? 'theirs' : 'mine');
 const DUPLICATES: MergeConflict = {
   level: 'presentation',
   key: '',
-  what: 'The presentation repeats a slide, section or object id, so the two versions cannot be combined.',
+  what: 'The presentation repeats a slide, section, or object ID, so the two versions can’t be combined.',
 };
 
 /** A presentation's sections, slides and arrangements by id; undefined when an id repeats. */
@@ -226,7 +226,7 @@ const SLIDE_FIELDS: Record<string, string> = {
   transition: 'the transition',
   build: 'what moves on it',
   pptx: 'the PowerPoint settings',
-  imported: 'the PowerPoint picture',
+  imported: 'the PowerPoint image',
   scripture: 'the scripture',
   audio: 'the sound',
 };
@@ -718,11 +718,11 @@ export function describe(o: SlideObject): string {
     return line ? `the text box “${clip(line)}”` : 'an empty text box';
   }
   if (o.type === 'image')
-    return o.play ? 'the video' : o.origin?.role === 'bg' ? 'the background picture' : 'the picture';
+    return o.play ? 'the video' : o.origin?.role === 'bg' ? 'the background image' : 'the image';
   return o.shape === 'rect'
     ? 'the rectangle'
     : o.shape === 'ellipse'
-      ? 'the ellipse'
+      ? 'the oval'
       : o.shape === 'line'
         ? 'the line'
         : 'the shape';

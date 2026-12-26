@@ -117,7 +117,7 @@ function FullScreenButton() {
 }
 
 const NO_NOTES = 'No speaker notes on this slide.';
-const NO_WORDS = '(no words on this slide)';
+const NO_WORDS = '(no text on this slide)';
 
 export default function LecternView(props: {
   view: StageView;
@@ -247,7 +247,7 @@ export default function LecternView(props: {
             title={
               followLive
                 ? 'This page follows the live slide. Press to stay on one slide.'
-                : 'Go back to the live slide and follow it'
+                : 'Go back to the live slide and follow it.'
             }
           >
             Follow live
@@ -324,7 +324,7 @@ export default function LecternView(props: {
             type="button"
             className="lectern-btn"
             onClick={onExitLectern}
-            title="Show the stage screen in this window"
+            title="Show the stage screen in this window."
           >
             Stage screen
           </button>
@@ -336,7 +336,7 @@ export default function LecternView(props: {
         <div className="lectern-whispers" role="status" aria-live="assertive">
           {activeWhispers.map((m) => (
             <div key={m.id} className="lectern-whisper-pill">
-              <span className="lectern-whisper-tag">MESSAGE</span>
+              <span className="lectern-whisper-tag">Message</span>
               <span>{m.text}</span>
             </div>
           ))}
@@ -379,7 +379,7 @@ export default function LecternView(props: {
       <main ref={bodyRef} className="lectern-body" style={{ fontSize: `${fontPx}px` }}>
         {!slides.length && !v.current && !v.notes ? (
           <div className="lectern-empty">
-            Nothing is on the screens. When a slide comes on, its words and your speaker notes appear here.
+            Nothing is on the screens. When a slide comes on, its text and your speaker notes appear here.
           </div>
         ) : flow === 'manuscript' && slides.length > 0 ? (
           <div className="lectern-manuscript" data-lectern-manuscript>
@@ -425,7 +425,7 @@ export default function LecternView(props: {
                       ? `Looking at slide ${activeSlide.number} · slide ${liveIndex + 1} is live`
                       : `Slide ${activeSlide.number} · not on the screens yet`
                     : v.audienceBlank
-                      ? 'Audience blank · they do not see these words'
+                      ? 'Audience blank · they don’t see this text'
                       : 'On the audience screen now'}
                 </div>
                 <div className="lectern-ref-text" dir="auto">

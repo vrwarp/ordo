@@ -169,8 +169,8 @@ export function ThemeDialog({ p, onClose }: { p: Presentation; onClose: () => vo
             {slides === 1
               ? 'Changes the titles, words and plain background of the slide. '
               : `Changes the titles, words and plain backgrounds of all ${slides} slides. `}
-            Pictures and artwork stay as they are, and so do words over a picture and anything styled
-            differently, unless they could not be read.
+            Images and artwork stay as they are, and so do text over an image and anything styled differently,
+            unless they could not be read.
           </span>
           <button type="button" onClick={onClose}>
             Cancel

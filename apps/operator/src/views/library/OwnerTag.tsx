@@ -26,17 +26,17 @@ export function OwnerTag({ access }: { access: ItemAccess }) {
       )}
       {view && (
         <span className="tag" data-view-only title="Booth can use this deck, but not change it.">
-          view only
+          view-only
         </span>
       )}
     </>
   );
 }
 
-/** The same as words, for a list too narrow for tags: "Maria Santos · view only"; empty for the church's own. */
+/** The same as words, for a list too narrow for tags: "Maria Santos · view-only"; empty for the church's own. */
 export function ownerText(access: ItemAccess): string {
   const { owner } = access;
-  return [owner && (owner.name || 'Someone'), !mayEdit(access) && 'view only'].filter(Boolean).join(' · ');
+  return [owner && (owner.name || 'Someone'), !mayEdit(access) && 'view-only'].filter(Boolean).join(' · ');
 }
 
 /** `ownerText` under a name. */

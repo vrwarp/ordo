@@ -121,7 +121,7 @@ export function LoopDeckBanner(props: {
     <div className="banner blue row" style={{ margin: 8, flexWrap: 'wrap', gap: 6 }} data-loop-banner>
       <span className="grow">
         PowerPoint plays this deck as a loop: on the Audience screens it moves on by itself, and the Stage
-        screen and the Bottom-third stream show none of its words.
+        screen and the Lower-third stream show none of its text.
       </span>
       <button
         type="button"
@@ -186,15 +186,15 @@ export function PptxReportView(props: {
         </ul>
       ) : (
         <span data-legacy>
-          Imported as pictures: its text is not editable. Re-import from PowerPoint to make the slides
-          editable.
+          Imported as images: text isn’t editable. Re-import from PowerPoint to make the slides editable.
         </span>
       )}
       {r.whole ? <span data-whole>{wholeLine(r.whole, props.deviceCanBake)}</span> : null}
       {r.rasters ? <span data-rasters>{rasterDrawnLine(r.rasters.shapes, r.rasters.pictures)}</span> : null}
       {r.native && r.pages > 0 && (
         <span>
-          {plural(r.pages, 'picture slide')} from an earlier import: a re-import makes them editable.
+          {plural(r.pages, 'image slide')} from an earlier import: re-importing makes{' '}
+          {r.pages === 1 ? 'it' : 'them'} editable.
         </span>
       )}
       {r.loop && (
@@ -202,11 +202,11 @@ export function PptxReportView(props: {
           <span>
             PowerPoint plays this deck as a loop, so it came in as an announcement loop. On the Audience
             screens each slide moves on by itself after its time and starts over after the last. While it
-            runs, the Stage screen shows “Service Starting Soon” and the Bottom-third stream shows nothing.
+            runs, the Stage screen shows “Service starting soon” and the Lower-third stream shows nothing.
           </span>
           <span>
-            If people should read its words (song lyrics, sermon points), treat it as slides: you move through
-            it yourself, and its words show on every screen.
+            If people should read its text (song lyrics, sermon points), treat it as slides: you advance
+            through it manually, and its text shows on every screen.
           </span>
           <button
             type="button"
@@ -221,7 +221,7 @@ export function PptxReportView(props: {
       )}
       {r.hidden > 0 && (
         <span className="muted">
-          {plural(r.hidden, 'hidden slide')}: Next skips {r.hidden === 1 ? 'it' : 'them'}, a click in the
+          {plural(r.hidden, 'hidden slide')}: Next skips {r.hidden === 1 ? 'it' : 'them'}, but clicking in the
           slide grid still shows {r.hidden === 1 ? 'it' : 'them'}.
         </span>
       )}
@@ -238,8 +238,8 @@ export function PptxReportView(props: {
       )}
       {r.missing > 0 && (
         <div className="banner small" data-missing>
-          {plural(r.missing, 'slide')} {r.missing === 1 ? 'has' : 'have'} something ordo cannot draw: it is
-          left out, and the slide's PowerPoint options say what.
+          {plural(r.missing, 'slide')} {r.missing === 1 ? 'has' : 'have'} something ordo can’t draw: it was
+          left out, and {r.missing === 1 ? 'the slide’s' : 'each slide’s'} PowerPoint options list what.
         </div>
       )}
       {r.failed > 0 && (
@@ -250,7 +250,7 @@ export function PptxReportView(props: {
       )}
       <ImportMissingFonts
         families={props.missingFonts}
-        heading="Fonts not uploaded to this hub (lines can break elsewhere than in PowerPoint):"
+        heading="Fonts not uploaded to this hub (lines may break differently than in PowerPoint):"
         headingSame="Fonts not uploaded to this hub:"
         plain={(f) => f}
       />
@@ -283,7 +283,7 @@ export function PptxReportView(props: {
             {r.log.map((l, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: the log is fixed until the next import
               <li key={i}>
-                {l.warn && <span className="tag amber">warning</span>} {l.text}
+                {l.warn && <span className="tag amber">Warning</span>} {l.text}
               </li>
             ))}
           </ul>
@@ -293,7 +293,7 @@ export function PptxReportView(props: {
         <div className="col" style={{ gap: 4 }} role="status" data-reimport-status>
           <span>
             {run?.state === 'queued'
-              ? 'The re-import waits for its turn.'
+              ? 'The re-import is queued.'
               : `Re-importing from PowerPoint (${Math.round((run?.progress ?? 0) * 100)}%).`}
           </span>
           <JobProgress value={run?.progress ?? 0} label="Re-import from PowerPoint" />
@@ -316,12 +316,12 @@ export function PptxReportView(props: {
       </button>
       <span className="muted">
         {props.closed
-          ? 'Only someone who can edit this deck re-imports it.'
+          ? 'Only someone who can edit this deck can re-import it.'
           : props.readOnly
             ? 'The presentation can be re-imported after the service.'
             : running && !whole
-              ? 'A slide of this presentation is being rebuilt from PowerPoint.'
-              : 'Converts the stored PowerPoint file again: slides not edited in ordo and picture slides are rebuilt.'}
+              ? 'A slide in this presentation is being rebuilt from PowerPoint.'
+              : 'Converts the stored PowerPoint file again: unedited slides and image slides are rebuilt.'}
       </span>
     </section>
   );
@@ -427,7 +427,7 @@ export function ReimportDialogView(props: {
         )}
         {sum && (
           <>
-            <span>ordo converts the PowerPoint file this presentation was imported from again.</span>
+            <span>ordo will convert the original PowerPoint file again.</span>
             <ul style={{ margin: 0, paddingLeft: 18 }} data-plan>
               {sum.rebuild > 0 && (
                 <li>
@@ -437,14 +437,14 @@ export function ReimportDialogView(props: {
               )}
               {sum.pages > 0 && (
                 <li>
-                  {plural(sum.pages, 'picture slide')}{' '}
+                  {plural(sum.pages, 'image slide')}{' '}
                   {sum.pages === 1 ? 'becomes an editable slide' : 'become editable slides'}.
                 </li>
               )}
               {sum.keptEdited > 0 && (
                 <li>
                   {plural(sum.keptEdited, 'slide')} edited in ordo {sum.keptEdited === 1 ? 'stays' : 'stay'}{' '}
-                  as {sum.keptEdited === 1 ? 'it is' : 'they are'} ('Reset slide from PowerPoint' rebuilds
+                  as {sum.keptEdited === 1 ? 'it is' : 'they are'} (“Reset slide from PowerPoint” rebuilds
                   one).
                 </li>
               )}
@@ -467,7 +467,7 @@ export function ReimportDialogView(props: {
               <fieldset className="col" style={{ gap: 4 }} data-made-editable>
                 <legend>Slides made editable before</legend>
                 <span className="muted">
-                  Their page picture and the text boxes that repeat the PowerPoint text are replaced by the
+                  Their page image and the text boxes that repeat the PowerPoint text are replaced by the
                   rebuilt slide; anything else on them, the text boxes you added included, stays on top. A
                   slide whose text you corrected in ordo stays as it is, so the old wording does not come
                   back. Keep a slide to leave it as it is.
@@ -484,7 +484,7 @@ export function ReimportDialogView(props: {
             )}
             {!changes && (
               <span role="status">
-                Nothing to re-import: no slide comes unedited from the PowerPoint file.
+                Nothing to re-import: there are no unedited slides from the PowerPoint file.
               </span>
             )}
             <span className="muted">

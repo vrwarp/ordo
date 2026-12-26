@@ -496,7 +496,7 @@ export function TableCanvasOverlay({
           type="button"
           className={`tbl-append-col${handles && coarse ? ' coarse' : ''}`}
           aria-label="Add column"
-          title="Add column to right"
+          title="Add column to the right"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();

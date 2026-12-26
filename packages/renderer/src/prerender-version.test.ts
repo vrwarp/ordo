@@ -659,7 +659,7 @@ const RECORDED = {
   // Then the search for a word's ends moved from text/cursor.ts to text/wordRange.ts (0.29.0): the same pixels.
   // Slide transitions and animations (design/36; same pixels, PRERENDER_VERSION unchanged): what moves is drawn on the live layers
   // only (parts.ts and transition-*.ts, excluded above), and a picture holds the finished slide.
-  digest: '7bda35f4f2c361824f1b02b4d1edbcd2b6efdd122ab4220381c19505d158eab7',
+  digest: '2fd8afc590cfa0b4fba93d38a84772e65c1b92398e744a549d62f58598b2d42a',
 };
 
 /** The source without comments and layout. */

@@ -299,7 +299,7 @@ export class Store {
         async function* (s: AsyncIterable<Buffer>) {
           for await (const c of s) {
             added += c.length;
-            if (added > max) throw new HttpError(413, 'too_large', 'Chunk exceeds the declared upload size');
+            if (added > max) throw new HttpError(413, 'too_large', 'Chunk exceeds the declared upload size.');
             yield c;
           }
         },

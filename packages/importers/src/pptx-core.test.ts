@@ -204,7 +204,7 @@ describe('what an import still cuts is said once, in owner words (design/29 sect
   });
 
   it('words W9 for a slide, several slides and a design, and W10 for one slide and several', () => {
-    const save = 'In PowerPoint, save the artwork as a picture and import again.';
+    const save = 'In PowerPoint, save the artwork as an image and import again.';
     expect(cutLine('detail', [89])).toBe(
       `Slide 89 has too much drawing detail for ordo to read, so only its text was imported. ${save}`,
     );

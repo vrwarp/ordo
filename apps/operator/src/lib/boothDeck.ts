@@ -66,8 +66,8 @@ export function removeFolderText(name: string, a: ItemAccess, decks: number): st
     decks === 0
       ? ''
       : decks === 1
-        ? ' The deck in it leaves Booth too, unless it is shared with Booth itself.'
-        : ` The ${decks} decks in it leave Booth too, except those shared with Booth themselves.`;
+        ? ' The deck in it leaves Booth too, unless it’s shared with Booth separately.'
+        : ` The ${decks} decks in it leave Booth too, except those shared with Booth separately.`;
   const stays = a.owner
     ? `Nothing is deleted: the folder stays with ${a.mine ? 'you' : a.owner.name || 'its owner'} in Decks.`
     : 'Nothing is deleted: everyone in Decks still has it.';

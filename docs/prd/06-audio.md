@@ -1,6 +1,6 @@
 # PRD 06: Audio
 
-The venue uses a multichannel USB audio interface on the presentation PC into the house
+The venue uses a multichannel USB audio interface on the booth computer into the house
 mixer. The exact device is not chosen; the design treats any device Chrome enumerates as a
 multichannel output.
 
@@ -23,7 +23,7 @@ Click tracks and stems are out of scope; the channel matrix does not preclude th
 - Master gain and mute in the operator bottom bar, with per-source meters.
 - Fade out on clear-all-to-black and on End service, 500 ms.
 
-## Behaviour
+## Behavior
 
 - Audio for a video plays from the same decoded media as the picture, so A/V stays in sync.
 - Audio starts on GO with the first frame.

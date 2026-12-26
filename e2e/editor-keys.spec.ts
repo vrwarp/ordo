@@ -79,7 +79,7 @@ test('the editor by keyboard: radio arrows, Enter on buttons, Ctrl+Z after a for
     expect((await editorState(page)).objectId).toBe(note.id);
   }).toPass({ timeout: 15_000 });
   await page.getByRole('button', { name: 'More object options' }).click();
-  await page.locator('summary', { hasText: 'Lists, indents & paragraph spacing' }).click();
+  await page.locator('summary', { hasText: 'Lists, indents, and paragraph spacing' }).click();
   const bar = page.getByRole('toolbar', { name: 'Typography' });
   const bold = bar.getByRole('button', { name: 'Bold' });
   const field = page.locator('#ordo-text-editor');
@@ -469,14 +469,14 @@ test('in the Speaker Notes view no key acts on the text box or picture selected 
   await expect(page.locator('[data-notes-dock]')).toHaveAttribute('data-notes-dock', 'expanded');
   await page
     .locator('.ed-slides')
-    .getByRole('button', { name: /^Speaker Notes/ })
+    .getByRole('button', { name: /^Speaker notes/ })
     .click();
   await expect(studio).toHaveCount(1, { timeout: 20_000 });
   await keysLeaveHiddenSlide(page, 'welcome', before, 'words', studio);
 
   // 2. Back on the canvas the keys are the canvas's again: ArrowRight nudges the box, Ctrl+Z takes it back.
   await page
-    .getByRole('button', { name: /Slide Canvas/ })
+    .getByRole('button', { name: /Slide canvas/ })
     .first()
     .click();
   await expect(studio).toHaveCount(0);
@@ -494,7 +494,7 @@ test('in the Speaker Notes view no key acts on the text box or picture selected 
   await copyOnCanvas(page, 'welcome', { id: 'photo', box: picture });
   await page
     .locator('.ed-slides')
-    .getByRole('button', { name: /^Speaker Notes/ })
+    .getByRole('button', { name: /^Speaker notes/ })
     .click();
   await expect(studio).toHaveCount(1, { timeout: 20_000 });
   await keysLeaveHiddenSlide(page, 'welcome', before, 'photo', studio);
@@ -567,12 +567,12 @@ test('in the Lyric Script no key acts on the lyric box selected on the hidden ca
 
   // The lyric box selected and copied on the canvas, then the Lyric Script: what the canvas selected stays
   // selected.
-  await page.getByRole('button', { name: 'Slide Canvas', exact: true }).click();
+  await page.getByRole('button', { name: 'Slide canvas', exact: true }).click();
   await expect(page.locator('.canvasbox canvas').first()).toBeVisible({ timeout: 20_000 });
   await frames(page);
   await selectOnCanvas(page, lyric);
   await copyOnCanvas(page, slide.id, lyric);
-  await page.getByRole('button', { name: 'Lyric Script', exact: true }).click();
+  await page.getByRole('button', { name: 'Lyric script', exact: true }).click();
   await expect(script).toHaveCount(1, { timeout: 20_000 });
   await keysLeaveHiddenSlide(page, slide.id, slide.objects, lyric.id, script);
 });

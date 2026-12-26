@@ -356,7 +356,7 @@ export function heavyForm(full: Slide, opts: HeavyOptions): HeavyResult {
       return refuse(
         full,
         'standin',
-        `the simple copy of the slide would pass ${STAND_IN_BYTES_MAX / 1024} KiB even with its words cut`,
+        `the simple copy of the slide would exceed ${STAND_IN_BYTES_MAX / 1024} KB even with its text cut`,
       );
     return { ok: true, file, standIn: bounded.slide, uses, cut: bounded.cut };
   } catch (e) {

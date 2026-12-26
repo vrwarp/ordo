@@ -376,12 +376,12 @@ export class RasterBrowser {
       { url: pathToFileURL(html).href },
       sessionId,
     );
-    if (r.errorText) throw new Error(`could not open the picture page: ${r.errorText}`);
+    if (r.errorText) throw new Error(`could not open the image page: ${r.errorText}`);
     // The script is a synchronous tag: once the document's scripts have run, the api exists.
     const ready = await this.evaluate<boolean>(
       `new Promise((ok) => { const t = Date.now(); const poll = () => typeof window.__raster === 'object' ? ok(true) : Date.now() - t > 15000 ? ok(false) : setTimeout(poll, 20); poll(); })`,
     );
-    if (!ready) throw new Error('the picture page did not start');
+    if (!ready) throw new Error('the image page did not start');
     this.fontsKey = '';
   }
 
@@ -392,7 +392,7 @@ export class RasterBrowser {
     }>('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, this.sessionId);
     if (r.exceptionDetails) {
       const d = r.exceptionDetails;
-      throw new Error(`the picture page failed: ${(d.exception?.description ?? d.text).split('\n')[0]}`);
+      throw new Error(`the image page failed: ${(d.exception?.description ?? d.text).split('\n')[0]}`);
     }
     return r.result.value as T;
   }
@@ -423,7 +423,7 @@ export class RasterBrowser {
       });
     const cancelTimer = setTimer(() => {
       timedOut = true;
-      this.fail(new Error('the picture took too long'));
+      this.fail(new Error('the image took too long'));
     }, o.deadlineMs ?? RASTER_PAGE_MS);
     const onAbort = () => this.fail(new Error('stopped'));
     o.signal?.addEventListener('abort', onAbort, { once: true });
@@ -446,7 +446,7 @@ export class RasterBrowser {
       await this.evaluate('window.__raster.release()');
       const png = Buffer.concat(parts);
       if (png.length !== r.bytes || png.length < 33 || png[25] !== 6)
-        return { ok: false, reason: 'page', detail: 'the picture is not an RGBA PNG' };
+        return { ok: false, reason: 'page', detail: 'the image is not an RGBA PNG' };
       return {
         ok: true,
         png: new Uint8Array(png.buffer, png.byteOffset, png.length),

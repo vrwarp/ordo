@@ -34,7 +34,7 @@ function About({ a, onClose }: { a: Extract<Ask, { do: 'share' | 'move' }>; onCl
   // biome-ignore lint/correctness/useExhaustiveDependencies: said once, when it goes
   useEffect(() => {
     if (!gone) return;
-    toast(`“${had.current}” is not here for you any more. It was deleted, or nobody shares it with you now.`);
+    toast(`“${had.current}” is no longer available. It was deleted or is no longer shared with you.`);
     onClose();
   }, [gone]);
   const name = item ?? had.current ?? '';

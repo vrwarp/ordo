@@ -137,7 +137,7 @@ describe('picture sheets: composites (M9, decor-conv)', () => {
       box: { w: 48, h: 48 },
     });
     expect(s.sheets![0]!.objects.every((o) => o.origin?.src === 'pptx')).toBe(true);
-    expect(s.notes).toContain("64 pictures are drawn as 1 picture(s) (the slide's object budget)");
+    expect(s.notes).toContain("64 images are drawn as 1 image(s) (the slide's object budget)");
     // The cells' parts stay in the deck's media: the sheet is made of them, and they come back on failure.
     expect(out.media.map((m) => m.part)).toEqual(['ppt/media/photo-a.png', 'ppt/media/photo-b.png']);
     // An importer that cannot make sheets asks for none: every picture its own object.
@@ -268,7 +268,7 @@ describe('picture sheets: atlas (M9, decor-conv)', () => {
     expect(s.sheets![0]!.uses).toContain(o0.id);
     checkSheet(atlas);
     expect(Slide.safeParse(s.slide).success).toBe(true);
-    expect(s.notes).toContain("3 pictures are drawn from one picture (the slide's picture budget)");
+    expect(s.notes).toContain("3 images are drawn from one image (the slide's image budget)");
   });
 });
 

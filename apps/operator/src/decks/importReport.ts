@@ -26,12 +26,12 @@ export function worthALook(
   },
 ): string[] {
   const out: string[] = [];
-  if (more.asPictures) out.push('The slides came in as pictures, so their words cannot be edited.');
+  if (more.asPictures) out.push('The slides were imported as images, so their text can’t be edited.');
   if (!r) return out;
-  if (r.finishLater) out.push('Some slides show only their words for now. The rest is added later.');
+  if (r.finishLater) out.push('Some slides show only their text for now. The rest will be added later.');
   const drawing = more.drawing?.state;
   if (r.pending && drawing !== 'done' && drawing !== 'failed')
-    out.push('Some pictures are still being drawn. You can open the deck now.');
+    out.push('Some images are still being rendered. You can open the deck now.');
   const undrawn = drawing === 'failed' ? r.pending : drawing === 'done' ? loFailed(more.drawing) : 0;
   const missing = Math.max(more.missing, undrawn);
   if (missing) out.push(`Something is missing on ${plural(missing, 'slide')}.`);
@@ -39,8 +39,8 @@ export function worthALook(
   if (whole)
     out.push(
       r.libreoffice === false
-        ? `${plural(whole, 'slide')} kept only the words.`
-        : `${plural(whole, 'slide')} came in as ${whole === 1 ? 'a picture' : 'pictures'}, so the words cannot be edited.`,
+        ? `${plural(whole, 'slide')} kept only text.`
+        : `${plural(whole, 'slide')} came in as ${whole === 1 ? 'an image' : 'images'}, so the text can’t be edited.`,
     );
   const differ = [
     ...(more.differ ? [plural(more.differ, 'slide')] : []),
@@ -93,6 +93,6 @@ export function importReport(
 
 /** What is said when an import whose box was closed is over. */
 export function finishedLine(done: readonly ImportedDeck[], total: number): string {
-  if (total > 1) return `${done.length} of ${total} decks are imported.`;
-  return done[0] ? `“${done[0].title}” is imported.` : 'The import is done.';
+  if (total > 1) return `Imported ${done.length} of ${total} decks.`;
+  return done[0] ? `Imported “${done[0].title}”.` : 'Import complete.';
 }

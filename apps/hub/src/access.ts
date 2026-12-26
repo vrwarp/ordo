@@ -585,8 +585,7 @@ export class AccessStore {
   needFolder(v: Viewer, folder: string): void {
     if (v.kind === 'all') return;
     const have = this.level(v, 'folder', folder);
-    if (!have)
-      throw new HttpError(404, 'no_folder', 'This folder is not there any more. Choose another one.');
+    if (!have) throw new HttpError(404, 'no_folder', 'This folder no longer exists. Choose another one.');
     if (!atLeast(have, 'edit'))
       throw new HttpError(403, 'view_only', 'You can look at this folder but not put anything into it.');
   }
@@ -1080,7 +1079,7 @@ export class AccessStore {
       throw new HttpError(
         409,
         'has_files',
-        'This person still has decks, folders or pictures. Hand them over to someone else first.',
+        'This person still has decks, folders, or images. Transfer them to someone else first.',
       );
     this.rememberSharesWith('user', id);
     this.q(`DELETE FROM shares WHERE with_kind = 'user' AND with_id = ?`).run(id);
@@ -1092,7 +1091,7 @@ export class AccessStore {
     // An import of theirs still on its way fails, for good: its row says so, or the next start would find it without an owner
     // and give it to the church (`adopt`). Work on a deck or picture that is there goes on: it is somebody else's by now.
     this.q(
-      `UPDATE jobs SET state = 'failed', error = 'Whoever started this has no account any more', updated_at = ?
+      `UPDATE jobs SET state = 'failed', error = 'Whoever started this no longer has an account.', updated_at = ?
          WHERE state IN ('queued','running') AND id IN (SELECT id FROM owners WHERE user_id = ? AND kind = 'job')
            AND json_extract(payload, '$.presentationId') IS NULL AND json_extract(payload, '$.mediaId') IS NULL`,
     ).run(new Date().toISOString(), id);

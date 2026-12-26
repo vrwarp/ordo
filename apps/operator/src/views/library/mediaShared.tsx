@@ -230,7 +230,7 @@ export function MediaPreview({
             {listen.playing ? 'Stop' : 'Listen'}
           </button>
         ) : (
-          <span className="muted">Audio can be played on the venue PC.</span>
+          <span className="muted">Audio can be played on the booth computer.</span>
         ))}
       <div className="muted small" style={{ marginTop: 8 }}>
         {mediaFacts(m)}

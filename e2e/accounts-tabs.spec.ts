@@ -103,7 +103,7 @@ async function makeDeck(page: Page, title: string, slides: Slide[]): Promise<str
 }
 async function openDeck(page: Page, id: string): Promise<void> {
   await page.goto(`${DECKS}/#/edit/${id}`);
-  await expect(page.getByLabel('Presentation title')).toBeVisible();
+  await expect(page.getByLabel('Deck title')).toBeVisible();
 }
 const signOut = async (page: Page): Promise<void> => {
   await page.locator('[data-account]').first().click();
@@ -238,7 +238,7 @@ test('a show goes on while its person signs in again in a second window, and eve
 
     await endSignIns(ruth);
     const card = maria.locator('[data-session-expired]');
-    await expect(card).toContainText('Your show goes on until you end it');
+    await expect(card).toContainText('Your presentation will continue until you end it');
     // The PIN is another sign-in: it says what it would do before anybody can type one.
     await card.locator('[data-use-pin]').click();
     await expect(card).toContainText('Your show ends.');
@@ -398,7 +398,7 @@ test('the last words before a reload are offered again', async ({ browser }) => 
     await openDeck(maria, await makeDeck(maria, 'Sermon', [{ id: 'one', objects: [], notes: '' }]));
     hub.kill();
     maria.on('dialog', (d) => void d.accept());
-    await maria.getByLabel('Presentation title').focus();
+    await maria.getByLabel('Deck title').focus();
     await maria.keyboard.press('End');
     await maria.keyboard.type(' about the last word');
     await maria.reload();

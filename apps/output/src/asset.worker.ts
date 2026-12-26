@@ -394,7 +394,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
       if (!go) return;
       let decodeStartAt: number | undefined;
       const timer = setTimeout(
-        () => abort.abort(new UnavailableError('picture read timed out')),
+        () => abort.abort(new UnavailableError('image read timed out')),
         PICTURE_READ_TIMEOUT_MS,
       );
       try {
@@ -407,7 +407,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
         const why =
           refusePicture(blob.size, ph) ??
           (ph && !pictureAspectOk(ph.width, ph.height, w, h) ? 'not the window aspect' : null);
-        if (why) throw new RefusedPicture(`picture ${job.hash.slice(0, 8)}: ${why}`);
+        if (why) throw new RefusedPicture(`image ${job.hash.slice(0, 8)}: ${why}`);
         steps.check();
         // Never above the window: a narrower window decodes at exactly its own size (the aspect check allows one
         // pixel, so the bitmap fits and covers the frame the render worker checks); never upscaled here.
@@ -536,7 +536,7 @@ function decodeOrFail(job: PictureJob, run: Run, settled: (r: DecodeResult<Image
       () =>
         settled({
           ok: false,
-          error: 'chaos: picture failed',
+          error: 'chaos: image failed',
           cause: 'invalid',
           decodeStartAt: r.decodeStartAt,
           decodeEndAt: monoNow(),

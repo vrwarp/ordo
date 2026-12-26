@@ -129,7 +129,7 @@ describe('the history of access', () => {
     ],
     [
       { what: 'refused', about: 'ann@example.org: invitation_ended' },
-      'ann@example.org could not sign in: the invitation was used already, withdrawn, or ran out.',
+      'ann@example.org could not sign in: the invitation was already used, withdrawn, or expired.',
     ],
     [
       { who: 'Ann', what: 'refused', about: 'Booth is not open to them' },
@@ -152,7 +152,7 @@ describe('the history of access', () => {
     ],
     [
       { what: 'person', about: 'Ruth: admin, named in ORDO_ADMIN_EMAILS' },
-      "Ruth is an admin, as the settings of the church's server say (ORDO_ADMIN_EMAILS).",
+      'Ruth is an admin in the hub settings (ORDO_ADMIN_EMAILS).',
     ],
     [
       { who: 'Ruth', what: 'person', about: 'Maria: Decks, Booth: run; suspended' },
@@ -208,7 +208,7 @@ describe('the history of access', () => {
     ],
     [
       { who: 'Ruth', what: 'account_removed', about: 'Tom: tom@example.org' },
-      'Ruth removed a Google account of Tom: tom@example.org.',
+      'Ruth removed a Google account from Tom: tom@example.org.',
     ],
     [
       { who: 'Ruth', what: 'account_removed', about: 'Ruth: ruth@example.org' },
@@ -280,14 +280,14 @@ describe('people', () => {
     const tom = person({ name: 'Tom', accounts: [work, home] });
     const { title, text } = removeAccountWords(tom, work, false);
     expect(title).toBe('Remove tom@example.org?');
-    expect(text).toMatch(/^Tom cannot sign in with it any more, only with tom\.home@example\.org\./);
-    expect(text).toContain('They are signed out everywhere');
+    expect(text).toMatch(/^Tom won’t be able to sign in with it anymore, only with tom\.home@example\.org\./);
+    expect(text).toContain('They’ll be signed out everywhere');
     expect(text).toContain('Others will see the address tom.home@example.org.');
     expect(text).not.toMatch(/ORDO_ADMIN_EMAILS|service/);
     expect(removeAccountWords(tom, home, false).text).not.toContain('Others will see');
     const own = removeAccountWords({ ...tom, booth: 'run' }, { ...work, pinnedAdmin: true }, true).text;
-    expect(own).toContain('You are signed out everywhere but here.');
-    expect(own).toContain('If you run a service now, wait until it has ended.');
+    expect(own).toContain('You’ll be signed out everywhere except here.');
+    expect(own).toContain('If you’re running a service right now, wait until it ends.');
     expect(own).toContain('ORDO_ADMIN_EMAILS');
   });
 

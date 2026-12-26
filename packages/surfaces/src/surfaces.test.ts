@@ -434,7 +434,7 @@ describe('ProPresenter dynamic velocity and show-control features', () => {
       direction: 'out',
       status: 'dropped',
       quickq: 'QuickQ PB 1 · Go',
-      detail: 'Test — MIDI is off',
+      detail: 'Test: MIDI is off',
     });
 
     // Inject fake Web MIDI access with two connected outputs

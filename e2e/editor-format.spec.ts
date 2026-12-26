@@ -169,7 +169,7 @@ test('number verses starting at 17', async ({ page }) => {
   const field = page.locator('#ordo-text-editor');
   await field.fill(NUMBERED.join('\n'));
   await page.getByRole('button', { name: 'More object options' }).click();
-  await page.locator('summary', { hasText: 'Lists, indents & paragraph spacing' }).click();
+  await page.locator('summary', { hasText: 'Lists, indents, and paragraph spacing' }).click();
   await select(page, 0, NUMBERED.join('\n').length);
   await page.getByRole('combobox', { name: 'List', exact: true }).click();
   await page.getByRole('option', { name: 'Numbers 1. 2. 3.', exact: true }).click();
@@ -203,7 +203,7 @@ test('write an RTL Hebrew line', async ({ page }) => {
   await select(page, end, end);
   await page.keyboard.type(`\n${HEBREW}`);
   await page.getByRole('button', { name: 'More object options' }).click();
-  await page.locator('summary', { hasText: 'Lists, indents & paragraph spacing' }).click();
+  await page.locator('summary', { hasText: 'Lists, indents, and paragraph spacing' }).click();
   await select(page, end + 1, end + 1 + HEBREW.length);
   const dir = page.getByRole('radiogroup', { name: 'Direction' });
   await dir.getByRole('radio', { name: 'Right to left' }).click();
@@ -240,7 +240,7 @@ test('text overflow: the edge and the note, then Shrink to fit, Clip to box and 
   const end = ANNOUNCEMENT_TEXT.length;
   await select(page, end, end);
   await page.keyboard.type(`\n${tooFull}`);
-  const warn = page.getByText('Text does not fit: set Text overflow to Shrink to fit or enlarge the box.');
+  const warn = page.getByText('Text doesn’t fit: set Text overflow to Shrink to fit, or enlarge the box.');
   await expect(warn).toBeVisible();
   await expect.poll(() => guides(page, 'text-overflow')).toHaveLength(1);
   const edge = (await guides(page, 'text-overflow'))[0]!;
@@ -250,13 +250,13 @@ test('text overflow: the edge and the note, then Shrink to fit, Clip to box and 
   await page.getByRole('button', { name: 'More object options' }).click();
   const overflow = page.getByRole('radiogroup', { name: 'Text overflow' });
   const choice = (name: string) => overflow.getByRole('radio', { name, exact: true });
-  const refit = page.getByRole('button', { name: 'Re-fit text' });
+  const refit = page.getByRole('button', { name: 'Refit text' });
   await expect(choice('Show all text')).toBeChecked();
   await expect(refit).toBeHidden();
   // The panel's own warning is beside the name, so that the choices stay where they are when it goes.
   const hint = page.getByRole('button', { name: 'Does not fit' });
   await hint.click();
-  await expect(page.getByRole('dialog', { name: 'Does not fit' })).toContainText('Text does not fit');
+  await expect(page.getByRole('dialog', { name: 'Does not fit' })).toContainText('Text doesn’t fit');
   await page.keyboard.press('Escape');
   const top = (await overflow.boundingBox())!.y;
   await choice('Shrink to fit').click();
@@ -274,7 +274,7 @@ test('text overflow: the edge and the note, then Shrink to fit, Clip to box and 
   // After the reload the box fits, and the editor says nothing.
   await openSlide(page, 2);
   await selectText(page, note);
-  await expect(page.getByText(/Text does not fit/)).toBeHidden();
+  await expect(page.getByText(/Text doesn’t fit/)).toBeHidden();
   expect(await guides(page, 'text-overflow')).toEqual([]);
 
   // 'Clip to box' by the arrow keys: no warning, one undo step, and the fields saved are the choice's alone.
@@ -486,7 +486,7 @@ test('canvas-first floating bar, unified PaintPopover gradients, and stage outpu
   await fbar.getByRole('button', { name: 'Shape fill' }).click();
   const pop = page.getByRole('dialog', { name: 'Paint picker' });
   await expect(pop).toBeVisible();
-  await expect(pop.getByText('Deck and theme colors')).toBeVisible();
+  await expect(pop.getByText('Presentation and theme colors')).toBeVisible();
   await pop.getByRole('tab', { name: 'Linear' }).click();
   await expect(pop.getByText('Gradient', { exact: true })).toBeVisible();
   await expect(pop.getByText('Color 1')).toBeVisible();

@@ -242,7 +242,7 @@ export function TableBar({ o, off, range, tailActions }: ObjectBarContext) {
               onSelect: () => cellRange && mergeTableCells(o.id, cellRange),
             },
             {
-              label: 'Split cell',
+              label: 'Unmerge cell',
               disabled: !canSplit,
               onSelect: () => cell !== undefined && splitTableCell(o.id, cell),
             },
@@ -616,7 +616,7 @@ function TableSectionBody({ o, readOnly, revised }: ObjectSectionContext & { rev
                 key={v}
                 type="button"
                 className={`small${curValign === v ? ' on' : ' ghost'}`}
-                aria-label={`Vertical align ${v}`}
+                aria-label={`Align ${v}`}
                 aria-pressed={curValign === v}
                 style={TOUCH}
                 onClick={() => setCellStyle(target, (s) => ({ ...s, valign: v }), 'valign', styleTargetRange)}
@@ -712,7 +712,7 @@ function TableSectionBody({ o, readOnly, revised }: ObjectSectionContext & { rev
             disabled={readOnly || !canSplit}
             onClick={() => cell !== undefined && splitTableCell(o.id, cell)}
           >
-            Split cell
+            Unmerge cell
           </button>
           <button
             type="button"

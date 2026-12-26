@@ -32,7 +32,7 @@ function ThemeChoice({ p, readOnly }: { p: Presentation; readOnly: boolean }) {
       'Apply theme',
       p.kind === 'song'
         ? `Apply “${t.name}” to this song? The lyrics of ${slides} change; what was set on a slide itself stays.`
-        : `Apply “${t.name}” to this presentation? It restyles the main text of ${slides} and moves it to the theme's place; what was set on a slide itself stays.`,
+        : `Apply “${t.name}” to this presentation? It restyles the main text of ${slides} and moves it to the theme’s position; slide-level overrides stay.`,
       'Apply',
     );
     // Follow-up 0.17.0 item 2 (Q2): a deck-wide command changes locked objects too (`'deck'`).
@@ -62,7 +62,7 @@ function ThemeChoice({ p, readOnly }: { p: Presentation; readOnly: boolean }) {
         disabled={readOnly || (!chosen && !now)}
         title={
           chosen === now
-            ? 'Give every slide the look of the theme again'
+            ? 'Reset every slide to the theme'
             : chosen
               ? 'Use this theme for the presentation'
               : 'Use no theme; the slides keep their look'

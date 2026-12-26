@@ -133,7 +133,7 @@ describe('the media a goLive ships follow the rule (design/27 §5, §8)', () => 
       expect(r.media.ref).toBeUndefined();
       expect(r.degraded).toHaveLength(1);
       expect(r.degraded![0]).toMatchObject({ cueIndex: 0, presentationId: 'deck', slideId: 'page-ref' });
-      expect(r.degraded![0]!.reason).toMatch(/PowerPoint picture/);
+      expect(r.degraded![0]!.reason).toMatch(/PowerPoint image/);
       expect(r.degraded![0]!.reason).toMatch(/only the objects added in ordo/);
     }
   });
@@ -250,7 +250,7 @@ describe('resolvePlaylist: geometry files (M6 round 2)', () => {
     expect(r.files).toEqual([{ hash: ref, bytes: 120, mime: 'application/json' }]);
     expect(r.geoms).toEqual([file]);
     expect(r.degraded?.map((d) => d.reason)).toEqual([
-      '1 shape outline(s) of this slide are missing from the library: drawn as plain shapes',
+      '1 shape outline of this slide is missing from the library: drawn as plain shapes',
     ]);
     expect(r.degraded?.[0]?.slideId).toBe('b');
   });

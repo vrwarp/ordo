@@ -199,8 +199,9 @@ export class Sharing {
   ): Comment[] {
     // Control characters and the marks that turn the reading direction around; joiners stay (emoji, some scripts).
     const text = c.text.replace(/[^\P{Cc}\n]|[\u202a-\u202e\u2066-\u2069]/gu, '').trim();
-    if (!text) throw badRequest('Write something first', 'empty');
-    if (text.length > COMMENT_MAX) throw badRequest(`A comment holds ${COMMENT_MAX} characters`, 'too_long');
+    if (!text) throw badRequest('Write something first.', 'empty');
+    if (text.length > COMMENT_MAX)
+      throw badRequest(`A comment can be at most ${COMMENT_MAX} characters.`, 'too_long');
     const have = this.comments(deck);
     if (have.length >= COMMENTS_PER_DECK || (link && have.filter((x) => x.guest).length >= GUEST_COMMENTS))
       throw new HttpError(409, 'comments_full', 'This deck has no room for more comments. Delete old ones.');
@@ -510,7 +511,7 @@ export class Sharing {
       this.reads.set(key, r);
     }
     if (++r.n > READS[what])
-      throw new HttpError(429, 'too_many_requests', 'This link is asked for too often. Wait a minute.', {
+      throw new HttpError(429, 'too_many_requests', 'Too many requests for this link. Wait a minute.', {
         retryAfterS: Math.ceil((r.since + 60_000 - now) / 1000),
       });
   }
@@ -519,7 +520,7 @@ export class Sharing {
     const now = this.now();
     const recent = (this.written.get(link) ?? []).filter((t) => now - t < LINK_WINDOW_MS);
     if (recent.length >= LINK_COMMENTS)
-      throw new HttpError(429, 'too_many_comments', 'That is many comments at once. Wait a few minutes.', {
+      throw new HttpError(429, 'too_many_comments', 'Too many comments at once. Wait a few minutes.', {
         retryAfterS: Math.ceil((recent[0]! + LINK_WINDOW_MS - now) / 1000),
       });
     this.written.set(link, [...recent, now]);

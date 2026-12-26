@@ -143,8 +143,11 @@ export function ArrangementEditor(props: {
       {!props.disabled && (
         <div className="col" style={{ gap: 4 }}>
           <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-            <span className="small muted bold" style={{ fontSize: 11, letterSpacing: '0.04em' }}>
-              ARRANGEMENT SEQUENCE
+            <span
+              className="small muted bold"
+              style={{ fontSize: 11, letterSpacing: '0.04em', textTransform: 'uppercase' }}
+            >
+              Arrangement sequence
             </span>
             {typed && typed.unknown.length > 0 && (
               <span className="small" style={{ color: 'var(--amber)' }}>
@@ -154,7 +157,7 @@ export function ArrangementEditor(props: {
           </div>
           <input
             className="grow"
-            placeholder="Type an order, e.g. V1 C V2 C B C C"
+            placeholder="Type an order, e.g., V1 C V2 C B C C"
             value={text ?? arrangementLabel(a, p)}
             onFocus={() => setText(arrangementLabel(a, p))}
             onChange={(e) => {
@@ -221,7 +224,7 @@ export function ArrangementEditor(props: {
                   props.onAddSection?.(blankSec);
                   props.onChange(insertSection(a, blankSec.id));
                 }}
-                title="Insert a blank slide step (keeps background, clears lyrics)"
+                title="Insert a blank slide (keeps background, clears lyrics)"
               >
                 + Blank
               </button>
@@ -230,9 +233,9 @@ export function ArrangementEditor(props: {
                 className="small ghost"
                 style={{ border: '1px dashed var(--line)' }}
                 onClick={() => setShowCustom(!showCustom)}
-                title="Add a section with its words to the song and to this arrangement"
+                title="Add a section with lyrics to the song and to this arrangement"
               >
-                <Icon name="plus" size={12} /> Section with words…
+                <Icon name="plus" size={12} /> Section with lyrics…
               </button>
             </>
           )}
@@ -250,7 +253,7 @@ export function ArrangementEditor(props: {
             borderRadius: 8,
           }}
         >
-          <span className="bold small">Add a section with words</span>
+          <span className="bold small">Add a section with lyrics</span>
           <div className="row" style={{ gap: 6 }}>
             <input
               className="grow"
@@ -269,8 +272,8 @@ export function ArrangementEditor(props: {
           </div>
           <textarea
             rows={3}
-            aria-label="Words"
-            placeholder="Type the words (a blank line starts a new slide)…"
+            aria-label="Lyrics"
+            placeholder="Type the lyrics (a blank line starts a new slide)…"
             value={customLyrics}
             onChange={(e) => setCustomLyrics(e.target.value)}
             style={{ resize: 'vertical', minHeight: 60, fontSize: 13, fontFamily: 'inherit' }}
@@ -399,7 +402,7 @@ export function ArrangementEditor(props: {
                 </div>
               ) : (
                 <div className="muted small" style={{ fontStyle: 'italic', opacity: 0.5, paddingLeft: 22 }}>
-                  (No slides in this section)
+                  No slides in this section.
                 </div>
               )}
             </div>

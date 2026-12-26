@@ -318,7 +318,7 @@ test('(B) a hub whose free-space floor is above any real disk pauses uploads and
   const refusal = (await upload.json()) as { error: { code: string; message: string } };
   expect(refusal.error.code).toBe('disk');
   expect(refusal.error.message).toMatch(
-    /^The hub's disk is almost full \(\d+\.\d GB free\)\. New uploads and pictures are paused so the service keeps running\./,
+    /^The hub's disk is almost full \(\d+\.\d GB free\)\. New uploads and slide images are paused so the service keeps running\./,
   );
   const deck = crowdedDeck(join(OUT, 'deck'));
   const imported = await a.post('import/document', {

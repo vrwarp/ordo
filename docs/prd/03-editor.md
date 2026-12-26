@@ -18,7 +18,7 @@ belong to the live playlist.
 
 ## Sections and arrangements
 
-- Sections are labelled groups. The lyric parser recognises common labels and their short
+- Sections are labeled groups. The lyric parser recognizes common labels and their short
   forms (V1, C, B, PC, T, E) in English.
 - An arrangement is an ordered list of section references (for example V1 C V2 C B C C).
   The default arrangement is the authoring order. Playlists reference a presentation plus
@@ -34,12 +34,12 @@ coordinates in the data model), with the slide's background shown behind.
 Objects, in z-order, each selectable, movable, resizable, rotatable (tables do not turn: they have no rotate
 handle, and a turn stored in an imported table is kept and drawn):
 
-| Object   | Properties                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Text box | Position, size, text, font family, size, weight, style, colour, alignment (horizontal and vertical), line height, letter spacing, outline (width, colour), shadow (offset, blur, colour), padding, fill colour and opacity, corner radius                                                                                                                                                                                                                                                                                        |
-| Image    | Position, size, media reference, fit (contain, cover, stretch), opacity, corner radius                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Shape    | Rectangle, ellipse, line, PowerPoint shapes (geometry shown read-only); fill (solid colour or gradient), stroke (width, colour, dash, arrowheads on open lines), shadow, opacity, corner radius                                                                                                                                                                                                                                                                                                                                  |
-| Table    | Position, size; each cell's text and its formatting (font, size, bold, italic, underline, colour, alignment), cell fill (solid colour or none), rows and columns added and deleted; merged cells, borders and column widths shown as imported. 0.16.0: one Insert and one Delete menu, Merge / Unmerge / Distribute only when they apply, lettered and numbered row and column handles with a menu (mouse and touch), Tab in the last selected cell adds a row, row and column counts and "Split cell…" with counts in the panel |
+| Object   | Properties                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Text box | Position, size, text, font family, size, weight, style, color, alignment (horizontal and vertical), line height, letter spacing, outline (width, color), shadow (offset, blur, color), padding, fill color and opacity, corner radius                                                                                                                                                                                                                                                                                          |
+| Image    | Position, size, media reference, fit (contain, cover, stretch), opacity, corner radius                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Shape    | Rectangle, ellipse, line, PowerPoint shapes (geometry shown read-only); fill (solid color or gradient), stroke (width, color, dash, arrowheads on open lines), shadow, opacity, corner radius                                                                                                                                                                                                                                                                                                                                  |
+| Table    | Position, size; each cell's text and its formatting (font, size, bold, italic, underline, color, alignment), cell fill (solid color or none), rows and columns added and deleted; merged cells, borders and column widths shown as imported. 0.16.0: one Insert and one Delete menu, Merge / Unmerge / Distribute only when they apply, lettered and numbered row and column handles with a menu (mouse and touch), Tab in the last selected cell adds a row, row and column counts and "Split cell…" with counts in the panel |
 
 - Multiple text boxes per slide. The first text box of a song slide is the lyric box and
   is what the lower-third and stage looks read.
@@ -87,12 +87,12 @@ handle, and a turn stored in an imported table is kept and drawn):
 - Contrast choices on a song's lyrics (Clean, Soft shadow, Outline, Outline + shadow), from the bar over the
   text or the side panel, stay as chosen when the song's theme changes.
 - Songs open in the Lyric Script on a desktop: each slide's words in a field, by section. Typing there
-  keeps the slide's formatting: bold, italic and colours stay on their words, and automatic verse numbers
+  keeps the slide's formatting: bold, italic and colors stay on their words, and automatic verse numbers
   and bullets stay automatic (they are never typed into the words). 'Split at cursor' (Alt+Enter) cuts
   only where the caret is: at the end of a slide it starts an empty next slide, and it never cuts a word
   the volunteer did not choose; Auto-split (2 lines) and '---' and Enter split by lines; every split keeps
   the formatting on both slides.
-- Alignment guides and snapping to the canvas centre, edges and other objects.
+- Alignment guides and snapping to the canvas center, edges and other objects.
 - Preview: the editor shows the selected slide as drafted under every look (under the canvas, pills swap
   it for one look's screen, 'Editing' brings it back, and the "All N screens" tray shows every look; and
   the Previews page), drawn as the outputs draw it. Sending a slide from the editor to an
@@ -106,15 +106,15 @@ The worship lead can do all of this from home on an iPad in Safari, with the edi
 library and search, the editor, playlists and arrangements, imports, media and fonts, and a Previews
 page showing each slide on the main screen, the lobby lower third, the livestream key and the stage
 display. The iPad never runs a service: there is no live view, Go live or output launch on it ("Go live
-from the venue PC"); while a service runs, a "Live now" chip names it and its presentations are locked.
+from the booth computer"); while a service runs, a "Live now" chip names it and its presentations are locked.
 It installs to the home screen as a web app. See [design/15](../design/15-operator-app.md), "iPad
 editing".
 
-## On the venue PC and a laptop
+## On the booth computer and a laptop
 
 The desktop editor puts the slide first: the slide list and the stage, with the Object, Slide and
 Presentation panels in a side panel opened from the top bar or from the floating bar beside the selected
-object. It fits the windows a church uses, down to a 1024x768 booth PC:
+object. It fits the windows a church uses, down to a 1024x768 booth computer:
 
 - The top bar's Object, Slide and Presentation tabs are the same, in the same place, with the side panel open
   or closed; the open panel's tab is lit, and pressing it again closes it.
@@ -128,10 +128,10 @@ object. It fits the windows a church uses, down to a 1024x768 booth PC:
 - The floating bar stays inside the stage, wrapping to a second row when the side panel leaves it little room,
   and never covers the selected box's handles.
 - The font list says it is the font ('Font'), and says 'Mixed' when the selected words use several fonts.
-- The colour picker stays idle while open (also on None), offers the deck's own colours first (also from
+- The color picker stays idle while open (also on None), offers the deck's own colors first (also from
   an imported deck's tables, decorations, charts and gradients), and a gradient stop dragged past another
   keeps moving.
-- On an iPad every control of the editor is a 44 px touch target, the colour picker's swatches and gradient
+- On an iPad every control of the editor is a 44 px touch target, the color picker's swatches and gradient
   pins apart.
 
 ## Slide imports into the editor
@@ -154,4 +154,4 @@ object. It fits the windows a church uses, down to a 1024x768 booth PC:
 - Reproduce the venue's current song look and sermon title slide look pixel-close to
   ProPresenter at 1080p.
 - A worship lead builds a full playlist from home in under 30 minutes using imports and
-  arrangements, without the venue PC.
+  arrangements, without the booth computer.

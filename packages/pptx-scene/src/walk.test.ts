@@ -703,8 +703,7 @@ describe('shared decorations (M3 hardening)', () => {
     );
     // The master's group is 1; each slide's own group comes after it.
     expect(a!.elements.map((e) => e.group)).toEqual([1, undefined, 2]);
-    for (const s of [a!, b!])
-      expect(s.notes).toContain('a linked picture (cdn.example.org) was not imported');
+    for (const s of [a!, b!]) expect(s.notes).toContain('a linked image (cdn.example.org) was not imported');
   });
 
   it("walks them again for a slide whose colour map differs, and per slide when they use the slide's background", () => {

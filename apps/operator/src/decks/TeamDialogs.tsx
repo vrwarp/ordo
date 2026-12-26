@@ -6,7 +6,7 @@ import { Icon } from '../components/Icons.tsx';
 import { Menu, type MenuItem } from '../components/Menu.tsx';
 import { capOf, useSession } from '../state/session.ts';
 import { toast, whyNot } from '../state/toasts.ts';
-import { DeleteTeam } from '../views/people/DeleteTeam.tsx';
+import { DeleteTeam } from '../components/DeleteTeam.tsx';
 import { teamIn } from './deckList.ts';
 import { openPlace, useHomeLists } from './homeStore.ts';
 import { Finder } from './ShareDialog.tsx';

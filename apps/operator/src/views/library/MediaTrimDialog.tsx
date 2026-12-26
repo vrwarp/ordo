@@ -90,7 +90,7 @@ export function MediaTrimDialog({ m, onClose }: { m: Media; onClose: () => void 
       toast(
         trim
           ? `Trimmed ${m.name}. The hub is preparing it…`
-          : `${m.name} is whole again. The hub is preparing it…`,
+          : `Restored ${m.name} to full length. The hub is preparing it…`,
       );
       onClose();
     } catch (e) {
@@ -147,8 +147,8 @@ export function MediaTrimDialog({ m, onClose }: { m: Media; onClose: () => void 
           )
         ) : (
           <div className="banner small">
-            This browser cannot play this kind of file. Set the start and the end below; the hub trims it all
-            the same.
+            This browser can’t play this kind of file. Set the start and end below; the hub will still trim
+            it.
           </div>
         )}
 
@@ -231,7 +231,7 @@ export function MediaTrimDialog({ m, onClose }: { m: Media; onClose: () => void 
                 End here
               </button>
               <button type="button" className="small" onClick={previewSelection}>
-                Play the part kept
+                Play trimmed part
               </button>
             </>
           )}

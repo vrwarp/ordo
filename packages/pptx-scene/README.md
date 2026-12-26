@@ -19,7 +19,7 @@ const out = emitSlides(scene, { mediaId }); // ordo Slides; pictures as 'pptxmed
   the spilled file's first bytes).
 - **Never throws for one bad slide.** A slide that cannot be read gets `error` and class `'picture'`; the
   rest of the deck is read. `parseDeck` throws only when there is no presentation part.
-- **Bounded** (design/27 §12): XML ≤ 32 MiB per part and, read packed, ≤ 400,000 nodes and ≤ 4,000,000 path items (unpacked: ≤ 250k tags), depth 256, ≤ 2,000 slides, ≤ 50,000
+- **Bounded** (design/27 §12): XML ≤ 32 MB per part and, read packed, ≤ 400,000 nodes and ≤ 4,000,000 path items (unpacked: ≤ 250k tags), depth 256, ≤ 2,000 slides, ≤ 50,000
   shapes per slide, group depth ≤ 32, numbers finite and clamped, no `{}` keyed by deck strings (use `Map`
   or `Object.create(null)`), no regular expression over a whole part, deck strings through `clean()` before
   they reach a note (and every note and reason cleaned once more). Work per element or paragraph never
@@ -29,7 +29,7 @@ const out = emitSlides(scene, { mediaId }); // ordo Slides; pictures as 'pptxmed
   cached per node for the deck. Parsed trees are cached by estimated size (`XML_CACHE_BYTES`), slides not at all.
   What a run, paragraph or shape does with a deck string from a shared node is bounded too: numbers longer
   than `MAX_NUM_CHARS` are not numbers, typefaces are cut to `TYPEFACE_SCAN` before they are cleaned
-  (memoised), a bullet keeps its first character.
+  (memoized), a bullet keeps its first character.
 
 ## M3: the hub's entry point (`convertDeck`) and hardening
 
@@ -42,13 +42,13 @@ Hardening after the M1 re-review (M3 item A; each case a crafted deck under the 
 `limits.test.ts`, `opc.test.ts`):
 - **Shared strings.** A 7M-character typeface, bullet font or bullet character and a 7M-digit size in
   `defaultTextStyle` cost each of thousands of runs or paragraphs nothing: `typefaceName` cuts to
-  `TYPEFACE_SCAN` (1,024) before its regular expression runs and memoises per string (4,096 entries), so
+  `TYPEFACE_SCAN` (1,024) before its regular expression runs and memoizes per string (4,096 entries), so
   `themeFont` and every run's typefaces are lookups; `num` refuses values over 64 characters; a bullet's
   character is its first code point.
 - **Shared nodes.** A gradient's stop list is scanned for at most `MAX_GRADIENT_SCAN` (64) children, so an
-  inherited gradient with 200,000 other children costs each shape and run nothing; a colour map is read by
+  inherited gradient with 200,000 other children costs each shape and run nothing; a color map is read by
   its 12 names, not by its attributes (a master `p:clrMap` with 600,000 attributes, read per slide).
-- **Decorations** (`walk.ts`): the master's and layout's shapes are walked once per layout and colour map
+- **Decorations** (`walk.ts`): the master's and layout's shapes are walked once per layout and color map
   and shared by every slide that shows them (each slide gets shallow copies, which classification marks;
   their notes are logged on every slide); decorations that read the slide's own background (`useBgFill`)
   are walked per slide. A layout decoration of 60,000 runs under 300 slides is read once.
@@ -59,7 +59,7 @@ Hardening after the M1 re-review (M3 item A; each case a crafted deck under the 
   are each near the tag limit parses each once. Relationship lists are indexed by type once
   (`relOfType` no longer scans a layout's 150,000 relationships per slide).
 - **Backgrounds.** `pictureSize` also tells whether a picture may be transparent (`PictureHeader.alpha`: a
-  PNG alpha channel or `tRNS`, a GIF's transparent colour, a 32-bit BMP, WebP's alpha flag; JPEG never;
+  PNG alpha channel or `tRNS`, a GIF's transparent color, a 32-bit BMP, WebP's alpha flag; JPEG never;
   undefined when the bytes end first), carried in `PictureFill.px.alpha` and asked of the caller through
   `ParseOptions.pictureSize`. Only a picture known to be opaque becomes `backgroundMediaId` (drawn
   cover-fit on black); one that may be transparent stays the bottom image on white, as PowerPoint draws it.
@@ -112,14 +112,14 @@ values an older build draws (§3.2: `shape` rect, ellipse or line, `fill` a grad
   it.
 - **Gradients** (`a:gradFill`): `gradient` with the stops (≤ 16, laid on white for backgrounds); linear with
   `angle` and `scaled` as written (`rotWithShape="0"`: turned back by the shape's rotation), path gradients
-  radial from the centre of `a:fillToRect` (`rect` and `shape` paths noted as radial). Background gradients
+  radial from the center of `a:fillToRect` (`rect` and `shape` paths noted as radial). Background gradients
   are drawn; gradient text paints the box (`TextStyle.paint`, `richtext.ts`), a run in another gradient
-  keeps its first stop (noted). Pattern fills stay their blended colour (approx, noted).
+  keeps its first stop (noted). Pattern fills stay their blended color (approx, noted).
 - **Lines**: `dash` from `a:prstDash` (all eleven), `a:custDash` the nearest by its lengths (noted); `ends`
   from `a:headEnd`/`a:tailEnd` with their sizes. Joins (`a:round`/`a:bevel`/`a:miter`) and caps (`cap`)
   become `lineJoin` and `lineCap` when they are not the defaults (miter, flat; M6 repair, below).
 - **Effects**: `shadow`, `glow` and `softEdge` of a visible shape from the nearest `a:effectLst` along the
-  chain, else the theme's effect style (`a:effectRef`, `phClr` its colour). An invisible shape's shadow still
+  chain, else the theme's effect style (`a:effectRef`, `phClr` its color). An invisible shape's shadow still
   falls on its text.
 - **Flips** (design/27 §4 "Groups"): the composed affine of every group level (offset, `chOff`/`chExt`
   scale, rotation, flips) is decomposed into a box, a rotation and `flipH` (a vertical flip is a horizontal
@@ -137,7 +137,7 @@ values an older build draws (§3.2: `shape` rect, ellipse or line, `fill` a grad
 - **Connectors** (`p:cxnSp`): an end glued to a shape of the same part (`a:stCxn`/`a:endCxn`: its `cNvPr id`
   and site) moves to that site after the walk (`placeConnectors`), keeping the connector's frame (rotation;
   the signs of its extents become its flips); an end that names no shape, or a site the shape lacks, keeps
-  the stored geometry, and so does a connector whose stored ends are at their sites already (within 1 % of
+  the stored geometry, and so does a connector whose stored ends are at their sites already (within 1% of
   its length): PowerPoint keeps a routed elbow in a 1 EMU extent with an adjust value of −24,700,009, which
   re-placing would flatten. Straight connectors and lines are one `line` object with `dash` and `ends`; bent and
   curved connectors one `line` object whose box's midline runs from the route's start to its end (an older
@@ -157,8 +157,8 @@ values an older build draws (§3.2: `shape` rect, ellipse or line, `fill` a grad
   own placement is LibreOffice's claim, not measured here.
 
 Measured (the census over worship shards 0-2 of `validate/sample4`, 2,713 shown slides, and the five sermon
-decks; tiers are features, so unchanged): T1 22.8 %, T1-T2 54.4 %, T1-T3 81.8 %, T1-T4 86.8 %, T1-T5 92.4 %.
-Of the 2,220 T1-T3 slides 2,120 are native class (95.5 %; before 2,132, 96.0 %): 12 slides of one deck
+decks; tiers are features, so unchanged): T1 22.8%, T1-T2 54.4%, T1-T3 81.8%, T1-T4 86.8%, T1-T5 92.4%.
+Of the 2,220 T1-T3 slides 2,120 are native class (95.5%; before 2,132, 96.0%): 12 slides of one deck
 became hybrid, its layout's traced decorations having paths of up to 6,532 overlapping points (LibreOffice
 draws them now; before they were a rect or nothing), and one picture-class slide of the same deck became
 hybrid (the art took its decorations under the object budget). 19,653 objects carry a geometry, 1,671 a gradient and 699 pictures a mask. The 73 sermon slides are
@@ -175,7 +175,7 @@ by 0.014). Tier means with both: T1 0.945, T2 0.846, T3 0.873. The sermon decks 
 
 design/27 §3.1 `ShapeGeom.ref`, §3.4. A traced decoration is 100-150 KB of path text in its own space, and a
 Google-Slides-made template draws it on several objects of a slide at different sizes and on every slide of a layout:
-slides of 140 KB to 1 MB, of which path text was 60-98 %. The converter counted only text toward
+slides of 140 KB to 1 MB, of which path text was 60-98%. The converter counted only text toward
 `MAX_SLIDE_BYTES`, so it called them native while the hub's `planImportSizes`, which measures the whole
 slide, made them compact LibreOffice pictures (70 of the census's 2,187 native T1-T3 worship slides).
 - **Geometry files.** After a slide is emitted, every geometry (`ShapeObject.geom`, `ImageObject.mask`) whose
@@ -234,7 +234,7 @@ and lines are one geometry object per fill and per line look (below); the backgr
   bold (LibreOffice: Light Style 1 only). Parts apply in `CT_TableStyle` order, later ones overriding: whole
   table, row bands (`bandRow`, from the first body row), column bands, last column, first column, last
   row, first row, corner cells. Fills (`a:fill`, `a:fillRef`), the text style (`a:tcTxStyle`: `b`, `i`, a
-  colour, `a:font`/`a:fontRef` typefaces; in the cell text's chain after the cell's own list style, before
+  color, `a:font`/`a:fontRef` typefaces; in the cell text's chain after the cell's own list style, before
   `defaultTextStyle`: `readTextBody`'s new `styled` argument), and lines by region (a part's
   `left`/`right`/`top`/`bottom` are its region's outline, `insideH`/`insideV` the edges inside it). The table's
   own fill (`a:tblPr`), else the style's `a:tblBg`, is drawn behind the cells.
@@ -261,7 +261,7 @@ and lines are one geometry object per fill and per line look (below); the backgr
   Calibri are 29.2 pt (22 pt and the margins).
 - **Callers.** The hub's `pptx-scene` task gets the library's face files (`apps/hub/src/pptx/faces.ts`,
   WOFF and WOFF2 through `fonts/sfnt.ts` `metricTables`, which leaves out an `OS/2`, `GPOS` or `kern` past
-  its 4 MB table limit), read only when a table asks for a family; the
+  its 4 MB table limit), read-only when a table asks for a family; the
   fidelity harness gives fontconfig's file of each family (`tools/pptx-fidelity/src/faces.ts`), the face its
   page draws with.
 
@@ -270,7 +270,7 @@ Measured (`--engine native --lo-compat`, the validation suite's 30 worship decks
 with tables residual (pptx-preview 0.51), tableMerge 0.431 / 0.431 against 0.351 (pptx-preview 0.36); with
 LibreOffice's pixels pasted into each hybrid slide's art box (the harness draws no art) 0.723 and 0.638.
 Most of the remaining gap is dense charts of 6-9 pt text, where a line wrapped one character apart or rows
-1-2 % off move every row below: design/27 §15 M6 "As built".
+1-2% off move every row below: design/27 §15 M6 "As built".
 
 Tests: `tables.test.ts` (grid and objects, groups, merges, the deck's and built-in styles, flags,
 backgrounds, line precedence and merging, diagonals, row growth with a fixed-advance face, line heights,
@@ -281,7 +281,7 @@ styles), `metrics.test.ts` (crafted fonts: format 4 and 12 cmaps, collections, t
 ### Fidelity round 1: rows as LibreOffice sizes them (`tables.ts` `LoLines`, `metrics.ts` kerning)
 
 The converter's rows disagreed with both the drawing and LibreOffice's, and on dense 6-9 pt charts each
-error moved every row below it (cells are mostly centred). Three changes:
+error moved every row below it (cells are mostly centered). Three changes:
 - **Kerning in the measure.** `FaceMetrics.kern(left, right)`: `GPOS` PairPos formats 1 and 2 of the
   'kern' feature of the 'latn' (else 'DFLT') default language system, Extension lookups unwrapped, lookups
   in index order, a subtable that does not apply passing to the next (HarfBuzz's rules), else, in a font
@@ -304,14 +304,14 @@ error moved every row below it (cells are mostly centred). Three changes:
   the same slide: that shape leaves the shared outliner in font-independent mode (a group's child counts; a
   title without its own `a:spAutoFit`, `a:normAutofit`, a shape after the table, a layout's shape, a
   picture or an empty box do not; the next slide starts afresh). The probe's 324 rows, both modes, three
-  faces, 6-18 pt, spacers, space after, 107 % spacing and soft breaks, match within 0.16 pt (the PDF page
+  faces, 6-18 pt, spacers, space after, 107% spacing and soft breaks, match within 0.16 pt (the PDF page
   is the slide at 0.99897). LibreOffice draws the cells' text with the face's line heights all the same,
   so text in an 'independent' row runs into the cell's margins (`spill`, written as smaller insets on the
   anchor's side), and it sets each line's baseline at the face's ascent, where ordo's office model puts it
   the size plus the extra spacing below the line's top (0.07 × the size lower for Carlito): `lift` moves
   the text up by the mean difference of the two layouts' baselines from the anchor. And LibreOffice lays
-  text out at the font's whole-pixel size at its reference device (`loSizePt`: 14 pt is 117 px, 0.27 %
-  wider; 9.5 pt 79 px, 0.17 % narrower; measured on one line at 4.5-18 pt, within 0.15 % but 0.35 % at
+  text out at the font's whole-pixel size at its reference device (`loSizePt`: 14 pt is 117 px, 0.27%
+  wider; 9.5 pt 79 px, 0.17% narrower; measured on one line at 4.5-18 pt, within 0.15% but 0.35% at
   5 pt), so under the policy the cells are measured and drawn at that size: a 14 pt header of 899.2 pt kerned
   in a 916 pt cell wraps there as in LibreOffice.
 - **Drawn cells.** `MAX_TABLE_CELLS` counts the cells drawn, after merges (the 666 chart: 90 grid cells,
@@ -323,7 +323,7 @@ embedded fonts, LibreOffice 24.2 pictures; LibreOffice's policies / ordo's): tab
 jesus-and-stephen 0.149 → 0.894, what-does-a-seal 0.377 → 0.839 (ordo's 0.624), ten-commandments 0.434 →
 0.800, 2-corinthians 0.683 → 0.811, 666 0.259 → 0.476 (now native); no deck falls. The pixel-size rule
 costs one deck what the rows gave it (colossians 0.409 → 0.490 without it, 0.434 with it: 5 pt cells where
-LibreOffice is 0.35 % narrower than the rule says, so one line wraps that LibreOffice keeps). Worship shard
+LibreOffice is 0.35% narrower than the rule says, so one line wraps that LibreOffice keeps). Worship shard
 0 (924 slides): 0.843 → 0.863 / 0.840 → 0.840, 12 table slides up, none down; the sermon decks do not
 change (0.955 / 0.953). Still residual: the
 charts of 79 and 90 drawn cells (with a cap of 200 they draw natively at 0.46 and 0.82, but pass the 64 KB
@@ -408,12 +408,12 @@ design/27 §5 and `fitTables` sent its largest table to the art (`budget:table`)
 - **Lines.** The runs of one look (width, fill, dash) are one locked `ShapeObject` whose `geom.paths` hold
   each run as an open `M x0 y0 L x1 y1` sub-path in the table box's own space (unturned, from its top
   left; three decimals), ends stretched by half the widest line they meet as before, `fill: 'none'`,
-  stroked with the look's width and colour (flat caps, so each sub-path is the line it was). When a table's
+  stroked with the look's width and color (flat caps, so each sub-path is the line it was). When a table's
   lines have more than one look they are also split by direction, horizontal ones first, so every vertical
   line is still drawn over the horizontal ones it crosses, as when they were drawn in that order one by one.
   Two collinear runs of different looks meeting over a crossing line overlap where both are stretched;
   there the look drawn later now covers the other (a few pixels; before, the lower or right run did).
-- **Fills.** The fill runs of one fill (`fillRuns`: neighbours of a row joined) are one object of rect
+- **Fills.** The fill runs of one fill (`fillRuns`: neighbors of a row joined) are one object of rect
   sub-paths (`stroke: false`), in the box of their bounds turned as the table is. Runs of one fill never
   overlap in a well-formed table; where spans of a malformed one do, the overlapping run goes in a path of
   its own, so the even-odd fill never cuts one out of the other. The table background stays one rect.
@@ -427,8 +427,8 @@ design/27 §5 and `fitTables` sent its largest table to the art (`budget:table`)
   stay over the bands).
 - **Drawing.** Drawn one sub-path at a time a look's object is the legacy line objects pixel for pixel
   (`tables.browser.test.ts`, headless Chromium, flat and turned tables at 0.5, 1 and 2 × 1920). Stroked
-  together as one path, Skia rasterises a path rather than each lone segment's rect: edge pixels move by at
-  most 12 of 255 and the ink stays within 1 %; where runs of one object cross (a one-look table), an edge
+  together as one path, Skia rasterizes a path rather than each lone segment's rect: edge pixels move by at
+  most 12 of 255 and the ink stays within 1%; where runs of one object cross (a one-look table), an edge
   pixel both covered is no longer composited twice (up to a quarter less ink there).
 
 Measured (`--engine native --lo-compat` against round 1's merge, LibreOffice 24.2 pictures; the 30 table
@@ -471,7 +471,7 @@ tables native, `gridObjects` bounds and chains, overlapping runs), `tables.brows
 ## M6 wave 2, item D: SmartArt and baked pictures (`smartart.ts`, `bake.ts`)
 
 design/27 §4 "Pictures", §5 "Element support", §15 M6 ("SmartArt from its drawing cache as a locked group",
-"Recolour and tile bakes"):
+"Recolor and tile bakes"):
 - **SmartArt** (`smartart.ts`, called by the walk for a graphic frame of the diagram URI): the frame's
   `dgm:relIds r:dm` names the data model, whose `dgm:extLst` holds `dsp:dataModelExt relId`, a relationship of
   the part holding the frame to PowerPoint's drawing of it (`diagramDrawing`, `ppt/diagrams/drawingN.xml`).
@@ -483,9 +483,9 @@ design/27 §4 "Pictures", §5 "Element support", §15 M6 ("SmartArt from its dra
   such a drawing at that offset on the slide, PowerPoint in its frame). A node's text goes in PowerPoint's own text
   rectangle (`dsp:txXfrm`): the shape is emitted without it and the text as a frameless rect there, turned
   by the shape's rotation plus the rectangle's; a shape showing nothing keeps casting its shadow on it. The
-  colour of every `a:fontRef` is the colours part's `node0` text colour (the last of its `dgm:txFillClrLst`),
+  color of every `a:fontRef` is the colors part's `node0` text color (the last of its `dgm:txFillClrLst`),
   as LibreOffice applies it (`PPTShapeGroupContext::applyFontRefColor`): drawing caches often name the node's
-  fill colour there, white text on white nodes. Each element gets `ElementBase.diagram` (a number per frame),
+  fill color there, white text on white nodes. Each element gets `ElementBase.diagram` (a number per frame),
   the frame's `cNvPr id` and the frame's flattened group, and keeps its renamed node (`ShapeElement.node`),
   so classification rates it by its own XML, never by a slide shape sharing its id (drawing shapes all have
   id 0). Bounded as any shape tree (50,000 shapes a slide, groups 32 deep), and per package: a drawing can be
@@ -503,8 +503,8 @@ design/27 §4 "Pictures", §5 "Element support", §15 M6 ("SmartArt from its dra
   `modelDrawingRelId`), so LibreOffice prints PowerPoint's drawing rather than laying the diagram out itself. The census tier is unchanged (SmartArt is still a fallback feature: the tier
   measures feature use).
 - **Baked pictures** (`bake.ts`): a blip's duotone, clrChange, grayscl, biLevel and lum (PowerPoint's
-  recolour presets are these) are read with their colours resolved (`PictureFill.recolor`; `picture.ts`) in
-  the fill's own colour context (a theme fill's `phClr` is its reference's colour: Office 2007's paper
+  recolor presets are these) are read with their colors resolved (`PictureFill.recolor`; `picture.ts`) in
+  the fill's own color context (a theme fill's `phClr` is its reference's color: Office 2007's paper
   texture is a tile duotoned in `bg1`), and such a picture is native (any other blip effect, a blur say, keeps it approx). A tiled picture fill
   (`a:tile`) of a shape or a background becomes one picture of the whole box: the tile grid as shares of the
   box (`tileBakeOf`: the picture's size at its header's resolution, `PictureHeader.dpi` from PNG `pHYs` or
@@ -514,20 +514,20 @@ design/27 §4 "Pictures", §5 "Element support", §15 M6 ("SmartArt from its dra
   (`BAKE_PREFIX`, numbered across a `convertDeck` call, `EmitOptions.bakeId`), listed in `EmitResult.media`
   with its `bake`; an importer that cannot bake one maps it to the source part's picture. Metafiles are not
   baked (LibreOffice converts them). An older build draws a baked picture as the ordinary picture it is.
-- **Pixels** (`applyBake`, the hub's `pptx-bake` pool task and the harness): colour effects in document
-  order with LibreOffice's arithmetic (luminance (76·R + 151·G + 29·B) / 256; biLevel's 50 % is 128;
-  duotone linear from the first colour to the second; clrChange within a per-channel tolerance by the
-  source's format, JPEG 15, PNG and TIFF 1, BMP 0, else 9, giving `clrTo`'s colour and alpha; lum as
+- **Pixels** (`applyBake`, the hub's `pptx-bake` pool task and the harness): color effects in document
+  order with LibreOffice's arithmetic (luminance (76·R + 151·G + 29·B) / 256; biLevel's 50% is 128;
+  duotone linear from the first color to the second; clrChange within a per-channel tolerance by the
+  source's format, JPEG 15, PNG and TIFF 1, BMP 0, else 9, giving `clrTo`'s color and alpha; lum as
   PowerPoint's brightness and contrast, half the brightness before the contrast and half after), then the
   tiles, nearest-sampled from a source decoded at the tile's size (`tileSourceSize`). Bounded: 8,192 px a
   side and 16 MP for the source and the output (`BAKE_LIMITS`).
 - Tests: `smartart.test.ts` (crafted decks of `smartart.test-util.ts`: placement, text rectangles and their
-  rotation, the node text colour, picture fills through the drawing part, residual without a drawing, the
+  rotation, the node text color, picture fills through the drawing part, residual without a drawing, the
   whole-drawing rule for a 3D shape and for an overlap inside the art range, the object budget, ids shared
   with slide shapes, a layout's SmartArt, hostile drawings: 6,000 shapes, 40 nested groups, one large
   drawing named from 40 slides, under 5 s), `bake.test.ts` (each effect's pixels, tile geometry, flips and
   offsets, limits, emitted placeholders for pictures, tiled shape fills and tiled backgrounds, numbering
-  across slides), `picture.test.ts` (recolour reading, header resolutions).
+  across slides), `picture.test.ts` (recolor reading, header resolutions).
 
 ## M6: the object budget (`classify.ts` `shapeRuns`, `fitShapes`; `emit.ts`; `geom.ts` `shapePiece`)
 
@@ -593,12 +593,12 @@ only tables (`budget:table`) and SmartArt drawings (`budget:smartart`) were ever
   unit, in logical px at the shape's box. Past `GEOM_COST.geometry` (1.5M, 1.3M since the finish; the corpus's costliest, a traced
   8,300-point silhouette, is 0.64M) the geometry is residual with `custGeom:complex` and a note, LibreOffice
   drawing it into the art; a slide keeps its custom geometries native while their estimates, weighted by the
-  passes that drew them, stay within 98 % of `GEOM_COST.slide`, the rest going to the art the same way (since
+  passes that drew them, stay within 98% of `GEOM_COST.slide`, the rest going to the art the same way (since
   the finish below, each shape is rated as it is drawn instead). A zigzag of 4,000 points
   across its box (1.5 s at 1920 and 4.6 s at 3840 in Chromium before) is now art. The renderer holds every
   drawn slide to the same budgets (`geombudget.ts`), so a saved or edited slide cannot pass them either.
 - **Effect budget** (`emit.ts` `fitEffects`): shapes keep their shadow, glow and soft edge, bottom first,
-  while their layers' area (`effectArea`, in slide areas; a soft edge counts twice) stays within 98 % of
+  while their layers' area (`effectArea`, in slide areas; a soft edge counts twice) stays within 98% of
   `EFFECT_COST.slide` (10; the corpus's most effected slides reach 7.7); later shapes lose them, noted.
 - **`useBgFill`** (`walk.ts` `readShape`): the slide's background only where no `p:spPr` along the chain sets
   a fill (`a:noFill` or none; the style's `a:fillRef` does not count), as LibreOffice reads it
@@ -625,8 +625,8 @@ only tables (`budget:table`) and SmartArt drawings (`budget:smartart`) were ever
 - **Backgrounds of slides of another aspect** (`emit.ts` `emitBackground`, `linearOverFrame`): extended to
   the 16:9 frame, a linear gradient's stops move to where the slide's edges fall on the frame's gradient line
   (its `scaled` angle taken at the slide's aspect), so inside the slide it is the slide's own gradient and
-  the frame carries its end colours on; a radial one is drawn over the slide itself (an ellipse of the slide's
-  aspect), on a frame rect of its outer stop's colour.
+  the frame carries its end colors on; a radial one is drawn over the slide itself (an ellipse of the slide's
+  aspect), on a frame rect of its outer stop's color.
 - **Merged runs' legacy** (`emitMerged`, design/27 §3.2): a run with an outline keeps its stroke (the M6
   drawing needs it), so an older build draws its legacy `line` along the union box's midline; a run without
   one draws nothing there.
@@ -642,7 +642,7 @@ only tables (`budget:table`) and SmartArt drawings (`budget:smartart`) were ever
   polygon Canvas fills (offset edges, every join, every open sub-path's caps, every dash, each arrowhead's
   fill and area), its effects' passes, and `GEOM_COST.point` a stored point. Custom geometries, presets
   (`geom:complex`), picture masks and the outlines along them (the mask filled, the outline stroked, the
-  points stored twice) are charged against 98 % of `GEOM_COST.slide` (1.3M) and the slide's 64k points,
+  points stored twice) are charged against 98% of `GEOM_COST.slide` (1.3M) and the slide's 64k points,
   the rest going to the art; points of a geometry sent to the art are no longer charged. `fitDrawing` runs
   the renderer's own `slidePlan` on the emitted objects (merged runs and table grids included), so a slide the
   converter keeps native is drawn natively by every drawer; what it still has to change is noted.
@@ -653,7 +653,7 @@ only tables (`budget:table`) and SmartArt drawings (`budget:smartart`) were ever
 - **Line widths** (`geom.ts` `lineWidthPx`): one function for the emitted width and its estimate (at least
   0.5 px; the renderer draws a dashed outline at least 0.5 px wide too).
 - Tests: `geom.test.ts` (wide outlines and arrowheads to the art, thin dashes on presets past the budget,
-  a masked picture with an outline charged as the renderer charges its two objects, within 5 %).
+  a masked picture with an outline charged as the renderer charges its two objects, within 5%).
 
 ## M6 wave 2 finish review (painted area, effect layers)
 
@@ -661,8 +661,8 @@ only tables (`budget:table`) and SmartArt drawings (`budget:smartart`) were ever
   `geom/cost.ts` `areaWeight`, `spanArea`). A fill was rated by its edges, so a full-slide translucent
   gradient (about 11.7 ms at 4K) rated 65 µs and stacks of them were native (140: 1.3 s at 3840). Every
   filled path is now charged the span of its points cut to the canvas (its box placed on the slide, `place`),
-  a logical px² `GEOM_COST.area` for a translucent colour, `opaqueArea` for an opaque one, `gradientArea` or
-  `opaqueGradientArea` for a gradient (about five times a colour). The slide's background (a full-slide rect
+  a logical px² `GEOM_COST.area` for a translucent color, `opaqueArea` for an opaque one, `gradientArea` or
+  `opaqueGradientArea` for a gradient (about five times a color). The slide's background (a full-slide rect
   laid on white, opaque) is charged first; decorations cached for a layout keep their own share only.
 - **Shapes the drawing budget sends to the art emit nothing when they have no text** (`emit.ts`
   `pastBudget`, as 'budget:shapes'): their legacy rect, which no budget refuses, cost what the budget held
@@ -688,13 +688,13 @@ only tables (`budget:table`) and SmartArt drawings (`budget:smartart`) were ever
 ## M9 wave 1: the converter's seams (`conv-seams`)
 
 The converter is split and given every seam the M9 areas fill (design/27 §15 M9, plan §4), so each of them
-owns its files. Nothing of what a slide draws changes, except that real 3-D is drawn flat instead of left to
+owns its files. Nothing of what a slide draws changes, except that real 3D is drawn flat instead of left to
 the art.
 
 | File             | What                                                                                                                                                                    | Filled by        |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | `residual.ts`    | The decision table: per reason its decision (native, approx, residual, unread), census features, who rates it, its missing kind; `decisionOf`, `missingKindOf`, `rowOf` | each area's rows |
-| `emit-ctx.ts`    | `EmitCtx`, `M9_FIELDS` and `writes` (the `EmitOptions.m9Writes` gate), box, colour and object helpers                                                                   | (frozen)         |
+| `emit-ctx.ts`    | `EmitCtx`, `M9_FIELDS` and `writes` (the `EmitOptions.m9Writes` gate), box, color and object helpers                                                                    | (frozen)         |
 | `emit-text.ts`   | Text bodies (`textObject`, `richTextObject`, legacy text, `marginOf`); `warpOf` (B3), stub `writingOf`                                                                  | `text-conv`      |
 | `emit-budget.ts` | `storedSlideBytes`, `fitBytes`, `chargeText`, `slideBudget` (was `overBudget`), `compactRuns`, `MAX_SLIDE_BYTES`, `TEXT_BUDGET_BYTES`                                   | `ladder`         |
 | `emit-table.ts`  | The table object (`emitTableObject`, since `tables-conv`), the M6 table group without 'table'                                                                           | `tables-conv`    |
@@ -705,7 +705,7 @@ the art.
 
 - **`emit.ts`** keeps the slide, backgrounds, shapes, pictures, origin and the lyric box, and re-exports every
   name it exported before. The parts were moved verbatim.
-- **3-D** (`classify.ts`): a real bevel or extrusion is approx `3d` (`3d:camera` when its camera turns the
+- **3D** (`classify.ts`): a real bevel or extrusion is approx `3d` (`3d:camera` when its camera turns the
   face), drawn flat; a SmartArt drawing with bevels is native. On a slide past the object budget it goes to
   the art first (`budget:3d`), as before, so the budget's other steps choose as they did.
 - **Without LibreOffice** (`EmitOptions.libreoffice: false`, `hybrid.ts` `withoutLibreOffice`): no art and no
@@ -719,7 +719,7 @@ the art.
 - **Notes** (`log.ts`): `addNote` keeps a slide's stored notes within the schema's 16 (15 and 'and N more').
 - **SmartArt** (`smartart.ts`): an empty drawing cache whose data model holds no text and no picture is native
   and blank (LibreOffice counts top-level `dsp:sp` only; ordo also accepts grouped ones).
-- Tests: `residual.test.ts`, `classify.test.ts` (3-D approx, past the budget, bevelled SmartArt),
+- Tests: `residual.test.ts`, `classify.test.ts` (3D approx, past the budget, bevelled SmartArt),
   `hybrid.test.ts` (`libreoffice: false`), `log.test.ts`, `emit.m9writes.test.ts`, `metrics.m9.test.ts`,
   `smartart.test.ts` (empty caches), `purity.test.ts` (the sfnt modules and `@ordo/domain/missing.ts`).
 <!-- /m9:conv-seams -->
@@ -727,10 +727,10 @@ the art.
 <!-- m9:ladder -->
 ## M9 wave 2: the converter's part of the budget ladder (`emit-budget.ts`, `rescue.ts`)
 
-No budget makes a slide picture class any more (design/27 M9, plan decision 3): the importer fits a slide
+No budget makes a slide picture class anymore (design/27 M9, plan decision 3): the importer fits a slide
 that is over (`@ordo/domain` `fitSlideBudget`).
 - **`compactRuns`** (plan decision 14): before a rich text object is counted, its runs lose every field that
-  says what the box style says (family, weight, slant, spacing, language, colour unless the box is a
+  says what the box style says (family, weight, slant, spacing, language, color unless the box is a
   gradient, scale 1, underline, caps, outline, no strike, no baseline, no shadow where the box has none);
   a run is never merged or removed (the text engine cuts its pieces at run ends), so `layoutRich` and
   `paintPlan` give exactly the same output (`emit-budget.test.ts`). `richtext.ts` already writes runs as their
@@ -744,7 +744,7 @@ that is over (`@ordo/domain` `fitSlideBudget`).
   `EmittedSlide.overBudget` (`SLIDE_BYTES_NOTE`); it was picture class.
 - **`rescueDeck`** (`rescue.ts`, `index.ts`): a slide's own text bodies (shapes, placeholders placed by their
   layout or master, table cells' text as one object a table) as text objects in their boxes, with the
-  dominant run's face, size, weight and colour; no geometry, picture, effect, SmartArt or chart is read,
+  dominant run's face, size, weight and color; no geometry, picture, effect, SmartArt or chart is read,
   groups to depth 4 (`RESCUE_DEPTH`), at most 5,000 elements and 1,000 objects a slide; class hybrid,
   `missing: ['slide']`, `RESCUE_NOTE`. The hub's `pptx-scene` task runs it for slides whose conversion failed.
   Never throws for a slide (`rescue.test.ts`, with a mutation fuzz).
@@ -753,7 +753,7 @@ that is over (`@ordo/domain` `fitSlideBudget`).
 <!-- m9:decor-conv -->
 ## M9 wave 2: the slide budgets, natively (`budget.ts`, `decor.ts`, `sheet.ts`; `decor-conv`)
 
-Nothing goes to LibreOffice's art for a budget any more, and nothing for being slow to draw (decisions.md
+Nothing goes to LibreOffice's art for a budget anymore, and nothing for being slow to draw (decisions.md
 "Slow-to-draw elements"): a slide past its 150 objects or 12 distinct pictures is drawn natively, and the
 drawing budgets only choose how an element is drawn (from the slide's decoration plate, or live), never
 whether.
@@ -770,9 +770,9 @@ whether.
   shapes too), each one locked `ShapeObject.decor` (legacy: an empty line, which an older build draws as
   nothing); between them **composites** (`sheet.ts`): z-runs of plain pictures as one picture over their union
   box (`pptxmedia:sheet<n>`, `EmitResult.sheets`, `bake.ts` `SheetBake`, any rotation, cells at the 3840
-  density); last, only for a slide still over, real 3-D shapes drawn flat in decorations
-  (`3d:flat-in-decoration`, plan decision 6: otherwise 3-D never joins a decoration, and `shapeRuns` merges
-  3-D shapes only with an equal 3-D XML digest, `classify.ts` `threeDigest`, and disjoint boxes). A slide whose
+  density); last, only for a slide still over, real 3D shapes drawn flat in decorations
+  (`3d:flat-in-decoration`, plan decision 6: otherwise 3D never joins a decoration, and `shapeRuns` merges
+  3D shapes only with an equal 3D XML digest, `classify.ts` `threeDigest`, and disjoint boxes). A slide whose
   objects left are text or unmergeable keeps up to 190 (`MAX_SLIDE_OBJECTS_TEXT`); past that the **guard**
   leaves the topmost elements without text out (then text) until 200, the render clamp. Past 12 distinct
   pictures an **atlas** packs the fewest smallest into one sheet, each object keeping its box and showing its
@@ -819,7 +819,7 @@ whether.
 - Tests: `budget.test.ts` (culling by the slide area, reach, media and SmartArt kept, steps in order, nothing
   to the art, the text ceiling and the guard on both kinds of hub, a property test of 40 random slides of up
   to 2,000 elements on both,
-  3-D merges and 3-D drawn flat in decorations), `decor.test.ts` (who joins, scopes, caps, skipped pictures,
+  3D merges and 3D drawn flat in decorations), `decor.test.ts` (who joins, scopes, caps, skipped pictures,
   geometry and paint equal to the separate shapes', chains, files, plates), `sheet.test.ts` (composite runs and
   cells, turns, one recipe a deck, the atlas and its crops, `applySheet`, `checkSheet`), and the M6 budget
   tests behind `budgetArt` (`classify.test.ts`, `emit.test.ts`, `tables.test.ts`, `smartart.test.ts`,
@@ -898,15 +898,15 @@ cell probe of 80 rows and 272 baselines (`tools/pptx-fidelity/src/cell-probe.ts`
   chart's eleven row rules; 18 pt 775; Liberation Sans 6 pt 238, 8 pt 318). `loAscent` is one conversion.
 - **Imported lengths** (`loImported`): a row's stored `a:tr h` and a column's width are LibreOffice's in whole
   1/100 mm, truncated (635000 EMU, 1763.89, is 1763), before `loGrowRows` and `loColumns`.
-- **The lift** (`asLibreOffice`): centred text keeps its whole lift whatever its margins (a cell with
+- **The lift** (`asLibreOffice`): centered text keeps its whole lift whatever its margins (a cell with
   `marT="0"` kept half of it: the Boletims' reading plans 0.75 px of 1.49, the Flesh and Spirit chart's 84
   cells, the seal, Churchcraft and Ten Commandments charts); top and bottom anchors as before.
-- **The anchor** (`loBlockTop`): LibreOffice centres the drawn block (the face's line heights) in the cell's
+- **The anchor** (`loBlockTop`): LibreOffice centers the drawn block (the face's line heights) in the cell's
   inner height, the offset truncated to the 1/100 mm, and starts a block taller than that (font-independent
-  rows draw lines taller than they were measured) 1/100 mm above the top margin, never centred above it
-  (Moral Character's 690 drawn in 678; the Depression deck's lines). The lift aims ordo's centred block there.
-- **Not modelled, named**: ordo spaces a cell's lines by the face's line height times the proportion,
-  unrounded, LibreOffice by whole 1/100 mm a line (Carlito 10 pt at 107 %: 26.02 against 25.91 px at 1920):
+  rows draw lines taller than they were measured) 1/100 mm above the top margin, never centered above it
+  (Moral Character's 690 drawn in 678; the Depression deck's lines). The lift aims ordo's centered block there.
+- **Not modeled, named**: ordo spaces a cell's lines by the face's line height times the proportion,
+  unrounded, LibreOffice by whole 1/100 mm a line (Carlito 10 pt at 107%: 26.02 against 25.91 px at 1920):
   one lift a cell leaves the lines spread around LibreOffice's by (n - 1) / 2 × the difference (1c).
 - Tests: `tables.test.ts` (the line rules at 9, 10, 14 and 18 pt, `asLibreOffice` with both prototypes' cases,
   the anchor on a full and a roomy row), `tools/pptx-fidelity/src/table-probe.test.ts` and `cell-probe.test.ts`
@@ -923,7 +923,7 @@ the boundary, in the converter's model of LibreOffice's cell layout only:
 - **Portions** (`asianGapsAt`, by `fontmap.ts` `charClass`): a weak character (a space, a quotation mark, ⑥, ・)
   joins the portion before it; a leading weak character (or several, or spaces) forms its own portion; a boundary
   is between an East Asian portion and any other; never across a line break. '가 a' has one gap (on the space,
-  before 'a'); '가⑥가', '가・가', '가“나”' none; '“가', '⑥가', ' 가' one, after the leading portion.
+  before 'a'); '가⑥가', '가・가', '가"나"' none; '"가', '⑥가', ' 가' one, after the leading portion.
 - **The rule is 0.25 em** (`ASIAN_GAP_EM`, `asianGapsOf`: the gap in pt after each boundary character). LibreOffice's
   own gap is the height of the face of the portion before the boundary (hhea ascent and descent) divided by 5: the
   quarter for a face about 1.25 em tall. WenQuanYi Zen Hei (1.2598 em: 6.05 pt at 24 pt; measured 5.92-6.06) and
@@ -936,7 +936,7 @@ the boundary, in the converter's model of LibreOffice's cell layout only:
 - **Where**: `tables.ts` passes `gaps` to `Measure.loLayout` for the `measured` bodies only (LibreOffice's rows,
   `loTall`, `loRows` and LibreOffice's baselines for the lift): `Measure.lines` adds each gap to its character's
   advance inside the character's own run, as letter spacing, so the character keeps the face its run's East Asian
-  portion gives it. (1c first put the character in a run of its own; alone, a weak character such as '“', '①',
+  portion gives it. (1c first put the character in a run of its own; alone, a weak character such as '"', '①',
   '「' or a space lost its portion's face and was measured in Inter: lines taller than LibreOffice's, +0.2 px rows,
   and a cell LibreOffice keeps on one line wrapped; integrate-1c repair 1.) ordo draws no such gap: its model of
   its own drawing (`spaced`) and the stored text and runs are untouched (owner question Q1c-3: the 1/4 em sizes the
@@ -972,7 +972,7 @@ cells, '1년차' and '２년차', 24 pt in a 46.6 pt column, each over 4 rows, a
   ordo draws it plainly; no measured cell is one. PowerPoint draws eaVert as upright stacked characters; a later
   vertical text engine would depart from LibreOffice 24.2 there, and the stored `vert` keeps the deck's intent for it.
 - **The table's outer shadow** (`a:tblPr/a:effectLst/a:outerShdw`, read by `text.ts` `readShadow`) goes into
-  `TableElement.shadow` (slide 2: dx 0, dy -6, blur 8 px at 1920, black at 40 %) and the slide gets the note "a
+  `TableElement.shadow` (slide 2: dx 0, dy -6, blur 8 px at 1920, black at 40%) and the slide gets the note "a
   table's shadow is not drawn". It is not emitted: a `shadow` on the table object would make the renderer's
   `hasShapeExtras` true, so a table whose drawer is not loaded yet, or whose `table` the clamp drops, would be drawn
   by `drawGeomShape` with the shadow, and the slide's effect budget would charge it. LibreOffice draws it as the
@@ -1016,8 +1016,8 @@ cells, '1년차' and '２년차', 24 pt in a 46.6 pt column, each over 4 rows, a
 | `markup.ts`     | Every part as one dialect: Strict → Transitional, the usual prefixes, one branch of `mc:AlternateContent`                                            | A             |
 | `deck.ts`       | `readDeck`: slide size, order, hidden flags, shown index, defaultTextStyle, sections; `slideParts`                                                   | A             |
 | `frame.ts`      | EMU → 1920x1080 contain map, affine transforms, `boxPx`                                                                                              | A             |
-| `theme.ts`      | `readTheme`: colour, font and format schemes; `themeFont`, `langScript`, style font/line/effect references                                           | B             |
-| `color.ts`      | `ColorCtx`, colour maps, colour elements and modifiers, fills, `styleEntry`, `styleFill`                                                             | B             |
+| `theme.ts`      | `readTheme`: color, font and format schemes; `themeFont`, `langScript`, style font/line/effect references                                            | B             |
+| `color.ts`      | `ColorCtx`, color maps, color elements and modifiers, fills, `styleEntry`, `styleFill`                                                               | B             |
 | `inherit.ts`    | Placeholder matching, xfrm/bodyPr chain, paragraph-property chain                                                                                    | C             |
 | `walk.ts`       | Shape-tree walk: decorations, groups flattened, shapes                                                                                               | C             |
 | `text.ts`       | Text bodies: paragraphs, runs, run styles through the chain                                                                                          | C             |
@@ -1036,7 +1036,7 @@ cells, '1년차' and '２년차', 24 pt in a 46.6 pt column, each over 4 rows, a
 | `tables.ts`     | `readTable`, `emitTable`, `Measure`: tables (M6; M9 reads into the table object); `tablestyles.ts`: built-in styles (MPL 2.0)                        | M6b C         |
 | `metrics.ts`    | `sfntMetrics`, `metricsOfTables`, `FaceSource`: advances, pair kerning, line heights from font files, bounded                                        | M6b C         |
 | `smartart.ts`   | SmartArt from its drawing cache: `readSmartArt` (the drawing's shapes through the walk), `lockDiagram`                                               | M6b D         |
-| `bake.ts`       | Baked pictures: `PictureBake` recipes (`bakeOf`, `tileBakeOf`), `applyBake` (recolour and tile pixels); M9 `SheetBake`, `applySheet`                 | M6b D         |
+| `bake.ts`       | Baked pictures: `PictureBake` recipes (`bakeOf`, `tileBakeOf`), `applyBake` (recolor and tile pixels); M9 `SheetBake`, `applySheet`                  | M6b D         |
 | `budget.ts`     | The slide budgets natively (M9): `cullElements`, `fitBudgets`, `budgetCost`, the text ceiling, the guard                                             | M9 decor-conv |
 | `decor.ts`      | Decorations (M9): `decorable`, `decorRuns`, `emitDecor`, `decorFiles`; the plate plan `platePlan`                                                    | M9 decor-conv |
 | `sheet.ts`      | Picture sheets (M9): composites (`pictureRuns`, `emitComposite`) and the atlas (`atlasParts`, `atlasSlide`)                                          | M9 decor-conv |
@@ -1051,7 +1051,7 @@ Data flow: `parseDeck` → `openPackage` → `readDeck` → `frameOf` → per sl
 
 **Units.** Geometry in EMU (12,700 per point; `frame.ts` maps to logical px, 2 px per point on both standard
 sizes). Font sizes in points, spacing in points or shares, angles in degrees clockwise, fractions 0-1,
-colours as `Rgba` (channels 0-255, alpha 0-1, the shape of `@ordo/domain` `Rgba`), every one resolved.
+colors as `Rgba` (channels 0-255, alpha 0-1, the shape of `@ordo/domain` `Rgba`), every one resolved.
 
 ## Rules for the parallel work items (M1)
 
@@ -1085,7 +1085,7 @@ Contracts:
   `find` folds case: the first of names that differ only by case is the part, however a name is spelled.
   `xml(name, { keep }?)` returns the cached root, undefined when the part is missing, and throws when it is
   over budget or malformed; `keep: false` parses a part not cached yet without caching it (`slideParts`
-  reads slides so). `PackageOptions.cacheBytes` (default `XML_CACHE_BYTES`). `Rel.target` is resolved, normalised and the stored part name; `Rel.type` is Transitional.
+  reads slides so). `PackageOptions.cacheBytes` (default `XML_CACHE_BYTES`). `Rel.target` is resolved, normalized and the stored part name; `Rel.type` is Transitional.
   `relType(uri)`, `relsPartOf`, `resolveTarget`, `externalHost`, `relIdOf`, `decodeText`,
   `MAX_XML_PART_BYTES`.
 - **Every tree `Package.xml` returns is one dialect** (`markup.ts` `normalizePart`, run once per part):
@@ -1133,7 +1133,7 @@ Not done: universal measures (a Strict coordinate written `"2.5cm"`) are not con
 missing (Office writes EMU integers); `p:custShowLst` and `p:showPr` (loop, kiosk) are for later milestones.
 The `v` (VML) Choice is not read, unlike LibreOffice: its Fallback is usually an OLE object with its preview picture.
 
-### B: theme-colour (`theme.ts`, `color.ts`)
+### B: theme-color (`theme.ts`, `color.ts`)
 
 Contracts:
 - `readTheme(root): Theme` (`colors`, `major`/`minor` `FontSet` with `scripts`, `fills`, `lines`, `effects`,
@@ -1141,7 +1141,7 @@ Contracts:
   `styleLine(theme, lnRef, ctx)`, `styleEffect(theme, effectRef, ctx)`, `parseHex`, `hexRgba` (defined in
   `color.ts`, re-exported), `SCHEME_COLORS`, `MAX_TYPEFACE`, `MAX_SCRIPT_FONTS`, `typefaceName` (cut to
   `TYPEFACE_SCAN` first, then control characters removed: a form feed in a family breaks the Canvas font
-  shorthand; memoised per string). `readTheme` is memoised per root.
+  shorthand; memoized per string). `readTheme` is memoized per root.
 - `colorContext(theme, clrMap, clrMapOvr?, layoutClrMapOvr?): ColorCtx` (master map, then the layout's
   override, then the slide's, attribute by attribute), `withPhClr`, `colorIn(parent, ctx)`,
   `readColor(el, ctx)`, `applyModifiers(c, el)`, `readFill(parent, ctx, blip?)`, `fillOf(el, ctx, blip?)`,
@@ -1150,23 +1150,23 @@ Contracts:
   returns undefined when the parent sets no fill (inherit), `{ kind: 'none' }` for `a:noFill`. Picture fills
   go through the `BlipReader` callback.
 
-Done (design/27 §4 "Colours", "Fonts"):
-- Every colour element: srgbClr, schemeClr through the map (phClr = the reference's colour, its alpha kept),
+Done (design/27 §4 "Colors", "Fonts"):
+- Every color element: srgbClr, schemeClr through the map (phClr = the reference's color, its alpha kept),
   sysClr (`lastClr`, else LibreOffice's palette), prstClr (all 190 ECMA-376 names), scrgbClr (linear,
   gamma-encoded), hslClr.
 - Every modifier in document order with LibreOffice's integer arithmetic: tint, shade, inv, gamma,
-  invGamma and red/green/blue(Mod/Off) on linear values (γ 2.3: black + tint 95 % = #454545); hue, sat,
+  invGamma and red/green/blue(Mod/Off) on linear values (γ 2.3: black + tint 95% = #454545); hue, sat,
   lum (Mod/Off) and comp in HSL; gray; alpha, alphaMod, alphaOff. Values are clamped as LibreOffice clamps
   them (hueOff clamps at 0 and 360°, it does not wrap); NaN and Infinity read as 0; at most 32 modifiers.
 - Gradients (stops sorted, ≤ 16, `angle` or `path` with `focus`; one stop is solid, none is no fill) and
   patterns (`preset` from `ST_PresetPatternVal`, fg/bg defaulting to black/white).
-- Theme colours through `color.ts` (any element; a missing entry keeps Office's), per-script theme fonts,
+- Theme colors through `color.ts` (any element; a missing entry keeps Office's), per-script theme fonts,
   `+mj-cs`/`+mn-cs`, and the script font for an empty ea/cs typeface (`themeFont(…, langScript(lang))`).
 - `color.test.ts` holds 122 probe values read from LibreOffice 24.2 and checks the parser against them
   through `parseDeck`; `ORDO_LO_PROBE=1 npx vitest run packages/pptx-scene/src/color.test.ts` renders the
   same probe deck with soffice and pdftoppm and checks the table. The parser differs from LibreOffice on
   purpose in four rules, listed in `DIFFERENT`: sysClr uses `lastClr`; prstClr has ECMA-376's names and
-  values; phClr keeps the reference's alpha; the slide's clrMapOvr also colours master shapes and the
+  values; phClr keeps the reference's alpha; the slide's clrMapOvr also colors master shapes and the
   inherited background (LibreOffice applies only the layout's override there).
 
 To do: LibreOffice rounds alpha to whole percents (the parser does not); theme picture fills
@@ -1203,9 +1203,9 @@ Done (design/27 §4, §15 M1):
   xfrm, bodyPr and shape properties (geometry, fill, line, effects) own → layout → master; no position
   anywhere: footers not drawn, others the whole slide; empty slide placeholders (prompt text only) not drawn.
 - Run style through the whole chain (own rPr, shape lstStyle, layout and master placeholder lstStyles,
-  `p:style/a:fontRef` colour and major/minor font, master txStyles for placeholders, `defaultTextStyle` for
+  `p:style/a:fontRef` color and major/minor font, master txStyles for placeholders, `defaultTextStyle` for
   everything else, never otherStyle): size, fill (the nearest decides; a picture or group fill gives the
-  text colour tx1, as no fill does, marked `textFill` and noted once a slide), bold, italic, underline,
+  text color tx1, as no fill does, marked `textFill` and noted once a slide), bold, italic, underline,
   strike, caps, spacing, baseline (the nearest, 0 included; a 0 under a farther non-zero one is
   `escZero`, which LibreOffice reads as unset: `loCompat` writes that shift, design/27 §4 "Baseline 0"),
   Latin/EA/CS/sym typefaces through the theme (+mj for titles, +mn otherwise), outline (`a:ln`), outer
@@ -1220,7 +1220,7 @@ Done (design/27 §4, §15 M1):
   marked residual and still drawn; since M6 wave 2 it is approx, placed as LibreOffice places it, below);
   graphic frames residual; ≤ 32 group levels, ≤ 50,000 shapes.
 - Pictures: blip part through the holding part's relationships (theme parts too), srcRect, fillRect,
-  tile, alphaModFix, recolour effects (an empty `a:lum` is not one), header-sniffed size, metafiles
+  tile, alphaModFix, recolor effects (an empty `a:lum` is not one), header-sniffed size, metafiles
   residual elements rated approx (not drawn before M3 converts them; design/27 §5), TIFF/WDP noted, linked pictures logged with their host only, video/audio posters recorded.
 - Emission: legacy objects per §3.2 (text in its dominant run's style; padding the smallest inset with the
   rest folded into the box; ellipse/roundRect text rectangles; wrap="none" widened; vert turned a quarter;
@@ -1231,7 +1231,7 @@ Done (design/27 §4, §15 M1):
   half its box; the paragraphs' common start margin folded into the text box, since bullets are not drawn;
   an unrotated picture past ±2× the canvas cut there with the cut folded into its crop); backgrounds (16:9
   plain picture known to be opaque, of a known size and the slide's aspect → `backgroundMediaId`, other
-  pictures, unknown sizes or alpha included, a bottom image on a white rect over the slide area, colours a bottom rect over the frame or the slide area
+  pictures, unknown sizes or alpha included, a bottom image on a white rect over the slide area, colors a bottom rect over the frame or the slide area
   composited on white, none white: PowerPoint lays every background on white);
   the lyric box of §4 "Church mappings" (not the bilingual rule); ≤ 1,000 objects.
 - `crop`: written from srcRect (and fillRect clipping) by default, now that `ImageObject.crop` is in the
@@ -1256,7 +1256,7 @@ Done (design/27 §3.1, §3.2, §4 "Text bodies", §6, §11 "Mapping"):
   other control characters in `a:t` become spaces (one per UTF-16 unit, so `paras[i]` stays paragraph i);
   at most 20,000 characters, runs and paragraph styles cut with it.
 - **Box style**: the dominant run (most visible characters) and the paragraph holding most of the text give
-  the legacy values an older build draws (family, weight, slant, size, colour, letter spacing, outline,
+  the legacy values an older build draws (family, weight, slant, size, color, letter spacing, outline,
   shadow, caps as uppercase, align, lineHeight, `padding` = the smallest inset); beside them `lineModel:
   'office'`, `insets`, `wrap: false`, `autofit: 'shrink'` with PowerPoint's stored `fitScale` (font =
   fontScale, spacing = 1 − lnSpcReduction, from the shape's own `a:bodyPr` only: a layout's or master's
@@ -1267,8 +1267,8 @@ Done (design/27 §3.1, §3.2, §4 "Text bodies", §6, §11 "Mapping"):
   insets, margins and `wrap="none"` no longer fold into it.
 - **Runs**: whatever differs from the box, merged while unchanged: family per script (a run's Latin,
   East Asian or complex-script typeface by LibreOffice's block table, weak characters taking the script
-  before them), weight, slant, `sizeScale`, colour (gradient as its first stop until M6, hollow text
-  transparent, picture-filled text in the text colour with its outline), highlight, underline, strike, caps, letter spacing, `baseline`, outline and shadow (null
+  before them), weight, slant, `sizeScale`, color (gradient as its first stop until M6, hollow text
+  transparent, picture-filled text in the text color with its outline), highlight, underline, strike, caps, letter spacing, `baseline`, outline and shadow (null
   where only the box has one), language (primary subtag). The '\n' ending an empty paragraph carries its end
   mark; the a:br before an empty last line carries the paragraph's end mark. Known limit: when the line
   before an empty last paragraph is empty too, its '\n' ends both and carries the last paragraph's end mark
@@ -1308,7 +1308,7 @@ box and LibreOffice re-fits smaller. Worship shard 0: 0.693 → 0.795 (pptx-prev
 0.832 (0.765); on decks made only of T1 and T2 slides 0.840 and 0.831 against pptx-preview's 0.827 and
 0.791. Shard 2's feature decks (pptx-preview on the same decks): lnSpcPct 0.782 (0.578), normAutofitScaled
 0.780 (0.544), rtl 0.846 (0.835), rtlScriptText 0.889 (0.852), superSub 0.648 (0.558). Two decks of one
-template lose 0.04 against M1: LibreOffice draws their (glowing) text at about 55 % of its size, which no
+template lose 0.04 against M1: LibreOffice draws their (glowing) text at about 55% of its size, which no
 ordo rule explains yet.
 
 Measured after the merge with the engine fixes and the harness's font resolver (the M2 exit of design/27
@@ -1316,7 +1316,7 @@ Measured after the merge with the engine fixes and the harness's font resolver (
 drawn with LibreOffice's policies / with ordo's; pptx-preview with ordo's corrections, per slide):
 - Sermon decks (73 slides): 0.944 / 0.932 against pptx-preview's 0.927. With LibreOffice's policies every
   deck is above pptx-preview; with ordo's, one deck is 0.040 below it, all of it on three slides whose
-  body PowerPoint stored at a 92.5 % fit for a face this machine substitutes (ordo keeps the stored scale,
+  body PowerPoint stored at a 92.5% fit for a face this machine substitutes (ordo keeps the stored scale,
   LibreOffice fits again and wraps differently). 72 of 73 slides are native class (one hybrid: 3D).
 - Worship shards 0 and 2 (179 decks): T1+T2 slides (1,014) 0.906 / 0.895 against 0.859 on the same slides
   (shard 0 0.918 / 0.913 against 0.883, shard 2 0.896 / 0.880 against 0.838).
@@ -1374,7 +1374,7 @@ The M2 exit criteria stay met:
 - Worship shards 0 and 2: T1+T2 slides 0.908 / 0.896 (round 1: 0.908 / 0.897) against 0.859; shard 0
   0.920 / 0.915 against 0.883, shard 2 0.897 / 0.880 against 0.838. Drawn as LibreOffice draws them, 7
   slides rose and 4 fell by more than 0.002; one fell by more than 0.01: a T2 slide of five columns of
-  densely coloured runs (0.471 → 0.341), which passes the 64 KB budget (85 KB with three of its boxes
+  densely colored runs (0.471 → 0.341), which passes the 64 KB budget (85 KB with three of its boxes
   formatted), so its last two boxes are written plain and it is classed picture, as the hub classes it.
   With ordo's policies, 12 rose and 40 fell: 29 slides whose PowerPoint scale is kept, which now fits
   single-spaced text with its line spacing reduced, as PowerPoint draws it, where LibreOffice fits again
@@ -1390,7 +1390,7 @@ The M2 exit criteria stay met:
   change when its cache lacks the slide's pictures (decode and preparation plus the first draw): p95 67
   ms at 1920 and 137-144 ms at 3840 on the sermon slides, 73 / 109 ms and 86 / 112 ms on the shards.
 
-Not done: hyperlink colours (PowerPoint draws linked runs in the theme's hlink colour), symbol-font
+Not done: hyperlink colors (PowerPoint draws linked runs in the theme's hlink color), symbol-font
 characters inside the text itself (`a:sym`), vertical text (residual until M8). Since B4 (`SONG_TOOLS_ON`,
 `EmitOptions.songTools`) the second language box of a bilingual slide gets `role: 'translation'` (provenance only;
 the lyric-only band shows it with the lyric). `ObjectOrigin` is written since the M4 scaffold (`emit.ts` `originOf`: shape id,
@@ -1419,7 +1419,7 @@ Done:
 - `@ordo/importers` `sanitizePresentation` bounds each share to -1..1 (NaN → 0) and drops a crop that is
   not an object, so an importer's crop never fails `lib.savePresentation`.
 - Every copy of image objects in `apps/` spreads or `structuredClone`s them, so `crop` is carried through;
-  both `slideImages` and `previewMedia` read only `mediaId`.
+  both `slideImages` and `previewMedia` read-only `mediaId`.
 
 Left for M3 (when the hub first writes crops): the operator editor draws images with its own
 `drawImageFit` call (`apps/operator/src/views/editor/SlideCanvas.tsx`) that does not pass `o.crop` yet, and
@@ -1447,8 +1447,8 @@ Done:
   either is a note, and the worker is replaced; the worker loads its TypeScript through tsx's loader, as
   the hub's pool does, so it converts under a test runner too). Spilled parts are found through an index of
   their names built once per deck. A deck link whose file is gone is skipped with a line in
-  the log, not scored as a failed conversion. XML and `.rels` parts of 32 MiB or less stay in
-  memory, up to 256 MiB in all (the hub's `PPTX_LIMITS.xmlWholeBytes`, what the hub reads whole, which the tool reads; the hub's import reads up to 1 GiB slide by slide); every other part is spilled, and `parseDeck` gets the pixel size of a spilled
+  the log, not scored as a failed conversion. XML and `.rels` parts of 32 MB or less stay in
+  memory, up to 256 MB in all (the hub's `PPTX_LIMITS.xmlWholeBytes`, what the hub reads whole, which the tool reads; the hub's import reads up to 1 GiB slide by slide); every other part is spilled, and `parseDeck` gets the pixel size of a spilled
   picture from its first bytes (`spilledPictureSize`). Only the pictures the slides use are kept, under generated names
   (`<deck>/native/media/<n>.<ext>`), at most 2,000 per deck. Pictures that are not PNG, JPEG, GIF, WebP or
   BMP by their bytes (EMF, WMF, TIFF, …) are counted in a note and not drawn. `slides.json` holds every
@@ -1480,8 +1480,8 @@ Done:
   `summary.json`, prints the change per deck, and exits 1 when a worship deck (every deck without
   `--manifest`) loses more than `--max-drop` (default 0.02) of native SSIM.
 
-- **Placement.** The corpus deck `placement-4x3` (solid boxes in their own colours on 4:3 slides) and
-  `src/placement.ts <out>/corpus-placement-4x3`: each colour's bounding box on LibreOffice's page against
+- **Placement.** The corpus deck `placement-4x3` (solid boxes in their own colors on 4:3 slides) and
+  `src/placement.ts <out>/corpus-placement-4x3`: each color's bounding box on LibreOffice's page against
   the native page, written to `placement.json`, exit 1 above 2 px (the M1 exit).
 
 - **Committed baseline.** `tools/pptx-fidelity/native-baseline.json` covers the synthetic corpus only
@@ -1536,7 +1536,7 @@ sheared children approx) merged with
 residual (chart, table, SmartArt, OLE, other graphic frames, maths, a bevel with a size or an extrusion,
 a warp other than `textNoShape` while WordArt is off or of an unknown preset (B3: with `WORDART_ON` a warp of
 the 40 is native, written as `TextObject.warp` by `warpOf` and drawn bent by the renderer's `text/warp.ts`), text that is vertical, `numCol` > 1 or `anchorCtr` through the bodyPr
-chain when it moves text (not when every paragraph that draws something is centred, `text.ts`),
+chain when it moves text (not when every paragraph that draws something is centered, `text.ts`),
 `.wdp`/`.hdp` pictures) and approx (reflection, inner shadow, soft edge on a picture, EMF/WMF
 waiting for conversion). The XML of an element is `ShapeElement.node` when the walk keeps it, else found
 by source and `cNvPr id` (at most 4 candidates per kind, indexed once per part); each node's subtree is
@@ -1552,11 +1552,11 @@ objects, shapes of one look are merged and tables, SmartArt drawings and element
 art first (M6, "the object budget" above).
 
 Measured (shown worship slides, cumulative T1 / T1-T2 / T1-T3 / T1-T4 / T1-T5): on the census's own 280
-decks 31.9 / 73.2 / 87.7 / 92.5 / 95.8 % (census 30.9 / 73.3 / 87.6 / 92.5 / 95.8 %, n 4,922 against
-4,897); on the 268 worship decks of `validate/scores.jsonl` 21.5 / 52.7 / 81.0 / 87.4 / 92.7 % (the census
-script gives 20.3 / 52.7 / 81.0 / 87.4 / 92.7 % on the same decks: the set has more design templates).
+decks 31.9 / 73.2 / 87.7 / 92.5 / 95.8% (census 30.9 / 73.3 / 87.6 / 92.5 / 95.8%, n 4,922 against
+4,897); on the 268 worship decks of `validate/scores.jsonl` 21.5 / 52.7 / 81.0 / 87.4 / 92.7% (the census
+script gives 20.3 / 52.7 / 81.0 / 87.4 / 92.7% on the same decks: the set has more design templates).
 After the M1 merge (one alternate-content branch, repeated listings shown as LibreOffice pages), the census
-decks give 32.2 / 73.4 / 87.8 / 92.5 / 95.8 % over 4,941 shown slides.
+decks give 32.2 / 73.4 / 87.8 / 92.5 / 95.8% over 4,941 shown slides.
 
 Still to do: the 64 KB slide JSON budget for path data (§3.4: the converter counts text formatting only;
 the hub's `planImportSizes` makes a slide whose stored paths pass it a compact picture, and a traced

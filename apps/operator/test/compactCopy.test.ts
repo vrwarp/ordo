@@ -27,7 +27,7 @@ describe('the compact strings around a session', () => {
     expect(enCompact['signin.endedPhone']).toBe(
       'Signed out. A phone signs in for an hour at a time, and a PIN change signs it out. Enter the PIN to keep looking.',
     );
-    expect(en['shell.unreachable']).toBe("Can't reach ordo. Trying again…");
+    expect(en['shell.unreachable']).toBe('Can’t reach ordo. Trying again…');
     expect(enCompact['media.state.waiting']).toBe('Waiting for the service to end');
     // More names the device it is on: an iPad in a narrow Split View is not a phone.
     expect(enCompact['more.signedInPhone']).toBe('Signed in on this phone');

@@ -146,7 +146,7 @@ export function CropControlView(props: {
         <div
           className="grid2"
           data-field={tag('crop')}
-          title="How much is cut from each side, as seen on the slide. A negative share leaves that side empty."
+          title="How much is cropped from each side, as seen on the slide. A negative value leaves that side empty."
         >
           {SIDES.map(({ side, label }) => (
             <NumberField
@@ -185,13 +185,13 @@ export function CropControlView(props: {
         </div>
         {props.cropping && (
           <span className="muted small" role="status">
-            Drag the picture (or use the arrow keys) to move it in its box, or a handle to make it larger or
-            smaller. Enter or Escape ends.
+            Drag the image (or use the arrow keys) to move it inside its box, or drag a handle to resize it.
+            Press Enter or Esc to finish.
           </span>
         )}
         {size && isDistorted(o, size) && (
           <div className="banner small col" style={{ gap: 6 }} data-action={tag('keep-proportions')}>
-            <span>The picture is stretched out of its proportions to fill its box.</span>
+            <span>The image is stretched out of proportion to fill its box.</span>
             <button type="button" className="small" disabled={off} onClick={() => props.onCrop(proportions)}>
               Keep proportions
             </button>
@@ -284,7 +284,7 @@ export function PictureCornerField(props: {
     );
   const shaped = !!(o.mask?.preset || o.mask?.paths?.length || o.mask?.ref);
   return (
-    <div title={shaped ? 'The picture is cropped to a shape, which has its own corners' : undefined}>
+    <div title={shaped ? 'The image is cropped to a shape, which has its own corners' : undefined}>
       {!props.slider ? (
         <NumberField
           key="px"

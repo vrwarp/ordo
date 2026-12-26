@@ -133,7 +133,7 @@ describe('deckColors: the colours an imported deck paints with', () => {
     );
     const sw = deckColors(many, theme);
     expect(sw[0]).toEqual({ color: rgb(1, 2, 3), name: 'Theme color #010203' });
-    expect(sw.filter((s) => s.name.startsWith('Deck color'))).toHaveLength(DECK_SWATCHES - 1);
+    expect(sw.filter((s) => s.name.startsWith('Presentation color'))).toHaveLength(DECK_SWATCHES - 1);
   });
 });
 
@@ -173,7 +173,7 @@ describe('deckColors: an untrusted deck', () => {
     const t0 = performance.now();
     const sw = deckColors(deck(objects));
     const ms = performance.now() - t0;
-    expect(sw.filter((s) => s.name.startsWith('Deck color'))).toHaveLength(DECK_SWATCHES);
+    expect(sw.filter((s) => s.name.startsWith('Presentation color'))).toHaveLength(DECK_SWATCHES);
     expect(DECK_COLOR_READS).toBeLessThan(20_000 * 16);
     expect(ms).toBeLessThan(1_000 * (process.env.CI ? 3 : 1));
   });
@@ -209,7 +209,7 @@ describe('deck swatches in the paint picker', () => {
     expect(pickerSwatches(undefined)).toBe(DEFAULT_SWATCHES);
     expect(pickerSwatches({})).toBe(DEFAULT_SWATCHES);
     const sw = pickerSwatches({ presentation: p });
-    expect(sw[0]).toEqual({ color: navy, name: 'Deck color #1f4e79' });
+    expect(sw[0]).toEqual({ color: navy, name: 'Presentation color #1f4e79' });
     expect(sw).toHaveLength(8);
     expect(new Set(sw.map((s) => `${s.color.r},${s.color.g},${s.color.b},${s.color.a}`)).size).toBe(8);
   });
@@ -219,7 +219,7 @@ describe('deck swatches in the paint picker', () => {
     const inEditor = renderToStaticMarkup(
       createElement(DeckSwatchesSource.Provider, { value: { presentation: p } }, createElement(Probe)),
     );
-    expect(inEditor).toContain('Deck color #1f4e79');
+    expect(inEditor).toContain('Presentation color #1f4e79');
     const explicit = [{ color: navy, name: 'Only this' }];
     expect(
       renderToStaticMarkup(
@@ -243,7 +243,7 @@ describe('deck swatches in the paint picker', () => {
         }),
       ),
     );
-    expect(popover).toContain('aria-label="Deck color #1f4e79"');
+    expect(popover).toContain('aria-label="Presentation color #1f4e79"');
   });
 
   it('no shared component imports the editor (views/), so the editor route can be split off', () => {

@@ -87,7 +87,7 @@ describe('the Speaker notes section of a look', () => {
       'Notes size',
     ])
       expect(text(html)).toContain(word);
-    expect(text(html)).toContain('Long notes are cut to their box. They never cover the current words.');
+    expect(text(html)).toContain('Long notes are clipped to their box. They never cover the current text.');
     expect(text(html)).toContain('Use my own notes box and text');
     expect(html).not.toContain('type="number"');
   });

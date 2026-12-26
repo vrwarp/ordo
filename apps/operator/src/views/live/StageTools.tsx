@@ -388,7 +388,7 @@ export function StageTools() {
                   running={!!countdown?.running}
                   // Start with another time moves a countdown that runs.
                   startAgain
-                  blocked={countToValid ? undefined : 'Set the time the service starts first'}
+                  blocked={countToValid ? undefined : 'Set the service start time first'}
                   hook={{ 'data-countdown-start': true }}
                   onStart={() =>
                     ctl?.timerStart(SERVICE_COUNTDOWN_TIMER_ID, {
@@ -412,7 +412,7 @@ export function StageTools() {
                   <div key={t.id} className="row" style={{ gap: 6 }}>
                     <span className="grow ellipsis small">
                       {t.spec.label ??
-                        (t.spec.kind === 'elapsed' ? 'Elapsed' : `Countdown ${t.spec.timeOfDay}`)}
+                        (t.spec.kind === 'elapsed' ? 'Elapsed' : `Countdown to ${t.spec.timeOfDay}`)}
                     </span>
                     <b className="mono small">{timerText(t, now, general.timeZone)}</b>
                     <StartStop

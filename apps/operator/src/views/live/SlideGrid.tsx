@@ -137,8 +137,8 @@ function SlideTextHotfixCard({
       >
         <span className="dot amber" />
         <span className="grow">
-          <b>Fixing the words</b> of {target.label}. Space types here: <b>Save &amp; Done</b>, or <b>Esc</b>{' '}
-          to drop it, gives the slide keys back. The Stream Deck still works.
+          <b>Editing text</b> of {target.label}. Space types here; press <b>Save and done</b>, or <b>Esc</b>{' '}
+          to discard, to get the slide keys back. The Stream Deck still works.
         </span>
       </div>
       {onAir && (
@@ -166,7 +166,7 @@ function SlideTextHotfixCard({
             onClose();
           }}
         >
-          Save &amp; Done
+          Save and done
         </button>
       </div>
     </div>
@@ -314,14 +314,14 @@ function PlaylistItemSection({
             <span
               className="loop-pill-mini"
               data-looping-pill
-              title="This loop goes on by itself; Next leaves it for the armed slide"
+              title="This loop advances on its own; Next moves to the armed slide"
             >
               <Icon name="loop" size={10} />
               LOOPING
             </span>
           )}
           {skipped && (
-            <span className="tag xs" title="Next steps over this item">
+            <span className="tag xs" title="Next skips this item">
               skipped
             </span>
           )}
@@ -337,7 +337,7 @@ function PlaylistItemSection({
               title={
                 arrangeLocked
                   ? 'Locked while this song is ON AIR'
-                  : "Show or hide the order of the song's sections"
+                  : 'Show or hide the order of the song’s sections'
               }
               data-arrange-strip-toggle={item.id}
             >
@@ -397,7 +397,7 @@ function PlaylistItemSection({
         >
           {liveHere && (
             <div className="muted small" style={{ padding: '6px 12px 0' }}>
-              Read only during the service.
+              Read-only during the service.
             </div>
           )}
           <ItemSettings

@@ -146,7 +146,7 @@ maybe("the native import draws pictures of many-point shapes with the hub's own 
     expect(pictures[0]!.origin?.raster).toMatchObject({ n: 602, from: 'slide' });
     expect(slide!.pptx).toMatchObject({ class: 'native' });
     expect(p.rev).toBe(1);
-    expect(job.log.join('\n')).toMatch(/1 of 1 picture\(s\) of shapes stored/);
+    expect(job.log.join('\n')).toMatch(/1 of 1 shape image\(s\) stored/);
     // Nothing waits on a picture after the import: no job queued or running, and no browser process of this hub's folder.
     expect(hub.jobs.deferred()).toHaveLength(0);
     await noneLeft(hub.dir);

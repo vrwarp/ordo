@@ -355,7 +355,9 @@ describe('clips in place (design/27 §4 "Media", §8)', () => {
     parts.set('ppt/media/whoosh.wav', new Uint8Array(8));
     const off = convert(parts);
     expect(off.slide.audio).toBeUndefined();
-    expect(off.notes).toContain("a transition sound is not imported (option 'Import transition sounds')");
+    expect(off.notes).toContain(
+      'a transition sound is not imported (enable "Import transition sounds" to include it)',
+    );
     expect(off.notes).toContain('1 animation sound(s) are not imported');
     const on = convert(parts, { transitionSounds: true });
     expect(on.slide.audio).toEqual({ mediaId: `${CLIP_PREFIX}1`, start: 'auto', loop: true });
