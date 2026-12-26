@@ -103,6 +103,7 @@ describe('importPptxClient', () => {
         gapOfLine: GAP_OF_LINE_ON,
         olePreview: OLE_PREVIEW_ON,
         builds: true,
+        turnedText: true,
       }),
     );
     expect(

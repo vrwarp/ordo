@@ -462,7 +462,7 @@ describe.skipIf(!tools)('pptx-lo through LibreOffice', () => {
   }, 120_000);
 
   it('keeps text of automatic colour dark in the art (LibreOffice turns it white on dark pages)', async () => {
-    // Vertical text (residual until M8) with no colour anywhere: LibreOffice's automatic colour.
+    // Stacked text (residual) with no colour anywhere: LibreOffice's automatic colour.
     const parts = buildDeck({
       slides: [
         {
@@ -472,7 +472,7 @@ describe.skipIf(!tools)('pptx-lo through LibreOffice', () => {
             y: 2 * IN,
             cx: 4 * IN,
             cy: 10 * IN,
-            txBody: body(para(run('Sermon notes', 'sz="6000"')), 'vert="vert"'),
+            txBody: body(para(run('Sermon notes', 'sz="6000"')), 'vert="wordArtVert"'),
           }),
         },
       ],

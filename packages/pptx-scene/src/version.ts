@@ -68,6 +68,8 @@ export type ConverterSwitches = {
   chartAxisRead?: boolean;
   /** What appears, leaves or turns on a slide, and the way slides give way (design/36). Optional; absent = off. */
   builds?: boolean;
+  /** Text turned a quarter (`vert`, `vert270`) drawn in shapes and SmartArt. Optional; absent = off. */
+  turnedText?: boolean;
 };
 
 /**
@@ -107,6 +109,8 @@ export const VERSION_BIT_GAP_OF_LINE = 65536;
 export const VERSION_BIT_OLE_PREVIEW = 131072;
 /** Animations and transition styles read (design/36). */
 export const VERSION_BIT_BUILDS = 262144;
+/** Text turned a quarter drawn, not left to LibreOffice (`TURNED_VERT`). Provisional: the next free bit of this track. */
+export const VERSION_BIT_TURNED_TEXT = 524288;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -136,7 +140,8 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.pptText ? VERSION_BIT_PPT_TEXT : 0) +
     (f.gapOfLine ? VERSION_BIT_GAP_OF_LINE : 0) +
     (f.olePreview ? VERSION_BIT_OLE_PREVIEW : 0) +
-    (f.builds ? VERSION_BIT_BUILDS : 0)
+    (f.builds ? VERSION_BIT_BUILDS : 0) +
+    (f.turnedText ? VERSION_BIT_TURNED_TEXT : 0)
   );
 }
 
@@ -178,6 +183,7 @@ export const CONVERTER_VERSION = converterVersion({
   gapOfLine: GAP_OF_LINE_ON,
   olePreview: OLE_PREVIEW_ON,
   builds: true,
+  turnedText: true,
 });
 
 /**

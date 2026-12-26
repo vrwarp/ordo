@@ -495,7 +495,8 @@ design/27 §4 "Pictures", §5 "Element support", §15 M6 ("SmartArt from its dra
   'diagram', group }` and all but text objects `locked` (move, resize, delete and z-order only); the text
   stays editable, and is never the lyric box.
 - **Classification** (`classify.ts` `wholeDiagrams`, after `refineSupport`): a drawing is native or in the
-  art as a whole. One with a residual element (a real 3D bevel, vertical text …), or one the art range takes
+  art as a whole. One with a residual element (stacked vertical text, columns …; text turned a quarter, `vert` and
+  `vert270`, is drawn in the turned text rectangle, as in any shape), or one the art range takes
   an element of, goes to the art entirely ('art:smartart'); then, while the slide passes 150 objects, the
   native drawing with the most objects goes too ('art:budget:smartart'), so the slide is hybrid, not
   picture. The render copy names a drawing once, by its frame (`hybrid.ts` `elementRefs`), so LibreOffice

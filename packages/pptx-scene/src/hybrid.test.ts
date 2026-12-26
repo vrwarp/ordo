@@ -175,8 +175,14 @@ describe('without LibreOffice (EmitOptions.libreoffice: false, M9)', () => {
 
   it('names the elements of a SmartArt drawing in the art smartart', () => {
     const drawing = drawingXml(
-      dspSp({ x: 0, y: 0, cx: 2 * EMU, cy: 2 * EMU, paras: para(run('Rise')), bodyPr: 'vert="vert270"' }) +
-        dspSp({ x: 3 * EMU, y: 0, cx: 2 * EMU, cy: 2 * EMU, paras: para(run('Shine')) }),
+      dspSp({
+        x: 0,
+        y: 0,
+        cx: 2 * EMU,
+        cy: 2 * EMU,
+        paras: para(run('Rise')),
+        bodyPr: 'vert="wordArtVert"',
+      }) + dspSp({ x: 3 * EMU, y: 0, cx: 2 * EMU, cy: 2 * EMU, paras: para(run('Shine')) }),
     );
     const parts = buildDeck({
       slides: [

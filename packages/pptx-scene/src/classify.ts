@@ -57,7 +57,7 @@ import type {
   Tier,
 } from './ir.ts';
 import { clean } from './log.ts';
-import { decisionOf } from './residual.ts';
+import { decisionOf, drawnVert } from './residual.ts';
 import { child, num, path, textOf, type XNode } from './xml.ts';
 
 /** Reasons are short words; one built from a deck string is cleaned and cut to this (design/27 §12 "Logs"). */
@@ -561,13 +561,14 @@ function supportReasons(
     }
     if (e.kind === 'shape' && e.text) {
       const body = bodyPrChain(chainOf(ctx, node, e.from));
+      const warp = e.text.warp?.preset ?? firstChildOf(body, 'a:prstTxWarp')?.attrs.prst;
+      const warped = warp !== undefined && warp !== 'textNoShape';
       const vert = e.text.vert ?? firstAttr(body, 'vert');
-      if (vert !== undefined && vert !== 'horz') rate('vert');
+      if (vert !== undefined && vert !== 'horz' && !drawnVert(vert, warped)) rate('vert');
       if ((e.text.numCol ?? num(firstAttr(body, 'numCol')) ?? 1) > 1) rate('numCol');
       const ctr = firstAttr(body, 'anchorCtr');
       if (e.text.anchorCtr ?? (ctr === '1' || ctr === 'true')) rate('anchorCtr');
-      const warp = e.text.warp?.preset ?? firstChildOf(body, 'a:prstTxWarp')?.attrs.prst;
-      if (warp !== undefined && warp !== 'textNoShape' && !nativeWarp(ctx, warp)) rate('warp');
+      if (warped && !nativeWarp(ctx, warp)) rate('warp');
       if (e.text.paras.some((p) => p.runs.some((r) => r.style.textFill === 'picture' && r.text.trim())))
         rate('textFill:picture');
     }
@@ -991,7 +992,7 @@ const NO_BACKGROUND: Background = { fill: { kind: 'none' }, from: 'none' };
 
 /**
  * SmartArt drawings stay whole (M6, `smartart.ts`): one is drawn natively, or by LibreOffice into the art,
- * never partly both. A drawing with a residual element (vertical text, a warp …; since M9 not 3D, which is
+ * never partly both. A drawing with a residual element (stacked text, a warp …; since M9 not 3D, which is
  * drawn flat, so a drawing with bevels is native), or one the art takes an element
  * of (an overlap with a residual above it), goes to the art entirely ('smartart'); then, while the slide's
  * objects pass `MAX_SLIDE_OBJECTS`, the native drawing with the most objects goes too ('budget:smartart'),
