@@ -113,6 +113,8 @@ export function actionToEvent(
       return { k: 'clear', layer: 'slide', at };
     case 'toggleBlankText':
       return { k: 'blankText', at };
+    case 'toggleBlack':
+      return { k: 'blackout', on: !s.blackout, at };
     case 'clearAll':
       return { k: 'clear', layer: 'all', at };
     case 'clearLowerThird':

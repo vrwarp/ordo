@@ -105,6 +105,10 @@ export function checkInvariants(s: LiveState): string[] {
         v.push('waiting text fixes exceed the bound');
       else if (s.mode === 'idle' && s.pendingTextEdits.length) v.push('idle state has waiting text fixes');
     }
+    if (s.blackout !== undefined) {
+      if (typeof s.blackout !== 'boolean') v.push('blackout is not a boolean');
+      else if (s.mode === 'idle' && s.blackout) v.push('idle state has blackout');
+    }
     if (s.blankText !== undefined) {
       if (typeof s.blankText !== 'boolean') v.push('blankText is not a boolean');
       else if (s.mode === 'idle' && s.blankText) v.push('idle state has blankText');

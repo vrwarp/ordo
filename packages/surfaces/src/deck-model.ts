@@ -10,6 +10,7 @@ export type DeckView = {
   logo: boolean;
   /** Sticky blank-text mute is active. */
   blankText?: boolean;
+  blackout?: boolean;
   /** A live slide cue's text is currently cleared from the Slide layer. */
   slideBlanked?: boolean;
   /** Whether the play/pause key's target (F8's, live-state mediaPlayTarget) is playing. */
@@ -93,6 +94,7 @@ const KEY_LABELS: Record<ActionId, string> = {
   goToSlideItem: 'Slide',
   clearSlide: 'Blank slide',
   toggleBlankText: 'Hold blank',
+  toggleBlack: 'Black',
   clearAll: 'Clear all',
   clearLowerThird: 'Clear banner',
   clearProps: 'Clear props',
@@ -332,6 +334,7 @@ function actionColor(id: ActionId): string {
       return COLORS.clearAll;
     case 'clearSlide':
     case 'toggleBlankText':
+    case 'toggleBlack':
     case 'clearLowerThird':
     case 'clearProps':
     case 'clearMedia':
@@ -433,6 +436,10 @@ export function keyFace(
     case 'toggleBlankText':
       if (view.blankText) face = { ...face, bg: COLORS.on, fg: '#000000', ring: '#ffffff' };
       sub = view.blankText ? 'on' : undefined;
+      break;
+    case 'toggleBlack':
+      if (view.blackout) face = { ...face, bg: COLORS.on, fg: '#000000', ring: '#ffffff' };
+      sub = view.blackout ? 'on' : undefined;
       break;
     case 'clearAll':
       if (opts.confirming) {

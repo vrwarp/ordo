@@ -13,6 +13,7 @@ import {
   requestPort,
   windowEndpoint,
 } from '@ordo/client';
+import type { Rgba } from '@ordo/domain';
 import { API_PREFIX } from '@ordo/protocol';
 import type {
   AssetDetail,
@@ -191,6 +192,7 @@ export class OutputHost {
   private pendingBlob = new Map<string, { blob?: Blob; url: string }>();
 
   private view?: LinkView;
+  private coverEl?: HTMLCanvasElement;
   private compositor?: 'webgpu' | '2d';
   private renderNote?: string;
   private fatal?: string;
@@ -737,6 +739,27 @@ export class OutputHost {
     if (this.logBuffer.length > 50) this.logBuffer.shift();
   }
 
+  /** A canvas of one colour over the picture, letterboxed as the picture is. */
+  private cover(color: Rgba | null): void {
+    const el = (this.coverEl ??= document.createElement('canvas'));
+    if (!color) {
+      el.remove();
+      return;
+    }
+    el.className = 'screen cover';
+    el.width = 16;
+    el.height = 9;
+    const c = el.getContext('2d');
+    if (c) {
+      const byte = (v: number) => Math.round(v * 255);
+      c.fillStyle = '#000';
+      c.fillRect(0, 0, 16, 9);
+      c.fillStyle = `rgba(${byte(color.r)}, ${byte(color.g)}, ${byte(color.b)}, ${color.a})`;
+      c.fillRect(0, 0, 16, 9);
+    }
+    if (!el.isConnected) document.body.appendChild(el);
+  }
+
   private onLink(m: LinkToMain): void {
     switch (m.t) {
       case 'probe':
@@ -766,6 +789,9 @@ export class OutputHost {
         return;
       case 'motion':
         this.motion.set(m.on, m.slots);
+        return;
+      case 'cover':
+        this.cover(m.color);
         return;
       case 'title':
         document.title = m.text;

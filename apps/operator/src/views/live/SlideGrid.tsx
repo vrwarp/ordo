@@ -629,6 +629,21 @@ function PlaylistItemSection({
   );
 }
 
+/** What is said over the slides while the screens show less than the slide on air. */
+const HELD_BANNER: React.CSSProperties = {
+  position: 'sticky',
+  top: 0,
+  zIndex: 20,
+  margin: '0 0 10px',
+  padding: '7px 12px',
+  alignItems: 'center',
+  gap: 12,
+  background: 'rgba(38, 28, 10, 0.94)',
+  backdropFilter: 'blur(6px)',
+  border: '1px solid rgba(245, 158, 11, 0.55)',
+  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)',
+};
+
 /**
  * The main operator slide area: renders all items of the current playlist in a continuous vertical scroll,
  * allowing smooth scrolling between playlist items (like ProPresenter).
@@ -856,25 +871,19 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
   return (
     <div className="pane slides-pane-shell">
       <div ref={scrollPaneRef} onScroll={onScroll} className="slides" data-slide-grid-pane>
+        {state.mode === 'live' && state.blackout && (
+          <div className="banner row" role="status" data-black-banner style={HELD_BANNER}>
+            <span className="grow">
+              <b>Black:</b> the screens show nothing. Everything under it keeps going, and going to a slide
+              shows the screens again.
+            </span>
+            <button type="button" className="small primary" onClick={() => dispatch({ id: 'toggleBlack' })}>
+              Show the screens
+            </button>
+          </div>
+        )}
         {state.mode === 'live' && state.blankText && (
-          <div
-            className="banner row"
-            role="status"
-            data-hold-blank-banner
-            style={{
-              position: 'sticky',
-              top: 0,
-              zIndex: 20,
-              margin: '0 0 10px',
-              padding: '7px 12px',
-              alignItems: 'center',
-              gap: 12,
-              background: 'rgba(38, 28, 10, 0.94)',
-              backdropFilter: 'blur(6px)',
-              border: '1px solid rgba(245, 158, 11, 0.55)',
-              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)',
-            }}
-          >
+          <div className="banner row" role="status" data-hold-blank-banner style={HELD_BANNER}>
             <span className="grow">
               <b>Held blank:</b> the audience and the livestream see no words. The stage screen, backgrounds
               and cues keep going.

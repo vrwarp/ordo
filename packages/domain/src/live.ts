@@ -272,6 +272,11 @@ export type LiveState = {
   /** Sticky blank-text mute: keeps the audience/stream slide layer empty while advancing cues and backgrounds. */
   blankText?: boolean;
   /**
+   * The screens are covered (`toggleBlack`, design/31 W7); everything under the cover plays on, and is there again
+   * when it goes. Going to a slide ends it. The Stage and screens with a stage look are not covered.
+   */
+  blackout?: boolean;
+  /**
    * design/29 §1.7: pictures the go-live bake made during the service (`prerender.add`, the hub's), newest last,
    * at most `PRERENDERED_MAX`; `resolved` stays as it went live. Absent until the first; cleared at End service.
    */
@@ -328,6 +333,7 @@ const CLIENT_EVENTS = [
     })
     .strict(),
   z.object({ k: z.literal('blankText'), on: z.boolean().optional(), at }).strict(),
+  z.object({ k: z.literal('blackout'), on: z.boolean().optional(), at }).strict(),
   z.object({ k: z.literal('logo'), at }).strict(),
   z.object({ k: z.literal('lowerThird'), text: z.string().max(2000), at }).strict(),
   z.object({ k: z.literal('media.play'), at }).strict(),

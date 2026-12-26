@@ -295,7 +295,7 @@ export function resumeShow(ctl: Controller): void {
 
 // ---- keys (design/31 W5) ----
 
-type ShowAction = 'next' | 'prev' | 'firstSlide' | 'lastSlide' | 'toggleBlankText';
+type ShowAction = 'next' | 'prev' | 'firstSlide' | 'lastSlide' | 'toggleBlankText' | 'toggleBlack';
 
 /** Decks' own keys during a show, by `KeyboardEvent.key`: what a clicker sends, and PowerPoint's. */
 export const SHOW_KEYS: Readonly<Record<string, ShowAction>> = {
@@ -313,6 +313,9 @@ export const SHOW_KEYS: Readonly<Record<string, ShowAction>> = {
   Home: 'firstSlide',
   End: 'lastSlide',
   w: 'toggleBlankText',
+  b: 'toggleBlack',
+  // A clicker's blank button.
+  '.': 'toggleBlack',
 };
 
 export function showKey(e: {

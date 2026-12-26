@@ -400,6 +400,8 @@ export class LinkCore {
   /** The live slide's click-start sound that waits for F8, preloaded by the audio master. */
   private waitingSound?: AudioDesc;
   private clearSent = '';
+  /** The cover last told to the page; a restarted worker tells it again. */
+  private coverSent = '';
 
   // Quarantine (design/25): keys that failed too often are skipped for the rest of the service.
   private budget = new ErrorBudget(
@@ -1540,6 +1542,14 @@ export class LinkCore {
     this.markOutgoing(live);
     this.armSlideClips(live, armed);
     this.syncMotion(live, armed, state);
+
+    // A stage look is the platform's own screen, not the audience's.
+    const cover = state.blackout && !this.preview && look.kind !== 'stage' ? look.clearColor : null;
+    const coverSig = JSON.stringify(cover);
+    if (coverSig !== this.coverSent) {
+      this.coverSent = coverSig;
+      this.post({ t: 'cover', color: cover });
+    }
 
     const clearSig = JSON.stringify(look.clearColor);
     if (clearSig !== this.clearSent && this.renderPort) {

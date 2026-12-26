@@ -23,7 +23,7 @@ const CATEGORIES: readonly { value: Category; label: string }[] = [
 
 function actionCategory(id: string): Category {
   if (/^(next|prev|first|last|go|skip)/.test(id)) return 'nav';
-  if (id.startsWith('clear') || id === 'toggleBlankText') return 'clear';
+  if (id.startsWith('clear') || id === 'toggleBlankText' || id === 'toggleBlack') return 'clear';
   if (id === 'launchOutputs' || id === 'relaunchOutputs') return 'outputs';
   return 'other';
 }

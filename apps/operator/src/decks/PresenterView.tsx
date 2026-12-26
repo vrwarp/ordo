@@ -122,6 +122,7 @@ export function PresenterView({ id }: { id: string }) {
   const deck = useLive((s) => s.state.resolved?.presentations[id]);
   const media = useMediaLookup();
   const wordsOff = useLive((s) => !!s.state.blankText);
+  const black = useLive((s) => !!s.state.blackout);
   const running = deckId === id;
   const ending = useRef(false);
 
@@ -295,7 +296,9 @@ export function PresenterView({ id }: { id: string }) {
             </div>
           ) : (
             <div className="presenter-slide" data-live-slide={slideId}>
-              {wordsOff && <span className="words-tag">Words hidden</span>}
+              {(black || wordsOff) && (
+                <span className="words-tag">{black ? 'The screen is black' : 'Words hidden'}</span>
+              )}
               {slide && deck ? (
                 <ShownSlide slide={slide} deck={deck} media={media} alt="The slide on screen" />
               ) : (
@@ -315,6 +318,17 @@ export function PresenterView({ id }: { id: string }) {
             </span>
             <TypedNumber />
             <span className="spacer" />
+            <button
+              type="button"
+              className={black ? 'words-off' : ''}
+              title="The key B, or a clicker's blank button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                controller()?.dispatch({ id: 'toggleBlack' });
+              }}
+            >
+              {black ? 'Show the slide' : 'Black'}
+            </button>
             <button
               type="button"
               className={wordsOff ? 'words-off' : ''}

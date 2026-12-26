@@ -150,8 +150,14 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       return clear(s, e.layer, e.at);
     case 'blankText':
       return setBlankText(s, e.on ?? !s.blankText, e.at);
+    case 'blackout':
+      return setBlackout(s, e.on ?? !s.blackout);
     case 'logo':
-      return { ...s, black: false, props: { ...s.props, logo: !s.props.logo, at: e.at, seq } };
+      return {
+        ...setBlackout(s, false),
+        black: false,
+        props: { ...s.props, logo: !s.props.logo, at: e.at, seq },
+      };
     case 'lowerThird':
       return {
         ...s,
@@ -178,7 +184,8 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       };
       if (m.onEnd === 'advance' && s.live === e.cueIndex) {
         const target = nextShownCue(s.cues, e.cueIndex);
-        return target === undefined ? ended : goTo(ended, target, e.at);
+        // Nobody pressed anything: screens somebody turned black stay so.
+        return target === undefined ? ended : setBlackout(goTo(ended, target, e.at), !!s.blackout);
       }
       return ended;
     }
@@ -633,7 +640,8 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
     !isHiddenCue(base.cues[base.armed]) &&
     !isSkippedCue(base.cues[base.armed]);
   let out: LiveState = {
-    ...base,
+    // A loop turns its slides under the black; whoever goes to a slide wants it seen.
+    ...(sameLoopItem ? base : setBlackout(base, false)),
     live: index,
     armed: keepArmed ? base.armed : nextManualCue(base.cues, index),
     black: false,
@@ -932,6 +940,8 @@ function applyAction(s: LiveState, action: ActionId, at: number): LiveState {
       return clear(s, 'slide', at);
     case 'toggleBlankText':
       return setBlankText(s, !s.blankText, at);
+    case 'toggleBlack':
+      return setBlackout(s, true);
     case 'clearAll':
       return clear(s, 'all', at);
     case 'clearLowerThird':
@@ -947,6 +957,14 @@ function applyAction(s: LiveState, action: ActionId, at: number): LiveState {
     default:
       return s;
   }
+}
+
+/** Covers the screens, or uncovers them. */
+function setBlackout(s: LiveState, on: boolean): LiveState {
+  if (on === !!s.blackout || (on && s.mode !== 'live')) return s;
+  if (on) return { ...s, blackout: true };
+  const { blackout: _, ...rest } = s;
+  return rest;
 }
 
 function setBlankText(s: LiveState, on: boolean, at: number): LiveState {
@@ -1004,6 +1022,7 @@ function clear(
         audio: empty,
       };
       delete next.blankText;
+      delete next.blackout;
       return next;
     }
     case 'slide':
@@ -1136,6 +1155,7 @@ export function isLiveStateShape(x: unknown): x is LiveState {
   if (!isLayer(x.audio)) return false;
   if (!isObj(x.timers) || !Array.isArray(x.messages) || typeof x.black !== 'boolean') return false;
   if (x.blankText !== undefined && typeof x.blankText !== 'boolean') return false;
+  if (x.blackout !== undefined && typeof x.blackout !== 'boolean') return false;
   if (x.prerendered !== undefined && !Array.isArray(x.prerendered)) return false;
   if (x.drawOverride !== undefined && !Array.isArray(x.drawOverride)) return false;
   if (x.stalePictures !== undefined && !Array.isArray(x.stalePictures)) return false;
@@ -1184,6 +1204,7 @@ export function isLiveEventShape(x: unknown): x is LiveEvent {
     case 'clear':
       return typeof x.layer === 'string';
     case 'blankText':
+    case 'blackout':
       return x.on === undefined || typeof x.on === 'boolean';
     case 'lowerThird':
       return typeof x.text === 'string';
