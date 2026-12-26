@@ -256,6 +256,7 @@ const SHARED = [
   'packages/live-state/src/index.ts',
   'packages/live-state/src/actions.ts',
   'packages/live-state/src/invariants.ts',
+  'packages/live-state/src/carry.ts',
   'packages/domain/src/chart.ts',
   'packages/domain/src/content.ts',
   'packages/domain/src/cues.ts',

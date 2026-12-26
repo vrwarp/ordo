@@ -222,6 +222,8 @@ export type MediaContent = {
 export type LowerThirdContent = { kind: 'lowerThird'; text: string };
 export type AudioContent = {
   cueIndex: number;
+  /** The position its player is known by, once an update of the show moved its slide: it plays on. */
+  keyCue?: number;
   mediaId: Id;
   loop: boolean;
   state: 'playing' | 'paused' | 'ended';
@@ -250,6 +252,31 @@ export type StageMessage = { id: Id; text: string; sentAt: number; expiresAt?: n
 
 export type PropsState = { logo: boolean; countdownTimerId?: Id; at: number; seq: number };
 
+/**
+ * The slide on air after a show took its deck's newer version (`goLive` with `keep`, design/31 W7). It is shown as it
+ * was drawn, under the keys it was drawn with, so no screen draws it again; the live cue stays the older one too.
+ */
+export type HeldSlide = {
+  /** Its deck as it was, with that slide alone. */
+  deck: Presentation;
+  /** The position and the copy it was drawn for: parts of the keys of its picture and its video. */
+  cueIndex: number;
+  manifestId: string;
+  /**
+   * The deck has it no longer: its cue is the last one, hidden, and this is the position of the slide after it (the
+   * number of the other cues when there is none).
+   */
+  gone?: number;
+};
+
+/** The presentations as cue `cueIndex` shows them: the held slide's deck for the live one while it is held. */
+export function shownPresentations(
+  s: Pick<LiveState, 'held' | 'live' | 'resolved'>,
+  cueIndex: number,
+): Record<Id, Presentation> | undefined {
+  return s.held && cueIndex === s.live ? { [s.held.deck.id]: s.held.deck } : s.resolved?.presentations;
+}
+
 export type LiveState = {
   seq: number;
   mode: 'idle' | 'live';
@@ -276,6 +303,8 @@ export type LiveState = {
    * when it goes. Going to a slide ends it. The Stage and screens with a stage look are not covered.
    */
   blackout?: boolean;
+  /** The slide on air as it was before **Update show** changed the deck under it. Going to a slide ends it. */
+  held?: HeldSlide;
   /**
    * design/29 §1.7: pictures the go-live bake made during the service (`prerender.add`, the hub's), newest last,
    * at most `PRERENDERED_MAX`; `resolved` stays as it went live. Absent until the first; cleared at End service.
@@ -316,7 +345,15 @@ const ttlMs = z.number().int().min(0).max(86_400_000);
  * on a newer protocol cannot smuggle fields the hub does not validate.
  */
 const CLIENT_EVENTS = [
-  z.object({ k: z.literal('goLive'), resolved: ResolvedPlaylist }).strict(),
+  /** With `keep` (and `at`): a newer version of what is live, taken without a break (**Update show**). */
+  z
+    .object({
+      k: z.literal('goLive'),
+      resolved: ResolvedPlaylist,
+      keep: z.literal(true).optional(),
+      at: at.optional(),
+    })
+    .strict(),
   z.object({ k: z.literal('endService'), at }).strict(),
   z.object({ k: z.literal('select'), cueIndex }).strict(),
   z.object({ k: z.literal('go'), cueIndex, at }).strict(),

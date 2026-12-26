@@ -625,6 +625,100 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
   }
 });
 
+test('a deck changed while it is shown: Update show, and the screen never blinks', async ({ browser }) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Sermon/);
+    const ids = (await slides(page)).map((s) => s.id);
+    await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+    const { id } = await draft(page);
+    const api = await hubApi(PORT);
+    /** Somebody else's edit, saved. */
+    const change = async (edit: (list: Sl[]) => void) => {
+      const saved = await (await api.get(`presentations/${id}`)).json();
+      for (const s of saved.sections) edit(s.slides);
+      expect((await api.put(`presentations/${id}`, { data: saved })).ok()).toBe(true);
+    };
+    const reword = (s: Sl, text: string) => {
+      const o = s.objects.find((x) => x.type === 'text') as { text: string; runs?: unknown };
+      o.text = text;
+      delete o.runs;
+    };
+    await cards(page).nth(1).click();
+    const opened = page.context().waitForEvent('page');
+    await page.getByRole('button', { name: 'Present', exact: true }).first().click();
+    await page.getByRole('button', { name: /A window for a video call/ }).click();
+    const audience = await opened;
+    await page.bringToFront();
+    const on = page.locator('[data-live-slide]');
+    const next = page.locator('[data-next-slide]');
+    const update = page.getByRole('button', { name: 'Update show' });
+    await expect(on).toHaveAttribute('data-live-slide', ids[1]!);
+    const picture = async () => decodePng(await audience.locator('#out').screenshot()).data;
+    const differ = (a: Uint8Array, b: Uint8Array) => a.filter((v, i) => Math.abs(v - b[i]!) > 8).length;
+    // The slide has faded in: two pictures of it in a row are one.
+    let before = await picture();
+    await expect
+      .poll(async () => {
+        const last = before;
+        before = await picture();
+        return before.some((v, i) => i % 4 < 3 && v > 200) && differ(before, last) === 0;
+      })
+      .toBe(true);
+    // Every frame of the audience's window from here on: the brightest part of each.
+    await audience.evaluate(() => {
+      const c = new OffscreenCanvas(32, 18).getContext('2d', { willReadFrequently: true })!;
+      const w = window as unknown as { seen: number[] };
+      w.seen = [];
+      const look = () => {
+        c.drawImage(document.getElementById('out') as HTMLCanvasElement, 0, 0, 32, 18);
+        w.seen.push(Math.max(...c.getImageData(0, 0, 32, 18).data.filter((_, i) => i % 4 < 3)));
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await expect(update).toHaveCount(0);
+
+    // The slide on screen and the next one are reworded, and a slide comes in before them.
+    await change((list) => {
+      reword(list[1]!, 'The second, reworded');
+      reword(list[2]!, 'The third, reworded');
+      list.unshift({ ...structuredClone(list[0]!), id: 'new-first' });
+    });
+    await expect(page.getByText('Deck changed')).toBeVisible();
+    await shot(page, 'presenter-changed');
+    await update.click();
+    await expect(update).toHaveCount(0);
+    await expect(page.locator('[data-count]')).toHaveText(`3 / ${ids.length + 1}`);
+    await expect(on).toHaveAttribute('data-live-slide', ids[1]!);
+    await expect(next).toHaveAttribute('data-next-slide', ids[2]!);
+    await page.waitForTimeout(700);
+    expect(differ(await picture(), before)).toBe(0);
+    await shot(page, 'presenter-updated');
+    await page.getByRole('button', { name: 'Show the new version now' }).click();
+    await expect.poll(async () => differ(await picture(), before)).toBeGreaterThan(200);
+    await expect(page.getByRole('button', { name: 'Show the new version now' })).toHaveCount(0);
+
+    // The slide on screen is deleted: it stays, and Next goes on after it.
+    await change((list) => void list.splice(2, 1));
+    await update.click();
+    await expect(page.getByText('This slide was deleted.')).toBeVisible();
+    await expect(on).toHaveAttribute('data-live-slide', ids[1]!);
+    await expect(page.locator('[data-count]')).toHaveText(`– / ${ids.length}`);
+    await expect(next).toHaveAttribute('data-next-slide', ids[2]!);
+    await page.keyboard.press('PageDown');
+    await expect(on).toHaveAttribute('data-live-slide', ids[2]!);
+    await expect(page.locator('[data-count]')).toHaveText(`3 / ${ids.length}`);
+    await page.waitForTimeout(700);
+    const seen = await audience.evaluate(() => (window as unknown as { seen: number[] }).seen);
+    expect(seen.length).toBeGreaterThan(20);
+    expect(Math.min(...seen)).toBeGreaterThan(200);
+  } finally {
+    hub.kill();
+  }
+});
+
 test('pictures: dropped on the slide, brighter, described, spaced evenly, with a guide', async ({
   browser,
 }) => {

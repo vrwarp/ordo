@@ -22,6 +22,7 @@ import {
   manifestFiles,
   playableFile,
   screenFiles,
+  shownPresentations,
   stillFile,
   visibleFonts,
 } from '@ordo/domain';
@@ -887,7 +888,7 @@ export class LinkCore {
     if (!plan || !d || !plan.slide.key) return undefined;
     if (clampLook(this.look).layers.slide.mode !== 'authored') return undefined;
     // The stored slide (the plan's copy is clamped for drawing): its pre-render record says whether it has a live set.
-    const stored = findSlide(state.resolved?.presentations, d.presentationId, d.slideId)?.slide;
+    const stored = findSlide(shownPresentations(state, d.cueIndex), d.presentationId, d.slideId)?.slide;
     const pre = (stored as { prerender?: { live?: unknown } } | undefined)?.prerender;
     if (!pre || !Array.isArray(pre.live)) return undefined;
     // B2 (ADR 0018): a live set is drawn over the picture (a composite); an in-slide clip only when it is in the live

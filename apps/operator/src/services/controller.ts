@@ -356,6 +356,9 @@ export class Controller {
   startShow(presentationId: string, slideId?: string): void {
     if (this.role === 'edit') this.core.call('startShow', presentationId, slideId);
   }
+  updateShow(presentationId: string): void {
+    if (this.role === 'edit') this.core.call('updateShow', presentationId);
+  }
   endShow(): void {
     if (this.role === 'edit') this.core.call('endShow');
   }

@@ -6,6 +6,8 @@ import {
   STALE_PICTURES_MAX,
 } from '@ordo/domain';
 
+import { soundReaches } from './carry.ts';
+
 /**
  * Structural invariants of a live state (design/25). Every window checks them after applying a change;
  * a violation means its state cannot be trusted: resync first, restart if that does not clear it.
@@ -72,7 +74,7 @@ export function checkInvariants(s: LiveState): string[] {
           v.push(`slide sound until cue ${until} is before its cue ${audio.cueIndex}`);
         if (s.cues[audio.cueIndex]?.slideAudio?.mediaId !== audio.mediaId)
           v.push(`slide sound ${audio.mediaId} is not cue ${audio.cueIndex}'s sound`);
-        if (s.live === undefined || s.live < audio.cueIndex || s.live > until)
+        if (!soundReaches({ live: s.live, gone: s.held?.gone }, audio.cueIndex, until))
           v.push(`slide sound of cue ${audio.cueIndex} plays while cue ${s.live} is live`);
       }
     }
@@ -104,6 +106,14 @@ export function checkInvariants(s: LiveState): string[] {
       if (!Array.isArray(s.pendingTextEdits) || s.pendingTextEdits.length > PENDING_TEXT_EDITS_MAX)
         v.push('waiting text fixes exceed the bound');
       else if (s.mode === 'idle' && s.pendingTextEdits.length) v.push('idle state has waiting text fixes');
+    }
+    if (s.held) {
+      const c = s.live === undefined ? undefined : s.cues[s.live];
+      if (s.mode === 'idle') v.push('idle state has a held slide');
+      else if (c?.kind !== 'slide' || !s.held.deck.sections[0]?.slides.some((x) => x.id === c.slideId))
+        v.push('the held slide is not the live one');
+      else if (s.held.gone !== undefined && (s.live !== n - 1 || s.held.gone < 0 || s.held.gone >= n))
+        v.push(`the deleted slide's place ${s.held.gone} is out of range`);
     }
     if (s.blackout !== undefined) {
       if (typeof s.blackout !== 'boolean') v.push('blackout is not a boolean');

@@ -339,9 +339,9 @@ export function forgetNumber(): void {
 
 /** How many numbers the slides on now have: the hidden ones too, as the grid counts them. */
 export function slideCount(): number {
-  const { cues, live, armed } = useLive.getState().state;
+  const { cues, live, armed, held } = useLive.getState().state;
   const item = cues[live ?? armed ?? -1]?.itemIndex;
-  return cues.filter((c) => c.itemIndex === item).length;
+  return cues.filter((c) => c.itemIndex === item).length - (held?.gone === undefined ? 0 : 1);
 }
 
 /** A key of a slide's number, or the Enter after it. False: the key is somebody else's. */
