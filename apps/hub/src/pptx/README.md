@@ -3,7 +3,7 @@
 The hub's native import of [design/27](../../../../docs/design/27-pptx-native-renderer.md) (§2, §5, §11, §12,
 §15 M3): an untrusted .pptx becomes an ordo presentation whose slides are **editable** ordo objects, with a
 per-slide LibreOffice fallback only for what ordo cannot model (charts, SmartArt without a drawing, OLE, 3D,
-WordArt warps, vertical text, tables until M6, metafiles until converted). The parser and converter are
+WordArt warps, vertical text, tables until M6, metafiles ordo does not draw until converted). The parser and converter are
 `@ordo/pptx-scene` ([README](../../../../packages/pptx-scene/README.md)); this folder is the hub side: jobs,
 pool tasks, pictures, LibreOffice and repair.
 
@@ -25,6 +25,8 @@ POST /import/document  (423 while live, ≤ 1 GiB, zip + .pptx sniff, stored by 
        parts copied), 2 min per batch, ≤ 15 min of pool time per import                                        [B, A]
        clip parts (SceneScan.clips, ≤ 50) spilled after the pictures, sniffed: the batches get their kinds      [w2 A]
        the library's font files listed (faces.ts, ≤ 2,000): a batch reads one when a table row is measured    [M6]
+     2a pool 'pptx-metafile' (metafileTask.ts, ≤ 20 s a file, ≤ 1 min a deck), before the batches: each EMF or WMF ordo
+       knows whole becomes an SVG or its one bitmap; the rest stay LibreOffice's (design/27 "Metafiles drawn by ordo")
      2b geometry files (geoms.ts): each batch's pptxgeom placeholders named by the file's SHA-256           [M6 r2]
      2d pool 'pptx-layouts' (≤ 30 s): the masters' themes and layouts for new slides (`meta.themes`, `meta.layouts`,
        `Slide.theme`, design/31 §4.7); pictures only they show ≤ 200, ≤ 64 MiB; whatever fails: the import without them

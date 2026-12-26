@@ -701,7 +701,7 @@ the art.
 | `chart.ts`       | Stubs `readChart`, `emitChart`                                                                                                                                          | `charts-conv`    |
 | `decor.ts`       | Stub `emitDecor` (runs of `ElementBase.decor`)                                                                                                                          | `decor-conv`     |
 | `three3d.ts`     | Stubs `read3d`, `look3dOf`                                                                                                                                              | `three-model`    |
-| `ole.ts`         | Stub `readOle`                                                                                                                                                          | `metafile-a`     |
+| `ole.ts`         | `readOle` (the preview picture, the legacy drawing's too)                                                                                                               | `metafile-a`     |
 
 - **`emit.ts`** keeps the slide, backgrounds, shapes, pictures, origin and the lyric box, and re-exports every
   name it exported before. The parts were moved verbatim.
@@ -1186,7 +1186,7 @@ Contracts:
   `pathCoverage`, `readXfrm`, `M1_PRESETS`, `MAX_GROUP_DEPTH`, `MAX_SHAPES_PER_SLIDE`.
 - `readTextBody(ctx, chain): TextBody | undefined`, `runStyle`, `readShadow`, `plainText`, `textChars`.
 - `readBlipFill(ctx, blipFill, source)`, `readPicture(ctx, el, base)` (a `PictureElement`, or a
-  `ResidualElement` with approx support for a metafile), `blipReader(ctx, from)`, `blipReaderOf(ctx, part)`, `readInsets`,
+  `ResidualElement` with approx support for a metafile ordo does not draw), `blipReader(ctx, from)`, `blipReaderOf(ctx, part)`, `readInsets`,
   `pictureSize`, `extensionOf`.
 - `readBackground(ctx): Background`.
 - `emitDeck(scene, opts): EmitResult` (`slides: EmittedSlide[]` with `slide` (an ordo `Slide` that
@@ -1221,7 +1221,8 @@ Done (design/27 §4, §15 M1):
   graphic frames residual; ≤ 32 group levels, ≤ 50,000 shapes.
 - Pictures: blip part through the holding part's relationships (theme parts too), srcRect, fillRect,
   tile, alphaModFix, recolor effects (an empty `a:lum` is not one), header-sniffed size, metafiles
-  residual elements rated approx (not drawn before M3 converts them; design/27 §5), TIFF/WDP noted, linked pictures logged with their host only, video/audio posters recorded.
+  pictures when `ParseOptions.metafile` says ordo draws them (`metafile/`, design/27 "Metafiles drawn by ordo"), else
+  residual elements rated approx (LibreOffice converts them; design/27 §5), TIFF/WDP noted, linked pictures logged with their host only, video/audio posters recorded.
 - Emission: legacy objects per §3.2 (text in its dominant run's style; padding the smallest inset with the
   rest folded into the box; ellipse/roundRect text rectangles; wrap="none" widened; vert turned a quarter;
   lineHeight 1.2 × lnSpcPct minus lnSpcReduction, or the exact pitch; stored fontScale applied; outline

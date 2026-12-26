@@ -1335,7 +1335,7 @@ class NativeImport {
   }
 
   /**
-   * Step 2b: the metafiles ordo draws itself (`METAFILE_ON`, `metafileTask.ts`), each converted once on the pool: its
+   * Step 2a: the metafiles ordo draws itself (`METAFILE_ON`, `metafileTask.ts`), each converted once on the pool: its
    * picture takes the part's place in `spilled` and `sizes`, and the batches read it as a picture (`drawnMetafiles`).
    * One the task cannot draw whole, or fails on, stays LibreOffice's. Never fails the import.
    */
