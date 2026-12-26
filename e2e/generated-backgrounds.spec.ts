@@ -101,10 +101,7 @@ async function useIt(page: Page): Promise<void> {
 const mixer = (page: Page) => page.getByRole('dialog').last();
 /** Opens a layer of the mixer by its name; the button says what it has now too. */
 const layer = (page: Page, name: string) =>
-  mixer(page)
-    .getByRole('group', { name: 'What it is made of' })
-    .getByRole('button', { name, exact: true })
-    .click();
+  mixer(page).getByRole('group', { name: 'What it is made of' }).getByRole('button', { name }).click();
 
 test('a scene chosen for a song moves on the screen, and one switch makes it a still', async ({
   context,
