@@ -187,6 +187,8 @@ export interface Shadow {
 export interface RunStyle {
   /** What a click on the words opens (`readLink`). */
   link?: string;
+  /** The theme's link colour, for the words of a link that do not keep their own (`readLinkFill`). */
+  linkFill?: Fill;
   /** Points (`sz`/100), clamped to 1-4,000. */
   sizePt: number;
   bold: boolean;

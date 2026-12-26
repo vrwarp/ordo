@@ -60,3 +60,34 @@ describe("an imported text box has PowerPoint's baselines and gaps", () => {
     expect(on).toEqual(of({ pptText: false, gapOfLine: false }));
   });
 });
+
+describe('a link in an imported text', () => {
+  const link = (more = '', ext = '') =>
+    `<a:r><a:rPr lang="en-US"${more}><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:hlinkClick r:id="rId9">${ext}</a:hlinkClick></a:rPr><a:t>site</a:t></a:r>`;
+  const KEEPS =
+    '<a:extLst><a:ext uri="{A12FA001-AC4F-418D-AE19-62706E023703}"><ahyp:hlinkClr xmlns:ahyp="http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor" val="tx"/></a:ext></a:extLst>';
+  const runOf = (r: string, opts: EmitOptions = {}) => {
+    const t = text(`<a:p>${run('Our own words, and ')}${r}</a:p>`, opts);
+    return t.runs?.find((x) => t.text.slice(x.start, x.end) === 'site');
+  };
+
+  it("is drawn in the theme's link colour, underlined, whatever its own colour", () => {
+    expect(runOf(link())).toMatchObject({ color: { r: 5, g: 99, b: 193, a: 1 }, underline: true });
+    expect(runOf(link('', KEEPS))).toMatchObject({ color: { r: 255, g: 0, b: 0, a: 1 } });
+    expect(runOf(link('', KEEPS))).not.toHaveProperty('underline');
+  });
+
+  it('keeps its own look with the switch off or drawn as LibreOffice does', () => {
+    for (const opts of [{ pptText: false }, { loCompat: true }]) {
+      expect(runOf(link(), opts)).toMatchObject({ color: { r: 255, g: 0, b: 0, a: 1 } });
+      expect(runOf(link(), opts)).not.toHaveProperty('underline');
+    }
+  });
+
+  it("is drawn so in a table's cell", () => {
+    const cell = `<a:tc><a:txBody><a:bodyPr/><a:p>${link()}</a:p></a:txBody><a:tcPr/></a:tc>`;
+    const shapes = tableFrame({ id: 2, x: IN, y: IN, cols: [3 * IN], rows: [{ h: IN, cells: [cell] }] });
+    const [s] = emitSlides(parseDeck(buildDeck({ slides: [{ shapes }] }))).slides;
+    expect(JSON.stringify(s!.slide)).toMatch(/"underline":true/);
+  });
+});

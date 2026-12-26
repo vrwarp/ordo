@@ -82,6 +82,8 @@ export interface RichOptions {
   fitHold?: boolean;
   /** `EmitOptions.pptText`: the box is marked `TextStyle.pptText`. Never with `lo`, nor in a table's cells. */
   pptText?: boolean;
+  /** With `EmitOptions.pptText`, a table's cells too: links look like links (`linksShown`). Never with `lo`. */
+  links?: boolean;
   /** `EmitOptions.gapOfLine`: a percentage gap is a share of the line, not of the size. Never as `pptText`. */
   gapOfLine?: boolean;
   /**
@@ -123,8 +125,23 @@ interface Newline {
   style: RunStyle;
 }
 
+/** The body with its links as PowerPoint draws them: in the theme's link colour, underlined. */
+function linksShown(body: TextBody): TextBody {
+  if (!body.paras.some((p) => p.runs.some((r) => r.style.linkFill))) return body;
+  const shown = (st: RunStyle): RunStyle => {
+    if (!st.linkFill) return st;
+    const { textFill: _t, ...rest } = st;
+    return { ...rest, fill: st.linkFill, underline: true };
+  };
+  return {
+    ...body,
+    paras: body.paras.map((p) => ({ ...p, runs: p.runs.map((r) => ({ ...r, style: shown(r.style) })) })),
+  };
+}
+
 /** The rich text of a body, or undefined when it has no visible character. */
-export function richText(body: TextBody, opts: RichOptions): RichText | undefined {
+export function richText(source: TextBody, opts: RichOptions): RichText | undefined {
+  const body = opts.links === true && opts.lo !== true ? linksShown(source) : source;
   const built = buildText(body, opts.log);
   if (!built.text.trim()) return undefined;
   const { text, pieces, paras, newlines } = built;

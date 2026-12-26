@@ -1,4 +1,5 @@
 import { partOf, type SlideCtx, type Source } from './context.ts';
+import type { Fill } from './ir.ts';
 import { child, type XNode } from './xml.ts';
 
 /**
@@ -16,4 +17,17 @@ export function readLink(ctx: SlideCtx, at: XNode | undefined, from: Source): st
   if (!rel || rel.target.length > MAX_LINK) return undefined;
   if (rel.external) return /^(https?|mailto|tel):/i.test(rel.target.trim()) ? rel.target.trim() : undefined;
   return rel.type.endsWith('/slide') ? PART_LINK + rel.target : undefined;
+}
+
+/**
+ * The colour PowerPoint draws a link's words in whatever their own fill: the theme's `hlink`. Undefined for words that are
+ * no link, or a link told to keep the text's colour (`ahyp:hlinkClr val="tx"`).
+ */
+export function readLinkFill(ctx: SlideCtx, rPr: XNode | undefined): Fill | undefined {
+  const link = child(rPr, 'a:hlinkClick');
+  if (!link?.attrs['r:id']) return undefined;
+  for (const ext of child(link, 'a:extLst')?.children ?? [])
+    if (ext.children.some((n) => n.name.endsWith(':hlinkClr') && n.attrs.val === 'tx')) return undefined;
+  const color = ctx.color.scheme.get(ctx.color.map.get('hlink') ?? 'hlink');
+  return color && { kind: 'solid', color };
 }
