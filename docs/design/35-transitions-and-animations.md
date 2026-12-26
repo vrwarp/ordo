@@ -70,8 +70,8 @@ so the names on the left are taken from that order:
 - **Fly in** is preset 2 from all four sides (subtype 8 left, 2 right, 1 top, 4 bottom). It starts exactly one slide width or
   height away (`#ppt_x-1`), where PowerPoint starts just outside the edge. So the reader takes the distance from the file.
 - **Spin** is an emphasis (`emph`, preset 8, `p:animRot by="-21600000"`): one full turn, anticlockwise.
-- One effect (Fly in from top) has a duration of 1 ms where the others have 1,000. Whether it was set to 0 seconds or Google
-  wrote it so is not known.
+- Google's fastest speed is written as a duration of 1 ms. It is what the person chose, so ordo keeps it: the effect
+  happens at once.
 - Not seen, and expected to be the same backwards: Fly out, Fade out, Disappear, Zoom in.
 
 ## 3. What real decks use
