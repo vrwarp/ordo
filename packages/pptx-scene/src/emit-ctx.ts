@@ -77,6 +77,10 @@ export interface EmitCtx {
   lo: boolean;
   /** 0.16.0 N4: shrink-to-fit text boxes are marked `fitHold` (`EmitOptions.fitHold`). Absent: off. */
   fitHold?: boolean;
+  /** Text boxes are marked `pptText` (`EmitOptions.pptText`). Absent: off. */
+  pptText?: boolean;
+  /** Percentage paragraph gaps of the line (`EmitOptions.gapOfLine`). Absent: off. */
+  gapOfLine?: boolean;
   /**
    * 0.16.0 N6: an SVG picture is never baked, drawn as it is (`EmitOptions.svgBlip`, default `SVG_BLIP_ON`). Absent:
    * off, 0.15.0 (an SVG named by a blip's own `r:embed` baked like a raster).

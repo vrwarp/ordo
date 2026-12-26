@@ -19,7 +19,12 @@ export function woff2(text: string, tables: string[] = ['name']): Buffer {
 export type FakeAnswer = { status?: number; body?: string | Uint8Array; error?: string };
 
 /** Two slices (latin-ext, latin) of `family` at `weight`, as css2 answers for one named weight. */
-export function css(family: string, weight: number | string, label = String(weight)): string {
+export function css(
+  family: string,
+  weight: number | string,
+  label = String(weight),
+  style: 'normal' | 'italic' = 'normal',
+): string {
   return [
     ['latin-ext', 'U+0100-02BA'],
     ['latin', 'U+0000-00FF, U+0131'],
@@ -28,7 +33,7 @@ export function css(family: string, weight: number | string, label = String(weig
       ([subset, range]) => `/* ${subset} */
 @font-face {
   font-family: '${family}';
-  font-style: normal;
+  font-style: ${style};
   font-weight: ${weight};
   font-display: swap;
   src: url(https://fonts.gstatic.com/s/${family.toLowerCase().replaceAll(' ', '')}/v1/${label}-${subset}.woff2) format('woff2');
@@ -65,7 +70,13 @@ export class FakeGoogle {
 
   private standard(url: string): FakeAnswer {
     if (url.startsWith('https://fonts.gstatic.com/')) return { body: woff2(url) };
-    const m = /^https:\/\/fonts\.googleapis\.com\/css2\?family=([^:&]+):wght@(\d+)&display=swap$/.exec(url);
-    return m ? { body: css(m[1]!.replaceAll('+', ' '), Number(m[2])) } : { status: 400 };
+    const m =
+      /^https:\/\/fonts\.googleapis\.com\/css2\?family=([^:&]+):(?:(ital,wght@1,)|wght@)(\d+)&display=swap$/.exec(
+        url,
+      );
+    if (!m) return { status: 400 };
+    const [, family, italic, weight] = m;
+    const face = italic ? ([`${weight}i`, 'italic'] as const) : ([weight!, 'normal'] as const);
+    return { body: css(family!.replaceAll('+', ' '), Number(weight), ...face) };
   }
 }

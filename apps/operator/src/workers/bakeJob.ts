@@ -46,6 +46,8 @@ export type BakeFont = {
   standIn?: true;
   /** A font match's face of other widths than the family's (`FontFile.substitute`). */
   substitute?: true;
+  /** The size a font match's face is drawn at (`FontFile.scale`). */
+  scale?: number;
 };
 
 /** One picture to make. */
@@ -393,6 +395,7 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
               family: f.family,
               file: { hash: f.hash },
               ...(f.scope ? { scope: f.scope } : {}),
+              ...(f.scale ? { scale: f.scale } : {}),
             })),
             scope: job.presentationId,
           }),
@@ -526,7 +529,7 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
           f.style,
           f.hash,
           f.scope ?? '',
-          ...(f.standIn ? [f.unicodeRange ?? '', f.substitute ? 'substitute' : 'standin'] : []),
+          ...(f.standIn ? [f.unicodeRange ?? '', f.substitute ? 'substitute' : 'standin', f.scale ?? 1] : []),
         ]),
       );
     },

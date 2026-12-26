@@ -49,6 +49,8 @@ const PURE_DOMAIN = [
   // 0.16.0 N7 (d): the 0.16.0 fix switches (`CHART_LINE_STYLE_ON`, read by version.ts and the converter): constants
   // only, no imports.
   'fx016.ts',
+  // PowerPoint's baselines and gaps: the converter's two switches and the fonts' ratios. No imports.
+  'officeAscent.ts',
   // Links in speaker notes: how notes keep one (read by notes.ts), and which addresses are links. Functions only.
   'noteLinks.ts',
   'links.ts',
