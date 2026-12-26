@@ -32,3 +32,15 @@ describe('the editor tools CSS (EP-3)', () => {
     expect(tools).not.toMatch(/^\.bend-note \{\s*font-size/m);
   });
 });
+
+describe("a deck's songs in the editor", () => {
+  it('are styled in the sheet Booth loads too, not only in Decks’', () => {
+    const styles = read('../src/styles.css');
+    for (const sel of [
+      '.ed-song-tag',
+      '.ed-slide-card.changing .ed-slide-thumb-wrap',
+      '.stagewrap.song-repeats',
+    ])
+      expect(styles).toContain(sel);
+  });
+});
