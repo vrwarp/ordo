@@ -1,7 +1,8 @@
 # Design 37: Loops in the playlist
 
 Status: proposed (2026-12-27), nothing built. The owner decided on 2026-12-27 that a loop holds decks, exists only in a
-playlist, and that the announcement loops in the library become ordinary decks. §10 lists what is still open.
+playlist, that the announcement loops in the library become ordinary decks, and that a show from Decks can repeat (§5).
+§10 lists what is still open.
 
 ## 1. In short
 
@@ -134,6 +135,12 @@ be shown by hand later. A cue is in a loop exactly when it has `autoAdvanceMs`; 
 **Library and Decks.** "New announcement loop" goes, and so do the type's name and icon. The Presentation panel loses its Loop
 section. Lower-third text can be edited in every deck, with the note that it does not show while the deck is in a loop.
 
+**Presenting from Decks.** The Present menu gets **"Repeat"**: the deck plays by time and starts over, for a screen in the lobby
+for instance. It is for that one show and is not stored, so a loop still exists only in a playlist. Loops can be presented from
+Decks today; without this they would stop at the last slide once they are decks. A show already is a playlist of one item made
+on the spot (`resolveShow`, `apps/operator/src/core/engine.ts`), so with Repeat that item is a loop holding the deck, with 8 s
+for slides without a time of their own. As in every loop, clicks on slides are ignored.
+
 **Phones and view level.** Everybody sees the loop with its decks. A phone may order the decks and hide slides. It may not
 change timing, music, countdown or lighting (`capfields.ts`), nor add or remove a loop, as with timers and headers today.
 
@@ -211,7 +218,7 @@ Each step can be released and stay in use.
 1. **`decksOf`** everywhere, with its test. Nothing changes.
 2. **Playing.** The schema, `expandCues`, the live state, drawers, Stage, hub checks and offline copy. Behind `PLAYLIST_LOOPS_ON`
    (off): nothing offers a loop, but one that is there plays. **First release.**
-3. **Making.** Playlist editor, live view, phones, the switch on.
+3. **Making.** Playlist editor, live view, phones, Repeat in Decks, the switch on.
 4. **Moving over** (§6), with the type removed from the library, import and Decks, and the demo's welcome loop made anew.
    **Second release**, together with step 3, so that there are never two ways to make a loop.
 
@@ -229,6 +236,7 @@ To be changed with it: prd/03 and prd/04, design/11, 15, 16, 27 §8 and 31, and 
   must not be mixed up.
 - **Access.** A stranger's deck in a loop is left out and named to nobody (`private.test.ts`); all decks left out.
 - **Compatibility.** The previous release's schemas leave out the item and keep the rest of the playlist.
+- **Repeat.** A show from Decks starts over after the last slide, and the next show of the same deck does not.
 - **End to end.** `loop-navigation.spec.ts` with three decks; `pptx-loop.spec.ts` for the new import; making a loop by drag, touch
   and keyboard. A soak with a loop running for an hour.
 
@@ -236,11 +244,8 @@ To be changed with it: prd/03 and prd/04, design/11, 15, 16, 27 §8 and 31, and 
 
 Each has a default, which is built unless the owner says otherwise.
 
-1. **Looping from Decks.** Loops can be presented from Decks today, for a screen in the lobby for instance. As decks they would
-   stop at the last slide. _Default: "Repeat" in the Present menu, for this show only and not stored._ A show already is a
-   playlist of one item made on the spot (`resolveShow`), so it can be a loop item.
-2. **Videos and pictures as entries of a loop.** _Default: later._ A video needs its own rule: move on when it ends.
-3. **The words on the Stage.** "Service starting soon" is wrong after the service. _Default: unchanged._ With a loop's title there
+1. **Videos and pictures as entries of a loop.** _Default: later._ A video needs its own rule: move on when it ends.
+2. **The words on the Stage.** "Service starting soon" is wrong after the service. _Default: unchanged._ With a loop's title there
    is now a place for other words.
-4. **An end date for an announcement**, so that it drops out by itself. _Default: not in this design._ It would remove most of what
+3. **An end date for an announcement**, so that it drops out by itself. _Default: not in this design._ It would remove most of what
    speaks against playlist-only (§2).
