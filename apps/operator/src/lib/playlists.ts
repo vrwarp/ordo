@@ -1,4 +1,11 @@
-import { copiedPlaylist, type Media, planReadiness, type Playlist, type Presentation } from '@ordo/domain';
+import {
+  copiedPlaylist,
+  type Media,
+  planReadiness,
+  type Playlist,
+  type Presentation,
+  deckIdsOf,
+} from '@ordo/domain';
 import { type MissingDeck, placeOf } from './leftOut.ts';
 import { serviceItemCount } from './playlistItems.ts';
 
@@ -143,10 +150,9 @@ export function computePlaylistReadiness(
   const missingMedia = bad.media_missing.size;
   const failedMedia = bad.media_failed.size;
   const pendingMedia = bad.media_pending.size;
-  const decks = new Set(
-    playlist.items.flatMap((it) => (it.kind === 'presentation' ? [it.presentationId] : [])),
-  );
-  const unsavedCount = [...decks].filter((id) => presMap.has(id) && unsavedItems[`pres:${id}`]).length;
+  const unsavedCount = deckIdsOf(playlist).filter(
+    (id) => presMap.has(id) && unsavedItems[`pres:${id}`],
+  ).length;
   if (notShared.length)
     issues.push({ level: 'error', text: `Not shared with Booth: ${placesText(notShared)}` });
   if (deleted.length) issues.push({ level: 'error', text: `Deleted presentation: ${placesText(deleted)}` });

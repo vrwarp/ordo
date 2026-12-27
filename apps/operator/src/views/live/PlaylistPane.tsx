@@ -1,5 +1,7 @@
 import { demoWithoutHub } from '@ordo/client';
 import type { Playlist, PlaylistItem } from '@ordo/domain';
+import { changeRow } from '../../lib/loops.ts';
+import { loopMenu } from '../playlists/loopActions.ts';
 import { useState } from 'react';
 import { promptDialog } from '../../components/Confirm.tsx';
 import { type ContextMenuEntry, openContextMenu } from '../../components/ContextMenu.tsx';
@@ -128,6 +130,11 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
                 onSelect: () => toggleSkip(it),
               },
             ]),
+        ...(op.live
+          ? []
+          : loopMenu(it, op, (x) =>
+              updatePreview((p) => ({ ...p, items: changeRow(p.items, it.id, () => x) })),
+            )),
         ...(it.kind === 'presentation' && deckLink(lib, it.presentationId)
           ? [
               {

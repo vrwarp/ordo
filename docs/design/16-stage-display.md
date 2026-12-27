@@ -13,7 +13,7 @@ the operator on the stage screen (token in URL like an output). No WebGPU, no me
 | Bottom    | Operator message, high contrast, with a 1 s fade in and out; multiple messages stack newest first                                                                                                                                                                                                             |
 | Notes     | When the Stage look's notes are on (`stageNotesEnabled`: on unless `PropsRule.notes` is false): the live slide's `Slide.notes` for the preacher, in `style['notes']`, else where the look's stage preset puts them (below)                                                                                    |
 
-During an announcement loop (a `loop` presentation, typically pre-service) the center shows 'Service
+During an announcement loop (a loop of the playlist, typically pre-service; design/37) the center shows 'Service
 Starting Soon' with the loop's title instead of the loop's text, and the next band looks ahead to the item
 after the loop (`model.ts`, #17; the owner's choice, prd/04 "Screens and announcement loops").
 

@@ -69,7 +69,7 @@ test('the Pages demo runs with no hub: sample service, ProPresenter import, go l
     location.hash = '#/library';
   });
   await expect(page.getByText('Amazing Grace', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText('Welcome loop', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Welcome', { exact: true }).first()).toBeVisible();
 
   // Open an editor in the demo and verify that the version history shows slides without error.
   await page.evaluate(async () => {

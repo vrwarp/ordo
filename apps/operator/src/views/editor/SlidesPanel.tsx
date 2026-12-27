@@ -113,7 +113,7 @@ function SlideItem(props: {
   const notesPreview = withoutNoteLinks(props.slide.notes?.trim() ?? '');
   const hasNotes = notesPreview.length > 0;
   const loopSec =
-    props.p.kind === 'loop' && props.slide.durationMs
+    props.p.kind !== 'song' && props.slide.durationMs
       ? Math.round(props.slide.durationMs / 100) / 10
       : undefined;
 
@@ -202,7 +202,7 @@ function SlideItem(props: {
                 </span>
               )}
               {loopSec !== undefined && (
-                <span className="ed-cue-badge" title={`Auto-advance after ${loopSec} s`}>
+                <span className="ed-cue-badge" title={`Moves on after ${loopSec} s in a loop`}>
                   {loopSec}s
                 </span>
               )}

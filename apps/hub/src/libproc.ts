@@ -20,6 +20,7 @@ import type { Logger } from 'pino';
 import { z } from 'zod';
 import { Auth } from './auth.ts';
 import { Backups } from './backup.ts';
+import { LoopsMove } from './loopsmove.ts';
 import { type AccessNotice, logAccounts } from './access.ts';
 import { type HubConfig, loadConfig, logPrerender, logSwitch, movingOn } from './config.ts';
 import { type DB, openDb } from './db.ts';
@@ -254,6 +255,7 @@ export async function createLibraryProcess(
     onRun: () => reportStats(),
   });
   const revisionTitles = new RevisionTitleBackfill(lib.summaries, { live: () => locks.mode, log });
+  const loops = new LoopsMove(lib, backups, { known: () => known, live: () => locks.mode, log });
   const libStats = new LibraryStatsCache(lib, log, { minIntervalMs: 0 });
   let status: ProcessStatus[] = [];
 
@@ -371,12 +373,10 @@ export async function createLibraryProcess(
     if (!service) throw gone('playlist');
     const { playlist, leftOut } = service;
     const presentations: Record<string, unknown> = {};
-    const items = Array.isArray(playlist.items) ? playlist.items : [];
-    for (const it of items)
-      if (it && it.kind === 'presentation' && typeof it.presentationId === 'string') {
-        const p = lib.presentations.get(it.presentationId);
-        if (p) presentations[it.presentationId] = p;
-      }
+    for (const deck of playlistPresentationIds(playlist)) {
+      const p = lib.presentations.get(deck);
+      if (p) presentations[deck] = p;
+    }
     const settings = lib.getSettings();
     const ids = mediaIdsIn([playlist, presentations, settings.looks, settings.general]);
     const media: Record<string, unknown> = {};
@@ -492,6 +492,7 @@ export async function createLibraryProcess(
   backfill.start();
   collector.start();
   revisionTitles.start();
+  loops.start();
   const stopTrash = startTrash(ctx);
   if (cfg.scheduleBackups) backups.schedule();
   // The library lists its fonts to the live process and the editor: it says ready once the bundled fonts are
@@ -526,6 +527,7 @@ export async function createLibraryProcess(
       backfill.onLiveMode(m.mode);
       collector.onLiveMode(m.mode);
       revisionTitles.onLiveMode(m.mode);
+      loops.onLiveMode();
     },
     setLiveUrl(u) {
       liveUrl = u;
@@ -542,6 +544,7 @@ export async function createLibraryProcess(
       stopTrash();
       backups.stop();
       revisionTitles.stop();
+      loops.stop();
       fonts.stop();
       await withTimeout(jobs.stop(), 1500, () => log.warn('jobs did not stop in time'));
       await withTimeout(app.close(), 1000, () => log.warn('http server did not close in time'));

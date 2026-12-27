@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LYRIC_STYLE } from './defaults.ts';
-import { Slide, SlideObject } from './schemas.ts';
+import { Slide, SlideObject, PlaylistItem } from './schemas.ts';
+import { validatePlaylistWith } from './goLive.ts';
 import * as prev from './schemas.prev16.test-util.ts';
 
 const box = { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 };
@@ -32,6 +33,29 @@ const shape = {
 };
 const OBJECTS = [text, image, shape] as const;
 const LOCKS = ['all', 'position', 'none'] as const;
+
+describe('a loop in a playlist (design/37)', () => {
+  const loop = {
+    id: 'l',
+    kind: 'loop',
+    title: 'Welcome',
+    defaultSlideMs: 6000,
+    entries: [
+      { id: 'e1', kind: 'presentation', presentationId: 'P', hiddenSlides: ['s1'] },
+      { id: 'e2', kind: 'media', mediaId: 'M', durationMs: 3000 },
+    ],
+  };
+  const pres = { id: 'p1', kind: 'presentation', presentationId: 'P' };
+  it('is kept here, and by 0.16.1 left out without the rest of the playlist', () => {
+    expect(PlaylistItem.parse(loop)).toEqual(loop);
+    const raw = { id: 'pl', name: 'Sunday', items: [loop, pres] };
+    const { playlist, problems } = validatePlaylistWith(prev, raw);
+    expect(playlist.items).toEqual([pres]);
+    expect(problems.map((p) => p.reason)).toEqual([
+      expect.stringMatching(/^playlist item 1 is invalid .*; skipped$/),
+    ]);
+  });
+});
 
 describe('0.17.0 object lock', () => {
   it('(a) the current schema keeps each value on every object type, beside `locked`', () => {

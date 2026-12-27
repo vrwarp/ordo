@@ -1,21 +1,20 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { editorState, openEditor, save, stored } from './editorhelpers.ts';
+import { openEditor, openPanel, stored } from './editorhelpers.ts';
 import { PORT } from './helpers.ts';
 import { hubApi } from './linkhelpers.ts';
 import { apiJson, importPptx, liveEvent, type OutputRec, roleWindow } from './pptxlive.ts';
 import { LYRIC_LOOP, lyricLoopDeck } from './pptxdecks.ts';
 
 /**
- * A worship lyric deck saved as a looping PowerPoint show, every slide timed, imports as an announcement loop
- * (design/27 §8, the loop census of 2026-11-13). A loop shows standby on the Stage and nothing on the
- * Bottom-Third Stream, so the import report says so in plain words and treats it as slides in one tap: then
- * the Stage shows its words like any slide deck's.
+ * A worship lyric deck saved as a looping PowerPoint show, every slide timed (design/27 §8, design/37): it comes in
+ * as a deck with its times, the import report says that PowerPoint loops it and where to do the same, and one playlist
+ * plays it both ways: by hand, where the Stage shows its words, and as a loop, where the Stage shows standby.
  */
 
 const OUT = 'test-results/pptx-loop';
 
-test('a lyric deck that PowerPoint loops: the report explains it and "Treat as slides" brings its words back', async ({
+test('a lyric deck that PowerPoint loops is a deck, and a playlist plays it by hand and as a loop', async ({
   page,
   context,
 }) => {
@@ -29,40 +28,32 @@ test('a lyric deck that PowerPoint loops: the report explains it and "Treat as s
   const job = await importPptx(a, lyricLoopDeck(OUT));
   const id = job.result!.presentationId;
   const p = await stored(a, id);
-  const imported = p as unknown as { kind: string; source?: { log?: string } };
-  expect(imported.kind).toBe('loop');
-  expect(imported.source?.log).toMatch(/PowerPoint plays this deck as a loop with every slide timed/);
+  const imported = p as unknown as { kind: string; loop?: unknown; source?: { log?: string } };
+  expect(imported.kind).toBe('slides');
+  expect(imported.loop).toBeUndefined();
+  expect(imported.source?.log).toMatch(/PowerPoint plays this deck as a loop/);
 
-  // The deck opens canvas-first with the drawer closed: a line on the stage says it is a loop, and leads to
-  // the report (the 2026-11-13 review: it was found only in the drawer, or during the service).
   await openEditor(page, PORT, id);
-  const line = page.locator('[data-loop-banner]');
-  await expect(line).toContainText('PowerPoint plays this deck as a loop');
-  await expect(line.getByRole('button', { name: 'Treat as slides' })).toBeVisible();
-  // The import report, in the Presentation panel: what a loop does on the screens, and the switch.
-  await line.getByRole('button', { name: 'Import report' }).click();
+  await openPanel(page, 'Presentation');
   const report = page.getByRole('region', { name: 'Import report' });
-  await expect(report).toBeVisible();
-  const loop = report.locator('[data-loop]');
-  await expect(loop).toContainText('PowerPoint plays this deck as a loop');
-  await expect(loop).toContainText(
-    'the Stage screen shows “Service starting soon” and the Lower-third stream shows nothing',
-  );
-  await loop.getByRole('button', { name: 'Treat as slides' }).click();
-  await expect
-    .poll(async () => ((await editorState(page)).draft as unknown as { kind?: string } | undefined)?.kind)
-    .toBe('slides');
-  await expect(report.locator('[data-loop]')).toHaveCount(0);
-  await expect(line).toHaveCount(0);
-  await save(page);
-  const after = (await stored(a, id)) as unknown as { kind: string; loop?: unknown };
-  expect(after.kind).toBe('slides');
-  expect(after.loop).toBeUndefined();
+  await expect(report.locator('[data-loops]')).toContainText('choose Play as a loop');
 
-  // Live: the Stage shows the lyric, where a loop showed standby.
   const pl = await apiJson<{ id: string }>(a, 'playlists', {
-    post: { name: `Loop ${Date.now()}`, items: [{ id: 'grace', kind: 'presentation', presentationId: id }] },
+    post: {
+      name: `Loop ${Date.now()}`,
+      items: ['by-hand', 'looping'].map((i) => ({ id: i, kind: 'presentation', presentationId: id })),
+    },
   });
+  await page.evaluate((pid) => {
+    location.hash = `#/playlists/${pid}`;
+  }, pl.id);
+  await page.locator('[data-playlist-item="looping"]').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Play as a loop' }).click();
+  const items = async () =>
+    (await apiJson<{ items: { kind: string; defaultSlideMs?: number }[] }>(a, `playlists/${pl.id}`)).items;
+  await expect.poll(async () => (await items()).map((it) => it.kind)).toEqual(['presentation', 'loop']);
+
+  // Live: by hand the Stage shows the lyric and stays; in the loop it shows standby and goes on by itself.
   await liveEvent(a, { k: 'goLive', playlistId: pl.id });
   const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
   const stage = await roleWindow(context, PORT, outs.find((o) => o.kind === 'stage')!, {
@@ -73,5 +64,10 @@ test('a lyric deck that PowerPoint loops: the report explains it and "Treat as s
   await stage.bringToFront();
   await expect(stage.locator('.current')).toContainText(LYRIC_LOOP[0]!, { timeout: 30_000 });
   await expect(stage.locator('body')).not.toContainText('Service starting soon');
+  const live = async () => (await apiJson<{ state: { live?: number } }>(a, 'live')).state.live!;
+  const first = LYRIC_LOOP.length;
+  await liveEvent(a, { k: 'go', cueIndex: first, at: Date.now() });
+  await expect(stage.locator('body')).toContainText('Service starting soon');
+  await expect.poll(live, { timeout: 15_000 }).toBe(first + 1);
   await liveEvent(a, { k: 'endService', at: Date.now() });
 });

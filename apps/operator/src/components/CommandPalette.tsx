@@ -171,7 +171,7 @@ export function CommandPalette({
         group: 'Library',
         title: p.title,
         subtitle: `${slideCount} ${slideCount === 1 ? 'slide' : 'slides'}`,
-        icon: p.kind === 'loop' ? 'loop' : p.kind === 'slides' ? 'slides' : 'music',
+        icon: p.kind === 'song' ? 'music' : 'slides',
         keywords: `${p.meta.tags.join(' ')} ${p.meta.ccli ?? ''}`,
         run: () => navigate({ name: 'edit', id: p.id }),
       });

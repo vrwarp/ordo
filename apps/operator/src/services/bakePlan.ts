@@ -1,4 +1,12 @@
-import type { Font, Media, MediaKind, Playlist, Presentation, Slide } from '@ordo/domain';
+import {
+  type Font,
+  type Media,
+  type MediaKind,
+  type Playlist,
+  type Presentation,
+  type Slide,
+  deckIdsOf,
+} from '@ordo/domain';
 import { drawnMediaIds, scaleField, stillFile, visibleFonts } from '@ordo/domain';
 import {
   easyPlan,
@@ -231,8 +239,7 @@ export function orderPresentations(
   };
   const playlistId = opts.focus?.playlistId;
   const playlist = playlistId ? opts.playlists?.find((pl) => pl?.id === playlistId) : undefined;
-  if (playlist && Array.isArray(playlist.items))
-    for (const item of playlist.items) if (item?.kind === 'presentation') take(item.presentationId);
+  if (playlist && Array.isArray(playlist.items)) for (const id of deckIdsOf(playlist)) take(id);
   take(opts.focus?.presentationId);
   take(opts.openId);
   const rest = [...byId.values()]

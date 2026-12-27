@@ -84,7 +84,6 @@ import {
 import { lockShortcut, selectionShortcut } from './selectionKeys.ts';
 import { escapeSelection } from './ops/group.ts';
 import { previewLooks } from '../../lib/lookPreviews.ts';
-import { treatAsSlides } from '../../lib/pptxImport.ts';
 import { uploadFiles } from '../library/mediaShared.tsx';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { ConflictDialog } from './ConflictDialog.tsx';
@@ -139,7 +138,6 @@ import { SpeakerNotesDock } from './SpeakerNotesDock.tsx';
 
 const DeckNotesEditor = lazy(() => import('./DeckNotesEditor.tsx'));
 import { PresentationPanel } from './PresentationPanel.tsx';
-import { keepLoopDeck, keptLoopDecks, LoopDeckBanner } from './PptxReport.tsx';
 import { insertBox, svgDeclared } from './insertBox.ts';
 import { RevisionsDialog } from './RevisionsDialog.tsx';
 import { SlideCanvas } from './SlideCanvas.tsx';
@@ -447,7 +445,6 @@ export function EditorView({
   const closed = useClosed(id);
   const media = useMediaLookup();
   const { tab, drawerOpen, stageLens, songMode, deckMode, notesDockOpen, zoom } = ed.ui;
-  const [keptLoops, setKeptLoops] = useState(keptLoopDecks);
   const [bgPick, setBgPick] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   // The paint pickers' deck swatches: components/deckSwatches.ts reads the deck from this context, so the
@@ -690,8 +687,6 @@ export function EditorView({
     if (draftSlide) return dressing(p, draftSlide, slideNumber(p, slide.id) + 1);
     return layout ? layoutArtOf(p, layout) : dressing(p, slide, slideNumber(p, slide.id));
   }, [app.decks, p, slide, layout, draftSlide]);
-  // An imported deck PowerPoint plays as a loop (`importReport` `loop`): its line on the stage.
-  const loopDeck = p?.kind === 'loop' && p.source?.kind === 'pptx';
 
   const pasteClipboardPayload = useCallback(
     (
@@ -2069,17 +2064,6 @@ export function EditorView({
             <LockBar slideId={slide?.id} />
             {app.decks && slide?.song && <DeckSongBar p={p} slide={slide} readOnly={readOnly} />}
             {banners}
-            {loopDeck && !keptLoops.includes(p.id) && (
-              <LoopDeckBanner
-                readOnly={readOnly}
-                onTreatAsSlides={() => change(treatAsSlides, 'kind')}
-                onReport={() => {
-                  setTab('presentation');
-                  setDrawerOpen(true);
-                }}
-                onKeep={() => setKeptLoops(keepLoopDeck(p.id))}
-              />
-            )}
             {/* Only when there is something to say or do: a page that came in as a picture (nothing on it
                 can be selected until it is made editable), or PowerPoint content that did not come across.
                 An ordinary imported slide has no strip; its PowerPoint card is in the Slide panel, which a touch

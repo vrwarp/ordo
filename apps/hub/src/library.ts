@@ -27,6 +27,7 @@ import {
   Theme,
   upgradeStoredSurfaces,
   visibleFonts,
+  unlooped,
 } from '@ordo/domain';
 import type {
   Folder,
@@ -42,6 +43,7 @@ import type {
 import { z } from 'zod';
 import { EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
 import { ACCESS_UNTOLD_SQL, type DB, nowIso, writeTx } from './db.ts';
+import { loopsMoved } from './loopsmove.ts';
 import { badRequest, conflict, gone, HttpError, notFound } from './errors.ts';
 import {
   type AccessNotice,
@@ -450,11 +452,15 @@ export class Library {
     this.seed(opts.timeZone);
     // A folder that this version's first builds opened already has no such table.
     db.exec(ACCESS_UNTOLD_SQL);
+    this.loopsMoved = loopsMoved(db);
     this.unowned = access.adopt();
     access.indexNames();
     access.settle();
     new Places(this).settle();
   }
+
+  /** No deck of the library is a loop any more, and none is saved as one (design/37; loopsmove.ts). */
+  loopsMoved: boolean;
 
   /** Items without an owner's record in a library with private decks: a fault, for the log. Nobody can open them. */
   readonly unowned: number;
@@ -705,7 +711,9 @@ export class Library {
     return writeTx(this.db, () => {
       // The slide files a pre-rendered slide names must be the hub's (409 otherwise), and its `uses` and file
       // bytes are the hub's record, inside this transaction so a head cannot vanish between check and write.
-      const body = this.withSlideFiles(p);
+      const full = this.withSlideFiles(p);
+      // An older client, or an older version put back, may still say `loop`.
+      const body = this.loopsMoved ? unlooped(full) : full;
       const saved =
         opts.create || !this.presentations.get(p.id)
           ? this.presentations.insert(body)
@@ -746,14 +754,19 @@ export class Library {
     }
     const cur = this.presentations.must(id);
     if ((cur.folderId || undefined) === folder) return undefined;
-    const saved = this.savePresentation({ ...cur, folderId: folder }, { expectedRev: cur.rev });
+    return this.saveAsWas(cur, { folderId: folder });
+  }
+
+  /** A new version of a deck whose slides are as they were: they keep their pictures. */
+  saveAsWas(cur: Presentation, over: Partial<Presentation> = {}): Presentation {
+    const saved = this.savePresentation({ ...cur, ...over }, { expectedRev: cur.rev });
     this.db
       .prepare(
         `INSERT OR IGNORE INTO prerender_keys (presentation_id, rev, slide_id, key, standby_id, sig, created_at)
            SELECT presentation_id, ?, slide_id, key, standby_id, sig, created_at FROM prerender_keys
             WHERE presentation_id = ? AND rev = ? ORDER BY rowid`,
       )
-      .run(saved.rev, id, cur.rev);
+      .run(saved.rev, cur.id, cur.rev);
     return saved;
   }
 

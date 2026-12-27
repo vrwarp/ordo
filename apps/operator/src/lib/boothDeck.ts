@@ -1,4 +1,4 @@
-import type { Playlist, Presentation } from '@ordo/domain';
+import { type Playlist, type Presentation, showsDeck } from '@ordo/domain';
 import type { ItemAccess, MoveEffect } from '@ordo/protocol';
 
 /*
@@ -7,9 +7,7 @@ import type { ItemAccess, MoveEffect } from '@ordo/protocol';
 
 /** The names of the playlists that use a deck. Booth has every playlist, so nobody has to be asked. */
 export function playlistsWith(playlists: readonly Playlist[], deck: string): string[] {
-  return playlists
-    .filter((p) => p.items.some((it) => it.kind === 'presentation' && it.presentationId === deck))
-    .map((p) => p.name || 'Untitled');
+  return playlists.filter((p) => showsDeck(p, deck)).map((p) => p.name || 'Untitled');
 }
 
 const named = (names: readonly string[]): string => {

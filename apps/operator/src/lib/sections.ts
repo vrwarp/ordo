@@ -1,15 +1,28 @@
 import { type Cue, entryCue } from '@ordo/domain';
 
 /** Cues of one playlist item grouped by arrangement position (a section), in cue order. */
-export type CueGroup = { pos: number; label: string; short: string; cues: Cue[] };
+export type CueGroup = {
+  /** Of a loop: the entry its cues are of. */
+  entryId?: string;
+  pos: number;
+  label: string;
+  short: string;
+  cues: Cue[];
+};
 
 export function groupCues(cues: Cue[]): CueGroup[] {
   const out: CueGroup[] = [];
   for (const c of cues) {
     const pos = c.arrangementPos ?? -1;
-    let g = out.find((x) => x.pos === pos);
+    let g = out.find((x) => x.pos === pos && x.entryId === c.entryId);
     if (!g) {
-      g = { pos, label: c.sectionLabel ?? c.label, short: c.sectionShort ?? '', cues: [] };
+      g = {
+        ...(c.entryId ? { entryId: c.entryId } : {}),
+        pos,
+        label: c.sectionLabel ?? c.label,
+        short: c.sectionShort ?? '',
+        cues: [],
+      };
       out.push(g);
     }
     g.cues.push(c);

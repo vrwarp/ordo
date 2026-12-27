@@ -95,11 +95,11 @@ import { clampBox, sanitizePresentation } from './sanitize.ts';
 export const NOTES_TOTAL_BYTES = 1024 * 1024;
 
 /**
- * The import log's line for a deck classified as an announcement loop (PowerPoint plays it looping, every
- * shown slide timed), on both paths: the import report says what a loop does and offers 'Treat as slides'.
+ * The import log's line for a deck PowerPoint plays by itself, over and over (every shown slide timed), on both paths. It is
+ * a deck like any other here, with its times; a loop is made of it in a playlist (design/37).
  */
 export const LOOP_IMPORT_NOTE =
-  'PowerPoint plays this deck as a loop with every slide timed: imported as an announcement loop (you can treat it as slides from the import report)';
+  'PowerPoint plays this deck as a loop. To do the same, add it to a playlist and choose Play as a loop.';
 /** Notes of a slide past `NOTES_TOTAL_BYTES` keep this many characters. */
 const NOTES_CUT_CHARS = 200;
 /** A slide's `pptx.notes` (the schema's bound). */
@@ -1013,24 +1013,18 @@ export class ImportCore {
         addNote(d.notes, 'a background image with transparency is drawn on white');
       }
     }
-    const kind = isLoop(drafts, scan.loop) ? 'loop' : 'slides';
     const p: Presentation = {
       id: a.id,
       rev: 1,
       title: a.title,
-      kind,
+      kind: 'slides',
       meta: { tags: [] },
       sections: [],
       arrangements: [],
       source: { kind: 'pptx', fileId: hash },
       archived: false,
     };
-    if (kind === 'loop') {
-      p.loop = {
-        defaultSlideMs: mostCommon(drafts.map((d) => d.slide.durationMs ?? 0).filter((v) => v > 0)),
-      };
-      this.log.add('info', LOOP_IMPORT_NOTE);
-    }
+    if (isLoop(drafts, scan.loop)) this.log.add('info', LOOP_IMPORT_NOTE);
     // One background on every slide becomes the presentation's, so the pickers swap it (the pro7 pattern). A
     // motion background stays the slides': goLive does not wait for a slide's clip (design/27 §8).
     const bgs = new Set(drafts.map((d) => d.slide.backgroundMediaId));
@@ -1370,21 +1364,11 @@ export function sectionsOf(drafts: readonly Draft[], info: readonly SectionInfo[
   return out;
 }
 
-/** Whether a looping show has every shown slide timed: the presentation becomes a loop. */
+/** Whether PowerPoint plays the show as a loop by itself: it loops, and every shown slide has a time. */
 export function isLoop(drafts: readonly Draft[], loops: boolean): boolean {
   if (!loops) return false;
   const shown = drafts.filter((d) => !d.ref.hidden);
   return shown.length > 0 && shown.every((d) => (d.slide.durationMs ?? 0) > 0);
-}
-
-export function mostCommon(values: readonly number[]): number {
-  const n = new Map<number, number>();
-  let best = values[0] ?? 5_000;
-  for (const v of values) {
-    n.set(v, (n.get(v) ?? 0) + 1);
-    if (n.get(v)! > (n.get(best) ?? 0)) best = v;
-  }
-  return Math.max(500, best);
 }
 
 /** The slides the LibreOffice follow-up works on, from version 1 as stored. */

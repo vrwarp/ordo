@@ -125,6 +125,8 @@ export type Cue = {
   index: number;
   itemId: Id;
   itemIndex: number;
+  /** In a loop: the entry the cue is of (`LoopEntry.id`, design/37). */
+  entryId?: Id;
   kind: CueKind;
   label: string;
   presentationId?: Id;
@@ -169,7 +171,10 @@ export type Cue = {
   timerId?: Id;
   timer?: TimerSpec;
   action?: ActionId;
-  /** Loop presentations auto-advance after this many ms. */
+  /**
+   * The cue is in a loop (design/37), and moves on after this many ms: a slide or picture after its time, a video at the
+   * latest then (it moves on when it ends). Set on every cue of a loop and on no other: "in a loop" is asked by it.
+   */
   autoAdvanceMs?: number;
   /**
    * A hidden PowerPoint slide (design/27 §9) or per-service hidden slide (ADR 0015): Next, Prev, the cue a GO
@@ -197,7 +202,17 @@ export type Cue = {
   mediaStart?: 'auto' | 'click';
   mediaShowWhenStopped?: boolean;
   /** The slide's sound; it plays on until the live cue leaves [this cue, untilCue]. */
-  slideAudio?: { mediaId: string; start: 'auto' | 'click'; loop: boolean; gainDb?: number; untilCue: number };
+  slideAudio?: {
+    mediaId: string;
+    start: 'auto' | 'click';
+    loop: boolean;
+    gainDb?: number;
+    untilCue: number;
+    /** A loop's music: it is heard from this cue on, wherever in the loop it began. */
+    fromCue?: number;
+  };
+  /** A video with sound in a loop: the loop's music waits while it plays. */
+  holdsMusic?: true;
   /** Outgoing MIDI cues fired when this slide's background media becomes active (e.g. stage color). */
   backgroundMidi?: ResolvedMidiCue[];
   /** Outgoing MIDI cues fired once when entering this playlist item. */
@@ -247,6 +262,10 @@ export type AudioContent = {
   /** A slide's own sound (design/27 §8): cleared once the live cue leaves [cueIndex, untilCue]. */
   slideOwned?: boolean;
   untilCue?: number;
+  /** A loop's music (`Cue.slideAudio.fromCue`): its range begins here, not at `cueIndex`. */
+  fromCue?: number;
+  /** Paused by a video of the loop, not by the operator: it goes on with the next entry. */
+  waits?: true;
 };
 
 /** A layer always exists; `at` is the hub time its current content (or emptiness) takes effect. */
@@ -391,7 +410,15 @@ const CLIENT_EVENTS = [
   z.object({ k: z.literal('media.play'), at }).strict(),
   z.object({ k: z.literal('media.pause'), at }).strict(),
   z.object({ k: z.literal('media.restart'), at }).strict(),
-  z.object({ k: z.literal('media.ended'), cueIndex, at }).strict(),
+  z
+    .object({
+      k: z.literal('media.ended'),
+      cueIndex,
+      at,
+      /** Which start it is the end of: a loop of one video has the same cue every round (design/37). */
+      startedAt: at.optional(),
+    })
+    .strict(),
   z.object({ k: z.literal('audio.stop'), at }).strict(),
   z.object({ k: z.literal('audio.ended'), cueIndex, at }).strict(),
   z.object({ k: z.literal('timer.start'), timerId: Id, spec: TimerSpec.optional(), at }).strict(),

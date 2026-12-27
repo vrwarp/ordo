@@ -1,4 +1,4 @@
-import { firstText, type Presentation, type Slide, type TextObject } from '@ordo/domain';
+import { firstText, type Presentation, type Slide, type TextObject, showsDeck } from '@ordo/domain';
 import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -83,12 +83,7 @@ function Words({ p }: { p: Presentation }) {
   const saving = useEditor((s) => s.saving);
   const notYours = useEditor((s) => s.notYours);
   const slideId = useEditor((s) => s.slideId);
-  const plans = useLibrary(
-    (s) =>
-      s.data.playlists.filter((x) =>
-        x.items.some((i) => i.kind === 'presentation' && i.presentationId === id),
-      ).length,
-  );
+  const plans = useLibrary((s) => s.data.playlists.filter((x) => showsDeck(x, id)).length);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<Sheet>();
   const [finding, setFinding] = useState(false);

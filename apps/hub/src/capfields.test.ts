@@ -266,6 +266,53 @@ describe('presentationRefusal (design/28 §3.2 per field)', () => {
   });
 });
 
+describe('a loop on a phone (design/37 §5)', () => {
+  const loop = {
+    id: 'l',
+    kind: 'loop' as const,
+    title: 'Welcome',
+    defaultSlideMs: 8000,
+    audioMediaId: 'm1',
+    entries: [
+      { id: 'e1', kind: 'presentation' as const, presentationId: 'p1', keepBackground: true },
+      { id: 'e2', kind: 'media' as const, mediaId: 'v1' },
+      { id: 'e3', kind: 'presentation' as const, presentationId: 'p2' },
+    ],
+  };
+  const plan = (...items: Playlist['items']): Playlist => ({ id: 'pl', rev: 1, name: 'Sunday', items });
+  const [e1, e2, e3] = loop.entries as [never, never, never];
+  const no = { field: 'item.loop', itemId: 'l' };
+  it('may be named, skipped and ordered, and slides of its decks hidden', () => {
+    for (const next of [
+      { ...loop, title: 'Hello' },
+      { ...loop, skipped: true },
+      { ...loop, entries: [e3, e2, e1] },
+      { ...loop, entries: [{ ...(e1 as object), hiddenSlides: ['s'], backgroundMediaId: 'b' }, e2, e3] },
+    ])
+      expect(playlistRefusal(plan(loop), plan(next as never))).toBeUndefined();
+  });
+  it('plays what it played, as long as it did, with the same music', () => {
+    for (const next of [
+      { ...loop, defaultSlideMs: 1000 },
+      { ...loop, audioMediaId: undefined },
+      { ...loop, midi: { bank: 1 } },
+      { ...loop, entries: [e1, e2] },
+      { ...loop, entries: [e1, e2, e3, { id: 'e4', kind: 'presentation', presentationId: 'p3' }] },
+      { ...loop, entries: [{ ...(e1 as object), presentationId: 'p9' }, e2, e3] },
+      { ...loop, entries: [{ ...(e1 as object), keepBackground: false }, e2, e3] },
+      { ...loop, entries: [e1, { ...(e2 as object), audio: { gainDb: 3 } }, e3] },
+    ])
+      expect(playlistRefusal(plan(loop), plan(next as never)), JSON.stringify(next)).toEqual(no);
+  });
+  it('is neither made nor taken out', () => {
+    expect(playlistRefusal(plan(), plan(loop))).toEqual(no);
+    expect(playlistRefusal(plan(loop), plan())).toEqual(no);
+    const deck = { id: 'l', kind: 'presentation' as const, presentationId: 'p1' };
+    expect(playlistRefusal(plan(deck), plan(loop))).toEqual(no);
+    expect(playlistRefusal(plan(loop), plan(deck))).toEqual(no);
+  });
+});
+
 describe('playlistRefusal', () => {
   const timer = { kind: 'countdownTo' as const, timeOfDay: '10:00' };
   const stored: Playlist = {

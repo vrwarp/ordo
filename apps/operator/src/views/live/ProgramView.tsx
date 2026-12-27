@@ -35,6 +35,7 @@ function PvLiveThumb({
   media,
   bgMediaId,
   bgOverride,
+  looping,
 }: {
   look?: Look;
   presentation: Presentation;
@@ -44,13 +45,18 @@ function PvLiveThumb({
   /** The background the service runs now, and whether it is the playlist item's own (`Cue.backgroundOverride`). */
   bgMediaId?: string;
   bgOverride?: boolean;
+  /** It plays in a loop (design/37): the Stage and the lower thirds do not show its words. */
+  looping?: boolean;
 }) {
   const [url, setUrl] = useState<string | undefined>();
   useEffect(() => {
     let alive = true;
     if (look) {
       const onAir = { mediaId: bgMediaId, override: bgOverride };
-      const job = lookPreviewJob({ look, presentation, slide, next, media, width: 480, onAir });
+      const job = {
+        ...lookPreviewJob({ look, presentation, slide, next, media, width: 480, onAir }),
+        ...(looping ? { presentationKind: 'loop' as const } : {}),
+      };
       void thumbs.get(job).then((u) => {
         if (alive && u) setUrl(u);
       });
@@ -58,7 +64,7 @@ function PvLiveThumb({
     return () => {
       alive = false;
     };
-  }, [look, presentation, slide, next, media, bgMediaId, bgOverride]);
+  }, [look, presentation, slide, next, media, bgMediaId, bgOverride, looping]);
 
   if (!url) return null;
   return (
@@ -161,6 +167,7 @@ export function ProgramView() {
                 media={media}
                 bgMediaId={onAir.mediaId}
                 bgOverride={onAir.override}
+                looping={state.cues[state.live ?? -1]?.autoAdvanceMs !== undefined}
               />
             ) : (
               <div className="pv-standby">

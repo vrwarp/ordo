@@ -74,7 +74,7 @@ type LiveEvent =
   | { k: 'logo'; at: number }
   | { k: 'lowerThird'; text?: string; presentationId?: Id; at: number }
   | { k: 'media.play' | 'media.pause' | 'media.restart'; at: number }
-  | { k: 'media.ended'; cueIndex: number } // from the audio master output
+  | { k: 'media.ended'; cueIndex: number; startedAt?: number } // from the audio master output; which start of it (design/37 §4)
   | { k: 'timer.start' | 'timer.stop' | 'timer.reset'; timerId: Id; at: number }
   | { k: 'message.send'; id: Id; text: string; ttlMs?: number }
   | { k: 'message.dismiss'; id: Id }

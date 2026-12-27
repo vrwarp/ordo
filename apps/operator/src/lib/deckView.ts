@@ -1,4 +1,4 @@
-import { isHiddenCue, type LiveState, sectionsOfItem } from '@ordo/domain';
+import { isHiddenCue, type LiveState, sectionsOfItem, loopTitle } from '@ordo/domain';
 import { mediaPlayTarget } from '@ordo/live-state';
 import type { DeckView } from '@ordo/surfaces';
 
@@ -19,6 +19,8 @@ export function deckView(s: LiveState, connected: boolean, masterDb?: number): D
     const item = items[c.itemIndex];
     let label = c.label;
     if (item?.kind === 'presentation') label = s.resolved?.presentations[item.presentationId]?.title ?? label;
+    if (item?.kind === 'loop')
+      label = loopTitle(item, () => s.resolved?.presentations[c.presentationId ?? '']?.title);
     nextItems.push(label);
     if (nextItems.length >= 3) break;
   }

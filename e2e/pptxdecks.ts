@@ -592,8 +592,7 @@ export const LYRIC_LOOP = [
 
 /**
  * A worship lyric deck as some churches save it: a looping show (`p:showPr loop`) with every slide timed by
- * `advTm`, so the import makes it an announcement loop (a1-prep: the import report explains it and treats it
- * as slides in one tap).
+ * `advTm`. It comes in as a deck with its times (design/37); a playlist can play it as a loop.
  */
 export function lyricLoopDeck(dir: string, advanceMs = 4000): string {
   mkdirSync(dir, { recursive: true });

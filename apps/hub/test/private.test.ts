@@ -626,6 +626,8 @@ for (const [mode, start] of MODES)
       const pin = await pinIn(h, 'booth');
       const plan = (id = newId()) => ({ id, name: 'Sunday', items: [item(t.deck)] });
       expect(await status(pin, '/playlists', 'POST', plan())).toBe(409);
+      const loop = { id: newId(), kind: 'loop', defaultSlideMs: 8000, entries: [item(t.deck)] };
+      expect(await status(pin, '/playlists', 'POST', { ...plan(), items: [loop] })).toBe(409);
       await share({ kind: 'booth' }, 'view');
       expect(JSON.stringify(await pin.json('/presentations'))).toContain(t.title);
       expect(await status(pin, `/files/${t.picture}`)).toBe(200);
@@ -647,5 +649,35 @@ for (const [mode, start] of MODES)
       const file = JSON.stringify(await pin.json('/library/snapshot'));
       expect(file).not.toContain(t.title);
       expect(file).not.toContain(t.picture);
+    });
+
+    it('Booth: the same for a deck in a loop, which goes on without it (design/37)', async () => {
+      const t = w.things;
+      const pin = await pinIn(h, 'booth');
+      const grace = await pin.json<{ id: string }>('/presentations', { method: 'POST', json: song() });
+      const loop = {
+        id: newId(),
+        kind: 'loop',
+        defaultSlideMs: 8000,
+        entries: [
+          { id: 'e-song', kind: 'presentation', presentationId: grace.id },
+          { id: 'e-deck', kind: 'presentation', presentationId: t.deck },
+        ],
+      };
+      const plan = () => ({ id: newId(), name: 'Sunday', items: [loop] });
+      await share({ kind: 'booth' }, 'view');
+      const made = await pin.json<{ id: string }>('/playlists', { method: 'POST', json: plan() });
+      await share({ kind: 'booth' }, null);
+      expect(await pin.json(`/playlists/${made.id}/check`)).toEqual({
+        missing: [{ itemId: 'e-deck', why: 'not_shared', owner: 'Maria' }],
+      });
+      const event = (e: object) =>
+        pin.fetch('/live/events', { method: 'POST', json: { id: newId(), event: e } });
+      const went = await event({ k: 'goLive', playlistId: made.id });
+      expect(went.status, await went.text()).toBe(200);
+      const live = JSON.stringify(await pin.json('/live'));
+      expect(live).toContain('e-song');
+      for (const secret of [t.deck, t.title, t.picture]) expect(live).not.toContain(secret);
+      await event({ k: 'endService', at: Date.now() });
     });
   });

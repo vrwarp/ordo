@@ -14,6 +14,7 @@ import {
   type PlaylistItem,
   type Section,
   type TimerSpec,
+  type Media,
 } from '@ordo/domain';
 import { effectiveCountdownPreset, propsModel, rasterProps } from '@ordo/renderer';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -41,6 +42,7 @@ import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
 import { ACTIONS } from './AddItemsPanel.tsx';
+import { LoopSettings } from './LoopSettings.tsx';
 import { withArrangement } from './itemActions.ts';
 
 /** The Select's value while the item has its own order of sections, which no arrangement is. */
@@ -127,12 +129,139 @@ function TimerPreviewCanvas({ timer, baseLook }: { timer: TimerSpec; baseLook: L
   );
 }
 
+type Sound = { pairId?: string; gainDb?: number };
+
+/** Where the sound of a file goes and how loud, in one item or loop. */
+export function SoundFields(props: {
+  value: Sound | undefined;
+  file: Media;
+  disabled: boolean;
+  onChange: (audio: Sound) => void;
+}) {
+  const pairs = useLibrary((s) => s.data.settings.audio.pairs);
+  return (
+    <>
+      <PropertyRow label="Sound output">
+        <Select
+          value={props.value?.pairId ?? ''}
+          disabled={props.disabled}
+          options={[
+            { value: '', label: 'Same as the file' },
+            ...pairs.map((p) => ({ value: p.id, label: p.name })),
+          ]}
+          onChange={(pairId) => props.onChange({ ...props.value, pairId: pairId || undefined })}
+        />
+      </PropertyRow>
+      <PropertyRow label="Volume">
+        <NumberField
+          value={props.value?.gainDb ?? props.file.audio?.gainDb ?? 0}
+          min={-40}
+          max={20}
+          disabled={props.disabled}
+          suffix="dB"
+          stepper
+          width={58}
+          onChange={(gainDb) => props.onChange({ ...props.value, gainDb })}
+        />
+      </PropertyRow>
+    </>
+  );
+}
+
+export function MusicSelect(props: {
+  value: string | undefined;
+  disabled: boolean;
+  onChange: (mediaId: string | undefined) => void;
+}) {
+  const lib = useLibrary((s) => s.data);
+  const files = lib.media.filter((m) => m.kind === 'audio' && isShared(lib, m.id));
+  return (
+    <Select
+      value={props.value ?? ''}
+      disabled={props.disabled}
+      ariaLabel="Background music"
+      options={[{ value: '', label: 'None' }, ...files.map((m) => ({ value: m.id, label: m.name }))]}
+      onChange={(v) => props.onChange(v || undefined)}
+    />
+  );
+}
+
+/** The countdown of a loop: a time of day, or none. */
+export function CountdownFields(props: {
+  value: TimerSpec | undefined;
+  disabled: boolean;
+  onChange: (t: TimerSpec | undefined) => void;
+}) {
+  const t = props.value?.kind === 'countdownTo' ? props.value : undefined;
+  return (
+    <div className="row wrap" style={{ gap: 5, alignItems: 'center' }}>
+      <input
+        type="time"
+        aria-label="Countdown to"
+        value={t?.timeOfDay ?? ''}
+        disabled={props.disabled}
+        style={{ width: 118 }}
+        onChange={(e) => {
+          const timeOfDay = e.target.value.slice(0, 5);
+          props.onChange(
+            isTimeOfDay(timeOfDay)
+              ? { label: 'Service starts in', ...t, kind: 'countdownTo', timeOfDay }
+              : undefined,
+          );
+        }}
+      />
+      {t && (
+        <>
+          <input
+            type="text"
+            placeholder="Label"
+            value={t.label ?? ''}
+            disabled={props.disabled}
+            style={{ width: 140 }}
+            onChange={(e) => props.onChange({ ...t, label: e.target.value || undefined })}
+          />
+          <Select
+            ariaLabel="Countdown style"
+            value={t.preset ?? ''}
+            disabled={props.disabled}
+            options={[AS_THE_LOOK, ...COUNTDOWN_PRESETS]}
+            onChange={(v) =>
+              props.onChange({ ...t, preset: (v || undefined) as CountdownPreset | undefined })
+            }
+          />
+          {t.preset !== 'centerHero' && (
+            <Select
+              ariaLabel="Countdown corner"
+              value={t.corner ?? ''}
+              disabled={props.disabled}
+              options={[AS_THE_LOOK, ...COUNTDOWN_CORNERS]}
+              onChange={(v) =>
+                props.onChange({ ...t, corner: (v || undefined) as CountdownCorner | undefined })
+              }
+            />
+          )}
+          <button
+            type="button"
+            className="small ghost"
+            disabled={props.disabled}
+            onClick={() => props.onChange(undefined)}
+          >
+            Clear
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Compact 2-column desktop inspector for one playlist item, by kind (design/30 §5.2). */
 export function ItemSettings(props: {
   item: PlaylistItem;
   disabled: boolean;
   onChange: (it: PlaylistItem) => void;
   onSaveArrangement: (presentationId: string, a: Arrangement) => Promise<boolean>;
+  /** It is a deck in a loop (design/37): what is the loop's is not asked here. */
+  inLoop?: boolean;
 }) {
   const lib = useLibrary((s) => s.data);
   const it = props.item;
@@ -144,6 +273,8 @@ export function ItemSettings(props: {
     setEditing(null);
   }
 
+  if (it.kind === 'loop')
+    return <LoopSettings item={it} disabled={props.disabled} onChange={props.onChange} />;
   if (it.kind === 'header')
     return <HeaderSettings item={it} disabled={props.disabled} onChange={props.onChange} />;
   const lighting = (hint: string, before?: ReactNode, after?: ReactNode) => (
@@ -181,14 +312,13 @@ export function ItemSettings(props: {
     const bgBadge = effBg?.midi ? midiTriggerBadge(effBg.midi, lib.settings.surfaces.midiPresets) : null;
     const inner = countPresentationMidi(p);
     const motion = { slides: 0, clicks: 0 };
-    for (const s of p.kind === 'loop' ? [] : p.sections.flatMap((x) => x.slides)) {
+    for (const s of props.inLoop ? [] : p.sections.flatMap((x) => x.slides)) {
       if (s.hidden || !buildOf(s).length) continue;
       motion.slides++;
       motion.clicks += buildTimeline(s).clicks;
     }
     const innerCues = inner.sections + inner.slides;
     const hasAnyMidi = Boolean(it.midi || bgBadge || innerCues > 0);
-    const audioFiles = lib.media.filter((m) => m.kind === 'audio' && isShared(lib, m.id));
     // A deck Booth may use and not change: its arrangements are its owner's.
     const viewOnly = deckLink(lib, p.id) === 'view';
 
@@ -292,16 +422,18 @@ export function ItemSettings(props: {
             </div>
           )}
 
-          <PropertyRow label="Transition">
-            <TransitionEditor
-              value={it.transition}
-              allowInherit
-              disabled={props.disabled}
-              onChange={(transition) => props.onChange({ ...it, transition })}
-            />
-          </PropertyRow>
+          {!props.inLoop && (
+            <PropertyRow label="Transition">
+              <TransitionEditor
+                value={it.transition}
+                allowInherit
+                disabled={props.disabled}
+                onChange={(transition) => props.onChange({ ...it, transition })}
+              />
+            </PropertyRow>
+          )}
 
-          {(motion.slides > 0 || it.clicks) && (
+          {(motion.slides > 0 || (it.clicks && !props.inLoop)) && (
             <PropertyRow label="Clicks" align="start">
               <div className="col" style={{ gap: 4, flex: 1, minWidth: 0 }}>
                 <Check
@@ -332,14 +464,16 @@ export function ItemSettings(props: {
                 />
               </DeckSwatchesSource.Provider>
               <Check
-                label="Keep the previous item’s background"
+                label={
+                  props.inLoop ? 'Keep the background from before it' : 'Keep the previous item’s background'
+                }
                 value={it.keepBackground ?? false}
                 disabled={props.disabled}
                 onChange={(keepBackground) =>
                   props.onChange({ ...it, keepBackground: keepBackground || undefined })
                 }
               />
-              {ITEM_MEDIA_ON && (
+              {ITEM_MEDIA_ON && !props.inLoop && (
                 // 0.16.0 SO-2: the item's media on looks that hide media but allow an item's choice.
                 <Check
                   label="Show its video on lower-third screens too"
@@ -354,7 +488,8 @@ export function ItemSettings(props: {
             </div>
           </PropertyRow>
 
-          {shouldShowMidiUi(lib.settings.surfaces, hasAnyMidi) &&
+          {!props.inLoop &&
+            shouldShowMidiUi(lib.settings.surfaces, hasAnyMidi) &&
             lighting(
               'Fires once when this item starts, in this service only.',
               bgBadge && (
@@ -376,130 +511,12 @@ export function ItemSettings(props: {
               ),
             )}
         </div>
-
-        {p.kind === 'loop' && (
-          <div className="prop-section">
-            <div className="prop-section-title">With the loop</div>
-            <span className="muted small">
-              These start with the loop. Leaving it fades the music out and takes the countdown away.
-            </span>
-            <PropertyRow label="Background music">
-              <Select
-                value={it.audioMediaId ?? ''}
-                disabled={props.disabled}
-                ariaLabel="Background music"
-                options={[
-                  { value: '', label: 'None' },
-                  ...audioFiles.map((m) => ({ value: m.id, label: m.name })),
-                ]}
-                onChange={(v) => props.onChange({ ...it, audioMediaId: v || undefined })}
-              />
-            </PropertyRow>
-            <PropertyRow label="Countdown" align="start">
-              <div className="row wrap" style={{ gap: 5, alignItems: 'center' }}>
-                <input
-                  type="time"
-                  value={it.countdownTimer?.kind === 'countdownTo' ? it.countdownTimer.timeOfDay : ''}
-                  disabled={props.disabled}
-                  style={{ width: 118 }}
-                  onChange={(e) => {
-                    const val = e.target.value.slice(0, 5);
-                    const prev = it.countdownTimer?.kind === 'countdownTo' ? it.countdownTimer : undefined;
-                    props.onChange({
-                      ...it,
-                      countdownTimer: isTimeOfDay(val)
-                        ? {
-                            kind: 'countdownTo',
-                            timeOfDay: val,
-                            label: prev?.label ?? 'Service starts in',
-                            preset: prev?.preset,
-                            corner: prev?.corner,
-                          }
-                        : undefined,
-                    });
-                  }}
-                />
-                {it.countdownTimer?.kind === 'countdownTo' && (
-                  <>
-                    <input
-                      type="text"
-                      placeholder="Label"
-                      value={it.countdownTimer.label ?? ''}
-                      disabled={props.disabled}
-                      style={{ width: 140 }}
-                      onChange={(e) =>
-                        props.onChange({
-                          ...it,
-                          countdownTimer: {
-                            ...it.countdownTimer!,
-                            label: e.target.value || undefined,
-                          },
-                        })
-                      }
-                    />
-                    <Select
-                      ariaLabel="Countdown style"
-                      value={it.countdownTimer.preset ?? ''}
-                      disabled={props.disabled}
-                      options={[AS_THE_LOOK, ...COUNTDOWN_PRESETS]}
-                      onChange={(v) =>
-                        props.onChange({
-                          ...it,
-                          countdownTimer: {
-                            ...it.countdownTimer!,
-                            kind: 'countdownTo',
-                            timeOfDay:
-                              it.countdownTimer!.kind === 'countdownTo'
-                                ? it.countdownTimer!.timeOfDay
-                                : '10:00',
-                            preset: (v || undefined) as CountdownPreset | undefined,
-                          },
-                        })
-                      }
-                    />
-                    {it.countdownTimer.preset !== 'centerHero' && (
-                      <Select
-                        ariaLabel="Countdown corner"
-                        value={it.countdownTimer.corner ?? ''}
-                        disabled={props.disabled}
-                        options={[AS_THE_LOOK, ...COUNTDOWN_CORNERS]}
-                        onChange={(v) =>
-                          props.onChange({
-                            ...it,
-                            countdownTimer: {
-                              ...it.countdownTimer!,
-                              kind: 'countdownTo',
-                              timeOfDay:
-                                it.countdownTimer!.kind === 'countdownTo'
-                                  ? it.countdownTimer!.timeOfDay
-                                  : '10:00',
-                              corner: (v || undefined) as CountdownCorner | undefined,
-                            },
-                          })
-                        }
-                      />
-                    )}
-                    <button
-                      type="button"
-                      className="small ghost"
-                      disabled={props.disabled}
-                      onClick={() => props.onChange({ ...it, countdownTimer: undefined })}
-                    >
-                      Clear
-                    </button>
-                  </>
-                )}
-              </div>
-            </PropertyRow>
-          </div>
-        )}
       </div>
     );
   }
 
   if (it.kind === 'media') {
     const m = lib.media.find((x) => x.id === it.mediaId);
-    const pairs = lib.settings.audio.pairs;
     return (
       <div className="prop-section">
         {!m && <div className="banner red">This file no longer exists.</div>}
@@ -543,31 +560,12 @@ export function ItemSettings(props: {
         )}
         {m && m.kind !== 'image' && (
           <>
-            <PropertyRow label="Sound output">
-              <Select
-                value={it.audio?.pairId ?? ''}
-                disabled={props.disabled}
-                options={[
-                  { value: '', label: 'Same as the file' },
-                  ...pairs.map((p) => ({ value: p.id, label: p.name })),
-                ]}
-                onChange={(pairId) =>
-                  props.onChange({ ...it, audio: { ...it.audio, pairId: pairId || undefined } })
-                }
-              />
-            </PropertyRow>
-            <PropertyRow label="Volume">
-              <NumberField
-                value={it.audio?.gainDb ?? m.audio?.gainDb ?? 0}
-                min={-40}
-                max={20}
-                disabled={props.disabled}
-                suffix="dB"
-                stepper
-                width={58}
-                onChange={(gainDb) => props.onChange({ ...it, audio: { ...it.audio, gainDb } })}
-              />
-            </PropertyRow>
+            <SoundFields
+              value={it.audio}
+              file={m}
+              disabled={props.disabled}
+              onChange={(audio) => props.onChange({ ...it, audio })}
+            />
           </>
         )}
         {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) &&

@@ -314,7 +314,7 @@ describe('pptx-native: backgrounds', () => {
 });
 
 describe('pptx-native: classes, budgets and timing', () => {
-  it('makes a looping show with every slide timed a loop presentation', async () => {
+  it('keeps the times of a show that loops, and says how to loop it here', async () => {
     const timed = (ms: number) => ({
       shapes: textBox(2, `${ms}`),
       after: `<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr><p:transition advTm="${ms}"><p:fade/></p:transition>`,
@@ -332,9 +332,8 @@ describe('pptx-native: classes, budgets and timing', () => {
       enc.encode(`<p:presentationPr ${NS}><p:showPr loop="1"/></p:presentationPr>`),
     );
     const { p } = await importDeck(parts);
-    expect(p.kind).toBe('loop');
-    expect(p.loop).toEqual({ defaultSlideMs: 8000 });
-    // The import report reads it (and offers 'Treat as slides'): the same line on the client path.
+    expect(p.kind).toBe('slides');
+    expect(p).not.toHaveProperty('loop');
     expect(p.source!.log).toContain(LOOP_IMPORT_NOTE);
     expect(slidesOf(p).map((s) => s.durationMs)).toEqual([8000, 8000, 4000, undefined]);
   });

@@ -19,7 +19,7 @@ describe('desktop pro-tool UI foundation (design/30)', () => {
   it('maps playlist item kinds to SVG icon names', () => {
     expect(playlistItemIconName('presentation', 'song')).toBe('music');
     expect(playlistItemIconName('presentation', 'slides')).toBe('slides');
-    expect(playlistItemIconName('presentation', 'loop')).toBe('loop');
+    expect(playlistItemIconName('loop')).toBe('loop');
     expect(playlistItemIconName('media')).toBe('video');
     expect(playlistItemIconName('timer')).toBe('timer');
     expect(playlistItemIconName('action')).toBe('action');

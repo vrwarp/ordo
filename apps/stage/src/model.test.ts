@@ -242,6 +242,64 @@ describe('slide text', () => {
       label: 'Next: Benediction',
     });
   });
+  it('says so for a loop of the playlist too, by the cue: the same deck by hand after it shows its words', () => {
+    const slide = (id: string, words: string) => ({
+      id,
+      objects: [
+        {
+          id: `${id}t`,
+          type: 'text' as const,
+          text: words,
+          box: { x: 0, y: 0, w: 1, h: 1, rotation: 0 },
+          style: LOOK_MAIN as never,
+          opacity: 1,
+        },
+      ],
+    });
+    const deck: Presentation = {
+      ...announcement(),
+      sections: [{ id: 's', label: 'S', short: 'S', slides: [slide('l1', 'Bake sale')] }],
+    };
+    const clip = { id: 'clip', name: 'Camp', kind: 'video', state: 'ready', durationMs: 9000 } as never;
+    const resolved: ResolvedPlaylist = {
+      playlist: {
+        id: 'pl',
+        rev: 1,
+        name: 'Service',
+        items: [
+          {
+            id: 'l',
+            kind: 'loop',
+            title: 'Before the service',
+            defaultSlideMs: 8000,
+            entries: [
+              { id: 'e1', kind: 'presentation', presentationId: deck.id },
+              { id: 'e2', kind: 'media', mediaId: 'clip' },
+            ],
+          },
+          { id: 'i', kind: 'presentation', presentationId: deck.id },
+        ],
+      },
+      presentations: { [deck.id]: deck },
+      media: { clip },
+      fonts: [],
+      looks: DEFAULT_LOOKS,
+      files: [],
+      manifestId: 'm',
+    };
+    const layout = stageLayout(LOOK_STAGE);
+    const at = (cueIndex: number) => {
+      let s = reduce(initialState(), { k: 'goLive', resolved });
+      s = reduce(s, { k: 'go', cueIndex, at: 1000 });
+      return currentText(s, s.layers.slide.content, layout);
+    };
+    const standby = { text: 'Service starting soon', label: 'Before the service' };
+    expect(at(0)).toEqual(standby);
+    // The video has no slide.
+    expect(at(1)).toEqual(standby);
+    expect(at(2)?.text).toBe('Bake sale');
+  });
+
   it('shows pre-service standby during announcement loops and looks ahead to the next item', () => {
     const loopDeck: Presentation = {
       id: 'loop1',

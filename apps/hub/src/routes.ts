@@ -16,6 +16,7 @@ import {
   readTypedRef,
   Playlist,
   Presentation,
+  mapDecks,
   remapSectionIds,
   SONG_TOOLS_ON,
   sectionSplits,
@@ -891,11 +892,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       if (pl.id === livePlaylist) continue;
       let changed = false;
       const items = pl.items.map((it) => {
-        if (it.kind !== 'presentation' || it.presentationId !== after.id || !it.sections) return it;
-        const sections = remapSectionIds(it.sections, splits);
-        if (sections === it.sections) return it;
-        changed = true;
-        return { ...it, sections };
+        const now = mapDecks(it, (d) => {
+          if (d.presentationId !== after.id || !d.sections) return d;
+          const sections = remapSectionIds(d.sections, splits);
+          return sections === d.sections ? d : { ...d, sections };
+        })!;
+        if (now !== it) changed = true;
+        return now;
       });
       if (changed) out.push(lib.playlists.update(pl.id, { ...pl, items }, pl.rev));
     }
@@ -1580,14 +1583,15 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const { saved, leftOut } = writeTx(lib.db, () => {
       const cur = lib.playlists.must(id);
       const old = lib.playlistHistory.revision(id, Number(params(req).rev));
-      const items = old.items.filter((it) => itemStillThere(lib, it, cur));
+      const back = old.items.map((it) => itemStillThere(lib, it, cur));
+      const items = back.flatMap((x) => (x.item ? [x.item] : []));
       const next = { ...old, items };
       refuseFields(req, () => playlistRefusal(cur, next));
       checkPlaylist(lib, req.viewer, next);
       lib.playlistHistory.close(id);
       const saved = lib.playlists.update(id, next, cur.rev, by(req));
       lib.playlistHistory.close(id);
-      return { saved, leftOut: old.items.length - items.length };
+      return { saved, leftOut: back.reduce((n, x) => n + x.gone, 0) };
     });
     lib.emit([{ kind: 'playlist', id, rev: saved.rev, entity: saved }]);
     return { playlist: saved, leftOut } satisfies PlaylistRestoreRes;

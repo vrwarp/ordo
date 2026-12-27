@@ -71,8 +71,7 @@ async function setup(h: TestHub) {
   const p = h.lib.savePresentation({ ...song(), backgroundMediaId: bg.id }, { create: true });
   const loop: Presentation = {
     ...song('Announcements'),
-    kind: 'loop',
-    loop: { defaultSlideMs: 1000 },
+    kind: 'slides',
   };
   const lp = h.lib.savePresentation(loop, { create: true });
   const pl = h.lib.playlists.insert({
@@ -81,7 +80,12 @@ async function setup(h: TestHub) {
     name: 'Sunday',
     items: [
       { id: newId(), kind: 'presentation', presentationId: p.id },
-      { id: newId(), kind: 'presentation', presentationId: lp.id },
+      {
+        id: newId(),
+        kind: 'loop',
+        defaultSlideMs: 1000,
+        entries: [{ id: newId(), kind: 'presentation', presentationId: lp.id }],
+      },
     ],
   });
   return { bg, p, lp, pl };
@@ -217,11 +221,11 @@ describe('goLive resolution and manifest', () => {
     expect((await op.fetch('/actions', { method: 'POST', json: { id: 'bogus' } })).status).toBe(400);
   });
 
-  it('auto-advances loop presentations', async () => {
+  it('auto-advances a loop', async () => {
     hub = await startHub();
     const { pl } = await setup(hub);
     hub.live.submit({ k: 'goLive', playlistId: pl.id }, { role: 'operate' });
-    // Loop presentation starts at cue 2 (after two song slides).
+    // The loop starts at cue 2 (after two song slides).
     hub.live.submit({ k: 'go', cueIndex: 2, at: Date.now() }, { role: 'operate' });
     expect(hub.live.state.live).toBe(2);
     await sleep(500);

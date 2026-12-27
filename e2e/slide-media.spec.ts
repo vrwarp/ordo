@@ -323,8 +323,7 @@ test.describe('video and sound playing in place in a slide', () => {
         api.post('presentations', {
           data: {
             title,
-            kind: 'loop',
-            loop: { defaultSlideMs: 2000 },
+            kind: 'slides',
             sections: [
               {
                 id: 'loop',
@@ -388,11 +387,12 @@ test.describe('video and sound playing in place in a slide', () => {
       api.post('playlists', {
         data: {
           name: `Slide media ${Date.now()}`,
-          items: [deck, loopA, loopB, lateDeck].map((p, i) => ({
-            id: `item-${i}`,
-            kind: 'presentation',
-            presentationId: p.id,
-          })),
+          items: [deck, loopA, loopB, lateDeck].map((p, i) => {
+            const it = { id: `item-${i}`, kind: 'presentation', presentationId: p.id };
+            return p === loopA || p === loopB
+              ? { id: it.id, kind: 'loop', defaultSlideMs: 2000, entries: [{ ...it, id: `entry-${i}` }] }
+              : it;
+          }),
         },
       }),
     );

@@ -1,6 +1,5 @@
 import {
   type ActionId,
-  arrangedSections,
   type Cue,
   LOOP_SLIDE_MAX_MS,
   LOOP_SLIDE_MIN_MS,
@@ -10,6 +9,7 @@ import {
 } from '@ordo/domain';
 import { PLAYLIST_HEADERS_ON } from '@ordo/domain/serviceOrder.ts';
 import { ACTION_LABELS } from './actionLabels.ts';
+import { loopName, loopSubtitle } from './loops.ts';
 import { MEDIA_KIND_LABEL, MEDIA_STATE_LABEL } from './mediaKinds.ts';
 import type { OperatorPlaylist } from '../views/live/useOperatorPlaylist.ts';
 import { type MissingDeck, missingHint, missingTitle } from './leftOut.ts';
@@ -76,12 +76,14 @@ export function playlistActionLabel(action: ActionId): string {
 const PRESENTATION_KIND_LABEL: Record<Presentation['kind'], string> = {
   song: 'Song',
   slides: 'Slides',
-  loop: 'Announcement loop',
+  // Only a library that has not moved over yet (design/37 §6).
+  loop: 'Slides',
 };
 
 /** What kind of thing an item is, in words. */
 export function itemKindLabel(kind: PlaylistItem['kind'], presentation?: Presentation): string {
   if (kind === 'presentation') return PRESENTATION_KIND_LABEL[presentation?.kind ?? 'slides'];
+  if (kind === 'loop') return 'Loop';
   return kind === 'media' ? 'Media' : kind === 'timer' ? 'Timer' : 'Action';
 }
 
@@ -94,6 +96,8 @@ export function itemTitle(it: PlaylistItem, op: ItemWords): string {
   switch (it.kind) {
     case 'presentation':
       return op.presentation(it.presentationId)?.title ?? missingTitle(op.missing?.(it.presentationId));
+    case 'loop':
+      return loopName(it, op);
     case 'media':
       return op.media(it.mediaId)?.name ?? 'Missing media';
     case 'timer':
@@ -109,36 +113,12 @@ export function itemTitle(it: PlaylistItem, op: ItemWords): string {
 }
 
 export function itemSubtitle(it: PlaylistItem, op: ItemWords): string {
+  if (it.kind === 'loop') return loopSubtitle(it, op);
   if (it.kind === 'presentation') {
     const p = op.presentation(it.presentationId);
     if (!p && op.missing) return missingHint(op.missing(it.presentationId));
     const parts: string[] = [];
-    if (p?.kind === 'loop') {
-      const defMs = p.loop?.defaultSlideMs ?? 8000;
-      const hiddenSet = it.hiddenSlides?.length ? new Set(it.hiddenSlides) : undefined;
-      const secs = arrangedSections(p, it.arrangementId, it.sections);
-      let minMs = Infinity;
-      let maxMs = -Infinity;
-      for (const sec of secs) {
-        for (const sl of sec.slides) {
-          if (sl.hidden === true || hiddenSet?.has(sl.id)) continue;
-          const raw =
-            typeof sl.durationMs === 'number' && Number.isFinite(sl.durationMs) && sl.durationMs > 0
-              ? sl.durationMs
-              : defMs;
-          const ms = Math.round(Math.max(LOOP_SLIDE_MIN_MS, Math.min(LOOP_SLIDE_MAX_MS, raw)));
-          if (ms < minMs) minMs = ms;
-          if (ms > maxMs) maxMs = ms;
-        }
-      }
-      if (!Number.isFinite(minMs)) {
-        parts.push(`Loop · ${formatLoopSeconds(defMs)}s`);
-      } else if (minMs !== maxMs) {
-        parts.push(`Loop · ${formatLoopSeconds(minMs)}–${formatLoopSeconds(maxMs)}s`);
-      } else {
-        parts.push(`Loop · ${formatLoopSeconds(minMs)}s`);
-      }
-    } else if (it.sections && p) {
+    if (it.sections && p) {
       const byId = new Map(p.sections.map((s) => [s.id, s]));
       const seq = it.sections
         .map((id) => byId.get(id))

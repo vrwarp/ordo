@@ -943,7 +943,13 @@ export class LiveService {
       const s = this.state;
       if (cmd.k === 'media.ended') {
         const m = s.layers.media.content;
-        if (!m || m.cueIndex !== cmd.cueIndex || m.state === 'ended' || m.loop)
+        if (
+          !m ||
+          m.cueIndex !== cmd.cueIndex ||
+          m.state === 'ended' ||
+          m.loop ||
+          (cmd.startedAt !== undefined && cmd.startedAt !== m.startedAt)
+        )
           throw new LiveRejection('stale media.ended');
       } else {
         const a = s.audio.content;

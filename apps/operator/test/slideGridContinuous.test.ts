@@ -157,8 +157,7 @@ describe('SlideGrid continuous playlist scroll', () => {
     const loopPres = Presentation.parse({
       id: 'p-loop',
       title: 'Welcome loop',
-      kind: 'loop',
-      loop: { defaultSlideMs: 8000 },
+      kind: 'slides',
       sections: [
         {
           id: 'sec-l',
@@ -174,8 +173,7 @@ describe('SlideGrid continuous playlist scroll', () => {
     const oneSlideLoop = Presentation.parse({
       id: 'p-loop-1',
       title: 'Single announcement',
-      kind: 'loop',
-      loop: { defaultSlideMs: 6000 },
+      kind: 'slides',
       sections: [
         {
           id: 'sec-l1',
@@ -190,9 +188,19 @@ describe('SlideGrid continuous playlist scroll', () => {
       rev: 1,
       name: 'Loop Test',
       items: [
-        { id: 'it-loop', kind: 'presentation', presentationId: loopPres.id },
+        {
+          id: 'it-loop',
+          kind: 'loop',
+          defaultSlideMs: 8000,
+          entries: [{ id: 'e1', kind: 'presentation', presentationId: loopPres.id }],
+        },
         { id: 'it-song', kind: 'presentation', presentationId: p1.id },
-        { id: 'it-loop-1', kind: 'presentation', presentationId: oneSlideLoop.id },
+        {
+          id: 'it-loop-1',
+          kind: 'loop',
+          defaultSlideMs: 6000,
+          entries: [{ id: 'e2', kind: 'presentation', presentationId: oneSlideLoop.id }],
+        },
       ],
     };
     const presentations = { [loopPres.id]: loopPres, [p1.id]: p1, [oneSlideLoop.id]: oneSlideLoop };
@@ -222,9 +230,10 @@ describe('SlideGrid continuous playlist scroll', () => {
         media: () => undefined,
       };
       const out = renderToStaticMarkup(createElement(SlideGrid, { op, viewItem: 0 }));
-      // Mixed durations (8s default, 12s override) render range subtitle + per-slide override tag
-      expect(out).toContain('Loop · 8–12s');
-      expect(out).toContain('Loop · 6s');
+      // 8 s by default and one slide of 12 s: the time of a round, and that slide's own on its tag
+      expect(out).toContain('Loop · 1 deck · 0:20 a round');
+      expect(out).toContain('Loop · 1 deck · 0:06 a round');
+      expect(out).toContain('data-loop-entry="e1"');
       expect(out).toContain('data-slide-duration');
       expect(out).toContain('>12s<');
       expect(out).toContain('data-looping-pill');

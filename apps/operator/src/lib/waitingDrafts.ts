@@ -1,4 +1,4 @@
-import type { Playlist, Presentation } from '@ordo/domain';
+import { type Playlist, type Presentation, findDeck } from '@ordo/domain';
 import { formatDayTime } from '../i18n/index.ts';
 import { capital, placeOf } from './leftOut.ts';
 
@@ -18,8 +18,8 @@ export function lateLines(
   const title = new Map(presentations.map((p) => [p.id, p.title]));
   const seen = new Set<string>();
   return late.flatMap((d) => {
-    const item = playlist.items.find((it) => it.id === d.itemId);
-    if (item?.kind !== 'presentation' || seen.has(item.presentationId)) return [];
+    const item = findDeck(playlist.items, d.itemId)?.deck;
+    if (!item || seen.has(item.presentationId)) return [];
     const name = title.get(item.presentationId);
     if (!name) return [];
     seen.add(item.presentationId);
@@ -39,9 +39,9 @@ export function waitingLines(
   const title = new Map(presentations.map((p) => [p.id, p.title]));
   const seen = new Set<string>();
   return drafts.flatMap((d) => {
-    const i = playlist.items.findIndex((it) => it.id === d.itemId);
-    const item = playlist.items[i];
-    if (item?.kind !== 'presentation' || item.skipped) return [];
+    const found = findDeck(playlist.items, d.itemId);
+    if (!found || (playlist.items[found.index] as { skipped?: boolean }).skipped) return [];
+    const { index: i, deck: item } = found;
     const key = `${item.presentationId} ${d.mine ? '' : d.name}`;
     if (seen.has(key)) return [];
     seen.add(key);

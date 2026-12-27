@@ -3,6 +3,7 @@ import { expandCues } from './cues.ts';
 import { newId } from './ids.ts';
 import { type ManifestFile, PRERENDERS_MAX, type PrerenderSize, type ResolvedPlaylist } from './live.ts';
 import { withSongTitleSlide } from './lyrics.ts';
+import { decksOf } from './playlistDecks.ts';
 import { drawnShapeFileRefs } from './m9-readers.ts';
 import { type MissingKind, missingKinds, missingLabel } from './missing.ts';
 import { PRERENDER_ANCHORED, PRERENDER_ON, resolveDraw, SCREEN_PICTURE_MAX } from './prerender.ts';
@@ -340,7 +341,14 @@ function userOf(id: string, playlist: Playlist, presentations: Record<string, Pr
     referencedMediaIds({ ...playlist, items: [it] }, presentations).has(id),
   );
   const item = playlist.items[i];
-  if (item?.kind === 'presentation') return `a file "${presentations[item.presentationId]?.title}" uses`;
+  const deck = decksOf(item).find((d) =>
+    referencedMediaIds(
+      { ...playlist, items: [{ id: d.id, kind: 'presentation', presentationId: d.presentationId }] },
+      presentations,
+    ).has(id),
+  );
+  if (deck || item?.kind === 'presentation')
+    return `a file "${presentations[deck?.presentationId ?? decksOf(item)[0]!.presentationId]?.title}" uses`;
   return item ? `the file of item ${i + 1}` : 'a file of the playlist';
 }
 
@@ -354,7 +362,28 @@ function userOf(id: string, playlist: Playlist, presentations: Record<string, Pr
  */
 export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: string, opts: ResolveOptions) {
   if (!inputs) throw new GoLiveRejection('This playlist no longer exists. Reload the page.');
-  const { playlist, problems } = validatePlaylist(inputs.playlist);
+  const { playlist: read, problems } = validatePlaylist(inputs.playlist);
+  // A loop goes on without a video or picture that is not ready (design/37 §4).
+  const playlist: Playlist = {
+    ...read,
+    items: read.items.map((it) => {
+      if (it.kind !== 'loop') return it;
+      const entries = it.entries.filter((e) => {
+        if (e.kind !== 'media') return true;
+        const m = inputs.media(e.mediaId);
+        if (m?.state === 'ready') return true;
+        const what = m ? `"${m.name.slice(0, 200)}"` : 'A file';
+        const why = !m
+          ? 'is missing'
+          : m.state === 'failed'
+            ? 'could not be prepared'
+            : 'is still processing';
+        problems.push({ itemId: it.id, reason: `${what} in a loop ${why}; the loop goes on without it.` });
+        return false;
+      });
+      return entries.length === it.entries.length ? it : { ...it, entries };
+    }),
+  };
   if (inputs.cachedCopy) {
     problems.unshift({ reason: inputs.cachedCopy.slice(0, 500) });
     opts.warn?.('goLive from a cached copy of the playlist', { playlistId, takenAt: inputs.takenAt });
@@ -362,18 +391,24 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
   for (const x of inputs.leftOut ?? []) problems.push({ itemId: x.itemId, reason: LEFT_OUT_REASON[x.why] });
   const presentations: Record<string, Presentation> = {};
   for (const [i, item] of playlist.items.entries()) {
-    if (item.kind !== 'presentation' || presentations[item.presentationId]) continue;
-    const raw = inputs.presentation(item.presentationId);
-    if (raw === undefined || raw === null)
-      throw new GoLiveRejection(`Item ${i + 1} of the playlist was deleted from the library`);
-    const q = quarantinePresentation(raw, item.presentationId);
-    presentations[item.presentationId] = shownDeck(
-      withSongTitleSlide(q.presentation, {
-        themes: inputs.themes,
-        ccliLicense: inputs.general.ccliLicense,
-      }),
-    );
-    problems.push(...q.problems);
+    for (const { presentationId } of decksOf(item)) {
+      if (presentations[presentationId]) continue;
+      const raw = inputs.presentation(presentationId);
+      if (raw === undefined || raw === null)
+        throw new GoLiveRejection(
+          item.kind === 'loop'
+            ? `A deck in the loop at item ${i + 1} was deleted from the library`
+            : `Item ${i + 1} of the playlist was deleted from the library`,
+        );
+      const q = quarantinePresentation(raw, presentationId);
+      presentations[presentationId] = shownDeck(
+        withSongTitleSlide(q.presentation, {
+          themes: inputs.themes,
+          ccliLicense: inputs.general.ccliLicense,
+        }),
+      );
+      problems.push(...q.problems);
+    }
   }
   const looks = inputs.looks;
   const logoId = inputs.general.logoMediaId;
@@ -481,7 +516,7 @@ function unplayable(
   presentations: Record<string, Presentation>,
 ): GoLiveProblem {
   if (play.role === 'music') {
-    const title = (presentations[play.presentationId]?.title ?? '').slice(0, 200);
+    const title = (play.of ?? presentations[play.presentationId]?.title ?? '').slice(0, 200);
     const of = title ? ` of "${title}"` : '';
     const name = m ? `"${m.name.slice(0, 200)}" (the music${of})` : `The music${of}`;
     const reason = !m

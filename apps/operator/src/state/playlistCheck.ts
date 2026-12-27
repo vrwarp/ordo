@@ -1,5 +1,5 @@
 import { api, DEMO } from '@ordo/client';
-import type { Playlist, Presentation } from '@ordo/domain';
+import { type Playlist, type Presentation, deckIdsOf, decksOf } from '@ordo/domain';
 import type { PlaylistCheckRes } from '@ordo/protocol';
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
@@ -36,10 +36,10 @@ export function missingKey(
 ): string {
   if (!playlist) return '';
   const here = new Set(presentations.map((p) => p.id));
-  const out = new Set<string>();
-  for (const it of playlist.items)
-    if (it.kind === 'presentation' && !here.has(it.presentationId)) out.add(it.presentationId);
-  return [...out].sort().join(' ');
+  return deckIdsOf(playlist)
+    .filter((id) => !here.has(id))
+    .sort()
+    .join(' ');
 }
 
 const set = (id: string, e: Entry | undefined) =>
@@ -109,9 +109,7 @@ export async function askPlaylistCheck(id: string): Promise<void> {
   try {
     const said = await api<PlaylistCheckRes>(`/playlists/${encodeURIComponent(id)}/check`);
     setDrafts(id, said);
-    const deckOf = new Map(
-      stored.items.flatMap((it) => (it.kind === 'presentation' ? [[it.id, it.presentationId]] : [])),
-    );
+    const deckOf = new Map(stored.items.flatMap(decksOf).map((d) => [d.id, d.presentationId]));
     const decks: Record<string, MissingDeck> = {};
     for (const m of said.missing) {
       const deck = deckOf.get(m.itemId);

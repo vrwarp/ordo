@@ -6,6 +6,7 @@ import {
   type Playlist,
   type PlaylistItem,
   type ResolvedPlaylist,
+  decksOf,
 } from '@ordo/domain';
 import type { MissingDeck } from './leftOut.ts';
 import { itemTitle } from './playlistItems.ts';
@@ -111,14 +112,21 @@ function leftOutRows(
   known: Readonly<Record<string, MissingDeck>> = {},
 ): string[] {
   const items = stored?.items ?? [];
-  const at = new Map(items.map((it, i) => [it.id, i]));
+  const at = new Map(
+    items.flatMap((it, i) => [[it.id, i] as const, ...decksOf(it).map((d) => [d.id, i] as const)]),
+  );
   const place = (id: string) => at.get(id) ?? items.length;
   const rows = new Map<string, { where?: string; why: string; n: number }>();
   for (const { itemId, reason } of [...out].sort((a, b) => place(a.itemId) - place(b.itemId))) {
     const item = items[place(itemId)];
-    const said = item?.kind === 'presentation' ? known[item.presentationId]?.why : undefined;
+    const deck = decksOf(item).find((d) => d.id === itemId);
+    const said = deck && known[deck.presentationId]?.why;
     const why = leftOutWhy(reason, said);
-    const where = item && neighbour(items.slice(0, place(itemId)), resolved);
+    // A deck of a loop that is on goes by the loop it is missing from.
+    const inLoop = item?.kind === 'loop' && resolved?.playlist?.items.find((it) => it.id === item.id);
+    const where = inLoop
+      ? `In “${cut(itemTitle(inLoop, wordsOf(resolved)))}”`
+      : item && neighbour(items.slice(0, place(itemId)), resolved);
     const row = rows.get(`${where} ${why}`);
     if (row) row.n++;
     else rows.set(`${where} ${why}`, { where, why, n: 1 });
@@ -138,6 +146,11 @@ function leftOutWhy(reason: string, said: MissingDeck['why']): string {
 const TITLE_MAX = 40;
 const cut = (s: string) => (s.length > TITLE_MAX ? `${s.slice(0, TITLE_MAX - 1).trimEnd()}…` : s);
 
+const wordsOf = (resolved: ResolvedPlaylist | undefined) => ({
+  presentation: (id: string) => resolved?.presentations[id],
+  media: (id: string) => resolved?.media[id],
+});
+
 /** What is on the live page just before the place of an item that is not: the last of `before` this service has. */
 function neighbour(before: readonly PlaylistItem[], resolved: ResolvedPlaylist | undefined): string {
   const here = new Map(resolved?.playlist?.items.map((it) => [it.id, it]));
@@ -145,12 +158,7 @@ function neighbour(before: readonly PlaylistItem[], resolved: ResolvedPlaylist |
   const it = last && here.get(last.id);
   if (!it) return 'At the start';
   // Their words are the running copy's: what the page shows, and only decks Booth went live with.
-  const title = cut(
-    itemTitle(it, {
-      presentation: (id) => resolved?.presentations[id],
-      media: (id) => resolved?.media[id],
-    }),
-  );
+  const title = cut(itemTitle(it, wordsOf(resolved)));
   return it.kind === 'header' ? `At the start of “${title}”` : `After “${title}”`;
 }
 

@@ -242,12 +242,12 @@ function ManuscriptSlideRow(props: {
       current:
         rule.mode === 'lyricOnly' && rule.nonSong !== 'none' ? { box: rule.band, style: rule.style } : null,
       next:
-        rule.mode === 'lyricOnly' && rule.nextSlide && p.kind !== 'loop'
+        rule.mode === 'lyricOnly' && rule.nextSlide
           ? { box: rule.nextSlide.band, style: rule.nextSlide.style }
           : null,
       notes: defaultNotesBox,
     });
-  }, [stageLook, p.kind]);
+  }, [stageLook]);
 
   // Detect whether the rich notes overflow the 1080p Stage notes box (where live Stage clips & fades).
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure when notes or adapted box changes

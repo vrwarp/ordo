@@ -6,7 +6,10 @@ import {
   type PlaylistOp,
   type Presentation,
   undoPlaylistOp,
+  entriesOf,
+  type LoopItem,
 } from '@ordo/domain';
+import { entryItem } from '../../lib/loops.ts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -99,6 +102,13 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
     const others = plan.items.filter((x) => x !== it);
     make({ k: 'move', itemId: it.id, after: others[to - 1]?.id ?? null }, `Moved “${title(it)}”.`);
   };
+  const moveEntry = (loop: LoopItem, from: number, to: number) => {
+    const order = loop.entries.map((e) => e.id);
+    const [id] = order.splice(from, 1);
+    if (!id || to < 0 || to > order.length || to === from) return;
+    order.splice(to, 0, id);
+    make({ k: 'entries', itemId: loop.id, order }, `Moved “${title(entryItem(loop.entries[from]!))}”.`);
+  };
   const sort = useSortable({ group: 'plan', axis: 'y', disabled: !editing, onMove: move });
 
   const edit = async () => {
@@ -120,7 +130,7 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
     // Which of its orders is sung is asked where there is a choice.
     setSheet(p.kind === 'song' && p.arrangements.length > 1 ? { k: 'order', itemId: item.id } : undefined);
   };
-  const background = (it: PlaylistItem, mediaId: string | undefined) => {
+  const background = (itemId: string, mediaId: string | undefined) => {
     const m = mediaId ? media(mediaId) : undefined;
     if (m && m.state !== 'ready' && beginsWithin(plan, zone, NEAR_MS)) {
       toast(
@@ -130,7 +140,7 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
       );
       return;
     }
-    make({ k: 'background', itemId: it.id, mediaId });
+    make({ k: 'background', itemId, mediaId });
   };
 
   const checks = toCheck(found) + waiting.length;
@@ -195,7 +205,9 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
           {(found.length > 0 || waiting.length > 0 || late.length > 0) && (
             <ul>
               {found.map((f, i) => {
-                const at = plan.items.findIndex((it) => it.id === f.itemId);
+                const at = plan.items.findIndex(
+                  (it) => it.id === f.itemId || entriesOf(it).some((e) => e.id === f.itemId),
+                );
                 const it = plan.items[at]!;
                 const words = findingWords(f, { media, missing });
                 return (
@@ -263,6 +275,51 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
                     </button>
                   )}
                 </span>
+              )}
+              {it.kind === 'loop' && it.entries.length > 0 && (
+                <ol className="compact-loop" aria-label={`In “${title(it)}”`}>
+                  {it.entries.map((e, n) => {
+                    const x = entryItem(e);
+                    return (
+                      <li key={e.id} data-plan-entry={e.id}>
+                        <Row it={x} n={undefined} planId={id} op={op} link={!editing} />
+                        {editing && (
+                          <span className="plan-tools">
+                            <button
+                              type="button"
+                              className="ghost"
+                              aria-label={`Move ${title(x)} up in the loop`}
+                              disabled={n === 0}
+                              onClick={() => moveEntry(it, n, n - 1)}
+                            >
+                              <Icon name="arrowUp" size={18} />
+                            </button>
+                            <button
+                              type="button"
+                              className="ghost"
+                              aria-label={`Move ${title(x)} down in the loop`}
+                              disabled={n === it.entries.length - 1}
+                              onClick={() => moveEntry(it, n, n + 1)}
+                            >
+                              <Icon name="arrowDown" size={18} />
+                            </button>
+                            {e.kind === 'presentation' && (
+                              <button
+                                type="button"
+                                className="ghost"
+                                aria-label={`Change ${title(x)}`}
+                                aria-haspopup="dialog"
+                                onClick={() => setSheet({ k: 'item', itemId: e.id })}
+                              >
+                                <Icon name="moreHorizontal" size={18} />
+                              </button>
+                            )}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
               )}
             </li>
           ))}
@@ -392,7 +449,15 @@ function Pic({
     <span
       className="compact-tile"
       aria-hidden="true"
-      style={src ? { backgroundImage: `url("${src}")` } : undefined}
-    />
+      style={
+        src
+          ? { backgroundImage: `url("${src}")` }
+          : it.kind === 'loop'
+            ? { display: 'grid', placeItems: 'center' }
+            : undefined
+      }
+    >
+      {it.kind === 'loop' && <Icon name="loop" size={18} />}
+    </span>
   );
 }

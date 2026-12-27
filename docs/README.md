@@ -86,6 +86,7 @@ an ADR.
 | [design/34-accounts-and-access.md](design/34-accounts-and-access.md)                 | Built (0.21.0). Accounts with Google, access to Decks and Booth, private and shared files, teams, and the booth computer with its PIN                                                                                                                     |
 | [design/35-team-owned-decks.md](design/35-team-owned-decks.md)                       | Decks that belong to a team, Booth as a built-in team, and a trash                                                                                                                                                                                        |
 | [design/36-transitions-and-animations.md](design/36-transitions-and-animations.md)   | Slide transitions and animations: what exists, what real decks use, how ordo does it                                                                                                                                                                      |
+| [design/37-playlist-loops.md](design/37-playlist-loops.md)                           | A loop is a playlist item that holds decks, videos and pictures; the announcement loops in the library become ordinary decks                                                                                                                              |
 
 ## Glossary
 

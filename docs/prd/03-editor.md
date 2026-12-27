@@ -6,15 +6,16 @@ belong to the live playlist.
 
 ## Presentations
 
-- A presentation has a title, a type (song, slides, announcement loop), optional metadata
+- A presentation has a title, a type (song, slides), optional metadata
   (author, CCLI number, copyright, key, tempo), a default background, a default theme, an
   ordered list of sections, and each section an ordered list of slides.
 - Song presentations are created from lyrics text: pasted or imported, split into sections
   by labels (`Verse 1`, `Chorus`, `Bridge`, `Tag`, `Pre-Chorus`, `Ending`) and into slides
   by blank lines or a lines-per-slide setting (default 2 to 4, per presentation).
 - Slides presentations (sermon, announcements) are free-form.
-- Announcement loop presentations auto-advance: each slide has a duration (default 8 s),
-  and the loop repeats until cleared or the next GO.
+- A loop belongs to a playlist (design/37). It holds decks, videos and pictures and starts over until
+  cleared or the next GO. A slide or picture has the loop's time (default 8 s) or its own; a video
+  moves on when it ends. The same deck can be in a loop and be played by hand.
 
 ## Sections and arrangements
 

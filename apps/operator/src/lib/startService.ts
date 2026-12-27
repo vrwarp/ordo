@@ -1,3 +1,4 @@
+import { decksOf, mapDecks } from '@ordo/domain';
 import { demoWithoutHub } from '@ordo/client';
 import { type ChoiceOption, choiceDialog, confirmDialog } from '../components/Confirm.tsx';
 import { controller } from '../services/controller.ts';
@@ -41,8 +42,7 @@ export function serviceRelevantUnsaved(playlistId: string): UnsavedItem[] {
   if (playlist) {
     const defaultThemeId = defaultTheme(lib.themes, lib.settings.general).id;
     let hasTitleSlide = false;
-    for (const item of playlist.items) {
-      if (item.kind !== 'presentation') continue;
+    for (const item of playlist.items.flatMap(decksOf)) {
       const p = lib.presentations.find((x) => x.id === item.presentationId);
       // A deck taken out of Booth is left out of the service, and its title is no longer Booth's to show.
       if (p || !lib.access) add(items[`pres:${item.presentationId}`]);
@@ -104,7 +104,10 @@ async function settleRefused(playlistId: string): Promise<boolean> {
     if (!(await shareAll(items))) return false;
   } else {
     const out = new Set(items.map((l) => l.itemId));
-    updatePlaylistDraft(stored, (p) => ({ ...p, items: p.items.filter((it) => !out.has(it.id)) }));
+    updatePlaylistDraft(stored, (p) => ({
+      ...p,
+      items: p.items.flatMap((it) => mapDecks(it, (d) => (out.has(d.id) ? undefined : d)) ?? []),
+    }));
   }
   return flushPlaylist(playlistId);
 }

@@ -1,4 +1,4 @@
-import type { Playlist, PlaylistItem } from '@ordo/domain';
+import { decksOf, type FormerLoops, loopedItem, type Playlist, type PlaylistItem } from '@ordo/domain';
 import { same } from './jsonEqual.ts';
 
 /**
@@ -11,6 +11,34 @@ export function mergePlaylists(
   mine: Playlist,
   theirs: Playlist,
 ): { merged: Playlist; lost: boolean } {
+  const loops = movedLoops(base, theirs);
+  if (loops.size) return merge(asLoops(base, loops), asLoops(mine, loops), theirs);
+  return merge(base, mine, theirs);
+}
+
+/**
+ * The items that were a deck of the kind "loop" in `base` and are loops of the playlist on the hub since its upgrade
+ * (design/37 §6), with their time. Changes made before it, on a computer that was offline, go into the loop.
+ */
+function movedLoops(base: Playlist, theirs: Playlist): Map<string, FormerLoops> {
+  const out = new Map<string, FormerLoops>();
+  const was = new Map(base.items.map((it) => [it.id, it]));
+  for (const it of theirs.items) {
+    const old = was.get(it.id);
+    if (it.kind !== 'loop' || old?.kind !== 'presentation') continue;
+    const [first] = decksOf(it);
+    if (first?.id === `${it.id}-1` && first.presentationId === old.presentationId)
+      out.set(it.id, new Map([[old.presentationId, it.defaultSlideMs]]));
+  }
+  return out;
+}
+
+const asLoops = (p: Playlist, loops: ReadonlyMap<string, FormerLoops>): Playlist => ({
+  ...p,
+  items: p.items.map((it) => loopedItem(it, loops.get(it.id) ?? new Map())),
+});
+
+function merge(base: Playlist, mine: Playlist, theirs: Playlist): { merged: Playlist; lost: boolean } {
   let lost = false;
   const pick = <T>(was: T, my: T, their: T): T => {
     if (same(my, was) || same(my, their)) return their;

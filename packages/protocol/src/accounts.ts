@@ -461,7 +461,7 @@ export type OwnDeckRow = { id: string; title: string; updatedAt: string; owner?:
 /**
  * GET /playlists/:id/check: why decks a saved playlist names are not in Booth, by item, never by title. `yours`: the
  * caller's own deck, which they can share with Booth. `owner`: the name of whoever else's it is, to be asked; `may`: the
- * caller can share that one too.
+ * caller can share that one too. `itemId` is the item's, or for a deck in a loop its entry's.
  */
 export type PlaylistCheckRes = {
   missing: {

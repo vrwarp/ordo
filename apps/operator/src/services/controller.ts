@@ -1,5 +1,14 @@
 import { api, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
-import type { LiveEvent, LiveState, Playlist, Presentation, ResolvedPlaylist, TimerSpec } from '@ordo/domain';
+import {
+  type LiveEvent,
+  type LiveState,
+  type Playlist,
+  type Presentation,
+  type ResolvedPlaylist,
+  type TimerSpec,
+  decksOf,
+  mapDecks,
+} from '@ordo/domain';
 import { settleTextEdits } from '@ordo/live-state';
 import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
@@ -353,8 +362,9 @@ export class Controller {
 
   // ---- a show (design/31): one deck presented from this computer ----
 
-  startShow(presentationId: string, slideId?: string): void {
-    if (this.role === 'edit') this.core.call('startShow', presentationId, slideId);
+  /** `repeat`: it plays by itself and starts over (design/37 §5). */
+  startShow(presentationId: string, slideId?: string, repeat = false): void {
+    if (this.role === 'edit') this.core.call('startShow', presentationId, slideId, repeat);
   }
   updateShow(presentationId: string): void {
     if (this.role === 'edit') this.core.call('updateShow', presentationId);
@@ -609,26 +619,27 @@ async function persistLiveAdjustmentsAfterEnd(snap: ResolvedPlaylist): Promise<v
       const liveIt = liveById.get(it.id);
       if (!liveIt || liveIt.kind !== it.kind) return it;
       let changed = false;
-      const merged = { ...it };
+      let merged = { ...it };
       if (Boolean(liveIt.skipped) !== Boolean(it.skipped)) {
         if (liveIt.skipped) merged.skipped = true;
         else delete merged.skipped;
         changed = true;
       }
-      if (it.kind === 'presentation' && liveIt.kind === 'presentation' && merged.kind === 'presentation') {
-        const sameArr = (a?: readonly string[], b?: readonly string[]) =>
-          (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((x, i) => x === b?.[i]);
-        if (!sameArr(liveIt.sections, it.sections)) {
-          if (liveIt.sections) merged.sections = [...liveIt.sections];
-          else delete merged.sections;
-          changed = true;
-        }
-        if (!sameArr(liveIt.hiddenSlides, it.hiddenSlides)) {
-          if (liveIt.hiddenSlides?.length) merged.hiddenSlides = [...liveIt.hiddenSlides];
-          else delete merged.hiddenSlides;
-          changed = true;
-        }
-      }
+      const sameArr = (a?: readonly string[], b?: readonly string[]) =>
+        (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((x, i) => x === b?.[i]);
+      // Its deck's, or those of the decks in a loop.
+      const liveDecks = new Map(decksOf(liveIt).map((d) => [d.id, d]));
+      merged = mapDecks(merged, (d) => {
+        const l = liveDecks.get(d.id);
+        if (!l || (sameArr(l.sections, d.sections) && sameArr(l.hiddenSlides, d.hiddenSlides))) return d;
+        changed = true;
+        const next = { ...d };
+        if (l.sections) next.sections = [...l.sections];
+        else delete next.sections;
+        if (l.hiddenSlides?.length) next.hiddenSlides = [...l.hiddenSlides];
+        else delete next.hiddenSlides;
+        return next;
+      })!;
       if (changed) playlistChanged = true;
       return changed ? merged : it;
     });

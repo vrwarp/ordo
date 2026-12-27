@@ -6,6 +6,7 @@ import {
   type Section,
   type Slide,
   withSongTitleSlide,
+  findDeck,
 } from '@ordo/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NoteText } from '../../components/NoteText.tsx';
@@ -33,10 +34,9 @@ const paragraphs = (s: Slide): string[] =>
  */
 export function ViewPage({ id, planId, itemId }: { id: string; planId?: string; itemId?: string }) {
   const p = useLibrary((s) => s.data.presentations.find((x) => x.id === id));
-  const item = useLibrary((s) =>
-    s.data.playlists
-      .find((x) => x.id === planId)
-      ?.items.find((x): x is PresentationItem => x.id === itemId && x.kind === 'presentation'),
+  // By the item's id, or for a deck in a loop its entry's.
+  const item = useLibrary(
+    (s) => findDeck(s.data.playlists.find((x) => x.id === planId)?.items ?? [], itemId ?? '')?.deck,
   );
   const editable = useLibrary((s) => mayEdit(accessTo(s.data, 'presentations', id)));
   const capped = useSession(looksOnly);

@@ -2,6 +2,7 @@ import type { Dirent } from 'node:fs';
 import { copyFile, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import {
+  mapDecks,
   type ExtractedText,
   newId,
   type PptxRenderer,
@@ -547,10 +548,12 @@ export class ImportService {
         if (plIds.has(pl0.id)) continue;
         try {
           const p = remapMediaIds(pl0, map);
-          const items = p.items.map((it) =>
-            it.kind === 'presentation'
-              ? { ...it, presentationId: presIds.get(it.presentationId) ?? it.presentationId }
-              : it,
+          const items = p.items.map(
+            (it) =>
+              mapDecks(it, (d) => ({
+                ...d,
+                presentationId: presIds.get(d.presentationId) ?? d.presentationId,
+              }))!,
           );
           const saved = this.savePro7Playlist({ ...p, items });
           plIds.set(pl0.id, saved.id);

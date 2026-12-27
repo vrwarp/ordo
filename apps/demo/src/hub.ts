@@ -26,6 +26,8 @@ import {
   WEB_PROTESTANT_NAME,
   type WebProtestantText,
   webProtestantVerses,
+  mapDecks,
+  showsDeck,
 } from '@ordo/domain';
 import {
   assemblePptxScene,
@@ -960,12 +962,18 @@ export async function handle(req: Request): Promise<Res> {
         const id = seg[1];
         if (!l.presentations.some((x) => x.id === id)) return fail(404, 'not_found', 'No such presentation');
         // Playlist items that showed it go with it.
-        const playlists = l.playlists.map((pl) => {
-          const items = pl.items.filter((it) => it.kind !== 'presentation' || it.presentationId !== id);
-          return items.length === pl.items.length
-            ? pl
-            : { ...pl, items, rev: pl.rev + 1, updatedAt: nowIso() };
-        });
+        const playlists = l.playlists.map((pl) =>
+          showsDeck(pl, id)
+            ? {
+                ...pl,
+                items: pl.items.flatMap(
+                  (it) => mapDecks(it, (d) => (d.presentationId === id ? undefined : d)) ?? [],
+                ),
+                rev: pl.rev + 1,
+                updatedAt: nowIso(),
+              }
+            : pl,
+        );
         await save({ ...l, presentations: l.presentations.filter((x) => x.id !== id), playlists });
         return noContent();
       }

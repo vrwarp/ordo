@@ -1,5 +1,14 @@
 import { api } from '@ordo/client';
-import { type Presentation, SONG_TOOLS_ON, type Slide, strapText, scriptureOf } from '@ordo/domain';
+import {
+  type Presentation,
+  SONG_TOOLS_ON,
+  type Slide,
+  strapText,
+  scriptureOf,
+  LOOP_DEFAULT_MS,
+  LOOP_SLIDE_MAX_MS,
+  LOOP_SLIDE_MIN_MS,
+} from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import { useRef, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
@@ -117,7 +126,7 @@ export function SlidePanel({
         </label>
       )}
       {songTools && <SongSlideTools slide={slide} readOnly={readOnly} />}
-      {p.kind === 'slides' && !decks && (
+      {p.kind !== 'song' && !decks && (
         <div className="card col small" style={{ gap: 6, padding: 8 }}>
           <label className="check" style={{ fontWeight: 600 }}>
             <input
@@ -150,6 +159,7 @@ export function SlidePanel({
           ) : (
             <span className="muted">Not shown on the Lower-third stream or on a lower-third look.</span>
           )}
+          {strapShown && <span className="muted">Not shown while the deck plays in a loop.</span>}
           <button
             type="button"
             className="small ghost"
@@ -187,17 +197,7 @@ export function SlidePanel({
           </div>
         );
       })()}
-      {p.kind === 'loop' && (
-        <NumberField
-          label="Duration (seconds)"
-          value={(slide.durationMs ?? p.loop?.defaultSlideMs ?? 8000) / 1000}
-          min={1}
-          max={600}
-          step={0.5}
-          disabled={readOnly}
-          onChange={(v) => set((s) => ({ ...s, durationMs: Math.round(v * 1000) }))}
-        />
-      )}
+      {p.kind !== 'song' && <SlideTime slide={slide} readOnly={readOnly} />}
       <label
         className="check"
         title={decks ? undefined : 'Next skips a hidden slide; a click in the slide grid still shows it'}
@@ -363,6 +363,42 @@ export function SongSlideTools({ slide, readOnly }: { slide: Slide; readOnly: bo
             ))}
           </select>
         </label>
+      )}
+    </div>
+  );
+}
+
+/** How long the slide is shown where the deck plays by itself: in a loop of a playlist, or presented on repeat. */
+function SlideTime({ slide, readOnly }: { slide: Slide; readOnly: boolean }) {
+  const set = (durationMs: number | undefined) =>
+    change((q) =>
+      updateSlide(q, slide.id, (s) => {
+        const { durationMs: _d, ...rest } = s;
+        return durationMs === undefined ? rest : { ...rest, durationMs };
+      }),
+    );
+  const own = slide.durationMs !== undefined;
+  return (
+    <div className="col" style={{ gap: 6 }} data-slide-time>
+      <label className="check" title="By hand, a slide stays until you go on">
+        <input
+          type="checkbox"
+          checked={own}
+          disabled={readOnly}
+          onChange={(e) => set(e.target.checked ? LOOP_DEFAULT_MS : undefined)}
+        />
+        A time of its own in a loop
+      </label>
+      {own && (
+        <NumberField
+          label="Moves on after (seconds)"
+          value={slide.durationMs! / 1000}
+          min={LOOP_SLIDE_MIN_MS / 1000}
+          max={LOOP_SLIDE_MAX_MS / 1000}
+          step={0.5}
+          disabled={readOnly}
+          onChange={(v) => set(Math.round(v * 1000))}
+        />
       )}
     </div>
   );

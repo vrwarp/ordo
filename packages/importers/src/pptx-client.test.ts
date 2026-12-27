@@ -395,7 +395,7 @@ describe('a looping PowerPoint show with every slide timed (the client path)', (
     expect(r.log.filter((l) => l.includes(line))).toHaveLength(1);
   });
 
-  it('imports an announcement loop and says so in the import log, as the hub does', async () => {
+  it('keeps its times and says how to loop it here, as the hub does', async () => {
     const NS_R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     const timed = (text: string) => ({
       shapes: sp({ id: 2, x: IN, y: IN, cx: 6 * IN, cy: IN, txBody: body(para(run(text))) }),
@@ -421,8 +421,11 @@ describe('a looping PowerPoint show with every slide timed (the client path)', (
     const z = new JSZip();
     for (const [k, v] of parts) z.file(k, v);
     const result = await importPptxClient(await z.generateAsync({ type: 'uint8array' }), 'Grace.pptx');
-    expect(result.presentation.kind).toBe('loop');
-    expect(result.presentation.loop).toEqual({ defaultSlideMs: 5000 });
+    expect(result.presentation.kind).toBe('slides');
+    expect(result.presentation).not.toHaveProperty('loop');
+    expect(result.presentation.sections.flatMap((s) => s.slides).map((s) => s.durationMs)).toEqual([
+      5000, 5000,
+    ]);
     expect(result.presentation.source?.log).toContain(LOOP_IMPORT_NOTE);
   });
 });

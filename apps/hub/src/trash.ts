@@ -14,6 +14,7 @@ import type { DB } from './db.ts';
 import { PLACES_FORMAT, writeTx } from './db.ts';
 import { errorMessage, HttpError, locked, notFound } from './errors.ts';
 import type { Change, Library } from './library.ts';
+import { rowUnlooped } from './loopsmove.ts';
 import { mayInPlace, placeId } from './places.ts';
 import { type LibraryApiCtx, playlistsUsingMedia, presentationsUsingMedia } from './routes.ts';
 import type { Asker, Shared } from './shares.ts';
@@ -248,7 +249,8 @@ export class Trash {
       // Before anything is there again: who had nothing of it is told of it as new.
       const back: { item: Kept; folder?: string }[] = [];
       for (const it of items) {
-        const row = JSON.parse(it.row) as { json: string; folder_id?: string | null };
+        const kept = JSON.parse(it.row) as { json: string; folder_id?: string | null };
+        const row = it.kind === 'presentation' && lib.loopsMoved ? rowUnlooped(kept) : kept;
         const entity = JSON.parse(row.json) as { folderId?: string; parentId?: string };
         const field = it.kind === 'folder' ? 'parentId' : 'folderId';
         const folder = entity[field];

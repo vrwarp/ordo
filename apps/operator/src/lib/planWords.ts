@@ -20,6 +20,8 @@ export function findingWords(
       } the library does not have`;
     case 'slides_hidden':
       return `${f.n} slide${f.n === 1 ? '' : 's'} hidden in this service`;
+    case 'loop_empty':
+      return 'Nothing is in this loop yet';
     default: {
       const name = from.media(f.mediaId)?.name;
       const what = `${f.use === 'music' ? 'The music' : f.use === 'background' ? 'The background' : 'The file'}${name ? ` “${name}”` : ''}`;

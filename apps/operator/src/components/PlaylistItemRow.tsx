@@ -27,6 +27,7 @@ export function PlaylistItemRowContent({
   leading,
   trailing,
   onRenameHeader,
+  entry,
 }: {
   item: PlaylistItem;
   index: number;
@@ -40,6 +41,8 @@ export function PlaylistItemRowContent({
   trailing?: ReactNode;
   /** 0.16.0 SO-1: a header row's title is renamed in place (double-click) when given; the playlist editor passes it. */
   onRenameHeader?: (title: string) => void;
+  /** It is in a loop (design/37): it has no number of its own. */
+  entry?: boolean;
 }) {
   if (item.kind === 'header') {
     // 0.16.0 SO-1: a full-width divider (no number, no icon, no badges), its colour as a bar.
@@ -86,7 +89,7 @@ export function PlaylistItemRowContent({
         className="muted small"
         style={{ width: 18, textAlign: 'right', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}
       >
-        {number ?? index + 1}
+        {entry ? '' : (number ?? index + 1)}
       </span>
       <span className={`kind ${isLive ? 'live' : ''}`} style={{ opacity: skipped ? 0.45 : undefined }}>
         {isLive ? (

@@ -54,6 +54,15 @@
 .plan-page .compact-items > li {
   background: var(--bg);
 }
+.compact-loop {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-inline-start: 3px solid rgba(249, 115, 22, 0.45);
+}
+.compact-loop .compact-row {
+  padding-inline-start: 8px;
+}
 .plan-tools {
   display: flex;
   justify-content: flex-end;
