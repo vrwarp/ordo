@@ -80,7 +80,7 @@ export function checkInvariants(s: LiveState): string[] {
           v.push(`slide sound until cue ${until} is before its cue ${audio.cueIndex}`);
         if (s.cues[audio.cueIndex]?.slideAudio?.mediaId !== audio.mediaId)
           v.push(`slide sound ${audio.mediaId} is not cue ${audio.cueIndex}'s sound`);
-        if (!soundReaches({ live: s.live, gone: s.held?.gone }, audio.cueIndex, until))
+        if (!soundReaches({ live: s.live, gone: s.held?.gone }, audio.fromCue ?? audio.cueIndex, until))
           v.push(`slide sound of cue ${audio.cueIndex} plays while cue ${s.live} is live`);
       }
     }

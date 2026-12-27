@@ -20,7 +20,7 @@ function follower(old: readonly Cue[], now: readonly Cue[]): (index: number) => 
   const names = (cues: readonly Cue[]) => {
     const seen = new Map<string, number>();
     return cues.map((c) => {
-      const id = `${c.itemId}|${c.kind}|${c.slideId ?? ''}`;
+      const id = `${c.itemId}|${c.entryId ?? ''}|${c.kind}|${c.slideId ?? ''}`;
       const n = seen.get(id) ?? 0;
       seen.set(id, n + 1);
       return `${id}|${n}`;
@@ -93,7 +93,16 @@ export function carry(s: LiveState, next: ResolvedPlaylist, at: number): LiveSta
     itemIndex,
     ...(gone !== undefined ? { hidden: true } : {}),
     ...(sound
-      ? { slideAudio: { ...sound, untilCue: same && same.mediaId === sound.mediaId ? same.untilCue : live } }
+      ? {
+          slideAudio:
+            same && same.mediaId === sound.mediaId
+              ? {
+                  ...sound,
+                  untilCue: same.untilCue,
+                  ...(same.fromCue !== undefined ? { fromCue: same.fromCue } : {}),
+                }
+              : { ...sound, untilCue: live, ...(sound.fromCue !== undefined ? { fromCue: live } : {}) },
+        }
       : {}),
   };
 
@@ -144,7 +153,10 @@ function movedSound(
   const own = cues[cueIndex]!.slideAudio;
   if (own?.mediaId !== a.mediaId) return undefined;
   const untilCue = Math.max(cueIndex, own.untilCue);
-  return soundReaches({ live, gone }, cueIndex, untilCue) ? { ...moved, untilCue } : undefined;
+  const fromCue = own.fromCue;
+  return soundReaches({ live, gone }, fromCue ?? cueIndex, untilCue)
+    ? { ...moved, untilCue, ...(fromCue !== undefined ? { fromCue } : {}) }
+    : undefined;
 }
 
 /** Whether a slide's sound, from its cue to its last, is heard on the live slide; one that is gone was between two. */

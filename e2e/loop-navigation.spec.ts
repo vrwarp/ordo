@@ -37,13 +37,12 @@ test('loop items arm the next item, preserve custom armed slides across ticks, e
       padding: 24,
     };
 
-    // Create a 2-slide announcement loop with mixed durations (2s default, 3s slide 2)
+    // A deck of two slides, the second with a time of its own (3 s), and a loop that has it three times (2 s a slide)
     const loop = await json<{ id: string }>(
       page.request.post(`http://localhost:${PORT}/api/v1/presentations`, {
         data: {
           title: 'Welcome loop',
-          kind: 'loop',
-          loop: { defaultSlideMs: 2000 },
+          kind: 'slides',
           sections: [
             {
               id: 'sec-ann',
@@ -95,7 +94,18 @@ test('loop items arm the next item, preserve custom armed slides across ticks, e
         data: {
           name: 'Loop Nav Service',
           items: [
-            { id: 'it-loop', kind: 'presentation', presentationId: loop.id },
+            {
+              id: 'it-loop',
+              kind: 'loop',
+              title: 'Welcome loop',
+              defaultSlideMs: 2000,
+              // The second deck has its only slide hidden: the loop passes over it.
+              entries: [
+                { id: 'e1', kind: 'presentation', presentationId: loop.id, hiddenSlides: ['l2'] },
+                { id: 'e2', kind: 'presentation', presentationId: loop.id, hiddenSlides: ['l1', 'l2'] },
+                { id: 'e3', kind: 'presentation', presentationId: loop.id, hiddenSlides: ['l1'] },
+              ],
+            },
             { id: 'it-s1', kind: 'presentation', presentationId: s1.id },
             { id: 'it-s2', kind: 'presentation', presentationId: s2.id },
           ],
@@ -123,13 +133,15 @@ test('loop items arm the next item, preserve custom armed slides across ticks, e
     const song2Item = page.locator('[data-playlist-item-index="2"]');
     await expect(loopItem).toBeVisible({ timeout: 15_000 });
 
-    // Off-air/header cues: range subtitle, per-slide duration tag on slide 2, wrap badge on slide 2
-    await expect(loopItem).toContainText('Loop · 2–3s');
-    await expect(loopItem.locator('[data-slide-duration]')).toHaveText('3s');
+    // The time of a round, a heading for each deck, the own time of slide 2, and where the loop starts over
+    await expect(loopItem).toContainText('Loop · 3 decks · 0:05 a round');
+    await expect(loopItem.locator('[data-loop-entry]')).toHaveCount(3);
+    await expect(loopItem.locator('[data-slide-duration]').first()).toHaveText('3s');
     await expect(loopItem.locator('[data-loop-wrap]')).toHaveCount(1);
 
     // Before first GO, slide 1 of the loop is armed
-    const loopThumbs = loopItem.locator('.thumb');
+    // The two of its slides that are shown: the first of the first deck, and the second of the last
+    const loopThumbs = loopItem.locator('.thumb:not(.hidden-slide)');
     const song1Thumbs = song1Item.locator('.thumb');
     const song2Thumbs = song2Item.locator('.thumb');
     await expect(loopThumbs.nth(0)).toHaveClass(/armed/);

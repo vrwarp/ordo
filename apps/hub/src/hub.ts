@@ -29,6 +29,7 @@ import { contextMediaIds, forOutputs } from './librarylink.ts';
 import { LibraryStatsCache, roughSizes } from './libstats.ts';
 import { createLogger, LogRing } from './log.ts';
 import { MediaService } from './media/service.ts';
+import { LoopsMove } from './loopsmove.ts';
 import { RevisionTitleBackfill } from './revisions.ts';
 import {
   cleanupStaleUploads,
@@ -200,6 +201,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   const timeZone = () => venueTimeZone(lib.getSetting('general').timeZone, cfg.timeZone);
   const backups = new Backups(db, lib, { dataDir: cfg.dataDir, timeZone }, log);
   const revisionTitles = new RevisionTitleBackfill(lib.summaries, { live: () => live.state.mode, log });
+  const loops = new LoopsMove(lib, backups, { known: () => true, live: () => live.state.mode, log });
   const statics = new StaticApps(cfg.appsDir, cfg.domain);
 
   const http = await createHttpApp({
@@ -312,6 +314,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
       // get a `bye` and are terminated without waiting for a close handshake a stuck client never sends.
       backups.stop();
       revisionTitles.stop();
+      loops.stop();
       prerenderKeys.stop();
       backfill.stop();
       collector.stop();
@@ -431,6 +434,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     backfill.onLiveMode(s.mode);
     collector.onLiveMode(s.mode);
     revisionTitles.onLiveMode(s.mode);
+    loops.onLiveMode();
   });
   jobs.start();
   prerenderKeys.start();
@@ -439,6 +443,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   sockets.start();
   if (cfg.scheduleBackups) backups.schedule();
   revisionTitles.start();
+  loops.start();
   stopTrash = startTrash(libCtx);
   return hub;
 }

@@ -6,11 +6,16 @@ import {
   type PlaylistItem,
   type PlaylistOp,
   type Presentation,
+  type DeckUse,
+  entriesOf,
+  findDeck,
 } from '@ordo/domain';
 import { useMemo, useState } from 'react';
 import { ArrangementEditor } from '../../components/ArrangementEditor.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
+import { entryItem } from '../../lib/loops.ts';
+import { itemNumbers } from '../../lib/playlistItems.ts';
 import { usePresentationLookup } from '../../hooks.ts';
 import { arrangementLabel } from '../../lib/arrangement.ts';
 import { duplicateName, nextSundayIso } from '../../lib/playlists.ts';
@@ -22,7 +27,8 @@ import { navigate } from '../../useRoute.ts';
 import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
 import type { PlanSheet } from './PlanPage.tsx';
 
-type DeckItem = Extract<PlaylistItem, { kind: 'presentation' }>;
+/** A deck of the plan, or one in a loop of it: the changes name it by its id either way. */
+type DeckItem = DeckUse;
 type Props = {
   sheet: PlanSheet;
   plan: Playlist;
@@ -30,7 +36,8 @@ type Props = {
   /** `text`: what the line with Undo says; without it the sheet shows the change itself. */
   make: (op: PlaylistOp, text?: string) => void;
   onAdd: (p: Presentation) => void;
-  onBackground: (it: PlaylistItem, mediaId: string | undefined) => void;
+  /** `itemId`: the item's, or in a loop the entry's. */
+  onBackground: (itemId: string, mediaId: string | undefined) => void;
   onSheet: (s: PlanSheet | undefined) => void;
 };
 
@@ -43,12 +50,15 @@ export default function PlanSheets(props: Props) {
   if (sheet.k === 'copy') return <CopySheet plan={plan} onClose={close} />;
   if (sheet.k === 'add') return <AddSheet onAdd={props.onAdd} onClose={close} />;
   if (!('itemId' in sheet)) return null;
-  const it = plan.items.find((x) => x.id === sheet.itemId);
+  const found = plan.items.find(
+    (x) => x.id === sheet.itemId || entriesOf(x).some((e) => e.id === sheet.itemId),
+  );
   // Taken out meanwhile, by somebody else.
-  if (!it) return null;
-  if (sheet.k === 'item') return <ItemSheet {...props} it={it} />;
-  const p = it.kind === 'presentation' ? presentation(it.presentationId) : undefined;
-  if (it.kind !== 'presentation' || !p) return null;
+  if (!found) return null;
+  if (sheet.k === 'item') return <ItemSheet {...props} it={found} entryId={sheet.itemId} />;
+  const it = findDeck(plan.items, sheet.itemId)?.deck;
+  const p = it && presentation(it.presentationId);
+  if (!it || !p) return null;
   if (sheet.k === 'order') return <OrderSheet it={it} p={p} make={props.make} onClose={close} />;
   if (sheet.k === 'hide') return <HideSheet it={it} p={p} make={props.make} onClose={close} />;
   return (
@@ -57,7 +67,7 @@ export default function PlanSheets(props: Props) {
         <BackgroundPicker
           value={it.backgroundMediaId}
           disabled={false}
-          onChange={(m) => props.onBackground(it, m)}
+          onChange={(m) => props.onBackground(it.id, m)}
         />
         <p className="muted small">
           It lies behind every slide of “{p.title}” in this service only. Without one, the slides have their
@@ -211,10 +221,21 @@ function AddSheet({ onAdd, onClose }: { onAdd: (p: Presentation) => void; onClos
   );
 }
 
-function ItemSheet({ it, plan, title, make, onSheet }: Props & { it: PlaylistItem }) {
+function ItemSheet({
+  it: item,
+  entryId,
+  plan,
+  title,
+  make,
+  onSheet,
+}: Props & { it: PlaylistItem; entryId: string }) {
+  const entry = entriesOf(item).find((e) => e.id === entryId);
+  // Of a deck in a loop: the same, but it stays where it is.
+  const it = entry ? entryItem(entry) : item;
+
   const presentation = usePresentationLookup();
   const p = it.kind === 'presentation' ? presentation(it.presentationId) : undefined;
-  const n = plan.items.findIndex((x) => x.id === it.id);
+  const n = itemNumbers(plan.items)[plan.items.indexOf(item)];
   const music = it.kind === 'presentation' && (it.audioMediaId || it.countdownTimer || it.keepBackground);
   return (
     <Dialog title={title(it)} onClose={() => onSheet(undefined)}>
@@ -234,19 +255,27 @@ function ItemSheet({ it, plan, title, make, onSheet }: Props & { it: PlaylistIte
             </button>
           </>
         )}
-        <button
-          type="button"
-          className="danger"
-          onClick={() => {
-            make({ k: 'remove', itemId: it.id }, `Removed “${title(it)}”.`);
-            onSheet(undefined);
-          }}
-        >
-          <Icon name="trash" size={18} /> Remove from the plan
-        </button>
+        {it.kind === 'loop' && (
+          <p className="muted small">
+            Its decks can be put in another order here, and their slides hidden. What is in it, its times, its
+            music and its countdown are changed on a computer.
+          </p>
+        )}
+        {!entry && it.kind !== 'loop' && (
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              make({ k: 'remove', itemId: it.id }, `Removed “${title(it)}”.`);
+              onSheet(undefined);
+            }}
+          >
+            <Icon name="trash" size={18} /> Remove from the plan
+          </button>
+        )}
         {music && (
           <p className="muted small">
-            Item {n + 1} also has music, a countdown or a background that goes on. Those are changed on a
+            Item {n} also has music, a countdown or a background that goes on. Those are changed on a
             computer.
           </p>
         )}

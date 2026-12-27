@@ -17,16 +17,23 @@ import { presentHash } from './route.ts';
 
 /** Present a deck on this screen (design/31 W5), always: another place is chosen each time (`presentItems`). */
 export function startPresenting(id: string, slideId?: string): void {
-  void begin(id, slideId, 'here');
+  void begin(id, slideId, 'here', false);
 }
 
 /** The places the slides can go, for the menus beside Present. */
 export function presentItems(id: string, slideId?: string): MenuItem[] {
-  const to = (where: ShowWhere) => () => void begin(id, slideId, where);
+  const to =
+    (where: ShowWhere, repeat = false) =>
+    () =>
+      void begin(id, slideId, where, repeat);
   return [
     { label: 'Present on this screen', onSelect: to('here') },
     { label: 'Present on the other screen', onSelect: to('other') },
     { label: 'Present in a window for a video call', onSelect: to('window') },
+    // By itself, over and over, until it is ended: for a screen in the lobby (design/37 §5). For this one show.
+    { label: 'Repeat on this screen', onSelect: to('here', true) },
+    { label: 'Repeat on the other screen', onSelect: to('other', true) },
+    { label: 'Repeat in a window', onSelect: to('window', true) },
   ];
 }
 
@@ -44,7 +51,12 @@ export function stillItem(): MenuItem[] {
   ];
 }
 
-async function begin(id: string, slideId: string | undefined, where: ShowWhere): Promise<void> {
+async function begin(
+  id: string,
+  slideId: string | undefined,
+  where: ShowWhere,
+  repeat: boolean,
+): Promise<void> {
   const ctl = controller();
   if (!ctl) return;
   // At once, while the browser still takes it as the click's.
@@ -65,7 +77,7 @@ async function begin(id: string, slideId: string | undefined, where: ShowWhere):
     );
     return;
   }
-  if (!present(ctl, id, slideId, where, screens)) {
+  if (!present(ctl, id, slideId, where, screens, repeat)) {
     toast(
       'The browser blocked the window for the slides. Allow pop-ups for this page and try again.',
       'error',

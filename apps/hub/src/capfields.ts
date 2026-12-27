@@ -26,6 +26,7 @@ export type CapField =
   | 'item.action'
   | 'item.timer'
   | 'item.header'
+  | 'item.loop'
   | 'showMedia'
   | 'loop'
   | 'onEnd'
@@ -50,6 +51,8 @@ export const FIELD_MESSAGES: Record<CapField, string> = {
   'item.action': 'A phone cannot add, change, or remove an action item.',
   'item.timer': 'A phone cannot add, change, or remove a timer item.',
   'item.header': 'A phone cannot add, change, or remove a header.',
+  'item.loop':
+    'A phone cannot change what a loop plays, its times, its music, or its countdown. It can order it and hide slides.',
   showMedia: "A phone cannot change whether an item's video shows on lower thirds.",
   loop: 'A phone cannot change whether a video loops.',
   onEnd: 'A phone cannot change what happens when a video ends.',
@@ -141,6 +144,27 @@ export function presentationRefusal(
 
 type Item = PlaylistItem;
 
+/**
+ * What of a loop a phone leaves as it is (design/37 §5): all but its name, whether it is skipped, the order of its
+ * entries, and each deck's order, hidden slides and background.
+ */
+function loopKept(it: Extract<Item, { kind: 'loop' }>): unknown {
+  const { title: _t, skipped: _s, entries, ...rest } = it;
+  const kept = entries.map((e) => {
+    if (e.kind === 'media') return e;
+    const {
+      arrangementId: _a,
+      sections: _o,
+      hiddenSlides: _h,
+      backgroundMediaId: _b,
+      keepBackground,
+      ...deck
+    } = e;
+    return { ...deck, keepBackground: keepBackground === true };
+  });
+  return { ...rest, entries: kept.sort((a, b) => (a.id < b.id ? -1 : 1)) };
+}
+
 /** The fields of an item a phone may never change, by kind (owner question 4's default). */
 function itemRefusal(old: Item | undefined, it: Item): FieldRefusal | undefined {
   const itemId = it.id;
@@ -155,6 +179,11 @@ function itemRefusal(old: Item | undefined, it: Item): FieldRefusal | undefined 
   // 0.16.0 SO-1: a header is added, renamed, coloured or removed on the operator only (fail closed).
   if (it.kind === 'header' || old?.kind === 'header') {
     if (!same(old, it)) return { field: 'item.header', itemId };
+    return undefined;
+  }
+  if (it.kind === 'loop' || old?.kind === 'loop') {
+    if (it.kind !== 'loop' || old?.kind !== 'loop' || !same(loopKept(old), loopKept(it)))
+      return { field: 'item.loop', itemId };
     return undefined;
   }
   if (it.kind === 'presentation') {
@@ -179,7 +208,7 @@ function itemRefusal(old: Item | undefined, it: Item): FieldRefusal | undefined 
 /**
  * Why a capped save of a playlist is refused, or undefined: per item id, a presentation item keeps its
  * `keepBackground`, `audioMediaId`, `countdownTimer` and `midi` (a new one has none), a media item its `loop`,
- * `onEnd`, `audio` and `midi`; action and timer items are not added, changed or removed.
+ * `onEnd`, `audio` and `midi`; action, timer and loop items are not added or removed, and of a loop only what `loopKept` lets change.
  */
 export function playlistRefusal(stored: Playlist | undefined, next: Playlist): FieldRefusal | undefined {
   const before = new Map<string, Item>();
@@ -195,6 +224,7 @@ export function playlistRefusal(stored: Playlist | undefined, next: Playlist): F
     if (it.kind === 'action') return { field: 'item.action', itemId: id };
     if (it.kind === 'timer') return { field: 'item.timer', itemId: id };
     if (it.kind === 'header') return { field: 'item.header', itemId: id };
+    if (it.kind === 'loop') return { field: 'item.loop', itemId: id };
   }
   return undefined;
 }

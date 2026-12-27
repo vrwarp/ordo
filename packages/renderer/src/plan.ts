@@ -376,7 +376,8 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
     const full = source && found ? uncutSlide(source, found.slide) : undefined;
     if (c && found) {
       plan.slideCue = c.cueIndex;
-      const presKind = found.presentation.kind;
+      // Whether it plays in a loop is the cue's to say (design/37): the same deck may be shown by hand elsewhere.
+      const presKind = state.cues[c.cueIndex]?.autoAdvanceMs !== undefined ? 'loop' : found.presentation.kind;
       const isSong = presKind === 'song';
       let nextSlide: Slide | undefined;
       let rawNext: Slide | undefined;

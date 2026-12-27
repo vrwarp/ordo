@@ -1,4 +1,4 @@
-import type { Playlist, PlaylistItem, Presentation } from '@ordo/domain';
+import { type Playlist, type PlaylistItem, type Presentation, decksOf } from '@ordo/domain';
 
 /*
  * Playlist items whose deck Booth does not have (design/34 §4.4): not shared with Booth, or deleted. Such an item shows
@@ -44,6 +44,7 @@ export function missingHint(m: MissingDeck | undefined): string {
 }
 
 export type LeftOutItem = {
+  /** The item's, or for a deck in a loop its entry's (design/37). */
   itemId: string;
   deck: string;
   /** "item 3", or "item 3, under “Message”": where the item is, so that nobody needs its title. */
@@ -72,17 +73,19 @@ export function leftOutItems(
 ): LeftOutItem[] {
   const here = new Set(presentations.map((p) => p.id));
   return playlist.items.flatMap((it, i) =>
-    it.kind === 'presentation' && !here.has(it.presentationId)
-      ? [
-          {
-            itemId: it.id,
-            deck: it.presentationId,
-            place: placeOf(playlist.items, i),
-            skipped: it.skipped === true,
-            missing: missing?.(it.presentationId) ?? {},
-          },
-        ]
-      : [],
+    decksOf(it).flatMap((d) =>
+      here.has(d.presentationId)
+        ? []
+        : [
+            {
+              itemId: d.id,
+              deck: d.presentationId,
+              place: `${it.kind === 'loop' ? 'a deck in the loop, ' : ''}${placeOf(playlist.items, i)}`,
+              skipped: it.skipped === true,
+              missing: missing?.(d.presentationId) ?? {},
+            },
+          ],
+    ),
   );
 }
 

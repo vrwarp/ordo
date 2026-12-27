@@ -6,8 +6,10 @@ import { readableText } from './readable.ts';
 import { playingObject } from './resolve.ts';
 import type {
   Arrangement,
+  LoopDeck,
   MidiPreset,
   MidiTrigger,
+  PlaylistItem,
   Presentation,
   Section,
   Slide,
@@ -54,9 +56,7 @@ export function arrangedSections(
 }
 
 /** Flatten a resolved playlist into the operator's position space. */
-export function expandCues(
-  resolved: Pick<ResolvedPlaylist, 'playlist' | 'presentations' | 'media' | 'midiPresets'>,
-): Cue[] {
+export function expandCues(resolved: Resolved): Cue[] {
   const cues: Cue[] = [];
   const presets = resolved.midiPresets;
   resolved.playlist.items.forEach((item, itemIndex) => {
@@ -64,94 +64,9 @@ export function expandCues(
     if (item.kind === 'header') return;
     const itemSkipped = item.skipped === true;
     if (item.kind === 'presentation') {
-      const rawP = resolved.presentations[item.presentationId];
-      if (!rawP) return;
-      const p = withSongTitleSlide(rawP);
-      const itemMidi = resolveMidiTrigger(item.midi, presets);
-      const sections = arrangedSections(p, item.arrangementId, item.sections);
-      const hiddenSlideSet = item.hiddenSlides?.length ? new Set(item.hiddenSlides) : undefined;
-      const slides = sections.flatMap((section, arrangementPos) =>
-        section.slides.map((slide, slideIndexInSection) => ({
-          section,
-          arrangementPos,
-          slide,
-          slideIndexInSection,
-        })),
-      );
-      // A song's background plays on until a cue replaces or clears it, and nothing after it in its deck may show it.
-      const hasSongs = p.kind !== 'song' && slides.some((x) => x.slide.song);
-      const first = cues.length;
-      const until = soundEnds(
-        slides.map((x) => x.slide),
-        hiddenSlideSet,
-      );
-      slides.forEach(({ section, arrangementPos, slide, slideIndexInSection }, k) => {
-        const text = firstText(slide);
-        const own = slideBackground(slide, resolved.media);
-        const bgId = own ?? item.backgroundMediaId ?? p.backgroundMediaId;
-        // The item's Background override shows on this slide: the slide's backdrops (an imported colour
-        // or gradient under its objects, `withoutBackdrops`) are not drawn over it.
-        const backgroundOverride = !own && !!item.backgroundMediaId;
-        const clearBackground = (slide.clearBackground && !slide.backgroundMediaId) || (hasSongs && !bgId);
-        // Entering the item (by any of its cues: a hidden first slide, a click further in, Prev back into
-        // it) clears the running background when this slide has none, unless the item keeps it.
-        const clearOnEntry = !bgId && !item.keepBackground;
-        const mediaCues = slideCueMedia(slide, resolved.media, first + k, first + until(k));
-        let itemSlideAudio = mediaCues.slideAudio;
-        if (!itemSlideAudio && item.audioMediaId && resolved.media[item.audioMediaId]) {
-          itemSlideAudio = {
-            mediaId: item.audioMediaId,
-            start: 'auto',
-            loop: true,
-            untilCue: first + slides.length - 1,
-          };
-        }
-        const backgroundMidi = bgId ? resolveMidiTrigger(resolved.media[bgId]?.midi, presets) : undefined;
-        const sectionMidi = resolveMidiTrigger(section.midi, presets);
-        const slideTrigger: MidiTrigger | undefined =
-          slide.midi ?? (slide.midiCues?.length ? { kind: 'cues', cues: slide.midiCues } : undefined);
-        const slideMidi = resolveMidiTrigger(slideTrigger, presets);
-        const hidden = slide.hidden === true || hiddenSlideSet?.has(slide.id) === true;
-        cues.push({
-          index: cues.length,
-          itemId: item.id,
-          itemIndex,
-          kind: 'slide',
-          label: truncate(
-            text ? text.replace(/\n/g, ' / ') : `${section.label} ${slideIndexInSection + 1}`,
-            60,
-          ),
-          presentationId: p.id,
-          sectionId: section.id,
-          sectionLabel: section.label,
-          sectionShort: section.short,
-          arrangementPos,
-          slideId: slide.id,
-          slideIndexInSection,
-          ...(slide.hotKey ? { hotKey: slide.hotKey } : {}),
-          ...(section.hotKey ? { sectionHotKey: section.hotKey } : {}),
-          backgroundMediaId: bgId,
-          ...(backgroundOverride ? { backgroundOverride: true } : {}),
-          ...(clearBackground ? { clearBackground: true } : {}),
-          ...(clearOnEntry ? { clearOnEntry: true } : {}),
-          transition: item.transition ?? slide.transition ?? p.transition,
-          autoAdvanceMs: p.kind === 'loop' ? loopDelay(slide.durationMs, p.loop?.defaultSlideMs) : undefined,
-          ...(item.clicks && p.kind !== 'loop' ? slideSteps(slide) : {}),
-          // On every cue of the item: the reducer starts it on whichever cue enters the item.
-          ...(item.countdownTimer ? { timer: item.countdownTimer, timerId: `${item.id}-timer` } : {}),
-          // A hidden PowerPoint slide or per-service hidden slide stays in the service (design/27 §9, ADR 0015):
-          // sequential navigation skips its cue (`nextShownCue`), a GO with its index shows it.
-          ...(hidden ? { hidden: true } : {}),
-          ...(itemSkipped ? { skipped: true as const } : {}),
-          ...(backgroundMidi?.length ? { backgroundMidi } : {}),
-          ...(itemMidi?.length ? { itemMidi } : {}),
-          ...(sectionMidi?.length ? { sectionMidi } : {}),
-          ...(slideMidi?.length ? { midiCues: slideMidi } : {}),
-          ...mediaCues,
-          ...(itemSlideAudio ? { slideAudio: itemSlideAudio } : {}),
-          ...(item.showMedia ? { showMedia: true as const } : {}),
-        });
-      });
+      deckCues(cues, resolved, { item, itemIndex, use: item, clicks: item.clicks });
+    } else if (item.kind === 'loop') {
+      loopCues(cues, resolved, item, itemIndex);
     } else if (item.kind === 'media') {
       const m = resolved.media[item.mediaId];
       if (!m) return;
@@ -204,6 +119,175 @@ export function expandCues(
     }
   });
   return cues;
+}
+
+type Resolved = Pick<ResolvedPlaylist, 'playlist' | 'presentations' | 'media' | 'midiPresets'>;
+type LoopItem = Extract<PlaylistItem, { kind: 'loop' }>;
+
+/** How long a video of a loop may go on past its length before the loop moves on without its report (design/37 §4). */
+export const LOOP_VIDEO_GRACE_MS = 2000;
+/** The same for a video whose length is not known. */
+export const LOOP_VIDEO_UNKNOWN_MS = 600_000;
+/** At or below this gain a video is taken as silent. */
+const SILENT_DB = -60;
+
+/** The cues of one deck: a presentation item's, or an entry's of a loop (`loop`). */
+function deckCues(
+  cues: Cue[],
+  resolved: Resolved,
+  o: {
+    item: Extract<PlaylistItem, { kind: 'presentation' }> | LoopItem;
+    itemIndex: number;
+    use: Omit<LoopDeck, 'kind'>;
+    clicks?: boolean;
+    loop?: { defaultMs: number; posBase: number; music?: NonNullable<Cue['slideAudio']> };
+  },
+): number {
+  const { item, itemIndex, use, loop } = o;
+  const presets = resolved.midiPresets;
+  const itemSkipped = item.skipped === true;
+  const rawP = resolved.presentations[use.presentationId];
+  if (!rawP) return 0;
+  const p = withSongTitleSlide(rawP);
+  // `kind: 'loop'` is the form from before design/37: a running service, an offline copy, a library not yet moved over.
+  const loops = loop !== undefined || p.kind === 'loop';
+  const defaultMs = loop?.defaultMs ?? p.loop?.defaultSlideMs;
+  const itemMidi = resolveMidiTrigger(item.midi, presets);
+  const sections = arrangedSections(p, use.arrangementId, use.sections);
+  const hiddenSlideSet = use.hiddenSlides?.length ? new Set(use.hiddenSlides) : undefined;
+  const slides = sections.flatMap((section, pos) =>
+    section.slides.map((slide, slideIndexInSection) => ({
+      section,
+      arrangementPos: (loop?.posBase ?? 0) + pos,
+      slide,
+      slideIndexInSection,
+    })),
+  );
+  // A song's background plays on until a cue replaces or clears it, and nothing after it in its deck may show it.
+  const hasSongs = p.kind !== 'song' && slides.some((x) => x.slide.song);
+  const first = cues.length;
+  const until = soundEnds(
+    slides.map((x) => x.slide),
+    hiddenSlideSet,
+  );
+  slides.forEach(({ section, arrangementPos, slide, slideIndexInSection }, k) => {
+    const text = firstText(slide);
+    const own = slideBackground(slide, resolved.media);
+    const bgId = own ?? use.backgroundMediaId ?? p.backgroundMediaId;
+    // The item's Background override shows on this slide: the slide's backdrops (an imported colour
+    // or gradient under its objects, `withoutBackdrops`) are not drawn over it.
+    const backgroundOverride = !own && !!use.backgroundMediaId;
+    const clearBackground = (slide.clearBackground && !slide.backgroundMediaId) || (hasSongs && !bgId);
+    // Entering the item (by any of its cues: a hidden first slide, a click further in, Prev back into
+    // it) clears the running background when this slide has none, unless the item keeps it.
+    const clearOnEntry = !bgId && !use.keepBackground;
+    const mediaCues = slideCueMedia(slide, resolved.media, first + k, first + until(k));
+    let itemSlideAudio = mediaCues.slideAudio;
+    if (!itemSlideAudio && loop) itemSlideAudio = loop.music;
+    else if (!itemSlideAudio && item.audioMediaId && resolved.media[item.audioMediaId]) {
+      itemSlideAudio = {
+        mediaId: item.audioMediaId,
+        start: 'auto',
+        loop: true,
+        untilCue: first + slides.length - 1,
+      };
+    }
+    const backgroundMidi = bgId ? resolveMidiTrigger(resolved.media[bgId]?.midi, presets) : undefined;
+    const sectionMidi = resolveMidiTrigger(section.midi, presets);
+    const slideTrigger: MidiTrigger | undefined =
+      slide.midi ?? (slide.midiCues?.length ? { kind: 'cues', cues: slide.midiCues } : undefined);
+    const slideMidi = resolveMidiTrigger(slideTrigger, presets);
+    const hidden = slide.hidden === true || hiddenSlideSet?.has(slide.id) === true;
+    cues.push({
+      index: cues.length,
+      itemId: item.id,
+      itemIndex,
+      ...(loop ? { entryId: use.id } : {}),
+      kind: 'slide',
+      label: truncate(text ? text.replace(/\n/g, ' / ') : `${section.label} ${slideIndexInSection + 1}`, 60),
+      presentationId: p.id,
+      sectionId: section.id,
+      sectionLabel: section.label,
+      sectionShort: section.short,
+      arrangementPos,
+      slideId: slide.id,
+      slideIndexInSection,
+      ...(slide.hotKey ? { hotKey: slide.hotKey } : {}),
+      ...(section.hotKey ? { sectionHotKey: section.hotKey } : {}),
+      backgroundMediaId: bgId,
+      ...(backgroundOverride ? { backgroundOverride: true } : {}),
+      ...(clearBackground ? { clearBackground: true } : {}),
+      ...(clearOnEntry ? { clearOnEntry: true } : {}),
+      transition: item.transition ?? slide.transition ?? p.transition,
+      autoAdvanceMs: loops ? loopDelay(slide.durationMs, defaultMs) : undefined,
+      ...(o.clicks && !loops ? slideSteps(slide) : {}),
+      // On every cue of the item: the reducer starts it on whichever cue enters the item.
+      ...(item.countdownTimer ? { timer: item.countdownTimer, timerId: `${item.id}-timer` } : {}),
+      // A hidden PowerPoint slide or per-service hidden slide stays in the service (design/27 §9, ADR 0015):
+      // sequential navigation skips its cue (`nextShownCue`), a GO with its index shows it.
+      ...(hidden ? { hidden: true } : {}),
+      ...(itemSkipped ? { skipped: true as const } : {}),
+      ...(backgroundMidi?.length ? { backgroundMidi } : {}),
+      ...(itemMidi?.length ? { itemMidi } : {}),
+      ...(sectionMidi?.length ? { sectionMidi } : {}),
+      ...(slideMidi?.length ? { midiCues: slideMidi } : {}),
+      ...mediaCues,
+      ...(itemSlideAudio ? { slideAudio: itemSlideAudio } : {}),
+      ...(item.showMedia ? { showMedia: true as const } : {}),
+    });
+  });
+  return sections.length;
+}
+
+/** A loop's cues: those of its entries, one after the other, all of one item (design/37 §4). */
+function loopCues(cues: Cue[], resolved: Resolved, item: LoopItem, itemIndex: number): void {
+  const first = cues.length;
+  const track = item.audioMediaId ? resolved.media[item.audioMediaId] : undefined;
+  const music = track
+    ? { mediaId: track.id, start: 'auto' as const, loop: true, untilCue: first, fromCue: first }
+    : undefined;
+  const itemMidi = resolveMidiTrigger(item.midi, resolved.midiPresets);
+  let posBase = 0;
+  for (const e of item.entries) {
+    if (e.kind === 'presentation') {
+      posBase += deckCues(cues, resolved, {
+        item,
+        itemIndex,
+        use: e,
+        loop: { defaultMs: item.defaultSlideMs, posBase, music },
+      });
+      continue;
+    }
+    const m = resolved.media[e.mediaId];
+    if (!m || (m.kind !== 'video' && m.kind !== 'image')) continue;
+    const video = m.kind === 'video';
+    const gainDb = e.audio?.gainDb ?? m.audio?.gainDb ?? 0;
+    const sounds = video && !!m.audio && gainDb > SILENT_DB;
+    const length = m.durationMs && m.durationMs > 0 ? m.durationMs + LOOP_VIDEO_GRACE_MS : undefined;
+    cues.push({
+      index: cues.length,
+      itemId: item.id,
+      itemIndex,
+      entryId: e.id,
+      kind: 'media',
+      label: truncate(m.name ?? '', 80),
+      mediaId: m.id,
+      mediaKind: m.kind,
+      loop: false,
+      onEnd: video ? 'advance' : 'hold',
+      audio: e.audio ?? (m.audio ? { pairId: m.audio.pairId, gainDb: m.audio.gainDb } : undefined),
+      autoAdvanceMs: video
+        ? Math.round(length ?? LOOP_VIDEO_UNKNOWN_MS)
+        : loopDelay(e.durationMs, item.defaultSlideMs),
+      ...(item.countdownTimer ? { timer: item.countdownTimer, timerId: `${item.id}-timer` } : {}),
+      ...(sounds ? { holdsMusic: true as const } : music ? { slideAudio: music } : {}),
+      ...(item.showMedia ? { showMedia: true as const } : {}),
+      ...(item.skipped === true ? { skipped: true as const } : {}),
+      ...(itemMidi?.length ? { itemMidi } : {}),
+    });
+  }
+  // The music is heard to the end of the loop, which is known only now.
+  if (music) music.untilCue = Math.max(first, cues.length - 1);
 }
 
 /** A slide's clicks and timing for its cue, when its item plays them (design/36). */

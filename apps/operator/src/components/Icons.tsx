@@ -246,10 +246,10 @@ export function playlistItemIconName(
   presentationKind?: PresentationKind,
 ): IconName {
   if (kind === 'presentation') {
-    if (presentationKind === 'loop') return 'loop';
-    if (presentationKind === 'slides') return 'slides';
+    if (presentationKind === 'slides' || presentationKind === 'loop') return 'slides';
     return 'music';
   }
+  if (kind === 'loop') return 'loop';
   if (kind === 'media') return 'video';
   if (kind === 'timer') return 'timer';
   if (kind === 'header') return 'list';

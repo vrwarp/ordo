@@ -324,6 +324,8 @@ export function TextField(props: {
   rows?: number;
   disabled?: boolean;
   commitOnBlur?: boolean;
+  maxLength?: number;
+  ariaLabel?: string;
   style?: CSSProperties;
 }) {
   const [text, setText] = useState(props.value);
@@ -348,6 +350,8 @@ export function TextField(props: {
   ) : (
     <input
       value={text}
+      maxLength={props.maxLength}
+      aria-label={props.ariaLabel}
       placeholder={props.placeholder}
       disabled={props.disabled}
       onChange={(e) => onChange(e.target.value)}

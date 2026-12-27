@@ -213,6 +213,7 @@ export function present(
   slideId?: string,
   where: ShowWhere = 'here',
   screens?: ScreenInfo[],
+  repeat = false,
 ): boolean {
   if (ctl.role !== 'edit') return false;
   if (useShow.getState().deckId) endShow(ctl);
@@ -227,7 +228,7 @@ export function present(
   const startedAt = Date.now();
   mark(ctl, { id, deckId, where, startedAt });
   useShow.setState({ deckId, where, windowClosed: false, startedAt });
-  ctl.startShow(deckId, slideId);
+  ctl.startShow(deckId, slideId, repeat);
   return true;
 }
 

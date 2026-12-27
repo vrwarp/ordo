@@ -185,6 +185,7 @@ function addTrigger(slide: Slide, preset: MidiPreset, presets: readonly MidiPres
  */
 function addCountdowns(pl: Playlist, countdowns: Map<string, string>, stops: Set<string>): number {
   let n = 0;
+  // Imported playlists have no loops of their own (design/37): a deck here is always an item.
   const at = (i: number) => {
     const it = pl.items[i];
     return it?.kind === 'presentation' ? it : undefined;

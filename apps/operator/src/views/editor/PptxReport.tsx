@@ -12,7 +12,6 @@ import {
   importReport,
   missingSlideFonts,
   plural,
-  treatAsSlides,
   wholeLine,
 } from '../../lib/pptxImport.ts';
 import { planSummary, reimportPlan } from '../../lib/pptxReimport.ts';
@@ -74,70 +73,9 @@ export function PptxReport({ p, readOnly }: { p: Presentation; readOnly: boolean
         regionRef={region}
         onReimport={() => setOpen(true)}
         onOpenSlide={(id) => selectSlide(id)}
-        onTreatAsSlides={() => change(treatAsSlides, 'kind')}
       />
       {open && <ReimportDialog p={p} onClose={close} />}
     </>
-  );
-}
-
-/** The decks 'Keep as a loop' was chosen for on this device. */
-const LOOPS_KEPT_KEY = 'ordo.editor.loopsKept';
-
-export function keptLoopDecks(): string[] {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(LOOPS_KEPT_KEY) ?? '[]');
-    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-/** Remember 'Keep as a loop' for deck `id`; the decks kept now. */
-export function keepLoopDeck(id: string): string[] {
-  const kept = [...keptLoopDecks().filter((x) => x !== id), id].slice(-200);
-  try {
-    localStorage.setItem(LOOPS_KEPT_KEY, JSON.stringify(kept));
-  } catch {
-    // Storage blocked: it holds until the editor closes.
-  }
-  return kept;
-}
-
-/**
- * The stage's line on an imported deck PowerPoint plays as a loop (the 2026-11-13 review): imported decks open
- * canvas-first with the side panel closed, so the report's explanation (`PptxReportView`, `data-loop`) was found
- * only during a service, when the Stage showed standby and the stream was empty. One line on the stage says
- * so, with 'Treat as slides' and the way to the report; 'Keep as a loop' hides it for good on this device
- * (`keepLoopDeck`).
- */
-export function LoopDeckBanner(props: {
-  readOnly: boolean;
-  onTreatAsSlides(): void;
-  onReport(): void;
-  onKeep(): void;
-}) {
-  return (
-    <div className="banner blue row" style={{ margin: 8, flexWrap: 'wrap', gap: 6 }} data-loop-banner>
-      <span className="grow">
-        PowerPoint plays this deck as a loop: on the Audience screens it moves on by itself, and the Stage
-        screen and the Lower-third stream show none of its text.
-      </span>
-      <button
-        type="button"
-        className="small primary"
-        disabled={props.readOnly}
-        onClick={props.onTreatAsSlides}
-      >
-        Treat as slides
-      </button>
-      <button type="button" className="small" onClick={props.onReport}>
-        Import report
-      </button>
-      <button type="button" className="small" onClick={props.onKeep}>
-        Keep as a loop
-      </button>
-    </div>
   );
 }
 
@@ -155,8 +93,6 @@ export function PptxReportView(props: {
   regionRef?: RefObject<HTMLElement | null>;
   onReimport(): void;
   onOpenSlide(slideId: string): void;
-  /** 'Treat as slides' on an announcement loop (`ImportReport.loop`). */
-  onTreatAsSlides?(): void;
   /** W2: false when this device cannot make the pictures of the slides kept whole (the line says where they are made). */
   deviceCanBake?: boolean;
 }) {
@@ -197,27 +133,11 @@ export function PptxReportView(props: {
           {r.pages === 1 ? 'it' : 'them'} editable.
         </span>
       )}
-      {r.loop && (
-        <div className="banner small col" style={{ gap: 6 }} data-loop>
-          <span>
-            PowerPoint plays this deck as a loop, so it came in as an announcement loop. On the Audience
-            screens each slide moves on by itself after its time and starts over after the last. While it
-            runs, the Stage screen shows “Service starting soon” and the Lower-third stream shows nothing.
-          </span>
-          <span>
-            If people should read its text (song lyrics, sermon points), treat it as slides: you advance
-            through it manually, and its text shows on every screen.
-          </span>
-          <button
-            type="button"
-            className="small"
-            style={{ alignSelf: 'flex-start' }}
-            disabled={props.readOnly}
-            onClick={props.onTreatAsSlides}
-          >
-            Treat as slides
-          </button>
-        </div>
+      {r.loops && (
+        <span data-loops>
+          PowerPoint plays this deck as a loop. To do the same, add it to a playlist and choose{' '}
+          <b>Play as a loop</b>.
+        </span>
       )}
       {r.hidden > 0 && (
         <span className="muted">

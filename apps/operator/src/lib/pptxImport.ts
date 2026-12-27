@@ -690,6 +690,8 @@ export type ImportReport = {
   /** M9: slides with something nothing draws (`Slide.pptx.missing`). */
   missing: number;
   hidden: number;
+  /** PowerPoint plays it by itself, over and over (`LOOP_IMPORT_NOTE`). */
+  loops?: true;
   /** Slides edited since the import (their objects no longer match the digest). */
   edited: number;
   /** What drew a legacy import's pictures. */
@@ -702,11 +704,6 @@ export type ImportReport = {
   log: { text: string; warn: boolean }[];
   /** Log lines left out (older ones). */
   logMore: number;
-  /**
-   * The deck is an announcement loop (PowerPoint plays it looping with every slide timed, design/27 §8): the
-   * report says what a loop does on the screens and offers 'Treat as slides' (`treatAsSlides`).
-   */
-  loop?: boolean;
 };
 
 /** Import log lines the report shows. */
@@ -758,25 +755,16 @@ export function importReport(
     ...(whole ? { whole } : {}),
     ...(rasters ? { rasters } : {}),
     hidden,
+    ...(all.some((l) => l.startsWith('PowerPoint plays this deck as a loop'))
+      ? { loops: true as const }
+      : {}),
     edited,
     ...(src.renderer ? { renderer: src.renderer } : {}),
     log: lines.map((t) =>
       t.startsWith('[warn] ') ? { text: t.slice(7), warn: true } : { text: t, warn: false },
     ),
     logMore: Math.max(0, all.length - LOG_LINES),
-    ...(p.kind === 'loop' ? { loop: true } : {}),
   };
-}
-
-/**
- * An announcement loop made a slide deck ('Treat as slides' in the import report): the operator moves through
- * it, and its words show on the Stage and the Bottom-Third Stream, which a loop leaves on standby and empty.
- * The slides' own timings stay stored (a slide deck does not advance by them; 'loop' again would). Pure.
- */
-export function treatAsSlides(p: Presentation): Presentation {
-  if (p.kind !== 'loop') return p;
-  const { loop: _loop, ...rest } = p;
-  return { ...rest, kind: 'slides' };
 }
 
 /**

@@ -1,4 +1,12 @@
-import type { GoLiveInputs, Media, Playlist, ResolvedPlaylist } from '@ordo/domain';
+import {
+  deckIdsOf,
+  type GoLiveInputs,
+  mapDecks,
+  type Media,
+  type Playlist,
+  type PlaylistItem,
+  type ResolvedPlaylist,
+} from '@ordo/domain';
 import type { Library } from './library.ts';
 import type { LiveContext } from './librarylink.ts';
 
@@ -86,22 +94,21 @@ export function withoutDecks<T>(
   const items = (playlist as { items?: unknown } | null | undefined)?.items;
   const leftOut: LeftOutRow[] = [];
   if (!Array.isArray(items)) return { playlist, leftOut };
-  const kept = items.filter((it) => {
-    if (it?.kind !== 'presentation' || typeof it.presentationId !== 'string') return true;
-    const left = why(it.presentationId);
-    if (left) leftOut.push({ itemId: String(it.id).slice(0, 200), why: left });
-    return !left;
+  // Of a loop only what it may not have goes (design/37), and the loop with the last of it.
+  const kept = (items as PlaylistItem[]).flatMap((it) => {
+    const now = mapDecks(it, (d) => {
+      const left = why(d.presentationId);
+      if (left) leftOut.push({ itemId: String(d.id).slice(0, 200), why: left });
+      return left ? undefined : d;
+    });
+    return now === undefined ? [] : [now];
   });
   return { playlist: leftOut.length ? { ...playlist, items: kept } : playlist, leftOut };
 }
 
 /** The presentations a stored (unvalidated) playlist names, once each, in order. */
 export function playlistPresentationIds(playlist: unknown): string[] {
-  const items = (playlist as { items?: unknown } | undefined)?.items;
-  const ids = new Set<string>();
-  for (const it of Array.isArray(items) ? items : [])
-    if (it && it.kind === 'presentation' && typeof it.presentationId === 'string') ids.add(it.presentationId);
-  return [...ids];
+  return deckIdsOf(playlist as { items?: unknown } | undefined);
 }
 
 /** Every string value under a key ending in `mediaId` (any case), anywhere in a value. Never throws. */

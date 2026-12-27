@@ -29,11 +29,11 @@ import { ThemeControl } from './ThemeControl.tsx';
 /** The kinds of presentation, as the library names them. */
 const KIND_NAME: Record<Presentation['kind'], string> = {
   song: 'Song',
-  loop: 'Announcement loop',
+  loop: 'Slides',
   slides: 'Slides',
 };
 
-/** Presentation metadata, theme, background, transition, loop timing and arrangements. */
+/** Presentation metadata, theme, background, transition and arrangements. */
 export function PresentationPanel({
   p,
   readOnly,
@@ -80,26 +80,6 @@ export function PresentationPanel({
         }
       />
 
-      {/* 2. Announcement Loop Settings */}
-      {p.kind === 'loop' && (
-        <div className="col" style={{ gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-          <div className="prop-section-title">Loop</div>
-          <NumberField
-            label="Default slide duration (seconds)"
-            value={(p.loop?.defaultSlideMs ?? 8000) / 1000}
-            min={1}
-            max={600}
-            step={0.5}
-            disabled={readOnly}
-            onChange={(v) => set((q) => ({ ...q, loop: { defaultSlideMs: Math.round(v * 1000) } }))}
-          />
-          <span className="muted small">
-            Slides advance automatically in a loop. Use the Slide panel to set a custom duration for an
-            individual slide.
-          </span>
-        </div>
-      )}
-
       {/* 3. Worship Song Specific Metadata, Theme & Arrangements */}
       {p.kind === 'song' && (
         <div className="col" style={{ gap: 10, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
@@ -143,20 +123,15 @@ export function PresentationPanel({
       )}
 
       {/* 4. Theme & Formatting (Songs and Slide decks) */}
-      {p.kind !== 'loop' && !decks && (
+      {!decks && (
         <div className="col" style={{ gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
           <div className="prop-section-title">Theme</div>
           <ThemeControl p={p} readOnly={readOnly} />
         </div>
       )}
 
-      {/* 4. Slides / Deck Specific Reports (a loop from PowerPoint too: its report offers 'Treat as slides') */}
-      {p.kind === 'loop' && p.source?.kind === 'pptx' && (
-        <div className="col" style={{ gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-          <PptxReport p={p} readOnly={readOnly} />
-        </div>
-      )}
-      {p.kind === 'slides' && (
+      {/* 4. Slides / Deck Specific Reports */}
+      {p.kind !== 'song' && (
         <div className="col" style={{ gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
           <PptxReport p={p} readOnly={readOnly} />
         </div>

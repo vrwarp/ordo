@@ -1,4 +1,4 @@
-import type { LiveState } from '@ordo/domain';
+import { type LiveState, decksOf, loopTitle } from '@ordo/domain';
 import { FRAMES_OVER_NOTICE_ON } from '@ordo/domain/framesOverNotice.ts';
 import type { OutputHealthEntry } from '@ordo/protocol';
 
@@ -54,7 +54,9 @@ export function cueWords(s: LiveState | undefined, cue: number): string | undefi
   }
   const item = s.resolved?.playlist.items[c.itemIndex];
   const title =
-    item?.kind === 'presentation' ? s.resolved?.presentations[item.presentationId]?.title : undefined;
+    item?.kind === 'loop'
+      ? loopTitle(item, () => c.presentationId && s.resolved?.presentations[c.presentationId]?.title)
+      : decksOf(item).map((d) => s.resolved?.presentations[d.presentationId]?.title)[0];
   return title ? `Slide ${n} of “${title}”` : `Slide ${n}`;
 }
 

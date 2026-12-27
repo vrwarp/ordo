@@ -44,3 +44,5 @@ export * from './noteLinks.ts';
 export * from './links.ts';
 export * from './draftChanges.ts';
 export * from './playlistOps.ts';
+export * from './playlistDecks.ts';
+export * from './loopUpgrade.ts';

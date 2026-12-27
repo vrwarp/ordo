@@ -28,6 +28,7 @@ import {
   type ResolvedPlaylist,
   resolvePlaylist,
   type TimerSpec,
+  LOOP_DEFAULT_MS,
 } from '@ordo/domain';
 import {
   actionToEvent,
@@ -733,7 +734,7 @@ export class CoreEngine {
 
   private call(name: CallName, args: unknown[], aid: string): void {
     if (name === 'startShow') {
-      this.startShow(String(args[0]), args[1] as string | undefined);
+      this.startShow(String(args[0]), args[1] as string | undefined, args[2] === true);
       return;
     }
     if (name === 'updateShow') {
@@ -942,7 +943,7 @@ export class CoreEngine {
    * the library. Nothing about it is sent to the hub. Only an editor core does it: an operator's core follows the
    * venue's service.
    */
-  private startShow(presentationId: string, slideId?: string): void {
+  private startShow(presentationId: string, slideId?: string, repeat = false): void {
     if (this.role !== 'edit') return;
     const deck = this.lib.data.presentations.find((p) => p.id === presentationId);
     if (!deck) {
@@ -950,7 +951,7 @@ export class CoreEngine {
       return;
     }
     try {
-      if (!this.core.startShow(this.resolveShow(deck), this.at(), slideId))
+      if (!this.core.startShow(this.resolveShow(deck, repeat), this.at(), slideId))
         this.toast('A show is already running on this computer.', 'warn');
     } catch (e) {
       this.toast(`Could not present “${deck.title}”: ${(e as Error).message}`, 'error');
@@ -966,21 +967,31 @@ export class CoreEngine {
       return;
     }
     try {
-      this.core.updateShow(this.resolveShow(deck), this.at());
+      const repeat = this.core.view.resolved.playlist.items[0]?.kind === 'loop';
+      this.core.updateShow(this.resolveShow(deck, repeat), this.at());
     } catch (e) {
       this.toast(`The show could not be updated, and goes on as it was: ${(e as Error).message}`, 'error');
     }
   }
 
-  /** One deck as a service of one item. */
-  private resolveShow(deck: Presentation): ResolvedPlaylist {
+  /** One deck as a service of one item: the deck, or with `repeat` a loop around it. */
+  private resolveShow(deck: Presentation, repeat: boolean): ResolvedPlaylist {
     const id = `${SHOW_PLAYLIST_PREFIX}${deck.id}`;
     return this.resolveLocal(id, {
       id,
       rev: 1,
       name: deck.title,
       // A show plays the clicks within its slides (design/36).
-      items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id, clicks: true }],
+      items: [
+        repeat
+          ? {
+              id: 'deck',
+              kind: 'loop',
+              defaultSlideMs: LOOP_DEFAULT_MS,
+              entries: [{ id: 'deck-1', kind: 'presentation', presentationId: deck.id }],
+            }
+          : { id: 'deck', kind: 'presentation', presentationId: deck.id, clicks: true },
+      ],
     });
   }
 

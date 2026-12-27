@@ -28,7 +28,7 @@ import {
 } from '@ordo/domain';
 import { GoCounterWriter } from '@ordo/renderer/go-counter.ts';
 import { FRAMES_OVER_NOTICE_ON } from '@ordo/domain/framesOverNotice.ts';
-import { checkInvariants, isStale, reduce, startSlideSound } from '@ordo/live-state';
+import { autoAdvance, checkInvariants, isStale, reduce, startSlideSound } from '@ordo/live-state';
 import { APP_VERSION, type OutputConfigRes, type OutputHealth, ROUTES } from '@ordo/protocol';
 import {
   type AssetJob,
@@ -399,6 +399,11 @@ export class LinkCore {
   private fillYields = 0;
   private livePlan?: FramePlan;
   private armedPlan?: FramePlan;
+  /**
+   * The entry a running loop goes to next (design/37). The armed cue is what comes after the loop, so without this every
+   * video of a loop would begin to load only when it is on.
+   */
+  private loopNext?: FramePlan;
   /** The live slide's click-start sound that waits for F8, preloaded by the audio master. */
   private waitingSound?: AudioDesc;
   private clearSent = '';
@@ -1530,6 +1535,15 @@ export class LinkCore {
         waitingSound = undefined;
       }
     }
+    const turn = state.mode === 'live' && !this.preview ? autoAdvance(state) : null;
+    this.loopNext = undefined;
+    if (turn && turn.target !== state.live) {
+      try {
+        this.loopNext = planFrame(reduce(state, { k: 'go', cueIndex: turn.target, at: 0 }), look, planOpts);
+      } catch {
+        this.loopNext = undefined;
+      }
+    }
     this.livePlan = live;
     this.armedPlan = armed;
     this.waitingSound = waitingSound;
@@ -1609,6 +1623,7 @@ export class LinkCore {
       else if (ap && ap.key !== lp.key && name === 'slide' && this.inflightRole.get(ap.key) === 'armed')
         this.releaseJob(ap.key);
     }
+    this.armLoopVideo();
     this.syncVideos(live, armed);
     this.syncAudio(live, armed, state);
     if (this.pendingEnded.length && this.link.mirror.ready) {
@@ -1729,7 +1744,11 @@ export class LinkCore {
     // The warmed cue’s slide key: a GO to it hurries the warm job (`ensureContent`).
     let slideKey = '';
     const next = afterGo?.armed;
-    if (afterGo && next !== undefined && next !== afterGo.live) {
+    if (this.loopNext) {
+      // In a loop that is what comes soonest.
+      warm = this.warmJob(this.loopNext);
+      slideKey = this.loopNext.slide.key;
+    } else if (afterGo && next !== undefined && next !== afterGo.live) {
       try {
         const plan = planFrame(reduce(afterGo, { k: 'go', cueIndex: next, at: 0 }), this.look, planOpts);
         warm = this.warmJob(plan);
@@ -2062,6 +2081,21 @@ export class LinkCore {
     }
   }
 
+  /** The video a running loop goes to next, unless the armed cue needs the free slot. */
+  private nextVideo(): MediaDesc | undefined {
+    const md = this.loopNext?.media.desc;
+    return md?.kind === 'video' && !this.armedPlan?.media.desc ? md : undefined;
+  }
+
+  /** Has the loop's next video loaded and waiting on its first frame. */
+  private armLoopVideo(): void {
+    const md = this.nextVideo();
+    if (!md || md.key === this.livePlan?.media.desc?.key) return;
+    if (md.inSlide) this.armInSlide(md);
+    else if (!this.inSlideSlot(md) && !this.inflight.has(md.key) && !this.errorBlocks(md.key))
+      this.armVideo(this.mdPair, LAYER_INDEX.media, md.key, md.hash, md.loop, FIT_CONTAIN, md.cueIndex);
+  }
+
   /** Arm an in-slide clip unless a slot holds it: muted unless the audio master, never offered as SRC_VIDEO. */
   private armInSlide(md: MediaDesc): void {
     if (this.inSlideSlot(md) || this.inflight.has(md.key) || this.errorBlocks(md.key)) return;
@@ -2285,7 +2319,8 @@ export class LinkCore {
           const visible =
             layer !== LAYER_INDEX.media ||
             this.livePlan?.media.key === key ||
-            this.armedPlan?.media.key === key;
+            this.armedPlan?.media.key === key ||
+            this.loopNext?.media.key === key;
           // O84: the content carries its role (live when the live cue shows it), as the asset worker's does.
           const role =
             this.livePlan?.background.key === key || this.livePlan?.media.key === key ? 'live' : 'armed';
@@ -2326,6 +2361,8 @@ export class LinkCore {
     };
     add(this.livePlan);
     add(this.armedPlan);
+    // The pair has two slots: an armed video goes before the loop's next.
+    if (pair === this.mdPair && this.nextVideo()) add(this.loopNext);
     if (pair === this.auPair && this.waitingSound) keys.push(this.waitingSound.key);
     return keys;
   }
@@ -2408,7 +2445,7 @@ export class LinkCore {
         old.busyUntil = Math.max(now, live.media.at) + fadeMs + 100;
         // GO then a quick Prev: the clip that left is the armed one again. Its picture stays (it is the
         // outgoing side of the fade, and armed), and it goes back to its first frame when the fade ends.
-        const armedMd = this.armedPlan?.media.desc;
+        const armedMd = this.armedPlan?.media.desc ?? this.nextVideo();
         if (armedMd && old.key === armedMd.key) this.rewindAt(old, old.key, armedMd.loop, pauseAt);
         else if (this.prevMdInSlide) this.media({ k: 'vclear', slot: old.id, key: old.key, at: pauseAt });
       }
@@ -2455,7 +2492,7 @@ export class LinkCore {
     // Armed media video stays paused on its first frame. One that played (it was live: GO then Prev) is
     // sought back to it; while it still fades out as the outgoing side, markOutgoing does that at the fade
     // end, so the fade never shows it frozen or jumping.
-    const amd = armed?.media.desc?.kind === 'video' ? armed.media.desc : undefined;
+    const amd = armed?.media.desc?.kind === 'video' ? armed.media.desc : this.nextVideo();
     const amSlot = amd && amd.key !== mdKey ? this.mdPair.find(amd.key) : undefined;
     if (amd && amSlot?.ready && amSlot.busyUntil <= clock.now()) {
       if (amSlot.played) this.rewindAt(amSlot, amSlot.key, amd.loop);
@@ -2542,7 +2579,12 @@ export class LinkCore {
       if (this.endedSent.has(id)) return;
       this.endedSent.add(id);
       // Queued by the link until a bus is up (review item 25).
-      this.link.sendEvent({ k: 'media.ended', cueIndex: md.cueIndex, at: clock.now() });
+      this.link.sendEvent({
+        k: 'media.ended',
+        cueIndex: md.cueIndex,
+        at: clock.now(),
+        startedAt: md.startedAt,
+      });
       this.diagLog(`media.ended cue ${md.cueIndex}`);
       return;
     }

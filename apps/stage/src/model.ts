@@ -12,6 +12,7 @@ import {
   isSkippedCue,
   isTitleSlideId,
   LOOK_STAGE,
+  loopTitle,
   type LiveState,
   type Look,
   nextTimeOfDay,
@@ -338,20 +339,44 @@ function sectionCount(s: LiveState, cue: Cue): number {
   return n;
 }
 
+/**
+ * What the Stage says while a loop is on (prd/04, design/37): never the loop's own words. By the cue and not the deck,
+ * which may be shown by hand in the same service. A video of the loop has no slide, so there the live cue is asked.
+ */
+function loopTextOf(s: LiveState, content: SlideContent | null): StageText | null {
+  const live = s.live === undefined || s.black ? undefined : s.cues[s.live];
+  const cue = content
+    ? s.cues[content.cueIndex]
+    : live?.kind === 'media' && s.layers.media.content
+      ? live
+      : undefined;
+  if (cue?.autoAdvanceMs === undefined) return null;
+  const item = s.resolved?.playlist.items[cue.itemIndex];
+  const deck = s.resolved?.presentations[cue.presentationId ?? '']?.title;
+  const label =
+    item?.kind === 'loop'
+      ? loopTitle(item, (e) =>
+          e.kind === 'presentation'
+            ? s.resolved?.presentations[e.presentationId]?.title
+            : s.resolved?.media[e.mediaId]?.name,
+        )
+      : deck;
+  return { text: 'Service starting soon', ...(label ? { label } : {}) };
+}
+
 /** What the current lyrics region shows for the displayed slide content (null: nothing). */
 export function currentText(
   s: LiveState,
   content: SlideContent | null,
   layout: StageLayout,
 ): StageText | null {
+  const loop = loopTextOf(s, content);
+  if (loop) return layout.nonSong === 'none' ? null : loop;
   if (!content) return null;
   const cue = s.cues[content.cueIndex];
   const p = s.resolved?.presentations[content.presentationId];
   const isSong = p?.kind === 'song';
   if (!isSong && layout.nonSong === 'none') return null;
-  if (p?.kind === 'loop') {
-    return { text: 'Service starting soon', label: p.title };
-  }
   const slide = findSlide(s, content.presentationId, content.slideId);
   let text = slideText(slide);
   const rtl = text ? slideRtl(slide) : undefined;
@@ -386,12 +411,12 @@ function upNext(s: LiveState, content: SlideContent | null): { cue: Cue; from?: 
   }
   const from = s.cues[refIndex];
   if (!from) return null;
-  const fromPres = from.presentationId ? s.resolved?.presentations[from.presentationId] : undefined;
   for (let i = refIndex + 1; i < s.cues.length; i++) {
     const cue = s.cues[i]!;
     if (isHiddenCue(cue) || isSkippedCue(cue)) continue;
     // An announcement loop stays within its own item; stage should look ahead to the next item
-    if (cue.itemIndex === from.itemIndex && (fromPres?.kind === 'loop' || cue.kind !== 'slide')) continue;
+    if (cue.itemIndex === from.itemIndex && (from.autoAdvanceMs !== undefined || cue.kind !== 'slide'))
+      continue;
     return { cue, from };
   }
   return null;

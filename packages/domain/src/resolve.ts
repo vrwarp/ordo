@@ -2,6 +2,7 @@ import { slideContent } from './content.ts';
 import { SCRIPT_FALLBACK_FONTS } from './defaults.ts';
 import type { ManifestFile } from './live.ts';
 import { extraFontFamilies, extraText } from './m9-readers.ts';
+import { decksOf, entriesOf } from './playlistDecks.ts';
 import type {
   FileRef,
   Font,
@@ -64,6 +65,8 @@ export type SlidePlay = {
   presentationId: string;
   slideId?: string;
   role: 'video' | 'poster' | 'sound' | 'background' | 'picture' | 'music';
+  /** The loop whose music it is, by its title. */
+  of?: string;
 };
 
 /**
@@ -80,23 +83,33 @@ function visitPlaylistMedia(
 ): void {
   for (const item of playlist.items) {
     if (item.kind === 'media') visit(item.mediaId);
-    if (item.kind !== 'presentation') continue;
-    visit(item.backgroundMediaId);
-    visit(item.audioMediaId, { presentationId: item.presentationId, role: 'music' });
-    const p = presentations[item.presentationId];
-    if (!p) continue;
-    visit(p.backgroundMediaId);
-    for (const sec of p.sections)
-      for (const sl of sec.slides) {
-        const at = (role: SlidePlay['role']): SlidePlay => ({ presentationId: p.id, slideId: sl.id, role });
-        visit(sl.backgroundMediaId, sl.pptx ? at('background') : undefined);
-        const drawn = slideContent(sl);
-        visit(drawn.pictureMediaId, drawn.reference ? at('picture') : undefined);
-        for (const o of drawn.objects)
-          if (o.type === 'image') visit(o.mediaId, o.play?.mediaId === o.mediaId ? at('poster') : undefined);
-        visit(playingObject(sl)?.play.mediaId, at('video'));
-        visit(sl.audio?.mediaId, at('sound'));
-      }
+    for (const e of entriesOf(item)) if (e.kind === 'media') visit(e.mediaId);
+    if (item.kind === 'loop')
+      visit(item.audioMediaId, {
+        presentationId: decksOf(item)[0]?.presentationId ?? '',
+        role: 'music',
+        ...(item.title ? { of: item.title } : {}),
+      });
+    for (const use of decksOf(item)) {
+      visit(use.backgroundMediaId);
+      if (item.kind === 'presentation')
+        visit(item.audioMediaId, { presentationId: item.presentationId, role: 'music' });
+      const p = presentations[use.presentationId];
+      if (!p) continue;
+      visit(p.backgroundMediaId);
+      for (const sec of p.sections)
+        for (const sl of sec.slides) {
+          const at = (role: SlidePlay['role']): SlidePlay => ({ presentationId: p.id, slideId: sl.id, role });
+          visit(sl.backgroundMediaId, sl.pptx ? at('background') : undefined);
+          const drawn = slideContent(sl);
+          visit(drawn.pictureMediaId, drawn.reference ? at('picture') : undefined);
+          for (const o of drawn.objects)
+            if (o.type === 'image')
+              visit(o.mediaId, o.play?.mediaId === o.mediaId ? at('poster') : undefined);
+          visit(playingObject(sl)?.play.mediaId, at('video'));
+          visit(sl.audio?.mediaId, at('sound'));
+        }
+    }
   }
 }
 

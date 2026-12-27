@@ -1,5 +1,5 @@
 import { ApiFailure, api } from '@ordo/client';
-import type { Playlist } from '@ordo/domain';
+import { type Playlist, deckIdsOf } from '@ordo/domain';
 import { ACCOUNT_CODES } from '@ordo/protocol';
 import { create } from 'zustand';
 import { deviceProfile } from '../lib/capabilities.ts';
@@ -52,8 +52,7 @@ function playlistContent(p: Playlist): Omit<Playlist, 'rev' | 'createdAt' | 'upd
   return rest;
 }
 
-const deckIds = (p: Playlist | undefined): Set<string> =>
-  new Set(p?.items.flatMap((it) => (it.kind === 'presentation' ? [it.presentationId] : [])));
+const deckIds = (p: Playlist | undefined): Set<string> => new Set(deckIdsOf(p));
 
 /** Of the decks the hub refused, those the draft still names and Booth still does not have. */
 function stillRefused(entry: Pick<PlaylistOutboxEntry, 'draft' | 'refused'>): string[] {

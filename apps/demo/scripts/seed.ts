@@ -300,24 +300,17 @@ function text(
     opacity: 1,
   };
 }
-function slides(
-  title: string,
-  kind: 'slides' | 'loop',
-  label: string,
-  objs: unknown[][],
-  extra: Record<string, unknown>,
-) {
+function slides(title: string, label: string, objs: unknown[][], extra: Record<string, unknown>) {
   return {
     id: newId(),
     rev: 1,
     title,
-    kind,
+    kind: 'slides',
     meta: { tags: [] },
     sections: [
       { id: newId(), label, short: label[0], slides: objs.map((objects) => ({ id: newId(), objects })) },
     ],
     arrangements: [],
-    ...(kind === 'loop' ? { loop: { defaultSlideMs: 8000 } } : {}),
     archived: false,
     source: { kind: 'manual' },
     ...extra,
@@ -488,7 +481,6 @@ async function main() {
       method: 'POST',
       json: slides(
         'Luke 10:25–37',
-        'slides',
         'Reading',
         verses.map(([t, v]) => [
           text(t, [200, 260, 1520, 500], 64, { weight: 500, align: 'center', valign: 'middle' }),
@@ -525,7 +517,7 @@ async function main() {
       ['section', { title: 'Let’s pray' }],
     ];
     const deck = (title: string, made: typeof sermon, folderId?: string) => ({
-      ...slides(title, 'slides', 'Slides', [], { meta: { tags: [], look: night } }),
+      ...slides(title, 'Slides', [], { meta: { tags: [], look: night } }),
       ...(folderId ? { folderId } : {}),
       sections: [
         {
@@ -554,7 +546,7 @@ async function main() {
     const motion = await maria.call<{ id: string }>('presentations', {
       method: 'POST',
       json: {
-        ...slides('The Good Shepherd, in motion', 'slides', 'Slides', [], { meta: { tags: [] } }),
+        ...slides('The Good Shepherd, in motion', 'Slides', [], { meta: { tags: [] } }),
         sections: [{ id: newId(), label: 'Slides', short: 'S', slides: motionSlides() }],
       },
     });
@@ -619,11 +611,10 @@ async function main() {
       text(title, [210, 370, 1500, 180], 96, { weight: 700 }),
       text(body, [210, 560, 1400, 160], 44, { weight: 400 }),
     ];
-    const loop = await api<{ id: string }>('presentations', {
+    const welcome = await api<{ id: string }>('presentations', {
       method: 'POST',
       json: slides(
-        'Welcome loop',
-        'loop',
+        'Welcome',
         'Announcements',
         [
           card('Welcome', 'We’re glad you’re here', 'This is the ordo demo. Press Go live, then Launch.'),
@@ -646,7 +637,13 @@ async function main() {
       json: {
         name: 'Sample service',
         items: [
-          { id: newId(), kind: 'presentation', presentationId: loop.id },
+          {
+            id: newId(),
+            kind: 'loop',
+            title: 'Welcome loop',
+            defaultSlideMs: 8000,
+            entries: [{ id: newId(), kind: 'presentation', presentationId: welcome.id }],
+          },
           { id: newId(), kind: 'presentation', presentationId: songs[1]!.id },
           { id: newId(), kind: 'presentation', presentationId: songs[0]!.id },
           { id: newId(), kind: 'presentation', presentationId: reading.id },

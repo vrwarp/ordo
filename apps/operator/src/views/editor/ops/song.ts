@@ -9,6 +9,7 @@ import {
   type TextObject,
   TRANSLATION_ROLE,
   withRevealStep,
+  decksOf,
 } from '@ordo/domain';
 import { findSlide, lyricObject, splitSlidePieces, type TextPiece } from '../ops.ts';
 import { importedObject } from '@ordo/domain/objectOrigin.ts';
@@ -315,7 +316,7 @@ export function serviceHiddenSlides(playlists: readonly Playlist[], id: string):
   const out = new Set<string>();
   for (const pl of playlists)
     for (const it of pl.items)
-      if (it.kind === 'presentation' && it.presentationId === id)
-        for (const s of it.hiddenSlides ?? []) out.add(s);
+      for (const d of decksOf(it))
+        if (d.presentationId === id) for (const s of d.hiddenSlides ?? []) out.add(s);
   return out;
 }

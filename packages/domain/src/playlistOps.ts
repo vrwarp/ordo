@@ -1,4 +1,5 @@
 import { newId } from './ids.ts';
+import { changeDeck, type DeckUse, decksOf, entriesOf, findDeck, mapDecks } from './playlistDecks.ts';
 import type { Media, Playlist, PlaylistItem, Presentation } from './schemas.ts';
 import { zonedToMs } from './time.ts';
 
@@ -7,10 +8,12 @@ export type PlaylistOp =
   | { k: 'move'; itemId: string; after: string | null }
   | { k: 'add'; item: PlaylistItem; after: string | null }
   | { k: 'remove'; itemId: string }
-  /** The order of a song in this service: one of its arrangements, or sections of its own; neither: the song's own. */
+  /** The deck of these three is an item's or, by its entry's id, a loop's (design/37). The order of a song in this service: one of its arrangements, or sections of its own; neither: the song's own. */
   | { k: 'arrangement'; itemId: string; arrangementId?: string; sections?: string[] }
   | { k: 'hide'; itemId: string; hiddenSlides: string[] }
-  | { k: 'background'; itemId: string; mediaId?: string };
+  | { k: 'background'; itemId: string; mediaId?: string }
+  /** The entries of a loop, reordered; those it does not name keep their place at the end. */
+  | { k: 'entries'; itemId: string; order: string[] };
 
 /** Behind `after`, at the top for null, and at the end when that item is gone. */
 function placed(items: readonly PlaylistItem[], it: PlaylistItem, after: string | null): PlaylistItem[] {
@@ -18,9 +21,7 @@ function placed(items: readonly PlaylistItem[], it: PlaylistItem, after: string 
   return [...items.slice(0, at), it, ...items.slice(at)];
 }
 
-type DeckItem = Extract<PlaylistItem, { kind: 'presentation' }>;
-
-function changed(it: DeckItem, op: PlaylistOp): DeckItem {
+function changed<D extends DeckUse>(it: D, op: PlaylistOp): D {
   switch (op.k) {
     case 'arrangement': {
       const { arrangementId: _a, sections: _s, ...rest } = it;
@@ -28,15 +29,15 @@ function changed(it: DeckItem, op: PlaylistOp): DeckItem {
         ...rest,
         ...(op.arrangementId === undefined ? {} : { arrangementId: op.arrangementId }),
         ...(op.sections === undefined ? {} : { sections: op.sections }),
-      };
+      } as unknown as D;
     }
     case 'hide': {
       const { hiddenSlides: _h, ...rest } = it;
-      return op.hiddenSlides.length ? { ...rest, hiddenSlides: op.hiddenSlides } : rest;
+      return (op.hiddenSlides.length ? { ...rest, hiddenSlides: op.hiddenSlides } : rest) as unknown as D;
     }
     case 'background': {
       const { backgroundMediaId: _b, ...rest } = it;
-      return op.mediaId ? { ...rest, backgroundMediaId: op.mediaId } : rest;
+      return (op.mediaId ? { ...rest, backgroundMediaId: op.mediaId } : rest) as unknown as D;
     }
     default:
       return it;
@@ -49,29 +50,38 @@ function changed(it: DeckItem, op: PlaylistOp): DeckItem {
  */
 export function applyPlaylistOp(p: Playlist, op: PlaylistOp): Playlist {
   const id = op.k === 'add' ? op.item.id : op.itemId;
+  if (op.k === 'arrangement' || op.k === 'hide' || op.k === 'background')
+    return findDeck(p.items, id) ? { ...p, items: changeDeck(p.items, id, (d) => changed(d, op)) } : p;
   const it = p.items.find((x) => x.id === id);
   if (op.k === 'add') return it ? p : { ...p, items: placed(p.items, op.item, op.after) };
   if (!it) return p;
   const others = p.items.filter((x) => x !== it);
   if (op.k === 'remove') return { ...p, items: others };
   if (op.k === 'move') return op.after === id ? p : { ...p, items: placed(others, it, op.after) };
-  if (it.kind !== 'presentation') return p;
-  return { ...p, items: p.items.map((x) => (x === it ? changed(it, op) : x)) };
+  if (it.kind !== 'loop') return p;
+  const rank = new Map(op.order.map((x, i) => [x, i]));
+  const at = (x: string) => rank.get(x) ?? rank.size;
+  const entries = [...it.entries].sort((a, b) => at(a.id) - at(b.id));
+  if (entries.every((e, i) => e === it.entries[i])) return p;
+  return { ...p, items: p.items.map((x) => (x === it ? { ...it, entries } : x)) };
 }
 
 /** What takes `op` back, once it is made in `p`; undefined: it changes nothing there. */
 export function undoPlaylistOp(p: Playlist, op: PlaylistOp): PlaylistOp | undefined {
   if (applyPlaylistOp(p, op) === p) return undefined;
   if (op.k === 'add') return { k: 'remove', itemId: op.item.id };
+  if (op.k === 'arrangement' || op.k === 'hide' || op.k === 'background') {
+    const d = findDeck(p.items, op.itemId)!.deck;
+    if (op.k === 'hide') return { k: 'hide', itemId: d.id, hiddenSlides: d.hiddenSlides ?? [] };
+    if (op.k === 'background') return { k: 'background', itemId: d.id, mediaId: d.backgroundMediaId };
+    return { k: 'arrangement', itemId: d.id, arrangementId: d.arrangementId, sections: d.sections };
+  }
   const at = p.items.findIndex((x) => x.id === op.itemId);
   const it = p.items[at]!;
   const after = p.items[at - 1]?.id ?? null;
   if (op.k === 'remove') return { k: 'add', item: it, after };
   if (op.k === 'move') return { k: 'move', itemId: it.id, after };
-  if (it.kind !== 'presentation') return undefined;
-  if (op.k === 'hide') return { k: 'hide', itemId: it.id, hiddenSlides: it.hiddenSlides ?? [] };
-  if (op.k === 'background') return { k: 'background', itemId: it.id, mediaId: it.backgroundMediaId };
-  return { k: 'arrangement', itemId: it.id, arrangementId: it.arrangementId, sections: it.sections };
+  return { k: 'entries', itemId: it.id, order: entriesOf(it).map((e) => e.id) };
 }
 
 /**
@@ -86,15 +96,23 @@ export function copiedPlaylist(
     id: newId(),
     rev: 1,
     ...to,
-    items: p.items.map((it): PlaylistItem => {
-      if (it.kind === 'presentation') {
-        const { skipped: _s, hiddenSlides: _h, ...rest } = it;
-        return { ...rest, id: newId() };
-      }
-      const { skipped: _s, ...rest } = it;
-      return { ...rest, id: newId() };
-    }),
+    items: p.items.map(copiedItem),
   };
+}
+
+/** An item for another service, as `copiedPlaylist` has it. */
+export function copiedItem<T extends PlaylistItem>(it: T): T {
+  const { skipped: _s, ...rest } = withNewIds(it) as T & { skipped?: boolean };
+  return mapDecks(rest as T, (d) => {
+    const { hiddenSlides: _h, ...deck } = d;
+    return deck as typeof d;
+  })!;
+}
+
+/** The same item once more: its id, and those of a loop's entries, are new. */
+export function withNewIds<T extends PlaylistItem>(it: T): T {
+  const entries = entriesOf(it).map((e) => ({ ...e, id: newId() }));
+  return { ...it, id: newId(), ...(it.kind === 'loop' ? { entries } : {}) };
 }
 
 /** When the service begins (ms), for a playlist that has a date and a time. */
@@ -120,8 +138,9 @@ export type PlanFinding = {
   | {
       what: 'media_missing' | 'media_failed' | 'media_pending';
       mediaId: string;
-      use: 'item' | 'background' | 'music';
+      use: 'item' | 'background' | 'music' | 'entry';
     }
+  | { what: 'loop_empty' }
   | { what: 'fonts_missing'; families: string[] }
   | { what: 'slides_hidden'; n: number }
 );
@@ -136,31 +155,42 @@ export function planReadiness(
   },
 ): PlanFinding[] {
   const out: PlanFinding[] = [];
-  const looked = (itemId: string, mediaId: string | undefined, use: 'item' | 'background' | 'music') => {
+  const looked = (
+    itemId: string,
+    mediaId: string | undefined,
+    use: 'item' | 'background' | 'music' | 'entry',
+  ) => {
     if (!mediaId) return;
     const m = from.media(mediaId);
     if (m?.state === 'ready') return;
     const what = !m ? 'media_missing' : m.state === 'failed' ? 'media_failed' : 'media_pending';
     // An item plays without its music.
-    out.push({ level: use === 'music' ? 'check' : 'stop', itemId, what, mediaId, use });
+    out.push({ level: use === 'music' || use === 'entry' ? 'check' : 'stop', itemId, what, mediaId, use });
   };
   for (const it of playlist.items) {
     if (it.kind === 'media') looked(it.id, it.mediaId, 'item');
-    if (it.kind !== 'presentation') continue;
-    const p = from.presentation(it.presentationId);
-    if (!p) {
-      out.push({ level: 'stop', itemId: it.id, what: 'deck_missing', deck: it.presentationId });
-      continue;
+    // A loop goes on without a file that is not ready.
+    for (const e of entriesOf(it)) if (e.kind === 'media') looked(it.id, e.mediaId, 'entry');
+    let hiddenHere = 0;
+    for (const d of decksOf(it)) {
+      const p = from.presentation(d.presentationId);
+      if (!p) {
+        out.push({ level: 'stop', itemId: it.id, what: 'deck_missing', deck: d.presentationId });
+        continue;
+      }
+      looked(it.id, d.backgroundMediaId ?? p.backgroundMediaId, 'background');
+      if (it.kind === 'presentation') looked(it.id, it.audioMediaId, 'music');
+      const families = from.missingFonts?.(p) ?? [];
+      if (families.length) out.push({ level: 'check', itemId: it.id, what: 'fonts_missing', families });
+      const hidden = new Set(d.hiddenSlides);
+      if (hidden.size)
+        hiddenHere += p.sections.reduce((sum, s) => sum + s.slides.filter((x) => hidden.has(x.id)).length, 0);
     }
-    looked(it.id, it.backgroundMediaId ?? p.backgroundMediaId, 'background');
-    looked(it.id, it.audioMediaId, 'music');
-    const families = from.missingFonts?.(p) ?? [];
-    if (families.length) out.push({ level: 'check', itemId: it.id, what: 'fonts_missing', families });
-    const hidden = new Set(it.hiddenSlides);
-    const n = hidden.size
-      ? p.sections.reduce((sum, s) => sum + s.slides.filter((x) => hidden.has(x.id)).length, 0)
-      : 0;
-    if (n) out.push({ level: 'note', itemId: it.id, what: 'slides_hidden', n });
+    if (it.kind === 'loop') {
+      looked(it.id, it.audioMediaId, 'music');
+      if (!it.entries.length) out.push({ level: 'check', itemId: it.id, what: 'loop_empty' });
+    }
+    if (hiddenHere) out.push({ level: 'note', itemId: it.id, what: 'slides_hidden', n: hiddenHere });
   }
   return out;
 }

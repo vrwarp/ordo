@@ -9,7 +9,12 @@ import {
   isHiddenCue,
   slideAtStep,
   withoutBackdrops,
+  entriesOf,
+  LOOP_VIDEO_GRACE_MS,
+  LOOP_VIDEO_UNKNOWN_MS,
 } from '@ordo/domain';
+import { LoopEntryHead } from '../../components/LoopEntryHead.tsx';
+import { changeRow, entryItem } from '../../lib/loops.ts';
 import { withoutNoteLinks } from '@ordo/domain/noteLinks.ts';
 import { autoAdvance } from '@ordo/live-state';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -69,6 +74,22 @@ function slideOnAir(s: LiveState, presentationId: string, slideId: string): bool
   if (on?.presentationId === presentationId && on.slideId === slideId) return true;
   const cue = s.live === undefined ? undefined : s.cues[s.live];
   return cue?.presentationId === presentationId && cue.slideId === slideId;
+}
+
+/** How far the live cue of a loop is; undefined for a video whose length is not known. */
+function progressOf(c: Cue, s: LiveState): ThumbMarks['autoAdvance'] {
+  const video = c.kind === 'media' && c.mediaKind === 'video';
+  if (video && c.autoAdvanceMs === LOOP_VIDEO_UNKNOWN_MS) return undefined;
+  const durationMs = c.autoAdvanceMs! - (video ? LOOP_VIDEO_GRACE_MS : 0);
+  const { at, seq, from } =
+    c.kind === 'media'
+      ? { ...s.layers.media, from: s.layers.media.content?.startedAt }
+      : { ...s.layers.slide, from: undefined };
+  return {
+    durationMs,
+    elapsedMs: Math.max(0, Math.min(durationMs, hubNow() - (from ?? at))),
+    key: `${c.index}:${seq}`,
+  };
 }
 
 /** Primary editable text object on a native slide (excludes whole-slide pre-rendered pictures). */
@@ -237,7 +258,13 @@ function PlaylistItemSection({
   /** The hub changes no slides of an item whose slide sound is playing: the sound ends by counting them. */
   const itsSoundPlays = useLive((s) => {
     const a = s.state.audio.content;
-    return liveHere && !!a?.slideOwned && s.state.cues[a.cueIndex]?.itemIndex === itemIndex;
+    // A loop's music lasts as long as the loop, whatever is skipped.
+    return (
+      liveHere &&
+      !!a?.slideOwned &&
+      a.fromCue === undefined &&
+      s.state.cues[a.cueIndex]?.itemIndex === itemIndex
+    );
   });
   /** `presentation:slide` of the slide on air (the slide layer's, else the live cue's), '' when none. */
   const onAirSlide = useLive((s) => {
@@ -261,21 +288,21 @@ function PlaylistItemSection({
     useLibrary((s) => s.data.settings.keymap),
     'clearSlide',
   );
-  const isLoop = presentation?.kind === 'loop';
+  const isLoop = item.kind === 'loop';
   const lastShownLoopCueIndex = useMemo(() => {
     if (!isLoop) return undefined;
     const shown = cues.filter((c) => !isHiddenCue(c));
     return shown.length > 1 ? shown[shown.length - 1]!.index : undefined;
   }, [isLoop, cues]);
-  const defaultLoopMs =
-    presentation?.kind === 'loop' ? (presentation.loop?.defaultSlideMs ?? 8000) : undefined;
+  const defaultLoopMs = item.kind === 'loop' ? item.defaultSlideMs : undefined;
   const subtitle = itemSubtitle(item, op);
   const ctl = controller();
   const skipped = item.skipped === true;
 
-  const skipSlides = (slideIds: string[]) => {
-    if (liveHere) ctl?.hideItemSlides(item.id, slideIds);
-    else onUpdatePreviewItem((it) => withSkippedSlides(it, slideIds));
+  /** `id`: the item's, or in a loop the entry's. */
+  const skipSlides = (id: string, slideIds: string[]) => {
+    if (liveHere) ctl?.hideItemSlides(id, slideIds);
+    else onUpdatePreviewItem((it) => changeRow([it], id, (x) => withSkippedSlides(x, slideIds))[0]!);
   };
 
   return (
@@ -413,7 +440,15 @@ function PlaylistItemSection({
         className="slide-grid"
         style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${thumbSize}px, 1fr))` }}
       >
-        {groups.flatMap((g) => {
+        {groups.flatMap((g, groupIdx) => {
+          // In a loop each entry begins with its name, and its slides are those of its own deck.
+          const entry = entriesOf(item).find((e) => e.id === g.entryId);
+          const row = entry ? entryItem(entry) : item;
+          const presentation = row.kind === 'presentation' ? op.presentation(row.presentationId) : undefined;
+          const head =
+            entry && groups[groupIdx - 1]?.entryId !== g.entryId ? (
+              <LoopEntryHead key={`head-${entry.id}`} item={row} op={op} />
+            ) : undefined;
           // 0.16.0 SO-3: a section's own colour (kept from ProPresenter) before the label's tone.
           const ownColor = presentation?.sections.find((sec) => sec.id === g.cues[0]?.sectionId)?.color;
           const tone = g.pos >= 0 ? (sectionColorTone(ownColor) ?? sectionTone(g.label, g.short)) : undefined;
@@ -459,7 +494,7 @@ function PlaylistItemSection({
                   { label: 'Arm', onSelect: () => ctl?.select(c.index) },
                 ]
               : [];
-          return g.cues.map((c, idxInGroup) => {
+          const tiles = g.cues.map((c, idxInGroup) => {
             const marks = marksFor(c);
             const band =
               tone && g.pos >= 0
@@ -509,11 +544,11 @@ function PlaylistItemSection({
                     openContextMenu(
                       e,
                       slideMenu({
-                        item,
+                        item: row,
                         slide: own,
                         presentation,
                         locked: liveHere,
-                        onSkipSlides: skipSlides,
+                        onSkipSlides: (ids) => skipSlides(row.id, ids),
                         ...(itsSoundPlays ? { skipWaits: 'not while its sound plays' } : {}),
                         now: [
                           ...showOrArm(c),
@@ -555,7 +590,7 @@ function PlaylistItemSection({
                     c.index === lastShownLoopCueIndex ||
                     (isLoop && own?.durationMs !== undefined && own.durationMs !== defaultLoopMs) ? (
                       <>
-                        {hidden && <HiddenSlideTag skipped={skippedHere(item, own)} />}
+                        {hidden && <HiddenSlideTag skipped={skippedHere(row, own)} />}
                         {hasNotes && (
                           <span
                             className="tag notes"
@@ -575,11 +610,7 @@ function PlaylistItemSection({
                             {formatLoopSeconds(c.autoAdvanceMs ?? own.durationMs)}s
                           </span>
                         )}
-                        {c.index === lastShownLoopCueIndex && (
-                          <span className="loop-wrap-badge" title="Loops back to first slide" data-loop-wrap>
-                            <Icon name="loop" size={11} />
-                          </span>
-                        )}
+                        {c.index === lastShownLoopCueIndex && <LoopsBack />}
                       </>
                     ) : undefined
                   }
@@ -618,20 +649,34 @@ function PlaylistItemSection({
                         )
                     : undefined
                 }
-                footer={<span className="tag">{cueKindLabel(c)}</span>}
+                footer={
+                  <>
+                    <span className="tag">{cueKindLabel(c)}</span>
+                    {c.index === lastShownLoopCueIndex && <LoopsBack />}
+                  </>
+                }
               />
             );
           });
+          return head ? [head, ...tiles] : tiles;
         })}
       </div>
       {cues.length === 0 && (
         <div className="muted small" style={{ padding: '6px 4px 12px' }}>
-          Nothing to show for this item.
+          {item.kind === 'loop' && !item.entries.length
+            ? 'This loop is empty. Its decks, videos and pictures are put in on Playlists.'
+            : 'Nothing to show for this item.'}
         </div>
       )}
     </div>
   );
 }
+
+const LoopsBack = () => (
+  <span className="loop-wrap-badge" title="Then the loop starts over" data-loop-wrap>
+    <Icon name="loop" size={11} />
+  </span>
+);
 
 /** What is said over the slides while the screens show less than the slide on air. */
 const HELD_BANNER: React.CSSProperties = {
@@ -821,11 +866,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
       const waiting = live && audienceOutputs.some((o) => waitingForLive(health[o.id], state));
       const autoProgress =
         live && activeAutoAdvance && activeAutoAdvance.target !== c.index && c.autoAdvanceMs
-          ? {
-              durationMs: c.autoAdvanceMs,
-              elapsedMs: Math.max(0, Math.min(c.autoAdvanceMs, hubNow() - state.layers.slide.at)),
-              key: `${c.index}:${state.layers.slide.seq}`,
-            }
+          ? progressOf(c, state)
           : undefined;
       const clicks = of ? { of, ...(live && { made: state.step?.n ?? 0 }) } : undefined;
       return { live, armed, dots, waiting, autoAdvance: autoProgress, ...(clicks && { clicks }) };

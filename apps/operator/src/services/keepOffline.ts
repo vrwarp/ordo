@@ -7,6 +7,8 @@ import {
   referencedFontFamilies,
   stillFile,
   visibleFonts,
+  decksOf,
+  entriesOf,
 } from '@ordo/domain';
 import { create } from 'zustand';
 import type { LibraryData } from '../lib/libraryData.ts';
@@ -61,18 +63,21 @@ export function planFiles(
   const fonts = visibleFonts(lib.fonts);
   for (const it of plan.items) {
     if (it.kind === 'media') still(it.mediaId);
-    const p = it.kind === 'presentation' ? decks.get(it.presentationId) : undefined;
-    if (it.kind !== 'presentation' || !p) continue;
-    still(it.backgroundMediaId);
-    still(p.backgroundMediaId);
-    for (const s of p.sections.flatMap((sec) => sec.slides)) {
-      still(s.backgroundMediaId);
-      for (const id of drawnMediaIds(s)) still(id);
+    for (const e of entriesOf(it)) if (e.kind === 'media') still(e.mediaId);
+    for (const use of decksOf(it)) {
+      const p = decks.get(use.presentationId);
+      if (!p) continue;
+      still(use.backgroundMediaId);
+      still(p.backgroundMediaId);
+      for (const s of p.sections.flatMap((sec) => sec.slides)) {
+        still(s.backgroundMediaId);
+        for (const id of drawnMediaIds(s)) still(id);
+      }
+      const names = new Set([...referencedFontFamilies([p], [])].map((f) => f.toLowerCase()));
+      for (const f of fonts)
+        if (names.has(f.family.toLowerCase()) && (!f.scope || f.scope === p.id))
+          out.set(f.file.hash, { hash: f.file.hash, bytes: f.file.bytes, mime: f.file.mime });
     }
-    const names = new Set([...referencedFontFamilies([p], [])].map((f) => f.toLowerCase()));
-    for (const f of fonts)
-      if (names.has(f.family.toLowerCase()) && (!f.scope || f.scope === p.id))
-        out.set(f.file.hash, { hash: f.file.hash, bytes: f.file.bytes, mime: f.file.mime });
   }
   return [...out.values()];
 }

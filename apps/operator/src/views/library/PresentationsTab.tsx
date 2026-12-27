@@ -66,24 +66,23 @@ export async function savePresentation(p: Presentation): Promise<Presentation | 
   }
 }
 
-export async function createPresentation(kind: PresentationKind, folderId?: string): Promise<void> {
+export async function createPresentation(folderId?: string): Promise<void> {
   const p: Presentation = {
     id: newId(),
     rev: 1,
-    title: kind === 'loop' ? 'New announcement loop' : 'New presentation',
-    kind,
+    title: 'New presentation',
+    kind: 'slides',
     meta: { tags: [] },
     folderId,
     sections: [
       {
         id: newId(),
-        label: kind === 'loop' ? 'Announcements' : 'Slides',
+        label: 'Slides',
         short: 'S',
         slides: [{ id: newId(), objects: [] }],
       },
     ],
     arrangements: [],
-    loop: kind === 'loop' ? { defaultSlideMs: 8000 } : undefined,
     themeId: DEFAULT_THEME.id,
     archived: false,
     source: { kind: 'manual' },
@@ -101,8 +100,7 @@ const LOCKED = 'A service is running with it. It can be changed after the servic
 
 const CLOSED_FOLDER = 'Booth can use the decks in this folder, but not add to it.';
 
-const kindText = (p: Presentation) =>
-  p.kind === 'song' ? 'Song' : p.kind === 'loop' ? 'Announcement loop' : 'Slides';
+const kindText = (p: Presentation) => (p.kind === 'song' ? 'Song' : 'Slides');
 
 function FolderSide(props: {
   folders: Folder[];
@@ -452,20 +450,10 @@ export function PresentationsTab() {
           className="small"
           disabled={closedFolder}
           title={closedFolder ? CLOSED_FOLDER : undefined}
-          onClick={() => void createPresentation('slides', folderId ?? undefined)}
+          onClick={() => void createPresentation(folderId ?? undefined)}
         >
           <Icon name="plus" size={12} />
           New presentation
-        </button>
-        <button
-          type="button"
-          className="small"
-          disabled={closedFolder}
-          title={closedFolder ? CLOSED_FOLDER : undefined}
-          onClick={() => void createPresentation('loop', folderId ?? undefined)}
-        >
-          <Icon name="plus" size={12} />
-          New announcement loop
         </button>
       </div>
       <VirtualList

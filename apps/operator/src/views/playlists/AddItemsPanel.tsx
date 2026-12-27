@@ -46,10 +46,16 @@ const ownClicks = {
  */
 export function AddItemsPanel({
   onAdd,
+  onAddLoop,
+  onCopyLoop,
   title = 'Library browser',
   locked = false,
 }: {
   onAdd: (items: PlaylistItem[]) => void;
+  /** Absent where a loop cannot be filled (Live). */
+  onAddLoop?: () => void;
+  /** Absent: no other playlist has a loop. */
+  onCopyLoop?: () => void;
   title?: string;
   locked?: boolean;
 }) {
@@ -113,7 +119,7 @@ export function AddItemsPanel({
           options={[
             { value: 'presentation', label: 'Slides' },
             { value: 'media', label: 'Media' },
-            { value: 'other', label: 'Timers & actions' },
+            { value: 'other', label: onAddLoop ? 'Loops, timers…' : 'Timers & actions' },
           ]}
         />
         {tab !== 'other' && (
@@ -142,6 +148,27 @@ export function AddItemsPanel({
 
       {tab === 'other' ? (
         <div className="pl-pane-scroll">
+          {onAddLoop && (
+            <div className="prop-section">
+              <div className="prop-section-title">Loop</div>
+              <span className="muted small">
+                Decks, videos and pictures that play one after the other and start over, before a service for
+                instance.
+              </span>
+              <div className="row wrap" style={{ gap: 6 }}>
+                <button type="button" className="small" disabled={locked} onClick={onAddLoop}>
+                  <Icon name="loop" size={12} />
+                  Add loop
+                </button>
+                {onCopyLoop && (
+                  <button type="button" className="small" disabled={locked} onClick={onCopyLoop}>
+                    <Icon name="copy" size={12} />
+                    Copy a loop from another playlist…
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           <div className="prop-section">
             <div className="prop-section-title">Timer</div>
             <PropertyRow label="Label">

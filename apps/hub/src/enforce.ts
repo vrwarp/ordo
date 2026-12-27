@@ -5,7 +5,7 @@
  *
  * Everything here says yes at once to the viewer `all`: a hub without accounts answers as it did before them.
  */
-import type { Playlist, Presentation } from '@ordo/domain';
+import { decksOf, type Playlist, type PlaylistItem, type Presentation } from '@ordo/domain';
 import { ACCOUNT_CODES, type PlaylistCheckRes } from '@ordo/protocol';
 import { mayBooth, type OwnedKind, teamOf, type Viewer, worksInBooth } from './access.ts';
 import type { Drafts } from './drafts.ts';
@@ -157,15 +157,27 @@ export function checkPlaylist(lib: Library, v: Viewer, next: Playlist): void {
     );
 }
 
-/** Whether what an item of an older version shows can still be shown, for a playlist that is put back. */
-export function itemStillThere(lib: Library, it: Playlist['items'][number], now: Playlist): boolean {
-  if (it.kind === 'media') return lib.media.has(it.mediaId);
-  if (it.kind !== 'presentation') return true;
-  return (
-    lib.presentations.has(it.presentationId) &&
+/**
+ * An item of an older version with what can still be shown of it, for a playlist that is put back (undefined: nothing),
+ * and how many things are gone: itself, or entries of a loop.
+ */
+export function itemStillThere(
+  lib: Library,
+  it: PlaylistItem,
+  now: Playlist,
+): { item?: PlaylistItem; gone: number } {
+  if (it.kind === 'media') return lib.media.has(it.mediaId) ? { item: it, gone: 0 } : { gone: 1 };
+  const deckThere = (deck: string) =>
+    lib.presentations.has(deck) &&
     // One that the playlist has now stays, also when it was taken out of Booth: Go live says so.
-    (lib.access.inBooth(it.presentationId) || playlistPresentationIds(now).includes(it.presentationId))
+    (lib.access.inBooth(deck) || playlistPresentationIds(now).includes(deck));
+  if (it.kind === 'presentation') return deckThere(it.presentationId) ? { item: it, gone: 0 } : { gone: 1 };
+  if (it.kind !== 'loop') return { item: it, gone: 0 };
+  const entries = it.entries.filter((e) =>
+    e.kind === 'presentation' ? deckThere(e.presentationId) : lib.media.has(e.mediaId),
   );
+  const gone = it.entries.length - entries.length;
+  return gone && !entries.length ? { gone } : { item: gone ? { ...it, entries } : it, gone };
 }
 
 /** How long Booth is told that a deck was changed from a phone (design/28 §5.2). */
@@ -180,8 +192,9 @@ export function playlistCheck(lib: Library, v: Viewer, p: Playlist, waiting: Dra
   const out = new Set(missing.map((m) => m.itemId));
   const drafts: NonNullable<PlaylistCheckRes['drafts']> = [];
   const asked = new Map<string, ReturnType<Drafts['waiting']>>();
-  for (const it of p.items) {
-    if (it.kind !== 'presentation' || out.has(it.id)) continue;
+  // `itemId`: the item, or the loop's entry, that shows the deck.
+  for (const it of p.items.flatMap(decksOf)) {
+    if (out.has(it.id)) continue;
     let who = asked.get(it.presentationId);
     if (!who) asked.set(it.presentationId, (who = waiting.waiting(it.presentationId)));
     for (const w of who)
@@ -192,8 +205,8 @@ export function playlistCheck(lib: Library, v: Viewer, p: Playlist, waiting: Dra
       });
   }
   const since = new Date(Date.now() - LATE_MS).toISOString();
-  const late = p.items.flatMap((it) => {
-    const by = it.kind === 'presentation' && !out.has(it.id) && lib.changedOnPhone(it.presentationId, since);
+  const late = p.items.flatMap(decksOf).flatMap((it) => {
+    const by = !out.has(it.id) && lib.changedOnPhone(it.presentationId, since);
     return by ? [{ itemId: it.id, at: by.at, ...(by.name ? { name: by.name } : {}) }] : [];
   });
   return { missing, ...(drafts.length ? { drafts } : {}), ...(late.length ? { late } : {}) };
@@ -202,8 +215,7 @@ export function playlistCheck(lib: Library, v: Viewer, p: Playlist, waiting: Dra
 /** The items Go live will leave out, and why. */
 function playlistMissing(lib: Library, v: Viewer, p: Playlist): PlaylistCheckRes['missing'] {
   const missing: PlaylistCheckRes['missing'] = [];
-  for (const it of p.items) {
-    if (it.kind !== 'presentation') continue;
+  for (const it of p.items.flatMap(decksOf)) {
     if (!lib.presentations.has(it.presentationId)) {
       const t = trashedDeck(lib, v, it.presentationId);
       missing.push({ itemId: it.id, ...(t ? { why: 'trash' as const, ...t } : { why: 'gone' as const }) });

@@ -11,8 +11,10 @@ import {
   PRERENDERED_MAX,
   type ResolvedPlaylist,
   type ActionId,
+  changeDeck,
   editText,
   expandCues,
+  findDeck,
   isHiddenCue,
   isSkippedCue,
   isTitleSlideId,
@@ -189,6 +191,13 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
     case 'media.ended': {
       const m = s.layers.media.content;
       if (!m || m.cueIndex !== e.cueIndex || m.loop) return s;
+      // Of an earlier round, in a loop of one video.
+      if (e.startedAt !== undefined && e.startedAt !== m.startedAt) return s;
+      // In a loop the end of the last entry leads to the first (design/37 §4).
+      if (s.live === e.cueIndex && s.cues[e.cueIndex]?.autoAdvanceMs !== undefined) {
+        const target = nextInLoop(s, s.cues[e.cueIndex]!);
+        return target === undefined ? s : setBlackout(goTo(s, target, e.at), !!s.blackout);
+      }
       if (m.onEnd === 'black')
         return { ...s, layers: { ...s.layers, media: { content: null, at: e.at, seq } } };
       const ended: LiveState = {
@@ -440,19 +449,19 @@ function applyItemSkip(s: LiveState, itemId: string, skipped: boolean): LiveStat
 function applyItemArrange(s: LiveState, itemId: string, sections: string[] | null): LiveState {
   if (s.mode !== 'live' || !s.resolved) return s;
   const items = s.resolved.playlist.items;
-  const itemIndex = items.findIndex((it) => it.id === itemId);
-  if (itemIndex < 0) return s;
-  const cur = items[itemIndex]!;
-  if (cur.kind !== 'presentation') return s;
-  if (!s.resolved.presentations[cur.presentationId]) return s;
+  // The deck of an item, or by its entry's id one of a loop (design/37).
+  const found = findDeck(items, itemId);
+  if (!found || !s.resolved.presentations[found.deck.presentationId]) return s;
+  const itemIndex = found.index;
   if (isItemActive(s, itemIndex)) return s;
-  const nextItem = sections === null ? { ...cur, sections: undefined } : { ...cur, sections: [...sections] };
-  if (sections === null) delete nextItem.sections;
   const nextResolved: ResolvedPlaylist = {
     ...s.resolved,
     playlist: {
       ...s.resolved.playlist,
-      items: items.map((it, i) => (i === itemIndex ? nextItem : it)),
+      items: changeDeck(items, itemId, (d) => {
+        const { sections: _s, ...rest } = d;
+        return (sections === null ? rest : { ...rest, sections: [...sections] }) as typeof d;
+      }),
     },
   };
   const newCues = expandCues(nextResolved);
@@ -481,6 +490,7 @@ function applyItemArrange(s: LiveState, itemId: string, sections: string[] | nul
         ...s.audio.content,
         cueIndex: remap(s.audio.content.cueIndex),
         ...(s.audio.content.untilCue !== undefined ? { untilCue: remap(s.audio.content.untilCue) } : {}),
+        ...(s.audio.content.fromCue !== undefined ? { fromCue: remap(s.audio.content.fromCue) } : {}),
       }
     : null;
   return {
@@ -501,21 +511,20 @@ function applyItemArrange(s: LiveState, itemId: string, sections: string[] | nul
 function applyItemHideSlides(s: LiveState, itemId: string, hiddenSlides: string[]): LiveState {
   if (s.mode !== 'live' || !s.resolved) return s;
   const items = s.resolved.playlist.items;
-  const itemIndex = items.findIndex((it) => it.id === itemId);
-  if (itemIndex < 0) return s;
-  const cur = items[itemIndex]!;
-  if (cur.kind !== 'presentation') return s;
-  // Avoid shifting slide-owned audio untilCue while that item's slide sound is playing.
-  if (s.audio.content?.slideOwned && s.cues[s.audio.content.cueIndex]?.itemIndex === itemIndex) return s;
-  const nextItem = hiddenSlides.length
-    ? { ...cur, hiddenSlides: [...hiddenSlides] }
-    : { ...cur, hiddenSlides: undefined };
-  if (!hiddenSlides.length) delete nextItem.hiddenSlides;
+  const itemIndex = findDeck(items, itemId)?.index;
+  if (itemIndex === undefined) return s;
+  // Avoid shifting slide-owned audio untilCue while that item's slide sound is playing. A loop's music lasts to the end
+  // of the loop whatever is hidden.
+  const a = s.audio.content;
+  if (a?.slideOwned && a.fromCue === undefined && s.cues[a.cueIndex]?.itemIndex === itemIndex) return s;
   const nextResolved: ResolvedPlaylist = {
     ...s.resolved,
     playlist: {
       ...s.resolved.playlist,
-      items: items.map((it, i) => (i === itemIndex ? nextItem : it)),
+      items: changeDeck(items, itemId, (d) => {
+        const { hiddenSlides: _h, ...rest } = d;
+        return (hiddenSlides.length ? { ...rest, hiddenSlides: [...hiddenSlides] } : rest) as typeof d;
+      }),
     },
   };
   const cues = expandCues(nextResolved);
@@ -731,7 +740,9 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
       // Entry effects (the background clear, the item's countdown) apply on whichever cue enters the item:
       // its first slide may be hidden, or the operator may click further in, jump to it, or step back into it.
       const enteringItem = s.live === undefined || s.cues[s.live]?.itemId !== cue.itemId;
-      if (cue.clearBackground || (cue.clearOnEntry && enteringItem)) {
+      // Each deck of a loop counts here: one without a background would show that of the deck before it.
+      const enteringDeck = enteringItem || s.cues[s.live!]?.entryId !== cue.entryId;
+      if (cue.clearBackground || (cue.clearOnEntry && enteringDeck)) {
         // The slide clears the running background (its own playlist item or presentation background
         // would otherwise have been in backgroundMediaId; a clear wins only over what is running).
         if (layers.background.content)
@@ -773,7 +784,15 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
     }
     case 'media': {
       let nextProps = out.props;
-      if (shouldAutoClearCountdown(s, cue, nextProps.countdownTimerId)) {
+      if (cue.timer && cue.timerId && (s.live === undefined || s.cues[s.live]?.itemId !== cue.itemId)) {
+        // A loop that is entered at a video or picture: its countdown starts here.
+        out.timers = {
+          ...out.timers,
+          [cue.timerId]: { id: cue.timerId, spec: cue.timer, running: true, startedAt: at },
+        };
+        if (cue.timer.kind === 'countdownTo')
+          nextProps = { ...nextProps, countdownTimerId: cue.timerId, at, seq };
+      } else if (shouldAutoClearCountdown(s, cue, nextProps.countdownTimerId)) {
         nextProps = { ...nextProps, countdownTimerId: undefined, at, seq };
       }
       if (cue.mediaKind === 'audio') {
@@ -799,6 +818,9 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
       if (nextProps.logo) nextProps = { ...nextProps, logo: false, at, seq };
       return {
         ...out,
+        audio: cue.holdsMusic
+          ? musicWaits(out.audio, at, seq)
+          : slideAudioLayer(out.audio, cue, index, at, seq),
         props: nextProps,
         layers: {
           ...out.layers,
@@ -844,12 +866,10 @@ function shouldAutoClearCountdown(s: LiveState, nextCue: Cue, activeTimerId: str
   if (!prevCue || prevCue.itemId === nextCue.itemId) return false;
   if (prevCue.kind === 'timer') return false;
   const prevItemStartedIt = s.cues.some(
-    (c) => c.itemId === prevCue.itemId && c.kind === 'slide' && c.timerId === activeTimerId,
+    (c) => c.itemId === prevCue.itemId && c.kind !== 'timer' && c.timerId === activeTimerId,
   );
   if (prevItemStartedIt) return true;
-  const prevPres = prevCue.presentationId ? s.resolved?.presentations[prevCue.presentationId] : undefined;
-  const nextPres = nextCue.presentationId ? s.resolved?.presentations[nextCue.presentationId] : undefined;
-  return prevPres?.kind === 'loop' && nextPres?.kind !== 'loop';
+  return prevCue.autoAdvanceMs !== undefined && nextCue.autoAdvanceMs === undefined;
 }
 
 /**
@@ -915,15 +935,34 @@ function slideAudioLayer(
   if (
     a?.slideOwned &&
     a.mediaId === sound.mediaId &&
-    a.state === 'playing' &&
-    index >= a.cueIndex &&
-    index <= (a.untilCue ?? a.cueIndex)
+    // A loop's music that somebody paused stays paused.
+    (a.state === 'playing' || (a.fromCue !== undefined && a.state === 'paused')) &&
+    inSoundRange(a, index)
   ) {
+    if (a.waits && a.state === 'paused') {
+      const { waits: _w, ...rest } = a;
+      return { content: { ...rest, state: 'playing', startedAt: at - a.positionMs }, at, seq };
+    }
     const until = Math.max(a.untilCue ?? a.cueIndex, sound.untilCue);
     return until === a.untilCue ? audio : { ...audio, content: { ...a, untilCue: until } };
   }
   if (sound.start === 'click') return audio;
   return { content: slideSound(sound, index, at), at, seq };
+}
+
+/** Whether a slide-owned sound is heard at cue `index`. */
+const inSoundRange = (a: AudioContent, index: number): boolean =>
+  index >= (a.fromCue ?? a.cueIndex) && index <= (a.untilCue ?? a.cueIndex);
+
+/** The loop's music as a video with sound begins (`Cue.holdsMusic`): it waits, and goes on with the next entry. */
+function musicWaits(audio: LayerState<AudioContent>, at: number, seq: number): LayerState<AudioContent> {
+  const a = audio.content;
+  if (a?.fromCue === undefined || a.state !== 'playing') return audio;
+  return {
+    content: { ...a, state: 'paused', positionMs: Math.max(0, at - a.startedAt), waits: true },
+    at,
+    seq,
+  };
 }
 
 /** A slide's own sound starting at `at` from cue `index`. */
@@ -938,6 +977,7 @@ function slideSound(sound: NonNullable<Cue['slideAudio']>, index: number, at: nu
     ...(sound.gainDb !== undefined ? { gainDb: sound.gainDb } : {}),
     slideOwned: true,
     untilCue: Math.max(index, sound.untilCue),
+    ...(sound.fromCue !== undefined ? { fromCue: sound.fromCue } : {}),
   };
 }
 
@@ -954,13 +994,7 @@ export function pendingSlideSound(
   const sound = s.cues[index]?.slideAudio;
   if (sound?.start !== 'click') return undefined;
   const a = s.audio.content;
-  if (
-    a?.slideOwned &&
-    a.mediaId === sound.mediaId &&
-    index >= a.cueIndex &&
-    index <= (a.untilCue ?? a.cueIndex)
-  )
-    return undefined;
+  if (a?.slideOwned && a.mediaId === sound.mediaId && inSoundRange(a, index)) return undefined;
   return { cueIndex: index, sound };
 }
 
@@ -994,7 +1028,7 @@ function keepSlideAudio(
 ): LayerState<AudioContent> {
   const a = audio.content;
   if (!a?.slideOwned) return audio;
-  return index >= a.cueIndex && index <= (a.untilCue ?? a.cueIndex) ? audio : { content: null, at, seq };
+  return inSoundRange(a, index) ? audio : { content: null, at, seq };
 }
 
 function applyAction(s: LiveState, action: ActionId, at: number): LiveState {
@@ -1139,6 +1173,11 @@ function mediaTransport(
     else if ((k === 'media.pause' || k === 'media.play') && a.state === 'playing')
       c = { ...a, state: 'paused', positionMs: at - a.startedAt };
     if (c === a) return s;
+    // Whoever pressed it decides now, not the video that made it wait.
+    if (c.waits) {
+      const { waits: _w, ...own } = c;
+      c = own;
+    }
     return { ...s, audio: { content: c, at, seq } };
   }
   return s;
@@ -1150,15 +1189,22 @@ export function reduceAll(s: LiveState, events: LiveEvent[]): LiveState {
 }
 
 /**
- * For loop presentations and slides with a timing: when the live slide should auto-advance and to which cue: the next cue of the item
+ * For loops and slides with a timing: when the live cue should auto-advance and to which cue: the next cue of the item
  * that is not hidden, wrapping within the item (a hidden slide a click showed advances too). Returns null
- * when the live cue does not auto-advance, the slide layer is not showing it, or every cue of the item is
- * hidden.
+ * when the live cue does not auto-advance, its layer is not showing it, or every cue of the item is
+ * hidden. A video of a loop moves on when it ends (`media.ended`); this is the latest time for it, in case nobody
+ * reports that, and there is none while it is paused.
  */
 export function autoAdvance(s: LiveState): { dueAt: number; target: number } | null {
   if (s.live === undefined) return null;
   const cue = s.cues[s.live];
   if (!cue?.autoAdvanceMs && !cue?.advanceMs) return null;
+  if (cue.kind === 'media') {
+    const m = s.layers.media.content;
+    if (!m || m.cueIndex !== s.live || m.state !== 'playing' || !cue.autoAdvanceMs) return null;
+    const target = nextInLoop(s, cue);
+    return target === undefined ? null : { dueAt: m.startedAt + cue.autoAdvanceMs, target };
+  }
   const slide = s.layers.slide.content;
   if (!slide || slide.cueIndex !== s.live) return null;
   if (!cue.autoAdvanceMs) {
@@ -1170,13 +1216,19 @@ export function autoAdvance(s: LiveState): { dueAt: number; target: number } | n
     const played = s.step ? s.step.at + (cue.stepMs?.[s.step.n] ?? 0) : 0;
     return { dueAt: Math.max(s.layers.slide.at + cue.advanceMs!, played), target };
   }
+  const target = nextInLoop(s, cue);
+  return target === undefined ? null : { dueAt: s.layers.slide.at + cue.autoAdvanceMs, target };
+}
+
+/** The cue after `cue` in its loop: the next that is not hidden, from the start again after the last; itself when alone. */
+function nextInLoop(s: LiveState, cue: Cue): number | undefined {
   const sameItem = s.cues.filter((c) => c.itemIndex === cue.itemIndex);
   const pos = sameItem.findIndex((c) => c.index === cue.index);
   for (let k = 1; k <= sameItem.length; k++) {
     const c = sameItem[(pos + k) % sameItem.length]!;
-    if (!isHiddenCue(c)) return { dueAt: s.layers.slide.at + cue.autoAdvanceMs, target: c.index };
+    if (!isHiddenCue(c)) return c.index;
   }
-  return null;
+  return undefined;
 }
 
 /** The cue that is live, if any. */

@@ -2,7 +2,7 @@ import { HubConnection, joinState, OutputLink } from '@ordo/client';
 import { type Font, type LiveState, type Media, expandCues, slideContent } from '@ordo/domain';
 import { CONTENT_CASES } from '@ordo/domain/content.test-util.ts';
 import { EMPTY_TELEMETRY, type FromAsset, findSlide, type ToAsset, type ToRender } from '@ordo/renderer';
-import { reduce } from '@ordo/live-state';
+import { initialState, reduce } from '@ordo/live-state';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { liveState, slideLive } from '../../../packages/renderer/src/fixtures.test-util.ts';
 import type { OutputConfigRes } from '@ordo/protocol';
@@ -255,6 +255,45 @@ describe('link worker core', () => {
     expect(ended()[0]!.event.cueIndex).toBe(t.core.state().live);
     t.core.onHost(hostStatus([{}, {}, { key, ended: true, ready: true, durationMs: 60_000 }]));
     expect(ended()).toHaveLength(1);
+    t.close();
+  });
+
+  it('has the next video of a running loop loaded while its slide is on, and says which start has ended', async () => {
+    const t = setup();
+    await t.core.start();
+    t.core.applyConfig(config(true));
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    const was = liveState().resolved!;
+    const loop = {
+      id: 'l',
+      kind: 'loop' as const,
+      defaultSlideMs: 8000,
+      entries: [
+        { id: 'e1', kind: 'presentation' as const, presentationId: 'talk', hiddenSlides: ['t2'] },
+        { id: 'e2', kind: 'media' as const, mediaId: 'vid' },
+      ],
+    };
+    const resolved = { ...was, playlist: { ...was.playlist, items: [loop, was.playlist.items[0]!] } };
+    let s = reduce(initialState(), { k: 'goLive', resolved });
+    const now = Date.now();
+    s = reduce(s, { k: 'go', cueIndex: 0, at: now - 100 });
+    // The song after the loop is armed, so nothing but the loop itself asks for the video.
+    expect(s.cues[s.armed!]!.presentationId).toBe('song');
+    t.hub.emit('state', stateMsg({ ...s, seq: 2 }));
+    await tick();
+    const next = s.cues.findIndex((c) => c.mediaId === 'vid');
+    s = reduce(s, { k: 'go', cueIndex: next, at: now - 60_500 });
+    const startedAt = s.layers.media.content!.startedAt;
+    const loads = JSON.stringify(t.posts.filter((m) => m.t === 'media'));
+    expect(loads).toContain('d2');
+    t.hub.emit('state', stateMsg({ ...s, seq: 3 }));
+    const key = (t.core.introspect() as { keys: { live: { media: string } } }).keys.live.media;
+    t.core.onHost(hostStatus([{}, {}, { key, ended: true, ready: true, durationMs: 60_000 }]));
+    const ended = t.sent
+      .map((m) => (m as { event?: { k: string } }).event)
+      .filter((e) => e?.k === 'media.ended');
+    expect(ended).toEqual([expect.objectContaining({ cueIndex: next, startedAt })]);
     t.close();
   });
 

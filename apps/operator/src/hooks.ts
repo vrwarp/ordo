@@ -1,5 +1,5 @@
 import { hubNow } from '@ordo/client';
-import type { Media, Presentation } from '@ordo/domain';
+import { type Media, type Presentation, deckIdsOf } from '@ordo/domain';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLibrary } from './state/library.ts';
 import { thisIsPhone } from './lib/layout.ts';
@@ -96,7 +96,7 @@ export function useLockedIds(): Set<string> {
   return useMemo(() => {
     const ids = new Set<string>(venue?.presentationIds);
     if (!resolved || isShowPlaylist(resolved.playlist.id)) return ids;
-    for (const it of resolved.playlist.items) if (it.kind === 'presentation') ids.add(it.presentationId);
+    for (const id of deckIdsOf(resolved.playlist)) ids.add(id);
     return ids;
   }, [resolved, venue]);
 }

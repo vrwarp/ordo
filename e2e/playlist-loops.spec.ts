@@ -1,0 +1,179 @@
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { expect, type Page, test } from '@playwright/test';
+import { json, SONG } from './helpers.ts';
+import { HubProcess } from './hubproc.ts';
+import { portOf } from './ports.ts';
+import { ffmpeg } from './pptxdecks.ts';
+
+/**
+ * Loops of a playlist (design/37), from the empty one to the screen: made with the button, filled by dragging, by the
+ * browser and by the menu, copied into another playlist, and played: a deck, a video that goes on when it ends, and
+ * round again.
+ */
+const PORT = portOf('playlist-loops');
+const op = `http://op.localhost:${PORT}`;
+const api = `http://localhost:${PORT}/api/v1`;
+const OUT = 'test-results/playlist-loops';
+
+type Item = { id: string; kind: string; presentationId?: string; entries?: Item[] };
+
+test('a loop is made in the playlist, filled by drag, browser and menu, and plays round with its video', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  rmSync(OUT, { recursive: true, force: true });
+  mkdirSync(OUT, { recursive: true });
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    expect((await page.request.post(`${api}/auth/pin`, { data: { pin: '246810' } })).ok()).toBe(true);
+    const deck = (title: string) =>
+      json<{ id: string }>(
+        page.request.post(`${api}/presentations`, {
+          data: {
+            title,
+            kind: 'slides',
+            sections: [{ id: 's', label: 'Slides', short: 'S', slides: [{ id: `${title}-1`, objects: [] }] }],
+          },
+        }),
+      );
+    const [welcome, camp] = [await deck('Welcome'), await deck('Camp')];
+    const song = await json<{ id: string }>(
+      page.request.post(`${api}/import/songselect`, { data: { text: SONG } }),
+    );
+    const clip = `${OUT}/clip.mp4`;
+    ffmpeg([
+      ...['-y', '-f', 'lavfi', '-i', 'color=c=blue:s=640x360:r=25:d=2'],
+      ...['-c:v', 'libx264', '-pix_fmt', 'yuv420p', clip],
+    ]);
+    const made = await page.request.post(`${api}/media`, {
+      multipart: {
+        file: { name: 'Clip.mp4', mimeType: 'video/mp4', buffer: readFileSync(clip) },
+        isBackground: 'false',
+      },
+    });
+    expect(made.ok(), await made.text()).toBe(true);
+    const video = [await made.json()].flat()[0] as { id: string };
+    await expect
+      .poll(async () => (await json<{ state: string }>(page.request.get(`${api}/media/${video.id}`))).state, {
+        timeout: 60_000,
+      })
+      .toBe('ready');
+    const list = (name: string, items: object[]) =>
+      json<{ id: string }>(page.request.post(`${api}/playlists`, { data: { name, items } }));
+    const pl = await list('Sunday', [
+      { id: 'i-song', kind: 'presentation', presentationId: song.id },
+      { id: 'i-welcome', kind: 'presentation', presentationId: welcome.id },
+      { id: 'i-camp', kind: 'presentation', presentationId: camp.id },
+    ]);
+    const next = await list('Next Sunday', []);
+    const items = async (id = pl.id) =>
+      (await json<{ items: Item[] }>(page.request.get(`${api}/playlists/${id}`))).items;
+    const shape = async (id?: string) =>
+      (await items(id)).map((it) => (it.kind === 'loop' ? it.entries!.map((e) => e.id) : it.id));
+
+    await page.goto(`${op}/#/playlists/${pl.id}`);
+    await page.locator('input.pin').fill('246810');
+    await page.getByRole('button', { name: 'OK' }).click();
+    await page.evaluate((id) => {
+      location.hash = `#/playlists/${id}`;
+    }, pl.id);
+    const row = (id: string) => page.locator(`[data-playlist-item="${id}"]`);
+    await expect(row('i-camp')).toBeVisible({ timeout: 20_000 });
+
+    // Empty, right after the item that is chosen.
+    await row('i-song').click();
+    await page.getByRole('tab', { name: 'Loops, timers…' }).click();
+    await page.getByRole('button', { name: 'Add loop' }).click();
+    const end = page.locator('[data-loop-end]');
+    await expect(end).toHaveText('Drag decks, videos and pictures here');
+    await expect.poll(async () => (await items())[1]?.kind).toBe('loop');
+
+    // Dragged in with the mouse.
+    await dragOnto(page, 'i-welcome', end);
+    await expect.poll(() => shape()).toEqual(['i-song', ['i-welcome'], 'i-camp']);
+    await expect(row('i-welcome')).toHaveAttribute('data-in-loop', /.+/);
+
+    // With something of the loop chosen, what the browser adds goes into it.
+    await row('i-welcome').click();
+    await page.getByRole('tab', { name: 'Media', exact: true }).click();
+    await page.getByText('Clip', { exact: false }).last().dblclick();
+    await expect.poll(async () => (await items())[1]?.entries?.length).toBe(2);
+
+    // By the menu: in, and out again; and a deck on its own as a loop, and back.
+    const menu = async (id: string, ...names: string[]) => {
+      await row(id).click({ button: 'right' });
+      for (const n of names) await page.getByRole('menuitem', { name: n }).click();
+    };
+    await menu('i-camp', 'Move into loop', 'Welcome');
+    await expect.poll(async () => (await items())[1]?.entries?.length).toBe(3);
+    await menu('i-camp', 'Take out of the loop');
+    await expect.poll(async () => (await shape()).at(-1)).toBe('i-camp');
+    await page.locator('.prop-section-title, .row').getByRole('button', { name: 'Play as a loop' }).click();
+    await expect.poll(async () => (await items()).at(-1)?.kind).toBe('loop');
+    await menu('i-camp', 'Play by hand');
+    await expect.poll(async () => (await shape()).at(-1)).toBe('i-camp');
+
+    // Its own time and music are in its settings.
+    const loopId = (await items())[1]!.id;
+    await row(loopId).click();
+    await page.getByLabel('Loop title').fill('Before the service');
+    const each = page.getByLabel('Seconds for each slide');
+    await each.fill('2');
+    await each.press('Enter');
+    await expect(row(loopId)).toContainText('Loop · 1 deck, 1 video · 0:04 a round');
+    await expect
+      .poll(async () => (await items())[1])
+      .toMatchObject({ title: 'Before the service', defaultSlideMs: 2000 });
+
+    // The same loop for the next service.
+    await page.evaluate((id) => {
+      location.hash = `#/playlists/${id}`;
+    }, next.id);
+    await page.getByRole('tab', { name: 'Loops, timers…' }).click();
+    await page.getByRole('button', { name: 'Copy a loop from another playlist…' }).click();
+    await page.locator('[data-copy-loop] .loop-pick').first().click();
+    await expect.poll(async () => (await items(next.id))[0]?.entries?.length).toBe(2);
+    const ids = [...(await items()), ...(await items(next.id))].flatMap((it) => [
+      it.id,
+      ...(it.entries ?? []).map((e) => e.id),
+    ]);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    // Live: the deck, the video, and the deck again. No screen is open that could say that the video is over.
+    const event = async (e: object) => {
+      const r = await page.request.post(`${api}/live/events`, {
+        data: { id: `loops-${Math.random()}`, event: e },
+      });
+      expect(r.ok(), await r.text()).toBe(true);
+    };
+    await event({ k: 'goLive', playlistId: next.id });
+    await event({ k: 'go', cueIndex: 0, at: Date.now() });
+    const live = async () =>
+      (await json<{ state: { live?: number } }>(page.request.get(`${api}/live`))).state.live;
+    await expect.poll(live, { timeout: 10_000 }).toBe(1);
+    await expect.poll(live, { timeout: 10_000 }).toBe(0);
+    await page.evaluate(() => {
+      location.hash = '#/live';
+    });
+    await expect(page.locator('[data-looping-pill]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-loop-entry]')).toHaveCount(2);
+    await event({ k: 'endService', at: Date.now() });
+    expect(errors).toEqual([]);
+  } finally {
+    hub.kill();
+  }
+});
+
+async function dragOnto(page: Page, id: string, to: ReturnType<Page['locator']>): Promise<void> {
+  const from = (await page.locator(`[data-playlist-item="${id}"]`).boundingBox())!;
+  const at = (await to.boundingBox())!;
+  await page.mouse.move(from.x + 90, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 90, from.y + from.height / 2 - 8, { steps: 3 });
+  await page.mouse.move(at.x + 90, at.y + at.height / 2, { steps: 10 });
+  await page.mouse.move(at.x + 90, at.y + 2, { steps: 3 });
+  await page.mouse.up();
+}

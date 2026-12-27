@@ -56,7 +56,7 @@ export function timerOptions(playlists: readonly Playlist[]): { value: string; l
     p.items.flatMap((it) => {
       const label = (t: TimerSpec) => `${timerName(t)} (${p.name})`;
       if (it.kind === 'timer') return [{ value: it.id, label: label(it.timer) }];
-      if (it.kind === 'presentation' && it.countdownTimer)
+      if ((it.kind === 'presentation' || it.kind === 'loop') && it.countdownTimer)
         return [{ value: `${it.id}-timer`, label: label(it.countdownTimer) }];
       return [];
     }),
