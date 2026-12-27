@@ -10,7 +10,9 @@ Packages and apps involved:
 - `packages/client`: `decks` as a role host.
 
 Status: phases A and B are built (2026-12-24; §4.1, §4.2), without their gates: no trial with two people, no external scan,
-no check in PowerPoint itself. Phase E is built (2026-12-25; §4.8), also without its gate. Phases C and D are proposed. The journeys J1 to J23 are in
+no check in PowerPoint itself. Phase E is built (2026-12-25; §4.8), also without its gate. Of phase C, W7
+and most of W9 are built; left are shows without the internet (W8), Rehearse, handouts and "Download the original" (W9). Of phase D, adding a
+deck to a service is built, from Booth; the rest is proposed (W10). The journeys J1 to J23 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
 this document, which put a Present mode inside the operator app.
 
@@ -123,7 +125,7 @@ Sizes are Claude Code sessions, as in [milestones.md](../milestones.md), and are
 
 ### W2. Home and import (J1, J8)
 
-- Recent decks (this device's), folders and search. A deck is a presentation of kind `slides` or `loop`; songs
+- Recent decks (this device's), folders and search. A deck is a presentation of kind `slides`; songs
   are not listed, and search does not find them.
 - New (W3's starting decks), Import (.pptx, .pdf), and per deck: Present, Edit, Make a copy, Move, Remove… (Archive or Delete).
 - Import reuses the browser parse and the import card (design/15 "PowerPoint imports"), without its LibreOffice
@@ -263,7 +265,9 @@ prevents loss, so a lock that fails never costs work.
   fonts to delete, settings or live routes. The hub enforces it on every route and leaves songs out of the
   library it sends. It amends ADR 0010.
 - **Before leaving.** "Keep on this computer" for a deck: the offline download of design/17 (`offlineDownload`),
-  given one deck. The show then runs with no connection.
+  given one deck. The show then runs with no connection. It keeps what a show of the deck resolves to (`resolveShow`), so videos
+  come along and "Repeat" (design/37 §5) works from it too. A drawn countdown (design/38) has two pictures and `manifestFiles` lists the
+  one the screens need; its small picture for the presenter view and the slide list (`stillFile`) has to be added.
 - **Size.** 4 and the decision record.
 
 ### W9. PowerPoint habits, and rehearsal (J9, J10, J12)
@@ -272,23 +276,24 @@ prevents loss, so a lock that fails never costs work.
   recorded so a re-import does not double them.
 - **Timed decks.** _Done in 0.30.0._ "Use slide timings" lets a `slides` deck advance by itself and stop at the end.
 - **Rehearse.** The presenter view with a timer and no audience window: total time and time per slide. Works on
-  an iPad.
+  an iPad. It can offer to keep the times as each slide's "Moves on after", which every deck has since design/37.
 - **Handouts** (three or six slides to a page), and "Download the original" for an imported file.
 - **Size.** 7.
 
 ### W10. Sunday (J5, J6, J7)
 
-- **Add to a service.** In Decks, add the deck to a playlist that is not live. Booth gets the deck itself and not a copy, once it is
-  shared with Booth (design/34 §4.4).
+- **Add to a service.** _Done, from Booth's side (design/34 §4.4)._ Share in Decks offers Booth, and the playlist lists a person's own
+  decks with "Share with Booth and add". Booth gets the deck itself and not a copy. Decks has no list of playlists.
 - **Edits and late decks during a service.** An operate session may save a deck the live service uses, while the
   service keeps its frozen copy; Booth then goes live again with W7's carry-over, prepared beside the running
   service as today. Imports are accepted from a computer that runs no screens, with heavy jobs held until End
-  service. Amends ADR 0007 and ADR 0015.
+  service. A deck may be in a loop as well as in an item of its own (design/37), so what is live is asked with `decksOf`, and going
+  live again must leave a running loop where it is. Amends ADR 0007 and ADR 0015.
 - **The speaker drives.** Booth marks an item "Speaker drives" and shows a short code; the speaker enters it in
   Decks and gets the presenter view of W7 for that item. Decks sends "go to cue N, expecting M"; the booth computer
   decides, as for a Stream Deck press, and drops anything late, repeated or outside the item. Booth's keys always
   win, and one key takes the item back. Decks draws the slides from its own copy of the library, so it needs from
-  the hub only the item's position. Reverses a "Not now" of design/28 §11.
+  the hub only the item's position. Only for a deck played by hand: a loop plays itself. Reverses a "Not now" of design/28 §11.
 - **Size.** 13 and two decision records.
 
 ### W11. Beyond the team (J11, J12, J13)
