@@ -397,8 +397,14 @@ export function runStyle(
   if (sym) out.sym = sym;
   const outline = textOutline(ctx, firstChildOf(props, 'a:ln'));
   if (outline) out.outline = outline;
-  const shadow = readShadow(child(firstChildOf(props, 'a:effectLst'), 'a:outerShdw'), ctx.color);
+  const effects = firstChildOf(props, 'a:effectLst');
+  // A slanted or squashed shadow lies thin at the letters' feet; drawn as a plain one it is a second copy of the words.
+  const cast = child(effects, 'a:outerShdw');
+  const shadow = slanted(cast) ? undefined : readShadow(cast, ctx.color);
   if (shadow) out.shadow = shadow;
+  const halo = child(effects, 'a:glow');
+  const radius = emu(num(halo?.attrs.rad), 0);
+  if (halo && radius > 0) out.glow = { radius, color: colorIn(halo, ctx.color) ?? BLACK };
   if (lang) out.lang = lang.slice(0, 35);
   const highlight = colorIn(firstChildOf(props, 'a:highlight'), ctx.color);
   if (highlight) out.highlight = highlight;
@@ -433,6 +439,12 @@ function textOutline(ctx: SlideCtx, ln: XNode | undefined): Line | undefined {
   const fill = readFill(ln, ctx.color);
   if (!fill || fill.kind === 'none') return undefined;
   return { width: emu(num(ln.attrs.w), DEFAULT_OUTLINE_EMU), fill };
+}
+
+/** Whether a shadow is thrown in perspective: skewed, or not as tall as what casts it. */
+function slanted(sh: XNode | undefined): boolean {
+  const a = sh?.attrs;
+  return !!a && (!!num(a.kx) || !!num(a.ky) || Math.abs(num(a.sy) ?? 100_000) < 50_000);
 }
 
 /** An `a:outerShdw` (of an effect list), its colour resolved; black when it names none. */

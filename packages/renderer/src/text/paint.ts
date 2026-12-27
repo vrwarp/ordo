@@ -17,7 +17,7 @@ import { notePainter } from './painterLoaders.ts';
 import { castReducedGlow, glowReducedBlur } from './glowBlur.ts';
 import { glowAroundOutline } from './glowOutline.ts';
 import { aheadOf, drawPictured } from './pictures.ts';
-import { segText } from './segments.ts';
+import { segCaps, segText } from './segments.ts';
 import { castOf, castShows, paintShows, setOutlineJoin, shadowAlone } from './stroke.ts';
 import type { FontEnv, RichLayout, RunStyle } from './types.ts';
 
@@ -859,7 +859,7 @@ function buildPlan(o: TextObject, l: RichLayout): PaintPlan {
       const x0 = Math.max(s.x, left);
       const x1 = Math.min(s.x + s.w, right);
       const y = line.baseline + s.shift;
-      const F = s.sizePx;
+      const F = s.sizePx / (s.capScale ?? 1); // a line under small capitals is as thick as under the others
       if (st.highlight && st.highlight.a > 0)
         marks.add(
           plan.highlights,
@@ -888,7 +888,7 @@ function buildPlan(o: TextObject, l: RichLayout): PaintPlan {
         );
       if (st.strike)
         marks.add(plan.decorations, 's', i, x0, x1, y - STRIKE_RISE * F - t / 2, t, css(st.color), shadow);
-      const text = segText(o.text, s.start, s.end, st.caps);
+      const text = segText(o.text, s.start, s.end, segCaps(s, st.caps));
       if (!text.trim()) return;
       const grad = plan.paint !== null && (s.run < 0 || o.runs?.[s.run]?.color === undefined);
       plan.glyphs.push({

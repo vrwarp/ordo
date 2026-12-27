@@ -47,11 +47,14 @@ const keyOf = (s: Slide, progressLook?: boolean) =>
 describe('PROGRESS_LOOK_ON in the key rows', () => {
   it('a shadowed chart carries chartShadow in its sig while on; a chart without a shadow does not', () => {
     // N7's chartLook (CHART_LOOK_ON, default on) marks this bar chart too; it is off here, where the shadow is the subject.
-    const sw = { chartLook: false };
+    // So does chartPpt (CHART_PPT_ON).
+    const sw = { chartLook: false, chartPpt: false };
     expect(sigMarks(chartOf(true), sw)).toEqual({ drawn: ['chartDraw', 'chartShadow'] });
     expect(sigMarks(chartOf(true), { ...sw, progressLook: false })).toEqual({ drawn: ['chartDraw'] });
     expect(sigMarks(chartOf(false), sw)).toEqual({ drawn: ['chartDraw'] });
-    expect(sigMarks(chartOf(true), {})).toEqual({ drawn: ['chartDraw', 'chartLook', 'chartShadow'] });
+    expect(sigMarks(chartOf(true), {})).toEqual({
+      drawn: ['chartDraw', 'chartLook', 'chartPpt', 'chartShadow'],
+    });
   });
   it('the keys task keys without the shadow when told the switch is off', () => {
     const s = chartOf(true);

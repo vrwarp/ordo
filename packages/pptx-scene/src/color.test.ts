@@ -806,6 +806,15 @@ describe('fills', () => {
       picture: { part: 'ppt/media/image1.png' },
     });
     expect(readFill(xml('<p:spPr><a:blipFill/></p:spPr>'), CTX)).toEqual({ kind: 'none' });
+    // A gradient multiplied over the picture is the shape's look (Office's Concourse theme); any other overlay is not read.
+    const over = (blend: string) =>
+      `<p:spPr><a:blipFill/><a:effectLst><a:fillOverlay blend="${blend}"><a:gradFill><a:gsLst>` +
+      `<a:gs pos="0">${srgb('FF0000')}</a:gs><a:gs pos="100000">${srgb('0000FF')}</a:gs></a:gsLst></a:gradFill></a:fillOverlay></a:effectLst></p:spPr>`;
+    expect(readFill(xml(over('mult')), CTX, blip)).toMatchObject({
+      kind: 'gradient',
+      stops: [{ at: 0 }, { at: 1 }],
+    });
+    expect(readFill(xml(over('screen')), CTX, blip)).toMatchObject({ kind: 'picture' });
     expect(readFill(xml('<p:spPr><a:xfrm/></p:spPr>'), CTX)).toBeUndefined();
     expect(readFill(undefined, CTX)).toBeUndefined();
   });

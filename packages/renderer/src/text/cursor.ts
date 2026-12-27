@@ -8,7 +8,7 @@ import { currentFontEnv } from './fonts.ts';
 import { itemize, resolveRunStyle } from './itemize.ts';
 import { measurerFor } from './measure.ts';
 import { clampTextObject, fitSource, isRichText, layoutRich } from './rich.ts';
-import { segText } from './segments.ts';
+import { segCaps, segText } from './segments.ts';
 import type { FontEnv } from './types.ts';
 import { snapCodePoint } from './wordRange.ts';
 
@@ -114,7 +114,7 @@ function richEditableLines(ctx: Ctx2D, o: TextObject, env: FontEnv): EditableLin
         prefixWidth: (offset: number) => {
           if (offset <= seg.start) return 0;
           if (offset >= seg.end) return seg.w;
-          const str = segText(c.text, seg.start, offset, rs.caps);
+          const str = segText(c.text, seg.start, offset, segCaps(seg, rs.caps));
           if (!str) return 0;
           const w = m.width(seg.font, dir, rs.lang, spacing, str) + spacing;
           return Math.max(0, Math.min(seg.w, w));

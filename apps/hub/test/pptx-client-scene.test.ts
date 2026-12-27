@@ -48,7 +48,8 @@ import {
   type SceneTaskInput,
 } from '../src/pptx/shared.ts';
 import { startHub } from './helpers.ts';
-import { storeDeck, zipDeck } from './pptx-helpers.ts';
+import { storeDeck, waitJob, zipDeck } from './pptx-helpers.ts';
+import { brush, emf as metafile, i } from '@ordo/pptx-scene/metafile/metafile.test-util.ts';
 import { nameGeoms } from '../src/pptx/geoms.ts';
 import { sceneTask } from '../src/pptx/sceneTask.ts';
 
@@ -781,6 +782,49 @@ describe('a scene whose table cells need a script face only this computer has (r
       await hub.cleanup();
     }
   }, 180_000);
+});
+
+describe('metafiles in a scene (design/27 "Metafiles drawn by ordo")', () => {
+  it('is used when the browser drew the ones this hub draws, else the hub parses the deck itself', async () => {
+    const parts = new Map(
+      buildDeck({
+        slides: [
+          {
+            shapes: pic({ id: 2, x: IN, y: IN, cx: 2 * IN, cy: IN, rId: 'rId2' }),
+            rels: [imageRel('rId2', 'image1.emf')],
+          },
+        ],
+        media: { 'ppt/media/image1.emf': metafile(200, 100, [...brush(1, 255), [43, i(10, 10, 90, 40)]]) },
+      }),
+    );
+    const hub = await startHub();
+    try {
+      const file = await zipDeck(parts, dir, 'metafile.pptx');
+      const hash = await storeDeck(hub, file);
+      const { scene: s } = await parsePptxScene(new Uint8Array(readFileSync(file)), { libreoffice: true });
+      expect(s.metafiles).toEqual(['ppt/media/image1.emf']);
+      const { metafiles: _, ...none } = s;
+      for (const [sent, used] of [
+        [s, true],
+        [none, false],
+      ] as const) {
+        const tmp = hub.store.tmpPath('json');
+        writeFileSync(tmp, JSON.stringify(sent));
+        const sceneHash = (await hub.store.put(tmp, { ext: 'json', mime: 'application/json' })).hash;
+        const { id } = await hub.imports.pptx.queueNative(hash, 'metafile.pptx', {}, sceneHash);
+        const j = await waitJob(hub, id, 60_000);
+        expect(j.state, j.error).toBe('done');
+        const log = j.log.join('\n');
+        expect(/drew other metafiles than this hub: parsed here/.test(log), log).toBe(!used);
+        const slide = hub.lib.presentations.must((j.result as PptxNativeResult).presentationId).sections[0]!
+          .slides[0]!;
+        const img = slide.objects.find((o) => o.type === 'image')!;
+        expect(hub.lib.media.must(img.mediaId).original.mime).toBe('image/svg+xml');
+      }
+    } finally {
+      await hub.cleanup();
+    }
+  }, 120_000);
 });
 
 describe('the pictures of many-point shapes in a scene (Q53, C-SR10, H4)', () => {

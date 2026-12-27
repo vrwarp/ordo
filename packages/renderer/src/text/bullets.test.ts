@@ -66,6 +66,63 @@ describe('bullets of an imported text (`pptText`)', () => {
   });
 });
 
+describe("an imported text's room, as PowerPoint measures it (`TEXT_PPT_ON`)", () => {
+  const lay = (o: TextObject) => layoutRich(testMeasurer(), o, LEGACY_FONT_ENV);
+  const office = { lineModel: 'office', pptText: true } as const;
+
+  it("draws raised text at two thirds of its size; ordo's own text keeps 0.58", () => {
+    const at = (style: Partial<TextStyle>) =>
+      lay(obj('17 For', { runs: [{ start: 0, end: 2, baseline: 0.3 }] }, style)).lines[0]!.segs[0]!.sizePx;
+    expect(at(office)).toBeCloseTo((20 * 2) / 3, 9);
+    expect(at({ lineModel: 'office' })).toBeCloseTo(20 * 0.58, 9);
+    expect(at({})).toBeCloseTo(20 * 0.58, 9);
+  });
+
+  it("draws small capitals as capitals at 80 %, in a line as tall as the run's own size", () => {
+    const o = obj('the Lord', { runs: [{ start: 4, end: 8, caps: 'small', underline: true }] }, office);
+    const l = lay(o);
+    expect(l.lines[0]!.segs.map((s) => [o.text.slice(s.start, s.end), s.sizePx])).toEqual([
+      ['the ', 20],
+      ['L', 20],
+      ['ord', 16],
+    ]);
+    const all = obj('ord', { runs: [{ start: 0, end: 3, caps: 'small' }] }, office);
+    expect(lay(all).lines[0]!.height).toBeCloseTo(lay(obj('ord', {}, office)).lines[0]!.height, 9);
+    const ctx = recordingCtx();
+    drawRichText(ctx, o, 1, LEGACY_FONT_ENV);
+    const drawn = JSON.stringify(ctx.ops);
+    expect(drawn).toMatch(/"L".*"ORD"/s);
+    expect(drawn).not.toContain('small-caps');
+  });
+
+  it("makes a shrinking box's lines as tall as their own letters", () => {
+    const heights = (style: Partial<TextStyle>) =>
+      lay(
+        obj(
+          'big\nsmall',
+          { runs: [{ start: 4, end: 9, sizeScale: 0.5 }], paras: [null, { soft: true }] },
+          style,
+        ),
+      ).lines.map((l) => l.height);
+    const [big, small] = heights({ ...office, autofit: 'shrink' });
+    expect(small).toBeCloseTo(big! / 2, 9);
+    const [a, b] = heights({ lineModel: 'office', autofit: 'shrink' });
+    expect(b).toBeCloseTo(a!, 9);
+  });
+
+  it('starts the words after a blank bullet wider than its hanging indent, and draws nothing for it', () => {
+    const start = (char: string, hang: number, style: Partial<TextStyle>) => {
+      const paras = [{ bullet: { char }, indentPx: hang, firstLinePx: -hang }];
+      return lay(obj('Word', { paras: paras as never }, style)).lines[0]!.x;
+    };
+    // A bullet is 10 px wide here, at 20 px: past the 4 px indent, within the 30 px one.
+    expect(start(' ', 4, office)).toBeCloseTo(start('-', 4, office), 9);
+    expect(start(' ', 4, office)).toBeGreaterThan(4);
+    expect(start(' ', 30, office)).toBeCloseTo(30, 9);
+    expect(start(' ', 4, {})).toBeCloseTo(0, 9); // no bullet: the first line hangs
+  });
+});
+
 describe('paraBullets', () => {
   it('numbers verses from startAt, skipping empty and soft paragraphs', () => {
     const o = obj('For God\n\nso loved\nthe world', {

@@ -30,8 +30,15 @@ import {
 } from './emit-ctx.ts';
 import { lenPx, multiply, ptPx } from './frame.ts';
 import { textRectOf } from './geom.ts';
-import type { Frame, Para, RunStyle, ShapeElement, TextBody } from './ir.ts';
-import { EMU_PER_PT } from './ir.ts';
+import {
+  EMU_PER_PT,
+  type Frame,
+  type Para,
+  type RunStyle,
+  type ShapeElement,
+  type TextBody,
+  TURNED_VERT,
+} from './ir.ts';
 import { richText } from './richtext.ts';
 
 /** Longest text an ordo `TextObject` holds (`@ordo/domain` MAX.text). */
@@ -174,14 +181,9 @@ export function textObject(ctx: EmitCtx, e: ShapeElement, shapeVisible: boolean)
           ? insetBox(box, -g, 0, 0, 0)
           : insetBox(box, -g / 2, 0, -g / 2, 0);
   }
-  if (
-    body.vert === 'vert' ||
-    body.vert === 'eaVert' ||
-    body.vert === 'mongolianVert' ||
-    body.vert === 'vert270'
-  )
-    box = quarterTurn(box, body.vert === 'vert270' ? -90 : 90);
-  if (body.vert || (body.warp && !warpWritten(ctx, body)) || body.numCol)
+  const turn = turnOf(body);
+  if (turn) box = quarterTurn(box, turn);
+  if ((body.vert && !TURNED_VERT.has(body.vert)) || (body.warp && !warpWritten(ctx, body)) || body.numCol)
     ctx.log('vertical, warped, or multi-column text is drawn as plain text');
 
   const face = scriptOf(dom.text);
@@ -219,12 +221,28 @@ export function textObject(ctx: EmitCtx, e: ShapeElement, shapeVisible: boolean)
   return { id: ctx.newId(), type: 'text', box: clampBox(box), text, style, opacity: 1 };
 }
 
+/** The quarter turn a vertical body is laid out with: along the shape's height, or none. */
+function turnOf(body: TextBody): 90 | -90 | undefined {
+  if (body.vert === 'vert270') return -90;
+  return body.vert === 'vert' || body.vert === 'eaVert' || body.vert === 'mongolianVert' ? 90 : undefined;
+}
+
+/**
+ * A shape's insets as those of its turned text: at 90 the text starts at the shape's top and its first line
+ * lies along the right side; at -90 it starts at the bottom, its first line along the left side.
+ */
+function turnedInsets(i: TextBody['insets'], turn: 90 | -90): TextBody['insets'] {
+  return turn === 90 ? { l: i.t, t: i.r, r: i.b, b: i.l } : { l: i.b, t: i.l, r: i.t, b: i.r };
+}
+
 /**
  * A body as a rich `TextObject` (`richtext.ts`): the box is the shape's text rectangle (the preset's, turned
  * a quarter for vertical text), the insets and paragraph margins are written as they are.
  */
 function richTextObject(ctx: EmitCtx, e: ShapeElement, shapeVisible: boolean): TextObject | undefined {
-  const body = e.text!;
+  // The insets of a turned body are the shape's sides (a:bodyPr lIns is its left): turned with the text.
+  const turn = turnOf(e.text!);
+  const body = turn ? { ...e.text!, insets: turnedInsets(e.text!.insets, turn) } : e.text!;
   // Past the slide's budget the text is written without runs and paragraph styles (picture class anyway).
   const over = overText(ctx);
   const rich = richText(body, {
@@ -239,14 +257,8 @@ function richTextObject(ctx: EmitCtx, e: ShapeElement, shapeVisible: boolean): T
   });
   if (!rich) return undefined;
   let box = textBox(ctx, e);
-  if (
-    body.vert === 'vert' ||
-    body.vert === 'eaVert' ||
-    body.vert === 'mongolianVert' ||
-    body.vert === 'vert270'
-  )
-    box = quarterTurn(box, body.vert === 'vert270' ? -90 : 90);
-  if (body.vert || body.warp || body.numCol)
+  if (turn) box = quarterTurn(box, turn);
+  if ((body.vert && !TURNED_VERT.has(body.vert)) || body.warp || body.numCol)
     ctx.log('vertical, warped, or multi-column text is drawn as plain text');
   const o: TextObject = {
     id: ctx.newId(),

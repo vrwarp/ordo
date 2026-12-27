@@ -1,3 +1,4 @@
+import { PPT_RAISED_SCALE, TEXT_PPT_ON } from '@ordo/domain/textPpt.ts';
 import type { TextObject, TextStyle } from '@ordo/domain';
 import { officeAscent } from '@ordo/domain/officeAscent.ts';
 
@@ -88,7 +89,7 @@ import type {
  *   pitch `p × 1.2F` (the same meaning as in the office model), `lineSpacingPx` the exact pitch.
  * - 'office': `officeLine` (office.ts), with the box's `lineHeight` / 1.2 as the proportion of paragraphs
  *   that set none.
- * Raised and lowered runs are drawn at 0.58 × their size (at least 4 px), shifted by baseline × size, and
+ * Raised and lowered runs are drawn at 0.58 × their size (2/3 in an imported text, `TEXT_PPT_ON`; at least 4 px), shifted by baseline × size, and
  * never grow the line. A bullet is drawn at `sizePct` × F within 4-1,000 px, in the paragraph's direction
  * and its first run's language (an Arabic or Hebrew number reads as its paragraph does: '.1' for '1.'). Space before and after a paragraph are not drawn before the first or after the last; in the office
  * model they are scaled by the autofit spacing scale k, as are proportional and exact spacing; at
@@ -172,9 +173,13 @@ type Measured = {
   cuts?: { list: ClusterCuts; base: number };
 };
 
-/** The drawn size of a run `sz` px after autofit: 0.58 × for a raised or lowered run, at least 4 px. */
-function drawnPx(sz: number, baseline: number): number {
-  return baseline ? Math.max(CLAMP.minFontPx, sz * SCRIPT_SCALE) : sz;
+/**
+ * The drawn size of a run `sz` px after autofit: for a raised or lowered run `script` × it (0.58, PowerPoint's 2/3 in an
+ * imported text), for a small capital `capScale` × it, at least 4 px.
+ */
+function drawnPx(sz: number, st: RunStyle, script: number): number {
+  const k = (st.baseline ? script : 1) * (st.capScale ?? 1);
+  return k === 1 ? sz : Math.max(CLAMP.minFontPx, sz * k);
 }
 
 /** A bullet's size: `sizePct` × the paragraph's main size, within the render bounds (4-1,000 px). */
@@ -403,6 +408,9 @@ function flowParas(
   // Font strings by run style, size and script: an emergency break asks for the same one on every line.
   const fonts = new Map<RunStyle, Map<number, Map<string, string>>>();
   const asWide = office && style.pptText ? ({ asWide: true } as const) : {};
+  // PowerPoint sizes a shrinking box's lines by their own letters too (`TEXT_PPT_ON`).
+  const ownLines = TEXT_PPT_ON && style.pptText === true;
+  const scriptScale = TEXT_PPT_ON && office && style.pptText ? PPT_RAISED_SCALE : SCRIPT_SCALE;
   const fontOf = (st: RunStyle, script: string, sizePx: number): string => {
     let bySize = fonts.get(st);
     if (!bySize) fonts.set(st, (bySize = new Map()));
@@ -426,15 +434,15 @@ function flowParas(
   };
   /** Width of `s` drawn in run style `st`, measured at the scale `f`. */
   const measureAt = (st: RunStyle, script: string, dir: 'ltr' | 'rtl', s: string, f: FitScale): number => {
-    const px = drawnPx(size(st.sizePx, f), st.baseline);
+    const px = drawnPx(size(st.sizePx, f), st, scriptScale);
     return m.width(fontOf(st, script, px), dir, st.lang, st.letterSpacing, s);
   };
   /** Width of `s` drawn in run style `st` at the layout's size: measured, or scaled from `base`. */
   const widthOf = (st: RunStyle, script: string, dir: 'ltr' | 'rtl', s: string): number => {
     if (!base) return measureAt(st, script, dir, s, fit);
     const w = measureAt(st, script, dir, s, base);
-    const ref = drawnPx(size(st.sizePx, base), st.baseline);
-    return linearWidth(w, ref, drawnPx(size(st.sizePx, fit), st.baseline), st.letterSpacing, s);
+    const ref = drawnPx(size(st.sizePx, base), st, scriptScale);
+    return linearWidth(w, ref, drawnPx(size(st.sizePx, fit), st, scriptScale), st.letterSpacing, s);
   };
   /** A piece's drawn string and its width without the trailing whitespace, measured at `f`. */
   const pieceWidths = (piece: Piece, st: RunStyle, f: FitScale): { w: number; t: number } => {
@@ -452,7 +460,7 @@ function flowParas(
   const measure = (piece: Piece, sr: StyleRun, keep = true): Measured => {
     const st = sr.style;
     const sz = size(st.sizePx, fit);
-    const sizePx = drawnPx(sz, st.baseline);
+    const sizePx = drawnPx(sz, st, scriptScale);
     let w: number;
     let t: number;
     if (base) {
@@ -461,7 +469,7 @@ function flowParas(
       if (!b) {
         const gaps = (e: number) =>
           st.letterSpacing ? st.letterSpacing * spacingGaps(segText(text, piece.start, e, st.caps)) : 0;
-        const refPx = drawnPx(size(st.sizePx, base), st.baseline);
+        const refPx = drawnPx(size(st.sizePx, base), st, scriptScale);
         b = { ...pieceWidths(piece, st, base), refPx, sw: gaps(piece.end), st: gaps(piece.trail) };
         if (keep) shared.bases.set(piece, b);
       }
@@ -507,7 +515,7 @@ function flowParas(
       kept = { q, ref: base, k: joined() };
       shared.kerns.set(p, kept);
     }
-    return kept.k * (c.sizePx / drawnPx(size(st.sizePx, base), st.baseline));
+    return kept.k * (c.sizePx / drawnPx(size(st.sizePx, base), st, scriptScale));
   };
 
   const lines: LaidLine[] = [];
@@ -845,11 +853,12 @@ function flowParas(
       // paragraph's main size (LibreOffice's editeng sizes each line by the portions on it): a citation in a
       // smaller size than the paragraph's first run that wraps onto lines of its own makes short lines
       // (dense-b B, Matthew 16v18's right column; text-falls probe B: plain boxes and table cells). Ordo's own
-      // model keeps F as every line's floor, and so does a box that shrinks its text (autofit 'shrink'): there
+      // model keeps F as every line's floor, and so does a box that shrinks its text (autofit 'shrink') unless it is
+      // an imported one (`ownLines`, PowerPoint's): there
       // LibreOffice's lines are its own runs' too, but its autofit search is not ordo's model of it yet (its
       // spacing scale applies to single spacing; some boxes take the face's metrics: text-falls notes), and the
       // own-run lines alone moved eight shrinking slides below the owner's current point (8e8a294).
-      let lineF = office && items.length && !shrink ? 0 : !items.length && para.soft ? 0 : F;
+      let lineF = office && items.length && (!shrink || ownLines) ? 0 : !items.length && para.soft ? 0 : F;
       for (const c of items) if (!c.style.baseline && c.size > lineF) lineF = c.size;
       if (!items.length)
         for (const r of runs) if (!r.style.baseline) lineF = Math.max(lineF, size(r.style.sizePx, fit));
@@ -930,6 +939,7 @@ function flowParas(
           font: c.font,
           sizePx: c.sizePx,
           shift: c.shift,
+          ...(c.style.capScale === undefined ? {} : { capScale: c.style.capScale }),
         });
         sx += isTail ? c.t : c.a;
         if (!odd) sx += gap;

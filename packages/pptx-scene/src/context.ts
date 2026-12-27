@@ -2,6 +2,7 @@
  * What every per-slide reader receives: the package, the deck, the slide's parsed parts, its theme and its
  * colour context. Shared by all work items; change it only by adding fields.
  */
+import type { MetafileKind } from './metafile/index.ts';
 import { CHART_SLIDE_COST } from '@ordo/domain/chartCost.ts';
 import {
   BG_FILL_WINDOW_ON,
@@ -140,12 +141,19 @@ export interface SlideCtx {
   svgBlip?: boolean;
   /** An embedded object is drawn as its preview picture (`ParseOptions.olePreview`; `slideContext` sets `OLE_PREVIEW_ON`). */
   olePreview?: boolean;
+  /**
+   * What a metafile part became when ordo draws it (`ParseOptions.metafile`): the caller has converted it into a picture
+   * (`metafile/`). Undefined: none is, and a preview only the legacy drawing names is not read (`METAFILE_ON` off).
+   */
+  metafile?: (part: string) => MetafileKind | undefined;
   /** Saturation may pass 100% between modifiers (`ColorCtx.satOver`; `slideContext` sets `SAT_OVER_ON`). */
   satOver?: boolean;
   /** N7 (d): a line series without its own width takes its chart style's (`ParseOptions.chartLineStyle`). */
   chartLineStyle?: boolean;
   /** N7 check: a value axis's own major unit and crossing are read (`ParseOptions.chartAxisRead`). */
   chartAxisRead?: boolean;
+  /** Charts read as PowerPoint draws them: every flat kind, the style's defaults (`ParseOptions.chartPpt`). */
+  chartPpt?: boolean;
 }
 
 /**
@@ -192,6 +200,7 @@ export function slideContext(
     | 'tableVert'
     | 'chartLineStyle'
     | 'chartAxisRead'
+    | 'chartPpt'
     | 'charts'
     | 'ownStyleFirst'
     | 'placeholderNoDefaultText'
@@ -199,6 +208,7 @@ export function slideContext(
     | 'symbolRuns'
     | 'svgBlip'
     | 'olePreview'
+    | 'metafile'
     | 'satOver'
   > = {},
 ): SlideCtx {
@@ -249,7 +259,9 @@ export function slideContext(
     symbolRuns: extra.symbolRuns ?? SYMBOL_RUNS_ON,
     svgBlip: extra.svgBlip ?? SVG_BLIP_ON,
     olePreview: extra.olePreview ?? OLE_PREVIEW_ON,
+    ...(extra.metafile ? { metafile: extra.metafile } : {}),
     ...(extra.chartLineStyle ? { chartLineStyle: true } : {}),
     ...(extra.chartAxisRead ? { chartAxisRead: true } : {}),
+    ...(extra.chartPpt ? { chartPpt: true } : {}),
   };
 }

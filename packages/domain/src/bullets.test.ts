@@ -185,6 +185,7 @@ describe('character bullets', () => {
   it('maps the Wingdings 2, Wingdings 3 and Webdings bullets of Office themes', () => {
     // The codes the worship decks' masters use, as LibreOffice draws them (or the nearest common shape).
     expect(symbolFontChar('Wingdings 2', '\u{f097}')).toBe('\u{25cf}');
+    expect(symbolFontChar('Wingdings 2', 'è')).toBe('\u{2726}');
     expect(symbolFontChar('Wingdings 2', '\u{f096}')).toBe('\u{2022}');
     expect(symbolFontChar('Wingdings 2', '\u{f09a}')).toBe('\u{25cb}');
     expect(symbolFontChar('Wingdings 2', '\u{f0a0}')).toBe('\u{25aa}');

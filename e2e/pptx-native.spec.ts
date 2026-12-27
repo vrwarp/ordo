@@ -431,9 +431,10 @@ test.describe('without LibreOffice on the hub (ORDO_LIBREOFFICE=off)', () => {
     p.addSlide().addText('Welcome', { x: 0.5, y: 2.5, w: 12.3, h: 2, fontSize: 60, align: 'center' });
     const s2 = p.addSlide();
     s2.addText('Giving this year', { x: 0.5, y: 0.4, w: 12.3, h: 1, fontSize: 40 });
-    // A 3-D chart: ordo draws a 2-D bar, column, pie or line chart itself (track K, CHART_ON), but not a 3-D one
-    // (`readChart` leaves `c:bar3DChart` to LibreOffice), so this one is still what ordo cannot draw here.
+    // A 3-D chart of cylinders: ordo draws charts of boxes itself (CHART_PPT_ON), but not these (`readChart` leaves
+    // them to LibreOffice), so this one is still what ordo cannot draw here.
     s2.addChart(p.ChartType.bar3d, [{ name: 'Gifts', labels: ['Jan', 'Feb', 'Mar'], values: [3, 5, 2] }], {
+      bar3DShape: 'cylinder',
       x: 2,
       y: 1.6,
       w: 9,

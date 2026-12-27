@@ -65,8 +65,8 @@ function withPoints(parts: ReturnType<typeof buildDeck>, points: string) {
   );
 }
 
-/** A drawing shape that is residual: its text is vertical (`residual.ts`; 3-D is approx since M9). */
-const VERTICAL = { paras: para(run('Rise')), bodyPr: 'vert="vert270"' };
+/** A drawing shape that is residual: its text is stacked (`residual.ts`; 3-D is approx since M9). */
+const VERTICAL = { paras: para(run('Rise')), bodyPr: 'vert="wordArtVert"' };
 
 function deckWith(
   drawing: string | undefined,
@@ -379,6 +379,22 @@ describe('SmartArt from its drawing cache (M6)', () => {
     expect(s.classification.reasons).toContain('art:budget:smartart');
   });
 
+  it('draws text turned a quarter in the text rectangle, and keeps the drawing native and its text editable', () => {
+    const box = { x: IN, y: IN, cx: IN, cy: 3 * IN };
+    for (const [vert, rotation] of [
+      ['vert', 90],
+      ['vert270', -90],
+    ] as const) {
+      const node = dspSp({ ...box, paras: para(run('Rise')), bodyPr: `vert="${vert}"`, tx: box });
+      const s = convertDeck(deckWith(drawingXml(node))).slides[0]!;
+      expect(s.classification.class).toBe('native');
+      const t = s.slide.objects.find((o) => o.type === 'text')!;
+      expect(t.locked).toBeUndefined();
+      expect(t.box.rotation).toBe(rotation);
+      expect(t.box.w).toBeCloseTo(3 * t.box.h);
+    }
+  });
+
   it('rates its shapes by their own XML, not a slide shape that shares an id', () => {
     // The drawing's shapes are cNvPr id 0; a vertical text box with id 0 on the slide must not rate them.
     const vertical = sp({
@@ -387,7 +403,7 @@ describe('SmartArt from its drawing cache (M6)', () => {
       y: 6 * IN,
       cx: IN,
       cy: IN,
-      txBody: body(para(run('v')), 'vert="vert"'),
+      txBody: body(para(run('v')), 'vert="wordArtVert"'),
     });
     const s = parseDeck(deckWith(TWO_NODES, vertical)).slides[0]!;
     const diagram = s.elements.filter((e) => e.diagram !== undefined);

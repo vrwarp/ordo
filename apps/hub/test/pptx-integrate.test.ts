@@ -216,6 +216,55 @@ async function waitDeferred(id: string): Promise<void> {
   }
 }
 
+/**
+ * A deck with a small EMF, a red rectangle in the middle of a 20 x 10 mm frame, under a caption. `extra`: with a record no
+ * version of the format has, which a reader skips and ordo leaves to LibreOffice.
+ */
+function metafileDeck(extra: boolean) {
+  const b = Buffer.alloc(extra ? 176 : 168);
+  let o = 0;
+  const u32 = (v: number) => {
+    b.writeUInt32LE(v >>> 0, o);
+    o += 4;
+  };
+  const i32 = (v: number) => {
+    b.writeInt32LE(v, o);
+    o += 4;
+  };
+  u32(1);
+  u32(88);
+  for (const v of [16, 8, 48, 24]) i32(v);
+  for (const v of [0, 0, 2000, 1000]) i32(v);
+  u32(0x464d4520);
+  u32(0x10000);
+  u32(b.length);
+  u32(extra ? 6 : 5);
+  b.writeUInt16LE(2, o);
+  o += 4;
+  u32(0);
+  u32(0);
+  u32(0);
+  for (const v of [1024, 768, 320, 240]) i32(v);
+  for (const v of [39, 24, 1, 0, 0x0000ff, 0]) u32(v);
+  for (const v of [37, 12, 1]) u32(v);
+  u32(43);
+  u32(24);
+  for (const v of [16, 8, 48, 24]) i32(v);
+  if (extra) for (const v of [200, 8]) u32(v);
+  for (const v of [14, 20, 0, 16, 20]) u32(v);
+  return buildDeck({
+    slides: [
+      {
+        rels: [imageRel('rId2', 'chart.emf')],
+        shapes:
+          pic({ id: 3, x: IN, y: IN, cx: 4 * IN, cy: 2 * IN, rId: 'rId2' }) +
+          sp({ id: 4, x: 0, y: 0, cx: 3 * IN, cy: IN, txBody: body(para(run('Results'))) }),
+      },
+    ],
+    media: { 'ppt/media/chart.emf': b },
+  });
+}
+
 describe.skipIf(!tools)('a chart over a photo background (design/27 §15 M3 exit)', () => {
   it('only that slide is hybrid; version 2 adds a transparent art in its place; an edit made in between survives', async () => {
     const chartSlide = {
@@ -304,50 +353,23 @@ describe.skipIf(!tools)('a chart over a photo background (design/27 §15 M3 exit
     saved.push({ name: 'chart over photo', p: v2 });
   }, 180_000);
 
-  it('converts a metafile the converter set aside and puts it back in its place in version 2', async () => {
-    // A small EMF: a red rectangle in the middle of a 20 x 10 mm frame.
-    const b = Buffer.alloc(168);
-    let o = 0;
-    const u32 = (v: number) => {
-      b.writeUInt32LE(v >>> 0, o);
-      o += 4;
-    };
-    const i32 = (v: number) => {
-      b.writeInt32LE(v, o);
-      o += 4;
-    };
-    u32(1);
-    u32(88);
-    for (const v of [16, 8, 48, 24]) i32(v);
-    for (const v of [0, 0, 2000, 1000]) i32(v);
-    u32(0x464d4520);
-    u32(0x10000);
-    u32(168);
-    u32(5);
-    b.writeUInt16LE(2, o);
-    o += 4;
-    u32(0);
-    u32(0);
-    u32(0);
-    for (const v of [1024, 768, 320, 240]) i32(v);
-    for (const v of [39, 24, 1, 0, 0x0000ff, 0]) u32(v);
-    for (const v of [37, 12, 1]) u32(v);
-    u32(43);
-    u32(24);
-    for (const v of [16, 8, 48, 24]) i32(v);
-    for (const v of [14, 20, 0, 16, 20]) u32(v);
-    const parts = buildDeck({
-      slides: [
-        {
-          rels: [imageRel('rId2', 'chart.emf')],
-          shapes:
-            pic({ id: 3, x: IN, y: IN, cx: 4 * IN, cy: 2 * IN, rId: 'rId2' }) +
-            sp({ id: 4, x: 0, y: 0, cx: 3 * IN, cy: IN, txBody: body(para(run('Results'))) }),
-        },
-      ],
-      media: { 'ppt/media/chart.emf': b },
-    });
-    const { result, p } = await importDeck(parts, 'Results.pptx');
+  it('draws a metafile itself: version 1 holds it as an SVG picture and nothing waits for LibreOffice', async () => {
+    const { result, p } = await importDeck(metafileDeck(false), 'Results.pptx');
+    expect(result).toMatchObject({ native: 1, pending: 0 });
+    const [s] = slidesOf(p) as [Slide];
+    expect(s.pptx!.pending).toBeUndefined();
+    expect(s.pptx!.missing ?? []).toEqual([]);
+    expect(s.objects.map((x) => x.type)).toEqual(['shape', 'image', 'text']);
+    const img = s.objects[1] as ImageObject;
+    expect(img.box.x).toBeCloseTo(IN * (1920 / 12_192_000), 3);
+    const m = hub.lib.media.must(img.mediaId);
+    expect(m).toMatchObject({ state: 'ready', hasAlpha: true, original: { mime: 'image/svg+xml' } });
+    const svg = readFileSync(hub.store.abs(m.original.path), 'utf8');
+    expect(svg).toContain('fill="#ff0000"');
+  }, 180_000);
+
+  it('converts a metafile ordo does not draw and puts it back in its place in version 2', async () => {
+    const { result, p } = await importDeck(metafileDeck(true), 'Results.pptx');
     expect(result).toMatchObject({ native: 1, pending: 1 });
     const [s] = slidesOf(p) as [Slide];
     // Version 1 leaves the metafile out: the background and the caption stay.

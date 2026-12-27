@@ -1,5 +1,6 @@
 import { isSymbolFont, paraLabels } from '@ordo/domain';
 import type { TextObject } from '@ordo/domain';
+import { blankBullet, TEXT_PPT_ON } from '@ordo/domain/textPpt.ts';
 
 import { fallbacksFor } from './metricFamilies.ts';
 import type { BulletSpec, Itemized } from './types.ts';
@@ -28,14 +29,15 @@ import type { BulletSpec, Itemized } from './types.ts';
 export function paraBullets(o: TextObject, it: Itemized): (BulletSpec | null)[] {
   const labels = paraLabels(o);
   return it.paras.map((p) => {
-    const text = labels[p.index];
     const b = p.style.bullet;
+    const ppt = o.style.pptText === true;
+    // A blank bullet draws nothing, but the words start after it (`TEXT_PPT_ON`).
+    const text = labels[p.index] ?? (TEXT_PPT_ON && ppt && blankBullet(b) ? ' ' : null);
     if (!text || !b) return null;
     const sr = p.runs[0]!;
     const first = sr.style;
     const own = b.fontFamily && !isSymbolFont(b.fontFamily) ? b.fontFamily : undefined;
     const family = own ?? first.family;
-    const ppt = o.style.pptText === true;
     return {
       text,
       family,

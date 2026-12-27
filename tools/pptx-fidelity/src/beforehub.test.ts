@@ -248,8 +248,9 @@ describe.skipIf(!chromium)('--before hub through a real hub', () => {
     p.addSlide().addText('Amazing grace', { x: 1, y: 1, w: 6, h: 1, fontFace: 'Arial', fontSize: 40 });
     const chart = p.addSlide();
     chart.addText('Offering', { x: 0.5, y: 0.3, w: 6, h: 0.8, fontFace: 'Arial', fontSize: 32 });
-    // A 3-D bar chart: LibreOffice's art whatever CHART_ON (track K draws flat bar charts natively).
+    // A 3-D chart of cylinders: LibreOffice's art (ordo draws charts of boxes itself, CHART_PPT_ON).
     chart.addChart(p.ChartType.bar3d, [{ name: 'Gifts', labels: ['A', 'B', 'C'], values: [3, 5, 2] }], {
+      bar3DShape: 'cylinder',
       x: 1,
       y: 1.3,
       w: 8,

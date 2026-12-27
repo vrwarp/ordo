@@ -23,6 +23,7 @@ import {
   removeCategory,
   removeSeries,
   withoutCategory,
+  withoutSeries,
   withElements,
   withGrid,
   withKind,
@@ -437,5 +438,95 @@ describe('progress is the editor-made shape only; rows keep their own point over
     ]);
     // A row out of range, or the only one, changes nothing.
     expect(withoutCategory(d, 9)).toBe(d);
+  });
+});
+
+describe('imported charts of other kinds (CHART_PPT_ON)', () => {
+  const base = newChart('column', colours, 'Inter').chart!;
+  const combo: ChartData = {
+    ...base,
+    categories: ['A', 'B'],
+    groups: [
+      { kind: 'bar', dir: 'col', series: [{ name: 'Bars', values: [1, 2] }] },
+      { kind: 'line', series: [{ name: 'Line', values: [3, 4], line: 0 }] },
+    ],
+  };
+  const xy: ChartData = {
+    ...base,
+    categories: undefined,
+    groups: [
+      {
+        kind: 'bubble',
+        series: [
+          { name: 'One', x: [0.7, 1.8, 2.6], values: [1, 2, 3], size: [10, 4, 8] },
+          { name: 'Two', x: [0.7, 1.8, 2.6], values: [4, 5, 6], size: [1, 2, 3] },
+        ],
+      },
+    ],
+  };
+
+  it('bars and a line on the same axes share one grid, and each series stays in its own group', () => {
+    const g = gridOf(combo);
+    expect(g.series.map((s) => s.name)).toEqual(['Bars', 'Line']);
+    g.series[1]!.values[0] = 9;
+    const next = withGrid(combo, g);
+    valid(next);
+    expect(next.groups.map((x) => [x.kind, x.series[0]!.values])).toEqual([
+      ['bar', [1, 2]],
+      ['line', [9, 4]],
+    ]);
+    expect(withGrid(combo, addSeries(g)).groups.map((x) => x.series.length)).toEqual([1, 2]);
+    // Its last series gone, a group goes with it; the other keeps its look.
+    const bars = withoutSeries(combo, 1);
+    valid(bars);
+    expect(bars.groups.map((x) => x.kind)).toEqual(['bar']);
+    expect(withoutSeries(combo, 0).groups.map((x) => [x.kind, x.series[0]!.name])).toEqual([
+      ['line', 'Line'],
+    ]);
+    // Another kind keeps every series.
+    expect(withKind(combo, 'column', colours).groups[0]!.series.map((s) => s.values)).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
+  });
+
+  it("a bubble chart's rows are its x values; sizes stay with their rows", () => {
+    const g = gridOf(xy);
+    expect(g.categories).toEqual(['0.7', '1.8', '2.6']);
+    expect(withGrid(xy, g)).toEqual(xy);
+    g.categories[1] = '2';
+    const moved = withGrid(xy, g);
+    valid(moved);
+    expect(moved.groups[0]!.series.map((s) => s.x)).toEqual([
+      [0.7, 2, 2.6],
+      [0.7, 2, 2.6],
+    ]);
+    const less = withoutCategory(xy, 1);
+    valid(less);
+    expect(less.groups[0]!.series[0]).toMatchObject({ x: [0.7, 2.6], values: [1, 3], size: [10, 8] });
+    const more = withGrid(xy, addCategory(gridOf(xy)));
+    valid(more);
+    expect(more.groups[0]!.series[0]!.size).toEqual([10, 4, 8, 8]);
+    const bars = withKind(xy, 'column', colours);
+    valid(bars);
+    expect(bars.categories).toEqual(['0.7', '1.8', '2.6']);
+    expect(bars.groups[0]!.series[0]).not.toHaveProperty('x');
+  });
+
+  it('a chart in three dimensions is drawn flat by choosing a type; dates keep their days until edited', () => {
+    const solid: ChartData = { ...base, view: { rotX: 15, rotY: 20 } };
+    expect(chartKindOf(solid)).toBeUndefined();
+    expect(withKind(solid, 'column', colours).view).toBeUndefined();
+    const dated: ChartData = {
+      ...base,
+      categories: ['1/1/69', '1/5/69'],
+      groups: [{ kind: 'line', series: [{ name: 'S', values: [1, 2] }] }],
+      axes: [{ dim: 'x', kind: 'cat', pos: 'b', days: [0, 4], dayTicks: [[0, '1/1/69']] }],
+    };
+    const g = gridOf(dated);
+    g.series[0]!.values[0] = 5;
+    expect(withGrid(dated, g).axes![0]!.days).toEqual([0, 4]);
+    g.categories[1] = 'Easter';
+    expect(withGrid(dated, g).axes![0]).toEqual({ dim: 'x', kind: 'cat', pos: 'b' });
   });
 });

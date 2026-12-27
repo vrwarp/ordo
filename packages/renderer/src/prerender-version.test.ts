@@ -659,7 +659,13 @@ const RECORDED = {
   // Then the search for a word's ends moved from text/cursor.ts to text/wordRange.ts (0.29.0): the same pixels.
   // Slide transitions and animations (design/36; same pixels, PRERENDER_VERSION unchanged): what moves is drawn on the live layers
   // only (parts.ts and transition-*.ts, excluded above), and a picture holds the finished slide.
-  digest: '2fd8afc590cfa0b4fba93d38a84772e65c1b92398e744a549d62f58598b2d42a',
+  // Charts at PowerPoint's measures (CHART_PPT_ON; PRERENDER_VERSION unchanged): every chart laid out that way carries the
+  // mark `chartPpt` in its picture's key (`drawnPart`), so its stored pictures are keyed anew; a bare progress bar, which
+  // carries none, keeps its layout and its unsnapped lines, and no other object's drawing changed.
+  // PowerPoint's raised letters, small capitals, blank bullets and a shrinking box's line heights (TEXT_PPT_ON; PRERENDER_VERSION unchanged): an imported text with any
+  // carries the mark `textPpt` in its picture's key (`drawnPart`), so its stored pictures are keyed anew; every other text
+  // draws the same pixels.
+  digest: 'eb6906429cd15a3480391814ea9a03b7f3c0323335c9917ba561a6735ad89d51',
 };
 
 /** The source without comments and layout. */

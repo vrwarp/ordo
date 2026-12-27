@@ -14,7 +14,7 @@
  *   `convertDeck` does not read.
  */
 import type { ConvertResult, SlideRef } from '@ordo/pptx-scene';
-import { SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
+import { METAFILE_ON, SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
 import { planLayouts } from '@ordo/pptx-scene/layouts.ts';
 import { readNotes } from '@ordo/pptx-scene/notes.ts';
 import { MAX_XML_PART_BYTES, type Package, relType } from '@ordo/pptx-scene/opc.ts';
@@ -74,7 +74,10 @@ export type SceneScan = {
   pictures: string[];
   /** Picture parts referenced past `PPTX_IMPORT_LIMITS.pictures` (logged, not extracted). */
   picturesOver: number;
-  /** Metafile pictures (EMF, WMF) each slide may show (its own, its layout's, its master's): [index, parts]. */
+  /**
+   * Metafile pictures (EMF, WMF) each slide may show (its own, its layout's, its master's): [index, parts]. Ordo draws
+   * those it can read whole (`pptx-metafiles.ts`).
+   */
   metafiles: [number, string[]][];
   /** Speaker notes (`notes.ts`): [`SlideRef.index`, text]. */
   notes: [number, string][];
@@ -187,6 +190,13 @@ function imageIndex(pkg: Package, svgBlip: boolean = SVG_BLIP_ON): ImageIndex {
     let svgOnly: Set<string> | undefined;
     for (const r of pkg.rels(part)) {
       if (drawings && !r.external && relType(r.type) === 'diagramDrawing' && pkg.has(r.target)) {
+        const d = imagesOf(pkg.find(r.target) ?? r.target, false);
+        v.pictures.push(...d.pictures);
+        v.metafiles.push(...d.metafiles);
+        continue;
+      }
+      // The previews of embedded objects a legacy drawing holds (`@ordo/pptx-scene` `ole.ts`).
+      if (METAFILE_ON && drawings && !r.external && relType(r.type) === 'vmlDrawing' && pkg.has(r.target)) {
         const d = imagesOf(pkg.find(r.target) ?? r.target, false);
         v.pictures.push(...d.pictures);
         v.metafiles.push(...d.metafiles);

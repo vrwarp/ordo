@@ -24,16 +24,23 @@ const shows = (l: Labels): boolean => !!l && Array.isArray(l.show) && l.show.len
 
 /**
  * A chart's drawing cost: each point (a bar, a slice, a line or area vertex) and each data label drawn is one unit.
+ * A point drawn as a solid (`ChartData.view`) is three faces, two of them painted twice: `CHART_SOLID_WEIGHT`. A bar or
+ * bubble with its chart style's shadow (`ChartData.effect`) is drawn with a blurred copy: `CHART_SHADOW_WEIGHT`.
  * Pure, bounded by the schema's own limits, never throws.
  */
 export function chartDrawCost(d: ChartData | undefined): number {
   const groups = d && Array.isArray(d.groups) ? d.groups : [];
   let cost = 0;
   for (const g of groups) {
+    const each = d?.view
+      ? CHART_SOLID_WEIGHT
+      : d?.effect && (g?.kind === 'bar' || g?.kind === 'bubble')
+        ? CHART_SHADOW_WEIGHT
+        : 1;
     const series = g && Array.isArray(g.series) ? g.series : [];
     for (const s of series) {
       const n = s && Array.isArray(s.values) ? s.values.length : 0;
-      cost += n;
+      cost += n * each;
       if (shows(s.labels ?? g.labels)) cost += n;
       else if (Array.isArray(s.points)) for (const p of s.points) if (shows(p?.[1]?.labels)) cost++;
     }
@@ -46,6 +53,8 @@ export function chartDrawCost(d: ChartData | undefined): number {
  * canvas draws each mark's blurred shadow copy too, about the work of the mark again).
  */
 export const CHART_SHADOW_WEIGHT = 2;
+/** A solid's three faces and the shade over two of them, over a flat mark. */
+export const CHART_SOLID_WEIGHT = 4;
 
 type Shadowish = { color?: { a?: unknown } | null } | null | undefined;
 

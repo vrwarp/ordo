@@ -342,7 +342,11 @@ describe('element support (design/27 §5)', () => {
       ['residual', ['smartart']],
       ['residual', ['ole']],
     ]);
-    expect(support(textBox(2, para(run('Text')), 'vert="vert270"'))).toEqual([['residual', ['vert']]]);
+    for (const v of ['eaVert', 'wordArtVert', 'wordArtVertRtl', 'mongolianVert'])
+      expect(support(textBox(2, para(run('Text')), `vert="${v}"`))).toEqual([['residual', ['vert']]]);
+    // A quarter turn is ordinary text in the turned box.
+    for (const v of ['vert', 'vert270'])
+      expect(support(textBox(2, para(run('Text')), `vert="${v}"`))).toEqual([['native', []]]);
     expect(support(textBox(2, para(run('Text')), 'numCol="2"'))).toEqual([['residual', ['numCol']]]);
     expect(support(textBox(2, para(run('Text')), 'anchorCtr="1"'))).toEqual([['residual', ['anchorCtr']]]);
     // Centring the block of centred lines changes nothing (`text.ts`), so the XML attribute is not consulted.
@@ -641,7 +645,7 @@ describe('slide class and art range', () => {
   });
 
   it('names only what made the slide hybrid; approximations alone keep it native', () => {
-    const vertical = textBox(2, para(run('Text')), 'vert="vert270"').replace(
+    const vertical = textBox(2, para(run('Text')), 'vert="wordArtVert"').replace(
       '</p:spPr>',
       '<a:effectLst><a:reflection/></a:effectLst></p:spPr>',
     );

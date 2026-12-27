@@ -80,8 +80,8 @@ describe('the chart drawer (track K)', () => {
 
   it('leaves what it does not draw to the legacy rect (false, nothing drawn)', () => {
     const ctx = traceCtx(1920, 1080);
-    const scatter: ChartData = { ...data, groups: [{ kind: 'scatter', series: [{ values: [1] }] }] };
-    expect(drawChart(ctx, shape(scatter), 1)).toBe(false);
+    const stock: ChartData = { ...data, groups: [{ kind: 'stock', series: [{ values: [1] }] }] };
+    expect(drawChart(ctx, shape(stock), 1)).toBe(false);
     expect(drawChart(ctx, shape(undefined), 1)).toBe(false);
     // Past one draw turn's cost (review finding K-chart-draw-unbudgeted-on-GO-turn): 2,048 points with labels.
     const dense: ChartData = {
@@ -96,7 +96,7 @@ describe('the chart drawer (track K)', () => {
     };
     expect(drawChart(ctx, shape(dense), 1)).toBe(false);
     expect(ctx.trace.filter((e) => e[0] === 'call')).toEqual([]);
-    expect(shapeDrawerReach(ctx, shape(scatter))).toBeUndefined();
+    expect(shapeDrawerReach(ctx, shape(stock))).toBeUndefined();
     expect(shapeDrawerReach(ctx, shape(dense))).toBeUndefined();
   });
 

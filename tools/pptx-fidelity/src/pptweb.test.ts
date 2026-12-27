@@ -423,6 +423,8 @@ describe('the command line', () => {
       resume: true,
     });
     expect(parsePptwebArgs(['--out', 's', '--merge', 'r1', 'r2']).merge).toEqual(['r1', 'r2']);
+    // The hub's page is made from the native one.
+    expect(parsePptwebArgs(['--engine', 'hub']).engines).toEqual(['native', 'hub']);
     expect(() => parsePptwebArgs(['--engine', 'gpu'])).toThrow(/--engine/);
     expect(() => parsePptwebArgs(['deck.pptx'])).toThrow(/--corpus/);
     expect(() => parsePptwebArgs(['--merge'])).toThrow(/--merge/);

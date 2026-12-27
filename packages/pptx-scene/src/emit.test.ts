@@ -315,6 +315,23 @@ describe('text', () => {
     expect(w!.box.rotation).toBe(-90);
   });
 
+  it("turns a vertical body's insets with its text: they are the shape's sides", () => {
+    const ins = 'lIns="914400" tIns="0" rIns="457200" bIns="228600"';
+    const { objects } = emitOne({
+      slides: [
+        {
+          shapes:
+            tb(body(para(run('v')), `vert="vert" ${ins}`)) +
+            tb(body(para(run('w')), `vert="vert270" ${ins}`), { id: 3 }),
+        },
+      ],
+    });
+    const [v, w] = textIn(objects);
+    // Down the page: the first line lies along the shape's right side, and lines start at its top.
+    expect(v!.style.insets).toEqual({ l: 0, t: PX / 2, r: PX / 4, b: PX });
+    expect(w!.style.insets).toEqual({ l: PX / 4, t: PX, r: 0, b: PX / 2 });
+  });
+
   it('legacy: keeps a rotated box rotated and folds insets along its own axes', () => {
     const { objects } = emitOne(
       {

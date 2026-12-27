@@ -182,7 +182,7 @@ describe('chart layout (track K)', () => {
       },
     ]);
     expect(chartLive(past)).toBe(false);
-    expect(chartLive(base([{ kind: 'scatter', series: [{ values: [1] }] }]))).toBe(false);
+    expect(chartLive(base([{ kind: 'stock', series: [{ values: [1] }] }]))).toBe(false);
   });
 
   it('never throws and keeps every mark finite on odd data', () => {

@@ -4,6 +4,8 @@
  * combination; all off is 3, the version 0.13.0 stores; B5's picture effects are held back while their switch is
  * off. The switches are injected, never edited.
  */
+import { PptxNativeSource } from '@ordo/domain';
+import { CHART_PPT_ON } from '@ordo/domain/chartPpt.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
 import { CHART_AXIS_READ_ON, CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
 import { PPT_TEXT_ON, GAP_OF_LINE_ON } from '@ordo/domain/officeAscent.ts';
@@ -15,6 +17,7 @@ import {
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
   STORED_FIT_HOLD_ON,
+  METAFILE_ON,
   OLE_PREVIEW_ON,
   SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
@@ -24,6 +27,7 @@ import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { describe, expect, it } from 'vitest';
 import { ALL_M9_FIELDS } from './emit-ctx.ts';
 import {
+  CONVERTER_SWITCHES,
   CONVERTER_VERSION,
   converterVersion,
   heldBack,
@@ -110,6 +114,10 @@ describe('converterVersion', () => {
         gapOfLine: GAP_OF_LINE_ON,
         olePreview: OLE_PREVIEW_ON,
         builds: true,
+        chartPpt: CHART_PPT_ON,
+        turnedText: true,
+        smartArtLayout: true,
+        metafile: METAFILE_ON,
       }),
     );
   });
@@ -215,6 +223,10 @@ describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
         gapOfLine: GAP_OF_LINE_ON,
         olePreview: OLE_PREVIEW_ON,
         builds: true,
+        chartPpt: CHART_PPT_ON,
+        turnedText: true,
+        smartArtLayout: true,
+        metafile: METAFILE_ON,
       }),
     );
   });
@@ -327,7 +339,8 @@ describe('0.16.0 pptweb converter bit N5 (symbolRuns)', () => {
   });
   it('is on (a bug fix), and CONVERTER_VERSION carries it', () => {
     expect(SYMBOL_RUNS_ON).toBe(true);
-    expect(CONVERTER_VERSION & VERSION_BIT_SYMBOL_RUNS).toBe(VERSION_BIT_SYMBOL_RUNS);
+    expect(CONVERTER_SWITCHES.symbolRuns).toBe(true);
+    expect(converterVersion({ ...CONVERTER_SWITCHES, symbolRuns: false })).not.toBe(CONVERTER_VERSION);
   });
 });
 
@@ -367,7 +380,8 @@ describe('0.16.0 pptweb converter bit N6 (svgBlip)', () => {
   });
   it('is on (a bug fix), and CONVERTER_VERSION carries it', () => {
     expect(SVG_BLIP_ON).toBe(true);
-    expect(CONVERTER_VERSION & VERSION_BIT_SVG_BLIP).toBe(VERSION_BIT_SVG_BLIP);
+    expect(CONVERTER_SWITCHES.svgBlip).toBe(true);
+    expect(converterVersion({ ...CONVERTER_SWITCHES, svgBlip: false })).not.toBe(CONVERTER_VERSION);
   });
 });
 
@@ -423,7 +437,8 @@ describe('0.16.0 pptweb converter bit N4 (fitHold)', () => {
   });
   it('is on (owner decision), and CONVERTER_VERSION carries it', () => {
     expect(STORED_FIT_HOLD_ON).toBe(true);
-    expect(CONVERTER_VERSION & VERSION_BIT_FIT_HOLD).toBe(VERSION_BIT_FIT_HOLD);
+    expect(CONVERTER_SWITCHES.fitHold).toBe(true);
+    expect(converterVersion({ ...CONVERTER_SWITCHES, fitHold: false })).not.toBe(CONVERTER_VERSION);
   });
 });
 
@@ -441,5 +456,67 @@ describe("the converter bits of PowerPoint's baselines and paragraph gaps", () =
     expect(VERSION_BIT_BUILDS).toBe(2 * VERSION_BIT_OLE_PREVIEW);
     expect(VERSION_BIT_PPT_TEXT).toBe(2 * VERSION_BIT_FIT_HOLD);
     expect(VERSION_BIT_GAP_OF_LINE).toBe(4 * VERSION_BIT_FIT_HOLD);
+  });
+});
+
+describe('the switches past the nineteenth bit', () => {
+  const names = [
+    'wordart',
+    'songTools',
+    'pictureFx',
+    'pictureShadow',
+    'charts',
+    'tableVert',
+    'sheets',
+    'ownStyleFirst',
+    'placeholderNoDefaultText',
+    'bgFillWindow',
+    'symbolRuns',
+    'svgBlip',
+    'fitHold',
+    'chartLineStyle',
+    'chartAxisRead',
+    'pptText',
+    'gapOfLine',
+    'olePreview',
+    'builds',
+    'chartPpt',
+    'turnedText',
+    'smartArtLayout',
+    'metafile',
+  ] as const;
+  const of = (mask: number) =>
+    converterVersion(
+      Object.fromEntries(names.map((n, i) => [n, (mask & (1 << i)) !== 0])) as Parameters<
+        typeof converterVersion
+      >[0],
+    );
+  const all = 2 ** names.length - 1;
+
+  it('every version fits the field it is stored in, in every build that may read the deck', () => {
+    expect(PptxNativeSource.shape.version.parse(CONVERTER_VERSION)).toBe(CONVERTER_VERSION);
+    for (let mask = 0; mask <= all; mask += 7) {
+      const v = of(mask);
+      if (!(v >= 3 && v <= 1_000_000)) expect.fail(`${mask}: ${v}`);
+    }
+    expect(of(all)).toBeLessThanOrEqual(1_000_000);
+  });
+
+  it('turning one or two switches either way always gives another version', () => {
+    for (const mask of [
+      all,
+      all & ~(1 << names.indexOf('sheets')),
+      0b11111,
+      1 << names.indexOf('chartPpt'),
+    ]) {
+      const seen = new Map<number, number>([[of(mask), mask]]);
+      for (let i = 0; i < names.length; i++)
+        for (let j = i; j < names.length; j++) {
+          const other = mask ^ (1 << i) ^ (i === j ? 0 : 1 << j);
+          const v = of(other);
+          expect(seen.get(v), `${other} and`).toBeUndefined();
+          seen.set(v, other);
+        }
+    }
   });
 });

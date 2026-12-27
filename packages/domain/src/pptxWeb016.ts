@@ -56,6 +56,14 @@ export const SVG_BLIP_ON = true;
 export const OLE_PREVIEW_ON = true;
 
 /**
+ * A Windows metafile (EMF, EMF+, WMF) whose every record ordo knows is drawn by ordo, as an SVG picture or the bitmap it
+ * holds (`@ordo/pptx-scene` `metafile/`), on every hub; also an embedded object's preview that is one, or that only the
+ * slide's legacy drawing (VML) names. Off, and for a file with anything else in it: LibreOffice converts it, and a hub
+ * without LibreOffice lists it as missing.
+ */
+export const METAFILE_ON = true;
+
+/**
  * A colour whose modifiers take its saturation past 100% (`a:satMod val="200000"`, in most themes' gradients) keeps the
  * excess until it is drawn, and each channel is cut off then: PowerPoint's darker, purer colour. Off: saturation stops
  * at 100% at every modifier, as LibreOffice computes it. It has no version bit of its own: it was added with

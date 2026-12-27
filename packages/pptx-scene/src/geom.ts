@@ -368,6 +368,21 @@ function spaceSide(v: number): number {
   return v > 0 && Number.isFinite(v) ? Math.min(v, 1e9) : 1;
 }
 
+/** An open line through `pts` in a box of `w` x `h`, as the `a:custGeom` that `readCustGeom` reads. */
+export function openLineGeom(pts: readonly (readonly [number, number])[], w: number, h: number): XNode {
+  const node = (name: string, attrs: Record<string, number | string> = {}, children: XNode[] = []): XNode => {
+    const a = Object.create(null) as Record<string, string>;
+    for (const k in attrs) a[k] = String(attrs[k]);
+    return { name, attrs: a, children, text: '' };
+  };
+  const at = pts.map(([x, y], i) => node(i ? 'a:lnTo' : 'a:moveTo', {}, [node('a:pt', { x, y })]));
+  return node('a:custGeom', {}, [
+    ...['a:avLst', 'a:gdLst', 'a:ahLst', 'a:cxnLst'].map((n) => node(n)),
+    node('a:rect', { l: 0, t: 0, r: 0, b: 0 }),
+    node('a:pathLst', {}, [node('a:path', { w, h, fill: 'none' }, at)]),
+  ]);
+}
+
 /**
  * A custom geometry built for a box of `w` x `h` EMU (`s`: logical px per EMU): paths in their own spaces
  * (the deck's `w`/`h`, else the box in logical px), the text rectangle and sites as fractions of the box.
@@ -632,6 +647,18 @@ export function textRectOf(e: Element): [number, number, number, number] {
   const p = decompose(e.xf);
   const g = preset(e.geom, p.w, p.h, e.adj);
   if (!g || !(g.w > 0) || !(g.h > 0)) return whole;
+  return [g.text.l / g.w, g.text.t / g.h, g.text.r / g.w, g.text.b / g.h];
+}
+
+/** The text rectangle of a preset at `w` x `h`, as fractions of its box (l, t, r, b). */
+export function presetText(
+  name: string,
+  w: number,
+  h: number,
+  adj: readonly [string, number][],
+): [number, number, number, number] {
+  const g = name === 'rect' ? undefined : preset(name, w, h, adj);
+  if (!g || !(g.w > 0) || !(g.h > 0)) return [0, 0, 1, 1];
   return [g.text.l / g.w, g.text.t / g.h, g.text.r / g.w, g.text.b / g.h];
 }
 

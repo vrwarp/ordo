@@ -46,6 +46,12 @@ import {
 import type { PictureBake } from '@ordo/pptx-scene/bake.ts';
 import type { M9Field } from '@ordo/pptx-scene/emit-ctx.ts';
 import { openPackage } from '@ordo/pptx-scene/opc.ts';
+import {
+  convertMetafile,
+  METAFILE_LIMITS,
+  type MetafileKind,
+  type MetafilePicture,
+} from '@ordo/pptx-scene/metafile/index.ts';
 import { extensionOf } from '@ordo/pptx-scene/picture.ts';
 import { MAX_LISTED, MAX_SLIDES } from '@ordo/pptx-scene/deck.ts';
 import { CONVERTER_VERSION, M9_WRITES, PPTX_SHEETS, PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
@@ -79,6 +85,7 @@ import {
   withoutLayoutFiles,
 } from './pptx-layouts.ts';
 import { clearExifOrientation, pictureHeader } from './pptx-pictures.ts';
+import { METAFILE_DECK_LIMITS, metafileHeader, metafilesToDraw } from './pptx-metafiles.ts';
 import { ImportLog, logSafe } from './pptx-report.ts';
 import { extrasOf, PPTX_IMPORT_LIMITS, type SceneScan, type SceneSlideExtra, scanDeck } from './pptx-scan.ts';
 import { sha256Blob } from './sha256.ts';
@@ -201,6 +208,11 @@ export type PptxClientScene = {
    * objects that name them (`withoutFiles`).
    */
   geomOver?: number[];
+  /**
+   * The metafile parts this parse read whole, so the slides hold them as pictures (`METAFILE_ON`); absent: none. The hub
+   * converts them itself from the stored deck, and uses the scene only when it can draw exactly the same ones.
+   */
+  metafiles?: string[];
   /** The file's layouts and themes for new slides (`pptx-layouts.ts`; their shape files are in `geomFiles`). Absent: none. */
   layouts?: SceneLayouts;
   /**
@@ -280,7 +292,7 @@ export type PptxClientImportResult = {
 /** Parts never read: OLE payloads, macros, custom XML, document properties and printer settings (§12). */
 const SKIPPED_PART =
   /^(customXml\/|docProps\/|ppt\/embeddings\/|ppt\/printerSettings\/|ppt\/vbaProject\.bin$)/i;
-const XML_PART = /\.(xml|rels)$/i;
+const XML_PART = /\.(xml|rels|vml)$/i;
 const FONT_PART = /^ppt\/fonts\//i;
 const EMPTY = new Uint8Array(0);
 /** XML parts left out for their size that a scene lists. */
@@ -431,6 +443,16 @@ export function sniffMediaKind(b: Uint8Array): 'video' | 'audio' | undefined {
   return undefined;
 }
 
+/** A metafile part as the picture ordo draws of it, or undefined when it is one for LibreOffice. */
+async function drawnMetafile(zip: BoundedZip, part: string): Promise<MetafilePicture | undefined> {
+  try {
+    const got = await convertMetafile(await zip.read(part, METAFILE_LIMITS.bytes));
+    return 'picture' in got ? got.picture : undefined;
+  } catch {
+    return undefined; // a part that cannot be read
+  }
+}
+
 /** A clip's head as the hub's `readHead` reads it: an ASF header object whole, up to `asfHeadBytes`. */
 async function clipHead(zip: BoundedZip, part: string): Promise<Uint8Array> {
   const L = PPTX_CLIENT_LIMITS;
@@ -553,6 +575,19 @@ export async function parsePptxScene(
     if (px) sizes.set(part, px);
     checkAborted(signal);
   }
+  // Metafiles, read whole: those ordo draws are pictures, at the size of what they become.
+  const drawn = new Map<string, MetafileKind>();
+  const metafileStart = performance.now();
+  for (const part of metafilesToDraw(scan, (p) => (zip.has(p) ? zip.declared(p) : undefined))) {
+    if (performance.now() - metafileStart > METAFILE_DECK_LIMITS.ms) break;
+    const got = await drawnMetafile(zip, part);
+    if (got) {
+      drawn.set(part, got.kind);
+      sizes.set(part, metafileHeader(got));
+    }
+    checkAborted(signal);
+  }
+  const metafile = (p: string) => drawn.get(p);
   const kinds = new Map<string, 'video' | 'audio'>();
   for (const part of budgeted(zip, scan.clips ?? [], L.clips, L.spillBytes - spilled).keys()) {
     try {
@@ -580,6 +615,7 @@ export async function parsePptxScene(
     range: { from: 0, to: listed.length },
     pictureSize: (p) => sizes.get(p),
     mediaKind: (p) => kinds.get(p),
+    metafile,
     ...(fontFace ? { fontFace } : {}),
   });
   const extras = extrasOf(openPackage(parts), result);
@@ -589,6 +625,7 @@ export async function parsePptxScene(
     ...base,
     range: { from: 0, to: listed.length },
     pictureSize: (p) => sizes.get(p),
+    metafile,
     numbered: numberedSlides(result.slides),
   });
   parts.clear();
@@ -632,6 +669,7 @@ export async function parsePptxScene(
     extras,
     geomFiles: [...files].map(([hash, json]) => ({ hash, json })),
     ...(over.size ? { geomOver: [...over] } : {}),
+    ...(drawn.size ? { metafiles: [...drawn.keys()] } : {}),
     ...(layouts ? { layouts: layouts.layouts } : {}),
     ...(withLo ? {} : { libreoffice: false }),
     ...(whole ? { wholeSlides: true as const } : {}),
@@ -776,6 +814,7 @@ export async function assemblePptxScene(
       const part = laid.media.get(id);
       if (part !== undefined && !usedParts.has(part)) extraParts.add(part);
     }
+  const drawnParts = new Set(scene.metafiles ?? []);
   let extraBytes = 0;
   const title = logSafe(o.fileName.replace(/\.[^.]+$/, ''), 300) || 'PowerPoint';
   const pictures = new Map<string, PptxClientPicture>();
@@ -806,6 +845,14 @@ export async function assemblePptxScene(
       continue;
     }
     total += bytes.length;
+    if (drawnParts.has(part)) {
+      const got = await convertMetafile(bytes);
+      if (!('picture' in got)) {
+        warn(`an image could not be imported: ${logSafe(part)} could not be drawn`);
+        continue;
+      }
+      bytes = got.picture.bytes;
+    }
     const header = pictureHeader(bytes, { complete: true });
     if (!header || header.format === 'other') {
       warn(`an image could not be imported: ${logSafe(part)} is not an image format ordo reads`);

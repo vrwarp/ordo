@@ -135,6 +135,7 @@ export const WINGDINGS_2_TO_UNICODE: ReadonlyMap<number, string> = new Map([
   [0x83, '\u{263e}'], // last quarter moon
   [0x85, '\u{2020}'], // dagger (a thin cross)
   [0x86, '\u{271d}'], // latin cross
+  [0xe8, '\u{2726}'], // black four pointed star
   [0x96, '\u{2022}'], // black slightly small circle
   [0x97, '\u{25cf}'], // black circle
   [0x98, '\u{2b24}'], // black large circle

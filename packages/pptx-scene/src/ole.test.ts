@@ -54,3 +54,56 @@ describe('embedded objects', () => {
     expect(first(pic('rId3'), { olePreview: false })).toMatchObject({ kind: 'residual', what: 'ole' });
   });
 });
+
+describe('a preview only the legacy drawing names (METAFILE_ON)', () => {
+  const VML = (crop = '') =>
+    new TextEncoder().encode(
+      '<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">' +
+        '<v:shape id="_x0000_s1025"><v:imagedata o:relid="rId2" o:title=""/></v:shape>' +
+        `<v:shape id="_x0000_s1026"><v:imagedata o:relid="rId1"${crop} o:title=""/></v:shape></xml>`,
+    );
+  const RELS = new TextEncoder().encode(
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      ['image1.png', 'image2.emf']
+        .map(
+          (f, k) =>
+            `<Relationship Id="rId${k + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${f}"/>`,
+        )
+        .join('') +
+      '</Relationships>',
+  );
+  const legacy = (spid: string, o: ParseOptions = {}, vml = VML()) => {
+    const d = deck('');
+    d.slides[0]!.shapes = frame('').replaceAll('<p:oleObj ', `<p:oleObj spid="${spid}" `);
+    d.slides[0]!.rels!.push({ id: 'rId8', type: 'vmlDrawing', target: '../drawings/vmlDrawing1.vml' });
+    const parts = new Map(buildDeck(d));
+    parts.set('ppt/drawings/vmlDrawing1.vml', vml);
+    parts.set('ppt/drawings/_rels/vmlDrawing1.vml.rels', RELS);
+    return parseDeck(parts, o).slides[0]!.elements[0]!;
+  };
+
+  it('is drawn in the frame, cut as the drawing says', () => {
+    expect(legacy('_x0000_s1026')).toMatchObject({
+      kind: 'picture',
+      picture: { part: 'ppt/media/image1.png' },
+    });
+    expect(legacy('_x0000_s1026', {}, VML(' croptop="6554f" cropleft=".25"'))).toMatchObject({
+      picture: { crop: { l: 0.25, t: 6554 / 65_536, r: 0, b: 0 } },
+    });
+  });
+  it('is drawn from a metafile when ordo draws that one, else left to LibreOffice', () => {
+    expect(legacy('_x0000_s1025')).toMatchObject({ kind: 'residual', what: 'ole' });
+    expect(legacy('_x0000_s1025', { metafile: () => 'vector' })).toMatchObject({
+      kind: 'picture',
+      picture: { part: 'ppt/media/image2.emf', metafile: 'emf' },
+    });
+  });
+  it('is none for an unknown shape, a drawing that is no XML, or with the switch off', () => {
+    for (const e of [
+      legacy('_x0000_s9'),
+      legacy('_x0000_s1026', {}, new TextEncoder().encode('<xml><v:shape')),
+      legacy('_x0000_s1026', { metafileOn: false }),
+    ])
+      expect(e).toMatchObject({ kind: 'residual', what: 'ole' });
+  });
+});

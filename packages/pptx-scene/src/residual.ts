@@ -39,7 +39,7 @@
  * Pure: tables and lookups; deck strings are only compared, never used as object keys.
  */
 import type { MissingKind } from '@ordo/domain';
-import type { Support } from './ir.ts';
+import { type Support, TURNED_VERT } from './ir.ts';
 
 /** What ordo does with an element rated by a reason. */
 export type Decision = Support | 'unread';
@@ -205,7 +205,7 @@ export const RESIDUAL_ROWS: readonly ResidualRow[] = [
     decision: 'residual',
     missing: 'element',
     by: 'classify',
-    note: "vertical text (version 1 draws it in the turned box); a table's vert, vert270, wordArtVert, wordArtVertRtl or mongolianVert cell too (eaVert cells are the table object: LibreOffice draws them horizontally)",
+    note: "stacked and East Asian vertical text (version 1 draws it in the turned box); rotated text (vert, vert270) is native in shapes and SmartArt; a table's vert, vert270, wordArtVert, wordArtVertRtl or mongolianVert cell too (eaVert cells are the table object: LibreOffice draws them horizontally)",
   },
   {
     reason: 'numCol',
@@ -382,6 +382,15 @@ export function rowOf(reason: string): ResidualRow | undefined {
 /** The decision for a reason; `fallback` for a reason the table has no row for. */
 export function decisionOf(reason: string, fallback: Decision = 'residual'): Decision {
   return rowOf(reason)?.decision ?? fallback;
+}
+
+/**
+ * Whether ordo draws a body's `vert` (not `horz`): a quarter turn is ordinary text in the turned box
+ * (`emit-text.ts`), in a shape and in SmartArt alike. Stacked and reversed text, and a warp in a turned box,
+ * are left to LibreOffice (reason 'vert').
+ */
+export function drawnVert(vert: string, warped: boolean): boolean {
+  return !warped && TURNED_VERT.has(vert);
 }
 
 /**

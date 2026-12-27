@@ -1,5 +1,7 @@
 import type { TextObject, TextPara, TextRun, TextStyle } from '@ordo/domain';
 
+import { PPT_SMALL_CAP_SCALE, TEXT_PPT_ON } from '@ordo/domain/textPpt.ts';
+
 import { runFontPx } from '../clamp.ts';
 import { fallbacksFor } from './metricFamilies.ts';
 import type { ItemPara, Itemized, ParaStyle, RunStyle, StyleRun } from './types.ts';
@@ -99,6 +101,32 @@ export function resolveParaStyle(
   };
 }
 
+/** Lower-case letters and the marks on them: what small capitals draw smaller. */
+const LOWER = /[\p{Ll}\p{M}]+/gu;
+
+/**
+ * An imported text's small capitals (`TEXT_PPT_ON`): each run with `caps: 'small'` in pieces, its lower-case letters as
+ * capitals at `PPT_SMALL_CAP_SCALE` and the rest as they are, so no browser's or font's own small capitals draw it.
+ */
+function smallCaps(text: string, runs: StyleRun[]): StyleRun[] {
+  if (!runs.some((r) => r.style.caps === 'small' && r.end > r.start)) return runs;
+  return runs.flatMap((r) => {
+    if (r.style.caps !== 'small' || r.end <= r.start) return [r];
+    const whole: RunStyle = { ...r.style, caps: 'none', capScale: 1 };
+    const small: RunStyle = { ...r.style, caps: 'all', capScale: PPT_SMALL_CAP_SCALE };
+    const out: StyleRun[] = [];
+    let at = r.start;
+    for (const m of text.slice(r.start, r.end).matchAll(LOWER)) {
+      const start = r.start + m.index;
+      if (start > at) out.push({ ...r, start: at, end: start, style: whole });
+      at = start + m[0].length;
+      out.push({ ...r, start, end: at, style: small });
+    }
+    if (at < r.end) out.push({ ...r, start: at, style: whole });
+    return out;
+  });
+}
+
 /**
  * Paragraphs and style runs of a clamped text object (runs sorted, non-overlapping and in range, as
  * `clampRuns` leaves them).
@@ -145,7 +173,7 @@ export function itemize(o: TextObject): Itemized {
       end,
       soft,
       style: resolveParaStyle(o.style, p, soft ? paras[index - 1]!.style : undefined),
-      runs: out,
+      runs: TEXT_PPT_ON && o.style.pptText === true ? smallCaps(text, out) : out,
     });
     if (nl < 0) break;
     start = nl + 1;

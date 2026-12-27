@@ -220,6 +220,11 @@ function scriptCut(text: string, at: number, end: number): { end: number; script
 
 const ZWJ = '\u{200D}';
 
+/** The `caps` a laid-out piece is drawn with: its run's, but an imported text's small capitals by the piece's own case. */
+export function segCaps(seg: { capScale?: number }, caps: RunStyle['caps']): RunStyle['caps'] {
+  return seg.capScale === undefined ? caps : seg.capScale < 1 ? 'all' : 'none';
+}
+
 /**
  * The string drawn and measured for text[start, end) in a run with `caps`: case-mapped for 'all' (small
  * caps are the font string's `small-caps`), with U+200D added on a side where the cut splits two joining

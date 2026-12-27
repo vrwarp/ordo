@@ -56,19 +56,19 @@
       [1,"native","native",["video"],0]
     ],
     "challenging-features__charts__chart_2d_area.pptx": [
-      [1,"hybrid","hybrid",["art:chart","chart"],0],
-      [2,"hybrid","hybrid",["art:chart","chart"],0],
-      [3,"hybrid","hybrid",["art:chart","chart"],0]
+      [1,"native","native",["chart"],0],
+      [2,"native","native",["chart"],0],
+      [3,"native","native",["chart"],0]
     ],
     "challenging-features__charts__chart_2d_basic.pptx": [
       [1,"native","native",["chart"],0]
     ],
     "challenging-features__charts__chart_3d_column.pptx": [
-      [1,"hybrid","hybrid",["art:chart","chart"],0]
+      [1,"native","native",["chart"],0]
     ],
     "challenging-features__charts__chart_3d_pie.pptx": [
-      [1,"hybrid","hybrid",["art:chart","chart"],0],
-      [2,"hybrid","hybrid",["art:chart","chart"],0]
+      [1,"native","native",["chart"],0],
+      [2,"native","native",["chart"],0]
     ],
     "challenging-features__charts__chart_datalabels.pptx": [
       [1,"native","native",["chart"],0],
@@ -115,16 +115,16 @@
       [1,"native","native",["smartart"],0]
     ],
     "challenging-features__smartart__smartart_orgchart_2d.pptx": [
-      [1,"hybrid","hybrid",["art:smartart","smartart"],0]
+      [1,"native","native",["smartart"],0]
     ],
     "challenging-features__smartart__smartart_orgchart_3d_level_animated.pptx": [
-      [1,"hybrid","hybrid",["art:smartart","smartart"],0]
+      [1,"native","native",["smartart"],0]
     ],
     "challenging-features__smartart__smartart_orgchart_3d.pptx": [
-      [1,"hybrid","hybrid",["art:smartart","smartart"],0]
+      [1,"native","native",["smartart"],0]
     ],
     "challenging-features__smartart__smartart_orgchart_animated.pptx": [
-      [1,"hybrid","hybrid",["art:smartart","smartart"],0]
+      [1,"native","native",["smartart"],0]
     ],
     "challenging-features__tables__table_styles_and_cells.pptx": [
       [1,"native","native",["table"],0],
@@ -768,7 +768,7 @@
       [2,"native","native",["crop","mixedRuns"],0],
       [3,"native","native",["pic:tif"],0],
       [4,"native","native",["tile"],0],
-      [5,"hybrid","hybrid",["art:chart","chart"],0],
+      [5,"native","native",["chart"],0],
       [6,"native","native",["mixedRuns","superSub"],0],
       [7,"native","native",["mixedRuns","superSub"],0],
       [8,"native","native",["crop","mixedRuns","superSub"],0],

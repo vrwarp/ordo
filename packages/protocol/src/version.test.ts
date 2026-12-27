@@ -257,9 +257,12 @@ import { APP_VERSION } from './index.ts';
 // 0.31.0 for black that comes back and Update show (design/31 §4.8): the live state has `blackout` and `held`, `goLive` may keep
 // what is on the screens, and there is the action `toggleBlack`. A 0.30.0 window would refuse such a state, or show the slide
 // while the operator's screen says it is black. Digest recorded at the merged sources.
+// 0.32.0 for charts, diagrams and metafiles drawn as PowerPoint draws them (design/27): chart.ts adds the optional fields of
+// a chart in three dimensions (`view`, `gapDepth`), of dates (`days`, `dayTicks`), `scale` and `effect`. A 0.31.0 tab would
+// draw such a chart flat or not at all and strip the fields it saves, so it reloads. Digest recorded at the merged sources.
 const RECORDED = {
-  version: '0.31.0',
-  digest: 'a856dbf19b08a7bd5bbaabf84a5a1e3662c0937344b7299f79fd4260b73b509a',
+  version: '0.32.0',
+  digest: '21b3c36cc08b85ae146eb2fc480750e025381b5c04be5655c95d83765ca3005b',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

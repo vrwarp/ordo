@@ -18,8 +18,9 @@
  *   Sans KR for Hangul ...) the library has, upright and regular; the converter spaces such a cell's lines by
  *   it (`tables.ts` `Measure`). One rule, so the hub's pool task and the browser's parse write the same line
  *   spacing.
- * - **What a deck needs** (`deckFaceNeeds`): only tables are measured today, so only a deck with a table (on
- *   a slide, a layout or a master, as the hub's task measures every table the walk reaches) needs faces: the families its parts name (`typeface` attributes of runs, themes and tables), their metric
+ * - **What a deck needs** (`deckFaceNeeds`): tables are measured, and the text of SmartArt whose drawing PowerPoint
+ *   did not save, which ordo lays out; so only a deck with one of them (a table on a slide, a layout or a master, as
+ *   the hub's task measures every table the walk reaches) needs faces: the families its parts name (`typeface` attributes of runs, themes and tables), their metric
  *   substitutes, the script fallbacks of the scripts its text uses (`SCRIPT_FALLBACK_FONTS`) and ordo's default
  *   face. Bounded: `FACE_LIMITS`.
  */
@@ -172,6 +173,10 @@ const TEXT_PART =
 /** `typeface="…"` of `a:latin`, `a:ea`, `a:cs`, `a:sym`, `a:font` (themes) and `a:buFont`. */
 const TYPEFACE = /\btypeface="([^"]{1,200})"/g;
 const TABLE = /<a:tbl[\s>]/;
+/** SmartArt's data models (their text and typefaces) and drawings; a data model without a drawing is laid out. */
+const DIAGRAM_PART = /^ppt\/diagrams\/[^/]*\.xml$/i;
+const DIAGRAM_DATA = /<dgm:dataModel[\s>]/;
+const DIAGRAM_DRAWN = /<dsp:sp[\s>]/;
 /** Parts whose shapes a slide shows: slides, their layouts and masters. */
 const SHOWN_PART = /^ppt\/(slides|slideLayouts|slideMasters)\//i;
 /** Text runs' contents (for the scripts the deck writes in). */
@@ -180,30 +185,50 @@ const RUN_TEXT = /<a:t>([^<]{1,5000})<\/a:t>/g;
 const MAX_FAMILIES = 256;
 const MAX_TEXT_CHARS = 2_000_000;
 
-/** What a deck needs measured (see the module comment): undefined when it has no table. */
+/** What a deck needs measured (see the module comment): undefined when it has no table and no SmartArt to lay out. */
 export function deckFaceNeeds(parts: ReadonlyMap<string, Uint8Array>): Set<string> | undefined {
   const decoder = new TextDecoder();
   let tables = false;
   const families = new Set<string>();
   let text = '';
+  const takeFamilies = (xml: string) => {
+    for (const m of xml.matchAll(TYPEFACE)) {
+      const f = m[1]!.trim();
+      // Theme references (+mj-lt, +mn-ea …) name no family: the theme's own typefaces are listed anyway.
+      if (f && !f.startsWith('+') && families.size < MAX_FAMILIES) families.add(f);
+    }
+  };
+  const takeText = (xml: string) => {
+    if (text.length >= MAX_TEXT_CHARS) return;
+    for (const m of xml.matchAll(RUN_TEXT)) {
+      text += m[1]!;
+      if (text.length >= MAX_TEXT_CHARS) break;
+    }
+  };
+  // Only a drawing with shapes counts: PowerPoint also writes empty ones.
+  let undrawn = 0;
+  const models: string[] = [];
+  for (const [path, bytes] of parts) {
+    if (!bytes.length || !DIAGRAM_PART.test(path)) continue;
+    const xml = decoder.decode(bytes);
+    if (DIAGRAM_DATA.test(xml) && models.push(xml)) undrawn++;
+    else if (DIAGRAM_DRAWN.test(xml)) undrawn--;
+  }
+  if (undrawn > 0)
+    for (const xml of models) {
+      takeFamilies(xml);
+      takeText(xml);
+    }
   for (const [path, bytes] of parts) {
     if (!bytes.length || !TEXT_PART.test(path)) continue;
     const xml = decoder.decode(bytes);
     // A table on a slide, its layout or its master (a template's grid on the master): the hub's task measures
     // every table the walk reaches, so the browser's parse needs faces for each of them as well.
     if (!tables && SHOWN_PART.test(path) && TABLE.test(xml)) tables = true;
-    for (const m of xml.matchAll(TYPEFACE)) {
-      const f = m[1]!.trim();
-      // Theme references (+mj-lt, +mn-ea …) name no family: the theme's own typefaces are listed anyway.
-      if (f && !f.startsWith('+') && families.size < MAX_FAMILIES) families.add(f);
-    }
-    if (text.length < MAX_TEXT_CHARS && SHOWN_PART.test(path))
-      for (const m of xml.matchAll(RUN_TEXT)) {
-        text += m[1]!;
-        if (text.length >= MAX_TEXT_CHARS) break;
-      }
+    takeFamilies(xml);
+    if (SHOWN_PART.test(path)) takeText(xml);
   }
-  if (!tables) return undefined;
+  if (!tables && undrawn <= 0) return undefined;
   const out = new Set<string>();
   for (const f of families) {
     out.add(f);
@@ -280,16 +305,16 @@ export function sfntFaceMetrics(bytes: Uint8Array): FaceMetrics | undefined {
   }
 }
 
-/** Thrown when a deck's table needs a face the browser's parse cannot read: the hub parses that deck. */
+/** Thrown when a deck's table or diagram needs a face the browser's parse cannot read: the hub parses that deck. */
 export class FaceUnreadable extends Error {}
 const onlyTheHub = (family: string) =>
-  `a table uses ${family.slice(0, 100)}, whose font file only the hub can measure`;
+  `a table or diagram uses ${family.slice(0, 100)}, whose font file only the hub can measure`;
 const sameFamily = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * The faces a deck needs (`deckFaceNeeds`), fetched (`get`: the operator's import worker fetches the library's
  * files from the hub) and read as the hub reads them (`sfntFaceMetrics`), within `FACE_LIMITS`: a
- * `FaceSource`, or undefined for a deck without a table. A needed face that is not TrueType or OpenType (a
+ * `FaceSource`, or undefined for a deck without a table or SmartArt to lay out. A needed face that is not TrueType or OpenType (a
  * WOFF or WOFF2 file, which the hub decompresses and a browser cannot measure from) throws `FaceUnreadable`,
  * so that deck is parsed on the hub and measured as there; so does a font match (its slices are WOFF2 files), before
  * anything is fetched: a match of more slices than `FACE_LIMITS.files` would hide the families after it. A face that cannot be fetched is missing, as a

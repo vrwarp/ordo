@@ -475,7 +475,9 @@ design/27 §4 "Pictures", §5 "Element support", §15 M6 ("SmartArt from its dra
 - **SmartArt** (`smartart.ts`, called by the walk for a graphic frame of the diagram URI): the frame's
   `dgm:relIds r:dm` names the data model, whose `dgm:extLst` holds `dsp:dataModelExt relId`, a relationship of
   the part holding the frame to PowerPoint's drawing of it (`diagramDrawing`, `ppt/diagrams/drawingN.xml`).
-  Without one the frame stays residual ('smartart'). The drawing's `dsp:` shape elements are PresentationML's
+  Without one ordo lays the diagram out from its data model, layout, quick style and colours parts into the same
+  `dsp:` shapes (`smartart-model.ts`, `smartart-layout.ts`, `smartart-draw.ts`; design/27 "SmartArt without a drawing,
+  laid out by ordo"); a diagram that uses anything they do not read stays residual whole ('smartart'). The drawing's `dsp:` shape elements are PresentationML's
   vocabulary: a copy of its tree with them named `p:` (DrawingML children shared, made once per drawing)
   goes through `walkTree`, so geometry, fills, lines, effects, style references and text are read as any
   shape's, with the drawing part's relationships for picture fills. The coordinates are the frame's at scale
@@ -495,7 +497,8 @@ design/27 §4 "Pictures", §5 "Element support", §15 M6 ("SmartArt from its dra
   'diagram', group }` and all but text objects `locked` (move, resize, delete and z-order only); the text
   stays editable, and is never the lyric box.
 - **Classification** (`classify.ts` `wholeDiagrams`, after `refineSupport`): a drawing is native or in the
-  art as a whole. One with a residual element (a real 3D bevel, vertical text …), or one the art range takes
+  art as a whole. One with a residual element (stacked vertical text, columns …; text turned a quarter, `vert` and
+  `vert270`, is drawn in the turned text rectangle, as in any shape), or one the art range takes
   an element of, goes to the art entirely ('art:smartart'); then, while the slide passes 150 objects, the
   native drawing with the most objects goes too ('art:budget:smartart'), so the slide is hybrid, not
   picture. The render copy names a drawing once, by its frame (`hybrid.ts` `elementRefs`), so LibreOffice
@@ -701,7 +704,7 @@ the art.
 | `chart.ts`       | Stubs `readChart`, `emitChart`                                                                                                                                          | `charts-conv`    |
 | `decor.ts`       | Stub `emitDecor` (runs of `ElementBase.decor`)                                                                                                                          | `decor-conv`     |
 | `three3d.ts`     | Stubs `read3d`, `look3dOf`                                                                                                                                              | `three-model`    |
-| `ole.ts`         | Stub `readOle`                                                                                                                                                          | `metafile-a`     |
+| `ole.ts`         | `readOle` (the preview picture, the legacy drawing's too)                                                                                                               | `metafile-a`     |
 
 - **`emit.ts`** keeps the slide, backgrounds, shapes, pictures, origin and the lyric box, and re-exports every
   name it exported before. The parts were moved verbatim.
@@ -1186,7 +1189,7 @@ Contracts:
   `pathCoverage`, `readXfrm`, `M1_PRESETS`, `MAX_GROUP_DEPTH`, `MAX_SHAPES_PER_SLIDE`.
 - `readTextBody(ctx, chain): TextBody | undefined`, `runStyle`, `readShadow`, `plainText`, `textChars`.
 - `readBlipFill(ctx, blipFill, source)`, `readPicture(ctx, el, base)` (a `PictureElement`, or a
-  `ResidualElement` with approx support for a metafile), `blipReader(ctx, from)`, `blipReaderOf(ctx, part)`, `readInsets`,
+  `ResidualElement` with approx support for a metafile ordo does not draw), `blipReader(ctx, from)`, `blipReaderOf(ctx, part)`, `readInsets`,
   `pictureSize`, `extensionOf`.
 - `readBackground(ctx): Background`.
 - `emitDeck(scene, opts): EmitResult` (`slides: EmittedSlide[]` with `slide` (an ordo `Slide` that
@@ -1221,7 +1224,8 @@ Done (design/27 §4, §15 M1):
   graphic frames residual; ≤ 32 group levels, ≤ 50,000 shapes.
 - Pictures: blip part through the holding part's relationships (theme parts too), srcRect, fillRect,
   tile, alphaModFix, recolor effects (an empty `a:lum` is not one), header-sniffed size, metafiles
-  residual elements rated approx (not drawn before M3 converts them; design/27 §5), TIFF/WDP noted, linked pictures logged with their host only, video/audio posters recorded.
+  pictures when `ParseOptions.metafile` says ordo draws them (`metafile/`, design/27 "Metafiles drawn by ordo"), else
+  residual elements rated approx (LibreOffice converts them; design/27 §5), TIFF/WDP noted, linked pictures logged with their host only, video/audio posters recorded.
 - Emission: legacy objects per §3.2 (text in its dominant run's style; padding the smallest inset with the
   rest folded into the box; ellipse/roundRect text rectangles; wrap="none" widened; vert turned a quarter;
   lineHeight 1.2 × lnSpcPct minus lnSpcReduction, or the exact pitch; stored fontScale applied; outline

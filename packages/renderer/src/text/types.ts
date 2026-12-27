@@ -54,10 +54,12 @@ export type Seg = {
   level: number;
   /** CSS font string for `ctx.font`, at `sizePx` (logical). Measuring and painting use the same string. */
   font: string;
-  /** Logical font size drawn: after autofit, and 0.58 × for a raised or lowered run (§6 step 7). */
+  /** Logical font size drawn: after autofit, and 0.58 × (2/3 in an imported text) for a raised or lowered run (§6 step 7). */
   sizePx: number;
   /** Baseline offset from the line's baseline, logical px, positive downwards (a superscript is negative). */
   shift: number;
+  /** A piece of an imported text's small capitals: a capital at this share of the size, or 1 for one drawn as it is. */
+  capScale?: number;
 };
 
 export type LaidLine = {
@@ -186,6 +188,8 @@ export type RunStyle = {
   letterSpacing: number;
   /** 'all' also covers the box's `transform: 'uppercase'`. */
   caps: 'none' | 'all' | 'small';
+  /** In an imported text's small capitals: the share of `sizePx` a small one is drawn at, 1 for the others (`TEXT_PPT_ON`). */
+  capScale?: number;
   outline: NonNullable<TextStyle['outline']> | null;
   shadow: Shadow | null;
   /** BCP 47 tag, '' when none. */

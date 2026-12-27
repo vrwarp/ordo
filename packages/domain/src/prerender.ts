@@ -19,6 +19,8 @@ import {
 } from './schemas.ts';
 import { sha256Text } from './sha256.ts';
 import { ADJ_WIDE_ON } from './adjWide.ts';
+import { CHART_PPT_ON, pptChart } from './chartPpt.ts';
+import { pptMeasured, TEXT_PPT_ON } from './textPpt.ts';
 import { CHART_ON } from './charts.ts';
 import {
   FIT_HOLD_SUBSTITUTES_ON,
@@ -1027,6 +1029,9 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
  * its glow is blurred at a reduced resolution and enlarged.
  * N7 (the same): with charts on, a chart shape with a group other than a pie or doughnut carries `chartLook: 1` while
  * `opts.chartLook` (default `CHART_LOOK_ON`) is on: its bars, axis and legend keys are laid out as PowerPoint does.
+ * A chart laid out at PowerPoint's measures (`pptChart`: any but the progress bar) carries `chartPpt: 1` while
+ * `opts.chartPpt` (default `CHART_PPT_ON`) is on. An imported text with a raised run or a blank bullet carries
+ * `textPpt: 1` while `opts.textPpt` (default `TEXT_PPT_ON`) is on.
  */
 export function drawnPart(
   full: Slide,
@@ -1059,6 +1064,10 @@ export function drawnPart(
     fitFloor?: boolean;
     /** N7: whether charts are laid out as PowerPoint does (default `CHART_LOOK_ON`). */
     chartLook?: boolean;
+    /** Whether charts are laid out at PowerPoint's measures (default `CHART_PPT_ON`). */
+    chartPpt?: boolean;
+    /** Whether an imported text's raised runs and blank bullets take PowerPoint's room (default `TEXT_PPT_ON`). */
+    textPpt?: boolean;
   } = {},
 ): DrawnPart {
   const c = slideContent(full);
@@ -1082,6 +1091,8 @@ export function drawnPart(
   const insetAnchor = opts.insetAnchor ?? INSET_ANCHOR_ON;
   const fitFloor = opts.fitFloor ?? FIT_LINE_FLOOR_ON;
   const chartLook = charts && (opts.chartLook ?? CHART_LOOK_ON);
+  const chartPpt = charts && (opts.chartPpt ?? CHART_PPT_ON);
+  const textPpt = opts.textPpt ?? TEXT_PPT_ON;
   const objects: Record<string, unknown>[] = [];
   for (const o of c.objects) {
     if (!isObj(o) || liveIds.has(idOf(o))) continue;
@@ -1105,6 +1116,8 @@ export function drawnPart(
     if (charts && o.type === 'shape' && o.chart !== undefined) out.chartDraw = 1;
     // N7: a chart laid out as PowerPoint does; off, the layout of before, so the keys differ.
     if (chartLook && o.type === 'shape' && lookedChart(o.chart)) out.chartLook = 1;
+    if (chartPpt && o.type === 'shape' && pptChart(o.chart as Parameters<typeof pptChart>[0]))
+      out.chartPpt = 1;
     // 0.18 ET6: a chart drawn with its own shadow; without the switch its shadow is not drawn, so the keys differ.
     if (progressLook && o.type === 'shape' && o.chart !== undefined && o.shadow !== undefined)
       out.chartShadow = 1;
@@ -1120,6 +1133,7 @@ export function drawnPart(
       if (held && fitHoldFace) out.fitHoldFace = 1;
       if (insetAnchor && insetOverflow(o)) out.insetAnchor = 1;
       if (fitFloor && !held && shrinkText(o)) out.fitFloor = 1;
+      if (textPpt && pptMeasured(o)) out.textPpt = 1;
     }
     if (
       adjWide &&
@@ -1203,6 +1217,10 @@ export type PictureInputs = {
   fitFloor?: boolean;
   /** N7: whether charts are laid out as PowerPoint does (default `CHART_LOOK_ON`; `drawnPart`). Tests only. */
   chartLook?: boolean;
+  /** `CHART_PPT_ON`, injected by tests and hubs with it off. */
+  chartPpt?: boolean;
+  /** `TEXT_PPT_ON`, injected by tests and hubs with it off. */
+  textPpt?: boolean;
 };
 
 /** A picture's source (design/29 §1.2), canonical JSON of which (with the version) is hashed into its key. */
@@ -1282,6 +1300,8 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
     ...(inputs.insetAnchor === undefined ? {} : { insetAnchor: inputs.insetAnchor }),
     ...(inputs.fitFloor === undefined ? {} : { fitFloor: inputs.fitFloor }),
     ...(inputs.chartLook === undefined ? {} : { chartLook: inputs.chartLook }),
+    ...(inputs.chartPpt === undefined ? {} : { chartPpt: inputs.chartPpt }),
+    ...(inputs.textPpt === undefined ? {} : { textPpt: inputs.textPpt }),
   });
   const media: Record<string, string | null> = {};
   const addMedia = (id: unknown) => {

@@ -14,6 +14,8 @@
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
+import { outlineSourceOf } from '@ordo/importers/pptx-metafiles.ts';
+import type { OutlineSource } from '@ordo/pptx-scene/metafile/index.ts';
 import { type FaceMetrics, type FaceSource, sfntMetrics } from '@ordo/pptx-scene';
 
 /** Font files read at most (a CJK collection is about 20 MB). */
@@ -98,6 +100,34 @@ export function scriptPattern(code: string): string | undefined {
   const cp = Object.hasOwn(SCRIPT_SAMPLES, code) ? SCRIPT_SAMPLES[code] : undefined;
   return cp === undefined ? undefined : `:charset=${cp.toString(16)}`;
 }
+
+/** The families every hub has (`apps/hub/src/fonts/bundled.ts`), which a metafile's words are outlined with. */
+const HUB_FAMILIES = [
+  'Carlito',
+  'Caladea',
+  'Liberation Sans',
+  'Liberation Serif',
+  'Liberation Mono',
+  'Noto Sans',
+];
+/** Their files on this computer, as the hub's library gives them to its conversion. */
+export const hubOutlines: OutlineSource = outlineSourceOf(
+  HUB_FAMILIES.flatMap((family) =>
+    [400, 700].flatMap((weight) =>
+      [false, true].map((italic) => ({
+        family,
+        weight,
+        italic,
+        bytes: () => {
+          const file = fcMatch(
+            `${fcFamily(family)}${weight === 700 ? ':bold' : ''}${italic ? ':italic' : ''}`,
+          )?.file;
+          return file ? new Uint8Array(readFileSync(file)) : undefined;
+        },
+      })),
+    ),
+  ),
+);
 
 /** fontconfig's face for each family (bold and italic as asked), read with `sfntMetrics`; and for a script. */
 export const hostFace: FaceSource = (family, bold, italic) => {

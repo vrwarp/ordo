@@ -1,9 +1,11 @@
 import { rgbaCss, type ShapeObject } from '@ordo/domain';
+import { CHART_PPT_ON, pptChart } from '@ordo/domain/chartPpt.ts';
 import { CHART_LOOK_ON } from '@ordo/domain/fx016.ts';
 import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { num } from '../clamp.ts';
 import type { Ctx2D } from '../ctx.ts';
 import { DASH_PATTERNS } from '../geom/outline.ts';
+import { gradientStyle } from '../geom/paint.ts';
 import { registerShapeDrawer } from '../shape.ts';
 import { currentFontEnv } from '../text/fonts.ts';
 import { type ChartHost, type ChartLayouts, drawChartWith, warmChartWith } from './draw.ts';
@@ -33,6 +35,14 @@ const HOST: ChartHost = {
   shadow: PROGRESS_LOOK_ON,
   // N7: the layout as PowerPoint draws it (bar order, axis headroom and unit, line legend keys).
   look: CHART_LOOK_ON,
+  ...(CHART_PPT_ON
+    ? {
+        ppt: pptChart,
+        // `circle` keeps a radial gradient a plain style, placed at the mark's corner.
+        gradient: (ctx, g, x, y, w, h) =>
+          gradientStyle(ctx, g, w, h, 0, { x0: x, y0: y }) as string | CanvasGradient,
+      }
+    : {}),
   // d/svc 5a (`CHARTS_AHEAD_ON`, warm.ts): the memo only while on (`?charts=inturn` off: 0.15.0's layout per draw).
   layouts: () => (chartsAheadOn() ? LAYOUTS : undefined),
 };
