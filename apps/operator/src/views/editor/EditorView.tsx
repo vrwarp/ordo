@@ -1,5 +1,6 @@
 import {
   type Box,
+  type Media,
   dressing,
   isPictureFrame,
   SVG_HEAD_BYTES,
@@ -59,6 +60,8 @@ import {
   cutTableCellSelection,
   cutTextSelection,
   deleteSelection,
+  putCountdownOn,
+  removeCountdownFrom,
   duplicateSelection,
   handleTextPaste,
   mayAdd,
@@ -133,6 +136,9 @@ import {
   pasteRichText,
   sizeWords,
 } from './ops/index.ts';
+import { CountdownPanel } from './CountdownPanel.tsx';
+import { CountdownNote } from './BackgroundReplace.tsx';
+import { pickCountdown, useCountdownPick } from './countdownPick.ts';
 import { CommentsButton, CommentsPanel } from './CommentsPanel.tsx';
 import { SpeakerNotesDock } from './SpeakerNotesDock.tsx';
 
@@ -227,6 +233,9 @@ function storedLooksOpen(): boolean | null {
 const setTab = (next: EditorUiState['tab']) => setEditorUi({ tab: next });
 const setDrawerOpen = (next: boolean) => setEditorUi({ drawerOpen: next });
 /** The drawer's panels, in the one order the top bar's tabs, its Panels menu and the drawer's own tabs use. */
+/** A countdown is one slide's, never all those of a layout. */
+const NOT_ON_LAYOUTS: readonly InsertKindId[] = ['countdown'];
+
 const PANEL_TABS = [
   {
     id: 'object',
@@ -560,13 +569,20 @@ export function EditorView({
   // The side panel follows the selection (Object while something is selected) and goes back to the panel the user had
   // open. Stepping through Find's matches selects their boxes and leaves the panel alone.
   const backTab = useRef<EditorUiState['tab'] | undefined>(undefined);
+  // A slide's countdown is chosen like an object (design/38), until another slide or an object is.
+  const countdownSlide = useCountdownPick((s) => s.slideId);
+  useEffect(() => {
+    if (countdownSlide && countdownSlide !== ed.slideId) pickCountdown(undefined);
+  }, [countdownSlide, ed.slideId]);
+  useEffect(() => () => pickCountdown(undefined), []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of the selection moves the panel
   useEffect(() => {
     if (ed.objectId && document.activeElement?.closest('.ed-find-floating')) return;
-    const next = panelForSelection(tab, backTab.current, !!ed.objectId);
+    if (ed.objectId) pickCountdown(undefined);
+    const next = panelForSelection(tab, backTab.current, !!ed.objectId || !!countdownSlide);
     backTab.current = next.back;
     if (next.tab !== tab) setTab(next.tab);
-  }, [ed.objectId]);
+  }, [ed.objectId, countdownSlide]);
 
   const p = ed.id === id ? ed.draft : undefined;
   const tallViewport = useMedia('(min-height: 800px)');
@@ -985,6 +1001,15 @@ export function EditorView({
         return;
       }
 
+      const picked = useCountdownPick.getState().slideId;
+      if (!o && picked && picked === st.slideId && place === 'canvas' && !hidden && !ctrl && !e.altKey) {
+        const del = e.key === 'Delete' || e.key === 'Backspace';
+        if (!(del && !readOnly) && e.key !== 'Escape') return;
+        e.preventDefault();
+        if (del) removeCountdownFrom(picked);
+        pickCountdown(undefined);
+        return;
+      }
       if (!o || !st.slideId || readOnly) return;
       // The selection acts as one block: a group, or what Shift-click gathered (design/27 §11 item 5).
       if (ctrl && e.key.toLowerCase() === 'd') {
@@ -1388,6 +1413,20 @@ export function EditorView({
     } else if (last.type === 'text' && (placed.length === 1 || opts?.edit))
       startInlineEditing(last.id, { start: 0, end: last.text.length });
   };
+  const openCountdown = () => {
+    if (!slide) return;
+    selectObject(undefined);
+    pickCountdown(slide.id);
+    setTab('object');
+    setDrawerOpen(true);
+  };
+  const insertCountdown = (m: Media) => {
+    setInsertPanel(undefined);
+    if (!slide || insertWhyNow()) return;
+    inSlides.current = false;
+    putCountdownOn(slide.id, m.id);
+    openCountdown();
+  };
   const insertAction = (kind: InsertKindId) => {
     if (insertWhyNow()) return;
     if (kind === 'text') insertObjects([newText(theme, 'Your words')]);
@@ -1417,6 +1456,7 @@ export function EditorView({
   };
   insertRef.current = { act: insertAction, why: insertWhyNow, textEffects: insertTextEffects };
   const bgId = slide?.backgroundMediaId ?? p.backgroundMediaId;
+  const countdown = slide?.backgroundMediaId ? media(slide.backgroundMediaId)?.countdown : undefined;
   const editText = (objectId?: string) => {
     if (readOnly) return;
     const targetId = objectId ?? ed.objectId;
@@ -1464,9 +1504,12 @@ export function EditorView({
     />
   );
   const showProps = coarse || drawerOpen;
+  const chosenCountdown = countdown && !obj && countdownSlide === slide?.id ? countdownSlide : undefined;
   /** A panel's tab, the same on the top bar and in the panel: pressed while open, off with nothing to show. */
   const panelTabs = PANEL_TABS.map((t) => {
     const on = showProps && tab === t.id;
+    if (t.id === 'object' && chosenCountdown && !obj)
+      return { ...t, label: 'Countdown', title: 'The countdown that fills this slide', on, off: false };
     const off = !on && (t.id === 'object' ? !obj : t.id === 'slide' || t.id === 'motion' ? !slide : false);
     return { ...t, on, off };
   });
@@ -1520,13 +1563,15 @@ export function EditorView({
           open={!!insertPanel && !readOnly && !!slide}
           onClose={() => setInsertPanel(undefined)}
           label="Insert"
-          width={432}
+          width={insertPanel?.initial === 'countdown' ? 560 : 432}
         >
           <InsertPanel
             key={insertPanel?.initial ?? ''}
             tools={tools}
             theme={theme}
             initial={insertPanel?.initial}
+            skip={layout ? NOT_ON_LAYOUTS : undefined}
+            onCountdown={insertCountdown}
             onAction={(k) => {
               setInsertPanel(undefined);
               insertAction(k);
@@ -1732,7 +1777,15 @@ export function EditorView({
             setGrid((v) => !v);
           }}
           onBackground={() => setBgPick(true)}
-          inserts={insertEntries(tools)}
+          inserts={insertEntries(tools).filter((k) => !layout || !NOT_ON_LAYOUTS.includes(k.id))}
+          onDeleteCountdown={
+            chosenCountdown
+              ? () => {
+                  removeCountdownFrom(chosenCountdown);
+                  pickCountdown(undefined);
+                }
+              : undefined
+          }
           insertBlocked={insertWhy}
           onInsert={insertAction}
           island={
@@ -2128,6 +2181,8 @@ export function EditorView({
                         }
                       : {})}
                     objectTools={objectTools}
+                    onEmpty={countdown && !layout ? openCountdown : undefined}
+                    emptyChosen={!!chosenCountdown}
                     over={
                       playing === slide.id
                         ? (size) => <SlidePlay p={p} slide={slide} media={media} {...size} />
@@ -2177,7 +2232,9 @@ export function EditorView({
                           ...(tools.insert
                             ? {
                                 insert: {
-                                  entries: insertEntries(tools),
+                                  entries: insertEntries(tools).filter(
+                                    (k) => !layout || !NOT_ON_LAYOUTS.includes(k.id),
+                                  ),
                                   act: (k) => insertRef.current?.act(k),
                                 },
                               }
@@ -2289,7 +2346,7 @@ export function EditorView({
                 {/* With the top bar's tabs showing (a wide window) it names its panel; else its own tabs. */}
                 {!coarse && (
                   <strong className="ed-drawer-title grow">
-                    {PANEL_TABS.find((t) => t.id === tab)?.label}
+                    {panelTabs.find((t) => t.id === tab)?.label}
                   </strong>
                 )}
                 <div className="ed-seg-bar ed-drawer-tabs" style={{ flex: 1 }}>
@@ -2326,7 +2383,12 @@ export function EditorView({
                 fallback={(retry) => <PaneError what="This panel" retry={retry} undo={() => undo()} />}
               >
                 {tab === 'object' && obj && <ObjectPanel o={obj} readOnly={readOnly} />}
-                {tab === 'object' && !obj && <span className="muted">Select an object on the slide.</span>}
+                {tab === 'object' && !obj && slide && countdown && chosenCountdown && (
+                  <CountdownPanel slide={slide} spec={countdown} readOnly={readOnly} />
+                )}
+                {tab === 'object' && !obj && !chosenCountdown && (
+                  <span className="muted">Select an object on the slide.</span>
+                )}
                 {tab === 'slide' && slide && (
                   <SlidePanel slide={slide} p={p} readOnly={readOnly} notes={coarse} />
                 )}
@@ -2387,6 +2449,17 @@ export function EditorView({
       {bgPick && slide && !readOnly && (
         <MediaPickerDialog
           title="Slide background"
+          note={
+            countdown && (
+              <CountdownNote
+                slideId={slide.id}
+                onOpen={() => {
+                  setBgPick(false);
+                  openCountdown();
+                }}
+              />
+            )
+          }
           kinds={['image', 'video']}
           backgroundsFirst
           needsSize

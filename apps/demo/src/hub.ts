@@ -3,6 +3,7 @@ import {
   DEFAULT_PHONES,
   DEFAULT_THEME,
   type Font,
+  CountdownSpec,
   GeneratedSpec,
   isSvgMime,
   type Media,
@@ -194,7 +195,12 @@ function mimeOf(name: string, given: string): string {
 async function mediaFromBlob(
   blob: Blob,
   name: string,
-  opts: { isBackground?: boolean; tags?: string[]; generated?: GeneratedSpec } = {},
+  opts: {
+    isBackground?: boolean;
+    tags?: string[];
+    generated?: GeneratedSpec;
+    countdown?: CountdownSpec;
+  } = {},
 ): Promise<Media> {
   const mime = mimeOf(name, blob.type);
   const kind =
@@ -220,6 +226,7 @@ async function mediaFromBlob(
     loop: false,
     isBackground: !!opts.isBackground,
     ...(kind === 'image' && opts.generated ? { generated: opts.generated } : {}),
+    ...(kind === 'image' && opts.countdown ? { countdown: opts.countdown } : {}),
     createdAt: nowIso(),
     updatedAt: nowIso(),
   };
@@ -260,10 +267,15 @@ function mimeOfHash(l: Lib, hash: string): string | undefined {
  * anything but one SVG, or one that is not a PNG of its shape within the caps.
  */
 async function withRaster(m: Media, svg: Blob, raster: Blob): Promise<Media> {
-  if (!isSvgMime(m.original.mime)) throw new Error('a still picture can only come with an SVG');
+  if (!isSvgMime(m.original.mime) && !m.countdown)
+    throw new Error('a still picture can only come with an SVG');
   const png = pngSize(new Uint8Array(await raster.slice(0, 64).arrayBuffer()));
   if (!png) throw new Error('the still picture is not a PNG');
-  const problem = svgRasterProblem(svgIntrinsicSize(await svg.slice(0, SVG_HEAD_BYTES).text()), png);
+  const problem = m.countdown
+    ? png.width === m.width && png.height === m.height
+      ? undefined
+      : 'the two pictures of a countdown have the same size'
+    : svgRasterProblem(svgIntrinsicSize(await svg.slice(0, SVG_HEAD_BYTES).text()), png);
   if (problem) throw new Error(problem);
   const hash = await sha256(raster);
   await putFile(hash, new Blob([raster], { type: 'image/png' }));
@@ -1161,10 +1173,16 @@ export async function handle(req: Request): Promise<Res> {
         const isBackground = form.get('isBackground') === 'true' || form.get('isBackground') === '1';
         const recipe = form.get('generated');
         const generated = typeof recipe === 'string' ? GeneratedSpec.parse(JSON.parse(recipe)) : undefined;
+        const timer = form.get('countdown');
+        const countdown = typeof timer === 'string' ? CountdownSpec.parse(JSON.parse(timer)) : undefined;
         const out: Media[] = [];
         let media = l.media;
         for (const f of files) {
-          let item = await mediaFromBlob(f, f.name, { isBackground, ...(generated ? { generated } : {}) });
+          let item = await mediaFromBlob(f, f.name, {
+            isBackground,
+            ...(generated ? { generated } : {}),
+            ...(countdown ? { countdown } : {}),
+          });
           const title = files.length === 1 && String(form.get('name') ?? '').trim();
           if (title) item = { ...item, name: title.slice(0, 200) };
           if (rasters[0]) {

@@ -6,6 +6,7 @@ export * from './ids.ts';
 export * from './lyrics.ts';
 export * from './defaults.ts';
 export * from './time.ts';
+export * from './countdown.ts';
 export * from './color.ts';
 export * from './resolve.ts';
 export * from './content.ts';

@@ -44,7 +44,7 @@ test('Add opens the Insert panel; Table inserts and the Object panel shows it; e
     // Track S (SHAPE_TOOLS_ON) adds Line, track K (CHART_ON) Chart, in registry order. No WordArt tile (ed1 EO-8
     // TEXT_EFFECTS_MENU_ON: WordArt is a text box with effects) and no Progress tile (0.18 ET7 PROGRESS_CHART_ONLY_ON:
     // Progress is the Chart gallery's); both owner-approved flips of this release.
-    expect(tiles).toEqual(['text', 'image', 'video', 'shape', 'line', 'table', 'chart']);
+    expect(tiles).toEqual(['text', 'image', 'video', 'shape', 'line', 'table', 'chart', 'countdown']);
     expect(await auditTargets(page, 'insert panel', '.ins-pop', except)).toEqual([]);
     await shot(page, 'insert-panel');
 

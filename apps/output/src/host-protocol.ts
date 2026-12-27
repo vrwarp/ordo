@@ -114,6 +114,8 @@ export type MainToLink =
       show?: true;
       /** Generated backgrounds move in this show. */
       moving?: true;
+      /** For a show's window: its presenter wants no movement (`showConfig`). */
+      still?: true;
     }
   /** Fresh channel ends to the render and asset workers, after any worker (re)start. */
   | { t: 'ports'; render?: MessagePort; asset?: MessagePort; gens: Record<WorkerName, number> }
@@ -175,6 +177,8 @@ export type HostStatus = {
   reloadRefused?: string;
   /** How the generated backgrounds move (`MotionHost.status`); absent while they need not. */
   motion?: string;
+  /** The drawn countdown on the screen says the right time (`MotionHost.counts`). */
+  countdown?: true;
   /** Lines logged on the main thread since the last status. */
   log: string[];
 };
@@ -186,8 +190,11 @@ export type LinkToMain =
   | { t: 'audio'; cmd: AudioCommand }
   /** Hub clock offset for media scheduling (hub ms = Date.now() + offset). */
   | { t: 'clock'; offset: number }
-  /** The generated backgrounds that move now (design/32); `on` false: the operator wants still pictures only. */
-  | { t: 'motion'; on: boolean; slots: MotionSlot[] }
+  /**
+   * The generated backgrounds that move now (design/32) and the countdowns drawn (design/38); `on` false: neither.
+   * `lost`: nothing new, but the countdown was not seen drawn and its time is shown in words now.
+   */
+  | { t: 'motion'; on: boolean; slots: MotionSlot[]; lost?: true }
   /** Black (design/31 W7): the screen is covered in this colour, or null: not. Nothing under it stops. */
   | { t: 'cover'; color: Rgba | null }
   | { t: 'title'; text: string }

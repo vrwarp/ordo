@@ -158,7 +158,12 @@ function openFrame(url: string, id: string): Window | null {
 function openWindow(id: string, where: ShowWhere, screens: ScreenInfo[]): Window | null {
   const here = screens[0]!;
   const target = where === 'other' ? (screens[1] ?? here) : here;
-  const moving = venueMoves() && !useStillBackgrounds.getState().on ? `&${SHOW_MOVING}=1` : '';
+  // '0' when the presenter wants no movement: a countdown stands still between two seconds then.
+  const moving = useStillBackgrounds.getState().on
+    ? `&${SHOW_MOVING}=0`
+    : venueMoves()
+      ? `&${SHOW_MOVING}=1`
+      : '';
   const url = `${showWindowUrl(id)}&where=${where}${moving}&who=${encodeURIComponent(pageScope())}`;
   if (where === 'here') return openFrame(url, id);
   return window.open(

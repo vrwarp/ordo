@@ -897,6 +897,13 @@ the size; that is the one exception to the one-to-one rule above, and no text or
 A show's window (design/31) has no settings of the hub. Decks says in its address (`moving=1`) that generated backgrounds move, and
 `showConfig` hands that on as `motion`.
 
+### Drawn countdowns
+
+A drawn countdown ([design/38](38-drawn-countdowns.md), [ADR 0033](../adr/0033-drawn-countdowns.md)) uses the same planes and the
+same worker, whatever `settings.motion` says: it is asked for by name. Its base is the still without numerals, so a screen that
+cannot draw it shows no time rather than a wrong one. It is drawn at full size with 2D canvases (some add a WebGL pass) on the
+hub's clock. An output without WebGPU gets one picture a second, at the second, and so does one where the pictures take too long.
+
 ## Text
 
 Text is rasterized at arm time (ADR 0004). Golden images of the rasterizer and every

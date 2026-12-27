@@ -1,6 +1,7 @@
 import {
   formatDuration,
   formatStageNotesPlain,
+  liveCountdown,
   type LiveState,
   MANUAL_ELAPSED_TIMER_ID,
   nextTimeOfDay,
@@ -8,6 +9,7 @@ import {
   SERVICE_COUNTDOWN_TIMER_ID,
   type Slide,
   type Timer,
+  timerTitle,
 } from '@ordo/domain';
 import { Fragment, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
@@ -43,6 +45,10 @@ const TTLS = [
 ];
 
 export function timerText(t: Timer, now: number, timeZone: string): string {
+  if (t.spec.kind === 'countdownFor') {
+    if (!t.running || t.startedAt === undefined) return '--:--';
+    return formatDuration(t.startedAt + t.spec.lengthMs - now);
+  }
   if (t.spec.kind === 'countdownTo') {
     if (!t.running) return '--:--';
     // A time that is not one (a state from before the Start button checked it) shows as no time; it never throws,
@@ -209,7 +215,10 @@ export function StageTools() {
   const others = Object.values(state.timers).filter(
     (t) => t.id !== SERVICE_COUNTDOWN_TIMER_ID && t.id !== MANUAL_ELAPSED_TIMER_ID,
   );
-  const anyTimerRunning = Boolean(countdown?.running || elapsed?.running || others.some((t) => t.running));
+  const drawn = liveCountdown(state, general.timeZone);
+  const anyTimerRunning = Boolean(
+    drawn || countdown?.running || elapsed?.running || others.some((t) => t.running),
+  );
   const anyOverlayActive = Boolean(state.layers.lowerThird.content || state.props.logo);
   const liveSlide = cueSlide(state, state.live);
   const hasNotes = Boolean(liveSlide?.notes?.trim());
@@ -343,6 +352,20 @@ export function StageTools() {
 
         {tab === 'timers' && (
           <>
+            {drawn && (
+              <div
+                className="prop-section-title"
+                style={{ margin: 0, borderBottom: '1px solid var(--line)', paddingBottom: 8 }}
+                data-live-countdown
+              >
+                <span className="ellipsis" title="It fills the audience screens">
+                  On the screens: {drawn.name}
+                </span>
+                <b className="mono" style={{ color: 'var(--fg)', fontSize: 13 }}>
+                  {formatDuration(drawn.targetMs - now)}
+                </b>
+              </div>
+            )}
             <div className="prop-section-title" style={{ margin: 0 }}>
               <span>Elapsed</span>
               <b className="mono" style={{ color: 'var(--fg)', fontSize: 13 }}>
@@ -411,8 +434,7 @@ export function StageTools() {
                 {others.map((t) => (
                   <div key={t.id} className="row" style={{ gap: 6 }}>
                     <span className="grow ellipsis small">
-                      {t.spec.label ??
-                        (t.spec.kind === 'elapsed' ? 'Elapsed' : `Countdown to ${t.spec.timeOfDay}`)}
+                      {t.spec.label ?? (t.spec.kind === 'elapsed' ? 'Elapsed' : timerTitle(t.spec))}
                     </span>
                     <b className="mono small">{timerText(t, now, general.timeZone)}</b>
                     <StartStop

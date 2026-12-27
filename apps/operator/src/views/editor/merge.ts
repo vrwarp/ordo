@@ -218,6 +218,7 @@ const PRESENTATION_FIELDS: Record<string, string> = {
 const SLIDE_FIELDS: Record<string, string> = {
   lyricObjectId: 'which box is the lyric box',
   backgroundMediaId: 'the background',
+  backgroundBefore: 'the background',
   clearBackground: 'whether it clears the background',
   durationMs: 'the timing',
   notes: 'the notes',

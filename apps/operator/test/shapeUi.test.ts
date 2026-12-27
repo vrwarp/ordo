@@ -219,8 +219,16 @@ describe('registry galleries (InsertGalleries.tsx)', () => {
       'line',
       'table',
       'progress',
+      'countdown',
     ]);
-    expect(insertEntries(S_OFF).map((k) => k.id)).toEqual(['text', 'image', 'video', 'shape', 'table']);
+    expect(insertEntries(S_OFF).map((k) => k.id)).toEqual([
+      'text',
+      'image',
+      'video',
+      'shape',
+      'table',
+      'countdown',
+    ]);
     expect(galleryFor('line', props(S_OFF))).toBeUndefined();
     expect(galleryFor('progress', props(S_OFF))).toBeUndefined();
     expect(html(galleryFor('shape', props(S_OFF)) as ReactElement)).not.toContain('shp-gallery');

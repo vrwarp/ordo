@@ -1,4 +1,4 @@
-import { formatDuration } from '@ordo/domain';
+import { formatDuration, liveCountdown } from '@ordo/domain';
 import { mediaPlayTarget, pendingSlideSound } from '@ordo/live-state';
 import type { OutputHealthEntry } from '@ordo/protocol';
 import { useMemo, useState } from 'react';
@@ -31,6 +31,7 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
   const health = useLive((x) => x.health);
   const clearUntil = useLive((x) => x.clearAllUntil);
   const audio = useLibrary((x) => x.data.settings.audio);
+  const timeZone = useLibrary((x) => x.data.settings.general.timeZone);
   const outputs = useLibrary((x) => x.data.settings.outputs);
   const keymap = useLibrary((x) => x.data.settings.keymap);
   const midiPresets = useLibrary((x) => x.data.settings.surfaces.midiPresets ?? []);
@@ -49,6 +50,7 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
   const mediaRec = mediaC ? op.media(mediaC.mediaId) : undefined;
   const master = masterHealth(health, outputs.find((o) => o.audioMaster)?.id);
   const t = mediaTimes(s, now, (mediaC ? mediaRec : audioRec)?.durationMs, master);
+  const drawn = t ? undefined : liveCountdown(s, timeZone);
   const target = mediaPlayTarget(s);
   const waiting = target === 'slideSound' ? pendingSlideSound(s) : undefined;
   const waitingName = waiting ? (op.media(waiting.sound.mediaId)?.name ?? 'slide sound') : undefined;
@@ -149,8 +151,15 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
         >
           <Icon name="restart" size={12} />
         </button>
-        <span className="console-time" title="Elapsed / remaining">
-          {t ? `${formatDuration(t.pos)}${t.dur ? ` / -${formatDuration(t.dur - t.pos)}` : ''}` : '--:--'}
+        <span
+          className="console-time"
+          title={drawn ? `Time left on the countdown (${drawn.name})` : 'Elapsed / remaining'}
+        >
+          {t
+            ? `${formatDuration(t.pos)}${t.dur ? ` / -${formatDuration(t.dur - t.pos)}` : ''}`
+            : drawn
+              ? `-${formatDuration(drawn.targetMs - now)}`
+              : '--:--'}
         </span>
         <button
           type="button"

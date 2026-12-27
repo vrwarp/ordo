@@ -263,9 +263,11 @@ import { APP_VERSION } from './index.ts';
 // 0.33.0 for loops in the playlist (design/37): schemas.ts adds the item kind 'loop' (0.32.0 leaves the item out of a service
 // and refuses to save its playlist), cues.ts its cues, live-state the turn from entry to entry and the music that waits for a
 // video, and plan.ts asks the cue and not the deck whether a loop is on.
+// 0.34.0 for drawn countdowns (design/38): `Media.countdown`, the timer kind 'countdownFor', a timer item's `mediaId` and
+// `Slide.backgroundBefore`. A 0.33.0 tab would strip the fields it saves and refuse a playlist with the new timer, so it reloads.
 const RECORDED = {
-  version: '0.33.0',
-  digest: '0f380e06b640f2b94bd17ecf5148c388a15a4f6116c54cce8392edb9890ae341',
+  version: '0.34.0',
+  digest: 'ed256751db4ba3e91db6624df9d6d940ba539e0192a4d67534246f1c993413a8',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

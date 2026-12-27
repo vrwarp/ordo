@@ -54,18 +54,18 @@ afterEach(() => {
 beforeAll(() => preloadEditorParts());
 
 describe('the Chart insert entry (track K)', () => {
-  it('is listed last on every surface with charts on, and nowhere with them off', () => {
+  it('is listed after the objects, before Countdown, with charts on, and nowhere with them off', () => {
     expect(
       insertEntries(ON)
         .map((k) => k.id)
-        .at(-1),
-    ).toBe('chart');
+        .slice(-2),
+    ).toEqual(['chart', 'countdown']);
     expect(paletteEntries(ON).find((k) => k.id === 'chart')?.paletteTitle).toBe('Insert: Chart…');
     expect(insertEntries(OFF).map((k) => k.id)).not.toContain('chart');
     expect(insertEntries(OFF).map((k) => k.id)).toEqual(
       insertEntries(ON)
         .map((k) => k.id)
-        .slice(0, -1),
+        .filter((id) => id !== 'chart'),
     );
   });
 

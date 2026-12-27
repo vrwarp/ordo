@@ -1,5 +1,6 @@
 import { mediaShown } from '@ordo/domain/serviceOrder.ts';
 import {
+  type CountdownSpec,
   type GeneratedSpec,
   type LiveState,
   type Look,
@@ -39,6 +40,8 @@ export type BackgroundDesc = {
   holding: boolean;
   /** The recipe of a generated background (design/32): the still is its picture, the motion is drawn from this. */
   generated?: GeneratedSpec;
+  /** The recipe of a drawn countdown (design/38), which counts from the layer's `at`; held at its start where that is 0. */
+  countdown?: CountdownSpec;
 };
 
 export type SlideDesc = {
@@ -297,9 +300,15 @@ function wordsSig(slide: Slide | undefined): string {
   return sig;
 }
 
-/** A generated background's recipe, for its desc (a still picture only: any other kind plays as itself). */
-const generatedOf = (m: Media): { generated?: GeneratedSpec } =>
-  m.kind === 'image' && m.generated ? { generated: m.generated } : {};
+/** What moves a picture the screens draw themselves, for its desc (an image only: any other kind plays as itself). */
+const drawnOf = (m: Media): Pick<BackgroundDesc, 'generated' | 'countdown'> =>
+  m.kind !== 'image'
+    ? {}
+    : m.countdown
+      ? { countdown: m.countdown }
+      : m.generated
+        ? { generated: m.generated }
+        : {};
 
 /**
  * Plan every layer of `state` under `look`. Slides and looks are clamped on the way in (design/25): the
@@ -349,7 +358,7 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
           mime: f.mime,
           kind: m.kind,
           holding,
-          ...generatedOf(m),
+          ...drawnOf(m),
         },
         at: holding ? 0 : ls.at,
         fadeMs,
@@ -600,7 +609,7 @@ export function planPreview(
         mime: f.mime,
         kind: m.kind,
         holding: !look.layers.background.visible,
-        ...generatedOf(m),
+        ...drawnOf(m),
       },
       at: 0,
       fadeMs,

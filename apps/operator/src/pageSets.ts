@@ -25,9 +25,10 @@ export const COMPACT_WORKERS: readonly string[] = ['core.worker', 'thumb.worker'
 
 /**
  * Files that are not script and that only pages outside the compact path show, by the start of their name: a phone
- * does not precache them. The thumbnail sheets of the generated backgrounds (design/32) are the picker's and the mixer's.
+ * does not precache them. The thumbnail sheets of the generated backgrounds (design/32) are the picker's and the mixer's, the
+ * countdown timers' (design/38) their gallery's.
  */
-export const COMPACT_LEFT_OUT: readonly string[] = ['generated'];
+export const COMPACT_LEFT_OUT: readonly string[] = ['generated', 'countdown-timers'];
 
 /**
  * The WordArt warp code (B3; track H's `warpcore` chunk; C3 X2b's outline reader): the painter's glue and core, the

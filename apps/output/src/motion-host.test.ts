@@ -181,3 +181,47 @@ describe('motionSize', () => {
     expect(motionSize(640, 360)).toEqual({ width: 1280, height: 720 });
   });
 });
+
+describe('countdowns in the motion worker’s host (design/38)', () => {
+  const countdown: MotionSlot = {
+    slot: 5,
+    gen: 2,
+    at: 1,
+    countdown: { spec: { v: 1, scene: 'tide', seed: 1, lengthMs: 60_000 }, timeZone: 'UTC' },
+  };
+  const slotsOf = (w: FakeWorker) => w.got.flatMap((m) => (m.t === 'state' ? [m.slots] : [])).at(-1);
+
+  it('are drawn once a second where the renderer has no WebGPU, the backgrounds not at all', () => {
+    const r = rig();
+    r.host.set(true, [...one, countdown]);
+    r.host.compositor('2d');
+    const calm = { ...countdown, countdown: { ...countdown.countdown, calm: true } };
+    expect(slotsOf(r.workers[0]!)).toEqual([calm]);
+    r.host.compositor('webgpu');
+    expect(slotsOf(r.workers[0]!)).toEqual([...one, countdown]);
+  });
+
+  it('start a worker that was given up for want of graphics, which only the backgrounds need', () => {
+    const r = rig();
+    r.host.compositor('webgpu');
+    r.host.set(true, one);
+    r.workers[0]!.say({ t: 'gone', why: 'none' });
+    r.host.set(true, [...one, countdown]);
+    expect(r.workers).toHaveLength(2);
+  });
+
+  it('count only while the worker says so, and leave no picture under the words', () => {
+    const r = rig();
+    r.host.compositor('webgpu');
+    r.host.set(true, [countdown]);
+    expect(r.host.counts()).toBe(false);
+    const report = { moving: 1, held: 0, stopped: 0, frames: 30 };
+    r.workers[0]!.say({ t: 'report', report: { ...report, countdown: true } });
+    expect(r.host.counts()).toBe(true);
+    r.workers[0]!.say({ t: 'report', report });
+    expect(r.host.counts()).toBe(false);
+    r.host.lost();
+    expect(r.count.clears).toBe(1);
+    expect(r.workers[0]!.dead).toBe(false);
+  });
+});

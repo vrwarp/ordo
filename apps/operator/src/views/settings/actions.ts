@@ -5,6 +5,7 @@ import {
   SERVICE_COUNTDOWN_TIMER_ID,
   type SurfaceSettings,
   type TimerSpec,
+  timerTitle,
 } from '@ordo/domain';
 import { type Action, COUNTS_FROM_ZERO, NUMBERED_ACTIONS } from '@ordo/surfaces';
 import { ACTION_LABELS } from '../../lib/actionLabels.ts';
@@ -47,8 +48,7 @@ export function withNumber(id: ActionId, n: number): Action {
   return { id, arg: COUNTS_FROM_ZERO.has(id) ? at - 1 : at };
 }
 
-const timerName = (t: TimerSpec) =>
-  t.label ?? (t.kind === 'elapsed' ? 'Elapsed time' : `Countdown to ${t.timeOfDay}`);
+const timerName = (t: TimerSpec) => t.label ?? (t.kind === 'elapsed' ? 'Elapsed time' : timerTitle(t));
 
 /** The timers an action can name: the two of the stage tools, then those of the playlists. '' is the elapsed time. */
 export function timerOptions(playlists: readonly Playlist[]): { value: string; label: string }[] {

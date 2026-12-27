@@ -1,0 +1,118 @@
+/* The countdown timers' gallery and settings (design/38), in the editor's popover, its panel and the playlist. */
+.cd-gallery,
+.cd-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+/* The fields stand beside the preview where there is room for both. */
+.cd-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 14px;
+}
+.cd-settings > .cd-fields {
+  flex: 1 1 260px;
+}
+.cd-settings > .cd-gallery {
+  flex: 1 1 100%;
+}
+.cd-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.cd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cd-set {
+  margin-bottom: 4px;
+  font-size: 11px;
+  color: var(--fg2);
+}
+/* The gallery's own width decides. */
+.cd-gallery {
+  container-type: inline-size;
+}
+.cd-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+/* A collection is four: a row of its own where there is room, else two by two. */
+@container (min-width: 380px) {
+  .cd-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.cd-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+  height: auto;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+  text-align: left;
+}
+.cd-tile:hover,
+.cd-tile:focus-visible,
+.cd-tile[aria-selected="true"] {
+  border-color: var(--accent);
+}
+.cd-tile[aria-selected="true"] {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.cd-tile[aria-disabled="true"] {
+  cursor: progress;
+}
+.cd-pic,
+.cd-preview {
+  display: block;
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 5px;
+  overflow: hidden;
+  background-color: #000;
+}
+.cd-busy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+}
+.cd-name {
+  overflow: hidden;
+  padding: 0 2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cd-preview {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+.cd-preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* The slide of a countdown that is chosen, as a chosen object has its frame. */
+.cd-chosen {
+  position: absolute;
+  inset: -2px;
+  z-index: 2;
+  border: 2px solid var(--accent);
+  pointer-events: none;
+}

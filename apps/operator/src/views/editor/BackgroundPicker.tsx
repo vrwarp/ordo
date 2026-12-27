@@ -1,6 +1,6 @@
 import { fileUrl } from '@ordo/client';
 import type { Media } from '@ordo/domain';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { midiTriggerBadge } from '../../components/MidiTriggerPicker.tsx';
@@ -56,6 +56,8 @@ export function MediaPickerDialog(props: {
   kinds?: Media['kind'][];
   backgroundsFirst?: boolean;
   needsSize?: boolean;
+  /** Said above the list. */
+  note?: ReactNode;
 }) {
   const media = useLibrary((s) => s.data.media);
   const midiPresets = useLibrary((s) => s.data.settings.surfaces.midiPresets);
@@ -79,6 +81,8 @@ export function MediaPickerDialog(props: {
     () =>
       media.filter(
         (m) =>
+          // A countdown is inserted, never chosen as a picture (design/38).
+          !m.countdown &&
           (!props.kinds || props.kinds.includes(m.kind)) &&
           (!showKindTabs || kindFilter === 'all' || m.kind === kindFilter) &&
           (all || m.isBackground) &&
@@ -91,6 +95,7 @@ export function MediaPickerDialog(props: {
   return (
     <Dialog title={props.title} onClose={props.onClose} width={900}>
       <div className="col">
+        {props.note}
         {tabs.length > 1 && !generated && (
           <div
             className="ed-seg-bar"

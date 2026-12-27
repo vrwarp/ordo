@@ -265,6 +265,7 @@ type Media = {
   audio?: { pairId?: Id; gainDb: number; loudnessLufs?: number }; // loudness: audio files and video soundtracks
   trim?: { startMs: number; endMs: number }; // kept part of the original, baked into delivery; imports dedup on hash + trim
   generated?: GeneratedSpec; // a generated background's recipe; original is its still (design/32 §0, ADR 0023)
+  countdown?: CountdownSpec; // a drawn countdown's recipe; original is its still, delivery the one without numerals (design/38, ADR 0033)
 };
 type FileRef = { hash: string; bytes: number; mime: string; path: string }; // hash = sha256, content addressed
 
@@ -306,11 +307,12 @@ type PlaylistItem =
       onEnd?: 'hold' | 'black' | 'advance';
       audio?: { pairId?: Id; gainDb?: number };
     }
-  | { id: Id; kind: 'timer'; timer: TimerSpec }
+  | { id: Id; kind: 'timer'; timer: TimerSpec; mediaId?: Id } // mediaId: a drawn countdown that fills the screens (design/38)
   | { id: Id; kind: 'action'; action: ActionId };
 
 type TimerSpec =
   | { kind: 'countdownTo'; timeOfDay: string; label?: string; showOn: LookId[] }
+  | { kind: 'countdownFor'; lengthMs: number; label?: string } // from the moment it comes up (design/38)
   | { kind: 'elapsed'; label?: string };
 
 // Outputs and looks

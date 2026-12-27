@@ -18,8 +18,8 @@ export function movesNote(
 }
 
 /** The two recipes make the same picture: every option equal, whatever the order they are written in. */
-export function sameRecipe(a: GeneratedSpec, b: GeneratedSpec): boolean {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof GeneratedSpec>;
+export function sameRecipe<T extends object>(a: T, b: T): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof T>;
   for (const k of keys) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return false;
   return true;
 }

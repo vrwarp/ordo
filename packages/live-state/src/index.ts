@@ -226,7 +226,7 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       const spec = e.spec ?? existing?.spec ?? { kind: 'elapsed' as const };
       const timers = { ...s.timers, [e.timerId]: { id: e.timerId, spec, running: true, startedAt: e.at } };
       const props =
-        spec.kind === 'countdownTo' ? { ...s.props, countdownTimerId: e.timerId, at: e.at, seq } : s.props;
+        spec.kind !== 'elapsed' ? { ...s.props, countdownTimerId: e.timerId, at: e.at, seq } : s.props;
       return { ...s, timers, props };
     }
     case 'timer.stop': {
@@ -742,7 +742,9 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
       const enteringItem = s.live === undefined || s.cues[s.live]?.itemId !== cue.itemId;
       // Each deck of a loop counts here: one without a background would show that of the deck before it.
       const enteringDeck = enteringItem || s.cues[s.live!]?.entryId !== cue.entryId;
-      if (cue.clearBackground || (cue.clearOnEntry && enteringDeck)) {
+      // A drawn countdown belongs to the slide or item it is on, whatever keeps other backgrounds running.
+      const countdownEnds = !cue.backgroundMediaId && onCountdown(base);
+      if (cue.clearBackground || (cue.clearOnEntry && enteringDeck) || countdownEnds) {
         // The slide clears the running background (its own playlist item or presentation background
         // would otherwise have been in backgroundMediaId; a clear wins only over what is running).
         if (layers.background.content)
@@ -767,7 +769,7 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
           ...nextTimers,
           [cue.timerId]: { id: cue.timerId, spec: cue.timer, running: true, startedAt: at },
         };
-        if (cue.timer.kind === 'countdownTo') {
+        if (cue.timer.kind !== 'elapsed') {
           nextProps = { ...nextProps, countdownTimerId: cue.timerId, at, seq };
         }
       } else if (shouldAutoClearCountdown(s, cue, nextProps.countdownTimerId)) {
@@ -790,7 +792,7 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
           ...out.timers,
           [cue.timerId]: { id: cue.timerId, spec: cue.timer, running: true, startedAt: at },
         };
-        if (cue.timer.kind === 'countdownTo')
+        if (cue.timer.kind !== 'elapsed')
           nextProps = { ...nextProps, countdownTimerId: cue.timerId, at, seq };
       } else if (shouldAutoClearCountdown(s, cue, nextProps.countdownTimerId)) {
         nextProps = { ...nextProps, countdownTimerId: undefined, at, seq };
@@ -828,6 +830,7 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
           // stayed on every screen whose look hides the media layer, on the Stage as the current slide, and came
           // back on the audience screen when the video ended in black.
           slide: out.layers.slide.content ? { content: null, at, seq } : out.layers.slide,
+          background: onCountdown(base) ? { content: null, at, seq } : out.layers.background,
           media: {
             content: {
               kind: 'media',
@@ -849,16 +852,36 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
     case 'timer': {
       const spec = cue.timer!;
       const id = cue.timerId!;
+      if (cue.backgroundMediaId) {
+        // A drawn countdown takes the screens, and starts anew with each GO.
+        const empty = <T>(l: LayerState<T>): LayerState<T> => (l.content ? { content: null, at, seq } : l);
+        return {
+          ...out,
+          props: { ...out.props, logo: false, countdownTimerId: undefined, at, seq },
+          layers: {
+            ...out.layers,
+            slide: empty(out.layers.slide),
+            media: empty(out.layers.media),
+            background: { content: { kind: 'background', mediaId: cue.backgroundMediaId }, at, seq },
+          },
+        };
+      }
       return {
         ...out,
         timers: { ...out.timers, [id]: { id, spec, running: true, startedAt: at } },
-        props: spec.kind === 'countdownTo' ? { ...out.props, countdownTimerId: id, at, seq } : out.props,
+        props: spec.kind !== 'elapsed' ? { ...out.props, countdownTimerId: id, at, seq } : out.props,
       };
     }
     case 'action':
       return applyAction(out, cue.action!, at);
   }
 }
+
+/** Whether the background on the screens is a drawn countdown timer (design/38). */
+const onCountdown = (s: LiveState): boolean => {
+  const id = s.layers.background.content?.mediaId;
+  return !!id && !!s.resolved?.media[id]?.countdown;
+};
 
 function shouldAutoClearCountdown(s: LiveState, nextCue: Cue, activeTimerId: string | undefined): boolean {
   if (!activeTimerId || s.live === undefined) return false;

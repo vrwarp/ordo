@@ -1,4 +1,4 @@
-import type { SlideObject, Theme } from '@ordo/domain';
+import type { Media, SlideObject, Theme } from '@ordo/domain';
 import { useState } from 'react';
 import { Icon } from '../../components/Icons.tsx';
 import type { EditorTools } from './editorTools.ts';
@@ -29,6 +29,8 @@ export interface InsertPanelProps {
   readonly colours?: InsertColours;
   /** A gallery inserted these objects (`edit`: type into the last, a text box). */
   onInsert(objects: SlideObject[], kind: InsertKindId, opts?: { edit?: boolean }): void;
+  /** The gallery gave a countdown's media item. */
+  onCountdown?(media: Media): void;
 }
 
 export function InsertPanel({
@@ -40,6 +42,7 @@ export function InsertPanel({
   colours,
   onAction,
   onInsert,
+  onCountdown,
 }: InsertPanelProps) {
   const [view, setView] = useState<InsertKindId | undefined>(initial);
   const entries = panelEntries(tools).filter((k) => !skip?.includes(k.id));
@@ -50,6 +53,7 @@ export function InsertPanel({
       tools,
       colours,
       onInsert: (objs, opts) => onInsert(objs, open.id, opts),
+      onCountdown,
     });
     return (
       <div className="ins-panel" data-insert-view={open.id}>

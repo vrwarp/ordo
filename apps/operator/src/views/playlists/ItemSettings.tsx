@@ -17,7 +17,7 @@ import {
   type Media,
 } from '@ordo/domain';
 import { effectiveCountdownPreset, propsModel, rasterProps } from '@ordo/renderer';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrangementEditor } from '../../components/ArrangementEditor.tsx';
 import { DeckSwatchesSource } from '../../components/deckSwatches.ts';
 import {
@@ -41,9 +41,18 @@ import { COUNTDOWN_CORNERS, COUNTDOWN_PRESETS, isTimeOfDay } from '../../lib/cou
 import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
+import { timerFor, whenOfTimer } from '../countdown/item.ts';
+import { FIVE_MINUTES, WhenField } from '../countdown/when.tsx';
 import { ACTIONS } from './AddItemsPanel.tsx';
 import { LoopSettings } from './LoopSettings.tsx';
 import { withArrangement } from './itemActions.ts';
+
+const CountdownSettings = lazy(() =>
+  import('../countdown/CountdownSettings.tsx').then((m) => ({ default: m.CountdownSettings })),
+);
+const CountdownGallery = lazy(() =>
+  import('../countdown/CountdownGallery.tsx').then((m) => ({ default: m.CountdownGallery })),
+);
 
 /** The Select's value while the item has its own order of sections, which no arrangement is. */
 const CUSTOM_ORDER = '__custom';
@@ -79,7 +88,9 @@ function TimerPreviewCanvas({ timer, baseLook }: { timer: TimerSpec; baseLook: L
     const spec: TimerSpec =
       timer.kind === 'countdownTo'
         ? { ...timer, timeOfDay: '10:00' }
-        : { kind: 'countdownTo', timeOfDay: '10:00', label: timer.label };
+        : timer.kind === 'countdownFor'
+          ? timer
+          : { kind: 'countdownTo', timeOfDay: '10:00', label: timer.label };
 
     const state: LiveState = {
       seq: 1,
@@ -267,6 +278,8 @@ export function ItemSettings(props: {
   const it = props.item;
   const [prevId, setPrevId] = useState(it.id);
   const [editing, setEditing] = useState<Arrangement | null>(null);
+  /** The small countdown whose full-screen ones are listed. */
+  const [filling, setFilling] = useState<string>();
 
   if (it.id !== prevId) {
     setPrevId(it.id);
@@ -577,8 +590,49 @@ export function ItemSettings(props: {
   if (it.kind === 'timer') {
     const t = it.timer;
     const baseLook = lib.settings.looks.find((l) => l.kind === 'main') ?? LOOK_MAIN;
+    const drawn = it.mediaId ? lib.media.find((x) => x.id === it.mediaId)?.countdown : undefined;
+    const when = whenOfTimer(t);
     const effectivePreset =
-      t.kind === 'countdownTo' ? (t.preset ?? effectiveCountdownPreset(baseLook)) : 'cornerCircle';
+      t.kind !== 'elapsed' ? (t.preset ?? effectiveCountdownPreset(baseLook)) : 'cornerCircle';
+    if (drawn)
+      return (
+        <div className="prop-section" data-timer-drawn>
+          <PropertyRow label="Label">
+            <TextField
+              value={t.label ?? ''}
+              placeholder="e.g. Service starts in"
+              disabled={props.disabled}
+              onChange={(label) => props.onChange({ ...it, timer: { ...t, label: label || undefined } })}
+            />
+          </PropertyRow>
+          <Suspense fallback={<span className="muted">Loading…</span>}>
+            <CountdownSettings
+              key={it.id}
+              spec={drawn}
+              disabled={props.disabled}
+              onChange={(m) =>
+                m.countdown && props.onChange({ ...it, timer: timerFor(m.countdown, t), mediaId: m.id })
+              }
+            />
+          </Suspense>
+          <div>
+            <button
+              type="button"
+              className="small"
+              disabled={props.disabled}
+              title="It then stands small over what the screens show"
+              onClick={() => {
+                const { mediaId: _m, ...plain } = it;
+                props.onChange(plain);
+              }}
+            >
+              Show it small instead
+            </button>
+          </div>
+          {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) &&
+            lighting('Fires once when this timer is shown.')}
+        </div>
+      );
     return (
       <div className="prop-section">
         <div className="row wrap" style={{ alignItems: 'flex-start', gap: 12 }}>
@@ -589,20 +643,32 @@ export function ItemSettings(props: {
                 value={t.kind}
                 disabled={props.disabled}
                 options={[
+                  { value: 'countdownFor', label: 'Countdown for a length' },
                   { value: 'countdownTo', label: 'Countdown to time of day' },
                   { value: 'elapsed', label: 'Elapsed, from when it is shown' },
                 ]}
-                onChange={(k) =>
+                onChange={(k) => {
+                  const { mediaId: _m, ...plain } = it;
                   props.onChange({
-                    ...it,
+                    ...plain,
                     timer:
                       k === 'elapsed'
                         ? { kind: 'elapsed', label: t.label }
-                        : { kind: 'countdownTo', timeOfDay: '10:00', label: t.label },
-                  })
-                }
+                        : timerFor(k === 'countdownTo' ? { timeOfDay: '10:00' } : FIVE_MINUTES, t),
+                  });
+                }}
               />
             </PropertyRow>
+            {t.kind === 'countdownFor' && (
+              <PropertyRow label="Length">
+                <WhenField
+                  lengthOnly
+                  value={{ lengthMs: t.lengthMs }}
+                  disabled={props.disabled}
+                  onChange={(w) => props.onChange({ ...it, timer: timerFor(w, t) })}
+                />
+              </PropertyRow>
+            )}
             {t.kind === 'countdownTo' && (
               <PropertyRow label="Target time" hint="Venue time zone">
                 <input
@@ -626,7 +692,7 @@ export function ItemSettings(props: {
                 onChange={(label) => props.onChange({ ...it, timer: { ...t, label: label || undefined } })}
               />
             </PropertyRow>
-            {t.kind === 'countdownTo' && (
+            {t.kind !== 'elapsed' && (
               <>
                 <PropertyRow label="Style">
                   <Select
@@ -661,7 +727,7 @@ export function ItemSettings(props: {
             {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) &&
               lighting('Fires once when this timer is shown.')}
           </div>
-          {t.kind === 'countdownTo' && (
+          {t.kind !== 'elapsed' && (
             <div className="col" style={{ gap: 4 }}>
               <span className="prop-section-title" style={{ margin: 0 }}>
                 Preview
@@ -670,6 +736,31 @@ export function ItemSettings(props: {
             </div>
           )}
         </div>
+        {when && (
+          <div>
+            <button
+              type="button"
+              className="small"
+              disabled={props.disabled}
+              aria-expanded={filling === it.id}
+              onClick={() => setFilling(filling === it.id ? undefined : it.id)}
+            >
+              {filling === it.id ? 'Close the list' : 'Fill the screens with it…'}
+            </button>
+          </div>
+        )}
+        {when && filling === it.id && !props.disabled && (
+          <Suspense fallback={<span className="muted">Loading…</span>}>
+            <CountdownGallery
+              lookOnly
+              when={when}
+              onPick={(m) => {
+                setFilling(undefined);
+                props.onChange({ ...it, timer: timerFor(when, t), mediaId: m.id });
+              }}
+            />
+          </Suspense>
+        )}
       </div>
     );
   }

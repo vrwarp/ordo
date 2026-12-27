@@ -59,9 +59,9 @@ describe('the slots of the generated backgrounds', () => {
     const s = new MotionSlots();
     s.assign(want('a', 1000), want('b'), 1000, 0);
     s.assign(want('b', 5000), want('a'), 5000, 0);
-    expect(s.list().find((x) => x.spec.field === 'a')).toHaveProperty('at', 1000);
+    expect(s.list().find((x) => x.spec!.field === 'a')).toHaveProperty('at', 1000);
     s.assign(want('b', 5000), want('a'), 5700, 0);
-    expect(s.list().find((x) => x.spec.field === 'a')).not.toHaveProperty('at');
+    expect(s.list().find((x) => x.spec!.field === 'a')).not.toHaveProperty('at');
   });
 
   it('always has a slot for the live one: the armed one keeps its own, a fading one gives way', () => {
@@ -73,7 +73,7 @@ describe('the slots of the generated backgrounds', () => {
     expect(s.find('bg|d')).toBeUndefined();
     s.assign(want('d', 1300, 5000), undefined, 1300, 0);
     expect(s.find('bg|d')).toMatchObject({ at: 1300 });
-    expect(s.list()[0]!.spec.field).toBe('d');
+    expect(s.list()[0]!.spec!.field).toBe('d');
     expect(new Set(s.list().map((x) => x.slot)).size).toBe(3);
   });
 
@@ -84,7 +84,7 @@ describe('the slots of the generated backgrounds', () => {
       for (let i = 0; i < 20; i++) {
         s.assign(want(`k${i % 5}`, 1000 * i, 0), undefined, 1000 * i, linkGen);
         const l = s.list()[0]!;
-        expect(l.spec.field).toBe(`k${i % 5}`);
+        expect(l.spec!.field).toBe(`k${i % 5}`);
         expect(seen.has(l.gen)).toBe(false);
         seen.add(l.gen);
       }

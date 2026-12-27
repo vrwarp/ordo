@@ -9,6 +9,7 @@ import {
   type LiveState,
   type Media,
   MediaTrim,
+  CountdownSpec,
   GeneratedSpec,
   MidiTrigger,
   newId,
@@ -183,15 +184,16 @@ const MediaPatch = z
       .optional(),
   })
   .strict();
-/** The field "generated" of an upload: a `GeneratedSpec` as JSON. */
-function generatedField(text: string): GeneratedSpec {
+/** The field `name` of an upload, "generated" or "countdown": its recipe as JSON. */
+function recipeField<T>(schema: z.ZodType<T>, name: string, text: string | undefined) {
+  if (text === undefined) return undefined;
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    throw badRequest('The field "generated" is not JSON');
+    throw badRequest(`The field "${name}" is not JSON`);
   }
-  return validate(GeneratedSpec, raw, 'generated');
+  return validate(schema, raw, name);
 }
 const MediaTrimPatch = z
   .object({
@@ -1707,7 +1709,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     await room(req);
     const { files: parts, fields } = await readMultipart(hub, req);
     // An SVG may come with its still (field "raster"): a PNG the uploading client drew, kept as the file
-    // outputs draw (design/12 "Media pipeline"). One SVG per upload then.
+    // outputs draw (design/12 "Media pipeline"). One SVG per upload then. A countdown's is its picture without numbers.
     const files = parts.filter((f) => f.fieldname !== 'raster');
     const rasters = parts.filter((f) => f.fieldname === 'raster');
     const out: Media[] = [];
@@ -1716,9 +1718,12 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       if (rasters.length && (rasters.length > 1 || files.length > 1))
         throw badRequest('A still image must include exactly one file.');
       // The recipe of a generated background comes with its still, so the item never exists without it.
-      const generated = fields.generated === undefined ? undefined : generatedField(fields.generated);
+      const generated = recipeField(GeneratedSpec, 'generated', fields.generated);
+      const countdown = recipeField(CountdownSpec, 'countdown', fields.countdown);
       if (generated && files.length > 1)
         throw badRequest('A generated background comes with exactly one file');
+      if (countdown && (files.length > 1 || generated))
+        throw badRequest('A countdown comes with exactly one file');
       for (let i = 0; i < files.length; i++) {
         const f = files[i]!;
         const raster = rasters[0];
@@ -1735,6 +1740,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
               : [],
             ...(raster ? { raster } : {}),
             ...(generated ? { generated } : {}),
+            ...(countdown ? { countdown } : {}),
           }),
         );
         files[i] = { ...f, path: '' };

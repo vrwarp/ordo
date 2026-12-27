@@ -3,6 +3,7 @@ import {
   drawnGeomRefs,
   drawnMediaIds,
   type Font,
+  CountdownSpec,
   type Media,
   newId,
   Presentation,
@@ -37,6 +38,8 @@ type FileMedia = {
   fileName: string;
   loop: boolean;
   isBackground: boolean;
+  /** The file is the still of a drawn countdown (design/38); `base` is its picture without numerals. */
+  countdown?: { spec: CountdownSpec; base: string };
 };
 type FileFont = {
   family: string;
@@ -186,6 +189,9 @@ export async function saveDeckFile(
       // A clip as the screens play it: its own cut, already converted.
       const f = m.kind === 'video' ? (m.delivery ?? m.original) : m.original;
       if (!files.has(f.hash)) files.set(f.hash, await hubFile(f.hash));
+      // A countdown is its recipe with two pictures (design/38).
+      const base = m.countdown ? m.delivery : undefined;
+      if (base && !files.has(base.hash)) files.set(base.hash, await hubFile(base.hash));
       list.push({
         id,
         name: m.name,
@@ -194,6 +200,7 @@ export async function saveDeckFile(
         fileName: `${f.hash.slice(0, 12)}.${ext(f.mime)}`,
         loop: m.loop,
         isBackground: m.isBackground,
+        ...(m.countdown && base ? { countdown: { spec: m.countdown, base: base.hash } } : {}),
       });
     }
     onProgress(0.4 + (++done / wanted.size) * 0.4);
@@ -259,8 +266,11 @@ export function readDeckJson(text: string): DeckFile {
     const file = str(m?.file);
     const fileName = str(m?.fileName);
     if (!id || !file || !fileName) return [];
+    const spec = CountdownSpec.safeParse(m.countdown?.spec);
+    const base = str(m.countdown?.base);
     return [
       {
+        ...(spec.success && base ? { countdown: { spec: spec.data, base } } : {}),
         id,
         file,
         fileName,
@@ -336,15 +346,25 @@ export async function openDeckFile(
   let missing = 0;
   for (const m of wanted) {
     const blob = zip.get(`files/${m.file}`);
-    const same = uploaded.get(m.file);
+    // Two countdowns can look the same at their beginning: five minutes, and one to 5:00.
+    const what = m.countdown ? `${m.file} ${JSON.stringify(m.countdown.spec)}` : m.file;
+    const same = uploaded.get(what);
     if (same) map.set(m.id, same);
     else if (!blob) missing++;
     else {
       const f = new File([blob], m.fileName, { type: '' });
       try {
-        const made = await uploadMedia(f, { isBackground: m.isBackground }, () => undefined);
+        const base = m.countdown && zip.get(`files/${m.countdown.base}`);
+        const made = await uploadMedia(
+          f,
+          {
+            isBackground: m.isBackground,
+            ...(m.countdown && base ? { countdown: { spec: m.countdown.spec, base } } : {}),
+          },
+          () => undefined,
+        );
         map.set(m.id, made.id);
-        uploaded.set(m.file, made.id);
+        uploaded.set(what, made.id);
         await api(`/media/${made.id}`, { method: 'PUT', json: { name: m.name, loop: m.loop } }).catch(
           () => undefined,
         );

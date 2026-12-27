@@ -139,7 +139,8 @@ export function SelectedItemSlidePreview({
     return undefined;
   };
 
-  if (item.kind === 'timer' || item.kind === 'action') {
+  // A drawn countdown is a picture on the screens, and is shown as one below.
+  if ((item.kind === 'timer' && !item.mediaId) || item.kind === 'action') {
     return (
       <div className="pl-pane" data-playlist-slide-preview>
         <div className="pl-pane-head">
@@ -254,7 +255,7 @@ export function SelectedItemSlidePreview({
               return (
                 <SlideThumb
                   key={c.index}
-                  bgMediaId={c.mediaId}
+                  bgMediaId={c.mediaId ?? c.backgroundMediaId}
                   media={op.media}
                   isSong={false}
                   label={c.label}

@@ -1,5 +1,6 @@
 import { api, ApiFailure, appHeaders, demoWithoutHub, upload, whileUploading } from '@ordo/client';
 import {
+  type CountdownSpec,
   type GeneratedSpec,
   isSvgMime,
   type Media,
@@ -226,7 +227,13 @@ export async function probeVideoPoster(file: Blob): Promise<VideoMeta | undefine
 /** The form of a one-request upload: the file, its still beside it (field "raster") and the fields. */
 export function mediaForm(
   file: File,
-  opts: { name?: string; isBackground?: boolean; tags?: string[]; generated?: GeneratedSpec },
+  opts: {
+    name?: string;
+    isBackground?: boolean;
+    tags?: string[];
+    generated?: GeneratedSpec;
+    countdown?: CountdownSpec;
+  },
   raster?: Blob,
   video?: VideoMeta,
 ): FormData {
@@ -242,6 +249,7 @@ export function mediaForm(
   if (opts.isBackground) fd.append('isBackground', 'true');
   if (opts.tags?.length) fd.append('tags', opts.tags.join(','));
   if (opts.generated) fd.append('generated', JSON.stringify(opts.generated));
+  if (opts.countdown) fd.append('countdown', JSON.stringify(opts.countdown));
   return fd;
 }
 
@@ -294,6 +302,8 @@ async function sendMedia(
     name?: string;
     /** The file is the still of this generated background (design/32): sent whole, its recipe with it. */
     generated?: GeneratedSpec;
+    /** The file is the still of this drawn countdown (design/38), sent whole with its picture without numerals. */
+    countdown?: { spec: CountdownSpec; base: Blob };
     onPhase?: (phase: UploadPhase, frac: number) => void;
     transcodeVideo?: VideoTranscoder;
   },
@@ -315,14 +325,16 @@ async function sendMedia(
     if (prepared) file = prepared;
   }
   report('uploading', 0);
-  if (opts.generated || !usesResumableUpload(file.size)) {
-    const raster = isSvgFile(file) ? await rasterize(file) : undefined;
+  if (opts.generated || opts.countdown || !usesResumableUpload(file.size)) {
+    const raster = opts.countdown?.base ?? (isSvgFile(file) ? await rasterize(file) : undefined);
     const video =
       demoWithoutHub() && fileKind(file) === 'video' && file.type !== 'image/gif'
         ? await probeVideoPoster(file)
         : undefined;
-    const r = await upload<Media | Media[]>('/media', mediaForm(file, opts, raster, video), (f) =>
-      report('uploading', f),
+    const r = await upload<Media | Media[]>(
+      '/media',
+      mediaForm(file, { ...opts, countdown: opts.countdown?.spec }, raster, video),
+      (f) => report('uploading', f),
     );
     return Array.isArray(r) ? r[0]! : r;
   }

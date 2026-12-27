@@ -119,6 +119,8 @@ const DELIVERED_GRACE_MS = 1500;
  */
 const DELIVERED_REPORT_MS = 250;
 const ERROR_RETRY_MS = 3000;
+/** A drawn countdown not seen for this long is shown in words. */
+const COUNTDOWN_UNSEEN_MS = 3000;
 /** What the host is told of generated backgrounds while there are none to move (`syncMotion`): not sent again. */
 const MOTION_OFF = JSON.stringify({ t: 'motion', on: false, slots: [] });
 const STATE_CACHE_MAX_AGE_MS = 12 * 3600_000;
@@ -460,6 +462,10 @@ export class LinkCore {
   private readonly motionSlots = new MotionSlots();
   private stillGen = new Map<string, number>();
   private motionSent = MOTION_OFF;
+  /** The live drawn countdown, when it was last seen drawn, and whether words stand in for it (`checkCountdown`). */
+  private countdownKey = '';
+  private countdownSeenAt = 0;
+  private countdownPlain = false;
   private motionTimer?: ReturnType<typeof setTimeout>;
   private endedSent = new Set<string>();
   /** Ended reports (replayed by the host) that arrived before the live plan was known. */
@@ -1197,6 +1203,7 @@ export class LinkCore {
       this.presentedSeen.rafAt = Date.now();
     }
     this.endedFromHost();
+    this.checkCountdown();
     this.pictures?.check();
   }
 
@@ -1644,15 +1651,21 @@ export class LinkCore {
    */
   private syncMotion(live: FramePlan, armed: FramePlan | undefined, state: LiveState): void {
     const cfg = this.config?.motion;
-    if (cfg?.enabled && this.renderPort) {
+    // A countdown moves unless the operator wants no movement: then its time goes on, once a second.
+    const calm = !!cfg?.enabled && !cfg.moving;
+    if (this.renderPort) {
       const want = (f: FramePlan, fallbackCue: number | undefined): MotionWant => {
         const p = f.background;
-        const spec = p.desc?.generated;
+        const spec = cfg?.enabled ? p.desc?.generated : undefined;
+        const countdown = p.desc?.countdown;
         const cueIndex = f.slideCue >= 0 ? f.slideCue : fallbackCue;
         const cue = cueIndex !== undefined && cueIndex >= 0 ? state.cues[cueIndex] : undefined;
         return {
           key: p.key,
           spec,
+          ...(countdown
+            ? { countdown: { spec: countdown, timeZone: this.timeZone(), ...(calm ? { calm } : {}) } }
+            : {}),
           at: p.at,
           fadeMs: p.fadeMs,
           ...(spec?.swell ? { level: swellLevel(cue?.sectionLabel) } : {}),
@@ -1669,8 +1682,9 @@ export class LinkCore {
       if (next !== undefined)
         this.motionTimer = setTimeout(() => this.requestSync(), Math.max(20, next - now + 10));
     }
-    const on = !!cfg?.enabled && cfg.moving;
-    const msg = { t: 'motion' as const, on, slots: on ? this.motionSlots.list() : [] };
+    const backgrounds = !!cfg?.enabled && cfg.moving;
+    const slots = this.motionSlots.list().filter((s) => backgrounds || s.countdown);
+    const msg = { t: 'motion' as const, on: backgrounds || slots.length > 0, slots };
     const sig = JSON.stringify(msg);
     if (sig === this.motionSent) return;
     this.motionSent = sig;
@@ -1960,8 +1974,11 @@ export class LinkCore {
     // free then, or the slot was loaded again since) is drawn again in place.
     const scene = name === 'slide' && plan.slide.desc ? this.slideVideo(plan.slide.desc, plan) : undefined;
     // A generated background's still carries the slot its motion comes in: sent again when that is another one.
-    const generated = name === 'background' && !!plan.background.desc?.generated;
-    const motion = generated && this.config?.motion?.enabled ? this.motionSlots.find(key) : undefined;
+    const bg = name === 'background' ? plan.background.desc : undefined;
+    const motion =
+      (bg?.generated && this.config?.motion?.enabled) || bg?.countdown
+        ? this.motionSlots.find(key)
+        : undefined;
     const stale = scene
       ? this.sceneVideo.get(key) !== sceneSig(scene)
       : !!motion && this.stillGen.get(key) !== motion.gen;
@@ -2600,6 +2617,34 @@ export class LinkCore {
 
   // ---------------------------------------------------------------- props
 
+  private timeZone(): string {
+    return this.config?.general.timeZone ?? 'UTC';
+  }
+
+  /**
+   * Whether the drawn countdown on this screen is seen to be drawn (`HostStatus.countdown`). Where it is not, for as long
+   * as COUNTDOWN_UNSEEN_MS after it came up or was last seen, its time is shown in words over the still, which has none.
+   */
+  private checkCountdown(): void {
+    const bg = this.livePlan?.background;
+    const key = bg?.desc?.countdown && bg.at > 0 && this.state().mode === 'live' ? `${bg.key}|${bg.at}` : '';
+    const now = monoNow();
+    if (key !== this.countdownKey) {
+      this.countdownKey = key;
+      this.countdownSeenAt = now;
+    }
+    // Nothing is drawn in a window nobody sees; that is no fault of the countdown.
+    if (this.host?.countdown || this.host?.visible === false) this.countdownSeenAt = now;
+    const plain = !!key && now - this.countdownSeenAt > COUNTDOWN_UNSEEN_MS;
+    if (plain === this.countdownPlain) return;
+    this.countdownPlain = plain;
+    if (plain) {
+      this.diagLog('the countdown is not drawn on this screen: its time is shown in words');
+      this.post({ t: 'motion', on: true, slots: [], lost: true });
+    }
+    this.syncProps(true);
+  }
+
   /**
    * Re-rasterize the props layer when its text changes; runs on state changes and each second. Every
    * caller evaluates the model at `propsEvalTime` (the coming second boundary inside the lead), so a
@@ -2615,10 +2660,11 @@ export class LinkCore {
     try {
       model = propsModel(state, this.look, {
         now,
-        timeZone: general?.timeZone ?? 'UTC',
+        timeZone: this.timeZone(),
         clock24h: general?.clock24h ?? false,
         logoMediaId,
         lookSig: this.lookSig,
+        ...(this.countdownPlain ? { countdownPlain: true } : {}),
       });
     } catch (err) {
       this.diagLog(`props failed: ${(err as Error).message}`);

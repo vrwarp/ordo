@@ -2,6 +2,7 @@ import {
   cellBodyOf,
   cellTextObject,
   gcTable,
+  newId,
   type ImageObject,
   type Media,
   placeCells,
@@ -448,6 +449,8 @@ function retarget(
   const next: Slide = { ...s, objects };
   if (bg === undefined) delete next.backgroundMediaId;
   else next.backgroundMediaId = bg;
+  // Another background in a countdown's place: what the slide had before it is not coming back.
+  if (bg !== s.backgroundMediaId) delete next.backgroundBefore;
   return next;
 }
 
@@ -509,8 +512,56 @@ export function replaceBackgroundOf(
 export function clearSlideBackground(p: Presentation, slideId: string): Presentation {
   return withSlide(p, slideId, (s) => {
     if (s.backgroundMediaId === undefined) return s;
-    const { backgroundMediaId: _bg, ...rest } = s;
+    const { backgroundMediaId: _bg, backgroundBefore: _before, ...rest } = s;
     return rest;
+  });
+}
+
+// ---- countdown ------------------------------------------------------------------------------------------
+
+/**
+ * Put the drawn countdown `mediaId` on a slide (design/38). It fills the slide behind what is on it, so it lies where a
+ * background does: that background, a picture or one drawn by an import, is kept with the slide for when the countdown is
+ * taken away. One in place of another keeps what the first one kept. `isCountdown` tells countdowns from other media.
+ */
+export function putCountdown(
+  p: Presentation,
+  slideId: string,
+  mediaId: string,
+  isCountdown: (mediaId: string) => boolean,
+): Presentation {
+  return withSlide(p, slideId, (s) => {
+    if (s.backgroundMediaId === mediaId) return s;
+    if (s.backgroundMediaId && isCountdown(s.backgroundMediaId)) return { ...s, backgroundMediaId: mediaId };
+    const objects = withoutBgShapes(s.objects.filter((o) => !isBgPicture(o)));
+    const left = new Set(objects.map((o) => o.id));
+    const gone = s.objects.filter((o) => !left.has(o.id));
+    const next: Slide = { ...s, objects, backgroundMediaId: mediaId };
+    delete next.backgroundBefore;
+    if (s.backgroundMediaId || gone.length)
+      next.backgroundBefore = {
+        ...(s.backgroundMediaId ? { mediaId: s.backgroundMediaId } : {}),
+        ...(gone.length ? { objects: gone } : {}),
+      };
+    return next;
+  });
+}
+
+/** Take the countdown off a slide: the background it had before comes back, less what the library has lost since. */
+export function removeCountdown(
+  p: Presentation,
+  slideId: string,
+  has: (mediaId: string) => boolean,
+): Presentation {
+  return withSlide(p, slideId, (s) => {
+    const { backgroundMediaId: _countdown, backgroundBefore: before, ...rest } = s;
+    const taken = new Set(s.objects.map((o) => o.id));
+    const back = (before?.objects ?? []).filter((o) => o.type !== 'image' || has(o.mediaId));
+    return {
+      ...rest,
+      objects: [...back.map((o) => (taken.has(o.id) ? { ...o, id: newId() } : o)), ...s.objects],
+      ...(before?.mediaId && has(before.mediaId) ? { backgroundMediaId: before.mediaId } : {}),
+    };
   });
 }
 

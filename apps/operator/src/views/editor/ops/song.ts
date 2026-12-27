@@ -190,6 +190,7 @@ function ownSettings(s: Slide): boolean {
     s.audio ||
     s.bottomThirdText !== undefined ||
     s.backgroundMediaId ||
+    s.backgroundBefore ||
     s.transition ||
     s.build?.length ||
     s.hidden ||

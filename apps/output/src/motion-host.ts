@@ -6,6 +6,9 @@ import type { MotionReport, MotionSlot } from './motion-player.ts';
  * render worker (`renderStarted`), and is stopped when the operator turns the movement off. It is not one of the
  * supervised workers: without it every generated background is its still, so a worker that keeps failing is given up
  * for as long as the movement stays on, and nothing else in the window hears of it.
+ *
+ * The worker draws the countdown timers too (design/38). Those are wanted whatever the operator's switch says, and where
+ * the pictures would be copied on the processor (no WebGPU), one a second is little enough to send.
  */
 
 /** main → motion worker. */
@@ -60,6 +63,8 @@ export const MOTION_RESTARTS = 3;
 export const MOTION_RESTART_MS = 2000;
 /** A worker that ran this long was well: a failure after it counts as the first. */
 const WELL_MS = 10 * 60_000;
+/** A worker reports each second; one that has not for this long hangs. */
+const SILENT_MS = 5000;
 
 const GIVEN_UP = {
   none: 'still images: this computer has no suitable graphics',
@@ -81,13 +86,14 @@ export class MotionHost {
   private worker: MotionWorkerLike | undefined;
   private slots: MotionSlot[] = [];
   private on = false;
-  /** The renderer draws with WebGPU (or the test switch does not mind). */
-  private allowed = false;
+  /** What the renderer draws with; undefined until it runs. */
+  private draws: 'webgpu' | '2d' | undefined;
   private offset = 0;
   private failures = 0;
   private startedAt = 0;
   private givenUp: keyof typeof GIVEN_UP | undefined;
   private report: MotionReport | undefined;
+  private reportedAt = 0;
 
   constructor(deps: MotionHostDeps) {
     this.deps = deps;
@@ -116,27 +122,49 @@ export class MotionHost {
   /** The renderer runs with this compositor (after its start, and after a device loss). */
   compositor(kind: 'webgpu' | '2d'): void {
     // Without WebGPU each picture would be copied on the processor the words are drawn on.
-    this.allowed = kind === 'webgpu' || this.deps.force;
-    if (this.allowed) this.sync();
+    this.draws = kind;
+    if (this.wanted().length || kind === 'webgpu' || this.deps.force) this.sync();
     else this.stop();
   }
 
   /** A new render worker holds none of the pictures and has no channel yet. */
   renderStarted(): void {
-    this.allowed = false;
+    this.draws = undefined;
     if (this.worker) this.connect();
   }
 
-  private sync(): void {
-    if (!this.on || !this.allowed || this.givenUp) return;
-    if (!this.worker) {
-      if (this.slots.length) this.start();
-      return;
-    }
-    this.worker.postMessage({ t: 'state', slots: this.slots });
+  /** The slots this renderer can take: without WebGPU only the countdowns, and those once a second. */
+  private wanted(): MotionSlot[] {
+    if (!this.draws) return [];
+    if (this.draws === 'webgpu' || this.deps.force) return this.slots;
+    return this.slots
+      .filter((s) => s.countdown)
+      .map((s) => ({ ...s, countdown: { ...s.countdown!, calm: true } }));
   }
 
-  private start(): void {
+  private sync(): void {
+    if (!this.on || !this.draws) return;
+    const slots = this.wanted();
+    // A computer without graphics for the backgrounds can still draw a countdown.
+    if (this.givenUp === 'none' && slots.some((s) => s.countdown)) this.givenUp = undefined;
+    if (this.givenUp) return;
+    if (this.worker) this.worker.postMessage({ t: 'state', slots });
+    else if (slots.length) this.start(slots);
+  }
+
+  /** The live countdown's picture is on its way to the screen with the right time on it (`MotionReport.countdown`). */
+  counts(): boolean {
+    return !!this.report?.countdown && Date.now() - this.reportedAt < SILENT_MS / 2;
+  }
+
+  /** The link shows the countdown's time in words: no older picture of it may stay over them. */
+  lost(): void {
+    if (this.worker && Date.now() - Math.max(this.reportedAt, this.startedAt) > SILENT_MS)
+      this.failed('error', 'it does not answer');
+    else this.deps.clear();
+  }
+
+  private start(slots: MotionSlot[]): void {
     let w: MotionWorkerLike;
     try {
       w = this.deps.make();
@@ -150,8 +178,10 @@ export class MotionHost {
       if (this.worker !== w) return;
       const m = ev.data;
       if (m.t === 'log') this.deps.log(m.line);
-      else if (m.t === 'report') this.report = m.report;
-      else this.failed(m.why, m.detail);
+      else if (m.t === 'report') {
+        this.report = m.report;
+        this.reportedAt = Date.now();
+      } else this.failed(m.why, m.detail);
     };
     w.onerror = (e) => {
       if (this.worker === w) this.failed('error', String((e as ErrorEvent)?.message ?? 'worker error'));
@@ -160,7 +190,7 @@ export class MotionHost {
     w.postMessage({ t: 'init', width, height, force });
     w.postMessage({ t: 'clock', offset: this.offset });
     this.connect();
-    w.postMessage({ t: 'state', slots: this.slots });
+    w.postMessage({ t: 'state', slots });
   }
 
   private connect(): void {
@@ -195,7 +225,10 @@ export class MotionHost {
   status(): string | undefined {
     if (!this.on) return undefined;
     if (this.givenUp) return GIVEN_UP[this.givenUp];
-    if (!this.worker) return this.slots.length && !this.allowed ? 'still images: no WebGPU' : undefined;
+    if (!this.worker)
+      return this.slots.length && this.draws !== 'webgpu' && !this.deps.force
+        ? 'still images: no WebGPU'
+        : undefined;
     const r = this.report;
     if (!r) return 'starting';
     const parts = [`${r.moving} moving, ${r.held} ready`];

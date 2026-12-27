@@ -20,7 +20,8 @@ export type InsertKindId =
   | 'table'
   | 'wordart'
   | 'progress'
-  | 'chart';
+  | 'chart'
+  | 'countdown';
 
 export interface InsertKind {
   readonly id: InsertKindId;
@@ -133,6 +134,15 @@ export const INSERT_KINDS: readonly InsertKind[] = [
     // Its Progress tile is the progress-to-goal concept's second path (ux-6): "goal" and "progress" find both.
     keywords: 'progress goal',
     ships: (t) => t.charts,
+  }),
+  kind({
+    id: 'countdown',
+    tile: 'Countdown',
+    icon: 'timer',
+    act: 'gallery',
+    title: 'Insert a countdown that fills the slide',
+    keywords: 'timer clock minutes starting soon welcome',
+    ships: always,
   }),
 ];
 
