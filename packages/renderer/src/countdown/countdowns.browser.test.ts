@@ -34,6 +34,10 @@ describe.skipIf(!canOpenPages)('the countdowns in headless Chromium', () => {
     expect(rows.filter((r) => r.numerals < 0.01)).toEqual([]);
   });
 
+  it('leaves no numeral in the picture that has none', () => {
+    expect(rows.filter((r) => r.left > 0)).toEqual([]);
+  });
+
   it('does not move its numerals while it counts', () => {
     // Within a second, and from one second to the next where the minutes are: only a picture may drift a little.
     expect(rows.filter((r) => r.moved > 0.025 || r.shifted > 0.02)).toEqual([]);

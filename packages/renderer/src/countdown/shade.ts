@@ -1,4 +1,4 @@
-import { type Ctx, clamp, ctx, type Glyph, H, outline, sheet, W } from './draw.ts';
+import { type Ctx, clamp, type Glyph, H, outline, sheet, W } from './draw.ts';
 import type { Frame, PutNumerals } from './scene.ts';
 
 /**
@@ -28,7 +28,11 @@ type Program = { p: WebGLProgram; u: Record<(typeof UNIFORMS)[number], WebGLUnif
 type Gl = { gl: WebGL2RenderingContext; mask: WebGLTexture; first: WebGLTexture; frame: WebGLFramebuffer };
 
 const canvas = sheet(SW, SH);
-const maskSheet = sheet(SW, SH);
+/**
+ * The numerals for M. In memory, not on the graphics card, so what the shader gets is always what was just drawn: a
+ * copy that came one picture late would leave the time before it in the picture that must have none.
+ */
+const maskSheet = sheet(SW, SH).getContext('2d', { willReadFrequently: true })!;
 const programs = new Map<string, Program>();
 let state: Gl | null | undefined;
 
@@ -102,7 +106,7 @@ export function shade(
     return;
   }
   const { gl, mask, first, frame } = state;
-  const k = ctx(maskSheet);
+  const k = maskSheet;
   k.setTransform(1, 0, 0, 1, 0, 0);
   k.fillStyle = '#000';
   k.fillRect(0, 0, SW, SH);
@@ -111,7 +115,7 @@ export function shade(
   numerals(k);
   gl.viewport(0, 0, SW, SH);
   gl.bindTexture(gl.TEXTURE_2D, mask);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, maskSheet);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, k.canvas);
   gl.generateMipmap(gl.TEXTURE_2D);
   const pass = (name: string, code: string) => {
     const { p, u } = program(gl, name, code);

@@ -32,6 +32,8 @@ export type CountdownCheck = {
   shifted: number;
   /** Pixels that tell the picture with its numerals from the one without. */
   numerals: number;
+  /** Pixels that differ between the picture without numerals right after one that has them and a second one. */
+  left: number;
   /** How far the picture drawn small is from the one drawn large and made small, as a share of its brightness. */
   resized: number;
   /** The picture after the ending differs from the one at zero. */
@@ -80,12 +82,16 @@ export function checkCountdowns(ids: readonly string[]): CountdownCheck[] {
       }
       return off / Math.max(1, sum);
     });
+    const moved = differ(at, shot(283_100));
+    // The minutes, left of the colon: nothing of them moves when the seconds do.
+    const shifted = differ(at, shot(283_000), 0.05, 0.45);
+    const blank = shot(284_000, 0, true);
     return {
       id,
-      moved: differ(at, shot(283_100)),
-      // The minutes, left of the colon: nothing of them moves when the seconds do.
-      shifted: differ(at, shot(283_000), 0.05, 0.45),
-      numerals: differ(at, shot(284_000, 0, true)),
+      moved,
+      shifted,
+      numerals: differ(at, blank),
+      left: differ(blank, shot(284_000, 0, true)),
       resized: Math.max(...resized),
       ends: differ(shot(0, 0), shot(0, 16_000)),
     };
