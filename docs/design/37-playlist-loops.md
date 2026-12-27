@@ -1,18 +1,19 @@
 # Design 37: Loops in the playlist
 
-Status: proposed (2026-12-27), nothing built. The owner decided on 2026-12-27 that a loop holds decks, exists only in a
-playlist, that the announcement loops in the library become ordinary decks, and that a show from Decks can repeat (§5).
+Status: proposed (2026-12-27), nothing built. The owner decided on 2026-12-27 that a loop holds decks, videos and pictures,
+exists only in a playlist, that the announcement loops in the library become ordinary decks, and that a show from Decks can repeat (§5).
 §10 lists what is still open.
 
 ## 1. In short
 
-- **A loop is a playlist item that holds decks.** It plays them one after the other, by time, and starts over.
+- **A loop is a playlist item that holds decks, videos and pictures.** It plays them one after the other and starts over.
+  Slides and pictures move on by time, a video when it ends.
 - **A deck is only a deck.** The type "Announcement loop" goes away. Any deck can be in a loop, and be presented by hand in
   the same service, with no copy.
 - **Existing loops keep playing.** Each becomes a deck, and each playlist item that shows one becomes a loop holding it (§6).
   Without the second half, a prepared pre-service loop would stop on its first slide.
 - **The engine is nearly there.** A loop already is "all slides of one playlist item". An item with several decks needs few
-  changes in the live state. Most of the work is in the places that look for decks in a playlist (§7) and in the upgrade.
+  changes in the live state; videos need some more (§4). Most of the work is in the places that look for decks in a playlist (§7) and in the upgrade.
 
 ## 2. Why
 
@@ -49,8 +50,8 @@ A new kind in `PlaylistItem` (`packages/domain/src/schemas.ts`):
   id: Id;
   kind: 'loop';
   title?: string;            // "Before the service"; absent: the deck's title, or "Loop" with several
-  decks: LoopDeck[];         // at most 50; may be empty while it is being built
-  defaultSlideMs: number;    // for slides without a time of their own; new loops: 8000
+  entries: LoopEntry[];      // at most 50; may be empty while it is being built
+  defaultSlideMs: number;    // for slides and pictures without a time of their own; new loops: 8000
   audioMediaId?: Id;         // these four as on a presentation item, once for the whole loop
   countdownTimer?: TimerSpec;
   midi?: MidiTrigger;
@@ -59,8 +60,11 @@ A new kind in `PlaylistItem` (`packages/domain/src/schemas.ts`):
   skipped?: boolean;
 }
 
+type LoopEntry = LoopDeck | LoopMedia;
+
 type LoopDeck = {
   id: Id;                    // unique in the playlist, among items too
+  kind: 'presentation';
   presentationId: Id;
   arrangementId?: Id;        // these as on a presentation item, for this deck
   sections?: Id[];
@@ -68,11 +72,23 @@ type LoopDeck = {
   backgroundMediaId?: Id;
   keepBackground?: boolean;
 };
+
+type LoopMedia = {
+  id: Id;
+  kind: 'media';
+  mediaId: Id;               // a video or a picture
+  durationMs?: number;       // pictures only
+  audio?: { pairId?: Id; gainDb?: number }; // as on a media item
+};
 ```
 
+- **Entries of several kinds from the start.** An older version drops an item it cannot read, so videos added later would
+  cost it the whole loop.
+
 - **References, no copies.** The same deck may be in a loop twice, and elsewhere in the playlist.
-- **Not in a loop:** songs (their words would be missing on the Stage and the streams), other loops, and at first media items.
-  A video on a slide works as today: the slide moves on by its time, whether the video has ended or not.
+- **Not in a loop:** songs (their words would be missing on the Stage and the streams), other loops, timers, actions, headers and
+  audio files (the loop has its music). A video **on a slide** works as today: the slide moves on by its time, whether the
+  video has ended or not.
 - **`Slide.durationMs` stays in the deck.** The slide's own time wins over the loop's. It already has a second meaning: where
   a playlist item plays its clicks, and in every show from Decks, the slide moves on by it (design/36, `Cue.advanceMs`). The
   field therefore appears on every deck, as "Moves on after … seconds", empty for "the loop's time, or by hand".
@@ -80,23 +96,41 @@ type LoopDeck = {
 
 ## 4. Playing it
 
-`expandCues` turns a loop into the cues of all its decks, in order, all with the loop's `itemId` and `itemIndex`.
+`expandCues` turns a loop into the cues of all its entries, in order, all with the loop's `itemId` and `itemIndex`.
 
 What then works unchanged, because the live state goes by `itemIndex`: moving on and starting over (`autoAdvance`), Next to
 the item after the loop, Prev to the one before, stepping back to its first slide, and the armed cue that stays while the
-loop turns. The countdown and lighting of the loop start once, on entering it, and not at each deck.
+loop turns. The countdown and lighting of the loop start once, on entering it, and not at each entry.
 
 What needs care:
 
 | Point | What happens |
 | ----- | ------------ |
-| Which deck a cue is from | Cues get `entryId` (the `LoopDeck.id`) |
+| Which entry a cue is from | Cues get `entryId` (the `LoopEntry.id`) |
 | Background | Today it is cleared on entering an item whose slide has none. Inside a loop that must happen on entering each **deck**, or a deck without a background shows the one of the deck before. The rule (`clearOnEntry`) compares `entryId` where there is one |
 | Section positions | `arrangementPos` counts on through the decks. Counted per deck, two "section 1" would be taken for the same one (`sectionsOfItem`, section lighting) |
-| Music | Runs to the last slide of the loop, not of the deck. A slide with its own sound interrupts it, as today |
+| Music | Runs to the last cue of the loop, not of the deck. A slide with its own sound interrupts it, as today. For videos see below |
 | Hidden slides | Skipped. A deck with nothing to show is passed over; a loop with nothing to show at all is not armed |
 | Clicks on slides | Ignored, slides come up complete, as in loops today |
 | One slide in all | It is gone to again each time, as today |
+
+### Videos and pictures
+
+- **A picture** moves on by its own time, else the loop's. **A video** plays once and moves on when it ends; its library setting
+  "Loop" does not count here.
+- **After the last entry** comes the first. Today a video's end goes on to whatever cue follows (`media.ended`, `onEnd: 'advance'`),
+  so it would leave the loop, or stay on its last frame at the end of the playlist. In a loop it takes the next cue of the item, as
+  `autoAdvance` does.
+- **If nobody says that it has ended.** The report comes from the output that plays the sound (the audio master, adr/0008),
+  because only the screen that plays the video knows when it really is over: it may start late, stall, or be paused. When that
+  screen is closed, cannot play the file, or no output is the audio master, no report comes and the loop would stand still. So a video in a
+  loop also has a latest time: its length plus 2 s, or 10 minutes where the length is not known. It is the cue's `autoAdvanceMs`,
+  counted from `startedAt` and not while paused. `autoAdvance` looks only at the slide layer today and must learn this. Whichever
+  comes first moves on; a report that comes after that is refused as stale already (`hub/src/live.ts`).
+- **Sound.** A video with sound pauses the loop's music, and the next entry lets it go on from there. The state for that exists
+  (`paused` with `positionMs`, as F8 uses it); new is only who asks for it. Music that the operator paused stays paused. A video that has no
+  sound, or is turned down to nothing, leaves the music alone.
+- **A file that is missing or failed** is left out of the loop with a line, as a deck is.
 
 ### On the screens
 
@@ -104,33 +138,36 @@ The owner's choice of 2026-11-10 (prd/04, #17) is unchanged: Audience shows the 
 lower-third streams nothing.
 
 Today the drawers ask whether the **deck** is a loop. That must become whether the **cue** is in one, since the same deck may
-be shown by hand later. A cue is in a loop exactly when it has `autoAdvanceMs`; no new mark is needed. The places are
+be shown by hand later. A cue is in a loop exactly when it has `autoAdvanceMs`, videos too; no new mark is needed. The places are
 `planFrame` (`renderer/src/plan.ts`, which passes `presentationKind: 'loop'` on), `currentText` and `upNext`
 (`apps/stage/src/model.ts`) and `shouldAutoClearCountdown` (`live-state/src/index.ts`). The Stage's label is the loop's title.
+During a video the slide layer is empty, so the Stage must take "in a loop" from the live cue and not from the slide. Streams show
+a video of the loop only where `showMedia` is set and the look allows it, as for a media item.
 
 ### During the service
 
 - **Hide a slide** works for a deck in a loop, for the announcement that is out of date on the day. The command keeps its form
   and takes the `LoopDeck.id` as `itemId`. It is refused today while a slide's sound plays in the item. The loop's music counts
   as one, so that check must be narrowed to sounds that belong to a slide, or it would refuse exactly when it is needed.
-- **Skip** skips the whole loop. Decks are not added, moved or taken out while live, as with items today.
+- **Skip** skips the whole loop. Entries are not added, moved or taken out while live, as with items today.
 - **Go live** leaves out a deck that Booth may not have or that is gone, and the loop goes on with the others. The message
-  names the loop and which row. A loop that has lost all its decks is left out itself.
+  names the loop and which row. A loop that has lost all its entries is left out itself.
 
 ## 5. What people see
 
 **Playlist editor**
 
-- "Add loop" beside the other things to add. It opens empty: "Drag decks here".
-- The loop is a row that opens and closes, with its decks indented under it. Decks are dragged in, out and around, and the
+- "Add loop" beside the other things to add. It opens empty: "Drag decks, videos and pictures here".
+- The loop is a row that opens and closes, with its entries indented under it. They are dragged in, out and around, and the
   same is in the menus for touch and keyboard ("Move into loop…", "Take out of the loop").
 - The menu of a deck has **"Play as a loop"**, which puts a loop around it. A loop of one deck has "Play by hand", which undoes
   that. This asks first when music, a countdown or lighting would be lost.
-- The line under the title says "Loop · 3 decks · 14 slides · 1:52 a round".
-- Its settings: title, default time, music, countdown, lighting, transition. A deck in it has order, hidden slides and background.
+- The line under the title says "Loop · 3 decks, 1 video · 1:52 a round".
+- Its settings: title, default time, music, countdown, lighting, transition. A deck in it has order, hidden slides and background, a video its
+  sound, a picture its time.
 - **"Copy a loop from another playlist…"** in the add menu, latest services first.
 
-**Live.** One group for the loop with a small heading for each deck. The progress on the current slide stays.
+**Live.** One group for the loop with a small heading for each entry. The progress on the current slide stays.
 
 **Library and Decks.** "New announcement loop" goes, and so do the type's name and icon. The Presentation panel loses its Loop
 section. Lower-third text can be edited in every deck, with the note that it does not show while the deck is in a loop.
@@ -141,7 +178,7 @@ Decks today; without this they would stop at the last slide once they are decks.
 on the spot (`resolveShow`, `apps/operator/src/core/engine.ts`), so with Repeat that item is a loop holding the deck, with 8 s
 for slides without a time of their own. As in every loop, clicks on slides are ignored.
 
-**Phones and view level.** Everybody sees the loop with its decks. A phone may order the decks and hide slides. It may not
+**Phones and view level.** Everybody sees the loop with its entries. A phone may order the entries and hide slides. It may not
 change timing, music, countdown or lighting (`capfields.ts`), nor add or remove a loop, as with timers and headers today.
 
 **PowerPoint.** A deck that PowerPoint loops comes in as a deck, with its times. "Treat as slides", "Keep as a loop" and their
@@ -160,7 +197,7 @@ One step in the hub, all or nothing (`writeTx`), done once and noted in `meta`:
 | In the item | Goes to |
 | ----------- | ------- |
 | `id`, `skipped`, music, countdown, lighting, transition, `showMedia` | The loop. The same `id` keeps what refers to it |
-| Arrangement, order, hidden slides, background, `keepBackground` | Its one deck (id: the item's id and `-1`) |
+| Arrangement, order, hidden slides, background, `keepBackground` | Its one entry (id: the item's id and `-1`) |
 | `clicks` | Dropped; it had no effect in a loop |
 | The deck's default time | `defaultSlideMs` |
 
@@ -199,6 +236,9 @@ would silently pass over a loop. The compiler does not notice. For example:
 | `boothDeck.ts`, the question before deleting | "Not in any playlist" |
 | Demo's `hub.ts`, `sectionSplits` in `routes.ts`, `imports.ts` | Dangling ids |
 
+Media are found more safely: the hub collects every `mediaId` in a playlist, whatever it is in (`mediaIdsIn`). But `planReadiness` and
+the operator's lists look at media items only, and need the entries too.
+
 So first of all, with no change in behaviour, `packages/domain` gets
 
 ```ts
@@ -232,6 +272,8 @@ To be changed with it: prd/03 and prd/04, design/11, 15, 16, 27 §8 and 31, and 
   does not run. Old playlist versions, drafts, offline changes and old backups (§6), one test each.
 - **Live state.** Three decks with one hidden and one empty; a deck without a background after one with; music over a whole
   round; the same deck twice in the loop and once by hand after it.
+- **Videos.** As the last entry; as the only one; no report, a late one, and one for a video already left; paused by the operator for longer
+  than its length; music paused and resumed, also over the start of a new round; a silent video leaves the music alone.
 - **Screens.** That last case on Audience, Stage and stream: words absent in the loop, present after it. Pictures kept per slide
   must not be mixed up.
 - **Access.** A stranger's deck in a loop is left out and named to nobody (`private.test.ts`); all decks left out.
@@ -244,8 +286,7 @@ To be changed with it: prd/03 and prd/04, design/11, 15, 16, 27 §8 and 31, and 
 
 Each has a default, which is built unless the owner says otherwise.
 
-1. **Videos and pictures as entries of a loop.** _Default: later._ A video needs its own rule: move on when it ends.
-2. **The words on the Stage.** "Service starting soon" is wrong after the service. _Default: unchanged._ With a loop's title there
+1. **The words on the Stage.** "Service starting soon" is wrong after the service. _Default: unchanged._ With a loop's title there
    is now a place for other words.
-3. **An end date for an announcement**, so that it drops out by itself. _Default: not in this design._ It would remove most of what
+2. **An end date for an announcement**, so that it drops out by itself. _Default: not in this design._ It would remove most of what
    speaks against playlist-only (§2).
