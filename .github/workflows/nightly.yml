@@ -13,6 +13,9 @@ name: Nightly
 # - on a pull request that changes the picture chain or these arms (the paths below): GitHub runs a workflow from
 #   a PR's own branch for its pull_request event, so a PR that adds this file gets a run before it is merged
 #   (owner answer to Q122: the PR states that evidence).
+#   Only the chain itself: the hub's shared files (hub.ts, routes.ts, live.ts), the lock file and the suite's helpers
+#   changed in most pull requests and started all three jobs for them; the night covers those. tools/ci-select.mjs knows
+#   the same files (tools/ci-select.test.ts compares them).
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -41,13 +44,7 @@ on:
       - "e2e/prerender-arms.ts"
       - "e2e/armhelpers.ts"
       - "e2e/armh-classify.ts"
-      - "e2e/helpers.ts"
-      - "e2e/hubproc.ts"
-      - "e2e/ports.ts"
-      - "e2e/pptxlive.ts"
-      - "playwright.config.ts"
       - "tools/arms-ran.mjs"
-      - "pnpm-lock.yaml"
       - "apps/hub/src/prerender*.ts"
       - "packages/domain/src/prerender*.ts"
       # the rest of the picture chain (review ci-ops-docs-privacy-6): watchdog, give-up clock, hosts, link, gates
@@ -63,19 +60,11 @@ on:
       - "apps/output/src/bitmap-count.ts"
       - "apps/output/src/opfs.ts"
       - "apps/output/src/switches.ts"
-      - "apps/output/src/main.ts"
       - "packages/renderer/src/gpu.ts"
       - "packages/renderer/src/engine.ts"
       - "packages/renderer/src/compositor.ts"
-      - "packages/renderer/src/messages.ts"
       - "packages/renderer/src/picture.ts"
       - "packages/renderer/src/bake.ts"
-      - "packages/domain/src/goLive.ts"
-      - "apps/hub/src/live.ts"
-      - "apps/hub/src/routes.ts"
-      - "apps/hub/src/hub.ts"
-      - "apps/hub/src/hubevents.ts"
-      - "packages/live-state/src/index.ts"
 
 permissions:
   contents: read
