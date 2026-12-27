@@ -47,21 +47,21 @@ Goal: every screen at the venue is driven by ordo, with the full editor and audi
 Gate: 60-minute soak with all outputs; rehearsal including stage messages, timers,
 lobby and stream looks, video with audio to the house pair; OBS keying verified.
 
-| #    | Task                                                                                                                                         | Implements                  |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| 2.1  | Lyric-only looks: lower third band, stream look with key color, non-song rule; next-slide band                                               | prd/04, adr/0011            |
-| 2.2  | `apps/stage`: layout from the Stage look, clock, timers, messages, health, fallback bus                                                      | design/16                   |
-| 2.3  | Timers and messages in the reducer, operator stage tools, props rasterization once per second                                                | prd/02, design/14           |
-| 2.4  | Countdown-to-service cue on main and lobby looks; logo prop; elapsed timer started by a playlist timer item                                  | prd/02, prd/04              |
-| 2.5  | Announcement loop presentations with auto-advance, shown pre-service on Audience screens (lobby and stream show none of it since #17)        | prd/03, prd/04              |
-| 2.6  | `packages/audio`: context with sinkId, channel matrix, pairs, item gain, loudness, master, meters, device loss; settings page                | design/18, prd/06, adr/0008 |
-| 2.7  | Audio cues in playlists; operator preview on a separate device                                                                               | prd/06                      |
-| 2.8  | Full slide editor: canvas, objects (text, image, shape), property panel, themes with overrides, guides, undo, revisions UI, live lock banner | prd/03, design/15           |
-| 2.9  | Fonts: upload, Google Fonts fetch on the hub, font picker, fonts in manifest and worker FontFaceSet                                          | prd/05, design/20           |
-| 2.10 | Program view over WebRTC with hub signaling                                                                                                  | design/13, design/15        |
-| 2.11 | Alpha WebM and GIF conversion jobs; audio file jobs                                                                                          | design/12                   |
-| 2.12 | Diagnostics panel and export; checklist v2                                                                                                   | prd/08, design/12           |
-| 2.13 | Visual golden tests for every look; soak with all outputs; deploy v0.2; rehearsal                                                            | design/23                   |
+| #    | Task                                                                                                                                                       | Implements                  |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| 2.1  | Lyric-only looks: lower third band, stream look with key color, non-song rule; next-slide band                                                             | prd/04, adr/0011            |
+| 2.2  | `apps/stage`: layout from the Stage look, clock, timers, messages, health, fallback bus                                                                    | design/16                   |
+| 2.3  | Timers and messages in the reducer, operator stage tools, props rasterization once per second                                                              | prd/02, design/14           |
+| 2.4  | Countdown-to-service cue on main and lobby looks; logo prop; elapsed timer started by a playlist timer item                                                | prd/02, prd/04              |
+| 2.5  | Announcement loops with auto-advance (since design/37 in the playlist), shown pre-service on Audience screens (lobby and stream show none of it since #17) | prd/03, prd/04              |
+| 2.6  | `packages/audio`: context with sinkId, channel matrix, pairs, item gain, loudness, master, meters, device loss; settings page                              | design/18, prd/06, adr/0008 |
+| 2.7  | Audio cues in playlists; operator preview on a separate device                                                                                             | prd/06                      |
+| 2.8  | Full slide editor: canvas, objects (text, image, shape), property panel, themes with overrides, guides, undo, revisions UI, live lock banner               | prd/03, design/15           |
+| 2.9  | Fonts: upload, Google Fonts fetch on the hub, font picker, fonts in manifest and worker FontFaceSet                                                        | prd/05, design/20           |
+| 2.10 | Program view over WebRTC with hub signaling                                                                                                                | design/13, design/15        |
+| 2.11 | Alpha WebM and GIF conversion jobs; audio file jobs                                                                                                        | design/12                   |
+| 2.12 | Diagnostics panel and export; checklist v2                                                                                                                 | prd/08, design/12           |
+| 2.13 | Visual golden tests for every look; soak with all outputs; deploy v0.2; rehearsal                                                                          | design/23                   |
 
 ## M3: Control surfaces, imports, remote preparation
 

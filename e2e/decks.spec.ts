@@ -179,6 +179,47 @@ test('a speaker makes a deck, it saves by itself, and they present it with notes
   }
 });
 
+test('a show can repeat, for that one time (design/37)', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const a = await hubApi(PORT);
+    const slides = ['r1', 'r2'].map((id) => ({ id, objects: [], durationMs: 1500 }));
+    const made = await a.post('presentations', {
+      data: {
+        title: 'Lobby',
+        kind: 'slides',
+        sections: [{ id: 's', label: 'Slides', short: 'S', slides }],
+      },
+    });
+    expect(made.ok(), await made.text()).toBe(true);
+    const page = await person(browser, 'Maria');
+    await page.goto(`${DECKS}/#/edit/${((await made.json()) as { id: string }).id}`);
+    const show = async (how: string) => {
+      const opened = page.context().waitForEvent('page');
+      await page.getByRole('button', { name: 'Where to present' }).click();
+      await page.getByRole('menuitem', { name: how }).click();
+      await opened;
+      await page.bringToFront();
+    };
+    const count = page.locator('[data-count]');
+    await show('Repeat in a window');
+    for (const n of [1, 2, 1, 2]) await expect(count).toHaveText(new RegExp(`^${n} / 2$`));
+    await page.getByRole('button', { name: 'End show' }).click();
+    await expect(page.getByLabel('Deck title')).toHaveValue('Lobby');
+    // The next show of the same deck stops at its last slide.
+    await page.locator('.ed-slide-card').first().click();
+    await show('Present in a window for a video call');
+    await expect(count).toHaveText(/^2 \/ 2$/);
+    await page.waitForTimeout(3500);
+    await expect(count).toHaveText(/^2 \/ 2$/);
+    await page.getByRole('button', { name: 'End show' }).click();
+  } finally {
+    hub.kill();
+  }
+});
+
 test('two people in one deck: one edits a slide at a time, and a clash keeps both versions', async ({
   browser,
 }) => {

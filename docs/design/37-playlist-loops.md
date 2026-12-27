@@ -1,6 +1,6 @@
 # Design 37: Loops in the playlist
 
-Status: proposed (2026-12-27), nothing built. The owner decided on 2026-12-27 that a loop holds decks, videos and pictures,
+Status: built (2026-12-27), all of it in one change; §6 and §8 say where that differs from the plan. The owner decided on 2026-12-27 that a loop holds decks, videos and pictures,
 exists only in a playlist, that the announcement loops in the library become ordinary decks, and that a show from Decks can repeat (§5).
 §10 lists what is still open.
 
@@ -12,8 +12,8 @@ exists only in a playlist, that the announcement loops in the library become ord
   the same service, with no copy.
 - **Existing loops keep playing.** Each becomes a deck, and each playlist item that shows one becomes a loop holding it (§6).
   Without the second half, a prepared pre-service loop would stop on its first slide.
-- **The engine is nearly there.** A loop already is "all slides of one playlist item". An item with several decks needs few
-  changes in the live state; videos need some more (§4). Most of the work is in the places that look for decks in a playlist (§7) and in the upgrade.
+- **The engine was nearly there.** A loop already was "all slides of one playlist item". An item with several decks needed few
+  changes in the live state; videos some more (§4). Most of the work was in the places that look for decks in a playlist (§7) and in the upgrade.
 
 ## 2. Why
 
@@ -26,10 +26,10 @@ exists only in a playlist, that the announcement loops in the library become ord
 
 ### Playlist only
 
-|         | Because                                                                                                                                         |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+|         | Because                                                                                                                                                                    |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | For     | The library gets no new kind of thing: no page, sharing, history or trash for it. A change for Sunday cannot alter Wednesday. Duplicating a playlist brings the loop along |
-| Against | Three prepared services have three loops to change. A finished announcement can live on in one of them. A loop cannot be found in the library    |
+| Against | Three prepared services have three loops to change. A finished announcement can live on in one of them. A loop cannot be found in the library                              |
 
 A change inside a deck still reaches every loop that holds it. "Copy a loop from another playlist" (§5) softens the rest.
 Saved loops can be added later on top of this; taking them away again would be hard.
@@ -104,15 +104,15 @@ loop turns. The countdown and lighting of the loop start once, on entering it, a
 
 What needs care:
 
-| Point | What happens |
-| ----- | ------------ |
-| Which entry a cue is from | Cues get `entryId` (the `LoopEntry.id`) |
-| Background | Today it is cleared on entering an item whose slide has none. Inside a loop that must happen on entering each **deck**, or a deck without a background shows the one of the deck before. The rule (`clearOnEntry`) compares `entryId` where there is one |
-| Section positions | `arrangementPos` counts on through the decks. Counted per deck, two "section 1" would be taken for the same one (`sectionsOfItem`, section lighting) |
-| Music | Runs to the last cue of the loop, not of the deck. A slide with its own sound interrupts it, as today. For videos see below |
-| Hidden slides | Skipped. A deck with nothing to show is passed over; a loop with nothing to show at all is not armed |
-| Clicks on slides | Ignored, slides come up complete, as in loops today |
-| One slide in all | It is gone to again each time, as today |
+| Point                     | What happens                                                                                                                                                                                                                                             |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which entry a cue is from | Cues get `entryId` (the `LoopEntry.id`)                                                                                                                                                                                                                  |
+| Background                | Today it is cleared on entering an item whose slide has none. Inside a loop that must happen on entering each **deck**, or a deck without a background shows the one of the deck before. The rule (`clearOnEntry`) compares `entryId` where there is one |
+| Section positions         | `arrangementPos` counts on through the decks. Counted per deck, two "section 1" would be taken for the same one (`sectionsOfItem`, section lighting)                                                                                                     |
+| Music                     | Runs to the last cue of the loop, not of the deck. A slide with its own sound interrupts it, as today. For videos see below                                                                                                                              |
+| Hidden slides             | Skipped. A deck with nothing to show is passed over; a loop with nothing to show at all is not armed                                                                                                                                                     |
+| Clicks on slides          | Ignored, slides come up complete, as in loops today                                                                                                                                                                                                      |
+| One slide in all          | It is gone to again each time, as today                                                                                                                                                                                                                  |
 
 ### Videos and pictures
 
@@ -174,7 +174,7 @@ a video of the loop only where `showMedia` is set and the look allows it, as for
 **Library and Decks.** "New announcement loop" goes, and so do the type's name and icon. The Presentation panel loses its Loop
 section. Lower-third text can be edited in every deck, with the note that it does not show while the deck is in a loop.
 
-**Presenting from Decks.** The Present menu gets **"Repeat"**: the deck plays by time and starts over, for a screen in the lobby
+**Presenting from Decks.** The Present menu gets **"Repeat on this screen"**, and the same for the other screen and for a window: the deck plays by time and starts over, for a screen in the lobby
 for instance. It is for that one show and is not stored, so a loop still exists only in a playlist. Loops can be presented from
 Decks today; without this they would stop at the last slide once they are decks. A show already is a playlist of one item made
 on the spot (`resolveShow`, `apps/operator/src/core/engine.ts`), so with Repeat that item is a loop holding the deck, with 8 s
@@ -191,17 +191,16 @@ as a loop."
 
 One step in the hub, all or nothing (`writeTx`), done once and noted in `meta`:
 
-1. Write each library loop's id and default time into a small table, `former_loops`.
-2. Each `presentation` item that shows one, in every playlist **and every playlist version kept**, becomes a `loop` item
+1. Each `presentation` item that shows one, in every playlist **and every playlist version kept**, becomes a `loop` item
    (table below). `rev` goes up by one, so an open tab with the old playlist gets the usual conflict and cannot undo it.
-3. Each library loop becomes `slides`, without `loop`. Slides, times, owner, shares and pictures are not touched.
+2. Each library loop, those in the trash too, becomes `slides`, without `loop`. Slides, times, owner, shares and pictures are not touched.
 
-| In the item | Goes to |
-| ----------- | ------- |
+| In the item                                                          | Goes to                                         |
+| -------------------------------------------------------------------- | ----------------------------------------------- |
 | `id`, `skipped`, music, countdown, lighting, transition, `showMedia` | The loop. The same `id` keeps what refers to it |
-| Arrangement, order, hidden slides, background, `keepBackground` | Its one entry (id: the item's id and `-1`) |
-| `clicks` | Dropped; it had no effect in a loop |
-| The deck's default time | `defaultSlideMs` |
+| Arrangement, order, hidden slides, background, `keepBackground`      | Its one entry (id: the item's id and `-1`)      |
+| `clicks`                                                             | Dropped; it had no effect in a loop             |
+| The deck's default time                                              | `defaultSlideMs`                                |
 
 A loop that is in no playlist loses its default time and nothing else. Times set on single slides stay in the deck.
 
@@ -210,17 +209,17 @@ Until it has run, everything plays as before, because the old form is still unde
 
 **The old form can come back later**, so reading it stays:
 
-| From where | What happens |
-| ---------- | ------------ |
-| A running service, its snapshot, or the booth computer's offline copy | Played as it is. `expandCues` keeps the rule for `kind: 'loop'`, and the drawers go by the cue |
-| An older tab, a draft on the hub, an older version of a deck being restored | The hub turns `loop` into `slides` when it saves |
-| Playlist changes made offline before the upgrade | Go through step 2 with `former_loops` before they are merged. Only these: an item made after the upgrade means "by hand" |
-| A backup from before | The step runs again, as its note in `meta` is not in the backup |
+| From where                                                                  | What happens                                                                                                                                                                                                                                                                                                           |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A running service, its snapshot, or the booth computer's offline copy       | Played as it is. `expandCues` keeps the rule for `kind: 'loop'`, and the drawers go by the cue                                                                                                                                                                                                                         |
+| An older tab, a draft on the hub, an older version of a deck being restored | The hub turns `loop` into `slides` when it saves                                                                                                                                                                                                                                                                       |
+| Playlist changes made offline before the upgrade                            | Merged with the new playlist (`playlistMerge.ts`): a change to an item that is a loop now goes to the loop or its deck. An item **added** offline that shows a former loop stays a deck played by hand; the menu makes a loop of it. A table of former loops was planned for this case and left out as too much for it |
+| A backup from before                                                        | The step runs again, as its note in `meta` is not in the backup                                                                                                                                                                                                                                                        |
 
 **Going back to an older version.** A version that does not know the item leaves it out of the service with one line, and
-refuses to save that playlist. No deck is lost, but the loop would be missing on Sunday. So this comes in two releases (§8):
-the first can play loops, the second makes them. From the second one can go back to the first and lose nothing. Going back
-further means restoring the backup from before the upgrade. `LIBRARY_FORMAT` is not raised: it is for data that an older
+refuses to save that playlist. No deck is lost, but the loop would be missing on Sunday. Two releases were planned, the first of
+which only plays loops, so that one could go back to it. It became one: **going back means restoring the backup from before the
+upgrade**, which the hub makes by itself, or making the loops again. `LIBRARY_FORMAT` is not raised: it is for data that an older
 version would give away or destroy.
 
 ## 7. Finding the decks of a playlist
@@ -228,15 +227,15 @@ version would give away or destroy.
 This is where the mistakes will be. About 80 lines in 40 files ask `item.kind === 'presentation'`, and nearly all of them
 would silently pass over a loop. The compiler does not notice. For example:
 
-| Where | If forgotten |
-| ----- | ------------ |
-| `withoutDecks` (`hub/src/liveview.ts`), `enforce.ts` | A deck not shared with Booth is shown |
-| `playlistPresentationIds`, `libproc.ts`, `resolve.ts` | Going live without the deck |
-| `keepOffline.ts`, `bakePlan.ts` | It is missing when the network is gone, or has no pictures |
-| `hooks.ts` | A deck on the screens can be edited as if it were not |
-| `waitingDrafts.ts`, `planReadiness` | No warning before the service |
-| `boothDeck.ts`, the question before deleting | "Not in any playlist" |
-| Demo's `hub.ts`, `sectionSplits` in `routes.ts`, `imports.ts` | Dangling ids |
+| Where                                                         | If forgotten                                               |
+| ------------------------------------------------------------- | ---------------------------------------------------------- |
+| `withoutDecks` (`hub/src/liveview.ts`), `enforce.ts`          | A deck not shared with Booth is shown                      |
+| `playlistPresentationIds`, `libproc.ts`, `resolve.ts`         | Going live without the deck                                |
+| `keepOffline.ts`, `bakePlan.ts`                               | It is missing when the network is gone, or has no pictures |
+| `hooks.ts`                                                    | A deck on the screens can be edited as if it were not      |
+| `waitingDrafts.ts`, `planReadiness`                           | No warning before the service                              |
+| `boothDeck.ts`, the question before deleting                  | "Not in any playlist"                                      |
+| Demo's `hub.ts`, `sectionSplits` in `routes.ts`, `imports.ts` | Dangling ids                                               |
 
 Media are found more safely: the hub collects every `mediaId` in a playlist, whatever it is in (`mediaIdsIn`). But `planReadiness` and
 the operator's lists look at media items only, and need the entries too.
@@ -255,16 +254,15 @@ through the sources for `kind === 'presentation'` on playlist items and allows o
 
 ## 8. Building it
 
-Each step can be released and stay in use.
+The plan was four steps, each of them fit to be released. They were built in this order and came in one change, so there is no
+switch (`PLAYLIST_LOOPS_ON`).
 
 1. **`decksOf`** everywhere, with its test. Nothing changes.
-2. **Playing.** The schema, `expandCues`, the live state, drawers, Stage, hub checks and offline copy. Behind `PLAYLIST_LOOPS_ON`
-   (off): nothing offers a loop, but one that is there plays. **First release.**
-3. **Making.** Playlist editor, live view, phones, Repeat in Decks, the switch on.
+2. **Playing.** The schema, `expandCues`, the live state, drawers, Stage, hub checks and offline copy.
+3. **Making.** Playlist editor, live view, phones, Repeat in Decks.
 4. **Moving over** (§6), with the type removed from the library, import and Decks, and the demo's welcome loop made anew.
-   **Second release**, together with step 3, so that there are never two ways to make a loop.
 
-To be changed with it: prd/03 and prd/04, design/11, 15, 16, 27 §8 and 31, and a decision record.
+The decision is [ADR 0032](../adr/0032-loops-in-the-playlist.md).
 
 ## 9. Tests
 
@@ -282,7 +280,7 @@ To be changed with it: prd/03 and prd/04, design/11, 15, 16, 27 §8 and 31, and 
 - **Compatibility.** The previous release's schemas leave out the item and keep the rest of the playlist.
 - **Repeat.** A show from Decks starts over after the last slide, and the next show of the same deck does not.
 - **End to end.** `loop-navigation.spec.ts` with three decks; `pptx-loop.spec.ts` for the new import; making a loop by drag, touch
-  and keyboard. A soak with a loop running for an hour.
+  and keyboard. A soak with a loop running for an hour (not done yet).
 
 ## 10. Open
 

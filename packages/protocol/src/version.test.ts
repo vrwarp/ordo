@@ -260,9 +260,12 @@ import { APP_VERSION } from './index.ts';
 // 0.32.0 for charts, diagrams and metafiles drawn as PowerPoint draws them (design/27): chart.ts adds the optional fields of
 // a chart in three dimensions (`view`, `gapDepth`), of dates (`days`, `dayTicks`), `scale` and `effect`. A 0.31.0 tab would
 // draw such a chart flat or not at all and strip the fields it saves, so it reloads. Digest recorded at the merged sources.
+// 0.33.0 for loops in the playlist (design/37): schemas.ts adds the item kind 'loop' (0.32.0 leaves the item out of a service
+// and refuses to save its playlist), cues.ts its cues, live-state the turn from entry to entry and the music that waits for a
+// video, and plan.ts asks the cue and not the deck whether a loop is on.
 const RECORDED = {
-  version: '0.32.0',
-  digest: '21b3c36cc08b85ae146eb2fc480750e025381b5c04be5655c95d83765ca3005b',
+  version: '0.33.0',
+  digest: '0f380e06b640f2b94bd17ecf5148c388a15a4f6116c54cce8392edb9890ae341',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

@@ -670,7 +670,8 @@ Each has a default the plan assumes. None blocks A1.
 
 1. **Names.** _Default: Decks and Booth as working names; Booth keeps calling itself ordo on screen._
 2. **When the Decks PIN comes.** _Default: phase C. Until then only people who may have the edit PIN use Decks._
-3. **Announcement loops in Decks?** _Default: listed and presentable._
+3. **Announcement loops in Decks?** _Default: listed and presentable._ Since design/37 there are none: a loop is in a playlist,
+   and any deck can be presented with Repeat.
 4. **What End show leaves.** _Default: the audience window closes._
 5. **Update show: a button, or on every save?** _Default: a button._
 6. **Reveal on import: always, or asked?** _Default: always, with "Show all lines at once" per slide._

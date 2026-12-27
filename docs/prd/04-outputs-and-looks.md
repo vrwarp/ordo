@@ -52,8 +52,7 @@ The Screens page (Setup) groups the outputs into three roles by their look: **Au
 and looks authored for the audience), **Stage** (the Stage look) and **Bottom-Third Stream** (the Lower
 third look of the lobby and overflow TVs, the Stream look, and any other lyric-only look).
 
-During an announcement loop (a presentation of type loop, typically the pre-service loop, including a
-PowerPoint deck saved to loop on its own), by the owner's deliberate choice (#17, 2026-11-10):
+During an announcement loop (a loop of the playlist, typically the pre-service loop; design/37), by the owner's deliberate choice (#17, 2026-11-10):
 
 - Audience outputs show the loop as authored, with its background.
 - The Stage shows "Service Starting Soon" with the loop's title and what comes next, not the loop's text.

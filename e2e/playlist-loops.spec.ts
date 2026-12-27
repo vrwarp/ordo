@@ -105,13 +105,13 @@ test('a loop is made in the playlist, filled by drag, browser and menu, and play
     // By the menu: in, and out again; and a deck on its own as a loop, and back.
     const menu = async (id: string, ...names: string[]) => {
       await row(id).click({ button: 'right' });
-      for (const n of names) await page.getByRole('menuitem', { name: n }).click();
+      for (const n of names) await page.getByRole('menuitem', { name: n, exact: true }).click();
     };
-    await menu('i-camp', 'Move into loop', 'Welcome');
+    await menu('i-camp', 'Move into loop', 'Loop');
     await expect.poll(async () => (await items())[1]?.entries?.length).toBe(3);
     await menu('i-camp', 'Take out of the loop');
     await expect.poll(async () => (await shape()).at(-1)).toBe('i-camp');
-    await page.locator('.prop-section-title, .row').getByRole('button', { name: 'Play as a loop' }).click();
+    await page.getByRole('button', { name: 'Play as a loop' }).click();
     await expect.poll(async () => (await items()).at(-1)?.kind).toBe('loop');
     await menu('i-camp', 'Play by hand');
     await expect.poll(async () => (await shape()).at(-1)).toBe('i-camp');

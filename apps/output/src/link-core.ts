@@ -1623,7 +1623,6 @@ export class LinkCore {
       else if (ap && ap.key !== lp.key && name === 'slide' && this.inflightRole.get(ap.key) === 'armed')
         this.releaseJob(ap.key);
     }
-    this.armLoopVideo();
     this.syncVideos(live, armed);
     this.syncAudio(live, armed, state);
     if (this.pendingEnded.length && this.link.mirror.ready) {
@@ -2455,6 +2454,7 @@ export class LinkCore {
   }
 
   private syncVideos(live?: FramePlan, armed?: FramePlan): void {
+    this.armLoopVideo();
     if (!live) return;
     this.markOutgoing(live);
     // Backgrounds: loop, muted, keep playing across slides; synced to the layer's start time.

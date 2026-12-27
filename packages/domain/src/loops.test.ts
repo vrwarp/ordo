@@ -160,7 +160,7 @@ describe('playlist changes to a loop', () => {
     }
   });
   it('a copy has ids of its own and shows every slide again', () => {
-    const [it] = copiedPlaylist(p, 'Copy').items as Extract<PlaylistItem, { kind: 'loop' }>[];
+    const [it] = copiedPlaylist(p, { name: 'Copy' }).items as Extract<PlaylistItem, { kind: 'loop' }>[];
     const ids = [it!.id, ...it!.entries.map((e) => e.id)];
     expect(ids.some((id) => ['L', 'e1', 'e2', 'e3', 'e4', 'e5'].includes(id))).toBe(false);
     expect(new Set(ids).size).toBe(6);

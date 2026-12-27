@@ -419,6 +419,9 @@ before it (`expandCues`).
 
 ### 0.16.0 service order fields (all optional; 0.15.0 strips them or skips the item)
 
+- `PlaylistItem` kind `'loop'` (design/37): `{ id, title?, entries, defaultSlideMs, … }`, its entries decks, videos and pictures.
+  `Presentation.kind: 'loop'` and `Presentation.loop` are still read and never written. Ask an item for its decks with
+  `decksOf` and change them with `mapDecks` (`playlistDecks.ts`), never with `kind === 'presentation'`
 - `PlaylistItem` kind `'header'` `{ id, title ≤200, color?, note? ≤500 }` (`PLAYLIST_HEADERS_ON`): a divider, never a cue
   (`expandCues` emits nothing; `goToItem n` counts the items that are not headers). 0.15.0's `validatePlaylist` skips
   it with one line; a 0.15.0 hub refuses to save a playlist that still holds one (rollback note).
