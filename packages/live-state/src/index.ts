@@ -22,6 +22,7 @@ import {
   prevShownCue,
   sectionsOfItem,
   songTitleSlide,
+  nextCountdownTurn,
   withoutFitHold,
 } from '@ordo/domain';
 import { carry, letGo } from './carry.ts';
@@ -77,12 +78,21 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       if (e.keep) return takeNewer(s, e.resolved, e.at ?? 0);
       const base = initialState();
       const cues = expandCues(e.resolved);
-      return { ...base, seq, mode: 'live', resolved: e.resolved, cues, armed: nextShownCue(cues, -1) };
+      return {
+        ...base,
+        ...turnOf(s),
+        seq,
+        mode: 'live',
+        resolved: e.resolved,
+        cues,
+        armed: nextShownCue(cues, -1),
+      };
     }
     case 'endService': {
       const base = initialState();
       return {
         ...base,
+        ...turnOf(s),
         seq,
         layers: {
           background: emptyLayer(e.at, seq),
@@ -756,6 +766,7 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
           seq,
           transition: cue.transition,
         };
+        out = countdownUp(out, cue.backgroundMediaId, at);
       }
       layers.media = base.blankText
         ? layers.media.content?.objectId
@@ -856,7 +867,7 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
         // A drawn countdown takes the screens, and starts anew with each GO.
         const empty = <T>(l: LayerState<T>): LayerState<T> => (l.content ? { content: null, at, seq } : l);
         return {
-          ...out,
+          ...countdownUp(out, cue.backgroundMediaId, at),
           props: { ...out.props, logo: false, countdownTimerId: undefined, at, seq },
           layers: {
             ...out.layers,
@@ -876,6 +887,14 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
       return applyAction(out, cue.action!, at);
   }
 }
+
+/** What a state that starts afresh keeps: which drawing the last countdown had. */
+const turnOf = (s: LiveState): Pick<LiveState, 'countdownTurn'> =>
+  s.countdownTurn === undefined ? {} : { countdownTurn: s.countdownTurn };
+
+/** `s` with the next drawing, where the background that comes up is a drawn countdown. */
+const countdownUp = (s: LiveState, mediaId: string, at: number): LiveState =>
+  s.resolved?.media[mediaId]?.countdown ? { ...s, countdownTurn: nextCountdownTurn(s.countdownTurn, at) } : s;
 
 /** Whether the background on the screens is a drawn countdown timer (design/38). */
 const onCountdown = (s: LiveState): boolean => {
@@ -1302,6 +1321,7 @@ export function isLiveStateShape(x: unknown): x is LiveState {
   if (!isLayer(x.audio)) return false;
   if (!isObj(x.timers) || !Array.isArray(x.messages) || typeof x.black !== 'boolean') return false;
   if (x.step !== undefined && !(isObj(x.step) && isIndex(x.step.n) && isNum(x.step.at))) return false;
+  if (!isIndex(x.countdownTurn)) return false;
   if (x.blankText !== undefined && typeof x.blankText !== 'boolean') return false;
   if (x.blackout !== undefined && typeof x.blackout !== 'boolean') return false;
   if (x.held !== undefined && !(isObj(x.held) && isObj(x.held.deck) && Array.isArray(x.held.deck.sections)))

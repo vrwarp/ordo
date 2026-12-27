@@ -325,18 +325,20 @@ describe('countdowns', () => {
     let ts = 0;
     let cpu = 0;
     const draws: { left: number; since: number; still: boolean }[] = [];
+    const seeds: number[] = [];
     const posts: MotionToRender[] = [];
     const logs: string[] = [];
     const player: MotionPlayer = new MotionPlayer({
       drawn: {
         ...drawn2d,
-        painter: (scene) =>
+        painter: (scene, seed) =>
           scene === 'nope'
             ? undefined
             : {
                 ready: opts.ready ?? (() => true),
                 draw: (_c, m, _now, o) => {
                   cpu += opts.cost ?? 1;
+                  seeds.push(seed);
                   draws.push({ left: m.leftMs, since: m.sinceMs, still: !!o?.still });
                 },
               },
@@ -358,7 +360,15 @@ describe('countdowns', () => {
       }
     };
     run(20);
-    return { player, run, draws, posts, logs, accept: () => player.onRender({ t: 'test', ok: true }, ts) };
+    return {
+      player,
+      run,
+      draws,
+      seeds,
+      posts,
+      logs,
+      accept: () => player.onRender({ t: 'test', ok: true }, ts),
+    };
   }
   const at = 1_000_000;
 
@@ -447,6 +457,20 @@ describe('countdowns', () => {
     stuck.run(5000);
     expect(stuck.draws).toHaveLength(2);
     expect(stuck.player.report().countdown).toBeUndefined();
+  });
+
+  it('keeps the drawing it was armed with, and draws another when it is shown again', () => {
+    const r = rig();
+    r.accept();
+    r.player.set([{ slot: 4, gen: 1, countdown: count({}, { seed: 7, lengthMs: 60_000 }) }]);
+    r.run(500);
+    r.player.set([{ slot: 4, gen: 1, at: at + 600, countdown: count({}, { seed: 7, lengthMs: 60_000 }) }]);
+    r.run(500);
+    expect(new Set(r.seeds)).toEqual(new Set([7]));
+    const before = r.seeds.length;
+    r.player.set([{ slot: 4, gen: 1, at: at + 1100, countdown: count({}, { seed: 8, lengthMs: 60_000 }) }]);
+    r.run(500);
+    expect(new Set(r.seeds.slice(before))).toEqual(new Set([8]));
   });
 
   it('starts anew when the same one is shown again', () => {

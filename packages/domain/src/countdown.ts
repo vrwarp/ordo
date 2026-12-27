@@ -16,6 +16,11 @@ export function countdownRun(
   return { targetMs, totalMs: Math.max(1000, targetMs - at) };
 }
 
+const TURNS = 9999;
+/** The drawing of the countdown that comes up after `turn` (`LiveState.countdownTurn`): the first one's by its time. */
+export const nextCountdownTurn = (turn: number | undefined, at: number): number =>
+  (turn === undefined ? Math.floor(Math.max(0, at) / 1000) % TURNS : turn % TURNS) + 1;
+
 /** The run of a timer that counts down; undefined for one that counts up. */
 export const timerRun = (t: TimerSpec, at: number, timeZone: string): CountdownRun | undefined =>
   t.kind === 'elapsed'

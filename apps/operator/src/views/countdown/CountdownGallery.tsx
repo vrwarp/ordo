@@ -16,8 +16,6 @@ export function CountdownGallery(props: {
   onWhen?: (w: When) => void;
   /** The one in use: marked, and where the keyboard starts. */
   current?: string;
-  /** The recipe's variant to keep (`CountdownSpec.seed`). */
-  seed?: number;
   /** Without the length or time on top: only another look is chosen. */
   lookOnly?: boolean;
   /** Something else to choose, before the timers. */
@@ -48,7 +46,7 @@ export function CountdownGallery(props: {
     if (busy) return;
     setBusy(c.id);
     try {
-      const media = await countdownMedia({ v: 1, scene: c.id, seed: props.seed ?? 1, ...when });
+      const media = await countdownMedia({ v: 1, scene: c.id, seed: 1, ...when });
       if (alive.current) props.onPick(media, c);
     } catch (e) {
       if (alive.current) toast(`Could not add the countdown: ${errorText(e)}`, 'error');
