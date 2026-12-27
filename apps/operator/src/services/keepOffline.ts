@@ -62,7 +62,7 @@ export function planFiles(
   };
   const fonts = visibleFonts(lib.fonts);
   for (const it of plan.items) {
-    if (it.kind === 'media') still(it.mediaId);
+    if (it.kind === 'media' || it.kind === 'timer') still(it.mediaId);
     for (const e of entriesOf(it)) if (e.kind === 'media') still(e.mediaId);
     for (const use of decksOf(it)) {
       const p = decks.get(use.presentationId);

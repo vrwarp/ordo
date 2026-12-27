@@ -44,6 +44,7 @@ import {
   type TextTarget,
   useEditor,
 } from './editorStore.ts';
+import { useLibrary } from '../../state/library.ts';
 import {
   addRefusalText,
   applyStyleToSimilar,
@@ -93,6 +94,8 @@ import {
   refitText,
   reorderObjects,
   replaceBackground,
+  putCountdown,
+  removeCountdown,
   replaceBackgroundOf,
   fillFrame,
   replacePicture,
@@ -2035,6 +2038,21 @@ export function replaceBackgroundWith(
 /** The slide's own background removed ('None', or 'Use the default' when the presentation has one). */
 export function removeSlideBackground(slideId: string, tools: LockTools = tools018Of()): void {
   change((p) => clearSlideBackground(p, slideId), { lockExempt: 'background', tools });
+}
+
+const mediaOf = (id: string) => useLibrary.getState().data.media.find((m) => m.id === id);
+
+/** A drawn countdown on the slide (design/38), in one undo step. */
+export function putCountdownOn(slideId: string, mediaId: string, tools: LockTools = tools018Of()): void {
+  change((p) => putCountdown(p, slideId, mediaId, (id) => !!mediaOf(id)?.countdown), {
+    lockExempt: 'background',
+    tools,
+  });
+}
+
+/** The countdown off the slide again; the background from before it returns. */
+export function removeCountdownFrom(slideId: string, tools: LockTools = tools018Of()): void {
+  change((p) => removeCountdown(p, slideId, (id) => !!mediaOf(id)), { lockExempt: 'background', tools });
 }
 
 /** The Presentation panel's 'Replace on all slides…': picture `old` (or no picture) replaced everywhere. */

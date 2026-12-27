@@ -575,7 +575,7 @@ export function hidesBackground(was: Slide, now: Slide, shared?: string): boolea
 
 /** `s` on the background of `from`. */
 function onBackgroundOf(s: Slide, from: Slide): Slide {
-  const { backgroundMediaId: _m, clearBackground: _c, ...rest } = s;
+  const { backgroundMediaId: _m, backgroundBefore: _b, clearBackground: _c, ...rest } = s;
   return {
     ...rest,
     objects: [

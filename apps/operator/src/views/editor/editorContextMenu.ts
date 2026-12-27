@@ -49,6 +49,7 @@ import {
   pictureToBackground,
   placeSelection,
   refit,
+  removeCountdownFrom,
   removeSlideBackground,
   reorderSelection,
   ROW_COL_OPS,
@@ -71,9 +72,11 @@ import {
   openChartGrid,
   selectCell,
   selectCellRange,
+  selectObject,
   selectObjects,
   useEditor,
 } from './editorStore.ts';
+import { pickCountdown } from './countdownPick.ts';
 import { endChoices, loops, makePlaying, playInPlace, posterOnly, STARTS, setPlay } from './mediaOps.ts';
 import { ORDERS } from './ObjectActions.tsx';
 import { LOCKED_LABEL, shapeName } from './objectName.ts';
@@ -887,6 +890,7 @@ function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
   // Empty canvas (no object selected)
   if (!primary || selectedObjs.length === 0) {
     const hasThemeOverrides = !!p.themeId && (slide.overrides?.length ?? 0) > 0;
+    const countdown = !!slide.backgroundMediaId && !!args.mediaLookup(slide.backgroundMediaId)?.countdown;
     return normalizeContextMenuEntries([
       { label: 'Paste', shortcut: fmtShortcut('V'), disabled: readOnly, onSelect: () => args.onPaste(false) },
       {
@@ -928,11 +932,24 @@ function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
         disabled: readOnly,
         onSelect: () => args.onOpenBackgroundPicker(),
       },
-      !!slide.backgroundMediaId && {
-        label: p.backgroundMediaId ? 'Use the default background' : 'No background',
-        disabled: readOnly,
-        onSelect: () => removeSlideBackground(slide.id),
+      countdown && {
+        label: 'Countdown settings',
+        onSelect: () => {
+          selectObject(undefined);
+          pickCountdown(slide.id);
+        },
       },
+      countdown && {
+        label: 'Remove countdown',
+        disabled: readOnly,
+        onSelect: () => removeCountdownFrom(slide.id),
+      },
+      !!slide.backgroundMediaId &&
+        !countdown && {
+          label: p.backgroundMediaId ? 'Use the default background' : 'No background',
+          disabled: readOnly,
+          onSelect: () => removeSlideBackground(slide.id),
+        },
       // Follow-up 0.17.0 item 1 (with OBJECT_LOCK_ON): a locked imported background is freed here (it is no hit target).
       !!args.tools018?.objectLock &&
         hasLockedBackground(slide, { objectLock: true }) && {

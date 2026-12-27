@@ -1,5 +1,5 @@
 import { type ActionId, type Media, newId, type PlaylistItem, type Presentation } from '@ordo/domain';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { PropertyRow, SegmentedControl, Select } from '../../components/fields.tsx';
@@ -7,7 +7,6 @@ import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
 import { SlidePreviewRoll, slidePreviewRollHeight } from '../../components/SlidePreviewRoll.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { accessTo, deckLink, isShared } from '../../lib/access.ts';
-import { isTimeOfDay } from '../../lib/countdownStyle.ts';
 import { MEDIA_KIND_LABEL } from '../../lib/mediaKinds.ts';
 import { headerAddEntry, itemKindLabel, newHeader, playlistActionLabel } from '../../lib/playlistItems.ts';
 import { navigate } from '../../useRoute.ts';
@@ -15,7 +14,12 @@ import { useLibrary } from '../../state/library.ts';
 import { useSearch } from '../../services/search.ts';
 import { stateTag } from '../library/mediaShared.tsx';
 import { OwnerLine, ownerText } from '../library/OwnerTag.tsx';
+import { countdownItem } from '../countdown/item.ts';
 import { YourDecks } from './YourDecks.tsx';
+
+const AddCountdownDialog = lazy(() =>
+  import('../countdown/AddCountdownDialog.tsx').then((m) => ({ default: m.AddCountdownDialog })),
+);
 
 /** The actions a playlist item can run, by the names they have elsewhere. */
 export const ACTIONS: { value: ActionId; label: string }[] = (
@@ -62,7 +66,7 @@ export function AddItemsPanel({
   const lib = useLibrary((s) => s.data);
   const [q, setQ] = useState('');
   const [tab, setTab] = useState<BrowserTab>('presentation');
-  const [time, setTime] = useState('10:00');
+  const [counting, setCounting] = useState(false);
   const [label, setLabel] = useState('');
   const [action, setAction] = useState<ActionId>('clearAll');
   const [headerTitle, setHeaderTitle] = useState('');
@@ -100,6 +104,8 @@ export function AddItemsPanel({
 
   const addMedia = (m: Media) => {
     if (locked || m.state !== 'ready') return;
+    // As a picture it would show its first moment for good.
+    if (m.countdown) return onAdd([countdownItem(m)]);
     onAdd([{ id: newId(), kind: 'media', mediaId: m.id, loop: m.loop, onEnd: 'hold' }]);
   };
   const addTitle = locked ? 'End the service to add items' : 'Add to playlist';
@@ -179,32 +185,10 @@ export function AddItemsPanel({
                 style={{ width: '100%' }}
               />
             </PropertyRow>
-            <PropertyRow label="Target time">
-              <input
-                type="time"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-                style={{ width: '100%', maxWidth: 118 }}
-              />
-            </PropertyRow>
             <div className="row wrap" style={{ gap: 6, marginTop: 2 }}>
-              <button
-                type="button"
-                className="small"
-                disabled={locked || !isTimeOfDay(time)}
-                title={!locked && !isTimeOfDay(time) ? 'Set the target time first' : undefined}
-                onClick={() =>
-                  onAdd([
-                    {
-                      id: newId(),
-                      kind: 'timer',
-                      timer: { kind: 'countdownTo', timeOfDay: time, label: label.trim() || undefined },
-                    },
-                  ])
-                }
-              >
+              <button type="button" className="small" disabled={locked} onClick={() => setCounting(true)}>
                 <Icon name="timer" size={12} />
-                Add countdown
+                Add countdown…
               </button>
               <button
                 type="button"
@@ -475,6 +459,15 @@ export function AddItemsPanel({
 
       {tab === 'presentation' && <YourDecks query={q} onAdd={handleAddPresentation} />}
 
+      {counting && (
+        <Suspense fallback={null}>
+          <AddCountdownDialog
+            label={label.trim() || undefined}
+            onAdd={(it) => !locked && onAdd([it])}
+            onClose={() => setCounting(false)}
+          />
+        </Suspense>
+      )}
       {pickerPres && (
         <Dialog
           title={`Choose an arrangement of “${pickerPres.title}”`}

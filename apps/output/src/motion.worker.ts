@@ -1,4 +1,5 @@
 import type { RenderToMotion } from '@ordo/renderer/messages.ts';
+import { createCountdownPainter } from '@ordo/renderer/countdown/painter.ts';
 import { createMotionEngine } from '@ordo/renderer/motion/engine.ts';
 import type { MainToMotion, MotionToMain } from './motion-host.ts';
 import { MotionPlayer } from './motion-player.ts';
@@ -7,7 +8,8 @@ import { MotionPlayer } from './motion-player.ts';
  * Motion worker (design/32 "Screens", ADR 0023): draws the generated backgrounds of the live, leaving and next cue
  * with WebGL on a canvas of its own and hands each picture to the render worker as a video frame, on a channel of
  * their own. It is not needed for a service: everything it draws lies over a still the render worker holds, so when
- * it is slow, refused or gone the screens show the still and nothing else changes.
+ * it is slow, refused or gone the screens show the still and nothing else changes. The countdown timers (design/38) are
+ * drawn here too; without this worker the link shows their time in words.
  */
 
 const scope = self as unknown as {
@@ -26,6 +28,8 @@ const raf =
 let player: MotionPlayer | undefined;
 let port: MessagePort | undefined;
 let running = false;
+/** This computer has no graphics for generated backgrounds: only countdowns are drawn. */
+let bare = false;
 /** Hub time less this worker's `performance.now()`. */
 let hubBase = Date.now() - performance.now();
 
@@ -59,12 +63,21 @@ function init(m: Extract<MainToMotion, { t: 'init' }>): void {
     onError: (e) => log(`motion: ${e}`),
     onTime: (scene, ms) => player?.onTime(scene, ms),
   });
-  if (!engine) {
-    scope.postMessage({ t: 'gone', why: 'none' });
-    return;
-  }
+  bare = !engine;
+  const sheet = new OffscreenCanvas(m.width, m.height);
+  const g = sheet.getContext('2d', { alpha: false })!;
   player = new MotionPlayer({
-    engine,
+    ...(engine ? { engine } : {}),
+    drawn: {
+      canvas: sheet,
+      painter: (scene, seed) => createCountdownPainter(scene, seed, m.force),
+      grab: (us) => new VideoFrame(sheet, { timestamp: us, alpha: 'discard' }),
+      plain: (rgb) => {
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.fillStyle = `rgb(${rgb.join(',')})`;
+        g.fillRect(0, 0, sheet.width, sheet.height);
+      },
+    },
     grab: (us) => new VideoFrame(canvas, { timestamp: us, alpha: 'discard' }),
     post: (x, transfer = []) => port?.postMessage(x, transfer),
     hubNow: () => hubBase + performance.now(),
@@ -92,6 +105,10 @@ scope.onmessage = (ev) => {
       player?.connected();
       break;
     case 'state':
+      if (bare && m.slots.length && !m.slots.some((s) => s.countdown)) {
+        scope.postMessage({ t: 'gone', why: 'none' });
+        return;
+      }
       player?.set(m.slots);
       break;
     case 'clock':

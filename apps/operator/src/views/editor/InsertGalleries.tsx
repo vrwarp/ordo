@@ -1,5 +1,5 @@
-import type { SlideObject, Theme } from '@ordo/domain';
-import { type ReactNode, useRef, useState } from 'react';
+import type { Media, SlideObject, Theme } from '@ordo/domain';
+import { lazy, type ReactNode, Suspense, useRef, useState } from 'react';
 import type { EditorTools } from './editorTools.ts';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import type { InsertKindId } from './insertKinds.ts';
@@ -15,6 +15,10 @@ import { TableGallery } from './TableInsertPicker.tsx';
  * W adds 'wordart'; S adds 'line' (the lines and arrows alone) and 'progress' (ShapeTools.tsx).
  */
 
+const CountdownGallery = lazy(() =>
+  import('../countdown/CountdownGallery.tsx').then((m) => ({ default: m.CountdownGallery })),
+);
+
 export interface GalleryProps {
   readonly theme: Theme;
   readonly tools: EditorTools;
@@ -25,6 +29,8 @@ export interface GalleryProps {
    * one is a text box to type into at once (S's callouts).
    */
   onInsert(objects: SlideObject[], opts?: { edit?: boolean }): void;
+  /** A countdown was chosen: no object, it fills the slide behind them (design/38). */
+  onCountdown?(media: Media): void;
 }
 
 const LEGACY_SHAPES = [
@@ -102,6 +108,12 @@ export function galleryFor(id: InsertKindId, props: GalleryProps): ReactNode | u
       return props.tools.wordart ? <WordArtGallery {...props} /> : undefined;
     case 'chart':
       return props.tools.charts ? <ChartGallery {...props} /> : undefined;
+    case 'countdown':
+      return (
+        <Suspense fallback={<span className="muted">Loading…</span>}>
+          <CountdownGallery onPick={(m) => props.onCountdown?.(m)} />
+        </Suspense>
+      );
     default:
       return undefined;
   }

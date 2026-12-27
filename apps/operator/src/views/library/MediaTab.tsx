@@ -406,6 +406,7 @@ export function MediaTab() {
                     {m.state !== 'ready' && stateTag(m)}
                     {m.isBackground && <span className="tag">Background</span>}
                     {m.generated && <span className="tag">Generated</span>}
+                    {m.countdown && <span className="tag">Countdown</span>}
                   </span>
                   <span className="muted" style={{ fontSize: 10.5 }}>
                     {mediaFacts(m)}

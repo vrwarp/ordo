@@ -15,7 +15,7 @@ import {
   loopTitle,
   type LiveState,
   type Look,
-  nextTimeOfDay,
+  liveCountdown,
   type PropBox,
   readableText,
   type Rgba,
@@ -28,6 +28,7 @@ import {
   type StagePreset,
   type TextObject,
   type TextStyle,
+  timerRun,
   type Timer,
   scriptureOf,
 } from '@ordo/domain';
@@ -523,15 +524,20 @@ export function paragraphDirs(text: string, rtl?: readonly boolean[]): ('auto' |
 
 export type TimerDisplay = { label: string; value: string; running: boolean; overdue?: boolean };
 
-/** Countdown to service from `props.countdownTimerId`. */
+/** The countdown to service from `props.countdownTimerId`, else the drawn one on the screens (design/38). */
 export function countdownDisplay(s: LiveState, now: number, timeZone: string): TimerDisplay | null {
   const id = s.props.countdownTimerId;
   const t = id ? s.timers[id] : undefined;
-  if (!t?.running || t.spec.kind !== 'countdownTo') return null;
-  const target = nextTimeOfDay(t.spec.timeOfDay, timeZone, now);
+  const spec = t?.running && t.spec.kind !== 'elapsed' ? t.spec : undefined;
+  const drawn = spec ? undefined : liveCountdown(s, timeZone);
+  if (!spec && !drawn) return null;
+  // A time of day is asked anew each time, so a countdown left on goes on to the next day's.
+  const target =
+    drawn?.targetMs ??
+    timerRun(spec!, spec!.kind === 'countdownFor' ? (t!.startedAt ?? now) : now, timeZone)!.targetMs;
   const remaining = target - now;
   return {
-    label: t.spec.label ?? 'Service in',
+    label: drawn ? 'Countdown' : (spec?.label ?? 'Service in'),
     value: formatDuration(Math.max(0, remaining + 999)),
     running: true,
     overdue: remaining <= 0,

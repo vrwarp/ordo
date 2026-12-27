@@ -681,7 +681,7 @@ Each has a default the plan assumes. None blocks A1.
 9. **Shared slides.** Should the welcome, rules and gospel slides be kept in one place, so a change shows in every
    deck? _Default: no; "Slide from another deck" first._
 10. **Highlighting a verse step by step** without copying the slide? _Default: with the reveal steps of W9._
-11. **A countdown on a slide**, in place of the web page the decks link to? _Default: yes, in phase C._
+11. **A countdown on a slide**, in place of the web page the decks link to? Built: [design/38](38-drawn-countdowns.md), Insert > Countdown.
 12. **When songs come (W14)**, before phase C or after it? _Default: before; it needs nothing of C._
 13. **Credits of a song**: small on its first slide, or a title slide? _Default: small on its first slide._
 

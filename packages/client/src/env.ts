@@ -73,7 +73,7 @@ export function showWindowUrl(showId: string, base: string = location.href): str
   return new URL(`${DEMO ? './' : '/'}output/?show=1&output=${encodeURIComponent(showId)}`, base).href;
 }
 
-/** In the address of a show's window: the venue's generated backgrounds move in it. */
+/** In the address of a show's window: '1', the venue's generated backgrounds move in it; '0', its presenter wants stills. */
 export const SHOW_MOVING = 'moving';
 
 /** Whether this window is the audience window of a show (`showWindowUrl`). */

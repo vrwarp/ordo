@@ -11,6 +11,9 @@ import {
   replaceDeckBackground,
   unlockBackground,
 } from './actions.ts';
+import { Icon } from '../../components/Icons.tsx';
+import { pickCountdown, useSlideCountdown } from './countdownPick.ts';
+import { selectObject } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import {
@@ -139,6 +142,29 @@ export function BackgroundReplaceView(props: BackgroundReplaceViewProps) {
   );
 }
 
+/** Where a background is looked for on a slide that a countdown fills (design/38): what is there, and its settings. */
+export function CountdownNote({ slideId, onOpen }: { slideId: string; onOpen?: () => void }) {
+  return (
+    <div className="row wrap" style={{ gap: 8 }} data-countdown-note>
+      <Icon name="timer" size={14} />
+      <span className="grow small">
+        A countdown fills this slide.{onOpen ? ' A background you choose here takes its place.' : ''}
+      </span>
+      <button
+        type="button"
+        className="small"
+        onClick={() => {
+          selectObject(undefined);
+          pickCountdown(slideId);
+          onOpen?.();
+        }}
+      >
+        Countdown settings
+      </button>
+    </div>
+  );
+}
+
 /** The library's media item `id`, its name and its preview. */
 function useMediaInfo(id: string | undefined): { name: string; thumb?: string; media?: Media } {
   const media = useLibrary((s) => s.data.media);
@@ -162,9 +188,19 @@ export function SlideBackgroundSection({
   const [picking, setPicking] = useState(false);
   const objectLock = useEditorTools().objectLock;
   const cur = slideBackground(p, slide);
+  const countdown = useSlideCountdown(slide);
   const info = useMediaInfo(cur?.mediaId);
   const count = slidesUsingBackground(p, cur?.mediaId).length;
   const scope = count > 1 ? chosen : 'slide';
+  if (countdown)
+    return (
+      <div className="col" style={{ gap: 6 }} role="group" aria-label="Background" data-slide-background>
+        <span className="small" style={{ color: 'var(--fg2)' }}>
+          Background
+        </span>
+        <CountdownNote slideId={slide.id} />
+      </div>
+    );
   return (
     <>
       <BackgroundReplaceView

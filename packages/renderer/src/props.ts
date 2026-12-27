@@ -13,7 +13,8 @@ import {
   WHITE,
   formatClock,
   formatDuration,
-  nextTimeOfDay,
+  liveCountdown,
+  timerRun,
 } from '@ordo/domain';
 
 /**
@@ -47,6 +48,8 @@ export type PropsContext = {
   logoMediaId?: string;
   /** Look signature (see lookSignature) so style edits re-rasterize. */
   lookSig?: string;
+  /** This screen cannot draw the live drawn countdown: its time is shown in words over the still. */
+  countdownPlain?: boolean;
 };
 
 const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h, rotation: 0 });
@@ -216,6 +219,28 @@ export function elapsedMsOf(t: Timer, now: number): number {
   return t.elapsedMs ?? 0;
 }
 
+/**
+ * A drawn countdown (design/38) in words: on a stage look always, since that shows no backgrounds; on any other only
+ * where this screen could not draw it (`countdownPlain`), large in the middle of its picture without numerals.
+ */
+function drawnCountdownText(
+  state: LiveState,
+  ctx: PropsContext,
+  look: Look | undefined,
+): ReturnType<typeof countdownText> {
+  if (look?.kind !== 'stage' && !ctx.countdownPlain) return null;
+  const c = liveCountdown(state, ctx.timeZone);
+  if (!c) return null;
+  const remainingMs = Math.max(0, c.targetMs - ctx.now);
+  const roundedMs = Math.ceil(remainingMs / 1000) * 1000;
+  return {
+    text: formatDuration(roundedMs),
+    remainingMs,
+    progress: Math.max(0, Math.min(1, roundedMs / c.totalMs)),
+    preset: 'centerHero',
+  };
+}
+
 /** Text of the countdown timer, or null when no countdown is running. */
 export function countdownText(
   state: LiveState,
@@ -231,15 +256,15 @@ export function countdownText(
 } | null {
   const id = state.props.countdownTimerId;
   const t = id ? state.timers[id] : undefined;
-  if (!t?.running || t.spec.kind !== 'countdownTo') return null;
-  const target = nextTimeOfDay(t.spec.timeOfDay, ctx.timeZone, t.startedAt ?? ctx.now);
-  const diff = target - ctx.now;
+  if (!t?.running || t.spec.kind === 'elapsed') return drawnCountdownText(state, ctx, look);
+  const { targetMs, totalMs: runMs } = timerRun(t.spec, t.startedAt ?? ctx.now, ctx.timeZone)!;
+  const diff = targetMs - ctx.now;
   // Audience displays auto-hide countdown after holding 00:00 for 3.5 seconds
   if (look && look.kind !== 'stage' && diff < -3500) return null;
   const remainingMs = Math.max(0, diff);
   // Round up so the display reaches 00:00 exactly at the target second.
   const roundedMs = Math.ceil(remainingMs / 1000) * 1000;
-  const totalMs = t.startedAt !== undefined ? Math.max(1000, target - t.startedAt) : 0;
+  const totalMs = t.startedAt !== undefined ? runMs : 0;
   const progress = totalMs > 0 ? Math.max(0, Math.min(1, roundedMs / totalMs)) : 0;
   return {
     text: formatDuration(roundedMs),
@@ -284,7 +309,7 @@ export function propsModel(state: LiveState, look: Look, ctx: PropsContext): Pro
   if (state.mode === 'live' && !state.black) {
     if (rule.logo && state.props.logo && ctx.logoMediaId)
       logo = { mediaId: ctx.logoMediaId, box: propBox('logo', look).box };
-    if (rule.countdown) {
+    if (rule.countdown || ctx.countdownPlain) {
       const cd = countdownText(state, ctx, look);
       if (cd) {
         const effectiveLook =

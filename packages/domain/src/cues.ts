@@ -1,3 +1,4 @@
+import { timerTitle } from './countdown.ts';
 import { buildOf, buildTimeline } from './build.ts';
 import type { Cue, ResolvedMidiCue, ResolvedPlaylist } from './live.ts';
 import { withSongTitleSlide } from './lyrics.ts';
@@ -93,13 +94,12 @@ export function expandCues(resolved: Resolved): Cue[] {
         itemId: item.id,
         itemIndex,
         kind: 'timer',
-        label: truncate(
-          item.timer.label ??
-            (item.timer.kind === 'elapsed' ? 'Elapsed timer' : `Countdown to ${item.timer.timeOfDay}`),
-          80,
-        ),
+        label: truncate(item.timer.label ?? timerTitle(item.timer), 80),
         timerId: item.id,
         timer: item.timer,
+        ...(item.mediaId && resolved.media[item.mediaId]?.countdown
+          ? { backgroundMediaId: item.mediaId }
+          : {}),
         ...(itemSkipped ? { skipped: true as const } : {}),
         ...(itemMidi?.length ? { itemMidi } : {}),
       });

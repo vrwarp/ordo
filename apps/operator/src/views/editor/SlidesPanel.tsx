@@ -1,5 +1,6 @@
 import {
   buildTimeline,
+  countdownLabel,
   dressedDeck,
   passageBox,
   passageLabel,
@@ -99,6 +100,9 @@ function SlideItem(props: {
     },
     visible,
   );
+  const countdown = props.slide.backgroundMediaId
+    ? media(props.slide.backgroundMediaId)?.countdown
+    : undefined;
   const hidden = !!props.slide.hidden;
   const dim = hidden ? HIDDEN_DIM : undefined;
   const { decks } = useAppMode();
@@ -170,8 +174,18 @@ function SlideItem(props: {
               {holder.name || 'Someone'}
             </span>
           )}
-          {(hasNotes || hasAudio || hasMidi || moves || loopSec !== undefined) && (
+          {(countdown || hasNotes || hasAudio || hasMidi || moves || loopSec !== undefined) && (
             <div className="ed-slide-cue-badges">
+              {countdown && (
+                <span
+                  className="ed-cue-badge"
+                  title={`Countdown, ${countdownLabel(countdown)}`}
+                  data-slide-countdown
+                >
+                  <Icon name="timer" size={12} />
+                  {countdownLabel(countdown)}
+                </span>
+              )}
               {hasNotes && (
                 <span
                   className="ed-cue-badge notes"

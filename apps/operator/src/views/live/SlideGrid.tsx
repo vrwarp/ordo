@@ -620,7 +620,7 @@ function PlaylistItemSection({
             return (
               <SlideThumb
                 key={c.index}
-                bgMediaId={c.mediaId}
+                bgMediaId={c.mediaId ?? c.backgroundMediaId}
                 media={op.media}
                 isSong={false}
                 label={c.label}

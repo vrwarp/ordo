@@ -1,6 +1,6 @@
 import type { GeneratedSpec } from '@ordo/domain';
 import { MOTION_SLOT_FIRST, MOTION_SLOTS } from '@ordo/renderer/compositor.ts';
-import type { MotionSlot } from './motion-player.ts';
+import type { CountdownWant, MotionSlot } from './motion-player.ts';
 
 /**
  * Which generated background moves in which renderer slot (design/32 "Screens"): the live one, the next cue's, held
@@ -8,15 +8,19 @@ import type { MotionSlot } from './motion-player.ts';
  * is sent with the slot its motion will come from.
  */
 
-/** A layer plan's background, as far as it matters here; `spec` absent: an ordinary background, or none. */
-export type MotionWant = { key: string; spec?: GeneratedSpec; at: number; fadeMs: number; level?: number };
+/** What of a background is drawn anew all the time: a generated one's recipe, or a countdown (design/38). */
+type Drawn = { spec?: GeneratedSpec; countdown?: CountdownWant };
 
-type Entry = {
+/** A layer plan's background, as far as it matters here; without either of `Drawn`: an ordinary background, or none. */
+export type MotionWant = Drawn & { key: string; at: number; fadeMs: number; level?: number };
+
+const moves = (w: Drawn | undefined): boolean => !!(w?.spec || w?.countdown);
+
+type Entry = Drawn & {
   slot: number;
   /** '' when free. */
   key: string;
   gen: number;
-  spec?: GeneratedSpec;
   at?: number;
   /** Target swell level (0..1) when `spec.swell` is enabled; absent otherwise. */
   level?: number;
@@ -44,30 +48,34 @@ export class MotionSlots {
    * Returns the hub time a slot becomes free, when one is fading out: the caller comes back then.
    */
   assign(live: MotionWant | undefined, armed: MotionWant | undefined, now: number, linkGen: number) {
-    const liveKey = live?.spec ? live.key : '';
+    const liveKey = live && moves(live) ? live.key : '';
     if (liveKey !== this.live) {
       const old = this.find(this.live);
       if (old) old.until = Math.max(now, live?.at ?? now) + (live?.fadeMs ?? 0) + 100;
       this.live = liveKey;
     }
-    const armedKey = armed?.spec && armed.key !== liveKey ? armed.key : '';
+    const armedKey = armed && moves(armed) && armed.key !== liveKey ? armed.key : '';
     this.armed = armedKey;
     for (const e of this.entries)
       if (e.key && e.key !== liveKey && e.key !== armedKey && e.until <= now) e.key = '';
-    if (live?.spec) {
+    if (live && liveKey) {
       const had = this.find(liveKey);
-      const e = had ?? this.take(liveKey, live.spec, linkGen, true)!;
+      const e = had ?? this.take(liveKey, live, linkGen, true)!;
       // A picture with no start of its own (a preview, a holding slide) starts when it is first shown.
+      // A countdown with none stands at the time it starts with.
       if (live.at > 0) e.at = live.at;
+      else if (live.countdown) e.at = undefined;
       else if (e.at === undefined || e.until) e.at = now;
-      e.level = live.spec.swell ? live.level : undefined;
+      e.countdown = live.countdown;
+      e.level = live.spec?.swell ? live.level : undefined;
       e.until = 0;
     }
-    if (armed?.spec && armedKey) {
-      const e = this.find(armedKey) ?? this.take(armedKey, armed.spec, linkGen, false);
+    if (armed && armedKey) {
+      const e = this.find(armedKey) ?? this.take(armedKey, armed, linkGen, false);
       if (e && e.until <= now) {
         e.at = undefined;
-        e.level = armed.spec.swell ? armed.level : undefined;
+        e.countdown = armed.countdown;
+        e.level = armed.spec?.swell ? armed.level : undefined;
         e.until = 0;
       }
     }
@@ -76,7 +84,11 @@ export class MotionSlots {
   }
 
   /** The slot of `key`, if it has one. */
-  find(key: string): { slot: number; gen: number; until: number; at?: number; level?: number } | undefined {
+  find(
+    key: string,
+  ):
+    | { slot: number; gen: number; until: number; at?: number; level?: number; countdown?: CountdownWant }
+    | undefined {
     return key ? this.entries.find((e) => e.key === key) : undefined;
   }
 
@@ -84,19 +96,19 @@ export class MotionSlots {
   list(): MotionSlot[] {
     const rank = (e: Entry) => (e.key === this.live ? 0 : e.key === this.armed ? 2 : 1);
     return this.entries
-      .filter((e) => e.key && e.spec)
+      .filter((e) => e.key && moves(e))
       .sort((a, b) => rank(a) - rank(b))
       .map((e) => ({
         slot: e.slot,
         gen: e.gen,
-        spec: e.spec!,
+        ...(e.countdown ? { countdown: e.countdown } : { spec: e.spec! }),
         ...(e.at !== undefined ? { at: e.at } : {}),
         ...(e.level !== undefined ? { level: e.level } : {}),
       }));
   }
 
   /** A slot for `key`: a free one, or for the live cue (`must`) the one that is needed least. */
-  private take(key: string, spec: GeneratedSpec, linkGen: number, must: boolean): Entry | undefined {
+  private take(key: string, what: Drawn, linkGen: number, must: boolean): Entry | undefined {
     let e = this.entries.find((x) => !x.key);
     if (!e && must)
       e = this.entries.reduce((a, b) =>
@@ -105,7 +117,8 @@ export class MotionSlots {
     if (!e) return undefined;
     e.key = key;
     e.gen = Math.max(0, linkGen) * GENS_PER_LINK + ++this.gens;
-    e.spec = spec;
+    e.spec = what.spec;
+    e.countdown = what.countdown;
     e.at = undefined;
     e.level = undefined;
     e.until = 0;

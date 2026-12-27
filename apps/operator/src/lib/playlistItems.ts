@@ -1,11 +1,13 @@
 import {
   type ActionId,
   type Cue,
+  countdownLabel,
   LOOP_SLIDE_MAX_MS,
   LOOP_SLIDE_MIN_MS,
   newId,
   type PlaylistItem,
   type Presentation,
+  timerTitle,
 } from '@ordo/domain';
 import { PLAYLIST_HEADERS_ON } from '@ordo/domain/serviceOrder.ts';
 import { ACTION_LABELS } from './actionLabels.ts';
@@ -101,10 +103,7 @@ export function itemTitle(it: PlaylistItem, op: ItemWords): string {
     case 'media':
       return op.media(it.mediaId)?.name ?? 'Missing media';
     case 'timer':
-      return (
-        it.timer.label ??
-        (it.timer.kind === 'elapsed' ? 'Elapsed timer' : `Countdown to ${it.timer.timeOfDay}`)
-      );
+      return it.timer.label ?? timerTitle(it.timer);
     case 'action':
       return playlistActionLabel(it.action);
     case 'header':
@@ -135,6 +134,14 @@ export function itemSubtitle(it: PlaylistItem, op: ItemWords): string {
       parts.push(`${it.hiddenSlides.length} skipped`);
     }
     return parts.join(' · ');
+  }
+  // Which of the countdowns fills the screens.
+  if (it.kind === 'timer') {
+    const m = it.mediaId ? op.media(it.mediaId) : undefined;
+    if (!m?.countdown) return '';
+    const counts = `, ${countdownLabel(m.countdown)}`;
+    // The title says what it counts, unless it is the person's own.
+    return !it.timer.label && m.name.endsWith(counts) ? m.name.slice(0, -counts.length) : m.name;
   }
   if (it.kind === 'media') {
     const m = op.media(it.mediaId);

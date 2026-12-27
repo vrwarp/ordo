@@ -4,7 +4,14 @@ import type { MotionEngine } from '@ordo/renderer/motion/engine.ts';
 import { MOTION_START } from '@ordo/renderer/motion/size.ts';
 import type { MotionScene } from '@ordo/renderer/motion/spec.ts';
 import { describe, expect, it } from 'vitest';
-import { MotionPlayer, type MotionSlot, SLOW_DONE_MS, SLOW_GPU_MS, SlowGuard } from './motion-player.ts';
+import {
+  MotionPlayer,
+  type MotionPlayerDeps,
+  type MotionSlot,
+  SLOW_DONE_MS,
+  SLOW_GPU_MS,
+  SlowGuard,
+} from './motion-player.ts';
 
 const spec = (seed: number, over: Partial<GeneratedSpec> = {}): GeneratedSpec => ({
   v: 1,
@@ -22,6 +29,14 @@ const slot = (n: number, at?: number, gen = 1): MotionSlot => ({
   spec: spec(n),
   ...(at === undefined ? {} : { at }),
 });
+
+/** What a rig without countdowns has for their canvas. */
+const drawn2d: MotionPlayerDeps['drawn'] = {
+  canvas: {} as OffscreenCanvas,
+  painter: () => undefined,
+  grab: () => ({}) as VideoFrame,
+  plain: () => undefined,
+};
 
 /** The player on a fake GPU and a 60 Hz clock; `busy` ticks pass before a frame is done. */
 function rig(opts: { guard?: boolean; busy?: number; acks?: boolean; field?: string } = {}) {
@@ -54,6 +69,7 @@ function rig(opts: { guard?: boolean; busy?: number; acks?: boolean; field?: str
   player = new MotionPlayer({
     engine,
     grab: () => ({}) as VideoFrame,
+    drawn: drawn2d,
     post: (m) => {
       posts.push(m);
       if (m.t === 'vframe' && opts.acks !== false) player.onRender({ t: 'ack', slot: m.slot }, ts);
@@ -295,5 +311,152 @@ describe('SlowGuard', () => {
     const g = new SlowGuard(SLOW_GPU_MS);
     expect(g.add(5000)).toBe(false);
     expect(feed(g, 5, 1000)).toBe(0);
+  });
+});
+
+describe('countdowns', () => {
+  const count = (over: Partial<MotionSlot['countdown']> = {}, spec: object = { lengthMs: 60_000 }) => ({
+    spec: { v: 1, scene: 'tide', seed: 1, ...spec },
+    timeZone: 'UTC',
+    ...over,
+  });
+  /** The player with a painter that notes what it is asked to draw, and no GPU at all. */
+  function rig(opts: { cost?: number; ready?: () => boolean; ack?: boolean } = {}) {
+    let ts = 0;
+    let cpu = 0;
+    const draws: { left: number; since: number; still: boolean }[] = [];
+    const posts: MotionToRender[] = [];
+    const logs: string[] = [];
+    const player: MotionPlayer = new MotionPlayer({
+      drawn: {
+        ...drawn2d,
+        painter: (scene) =>
+          scene === 'nope'
+            ? undefined
+            : {
+                ready: opts.ready ?? (() => true),
+                draw: (_c, m, _now, o) => {
+                  cpu += opts.cost ?? 1;
+                  draws.push({ left: m.leftMs, since: m.sinceMs, still: !!o?.still });
+                },
+              },
+      },
+      grab: () => ({}) as VideoFrame,
+      post: (m) => {
+        posts.push(m);
+        if (m.t === 'vframe' && opts.ack !== false) player.onRender({ t: 'ack', slot: m.slot }, ts);
+      },
+      hubNow: () => 1_000_000 + ts,
+      now: () => cpu,
+      log: (l) => logs.push(l),
+      guard: true,
+    });
+    const run = (ms: number) => {
+      for (const end = ts + ms; ts < end; ) {
+        ts += 1000 / 60;
+        player.tick(ts);
+      }
+    };
+    run(20);
+    return { player, run, draws, posts, logs, accept: () => player.onRender({ t: 'test', ok: true }, ts) };
+  }
+  const at = 1_000_000;
+
+  it('draws them on a computer without graphics, from the time they came up, once its test frame is taken', () => {
+    const r = rig();
+    r.player.set([{ slot: 4, gen: 1, at, countdown: count() }]);
+    r.run(500);
+    expect(r.draws).toHaveLength(0);
+    r.accept();
+    r.run(1000);
+    expect(r.draws.length).toBeGreaterThan(20);
+    expect(r.draws[0]!.left).toBeCloseTo(60_000 - 560, -2);
+    expect(r.player.report()).toMatchObject({ moving: 1, countdown: true });
+    // A screen that was away shows the right time at its next picture, and the end goes on from zero.
+    r.run(60_000);
+    expect(r.draws.at(-1)!.left).toBe(0);
+    expect(r.draws.at(-1)!.since).toBeGreaterThan(1000);
+  });
+
+  it('holds the next one at the time it starts with', () => {
+    const r = rig();
+    r.accept();
+    r.player.set([{ slot: 4, gen: 1, countdown: count() }]);
+    r.run(3000);
+    expect(r.draws).toEqual([{ left: 60_000, since: 0, still: true }]);
+    // Not on air: no word of the time on the screen.
+    expect(r.player.report().countdown).toBeUndefined();
+    r.player.set([{ slot: 4, gen: 1, at: at + 3100, countdown: count() }]);
+    r.run(1000);
+    expect(r.draws.length).toBeGreaterThan(20);
+  });
+
+  it('keeps the time of day of the next one true while it waits', () => {
+    const r = rig();
+    r.accept();
+    r.player.set([{ slot: 4, gen: 1, countdown: count({}, { timeOfDay: '12:00' }) }]);
+    r.run(3000);
+    expect(r.draws.length).toBeGreaterThanOrEqual(3);
+    expect(r.draws.length).toBeLessThanOrEqual(5);
+  });
+
+  it('draws one picture a second where nothing may move, and the last moment at zero', () => {
+    const r = rig();
+    r.accept();
+    r.player.set([{ slot: 4, gen: 1, at, countdown: count({ calm: true }, { lengthMs: 3000 }) }]);
+    r.run(9000);
+    expect(r.draws).toHaveLength(4);
+    expect(r.draws.every((d) => d.still)).toBe(true);
+    expect(r.draws.at(-1)).toMatchObject({ left: 0, since: 20_000 });
+    expect(r.player.report().countdown).toBe(true);
+  });
+
+  it('goes on once a second where the computer is too slow for the movement: the time stays right', () => {
+    const r = rig({ cost: 80 });
+    r.accept();
+    r.player.set([{ slot: 4, gen: 1, at, countdown: count() }]);
+    r.run(3000);
+    const before = r.draws.length;
+    r.run(5000);
+    expect(r.draws.length - before).toBeLessThanOrEqual(6);
+    expect(r.draws.length - before).toBeGreaterThanOrEqual(5);
+    expect(r.logs.join()).toContain('drawing it once a second');
+    expect(r.player.report()).toMatchObject({ stopped: 0, countdown: true });
+  });
+
+  it('waits a second at most for a sky', () => {
+    const r = rig({ ready: () => false });
+    r.accept();
+    r.player.set([{ slot: 4, gen: 1, at, countdown: count() }]);
+    r.run(900);
+    expect(r.draws).toHaveLength(0);
+    r.run(500);
+    expect(r.draws.length).toBeGreaterThan(5);
+  });
+
+  it('says nothing of a time it does not show: an unknown timer, or a renderer that takes no pictures', () => {
+    const r = rig();
+    r.accept();
+    r.player.set([{ slot: 4, gen: 1, at, countdown: count({}, { scene: 'nope', lengthMs: 60_000 }) }]);
+    r.run(2000);
+    expect(r.player.report()).toMatchObject({ stopped: 1 });
+    expect(r.player.report().countdown).toBeUndefined();
+    const stuck = rig({ ack: false });
+    stuck.accept();
+    stuck.player.set([{ slot: 4, gen: 1, at, countdown: count() }]);
+    stuck.run(5000);
+    expect(stuck.draws).toHaveLength(2);
+    expect(stuck.player.report().countdown).toBeUndefined();
+  });
+
+  it('starts anew when the same one is shown again', () => {
+    const r = rig();
+    r.accept();
+    r.player.set([{ slot: 4, gen: 1, at, countdown: count() }]);
+    r.run(10_000);
+    expect(r.draws.at(-1)!.left).toBeLessThan(51_000);
+    r.player.set([{ slot: 4, gen: 1, at: at + 10_000, countdown: count() }]);
+    r.run(200);
+    expect(r.draws.at(-1)!.left).toBeGreaterThan(59_000);
   });
 });

@@ -1696,6 +1696,10 @@ export function SlideCanvas(props: {
   onDropFiles?: (files: File[], at: { x: number; y: number }) => void;
   /** Decks: misspelled words are marked. */
   spelling?: boolean;
+  /** A press on nothing: what lies behind the objects may be meant (a countdown, design/38). */
+  onEmpty?: () => void;
+  /** What lies behind the objects is chosen: the slide has a frame. */
+  emptyChosen?: boolean;
   /** Drawn over the slide, in its size on the screen. */
   over?: (size: { w: number; h: number }) => ReactNode;
   /** Decks: the open deck, for the Bible verse tools of its boxes (design/33). */
@@ -2498,7 +2502,13 @@ export function SlideCanvas(props: {
       touches,
     });
     const pos = pointerOnSlide(e.target.getStage(), 1);
-    if (what === 'clear' || !pos) return void (backdrop ? backdrop() : selectObject(undefined));
+    if (what === 'clear' || !pos) {
+      if (backdrop) return void backdrop();
+      const typing = !!useEditor.getState().inlineEditingId;
+      selectObject(undefined);
+      if (!typing) props.onEmpty?.();
+      return;
+    }
     const host = stageContainerRef.current;
     const at = (cx: number, cy: number) => {
       const r = host?.getBoundingClientRect();
@@ -2532,8 +2542,10 @@ export function SlideCanvas(props: {
         decks,
       );
       if (out === 'clear' && backdrop) backdrop();
-      else if (out === 'clear') selectObject(undefined);
-      else if (out !== 'keep') {
+      else if (out === 'clear') {
+        selectObject(undefined);
+        props.onEmpty?.();
+      } else if (out !== 'keep') {
         if (out.select) selectObjects(out.select.ids, out.select.primary, canvasTools);
         else selectObject(undefined);
       }
@@ -2701,6 +2713,7 @@ export function SlideCanvas(props: {
           boxShadow: '0 0 0 1px #333',
         }}
       >
+        {props.emptyChosen && <div className="cd-chosen" data-countdown-chosen />}
         <Stage
           // The slide and the work area around it, the slide's corner at the Stage's own origin.
           width={size.w + 2 * around.x}

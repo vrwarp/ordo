@@ -82,7 +82,7 @@ function init(m: Extract<MainToLink, { t: 'init' }>): void {
     ...(m.arm === 'wait' ? { armStandin: false } : {}),
     // A show asks the hub for no configuration, and draws without slide pictures.
     ...(m.show
-      ? { fetchConfig: async () => showConfig(m.outputId, m.moving), fetchHealth: async () => ({}) }
+      ? { fetchConfig: async () => showConfig(m.outputId, m.moving, m.still), fetchHealth: async () => ({}) }
       : {}),
   });
   json.onLog = (l) => core?.diagLog(l);

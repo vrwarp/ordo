@@ -1,5 +1,5 @@
 import { readFile, rm, stat, writeFile } from 'node:fs/promises';
-import type { FileRef, GeneratedSpec, Media, MediaTrim } from '@ordo/domain';
+import type { CountdownSpec, FileRef, GeneratedSpec, Media, MediaTrim } from '@ordo/domain';
 import {
   isSvgMime,
   newId,
@@ -87,6 +87,11 @@ export type IngestOpts = {
   loop?: boolean;
   /** The picture is the still of a generated background (design/32): its recipe, kept on an image only. */
   generated?: GeneratedSpec;
+  /**
+   * The picture is the still of a drawn countdown (design/38): its recipe, kept on an image only. `raster` is then the
+   * same picture without numerals, which the screens lay under the moving one: it always comes with it.
+   */
+  countdown?: CountdownSpec;
   checkExtension?: boolean;
   /**
    * Keep only [startMs, endMs] of a video or audio source (PowerPoint's p14:trim, design/27 §8 "Hub"). It is
@@ -97,7 +102,7 @@ export type IngestOpts = {
   /**
    * An SVG's still, drawn by the uploading client (design/12 "Media pipeline"): a PNG within `SVG_RASTER`'s caps
    * of the shape the SVG declares. Kept as the item's delivery, the file outputs draw (they cannot decode an
-   * SVG). Refused with 400 for anything that is not an SVG, or a raster that is not such a PNG.
+   * SVG). Refused with 400 for anything that is not an SVG (or a countdown), or a raster that is not such a PNG.
    */
   raster?: { path: string; hash?: string; bytes?: number };
   /**
@@ -206,7 +211,8 @@ export class MediaService {
     let s: Sniffed;
     try {
       s = await this.identify(file.path, name, opts.checkExtension !== false);
-      if (opts.raster) await this.checkRaster(file.path, s, opts.raster, name);
+      if (opts.countdown) await this.checkCountdown(file.path, opts.raster, name);
+      else if (opts.raster) await this.checkRaster(file.path, s, opts.raster, name);
     } catch (e) {
       await Promise.all([
         rm(file.path, { force: true }),
@@ -244,6 +250,7 @@ export class MediaService {
       ...(kind === 'audio' ? { audio: { gainDb: 0 } } : {}),
       ...(trim ? { trim } : {}),
       ...(kind === 'image' && opts.generated ? { generated: opts.generated } : {}),
+      ...(kind === 'image' && opts.countdown ? { countdown: opts.countdown } : {}),
     });
     this.lib.emit([{ kind: 'media', id: media.id, rev: media.rev, entity: media }]);
     if (opts.queue !== false) this.queue(media.id);
@@ -315,6 +322,25 @@ export class MediaService {
     if (!png) throw new HttpError(400, 'bad_raster', `${name}: the still image is not a PNG.`);
     const problem = svgRasterProblem(svgIntrinsicSize(await svgHead(svgPath)), png);
     if (problem) throw new HttpError(400, 'bad_raster', `${name}: ${problem}`);
+  }
+
+  /** Check a countdown's two pictures: both PNGs of one size, the second within the caps. */
+  private async checkCountdown(
+    path: string,
+    base: { path: string; bytes?: number } | undefined,
+    name: string,
+  ): Promise<void> {
+    if (!base)
+      throw new HttpError(400, 'bad_raster', `${name}: a countdown needs its picture without numbers too.`);
+    if ((base.bytes ?? (await stat(base.path)).size) > MAX_SVG_RASTER_BYTES)
+      throw new HttpError(413, 'too_large', `${name}: the picture is larger than 96 MB.`);
+    const [a, b] = await Promise.all([path, base.path].map(async (p) => pngSize(await readHead(p, 64))));
+    if (!a || !b || a.width !== b.width || a.height !== b.height)
+      throw new HttpError(
+        400,
+        'bad_raster',
+        `${name}: a countdown's two pictures are PNGs of the same size.`,
+      );
   }
 
   /**
@@ -549,7 +575,14 @@ export class MediaService {
         const h = Math.round((v.height * MAX_IMAGE_WIDTH) / v.width / 2) * 2;
         return { ...m, delivery, width: MAX_IMAGE_WIDTH, height: h, hasAlpha };
       }
-      return { ...m, delivery: undefined, width: v.width, height: v.height, hasAlpha };
+      // A countdown's is its picture without numerals, which came with it.
+      return {
+        ...m,
+        delivery: m.countdown ? m.delivery : undefined,
+        width: v.width,
+        height: v.height,
+        hasAlpha,
+      };
     }
 
     if (m.kind === 'video' && info.video) return this.video(m, input, info, info.video.hasAlpha, ctx, opts);

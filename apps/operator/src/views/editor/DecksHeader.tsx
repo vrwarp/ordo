@@ -157,6 +157,8 @@ export type DecksHeaderProps = {
   inserts: readonly InsertKind[];
   insertBlocked: string | undefined;
   onInsert: (id: InsertKindId) => void;
+  /** The slide's countdown is chosen: Delete takes it off. */
+  onDeleteCountdown?: () => void;
   /** The toolbar's insert buttons. */
   island: ReactNode;
   drawer: EditorUiState['tab'] | undefined;
@@ -301,8 +303,8 @@ export function DecksHeader(h: DecksHeaderProps) {
         {
           label: 'Delete',
           shortcut: 'Del',
-          disabled: noObj || refused.delete,
-          onSelect: () => deleteSelection(),
+          disabled: readOnly || (obj ? refused.delete : !h.onDeleteCountdown),
+          onSelect: () => (obj ? deleteSelection() : h.onDeleteCountdown?.()),
         },
         LINE,
         { label: 'Find and replace…', shortcut: fmtShortcut('F'), onSelect: h.onFind },

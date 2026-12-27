@@ -26,7 +26,8 @@ export function playableFile(m: Media): FileRef | undefined {
  * a video draws this on outputs, thumbnails and the editor alike (design/27 §8 "Output").
  */
 export function stillFile(m: Media): FileRef | undefined {
-  if (m.kind === 'image') return m.delivery ?? m.original;
+  // A countdown's `delivery` has no numerals on it (`CountdownSpec`).
+  if (m.kind === 'image') return m.countdown ? m.original : (m.delivery ?? m.original);
   if (m.kind === 'video') return m.poster;
   return undefined;
 }
@@ -82,7 +83,7 @@ function visitPlaylistMedia(
   visit: (id: string | undefined, play?: SlidePlay) => void,
 ): void {
   for (const item of playlist.items) {
-    if (item.kind === 'media') visit(item.mediaId);
+    if (item.kind === 'media' || item.kind === 'timer') visit(item.mediaId);
     for (const e of entriesOf(item)) if (e.kind === 'media') visit(e.mediaId);
     if (item.kind === 'loop')
       visit(item.audioMediaId, {

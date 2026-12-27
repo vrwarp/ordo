@@ -1337,6 +1337,15 @@ export const Slide = z.object({
   lyricObjectId: Id.optional(),
   backgroundMediaId: Id.optional(),
   /**
+   * What the slide had for a background before a drawn countdown (`Media.countdown`) took its place: its own picture
+   * and the background objects at its bottom, which come back when the countdown is removed. Not drawn, and not a use
+   * of those pictures: one that is gone by then stays gone.
+   */
+  backgroundBefore: z
+    .object({ mediaId: Id.optional(), objects: z.array(SlideObject).max(1000).optional() })
+    .optional()
+    .catch(undefined),
+  /**
    * Showing this slide clears the running background (a ProPresenter slide with a clear action). Ignored
    * when the slide has a background of its own.
    */
@@ -1639,6 +1648,37 @@ export const GeneratedSpec = z.object({
 });
 export type GeneratedSpec = z.infer<typeof GeneratedSpec>;
 
+/** HH:MM in the venue's time zone. */
+const TimeOfDay = z.string().regex(/^\d{2}:\d{2}$/);
+/** The longest countdown for a length: a day. */
+export const COUNTDOWN_MAX_MS = 24 * 3600_000;
+const CountdownLength = z.number().int().min(1000).max(COUNTDOWN_MAX_MS);
+
+/**
+ * A drawn countdown timer (design/38, ADR 0033): the screens draw it from this, over the media item's still. Like a
+ * generated background the item is an ordinary image, and this says which drawing it is and what it counts to: a
+ * length from the moment it comes up, or a time of day. Exactly one of the two.
+ *
+ * `original` is the still with the time it starts at on it, for lists, pages and files; `delivery` the one without
+ * numerals, which lies under the moving one on a screen and must not show a time that is not true. A build that does
+ * not know this field shows that picture.
+ */
+export const CountdownSpec = z
+  .object({
+    v: z.number().int().min(1).max(1000),
+    /** The timer's id in the renderer's list (`COUNTDOWNS`). */
+    scene: z
+      .string()
+      .max(40)
+      .regex(/^[a-z][a-z0-9-]*$/),
+    /** Another one draws the same timer differently. */
+    seed: z.number().int().min(1).max(1_000_000).default(1),
+    lengthMs: CountdownLength.optional(),
+    timeOfDay: TimeOfDay.optional(),
+  })
+  .refine((c) => (c.lengthMs === undefined) !== (c.timeOfDay === undefined), 'a length or a time of day');
+export type CountdownSpec = z.infer<typeof CountdownSpec>;
+
 export const Media = z.object({
   id: Id,
   rev: z.number().int().min(0).default(1),
@@ -1678,6 +1718,8 @@ export const Media = z.object({
   midi: MidiTrigger.optional().catch(undefined),
   /** The recipe of a generated background; `original` is its still. One that does not read is left out: the still stays. */
   generated: GeneratedSpec.optional().catch(undefined),
+  /** The recipe of a drawn countdown timer. One that does not read is left out: the still stays. */
+  countdown: CountdownSpec.optional().catch(undefined),
   createdAt: z.string().max(100).optional(),
   updatedAt: z.string().max(100).optional(),
 });
@@ -1731,12 +1773,19 @@ export type CountdownCorner = z.infer<typeof CountdownCorner>;
 export const TimerSpec = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('countdownTo'),
-    /** HH:MM in the venue's time zone. */
-    timeOfDay: z.string().regex(/^\d{2}:\d{2}$/),
+    timeOfDay: TimeOfDay,
     label: z.string().max(200).optional(),
     /** Optional per-timer visual preset override on non-stage looks; absent inherits from the Look. */
     preset: CountdownPreset.optional().catch(undefined),
     /** Optional per-timer corner override on non-stage looks; absent inherits from the Look. */
+    corner: CountdownCorner.optional().catch(undefined),
+  }),
+  /** design/38: for a length from its GO. A build from before leaves the item out of the service, with one line. */
+  z.object({
+    kind: z.literal('countdownFor'),
+    lengthMs: CountdownLength,
+    label: z.string().max(200).optional(),
+    preset: CountdownPreset.optional().catch(undefined),
     corner: CountdownCorner.optional().catch(undefined),
   }),
   z.object({ kind: z.literal('elapsed'), label: z.string().max(200).optional() }),
@@ -1854,6 +1903,11 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     id: Id,
     kind: z.literal('timer'),
     timer: TimerSpec,
+    /**
+     * design/38: a drawn countdown (`Media.countdown`) that fills the screens, in place of the look's small one. `timer`
+     * says the same time, for the item's name and for a build that does not know this field.
+     */
+    mediaId: Id.optional().catch(undefined),
     skipped: z.boolean().optional(),
     /** Optional MIDI trigger fired once when entering this playlist item. */
     midi: MidiTrigger.optional().catch(undefined),

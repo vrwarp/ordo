@@ -80,7 +80,7 @@ describe('switches (editorTools.ts)', () => {
 });
 
 describe('one registry for every surface (insertKinds.ts)', () => {
-  it('lists the design order; chart last (track K)', () => {
+  it('lists the design order; then chart (track K) and countdown (design/38)', () => {
     expect(INSERT_KINDS.map((k) => k.id)).toEqual([
       'text',
       'image',
@@ -91,6 +91,7 @@ describe('one registry for every surface (insertKinds.ts)', () => {
       'wordart',
       'progress',
       'chart',
+      'countdown',
     ]);
   });
   it('desktop, coarse and palette list identical entries in the same order', () => {
@@ -107,6 +108,7 @@ describe('one registry for every surface (insertKinds.ts)', () => {
       'video',
       'shape',
       'table',
+      'countdown',
     ]);
     expect(insertEntries(ALL_ON).map((k) => k.id)).toEqual(INSERT_KINDS.map((k) => k.id));
     expect(insertEntries({ ...ALL_ON, wordart: false }).map((k) => k.id)).not.toContain('wordart');

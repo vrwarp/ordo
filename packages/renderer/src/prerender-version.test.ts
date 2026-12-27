@@ -29,6 +29,7 @@ import { describe, expect, it } from 'vitest';
 const root = new URL('../../../', import.meta.url).pathname;
 const src = join(root, 'packages/renderer/src');
 
+const COUNTDOWN = 'a drawn countdown (design/38): a slide only ever draws its still, a file like any other';
 const MOTION = 'a generated background (design/32): a slide only ever draws its still, a file like any other';
 
 /**
@@ -60,6 +61,22 @@ const NOT_PIXELS: Record<string, string> = {
   'timing.ts': 'timing helpers',
   'cache-policy.ts': 'cache policy of the live caches',
   'bitmap-cache.ts': 'a cache of decoded bitmaps',
+  'countdown/draw.ts': COUNTDOWN,
+  'countdown/glyphs.ts': COUNTDOWN,
+  'countdown/index.ts': COUNTDOWN,
+  'countdown/list.ts': COUNTDOWN,
+  'countdown/painter.ts': COUNTDOWN,
+  'countdown/scene.ts': COUNTDOWN,
+  'countdown/scenes.ts': COUNTDOWN,
+  'countdown/scenes/firstlight.ts': COUNTDOWN,
+  'countdown/scenes/maximal.ts': COUNTDOWN,
+  'countdown/scenes/minimal.ts': COUNTDOWN,
+  'countdown/scenes/moon.ts': COUNTDOWN,
+  'countdown/scenes/professionals.ts': COUNTDOWN,
+  'countdown/scenes/sketchbook.ts': COUNTDOWN,
+  'countdown/scenes/stars.ts': COUNTDOWN,
+  'countdown/scenes/worship.ts': COUNTDOWN,
+  'countdown/shade.ts': COUNTDOWN,
   'motion/blends.ts': MOTION,
   'motion/catalog.ts': MOTION,
   'motion/common.ts': MOTION,

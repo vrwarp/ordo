@@ -409,6 +409,7 @@ export class OutputHost {
     } catch {
       /* storage blocked */
     }
+    const moves = new URLSearchParams(location.search).get(SHOW_MOVING);
     const init = linkInit({
       outputId: this.outputId,
       token: this.token,
@@ -424,7 +425,8 @@ export class OutputHost {
       goCounter: this.goCounter,
       arm: this.opts.drawing?.arm,
       show: isShowWindow(),
-      moving: new URLSearchParams(location.search).has(SHOW_MOVING),
+      moving: moves === '1',
+      still: moves === '0',
     });
     w.postMessage(init, busPort ? [bridge.port2, busPort] : [bridge.port2]);
     if (this.openerClosedSent) w.postMessage({ t: 'opener', closed: true } satisfies MainToLink);
@@ -788,7 +790,8 @@ export class OutputHost {
         this.motion.clock(m.offset);
         return;
       case 'motion':
-        this.motion.set(m.on, m.slots);
+        if (m.lost) this.motion.lost();
+        else this.motion.set(m.on, m.slots);
         return;
       case 'cover':
         this.cover(m.color);
@@ -1292,6 +1295,7 @@ export class OutputHost {
           ? this.reloadRefused.text
           : undefined,
       motion: this.motion.status(),
+      ...(this.motion.counts() ? { countdown: true as const } : {}),
       log: drainLog ? this.logBuffer.splice(0) : [],
     };
   }

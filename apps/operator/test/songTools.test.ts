@@ -291,6 +291,7 @@ describe('Re-flow lyrics', () => {
     // One value per Slide field a later slide can carry; its id, objects and lyric object are what a re-flow re-cuts.
     const own: Record<string, Partial<Slide>> = {
       backgroundMediaId: { backgroundMediaId: 'm1' },
+      backgroundBefore: { backgroundBefore: { mediaId: 'm1' } },
       clearBackground: { clearBackground: true },
       durationMs: { durationMs: 8000 },
       notes: { notes: 'keep me' },

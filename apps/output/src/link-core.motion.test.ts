@@ -5,7 +5,7 @@ import type { AssetJob, FromAsset, ToAsset, ToRender } from '@ordo/renderer';
 import { MOTION_SLOT_FIRST, MOTION_SLOTS } from '@ordo/renderer/compositor.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { liveState } from '../../../packages/renderer/src/fixtures.test-util.ts';
-import type { LinkToMain } from './host-protocol.ts';
+import type { HostStatus, LinkToMain } from './host-protocol.ts';
 import { LinkCore } from './link-core.ts';
 import { MemoryStreamStore } from './opfs.ts';
 
@@ -199,7 +199,7 @@ describe('generated backgrounds in the output link', () => {
       t
         .motion()
         .at(-1)!
-        .slots.map((s) => s.spec.seed);
+        .slots.map((s) => s.spec!.seed);
     expect(seeds()).toEqual([2, 1]);
     // The armed still was sent with its slot: the GO sends nothing again.
     expect(t.stills('stars')).toHaveLength(1);
@@ -267,5 +267,92 @@ describe('generated backgrounds in the output link', () => {
     await t.state(s2);
     expect(t.motion().at(-1)!.slots[0]).toMatchObject({ level: 0.78 });
     expect(t.stills('hill')).toHaveLength(1);
+  });
+});
+
+describe('drawn countdowns in the output link (design/38)', () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+    t = setup();
+    await t.core.start();
+  });
+  afterEach(() => {
+    t.close();
+    vi.useRealTimers();
+  });
+
+  const countdown = { v: 1, scene: 'tide', seed: 1, lengthMs: 300_000 };
+  const showingOne = (at: number): LiveState => {
+    const s = showing('five', at);
+    s.resolved!.media.five = { ...picture('five'), countdown };
+    return s;
+  };
+  const host = (over: Partial<HostStatus>): HostStatus =>
+    ({
+      slots: [],
+      longTasks: 0,
+      workers: [],
+      rafTicks: 1,
+      visible: true,
+      hold: false,
+      log: [],
+      ...over,
+    }) as HostStatus;
+  /** The words on the props layer. */
+  const words = () =>
+    t.toAsset
+      .flatMap((m) => (m.t === 'job' && m.job.kind === 'props' ? [m.job.model] : []))
+      .at(-1)
+      ?.items.find((i) => i.id === 'countdown')?.text;
+
+  it('are drawn whether generated backgrounds are on or off, in the venue’s time zone', async () => {
+    t.core.applyConfig({ ...config(), general: { timeZone: 'Europe/Oslo' } } as OutputConfigRes);
+    const at = Date.now() - 1000;
+    await t.state(showingOne(at));
+    const still = t.stills('five')[0]!;
+    const slot = { ...still.motion, countdown: { spec: countdown, timeZone: 'Europe/Oslo' }, at };
+    expect(t.motion().at(-1)).toEqual({ t: 'motion', on: true, slots: [slot] });
+    // The operator wants no movement: the time goes on, a picture a second.
+    t.core.applyConfig(config({ enabled: true, moving: false }));
+    await tick();
+    expect(t.motion().at(-1)!.slots[0]).toMatchObject({ at, countdown: { calm: true } });
+    expect(t.stills('five')).toHaveLength(1);
+  });
+
+  it('start anew when the same one is put on again', async () => {
+    t.core.applyConfig(config());
+    await t.state(showingOne(Date.now() - 60_000));
+    const at = Date.now();
+    await t.state(showingOne(at));
+    expect(
+      t
+        .motion()
+        .at(-1)!
+        .slots.map((s) => s.at),
+    ).toEqual([at]);
+  });
+
+  it('are shown in words when this screen does not draw them, and only then', async () => {
+    let mono = performance.now();
+    vi.spyOn(performance, 'now').mockImplementation(() => mono);
+    t.core.applyConfig(config());
+    await t.state(showingOne(Date.now() - 1000));
+    t.core.onHost(host({ countdown: true }));
+    mono += 10_000;
+    t.core.onHost(host({ countdown: true }));
+    mono += 2900;
+    t.core.onHost(host({}));
+    expect(words()).toBeUndefined();
+    mono += 200;
+    t.core.onHost(host({}));
+    await tick();
+    expect(words()).toMatch(/^04:5\d$/);
+    expect(t.motion().at(-1)).toMatchObject({ lost: true });
+    // Drawn after all: the words go.
+    t.core.onHost(host({ countdown: true }));
+    await tick();
+    expect(t.toRender.filter((m) => m.t === 'flip' && m.layer === 4).at(-1)).toMatchObject({ key: '' });
+    vi.restoreAllMocks();
   });
 });
