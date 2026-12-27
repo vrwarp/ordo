@@ -281,6 +281,7 @@ export function StreamDeckPage() {
         )}
       </div>
       <SaveBar
+        of="surfaces"
         dirty={dirty}
         saving={saving}
         also={also}

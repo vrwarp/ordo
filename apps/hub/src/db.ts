@@ -533,6 +533,22 @@ CREATE TRIGGER IF NOT EXISTS playlists_gone AFTER DELETE ON playlists BEGIN
 END;
 `,
   },
+  {
+    version: 26,
+    name: 'settings-revisions',
+    // What each settings document was before (design/39 step 0), without keys, volume and hardware (settingshistory.ts).
+    // `rev` is the document's own in `settings`. A hub from before this leaves the table alone.
+    sql: `
+CREATE TABLE IF NOT EXISTS settings_revisions (
+  key TEXT NOT NULL,
+  rev INTEGER NOT NULL,
+  json TEXT NOT NULL,
+  saved_by TEXT,
+  saved_at TEXT NOT NULL,
+  PRIMARY KEY (key, rev)
+) STRICT;
+`,
+  },
 ];
 
 /**

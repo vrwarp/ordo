@@ -7,6 +7,7 @@ import {
   GOLIVE_ENDED_REASON,
   type GoLiveInputs as DomainGoLiveInputs,
   GoLiveRejection,
+  liveFixesOf,
   type LiveCommand,
   type LiveEvent,
   type LiveState,
@@ -25,11 +26,13 @@ import {
   isLiveEventShape,
   isLiveStateShape,
   reduce,
+  settleTextEdits,
 } from '@ordo/live-state';
 import type { Logger } from 'pino';
 import { type DB, LIVE_CUES_SQL, LIVE_RESOLVED_SQL } from './db.ts';
 import { CUES_IN_WORKER_ON, GoLiveWorker, type PrepareOutput } from './golive-worker.ts';
 import type { Library } from './library.ts';
+import { LiveAside, type Who } from './liveaside.ts';
 import { playlistPresentationIds, servicePlaylist, type WhyLeftOut } from './liveview.ts';
 
 export class LiveRejection extends Error {}
@@ -38,7 +41,7 @@ const isRecord = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
 
 export type Origin =
-  | { role: 'operate'; id?: string }
+  | { role: 'operate'; id?: string; who?: Who }
   | { role: 'output' | 'stage'; outputId: string; id?: string }
   | { role: 'system'; id?: string };
 
@@ -303,6 +306,10 @@ export class LiveService {
   /** Cue rows a restore found torn or missing: the next snapshot of that cue list writes the row again. */
   private badCueIds = new Set<string>();
 
+  /** Who started the service, and changes of ended ones on their way into the library. */
+  readonly aside: LiveAside;
+  /** The copy as it went live; unknown after a restart. `state.resolved` has what was changed since. */
+  private wentLive?: ResolvedPlaylist;
   private db: DB;
   private source: LiveSource;
   private log: Logger;
@@ -340,6 +347,7 @@ export class LiveService {
     // The table of the copies is the live service's own (see LIVE_RESOLVED_SQL): there on any database it runs on.
     db.exec(LIVE_RESOLVED_SQL);
     db.exec(LIVE_CUES_SQL);
+    this.aside = new LiveAside(db, log);
   }
 
   now(): number {
@@ -397,6 +405,8 @@ export class LiveService {
 
   start(): void {
     this.restore();
+    this.aside.load();
+    void this.aside.flush();
     // Copies nothing names any more (an older run's, a torn write's) go once at start. With the disk full they stay
     // (`collect` warns and raises nothing): a hub restarted then still starts, and still runs the service (ADR 0019).
     if (this.byRef) this.collect();
@@ -413,6 +423,7 @@ export class LiveService {
       p.ctrl.abort();
     }
     void this.worker?.close();
+    this.aside.stop();
     this.snapshot(true);
   }
 
@@ -960,6 +971,7 @@ export class LiveService {
     if (cmd.k === 'goLive') {
       if (!('playlistId' in cmd) || 'resolved' in cmd)
         throw new LiveRejection('goLive must carry only playlistId; the hub resolves it');
+      this.refuseOther(cmd.playlistId, cmd.replaces);
       return { k: 'goLive', resolved: this.resolve(cmd.playlistId) };
     }
     if (origin.role === 'operate') return this.clampAt(cmd as LiveEvent);
@@ -983,7 +995,43 @@ export class LiveService {
 
   /** Submit a command: validate, reduce, journal, broadcast. Returns the new seq. */
   submit(cmd: LiveCommand | LiveEvent, origin: Origin): number {
-    return this.apply(this.toEvent(cmd, origin), origin.id);
+    return this.apply(
+      this.toEvent(cmd, origin),
+      origin.id,
+      undefined,
+      'who' in origin ? origin.who : undefined,
+    );
+  }
+
+  /** One playlist never takes another's place by accident, however close together two people press Go live. */
+  private refuseOther(playlistId: string, replaces: string | undefined): void {
+    const running = this.state.mode === 'live' ? this.state.resolved?.playlist : undefined;
+    if (!running || running.id === playlistId || running.id === replaces) return;
+    throw new LiveRejection(`“${running.name}” is live. End that service first.`);
+  }
+
+  /** The service that is about to end or be replaced: what was changed in it goes to the library. */
+  private keepFixes(who: Who | undefined): void {
+    try {
+      const now = this.state.mode === 'live' ? settleTextEdits(this.state, true).resolved : undefined;
+      if (!now) return;
+      const was = this.wentLive;
+      const fixes = liveFixesOf(now, { playlist: was?.playlist, deck: (id) => was?.presentations[id] });
+      if (fixes)
+        this.aside.addFixes({
+          fixes,
+          viewer: who?.viewer ?? { kind: 'none' },
+          savedBy: who?.savedBy ?? 'system@live',
+        });
+    } catch (e) {
+      // Never in the way of End service.
+      this.log.error({ err: (e as Error).message }, 'could not tell what was changed in the service');
+    }
+  }
+
+  private noteStart(playlistId: string, who: Who | undefined, at?: number): void {
+    const { viewer: _v, savedBy: _s, ...by } = who ?? ({} as Partial<Who>);
+    this.aside.setStarted({ playlistId, ...(at === undefined ? {} : { at }), ...(who ? { who: by } : {}) });
   }
 
   /**
@@ -1009,6 +1057,7 @@ export class LiveService {
         .then((r) =>
           this.enqueue(() => {
             if (gen !== this.goLiveGen) throw new LiveRejection(GOLIVE_ENDED_REASON);
+            this.refuseOther(playlistId, cmd.replaces);
             return this.applyPrepared(playlistId, r, origin);
           }),
         )
@@ -1089,11 +1138,12 @@ export class LiveService {
     const resolved = JSON.parse(text) as ResolvedPlaylist;
     // The prepared bytes stay as the copy's bytes (named by the id the worker hashed them with): nothing that
     // follows serialises the copy again (live-by-ref).
-    const seq = this.apply({ k: 'goLive', resolved }, origin.id, {
-      id: r.resolvedId,
-      json: r.buffer,
-      ...(r.cues ? { cues: r.cues } : {}),
-    });
+    const seq = this.apply(
+      { k: 'goLive', resolved },
+      origin.id,
+      { id: r.resolvedId, json: r.buffer, ...(r.cues ? { cues: r.cues } : {}) },
+      'who' in origin ? origin.who : undefined,
+    );
     this.resolvedId = r.resolvedId;
     this.source.applied?.(playlistId);
     return seq;
@@ -1403,10 +1453,19 @@ export class LiveService {
     event: LiveEvent,
     id?: string,
     prepared?: { id: string; json: Uint8Array; cues?: PreparedCues },
+    who?: Who,
   ): number {
     const fromSeq = this.state.seq;
+    if (event.k === 'goLive' || event.k === 'endService') this.keepFixes(who);
     this.state = reduce(this.state, event);
     const seq = this.state.seq;
+    if (event.k === 'goLive') {
+      this.wentLive = this.state.resolved;
+      this.noteStart(event.resolved.playlist.id, who, this.now());
+    } else if (event.k === 'endService') {
+      this.wentLive = undefined;
+      this.aside.setStarted(undefined);
+    }
     if (event.k === 'goLive') {
       this.copy =
         prepared && this.state.resolved
@@ -1457,7 +1516,11 @@ export class LiveService {
    * the same playlist and a lower seq, or when forced. The incoming state must pass the structural check
    * and the invariants: a broken state is never adopted.
    */
-  adopt(incoming: unknown, force = false): { ok: true; seq: number } | { ok: false; reason: string } {
+  adopt(
+    incoming: unknown,
+    force = false,
+    who?: Who,
+  ): { ok: true; seq: number } | { ok: false; reason: string } {
     const why = LiveService.unsound(incoming);
     if (why) return { ok: false, reason: `invalid state: ${why}` };
     const st = incoming as LiveState;
@@ -1470,6 +1533,12 @@ export class LiveService {
         reason: samePlaylist ? 'hub state is newer' : 'hub is live with a different playlist',
       };
     }
+    // Another playlist takes its place: what was changed in it is not in the state that comes. A service that ended on
+    // the operator's PC is told by that PC (`POST /service-fixes`).
+    if (!samePlaylist && hub.mode === 'live' && st.mode === 'live') this.keepFixes(who);
+    if (st.resolved?.manifestId !== this.wentLive?.manifestId) this.wentLive = undefined;
+    if (st.mode !== 'live') this.aside.setStarted(undefined);
+    else if (!samePlaylist) this.noteStart(st.resolved!.playlist.id, who);
     const seq = Math.max(st.seq, hub.seq + 1);
     this.state = { ...st, seq };
     this.copy = undefined;

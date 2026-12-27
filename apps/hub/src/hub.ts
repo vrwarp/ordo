@@ -11,6 +11,7 @@ import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
 import { Collector, RefBackfill } from './collect.ts';
 import { applyHubEvent } from './hubevents.ts';
+import { saveLiveFixes } from './livefixes.ts';
 import { errorMessage } from './errors.ts';
 import { outputFonts } from './fonts/bundled.ts';
 import { FontService } from './fonts/service.ts';
@@ -386,6 +387,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
       };
     },
   });
+  live.aside.onFixes((job) => saveLiveFixes(libCtx, job));
   registerLibraryApi(app, libCtx);
   registerAccountRoutes(app, libCtx);
   registerBoothRoutes(app, libCtx);

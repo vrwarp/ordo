@@ -101,9 +101,24 @@ export function settings(): Settings {
   return useLibrary.getState().data.settings;
 }
 
-/** PUT one settings document and update the local copy (and the core's). */
-export async function saveSettings<K extends keyof Settings>(key: K, value: Settings[K]): Promise<void> {
-  const res = await api<Settings[K] | undefined>(`${ROUTES.settings}/${key}`, { method: 'PUT', json: value });
+/** A settings document as the hub has just answered it. */
+export function takeSettings<K extends keyof Settings>(key: K, value: Settings[K]): void {
+  local({ k: 'settings', key, value });
+}
+
+/**
+ * Save the change from `base` to `value` of one settings document, and update the local copy (and the core's). The hub
+ * puts the change into what it holds now, so what somebody else saved meanwhile stays (`mergeById`).
+ */
+export async function saveSettings<K extends keyof Settings>(
+  key: K,
+  value: Settings[K],
+  base: Settings[K] = settings()[key],
+): Promise<void> {
+  const res = await api<Settings[K] | undefined>(`${ROUTES.settings}/${key}`, {
+    method: 'PATCH',
+    json: { base, value },
+  });
   local({ k: 'settings', key, value: settingsResult(key, value, res) });
 }
 

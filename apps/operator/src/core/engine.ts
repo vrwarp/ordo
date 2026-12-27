@@ -761,7 +761,7 @@ export class CoreEngine {
         return;
       }
       case 'goLive':
-        void this.goLive(String(args[0]), aid);
+        void this.goLive(String(args[0]), aid, args[1] ? String(args[1]) : undefined);
         return;
       case 'goLiveSaved':
         if (this.goLivePrep?.playlistId === String(args[0])) this.goLivePrep.saved = true;
@@ -866,12 +866,12 @@ export class CoreEngine {
    * the progress, and the goLive is sent once the hub reports it ready (or failed: its refusal reaches the
    * Go live dialog as before). No hub connection, or a hub without the route: the goLive is sent at once.
    */
-  private async goLive(playlistId: string, aid: string): Promise<void> {
+  private async goLive(playlistId: string, aid: string, replaces?: string): Promise<void> {
     const token = ++this.goLiveToken;
     const send = () => {
       if (token !== this.goLiveToken) return;
       this.endGoLivePrep();
-      this.submit({ k: 'goLive', playlistId }, aid);
+      this.submit({ k: 'goLive', playlistId, ...(replaces ? { replaces } : {}) }, aid);
     };
     if (!this.hub.connected) return send();
     const prep = {

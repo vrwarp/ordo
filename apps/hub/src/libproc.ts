@@ -13,7 +13,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { isGeomFileRef } from '@ordo/domain';
+import { isGeomFileRef, LiveFixes } from '@ordo/domain';
 import { BoothLevel } from '@ordo/protocol';
 import type { FastifyInstance, RouteHandlerMethod } from 'fastify';
 import type { Logger } from 'pino';
@@ -26,6 +26,7 @@ import { type HubConfig, loadConfig, logPrerender, logSwitch, movingOn } from '.
 import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
 import { errorMessage, gone } from './errors.ts';
+import { saveLiveFixes } from './livefixes.ts';
 import { outputFonts } from './fonts/bundled.ts';
 import { FontService, MATCH_RELEASE_MS } from './fonts/service.ts';
 import { venueTimeZone } from './hub.ts';
@@ -84,22 +85,29 @@ const CHANGES_PART_SIZE = 1_000_000;
 
 /** POST /internal/seen: a person as the live process knows them, and the decks it asks about. */
 const Id = z.string().min(1).max(200);
-const SeenReq = z
+const PersonViewer = z
   .object({
-    viewer: z
-      .object({
-        kind: z.literal('person'),
-        id: Id,
-        decks: z.boolean(),
-        booth: BoothLevel,
-        admin: z.boolean(),
-        teams: z.array(Id).max(1000),
-        manages: z.array(Id).max(1000).optional(),
-      })
-      .strict(),
-    decks: z.array(Id).max(10_000),
+    kind: z.literal('person'),
+    id: Id,
+    decks: z.boolean(),
+    booth: BoothLevel,
+    admin: z.boolean(),
+    teams: z.array(Id).max(1000),
+    manages: z.array(Id).max(1000).optional(),
   })
   .strict();
+const SeenReq = z.object({ viewer: PersonViewer, decks: z.array(Id).max(10_000) }).strict();
+
+/** POST /internal/service-fixes: what was changed in a service that ended, and by whose rights it is saved. */
+const FixesReq = z
+  .object({
+    fixes: LiveFixes,
+    viewer: z.union([PersonViewer, z.object({ kind: z.enum(['none', 'pin']) }).strict()]),
+    savedBy: z.string().max(400),
+  })
+  .strict();
+/** After a restart during the service nothing says what was changed, so all its words are sent. */
+const FIXES_BODY_LIMIT = 64 * 1024 * 1024;
 
 /** How long after a library change its size is measured for hub health (changes in between share it). */
 const STATS_DELAY_MS = 3000;
@@ -350,6 +358,16 @@ export async function createLibraryProcess(
     handler: async (req) => {
       const b = validate(SeenReq, req.body);
       return { decks: lib.access.toldInService(b.viewer, b.decks) };
+    },
+  });
+  app.route({
+    method: 'POST',
+    url: '/internal/service-fixes',
+    config: { access: 'public', cap: 'full', guard: 'none' },
+    bodyLimit: FIXES_BODY_LIMIT,
+    handler: async (req) => {
+      await saveLiveFixes(ctx, validate(FixesReq, req.body));
+      return { ok: true };
     },
   });
   route('/internal/golive/:playlistId', async (req) => {

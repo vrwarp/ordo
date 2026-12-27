@@ -602,7 +602,7 @@ What an imported PowerPoint file brings along for new slides, as Google Slides s
   too. A slide's own number box (`sldNum`) follows the slide when it holds the slide's number at import; otherwise it stays as the file
   has it. Hidden slides count, as in the slide list, PowerPoint and Google Slides. A slide kept as a ready-made picture has its number
   written in at import, and keeps it when it moves (one imported before this shows the mark until the file is imported again). What is typed
-  and what a service saves back (`liveHotfix.ts`) is the stored text, with the mark. Typing over a number makes it plain words.
+  and what a service saves back (`domain/liveFixes.ts`) is the stored text, with the mark. Typing over a number makes it plain words.
 - **"Every slide"** is added when the layouts are first edited or slide numbers are turned on, and the file's layouts then stop being
   `plain`, so it shows on slides old and new. Slide numbers replace a number box the file's layouts have.
 - **A deck file** (`.ordo`) has the themes and layouts too.

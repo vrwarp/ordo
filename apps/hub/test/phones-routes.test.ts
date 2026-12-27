@@ -164,6 +164,10 @@ const LIBRARY_API: Row[] = [
   ['GET', '/api/v1/settings', 'decks', 'view', 'filtered'],
   ['GET', '/api/v1/settings/:key', 'decks', 'view', 'filtered'],
   ['PUT', '/api/v1/settings/:key', 'operate', 'full', 'none'],
+  ['PATCH', '/api/v1/settings/:key', 'operate', 'full', 'none'],
+  ['GET', '/api/v1/settings/:key/revisions', 'operate', 'full', 'none'],
+  ['POST', '/api/v1/settings/:key/restore/:rev', 'operate', 'full', 'none'],
+  ['POST', '/api/v1/service-fixes', 'operate', 'full', 'booth'],
   ['POST', '/api/v1/outputs/:id/token/rotate', 'operate', 'full', 'none'],
   ['GET', '/api/v1/files/:hash', 'any', 'view', 'filtered'],
   ['PUT', '/api/v1/files/slide/:hash', 'decks', 'full', 'filtered'],
@@ -228,6 +232,7 @@ const EXPECTED = {
     ['GET', '/internal/context', 'public', 'full', 'none'],
     ['GET', '/internal/golive/:playlistId', 'public', 'full', 'none'],
     ['POST', '/internal/seen', 'public', 'full', 'none'],
+    ['POST', '/internal/service-fixes', 'public', 'full', 'none'],
     API_NOT_FOUND,
   ],
 } satisfies Record<string, Row[]>;

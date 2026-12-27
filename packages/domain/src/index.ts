@@ -47,3 +47,6 @@ export * from './draftChanges.ts';
 export * from './playlistOps.ts';
 export * from './playlistDecks.ts';
 export * from './loopUpgrade.ts';
+export * from './jsonEqual.ts';
+export * from './liveFixes.ts';
+export * from './mergeById.ts';

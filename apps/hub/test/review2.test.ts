@@ -173,13 +173,13 @@ describe('items 12 and 13: goLive and the library process', () => {
     expect(live.state.resolved?.degraded?.[0]?.reason).toMatch(/the library is not running/);
     // A playlist never fetched is refused with a reason to retry.
     await expect(
-      live.submitQueued({ k: 'goLive', playlistId: 'other' }, { role: 'operate' }),
+      live.submitQueued({ k: 'goLive', playlistId: 'other', replaces: 'pl' }, { role: 'operate' }),
     ).rejects.toThrow(/restarting; try Go live again/);
     // A library that failed for good is not waited for.
     link.setLibrary(undefined, 'failed');
     const t1 = Date.now();
     await expect(
-      live.submitQueued({ k: 'goLive', playlistId: 'other' }, { role: 'operate' }),
+      live.submitQueued({ k: 'goLive', playlistId: 'other', replaces: 'pl' }, { role: 'operate' }),
     ).rejects.toThrow(/library has stopped/);
     expect(Date.now() - t1).toBeLessThan(200);
   });

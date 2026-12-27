@@ -114,10 +114,10 @@ describe('GET /live/summary', () => {
     expect(sum.liveLabel).toBeTruthy();
     expect(sum.lockedPresentationIds.sort()).toEqual([p.id, lp.id].sort());
     expect(Object.keys(sum).sort()).toEqual(
-      ['seq', 'mode', 'playlistId', 'playlistName', 'liveLabel', 'lockedPresentationIds'].sort(),
+      ['seq', 'mode', 'playlistId', 'playlistName', 'liveLabel', 'lockedPresentationIds', 'started'].sort(),
     );
     // The same answer for an operate session; and the locks are the ones the hub enforces.
-    expect(await op.json('/live/summary')).toEqual(sum);
+    expect(await op.json('/live/summary')).toEqual({ ...sum, started: { ...sum.started, here: true } });
     expect((await ed.fetch(`/presentations/${p.id}`, { method: 'PUT', json: { ...p } })).status).toBe(423);
 
     await op.json('/live/events', { method: 'POST', json: { k: 'endService', at: Date.now() } });
@@ -263,7 +263,7 @@ describe('WebSocket live flow', () => {
     expect(await o.next(byType('live.delta'))).toMatchObject({ seq: 2, fromSeq: 1, id: 'e2' });
     a.send({ t: 'live.event', id: 'bad', event: { k: 'nope' } });
     // Invalid messages are dropped (schema), unknown playlists are rejected with a reason.
-    a.send({ t: 'live.event', id: 'e3', event: { k: 'goLive', playlistId: 'missing' } });
+    a.send({ t: 'live.event', id: 'e3', event: { k: 'goLive', playlistId: 'missing', replaces: pl.id } });
     expect((await a.next((m) => m.t === 'live.ack' && m.id === 'e3')).rejected).toMatch(/no longer exists/);
 
     o.send({ t: 'live.resync' });
@@ -461,7 +461,10 @@ describe('going live beside the running service (design/29 M8)', () => {
     await live.submitQueued({ k: 'goLive', playlistId: 'now' }, { role: 'operate' });
     expect(live.state.resolved?.playlist.id).toBe('now');
     const t0 = Date.now();
-    const goLive = live.submitQueued({ k: 'goLive', playlistId: 'later' }, { role: 'operate' });
+    const goLive = live.submitQueued(
+      { k: 'goLive', playlistId: 'later', replaces: 'now' },
+      { role: 'operate' },
+    );
     await sleep(50);
     const waits: number[] = [];
     for (const cmd of [

@@ -316,6 +316,20 @@ const ASKS: Record<string, Asks> = {
   'GET /settings': nothing,
   'GET /settings/:key': () => ['general', 'outputs', 'looks'].map((k) => ({ path: `/settings/${k}` })),
   'PUT /settings/:key': (t) => [{ path: '/settings/general', json: { logoMediaId: t.media } }],
+  'PATCH /settings/:key': (t) => [
+    { path: '/settings/general', json: { base: {}, value: { logoMediaId: t.media } } },
+  ],
+  'GET /settings/:key/revisions': () =>
+    ['general', 'looks'].map((k) => ({ path: `/settings/${k}/revisions` })),
+  'POST /settings/:key/restore/:rev': () => [{ path: '/settings/general/restore/9999' }],
+  // What was changed live in a deck that is not theirs: nothing is said and nothing is saved.
+  'POST /service-fixes': (t) => [
+    {
+      json: {
+        decks: [{ id: t.deck, rev: 1, texts: [{ slideId: 'x', objectId: 'y', text: 'z', place: 1 }] }],
+      },
+    },
+  ],
   'POST /outputs/:id/token/rotate': on((t) => `/outputs/${t.deck}/token/rotate`),
   'GET /files/:hash': (t) => [t.picture, t.fontFile, t.head, t.page].map((h) => ({ path: `/files/${h}` })),
   'PUT /files/slide/:hash': (t, c) => [
@@ -341,6 +355,17 @@ const ASKS: Record<string, Asks> = {
   'GET /internal/golive/:playlistId': (t, c) => [
     { path: `/internal/golive/${c.sunday}` },
     { path: `/internal/golive/${t.deck}` },
+  ],
+  'POST /internal/service-fixes': (t) => [
+    {
+      json: {
+        fixes: {
+          decks: [{ id: t.deck, rev: 1, texts: [{ slideId: 'x', objectId: 'y', text: 'z', place: 1 }] }],
+        },
+        viewer: { kind: 'none' },
+        savedBy: 'x',
+      },
+    },
   ],
   'POST /internal/seen': (t) => [
     {

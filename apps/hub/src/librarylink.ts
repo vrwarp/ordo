@@ -37,6 +37,7 @@ import type { Logger } from 'pino';
 import type { DB } from './db.ts';
 import { bundleInputs, type GoLiveBundle } from './golive-worker.ts';
 import { HEADER_INTERNAL } from './http.ts';
+import type { FixJob } from './liveaside.ts';
 import type { Viewer } from './access.ts';
 import type { ChildState } from './ipc.ts';
 import type { Change } from './library.ts';
@@ -211,6 +212,7 @@ export function cachedCopyReason(takenAt: number, why: FromCopy, now = Date.now(
 
 export class LibraryLink implements LiveSource {
   private url?: string;
+  private upListeners: (() => void)[] = [];
   state: ChildState = 'starting';
   context?: LiveContext;
   private bundles = new Map<string, StoredBundle>();
@@ -262,7 +264,10 @@ export class LibraryLink implements LiveSource {
     const changed = url !== this.url || state !== this.state;
     this.url = state === 'up' ? url : undefined;
     this.state = state;
-    if (changed && this.url) void this.refreshContext();
+    if (changed && this.url) {
+      void this.refreshContext();
+      for (const f of this.upListeners) f();
+    }
     if (this.url || state === 'failed' || state === 'stopped') for (const w of [...this.upWaiters]) w();
   }
 
@@ -329,7 +334,7 @@ export class LibraryLink implements LiveSource {
         signal: ctrl.signal,
       });
       if (res.status === 404) return undefined;
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
       this.lastError = undefined;
       return (await res.json()) as T;
     } catch (e) {
@@ -349,6 +354,17 @@ export class LibraryLink implements LiveSource {
       this.log.debug({ err: (e as Error).message }, 'the library did not say which decks someone may see');
       return [];
     }
+  }
+
+  /** Changes made in a service that ended, for the library to keep. Rejects unless it says that it did. */
+  async saveFixes(job: FixJob): Promise<void> {
+    if (!(await this.get<{ ok: true }>('/internal/service-fixes', job))?.ok)
+      throw new Error('the library is away');
+  }
+
+  /** Called each time the library is there (again). */
+  onUp(fn: () => void): void {
+    this.upListeners.push(fn);
   }
 
   async refreshContext(): Promise<boolean> {

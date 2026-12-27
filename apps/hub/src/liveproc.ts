@@ -447,6 +447,9 @@ export async function createLiveProcess(
   });
   live.onState(() => reportLocks());
 
+  live.aside.onFixes((job) => link.saveFixes(job));
+  link.onUp(() => void live.aside.flush());
+
   registerLiveApi(app, {
     cfg,
     auth,

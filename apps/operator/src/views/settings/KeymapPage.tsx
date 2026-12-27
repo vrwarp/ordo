@@ -253,7 +253,7 @@ export function KeymapPage() {
           Reset to defaults
         </button>
       </div>
-      <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} onRevert={revert} />
+      <SaveBar of="keymap" dirty={dirty} saving={saving} onSave={() => void save()} onRevert={revert} />
     </div>
   );
 }

@@ -13,19 +13,29 @@ import { controller, dispatch } from '../../services/controller.ts';
 import { useLaunch } from '../../services/outputs.ts';
 import { fallbackLink, reconnectScreens } from '../../services/reacquire.ts';
 import { currentRedState, runRedAction } from '../../services/redState.ts';
+import { endServiceText, whoseService } from '../../lib/whoseService.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
+import { toast } from '../../state/toasts.ts';
 import { setUi } from '../../state/ui.ts';
 import { navigate } from '../../useRoute.ts';
 
 async function endService() {
-  const ok = await confirmDialog(
-    'End service',
-    'Clear every screen and unlock the playlist for editing?',
-    'End service',
-    true,
+  const running = () => useLive.getState().state.resolved?.playlist;
+  const playlist = running();
+  const started = useLive.getState().authority === 'hub' ? await whoseService() : undefined;
+  const { title, text } = endServiceText(
+    playlist?.name,
+    started,
+    useLibrary.getState().data.settings.general,
   );
-  if (ok) controller()?.endService();
+  if (!(await confirmDialog(title, text, 'End service', true))) return;
+  // While the question was open somebody ended it and went live with another: that one was not meant.
+  if (running() && running()?.id !== playlist?.id) {
+    toast(`Not ended: “${running()?.name}” is live now.`, 'warn');
+    return;
+  }
+  controller()?.endService();
 }
 
 /**

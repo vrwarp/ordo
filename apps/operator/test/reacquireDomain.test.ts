@@ -12,6 +12,7 @@ import {
 } from '../src/services/reacquire.ts';
 import { EMPTY_SETTINGS } from '../src/core/libraryStore.ts';
 import { useLibrary } from '../src/state/library.ts';
+import * as confirm from '../src/components/Confirm.tsx';
 import { useLive } from '../src/state/live.ts';
 
 /**
@@ -248,9 +249,13 @@ describe('re-acquiring output windows in domain mode', () => {
       for (const b of blanks) expect(b.close).toHaveBeenCalled();
       return outputWindow();
     });
+    // The hub still has them as open, and this browser has not: it asks before it opens them here.
+    const ask = vi.spyOn(confirm, 'confirmDialog').mockResolvedValue(true);
     const done = ow.launch();
     await vi.advanceTimersByTimeAsync(5000);
     await done;
+    expect(ask).toHaveBeenCalledTimes(1);
+    ask.mockRestore();
     expect(open.mock.calls.slice(2).map((c) => c[1])).toEqual(['ordo-out-o1', 'ordo-out-o2']);
   });
 });

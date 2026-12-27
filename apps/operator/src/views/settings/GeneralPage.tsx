@@ -159,7 +159,7 @@ export function GeneralPage() {
           For everyone who uploads. Uploads are faster and the hub has less to do.
         </span>
       </div>
-      <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} onRevert={revert} />
+      <SaveBar of="general" dirty={dirty} saving={saving} onSave={() => void save()} onRevert={revert} />
       <MotionSection />
       <BibleKeysCard />
     </div>

@@ -300,7 +300,7 @@ export function LooksPage() {
           <LookPreview look={look} />
         </div>
       </div>
-      <SaveBar {...bar} />
+      <SaveBar of="looks" {...bar} />
     </div>
   );
 }

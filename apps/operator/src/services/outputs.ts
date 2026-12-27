@@ -11,6 +11,7 @@ import {
   windowFeatures,
   windowName,
 } from '../lib/screens.ts';
+import { confirmDialog } from '../components/Confirm.tsx';
 import { saveSettings, settings, useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { toast } from '../state/toasts.ts';
@@ -221,6 +222,23 @@ export class OutputWindows {
     if (this.reacquire(found) < found.size) await sleep(100);
   }
 
+  /** Opening a screen here closes the window that shows it elsewhere: asked first, by name. */
+  private async mayTakeOver(outputs: readonly Output[]): Promise<boolean> {
+    const { hubConnected, health } = useLive.getState();
+    if (!hubConnected) return true;
+    const there = outputs.filter(
+      (o) => o.enabled && health[o.id]?.connected && (this.windows.get(o.id)?.closed ?? true),
+    );
+    if (!there.length) return true;
+    const one = there.length === 1;
+    return confirmDialog(
+      one ? 'Open this screen here instead?' : 'Open these screens here instead?',
+      `${there.map((o) => o.name).join(', ')} ${one ? 'is' : 'are'} open in another tab or on another computer. Launch opens ${one ? 'it' : 'them'} here and closes ${one ? 'it' : 'them'} there.`,
+      'Open here',
+      true,
+    );
+  }
+
   private async openAll(keep: boolean): Promise<void> {
     const isSim = useLaunch.getState().simulated;
     // An edit-profile device (an iPad) has no screens to put outputs on, unless simulating windows.
@@ -241,6 +259,7 @@ export class OutputWindows {
         return;
       }
       if (keep) await this.takeBack();
+      if (keep && !(await this.mayTakeOver(outputs))) return;
       const screens = await this.screens();
       const plan = planLaunch(outputs, screens);
       if (!plan.length) {

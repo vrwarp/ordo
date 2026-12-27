@@ -1,6 +1,7 @@
 # Design 39: Several services and many people at once (plan)
 
-Status: **proposal**, nothing built. Written 2026-12-27 from the code at 0.34.0. §10 has the decisions it needs from the owner.
+Status: **step 0 is built** (0.35.0; the owner, 2026-12-27: "It should start on the safety fixes"). The rest is a **proposal**. Written 2026-12-27
+from the code at 0.34.0, which is what §2 to §7 describe. §10 has the decisions it needs from the owner.
 
 How each claim about today was checked: **[ran]** two operator sessions against a real test hub, over its HTTP and WebSocket
 API (not through the browser UI); **[read]** from the code. Nothing here was tried on a booth computer or the NAS.
@@ -153,7 +154,7 @@ With several rooms, songs are the problem: the same thirty are in most services,
   they are about files, which the frozen copy names but does not contain.
 - **Imports** wait their turn instead of being refused (J9). Heavy jobs can already be held during a service (`jobs.ts`, `pacing`).
 
-This must come with a repair, because the lock hides two weak spots **[read]**:
+This must come with a repair, because the lock hid two weak spots **[read]**, both repaired in step 0:
 
 1. **Live text fixes are saved by the browser that pressed End service**, after it (`persistLiveAdjustmentsAfterEnd`). If the page is
    closed, or the save is refused, the fix is lost, and only the log says so. With two rooms, a song still live in the other one would refuse it every
@@ -234,13 +235,28 @@ Each step is useful by itself and can be released alone.
 
 For every church, also with one room. No new ideas in the UI.
 
-1. The hub refuses Go live for another playlist while one is live, unless the request says that it replaces it. It names the running one.
-2. End service, and Launch when another computer has the screens, say whose it is: "This ends **Sunday 9:00**, started at 8:47 on Sanctuary booth."
-3. Saving a setting carries the version it was made from; the hub answers 409, and the page puts the two together (`rebaseDraft` exists and does this for drafts).
-4. **Settings history** with Restore, screen links left out. It comes before step 1 because step 1 moves the settings.
-5. Live text fixes are saved by the hub, comparing three versions (§6).
+Built, with these details:
 
-_Done when_ the "ran" rows of §3 are tests and none of them happens without a question; and two people saving different settings both keep theirs.
+1. **Go live.** The hub refuses another playlist while one is live: "“Sunday” is live. End that service first." A request that names the
+   running playlist (`goLive.replaces`) takes its place, as before. It is checked when the Go live is applied, so of two pressed
+   in one moment one is refused.
+2. **End service** names the service, and says when and by whom it was started when that was not this computer. **Launch** asks before it
+   opens a screen that is open elsewhere. "Relaunch screens" does not ask: it is what somebody presses when a screen is broken.
+3. **Settings** are saved as a change (`PATCH /settings/:key` with the document before and after) and the hub puts the change into what it
+   holds (`mergeById`), field by field and screen by screen. There is no 409 and no second round. Where two people changed the same field, the last
+   one wins and the history has the other. The pages already followed changes made elsewhere while a draft was open, so what
+   this closes is the moment between two saves.
+4. **Settings history** (`settings_revisions`, the newest 100 of each document) with Restore, on each settings page. Left out, and left alone by
+   Restore: screen links, the monitor of each screen, sound devices, the volume, the MIDI switch and default port. Stream Deck, MIDI
+   and stage messages are one document, so they have one history. Phones and generated backgrounds are single switches; no page shows their history.
+5. **Live changes are saved by the hub** (`liveaside.ts`, `livefixes.ts`), at End service or when another playlist takes the place. They are compared
+   with the version that went live: what somebody else changed since stays, and the log says what was left out. While the library is away they wait in the live process's
+   database. A service that ended without the hub keeps them on its computer until the hub is back.
+
+**What step 0 does not do.** A second operator's Next, mute and look edits still act on the one service without a question. That is what one service means, and
+it takes rooms (step 1) to change it. A window from before 0.35.0 reloads when it meets the new hub.
+
+_Done:_ each guard has a test with two operator sessions (`apps/hub/test/guard-rails.test.ts`), and two people saving different settings both keep theirs.
 
 ### Step 1: rooms (large)
 

@@ -265,9 +265,12 @@ import { APP_VERSION } from './index.ts';
 // video, and plan.ts asks the cue and not the deck whether a loop is on.
 // 0.34.0 for drawn countdowns (design/38): `Media.countdown`, the timer kind 'countdownFor', a timer item's `mediaId` and
 // `Slide.backgroundBefore`. A 0.33.0 tab would strip the fields it saves and refuse a playlist with the new timer, so it reloads.
+// 0.35.0 for the guard rails of several people at once (design/39 step 0): live.ts `goLive.replaces`, without which the hub
+// refuses to put a playlist in the place of the running one. The hub now saves what was changed live, and a 0.34.0 tab would
+// save it too, over what somebody else changed since, so it reloads.
 const RECORDED = {
-  version: '0.34.0',
-  digest: 'ed256751db4ba3e91db6624df9d6d940ba539e0192a4d67534246f1c993413a8',
+  version: '0.35.0',
+  digest: '93a35b49d5f687b2a0429436b62ae176576ab7d0b3975e75437d53ea1253832a',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

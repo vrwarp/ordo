@@ -258,7 +258,7 @@ export function OutputsPage() {
         />
       )}
 
-      <SaveBar {...bar} />
+      <SaveBar of="outputs" {...bar} />
     </div>
   );
 }

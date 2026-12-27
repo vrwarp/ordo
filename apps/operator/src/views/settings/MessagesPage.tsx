@@ -81,6 +81,7 @@ export function MessagesPage() {
         </button>
       </div>
       <SaveBar
+        of="surfaces"
         dirty={dirty}
         saving={saving}
         also={also}

@@ -18,6 +18,7 @@ import {
 } from '@ordo/protocol';
 import type { Logger } from 'pino';
 import { WebSocket, WebSocketServer } from 'ws';
+import { whoOf } from './liveaside.ts';
 import { type Auth, capAtLeast, type Person, type Principal } from './auth.ts';
 import { CLIENT_MESSAGE_CAP, SERVER_MESSAGE_CAP } from './caps.ts';
 import { sessionToken } from './cookies.ts';
@@ -647,7 +648,7 @@ export class SocketHub {
         try {
           const origin =
             c.role === 'operate'
-              ? { role: 'operate' as const, id }
+              ? { role: 'operate' as const, id, who: whoOf(c.principal, c.ip) }
               : { role: c.role as 'output' | 'stage', outputId: c.outputId!, id };
           const p = this.live.submitQueued(m.event, origin);
           this.pendingCmds.set(id, p);
@@ -671,7 +672,7 @@ export class SocketHub {
       case 'live.adopt': {
         if (c.role !== 'operate')
           return this.send(c, { t: 'live.ack', v: 1, id: 'adopt', rejected: 'forbidden' });
-        const r = this.live.adopt(m.state, m.force);
+        const r = this.live.adopt(m.state, m.force, whoOf(c.principal, c.ip));
         if (r.ok) this.send(c, { t: 'live.ack', v: 1, id: 'adopt', seq: r.seq });
         else {
           this.send(c, { t: 'live.ack', v: 1, id: 'adopt', rejected: r.reason });

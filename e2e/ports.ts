@@ -501,6 +501,7 @@ export const PORT_TABLE = {
     what: '0 webkit-iphone (hub, the pretend Google), 2 chromium-android (the same)',
   },
   'countdown-timers': { offset: 748, count: 1, spec: 'countdown-timers.spec.ts', what: 'hub' },
+  'guard-rails': { offset: 749, count: 1, spec: 'guard-rails.spec.ts', what: 'hub' },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

@@ -183,6 +183,14 @@ export const LiveSummaryRes = z
     playlistName: z.string().max(1000).optional(),
     liveLabel: z.string().max(1000).optional(),
     lockedPresentationIds: z.array(z.string().max(200)).max(10_000),
+    /**
+     * Who went live and when, for a full session with Booth: `by` is a booth computer's or a person's name, where the hub
+     * knows one, `here` whether it was whoever asks.
+     */
+    started: z
+      .object({ at: z.number().optional(), by: z.string().max(200).optional(), here: z.boolean() })
+      .strict()
+      .optional(),
   })
   .strict();
 export type LiveSummaryRes = z.infer<typeof LiveSummaryRes>;

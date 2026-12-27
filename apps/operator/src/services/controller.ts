@@ -1,20 +1,11 @@
-import { api, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
-import {
-  type LiveEvent,
-  type LiveState,
-  type Playlist,
-  type Presentation,
-  type ResolvedPlaylist,
-  type TimerSpec,
-  decksOf,
-  mapDecks,
-} from '@ordo/domain';
+import { type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
+import type { LiveEvent, LiveState, ResolvedPlaylist, TimerSpec } from '@ordo/domain';
 import { settleTextEdits } from '@ordo/live-state';
 import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
 import { CoreClient } from '../core/client.ts';
 import type { CallName, Source, ViewModelMsg } from '../core/protocol.ts';
-import { applyCoreLibrary, connectLibrary, settings, upsertLocal, useLibrary } from '../state/library.ts';
+import { applyCoreLibrary, connectLibrary, settings, useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import {
   askQuietly,
@@ -32,10 +23,10 @@ import { saveSettingsFields } from '../state/settingsDrafts.ts';
 import { errorText, toast } from '../state/toasts.ts';
 import { rememberMessage, useUi } from '../state/ui.ts';
 import { deviceProfile } from '../lib/capabilities.ts';
-import { hotfixedSections } from '../lib/liveHotfix.ts';
 import { RecoveringGate } from '../lib/recovering.ts';
 import { holdBakesForGoLive } from './bakeHold.ts';
 import { log, logLines } from './log.ts';
+import { sendServiceFixes, serviceEnded } from './serviceFixes.ts';
 import { thumbs } from './thumbs.ts';
 
 export { APP_VERSION };
@@ -282,7 +273,9 @@ export class Controller {
     if (m.offline) patch.offline = m.offline;
     if (m.budgets) patch.coreBudgets = m.budgets;
     if (m.stats) patch.core = m.stats;
+    const back = patch.hubConnected && !useLive.getState().hubConnected;
     useLive.setState(patch);
+    if (back) void sendServiceFixes();
     if (patch.state) this.afterState(patch.state);
     if (m.health) this.hooks.onHealth?.(m.health);
   }
@@ -388,9 +381,10 @@ export class Controller {
     if (layer === 'all') this.dispatch({ id: 'clearAll' });
     else this.call('clear', layer);
   }
-  goLive(playlistId: string): void {
+  /** `replaces`: the running playlist this one takes the place of; without it the hub refuses while another is live. */
+  goLive(playlistId: string, replaces?: string): void {
     useLive.setState({ goLiveError: undefined });
-    this.call('goLive', playlistId);
+    this.call('goLive', playlistId, replaces);
     this.holdBakes();
   }
   /** W41's button: go live from the hub's saved copy of the playlist being prepared (design/29 M8). */
@@ -440,9 +434,11 @@ export class Controller {
   }
   endService(): void {
     // Text fixes still waiting for their slide to leave the screens (it was on air to the end) are saved too.
-    const snap = settleTextEdits(useLive.getState().state, true).resolved;
+    const { state, authority } = useLive.getState();
+    const snap = settleTextEdits(state, true).resolved;
+    const here = authority === 'fallback';
     this.call('endService');
-    if (snap) void persistLiveAdjustmentsAfterEnd(snap);
+    if (snap) serviceEnded(snap, here);
   }
   sendMessage(text: string, ttlMs?: number): void {
     const t = text.trim();
@@ -598,78 +594,4 @@ export function startController(requested: 'operate' | 'edit'): Controller {
 /** Dispatch helper usable from components; no-op before login. */
 export function dispatch(a: Action, source: Source = 'ui'): void {
   current?.dispatch(a, source);
-}
-
-/**
- * Silently persist ADR 0015 live adjustments (`sections`, `hiddenSlides`, `skipped`, and off-air text
- * hotfixes) back to the library once End service unlocks the playlist. Never prompts or blocks End service.
- */
-async function persistLiveAdjustmentsAfterEnd(snap: ResolvedPlaylist): Promise<void> {
-  const deadline = Date.now() + 4000;
-  while (useLive.getState().state.mode === 'live' && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 120));
-  }
-  if (useLive.getState().state.mode === 'live') return;
-  const lib = useLibrary.getState().data;
-  const stored = lib.playlists.find((p) => p.id === snap.playlist.id);
-  if (stored) {
-    const liveById = new Map(snap.playlist.items.map((it) => [it.id, it]));
-    let playlistChanged = false;
-    const nextItems = stored.items.map((it) => {
-      const liveIt = liveById.get(it.id);
-      if (!liveIt || liveIt.kind !== it.kind) return it;
-      let changed = false;
-      let merged = { ...it };
-      if (Boolean(liveIt.skipped) !== Boolean(it.skipped)) {
-        if (liveIt.skipped) merged.skipped = true;
-        else delete merged.skipped;
-        changed = true;
-      }
-      const sameArr = (a?: readonly string[], b?: readonly string[]) =>
-        (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((x, i) => x === b?.[i]);
-      // Its deck's, or those of the decks in a loop.
-      const liveDecks = new Map(decksOf(liveIt).map((d) => [d.id, d]));
-      merged = mapDecks(merged, (d) => {
-        const l = liveDecks.get(d.id);
-        if (!l || (sameArr(l.sections, d.sections) && sameArr(l.hiddenSlides, d.hiddenSlides))) return d;
-        changed = true;
-        const next = { ...d };
-        if (l.sections) next.sections = [...l.sections];
-        else delete next.sections;
-        if (l.hiddenSlides?.length) next.hiddenSlides = [...l.hiddenSlides];
-        else delete next.hiddenSlides;
-        return next;
-      })!;
-      if (changed) playlistChanged = true;
-      return changed ? merged : it;
-    });
-    if (playlistChanged) {
-      try {
-        const saved = await api<Playlist>(`/playlists/${stored.id}`, {
-          method: 'PUT',
-          json: { ...stored, items: nextItems },
-        });
-        upsertLocal('playlists', saved);
-      } catch (e) {
-        log('warn', `could not save live playlist adjustments: ${errorText(e)}`);
-      }
-    }
-  }
-  // Persist any slide.editText hotfixes to presentations whose text changed while live.
-  for (const [presId, livePres] of Object.entries(snap.presentations)) {
-    const storedPres = lib.presentations.find((p) => p.id === presId);
-    if (!storedPres) continue;
-    const nextSections = hotfixedSections(storedPres, livePres);
-    if (nextSections) {
-      try {
-        const saved = await api<Presentation>(`/presentations/${storedPres.id}`, {
-          method: 'PUT',
-          json: { ...storedPres, sections: nextSections },
-        });
-        upsertLocal('presentations', saved);
-      } catch (e) {
-        log('warn', `could not save live text hotfix for ${storedPres.title}: ${errorText(e)}`);
-      }
-    }
-  }
 }

@@ -60,6 +60,7 @@ import { HEX64, RefIndex } from './collect.ts';
 import { PrerenderIndex } from './prerenders.ts';
 import { NAMED_MAX, SlideFileIndex } from './slidefiles.ts';
 import { PlaylistHistory } from './playlisthistory.ts';
+import { SettingsHistory } from './settingshistory.ts';
 import { RevisionSummaries } from './revisions.ts';
 import { validate } from './validate.ts';
 
@@ -352,6 +353,7 @@ export class Library {
   readonly presentations: EntityTable<Presentation>;
   readonly playlists: EntityTable<Playlist>;
   readonly playlistHistory: PlaylistHistory;
+  readonly settingsHistory: SettingsHistory;
   readonly media: EntityTable<Media>;
   readonly themes: EntityTable<Theme & { rev?: number }>;
   readonly folders: EntityTable<Folder & { rev?: number }>;
@@ -409,6 +411,7 @@ export class Library {
       },
     );
     this.playlistHistory = new PlaylistHistory(db);
+    this.settingsHistory = new SettingsHistory(db);
     this.playlists = new EntityTable(
       db,
       'playlists',
@@ -658,7 +661,7 @@ export class Library {
       | undefined;
     return this.readSetting(key, r?.json);
   }
-  putSetting<K extends SettingsKey>(key: K, value: Settings[K]): Settings[K] {
+  putSetting<K extends SettingsKey>(key: K, value: Settings[K], by?: string): Settings[K] {
     const v = validate(SETTINGS_SCHEMAS[key], value, key) as Settings[K];
     if (key === 'outputs' || key === 'looks') {
       const problems = settingsProblems(key, v, {
@@ -667,12 +670,20 @@ export class Library {
       });
       if (problems.length) throw badRequest(problems.slice(0, 3).join('; '), 'settings_invariant');
     }
-    this.db
-      .prepare(
-        `INSERT INTO settings (key, rev, json, updated_at) VALUES (?, 1, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET rev = rev + 1, json = excluded.json, updated_at = excluded.updated_at`,
-      )
-      .run(key, JSON.stringify(v), nowIso());
+    writeTx(this.db, () => {
+      const stored = this.db.prepare(`SELECT rev FROM settings WHERE key = ?`).get(key) as
+        | { rev: number }
+        | undefined;
+      const was = { rev: stored?.rev ?? 0, value: this.getSetting(key) };
+      const { rev } = this.db
+        .prepare(
+          `INSERT INTO settings (key, rev, json, updated_at) VALUES (?, 1, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET rev = rev + 1, json = excluded.json, updated_at = excluded.updated_at
+           RETURNING rev`,
+        )
+        .get(key, JSON.stringify(v), nowIso()) as { rev: number };
+      this.settingsHistory.saved(key, was, rev, v, by);
+    });
     this.emit([{ kind: 'settings', id: key, entity: v }]);
     return v;
   }

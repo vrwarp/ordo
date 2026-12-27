@@ -149,7 +149,8 @@ describe('a phone on the socket and the Live now summary', () => {
     expect(forPhone).not.toHaveProperty('liveLabel');
     expect(forPhone).toMatchObject({ mode: 'live', playlistName: 'Sunday', lockedPresentationIds: [p.id] });
     expect(forIpad.liveLabel).toBeTruthy();
-    const { liveLabel: _l, ...rest } = forIpad;
+    expect(forIpad.started).toBeDefined();
+    const { liveLabel: _l, started: _s, ...rest } = forIpad;
     expect(forPhone).toEqual(rest);
   });
 });

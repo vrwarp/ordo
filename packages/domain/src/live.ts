@@ -468,7 +468,14 @@ export type LiveEvent = z.infer<typeof LiveEvent>;
  * `prerender.add`, which only the hub applies (design/29 §1.11): a protocol `live.event` or a POST /live/events
  * carrying it is refused at its parse.
  */
-export const GoLiveCommand = z.object({ k: z.literal('goLive'), playlistId: Id }).strict();
+export const GoLiveCommand = z
+  .object({
+    k: z.literal('goLive'),
+    playlistId: Id,
+    /** The playlist this one takes the place of. While another one is live, going live is refused without its id. */
+    replaces: Id.optional(),
+  })
+  .strict();
 export const LiveCommand = z.union([GoLiveCommand, z.discriminatedUnion('k', [...CLIENT_EVENTS])]);
 export type LiveCommand =
   | Exclude<LiveEvent, { k: 'goLive' | 'prerender.add' }>

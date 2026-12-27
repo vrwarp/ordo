@@ -168,6 +168,10 @@ record whole until the copy is saved.
 
 ## Going live beside the running service
 
+While a playlist is live the hub refuses Go live for another one, and names the running one, unless the request says that it takes
+its place (`goLive.replaces`, design/39 step 0). Going live again with the same playlist needs no such word. The pages offer Go live
+for another playlist only when none is live.
+
 The takeover's own apply holds the hub's live loop only for the parse of the prepared copy and two small writes (the
 copy is written by name, once: design/12 "The running service by reference").
 

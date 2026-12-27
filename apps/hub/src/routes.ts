@@ -6,7 +6,9 @@ import {
   ActionId,
   DEFAULT_THEME,
   LiveCommand,
+  LiveFixes,
   type LiveState,
+  type Look,
   type Media,
   MediaTrim,
   CountdownSpec,
@@ -18,6 +20,7 @@ import {
   Playlist,
   Presentation,
   mapDecks,
+  mergeById,
   remapSectionIds,
   SONG_TOOLS_ON,
   sectionSplits,
@@ -146,6 +149,8 @@ import {
 import { Bible } from './bible.ts';
 import { Drafts } from './drafts.ts';
 import { savedByOf } from './revisions.ts';
+import { whoOf } from './liveaside.ts';
+import { saveLiveFixes } from './livefixes.ts';
 import { Editing } from './editing.ts';
 import { LINK_DAYS_MAX, Sharing } from './sharing.ts';
 import { CLIENT_SCENE_LIMITS } from './pptx/clientScene.ts';
@@ -170,6 +175,15 @@ const ActionBody = z
     arg: z.union([z.number().int().min(-1_000_000).max(1_000_000), z.string().max(500)]).optional(),
   })
   .strict();
+/** Two people gave the sound to two screens: whoever saves last says which one plays it. */
+const oneAudioMaster = (mine: Output[], merged: Output[]): Output[] => {
+  const chosen = mine.find((o) => o.audioMaster)?.id;
+  return merged.filter((o) => o.audioMaster).length > 1 && chosen !== undefined
+    ? merged.map((o) => ({ ...o, audioMaster: o.id === chosen }))
+    : merged;
+};
+/** `PATCH /settings/:key`: the document the change was made from, and with the change; checked as the key's own body. */
+const SettingsChange = z.object({ base: z.unknown(), value: z.unknown() }).strict();
 const MediaPatch = z
   .object({
     rev: z.number().int().min(0).optional(),
@@ -592,7 +606,7 @@ function refuseFields(req: FastifyRequest, check: () => FieldRefusal | undefined
 export function liveSummary(
   state: LiveState,
   locked: Iterable<string>,
-  opts: { label: boolean; playlist?: boolean } = { label: true },
+  opts: { label: boolean; playlist?: boolean; started?: LiveSummaryRes['started'] } = { label: true },
 ): LiveSummaryRes {
   const r = state.mode === 'live' ? state.resolved : undefined;
   const cue = r && state.live !== undefined ? state.cues[state.live] : undefined;
@@ -602,6 +616,7 @@ export function liveSummary(
     ...(r && opts.playlist !== false ? { playlistId: r.playlist.id, playlistName: r.playlist.name } : {}),
     ...(opts.label && cue?.label ? { liveLabel: cue.label.slice(0, 1000) } : {}),
     lockedPresentationIds: r ? [...locked] : [],
+    ...(r && opts.started ? { started: opts.started } : {}),
   });
 }
 
@@ -720,9 +735,23 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
   });
   route('GET', '/live', 'live', 'full', 'booth', async () => ({ seq: live.state.seq, state: live.state }));
   // `edit` admits both session roles (an operate session satisfies it too); never output tokens.
+  const startedFor = (req: FastifyRequest): LiveSummaryRes['started'] => {
+    const s = live.aside.started;
+    if (!s || s.playlistId !== live.state.resolved?.playlist.id) return undefined;
+    const me = whoOf(req.principal, req.ip);
+    const by = s.who?.booth?.name ?? s.who?.person;
+    return {
+      ...(s.at === undefined ? {} : { at: s.at }),
+      ...(by ? { by: by.slice(0, 200) } : {}),
+      here: !!s.who && (s.who.booth ? s.who.booth.id === me.booth?.id : s.who.session === me.session),
+    };
+  };
   route('GET', '/live/summary', 'decks', 'view', 'filtered', async (req): Promise<LiveSummaryRes> => {
     const locked = live.locks().presentations;
-    if (mayBooth(req.viewer)) return liveSummary(live.state, locked, { label: !isCapped(req.principal) });
+    if (mayBooth(req.viewer)) {
+      const full = !isCapped(req.principal);
+      return liveSummary(live.state, locked, { label: full, started: full ? startedFor(req) : undefined });
+    }
     // Someone without Booth learns that a service runs and which of the decks they see are held by it, no more.
     const state = live.state;
     const seen = new Set(locked.size ? await ctx.seenOf(req.viewer, [...locked]) : []);
@@ -736,10 +765,12 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
     const r = live.state.mode === 'live' ? live.state.resolved : undefined;
     return r ? { manifestId: r.manifestId, files: r.files, resolved: r } : null;
   });
-  const submit = async (cmd: unknown, id: string | undefined) => {
+  const submit = async (req: FastifyRequest, cmd: unknown, id: string | undefined) => {
     const c = validate(LiveCommand, cmd, 'event');
     try {
-      return { seq: await live.submitQueued(c as never, { role: 'operate', id }) };
+      return {
+        seq: await live.submitQueued(c as never, { role: 'operate', id, who: whoOf(req.principal, req.ip) }),
+      };
     } catch (e) {
       if (e instanceof LiveRejection) throw new HttpError(409, 'rejected', e.message);
       throw e;
@@ -754,9 +785,9 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
     const body = (req.body ?? {}) as { event?: unknown };
     if (body && typeof body === 'object' && 'event' in body) {
       const b = validate(LiveEventsBody, body);
-      return submit(b.event, b.id);
+      return submit(req, b.event, b.id);
     }
-    return submit(body, undefined);
+    return submit(req, body, undefined);
   });
   route('POST', '/actions', 'operate', 'full', 'booth', async (req) => {
     const a = validate(ActionBody, req.body);
@@ -765,7 +796,7 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
       newId,
     });
     if (!ev) return { seq: live.state.seq, ignored: true };
-    return submit(ev, `action:${a.id}`);
+    return submit(req, ev, `action:${a.id}`);
   });
   route('GET', '/health', 'public', 'view', 'none', async () => ({
     ok: true,
@@ -1598,6 +1629,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     lib.emit([{ kind: 'playlist', id, rev: saved.rev, entity: saved }]);
     return { playlist: saved, leftOut } satisfies PlaylistRestoreRes;
   });
+  // A service that ended on the operator's PC while the hub was away: what was changed in it. The hub does this itself for
+  // the services it runs (`LiveService.keepFixes`).
+  route('POST', '/service-fixes', 'operate', 'full', 'booth', async (req, reply) => {
+    const fixes = validate(LiveFixes, req.body);
+    await saveLiveFixes(hub, { fixes, viewer: req.viewer, savedBy: by(req) });
+    return reply.code(204).send();
+  });
   // The same items for another day. The hub copies them, so a phone, which may not make a timer or an action, can too.
   route('POST', '/playlists/:id/copy', 'edit', 'light', 'filtered', async (req, reply) => {
     const to = validate(PlaylistCopyBody, req.body ?? {});
@@ -2189,10 +2227,14 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       ? (v as Output[]).map(({ token: _t, ...o }) => o)
       : v;
   });
-  route('PUT', '/settings/:key', 'operate', 'full', 'none', async (req) => {
+  const settingsKey = (req: FastifyRequest): SettingsKey => {
     const key = params(req).key as SettingsKey;
     if (!SETTINGS_KEYS.includes(key)) throw notFound(`Unknown setting ${key}`);
-    let value = validate(SETTINGS_BODY[key], req.body, key) as Settings[SettingsKey];
+    return key;
+  };
+  /** Checks a settings document as whoever sends it may save it, and saves it. */
+  const saveSetting = (req: FastifyRequest, key: SettingsKey, sent: unknown) => {
+    let value = sent as Settings[SettingsKey];
     if (key === 'outputs') {
       if (!Array.isArray(value)) throw badRequest('outputs must be an array');
       const cur = new Map(lib.getSetting('outputs').map((o) => [o.id, o]));
@@ -2210,7 +2252,61 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       assertOneAudioMaster(value as Output[]);
     }
     checkSharedMedia(lib, req.viewer, value, lib.getSetting(key));
-    return lib.putSetting(key, value);
+    return lib.putSetting(key, value, by(req));
+  };
+  route('PUT', '/settings/:key', 'operate', 'full', 'none', async (req) => {
+    const key = settingsKey(req);
+    return saveSetting(req, key, validate(SETTINGS_BODY[key], req.body, key));
+  });
+  // What the pages send (design/39 step 0): the document as it was when the change was made, and with the change. Only
+  // the change goes in, so two people who save different things in one document both keep theirs.
+  route('PATCH', '/settings/:key', 'operate', 'full', 'none', async (req) => {
+    const key = settingsKey(req);
+    const { base, value } = validate(SettingsChange, req.body);
+    const [was, is] = [base, value].map((v) => validate(SETTINGS_BODY[key], v, key));
+    return writeTx(lib.db, () => {
+      const now = lib.getSetting(key);
+      const next = mergeById<unknown>(was, is, now);
+      return saveSetting(
+        req,
+        key,
+        key === 'outputs' ? oneAudioMaster(is as Output[], next as Output[]) : next,
+      );
+    });
+  });
+  route('GET', '/settings/:key/revisions', 'operate', 'full', 'none', async (req) =>
+    savedByName(req.viewer, lib.settingsHistory.list(settingsKey(req))),
+  );
+  route('POST', '/settings/:key/restore/:rev', 'operate', 'full', 'none', async (req) => {
+    const key = settingsKey(req);
+    return writeTx(lib.db, () => {
+      let value: unknown = lib.settingsHistory.revision(key, Number(params(req).rev), lib.getSetting(key));
+      const there = (id: string | undefined) => !id || !!lib.media.get(id);
+      if (key === 'looks') {
+        const old = (value as Look[]).map(({ holdingMediaId, ...l }) =>
+          there(holdingMediaId) && holdingMediaId ? { ...l, holdingMediaId } : l,
+        );
+        // A look made since that a screen uses stays.
+        const used = new Set(lib.getSetting('outputs').map((o) => o.lookId));
+        const ids = new Set(old.map((l) => l.id));
+        value = [...old, ...lib.getSetting('looks').filter((l) => used.has(l.id) && !ids.has(l.id))];
+      } else if (key === 'outputs') {
+        const looks = new Set(lib.getSetting('looks').map((l) => l.id));
+        const lost = (value as Output[]).find((o) => !looks.has(o.lookId));
+        if (lost)
+          throw conflict(
+            `“${lost.name}” had a look that was deleted since. Restore an earlier version of the looks first.`,
+          );
+      } else if (key === 'general') {
+        const { logoMediaId, defaultThemeId, ...g } = value as Settings['general'];
+        value = {
+          ...g,
+          ...(logoMediaId && there(logoMediaId) ? { logoMediaId } : {}),
+          ...(defaultThemeId && lib.themes.get(defaultThemeId) ? { defaultThemeId } : {}),
+        };
+      }
+      return saveSetting(req, key, value);
+    });
   });
   route('POST', '/outputs/:id/token/rotate', 'operate', 'full', 'none', async (req) => {
     const id = params(req).id!;

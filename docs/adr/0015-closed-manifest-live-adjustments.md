@@ -51,3 +51,11 @@ From a stress test of 0.15.0 and 0.16.0:
   (`select`): an item skipped and included again, or a slide hidden and shown again, is where Space goes. It used
   to be recomputed only when the armed cue itself had just been skipped or hidden, so including an item again left
   Space pointing past it.
+
+## Amendment (0.35.0)
+
+**The hub saves the adjustments, not the page** ([design/39](../design/39-rooms-and-versions.md) step 0). The browser that pressed End service
+used to save them afterwards, so closing it lost them. The hub now does it at End service, or when another playlist takes the
+service's place, and keeps them until the library has them. It compares three versions: what somebody else changed in the library
+since the service went live stays, and only what was changed live is written. A deck that Booth may only view is not written, and
+the page says so. A service that ended on the operator's PC without the hub hands them over when the hub is back.

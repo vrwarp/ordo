@@ -1,3 +1,4 @@
+import { mergeById } from '@ordo/domain';
 import type { Settings } from '@ordo/protocol';
 import { create } from 'zustand';
 import { same } from '../lib/jsonEqual.ts';
@@ -44,37 +45,6 @@ export const PAGE_LABELS: Record<string, string> = {
   general: 'General settings',
   pins: 'PINs and phones settings',
 };
-
-type WithId = { id: string };
-
-/**
- * The draft on top of what the hub holds now: a field the user changed keeps the change, every other field follows
- * the hub (a mute, a new default theme, a screen placed by Launch), so a later Save does not undo it. The lists of
- * screens and of looks go item by item, by id.
- */
-export function rebaseDraft<T>(base: T, draft: T, remote: T): T {
-  if (Array.isArray(draft)) {
-    const byId = (list: T) => new Map((list as WithId[]).map((x) => [x.id, x]));
-    const b = byId(base);
-    const d = byId(draft);
-    const r = byId(remote);
-    const kept = (draft as WithId[]).map((x) => {
-      const was = b.get(x.id);
-      const now = r.get(x.id);
-      return was && now ? rebaseDraft(was, x, now) : x;
-    });
-    return [...kept, ...(remote as WithId[]).filter((x) => !b.has(x.id) && !d.has(x.id))] as T;
-  }
-  const was = base as Record<string, unknown>;
-  const now = remote as Record<string, unknown>;
-  const out = { ...(draft as Record<string, unknown>) };
-  for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) {
-    if (!same(was[k], out[k])) continue;
-    if (now[k] === undefined) delete out[k];
-    else out[k] = now[k];
-  }
-  return out as T;
-}
 
 function labelFor(key: keyof Settings, page: string): string {
   return PAGE_LABELS[page] ?? PAGE_LABELS[DEFAULT_PAGE[key]] ?? `${key} settings`;
@@ -164,7 +134,7 @@ export async function saveSettingsDraft<K extends keyof Settings>(key: K, quiet 
   if (st?.dirty) syncRegistry(savingEntry, key);
 
   try {
-    await saveSettings(key, value);
+    await saveSettings(key, value, st?.base ?? remote);
     // Check if further edits happened while the PUT was in flight.
     const cur = useSettingsDraftStore.getState().entries[key] as SettingsEntry<K> | undefined;
     const latestRemote = useLibrary.getState().data.settings[key];
@@ -208,12 +178,12 @@ export async function saveScreensDraft(): Promise<boolean> {
   if (!dirty('looks') && !dirty('outputs')) return true;
   if (dirty('looks') && dirty('outputs')) {
     const now = useLibrary.getState().data.settings;
-    const looks = useSettingsDraftStore.getState().entries.looks!.draft;
+    const { draft: looks, base } = useSettingsDraftStore.getState().entries.looks!;
     const kept = now.looks.filter(
       (l) => !looks.some((x) => x.id === l.id) && now.outputs.some((o) => o.lookId === l.id),
     );
     try {
-      await saveSettings('looks', [...looks, ...kept]);
+      await saveSettings('looks', [...looks, ...kept], base);
     } catch (e) {
       toast(`Could not save: ${errorText(e)}`, 'error');
       return false;
@@ -255,7 +225,7 @@ export function restoreSettingsDraftFromJournal<K extends keyof Settings>(
   page?: string,
 ): void {
   const remote = useLibrary.getState().data.settings[key];
-  const rebased = base === undefined ? draft : rebaseDraft(base, draft, remote);
+  const rebased = base === undefined ? draft : mergeById(base, draft, remote);
   if (same(rebased, remote)) {
     journalRemove(`settings:${key}`);
     return;
@@ -337,7 +307,7 @@ useLibrary.subscribe((st, prev) => {
       continue;
     }
     if (same(prev.data.settings[key], remote)) continue;
-    const next = { ...e, base: remote, draft: rebaseDraft(e.base, e.draft, remote) } as SettingsEntry;
+    const next = { ...e, base: remote, draft: mergeById(e.base, e.draft, remote) } as SettingsEntry;
     if (same(next.draft, remote)) {
       revertSettingsDraft(key);
       continue;

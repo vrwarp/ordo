@@ -1,4 +1,4 @@
-import type { Settings } from '@ordo/protocol';
+import type { Settings, SettingsKey } from '@ordo/protocol';
 import { useCallback } from 'react';
 import { useLibrary } from '../../state/library.ts';
 import {
@@ -11,6 +11,7 @@ import {
   useSettingsDraftStore,
 } from '../../state/settingsDrafts.ts';
 import { screensProblem } from './lookParts.ts';
+import { SettingsHistory } from './SettingsHistory.tsx';
 
 /**
  * Draft of one settings document with explicit Save / Revert, backed by `settingsDrafts` so switching
@@ -83,6 +84,8 @@ export function SaveBar(props: {
   also?: string[];
   /** Why the page cannot be saved as it stands. */
   problem?: string;
+  /** The document this page shows. */
+  of: SettingsKey;
 }) {
   const { dirty, saving, problem } = props;
   const also = dirty && props.also?.length ? ` (also on ${props.also.join(' and ')})` : '';
@@ -93,6 +96,7 @@ export function SaveBar(props: {
         {dirty ? (problem ?? `Unsaved changes${also}`) : 'No changes'}
       </span>
       <span className="spacer" />
+      <SettingsHistory of={props.of} />
       <button type="button" className="small ghost" disabled={!dirty || saving} onClick={props.onRevert}>
         Revert
       </button>
