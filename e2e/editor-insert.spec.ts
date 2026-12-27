@@ -125,7 +125,7 @@ test("a gallery does not repeat its button's name, nothing in it is cut off, and
   const paint = (name: string) =>
     isl.getByRole('button', { name, exact: true }).evaluate((el) => getComputedStyle(el).backgroundColor);
   const idle = await paint('Table');
-  for (const name of ['Shape', 'Line', 'Table', 'Chart']) {
+  for (const name of ['Shape', 'Line', 'Table', 'Chart', 'Countdown']) {
     await isl.getByRole('button', { name, exact: true }).click();
     const g = page.getByRole('dialog', { name, exact: true });
     await expect(g).toBeVisible();

@@ -120,7 +120,7 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
 }) => {
   test.setTimeout(300_000);
   const p = await deck('IW', [{ id: 's1', objects: [title('title', 'Welcome')] }]);
-  // Wide enough for all eight entries on the island (none folded into More…; K's Chart is the eighth, last).
+  // Wide enough for every entry on the island (none folded into More…).
   await page.setViewportSize({ width: 1920, height: 1000 });
   await openEditor(page, PORT, p.id, { edopts: ED1_CLOSE_OFF });
   const isl = island(page);
@@ -129,7 +129,17 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
   const islandWords = (await isl.locator('[data-insert-kind]').allInnerTexts()).map((t) =>
     t.replace(/^\+ /, '').trim(),
   );
-  expect(islandWords).toEqual(['Text', 'Image', 'Video', 'Shape', 'Line', 'Table', 'WordArt', 'Chart']);
+  expect(islandWords).toEqual([
+    'Text',
+    'Image',
+    'Video',
+    'Shape',
+    'Line',
+    'Table',
+    'WordArt',
+    'Chart',
+    'Countdown',
+  ]);
   await page.keyboard.press('Control+k');
   const pal = page.getByRole('dialog', { name: 'Command palette' });
   await pal.locator('input').fill('Insert:');
