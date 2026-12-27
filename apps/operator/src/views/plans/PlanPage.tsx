@@ -449,7 +449,15 @@ function Pic({
     <span
       className="compact-tile"
       aria-hidden="true"
-      style={src ? { backgroundImage: `url("${src}")` } : undefined}
-    />
+      style={
+        src
+          ? { backgroundImage: `url("${src}")` }
+          : it.kind === 'loop'
+            ? { display: 'grid', placeItems: 'center' }
+            : undefined
+      }
+    >
+      {it.kind === 'loop' && <Icon name="loop" size={18} />}
+    </span>
   );
 }

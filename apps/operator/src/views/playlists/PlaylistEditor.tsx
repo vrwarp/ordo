@@ -46,6 +46,7 @@ import {
   cueKindLabel,
   itemKindLabel,
   itemNumbers,
+  itemSubtitle,
   itemTitle,
   renamedHeader,
 } from '../../lib/playlistItems.ts';
@@ -158,8 +159,8 @@ export function SelectedItemSlidePreview({
         <span className="small bold ellipsis grow">
           {itemTitle(item, op)}{' '}
           <span className="muted" style={{ fontWeight: 400 }}>
-            {(item.kind === 'presentation' || (item.kind === 'loop' && cues.length > 0)) &&
-              `· ${cues.length} ${cues.length === 1 ? 'slide' : 'slides'}`}
+            {item.kind === 'presentation' && `· ${cues.length} ${cues.length === 1 ? 'slide' : 'slides'}`}
+            {item.kind === 'loop' && `· ${itemSubtitle(item, op)}`}
           </span>
         </span>
         {isSong && presentation && presentation.sections.length > 0 && item.kind === 'presentation' && (
@@ -774,8 +775,7 @@ export function PlaylistEditor(props: {
                     {it.kind === 'loop' && (
                       <button
                         type="button"
-                        className="ghost icon-btn"
-                        style={{ width: 18, height: 18, minHeight: 18 }}
+                        className="ghost icon-btn loop-toggle"
                         aria-expanded={open}
                         aria-label={open ? 'Hide what is in the loop' : 'Show what is in the loop'}
                         onClick={(e) => {

@@ -1054,7 +1054,8 @@
   }
 
   /* Hover-revealed row actions on desktop (always visible on focus-within) */
-  .row-hover-actions {
+  .row-hover-actions,
+  .pl-item:not(:hover):not(:focus-within) .row-hover-actions:disabled {
     opacity: 0;
     transition: opacity 0.1s ease;
   }
