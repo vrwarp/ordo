@@ -126,7 +126,9 @@ What needs care:
   screen is closed, cannot play the file, or no output is the audio master, no report comes and the loop would stand still. So a video in a
   loop also has a latest time: its length plus 2 s, or 10 minutes where the length is not known. It is the cue's `autoAdvanceMs`,
   counted from `startedAt` and not while paused. `autoAdvance` looks only at the slide layer today and must learn this. Whichever
-  comes first moves on; a report that comes after that is refused as stale already (`hub/src/live.ts`).
+  comes first moves on; a report that comes after that is refused as stale already (`hub/src/live.ts`),
+  because it names another cue. A loop of a single video has the same cue every round, so there the report must also say which
+  start it belongs to (`startedAt`), or a late one would cut the next round short.
 - **Sound.** A video with sound pauses the loop's music, and the next entry lets it go on from there. The state for that exists
   (`paused` with `positionMs`, as F8 uses it); new is only who asks for it. Music that the operator paused stays paused. A video that has no
   sound, or is turned down to nothing, leaves the music alone.
