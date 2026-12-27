@@ -2,6 +2,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
+import pptxgen from 'pptxgenjs';
 import { shownSlideCue } from './helpers.ts';
 import { decodePng } from './png.ts';
 import { portOf } from './ports.ts';
@@ -362,8 +363,8 @@ test('the Pages demo: generated backgrounds, switched on and chosen without a re
 });
 
 /**
- * PowerPoint in the Pages demo (design/26, design/27 §2 "Where the deck is parsed"): a public deck of the
- * golden corpus with a 3-D chart, imported as editable slides, is parsed in the operator's import worker for a
+ * PowerPoint in the Pages demo (design/26, design/27 §2 "Where the deck is parsed"): a deck with a 3-D
+ * chart of cylinders, imported as editable slides, is parsed in the operator's import worker for a
  * hub without LibreOffice and built by the demo with the import core: the chart's slide is partly drawn and
  * says what is missing, with no "Object Not Available in Demo" overlay; a deck imported as pictures shows
  * the demo's placeholder pages, each with the editor's stage pill.
@@ -381,11 +382,22 @@ test('the Pages demo imports PowerPoint without LibreOffice: classes, missing li
   });
   const pptx = page.locator('input[type=file][accept*=".pptx"]');
 
-  // Editable: the chart's slide is hybrid, its chart listed as not drawn; nothing stands in for it. A 3-D chart:
-  // ordo draws a 2-D bar, column, pie or line chart itself since 0.15.0 (track K, CHART_ON; the census moved
-  // chart_2d_basic to native), but not a 3-D one, which `readChart` leaves to LibreOffice.
+  // Editable: the chart's slide is hybrid, its chart listed as not drawn; nothing stands in for it. Cylinders: ordo
+  // draws 3-D charts of boxes itself since 0.32.0 (CHART_PPT_ON; the census moved chart_3d_column to native), but not
+  // these, which `readChart` leaves to LibreOffice.
+  const p = new pptxgen();
+  p.layout = 'LAYOUT_WIDE';
+  p.addSlide().addChart(
+    p.ChartType.bar3d,
+    [{ name: 'Gifts', labels: ['Jan', 'Feb', 'Mar'], values: [3, 5, 2] }],
+    { bar3DShape: 'cylinder', x: 2, y: 1.6, w: 9, h: 5 },
+  );
   await page.locator('input[name="pptx-import-mode"][value="native"]').check();
-  await pptx.setInputFiles(resolve('reference/golden-pptx/challenging-features/charts/chart_3d_column.pptx'));
+  await pptx.setInputFiles({
+    name: 'chart_3d_cylinder.pptx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    buffer: (await p.write({ outputType: 'nodebuffer' })) as Buffer,
+  });
   const card = page.locator('[data-pptx-import]').first();
   await expect(card.getByText(/^Done$/)).toBeVisible({ timeout: 60_000 });
   await expect(card.locator('[data-class="hybrid"]')).toHaveText(/1/);
@@ -395,7 +407,7 @@ test('the Pages demo imports PowerPoint without LibreOffice: classes, missing li
   await expect(card.locator('[data-import-notes]')).toContainText('Parsed in this browser');
   const stored = await page.evaluate(async () => {
     const list = (await (await fetch('/api/v1/presentations')).json()) as { id: string; title: string }[];
-    const p = list.find((x) => x.title === 'chart_3d_column')!;
+    const p = list.find((x) => x.title === 'chart_3d_cylinder')!;
     const full = await (await fetch(`/api/v1/presentations/${p.id}`)).json();
     const media = (await (await fetch('/api/v1/media')).json()) as { id: string; name: string }[];
     return { p: full, fallback: media.filter((m) => /Demo Fallback/.test(m.name)).map((m) => m.id) };
