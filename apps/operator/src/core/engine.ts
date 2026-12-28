@@ -405,7 +405,11 @@ export class CoreEngine {
         onNotice: (n) => this.notice(n),
         resolveLocal: (playlistId, given) => this.resolveLocal(playlistId, given),
         mayTakeOver: () => this.screensHere(),
-        audioMaster: () => this.lib.settings.outputs.find((o) => o.audioMaster && o.kind !== 'stage')?.id,
+        // A show in Decks plays in a window of its own, which is none of the church's screens.
+        audioMaster: () =>
+          this.role === 'edit'
+            ? undefined
+            : this.lib.settings.outputs.find((o) => o.audioMaster && o.kind !== 'stage')?.id,
         now: this.now,
         onEnded: (e) => this.onEndedHere(e),
         onEndedThere: (service) =>
