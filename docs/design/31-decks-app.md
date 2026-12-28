@@ -14,8 +14,8 @@ Packages and apps involved:
 Status: phases A and B are built (2026-12-24; §4.1, §4.2), without their gates: no trial with two people, no external scan,
 no check in PowerPoint itself. Phase E is built (2026-12-25; §4.8), also without its gate. Of phase C, W7
 and most of W9 are built; left are shows without the internet (W8), Rehearse, handouts and "Download the original" (W9). Of phase D, adding a
-deck to a service (from Booth) and saving and importing during one ([design/39](39-rooms-and-versions.md)) are built; left are "Update to
-latest" and "The speaker drives" (W10). §4.9 has the order. The journeys J1 to J23 are in
+deck to a service (from Booth) and saving and importing during one ([design/39](39-rooms-and-versions.md)) and taking the result into it
+([design/42](42-running-without-the-hub.md) step 7) are built; left is "The speaker drives" (W10). §4.9 has the order. The journeys J1 to J23 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
 this document, which put a Present mode inside the operator app.
 
@@ -271,7 +271,9 @@ prevents loss, so a lock that fails never costs work.
   come along and "Repeat" (design/37 §5) works from it too. A drawn countdown (design/38) has two pictures and `manifestFiles` lists the
   one the screens need; its small picture for the presenter view and the slide list (`stillFile`) has to be added.
   A service on "This computer only" does the same for a playlist, for those who have Booth (design/39 §4); a speaker with only Decks
-  has nothing yet. To check first: that Decks opens, and knows who it is, on a computer that was off and has no internet.
+  has nothing yet. Since 0.41.0 Booth has "Get ready" for every
+  session to come (`core/ready.ts`) and cold-start tests (`e2e/venue-laptop.spec.ts`); Decks has neither. So W8 is that check and
+  download for a deck, and the same cold start in Decks: that it opens, and knows who it is, on a computer that was off.
 - **Size.** 4 and the decision record.
 
 ### W9. PowerPoint habits, and rehearsal (J9, J10, J12)
@@ -289,20 +291,16 @@ prevents loss, so a lock that fails never costs work.
 - **Add to a service.** _Done, from Booth's side (design/34 §4.4)._ Share in Decks offers Booth, and the playlist lists a person's own
   decks with "Share with Booth and add". Booth gets the deck itself and not a copy. Decks has no list of playlists.
 - **Edits and late decks during a service.** _Saving and importing: done in 0.36.0 (ADR 0034)._ A service keeps the versions it began
-  with, so a change shows only after End service and Go live, or as a live text fix.
-- **Update to latest.** Left of the above, and design/39's own small answer to it (§9, "Not in the plan"): whoever runs the service presses
-  it, and the running service takes the newest versions without a clear frame. A saved deck never does this by itself (owner, 2026-12-27).
-  The carry-over is built for shows (`takeNewer`, `carry.ts`, `goLive.keep`); a service needs besides:
-  - words fixed live go into the decks first, merged as at End service, or the update would undo them;
-  - the new versions and files are pinned, the old ones kept until the service ends, and its record says what was shown;
-  - prepared beside the running service, for one room and for "This computer only" as well;
-  - a deck may be in a loop as well as in an item of its own (`decksOf`), and a running loop stays where it is.
+  with until whoever runs it takes the new one (next point).
+- **Update to latest.** _Done in 0.41.0 (design/42 step 7), as "Add to this service" and "Replace"._ What is on the screens stays until the
+  next GO, with the hub and without it. A saved deck still never does this by itself (owner, 2026-12-27).
 - **The speaker drives.** Booth marks an item "Speaker drives" and shows a short code; the speaker enters it in
   Decks and gets the presenter view of W7 for that item. Decks sends "go to cue N, expecting M"; the booth computer
   decides, as for a Stream Deck press, and drops anything late, repeated or outside the item. Booth's keys always
   win, and one key takes the item back. Decks draws the slides from its own copy of the library, so it needs from
   the hub only the item's position. Only for a deck played by hand: a loop plays itself. The code
-  belongs to one room's service (design/39 §4), and to a Shared one: "This computer only" takes no one else's presses. Reverses a "Not now" of design/28 §11.
+  belongs to one room's service (design/39 §4), and to a Shared one: "This computer only" takes no one else's presses. iPads that follow Booth (ADR 0038) are
+  paired by a code already, and may not change slides; this would be the first that may. Reverses a "Not now" of design/28 §11.
 - **Size.** 13 and two decision records.
 
 ### W11. Beyond the team (J11, J12, J13)
@@ -670,14 +668,17 @@ do Clear all, Logo and the end; a slide that turns by itself does not. A click w
 - **Media and fonts** the held slide needs stay in the show's copy even when the new deck has them no longer.
 - Services are not updated this way: it is a show's only, and what a service may change about itself waits while a slide is held.
 
-### 4.9 What is left, and in which order (2026-12-28)
+### 4.9 What is left, and in which order (2026-12-28, at 0.41.0)
 
-1. **Update to latest** (W10). Small next to the rest, and the one gap left on a Sunday: slides that arrive after pre-service began.
-2. **Shows without the internet** (W8).
+1. **A review of what 0.40.0 opened to guests**: drop-off links, edit passes, codes for another computer. It belongs to phase B's gate, the
+   outside look at links, which was never done; there is no design document for it yet.
+2. **Shows without the internet** (W8). Smaller than planned, since Booth has the parts.
 3. **Download the original** (W9). The hub keeps the file already (`source.fileId`).
 4. **Rehearse** (W9).
 5. **Handouts** (W9).
 6. **The speaker drives** (W10). The largest; after rooms have carried a real Sunday.
+
+Beside these, by hand and not by code: design/42 §7 on the laptop that goes along, and the gates of phases A, B and E.
 
 ## 5. What changes for Booth
 
