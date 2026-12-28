@@ -152,7 +152,7 @@ function OneService({
       }
     >
       <p className="muted" style={{ marginTop: 0 }}>
-        {whenRun(of)}. These are the slides it began with, whatever was changed since.
+        {whenRun(of)}. These are its slides as they were then, with what was fixed during the service.
       </p>
       {failed && <div className="banner red">{failed}</div>}
       {!copy && !failed && <span className="muted">Loading…</span>}

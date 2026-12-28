@@ -437,7 +437,7 @@ _Done when_ a service from two months ago can be opened as it was, although its 
 
 _Built._ Tests: `apps/hub/test/history.test.ts`, `e2e/history.spec.ts`.
 
-- **Playlists → Past services…** lists what was run in the last year, with its room and times, and shows its slides as they were. From it comes a new playlist, either **with these slides** (a deck
+- **Playlists → Past services…** lists what was run in the last year, with its room and times, and shows its slides as they were at the end, live fixes included. From it comes a new playlist, either **with these slides** (a deck
   that was changed or deleted since is made again beside today's, named "(as on …)"; unchanged ones are used as they are) or **with today's slides**.
 - A deck whose owner has made it private since is left out of the record for everybody ([design/34](34-accounts-and-access.md)).
 - **Library → Trash** has decks, playlists and media for 30 days, with accounts or without. A clip in the trash keeps its file.
