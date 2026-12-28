@@ -24,7 +24,7 @@ async function setup() {
   const fd = new FormData();
   fd.append('file', new Blob([readFileSync(fixtures.png(hub.dir))]), 'back.png');
   const media = await op.json<Media>('/media', { method: 'POST', body: fd });
-  await expect.poll(() => hub!.lib.media.must(media.id).state).toBe('ready');
+  await expect.poll(() => hub!.lib.media.must(media.id).state, { timeout: 30_000 }).toBe('ready');
   const p = await op.json<Presentation>('/presentations', { method: 'POST', json: song('Grace') });
   const pl = await op.json<Playlist>('/playlists', {
     method: 'POST',

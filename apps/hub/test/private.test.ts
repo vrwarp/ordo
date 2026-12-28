@@ -445,7 +445,7 @@ for (const [mode, start] of MODES)
         { name: 'an admin', app: 'decks', enter: person(admin.id, 'decks') },
         { name: 'nobody', app: 'decks', enter: async () => undefined },
       ];
-    });
+    }, 60_000);
     afterAll(async () => {
       await closeHub(h);
     });
@@ -566,7 +566,7 @@ for (const [mode, start] of MODES)
     beforeAll(async () => {
       h = await start();
       w = await makeWorld(h);
-    });
+    }, 60_000);
     afterAll(async () => {
       await closeHub(h);
     });

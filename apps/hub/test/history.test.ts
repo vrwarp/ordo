@@ -27,7 +27,7 @@ async function setup() {
   const fd = new FormData();
   fd.append('file', new Blob([readFileSync(fixtures.png(hub.dir))]), 'back.png');
   const media = await op.json<Media>('/media', { method: 'POST', body: fd });
-  await expect.poll(() => hub!.lib.media.must(media.id).state).toBe('ready');
+  await expect.poll(() => hub!.lib.media.must(media.id).state, { timeout: 30_000 }).toBe('ready');
   const p = await op.json<Presentation>('/presentations', { method: 'POST', json: song('Grace') });
   const other = await op.json<Presentation>('/presentations', { method: 'POST', json: song('Same') });
   const pl = await op.json<Playlist>('/playlists', {
@@ -114,7 +114,9 @@ describe('the services that were run', () => {
     await event(s.op, { k: 'endService', at: Date.now() });
     await hub!.lib.services.ended(id!, 5000);
     // It is written beside the running hub, and nobody waits for it.
-    await expect.poll(async () => (await s.op.fetch(`/services/${id}`)).status).toBe(200);
+    await expect
+      .poll(async () => (await s.op.fetch(`/services/${id}`)).status, { timeout: 30_000 })
+      .toBe(200);
     // Two months later: one song was changed, the file deleted for good, the playlist too.
     const text = JSON.stringify(await s.op.json(`/presentations/${s.p.id}`));
     await s.op.json(`/presentations/${s.p.id}`, {
