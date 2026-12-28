@@ -120,7 +120,7 @@ export class Laptop {
       const box = page.getByRole('checkbox').first();
       if (await box.count()) await box.setChecked(keep);
       await pin.fill('246810');
-      await page.getByRole('button', { name: 'OK' }).click();
+      await page.getByRole('button', { name: 'OK', exact: true }).click();
     }
     await expect(launch).toBeVisible({ timeout: 40_000 });
     return page;

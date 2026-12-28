@@ -93,6 +93,7 @@ function sender(l: InstanceType<typeof WaitingList>) {
         log: () => undefined,
         toast: (t) => toasts.push(t),
         file: async () => new Blob(['x']),
+        row: (it) => it.id,
         took: (s) => took.push(s.entity),
       }),
   };

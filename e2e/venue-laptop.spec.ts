@@ -148,7 +148,7 @@ test('T2.6 the sign-in has ended when the hub returns: the service goes on, and 
     await expect(pin).toBeVisible({ timeout: 40_000 });
     expect(await cuesSeen(out)).toEqual([0]);
     await pin.fill('246810');
-    await l.page.getByRole('button', { name: 'OK' }).click();
+    await l.page.getByRole('button', { name: 'OK', exact: true }).click();
     await expect(pin).toHaveCount(0);
     await go(l.page);
     await shows(out, 1);

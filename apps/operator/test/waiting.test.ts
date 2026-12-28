@@ -154,6 +154,9 @@ describe('sending it to the hub', () => {
         may: () => may,
         now: () => Date.now(),
         log: () => undefined,
+        file: async () => undefined,
+        row: (it) => it.id,
+        took: () => undefined,
         toast: (t) => toasts.push(t),
       });
     return { list, toasts, send, allow: (on: boolean) => (may = on) };
