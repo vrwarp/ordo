@@ -1053,8 +1053,8 @@ One afternoon, on the band's own iPads, with a page made for it. Each line can c
 
 ## To be answered by the band
 
-1. **Where do their PDFs come from,** and in how many keys can they get them? Both kinds of chart are built, so this no longer decides what, only
-   which is tried first with real songs.
+1. **Which songs do they have as PDF only,** and in how many keys can they get them? The band shifts keys, which WorshipTools cannot do with a
+   PDF, so what they read is most likely chords over words. Both kinds of chart are built; chord charts are tried first with real songs.
 2. **Does anybody draw on charts?** They lose the most.
 3. **Who turns the pages today?** Each alone, a leader's iPad, or the slides? It decides how early W14 comes.
 4. **Do they practise with someone in the booth?** The same.
