@@ -1,6 +1,6 @@
 # The worship team's journeys
 
-`docs/prd/15` has 36 journeys with 318 steps and failures. These files keep what was decided about each, and make three things from it.
+`docs/prd/15` has 36 journeys with 317 steps and failures. These files keep what was decided about each, and make three things from it.
 
 | File             | What it is                                                                                     |
 | ---------------- | ---------------------------------------------------------------------------------------------- |

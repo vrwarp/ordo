@@ -383,7 +383,7 @@ const F = {
   'W4.1': () =>
     plan(
       { m: { 4: ['Changed'] } },
-      ask('It Is Well: key for this Sunday', opts('A', 'B♭', ['B'], 'C', 'D: the song’s own'), ['Use B']),
+      ask('It Is Well: key for this Sunday', opts('A', 'B♭', ['B'], 'C', 'D: the song’s own')),
     ),
   'W4.2': () => shot('W4.2', 'The demo: this Sunday the chorus comes again at the end'),
   'W4.3': () =>
@@ -662,10 +662,11 @@ const F = {
   'W10.a': () =>
     plan(
       { act: 'Ready for the band' },
-      ask('Give someone this set?', '<p>Only this set, and only until this evening. No account.</p>', [
-        'Show the code',
-        'Not now',
-      ]),
+      ask(
+        'Scan this for Sunday’s set',
+        '<p class="huge">K7QM-4XH2P</p><p>Only this set, and only until this evening. No account.</p>',
+        ['Done'],
+      ),
     ),
   'W10.b': () => paper({ num: 1, top: 'Printed 8:20 · Bass · Sunday, January 3' }),
   'W10.c': () =>
@@ -750,20 +751,11 @@ const F = {
       st: 'Practice',
       songs: [SET[2], SET[3]],
     }),
-  'W12.f': () =>
-    practice(
-      {},
-      ask(
-        'G/B',
-        '<svg class="neck" viewBox="0 0 120 130" aria-label="Where the fingers go"><path d="M10 20H110M10 45H110M10 70H110M10 95H110M10 120H110M10 20V120M30 20V120M50 20V120M70 20V120M90 20V120M110 20V120" stroke="currentColor"/><circle cx="30" cy="57" r="8"/><circle cx="90" cy="82" r="8"/><circle cx="110" cy="82" r="8"/></svg>',
-        ['Close'],
-      ),
-    ),
-  'W12.g': () => well({ f: 'none', says: 'The whole set · 14:20' }),
-  'W12.h': () => practice({ words: 1 }, say('Record myself: not dependable in a web app yet.')),
-  'W12.i': () =>
+  'W12.f': () => well({ f: 'none', says: 'The whole set · 14:20' }),
+  'W12.g': () => practice({ words: 1 }, say('Record myself: not dependable in a web app yet.')),
+  'W12.h': () =>
     practice({}, say('The church’s own recording, in B, at 80%. It may stop when you leave ordo.', ['Stop'])),
-  'W12.j': () =>
+  'W12.i': () =>
     list({
       t: 'Recordings',
       rows: [
@@ -771,11 +763,11 @@ const F = {
         ['Without the guitar', 'A service for practice tracks', '↗'],
       ],
     }),
-  'W12.k': () => practice({ at: 1, says: 'Held' }, say('Touch to go on from here.', ['Go on'])),
-  'W12.l': () => practice({ bpm: '?' }, ask('Tempo?', '<p>Tap it four times.</p>', ['Tap'])),
-  'W12.m': () => practice({ beat: 1 }, say('This beat is this iPad’s own. Two iPads do not flash together.')),
-  'W12.n': () => practice({ beat: 1, says: 'No sound' }),
-  'W12.o': () => leah({}, say('The service has begun. Practice is over: B, capo 4, our order.', [], 'ok')),
+  'W12.j': () => practice({ at: 1, says: 'Held' }, say('Touch to go on from here.', ['Go on'])),
+  'W12.k': () => practice({ bpm: '?' }, ask('Tempo?', '<p>Tap it four times.</p>', ['Tap'])),
+  'W12.l': () => practice({ beat: 1 }, say('This beat is this iPad’s own. Two iPads do not flash together.')),
+  'W12.m': () => practice({ beat: 1, says: 'No sound' }),
+  'W12.n': () => leah({}, say('The service has begun. Practice is over: B, capo 4, our order.', [], 'ok')),
   'W13.0': () =>
     leah(
       { f: 'none', notes: [['V1', 'Light here', 'me']] },
@@ -844,17 +836,14 @@ const F = {
   'W14.f': () =>
     leah({ f: 'none' }, say('Leading needs the hub, and it is not in reach. Everyone turns alone.')),
   'W15.1': () =>
-    well(
-      { f: 'lead', k: 'B' },
-      ask('Key for everyone', opts('G', 'A♭', ['A'], 'B♭', 'B: planned'), ['Set A for everyone']),
-    ),
+    well({ f: 'lead', k: 'B' }, ask('Key for everyone', opts('G', 'A♭', 'A', 'B♭', ['B: planned']))),
   'W15.2': () =>
     leah({ k: 'A', capo: 2, keysays: 'was B' }, say('Now in A. Your capo is 2.', ['Right'], 'ok')),
   'W15.3': () => well({ f: 'lead', k: 'A' }, say('Tried in A.', ['Keep for Sunday', 'Back to B'], 'ok')),
   'W15.a': () =>
     leah(
       { f: 'off', says: 'Not connected' },
-      ask('Everyone is in …', opts('G', 'A♭', ['A'], 'B♭', 'B', 'C', 'D'), ['Mine too']),
+      ask('Everyone is in …', opts('G', 'A♭', 'A', 'B♭', ['B'], 'C', 'D')),
     ),
   'W15.b': () => leah({}, say('Now in A', ['Show it'])),
   'W15.c': () =>
@@ -885,7 +874,7 @@ const F = {
       {},
       ask(
         'Only for me',
-        `<p>My reading key</p>${opts('A', ['B'], 'C')}<p><small>Grace sets the key for everyone.</small></p>`,
+        `<p>My reading key</p>${opts('A', ['B'], 'C')}<p><small>The band plays B. Its key is under “Everyone”.</small></p>`,
         ['Done'],
       ),
     ),
@@ -920,8 +909,7 @@ const F = {
       { f: 'none', at: 3 },
       ask(
         'Verse 2',
-        `${opts(['Drums out'], 'Keys only', 'Build', 'Soft', 'Hold', 'Cut', '2×')}<p>For ${btn('Everyone', 'pick')} ${btn('Only me')}</p>`,
-        ['Put it there', 'Type …'],
+        `<p>For ${btn('Everyone', 'pick')} ${btn('Only me')}</p>${opts('Drums out', 'Keys only', 'Build', 'Soft', 'Hold', 'Cut', '2×', 'Type …')}`,
       ),
     ),
   'W17.a': () =>
@@ -1114,11 +1102,7 @@ const F = {
   'W22.a': () =>
     leah(
       { k: 'A', capo: 2 },
-      ask(
-        'Changed while you were away',
-        '<p><b>It Is Well</b> is in A.</p><p><b>Come, Thou Fount</b> is skipped.</p>',
-        ['Show the chart'],
-      ),
+      say('While you were away: It Is Well is in A, Come, Thou Fount is skipped.', ['Right'], 'ok'),
     ),
   'W22.b': () =>
     who({
@@ -1260,7 +1244,7 @@ const F = {
   'W27.c': () =>
     chart(
       { s: 'grace', k: 'A', capo: 2, at: 0, on: 0 },
-      ask('Changed: last song in A', '', ['Show the chart']),
+      say('While you were away: this song is in A now.', ['Right'], 'ok'),
     ),
   'W27.d': () => chart({ s: 'grace', k: 'B', capo: 4, f: 'off', at: 0, on: 0 }),
   'W27.e': () =>
@@ -1495,7 +1479,7 @@ const F = {
         'Only this iPad',
       ]),
     ),
-  'W35.b': () => leah({ f: 'none' }, say('Saving and printing is for those who may prepare plans.')),
+  'W35.b': () => leah({ f: 'none' }, say('You are here as a guest. Ask the band for a printed sheet.')),
   'W35.c': () => leah({}, say('Your access has ended. This set stays open until the service is over.')),
   'W35.d': () =>
     list({

@@ -1,7 +1,7 @@
 # PRD 17: The journeys against the requirements
 
 **Status: done on 2026-12-28.** [prd/15](15-worship-team.md) has 36 journeys. This page goes through each of their steps and each thing that goes
-wrong, 318 in all, and asks whether a requirement of [prd/16](16-charts.md) would deliver it. It was read through by hand, against the
+wrong, 317 in all, and asks whether a requirement of [prd/16](16-charts.md) would deliver it. It was read through by hand, against the
 texts. What already runs is in [What works today](#what-works-today), with the test that holds it.
 
 This page is made from `tools/worship/check.txt` and `tools/worship/tests.txt` by `tools/worship/write-check.ts`. The same files make the tests
@@ -14,7 +14,7 @@ This page is made from `tools/worship/check.txt` and `tools/worship/tests.txt` b
 | Covered          | 213      | A requirement already said it                          |
 | **Gap, closed**  | 83       | It was missing, in whole or in part. prd/16 has it now |
 | Works today      | 3        | ordo did it already                                    |
-| Later            | 17       | Left for later on purpose                              |
+| Later            | 16       | Left for later on purpose                              |
 | Nothing to build | 2        | People solve it. ordo only has to stay out of the way  |
 
 The gaps that would have hurt most:
@@ -28,7 +28,7 @@ The gaps that would have hurt most:
 
 ## What works today
 
-12 are there, 41 in part, 265 not yet. A test that is in `e2e/worship.spec.ts` drives the demo at the size of an iPad; the rest of
+12 are there, 41 in part, 264 not yet. A test that is in `e2e/worship.spec.ts` drives the demo at the size of an iPad; the rest of
 the journeys are listed there as tests that wait (`test.fixme`).
 
 | No.   | Step, or what goes wrong                                                                    | Not there yet                                                              | Test                         |
@@ -278,16 +278,15 @@ the journeys are listed there as tests that wait (`test.fixme`).
 | W12.c | ✗ Hide the words, a few more each time, to learn them by heart                             | —           | —       | Later  | Practice tools                |
 | W12.d | ✗ From one song into the next: the last lines of one and the first of the other, with keys | —           | —       | Later  | Practice tools                |
 | W12.e | ✗ Only what is new to me: the songs and sections this person has not marked as known       | —           | —       | Later  | Practice tools                |
-| W12.f | ✗ Shape of the chord: touch a chord and see how to play it                                 | —           | —       | Later  | Practice tools                |
-| W12.g | ✗ Run the whole set at tempo, with the pauses, as on Sunday                                | —           | —       | Later  | Practice tools                |
-| W12.h | ✗ Record myself and listen                                                                 | —           | —       | Later  | Practice tools                |
-| W12.i | ✗ The church's own recording, in our key, slower without going lower                       | —           | —       | Later  | Practice tools                |
-| W12.j | ✗ A mix without my instrument                                                              | —           | —       | Later  | Practice tools                |
-| W12.k | ✗ The scrolling runs away from the player                                                  | —           | —       | Later  | Practice tools                |
-| W12.l | ✗ No tempo is known                                                                        | —           | —       | Later  | Practice tools                |
-| W12.m | ✗ The beat falls behind                                                                    | —           | —       | Later  | Practice tools                |
-| W12.n | ✗ The beat stops the recording that plays along                                            | —           | —       | Later  | Practice tools                |
-| W12.o | ✗ Practice settings are still on at the service                                            | —           | —       | Later  | Practice tools                |
+| W12.f | ✗ Run the whole set at tempo, with the pauses, as on Sunday                                | —           | —       | Later  | Practice tools                |
+| W12.g | ✗ Record myself and listen                                                                 | —           | —       | Later  | Practice tools                |
+| W12.h | ✗ The church's own recording, in our key, slower without going lower                       | —           | —       | Later  | Practice tools                |
+| W12.i | ✗ A mix without my instrument                                                              | —           | —       | Later  | Practice tools                |
+| W12.j | ✗ The scrolling runs away from the player                                                  | —           | —       | Later  | Practice tools                |
+| W12.k | ✗ No tempo is known                                                                        | —           | —       | Later  | Practice tools                |
+| W12.l | ✗ The beat falls behind                                                                    | —           | —       | Later  | Practice tools                |
+| W12.m | ✗ The beat stops the recording that plays along                                            | —           | —       | Later  | Practice tools                |
+| W12.n | ✗ Practice settings are still on at the service                                            | —           | —       | Later  | Practice tools                |
 
 ### W13. Practise where there is no internet
 

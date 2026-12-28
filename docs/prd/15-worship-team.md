@@ -379,14 +379,14 @@ app are two separate places. A sign-in made before adding should be copied; nobo
 
 **Today.** No.
 
-| What goes wrong                                           | How it shows                                                              | The way back                                                                                                                                                     |
-| --------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| She changes the key for everyone when she meant only hers | She cannot: with view access there is only "My capo" and "My reading key" | Grace has both, in two places, named "Everyone" and "Only me"                                                                                                    |
-| The set's key changes after she chose a capo              | "The key is now A. Capo 4 would read F. Capo 2 reads G"                   | One press takes the suggestion. Until then her capo stays and the chords are right for it                                                                        |
-| She forgets that a capo is set, and plays without one     | "Capo 4" stays large at the top of the chart, on every page               | One press: "No capo"                                                                                                                                             |
-| The letters are too small on stage                        | —                                                                         | Two fingers make them larger, and the lines break anew. Nothing slides off the edge. A PDF is enlarged as a picture, and half a page at a time keeps it readable |
-| Her settings are gone                                     | They are kept with her account, not only on the iPad                      | Sign in, and they are back                                                                                                                                       |
-| Two of her devices disagree                               | —                                                                         | The later change counts. It is a view, so nothing is lost                                                                                                        |
+| What goes wrong                                           | How it shows                                                                            | The way back                                                                                                                                                     |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| She changes the key for everyone when she meant only hers | The two are in two places, named "Everyone" and "Only me". Every iPad says "Leah set A" | "Back to B" beside it, one touch, for anyone                                                                                                                     |
+| The set's key changes after she chose a capo              | "The key is now A. Capo 4 would read F. Capo 2 reads G"                                 | One press takes the suggestion. Until then her capo stays and the chords are right for it                                                                        |
+| She forgets that a capo is set, and plays without one     | "Capo 4" stays large at the top of the chart, on every page                             | One press: "No capo"                                                                                                                                             |
+| The letters are too small on stage                        | —                                                                                       | Two fingers make them larger, and the lines break anew. Nothing slides off the edge. A PDF is enlarged as a picture, and half a page at a time keeps it readable |
+| Her settings are gone                                     | They are kept with her account, not only on the iPad                                    | Sign in, and they are back                                                                                                                                       |
+| Two of her devices disagree                               | —                                                                                       | The later change counts. It is a view, so nothing is lost                                                                                                        |
 
 ### W9. The set changes on Thursday
 
@@ -476,7 +476,6 @@ app are two separate places. A sign-in made before adding should be copied; nobo
 | **Hide the words**, a few more each time, to learn them by heart                             | Jo         | Works                                                                           |
 | **From one song into the next**: the last lines of one and the first of the other, with keys | Sam, Grace | Works                                                                           |
 | **Only what is new to me**: the songs and sections this person has not marked as known       | All        | Works                                                                           |
-| **Shape of the chord**: touch a chord and see how to play it                                 | Beginners  | Works. There are free collections of shapes (MIT licence)                       |
 | **Run the whole set** at tempo, with the pauses, as on Sunday                                | All        | Works while the app is in front                                                 |
 | **Record myself** and listen                                                                 | Jo         | Possible, but the microphone and sound of a web app are not reliable enough yet |
 | **The church's own recording**, in our key, slower without going lower                       | All        | Possible; sound may stop when the app is left. Needs a licence for the files    |
@@ -1124,8 +1123,8 @@ says on an iPad is news.
 2. **Does anybody draw on charts?** They lose the most.
 3. **How do they turn pages today?** Not needed any more to decide what is built: each person chooses. It only says which choice to begin with.
 4. **Do they practise with someone in the booth?** It decides how early W14 comes.
-5. **Who may change the key for everyone?** Proposed: whoever may prepare plans.
-6. **May everyone write notes for all?** Proposed: Grace decides, once.
+5. **Who may change the key for everyone?** Settled: anyone in the band. It works on trust, and one touch undoes it.
+6. **May everyone write notes for all?** Settled: yes, for the same reason.
 7. **Which iPads and pedals are there,** how many follow at once, and does the church have a spare?
 8. **What does the licence cover?** Charts on people's own iPads, copies for guests, printing, and the church's own recordings. The church
    has to check this.
