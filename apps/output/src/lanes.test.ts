@@ -708,3 +708,117 @@ describe('raster lanes: slice labels and the slice cap (B1 Q128 a, O1)', () => {
     await h.drain();
   });
 });
+
+describe('raster lanes: letting go of a cancelled job (Q151)', () => {
+  function pending() {
+    let done!: () => void;
+    const p = new Promise<void>((r) => (done = r));
+    return { p, done };
+  }
+
+  /** `push`: a picture job whose one decode settles when `wait` does. */
+  function setup() {
+    const h = harness({ pools: { picture: 1 } });
+    const started: string[] = [];
+    const settled: string[] = [];
+    const push = (key: string, wait: Promise<void>, letGo = true) =>
+      h.lanes.push({
+        key,
+        chain: 'picture',
+        rank: RANK.live,
+        decodePool: 'picture',
+        letGo,
+        run: (s) =>
+          s.decode(async () => {
+            started.push(key);
+            await wait;
+          }),
+        settled: () => settled.push(key),
+      });
+    return { h, started, settled, push };
+  }
+
+  it('frees the chain and the permit at the cancel; the job settles when its decode does', async () => {
+    const { h, started, settled, push } = setup();
+    const a = pending();
+    const b = pending();
+    push('a', a.p);
+    push('b', b.p);
+    await h.drain();
+    expect(started).toEqual(['a']);
+    h.lanes.cancel(['a']);
+    await h.drain();
+    expect(started).toEqual(['a', 'b']);
+    expect(settled).toEqual([]);
+    expect(h.lanes.size).toBe(2);
+    // Its late settle gives no permit back twice: `c` waits for `b`.
+    a.done();
+    push('c', Promise.resolve());
+    await h.drain();
+    expect(settled).toEqual(['a']);
+    expect(started).toEqual(['a', 'b']);
+    expect(h.lanes.decodingIn('picture')).toBe(1);
+    b.done();
+    await h.drain();
+    expect(started).toEqual(['a', 'b', 'c']);
+    expect(h.lanes.decodingIn('picture')).toBe(0);
+    expect(h.lanes.size).toBe(0);
+  });
+
+  it('lets go of one job a chain at a time: the next cancelled one holds the chain until the first settles', async () => {
+    const { h, started, push } = setup();
+    const a = pending();
+    const b = pending();
+    push('a', a.p);
+    await h.drain();
+    h.lanes.cancel(['a']);
+    push('b', b.p);
+    await h.drain();
+    h.lanes.cancel(['b']);
+    push('c', Promise.resolve());
+    await h.drain();
+    expect(started).toEqual(['a', 'b']);
+    a.done();
+    await h.drain();
+    expect(started).toEqual(['a', 'b', 'c']);
+    b.done();
+    await h.drain();
+    expect(h.lanes.size).toBe(0);
+  });
+
+  it('never runs a key beside its own let-go job, and holds bulk work and idle() until that job settles', async () => {
+    const { h, started, push } = setup();
+    const a = pending();
+    push('a', a.p);
+    await h.drain();
+    h.lanes.cancel(['a']);
+    h.lanes.push(h.job('bulk', { chain: 'warm', rank: RANK.bulk }));
+    let idle = false;
+    void h.lanes.idle().then(() => (idle = true));
+    await h.drain();
+    expect(h.log).toEqual([]);
+    push('a', Promise.resolve());
+    await h.drain();
+    expect(started).toEqual(['a']);
+    expect(idle).toBe(false);
+    a.done();
+    await h.drain();
+    expect(started).toEqual(['a', 'a']);
+    expect(h.log).toEqual(['bulk0']);
+    expect(idle).toBe(true);
+  });
+
+  it('a job without `letGo` keeps its chain and permit until its decode settles', async () => {
+    const { h, started, push } = setup();
+    const a = pending();
+    push('a', a.p, false);
+    await h.drain();
+    h.lanes.cancel(['a']);
+    push('b', Promise.resolve());
+    await h.drain();
+    expect(started).toEqual(['a']);
+    a.done();
+    await h.drain();
+    expect(started).toEqual(['a', 'b']);
+  });
+});

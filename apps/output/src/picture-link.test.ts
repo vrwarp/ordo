@@ -479,6 +479,38 @@ describe.each<Pair>(['fake', 'real'])(
       expect(after.slice(1)).toEqual(['job', 'picture', 'standIn']);
     });
 
+    it('a jump cancels the older armed picture before the older live one, whose cancel frees the picture slot, and before the new jobs (Q151)', () => {
+      const t = rig({ dur: (k) => (k.startsWith('pic|') ? 1000 : 10) });
+      t.watch();
+      t.go(1, 2);
+      t.run(60);
+      expect((t.sends('picture') as Extract<ToAsset, { t: 'picture' }>[]).map((m) => m.job.key)).toEqual([
+        pic(1),
+        pic(2),
+      ]);
+      const n = t.toAsset.length;
+      t.go(7, 8);
+      const after = t.toAsset.slice(n);
+      expect(after.map((m) => m.t)).toEqual(['cancel', 'cancel', 'job', 'picture', 'standIn']);
+      const keys = after.slice(0, 2).map((m) => (m as Extract<ToAsset, { t: 'cancel' }>).keys);
+      expect(keys[0]).toContain(pic(2));
+      expect(keys[1]).toContain(pic(1));
+      t.run(20);
+      // The armed one never started: the new live picture is the next to run.
+      expect(
+        t
+          .records('jobstart')
+          .filter((r) => r.jobKind === 'picture')
+          .map((r) => r.key),
+      ).not.toContain(pic(2));
+      // Next to the armed cue keeps its picture: the job is adopted, never cancelled.
+      t.run(1500);
+      const m = t.toAsset.length;
+      t.go(8);
+      const kept = t.toAsset.slice(m).filter((x) => x.t === 'cancel') as Extract<ToAsset, { t: 'cancel' }>[];
+      expect(kept.flatMap((c) => c.keys)).not.toContain(pic(8));
+    });
+
     it('nothing held at +150 but the stand-in: the stand-in flips at the give-up, recorded with its lateness (test 11)', () => {
       const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000) });
       t.watch();

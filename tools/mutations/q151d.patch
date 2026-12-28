@@ -1,0 +1,16 @@
+q151d: (Q151) a jump cancels the older armed picture only after the new jobs are sent, so the slot the older live picture frees starts it. Red: apps/output/src/picture-link.test.ts "a jump cancels the older armed picture before the older live one ...".
+Run: pnpm mutate q151d -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: picture-link\.test\.ts > .* > a jump cancels the older armed picture before the older live one
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -494,7 +494,7 @@
+     // cancel frees the picture slot, Q151) and before the new jobs are sent: else the slot starts it, a decode nobody
+     // wants, and the new live picture waits behind it until its cancel is read.
+     const next = this.armed;
+-    if (next && next.cue !== s.cue && next.s.pictureKey !== s.pictureKey) {
++    if (next && next.cue < 0 && next.s.pictureKey !== s.pictureKey) {
+       this.cancelArmed(next);
+       this.armed = undefined;
+     }

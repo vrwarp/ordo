@@ -299,7 +299,8 @@ fonts.onChange(() => coverage.reset());
 
 /**
  * Decodes at once in the B1 picture pool (design/29 §1.6 (B1)): one, so a picture decode once started is the only one
- * of its kind and the most urgent picture waits for nothing else; the general pool keeps main's two for photos.
+ * of its kind and the most urgent picture waits for nothing else; the general pool keeps main's two for photos. One
+ * cancelled decode may run beside it until it settles (`letGo`, Q151).
  */
 const PICTURE_DECODES = 1;
 
@@ -383,6 +384,8 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
     chain: 'picture',
     rank: isLiveRank(job.rank) ? RANK.live : RANK.armed,
     decodePool: decodePoolOf(job),
+    // Q151: cancelled, its read or decode runs on, but holds neither the picture chain nor the pool's permit.
+    letGo: true,
     started: () => {
       go = run.started();
     },
