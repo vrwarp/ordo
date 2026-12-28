@@ -75,6 +75,10 @@ export type CallName =
   | 'showLooks'
   | 'skipItem'
   | 'arrangeItem'
+  /** For the band (prd/16): key, tempo, note and rises of a song in the running service; and a rehearsal of it. */
+  | 'bandItem'
+  | 'rehearse'
+  | 'rehearseAudience'
   | 'hideItemSlides'
   | 'editSlideText';
 

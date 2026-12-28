@@ -1,7 +1,7 @@
 import { apiRoom, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
 import type { WeekendAnswer } from '../core/protocol.ts';
 import type { SavedHere } from '../core/waiting.ts';
-import type { LiveEvent, LiveState, ResolvedPlaylist, Take, TimerSpec } from '@ordo/domain';
+import type { ItemBand, LiveEvent, LiveState, ResolvedPlaylist, Take, TimerSpec } from '@ordo/domain';
 import { settleTextEdits } from '@ordo/live-state';
 import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
@@ -453,6 +453,15 @@ export class Controller {
   }
   arrangeItem(itemId: string, sections: string[] | null): void {
     this.call('arrangeItem', itemId, sections);
+  }
+  bandItem(itemId: string, band: ItemBand | null): void {
+    this.call('bandItem', itemId, band);
+  }
+  rehearse(on: boolean): void {
+    this.call('rehearse', on);
+  }
+  rehearseAudience(on: boolean): void {
+    this.call('rehearseAudience', on);
   }
   hideItemSlides(itemId: string, hiddenSlides: string[]): void {
     this.call('hideItemSlides', itemId, hiddenSlides);

@@ -329,6 +329,22 @@ function Shell({
       off?.();
     };
   }, [layout, signedOut]);
+  // Booth among the band's devices (services/band.ts), once the page is up.
+  useEffect(() => {
+    if (layout !== 'regular' || signedOut || thisApp() !== 'booth') return;
+    let gone = false;
+    let off: (() => void) | undefined;
+    import('./services/band.ts').then(
+      (m) => {
+        if (!gone) off = m.startBand();
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, [layout, signedOut]);
   // Live keys act on operator screens only; the editor uses arrows, Delete and Ctrl+Z itself. A signed-out
   // operator keeps its keys only while it is the fallback authority (the outputs would otherwise be stuck).
   useEffect(() => {

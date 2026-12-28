@@ -16,6 +16,7 @@ import {
 } from '@ordo/client';
 import { joinSaved, loadCopy, saveCopy, slimState } from '@ordo/client/savedLive.ts';
 import {
+  type ItemBand,
   type Cue,
   formatBytes,
   GOLIVE_ENDED_REASON,
@@ -1050,6 +1051,15 @@ export class CoreEngine {
           },
           aid,
         );
+        return;
+      case 'bandItem':
+        this.submit({ k: 'item.band', itemId: String(args[0]), band: (args[1] as ItemBand) ?? null }, aid);
+        return;
+      case 'rehearse':
+        this.submit({ k: 'rehearse', on: args[0] === true, at: this.at() }, aid);
+        return;
+      case 'rehearseAudience':
+        this.submit({ k: 'rehearse.audience', on: args[0] === true, at: this.at() }, aid);
         return;
       case 'hideItemSlides':
         this.submit(
