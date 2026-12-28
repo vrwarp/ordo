@@ -128,6 +128,7 @@ export async function launch(c: Computer): Promise<Page> {
   await c.page.locator('[data-launch]').first().click();
   await expect.poll(() => screens(c.context).length, { timeout: 30_000 }).toBe(1);
   const out = screens(c.context)[0]!;
+  await out.waitForFunction(() => !!(window as unknown as { __ordo?: { state?: unknown } }).__ordo?.state);
   await c.page.bringToFront();
   return out;
 }

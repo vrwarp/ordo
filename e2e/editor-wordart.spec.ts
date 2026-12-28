@@ -214,6 +214,8 @@ test('insert WordArt, type, bend it from the bar in inline edit, adjust, save an
   await expect(page.locator('[data-live-banner]').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-look-view="all-bends"] [data-bend="none"]')).toBeEnabled();
   await expect(isl.getByRole('button', { name: 'WordArt', exact: true })).toBeEnabled();
+  // The hub is this file's: the next test finds no service.
+  await liveEvent(a, { k: 'endService', at: Date.now() });
 });
 
 test('the same on the shipped build (ed1 switches on): palette WordArt, Effects bends in inline edit, Look Angle, None, lock', async ({
@@ -292,6 +294,8 @@ test('the same on the shipped build (ed1 switches on): palette WordArt, Effects 
   await expect(look.locator('[data-look-view="all-bends"] [data-bend="none"]')).toBeEnabled();
   await page.getByRole('button', { name: 'Close panel' }).click();
   await expect(page.locator('[data-bar-action="effects"]')).toBeEnabled();
+  // The hub is this file's: the next test finds no service.
+  await liveEvent(a, { k: 'endService', at: Date.now() });
 });
 
 test('the bend previews draw as Effects opens, in a grid, without waiting for an idle page', async ({

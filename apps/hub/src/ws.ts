@@ -239,7 +239,9 @@ export class SocketHub {
     this.accessTimer.unref();
   }
 
+  private closing = false;
   async close(): Promise<void> {
+    this.closing = true;
     clearInterval(this.healthTimer);
     clearInterval(this.pingTimer);
     clearInterval(this.accessTimer);
@@ -338,7 +340,8 @@ export class SocketHub {
     ws.on('close', () => {
       this.clients.delete(c);
       this.pacer?.drop(c);
-      if (c.outputId) this.sendHealth();
+      // Not while the hub closes everybody: "no screen is open" would be the last thing a computer hears.
+      if (c.outputId && !this.closing) this.sendHealth();
     });
     ws.on('error', () => ws.terminate());
     if (!principal) {
@@ -631,6 +634,9 @@ export class SocketHub {
         if (c.outputId && !c.view) {
           const h = this.health.get(c.outputId);
           this.health.set(c.outputId, { health: h?.health ?? EMPTY_HEALTH, lastSeen: Date.now() });
+          // Told at once, not with the next second's table: should the hub go now, a computer without this screen has to
+          // know that another one has it, or both would run the service (design/39 §8).
+          this.sendHealth();
         }
         return;
       }
