@@ -318,7 +318,7 @@ plan's history says who chose what.
 
 **The journey.**
 
-1. She presses "Ready for the band". ordo first lists what is missing: a song without a chart, a PDF in the wrong key, a dead link.
+1. She presses "Ready for the band". ordo first lists what is missing: a song without a chart, a PDF in the wrong key, a link somebody reported as dead.
 2. The plan is at the top of everybody's iPad, marked "Ready". Before that they see it as "Being planned".
 3. ordo gives her a message to paste into the band's chat: date, songs, keys, and a link that opens the set.
 4. **Next:** whoever wants it gets a notification from ordo on the iPad. The chat stays, because not everybody will allow them.
@@ -425,15 +425,15 @@ app are two separate places. A sign-in made before adding should be copied; nobo
 
 **Today.** Ruth can invite her with a code that is valid for ten minutes. She then has an account, and sees the whole library.
 
-| What goes wrong                             | How it shows                                               | The way back                                                                                        |
-| ------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Ruth is not there                           | Grace can give guest access to a set, and nothing more     | That is the reason for a guest code beside the invitation                                           |
-| Nia has no iPad                             | —                                                          | A church iPad (W7), a phone, or paper (W23)                                                         |
-| The guest Wi-Fi does not reach the hub      | "Cannot reach ordo from this network"                      | The band's Wi-Fi, whose name and code are on the same page as the guest code. Otherwise mobile data |
-| The code is photographed and passed on      | Grace sees how many devices used it                        | End it. The devices lose the set at the next contact, and at the latest in the evening              |
-| The set has a PDF the church bought         | "Not for guests" on that song, unless Grace says otherwise | The chord chart, or the page on paper. What a guest may have is a question of the licence           |
-| The guest access ends during a late service | It does not end while a service runs                       | —                                                                                                   |
-| Nobody stands in                            | —                                                          | Dan and Sam read what the bass would play: any instrument's view opens on any iPad                  |
+| What goes wrong                             | How it shows                                               | The way back                                                                                                  |
+| ------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Ruth is not there                           | Grace can give guest access to a set, and nothing more     | That is the reason for a guest code beside the invitation                                                     |
+| Nia has no iPad                             | —                                                          | A church iPad (W7), a phone, or paper (W23)                                                                   |
+| The guest Wi-Fi does not reach the hub      | The page does not open at all, and ordo cannot say why     | The band's Wi-Fi, whose name and code are on the same page as the guest code, above it. Otherwise mobile data |
+| The code is photographed and passed on      | Grace sees how many devices used it                        | End it. The devices lose the set at the next contact, and at the latest in the evening                        |
+| The set has a PDF the church bought         | "Not for guests" on that song, unless Grace says otherwise | The chord chart, or the page on paper. What a guest may have is a question of the licence                     |
+| The guest access ends during a late service | It does not end while a service runs                       | —                                                                                                             |
+| Nobody stands in                            | —                                                          | Dan and Sam read what the bass would play: any instrument's view opens on any iPad                            |
 
 ---
 

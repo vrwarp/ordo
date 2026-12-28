@@ -132,9 +132,38 @@ test('a pasted chart is a song with its chords, in any key', async ({ browser })
   expect((await stored()).sections[1]!.chart).toEqual(song.sections[1]!.chart);
 });
 
+test('a file that names no key leaves it open, and a text without chords says so (W2.c, W2.g, W2.i)', async ({
+  browser,
+}) => {
+  const a = await hubApi(PORT);
+  const song: Song = await (
+    await a.post('import/songselect', { data: { text: CHART.replace('[Em7]', '[Hx7]') } })
+  ).json();
+  expect(song.meta.key).toBeUndefined();
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  page.setDefaultTimeout(10_000);
+  await login(page, `http://localhost:${PORT}`);
+  await page.goto(`http://localhost:${PORT}/#/edit/${song.id}`);
+  await page.locator('[data-song-chart-open]').click();
+  await expect(page.locator('[data-song-chart]')).toContainText('They look like G');
+  await expect(page.locator('[data-song-chart]')).toContainText('not a chord ordo knows');
+  await expect(page.getByRole('dialog').getByLabel('Key')).toHaveCount(0);
+  await page.getByRole('button', { name: 'The key is G' }).click();
+  await page.getByRole('dialog').getByLabel('Key').selectOption('A');
+  expect(await chords(page, 'Verse 1')).toContain('Hx7');
+  expect((await chords(page, 'Intro'))[0]).toBe('A');
+  await page.keyboard.press('Escape');
+
+  await page.goto(`http://localhost:${PORT}/#/library/presentations`);
+  await page.getByRole('button', { name: 'New song' }).click();
+  await page.getByRole('textbox', { name: 'Lyrics' }).fill('Verse 1\nAmazing grace, how sweet the sound');
+  await expect(page.locator('[data-words-only]')).toBeVisible();
+});
+
 test('a phone shows the chords, and a line that wraps keeps them over their words', async ({ browser }) => {
   const a = await hubApi(PORT);
-  const song: Song = await (await a.post('import/songselect', { data: { text: CHART } })).json();
+  const text = CHART.replace('{time', '{key: G}\n{time');
+  const song: Song = await (await a.post('import/songselect', { data: { text } })).json();
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 844 },
     screen: { width: 390, height: 844 },

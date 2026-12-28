@@ -135,7 +135,7 @@ export type ParsedSong = {
   ccli?: string;
   copyright?: string;
   key?: string;
-  /** The key was guessed from the chords, because the file names none. */
+  /** `key` is a guess from the chords, because the file names none: a person has to say yes before it is the song's. */
   keyGuessed?: boolean;
   tempo?: number;
   time?: string;
@@ -850,7 +850,7 @@ export function songFromParsed(
       author: parsed.author,
       ccli: parsed.ccli,
       copyright: parsed.copyright,
-      key: parsed.key,
+      key: parsed.keyGuessed ? undefined : parsed.key,
       tempo: parsed.tempo,
       ...(parsed.time ? { time: parsed.time } : {}),
       ...(parsed.capo ? { capo: parsed.capo } : {}),

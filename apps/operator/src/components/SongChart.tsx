@@ -1,5 +1,7 @@
 import {
   capoShapes,
+  chordsOf,
+  guessKey,
   chartGroups,
   keyName,
   keysLike,
@@ -22,9 +24,12 @@ import './songChart.css';
 export function SongChart({
   p,
   steps,
+  onKey,
 }: {
   p: Presentation;
   steps: readonly { key: string; section: Section }[];
+  /** Give the song the key its chords look like; without it the reader may not. */
+  onKey?: (key: string) => void;
 }) {
   const from = parseKey(p.meta.key);
   const [chosen, setChosen] = useState<string>();
@@ -39,6 +44,8 @@ export function SongChart({
   const lost = [...charts.values()]
     .flatMap((ls) => ls.flatMap((l) => l.chords))
     .filter((c) => c.check).length;
+  const guess = from ? undefined : guessKey(chordsOf(p.sections));
+  const unknown = chordsOf(steps.map((s) => s.section)).some((c) => !movesWithKey(c));
   return (
     <div className="song-chart" data-song-chart>
       {from && key ? (
@@ -77,7 +84,14 @@ export function SongChart({
           </label>
         </div>
       ) : (
-        <p className="muted">{t('chart.noKey')}</p>
+        <p className="song-chart-key">
+          {guess ? t('chart.guess', { key: guess }) : t('chart.noKey')}{' '}
+          {guess && onKey && (
+            <button type="button" className="small" onClick={() => onKey(guess)}>
+              {t('chart.take', { key: guess })}
+            </button>
+          )}
+        </p>
       )}
       {p.meta.capo && <p className="muted">{t('chart.wrote', { n: p.meta.capo })}</p>}
       {lost > 0 && (
@@ -85,6 +99,7 @@ export function SongChart({
           {t('chart.checks', { n: lost })}
         </p>
       )}
+      {unknown && <p className="muted">{t('chart.unknowns')}</p>}
       {steps.map(({ key: id, section }) => (
         <section key={id} data-step={id}>
           {section.label && <h2 dir="auto">{section.label}</h2>}

@@ -58,6 +58,7 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
           ccli: effMeta.ccli,
           copyright: effMeta.copyright,
           key: effMeta.key,
+          keyGuessed: false,
         },
         {
           title: effTitle,
@@ -161,6 +162,11 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
           {parsed.order.length > 0 && (
             <span className="muted small">
               Arrangement: {titleSlide ? `Title · ${parsed.order.join(' · ')}` : parsed.order.join(' · ')}
+            </span>
+          )}
+          {parsed.sections.length > 0 && !charted && (
+            <span className="muted small" data-words-only>
+              Words only: there are no chords in this text.
             </span>
           )}
           {charted && parsed.keyGuessed && guess && (

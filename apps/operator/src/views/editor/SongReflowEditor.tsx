@@ -504,6 +504,9 @@ export function SongReflowEditor(props: {
         <Dialog title={`Chords of “${p.title}”`} width={720} onClose={() => setShowChart(false)}>
           <SongChart
             p={p}
+            onKey={
+              readOnly ? undefined : (key) => change((q) => ({ ...q, meta: { ...q.meta, key } }), 'meta:key')
+            }
             steps={arrangedSections(p, activeArrangement.id).map((section, i) => ({
               key: `${section.id}-${i}`,
               section,
