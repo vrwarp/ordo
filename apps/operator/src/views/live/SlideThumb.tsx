@@ -134,6 +134,11 @@ export const SlideThumb = memo(function SlideThumb(props: {
           ))}
         </span>
       )}
+      {props.marks.armed && !props.marks.live && (
+        <span className="next-badge" title="Next shows this slide">
+          NEXT
+        </span>
+      )}
       {props.marks.waiting && <span className="wait" />}
       {band ? (
         <div

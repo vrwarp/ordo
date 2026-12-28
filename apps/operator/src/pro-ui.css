@@ -1115,10 +1115,6 @@
       0 0 0 1px rgba(249, 115, 22, 0.35),
       0 0 14px rgba(239, 68, 68, 0.32);
   }
-  .thumb.armed {
-    border: 2px solid #22c55e;
-    box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.28);
-  }
   .thumb.sel {
     border: 2px solid var(--accent);
     box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.32);
