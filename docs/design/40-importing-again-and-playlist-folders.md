@@ -12,6 +12,9 @@ Packages involved: `packages/importers` (matching, folders), `apps/hub` (imports
 2. **Something in the trash can always be restored.** Today an import can make a trashed presentation unrecoverable. (Step 2)
 3. **Playlists live in folders, inside each other**, as in ProPresenter. They are Booth's; Decks shows none of it. (Steps 3 to 5)
 
+**Assumed (owner, 2026-12-28): a few imports in all before the church moves to ordo**, not one every week. Whether it will be weekly is not known.
+So importing again must lose nothing, each time; it need not be quick to tidy up after.
+
 Each step ships alone, in this order. Step 1 comes before any church imports a second year of playlists; step 2 is small and
 touches the same function.
 
@@ -41,7 +44,7 @@ In the 2024 file 54 of 78 songs are in more than one playlist, one of them in 13
 | J1  | **Saturday night's import does not break Sunday morning.** Sunday's playlist was made in ordo and uses a song's short arrangement. Someone imports next month's playlist, which has the same song                 | Sunday's song comes up without its repeats, and the band is already playing                         | Sunday's playlist is as it was, in both modes (step 1)                                                                                                                   |
 | J2  | **A late change in ProPresenter.** Thursday the playlist is imported; Friday someone adds music, a countdown and hides two slides in ordo; Saturday a song is added in ProPresenter and the playlist imported again | The song is there. Friday's work is gone from the playlist (it is in its history)                    | Both are there. **Changed the plan:** a playlist is merged, not replaced (§5.6)                                                                                          |
 | J3  | **The pastor's own corrections.** The sermon came from ProPresenter and was corrected in ordo. The playlist is imported again for another reason; the sermon in ProPresenter is the old one                       | The corrections are overwritten                                                                     | The corrected one is shown. **Changed the plan:** what only ordo changed is left alone. With Keep both alone, Sunday's playlist would have moved to the old copy (§5.1) |
-| J4  | **A typo is fixed in ProPresenter.** "Grace" is misspelled; it is fixed and imported again                                                                                                                      | Fixed everywhere, with the damage of J1                                                             | Overwrite fixes it everywhere. With Keep both, only the imported playlist is right. **Changed the plan:** the card offers "Use the imported version" for each song (§5.1) |
+| J4  | **A typo is fixed in ProPresenter.** "Grace" is misspelled; it is fixed and imported again                                                                                                                      | Fixed everywhere, with the damage of J1                                                             | Overwrite fixes it everywhere. With Keep both, only the imported playlist is right. Importing once more with Overwrite puts it right everywhere (§5.1) |
 | J5  | **"Where did our Chinese lines go?"** Someone cleans up and deletes a song that had been translated in ordo. The next import brings the song back plain. A week later it is missed                                 | Restore says it worked, and the translation is gone for good                                        | It is restored, beside the plain one (step 2)                                                                                                                            |
 | J6  | **A volunteer opens Booth at 8:45** in a library with years of playlists                                                                                                                                        | The next service is on top if it has a date; below it, everything ever imported                      | The next services on top, everything else in closed folders (step 4)                                                                                                     |
 
@@ -63,8 +66,8 @@ In the 2024 file 54 of 78 songs are in more than one playlist, one of them in 13
 | J13 | **An import during a service.** English is live when the Chinese slides are imported              | The service keeps the versions it began with (design/39 step 1); a test imports the live songs, both modes |
 | J14 | **A church with ten playlists and no folders** sees no tree, no arrows and no empty heading       | The tree is drawn once there is a folder                                                              |
 
-**What they say about the order.** J1 to J4 all happen in an ordinary week to a church that still edits in ProPresenter, and only step 1
-helps. J5 is rare and cannot be undone. J6 and J7 matter from the day the back catalogue is imported, and not before.
+**What they say about the order.** J1 to J4 can happen at every import until the church has moved, and only step 1 helps: with a few imports that
+is a few times, each before a Sunday. J5 is rare and cannot be undone. J6 and J7 matter from the day the back catalogue is imported, and not before.
 
 ## 4. Step 0: playlists imported again (built)
 
@@ -83,12 +86,13 @@ Under "ProPresenter 7" on the Import tab, remembered on the device:
 >   presentations are added as a copy.
 > - **Overwrite**. The imported version replaces it. It stays in its folder, and the version before is in History.
 
-The choice is made before the import, for the whole file: a year of services would otherwise ask dozens of times. Afterwards the card lists
-the songs that got a new arrangement, each with **Use the imported version**: it becomes the song, everywhere, as Overwrite would have done (J4).
+The choice is made before the import, for the whole file: a year of services would otherwise ask dozens of times. The card
+lists the songs that got a new arrangement. Whoever wants the imported version everywhere (J4) imports the file again with Overwrite. A button for
+each song is left out until imports turn out to be frequent.
 
 **What ProPresenter has not changed is left alone, whichever is chosen**: nothing is saved, and it gets no new version. That is so when both are
-the same, and also when only ordo changed it since the last import (J3): the version that the last import saved is in History
-(`savedBy: 'pro7-import'`), and the import is compared with it. Where that version is no longer kept, the choice applies. The import's card says what
+the same, and also when only ordo changed it since the last import (J3). The exception: Overwrite after Keep both does replace, though the file is
+the same one (J4). The import's card says what
 was done: "31 already here, 3 songs got a new arrangement, 2 presentations were added as copies."
 
 ### 5.2 What each does
@@ -124,9 +128,13 @@ A prototype was run on the owner's two real exports (parsed only, not saved to a
   to be looked at in the build. A section that no arrangement uses is not added.
 - The same with Overwrite: every section, slide and arrangement kept its id, in all 78.
 
+**What the last import brought is kept beside the presentation**: a hash of its content, and whether it was kept or overwritten. The next import is
+compared with that, import with import. History cannot serve for it: after Keep both, the version it holds is the song with both in it, and old
+versions are pruned. A presentation imported before this has no hash: it is compared with what is stored.
+
 **First thing to test in the build:** that what the hub has _stored_ still matches. Saving may change a slide (media ids, macros linked to
-lighting presets, pre-rendered slides), and the prototype did not go through a save. If it does not match, unchanged songs would get
-an arrangement too many.
+lighting presets, pre-rendered slides), and the prototype did not go through a save. It matters for the first import after this step; later ones
+have the hash. If it does not match, unchanged songs would get an arrangement too many, once.
 
 ### 5.4 Where
 
@@ -135,6 +143,8 @@ an arrangement too many.
 - **`apps/hub/src/imports.ts`**: `savePro7Presentation` calls it; the playlists of the import are then written with the mapped
   arrangements. An item that names no arrangement means the import's first, which with Keep both is often not the song's first, so it is
   named. A job that goes on after a crash works out the map again.
+- **Migration 29:** `pro7_imports` (kind, id, hash, how, and for a playlist its items): what the last import brought. It goes with the item, and
+  into the trash and back with it. A hub from before this ignores the table.
 - **`POST /import/pro7`** takes `existing: 'keep' | 'overwrite'`, as a form field or in the JSON body. **Absent means `keep`**: today's
   behaviour loses things, so nobody should get it by not asking.
 - **`ImportTab.tsx`**, `lib/pptxImport.ts`: the choice and the card's line. **`apps/demo/src/hub.ts`**: the same.
@@ -150,9 +160,9 @@ between presentations and playlists; no `existing` in the request. The demo: one
 ### 5.6 The playlist itself
 
 Step 0 replaces a playlist's items with the import's, and so loses what was set on them in ordo (J2). Instead three versions are merged: what the
-last import saved, what is there now, and the new import. What only one side changed is as that side left it; what both changed is as ordo has
+last import brought (`pro7_imports`), what is there now, and the new import. What only one side changed is as that side left it; what both changed is as ordo has
 it, with a line on the card. Item ids have been lasting since step 0, and `mergePlaylists` (`apps/operator/src/lib/playlistMerge.ts`) does this
-already for two computers; it moves to `packages/domain`. Without a kept version from an import, ordo's items stay and new ones are added.
+already for two computers; it moves to `packages/domain`. A playlist from before this has no such version: ordo's items stay and new ones are added.
 
 ## 6. Step 2: the trash keeps what it has
 
@@ -190,7 +200,7 @@ and moves between teams (`access.ts`, `places.ts`), none of which a playlist has
 
 ### 7.3 Step 3: storage and import
 
-- **Migration 29:** `playlist_folders` (id, rev, name, parent) and `playlist_places` (playlist, folder). The place is beside the playlist, as
+- **Migration 30:** `playlist_folders` (id, rev, name, parent) and `playlist_places` (playlist, folder). The place is beside the playlist, as
   `playlist_times` is: a hub from before this refuses to save a playlist with a field it does not know, and must go on working after a
   rollback.
 - **`Playlist.folderId`** is given on reading. `PUT /playlists/:id` ignores it, so a page from before the update cannot take a playlist
@@ -262,7 +272,7 @@ sermons in a folder; and arrangements that the export does not contain (207 item
 | #   | Question                                                          | Proposed                                                                                                            |
 | --- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Q1  | Deleting a playlist folder: what happens to the playlists in it?  | They move up one level                                                                                              |
-| Q2  | Is Keep both or Overwrite chosen once for the file, or song by song? | Once for the file, and afterwards "Use the imported version" for a song, on the card                                    |
+| Q2  | Is Keep both or Overwrite chosen once for the file, or song by song? | Once for the file. Song by song only if imports turn out to be frequent                                               |
 | Q3  | Presentations that are not songs, with Keep both?                 | A copy beside the first                                                                                             |
 | Q4  | May a phone move playlists between folders?                       | Not at first                                                                                                        |
 | Q5  | Where do new and duplicated playlists go?                         | The top level. Upcoming ones are on top anyway, and can be filed when they are over                                 |
