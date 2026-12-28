@@ -89,6 +89,7 @@ an ADR.
 | [design/37-playlist-loops.md](design/37-playlist-loops.md)                           | A loop is a playlist item that holds decks, videos and pictures; the announcement loops in the library become ordinary decks                                                                                                                              |
 | [design/38-drawn-countdowns.md](design/38-drawn-countdowns.md)                       | Countdowns drawn by the screens: twenty of them, on a slide with Insert > Countdown or in a playlist, for a length or to a time of day                                                                                                                    |
 | [design/39-rooms-and-versions.md](design/39-rooms-and-versions.md)                   | Step 0 built, the rest planned. Several services and people at once: pinned versions instead of the lock, rooms, and what is shared and versioned                                                                                                         |
+| [design/40-running-without-the-hub.md](design/40-running-without-the-hub.md)         | Plan. A weekend without the hub: live fixes that stay, services that stay ended, PowerPoint with videos and edits on the booth computer, a spare laptop, sending it home, and the tests for each step                                                     |
 
 ## Glossary
 
