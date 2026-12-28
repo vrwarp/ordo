@@ -618,7 +618,7 @@ function LookOnly(props: { what: Shared; id: string; res: SharesRes; busy: boole
 /** Links to one deck for people without a PIN or an account. */
 type Link = {
   id: string;
-  can: 'view' | 'comment';
+  can: 'view' | 'comment' | 'edit';
   notes: boolean;
   createdAt: string;
   expiresAt: string;
@@ -716,6 +716,7 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
           <span>They can</span>
           <select value={can} onChange={(e) => setCan(e.target.value as Link['can'])}>
             <option value="comment">look and comment, and read the other comments</option>
+            <option value="edit">edit slides (guest edit pass, this deck only)</option>
             <option value="view">only look</option>
           </select>
         </label>
@@ -760,7 +761,11 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
           {links.map((l) => (
             <div key={l.id} className="row">
               <span className="grow">
-                {l.can === 'comment' ? 'Look and comment' : 'Only look'}
+                {l.can === 'edit'
+                  ? 'Guest edit pass'
+                  : l.can === 'comment'
+                    ? 'Look and comment'
+                    : 'Only look'}
                 {l.notes ? ', with notes' : ''}, made {day(l.createdAt)}, ends {day(l.expiresAt)}
               </span>
               <button type="button" className="small danger" onClick={() => void end(l)}>

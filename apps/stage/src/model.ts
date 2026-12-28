@@ -361,9 +361,9 @@ function sectionCount(s: LiveState, cue: Cue): number {
 
 /**
  * What the Stage says while a loop is on (prd/04, design/37): never the loop's own words. By the cue and not the deck,
- * which may be shown by hand in the same service. A video of the loop has no slide, so there the live cue is asked.
+ * which may be shown by hand in the same service. After the service nothing is about to start, so it says nothing. A video of the loop has no slide, so there the live cue is asked.
  */
-function loopTextOf(s: LiveState, content: SlideContent | null): StageText | null {
+function loopTextOf(s: LiveState, content: SlideContent | null): StageText | 'nothing' | null {
   const live = s.live === undefined || s.black ? undefined : s.cues[s.live];
   const cue = content
     ? s.cues[content.cueIndex]
@@ -372,6 +372,7 @@ function loopTextOf(s: LiveState, content: SlideContent | null): StageText | nul
       : undefined;
   if (cue?.autoAdvanceMs === undefined) return null;
   const item = s.resolved?.playlist.items[cue.itemIndex];
+  if (item?.kind === 'loop' && item.part === 'after') return 'nothing';
   const deck = s.resolved?.presentations[cue.presentationId ?? '']?.title;
   const label =
     item?.kind === 'loop'
@@ -391,7 +392,7 @@ export function currentText(
   layout: StageLayout,
 ): StageText | null {
   const loop = loopTextOf(s, content);
-  if (loop) return layout.nonSong === 'none' ? null : loop;
+  if (loop) return loop === 'nothing' || layout.nonSong === 'none' ? null : loop;
   if (!content) return null;
   const cue = s.cues[content.cueIndex];
   const p = s.resolved?.presentations[content.presentationId];

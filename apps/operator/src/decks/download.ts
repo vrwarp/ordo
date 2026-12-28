@@ -111,6 +111,24 @@ export async function openDeckFiles(files: readonly File[], folderId?: string, t
   }
 }
 
+async function asSanitizedDeckFile(id: string): Promise<void> {
+  const p = await savedDeck(id);
+  if (!p) return;
+  const includeNotes = await confirmDialog(
+    'Save sanitized deck for guests',
+    'Hidden slides, conflict copies, and internal metadata will be stripped. Include speaker notes in the guest file?',
+    'Include notes',
+  );
+  const r = await withProgress('Creating sanitized guest deck file', async (tell) =>
+    (await import('./deckFile.ts')).saveDeckFile(p, lookup(), useLibrary.getState().data.fonts, tell, {
+      sanitizeForGuest: { stripNotes: !includeNotes },
+    }),
+  );
+  if (!r) return;
+  giveFile(r.file, `${p.title} (guest).ordo`);
+  toast('Saved sanitized guest deck file (.ordo).', 'ok', 8000);
+}
+
 export const downloadItems = (id: string): MenuItem[] => [
   {
     label: 'Print or save as PDF',
@@ -121,4 +139,5 @@ export const downloadItems = (id: string): MenuItem[] => [
   },
   { label: 'Download as PowerPoint', onSelect: () => void asPowerPoint(id) },
   { label: 'Save as a deck file (.ordo)', onSelect: () => void asDeckFile(id) },
+  { label: 'Save sanitized deck for guests (.ordo)', onSelect: () => void asSanitizedDeckFile(id) },
 ];

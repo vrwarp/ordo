@@ -6,6 +6,7 @@ import {
   type Font,
   LOOK_MAIN,
   type LiveState,
+  MUSIC_FADE_MS,
   type Look,
   type ManifestFile,
   type Media,
@@ -29,7 +30,7 @@ import {
 } from '@ordo/domain';
 import { GoCounterWriter } from '@ordo/renderer/go-counter.ts';
 import { FRAMES_OVER_NOTICE_ON } from '@ordo/domain/framesOverNotice.ts';
-import { autoAdvance, checkInvariants, isStale, reduce, startSlideSound } from '@ordo/live-state';
+import { autoAdvance, checkInvariants, isStale, reduce, songDue, startSlideSound } from '@ordo/live-state';
 import { APP_VERSION, type OutputConfigRes, type OutputHealth, ROUTES } from '@ordo/protocol';
 import {
   type AssetJob,
@@ -413,6 +414,9 @@ export class LinkCore {
   private loopNext?: FramePlan;
   /** The live slide's click-start sound that waits for F8, preloaded by the audio master. */
   private waitingSound?: AudioDesc;
+  private songAfter?: AudioDesc;
+  /** Sounds of the service that another window of this computer may keep: not fetched here and not thrown away. */
+  private notMine: ManifestFile[] = [];
   private clearSent = '';
   /** The cover last told to the page; a restarted worker tells it again. */
   private coverSent = '';
@@ -477,6 +481,10 @@ export class LinkCore {
   private pendingEnded: { key: string; at: number }[] = [];
   private dropped = new DroppedFrames();
   private wasBlack = false;
+  /** The music (a loop's or the playlist's, no slide's own sound) that played at the last sync, by its key. */
+  private musicOn = '';
+  /** The music that a video made wait and that fades or has faded: no transport until it goes on. */
+  private musicFaded = '';
   private host?: HostStatus;
 
   // Props
@@ -1555,6 +1563,17 @@ export class LinkCore {
         waitingSound = undefined;
       }
     }
+    // The next song of a music playlist is ready as this one ends (design/41).
+    this.songAfter = undefined;
+    const song = this.preview ? null : songDue(state);
+    if (song) {
+      try {
+        const after = reduce(state, { k: 'music.next', at: song.dueAt });
+        this.songAfter = planFrame(after, look, planOpts).audio.desc ?? undefined;
+      } catch {
+        this.songAfter = undefined;
+      }
+    }
     const turn = state.mode === 'live' && !this.preview ? autoAdvance(state) : null;
     this.loopNext = undefined;
     if (turn && turn.target !== state.live) {
@@ -2573,7 +2592,11 @@ export class LinkCore {
     const key = a?.key ?? '';
     if (key !== this.prevAuLive) {
       const old = this.auPair.find(this.prevAuLive);
-      if (old) this.pauseAt(old, state.black ? live.audio.at + 520 : live.audio.at);
+      if (old && state.black) this.pauseAt(old, live.audio.at + 520);
+      else if (old && this.musicOn === this.prevAuLive) this.fadeMusic(old, live.audio.at);
+      // One a video made wait is fading already.
+      else if (old && this.musicFaded !== this.prevAuLive) this.pauseAt(old, live.audio.at);
+      this.musicFaded = '';
       this.prevAuLive = key;
     }
     const protect = this.protectedKeys(this.auPair);
@@ -2582,10 +2605,20 @@ export class LinkCore {
       a,
       waiting,
       armed?.audio.desc && armed.audio.desc.key !== key ? armed.audio.desc : undefined,
+      this.songAfter,
     ];
     for (const d of want) {
       if (!d || this.auPair.find(d.key) || this.inflight.has(d.key) || this.errorBlocks(d.key)) continue;
-      const slot = this.auPair.pick(d.key, protect, clock.now());
+      let slot = this.auPair.pick(d.key, protect, clock.now());
+      if (!slot) {
+        const free = this.auPair.slots.filter((x) => !protect.includes(x.key));
+        // What is live does not wait for the end of a fade; what is only armed does.
+        if (d === a) slot = free.sort((x, y) => x.busyUntil - y.busyUntil)[0];
+        else if (free.length) {
+          const wait = Math.min(...free.map((x) => x.busyUntil)) - clock.now();
+          setTimeout(() => this.requestSync(), Math.max(20, wait + 10));
+        }
+      }
       if (!slot) continue;
       this.inflight.add(d.key);
       this.loadSlot(slot, d.key, d.hash, d.loop, false)
@@ -2602,8 +2635,24 @@ export class LinkCore {
     const slot = this.auPair.find(key);
     if (a && slot) {
       this.routeAudio(slot, a.audio);
-      this.apply(slot, { state: a.state, startedAt: a.startedAt, positionMs: a.positionMs, loop: a.loop });
+      const waits = !!state.audio.content?.waits && a.state === 'paused';
+      if (waits && this.musicOn === key) {
+        this.fadeMusic(slot, live.audio.at);
+        this.musicFaded = key;
+      } else if (!waits) this.musicFaded = '';
+      if (this.musicFaded !== key)
+        this.apply(slot, { state: a.state, startedAt: a.startedAt, positionMs: a.positionMs, loop: a.loop });
     }
+    const c = state.audio.content;
+    this.musicOn = a?.state === 'playing' && c && (!c.slideOwned || c.fromCue !== undefined) ? key : '';
+  }
+
+  /** Music stops: it fades out from `at` on, and its slot is not another's before that is over. */
+  private fadeMusic(slot: SlotMirror, at: number): void {
+    const ms = this.config?.audio?.musicFadeMs ?? MUSIC_FADE_MS;
+    const from = Math.max(at, clock.now());
+    slot.busyUntil = from + ms + 100;
+    this.media({ k: 'pauseAt', slot: slot.id, at: from + ms, fadeFrom: from });
   }
 
   /** The element playing `key` ended: report it for the live item (the audio master only, once per play). */
@@ -2631,7 +2680,12 @@ export class LinkCore {
       const id = `a|${au.key}|${au.startedAt}`;
       if (this.endedSent.has(id)) return;
       this.endedSent.add(id);
-      this.link.sendEvent({ k: 'audio.ended', cueIndex: au.cueIndex, at: clock.now() });
+      this.link.sendEvent({
+        k: 'audio.ended',
+        cueIndex: au.cueIndex,
+        at: clock.now(),
+        startedAt: au.startedAt,
+      });
       this.diagLog(`audio.ended cue ${au.cueIndex}`);
     }
   }
@@ -2844,6 +2898,16 @@ export class LinkCore {
     // Before the first state (hub or cached) the manifest is fonts and logo only: filling it would race
     // the real one and, worse, prune the service files. Wait for a state (review item 8).
     if (!this.link.mirror.ready && !this.cachedState) return;
+    // Sounds only for the screen that plays them: a music playlist may be a gigabyte (design/41).
+    this.notMine = [];
+    if (this.config && !this.config.output.audioMaster)
+      for (const m of Object.values(state.resolved?.media ?? {}))
+        if (m.kind === 'audio')
+          for (const f of manifestFiles([m], [])) {
+            const own = files.get(f.hash);
+            if (own) this.notMine.push(own);
+            files.delete(f.hash);
+          }
     const sig = [...files.keys()].sort().join(',');
     if (sig === this.manifestSig) return;
     this.manifestSig = sig;
@@ -2960,6 +3024,7 @@ export class LinkCore {
     else if (mayPrune(live, failed)) {
       // Only a complete live fill prunes, and only what no recent service used: End service (an idle
       // manifest of fonts and logo) leaves the cache intact, so the next Go live downloads nothing.
+      files = [...files, ...this.notMine];
       this.recentManifests = rememberManifest(this.recentManifests, sig, files, Date.now());
       this.recentLoaded = true;
       void this.json.set(`manifests:${this.link.outputId}`, this.recentManifests).catch(() => undefined);

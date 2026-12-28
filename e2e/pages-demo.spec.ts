@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { extname, join, resolve } from 'node:path';
@@ -97,6 +98,14 @@ test('the Pages demo runs with no hub: sample service, ProPresenter import, go l
     .setInputFiles(resolve('packages/importers/test-fixtures/pro7/RestBildExportFromPP.probundle'));
   await expect(page.getByText('RestBildExportFromPP.probundle').first()).toBeVisible();
   await expect(page.getByText(/^Done$/).first()).toBeVisible({ timeout: 30_000 });
+  // The same file again: it is here already, and nothing is added (design/40).
+  await page
+    .locator('input[type=file][accept*=".zip"]')
+    .setInputFiles(resolve('packages/importers/test-fixtures/pro7/RestBildExportFromPP.probundle'));
+  await expect(page.locator('[data-import-again]').first()).toHaveText(
+    '1 presentation was here already: left as it is.',
+    { timeout: 30_000 },
+  );
   await page.evaluate(() => {
     location.hash = '#/library';
   });
@@ -621,5 +630,64 @@ test('the Pages demo: a deck with transitions and animations is edited, played a
   await page.keyboard.press('Escape');
   await expect(page.locator('.show-here')).toHaveCount(0);
   await expect(cards.nth(1)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the Pages demo has music: a list to change, and a strip in Live that waits for a video with sound', async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const video = info.outputPath('Camp video.mp4');
+  execFileSync('ffmpeg', [
+    ...['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=maroon:s=320x180:r=25:d=20'],
+    ...['-f', 'lavfi', '-i', 'sine=frequency=880:duration=20'],
+    ...['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', video],
+  ]);
+  const open = (hash: string) =>
+    page.evaluate((h) => {
+      location.hash = h;
+    }, hash);
+  await page.goto(`${BASE}?hub=legacy`);
+  await expect(page.locator('[data-demo-banner]')).toBeVisible({ timeout: 30_000 });
+  await open('#/library/media');
+  await page.locator('input[type=file]').first().setInputFiles(video);
+  await expect(
+    page.locator('.row.small', { hasText: 'Camp video.mp4' }).getByText('Uploaded', { exact: true }),
+  ).toBeVisible({ timeout: 20_000 });
+
+  // The sample's three hymns, and one of them again at the end; it is there after a reload.
+  await open('#/library/music');
+  const songs = page.getByRole('list', { name: 'Songs' });
+  await expect(songs.getByRole('listitem')).toHaveCount(3, { timeout: 20_000 });
+  await page.getByRole('button', { name: /^Add Silent Night/ }).click();
+  await expect(songs.getByRole('listitem')).toHaveCount(4);
+  await page.reload();
+  await expect(songs.getByRole('listitem')).toHaveCount(4, { timeout: 20_000 });
+
+  // The video goes into the sample's Pre-service.
+  await open('#/playlists');
+  await page.getByText('Sample service').first().click();
+  await page.locator('[data-playlist-item]').first().click();
+  await page.getByRole('tab', { name: 'Media', exact: true }).click();
+  await page.locator('.add-items').getByText('Camp video').first().dblclick();
+  await expect(page.locator('[data-playlist-item]').first()).toContainText('1 video');
+  await page.getByRole('button', { name: 'Go live', exact: true }).click();
+  await expect(page.locator('[data-hub-status]').first()).toContainText('Live', { timeout: 20_000 });
+  const grid = page.locator('[data-slide-grid-pane]');
+  await page.getByRole('checkbox', { name: 'Click = GO' }).click();
+  await grid.getByText('WELCOME', { exact: true }).last().click();
+  const strip = page.getByRole('region', { name: 'Music' });
+  await expect(strip).toContainText('Silent Night');
+  await strip.getByRole('button', { name: 'Next song' }).click();
+  await expect(strip).toContainText('Joy to the World');
+  await grid.getByText('Camp video', { exact: true }).last().click();
+  await expect(strip).toContainText('waits for the video');
+  await grid.getByText('WELCOME', { exact: true }).last().click();
+  await expect(strip).not.toContainText('waits for the video');
+  await expect(strip).toContainText('Joy to the World');
+  await strip.getByRole('button', { name: 'Fade out music' }).click();
+  await expect(strip).toContainText('Music is off');
   expect(errors).toEqual([]);
 });

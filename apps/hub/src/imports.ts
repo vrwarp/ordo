@@ -1,8 +1,9 @@
 import type { Dirent } from 'node:fs';
+import { setImmediate } from 'node:timers/promises';
 import { copyFile, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import {
-  mapDecks,
+  type DeckUse,
   type ExtractedText,
   newId,
   type PptxRenderer,
@@ -15,15 +16,25 @@ import {
   type Theme,
 } from '@ordo/domain';
 import * as realImporters from '@ordo/importers';
-import type { Pro7FontUse, Pro7Config, Pro7ImportOptions, Pro7MacroUse, Pro7PresRef } from '@ordo/importers';
+import type {
+  Pro7Brought,
+  Pro7Existing,
+  Pro7Outcome,
+  Pro7FontUse,
+  Pro7Config,
+  Pro7ImportOptions,
+  Pro7MacroUse,
+  Pro7PresRef,
+} from '@ordo/importers';
 import { type Annotation, annotatePptx, renderWithPptxPreview } from '@ordo/pptx-render';
 import { extractZip, ZIP_MAX_IN_MEMORY_BYTES } from '@ordo/importers/zip-stream.ts';
-import type { Job } from '@ordo/protocol';
+import type { Folder, Job, Pro7Again } from '@ordo/protocol';
 import type { Logger } from 'pino';
 import type { HubConfig } from './config.ts';
+import { writeTx } from './db.ts';
 import { badRequest, errorMessage, forbidden, HttpError } from './errors.ts';
 import type { JobCtx, JobQueue } from './jobs.ts';
-import { filedIn, type Library } from './library.ts';
+import { type Change, filedIn, type Library } from './library.ts';
 import { fitPage, pdfToPngs } from './media/ffmpeg.ts';
 import { ToolError } from './media/tools.ts';
 import { baseName, type MediaService } from './media/service.ts';
@@ -46,6 +57,8 @@ import { HubTools } from './tools.ts';
 export type Pro7Result = {
   presentations: Presentation[];
   playlists: Playlist[];
+  /** The folders the playlists name (absent: an importer that does not say). */
+  playlistFolders?: Folder[];
   media: { key: string; path: string; background?: boolean }[];
   log: { level: 'info' | 'warn' | 'error'; item?: string; message: string }[];
   protoVersion: string;
@@ -119,6 +132,8 @@ export type Pro7Progress = {
   presentations: Record<string, string>;
   /** original playlist id -> saved id */
   playlists: Record<string, string>;
+  /** What was done with what the library had already (absent: a job from an older hub). */
+  again?: Pro7Again;
 };
 export type Pro7Payload = {
   upload?: string;
@@ -126,6 +141,8 @@ export type Pro7Payload = {
   name?: string;
   /** Whoever started it may change the settings: a ProPresenter Configuration is taken into them. */
   maySet?: boolean;
+  /** What to do with a presentation the library has already; absent: `keep`. */
+  existing?: Pro7Existing;
   done?: Pro7Progress;
 };
 export type DocPayload = {
@@ -153,6 +170,11 @@ export const NO_LIBREOFFICE_PREVIEW_FALLBACK =
 /** A PDF on a hub without pdftoppm (the route's 501 `pdf_unavailable`). */
 export const NO_PDF_IMPORT =
   'This hub cannot read PDF files. Ask whoever set it up (poppler-utils is missing).';
+
+/** At most this many titles are named in a job's result. */
+const NAMED = 200;
+/** An imported item's id, and where that is taken the next ones. */
+const nthId = (id: string, n: number): string => (n === 1 ? id : `${id}-again-${n}`);
 
 /** Files the importer sees: documents in memory, media as empty placeholders backed by `onDisk`. */
 type ImportFiles = { files: Map<string, Uint8Array>; onDisk: Map<string, string> };
@@ -251,7 +273,7 @@ export class ImportService {
   }
 
   // ---- ProPresenter 7 ----
-  async queuePro7FromPath(path: string, maySet = false) {
+  async queuePro7FromPath(path: string, maySet = false, existing: Pro7Existing = 'keep') {
     const abs = resolve(path);
     const real = await realpath(abs).catch(() => {
       throw badRequest(`The hub found nothing at ${path}.`);
@@ -272,7 +294,7 @@ export class ImportService {
       if (st.size > MAX_INLINE_BYTES && sniff(await readHead(real))?.kind !== 'zip')
         throw pro7TooLarge(basename(real), st.size);
     } else if (!st.isDirectory()) throw badRequest(`Not a folder or a file: ${path}`);
-    return this.jobs.enqueue('pro7-import', { path: real, name: baseName(real), maySet }, 'light');
+    return this.jobs.enqueue('pro7-import', { path: real, name: baseName(real), maySet, existing }, 'light');
   }
 
   /**
@@ -322,8 +344,8 @@ export class ImportService {
     return { files, onDisk };
   }
 
-  queuePro7FromUpload(uploadPath: string, name: string, maySet = false) {
-    return this.jobs.enqueue('pro7-import', { upload: uploadPath, name, maySet }, 'light');
+  queuePro7FromUpload(uploadPath: string, name: string, maySet = false, existing: Pro7Existing = 'keep') {
+    return this.jobs.enqueue('pro7-import', { upload: uploadPath, name, maySet, existing }, 'light');
   }
 
   private async readDir(root: string, scratch: string, signal: AbortSignal): Promise<ImportFiles> {
@@ -527,35 +549,63 @@ export class ImportService {
         }
       }
 
+      this.lib.pro7.tidy();
+      const how = pl.existing ?? 'keep';
+      done.again ??= { here: 0, overwritten: 0, arrangements: [], copies: [], shortened: [], playlists: [] };
+      const { again } = done;
+      const inPlaylists =
+        how === 'overwrite' ? realImporters.arrangementsUsed(this.lib.playlists.list()) : undefined;
+      const used = (id: string) => inPlaylists?.get(id);
       const presIds = new Map<string, string>(Object.entries(done.presentations));
       for (const p0 of result.presentations) {
         if (ctx.signal.aborted) throw new Error('cancelled');
         if (presIds.has(p0.id)) continue;
         try {
           const p = remapMediaIds(p0, map);
-          const saved = this.savePro7Presentation(p);
-          presIds.set(p0.id, saved.id);
-          done.presentations[p0.id] = saved.id;
+          const { id, outcome, shortened } = this.savePro7Presentation(p, how, used);
+          presIds.set(p0.id, id);
+          done.presentations[p0.id] = id;
+          if (outcome === 'here') again.here++;
+          if (outcome === 'overwritten') again.overwritten++;
+          if (outcome === 'arrangement' && again.arrangements.length < NAMED)
+            again.arrangements.push(p.title);
+          if (outcome === 'copy' && again.copies.length < NAMED) again.copies.push(p.title);
+          for (const l of shortened) ctx.log(`[warn] ${l}, lost a section`);
+          again.shortened.push(...shortened.slice(0, NAMED - again.shortened.length));
           save();
+          // Each is compared with what is there, and saved: the hub answers others in between.
+          await setImmediate();
         } catch (e) {
           ctx.log(`[error] ${p0.title}: ${errorMessage(e)}`);
         }
       }
       ctx.progress(0.9);
       const plIds = new Map<string, string>(Object.entries(done.playlists));
+      const folders = new Map((result.playlistFolders ?? []).map((f) => [f.id, f]));
+      const imported = new Map(result.presentations.map((p) => [p.id, p]));
+      const deckOf = (d: DeckUse): DeckUse => {
+        const from = imported.get(d.presentationId);
+        const into = this.lib.presentations.get(presIds.get(d.presentationId) ?? d.presentationId);
+        if (!from || !into) return d;
+        return realImporters.pro7DeckRef(
+          d,
+          from,
+          into,
+          this.lib.pro7.presentation(into.id)?.arrangements ?? [],
+        );
+      };
       for (const pl0 of result.playlists) {
         if (ctx.signal.aborted) throw new Error('cancelled');
         if (plIds.has(pl0.id)) continue;
         try {
           const p = remapMediaIds(pl0, map);
-          const items = p.items.map(
-            (it) =>
-              mapDecks(it, (d) => ({
-                ...d,
-                presentationId: presIds.get(d.presentationId) ?? d.presentationId,
-              }))!,
-          );
-          const saved = this.savePro7Playlist({ ...p, items });
+          const items = p.items.map((it) => realImporters.pro7Item(it, deckOf));
+          const saved = this.savePro7Playlist({ ...p, items }, folders);
+          if (saved.lost)
+            ctx.log(
+              `[warn] playlist "${saved.name}": changed both here and in ProPresenter; what was changed here stays`,
+            );
+          if (saved.lost && again.playlists.length < NAMED) again.playlists.push(saved.name);
           plIds.set(pl0.id, saved.id);
           done.playlists[pl0.id] = saved.id;
           save();
@@ -576,6 +626,7 @@ export class ImportService {
         presentationIds: [...presIds.values()],
         protoVersion: result.protoVersion,
         log: result.log,
+        again,
         ...(configuration ? { configuration } : {}),
         ...(fonts
           ? {
@@ -596,42 +647,113 @@ export class ImportService {
     return !access.on || (access.church('presentation', id) && access.inBooth(id));
   }
 
-  /** With accounts, the id of a deleted presentation that Booth could not have deleted (`AccessStore.mayMakeAs`). */
-  private spent(id: string): boolean {
+  /**
+   * Whether an import may not have this id for a presentation: it is somebody's or something else's, or it is in the
+   * trash, from where it could not come back (with accounts also one that Booth could not have deleted,
+   * `AccessStore.mayMakeAs`).
+   */
+  private presentationTaken(id: string, is: Presentation | undefined): boolean {
+    if (is) return is.source?.kind !== 'pro7' || !this.boothsOwn(id);
     const { access } = this.lib;
-    return access.on && !access.mayMakeAs({ kind: 'pin' }, 'presentation', id);
+    return !access.mayMakeAs(access.on ? { kind: 'pin' } : { kind: 'all' }, 'presentation', id);
   }
 
   /**
-   * Save an imported presentation under its ProPresenter id: importing the same library twice (or resuming
-   * after a crash before the resume point was written) updates the earlier copy instead of duplicating it.
-   * An id that belongs to a presentation from another source gets a fresh id.
+   * Save an imported presentation (design/40 §5). It is known by its ProPresenter id: what is there from an import before
+   * is kept or overwritten, as was asked, and one that nobody changed in ProPresenter is left alone. Where its id is
+   * taken, or a copy goes beside it, it gets the next one (`-again-2`), so that the import after this finds it again.
    */
-  private savePro7Presentation(p: Presentation): Presentation {
-    const existing = this.lib.presentations.get(p.id);
-    let saved: Presentation;
-    // The library's own presentation is brought up to date; one that is a person's by now is theirs, and stays.
-    if (existing?.source?.kind === 'pro7' && this.boothsOwn(p.id))
-      saved = this.lib.savePresentation(
-        { ...p, rev: existing.rev },
-        { expectedRev: existing.rev, by: 'pro7-import' },
-      );
-    else
-      saved = this.lib.savePresentation(
-        { ...p, id: existing || this.spent(p.id) ? newId() : p.id },
-        { create: true, by: 'pro7-import' },
-      );
-    this.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
-    return saved;
+  private savePro7Presentation(
+    p: Presentation,
+    how: Pro7Existing,
+    used: (presentation: string) => ReadonlyMap<string, readonly string[]> | undefined,
+  ): { id: string; outcome: Pro7Outcome; shortened: string[] } {
+    const { lib } = this;
+    const ours: { is: Presentation; brought?: Pro7Brought }[] = [];
+    let free: string | undefined;
+    for (let n = 1; ; n++) {
+      const id = nthId(p.id, n);
+      const is = lib.presentations.get(id);
+      if (this.presentationTaken(id, is)) continue;
+      if (is) ours.push({ is, brought: lib.pro7.presentation(id) });
+      else {
+        free ??= id;
+        // One made while an earlier id was taken stays the one to update when that id is free again.
+        if (!lib.presentations.has(nthId(p.id, n + 1))) break;
+      }
+    }
+    const inUse = ours[0] && used(ours[0].is.id);
+    const r = realImporters.placePro7Presentation(p, ours, how, new Date().toISOString().slice(0, 10), (a) =>
+      Boolean(inUse?.has(a)),
+    );
+    const saved = writeTx(lib.db, () => {
+      const saved = !r.save
+        ? undefined
+        : r.into
+          ? lib.savePresentation(r.save, { expectedRev: r.into.rev, by: 'pro7-import' })
+          : lib.savePresentation({ ...r.save, id: free! }, { create: true, by: 'pro7-import' });
+      lib.pro7.keepPresentation((saved ?? r.into!).id, r.brought);
+      return saved;
+    });
+    if (saved) lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
+    return {
+      id: (saved ?? r.into!).id,
+      outcome: r.outcome,
+      shortened: r.shortened.flatMap((a) =>
+        (inUse?.get(a.id) ?? []).map((pl) => `"${p.title}": the arrangement "${a.name}", used in "${pl}"`),
+      ),
+    };
   }
 
-  private savePro7Playlist(p: Playlist): Playlist {
-    const existing = this.lib.playlists.get(p.id);
-    const saved = existing
-      ? this.lib.playlists.update(p.id, { ...p, rev: existing.rev })
-      : this.lib.playlists.insert(p);
-    this.lib.emit([{ kind: 'playlist', id: saved.id, rev: saved.rev, entity: saved }]);
-    return saved;
+  /**
+   * Whether an import may not write a playlist with this id. A playlist has no owner, with accounts or without: it is
+   * always Booth's, so nobody can have taken it over. But one in the trash would be lost if another had its id (`Trash`
+   * restores over nothing), and one that somebody made with this id is not the import's.
+   */
+  private playlistTaken(id: string): boolean {
+    if (this.lib.db.prepare(`SELECT 1 FROM trash_items WHERE kind = 'playlist' AND id = ?`).get(id))
+      return true;
+    if (!this.lib.playlists.has(id)) return false;
+    const first = this.lib.playlistHistory.firstBy(id);
+    return first !== undefined && first !== 'pro7-import';
+  }
+
+  /**
+   * As `savePro7Presentation`, for a playlist: what changed in ProPresenter since the last import is taken over, and what
+   * people changed in ordo stays (design/40 §5.6). A new one goes into its folder; one that is there stays where it is.
+   */
+  private savePro7Playlist(
+    p: Playlist,
+    folders: ReadonlyMap<string, Folder>,
+  ): { id: string; name: string; lost: boolean } {
+    const { lib } = this;
+    const { playlists } = lib;
+    let n = 1;
+    // One made while this id was in the trash stays the one to update after the trash was emptied.
+    while (
+      this.playlistTaken(nthId(p.id, n)) ||
+      (!playlists.has(nthId(p.id, n)) && playlists.has(nthId(p.id, n + 1)))
+    )
+      n++;
+    const id = nthId(p.id, n);
+    const { folderId, ...imported } = p;
+    const { changes, lost } = writeTx(lib.db, () => {
+      const existing = playlists.get(id);
+      const next = existing && realImporters.updatedPro7Playlist(existing, imported, lib.pro7.playlist(id));
+      const changes: Change[] = [];
+      if (!existing) {
+        playlists.insert({ ...imported, id }, 'pro7-import');
+        if (folderId) changes.push(...lib.filing.fileImported(id, folderId, folders));
+      } else if (next!.changed) playlists.update(id, next!.playlist, existing.rev, 'pro7-import');
+      lib.pro7.keepPlaylist(id, imported);
+      if (!existing || next!.changed) {
+        const entity = playlists.must(id);
+        changes.push({ kind: 'playlist', id, rev: entity.rev, entity });
+      }
+      return { changes, lost: next?.lost ?? false };
+    });
+    if (changes.length) lib.emit(changes);
+    return { id, name: p.name, lost };
   }
 
   /**
@@ -923,6 +1045,7 @@ export async function importPro7Batched(
   const take = (r: Pro7Result, first: boolean) => {
     merged.presentations.push(...r.presentations);
     merged.playlists.push(...r.playlists);
+    if (r.playlistFolders) merged.playlistFolders = [...(merged.playlistFolders ?? []), ...r.playlistFolders];
     // A background in any batch is one (the last call, with the playlists, knows no slides).
     for (const m of r.media)
       media.set(m.key, { ...m, background: m.background || media.get(m.key)?.background || false });

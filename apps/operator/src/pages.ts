@@ -139,6 +139,10 @@ export const PAGES = {
   media: chunk('./views/library/MediaTab.tsx', () =>
     import('./views/library/MediaTab.tsx').then((m) => m.MediaTab),
   ),
+  /** The library's music playlists (design/41). */
+  music: chunk('./views/library/MusicTab.tsx', () =>
+    import('./views/library/MusicTab.tsx').then((m) => m.MusicTab),
+  ),
   /** The New song dialog, opened from the Presentations tab (B2 Q99.a). */
   newSong: chunk('./views/library/NewSongDialog.tsx', () =>
     import('./views/library/NewSongDialog.tsx').then((m) => m.NewSongDialog),
@@ -174,6 +178,7 @@ export const REGULAR_PAGES: Record<Profile, readonly PageName[]> = {
     'import',
     'trash',
     'media',
+    'music',
     'newSong',
     'hubSetup',
   ],

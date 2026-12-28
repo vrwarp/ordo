@@ -126,6 +126,7 @@ test('(d) every regular chunk has loaded before the Shell first paints', async (
       'import',
       'live',
       'media',
+      'music',
       'newSong',
       'operate',
       'playlists',

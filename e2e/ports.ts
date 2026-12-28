@@ -505,7 +505,21 @@ export const PORT_TABLE = {
   'guard-rails': { offset: 749, count: 1, spec: 'guard-rails.spec.ts', what: 'hub' },
   pinned: { offset: 750, count: 1, spec: 'pinned.spec.ts', what: 'hub' },
   rooms: { offset: 751, count: 3, spec: 'rooms.spec.ts', what: 'a hub for each test' },
+  'pro7-again': {
+    offset: 755,
+    count: 9,
+    spec: 'pro7-again.spec.ts',
+    what: 'test k: k (a hub), 8 the pretend Google of the last one',
+  },
+  'phone-folders': {
+    offset: 764,
+    count: 2,
+    spec: 'phone/playlist-folders.spec.ts',
+    what: '0 webkit-iphone, 1 chromium-android (a hub each)',
+  },
   history: { offset: 754, count: 1, spec: 'history.spec.ts', what: 'hub' },
+  'music-playlists': { offset: 766, count: 1, spec: 'music-playlists.spec.ts', what: 'hub' },
+  'guest-decks': { offset: 767, count: 1, spec: 'guest-decks.spec.ts', what: 'hub' },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

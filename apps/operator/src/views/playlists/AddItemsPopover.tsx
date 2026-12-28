@@ -52,7 +52,7 @@ export function AddItemsPopover({
   forLoop?: boolean;
   inPlaylistIds: ReadonlySet<string>;
   onAdd: (items: PlaylistItem[]) => void;
-  onAddLoop?: () => void;
+  onAddLoop?: (part?: 'before' | 'after') => void;
   onCopyLoop?: () => void;
   onClose: () => void;
 }) {
@@ -230,17 +230,43 @@ export function AddItemsPopover({
                 </button>
               )}
               {onAddLoop && (
-                <button
-                  type="button"
-                  className="small"
-                  onClick={() => {
-                    onAddLoop();
-                    onClose();
-                  }}
-                >
-                  <Icon name="loop" size={12} />
-                  Add loop
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="small"
+                    title="A loop with music and a countdown to the service"
+                    onClick={() => {
+                      onAddLoop('before');
+                      onClose();
+                    }}
+                  >
+                    <Icon name="music" size={12} />
+                    Add Pre-service
+                  </button>
+                  <button
+                    type="button"
+                    className="small"
+                    title="A loop with music for when the service is over"
+                    onClick={() => {
+                      onAddLoop('after');
+                      onClose();
+                    }}
+                  >
+                    <Icon name="music" size={12} />
+                    Add Post-service
+                  </button>
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => {
+                      onAddLoop();
+                      onClose();
+                    }}
+                  >
+                    <Icon name="loop" size={12} />
+                    Add loop
+                  </button>
+                </>
               )}
               {onCopyLoop && (
                 <button

@@ -4,6 +4,7 @@ import { useLivePlaylistId, useMediaLookup, usePresentationLookup } from '../../
 import { formatDate, t } from '../../i18n/index.ts';
 import { toCheck, venueToday } from '../../lib/planWords.ts';
 import { serviceItemCount } from '../../lib/playlistItems.ts';
+import { type FolderNode, folderPath, playlistTree } from '../../lib/playlistFolders.ts';
 import { isPastServiceDate, sortPlaylistsUpcoming } from '../../lib/playlists.ts';
 import { KEPT_KEY } from '../../state/copies.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -28,12 +29,15 @@ function PlanRow({
   live,
   checked,
   past,
+  where,
 }: {
   find: Find | undefined;
   p: Playlist;
   live: boolean;
   checked: boolean;
   past: boolean;
+  /** The folder it is in, where the list does not say so itself. */
+  where?: string;
 }) {
   const presentation = usePresentationLookup();
   const media = useMediaLookup();
@@ -52,6 +56,11 @@ function PlanRow({
           <span className="compact-row-meta">
             {past && !live ? t('plans.past', { meta: planMeta(p) }) : planMeta(p)}
           </span>
+          {where && (
+            <span className="compact-row-meta" dir="auto" data-plan-folder>
+              {where}
+            </span>
+          )}
           {n !== undefined && (
             <span className="compact-row-meta" data-plan-checks={n}>
               <span className={`dot sm ${n ? 'amber' : 'green'}`} aria-hidden="true" />{' '}
@@ -71,6 +80,7 @@ function PlanRow({
 
 /** The plans in the venue PC's order (PlaylistsView): the next service first, those that are over folded away below. */
 function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string | undefined }) {
+  const folders = useLibrary((s) => s.data.playlistFolders);
   const zone = useLibrary((s) => s.data.settings.general.timeZone);
   const today = venueToday(zone);
   // Not with the shell: it reads every slide of the coming plans.
@@ -98,7 +108,7 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
   const over = (p: Playlist) => p.id !== liveId && isPastServiceDate(p.serviceDate, today);
   const now = sorted.filter((p) => !over(p));
   const past = sorted.filter(over);
-  const rows = (list: Playlist[]) => (
+  const rows = (list: Playlist[], inFolder = false) => (
     <ul className="compact-list">
       {list.map((p) => (
         <PlanRow
@@ -108,9 +118,24 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
           live={p.id === liveId}
           checked={!!p.serviceDate && p.serviceDate >= today}
           past={over(p)}
+          where={inFolder ? undefined : folderPath(folders, p.folderId)}
         />
       ))}
     </ul>
+  );
+  const folder = (n: FolderNode) => (
+    <li key={n.folder.id}>
+      <details className="compact-past" data-plan-folder-row={n.folder.name}>
+        <summary dir="auto">
+          {n.folder.name} ({n.count})
+        </summary>
+        {n.folders.length > 0 && <ul className="compact-list">{n.folders.map(folder)}</ul>}
+        {n.playlists.length > 0 && rows(n.playlists, true)}
+        {!n.folders.length && !n.playlists.length && (
+          <p className="compact-empty">{t('plans.emptyFolder')}</p>
+        )}
+      </details>
+    </li>
   );
   return (
     <div className="compact-body" data-compact-plans>
@@ -120,6 +145,12 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
         <details className="compact-past" open={!now.length}>
           <summary>{t('plans.earlier', { n: past.length })}</summary>
           {rows(past)}
+        </details>
+      )}
+      {folders.length > 0 && (
+        <details className="compact-past" data-plan-folders>
+          <summary>{t('plans.folders')}</summary>
+          <ul className="compact-list">{playlistTree(playlists, folders, today).folders.map(folder)}</ul>
         </details>
       )}
     </div>

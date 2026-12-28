@@ -78,10 +78,31 @@ export function appHeaders(): Record<string, string> {
 }
 
 /**
+ * Optional browser-local transport used by Guest Decks so all Decks API/upload/file calls stay in the browser
+ * without touching the hub (except `/auth/me`, which still checks session/admin gate status).
+ */
+export type LocalTransport = {
+  api: <T>(path: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
+  upload: <T>(path: string, form: FormData, onProgress?: (frac: number) => void) => Promise<T>;
+  fileUrl: (hash: string) => string;
+};
+
+let localTransport: LocalTransport | undefined;
+export function setLocalTransport(t: LocalTransport | undefined): void {
+  localTransport = t;
+}
+export function isLocalTransport(): boolean {
+  return localTransport !== undefined;
+}
+
+/**
  * A hub request. Every one carries `x-ordo: 1` (design/28 §4): the hub needs it on writes from capped sessions,
  * and from signed-in full sessions once Phones is on, so a page made elsewhere cannot write with the cookie.
  */
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  if (localTransport && path !== '/auth/me' && !path.startsWith('/auth/')) {
+    return localTransport.api<T>(path, init);
+  }
   const headers = new Headers(init.headers);
   // A header the caller gives stands: a request may be for another room than the page's.
   for (const [k, v] of Object.entries(appHeaders())) if (!headers.has(k)) headers.set(k, v);
@@ -119,6 +140,7 @@ export function setFilesBase(base: string): void {
 export const filesBase = (): string => files;
 
 export function fileUrl(hash: string): string {
+  if (localTransport) return localTransport.fileUrl(hash);
   return `${files}${hash}${authToken ? `?token=${encodeURIComponent(authToken)}` : ''}`;
 }
 
@@ -141,6 +163,7 @@ export function uploadingSince(): number | undefined {
 
 /** Upload with progress through XHR (fetch has no upload progress). */
 export function upload<T>(path: string, form: FormData, onProgress?: (frac: number) => void): Promise<T> {
+  if (localTransport) return whileUploading(() => localTransport!.upload<T>(path, form, onProgress));
   return whileUploading(() => send<T>(path, form, onProgress));
 }
 function send<T>(path: string, form: FormData, onProgress?: (frac: number) => void): Promise<T> {

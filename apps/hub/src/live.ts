@@ -26,6 +26,7 @@ import {
 } from '@ordo/domain';
 import {
   autoAdvance,
+  songDue,
   checkInvariants,
   initialState,
   isLiveEventShape,
@@ -283,6 +284,8 @@ export class LiveService {
   private dirty = false;
   private snapshotTimer?: NodeJS.Timeout;
   private advanceTimer?: NodeJS.Timeout;
+  private songTimer?: NodeJS.Timeout;
+  private songKey = '';
   private advanceKey = '';
   /** Auto-advances in a row that could not be applied (reset by one that was). */
   private advanceFailures = 0;
@@ -446,6 +449,7 @@ export class LiveService {
   stop(): void {
     clearInterval(this.snapshotTimer);
     clearTimeout(this.advanceTimer);
+    clearTimeout(this.songTimer);
     for (const p of this.preps.values()) {
       clearTimeout(p.expiry);
       p.ctrl.abort();
@@ -992,7 +996,13 @@ export class LiveService {
           throw new LiveRejection('stale media.ended');
       } else {
         const a = s.audio.content;
-        if (!a || a.cueIndex !== cmd.cueIndex || a.loop) throw new LiveRejection('stale audio.ended');
+        if (
+          !a ||
+          a.cueIndex !== cmd.cueIndex ||
+          a.loop ||
+          (cmd.startedAt !== undefined && cmd.startedAt !== a.startedAt)
+        )
+          throw new LiveRejection('stale audio.ended');
       }
       return cmd;
     }
@@ -1759,6 +1769,7 @@ export class LiveService {
 
   /** Loop presentations: schedule the next automatic `go`. */
   private scheduleAdvance(): void {
+    this.scheduleSong();
     const next = autoAdvance(this.state);
     const key = next ? `${next.dueAt}:${next.target}` : '';
     if (key === this.advanceKey) return;
@@ -1767,6 +1778,31 @@ export class LiveService {
     if (!next) return;
     const delay = Math.max(0, next.dueAt - 100 - this.now());
     this.armAdvance(next, key, delay);
+  }
+
+  /** Music playlists: the next song, when no screen has said by then that this one is over (design/41). */
+  private scheduleSong(): void {
+    const due = songDue(this.state);
+    const key = due ? `${due.dueAt}:${due.startedAt}` : '';
+    if (key === this.songKey) return;
+    clearTimeout(this.songTimer);
+    this.songKey = key;
+    if (due) this.armSong(due, Math.max(0, due.dueAt - this.now()));
+  }
+
+  private armSong(due: NonNullable<ReturnType<typeof songDue>>, delay: number): void {
+    this.songTimer = setTimeout(() => {
+      if (songDue(this.state)?.startedAt !== due.startedAt) return;
+      try {
+        const { cueIndex, startedAt } = due;
+        this.apply({ k: 'audio.ended', cueIndex, startedAt, at: Math.max(due.dueAt, this.now()) }, 'music');
+      } catch (e) {
+        // As in `advanceDue`: never out of a timer's callback in the middle of a service.
+        this.log.error({ err: (e as Error).message }, 'the next song could not begin; it is tried again');
+        this.armSong(due, ADVANCE_RETRY_MS);
+      }
+    }, delay);
+    this.songTimer.unref();
   }
 
   private armAdvance(next: { dueAt: number; target: number }, key: string, delay: number): void {

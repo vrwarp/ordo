@@ -3,7 +3,7 @@
  * goes back without what is gone; and a phone can copy a plan for the next service.
  */
 import { newId, type Playlist, type PlaylistItem } from '@ordo/domain';
-import type { PlaylistRestoreRes, RevisionInfo } from '@ordo/protocol';
+import type { Folder, PlaylistRestoreRes, RevisionInfo } from '@ordo/protocol';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { accountsHub, addPerson, type PersonClient, signIn } from './accounts-helpers.ts';
 import type { Client, TestHub } from './helpers.ts';
@@ -101,6 +101,93 @@ describe('an older version', () => {
     await save(tom, { ...p, items: [] });
     expect((await restore(phone, p.id, 1)).status).toBe(403);
     expect((await restore(tom, p.id, 1)).status).toBe(200);
+  });
+});
+
+describe('a playlist from ProPresenter', () => {
+  const put = (p: Playlist): Playlist =>
+    hub.lib.playlists.must(
+      (
+        hub.imports as unknown as { savePro7Playlist(p: Playlist, f: Map<string, Folder>): { id: string } }
+      ).savePro7Playlist(p, new Map()).id,
+    );
+  let n = 0;
+  const theirs = (more: Partial<Playlist> = {}): Playlist => ({
+    id: `pro7-playlist-${++n}`,
+    rev: 1,
+    name: '20240107',
+    serviceDate: '2024-01-07',
+    items: [{ id: 'pro7-item-1', kind: 'header', title: 'Worship' }],
+    ...more,
+  });
+  const copies = (p: Playlist) => hub.lib.playlists.list().filter((x) => x.id.startsWith(p.id));
+
+  it('is brought up to date by the next import, with the date and time a person set', async () => {
+    const p = theirs();
+    const first = put(p);
+    expect(first.id).toBe(p.id);
+    await save(tom, { ...first, serviceDate: '2024-01-08', serviceTime: '09:30' });
+    const again = put({ ...p, name: '20240107 Joint', items: [...p.items] });
+    expect(again).toMatchObject({
+      id: p.id,
+      rev: 3,
+      name: '20240107 Joint',
+      serviceDate: '2024-01-08',
+      serviceTime: '09:30',
+      items: p.items,
+    });
+    expect(hub.lib.playlists.must(p.id).serviceTime).toBe('09:30');
+    expect(copies(p)).toHaveLength(1);
+    // What the person had made of it can be had back.
+    expect((await versions(tom, p.id)).map((v) => [v.rev, v.savedBy])).toEqual([
+      [3, 'pro7-import'],
+      [2, 'Tom'],
+      [1, 'pro7-import'],
+    ]);
+    expect((await restore(tom, p.id, 2)).status).toBe(200);
+    // Its first version was let go of since: it is the import's all the same.
+    hub.lib.db.prepare(`DELETE FROM playlist_revisions WHERE playlist_id = ? AND rev = 1`).run(p.id);
+    expect(put(p).id).toBe(p.id);
+  });
+
+  it('gets the date of its name when it had none', () => {
+    const { serviceDate: _, ...undated } = theirs();
+    put(undated);
+    expect(put({ ...undated, serviceDate: '2024-01-07' }).serviceDate).toBe('2024-01-07');
+  });
+
+  it('leaves the deleted one in the trash, and makes one more only once', async () => {
+    const p = theirs();
+    await save(tom, { ...put(p), name: 'Ours' });
+    expect((await tom.fetch(`/playlists/${p.id}`, { method: 'DELETE' })).status).toBe(204);
+    const next = put(p);
+    expect(next.id).toBe(`${p.id}-again-2`);
+    expect(put(p)).toMatchObject({ id: next.id, rev: 1 });
+    const entry = hub.db.prepare(`SELECT entry FROM trash_items WHERE id = ?`).get(p.id) as { entry: string };
+    // That one is deleted too, and both can come back.
+    expect((await tom.fetch(`/playlists/${next.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect(put(p).id).toBe(`${p.id}-again-3`);
+    expect((await tom.fetch(`/trash/${entry.entry}/restore`, { method: 'POST' })).status).toBe(200);
+    expect(hub.lib.playlists.must(p.id).name).toBe('Ours');
+    expect(put(p).id).toBe(p.id);
+  });
+
+  it('goes on with the copy it made when the trash is emptied', async () => {
+    const p = theirs();
+    put(p);
+    await tom.fetch(`/playlists/${p.id}`, { method: 'DELETE' });
+    const next = put(p);
+    hub.db.prepare(`DELETE FROM trash_items WHERE id = ?`).run(p.id);
+    expect(put(p).id).toBe(next.id);
+    expect(copies(p)).toHaveLength(1);
+  });
+
+  it('is not written over one that somebody made with its id', async () => {
+    const p = theirs();
+    await plan([], { id: p.id });
+    expect(put(p).id).toBe(`${p.id}-again-2`);
+    expect(put(p)).toMatchObject({ id: `${p.id}-again-2`, rev: 1 });
+    expect(hub.lib.playlists.must(p.id)).toMatchObject({ name: 'Sunday', rev: 1, items: [] });
   });
 });
 

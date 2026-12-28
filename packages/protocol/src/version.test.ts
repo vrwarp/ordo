@@ -274,9 +274,15 @@ import { APP_VERSION } from './index.ts';
 // keep the cues of decks nobody has read and copy `presentations` without reading them; every state is the same.
 // 0.37.0 for the stage timer (design/16 "Stage timer"): `LiveState.stageTimer` and the `stageTimer.*` events, which a
 // 0.36.0 hub or tab refuses.
+// 0.38.0 for the folders of playlists (design/40): `Playlist.folderId` and `LibrarySnapshot.playlistFolders`, which an
+// older page neither shows nor asks for; it also imports without saying what to do with what is there.
+// 0.39.0 for `AudioSettings.musicFadeMs`, which a 0.38.0 tab would strip when it saves the audio settings. In the same
+// version music playlists (design/41): the settings document `music`, a loop's `musicId`, `musicCarries` and `part`, songs one
+// after the other in the reducer (`AudioContent.song`, `LiveState.music`), and `music.next` and `music.play`.
+// 0.40.0 for Guest Decks and Trusted <-> Untrusted bridges: `GuestSettings` in schemas.ts and dropoff/pair/edit-pass routes.
 const RECORDED = {
-  version: '0.37.0',
-  digest: 'faf05a43b2e9de6d5c33d008a8bd63a82ce2b507bc14d729adc96220377b6b05',
+  version: '0.40.0',
+  digest: '449cf74623ca9ced350ac2a684b7004a7c39add059fa76804b67f1e8e45ea2fa',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
@@ -289,6 +295,7 @@ const SHARED = [
   'packages/domain/src/content.ts',
   'packages/domain/src/cues.ts',
   'packages/domain/src/live.ts',
+  'packages/domain/src/music.ts',
   'packages/domain/src/schemas.ts',
   'packages/domain/src/stageTimer.ts',
   'packages/domain/src/three-names.ts',

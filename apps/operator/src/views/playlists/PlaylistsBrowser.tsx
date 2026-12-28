@@ -1,7 +1,16 @@
 import { type Media, type Playlist, type Presentation, entriesOf, shownDeck } from '@ordo/domain';
-import { useEffect, useMemo, useState } from 'react';
+import type { Folder } from '@ordo/protocol';
+import { type DragEvent, useEffect, useMemo, useState } from 'react';
+import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { SegmentedControl } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
+import {
+  type Filing,
+  type FolderNode,
+  folderPath,
+  type Moving,
+  playlistTree,
+} from '../../lib/playlistFolders.ts';
 import { itemTitle } from '../../lib/playlistItems.ts';
 import { computePlaylistReadiness, isPastServiceDate, sortPlaylistsUpcoming } from '../../lib/playlists.ts';
 import { useLive } from '../../state/live.ts';
@@ -9,6 +18,30 @@ import { useUnsaved } from '../../state/unsaved.ts';
 import { estimatePlaylistCardHeight, extractPlaylistTiles, PlaylistCard } from './PlaylistCard.tsx';
 
 type BrowserFilter = 'all' | 'upcoming' | 'issues';
+
+const OPEN_FOLDERS_KEY = 'ordo.playlists.openFolders';
+const DRAG_MIME = 'application/x-ordo-playlist-move';
+
+function readOpenFolders(): ReadonlySet<string> {
+  try {
+    const raw = localStorage.getItem(OPEN_FOLDERS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((x): x is string => typeof x === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function writeOpenFolders(ids: ReadonlySet<string>): void {
+  try {
+    localStorage.setItem(OPEN_FOLDERS_KEY, JSON.stringify([...ids]));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function computeColumnCount(): number {
   const w = typeof window !== 'undefined' ? window.innerWidth : 1440;
@@ -30,11 +63,13 @@ function useColumnCount(): number {
 /**
  * Level 1 Playlists Browser (`#/playlists`):
  * Hybrid visual layout — Live & Upcoming playlists aligned cleanly across the top row,
- * Recent & Other playlists packed in L->R shortest-column Masonry below, using 3xN
- * All Songs & Decks cards with live search-inside-playlists.
+ * collapsible Folders (when present), and Recent & Other playlists packed in L->R
+ * shortest-column Masonry below, using 3xN All Songs & Decks cards with live search.
  */
 export function PlaylistsBrowser({
   playlists,
+  folders = [],
+  filing,
   presentations,
   media,
   liveId,
@@ -47,6 +82,8 @@ export function PlaylistsBrowser({
   onPast,
 }: {
   playlists: readonly Playlist[];
+  folders?: readonly Folder[];
+  filing?: Filing;
   presentations: readonly Presentation[];
   media: readonly Media[];
   liveId?: string;
@@ -61,6 +98,8 @@ export function PlaylistsBrowser({
   const [q, setQ] = useState('');
   const [newName, setNewName] = useState('');
   const [filter, setFilter] = useState<BrowserFilter>('all');
+  const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(readOpenFolders);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
   const colCount = useColumnCount();
   const unsavedItems = useUnsaved((s) => s.items);
   const offlineChecks = useLive((s) => s.offlineChecks);
@@ -68,6 +107,16 @@ export function PlaylistsBrowser({
   const presMap = useMemo(() => new Map(presentations.map((p) => [p.id, p])), [presentations]);
   const mediaMap = useMemo(() => new Map(media.map((m) => [m.id, m])), [media]);
   const sorted = useMemo(() => sortPlaylistsUpcoming(playlists), [playlists]);
+
+  const toggleFolder = (id: string) => {
+    setOpenFolders((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      writeOpenFolders(next);
+      return next;
+    });
+  };
 
   const ql = q.trim().toLowerCase();
   const filtered = useMemo(() => {
@@ -91,7 +140,13 @@ export function PlaylistsBrowser({
         if (!attention) return false;
       }
       if (!ql) return true;
-      if (pl.name.toLowerCase().includes(ql) || pl.serviceDate?.toLowerCase().includes(ql)) return true;
+      const where = folderPath(folders, pl.folderId).toLowerCase();
+      if (
+        pl.name.toLowerCase().includes(ql) ||
+        pl.serviceDate?.toLowerCase().includes(ql) ||
+        (where && where.includes(ql))
+      )
+        return true;
       for (const it of pl.items) {
         if (itemTitle(it, lookup).toLowerCase().includes(ql)) return true;
         if (it.kind === 'loop') {
@@ -106,7 +161,25 @@ export function PlaylistsBrowser({
       }
       return false;
     });
-  }, [sorted, filter, ql, presMap, mediaMap, presentations, media, liveId, unsavedItems, offlineChecks]);
+  }, [
+    sorted,
+    folders,
+    filter,
+    ql,
+    presMap,
+    mediaMap,
+    presentations,
+    media,
+    liveId,
+    unsavedItems,
+    offlineChecks,
+  ]);
+
+  const showFolderTree = folders.length > 0 && !ql && filter === 'all';
+  const tree = useMemo(
+    () => (showFolderTree ? playlistTree(playlists, folders) : undefined),
+    [showFolderTree, playlists, folders],
+  );
 
   const topGroup = useMemo(
     () =>
@@ -115,13 +188,12 @@ export function PlaylistsBrowser({
       ),
     [filtered, liveId],
   );
-  const restGroup = useMemo(
-    () =>
-      filtered.filter(
-        (pl) => !(pl.id === liveId || (Boolean(pl.serviceDate) && !isPastServiceDate(pl.serviceDate))),
-      ),
-    [filtered, liveId],
-  );
+  const topIds = useMemo(() => new Set(topGroup.map((p) => p.id)), [topGroup]);
+
+  const restGroup = useMemo(() => {
+    if (tree) return tree.top.filter((pl) => !topIds.has(pl.id));
+    return filtered.filter((pl) => !topIds.has(pl.id));
+  }, [tree, filtered, topIds]);
 
   const masonryCols = useMemo(() => {
     const cols: { id: string; h: number; items: Playlist[] }[] = Array.from({ length: colCount }, (_, i) => ({
@@ -147,21 +219,125 @@ export function PlaylistsBrowser({
     setNewName('');
   };
 
-  const renderCard = (pl: Playlist) => (
-    <PlaylistCard
-      key={pl.id}
-      playlist={pl}
-      isLive={pl.id === liveId}
-      presentations={presentations}
-      media={media}
-      presMap={presMap}
-      mediaMap={mediaMap}
-      busy={busy}
-      onOpen={onOpen}
-      onDuplicate={onDuplicate}
-      onDelete={onDelete}
-    />
-  );
+  const dragItem = (what: Moving) => (e: DragEvent) => {
+    const payload =
+      'playlist' in what
+        ? { kind: 'playlist', id: what.playlist.id }
+        : { kind: 'folder', id: what.folder.id };
+    e.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload));
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const readDrop = (e: DragEvent): Moving | undefined => {
+    const raw = e.dataTransfer.getData(DRAG_MIME);
+    if (!raw) return undefined;
+    try {
+      const p = JSON.parse(raw) as { kind: string; id: string };
+      if (p.kind === 'playlist') {
+        const pl = playlists.find((x) => x.id === p.id);
+        return pl ? { playlist: pl } : undefined;
+      }
+      if (p.kind === 'folder') {
+        const f = folders.find((x) => x.id === p.id);
+        return f ? { folder: f } : undefined;
+      }
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  };
+
+  const renderCard = (pl: Playlist, showWhere = true) => {
+    const where = showWhere ? folderPath(folders, pl.folderId) : '';
+    return (
+      <PlaylistCard
+        key={pl.id}
+        playlist={pl}
+        isLive={pl.id === liveId}
+        presentations={presentations}
+        media={media}
+        presMap={presMap}
+        mediaMap={mediaMap}
+        {...(where ? { folderLabel: where } : {})}
+        busy={busy}
+        onOpen={onOpen}
+        onDuplicate={onDuplicate}
+        onDelete={onDelete}
+        {...(filing && folders.length ? { onMove: (p: Playlist) => filing.ask({ playlist: p }) } : {})}
+        {...(filing ? { draggable: true, onDragStart: dragItem({ playlist: pl }) } : {})}
+      />
+    );
+  };
+
+  const renderFolderNode = (node: FolderNode) => {
+    const isOpen = openFolders.has(node.folder.id);
+    const isOver = dropTarget === node.folder.id;
+    return (
+      <div key={node.folder.id} className="col" style={{ gap: 8, marginLeft: node.depth * 18 }}>
+        <button
+          type="button"
+          className={`pl-folder row${isOver ? ' drop-over' : ''}`}
+          data-playlist-folder={node.folder.name}
+          aria-expanded={isOpen}
+          draggable={Boolean(filing)}
+          onDragStart={filing ? dragItem({ folder: node.folder }) : undefined}
+          onDragOver={(e) => {
+            if (!filing) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setDropTarget(node.folder.id);
+          }}
+          onDragLeave={() => setDropTarget((cur) => (cur === node.folder.id ? null : cur))}
+          onDrop={(e) => {
+            if (!filing) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setDropTarget(null);
+            const what = readDrop(e);
+            if (what) filing.move(what, node.folder.id);
+          }}
+          onClick={() => toggleFolder(node.folder.id)}
+          onContextMenu={(e) => {
+            if (!filing) return;
+            openContextMenu(
+              e,
+              [
+                { label: 'New subfolder…', onSelect: () => filing.create(node.folder.id) },
+                { label: 'Rename…', onSelect: () => filing.rename(node.folder) },
+                { label: 'Move to folder…', onSelect: () => filing.ask({ folder: node.folder }) },
+                { kind: 'separator' },
+                { label: 'Delete…', danger: true, onSelect: () => filing.remove(node.folder) },
+              ],
+              { ariaLabel: `${node.folder.name} folder actions` },
+            );
+          }}
+          style={{
+            justifyContent: 'flex-start',
+            gap: 8,
+            padding: '7px 10px',
+            borderRadius: 6,
+            background: isOver ? 'var(--accent-bg)' : 'var(--bg2)',
+            border: `1px solid ${isOver ? 'var(--accent)' : 'var(--line)'}`,
+          }}
+        >
+          <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={12} className="muted" />
+          <Icon name="folder" size={14} className="muted" />
+          <span className="bold small ellipsis">{node.folder.name}</span>
+          <span className="muted xs" style={{ fontVariantNumeric: 'tabular-nums' }}>
+            ({node.count})
+          </span>
+        </button>
+        {isOpen && (
+          <div className="col" style={{ gap: 10, paddingLeft: 6 }}>
+            {node.folders.map(renderFolderNode)}
+            {node.playlists.length > 0 && (
+              <div className="pl-browser-grid">{node.playlists.map((pl) => renderCard(pl, false))}</div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="pl-browser" data-playlists-browser>
@@ -201,6 +377,13 @@ export function PlaylistsBrowser({
 
         <span className="spacer" />
 
+        {filing && (
+          <button type="button" className="ghost small" onClick={() => filing.create()}>
+            <Icon name="folder" size={12} />
+            New folder…
+          </button>
+        )}
+
         {onPast && (
           <button type="button" className="ghost small" onClick={onPast}>
             <Icon name="clock" size={12} />
@@ -236,7 +419,7 @@ export function PlaylistsBrowser({
           </div>
         )}
 
-        {playlists.length === 0 ? (
+        {playlists.length === 0 && folders.length === 0 ? (
           <div className="pl-zero-card" data-zero-playlists-card>
             <div className="pl-zero-ico">
               <Icon name="playlists" size={24} />
@@ -259,7 +442,7 @@ export function PlaylistsBrowser({
               )}
             </div>
           </div>
-        ) : filtered.length === 0 ? (
+        ) : filtered.length === 0 && (!tree || tree.folders.length === 0) ? (
           <div className="center muted small" style={{ padding: 40 }}>
             {q ? `No playlists match “${q}”.` : 'No playlists match this filter.'}
           </div>
@@ -270,7 +453,31 @@ export function PlaylistsBrowser({
                 <div className="pl-browser-group-head">
                   Live &amp; upcoming <span className="muted">({topGroup.length})</span>
                 </div>
-                <div className="pl-browser-grid">{topGroup.map(renderCard)}</div>
+                <div className="pl-browser-grid">{topGroup.map((pl) => renderCard(pl, true))}</div>
+              </section>
+            )}
+
+            {tree && tree.folders.length > 0 && (
+              <section
+                className="pl-browser-section pl-folders"
+                onDragOver={(e) => {
+                  if (!filing) return;
+                  e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  if (!filing) return;
+                  e.preventDefault();
+                  setDropTarget(null);
+                  const what = readDrop(e);
+                  if (what) filing.move(what, undefined);
+                }}
+              >
+                <div className="pl-browser-group-head">
+                  Folders <span className="muted">({tree.folders.length})</span>
+                </div>
+                <div className="col" style={{ gap: 8 }}>
+                  {tree.folders.map(renderFolderNode)}
+                </div>
               </section>
             )}
 
@@ -282,7 +489,7 @@ export function PlaylistsBrowser({
                 <div className="pl-masonry-cols">
                   {masonryCols.map((col) => (
                     <div key={col.id} className="pl-masonry-col">
-                      {col.items.map(renderCard)}
+                      {col.items.map((pl) => renderCard(pl, !showFolderTree))}
                     </div>
                   ))}
                 </div>

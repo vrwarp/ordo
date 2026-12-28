@@ -13,16 +13,19 @@ import { KEPT_30, saidTrashed } from '../../services/trash.ts';
 import { PastServices } from './PastServices.tsx';
 import { PlaylistEditor } from './PlaylistEditor.tsx';
 import { PlaylistsBrowser } from './PlaylistsBrowser.tsx';
+import { useFiling } from './useFiling.tsx';
 import { useMakePlaylist } from './useMakePlaylist.ts';
 
 /**
  * Two-level Playlists workspace:
- * - Level 1 (`#/playlists`): Hybrid visual PlaylistsBrowser (Live & Upcoming aligned + Masonry Recent & Other).
+ * - Level 1 (`#/playlists`): Hybrid visual PlaylistsBrowser (Live & Upcoming aligned + Masonry Recent & Other + Folders).
  * - Level 2 (`#/playlists/:id`): Focused 2-pane PlaylistEditor with `← Playlists` back navigation.
  */
 export function PlaylistsView({ id }: { id?: string }) {
   const lib = useLibrary((s) => s.data);
   const playlists = lib.playlists;
+  const folders = lib.playlistFolders;
+  const { filing, dialog } = useFiling();
   const liveId = useLivePlaylistId();
   const role = currentRole();
   const profile = useProfile(role);
@@ -62,6 +65,7 @@ export function PlaylistsView({ id }: { id?: string }) {
       onBack={() => navigate({ name: 'playlists' })}
       onDuplicate={() => void make.duplicate(p)}
       onDelete={() => void del(p)}
+      onMove={folders.length ? () => filing.ask({ playlist: p }) : undefined}
     />
   );
 
@@ -81,6 +85,8 @@ export function PlaylistsView({ id }: { id?: string }) {
       ) : (
         <PlaylistsBrowser
           playlists={playlists}
+          folders={folders}
+          filing={filing}
           presentations={lib.presentations}
           media={lib.media}
           liveId={liveId}
@@ -93,6 +99,7 @@ export function PlaylistsView({ id }: { id?: string }) {
           onPast={demoWithoutHub() ? undefined : () => setPast(true)}
         />
       )}
+      {dialog}
       {past && (
         <PastServices
           onClose={() => setPast(false)}

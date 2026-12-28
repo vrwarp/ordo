@@ -31,6 +31,8 @@ const DEFAULT_PAGE: Record<SettingsKey, string> = {
   general: 'general',
   phones: 'pins',
   motion: 'general',
+  music: 'music',
+  guests: 'pins',
 };
 
 /** The names the unsaved list uses for the settings pages. */

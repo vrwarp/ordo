@@ -1024,6 +1024,35 @@ button.loop-pick {
   cursor: pointer;
   box-sizing: border-box;
 }
+/* A list longer than the window scrolls: its rows keep their height. */
+.side.col > * {
+  flex-shrink: 0;
+}
+.side .pl-folders {
+  margin-block: 14px 4px;
+}
+.side .pl-folder-group {
+  display: flex;
+  flex-direction: column;
+}
+.side .link.pl-folder {
+  justify-content: flex-start;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-align: start;
+}
+.side [data-drop="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.side .pl-where {
+  gap: 4px;
+  min-width: 0;
+}
+.side .pl-empty {
+  padding: 4px 12px 8px;
+}
 .side a.active,
 .side .link.active {
   background: var(--bg4);

@@ -1387,12 +1387,10 @@ export class AccessStore {
    * folder's id is nobody's while something still says it lies in that folder: its maker could open all of it.
    */
   mayMakeAs(v: Viewer, kind: OwnedKind, id: string): boolean {
+    // With accounts or without: what is in the trash could not come back (design/40 §6).
+    if (this.q(`SELECT 1 FROM trash_items WHERE kind = ? AND id = ?`).get(kind, id)) return false;
     if (v.kind === 'all') return true;
-    if (
-      this.rows.owner(kind, id) ||
-      this.q(`SELECT 1 FROM trash_items WHERE kind = ? AND id = ?`).get(kind, id)
-    )
-      return false;
+    if (this.rows.owner(kind, id)) return false;
     if (
       kind === 'folder' &&
       this.q(

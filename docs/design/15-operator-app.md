@@ -380,8 +380,10 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
 - **Whose save it was.** A save may be stored by the hub and its answer lost on the way. The next one then meets a newer version, which is the page's
   own: the editor and the playlists remember what they sent without an answer, and take it for what it is instead of keeping
   "somebody else's" version beside it. A save that ends lands on whatever holds the deck by then, the open editor or a parked draft.
-- **A playlist changed on two computers** is put together item by item from what both started from (`lib/playlistMerge.ts`): added, taken out,
+- **A playlist changed on two computers** is put together item by item from what both started from (`packages/domain/src/playlistMerge.ts`): added, taken out,
   moved, renamed. Where both changed the same thing the hub's stays, and the page says so.
+- **Folders of playlists** ([design/40](40-importing-again-and-playlist-folders.md) §7, `lib/playlistFolders.ts`): services to come are above the
+  tree, each with its folder's name, and without a folder there is no tree.
 
 ## Editor
 

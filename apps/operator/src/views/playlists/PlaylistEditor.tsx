@@ -34,6 +34,7 @@ import {
   loopName,
   moveRow,
   newLoop,
+  serviceLoop,
   otherLoops,
   playlistRows,
   type Refused,
@@ -283,8 +284,11 @@ export function PlaylistEditor(props: {
   onBack?: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** To another folder. */
+  onMove?: () => void;
 }) {
   const lib = useLibrary((s) => s.data);
+  const music = lib.settings.music;
   const isLive = useLive((s) => s.state.mode === 'live');
   const outboxEntry = usePlaylistOutbox((s) => s.entries[props.playlist.id]);
   const unsavedItems = useUnsaved((s) => s.items);
@@ -599,6 +603,7 @@ export function PlaylistEditor(props: {
                 : []),
               { label: 'Version history…', onSelect: () => setHistory(true) },
               { label: 'Duplicate', onSelect: props.onDuplicate },
+              ...(props.onMove ? [{ label: 'Move to folder…', onSelect: props.onMove }] : []),
               { label: 'Delete…', danger: true, onSelect: props.onDelete },
             ]}
           />
@@ -987,7 +992,6 @@ export function PlaylistEditor(props: {
         onSaveArrangement={saveArrangement}
       />
     ));
-
   const emptyPlaylistCard = (
     <div className="pl-pane center" data-empty-playlist-card>
       <div className="pl-zero-card">
@@ -1082,9 +1086,10 @@ export function PlaylistEditor(props: {
       forLoop={Boolean(addLoopId)}
       inPlaylistIds={inPlaylistIds}
       onAdd={(items) => addItems(items, addLoopId)}
-      onAddLoop={() => {
-        const loop = newLoop();
-        const at = chosen ? chosen.index + 1 : draft.items.length;
+      onAddLoop={(part) => {
+        const loop = part ? serviceLoop(part, draft, music) : newLoop();
+        // What comes before the service comes first.
+        const at = part === 'before' ? 0 : part || !chosen ? draft.items.length : chosen.index + 1;
         update((p) => ({ ...p, items: p.items.toSpliced(at, 0, loop) }));
         setSel(loop.id);
       }}

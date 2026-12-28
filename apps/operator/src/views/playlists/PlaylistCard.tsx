@@ -126,10 +126,14 @@ export const PlaylistCard = memo(function PlaylistCard({
   media,
   presMap,
   mediaMap,
+  folderLabel,
   busy,
   onOpen,
   onDuplicate,
   onDelete,
+  onMove,
+  draggable,
+  onDragStart,
 }: {
   playlist: Playlist;
   isLive: boolean;
@@ -137,10 +141,14 @@ export const PlaylistCard = memo(function PlaylistCard({
   media: readonly Media[];
   presMap: ReadonlyMap<string, Presentation>;
   mediaMap: ReadonlyMap<string, Media>;
+  folderLabel?: string;
   busy?: boolean;
   onOpen: (id: string) => void;
   onDuplicate: (p: Playlist) => void;
   onDelete: (p: Playlist) => void;
+  onMove?: (p: Playlist) => void;
+  draggable?: boolean;
+  onDragStart?: (e: React.DragEvent) => void;
 }) {
   const unsavedItems = useUnsaved((s) => s.items);
   const offlineCheck = useLive((s) => s.offlineChecks[playlist.id]);
@@ -186,6 +194,8 @@ export const PlaylistCard = memo(function PlaylistCard({
     <article
       className={`pl-card${isLive ? ' is-live' : ''}`}
       data-playlist-card={playlist.id}
+      draggable={draggable}
+      onDragStart={onDragStart}
       onClick={() => onOpen(playlist.id)}
       onContextMenu={(e) => {
         openContextMenu(
@@ -193,6 +203,7 @@ export const PlaylistCard = memo(function PlaylistCard({
           [
             { label: 'Edit playlist', onSelect: () => onOpen(playlist.id) },
             { label: 'Duplicate', disabled: busy, onSelect: () => onDuplicate(playlist) },
+            ...(onMove ? [{ label: 'Move to folder…', onSelect: () => onMove(playlist) }] : []),
             { kind: 'separator' },
             {
               label: 'Delete…',
@@ -220,6 +231,7 @@ export const PlaylistCard = memo(function PlaylistCard({
             <Icon name="calendar" size={11} />
             {dateText}
           </span>
+          {folderLabel && <span className="pl-where tag xs">{folderLabel}</span>}
           {isLive && (
             <span className="tag red xs">
               <span className="dot sm red" /> Live now

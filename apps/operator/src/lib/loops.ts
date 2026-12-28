@@ -11,6 +11,7 @@ import {
   type LoopItem,
   loopTitle,
   type Media,
+  type MusicPlaylist,
   newId,
   type Playlist,
   type PlaylistItem,
@@ -72,6 +73,24 @@ export const newLoop = (entries: LoopEntry[] = []): LoopItem => ({
   entries,
 });
 
+/** The two loops every service has (design/41): with the music, and before the service its countdown. */
+export function serviceLoop(
+  part: 'before' | 'after',
+  of: Pick<Playlist, 'serviceTime'>,
+  music: readonly Pick<MusicPlaylist, 'id'>[] = [],
+): LoopItem {
+  return {
+    ...newLoop(),
+    title: part === 'before' ? 'Pre-service' : 'Post-service',
+    part,
+    // With only one there is nothing to choose.
+    ...(music.length === 1 ? { musicId: music[0]!.id } : {}),
+    ...(part === 'before' && of.serviceTime
+      ? { countdownTimer: { kind: 'countdownTo', timeOfDay: of.serviceTime, label: 'Service starts in' } }
+      : {}),
+  };
+}
+
 /** A loop around one item. What the item had for its start is the loop's. */
 export function playAsLoop(it: PlaylistItem): LoopItem | undefined {
   const e = asEntry(it);
@@ -103,7 +122,10 @@ export function playByHand(loop: LoopItem): PlaylistItem | undefined {
 
 /** What goes with the loop when it is undone, in words; '' for nothing. */
 export function lostWithLoop(loop: LoopItem): string {
-  const lost = [loop.audioMediaId && 'its music', loop.countdownTimer && 'its countdown'].filter(Boolean);
+  const lost = [
+    (loop.musicId || loop.audioMediaId) && 'its music',
+    loop.countdownTimer && 'its countdown',
+  ].filter(Boolean);
   return lost.join(' and ');
 }
 

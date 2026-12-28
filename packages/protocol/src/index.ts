@@ -6,7 +6,7 @@ import type { ItemAccess } from './accounts.ts';
 export const PROTOCOL_VERSION = 1;
 
 /** Version of the hub and the browser apps, deployed together from one image. A mismatch on hello means a stale tab. */
-export const APP_VERSION = '0.37.0';
+export const APP_VERSION = '0.40.0';
 
 export const Role = z.enum(['operate', 'edit', 'output', 'stage']);
 export type Role = z.infer<typeof Role>;
@@ -272,7 +272,8 @@ export type LibraryKind =
   | 'theme'
   | 'settings'
   | 'job'
-  | 'folder';
+  | 'folder'
+  | 'playlistFolder';
 export type HealthSummary = {
   t: 'health.summary';
   v: 1;

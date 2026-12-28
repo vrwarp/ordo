@@ -6,7 +6,7 @@ import {
   type ResolvedPlaylist,
   SIZE_BUDGETS,
 } from '@ordo/domain';
-import { autoAdvance, initialState, OptimisticState, reduce } from '@ordo/live-state';
+import { autoAdvance, initialState, OptimisticState, reduce, songDue } from '@ordo/live-state';
 import type { LiveAck, LiveDeltaMsg } from '@ordo/protocol';
 
 /**
@@ -528,16 +528,22 @@ export class LiveCore {
     if (this.autoTimer !== undefined) this.deps.clearTimer(this.autoTimer);
     this.autoTimer = undefined;
     if (this.authority !== 'fallback') return;
-    const due = autoAdvance(this.local);
-    if (!due) return;
+    const turn = autoAdvance(this.local);
+    const song = songDue(this.local);
+    if (!turn && !song) return;
+    const songFirst = !!song && (!turn || song.dueAt < turn.dueAt);
+    const at = songFirst ? song.dueAt : turn!.dueAt;
+    const event: LiveEvent = songFirst
+      ? { k: 'audio.ended', cueIndex: song.cueIndex, startedAt: song.startedAt, at: Math.max(at, Date.now()) }
+      : { k: 'go', cueIndex: turn!.target, at };
     const seqAt = this.local.seq;
     this.autoTimer = this.deps.setTimer(
       () => {
         this.autoTimer = undefined;
         if (this.authority === 'fallback' && this.local.seq === seqAt)
-          this.applyLocal({ k: 'go', cueIndex: due.target, at: due.dueAt }, this.deps.newId());
+          this.applyLocal(event, this.deps.newId());
       },
-      Math.max(0, due.dueAt - Date.now() - 50),
+      Math.max(0, at - Date.now() - (songFirst ? 0 : 50)),
     );
   }
 

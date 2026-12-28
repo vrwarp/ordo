@@ -182,9 +182,10 @@ export function affectsContext(c: Change, mediaIds: ReadonlySet<string>): boolea
 /**
  * Settings keys the live process reads (its context copy) but outputs never do: their changes refresh the copy
  * and reach no output socket. `phones` (design/28): toggling the switch sent every output a library delta and a
- * mid-service /output/config refetch (review of P0); the live process needs it for the x-ordo check.
+ * mid-service /output/config refetch (review of P0); the live process needs it for the x-ordo check. `music`: a service has a
+ * copy of its music playlists in its playlist.
  */
-export const SETTINGS_NOT_FOR_OUTPUTS: ReadonlySet<string> = new Set(['phones', 'rooms']);
+export const SETTINGS_NOT_FOR_OUTPUTS: ReadonlySet<string> = new Set(['phones', 'rooms', 'music', 'guests']);
 
 /** Is a library change part of what outputs read from their config (`affectsContext` less the keys above)? */
 export function forOutputs(c: Change, mediaIds: ReadonlySet<string>): boolean {
