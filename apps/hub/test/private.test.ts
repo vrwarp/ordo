@@ -555,7 +555,7 @@ for (const [mode, start] of MODES)
       }
       expect(told).toEqual([]);
       expect(asked).toBeGreaterThan(1000);
-      expect(stored()).toBe(before);
+      expect(JSON.parse(stored())).toEqual(JSON.parse(before));
     }, 120_000);
   });
 

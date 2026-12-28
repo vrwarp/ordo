@@ -213,6 +213,8 @@ describe('a second room (real processes)', () => {
         (await c.json<{ state: { resolved: { presentations: Record<string, Presentation> } } }>('/live'))
           .state.resolved.presentations[deck.id]!,
       );
+    // The slide is on air: its screens get the fix once it has left, the other room at once.
+    await say(main, { k: 'go', cueIndex: 0, at: Date.now() });
     await fix('Corrected once');
     await say(zh, { k: 'goLive', playlistId: cn.id });
     expect(await shown(zh)).toBe('Corrected once');

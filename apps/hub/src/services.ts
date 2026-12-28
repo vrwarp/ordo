@@ -123,11 +123,12 @@ export class Services {
     return !!this.q(`SELECT 1 FROM pinned_files WHERE hash = ? LIMIT 1`).get(hash);
   }
 
-  /** Whether one of the services of the last year showed this file (one of the trash is pinned too, trash.ts). */
-  shows(hash: string): boolean {
-    return !!this.q(
-      `SELECT 1 FROM pinned_files WHERE hash = ? AND service_id NOT LIKE 'trash:%' LIMIT 1`,
-    ).get(hash);
+  /** The newest services that keep this file (what is in the trash keeps its files the same way, trash.ts). */
+  keeping(hash: string, limit: number): string[] {
+    const rows = this.q(
+      `SELECT s.id FROM pinned_files p JOIN services s ON s.id = p.service_id WHERE p.hash = ? ORDER BY s.started_at DESC LIMIT ?`,
+    ).all(hash, limit) as { id: string }[];
+    return rows.map((r) => r.id);
   }
 
   /** Told again (a restart in between), it changes nothing. */

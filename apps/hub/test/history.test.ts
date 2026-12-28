@@ -137,6 +137,11 @@ describe('the services that were run', () => {
     expect((await op.fetch('/services/none')).status).toBe(404);
   });
 
+  it('show a picture that was deleted for good since', async () => {
+    const { op, media } = await ran();
+    expect((await op.fetch(`/media/${media.id}`)).status).toBe(404);
+    expect((await op.fetch(`/files/${media.original.hash}`)).status).toBe(200);
+  });
   it('make a playlist with the slides as they were, which goes live', async () => {
     const { op, id, p, other, media } = await ran();
     const { playlist, leftOut } = await op.json<PlaylistRestoreRes>(`/services/${id}/playlist`, {

@@ -5,6 +5,7 @@
 import { type Media, newId, type Presentation } from '@ordo/domain';
 import JSZip from 'jszip';
 import type { HubConfig } from '../src/config.ts';
+import { expect } from 'vitest';
 import type { Library } from '../src/library.ts';
 import { Store } from '../src/store.ts';
 import { accountsHub, accountsTwoProcesses, addPerson, type PersonClient } from './accounts-helpers.ts';
@@ -121,6 +122,8 @@ export async function makeWorld(h: AnyHub): Promise<World> {
   ).id;
   const mediaName = 'Mirabellenfoto';
   const media = await sendMedia(maria, newPicture(), `${mediaName}.png`);
+  // Prepared, so that nothing but the tests changes it from here on.
+  await expect.poll(async () => (await maria.json<Media>(`/media/${media.id}`)).state).toBe('ready');
   const oldTitle = 'Quittenentwurf';
   const words = 'Stachelbeerworte';
   const first = { ...deckOf(oldTitle, { text: words, mediaId: media.id }), folderId: folder };

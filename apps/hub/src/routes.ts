@@ -156,7 +156,7 @@ import {
 import { Bible } from './bible.ts';
 import { Drafts } from './drafts.ts';
 import { savedByOf } from './revisions.ts';
-import { pastService, pastServices, playlistOfService } from './pastservices.ts';
+import { PastFiles, pastService, pastServices, playlistOfService } from './pastservices.ts';
 import { MediaHistory } from './mediahistory.ts';
 import { whoOf } from './liveaside.ts';
 import { saveLiveFixes } from './livefixes.ts';
@@ -2443,6 +2443,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     return { ok: true };
   });
   // ---------------- files ----------------
+  const pastFiles = new PastFiles(lib, cfg.dataDir);
   route('GET', '/files/:hash', 'any', 'view', 'filtered', async (req, reply) => {
     const hash = params(req).hash!;
     if (!/^[0-9a-f]{64}$/.test(hash)) throw notFound();
@@ -2451,8 +2452,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // since. Anyone else opens what something in their sight names.
     const may =
       req.principal?.kind === 'token' ||
-      (mayBooth(req.viewer) && (hub.live.serves?.(hash) === true || lib.services.shows(hash))) ||
-      lib.access.mayOpenFile(req.viewer, hash);
+      (mayBooth(req.viewer) && hub.live.serves?.(hash) === true) ||
+      lib.access.mayOpenFile(req.viewer, hash) ||
+      (mayBooth(req.viewer) && (await pastFiles.shows(hash)));
     if (!f || !may) throw notFound();
     return sendFile(req, reply, hub.store.abs(f.path), {
       mime: f.mime,

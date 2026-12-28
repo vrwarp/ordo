@@ -39,6 +39,46 @@ export async function pastService(lib: Library, dataDir: string, id: string): Pr
   return seen(lib, copy);
 }
 
+/** A file is looked for in so many of the services that keep it: those with the same file nearly always have it in the same deck. */
+const LOOK_IN = 5;
+
+/**
+ * Whether Booth may open a file because a service that is over shows it (`seen`: what of it may still be shown today). Asked for every
+ * picture of a past service, so what each one shows is remembered until anything of the library or its shares changes.
+ */
+export class PastFiles {
+  private shown = new Map<string, Promise<ReadonlySet<string>>>();
+  private at = -1;
+  private readonly lib: Library;
+  private readonly dataDir: string;
+  constructor(lib: Library, dataDir: string) {
+    this.lib = lib;
+    this.dataDir = dataDir;
+  }
+
+  async shows(hash: string): Promise<boolean> {
+    for (const id of this.lib.services.keeping(hash, LOOK_IN)) if ((await this.of(id)).has(hash)) return true;
+    return false;
+  }
+
+  private of(id: string): Promise<ReadonlySet<string>> {
+    const seq = this.lib.seq();
+    if (seq !== this.at) {
+      this.shown.clear();
+      this.at = seq;
+    }
+    let files = this.shown.get(id);
+    if (!files) {
+      files = pastService(this.lib, this.dataDir, id).then(
+        (copy) => new Set(JSON.stringify(copy).match(/\b[0-9a-f]{64}\b/g) ?? []),
+        () => new Set<string>(),
+      );
+      this.shown.set(id, files);
+    }
+    return files;
+  }
+}
+
 /** Without the decks whose owners have taken them back since (design/34 §4.4): a service that is over shows nobody a private deck. */
 function seen(lib: Library, copy: ResolvedPlaylist): ResolvedPlaylist {
   const decks = Object.keys(copy.presentations);

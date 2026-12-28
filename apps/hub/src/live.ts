@@ -1579,7 +1579,7 @@ export class LiveService {
     who?: Who,
   ): number {
     const fromSeq = this.state.seq;
-    const before = this.state.resolved;
+    const { resolved: before, pendingTextEdits: waiting } = this.state;
     if ((event.k === 'goLive' && !event.keep) || event.k === 'endService') {
       this.keepFixes(who);
       this.noteEnd(who);
@@ -1592,7 +1592,10 @@ export class LiveService {
     if (event.k === 'goLive' || event.k === 'endService') {
       this.changedBy = undefined;
       this.saved = { decks: new Map() };
-    } else if (who && this.state.resolved !== before) this.changedBy = who;
+    }
+    // A fix of the slide on air waits in the state until it has left, and is a change all the same (`saveNow`).
+    else if (who && (this.state.resolved !== before || this.state.pendingTextEdits !== waiting))
+      this.changedBy = who;
     const seq = this.state.seq;
     const service = this.aside.started?.id;
     if (service && (event.k === 'looks.show' || event.k === 'prerender.add')) {
