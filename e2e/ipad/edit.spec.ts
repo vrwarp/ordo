@@ -271,7 +271,7 @@ test('with a service live, an iPad signed in with the EDIT PIN sees the live chi
 
     // The live playlist: no Go live and no way to Live on this device.
     await page.getByRole('link', { name: 'Playlists' }).tap();
-    await page.getByRole('link', { name: /Sunday at the venue/ }).tap();
+    await page.locator('[data-playlist-card]', { hasText: /Sunday at the venue/ }).tap();
     await expect(page.locator('[data-live-note]')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Go live' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Open on Live' })).toHaveCount(0);

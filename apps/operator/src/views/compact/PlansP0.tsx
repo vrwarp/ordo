@@ -1,11 +1,14 @@
-import type { Playlist } from '@ordo/domain';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { fileUrl } from '@ordo/client';
+import { type Media, type Playlist, type Presentation, shownDeck } from '@ordo/domain';
+import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
 import { useLivePlaylistId, useMediaLookup, usePresentationLookup } from '../../hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
 import { toCheck, venueToday } from '../../lib/planWords.ts';
-import { serviceItemCount } from '../../lib/playlistItems.ts';
 import { type FolderNode, folderPath, playlistTree } from '../../lib/playlistFolders.ts';
+import { itemTitle, serviceItemCount } from '../../lib/playlistItems.ts';
+import { extractPlaylistTiles, type PreviewTile } from '../../lib/playlistTiles.ts';
 import { isPastServiceDate, sortPlaylistsUpcoming } from '../../lib/playlists.ts';
+import { stillHash, tileHash, useThumb } from '../../services/thumbs.ts';
 import { KEPT_KEY } from '../../state/copies.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
@@ -21,7 +24,40 @@ function planMeta(p: Playlist): string {
   return t('plans.rowMeta', { date, items });
 }
 
-/** A plan in the list; the coming ones say whether something is not ready (design/28 §2.3). */
+/** One 16:9 preview tile inside a phone plan card, rendered via the shared thumbnail worker. */
+const PlanTile = memo(function PlanTile({
+  tile,
+  media,
+}: {
+  tile: PreviewTile;
+  media: (id: string) => Media | undefined;
+}) {
+  const bg = tile.bgMediaId ?? tile.slide?.backgroundMediaId;
+  const url = useThumb(
+    tile.slide,
+    {
+      isSong: tile.isSong,
+      ...(tile.presentationId ? { presentationId: tile.presentationId } : {}),
+      media,
+      bg: bg ? stillHash(media(bg)) : undefined,
+      width: 180,
+    },
+    Boolean(tile.slide),
+  );
+  const still = !tile.slide && tile.bgMediaId ? tileHash(media(tile.bgMediaId)) : undefined;
+  const src = url ?? (still && fileUrl(still));
+  return (
+    <span className={`compact-plan-tile band-${tile.band}`} aria-hidden="true">
+      {src ? (
+        <img src={src} alt="" loading="lazy" decoding="async" />
+      ) : (
+        <span className="compact-plan-tile-fallback">{tile.label}</span>
+      )}
+    </span>
+  );
+});
+
+/** A plan card in the list: prominent title + date/readiness, 3xN All Songs & Decks preview grid, and fingerprint. */
 type Find = typeof import('../../lib/planFindings.ts').planFindings;
 function PlanRow({
   find,
@@ -30,6 +66,8 @@ function PlanRow({
   checked,
   past,
   where,
+  presMap,
+  mediaMap,
 }: {
   find: Find | undefined;
   p: Playlist;
@@ -38,6 +76,8 @@ function PlanRow({
   past: boolean;
   /** The folder it is in, where the list does not say so itself. */
   where?: string;
+  presMap: ReadonlyMap<string, Presentation>;
+  mediaMap: ReadonlyMap<string, Media>;
 }) {
   const presentation = usePresentationLookup();
   const media = useMediaLookup();
@@ -46,33 +86,71 @@ function PlanRow({
     () => (find && checked && p.items.length ? toCheck(find(p, { presentation, media, fonts })) : undefined),
     [find, checked, p, presentation, media, fonts],
   );
+  const tiles = useMemo(() => extractPlaylistTiles(p, presMap, mediaMap), [p, presMap, mediaMap]);
+  const fingerprint = useMemo(() => {
+    const lookup = {
+      presentation: (id: string) => {
+        const d = presMap.get(id);
+        return d ? shownDeck(d) : undefined;
+      },
+      media: (id: string) => mediaMap.get(id),
+    };
+    const names: string[] = [];
+    for (const it of p.items) {
+      if (it.kind === 'header' || it.skipped) continue;
+      const label = itemTitle(it, lookup);
+      if (label) names.push(label);
+      if (names.length >= 3) break;
+    }
+    return names.join(' · ');
+  }, [p.items, presMap, mediaMap]);
+
   return (
     <li>
-      <a className="compact-row" href={`#/playlists/${encodeURIComponent(p.id)}`}>
+      <a
+        className={`compact-row compact-plan-card${live ? ' is-live' : ''}`}
+        href={`#/playlists/${encodeURIComponent(p.id)}`}
+      >
         <span className="compact-row-text">
-          <span className="compact-row-title" dir="auto">
-            {p.name}
+          <span className="compact-plan-head">
+            <span className="compact-row-title" dir="auto">
+              {p.name}
+            </span>
+            {live && (
+              <span className="compact-live" data-plan-live>
+                <span className="dot red sm" aria-hidden="true" /> {t('plans.live')}
+              </span>
+            )}
           </span>
-          <span className="compact-row-meta">
-            {past && !live ? t('plans.past', { meta: planMeta(p) }) : planMeta(p)}
+          <span className="compact-plan-meta-row">
+            <span className="compact-row-meta">
+              {past && !live ? t('plans.past', { meta: planMeta(p) }) : planMeta(p)}
+            </span>
+            {where && (
+              <span className="compact-row-meta compact-plan-pill" dir="auto" data-plan-folder>
+                {where}
+              </span>
+            )}
+            {n !== undefined && (
+              <span className="compact-row-meta" data-plan-checks={n}>
+                <span className={`dot sm ${n ? 'amber' : 'green'}`} aria-hidden="true" />{' '}
+                {n ? t('plans.check', { n }) : t('plans.ready')}
+              </span>
+            )}
           </span>
-          {where && (
-            <span className="compact-row-meta" dir="auto" data-plan-folder>
-              {where}
-            </span>
-          )}
-          {n !== undefined && (
-            <span className="compact-row-meta" data-plan-checks={n}>
-              <span className={`dot sm ${n ? 'amber' : 'green'}`} aria-hidden="true" />{' '}
-              {n ? t('plans.check', { n }) : t('plans.ready')}
-            </span>
-          )}
-          {live && (
-            <span className="compact-live" data-plan-live>
-              <span className="dot red sm" aria-hidden="true" /> {t('plans.live')}
-            </span>
-          )}
         </span>
+        {tiles.length > 0 && (
+          <span className="compact-plan-grid">
+            {tiles.map((tile) => (
+              <PlanTile key={tile.key} tile={tile} media={media} />
+            ))}
+          </span>
+        )}
+        {fingerprint && (
+          <span className="compact-plan-foot" dir="auto">
+            {fingerprint}
+          </span>
+        )}
       </a>
     </li>
   );
@@ -81,8 +159,12 @@ function PlanRow({
 /** The plans in the venue PC's order (PlaylistsView): the next service first, those that are over folded away below. */
 function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string | undefined }) {
   const folders = useLibrary((s) => s.data.playlistFolders);
+  const presentations = useLibrary((s) => s.data.presentations);
+  const mediaList = useLibrary((s) => s.data.media);
   const zone = useLibrary((s) => s.data.settings.general.timeZone);
   const today = venueToday(zone);
+  const presMap = useMemo(() => new Map(presentations.map((p) => [p.id, p])), [presentations]);
+  const mediaMap = useMemo(() => new Map(mediaList.map((m) => [m.id, m])), [mediaList]);
   // Not with the shell: it reads every slide of the coming plans.
   const [find, setFind] = useState<Find>();
   useEffect(() => {
@@ -109,7 +191,7 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
   const now = sorted.filter((p) => !over(p));
   const past = sorted.filter(over);
   const rows = (list: Playlist[], inFolder = false) => (
-    <ul className="compact-list">
+    <ul className="compact-list compact-plan-list">
       {list.map((p) => (
         <PlanRow
           key={p.id}
@@ -119,6 +201,8 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
           checked={!!p.serviceDate && p.serviceDate >= today}
           past={over(p)}
           where={inFolder ? undefined : folderPath(folders, p.folderId)}
+          presMap={presMap}
+          mediaMap={mediaMap}
         />
       ))}
     </ul>
@@ -158,8 +242,9 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
 }
 
 /**
- * The Plans tab (design/28 §2.2, §2.3): the plans with their date, item count and whether they are ready, and the one live
- * at the venue marked. A plan opens on a page of its own (views/plans/), where it is changed too.
+ * The Plans tab (design/28 §2.2, §2.3): the plans with their date, item count, 3xN slide preview grid,
+ * and whether they are ready, with the one live at the venue marked. A plan opens on a page of its own
+ * (views/plans/), where it is changed too.
  */
 export function PlansP0({ id }: { id?: string }) {
   const playlists = useLibrary((s) => s.data.playlists);

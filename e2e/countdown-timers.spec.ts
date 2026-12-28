@@ -173,8 +173,8 @@ test('one is put in a playlist in Booth without a deck', async ({ browser }) => 
     await page.evaluate((id) => {
       location.hash = `#/playlists/${id}`;
     }, list.id);
-    await page.getByRole('tab', { name: /Loops, timers|Timers & actions/ }).click();
-    await page.getByRole('button', { name: 'Add countdown…' }).click();
+    await page.locator('[data-add-to-playlist]').click();
+    await page.getByRole('button', { name: 'Countdown…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add countdown' });
     await dialog.getByRole('tab', { name: 'To a time of day' }).click();
     await dialog.getByLabel('Time it counts down to').fill('23:59');

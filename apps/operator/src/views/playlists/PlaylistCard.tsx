@@ -1,8 +1,13 @@
-import { type Media, type Playlist, type Presentation, type Slide, entriesOf, shownDeck } from '@ordo/domain';
+import { type Media, type Playlist, type Presentation, shownDeck } from '@ordo/domain';
 import { memo, useMemo } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { itemTitle } from '../../lib/playlistItems.ts';
+import {
+  estimatePlaylistCardHeight,
+  extractPlaylistTiles,
+  type PreviewTile,
+} from '../../lib/playlistTiles.ts';
 import {
   computePlaylistReadiness,
   isPastServiceDate,
@@ -13,109 +18,7 @@ import { useLive } from '../../state/live.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
 import { SlideThumb } from '../live/SlideThumb.tsx';
 
-export type PreviewTile = {
-  key: string;
-  label: string;
-  band: 'song' | 'deck' | 'loop';
-  slide?: Slide;
-  presentationId?: string;
-  isSong: boolean;
-  bgMediaId?: string;
-};
-
-function firstVisibleSlide(p: Presentation): Slide | undefined {
-  let first: Slide | undefined;
-  for (const sec of p.sections) {
-    for (const sl of sec.slides) {
-      if (!first) first = sl;
-      if (!sl.hidden) return sl;
-    }
-  }
-  return first;
-}
-
-/**
- * Extracts one visual preview tile per song (title/first slide) and per deck / loop entry / visual media item
- * in chronological service order — zero hero-extraction guesswork and zero `+X more` overlays.
- */
-export function extractPlaylistTiles(
-  playlist: Playlist,
-  presMap: ReadonlyMap<string, Presentation>,
-  mediaMap: ReadonlyMap<string, Media>,
-): PreviewTile[] {
-  const tiles: PreviewTile[] = [];
-  for (const it of playlist.items) {
-    if (it.skipped || it.kind === 'header' || it.kind === 'action') continue;
-    if (it.kind === 'presentation') {
-      const raw = presMap.get(it.presentationId);
-      if (!raw) continue;
-      const p = shownDeck(raw);
-      const isSong = p.kind === 'song';
-      tiles.push({
-        key: it.id,
-        label: p.title,
-        band: isSong ? 'song' : 'deck',
-        slide: firstVisibleSlide(p),
-        presentationId: p.id,
-        isSong,
-        bgMediaId: it.backgroundMediaId ?? p.backgroundMediaId,
-      });
-    } else if (it.kind === 'loop') {
-      for (const e of entriesOf(it)) {
-        if (e.kind === 'presentation') {
-          const raw = presMap.get(e.presentationId);
-          if (!raw) continue;
-          const p = shownDeck(raw);
-          tiles.push({
-            key: e.id,
-            label: p.title,
-            band: 'loop',
-            slide: firstVisibleSlide(p),
-            presentationId: p.id,
-            isSong: p.kind === 'song',
-            bgMediaId: e.backgroundMediaId ?? p.backgroundMediaId,
-          });
-        } else {
-          const m = mediaMap.get(e.mediaId);
-          if (!m || m.kind === 'audio') continue;
-          tiles.push({
-            key: e.id,
-            label: m.name,
-            band: 'loop',
-            isSong: false,
-            bgMediaId: m.id,
-          });
-        }
-      }
-    } else if (it.kind === 'media') {
-      const m = mediaMap.get(it.mediaId);
-      if (!m || m.kind === 'audio') continue;
-      tiles.push({
-        key: it.id,
-        label: m.name,
-        band: 'deck',
-        isSong: false,
-        bgMediaId: m.id,
-      });
-    } else if (it.kind === 'timer' && it.mediaId) {
-      const m = mediaMap.get(it.mediaId);
-      tiles.push({
-        key: it.id,
-        label: it.timer.label ?? m?.name ?? 'Countdown',
-        band: 'deck',
-        isSong: false,
-        bgMediaId: it.mediaId,
-      });
-    }
-  }
-  return tiles;
-}
-
-/** Estimate relative height in mini-row units for shortest-column L->R Masonry packing. */
-export function estimatePlaylistCardHeight(tileCount: number): number {
-  const rows = tileCount === 0 ? 1 : Math.ceil(tileCount / 3);
-  return 2.2 + rows;
-}
+export { estimatePlaylistCardHeight, extractPlaylistTiles, type PreviewTile };
 
 const NO_MARKS = { live: false, armed: false } as const;
 

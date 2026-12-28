@@ -1,6 +1,8 @@
 import { demoWithoutHub } from '@ordo/client';
 import {
   type Cue,
+  deckIdsOf,
+  entriesOf,
   expandCues,
   isHiddenCue,
   type Playlist,
@@ -9,7 +11,6 @@ import {
   type Slide,
   shownDeck,
   withoutBackdrops,
-  entriesOf,
 } from '@ordo/domain';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { type ContextMenuEntry, openContextMenu } from '../../components/ContextMenu.tsx';
@@ -358,14 +359,12 @@ export function PlaylistEditor(props: {
   };
 
   const inPlaylistIds = useMemo(() => {
-    const ids = new Set<string>();
+    const ids = new Set<string>(deckIdsOf({ items: draft.items }));
     for (const it of draft.items) {
-      if (it.kind === 'presentation') ids.add(it.presentationId);
-      else if (it.kind === 'media') ids.add(it.mediaId);
+      if (it.kind === 'media') ids.add(it.mediaId);
       else if (it.kind === 'loop') {
         for (const e of entriesOf(it)) {
-          if (e.kind === 'presentation') ids.add(e.presentationId);
-          else ids.add(e.mediaId);
+          if (e.kind === 'media') ids.add(e.mediaId);
         }
       }
     }

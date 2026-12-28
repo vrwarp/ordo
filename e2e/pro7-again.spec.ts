@@ -367,7 +367,7 @@ test('J6, J7, J8: what comes next is on top, and years of playlists are in folde
   ).toHaveText('2025');
   await side(page)
     .locator('[data-playlist-card]', { hasText: 'Chinese 11:00' })
-    .dragTo(page.locator('.pl-folders'));
+    .dragTo(page.locator('.pl-folders .pl-browser-group-head'));
   await expect(
     side(page).locator('[data-playlist-card]', { hasText: 'Chinese 11:00' }).locator('.pl-where'),
   ).toHaveCount(0);
@@ -445,7 +445,7 @@ test('J14: a church without folders sees the list it always had', async ({ brows
   await bring(page, [list('20240107', GRACE)], undefined);
   await make('Next Sunday', [], { serviceDate: day(3) });
   await go(page, '#/playlists');
-  await expect(side(page).locator('a')).toHaveCount(2);
+  await expect(side(page).locator('[data-playlist-card]')).toHaveCount(2);
   await expect(page.locator('.pl-folders, [data-playlist-folder], .pl-where')).toHaveCount(0);
   await shot(page, 'j14-none');
 });
