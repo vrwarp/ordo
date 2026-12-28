@@ -2,6 +2,7 @@ import { demoWithoutHub } from '@ordo/client';
 import { useState } from 'react';
 import { readyLine, unsavedScreens } from '../lib/readyLine.ts';
 import { chunk } from '../pages.ts';
+import { ipadName, useIpads } from '../state/ipads.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { DialogHost } from './DialogHost.tsx';
@@ -21,10 +22,23 @@ export function ReadyItem() {
   const outputs = useLibrary((s) => s.data.settings.outputs);
   const saved = useLive((s) => s.screensSaved);
   const line = ready && readyLine(ready, unsavedScreens(outputs, saved));
-  if (!open && (!ready?.on || demoWithoutHub())) return null;
+  const { known, state } = useIpads();
+  const lost = Object.values(known).filter((i) => state[i.device] !== 'on');
+  const alone = useLive((s) => s.authority === 'fallback');
+  if (!open && (!ready?.on || demoWithoutHub()) && !(alone && lost.length)) return null;
   return (
     <>
-      {line && (
+      {alone && lost.length > 0 && (
+        <button type="button" className="sb-item sb-button" data-ipads-lost onClick={() => setOpen(true)}>
+          <span className="dot sm amber" />
+          <span className="ellipsis">
+            {lost.length === 1
+              ? `${ipadName(lost[0]!)} does not follow`
+              : `${lost.length} iPads do not follow`}
+          </span>
+        </button>
+      )}
+      {line && ready?.on && (
         <button
           type="button"
           className="sb-item sb-button"

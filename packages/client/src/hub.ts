@@ -10,6 +10,7 @@ import {
   type LiveStateMsg,
   type OrdoApp,
   PARAM_ROOM,
+  type PairSignal,
   type RoomLive,
   PROTOCOL_VERSION,
   type Role,
@@ -29,7 +30,15 @@ export type ClientMessageBody = ClientMessage extends infer T
     : never
   : never;
 
-export type RtcSignalIn = { t: 'rtc.signal'; v: 1; to: string; from: string; sdp?: unknown; ice?: unknown };
+export type RtcSignalIn = {
+  t: 'rtc.signal';
+  v: 1;
+  to: string;
+  from: string;
+  sdp?: unknown;
+  ice?: unknown;
+  pair?: PairSignal;
+};
 /** "Send to preview" relayed by the hub to one idle output (protocol PreviewMsg). */
 export type PreviewIn = {
   t: 'preview';

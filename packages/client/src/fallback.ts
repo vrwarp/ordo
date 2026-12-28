@@ -6,6 +6,7 @@ import {
   type OutputHealth,
   PROTOCOL_VERSION,
 } from '@ordo/protocol';
+import { clock } from './clock.ts';
 import { Emitter } from './emitter.ts';
 
 /**
@@ -15,6 +16,8 @@ import { Emitter } from './emitter.ts';
  */
 export interface BusEndpoint {
   readonly kind: 'port' | 'window';
+  /** The peer is another computer, with a clock of its own (design/40 step 12). */
+  readonly far?: boolean;
   post(m: FallbackMessage): void;
   /** Subscribe to messages from the peer; returns an unsubscribe function. */
   onMessage(fn: (m: FallbackMessage) => void): () => void;
@@ -23,7 +26,7 @@ export interface BusEndpoint {
   close(): void;
 }
 
-function validBusMessage(d: unknown): d is FallbackMessage {
+export function validBusMessage(d: unknown): d is FallbackMessage {
   return (
     !!d &&
     typeof d === 'object' &&
@@ -319,6 +322,7 @@ export class FallbackHost extends Emitter<{
           t: 'fallback.hub',
           v: 1,
           hubUp: false,
+          ...(w.ep.far ? { operatorMs: Date.now() } : {}),
           ...(this.hold ? { hold: true } : {}),
           ...(this.hubRefused ? { hubRefused: true } : {}),
         });
@@ -475,6 +479,8 @@ export class FallbackClient extends Emitter<{
 
   private onMessage(m: FallbackMessage): void {
     this.lastTraffic = Date.now();
+    if (this.ep.far && (m.t === 'fallback.hello' || m.t === 'fallback.hub') && m.operatorMs !== undefined)
+      clock.addFar(m.operatorMs, this.lastTraffic);
     switch (m.t) {
       case 'fallback.hello':
         this.emit('hello', { seq: m.seq, hold: m.hold === true, hubRefused: m.hubRefused === true });

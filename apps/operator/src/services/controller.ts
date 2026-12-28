@@ -60,6 +60,9 @@ type Hooks = {
   relaunch?: () => void;
   onHealth?: (h: Record<string, OutputHealthEntry>) => void;
   onRtc?: (m: RtcSignalIn) => void;
+  onPair?: (m: RtcSignalIn) => void;
+  /** A core started: it has none of the connections that the one before it had. */
+  onCore?: () => void;
   onLiveChange?: (s: LiveState) => void;
 };
 
@@ -175,8 +178,9 @@ export class Controller {
         log('warn', `hub refused this operator's session (${reason}); sign in again`);
         void refreshSession();
       }),
-      c.on('rtc', (m) => this.hooks.onRtc?.(m)),
+      c.on('rtc', (m) => (m.pair ? this.hooks.onPair?.(m) : this.hooks.onRtc?.(m))),
       c.on('ready', ({ generation, restart }) => {
+        this.hooks.onCore?.();
         if (restart) {
           log('warn', `operator core recovered (generation ${generation}); state restored, ports re-offered`);
           toast('ordo restarted a part of itself. Nothing was lost.', 'warn', 6000);

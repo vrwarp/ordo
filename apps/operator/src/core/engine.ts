@@ -1,3 +1,4 @@
+import { fromFollower, wireEndpoint } from '@ordo/client/peerBus.ts';
 import { CacheApiStore, fillCache, type JsonStore } from '@ordo/cache';
 import {
   ErrorBudget,
@@ -124,6 +125,8 @@ export const GO_LEAD_MS = 33;
 /** While a service is live, a Go live still being prepared after this offers the saved copy (W41). */
 export const SAVED_COPY_OFFER_MS = 5000;
 /** A prepare the hub still reports after this is not waited for: the goLive is sent (the hub prepares it). */
+/** An iPad's name on the bus: never an output's id. */
+const PEER = '~';
 const PREPARE_GIVE_UP_MS = 45_000;
 /** At most one prepare question this often. */
 const PREPARE_POLL_MIN_MS = 150;
@@ -323,7 +326,7 @@ export class CoreEngine {
     this.waiting = new WaitingList(store, WAITING_KEY, () => this.onWaiting(), now);
     this.fallback.getFile = async (hash) => (await this.files.get(hash).catch(() => undefined)) ?? undefined;
     this.fallback.on('health', ({ outputId, health }) => {
-      if (this.core?.authority !== 'fallback') return;
+      if (this.core?.authority !== 'fallback' || outputId.startsWith(PEER)) return;
       const prev = this.health[outputId];
       this.health = {
         ...this.health,
@@ -706,6 +709,13 @@ export class CoreEngine {
       case 'launched':
         this.launched = m.on;
         if (m.on) this.core?.screensHere();
+        return;
+      case 'bus.peer':
+        // Not in `endpoints`: an iPad is no screen of this computer's (`screensHere`), and asks for no port.
+        this.fallback.registerEndpoint(PEER + m.device, wireEndpoint(m.port, fromFollower));
+        return;
+      case 'bus.peerGone':
+        this.fallback.unregister(PEER + m.device);
         return;
       case 'bus.drop':
         this.fallback.unregister(m.outputId);

@@ -34,6 +34,7 @@ export type ViewInput = {
   title?: string;
   clockOffset: number;
   clockFallback: boolean;
+  clockFar?: number;
 };
 
 /** Never throws: a bad time zone or a malformed state yields an empty region, not a dead stage. */
@@ -144,6 +145,7 @@ export function buildView(i: ViewInput): StageView {
     title: i.title,
     clockOffset: i.clockOffset,
     clockFallback: i.clockFallback,
+    ...(i.clockFar ? { clockFar: i.clockFar } : {}),
   };
 }
 

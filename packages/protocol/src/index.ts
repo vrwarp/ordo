@@ -174,6 +174,20 @@ export const HealthMsg = z.object({
   v: z.literal(PROTOCOL_VERSION),
   health: OutputHealth,
 });
+/**
+ * Pairing, through the hub. A stage page says it is `here`, and which booths it holds a key of; a booth asks `who` is
+ * there, and sends an `offer`, with a new `key` where the page has none; the page answers it. `forget`: no longer.
+ */
+export const PairSignal = z.object({
+  k: z.enum(['here', 'who', 'offer', 'answer', 'forget']),
+  device: z.string().max(40).optional(),
+  booth: z.string().max(40).optional(),
+  booths: z.array(z.string().max(40)).max(50).optional(),
+  view: z.literal('lectern').optional(),
+  code: z.string().max(1000).optional(),
+  key: z.string().max(100).optional(),
+});
+export type PairSignal = z.infer<typeof PairSignal>;
 export const RtcSignal = z.object({
   t: z.literal('rtc.signal'),
   v: z.literal(PROTOCOL_VERSION),
@@ -181,6 +195,8 @@ export const RtcSignal = z.object({
   from: z.string().optional(),
   sdp: z.any().optional(),
   ice: z.any().optional(),
+  /** Between Booth and a stage page that is to follow it without the hub (design/40 step 12), not the program view. */
+  pair: PairSignal.optional(),
 });
 export const AdoptMsg = z.object({
   t: z.literal('live.adopt'),
@@ -417,7 +433,15 @@ export type FallbackFileResponse = {
   blob?: Blob;
   error?: string;
 };
-export type FallbackHub = { t: 'fallback.hub'; v: 1; hubUp: boolean; hold?: boolean; hubRefused?: boolean };
+export type FallbackHub = {
+  t: 'fallback.hub';
+  v: 1;
+  hubUp: boolean;
+  /** The operator's clock, for a stage page on another computer. */
+  operatorMs?: number;
+  hold?: boolean;
+  hubRefused?: boolean;
+};
 export type FallbackMessage =
   | FallbackHello
   | FallbackReady

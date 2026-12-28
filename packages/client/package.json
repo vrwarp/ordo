@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@ordo/domain": "workspace:*",
+    "@ordo/live-state": "workspace:*",
     "@ordo/protocol": "workspace:*",
-    "@ordo/live-state": "workspace:*"
+    "jsqr": "1.4.0"
   }
 }

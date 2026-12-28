@@ -11,6 +11,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { Following } from './Following.tsx';
 import type { StageHost } from './host.ts';
 import {
   boxCss,
@@ -347,6 +348,7 @@ export function App(props: { host: StageHost }) {
           linkDown={snap.linkDown}
           onExitLectern={() => setLecternMode(false)}
         />
+        <Following host={h} bus={v.bus} />
       </Suspense>
     );
   }
@@ -430,6 +432,8 @@ export function App(props: { host: StageHost }) {
           />
         ) : null}
       </div>
+
+      <Following host={h} bus={v.bus} />
 
       {/* The stage screen's own controls: there for a few seconds after a tap or click. */}
       {hudAwake && (

@@ -6,6 +6,7 @@ import { keepBible, useBibleHere } from '../../services/bibleHere.ts';
 import { controller } from '../../services/controller.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
+import { IpadsPart } from './IpadsPart.tsx';
 import { WeekendFile } from './WeekendFile.tsx';
 import './home.css';
 
@@ -128,6 +129,7 @@ export function ReadyDialog({ onClose }: { onClose: () => void }) {
           <b>{line.text}</b>
         </p>
       )}
+      <IpadsPart />
       <WeekendFile />
     </Dialog>
   );

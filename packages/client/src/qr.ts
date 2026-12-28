@@ -39,13 +39,21 @@ const headerBits = (version: number) => 4 + (version < 10 ? 8 : 16);
 export const QR_MAX_BYTES = Math.floor((dataCodewords(VERSIONS) * 8 - headerBits(VERSIONS)) / 8);
 
 // ---- Reed-Solomon over GF(256), polynomial 0x11d ----
-const EXP = new Uint8Array(512);
-const LOG = new Uint8Array(256);
-for (let i = 0, x = 1; i < 255; i++) {
-  EXP[i] = x;
-  EXP[i + 255] = x;
-  LOG[x] = i;
-  x = (x << 1) ^ (x & 0x80 ? 0x11d : 0);
+const EXP: Uint8Array = /* @__PURE__ */ exponents();
+const LOG: Uint8Array = /* @__PURE__ */ logarithms();
+function exponents(): Uint8Array {
+  const exp = new Uint8Array(512);
+  for (let i = 0, x = 1; i < 255; i++) {
+    exp[i] = x;
+    exp[i + 255] = x;
+    x = (x << 1) ^ (x & 0x80 ? 0x11d : 0);
+  }
+  return exp;
+}
+function logarithms(): Uint8Array {
+  const log = new Uint8Array(256);
+  for (let i = 0; i < 255; i++) log[EXP[i]!] = i;
+  return log;
 }
 const mul = (a: number, b: number) => (a && b ? EXP[LOG[a]! + LOG[b]!]! : 0);
 

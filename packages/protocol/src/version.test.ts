@@ -273,9 +273,11 @@ import { APP_VERSION } from './index.ts';
 // Decks unread until something needs them (design/29 M8), in the same version: live-state and cues.ts
 // keep the cues of decks nobody has read and copy `presentations` without reading them; every state is the same.
 // 0.37.0 for running without the hub (design/40): `service` on live messages, `live.endTaken`, `live.adopt`'s `taken`.
+// Slides taken into a running service, slides shown once and the way back (`take`, `aside`, `back`), fixes kept with it, services sent
+// home (`HeldService`) and pairing an iPad (`rtc.signal`'s `pair`).
 const RECORDED = {
   version: '0.37.0',
-  digest: 'a0e8f6b8ba8d7b0a8b84de3408a883381dfa50432378a33cfc681a8ba03e7a29',
+  digest: '3d904b76efa2e40139879e168e1772123eb8496f6bcc154b8e760f19ef922d30',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

@@ -173,6 +173,9 @@ export type MainToCore =
   /** Legacy path: a port the main thread bridges to window.postMessage for a window without a port. */
   | { t: 'bus.relay'; outputId: string; port: MessagePort }
   | { t: 'bus.drop'; outputId: string }
+  /** A paired iPad's connection (design/40 step 12): it hears what the windows hear, and says nothing but how it is. */
+  | { t: 'bus.peer'; device: string; port: MessagePort }
+  | { t: 'bus.peerGone'; device: string }
   /** Main-thread watchdog tick (every 250 ms). */
   | { t: 'tick'; at: number; hidden?: boolean }
   | { t: 'lib.op'; op: LibOp }

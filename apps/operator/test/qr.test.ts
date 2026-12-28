@@ -1,11 +1,11 @@
 /**
- * The QR code of an invitation (src/lib/qr.ts) against the matrices of another encoder: the npm package `qrcode`, version
+ * The QR code of an invitation (packages/client/src/qr.ts) against the matrices of another encoder: the npm package `qrcode`, version
  * 1.5.4, which is not a dependency. When these were taken, both gave the same matrix for 4,000 random texts of 1 to 200
  * bytes, with each mask given and with the mask each chose itself, and a decoder (`jsqr`) read the text back.
  */
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { QR_MAX_BYTES, QR_QUIET, qrMatrix, qrPath } from '../src/lib/qr.ts';
+import { QR_MAX_BYTES, QR_QUIET, qrMatrix, qrPath } from '@ordo/client/qr.ts';
 
 const rows = (m: boolean[][]) => m.map((r) => r.map((v) => (v ? '1' : '0')).join(''));
 const hex = (m: boolean[][]) =>

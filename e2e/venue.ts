@@ -63,10 +63,12 @@ export class Laptop {
       viewport: { width: 1440, height: 860 },
       args: [
         ...CHROMIUM_ARGS,
+        ...PEER_ARGS,
         // No name resolves but the hub's own: whatever needs the internet fails here, as it would there.
         '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE *.localhost, EXCLUDE 127.0.0.1',
       ],
     });
+    await withCamera(this.context);
     this.context.on('request', (r) => {
       const { protocol, hostname } = new URL(r.url());
       if (protocol.startsWith('http') && !/(^|\.)localhost$/.test(hostname)) this.strangers.push(r.url());
@@ -206,6 +208,26 @@ export class Laptop {
     const text = (await says.textContent()) ?? '';
     await this.page.keyboard.press('Escape');
     return text;
+  }
+
+  /** "Let it follow" for every iPad that is there, and they do. */
+  async letIpadsFollow(n = 1): Promise<void> {
+    await this.openReady();
+    for (let i = 0; i < n; i++)
+      await this.page.locator('[data-let-follow]').first().click({ timeout: 20_000 });
+    await expect(this.page.locator('[data-ipad][data-state="follows"]')).toHaveCount(n, { timeout: 20_000 });
+    await this.page.keyboard.press('Escape');
+  }
+
+  /** An iPad that was lost, introduced again with a code each way. */
+  async introduce(ipad: Ipad): Promise<void> {
+    await this.openReady();
+    await this.page.locator('[data-ipad-code]').click();
+    await ipad.lost().getByRole('button', { name: 'Connect with a code' }).click();
+    await looksAt(ipad.page, this.page);
+    await looksAt(this.page, ipad.page);
+    await expect(ipad.lost()).toHaveCount(0, { timeout: 20_000 });
+    await this.page.keyboard.press('Escape');
   }
 
   endButton() {
@@ -363,6 +385,111 @@ export class Laptop {
   }
 }
 
+/**
+ * A camera of the test's: `getUserMedia` answers with what `looksAt` puts before it, so that a code is really read off
+ * another screen. Two browsers on one computer see each other by address: no local name service is running here.
+ */
+async function withCamera(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    if (!navigator.mediaDevices) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1280;
+    canvas.height = 720;
+    const c = canvas.getContext('2d')!;
+    let picture: ImageBitmap | undefined;
+    setInterval(() => {
+      c.fillStyle = '#777';
+      c.fillRect(0, 0, 1280, 720);
+      if (picture) c.drawImage(picture, 320, 40, 640, 640);
+    }, 100);
+    Object.assign(window, {
+      __camera: async (b64: string) => {
+        const bytes = Uint8Array.from(atob(b64), (x) => x.charCodeAt(0));
+        picture = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      },
+    });
+    navigator.mediaDevices.getUserMedia = async () => canvas.captureStream(10);
+  });
+}
+
+/** What the camera of `eye` sees: the code on the screen of `other`. */
+export async function looksAt(eye: Page, other: Page): Promise<void> {
+  const code = other.locator('[data-qr]');
+  await expect(code).toBeVisible({ timeout: 20_000 });
+  const png = (await code.screenshot()).toString('base64');
+  await eye.evaluate((b) => (window as unknown as { __camera(b: string): Promise<void> }).__camera(b), png);
+}
+
+/** What a browser needs so that two of them on this computer find each other (`withCamera`). */
+const PEER_ARGS = ['--disable-features=WebRtcHideLocalIpsWithMdns'];
+
+type StageHook = {
+  __ordo: {
+    telemetry(): { bus?: string; seq?: number; live?: number; log?: string[]; error?: string };
+    view(): { current: { text: string } | null };
+  };
+};
+
+/** An iPad on a music stand, or the lectern: a stage page in a browser of its own, on another computer than Booth's. */
+export class Ipad {
+  context!: BrowserContext;
+  page!: Page;
+  readonly profile: string;
+  readonly url: string;
+  constructor(profile: string, url: string) {
+    this.profile = profile;
+    this.url = url;
+  }
+
+  async on(): Promise<this> {
+    this.context = await chromium.launchPersistentContext(this.profile, {
+      viewport: { width: 1180, height: 820 },
+      args: [
+        ...CHROMIUM_ARGS,
+        ...PEER_ARGS,
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE *.localhost, EXCLUDE 127.0.0.1',
+      ],
+    });
+    await withCamera(this.context);
+    this.page = this.context.pages()[0] ?? (await this.context.newPage());
+    await this.page.goto(this.url);
+    return this;
+  }
+
+  /** The page is there without the hub too: its service worker has it. */
+  async stored(): Promise<void> {
+    await expect
+      .poll(
+        () => this.page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !!r?.active)),
+        {
+          timeout: 30_000,
+        },
+      )
+      .toBe(true);
+  }
+
+  telemetry() {
+    return this.page.evaluate(() => (window as unknown as StageHook).__ordo.telemetry());
+  }
+
+  /** The words it shows large. */
+  words(): Promise<string> {
+    return this.page.evaluate(() => (window as unknown as StageHook).__ordo.view().current?.text ?? '');
+  }
+
+  async shows(text: string, timeout = 10_000): Promise<void> {
+    await expect.poll(() => this.words().catch(() => ''), { timeout }).toContain(text);
+  }
+
+  lost() {
+    return this.page.locator('[data-out-of-date]');
+  }
+
+  close(): Promise<void> {
+    return this.context.close().catch(() => undefined);
+  }
+}
+
 /** Church and retreat: the hub, the network in front of it, and the laptops that go along. */
 export class Venue {
   readonly hub: HubProcess;
@@ -371,6 +498,7 @@ export class Venue {
   api!: APIRequestContext;
   private proxy: TcpProxy;
   private laptops: Laptop[] = [];
+  private ipads: Ipad[] = [];
   private dirs: string[] = [];
 
   /** `network`: the port the laptops use; `hub`: the hub's own, behind it. */
@@ -391,7 +519,7 @@ export class Venue {
   }
 
   async close(): Promise<void> {
-    for (const l of this.laptops) await l.close();
+    for (const l of [...this.laptops, ...this.ipads]) await l.close();
     await this.proxy.stop();
     this.hub.kill();
     for (const d of this.dirs) rmSync(d, { recursive: true, force: true });
@@ -404,6 +532,27 @@ export class Venue {
     const l = new Laptop(dir, this.op);
     this.laptops.push(l);
     return l.on();
+  }
+
+  /** An iPad that opens the stage page, or the lectern, for the first time. */
+  async ipad(view?: 'lectern'): Promise<Ipad> {
+    const dir = mkdtempSync(join(tmpdir(), 'ordo-ipad-'));
+    this.dirs.push(dir);
+    const outs = (await (await this.api.get('settings/outputs')).json()) as {
+      id: string;
+      kind: string;
+      token?: string;
+    }[];
+    const st = outs.find((o) => o.kind === 'stage')!;
+    const q = new URLSearchParams({
+      output: st.id,
+      token: st.token ?? '',
+      test: '1',
+      ...(view ? { view } : {}),
+    });
+    const i = new Ipad(dir, `http://stage.localhost:${this.port}/?${q}`);
+    this.ipads.push(i);
+    return i.on();
   }
 
   readonly internet = {

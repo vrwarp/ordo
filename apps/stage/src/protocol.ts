@@ -1,3 +1,4 @@
+import type { PairSignal } from '@ordo/protocol';
 import type { StageLayout, StageText, TimerDisplay } from './model.ts';
 
 /**
@@ -53,6 +54,8 @@ export type StageView = {
   /** Hub clock offset and fallback flag, so the host's own hub time agrees with the worker's. */
   clockOffset: number;
   clockFallback: boolean;
+  /** How far the booth's clock is ahead while it leads from another computer. */
+  clockFar?: number;
 };
 
 export type WorkerStat = {
@@ -118,6 +121,10 @@ export type MainToLink =
   | { t: 'busPort'; port: MessagePort }
   /** The opener window is gone (or back): checked on the main thread, which can see it. */
   | { t: 'opener'; closed: boolean }
+  /** A connection to a booth on another computer, proven to be paired (design/40 step 12): the pieces come over `port`. */
+  | { t: 'peer'; booth: string; port: MessagePort }
+  /** For the hub to relay to the booths. */
+  | { t: 'pair'; pair: PairSignal }
   | { t: 'host'; stats: HostStats }
   /** Main-thread watchdog tick, every 250 ms: the worker reports the longest gap between ticks. */
   | { t: 'tick' }
@@ -140,4 +147,7 @@ export type LinkToMain =
   /** Crash-only restart of the whole window (persistent invariant violation, new app version). */
   | { t: 'reload'; reason: string }
   /** A newer stage window took this output's place: stop and close. */
-  | { t: 'close'; reason: string };
+  | { t: 'close'; reason: string }
+  /** The hub let this page in: the booths can be told that it is here. */
+  | { t: 'hubHere' }
+  | { t: 'pair'; pair: PairSignal };

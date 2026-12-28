@@ -5,6 +5,7 @@ import { installCacheCheck } from './cacheCheck.ts';
 import { useLive } from '../state/live.ts';
 import type { Controller } from './controller.ts';
 import { setShowsOutputs } from './lock.ts';
+import { installIpads } from './ipads.ts';
 import { installOutputWindows, useLaunch } from './outputs.ts';
 import { installProgramViews } from './programView.ts';
 import { launchedEarlier } from '../state/launched.ts';
@@ -23,6 +24,7 @@ export function installOperate(ctl: Controller): () => void {
   installOutputWindows(ctl);
   installProgramViews(ctl);
   installSurfaces(ctl);
+  const offIpads = DEMO ? undefined : installIpads(ctl);
   const offCacheCheck = installCacheCheck();
   const offAway = DEMO ? undefined : installAway((saves) => ctl.saveHere(saves));
   const offBible = DEMO ? undefined : installBibleCopy();
@@ -37,6 +39,7 @@ export function installOperate(ctl: Controller): () => void {
   return () => {
     offCacheCheck();
     offAway?.();
+    offIpads?.();
     offBible?.();
   };
 }

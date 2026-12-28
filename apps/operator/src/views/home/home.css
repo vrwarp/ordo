@@ -45,3 +45,23 @@
   padding: 7px 0;
   border-top: 1px solid var(--line);
 }
+.ready-ipads li {
+  grid-template-columns: 12px minmax(120px, 200px) 1fr auto;
+  align-items: center;
+}
+.ready-ipads li.muted {
+  display: block;
+}
+.ipad-code-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: center;
+}
+.ipad-code-two video {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--line);
+}
