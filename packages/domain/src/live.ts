@@ -12,9 +12,11 @@ import {
   MidiPreset,
   Playlist,
   Presentation,
+  CountdownLength,
   TimerSpec,
   type Transition,
 } from './schemas.ts';
+import type { StageTimer } from './stageTimer.ts';
 
 /** A resolved MIDI cue carried on a flattened Cue, optionally annotated with its venue preset name. */
 export type ResolvedMidiCue = MidiCue & { presetName?: string };
@@ -327,6 +329,8 @@ export type LiveState = {
   props: PropsState;
   audio: LayerState<AudioContent>;
   timers: Record<Id, Timer>;
+  /** The speaker's timer, on stage looks alone; absent: none. Going live and End service take it away. */
+  stageTimer?: StageTimer;
   messages: StageMessage[];
   /**
    * Which drawing the drawn countdown that came up last has (design/38): one more for each, so every showing is drawn
@@ -430,6 +434,15 @@ const CLIENT_EVENTS = [
   z.object({ k: z.literal('timer.start'), timerId: Id, spec: TimerSpec.optional(), at }).strict(),
   z.object({ k: z.literal('timer.stop'), timerId: Id, at }).strict(),
   z.object({ k: z.literal('timer.reset'), timerId: Id, at }).strict(),
+  /** The speaker's timer (`LiveState.stageTimer`): from its whole length, whatever was there before. */
+  z.object({ k: z.literal('stageTimer.start'), lengthMs: CountdownLength, warn: z.boolean(), at }).strict(),
+  z.object({ k: z.literal('stageTimer.stop'), at }).strict(),
+  z.object({ k: z.literal('stageTimer.resume'), at }).strict(),
+  /** Back to its whole length, stopped. */
+  z.object({ k: z.literal('stageTimer.reset'), at }).strict(),
+  z.object({ k: z.literal('stageTimer.warn'), on: z.boolean(), at }).strict(),
+  /** Off the stage. */
+  z.object({ k: z.literal('stageTimer.clear'), at }).strict(),
   z
     .object({
       k: z.literal('message.send'),

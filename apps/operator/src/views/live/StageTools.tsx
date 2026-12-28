@@ -8,6 +8,7 @@ import {
   parseStageNoteLine,
   SERVICE_COUNTDOWN_TIMER_ID,
   type Slide,
+  stageTimerView,
   type Timer,
   timerTitle,
 } from '@ordo/domain';
@@ -18,6 +19,7 @@ import { Icon } from '../../components/Icons.tsx';
 import { useHubNow } from '../../hooks.ts';
 import { keyOf } from '../../lib/keyLabel.ts';
 import { navigate } from '../../useRoute.ts';
+import { StageTimerCard } from './StageTimerCard.tsx';
 import { controller } from '../../services/controller.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
@@ -216,6 +218,7 @@ export function StageTools() {
     (t) => t.id !== SERVICE_COUNTDOWN_TIMER_ID && t.id !== MANUAL_ELAPSED_TIMER_ID,
   );
   const drawn = liveCountdown(state, general.timeZone);
+  const stageLeft = state.stageTimer && stageTimerView(state.stageTimer, now);
   const anyTimerRunning = Boolean(
     drawn || countdown?.running || elapsed?.running || others.some((t) => t.running),
   );
@@ -233,7 +236,17 @@ export function StageTools() {
           onChange={setTab}
           options={[
             { value: 'msg', label: 'Message', badge: active.length > 0 },
-            { value: 'timers', label: 'Timers', badge: anyTimerRunning },
+            {
+              value: 'timers',
+              label: stageLeft ? (
+                <>
+                  Timers <span className={`mono stage-timer-left ${stageLeft.tone}`}>{stageLeft.text}</span>
+                </>
+              ) : (
+                'Timers'
+              ),
+              badge: anyTimerRunning && !stageLeft,
+            },
             { value: 'overlays', label: 'Banner', badge: anyOverlayActive },
             { value: 'notes', label: 'Notes', badge: hasNotes },
           ]}
@@ -352,6 +365,7 @@ export function StageTools() {
 
         {tab === 'timers' && (
           <>
+            <StageTimerCard now={now} />
             {drawn && (
               <div
                 className="prop-section-title"
@@ -366,7 +380,10 @@ export function StageTools() {
                 </b>
               </div>
             )}
-            <div className="prop-section-title" style={{ margin: 0 }}>
+            <div
+              className="prop-section-title"
+              style={{ margin: 0, borderTop: '1px solid var(--line)', paddingTop: 8 }}
+            >
               <span>Elapsed</span>
               <b className="mono" style={{ color: 'var(--fg)', fontSize: 13 }}>
                 {elapsed ? timerText(elapsed, now, general.timeZone) : '00:00'}

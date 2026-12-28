@@ -1652,7 +1652,7 @@ export type GeneratedSpec = z.infer<typeof GeneratedSpec>;
 const TimeOfDay = z.string().regex(/^\d{2}:\d{2}$/);
 /** The longest countdown for a length: a day. */
 export const COUNTDOWN_MAX_MS = 24 * 3600_000;
-const CountdownLength = z.number().int().min(1000).max(COUNTDOWN_MAX_MS);
+export const CountdownLength = z.number().int().min(1000).max(COUNTDOWN_MAX_MS);
 
 /**
  * A drawn countdown timer (design/38, ADR 0033): the screens draw it from this, over the media item's still. Like a

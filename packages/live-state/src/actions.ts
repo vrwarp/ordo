@@ -5,6 +5,7 @@ import {
   type LiveState,
   MANUAL_ELAPSED_TIMER_ID,
   sectionsOfItem,
+  STAGE_TIMER_ID,
   usableHotKey,
 } from '@ordo/domain';
 import { goIsStep } from './index.ts';
@@ -136,6 +137,8 @@ export function actionToEvent(
       return { k: 'media.restart', at };
     case 'timerStart': {
       const id = String(action.arg ?? MANUAL_ELAPSED_TIMER_ID);
+      // Its length is typed in the Timers tab; a key starts what is there, or goes on after a stop.
+      if (id === STAGE_TIMER_ID) return s.stageTimer ? { k: 'stageTimer.resume', at } : null;
       return {
         k: 'timer.start',
         timerId: id,
@@ -144,8 +147,10 @@ export function actionToEvent(
       };
     }
     case 'timerStop':
+      if (action.arg === STAGE_TIMER_ID) return { k: 'stageTimer.stop', at };
       return { k: 'timer.stop', timerId: String(action.arg ?? MANUAL_ELAPSED_TIMER_ID), at };
     case 'timerReset':
+      if (action.arg === STAGE_TIMER_ID) return { k: 'stageTimer.reset', at };
       return { k: 'timer.reset', timerId: String(action.arg ?? MANUAL_ELAPSED_TIMER_ID), at };
     case 'messagePreset': {
       const text = ctx.messagePresets?.[Number(action.arg ?? 0)];

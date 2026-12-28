@@ -21,6 +21,8 @@ import {
   cutNotes,
   defaultNotes,
   elapsedDisplay,
+  stageTimerDisplay,
+  withStageTimer,
   FrameStats,
   mediaRemainingDisplay,
   flipDelay,
@@ -535,6 +537,28 @@ describe('timers', () => {
     expect(countdownDisplay(t, now, 'America/New_York')?.value).toBe('5:10:00');
     const stopped = reduce(t, { k: 'timer.stop', timerId: SERVICE_COUNTDOWN_TIMER_ID, at: now });
     expect(countdownDisplay(stopped, now, 'UTC')).toBeNull();
+  });
+  it('shows the stage timer past zero, in its colour', () => {
+    const { s } = live();
+    const t = reduce(s, { k: 'stageTimer.start', lengthMs: 600_000, warn: true, at: 0 });
+    expect(stageTimerDisplay(s, 0)).toBeNull();
+    expect(stageTimerDisplay(t, 0)).toEqual({ label: '', value: '10:00', running: true, tone: 'normal' });
+    expect(stageTimerDisplay(t, 540_000)).toMatchObject({ value: '01:00', tone: 'warn' });
+    expect(stageTimerDisplay(t, 660_000)).toMatchObject({ value: '-01:00', tone: 'over' });
+  });
+  it('gives the stage timer the big row on default boxes, and leaves a look its own', () => {
+    const plain = withStageTimer(stageLayout(LOOK_STAGE));
+    expect(plain.elapsed!.fontSizePx).toBeGreaterThan(plain.countdown!.fontSizePx * 2);
+    expect(plain.elapsed!.box.y + plain.elapsed!.box.h).toBeLessThanOrEqual(plain.countdown!.box.y);
+    const own = { ...plain.elapsed!, fontSizePx: 50 };
+    const styled = stageLayout({
+      ...LOOK_STAGE,
+      layers: {
+        ...LOOK_STAGE.layers,
+        props: { ...LOOK_STAGE.layers.props, style: { elapsed: own } },
+      },
+    });
+    expect(withStageTimer(styled)).toBe(styled);
   });
   it('shows a running elapsed timer, then its frozen value', () => {
     const { s } = live();

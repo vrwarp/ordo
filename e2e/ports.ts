@@ -61,6 +61,7 @@ export const PORT_TABLE = {
     what: 'hub (restarted on a seeded surfaces row)',
   },
   'loop-navigation': { offset: 14, count: 1, spec: 'loop-navigation.spec.ts', what: 'hub' },
+  'stage-timer': { offset: 25, count: 1, spec: 'stage-timer.spec.ts', what: 'hub' },
   'live-keys': { offset: 15, count: 1, spec: 'live-keys.spec.ts', what: 'hub' },
   'reload-live': { offset: 16, count: 2, spec: 'reload-live.spec.ts', what: 'one hub per test' },
   'link-silent-hub': { offset: 20, count: 2, spec: 'link-silent-hub.spec.ts', what: '0 TCP proxy, 1 hub' },

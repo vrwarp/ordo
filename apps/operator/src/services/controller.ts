@@ -4,7 +4,7 @@ import { settleTextEdits } from '@ordo/live-state';
 import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
 import { CoreClient } from '../core/client.ts';
-import type { CallName, Source, ViewModelMsg } from '../core/protocol.ts';
+import type { CallName, Source, StageTimerCall, ViewModelMsg } from '../core/protocol.ts';
 import { applyCoreLibrary, connectLibrary, settings, useLibrary } from '../state/library.ts';
 import { launchedEarlier } from '../state/launched.ts';
 import { useLive } from '../state/live.ts';
@@ -467,6 +467,9 @@ export class Controller {
   }
   timerStop(timerId: string): void {
     this.call('timerStop', timerId);
+  }
+  stageTimer(what: StageTimerCall): void {
+    this.call('stageTimer', what);
   }
   timerReset(timerId: string): void {
     this.call('timerReset', timerId);

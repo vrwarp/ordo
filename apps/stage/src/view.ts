@@ -15,6 +15,8 @@ import {
   countdownDisplay,
   currentText,
   elapsedDisplay,
+  stageTimerDisplay,
+  withStageTimer,
   mediaRemainingDisplay,
   nextNotesText,
   nextText,
@@ -38,7 +40,8 @@ export type ViewInput = {
 
 /** Never throws: a bad time zone or a malformed state yields an empty region, not a dead stage. */
 export function buildView(i: ViewInput): StageView {
-  const { state, layout, now } = i;
+  const { state, now } = i;
+  const layout = i.state.stageTimer ? withStageTimer(i.layout) : i.layout;
   const safe = <T>(fn: () => T, def: T): T => {
     try {
       return fn();
@@ -138,7 +141,9 @@ export function buildView(i: ViewInput): StageView {
     countdown: activeLayout.countdown
       ? safe(() => countdownDisplay(state, now, i.general.timeZone), null)
       : null,
-    elapsed: activeLayout.elapsed ? safe(() => elapsedDisplay(state, now), null) : null,
+    elapsed: activeLayout.elapsed
+      ? safe(() => stageTimerDisplay(state, now) ?? elapsedDisplay(state, now), null)
+      : null,
     remaining: activeLayout.mediaRemaining ? safe(() => mediaRemainingDisplay(state, now), null) : null,
     messages,
     title: i.title,

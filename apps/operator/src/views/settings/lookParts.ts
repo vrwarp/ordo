@@ -36,6 +36,10 @@ export const OVER_SLIDES: Record<OverSlides, string> = {
   notes: 'Speaker notes',
 };
 
+/** What a part is called for a look: a stage screen shows the speaker's timer in the place of the elapsed time. */
+export const overSlidesLabel = (look: Look, part: OverSlides): string =>
+  part === 'elapsed' && look.kind === 'stage' ? 'Stage timer and elapsed time' : OVER_SLIDES[part];
+
 /** The parts over the slides that a screen draws: a stage screen has no logo, only it counts a video down. */
 export function overSlidesOf(look: Look): OverSlides[] {
   return look.kind === 'stage'

@@ -24,6 +24,8 @@ import {
   songTitleSlide,
   type StageMessage,
   type StageNotesScale,
+  type StageTimerTone,
+  stageTimerView,
   stageNotesEnabled,
   type StagePreset,
   type TextObject,
@@ -58,6 +60,8 @@ export type StageLayout = {
   stagePreset?: StagePreset;
   notesScale?: StageNotesScale;
   hasCustomNotesStyle?: boolean;
+  /** Neither timer has a box of its own in the look. */
+  timersOnDefaults: boolean;
   clearColor: Rgba;
   nonSong: 'text' | 'none';
 };
@@ -198,6 +202,20 @@ export function notesRegion(look: Look, current: Region | null, next: Region | n
   return box ? { ...n, box } : null;
 }
 
+/**
+ * The layout while there is a stage timer: on default boxes its digits get the big row of the top right, to be read from
+ * the pulpit, and a countdown the small one under it. A look with boxes of its own keeps them.
+ */
+export function withStageTimer(layout: StageLayout): StageLayout {
+  const { elapsed, countdown } = layout;
+  if (!elapsed || !layout.timersOnDefaults) return layout;
+  return {
+    ...layout,
+    elapsed: { ...elapsed, fontSizePx: 84, box: { ...elapsed.box, y: 6, h: 92 } },
+    countdown: countdown && { ...countdown, fontSizePx: 32, box: { ...countdown.box, y: 98, h: 40 } },
+  };
+}
+
 /** Compute the stage layout from a look; props without a style box use the defaults above. */
 export function stageLayout(look: Look | undefined): StageLayout {
   const l = look ?? LOOK_STAGE;
@@ -245,6 +263,7 @@ export function stageLayout(look: Look | undefined): StageLayout {
     clock: pick('clock', props.clock),
     countdown,
     elapsed,
+    timersOnDefaults: !props.style.countdown && !props.style.elapsed,
     // Looks saved before the flag existed follow `elapsed`.
     mediaRemaining: pick('mediaRemaining', props.mediaRemaining ?? props.elapsed),
     messages: pick('messages', props.messages),
@@ -522,7 +541,13 @@ export function paragraphDirs(text: string, rtl?: readonly boolean[]): ('auto' |
   return stageParagraphs(text).map((_, i) => (rtl?.[i] === true ? 'rtl' : 'auto'));
 }
 
-export type TimerDisplay = { label: string; value: string; running: boolean; overdue?: boolean };
+export type TimerDisplay = {
+  label: string;
+  value: string;
+  running: boolean;
+  overdue?: boolean;
+  tone?: StageTimerTone;
+};
 
 /** The countdown to service from `props.countdownTimerId`, else the drawn one on the screens (design/38). */
 export function countdownDisplay(s: LiveState, now: number, timeZone: string): TimerDisplay | null {
@@ -542,6 +567,13 @@ export function countdownDisplay(s: LiveState, now: number, timeZone: string): T
     running: true,
     overdue: remaining <= 0,
   };
+}
+
+/** The speaker's timer. It takes the place of the elapsed time while there is one. */
+export function stageTimerDisplay(s: LiveState, now: number): TimerDisplay | null {
+  if (!s.stageTimer) return null;
+  const { text, tone, running } = stageTimerView(s.stageTimer, now);
+  return { label: '', value: text, running, tone };
 }
 
 /** The elapsed timer to show: the most recently started running one, else a stopped one with time on it. */
