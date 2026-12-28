@@ -1,4 +1,4 @@
-/** design/40: the hub's part in the music of a loop. */
+/** design/41: the hub's part in the music of a loop. */
 import { type Media, type MusicPlaylist, newId } from '@ordo/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { login, OPERATE_PIN, sleep, startHub, type TestHub } from './helpers.ts';

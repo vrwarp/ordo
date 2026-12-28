@@ -134,7 +134,7 @@ What needs care:
   audio** is pressed or the service ends. Only its own source fades (`AudioEngine.fadeSource`), so a video that begins is heard whole;
   Clear all fades every sound over 500 ms as before. The state for that exists
   (`paused` with `positionMs`, as F8 uses it); new is only who asks for it. Music that the operator paused stays paused. A video that has no
-  sound, or is turned down to nothing, leaves the music alone.
+  sound, or is turned down to nothing, leaves the music alone. Several songs one after the other are [design/41](41-music-playlists.md).
 - **A file that is missing or failed** is left out of the loop with a line, as a deck is.
 
 ### On the screens
@@ -289,7 +289,7 @@ The decision is [ADR 0032](../adr/0032-loops-in-the-playlist.md).
 
 Each has a default, which is built unless the owner says otherwise.
 
-1. **The words on the Stage.** "Service starting soon" is wrong after the service. _Default: unchanged._ With a loop's title there
-   is now a place for other words.
+1. **The words on the Stage.** "Service starting soon" is wrong after the service. _Default: unchanged._ Settled in
+   [design/41](41-music-playlists.md): a loop for after the service shows no words there.
 2. **An end date for an announcement**, so that it drops out by itself. _Default: not in this design._ It would remove most of what
    speaks against playlist-only (§2).

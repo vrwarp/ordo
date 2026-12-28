@@ -1,13 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
-import type { LiveState, MusicPlaylist } from '@ordo/domain';
+import type { LiveState, MusicPlaylist } from '../packages/domain/src/index.ts';
 import { json, type OutputRec } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
 
 /**
- * Music playlists (design/40), journey by journey as a volunteer has them: made in the Library, changed, put into the
+ * Music playlists (design/41), journey by journey as a volunteer has them: made in the Library, changed, put into the
  * plan, and used in a service. The sound is the real one: what plays is read off the audio output's own elements, and at
  * no point may two songs play at once.
  */
@@ -27,6 +27,7 @@ type Item = {
   audioMediaId?: string;
   musicCarries?: true;
   part?: string;
+  defaultSlideMs?: number;
   countdownTimer?: { kind: string; timeOfDay: string };
   entries?: { id: string; mediaId?: string }[];
 };
@@ -51,7 +52,16 @@ test.beforeAll(() => {
   ff('-f', 'lavfi', '-i', 'color=c=darkgreen:s=640x360', '-frames:v', '1', `${OUT}/Welcome.png`);
   ff('-f', 'lavfi', '-i', 'color=c=navy:s=640x360', '-frames:v', '1', `${OUT}/Thank you.png`);
   ff(
-    ...['-f', 'lavfi', '-i', 'color=c=maroon:s=640x360:r=25:d=6', '-f', 'lavfi', '-i', 'sine=frequency=880:duration=6'],
+    ...[
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=maroon:s=640x360:r=25:d=6',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=880:duration=6',
+    ],
     ...['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', `${OUT}/Camp video.mp4`],
   );
 });
@@ -87,9 +97,12 @@ async function upload(page: Page, name: string, mimeType: string): Promise<void>
 
 const ready = (page: Page) =>
   expect
-    .poll(async () => (await get<{ state: string }[]>(page, 'media')).filter((m) => m.state !== 'ready').length, {
-      timeout: 60_000,
-    })
+    .poll(
+      async () => (await get<{ state: string }[]>(page, 'media')).filter((m) => m.state !== 'ready').length,
+      {
+        timeout: 60_000,
+      },
+    )
     .toBe(0);
 
 test('make a music playlist, and change it', async ({ page }) => {
@@ -142,7 +155,9 @@ test('make a music playlist, and change it', async ({ page }) => {
   // Taken out, the file stays in Media.
   await page.getByRole('button', { name: /^Take out Away in a Manger/ }).click();
   await expect.poll(() => songNames(page)).toEqual(['Silent Night', 'Joy to the World', 'O Holy Night']);
-  expect((await get<{ id: string }[]>(page, 'media')).some((m) => m.id === media['Away in a Manger'])).toBe(true);
+  expect((await get<{ id: string }[]>(page, 'media')).some((m) => m.id === media['Away in a Manger'])).toBe(
+    true,
+  );
 
   const shuffle = page.getByRole('checkbox', { name: 'Shuffle' });
   await shuffle.click();
@@ -202,12 +217,14 @@ test('put Pre-service and Post-service into the plan', async ({ page }) => {
   await page.getByRole('button', { name: 'Add Pre-service' }).click();
   // Ready made: first in the plan, with the only music playlist and the countdown to the service.
   const [list] = await music(page);
-  await expect.poll(async () => (await items(page))[0]).toMatchObject({
-    title: 'Pre-service',
-    part: 'before',
-    musicId: list!.id,
-    countdownTimer: { kind: 'countdownTo', timeOfDay: '10:00' },
-  });
+  await expect
+    .poll(async () => (await items(page))[0])
+    .toMatchObject({
+      title: 'Pre-service',
+      part: 'before',
+      musicId: list!.id,
+      countdownTimer: { kind: 'countdownTo', timeOfDay: '10:00' },
+    });
   const settings = page.locator('[data-loop-settings]');
   await expect(settings.getByLabel('Background music')).toContainText('Pre & Post Christmas · 3 songs');
 
@@ -215,15 +232,15 @@ test('put Pre-service and Post-service into the plan', async ({ page }) => {
   await page.getByRole('tab', { name: 'Media', exact: true }).click();
   for (const n of ['Welcome', 'Camp video', 'Thank you'])
     await page.locator('.add-items').getByText(n, { exact: false }).first().dblclick();
-  await expect.poll(async () => (await items(page))[0]!.entries?.map((e) => e.mediaId)).toEqual([
-    media.Welcome,
-    media['Camp video'],
-    media['Thank you'],
-  ]);
+  await expect
+    .poll(async () => (await items(page))[0]!.entries?.map((e) => e.mediaId))
+    .toEqual([media.Welcome, media['Camp video'], media['Thank you']]);
 
   await other.click();
   await page.getByRole('button', { name: 'Add Post-service' }).click();
-  await expect.poll(async () => (await items(page)).at(-1)).toMatchObject({ title: 'Post-service', part: 'after' });
+  await expect
+    .poll(async () => (await items(page)).at(-1))
+    .toMatchObject({ title: 'Post-service', part: 'after' });
   await page.getByRole('tab', { name: 'Media', exact: true }).click();
   await page.locator('.add-items').getByText('Thank you', { exact: false }).first().dblclick();
   await expect.poll(async () => (await items(page)).at(-1)!.entries?.length).toBe(1);
@@ -236,7 +253,9 @@ test('put Pre-service and Post-service into the plan', async ({ page }) => {
     await page.getByRole('option', { name: label }).click();
   };
   await choose(/Only “Joy to the World/);
-  await expect.poll(async () => (await items(page)).at(-1)).toMatchObject({ audioMediaId: media['Joy to the World'] });
+  await expect
+    .poll(async () => (await items(page)).at(-1))
+    .toMatchObject({ audioMediaId: media['Joy to the World'] });
   expect((await items(page)).at(-1)!.musicId).toBeUndefined();
   await choose(/Pre & Post Christmas/);
   await expect.poll(async () => (await items(page)).at(-1)!.musicId).toBe(list!.id);
@@ -245,11 +264,17 @@ test('put Pre-service and Post-service into the plan', async ({ page }) => {
   await row((await items(page))[0]!.id).click();
   await settings.getByRole('checkbox', { name: 'The music carries on through the next item' }).click();
   await expect.poll(async () => (await items(page))[0]!.musicCarries).toBe(true);
+  // Long, so that the next test changes the slides itself.
+  const each = settings.getByLabel('Seconds for each slide');
+  await each.fill('300');
+  await each.press('Tab');
+  await expect.poll(async () => (await items(page))[0]!.defaultSlideMs).toBe(300_000);
 });
 
-/** What the sound output plays now: the names of the songs whose elements run, fading or not. */
-const sounds = async (page: Page) => {
-  const now = (await page.evaluate(() => {
+type Sound = { key: string; at: number; gain: number };
+/** What the sound output plays now: the songs whose elements run, fading or not. */
+const elements = (page: Page): Promise<Sound[]> =>
+  page.evaluate(() => {
     type Host = {
       slots: { key: string; el: HTMLMediaElement }[];
       engine?: { sources: Map<number, { el: HTMLMediaElement; gain?: GainNode }> };
@@ -262,10 +287,15 @@ const sounds = async (page: Page) => {
         at: s.el.currentTime,
         gain: [...(host.engine?.sources.values() ?? [])].find((x) => x.el === s.el)?.gain?.gain.value ?? 0,
       }));
-  })) as { key: string; at: number; gain: number }[];
-  // Two may be heard only while the one before fades out.
-  expect(now.filter((s) => s.gain > 0.9 * Math.max(...now.map((x) => x.gain))).length).toBeLessThan(2);
-  return now;
+  });
+/** The songs that play and do not fade: one at most, ever. */
+const sounds = async (page: Page): Promise<Sound[]> => {
+  const was = await elements(page);
+  await page.waitForTimeout(200);
+  const now = await elements(page);
+  const steady = now.filter((s) => s.gain > 0 && s.gain >= (was.find((w) => w.key === s.key)?.gain ?? 0));
+  expect(steady.length).toBeLessThan(2);
+  return steady;
 };
 const openOutput = async (page: Page, ctx: BrowserContext, pick: (o: OutputRec) => boolean) => {
   const o = (await get<OutputRec[]>(page, 'settings/outputs')).find(pick)!;
@@ -276,9 +306,10 @@ const openOutput = async (page: Page, ctx: BrowserContext, pick: (o: OutputRec) 
   );
   return w;
 };
-const send = async (page: Page, event: object) => {
+const send = async (page: Page, event: { k: string } & Record<string, unknown>) => {
+  const at = event.k === 'goLive' ? {} : { at: Date.now() };
   const r = await page.request.post(`${api}/live/events`, {
-    data: { id: `mp-${Date.now()}-${Math.random()}`, event: { at: Date.now(), ...event } },
+    data: { id: `mp-${Date.now()}-${Math.random()}`, event: { ...at, ...event } },
   });
   expect(r.ok(), await r.text()).toBe(true);
 };
@@ -308,7 +339,10 @@ test('the music through a service', async ({ page, context }) => {
   await expect.poll(playing).toBe(1);
   const before = (await state(page)).audio.content!;
   await send(page, { k: 'go', cueIndex: 2 });
-  expect((await state(page)).audio.content).toMatchObject({ mediaId: before.mediaId, startedAt: before.startedAt });
+  expect((await state(page)).audio.content).toMatchObject({
+    mediaId: before.mediaId,
+    startedAt: before.startedAt,
+  });
 
   // A video with sound has the room to itself, and then the music goes on from where it was.
   await send(page, { k: 'go', cueIndex: 1 });
@@ -326,11 +360,11 @@ test('the music through a service', async ({ page, context }) => {
   await expect(song).toHaveText('Music is off');
   await expect.poll(playing, { timeout: 8000 }).toBe(0);
   await strip.getByRole('button', { name: 'Play music' }).click();
-  await expect(song).toContainText('Silent Night');
+  await expect(song).toContainText('O Holy Night');
   await expect.poll(playing).toBe(1);
 
   // The last song leads to the first.
-  for (const n of ['Joy to the World', 'O Holy Night', 'Silent Night', 'Joy to the World']) {
+  for (const n of ['Silent Night', 'Joy to the World']) {
     await strip.getByRole('button', { name: 'Next song' }).click();
     await expect(song).toContainText(n);
   }
@@ -363,7 +397,9 @@ test('the music through a service', async ({ page, context }) => {
   await page.waitForTimeout(1500);
   expect(await playing()).toBe(1);
   await hub.start();
-  await expect.poll(async () => (await state(page)).audio.content?.mediaId, { timeout: 20_000 }).toBe(was.mediaId);
+  await expect
+    .poll(async () => (await state(page)).audio.content?.mediaId, { timeout: 20_000 })
+    .toBe(was.mediaId);
   await page.waitForTimeout(3000);
   expect(await playing()).toBe(1);
 
@@ -378,7 +414,9 @@ test('the music through a service', async ({ page, context }) => {
   await expect(strip).toBeHidden();
 });
 
-test('a song that is gone is left out, and a music playlist that is gone leaves silence', async ({ page }) => {
+test('a song that is gone is left out, and a music playlist that is gone leaves silence', async ({
+  page,
+}) => {
   await signIn(page, '#/library/media');
   // Deleting it says which music playlist it is in.
   await page.getByText('Silent Night', { exact: false }).first().click({ button: 'right' });
@@ -386,7 +424,11 @@ test('a song that is gone is left out, and a music playlist that is gone leaves 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Pre & Post Christmas');
   await dialog.getByRole('button', { name: 'Delete' }).click();
-  await expect.poll(async () => (await get<{ id: string }[]>(page, 'media')).some((m) => m.id === media['Silent Night'])).toBe(false);
+  await expect
+    .poll(async () =>
+      (await get<{ id: string }[]>(page, 'media')).some((m) => m.id === media['Silent Night']),
+    )
+    .toBe(false);
   await page.evaluate(() => {
     location.hash = '#/library/music';
   });

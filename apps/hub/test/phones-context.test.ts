@@ -66,7 +66,7 @@ describe('contextMediaIds and affectsContext', () => {
   it('knows every *MediaId field of every settings key (a schema walk)', () => {
     const found = new Set<string>();
     for (const [key, schema] of Object.entries(SETTINGS_SCHEMAS)) mediaIdPaths(schema, key, found);
-    // Music playlists are no output's: a service has the songs in its loops, and lists them itself (design/40).
+    // Music playlists are no output's: a service has the songs in its loops, and lists them itself (design/41).
     expect(found.delete('music[].songs[].mediaId')).toBe(true);
     expect([...found].sort()).toEqual([...CONTEXT_MEDIA_FIELDS].sort());
     expect(Object.keys(SETTINGS_SCHEMAS).sort()).toEqual(

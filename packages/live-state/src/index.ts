@@ -1092,7 +1092,7 @@ function cueAudio(out: LiveState, cue: Cue, index: number, at: number): LayerSta
   return slideAudioLayer(out.audio, cue, index, at, out.seq, music ? placed(out, cue, at) : {});
 }
 
-// ---- a loop's music (design/40) ----
+// ---- a loop's music (design/41) ----
 
 const isMusic = (a: AudioContent | null): a is AudioContent & { fromCue: number } => a?.fromCue !== undefined;
 

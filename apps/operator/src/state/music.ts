@@ -4,7 +4,7 @@ import { loadLibrary, saveSettings, settings, takeSettings } from './library.ts'
 import { errorText, toast } from './toasts.ts';
 
 /*
- * The church's music playlists (design/40), saved as they are changed: there is no Save to forget on a Sunday. The hub
+ * The church's music playlists (design/41), saved as they are changed: there is no Save to forget on a Sunday. The hub
  * merges by id, so two people at two computers keep each other's songs.
  */
 

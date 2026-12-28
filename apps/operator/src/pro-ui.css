@@ -2327,7 +2327,7 @@ button.font-match[aria-disabled="true"] {
   color: var(--red);
 }
 
-/* ---- The music of a loop, over the console strip (design/40) ---- */
+/* ---- The music of a loop, over the console strip (design/41) ---- */
 .music-strip {
   display: flex;
   align-items: center;

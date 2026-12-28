@@ -2,7 +2,7 @@ import type { LoopItem } from './playlistDecks.ts';
 import type { MusicPlaylist, Playlist } from './schemas.ts';
 
 /**
- * A stored playlist with the songs of its loops in it (design/40): what a service runs from is a copy, and a music
+ * A stored playlist with the songs of its loops in it (design/41): what a service runs from is a copy, and a music
  * playlist changed on Sunday morning changes the next one. A music playlist that is gone leaves its loop without music.
  * Never throws: the playlist may be as it was stored, not yet validated.
  */

@@ -1865,7 +1865,7 @@ export type LoopEntry = z.infer<typeof LoopEntry>;
 /** The most songs a music playlist holds, and the most playlists there are. */
 export const MUSIC_SONGS_MAX = 300;
 export const MUSIC_PLAYLISTS_MAX = 100;
-/** Songs in order, for a loop (design/40). They start over after the last one. */
+/** Songs in order, for a loop (design/41). They start over after the last one. */
 export const MusicPlaylist = z.object({
   id: Id,
   name: z.string().trim().min(1).max(200),
@@ -1946,7 +1946,7 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     defaultSlideMs: z.number().min(0).max(MAX.ms),
     /** These as on a presentation item, once for the whole loop. */
     audioMediaId: Id.optional(),
-    /** design/40: a music playlist (`Settings.music`) in place of the one song. */
+    /** design/41: a music playlist (`Settings.music`) in place of the one song. */
     musicId: Id.optional().catch(undefined),
     /** The playlist as it was at Go live (`withMusic`): only in the copy a service runs from. */
     music: MusicPlaylist.optional().catch(undefined),

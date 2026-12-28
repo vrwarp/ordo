@@ -27,7 +27,7 @@ import { useListen } from './useListen.ts';
 const NONE: MusicPlaylist[] = [];
 const songCount = (n: number) => `${n} ${n === 1 ? 'song' : 'songs'}`;
 
-/** The library's music playlists (design/40): what plays before and after the service, kept from week to week. */
+/** The library's music playlists (design/41): what plays before and after the service, kept from week to week. */
 export function MusicTab() {
   const lib = useLibrary((s) => s.data);
   const lists = lib.settings.music ?? NONE;
@@ -79,7 +79,7 @@ export function MusicTab() {
             <div className="studio-sidebar">
               <div className="pl-pane-head" style={{ justifyContent: 'space-between' }}>
                 <span className="prop-section-title" style={{ margin: 0 }}>
-                  Music playlists
+                  Playlists
                 </span>
                 <span className="row" style={{ gap: 4 }}>
                   <SettingsHistory of="music" />

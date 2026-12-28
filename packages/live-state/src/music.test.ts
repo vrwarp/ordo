@@ -1,4 +1,4 @@
-/** design/40: the music of a loop in the reducer. */
+/** design/41: the music of a loop in the reducer. */
 import type { LiveEvent, LiveState, Media, PlaylistItem, ResolvedPlaylist } from '@ordo/domain';
 import { songAt } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';

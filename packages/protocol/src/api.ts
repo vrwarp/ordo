@@ -180,7 +180,7 @@ export type Settings = {
   phones?: PhoneSettings;
   /** Optional in the type like `phones`: an older hub sends none, which reads as off (`settings.motion?.enabled`). */
   motion?: MotionSettings;
-  /** Music playlists (design/40), on the Library's Music page. Absent from an older hub: none. */
+  /** Music playlists (design/41), on the Library's Music page. Absent from an older hub: none. */
   music?: MusicPlaylist[];
   /** The rooms, when there is more than one (`/rooms` changes them). Everything else here is as the reader's room has it. */
   rooms?: Room[];

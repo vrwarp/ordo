@@ -434,7 +434,7 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
     media[id] = m;
   }
   if (missing.length) throw new GoLiveRejection(`Cannot go live: ${missing.slice(0, 5).join('; ')}`);
-  // Songs that are not ready are not in the order (design/40).
+  // Songs that are not ready are not in the order (design/41).
   playlist.items = playlist.items.map((it) => {
     if (it.kind !== 'loop' || !it.musicId) return it;
     if (!it.music) {

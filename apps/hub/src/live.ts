@@ -1780,7 +1780,7 @@ export class LiveService {
     this.armAdvance(next, key, delay);
   }
 
-  /** Music playlists: the next song, when no screen has said by then that this one is over (design/40). */
+  /** Music playlists: the next song, when no screen has said by then that this one is over (design/41). */
   private scheduleSong(): void {
     const due = songDue(this.state);
     const key = due ? `${due.dueAt}:${due.startedAt}` : '';

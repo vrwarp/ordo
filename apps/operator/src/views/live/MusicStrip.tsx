@@ -8,7 +8,7 @@ import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import type { OperatorPlaylist } from './useOperatorPlaylist.ts';
 
-/** The music of the loop that is on (design/40): the song, its time left, what comes next, and the two buttons for it. */
+/** The music of the loop that is on (design/41): the song, its time left, what comes next, and the two buttons for it. */
 export function MusicStrip({ op }: { op: OperatorPlaylist }) {
   const music = useLive((s) => !!musicNow(s.state));
   return music ? <Strip op={op} /> : null;

@@ -275,7 +275,7 @@ export type AudioContent = {
   seed?: number;
 };
 
-/** Where the music of a loop was when it stopped, so that it goes on from there when somebody goes back (design/40). */
+/** Where the music of a loop was when it stopped, so that it goes on from there when somebody goes back (design/41). */
 export type MusicPlace = {
   mediaId: Id;
   positionMs: number;

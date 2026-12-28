@@ -388,7 +388,7 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
       // Whether it plays in a loop is the cue's to say (design/37): the same deck may be shown by hand elsewhere.
       const presKind = state.cues[c.cueIndex]?.autoAdvanceMs !== undefined ? 'loop' : found.presentation.kind;
       const isSong = presKind === 'song';
-      // After a service nothing is about to start: the stage is told nothing (design/40).
+      // After a service nothing is about to start: the stage is told nothing (design/41).
       const item = resolved?.playlist.items[state.cues[c.cueIndex]?.itemIndex ?? -1];
       const quiet =
         presKind === 'loop' && look.kind === 'stage' && item?.kind === 'loop' && item.part === 'after';

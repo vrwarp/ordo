@@ -1563,7 +1563,7 @@ export class LinkCore {
         waitingSound = undefined;
       }
     }
-    // The next song of a music playlist is ready as this one ends (design/40).
+    // The next song of a music playlist is ready as this one ends (design/41).
     this.songAfter = undefined;
     const song = this.preview ? null : songDue(state);
     if (song) {
@@ -2898,7 +2898,7 @@ export class LinkCore {
     // Before the first state (hub or cached) the manifest is fonts and logo only: filling it would race
     // the real one and, worse, prune the service files. Wait for a state (review item 8).
     if (!this.link.mirror.ready && !this.cachedState) return;
-    // Sounds only for the screen that plays them: a music playlist may be a gigabyte (design/40).
+    // Sounds only for the screen that plays them: a music playlist may be a gigabyte (design/41).
     this.notMine = [];
     if (this.config && !this.config.output.audioMaster)
       for (const m of Object.values(state.resolved?.media ?? {}))

@@ -139,7 +139,7 @@ export const PAGES = {
   media: chunk('./views/library/MediaTab.tsx', () =>
     import('./views/library/MediaTab.tsx').then((m) => m.MediaTab),
   ),
-  /** The library's music playlists (design/40). */
+  /** The library's music playlists (design/41). */
   music: chunk('./views/library/MusicTab.tsx', () =>
     import('./views/library/MusicTab.tsx').then((m) => m.MusicTab),
   ),

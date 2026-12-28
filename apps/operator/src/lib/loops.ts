@@ -73,7 +73,7 @@ export const newLoop = (entries: LoopEntry[] = []): LoopItem => ({
   entries,
 });
 
-/** The two loops every service has (design/40): with the music, and before the service its countdown. */
+/** The two loops every service has (design/41): with the music, and before the service its countdown. */
 export function serviceLoop(
   part: 'before' | 'after',
   of: Pick<Playlist, 'serviceTime'>,
