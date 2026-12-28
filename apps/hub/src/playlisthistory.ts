@@ -2,6 +2,7 @@ import type { Playlist } from '@ordo/domain';
 import type { RevisionInfo } from '@ordo/protocol';
 import { type DB, nowIso } from './db.ts';
 import { gone } from './errors.ts';
+import { placeOf } from './playlistfolders.ts';
 import { pinnedRevs } from './services.ts';
 
 /** What one person changes in a playlist within this long is one version: the pages save after every change. */
@@ -55,7 +56,8 @@ export class PlaylistHistory {
 
   aside = {
     take: (p: Playlist): Playlist => {
-      const { serviceTime, ...rest } = p;
+      // Where it is filed changes by a call of its own (playlistfolders.ts), never by a save.
+      const { serviceTime, folderId: _f, ...rest } = p;
       if (serviceTime)
         this.db
           .prepare(`INSERT OR REPLACE INTO playlist_times (playlist_id, service_time) VALUES (?, ?)`)
@@ -67,7 +69,13 @@ export class PlaylistHistory {
       const r = this.db.prepare(`SELECT service_time FROM playlist_times WHERE playlist_id = ?`).get(p.id) as
         | { service_time: string }
         | undefined;
-      return r ? { ...p, serviceTime: r.service_time } : p;
+      const { folderId: _f, ...rest } = p;
+      const folderId = placeOf(this.db, p.id);
+      return {
+        ...rest,
+        ...(r ? { serviceTime: r.service_time } : {}),
+        ...(folderId ? { folderId } : {}),
+      };
     },
   };
 
@@ -83,7 +91,7 @@ export class PlaylistHistory {
       .get(id, rev);
   }
 
-  private write(p: Playlist, by: string | undefined, since: number): void {
+  private write({ folderId: _f, ...p }: Playlist, by: string | undefined, since: number): void {
     this.db
       .prepare(
         `INSERT OR REPLACE INTO playlist_revisions (playlist_id, rev, json, saved_by, saved_at, since) VALUES (?, ?, ?, ?, ?, ?)`,

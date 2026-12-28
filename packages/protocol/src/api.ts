@@ -107,6 +107,27 @@ export type Job = {
   family?: string;
 };
 
+/**
+ * `Job.result.again` of a ProPresenter import (design/40 §5): what became of the presentations that the library had
+ * already, by title where a person may want to look.
+ */
+export type Pro7Again = {
+  /** Left as they are: the same, or changed in ordo only. */
+  here: number;
+  overwritten: number;
+  /** Songs that got the imported version as a new arrangement. */
+  arrangements: string[];
+  /** Presentations with an imported copy beside them. */
+  copies: string[];
+  /** Arrangements in use that lost a section, with the playlist. */
+  shortened: string[];
+  /** Playlists where something was changed on both sides, and stayed as it is in ordo. */
+  playlists: string[];
+};
+
+/** Folders of playlists are at most this deep, as the ProPresenter importer reads them. */
+export const PLAYLIST_FOLDER_DEPTH = 32;
+
 /** GET /library/snapshot */
 export type LibrarySnapshot = {
   seq: number;
@@ -116,6 +137,8 @@ export type LibrarySnapshot = {
   fonts: Font[];
   themes: Theme[];
   folders: Folder[];
+  /** The folders of playlists (design/40 §7): absent from an older hub, and for whoever does not have Booth. */
+  playlistFolders?: Folder[];
   settings: Settings;
   /** What each deck, folder and media item is to the caller (design/34); absent on a hub without accounts. */
   access?: AccessMap;
@@ -131,7 +154,7 @@ export type LibrarySnapshotDelta = {
   seq: number;
   since: number;
   changes: {
-    kind: 'presentation' | 'playlist' | 'media' | 'font' | 'theme' | 'settings' | 'folder';
+    kind: 'presentation' | 'playlist' | 'media' | 'font' | 'theme' | 'settings' | 'folder' | 'playlistFolder';
     id: string;
     rev?: number;
     entity?: unknown;

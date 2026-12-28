@@ -19,6 +19,7 @@ import {
   type Slide,
   type SlideObject,
 } from '@ordo/domain';
+import { sha256Hex } from './sha256.ts';
 import { pro7KeyCombo, usableHotKey } from '@ordo/domain/hotkeys.ts';
 import { DEFAULT_KEYMAP } from '@ordo/domain/defaults.ts';
 import {
@@ -49,9 +50,13 @@ const PLAYLIST_MAX_DEPTH = 32;
 /** Path suffixes tried when locating a media file (the longest real library paths are far shorter). */
 const MEDIA_SUFFIX_SEGMENTS = 12;
 
+export type Pro7PlaylistFolder = { id: string; name: string; parentId?: string };
+
 export type Pro7ImportResult = {
   presentations: Presentation[];
   playlists: Playlist[];
+  /** The folders these playlists are in (`Playlist.folderId`), an outer one before what is in it. */
+  playlistFolders: Pro7PlaylistFolder[];
   /** Media files referenced by the imported entities, keyed by the placeholder id used inside them. */
   media: { key: string; path: string; background?: boolean }[];
   log: ImportLogEntry[];
@@ -1135,20 +1140,6 @@ export function serviceDateOf(name: string): string | undefined {
   return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(iso) ? iso : undefined;
 }
 
-/**
- * An imported playlist over the copy an earlier import made: its name and items are the import's. The rest stays, and so
- * does a service date that is there.
- */
-export function updatedPro7Playlist(stored: Playlist, imported: Playlist): Playlist {
-  const serviceDate = stored.serviceDate || imported.serviceDate;
-  return {
-    ...stored,
-    ...imported,
-    ...(serviceDate ? { serviceDate } : {}),
-    rev: stored.rev,
-  };
-}
-
 function looksLikePresentation(doc: Msg): boolean {
   return Array.isArray(doc.cues) || Array.isArray(doc.cueGroups) || typeof doc.name === 'string';
 }
@@ -1248,6 +1239,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
 
   const playlists: Playlist[] = [];
   const playlistIds = new Map<string, number>();
+  const folders = new Map<string, Pro7PlaylistFolder>();
   for (const path of paths) {
     if (phase === 'documents' || !isPlaylistCandidate(path)) continue;
     const item = basename(path) === 'data' ? basename(path.replace(/\/data$/, '')) : basename(path);
@@ -1277,6 +1269,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
         media,
         refs,
         out: playlists,
+        folders,
         ids: playlistIds,
         headers: (opts.keep ?? PRO7_KEEP_ON) && (opts.headers ?? PLAYLIST_HEADERS_ON),
       });
@@ -1300,6 +1293,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
   return {
     presentations,
     playlists,
+    playlistFolders: [...folders.values()],
     media: [...usedMedia].map(([key, path]) => ({ key, path, background: backgrounds.has(key) })),
     log,
     protoVersion: PRO7_PROTO_VERSION,
@@ -1340,6 +1334,8 @@ interface PlCtx {
   media: MediaResolver;
   refs: PresRef[];
   out: Playlist[];
+  /** The folders of `out`, by id. */
+  folders: Map<string, Pro7PlaylistFolder>;
   /** The ids of the playlists of the whole import (`stableId`). */
   ids: Map<string, number>;
   /** 0.16.0 SO-1/SO-3: a playlist header becomes a header item. */
@@ -1399,7 +1395,24 @@ function linkedItem(item: Msg): Msg {
   return hidden && it.isHidden !== true ? { ...it, isHidden: true } : it;
 }
 
-function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): void {
+/**
+ * A folder of playlists, with an id that is the same in every export. One without a UUID is known by where it is: the
+ * names of the folders down to it.
+ */
+function folderOf(node: Msg, name: string, trail: readonly Pro7PlaylistFolder[]): Pro7PlaylistFolder {
+  const uuid = uuidOf(node.uuid as Msg | undefined);
+  const parent = trail.at(-1);
+  return {
+    id:
+      uuid && uuid.length <= UUID_MAX
+        ? `pro7-folder-${uuid.toLowerCase()}`
+        : `pro7-folder-${sha256Hex(JSON.stringify([...trail.map((f) => f.name), name])).slice(0, 32)}`,
+    name,
+    ...(parent ? { parentId: parent.id } : {}),
+  };
+}
+
+function collectPlaylists(node: Msg, trail: Pro7PlaylistFolder[], ctx: PlCtx, depth = 0): void {
   const name = clipText((typeof node.name === 'string' && node.name) || 'Playlist', IMPORT_LIMITS.name);
   if (depth > PLAYLIST_MAX_DEPTH) {
     ctx.log.push({ level: 'warn', item: ctx.item, message: `skipped playlist "${name}": nested too deep` });
@@ -1415,13 +1428,13 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
     return;
   }
   if (children.length > 0) {
-    const nextTrail = isRoot ? trail : [...trail, name];
+    const nextTrail = isRoot ? trail : [...trail, folderOf(node, name, trail)];
     for (const c of children) collectPlaylists(c, nextTrail, ctx, depth + 1);
   }
   const items = ((node.items as Msg | undefined)?.items ?? []) as Msg[];
   if (isRoot || (node.type === 'TYPE_GROUP' && items.length === 0)) return;
   if (!node.items && children.length > 0) return;
-  const plName = clipText([...trail, name].join(' / '), IMPORT_LIMITS.name);
+  const plName = clipText([...trail.map((f) => f.name), name].join(' / '), IMPORT_LIMITS.name);
   const out: PlaylistItem[] = [];
   // The items keep their ids too: open pages and a running service merge their changes by them.
   const itemIds = new Map<string, number>();
@@ -1536,12 +1549,15 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
   }
   // Its own name says the day, not the folder's.
   const serviceDate = serviceDateOf(name);
+  for (const f of trail) if (!ctx.folders.has(f.id)) ctx.folders.set(f.id, f);
+  const folderId = trail.at(-1)?.id;
   ctx.out.push({
     // Two playlists with one UUID are both kept, as presentations are.
     id: stableId(uuidOf(node.uuid as Msg | undefined), pro7PlaylistId, ctx.ids),
     rev: 1,
-    name: plName,
+    name,
     ...(serviceDate ? { serviceDate } : {}),
+    ...(folderId ? { folderId } : {}),
     items: out,
   });
 }

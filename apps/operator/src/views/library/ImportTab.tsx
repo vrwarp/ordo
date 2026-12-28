@@ -18,12 +18,16 @@ import {
   PPTX_NATIVE_JOB,
   type PptxImportChoice,
   picturesOffered,
+  type Pro7Existing,
   pro7Added,
+  pro7AgainLines,
   pro7Problems,
   readImportChoice,
+  readPro7Existing,
   readPro7Fonts,
   readPro7FontsMore,
   writeImportChoice,
+  writePro7Existing,
 } from '../../lib/pptxImport.ts';
 import { jobResultPresentationId, useJob } from '../../services/jobs.ts';
 import { sendDocument } from '../../services/sendDocument.ts';
@@ -41,6 +45,7 @@ export function JobCard({ id, title }: { id: string; title: string }) {
   const state = job?.state ?? 'queued';
   const problems = pro7Problems(job);
   const added = pro7Added(job);
+  const again = pro7AgainLines(job);
   return (
     <div className="import-row" data-import-job>
       <div className="row">
@@ -64,6 +69,13 @@ export function JobCard({ id, title }: { id: string; title: string }) {
             ))}
           </ul>
         </div>
+      )}
+      {again.length > 0 && (
+        <ul className="small" style={{ margin: 0, paddingInlineStart: 18 }} data-import-again>
+          {again.map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ul>
       )}
       {problems.length > 0 && (
         <details className="banner small" data-import-problems>
@@ -213,6 +225,45 @@ export function PptxImportChoices(props: {
   );
 }
 
+/** What to do with a presentation that the library has already (design/40 §5.1). Remembered per device. */
+function Pro7ExistingChoice(props: { value: Pro7Existing; onChange: (how: Pro7Existing) => void }) {
+  const choice = (how: Pro7Existing, name: string, says: string) => (
+    <label className="check" style={{ alignItems: 'flex-start' }}>
+      <input
+        type="radio"
+        name="pro7-existing"
+        value={how}
+        checked={props.value === how}
+        onChange={() => props.onChange(how)}
+      />
+      <span className="col" style={{ gap: 2 }}>
+        <span>{name}</span>
+        <span className="muted small">{says}</span>
+      </span>
+    </label>
+  );
+  return (
+    <fieldset className="col" style={{ gap: 6, border: 0, margin: 0, padding: 0 }} data-pro7-existing>
+      <legend className="small" style={{ padding: 0, marginBottom: 4, color: 'var(--fg2)' }}>
+        If a presentation is already in the library
+      </legend>
+      {choice(
+        'keep',
+        'Keep both (recommended)',
+        'A song keeps its words and arrangements, and the imported version is added as a new arrangement. Any other presentation gets a copy beside it.',
+      )}
+      {choice(
+        'overwrite',
+        'Overwrite',
+        'The imported version replaces it in every playlist. The version before stays in its history.',
+      )}
+      <span className="muted small">
+        What has not changed in ProPresenter since the last import is left alone either way.
+      </span>
+    </fieldset>
+  );
+}
+
 /** A file on its way to the hub: the import job only exists once the whole file has arrived. */
 export type Uploading = {
   key: number;
@@ -293,6 +344,7 @@ export function ImportTab() {
   const caps = useHubCaps();
   const jobs = useImports((s) => s.jobs);
   const [choice, setChoice] = useState<PptxImportChoice>(() => readImportChoice(storage()));
+  const [existing, setExisting] = useState<Pro7Existing>(() => readPro7Existing(storage()));
   const { uploads, documents } = useDocumentImport(choice, started);
   const [recent, setRecent] = useState<Job[]>([]);
   const [nasPath, setNasPath] = useState('');
@@ -319,6 +371,7 @@ export function ImportTab() {
     for (const [i, f] of files.entries()) {
       const key = keys[i] as number;
       const fd = new FormData();
+      fd.append('existing', existing);
       fd.append('file', f, f.name);
       try {
         patchUpload(key, { phase: 'Uploading' });
@@ -333,7 +386,7 @@ export function ImportTab() {
   const pro7Path = async () => {
     try {
       started(
-        await api<Job>('/import/pro7', { method: 'POST', json: { path: nasPath.trim() } }),
+        await api<Job>('/import/pro7', { method: 'POST', json: { path: nasPath.trim(), existing } }),
         `ProPresenter: ${nasPath.trim()}`,
       );
       setNasPath('');
@@ -400,6 +453,13 @@ export function ImportTab() {
                     lighting macros, stage layouts, plain messages and the CCLI license number. Presentations
                     and playlists imported after that use its macros.
                   </span>
+                  <Pro7ExistingChoice
+                    value={existing}
+                    onChange={(how) => {
+                      setExisting(how);
+                      writePro7Existing(storage(), how);
+                    }}
+                  />
                   <DropZone
                     accept=".pro,.proplaylist,.probundle,.zip,application/zip"
                     touchAccept=".pro,.proplaylist,.probundle,.zip,application/zip"

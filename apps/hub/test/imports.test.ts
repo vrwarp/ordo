@@ -254,12 +254,12 @@ describe('the same .proPlaylist imported again', () => {
         const done = await c.json<Job>(`/jobs/${job.id}`);
         expect(done.state, done.error).toBe('done');
         expect(done.result).toMatchObject({ playlists: 2 });
-        return h.lib.playlists.list().filter((p) => p.name.startsWith('2024 / '));
+        return h.lib.playlists.list().filter((p) => p.name.startsWith('2024'));
       };
       const first = await run();
       expect(first.map((p) => [p.name, p.serviceDate])).toEqual([
-        ['2024 / 20240107', '2024-01-07'],
-        ['2024 / 20240329 Good Friday', '2024-03-29'],
+        ['20240107', '2024-01-07'],
+        ['20240329 Good Friday', '2024-03-29'],
       ]);
       const [a, b] = first as [Playlist, Playlist];
       await c.json(`/playlists/${a.id}`, {
@@ -268,15 +268,15 @@ describe('the same .proPlaylist imported again', () => {
       });
       const again = await run();
       expect(again.map((p) => [p.id, p.rev, p.serviceDate, p.serviceTime])).toEqual([
-        [a.id, 3, '2024-01-06', '18:00'],
-        [b.id, 2, '2024-03-29', undefined],
+        [a.id, 2, '2024-01-06', '18:00'],
+        [b.id, 1, '2024-03-29', undefined],
       ]);
       expect(again.map((p) => p.items)).toEqual(first.map((p) => p.items));
 
       const done = { media: {}, presentations: {}, playlists: { [a.id]: a.id } };
       h.jobs.enqueue('pro7-import', { path, name: '2024', done }, 'light');
       await h.jobs.idle();
-      expect([a, b].map((p) => h.lib.playlists.rev(p.id))).toEqual([3, 3]);
+      expect([a, b].map((p) => h.lib.playlists.rev(p.id))).toEqual([2, 1]);
     } finally {
       await h.cleanup();
     }

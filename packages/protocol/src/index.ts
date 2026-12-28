@@ -272,7 +272,8 @@ export type LibraryKind =
   | 'theme'
   | 'settings'
   | 'job'
-  | 'folder';
+  | 'folder'
+  | 'playlistFolder';
 export type HealthSummary = {
   t: 'health.summary';
   v: 1;

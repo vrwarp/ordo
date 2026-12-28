@@ -4,7 +4,6 @@ import {
   importPro7,
   pro7PlaylistId,
   serviceDateOf,
-  updatedPro7Playlist,
   PRO7_MEDIA_PREFIX,
   readZip,
   remapMediaIds,
@@ -374,7 +373,7 @@ describe('importPro7', () => {
     expect(title.style.color).toEqual({ r: 10, g: 20, b: 30, a: 1 });
 
     // Playlists: header skipped, presentation refs resolved, media cue imported, missing presentation logged.
-    expect(res.playlists.map((p) => p.name)).toEqual(['Sunday 3 Nov', 'Archive / Easter']);
+    expect(res.playlists.map((p) => p.name)).toEqual(['Sunday 3 Nov', 'Easter']);
     const sun = res.playlists[0]!;
     expect(sun.items.map((i) => i.kind)).toEqual(['presentation', 'presentation', 'media']);
     const [i1, i2, i3] = sun.items;
@@ -509,8 +508,8 @@ describe('importPro7', () => {
     ]);
     expect(got.map((p) => [p.name, p.serviceDate])).toEqual([
       ['20240329 Good Friday', '2024-03-29'],
-      ['2024 / 20240107', '2024-01-07'],
-      ['20240107 / Youth', undefined],
+      ['20240107', '2024-01-07'],
+      ['Youth', undefined],
     ]);
     expect('serviceDate' in got[2]!).toBe(false);
   });
@@ -537,14 +536,6 @@ describe('importPro7', () => {
     ['2024', undefined],
   ])('reads the day of "%s" as %s', (name, day) => {
     expect(serviceDateOf(name)).toBe(day);
-  });
-
-  it('updates a stored playlist without what the import does not know', () => {
-    const imported = { id: 'p', rev: 1, name: 'New', serviceDate: '2024-01-07', items: [] };
-    const stored = { ...imported, rev: 4, name: 'Old', serviceDate: '2024-01-08', serviceTime: '09:30' };
-    expect(updatedPro7Playlist(stored, imported)).toEqual({ ...stored, name: 'New' });
-    const { serviceDate: _, ...undated } = stored;
-    expect(updatedPro7Playlist(undated, imported).serviceDate).toBe('2024-01-07');
   });
 
   it('imports a document present twice only once', async () => {

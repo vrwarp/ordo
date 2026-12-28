@@ -3,7 +3,7 @@
  * goes back without what is gone; and a phone can copy a plan for the next service.
  */
 import { newId, type Playlist, type PlaylistItem } from '@ordo/domain';
-import type { PlaylistRestoreRes, RevisionInfo } from '@ordo/protocol';
+import type { Folder, PlaylistRestoreRes, RevisionInfo } from '@ordo/protocol';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { accountsHub, addPerson, type PersonClient, signIn } from './accounts-helpers.ts';
 import type { Client, TestHub } from './helpers.ts';
@@ -106,7 +106,11 @@ describe('an older version', () => {
 
 describe('a playlist from ProPresenter', () => {
   const put = (p: Playlist): Playlist =>
-    (hub.imports as unknown as { savePro7Playlist(p: Playlist): Playlist }).savePro7Playlist(p);
+    hub.lib.playlists.must(
+      (
+        hub.imports as unknown as { savePro7Playlist(p: Playlist, f: Map<string, Folder>): { id: string } }
+      ).savePro7Playlist(p, new Map()).id,
+    );
   let n = 0;
   const theirs = (more: Partial<Playlist> = {}): Playlist => ({
     id: `pro7-playlist-${++n}`,
@@ -122,7 +126,7 @@ describe('a playlist from ProPresenter', () => {
     const p = theirs();
     const first = put(p);
     expect(first.id).toBe(p.id);
-    await save(tom, { ...first, serviceDate: '2024-01-08', serviceTime: '09:30', items: [] });
+    await save(tom, { ...first, serviceDate: '2024-01-08', serviceTime: '09:30' });
     const again = put({ ...p, name: '20240107 Joint', items: [...p.items] });
     expect(again).toMatchObject({
       id: p.id,
@@ -158,7 +162,7 @@ describe('a playlist from ProPresenter', () => {
     expect((await tom.fetch(`/playlists/${p.id}`, { method: 'DELETE' })).status).toBe(204);
     const next = put(p);
     expect(next.id).toBe(`${p.id}-again-2`);
-    expect(put(p)).toMatchObject({ id: next.id, rev: 2 });
+    expect(put(p)).toMatchObject({ id: next.id, rev: 1 });
     const entry = hub.db.prepare(`SELECT entry FROM trash_items WHERE id = ?`).get(p.id) as { entry: string };
     // That one is deleted too, and both can come back.
     expect((await tom.fetch(`/playlists/${next.id}`, { method: 'DELETE' })).status).toBe(204);
@@ -182,7 +186,7 @@ describe('a playlist from ProPresenter', () => {
     const p = theirs();
     await plan([], { id: p.id });
     expect(put(p).id).toBe(`${p.id}-again-2`);
-    expect(put(p)).toMatchObject({ id: `${p.id}-again-2`, rev: 2 });
+    expect(put(p)).toMatchObject({ id: `${p.id}-again-2`, rev: 1 });
     expect(hub.lib.playlists.must(p.id)).toMatchObject({ name: 'Sunday', rev: 1, items: [] });
   });
 });

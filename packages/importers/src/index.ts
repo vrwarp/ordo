@@ -11,15 +11,29 @@ export {
   pro7UrlPath,
   sectionLabelFor,
   serviceDateOf,
-  updatedPro7Playlist,
   PRO7_MEDIA_PREFIX,
   type ImportLogEntry,
   type ImportLogLevel,
   type Pro7FontUse,
   type Pro7ImportOptions,
   type Pro7ImportResult,
+  type Pro7PlaylistFolder,
   type Pro7PresRef,
 } from './pro7.ts';
+export {
+  arrangementsUsed,
+  placePro7Presentation,
+  pro7DeckRef,
+  pro7Hash,
+  pro7Item,
+  PRO7_EXISTING,
+  samePro7Presentation,
+  updatedPro7Playlist,
+  type Pro7Brought,
+  type Pro7Existing,
+  type Pro7Outcome,
+  type Pro7Placed,
+} from './pro7-again.ts';
 export { PRO7_PROTO_VERSION, pro7Root, pro7Type, decodeAs } from './proto.ts';
 export { PPTX_MEDIA_PREFIX, remapMediaIds } from './remap.ts';
 export { extractPptxText, type PptxText, pptxForRendering } from './pptx.ts';

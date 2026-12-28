@@ -80,7 +80,14 @@ export type GoLivePrepare = {
   savedAgo?: string;
 };
 
-export type LibKey = 'presentations' | 'playlists' | 'media' | 'fonts' | 'themes' | 'folders';
+export type LibKey =
+  | 'presentations'
+  | 'playlists'
+  | 'media'
+  | 'fonts'
+  | 'themes'
+  | 'folders'
+  | 'playlistFolders';
 export const LIB_KEYS: readonly LibKey[] = [
   'presentations',
   'playlists',
@@ -88,6 +95,7 @@ export const LIB_KEYS: readonly LibKey[] = [
   'fonts',
   'themes',
   'folders',
+  'playlistFolders',
 ];
 
 /** Changes to the library since the last post (entities by reference identity on the worker side). */

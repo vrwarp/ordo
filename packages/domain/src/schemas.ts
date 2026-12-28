@@ -1960,6 +1960,8 @@ export const Playlist = z.object({
     .string()
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
     .optional(),
+  /** The folder it is filed in (design/40 §7), as the hub says; a save does not change it. */
+  folderId: Id.optional(),
   items: z.array(PlaylistItem).max(5000).default([]),
   createdAt: z.string().max(100).optional(),
   updatedAt: z.string().max(100).optional(),

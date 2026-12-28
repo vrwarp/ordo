@@ -15,7 +15,7 @@ import {
   type Slide,
   type SlideObject,
 } from '@ordo/domain';
-import type { HubCapabilities, Job } from '@ordo/protocol';
+import type { HubCapabilities, Job, Pro7Again } from '@ordo/protocol';
 import { metricCompatible } from '@ordo/renderer/text/metricFamilies.ts';
 import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import { readRasterCounts, type RasterResult, rasterTotals } from './pptxRaster.ts';
@@ -50,6 +50,25 @@ export function writeImportChoice(store: Store | undefined, c: PptxImportChoice)
   try {
     store?.setItem(PPTX_IMPORT_KEY, c.mode);
     store?.setItem(PPTX_EXTEND_KEY, c.extendBackgrounds ? '1' : '0');
+  } catch {
+    /* storage unavailable: the choice lasts this visit */
+  }
+}
+
+const PRO7_EXISTING_KEY = 'ordo.pro7.existing';
+export type Pro7Existing = 'keep' | 'overwrite';
+
+/** What a ProPresenter import does with a presentation the library has already (design/40 §5), as last chosen here. */
+export function readPro7Existing(store: Store | undefined): Pro7Existing {
+  try {
+    return store?.getItem(PRO7_EXISTING_KEY) === 'overwrite' ? 'overwrite' : 'keep';
+  } catch {
+    return 'keep';
+  }
+}
+export function writePro7Existing(store: Store | undefined, how: Pro7Existing): void {
+  try {
+    store?.setItem(PRO7_EXISTING_KEY, how);
   } catch {
     /* storage unavailable: the choice lasts this visit */
   }
@@ -903,4 +922,46 @@ export function pro7Problems(job: Job | undefined): string[] {
   return job.log.flatMap(
     (l) => /^(?:\d\d:\d\d:\d\d )?\[(?:warn|error)\] (?!font not available: )(.+)$/s.exec(l)?.[1] ?? [],
   );
+}
+
+/** What a ProPresenter import did with what was here already, a line for each kind of thing; empty: nothing was. */
+export function pro7AgainLines(job: Job | undefined): string[] {
+  const a =
+    job?.kind === PRO7_JOB ? (job.result as { again?: Partial<Pro7Again> } | undefined)?.again : undefined;
+  if (!a || typeof a !== 'object') return [];
+  const count = (n: number, one: string, more: string) => (n === 1 ? one : more.replace('#', String(n)));
+  const names = (v: readonly string[]) =>
+    v.length > 8 ? `${v.slice(0, 8).join(', ')} and ${v.length - 8} more` : v.join(', ');
+  const [here, over] = [Number(a.here) || 0, Number(a.overwritten) || 0];
+  const [arrangements, copies] = [a.arrangements ?? [], a.copies ?? []];
+  return [
+    ...(here
+      ? [
+          count(
+            here,
+            '1 presentation was here already: left as it is.',
+            '# presentations were here already: left as they are.',
+          ),
+        ]
+      : []),
+    ...(over
+      ? [
+          count(
+            over,
+            '1 presentation was overwritten. The version before is in its history.',
+            '# presentations were overwritten. The versions before are in their history.',
+          ),
+        ]
+      : []),
+    ...(arrangements.length
+      ? [
+          `${count(arrangements.length, '1 song got', '# songs got')} the imported version as a new arrangement: ${names(arrangements)}`,
+        ]
+      : []),
+    ...(copies.length
+      ? [
+          `${count(copies.length, '1 presentation was', '# presentations were')} added as a copy: ${names(copies)}`,
+        ]
+      : []),
+  ];
 }

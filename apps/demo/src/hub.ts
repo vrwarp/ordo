@@ -46,12 +46,13 @@ import {
   PRO7_MEDIA_PREFIX,
   readZip,
   remapMediaIds,
-  updatedPro7Playlist,
+  type Pro7Existing,
   zipSource,
 } from '@ordo/importers';
 import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import { initialState } from '@ordo/live-state';
 import { pro7FontReport } from '../../hub/src/pro7Fonts.ts';
+import { importAgain, NOTHING_KEPT, type Pro7Kept, withFolder, withoutFolder } from './pro7.ts';
 import { clearAll, deleteFile, getDoc, getFile, putDoc, putFile } from './store.ts';
 import {
   type HubCapabilities,
@@ -313,8 +314,31 @@ async function saveJob(j: Job): Promise<Job> {
   return j;
 }
 
+/** Keeps a presentation as saved, and what it was before when that is not kept yet. */
+async function keepRevision(prev: Presentation | undefined, p: Presentation): Promise<void> {
+  type StoredRevision = { rev: number; savedAt: string; savedBy?: string; title: string; json: string };
+  const revs = (await getDoc<StoredRevision[]>(`revs:${p.id}`)) ?? [];
+  if (prev && !revs.some((r) => r.rev === prev.rev)) {
+    revs.unshift({
+      rev: prev.rev,
+      savedAt: prev.updatedAt ?? prev.createdAt ?? nowIso(),
+      savedBy: 'operator',
+      title: prev.title,
+      json: JSON.stringify(prev),
+    });
+  }
+  revs.unshift({
+    rev: p.rev,
+    savedAt: p.updatedAt ?? nowIso(),
+    savedBy: 'operator',
+    title: p.title,
+    json: JSON.stringify(p),
+  });
+  await putDoc(`revs:${p.id}`, revs.slice(0, 50));
+}
+
 /** ProPresenter 7 import in the browser: a .pro, a .probundle, a .proPlaylist or a zip of a library. */
-async function importPro7Upload(file: File): Promise<Job> {
+async function importPro7Upload(file: File, existing: Pro7Existing): Promise<Job> {
   const log: string[] = [`reading ${file.name}`];
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -354,30 +378,35 @@ async function importPro7Upload(file: File): Promise<Job> {
         log.push(`[warn] media ${m.path}: ${(e as Error).message}`);
       }
     }
-    let presentations = l.presentations;
-    const ids: string[] = [];
-    for (const raw of r.presentations) {
-      const p = remapMediaIds(raw, map) as Presentation;
-      stripPlaceholders(p);
-      const prev = presentations.find((x) => x.id === p.id);
-      const saved = {
-        ...p,
-        rev: (prev?.rev ?? 0) + 1,
-        createdAt: prev?.createdAt ?? nowIso(),
-        updatedAt: nowIso(),
-      };
-      presentations = upsert(presentations, PresentationSchema.parse(saved));
-      ids.push(p.id);
+    const done = importAgain(
+      l,
+      (await getDoc<Pro7Kept>('pro7')) ?? NOTHING_KEPT,
+      {
+        presentations: r.presentations.map((raw) => {
+          const p = remapMediaIds(raw, map) as Presentation;
+          stripPlaceholders(p);
+          return p;
+        }),
+        playlists: r.playlists.map((raw) => {
+          const p = remapMediaIds(raw, map) as Playlist;
+          return {
+            ...p,
+            items: p.items.filter((it) => it.kind !== 'media' || !it.mediaId.startsWith(PRO7_MEDIA_PREFIX)),
+          };
+        }),
+        playlistFolders: r.playlistFolders,
+      },
+      existing,
+      nowIso(),
+    );
+    log.push(...done.log);
+    for (const was of done.before) {
+      const now = done.presentations.find((p) => p.id === was.id)!;
+      await keepRevision(was, now);
     }
-    let playlists = l.playlists;
-    for (const raw of r.playlists) {
-      const pl = remapMediaIds(raw, map) as Playlist;
-      pl.items = pl.items.filter((it) => it.kind !== 'media' || !it.mediaId.startsWith(PRO7_MEDIA_PREFIX));
-      const prev = playlists.find((x) => x.id === pl.id);
-      const next = prev ? { ...updatedPro7Playlist(prev, pl), rev: prev.rev + 1 } : { ...pl, rev: 1 };
-      playlists = upsert(playlists, PlaylistSchema.parse({ ...next, updatedAt: nowIso() }));
-    }
-    l = { ...l, media, presentations, playlists };
+    await putDoc('pro7', done.kept);
+    const { presentations, playlists, playlistFolders } = done;
+    l = { ...l, media, presentations, playlists, playlistFolders };
     await save(l);
     log.push(
       `imported ${r.presentations.length} presentation(s), ${r.playlists.length} playlist(s), ${map.size} media file(s)`,
@@ -389,7 +418,8 @@ async function importPro7Upload(file: File): Promise<Job> {
           presentations: r.presentations.length,
           playlists: r.playlists.length,
           media: map.size,
-          presentationIds: ids,
+          presentationIds: done.ids,
+          again: done.again,
           log: r.log,
           missingFonts: fonts.missingFonts,
           missingFontsMore: fonts.missingFontsMore,
@@ -979,25 +1009,7 @@ export async function handle(req: Request): Promise<Res> {
           rev: nextRev,
           updatedAt: nowIso(),
         });
-        type StoredRevision = { rev: number; savedAt: string; savedBy?: string; title: string; json: string };
-        const revs = (await getDoc<StoredRevision[]>(`revs:${seg[1]}`)) ?? [];
-        if (prev && !revs.some((r) => r.rev === prev.rev)) {
-          revs.unshift({
-            rev: prev.rev,
-            savedAt: prev.updatedAt ?? prev.createdAt ?? nowIso(),
-            savedBy: 'operator',
-            title: prev.title,
-            json: JSON.stringify(prev),
-          });
-        }
-        revs.unshift({
-          rev: p.rev,
-          savedAt: p.updatedAt ?? nowIso(),
-          savedBy: 'operator',
-          title: p.title,
-          json: JSON.stringify(p),
-        });
-        await putDoc(`revs:${seg[1]}`, revs.slice(0, 50));
+        await keepRevision(prev, p);
         await save({ ...l, presentations: upsert(l.presentations, p) });
         return json(p);
       }
@@ -1108,7 +1120,23 @@ export async function handle(req: Request): Promise<Res> {
         const body = (await req.json()) as Playlist;
         const id = seg[1] ?? body.id ?? newId();
         const prev = l.playlists.find((x) => x.id === id);
-        const p = PlaylistSchema.parse({ ...body, id, rev: (prev?.rev ?? 0) + 1, updatedAt: nowIso() });
+        if (seg[2] === 'folder') {
+          const { folderId } = body as { folderId?: string | null };
+          if (!prev) return fail(404, 'not_found', 'No such playlist');
+          if (folderId && !l.playlistFolders?.some((f) => f.id === folderId))
+            return fail(404, 'not_found', 'No such folder');
+          const filed = { ...prev, folderId: folderId ?? undefined };
+          await save({ ...l, playlists: upsert(l.playlists, filed) });
+          return json(filed);
+        }
+        // Where it is filed is not a part of what is saved, as on the hub.
+        const p = PlaylistSchema.parse({
+          ...body,
+          folderId: prev?.folderId,
+          id,
+          rev: (prev?.rev ?? 0) + 1,
+          updatedAt: nowIso(),
+        });
         await save({ ...l, playlists: upsert(l.playlists, p) });
         return json(p, m === 'POST' ? 201 : 200);
       }
@@ -1160,6 +1188,30 @@ export async function handle(req: Request): Promise<Res> {
         await save({ ...l, themes: l.themes.filter((x) => x.id !== seg[1]) });
         return noContent();
       }
+    }
+
+    if (seg[0] === 'playlist-folders') {
+      const folders = l.playlistFolders ?? [];
+      if (m === 'GET') return json(folders);
+      if (seg[1] && !folders.some((x) => x.id === seg[1])) return fail(404, 'not_found', 'No such folder');
+      if (m === 'DELETE' && seg[1]) {
+        await save({ ...l, ...withoutFolder(l, seg[1]) });
+        return noContent();
+      }
+      const body = (await req.json()) as { id?: string; name?: string; parentId?: string };
+      const name = String(body.name ?? '')
+        .trim()
+        .slice(0, 200);
+      if (!name) return fail(400, 'bad_request', 'name: required');
+      const f = {
+        id: seg[1] ?? body.id ?? newId(),
+        name,
+        ...(body.parentId ? { parentId: body.parentId } : {}),
+      };
+      const next = withFolder(folders, f);
+      if (typeof next === 'string') return fail(409, 'conflict', next);
+      await save({ ...l, playlistFolders: next });
+      return json(f, m === 'POST' ? 201 : 200);
     }
 
     if (seg[0] === 'folders') {
@@ -1340,7 +1392,10 @@ export async function handle(req: Request): Promise<Res> {
       const form = await req.formData();
       const f = form.get('file');
       if (!(f instanceof File)) return fail(400, 'bad_request', 'No file');
-      return json(await importPro7Upload(f), 202);
+      const existing = form.get('existing') ?? 'keep';
+      if (existing !== 'keep' && existing !== 'overwrite')
+        return fail(400, 'bad_request', 'existing: keep or overwrite');
+      return json(await importPro7Upload(f, existing), 202);
     }
     if (path === '/import/document' && m === 'POST') {
       const form = await req.formData();
