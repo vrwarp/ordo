@@ -1,7 +1,8 @@
 # Design 39: Several services and many people at once (plan)
 
-Status: **step 0 is built** (0.35.0; the owner, 2026-12-27: "It should start on the safety fixes"). The rest is a **proposal**. Written 2026-12-27
-from the code at 0.34.0, which is what §2 to §7 describe. §10 has the decisions it needs from the owner.
+Status: **step 0 is built** (0.35.0; the owner, 2026-12-27: "It should start on the safety fixes"). The rest is a **plan**,
+revised on 2026-12-28 after talking it through with the owner: pinned versions in place of the lock, practice as a thing of its own, and rooms. Written
+2026-12-27 from the code at 0.34.0, which is what "today" means in §2 to §7 unless it says otherwise. §10 has what is decided and what is open.
 
 How each claim about today was checked: **[ran]** two operator sessions against a real test hub, over its HTTP and WebSocket
 API (not through the browser UI); **[read]** from the code. Nothing here was tried on a booth computer or the NAS.
@@ -12,13 +13,16 @@ API (not through the browser UI); **[read]** from the code. Nothing here was tri
   exist. But a hub has exactly one live service, one set of screens and one set of booth settings.
 - **Two booths on one hub collide today.** The second cannot go live while the first is, and what it presses acts on the
   first one's service: Next, Clear, Launch, mute, End service.
-- **The missing idea is a room.** Today everything that is not a deck is "the church's". A service, its screens, its sound
-  and its volume belong to a _room_. Monitors, MIDI ports and the preview speakers belong to a _computer_.
-- **The lock on decks can go.** A running service already has its own frozen copy, which is what protects it. The lock
-  only stops people from preparing next week, and it gets worse with every room added.
-- **History has holes where many people share things:** settings, media, and "what did we actually run".
+- **Pinned versions replace the lock.** A running service uses the versions it started with, and those cannot disappear while it needs
+  them. Everybody else goes on editing. The lock (ADR 0007) goes.
+- **Practice is not a service.** A band changes words and order and wants to see it at once. Practice runs a playlist on its own computer, follows
+  the newest version of everything and locks nothing.
+- **A room is a set-up with its own live service:** its screens, its sound, its lighting. "9:00", "11:00", "Chapel" and "Retreat" can
+  each be one, also when they never run at the same time. Monitors, MIDI ports and the preview speakers belong to a _computer_.
+- **History has holes where many people share things:** media, and "what did we actually run". Pins fill the second.
 
-The order: guard rails and settings history (small), rooms (large), editing during a service (medium), history (medium).
+The order: guard rails (built), pinned versions, practice, rooms, then history (§9). ordo does not carry every Sunday yet, so what is
+expensive to change later is cheapest now.
 
 ## 2. Who does what at the same time
 
@@ -38,6 +42,15 @@ Weighed by how often it happens, how bad it is when it fails, and how far today 
 
 J5 is why the unit is a room and not a browser. Were a service tied to one browser, a spare could not take it over.
 
+What this church does, from the owner (2026-12-28). It adds two journeys that must work and says how often J1 happens:
+
+| #   | Journey                                                                                                 | Today                                                                                                          |
+| --- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| J16 | **A band practises in another space, on its own computer, while a service runs.** Often with its songs  | **No.** Practice would have to go live, which one hub allows once. The songs of the running service are locked |
+| J17 | **A retreat runs its own services, a few times a year**, on another computer, maybe with poor internet  | Only with a hub of its own                                                                                     |
+| J18 | **Services with their own computer accounts** each keep their own set-up, also when they do not overlap | No. One set of screens, looks and volume for all of them                                                       |
+| J19 | Later: iPads follow a practice, a retreat or a service. Today it is one person at one computer          | Stage and phones follow the one service                                                                        |
+
 ### Should work
 
 | #   | Journey                                                             | Today                                                                                                                                                                                   |
@@ -55,8 +68,7 @@ J5 is why the unit is a room and not a browser. Were a service tied to one brows
 
 - **Later:** a second operator in a room with a part of the job (sound, lights); two rooms joining for one service; one room
   following another. An overflow TV needs none of this: it is a screen of the main room.
-- **Not:** a saved deck changing the screens of a running service (owner, 2026-12-27); two rooms on the same playlist
-  (assumed away, and refused in §5); letter-by-letter editing together; several churches on one hub.
+- **Not:** a saved deck changing the screens of a running service (owner, 2026-12-27; practice is where that happens); letter-by-letter editing together; several churches on one hub.
 
 ## 3. What happens with two booths today
 
@@ -82,21 +94,40 @@ After B replaces A's service, A's decks are also unlocked while A still believes
 
 ## 4. The model: church, room, computer, person
 
-| Level        | What it is                                                  | Examples                                                     |
-| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------ |
-| **Church**   | What everybody shares                                       | Library, playlists, looks, themes, media, people             |
-| **Room**     | A place where a service runs. At most one service at a time | Sanctuary, Chapel, Youth: service, screens, speakers, volume |
-| **Computer** | One browser on one machine, set to a room                   | Monitors, MIDI ports, Stream Deck, preview speakers          |
-| **Person**   | Whoever is signed in                                        | Name, access, drafts                                         |
+| Level        | What it is                                                   | Examples                                                |
+| ------------ | ------------------------------------------------------------ | ------------------------------------------------------- |
+| **Church**   | What everybody shares                                        | Library, playlists, looks, themes, media, people        |
+| **Room**     | A set-up with its own service. At most one service at a time | Chapel, 9:00, 11:00, Retreat: screens, speakers, volume |
+| **Computer** | One browser in one computer account, set to a room           | Monitors, MIDI ports, Stream Deck, preview speakers     |
+| **Person**   | Whoever is signed in                                         | Name, access, drafts                                    |
 
 - **A church with one room never sees the word.** The upgrade makes one room out of what is there. The room picker
   and names appear with the second.
+- **A room need not be a place.** Services that share a building but have their own computer accounts can be a room each: to ordo each account is
+  a computer of its own already. Whoever switches accounts switches rooms with it.
+- **Rooms that share equipment** are marked so. Going live in one while another is still live then asks: "9:00 is still live. End it?" It is a
+  reminder and refuses nothing. Left alone, a forgotten service could go on playing sound or sending lighting cues from a loop.
 - **A computer is told its room once** and remembers it. A booth computer (`booth_computers`, design/34 §5) keeps it on the hub.
   Without accounts it is in the browser, and is asked again when the browser's data is cleared.
 - **A screen belongs to a room**, so its link says which service it shows, whatever computer opened it.
-- **A playlist is live in one room at most.** The hub refuses a second and offers a copy.
+- **A playlist may be live in two rooms.** With pins each has its own copy, and what is changed live is merged back (step 0). So 9:00 left
+  running does not stop 11:00 from using the same playlist.
 - **A room is not a permission.** Whoever may run services may run any room, after choosing it on purpose. This guards
-  against accidents. Permission per room can come later without changing the model.
+  against accidents. The hub checks by room from the start, so a rule per room can come later without changing the model.
+
+**Who runs a service** is chosen at Go live. The room only remembers the usual choice:
+
+|                                           | **Shared**                            | **This computer only**                                  |
+| ----------------------------------------- | ------------------------------------- | ------------------------------------------------------- |
+| Who holds the current slide               | The hub                               | The computer. The hub gets a copy when it can           |
+| A spare takes over, a second person helps | Yes                                   | No. A spare starts the playlist again                   |
+| The internet goes away                    | The computer takes over, as today     | Nothing changes                                         |
+| iPads follow (later)                      | Yes                                   | Yes, while there is a connection                        |
+| iPads change slides (later)               | Can be added, with permission by room | No: a late press would move the slide at the wrong time |
+| Usual for                                 | Services at church                    | Retreats                                                |
+
+"This computer only" is what the operator's PC does today when the hub is away (design/17), chosen on purpose and without the hand-back in the middle.
+Only one of the two is ever in charge of a service.
 
 ## 5. Settings: what is shared and what is not
 
@@ -133,34 +164,65 @@ each room fills in the channels or the MIDI. A preset that a room has not filled
 readiness check. A trigger with MIDI typed straight into a slide or playlist item has no name to look up; it is sent as it
 is, and the editor suggests a preset once there are two rooms.
 
-**A look edited during a service** reaches the screens at once today. With rooms that would be every live room. A running service
-should keep the looks it started with (they are in its frozen copy already), and saving one offers "Show it now in Sanctuary".
+**A look edited during a service** reaches the screens at once today: a screen takes the look from the settings before the one in the service's
+copy (`link-core.ts`). With rooms that would be every live room. A running service keeps the looks it started with (§6), and saving one
+offers "Show it now in Sanctuary".
 
 **Output addresses.** There are six (`out1` to `out6`), unique in the church. They only keep windows in one Chrome apart, so
 "unique" becomes "unique in a room" and each room gets six.
 
-## 6. Editing while a service runs
+## 6. Pinned versions instead of a lock
 
-The lock (423) covers every deck and song of the live playlist and the playlist itself, for everybody. Its media and fonts cannot be deleted, and its media not trimmed; a clip's name, loop and volume can be changed. ADR 0007 gives two reasons: the
-service has a complete set of files, and "arming never finds a changed slide". **The frozen copy gives both by itself.**
+**The rule: a running service uses the versions it started with, and those cannot disappear while it needs them.** Nobody is refused an
+edit because something is live.
 
-With several rooms, songs are the problem: the same thirty are in most services, so on a Sunday morning much of the library would be locked.
+Today the lock (423) covers every deck and song of the live playlist, and the playlist, for everybody. ADR 0007 gives two reasons: the
+service has a complete set of files, and "arming never finds a changed slide". The service's own copy gives the second by itself. The first
+needs a pin.
 
-**Proposal: a running service no longer locks editing its decks and playlist.** Saves go to the library, the service keeps its own.
+| What a running service needs      | Today                                                                                      | With pins                                              |
+| --------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| Words and layout                  | In its own copy                                                                            | The same, and the version of each deck is written down |
+| Name, trim, loop, volume of clips | In its own copy                                                                            | The same                                               |
+| Files: video, pictures, fonts     | Named by the copy, not in it. The lock stops a delete or a trim, which let the old file go | **Pinned:** kept until no pin names them               |
+| Ready-made pictures of slides     | Named by the copy                                                                          | Pinned like files                                      |
+| Looks                             | In its own copy, but screens prefer the current settings                                   | Screens use the copy's                                 |
 
-- The editor says so: "Sanctuary is showing the version from 8:47. Your changes are for next time." with a link to the live text
-  fix of [ADR 0015](../adr/0015-closed-manifest-live-adjustments.md) for whoever runs that service.
-- **Still refused:** deleting a deck, media item or font a live service has, and trimming that media. Nobody needs those on a Sunday, and
-  they are about files, which the frozen copy names but does not contain.
+- **A pin is made at Go live**, never while planning: until then a playlist means the newest version of everything.
+- **Editing** goes to the library. The editor says: "9:00 is showing an earlier version. Your changes are for next time." with a link to the live
+  text fix of [ADR 0015](../adr/0015-closed-manifest-live-adjustments.md) for whoever runs that service.
+- **Deleting** works as well. The thing leaves the library, and its files and pinned versions stay until nothing pins them.
 - **Imports** wait their turn instead of being refused (J9). Heavy jobs can already be held during a service (`jobs.ts`, `pacing`).
+- **Cleaning up** skips what is pinned: the pruning of old versions (decks, playlists, themes, settings) and the collection of files.
+- **A forgotten service** costs disk space and stops nobody.
+- **Words fixed live** are merged into the newest version at the end, by the hub, comparing three versions. Step 0 built this; it is what made the lock removable.
 
-This must come with a repair, because the lock hid two weak spots **[read]**, both repaired in step 0:
+**A pin outlives the service** as its record (§7), so a past Sunday can be opened as it was. The cost is disk space, nearly all of it video that would
+otherwise have gone.
 
-1. **Live text fixes are saved by the browser that pressed End service**, after it (`persistLiveAdjustmentsAfterEnd`). If the page is
-   closed, or the save is refused, the fix is lost, and only the log says so. With two rooms, a song still live in the other one would refuse it every
-   time (J10). The hub has to do this itself, and tell somebody when it cannot.
-2. **It writes every text that differs from the live copy** (`hotfixedSections`). Without the lock, that would put the old words back
-   over an edit made during the service. It must compare three versions, starting from the one that went live. Only what was fixed live is written.
+**Videos in old versions** are the part that is not solved by keeping files. A trim changes the clip everywhere, also in an old version of a deck
+that uses it. A running service is safe, as it has its own copy of the trim. A record is not, until it keeps the clip's details too
+or clips have versions (step 4).
+
+## 6b. Practice
+
+"Practise this playlist" runs a playlist on this computer's own screens. It is not live.
+
+|                                  | A service                                | Practice                                                         |
+| -------------------------------- | ---------------------------------------- | ---------------------------------------------------------------- |
+| Songs, decks and playlist        | As they were at Go live                  | The newest, taken in as they are saved, whoever saves them       |
+| The slide that is up             | Stays                                    | Stays until somebody goes to a slide; everything after it is new |
+| Words, order, skips changed here | In the service's copy, merged at the end | Saved to the song and the playlist at once                       |
+| Locks or pins                    | Pins                                     | None                                                             |
+| Which playlist                   | Today's                                  | Often next Sunday's                                              |
+| Who runs it                      | §4                                       | Always this computer                                             |
+
+Much of it exists. A show from Decks ([ADR 0021](../adr/0021-shows-on-the-presenting-pc.md)) runs on its own computer, touches nothing on the hub, and
+takes a newer deck in the middle (`updateShow`, `carry.ts`). Going live without the hub resolves a whole playlist on the computer (`resolveLocal`). New: a
+playlist instead of one deck, newer versions without pressing Update, Booth running it while the hub has a service of its own, and
+the volume, screens and MIDI of that computer kept apart from the service's.
+
+If the sanctuary is live with one of the songs, the band can change it: the pin keeps the sanctuary's version. **That is why pins come before practice.**
 
 ## 7. What is versioned, what can be, what should be
 
@@ -169,7 +231,7 @@ This must come with a repair, because the lock hid two weak spots **[read]**, bo
 | Decks and songs                         | **Yes.** Newest 50 and the last 30 days | –                       | Yes. Versions that were run in a service should be kept longer                                          |
 | Playlists                               | **Yes.** The same, at most 200          | –                       | Yes                                                                                                     |
 | Themes                                  | **Yes.** Newest 50 and the last 30 days | –                       | Yes                                                                                                     |
-| **Looks, screens, sound, lights, keys** | No, overwritten                         | Yes, small JSON         | **Yes, first.** Many hands, visible at once, no way back. Without screen links in it, as those are keys |
+| **Looks, screens, sound, lights, keys** | **Yes, since step 0.** Newest 100       | –                       | Yes. Without screen links in it, as those are keys                                                      |
 | **A service that was run**              | No. Its copy is thrown away later       | Yes, by naming versions | **Yes** (below)                                                                                         |
 | **Media: name, loop, volume, trim**     | No                                      | Yes                     | **Yes.** A trim changes every deck and playlist that uses the clip, old versions too                    |
 | **Deleted playlists, media and themes** | Gone at once                            | A trash, as decks have  | **Yes**, for playlists and media.                                                                       |
@@ -188,13 +250,13 @@ The rule: **version what people make and share. Log who may do what. Never versi
 **Two holes in what is versioned already [read]:**
 
 - **An old version can lose its media.** Deleting a clip checks today's decks, drafts and playlists, not older versions. With a trash,
-  the item stays restorable for 30 days; an item named by a service record is refused instead.
+  the item stays restorable for 30 days, and one that a service record names stays as long as the record.
 - **History cannot tell booths apart.** A save by PIN says "Booth computer" at most, or without accounts a role and an IP address. It should
   say which one: "Chapel booth".
 
-**A service record** is written at Go live and closed at End service: room, playlist and its version, the version of each deck and
-theme, the looks, who started and ended it, and when. It names versions and copies nothing, so it is a few KB. The versions it names
-are not cleaned up while it exists (a year, §10). With it come "Open last Sunday's service", "Make a new playlist from it with the
+**A service record** is the pin, kept after the service. It is written at Go live and closed at End service: room, playlist and its version, the version of each deck and
+theme, the looks, who started and ended it, and when. It names versions and copies nothing but the details of its
+clips, so it is small. What it names is not cleaned up while it exists (a year, §10). With it come "Open last Sunday's service", "Make a new playlist from it with the
 decks as they were", and later the song list for CCLI.
 
 ## 8. How rooms are built
@@ -204,7 +266,10 @@ decks as they were", and later the song list for CCLI.
 - **Who gets what.** Each socket has a room: an output from its link, an operator from its hello. Live state, deltas, health, the picture
   of the program and previews go to that room only (`ws.ts` sends them to everyone now). Every live route and `/actions` name a room; without one they
   mean the first room, so existing Stream Deck and HTTP set-ups keep working.
-- **Locks and "is it live".** The library process hears one `locks` message for the hub. It becomes one per room, and "held" is the sum of them.
+- **Pins and "is it live".** The library process hears one `locks` message for the hub. With pins it says what is needed instead of what is refused. It becomes one per
+  room, and "held" is the sum of them.
+- **This computer only** (§4). The computer sends the hub its state under the room's name, for "Live now" and later for iPads. The hub shows it and
+  never acts on it.
 - **Hub loss** (design/17). Each room's computer carries its own service and hands back that room only. New rule: **only the
   computer that has the room's screens takes over.** A second one in the room shows "The hub is away" and waits, which ends the double authority of §3.
 - **Housekeeping.** Cleaning up files, emptying the trash and other background work runs only while _nothing_ is live. With several rooms, or one somebody forgot to
@@ -223,9 +288,15 @@ container with `bench:live`, 5 runs each:
 | 20 MiB              | 81 ms  | 141 ms |
 
 A GO is sent 33 ms ahead by default, so a large service going live in Chapel can make a slide in Sanctuary late by a frame or a few,
-if both happen in that instant. A NAS is likely slower. Today it only delays the service being replaced. So: build with all rooms in one process, measure on the
-NAS, and give each room its own process if a GO in one room is late while another goes live. Keeping `LiveService` free of
-shared state leaves that open.
+if both happen in that instant. A NAS is likely slower. Today it only delays the service being replaced. Practice does not go through the hub and cannot cause it. Two ways out,
+both being tried since 2026-12-28, apart from this plan:
+
+- **A. A thinner hub.** Reading the whole service into memory is what takes the time (`applyPrepared`). The hub needs the running order and the current
+  slide, and could leave each deck unread until something asks for it. It removes the cause.
+- **B. A process for each room**, behind one front door. A crash in one room then leaves the other alone. It costs memory for every room and a
+  part that every live message depends on. Built switched off; the owner decides after measuring.
+
+With B, A is no longer needed for this, only for memory. Either way `LiveService` stays free of shared state.
 
 ## 9. The plan
 
@@ -254,52 +325,86 @@ Built, with these details:
    database. A service that ended without the hub keeps them on its computer until the hub is back.
 
 **What step 0 does not do.** A second operator's Next, mute and look edits still act on the one service without a question. That is what one service means, and
-it takes rooms (step 1) to change it. A window from before 0.35.0 reloads when it meets the new hub.
+it takes rooms (step 3) to change it. A window from before 0.35.0 reloads when it meets the new hub.
 
 _Done:_ each guard has a test with two operator sessions (`apps/hub/test/guard-rails.test.ts`), and two people saving different settings both keep theirs.
 
-### Step 1: rooms (large)
+### Step 1: pinned versions (medium)
+
+1. A pin at Go live: the versions of the playlist, decks, themes and looks, the files, and the clips' details. Released at End service, or kept as a record.
+2. Pruning and collection skip what is pinned, on the hub with one process and with two.
+3. The lock goes: saves, trims and deletes are accepted, and the pages say which version a service is showing.
+4. Screens use the looks the service started with, with "Show it now".
+5. Imports wait instead of being refused.
+6. An ADR in place of ADR 0007's lock.
+
+_Done when_ a song and a look are edited, a clip trimmed and another deleted while they are in a running service; no screen changes, also after a screen, the
+hub and the booth computer were restarted; a live fix and the edit both survive End service; and everything unpinned is cleaned up afterwards.
+
+### Step 2: practice (medium)
+
+1. What belongs to a computer is kept by it (§5): monitors, MIDI, preview speakers, and the volume of a practice.
+2. "Practise this playlist" in Booth (§6b), with changes taken in as they are saved.
+3. It says "Practice" where Live says "On air", so nobody takes one for the other.
+
+_Done when_, with the sanctuary live on one of the same songs, a band changes words and order at practice and sees it at once, the sanctuary sees nothing of it, and
+the playlist for Sunday has it.
+
+### Step 3: rooms (large)
 
 1. Rooms, the upgrade to one room, and a room for every screen, live state, journal and socket (§8).
-2. Volume, speakers and channels for each room. Monitors, MIDI and preview speakers for each computer. Names of pairs and presets shared.
+2. Looks for each screen, volume, speakers and channels for each room. Names of pairs and presets shared.
 3. Choosing a computer's room; the room's name on Live, on Launch and in End service, from two rooms on.
-4. "Live now" lists every room (J15).
-5. Offline: hand-back by room, and the new rule for who takes over.
+4. "Live now" lists every room (J15). Rooms that share equipment remind of each other.
+5. Shared or This computer only (§4), and hand-back by room.
 
 _Done when_, in an end-to-end test, two browsers run two services with one song in common for ten minutes, through Next, mute, Launch, a look edit and a hub restart, and
-neither sees anything of the other; a spare computer takes over one of them with its own monitors; and a church with one room sees no difference.
+neither sees anything of the other; a spare computer takes over one of them with its own monitors; a service on This computer only runs through an hour without
+internet and its fixes arrive afterwards; and a church with one room sees no difference.
 
-### Step 2: editing during a service (medium)
+### Step 4: history that answers questions (medium)
 
-The lock goes (§6), imports wait instead of being refused. It does not need step 1 and is worth it with a single room, so the two may change places.
-
-_Done when_ a song can be edited while it is on a screen, the screen does not change, a live fix and that edit both survive End service, and the frozen copy is the same byte for byte.
-
-### Step 3: history that answers questions (medium)
-
-Service records with their versions kept (J8), a trash for playlists and media and on hubs without accounts (J11), versions of media settings, and the booth's name in history.
+"Open last Sunday's service" from its record (J8), a trash for playlists and media and on hubs without accounts (J11), versions of media settings, and the booth's name in history.
 
 _Done when_ a service from two months ago can be opened as it was, although its songs were edited and one clip was put in the trash since.
+
+### Later: iPads
+
+Following a service, a retreat or a practice; then changing slides in a Shared room, for those who may. Following needs nothing that steps 1 to 3 do not
+prepare: every run has an identity and a name from the start, and a practice can send the hub a copy as This computer only does.
 
 ### Not in the plan
 
 Permission per room, roles for a second operator, rooms that join, a logo for each room, CCLI reports. All of them fit on top.
 
-## 10. Decisions for the owner
+## 10. Decisions
 
-| #   | Question                                                  | Proposed                                                       | If not                                                                                                   |
-| --- | --------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Q1  | Is the unit a **room**, with computers set to it?         | Yes                                                            | One service per browser is less work, but a spare computer cannot take over and screens belong to nobody |
-| Q2  | May decks be **edited while a service shows them**?       | Yes. This reverses ADR 0007, where the venue chose a hard lock | Keep the lock; every added room locks more songs for everybody                                           |
-| Q3  | Does a **look** saved during a service reach the screens? | Only with "Show it now"                                        | At once, in every live room that uses it                                                                 |
-| Q4  | May whoever runs services run **any** room?               | Yes, after choosing it on purpose                              | Permission per room moves into step 1                                                                    |
-| Q5  | How long is a **service record** kept?                    | A year                                                         | Longer costs disk: the versions it names, and their media, stay                                          |
+**Decided** by the owner in conversation, 2026-12-27 and 28:
 
-Q1 shapes the whole of step 1. Q2 decides step 2. The others can be changed later.
+| Question                                        | Answer                                                                                            |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Rooms?                                          | Yes, also for services that do not overlap. Each has its own computer account                     |
+| May decks be edited while a service shows them? | Yes: pinned versions instead of a lock. This reverses ADR 0007, where the venue chose a hard lock |
+| Is practice a service?                          | No. Changes must show at once                                                                     |
+| iPads?                                          | Following is wanted later. Today it is one person at one computer                                 |
+
+**Proposed**, and used unless the owner says otherwise:
+
+| #   | Question                                                  | Proposed                                                   | If not                                                          |
+| --- | --------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------- |
+| Q1  | Does a **look** saved during a service reach the screens? | Only with "Show it now"                                    | At once, in every live room that uses it                        |
+| Q2  | May whoever runs services run **any** room?               | Yes, after choosing it on purpose                          | Permission per room moves into step 3                           |
+| Q3  | How long is a **service record** kept?                    | A year                                                     | Longer costs disk: the versions it names, and their media, stay |
+| Q4  | Is the retreat's room **kept** between retreats?          | Yes, with its set-up                                       | Rooms need an easy way to be made and removed                   |
+| Q5  | Practice **before** rooms?                                | Yes: smaller, needed more often, and it does not need them | Rooms first, and practice waits for the largest step            |
+| Q6  | A process for each room (§8, B)?                          | Decide after measuring on the NAS                          | On from the first room, if a crash must never cross over        |
 
 ## 11. Not known yet
 
 - How long a Go live holds the thread on the NAS, and how the hub's memory does with two or three large services.
 - How many screens one hub serves well. Two rooms double the sockets; the known measurement is for twenty windows connecting at once.
-- Whether rooms are in one building. A room behind another internet connection works, but losing that connection is hub loss for it.
+- How good the internet at a retreat is, and whether iPads have to follow there without it. That would take a hub at the retreat.
+- Whether the first team logs out or only switches accounts. If its account stays logged in, so do its sound and its lighting.
+- How much disk space a year of records takes with this church's videos.
+- How practice opens its screens before rooms exist: as a show does, or from the church's list of screens.
 - Whether the lighting desks share a MIDI network. If so, a room's presets need channels of their own.
