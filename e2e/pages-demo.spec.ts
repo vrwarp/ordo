@@ -97,6 +97,14 @@ test('the Pages demo runs with no hub: sample service, ProPresenter import, go l
     .setInputFiles(resolve('packages/importers/test-fixtures/pro7/RestBildExportFromPP.probundle'));
   await expect(page.getByText('RestBildExportFromPP.probundle').first()).toBeVisible();
   await expect(page.getByText(/^Done$/).first()).toBeVisible({ timeout: 30_000 });
+  // The same file again: it is here already, and nothing is added (design/40).
+  await page
+    .locator('input[type=file][accept*=".zip"]')
+    .setInputFiles(resolve('packages/importers/test-fixtures/pro7/RestBildExportFromPP.probundle'));
+  await expect(page.locator('[data-import-again]').first()).toHaveText(
+    '1 presentation was here already: left as it is.',
+    { timeout: 30_000 },
+  );
   await page.evaluate(() => {
     location.hash = '#/library';
   });

@@ -3,7 +3,7 @@ import { API_PREFIX, type AuthMeRes, type ItemAccess } from '@ordo/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as confirmMod from '../src/components/Confirm.tsx';
 import { emptyLibrary } from '../src/core/libraryStore.ts';
-import { mergePlaylists } from '../src/lib/playlistMerge.ts';
+import { mergePlaylists } from '@ordo/domain';
 import {
   type DraftStoreBackend,
   journalFlushNow,

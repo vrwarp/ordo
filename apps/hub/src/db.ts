@@ -570,6 +570,33 @@ CREATE TRIGGER IF NOT EXISTS media_revisions_gone AFTER DELETE ON media BEGIN
 END;
 `,
   },
+  {
+    version: 29,
+    name: 'pro7-imports',
+    // What the last ProPresenter import brought of each item (design/40 §5.3, pro7Brought.ts). A hub from before this
+    // ignores the table.
+    sql: `
+CREATE TABLE IF NOT EXISTS pro7_imports (
+  kind TEXT NOT NULL, id TEXT NOT NULL, json TEXT NOT NULL,
+  PRIMARY KEY (kind, id)) STRICT;
+`,
+  },
+  {
+    version: 30,
+    name: 'playlist-folders',
+    // The folders playlists are filed in (design/40 §7). The place is beside the playlist and not in it, as
+    // `playlist_times` is, and for the same reason.
+    sql: `
+CREATE TABLE IF NOT EXISTS playlist_folders (
+  id TEXT PRIMARY KEY, rev INTEGER NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS playlist_places (
+  playlist_id TEXT PRIMARY KEY, folder_id TEXT NOT NULL) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS playlist_places_folder ON playlist_places(folder_id);
+CREATE TRIGGER IF NOT EXISTS playlist_places_gone AFTER DELETE ON playlists BEGIN
+  DELETE FROM playlist_places WHERE playlist_id = OLD.id;
+END;
+`,
+  },
 ];
 
 /**

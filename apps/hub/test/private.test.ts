@@ -253,6 +253,14 @@ const ASKS: Record<string, Asks> = {
   'POST /playlists/:id/restore/:rev': (_, c) => [{ path: `/playlists/${c.playlist}/restore/1` }],
   'POST /playlists/:id/copy': (_, c) => [{ path: `/playlists/${c.playlist}/copy`, json: { name: 'Next' } }],
   'DELETE /playlists/:id': on((t) => `/playlists/${t.deck}`),
+  'GET /playlist-folders': nothing,
+  'POST /playlist-folders': (t) => [{ json: { name: 'x', parentId: t.folder } }],
+  'PUT /playlist-folders/:id': on((t) => `/playlist-folders/${t.folder}`, { json: { name: 'x' } }),
+  'DELETE /playlist-folders/:id': on((t) => `/playlist-folders/${t.folder}`),
+  'PUT /playlists/:id/folder': (t, c) => [
+    { path: `/playlists/${c.playlist}/folder`, json: { folderId: t.folder } },
+    { path: `/playlists/${t.deck}/folder`, json: { folderId: null } },
+  ],
   'GET /themes': nothing,
   'GET /themes/:id': on((t) => `/themes/${t.deck}`),
   // A theme names no media (its body is strict).

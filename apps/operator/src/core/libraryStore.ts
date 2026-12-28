@@ -28,6 +28,7 @@ export function emptyLibrary(): LibraryData {
     fonts: [],
     themes: [],
     folders: [],
+    playlistFolders: [],
     settings: EMPTY_SETTINGS,
     jobs: {},
   };
@@ -229,7 +230,13 @@ export class LibraryStore {
       const cached = await this.deps.cacheGet();
       if (cached) this.learnTokens(cached);
       if (cached && this.source === 'none') {
-        let data: LibraryData = { ...cached, settings: withDefaults(cached.settings), jobs: {} };
+        let data: LibraryData = {
+          ...cached,
+          // Not in a copy from before there were folders of playlists.
+          playlistFolders: cached.playlistFolders ?? [],
+          settings: withDefaults(cached.settings),
+          jobs: {},
+        };
         for (const op of this.early) data = applyLibOp(data, op);
         this.early = [];
         this.set(data, 'cache');

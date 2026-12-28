@@ -250,6 +250,11 @@ const DraftBody = z
 const PlaylistBody = Playlist.strict();
 const PlaylistCopyBody = Playlist.pick({ name: true, serviceDate: true, serviceTime: true }).strict();
 const ThemeBody = Theme.extend(Meta).strict();
+const Pro7ExistingField = z.enum(['keep', 'overwrite']).optional();
+const PlaylistFolderBody = FolderSchema.extend(Meta)
+  .extend({ name: z.string().trim().min(1).max(200) })
+  .strict()
+  .transform(({ createdAt: _c, updatedAt: _u, ...f }) => f);
 const FolderBody = FolderSchema.extend(Meta).strict();
 const SongselectBody = z
   .object({ text: z.string().max(1_000_000), title: z.string().max(300).optional() })
@@ -1689,6 +1694,30 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     return reply.code(204).send();
   });
 
+  // The folders playlists are in (design/40 §7). Not from a phone, which only looks.
+  route('GET', '/playlist-folders', 'edit', 'view', 'booth', async () => lib.playlistFolders.list());
+  route('POST', '/playlist-folders', 'edit', 'full', 'booth', async (req, reply) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const { rev: _r, ...f } = validate(PlaylistFolderBody, { ...body, id: body.id || newId() });
+    return reply.code(201).send(lib.filing.create(f));
+  });
+  route('PUT', '/playlist-folders/:id', 'edit', 'full', 'booth', async (req) => {
+    const id = params(req).id!;
+    const { rev, ...f } = validate(PlaylistFolderBody, { ...((req.body ?? {}) as object), id });
+    return lib.filing.update(id, f, rev);
+  });
+  route('DELETE', '/playlist-folders/:id', 'edit', 'full', 'booth', async (req, reply) => {
+    lib.filing.remove(params(req).id!);
+    return reply.code(204).send();
+  });
+  route('PUT', '/playlists/:id/folder', 'edit', 'full', 'booth', async (req) => {
+    const { folderId } = validate(
+      z.object({ folderId: z.string().min(1).max(200).nullable() }).strict(),
+      req.body,
+    );
+    return lib.filing.file(params(req).id!, folderId ?? undefined);
+  });
+
   // themes
   route('GET', '/themes', 'decks', 'view', 'none', async () => lib.themes.list());
   route('GET', '/themes/:id', 'decks', 'view', 'none', async (req) => lib.themes.must(params(req).id!));
@@ -2117,9 +2146,14 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // A ProPresenter Configuration goes into the settings: only who may `PUT /settings` brings one in.
     const maySet = sessionRole(req.principal) === 'operate';
     if (req.isMultipart()) {
-      const { files } = await readMultipart(hub, req, { maxFiles: 1 });
+      const { files, fields } = await readMultipart(hub, req, { maxFiles: 1 });
       const f = files[0];
       if (!f) throw badRequest('No file');
+      const existing = Pro7ExistingField.safeParse(fields.existing || undefined);
+      if (!existing.success) {
+        await rm(f.path, { force: true });
+        throw badRequest('existing is "keep" or "overwrite"');
+      }
       const head = await readHead(f.path);
       const s = sniff(head);
       const isZip = s?.kind === 'zip';
@@ -2140,13 +2174,18 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
           throw pro7TooLarge(f.filename, size);
         }
       }
-      const job = asBooth(req.viewer, () => hub.imports.queuePro7FromUpload(f.path, f.filename, maySet));
+      const job = asBooth(req.viewer, () =>
+        hub.imports.queuePro7FromUpload(f.path, f.filename, maySet, existing.data),
+      );
       return reply.code(202).send(job);
     }
-    const b = validate(z.object({ path: z.string().min(1).max(1000) }).strict(), req.body);
+    const b = validate(
+      z.object({ path: z.string().min(1).max(1000), existing: Pro7ExistingField }).strict(),
+      req.body,
+    );
     return reply
       .code(202)
-      .send(await asBooth(req.viewer, () => hub.imports.queuePro7FromPath(b.path, maySet)));
+      .send(await asBooth(req.viewer, () => hub.imports.queuePro7FromPath(b.path, maySet, b.existing)));
   });
   route('POST', '/import/document', 'decks', 'full', 'filtered', async (req, reply) => {
     await room(req);

@@ -51,5 +51,6 @@ export * from './jsonEqual.ts';
 export * from './liveFixes.ts';
 export * from './unreadDecks.ts';
 export * from './mergeById.ts';
+export * from './playlistMerge.ts';
 export * from './rooms.ts';
 export * from './stageTimer.ts';

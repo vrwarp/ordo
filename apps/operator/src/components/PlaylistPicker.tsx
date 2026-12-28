@@ -1,5 +1,6 @@
 import type { Playlist } from '@ordo/domain';
-import { useState } from 'react';
+import type { Folder } from '@ordo/protocol';
+import { type ReactNode, useEffect, useState } from 'react';
 import { openContextMenu } from './ContextMenu.tsx';
 import { Icon } from './Icons.tsx';
 import {
@@ -8,6 +9,46 @@ import {
   serviceDateLabel,
   sortPlaylistsUpcoming,
 } from '../lib/playlists.ts';
+import {
+  type Filing,
+  type FolderNode,
+  folderPath,
+  folderTrail,
+  playlistGroups,
+  playlistTree,
+} from '../lib/playlistFolders.ts';
+
+const OPEN_KEY = 'ordo.playlists.openFolders';
+/** The list is narrow: deeper folders are not indented further. */
+const DEEPEST_INDENT = 3;
+const DRAGGED = 'application/x-ordo-playlist';
+
+/** Which folders are open, remembered on this device. */
+function useOpenFolders(): [ReadonlySet<string>, (ids: readonly string[], open: boolean) => void] {
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]') as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const set = (ids: readonly string[], on: boolean) =>
+    setOpen((was) => {
+      if (ids.every((id) => was.has(id) === on)) return was;
+      const next = new Set(was);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      try {
+        localStorage.setItem(OPEN_KEY, JSON.stringify([...next]));
+      } catch {
+        /* storage unavailable: it lasts this visit */
+      }
+      return next;
+    });
+  return [open, set];
+}
 
 const DUPLICATE_TITLE = 'Duplicate, dated next Sunday';
 
@@ -19,6 +60,8 @@ const DUPLICATE_TITLE = 'Duplicate, dated next Sunday';
 export function PlaylistPicker({
   variant,
   playlists,
+  folders = [],
+  filing,
   selectedId,
   liveId,
   locked,
@@ -32,6 +75,10 @@ export function PlaylistPicker({
 }: {
   variant: 'sidebar' | 'compact';
   playlists: readonly Playlist[];
+  /** The folders they are in: without any the list has no tree. */
+  folders?: readonly Folder[];
+  /** Sidebar: what can be done with folders. */
+  filing?: Filing;
   selectedId?: string;
   liveId?: string;
   /** A service is live: this playlist and no other. */
@@ -48,10 +95,26 @@ export function PlaylistPicker({
   trailing?: React.ReactNode;
 }) {
   const [name, setName] = useState('');
+  const [over, setOver] = useState<string>();
   const sorted = sortPlaylistsUpcoming(playlists);
   const current = playlists.find((p) => p.id === selectedId);
+  const [open, setOpen] = useOpenFolders();
+  const trail = folderTrail(folders, current?.folderId)
+    .map((f) => f.id)
+    .join(' ');
+  // The open playlist is never in a closed folder: when it is chosen, not each time a folder is closed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when another one is chosen, or this one is moved
+  useEffect(() => {
+    if (trail) setOpen(trail.split(' '), true);
+  }, [current?.id, trail]);
 
   if (variant === 'compact') {
+    const option = (p: Playlist) => (
+      <option key={p.id} value={p.id}>
+        {p.serviceDate ? `${serviceDateLabel(p.serviceDate)} · ` : ''}
+        {p.name}
+      </option>
+    );
     const lockTitle = locked ? 'End the service first' : undefined;
     return (
       <div className="col" style={{ gap: 4, flex: 1, minWidth: 0 }}>
@@ -65,12 +128,13 @@ export function PlaylistPicker({
             onChange={(e) => onSelect(e.target.value)}
           >
             {sorted.length === 0 && <option value="">No playlists</option>}
-            {sorted.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.serviceDate ? `${serviceDateLabel(p.serviceDate)} · ` : ''}
-                {p.name}
-              </option>
-            ))}
+            {folders.length
+              ? playlistGroups(playlists, folders).map((g) => (
+                  <optgroup key={g.label} label={g.label}>
+                    {g.playlists.map(option)}
+                  </optgroup>
+                ))
+              : sorted.map(option)}
           </select>
           {trailing}
         </div>
@@ -123,6 +187,135 @@ export function PlaylistPicker({
     setName('');
   };
 
+  const tree = playlistTree(playlists, folders);
+  const indent = (depth: number) =>
+    depth ? { marginInlineStart: 14 * Math.min(depth, DEEPEST_INDENT) } : undefined;
+  /** What is dropped here goes into this folder (undefined: the top). */
+  const dropOn = (to: string | undefined) =>
+    filing && {
+      'data-drop': over === (to ?? '') || undefined,
+      onDragOver: (e: React.DragEvent) => {
+        if (!e.dataTransfer.types.includes(DRAGGED)) return;
+        e.preventDefault();
+        setOver(to ?? '');
+      },
+      onDragLeave: () => setOver(undefined),
+      onDrop: (e: React.DragEvent) => {
+        setOver(undefined);
+        const [kind, id] = e.dataTransfer.getData(DRAGGED).split(' ');
+        const playlist = kind === 'playlist' && playlists.find((p) => p.id === id);
+        const folder = kind === 'folder' && folders.find((f) => f.id === id);
+        if (!playlist && !folder) return;
+        e.preventDefault();
+        if (playlist) filing.move({ playlist }, to);
+        else if (folder && folder.id !== to) filing.move({ folder }, to);
+      },
+    };
+  const row = (p: Playlist, depth = 0, where = '') => (
+    <a
+      key={p.id}
+      style={indent(depth)}
+      draggable={!!filing && folders.length > 0}
+      onDragStart={(e) => e.dataTransfer.setData(DRAGGED, `playlist ${p.id}`)}
+      href={`#/playlists/${p.id}`}
+      className={p.id === current?.id ? 'active' : ''}
+      onClick={(e) => {
+        e.preventDefault();
+        onSelect(p.id);
+      }}
+      onContextMenu={(e) => {
+        openContextMenu(
+          e,
+          [
+            ...(onDuplicate ? [{ label: 'Duplicate', disabled: busy, onSelect: () => onDuplicate(p) }] : []),
+            ...(filing && folders.length
+              ? [{ label: 'Move to folder…', onSelect: () => filing.ask({ playlist: p }) }]
+              : []),
+            ...(onDelete
+              ? [
+                  { kind: 'separator' as const },
+                  {
+                    label: 'Delete…',
+                    danger: true,
+                    disabled: p.id === liveId,
+                    onSelect: () => onDelete(p),
+                  },
+                ]
+              : []),
+          ],
+          { ariaLabel: `${p.name} playlist actions` },
+        );
+      }}
+    >
+      <span className="col grow" style={{ gap: 2, minWidth: 0 }}>
+        <span className="row" style={{ gap: 5, alignItems: 'center' }}>
+          {p.id === liveId && (
+            <span className="dot sm red" role="img" aria-label="Live now" title="Live now" />
+          )}
+          <span className="ellipsis">{p.name}</span>
+        </span>
+        <span className="muted small">
+          {p.serviceDate ? serviceDateLabel(p.serviceDate) : 'No date'} · {itemCountLabel(p.items.length)}
+          {p.id !== liveId && !depth && isPastServiceDate(p.serviceDate) && ' · past date'}
+        </span>
+        {where && (
+          <span className="muted small row pl-where" title={where}>
+            <Icon name="folder" size={11} />
+            <span className="ellipsis">{where}</span>
+          </span>
+        )}
+      </span>
+    </a>
+  );
+  const folderRow = (n: FolderNode): ReactNode => {
+    const { folder: f } = n;
+    const isOpen = open.has(f.id);
+    // Those to come are above the tree: a folder of only them would look empty by mistake.
+    const above = n.count - countIn(n);
+    return (
+      <div key={f.id} role="group" aria-label={f.name} className="pl-folder-group">
+        <button
+          type="button"
+          className="link pl-folder"
+          style={indent(n.depth)}
+          aria-expanded={isOpen}
+          title={folderPath(folders, f.id)}
+          data-playlist-folder={f.name}
+          draggable={!!filing}
+          onDragStart={(e) => e.dataTransfer.setData(DRAGGED, `folder ${f.id}`)}
+          {...dropOn(f.id)}
+          onClick={() => setOpen([f.id], !isOpen)}
+          onContextMenu={(e) => {
+            if (!filing) return;
+            openContextMenu(
+              e,
+              [
+                { label: 'New folder inside…', onSelect: () => filing.create(f.id) },
+                { label: 'Rename…', onSelect: () => filing.rename(f) },
+                { label: 'Move to folder…', onSelect: () => filing.ask({ folder: f }) },
+                { kind: 'separator' },
+                { label: 'Delete…', danger: true, onSelect: () => filing.remove(f) },
+              ],
+              { ariaLabel: `${f.name} folder actions` },
+            );
+          }}
+        >
+          <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={12} />
+          <Icon name="folder" size={13} />
+          <span className="ellipsis grow">{f.name}</span>
+          <span className="muted small">{n.count}</span>
+        </button>
+        {isOpen && n.folders.map(folderRow)}
+        {isOpen && n.playlists.map((p) => row(p, n.depth + 1))}
+        {isOpen && !n.folders.length && !n.playlists.length && (
+          <div className="muted small pl-empty" style={indent(n.depth + 1)}>
+            {above ? 'Its services are still to come: they are at the top.' : 'Empty'}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="side col" style={{ gap: 4 }}>
       <h4>Playlists</h4>
@@ -147,52 +340,28 @@ export function PlaylistPicker({
           </button>
         </div>
       )}
-      {sorted.map((p) => (
-        <a
-          key={p.id}
-          href={`#/playlists/${p.id}`}
-          className={p.id === current?.id ? 'active' : ''}
-          onClick={(e) => {
-            e.preventDefault();
-            onSelect(p.id);
-          }}
-          onContextMenu={(e) => {
-            openContextMenu(
-              e,
-              [
-                ...(onDuplicate
-                  ? [{ label: 'Duplicate', disabled: busy, onSelect: () => onDuplicate(p) }]
-                  : []),
-                ...(onDelete
-                  ? [
-                      { kind: 'separator' as const },
-                      {
-                        label: 'Delete…',
-                        danger: true,
-                        disabled: p.id === liveId,
-                        onSelect: () => onDelete(p),
-                      },
-                    ]
-                  : []),
-              ],
-              { ariaLabel: `${p.name} playlist actions` },
-            );
-          }}
+      {folders.length === 0 ? (
+        sorted.map((p) => row(p))
+      ) : (
+        <>
+          {tree.upcoming.map((p) => row(p, 0, folderPath(folders, p.folderId)))}
+          <h4 className="pl-folders" {...dropOn(undefined)}>
+            Folders
+          </h4>
+          {tree.folders.map(folderRow)}
+          {tree.top.map((p) => row(p))}
+        </>
+      )}
+      {filing && (
+        <button
+          type="button"
+          className="ghost small"
+          style={{ marginTop: 8 }}
+          onClick={() => filing.create()}
         >
-          <span className="col grow" style={{ gap: 2, minWidth: 0 }}>
-            <span className="row" style={{ gap: 5, alignItems: 'center' }}>
-              {p.id === liveId && (
-                <span className="dot sm red" role="img" aria-label="Live now" title="Live now" />
-              )}
-              <span className="ellipsis">{p.name}</span>
-            </span>
-            <span className="muted small">
-              {p.serviceDate ? serviceDateLabel(p.serviceDate) : 'No date'} · {itemCountLabel(p.items.length)}
-              {p.id !== liveId && isPastServiceDate(p.serviceDate) && ' · past date'}
-            </span>
-          </span>
-        </a>
-      ))}
+          <Icon name="folder" size={12} /> New folder…
+        </button>
+      )}
       {onPast && (
         <button type="button" className="ghost small" style={{ marginTop: 8 }} onClick={onPast}>
           <Icon name="clock" size={12} /> Past services…
@@ -201,3 +370,6 @@ export function PlaylistPicker({
     </div>
   );
 }
+
+/** The playlists listed inside a folder and those in it. */
+const countIn = (n: FolderNode): number => n.playlists.length + n.folders.reduce((k, f) => k + countIn(f), 0);

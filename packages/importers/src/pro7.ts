@@ -19,6 +19,7 @@ import {
   type Slide,
   type SlideObject,
 } from '@ordo/domain';
+import { sha256Hex } from './sha256.ts';
 import { pro7KeyCombo, usableHotKey } from '@ordo/domain/hotkeys.ts';
 import { DEFAULT_KEYMAP } from '@ordo/domain/defaults.ts';
 import {
@@ -49,9 +50,13 @@ const PLAYLIST_MAX_DEPTH = 32;
 /** Path suffixes tried when locating a media file (the longest real library paths are far shorter). */
 const MEDIA_SUFFIX_SEGMENTS = 12;
 
+export type Pro7PlaylistFolder = { id: string; name: string; parentId?: string };
+
 export type Pro7ImportResult = {
   presentations: Presentation[];
   playlists: Playlist[];
+  /** The folders these playlists are in (`Playlist.folderId`), an outer one before what is in it. */
+  playlistFolders: Pro7PlaylistFolder[];
   /** Media files referenced by the imported entities, keyed by the placeholder id used inside them. */
   media: { key: string; path: string; background?: boolean }[];
   log: ImportLogEntry[];
@@ -1095,6 +1100,46 @@ export function pro7PresentationId(uuid: string): string {
   return `pro7-${uuid.toLowerCase()}`;
 }
 
+/** As `pro7PresentationId`, for a playlist. */
+export function pro7PlaylistId(uuid: string): string {
+  return `pro7-playlist-${uuid.toLowerCase()}`;
+}
+
+/** Longer than any UUID ProPresenter writes: such a string is no id to keep. */
+const UUID_MAX = 100;
+
+/**
+ * An id from a ProPresenter UUID: the same in every import, numbered when this import has it already. `used`: the ids it
+ * has, with the last number each was given.
+ */
+function stableId(
+  uuid: string | undefined,
+  idOf: (uuid: string) => string,
+  used: Map<string, number>,
+): string {
+  if (!uuid || uuid.length > UUID_MAX) return newId();
+  const base = idOf(uuid);
+  let n = used.get(base) ?? 0;
+  let id = base;
+  while (used.has(id)) id = `${base}-${++n}`;
+  used.set(base, n || 1);
+  if (id !== base) used.set(id, 1);
+  return id;
+}
+
+/**
+ * The day a playlist is for, from a name that begins with it: "20240107", "2024-01-07 Joint service". Only a year first
+ * and a day that exists: 1/7/24 is January in one church and July in another.
+ */
+export function serviceDateOf(name: string): string | undefined {
+  const m = /^\s*(\d{4})(-?)(\d{2})\2(\d{2})(?!\d)/.exec(name);
+  if (!m) return undefined;
+  const iso = `${m[1]}-${m[3]}-${m[4]}`;
+  const d = new Date(`${iso}T00:00:00Z`);
+  // Some engines read February 30 as March 1.
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(iso) ? iso : undefined;
+}
+
 function looksLikePresentation(doc: Msg): boolean {
   return Array.isArray(doc.cues) || Array.isArray(doc.cueGroups) || typeof doc.name === 'string';
 }
@@ -1193,6 +1238,8 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
   }
 
   const playlists: Playlist[] = [];
+  const playlistIds = new Map<string, number>();
+  const folders = new Map<string, Pro7PlaylistFolder>();
   for (const path of paths) {
     if (phase === 'documents' || !isPlaylistCandidate(path)) continue;
     const item = basename(path) === 'data' ? basename(path.replace(/\/data$/, '')) : basename(path);
@@ -1222,6 +1269,8 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
         media,
         refs,
         out: playlists,
+        folders,
+        ids: playlistIds,
         headers: (opts.keep ?? PRO7_KEEP_ON) && (opts.headers ?? PLAYLIST_HEADERS_ON),
       });
     } catch (e) {
@@ -1244,6 +1293,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
   return {
     presentations,
     playlists,
+    playlistFolders: [...folders.values()],
     media: [...usedMedia].map(([key, path]) => ({ key, path, background: backgrounds.has(key) })),
     log,
     protoVersion: PRO7_PROTO_VERSION,
@@ -1284,6 +1334,10 @@ interface PlCtx {
   media: MediaResolver;
   refs: PresRef[];
   out: Playlist[];
+  /** The folders of `out`, by id. */
+  folders: Map<string, Pro7PlaylistFolder>;
+  /** The ids of the playlists of the whole import (`stableId`). */
+  ids: Map<string, number>;
   /** 0.16.0 SO-1/SO-3: a playlist header becomes a header item. */
   headers?: boolean;
 }
@@ -1341,7 +1395,24 @@ function linkedItem(item: Msg): Msg {
   return hidden && it.isHidden !== true ? { ...it, isHidden: true } : it;
 }
 
-function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): void {
+/**
+ * A folder of playlists, with an id that is the same in every export. One without a UUID is known by where it is: the
+ * names of the folders down to it.
+ */
+function folderOf(node: Msg, name: string, trail: readonly Pro7PlaylistFolder[]): Pro7PlaylistFolder {
+  const uuid = uuidOf(node.uuid as Msg | undefined);
+  const parent = trail.at(-1);
+  return {
+    id:
+      uuid && uuid.length <= UUID_MAX
+        ? `pro7-folder-${uuid.toLowerCase()}`
+        : `pro7-folder-${sha256Hex(JSON.stringify([...trail.map((f) => f.name), name])).slice(0, 32)}`,
+    name,
+    ...(parent ? { parentId: parent.id } : {}),
+  };
+}
+
+function collectPlaylists(node: Msg, trail: Pro7PlaylistFolder[], ctx: PlCtx, depth = 0): void {
   const name = clipText((typeof node.name === 'string' && node.name) || 'Playlist', IMPORT_LIMITS.name);
   if (depth > PLAYLIST_MAX_DEPTH) {
     ctx.log.push({ level: 'warn', item: ctx.item, message: `skipped playlist "${name}": nested too deep` });
@@ -1357,14 +1428,18 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
     return;
   }
   if (children.length > 0) {
-    const nextTrail = isRoot ? trail : [...trail, name];
+    const nextTrail = isRoot ? trail : [...trail, folderOf(node, name, trail)];
     for (const c of children) collectPlaylists(c, nextTrail, ctx, depth + 1);
   }
   const items = ((node.items as Msg | undefined)?.items ?? []) as Msg[];
   if (isRoot || (node.type === 'TYPE_GROUP' && items.length === 0)) return;
   if (!node.items && children.length > 0) return;
-  const plName = clipText([...trail, name].join(' / '), IMPORT_LIMITS.name);
+  const plName = clipText([...trail.map((f) => f.name), name].join(' / '), IMPORT_LIMITS.name);
   const out: PlaylistItem[] = [];
+  // The items keep their ids too: open pages and a running service merge their changes by them.
+  const itemIds = new Map<string, number>();
+  const itemId = (raw: Msg): string =>
+    stableId(uuidOf(raw.uuid as Msg | undefined), (u) => `pro7-item-${u.toLowerCase()}`, itemIds);
   const skipped = new Map<string, number>();
   let audioAsMedia = 0;
   const bump = (k: string) => skipped.set(k, (skipped.get(k) ?? 0) + 1);
@@ -1399,7 +1474,7 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
           message: `playlist "${plName}": arrangement ${arrName ? `"${arrName}"` : arrUuid} of "${ref.title}" was not found; the default is used`,
         });
       const pi: PlaylistItem = {
-        id: newId(),
+        id: itemId(raw),
         kind: 'presentation',
         presentationId: ref.id,
       };
@@ -1426,7 +1501,7 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
           break;
         }
         const { loop, onEnd } = playbackOf(m);
-        const mi: PlaylistItem = { id: newId(), kind: 'media', mediaId: key };
+        const mi: PlaylistItem = { id: itemId(raw), kind: 'media', mediaId: key };
         if (loop) mi.loop = true;
         if (onEnd) mi.onEnd = onEnd;
         // By the element: ProPresenter puts an empty `audio` block on picture actions.
@@ -1441,7 +1516,7 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
     if (it.header?.actions?.length) bump('actions on headers (timers, macros)');
     if (it.header && ctx.headers) {
       const hn = typeof it.name === 'string' ? it.name.trim().slice(0, 200) : '';
-      const h: PlaylistItem = { id: newId(), kind: 'header', title: hn };
+      const h: PlaylistItem = { id: itemId(raw), kind: 'header', title: hn };
       const c = colorOf((it.header as Msg).color as Msg | undefined);
       if (c) h.color = c;
       out.push(h);
@@ -1472,5 +1547,17 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
       message: `playlist "${plName}": skipped ${what} (${n})`,
     });
   }
-  ctx.out.push({ id: newId(), rev: 1, name: plName, items: out });
+  // Its own name says the day, not the folder's.
+  const serviceDate = serviceDateOf(name);
+  for (const f of trail) if (!ctx.folders.has(f.id)) ctx.folders.set(f.id, f);
+  const folderId = trail.at(-1)?.id;
+  ctx.out.push({
+    // Two playlists with one UUID are both kept, as presentations are.
+    id: stableId(uuidOf(node.uuid as Msg | undefined), pro7PlaylistId, ctx.ids),
+    rev: 1,
+    name,
+    ...(serviceDate ? { serviceDate } : {}),
+    ...(folderId ? { folderId } : {}),
+    items: out,
+  });
 }

@@ -9,6 +9,8 @@ export type LibraryData = {
   fonts: Font[];
   themes: Theme[];
   folders: Folder[];
+  /** The folders of playlists (design/40 §7); none from an older hub, and none without Booth. */
+  playlistFolders: Folder[];
   settings: Settings;
   jobs: Record<string, Job>;
   /** What each deck, folder and media item is to whoever is signed in (design/34); absent without accounts. */
@@ -33,6 +35,7 @@ export function fromSnapshot(s: LibrarySnapshot): LibraryData {
     fonts: s.fonts,
     themes: s.themes,
     folders: s.folders,
+    playlistFolders: s.playlistFolders ?? [],
     settings: s.settings,
     jobs: {},
     ...(s.access ? { access: s.access } : {}),
@@ -111,6 +114,12 @@ export function applyLibraryDelta(
         break;
       case 'folder':
         out = { ...out, folders: upsert(out.folders, c.id, c.entity as Folder, c.deleted) };
+        break;
+      case 'playlistFolder':
+        out = {
+          ...out,
+          playlistFolders: upsert(out.playlistFolders, c.id, c.entity as Folder, c.deleted),
+        };
         break;
       case 'job': {
         if (c.deleted) {

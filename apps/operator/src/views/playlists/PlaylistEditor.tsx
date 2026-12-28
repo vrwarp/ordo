@@ -288,6 +288,8 @@ export function PlaylistEditor(props: {
   onTogglePlaylistsSidebar?: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** To another folder. */
+  onMove?: () => void;
 }) {
   const lib = useLibrary((s) => s.data);
   const isLive = useLive((s) => s.state.mode === 'live');
@@ -597,6 +599,7 @@ export function PlaylistEditor(props: {
                 : []),
               { label: 'Version history…', onSelect: () => setHistory(true) },
               { label: 'Duplicate', onSelect: props.onDuplicate },
+              ...(props.onMove ? [{ label: 'Move to folder…', onSelect: props.onMove }] : []),
               { label: 'Delete…', danger: true, onSelect: props.onDelete },
             ]}
           />
