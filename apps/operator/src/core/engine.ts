@@ -28,6 +28,7 @@ import {
   type Presentation,
   type ResolvedPlaylist,
   resolvePlaylist,
+  withMusic,
   type TimerSpec,
   LOOP_DEFAULT_MS,
 } from '@ordo/domain';
@@ -849,6 +850,9 @@ export class CoreEngine {
           this.submit({ k, at: this.at() }, aid);
         return;
       }
+      case 'music':
+        this.submit({ k: args[0] === 'next' ? 'music.next' : 'music.play', at: this.at() }, aid);
+        return;
       case 'resolveConflict':
         this.core.resolveConflict(args[0] === 'local' ? 'local' : 'hub');
         return;
@@ -1056,7 +1060,7 @@ export class CoreEngine {
     return resolvePlaylist(
       playlist
         ? {
-            ...localPlaylist(playlist, d),
+            ...localPlaylist(withMusic(playlist, d.settings.music), d),
             presentation: (id) => pres.get(id),
             media: (id) => media.get(id),
             fonts: () => d.fonts,

@@ -8,6 +8,7 @@ import {
   type CountdownCorner,
   type CountdownPreset,
   type LiveState,
+  type LoopItem,
   LOOK_MAIN,
   type Look,
   newId,
@@ -179,20 +180,39 @@ export function SoundFields(props: {
   );
 }
 
+export type LoopMusic = Pick<LoopItem, 'musicId' | 'audioMediaId'>;
+
+/** The music of a loop: one of the library's music playlists, or one sound file over and over. */
 export function MusicSelect(props: {
-  value: string | undefined;
+  value: LoopMusic;
   disabled: boolean;
-  onChange: (mediaId: string | undefined) => void;
+  onChange: (m: LoopMusic) => void;
 }) {
   const lib = useLibrary((s) => s.data);
   const files = lib.media.filter((m) => m.kind === 'audio' && isShared(lib, m.id));
+  const { musicId, audioMediaId } = props.value;
   return (
     <Select
-      value={props.value ?? ''}
+      value={musicId ? `list:${musicId}` : audioMediaId ? `song:${audioMediaId}` : ''}
       disabled={props.disabled}
       ariaLabel="Background music"
-      options={[{ value: '', label: 'None' }, ...files.map((m) => ({ value: m.id, label: m.name }))]}
-      onChange={(v) => props.onChange(v || undefined)}
+      missing={musicId ? 'Deleted music playlist' : undefined}
+      options={[
+        { value: '', label: 'None' },
+        ...(lib.settings.music ?? []).map((l) => ({
+          value: `list:${l.id}`,
+          label: `${l.name} · ${l.songs.length} ${l.songs.length === 1 ? 'song' : 'songs'}`,
+        })),
+        ...files.map((m) => ({ value: `song:${m.id}`, label: `Only “${m.name}”` })),
+      ]}
+      onChange={(v) => {
+        const id = v.slice(5) || undefined;
+        props.onChange(
+          v.startsWith('list:')
+            ? { musicId: id, audioMediaId: undefined }
+            : { musicId: undefined, audioMediaId: id },
+        );
+      }}
     />
   );
 }

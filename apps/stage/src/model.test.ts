@@ -300,6 +300,11 @@ describe('slide text', () => {
     // The video has no slide.
     expect(at(1)).toEqual(standby);
     expect(at(2)?.text).toBe('Bake sale');
+    // After the service nothing is about to start.
+    const loop = resolved.playlist.items.find((it) => it.kind === 'loop')!;
+    if (loop.kind === 'loop') loop.part = 'after';
+    expect(at(0)).toBeNull();
+    expect(at(1)).toBeNull();
   });
 
   it('shows pre-service standby during announcement loops and looks ahead to the next item', () => {

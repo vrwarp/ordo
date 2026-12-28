@@ -2,6 +2,7 @@ import {
   DEFAULT_FONT,
   type Font,
   type Media,
+  type MusicPlaylist,
   type PlanFinding,
   type Playlist,
   planReadiness,
@@ -21,12 +22,14 @@ export function planFindings(
     presentation: (id: string) => Presentation | undefined;
     media: (id: string) => Media | undefined;
     fonts: readonly Font[];
+    music?: readonly MusicPlaylist[];
   },
 ): PlanFinding[] {
   const own = fontKey(DEFAULT_FONT);
   return planReadiness(plan, {
     presentation: from.presentation,
     media: from.media,
+    music: from.music,
     missingFonts: (p) =>
       missingLibraryFonts([p], from.fonts)
         .map((f) => f.family)

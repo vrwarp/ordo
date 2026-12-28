@@ -1,4 +1,4 @@
-import type { Media, Playlist, Presentation } from '@ordo/domain';
+import type { Media, MusicPlaylist, Playlist, Presentation } from '@ordo/domain';
 
 /**
  * Media library hygiene (design/27 §11 item 15): pictures an import made for presentations (PowerPoint
@@ -44,6 +44,10 @@ export function playlistsUsing(
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
+/** The music playlists a song is in (design/40). */
+export const musicUsing = (mediaId: string, lists: readonly MusicPlaylist[]): MusicPlaylist[] =>
+  lists.filter((l) => l.songs.some((s) => s.mediaId === mediaId));
+
 /** The media these documents (playlists, presentations) use, by the test of `presentationsUsing`. */
 export function mediaUsedIn(media: readonly Pick<Media, 'id'>[], docs: readonly unknown[]): string[] {
   if (!docs.length) return [];
@@ -64,6 +68,7 @@ export function mediaInUseText(
   name: string,
   users: readonly { title: string }[],
   lists: readonly { name: string }[] = [],
+  music: readonly { name: string }[] = [],
 ): string {
   const parts = [
     ...(users.length
@@ -82,8 +87,19 @@ export function mediaInUseText(
           ),
         ]
       : []),
+    ...(music.length
+      ? [
+          usersText(
+            'music playlist',
+            music.map((l) => l.name),
+          ),
+        ]
+      : []),
   ];
   // A playlist's music is left out with a warning at Go live; a missing picture or media item refuses it.
+  // Music playlists only: the others of their songs play.
+  if (!users.length && !lists.length)
+    return `“${name}” is in ${parts[0]}. The other songs go on without it. Delete it anyway?`;
   const after = lists.length
     ? 'Until you replace it, affected playlists will go live without it or won’t be able to go live.'
     : 'They can’t go live until it’s replaced.';

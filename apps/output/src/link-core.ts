@@ -30,7 +30,7 @@ import {
 } from '@ordo/domain';
 import { GoCounterWriter } from '@ordo/renderer/go-counter.ts';
 import { FRAMES_OVER_NOTICE_ON } from '@ordo/domain/framesOverNotice.ts';
-import { autoAdvance, checkInvariants, isStale, reduce, startSlideSound } from '@ordo/live-state';
+import { autoAdvance, checkInvariants, isStale, reduce, songDue, startSlideSound } from '@ordo/live-state';
 import { APP_VERSION, type OutputConfigRes, type OutputHealth, ROUTES } from '@ordo/protocol';
 import {
   type AssetJob,
@@ -414,6 +414,9 @@ export class LinkCore {
   private loopNext?: FramePlan;
   /** The live slide's click-start sound that waits for F8, preloaded by the audio master. */
   private waitingSound?: AudioDesc;
+  private songAfter?: AudioDesc;
+  /** Sounds of the service that another window of this computer may keep: not fetched here and not thrown away. */
+  private notMine: ManifestFile[] = [];
   private clearSent = '';
   /** The cover last told to the page; a restarted worker tells it again. */
   private coverSent = '';
@@ -1560,6 +1563,17 @@ export class LinkCore {
         waitingSound = undefined;
       }
     }
+    // The next song of a music playlist is ready as this one ends (design/40).
+    this.songAfter = undefined;
+    const song = this.preview ? null : songDue(state);
+    if (song) {
+      try {
+        const after = reduce(state, { k: 'music.next', at: song.dueAt });
+        this.songAfter = planFrame(after, look, planOpts).audio.desc ?? undefined;
+      } catch {
+        this.songAfter = undefined;
+      }
+    }
     const turn = state.mode === 'live' && !this.preview ? autoAdvance(state) : null;
     this.loopNext = undefined;
     if (turn && turn.target !== state.live) {
@@ -2591,6 +2605,7 @@ export class LinkCore {
       a,
       waiting,
       armed?.audio.desc && armed.audio.desc.key !== key ? armed.audio.desc : undefined,
+      this.songAfter,
     ];
     for (const d of want) {
       if (!d || this.auPair.find(d.key) || this.inflight.has(d.key) || this.errorBlocks(d.key)) continue;
@@ -2665,7 +2680,12 @@ export class LinkCore {
       const id = `a|${au.key}|${au.startedAt}`;
       if (this.endedSent.has(id)) return;
       this.endedSent.add(id);
-      this.link.sendEvent({ k: 'audio.ended', cueIndex: au.cueIndex, at: clock.now() });
+      this.link.sendEvent({
+        k: 'audio.ended',
+        cueIndex: au.cueIndex,
+        at: clock.now(),
+        startedAt: au.startedAt,
+      });
       this.diagLog(`audio.ended cue ${au.cueIndex}`);
     }
   }
@@ -2878,6 +2898,16 @@ export class LinkCore {
     // Before the first state (hub or cached) the manifest is fonts and logo only: filling it would race
     // the real one and, worse, prune the service files. Wait for a state (review item 8).
     if (!this.link.mirror.ready && !this.cachedState) return;
+    // Sounds only for the screen that plays them: a music playlist may be a gigabyte (design/40).
+    this.notMine = [];
+    if (this.config && !this.config.output.audioMaster)
+      for (const m of Object.values(state.resolved?.media ?? {}))
+        if (m.kind === 'audio')
+          for (const f of manifestFiles([m], [])) {
+            const own = files.get(f.hash);
+            if (own) this.notMine.push(own);
+            files.delete(f.hash);
+          }
     const sig = [...files.keys()].sort().join(',');
     if (sig === this.manifestSig) return;
     this.manifestSig = sig;
@@ -2994,6 +3024,7 @@ export class LinkCore {
     else if (mayPrune(live, failed)) {
       // Only a complete live fill prunes, and only what no recent service used: End service (an idle
       // manifest of fonts and logo) leaves the cache intact, so the next Go live downloads nothing.
+      files = [...files, ...this.notMine];
       this.recentManifests = rememberManifest(this.recentManifests, sig, files, Date.now());
       this.recentLoaded = true;
       void this.json.set(`manifests:${this.link.outputId}`, this.recentManifests).catch(() => undefined);

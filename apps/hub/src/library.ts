@@ -24,6 +24,7 @@ import {
   newId,
   Output,
   MotionSettings,
+  MusicPlaylists,
   PhoneSettings,
   Playlist,
   PRERENDER_LIMITS,
@@ -109,6 +110,7 @@ export const SETTINGS_SCHEMAS: Record<SettingsKey, z.ZodType> = {
   surfaces: SurfaceSettings,
   phones: PhoneSettings,
   motion: MotionSettings,
+  music: MusicPlaylists,
 };
 export const SETTINGS_KEYS = Object.keys(SETTINGS_SCHEMAS) as SettingsKey[];
 
@@ -608,6 +610,7 @@ export class Library {
       surfaces: DEFAULT_SURFACES,
       phones: DEFAULT_PHONES,
       motion: DEFAULT_MOTION,
+      music: [],
     };
     const ins = this.db.prepare(
       `INSERT OR IGNORE INTO settings (key, rev, json, updated_at) VALUES (?, 1, ?, ?)`,
@@ -669,6 +672,7 @@ export class Library {
       surfaces: DEFAULT_SURFACES,
       phones: DEFAULT_PHONES,
       motion: DEFAULT_MOTION,
+      music: [],
     };
   }
 
@@ -1696,6 +1700,7 @@ const BOOTH_SETTINGS: Partial<Settings> = {
   keymap: DEFAULT_KEYMAP,
   surfaces: DEFAULT_SURFACES,
   phones: DEFAULT_PHONES,
+  music: [],
 };
 
 export function stripTokens(s: Settings): Settings {

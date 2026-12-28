@@ -434,6 +434,17 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
     media[id] = m;
   }
   if (missing.length) throw new GoLiveRejection(`Cannot go live: ${missing.slice(0, 5).join('; ')}`);
+  // Songs that are not ready are not in the order (design/40).
+  playlist.items = playlist.items.map((it) => {
+    if (it.kind !== 'loop' || !it.musicId) return it;
+    if (!it.music) {
+      const of = it.title ? ` of "${it.title}"` : '';
+      problems.push({ itemId: it.id, reason: `The music playlist${of} was deleted; ${MUSIC_SHOWN}` });
+      return it;
+    }
+    const songs = it.music.songs.filter((s) => media[s.mediaId]?.kind === 'audio');
+    return songs.length === it.music.songs.length ? it : { ...it, music: { ...it.music, songs } };
+  });
   // What pre-rendered slides' files draw (design/29 §1.7): their media optional, like a reference picture.
   problems.push(...usedMedia(presentations, inputs, media));
   // Family names match case-insensitively, as in CSS and the drawers' font resolver.
@@ -471,6 +482,8 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
   }
   for (const f of files) parts.push(f.hash);
   parts.push(JSON.stringify(looks));
+  const music = playlist.items.flatMap((it) => (it.kind === 'loop' && it.music ? [it.music] : []));
+  if (music.length) parts.push(JSON.stringify(music));
   const midiPresets = inputs.midiPresets?.length ? inputs.midiPresets : undefined;
   if (midiPresets) parts.push(JSON.stringify(midiPresets));
   const resolved: ResolvedPlaylist = {
@@ -515,6 +528,13 @@ function unplayable(
   m: Media | undefined,
   presentations: Record<string, Presentation>,
 ): GoLiveProblem {
+  if (play.role === 'song') {
+    const of = play.of ? ` of the music playlist "${play.of.slice(0, 200)}"` : '';
+    if (!m) return { reason: `A song${of} is missing; ${SONG_SHOWN}` };
+    const why = m.state === 'failed' ? 'failed' : 'is still processing';
+    const again = m.state === 'failed' ? '' : '. Go live again once it is ready.';
+    return { reason: `"${m.name.slice(0, 200)}" (a song${of}) ${why}; ${SONG_SHOWN}${again}` };
+  }
   if (play.role === 'music') {
     const title = (play.of ?? presentations[play.presentationId]?.title ?? '').slice(0, 200);
     const of = title ? ` of "${title}"` : '';
@@ -551,6 +571,8 @@ function unplayable(
 
 /** What an item does without its music (the end of its degraded reason). */
 const MUSIC_SHOWN = 'the item plays without music';
+/** What a music playlist does without one of its songs. */
+const SONG_SHOWN = 'the others play';
 
 /**
  * A synchronous 96-bit digest (three FNV-1a lanes) for manifest ids resolved on the operator PC, where
@@ -584,7 +606,7 @@ export function localDigest(parts: string[]): string {
 export type DegradedKind = 'empty' | 'media' | 'drawing' | 'picture' | 'slideFile' | 'other';
 
 const MEDIA_REASON =
-  /; (?:showing its poster|the slide shows without it|the slide shows only the objects added in ordo|the item plays without music)(?:\. Go live again once it is ready\.)?$/;
+  /; (?:showing its poster|the slide shows without it|the slide shows only the objects added in ordo|the item plays without music|the others play)(?:\. Go live again once it is ready\.)?$/;
 
 export function degradedKind(reason: string): DegradedKind {
   if (reason.includes(PICTURE_MARK)) return 'picture';
