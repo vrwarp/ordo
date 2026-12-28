@@ -2,15 +2,19 @@ import { Dialog } from '../../components/Dialog.tsx';
 import type { WaitingItem } from '../../core/waiting.ts';
 import { controller } from '../../services/controller.ts';
 import { useLive } from '../../state/live.ts';
+import { WeekendFile } from './WeekendFile.tsx';
 import './home.css';
 
 const time = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
-const WHAT: Record<WaitingItem['kind'], string> = {
-  fixes: 'Changed during a service',
-  ended: 'Service ended here',
-};
+const NOUN = { presentation: 'Presentation', playlist: 'Playlist', media: 'Picture or video' };
+const whatOf = (w: WaitingItem): string =>
+  w.kind === 'fixes'
+    ? 'Changed during a service'
+    : w.kind === 'ended'
+      ? 'Service ended here'
+      : `${NOUN[w.what ?? 'presentation']}, ${w.isNew ? 'new' : 'changed'}`;
 
 /** What was done here while the hub was away: what waits, what somebody has to decide, and what the hub has by now. */
 export function HomeDialog({ onClose }: { onClose: () => void }) {
@@ -47,6 +51,7 @@ export function HomeDialog({ onClose }: { onClose: () => void }) {
       ))}
       <List title="Waiting" of={waits} />
       <List title="Sent" of={done} />
+      {waits.length > 0 && !connected && <WeekendFile />}
     </Dialog>
   );
 }
@@ -60,7 +65,7 @@ function List({ title, of }: { title: string; of: readonly WaitingItem[] }) {
         {of.map((w) => (
           <li key={w.id}>
             <b className="ellipsis">{w.title || 'Untitled'}</b>
-            <span className="muted">{WHAT[w.kind]}</span>
+            <span className="muted">{whatOf(w)}</span>
             <span className="muted">{time(w.at)}</span>
           </li>
         ))}

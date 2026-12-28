@@ -80,7 +80,7 @@ const deck = () =>
     },
   });
 
-function hub() {
+function hub(kept?: () => void) {
   let lib = {
     media: [],
     presentations: [],
@@ -96,7 +96,10 @@ function hub() {
     getDoc: async <T>(k: string) => docs.get(k) as T | undefined,
     putDoc: async (k, v) => void docs.set(k, v),
     getFile: async (h) => files.get(h),
-    putFile: async (h, b) => void files.set(h, b),
+    putFile: async (h, b) => {
+      kept?.();
+      files.set(h, b);
+    },
     deleteFile: async (h) => void files.delete(h),
     isSeed: () => false,
     site: (p) => new URL(p, 'http://x/'),
@@ -144,6 +147,20 @@ describe('the clips of a PowerPoint without a hub (design/40 step 4)', () => {
     );
     // The deck itself is kept, for the hub.
     expect(h.files.has(p.source!.fileId!)).toBe(true);
+  });
+
+  it('T5.8 a full disk: it is said, and nothing of the deck is in the library', async () => {
+    const h = hub(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    const form = new FormData();
+    form.set('file', new File([zip(deck())], 'Talk.pptx'));
+    const r = await handle(new Request('http://x/api/v1/import/document', { method: 'POST', body: form }));
+    const said = (await r.json()) as { error?: { code: string; message: string } };
+    expect(r.status).toBe(507);
+    expect(said.error?.code).toBe('no_room');
+    expect(h.lib().presentations).toEqual([]);
+    expect(h.lib().media).toEqual([]);
   });
 
   it('T4.1 plans the same clips, names and warnings whoever stores them', async () => {

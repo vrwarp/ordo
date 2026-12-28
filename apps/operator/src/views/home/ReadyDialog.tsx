@@ -5,6 +5,7 @@ import { readyLine, unsavedScreens } from '../../lib/readyLine.ts';
 import { controller } from '../../services/controller.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
+import { WeekendFile } from './WeekendFile.tsx';
 import './home.css';
 
 const size = (b: number) =>
@@ -118,6 +119,7 @@ export function ReadyDialog({ onClose }: { onClose: () => void }) {
           <b>{line.text}</b>
         </p>
       )}
+      <WeekendFile />
     </Dialog>
   );
 }

@@ -13,13 +13,14 @@ import { API_PREFIX } from '@ordo/protocol';
 import { currentLayout, thisIsPhone } from '../lib/layout.ts';
 import { fileKind } from '../lib/mediaKinds.ts';
 import { useLibrary } from '../state/library.ts';
+import { hubAway } from './away.ts';
 
 const CHUNK = 8 * 1024 * 1024;
 const RESUMABLE_OVER = 24 * 1024 * 1024;
 const RESUME_KEY = 'ordo.op.uploads';
 
 /** Whether an upload should use chunked `/media/uploads`: never in the browser demo (local SW hub). */
-export function usesResumableUpload(bytes: number, demo = demoWithoutHub()): boolean {
+export function usesResumableUpload(bytes: number, demo = demoWithoutHub() || hubAway()): boolean {
   return !demo && bytes > RESUMABLE_OVER;
 }
 
@@ -328,7 +329,7 @@ async function sendMedia(
   if (opts.generated || opts.countdown || !usesResumableUpload(file.size)) {
     const raster = opts.countdown?.base ?? (isSvgFile(file) ? await rasterize(file) : undefined);
     const video =
-      demoWithoutHub() && fileKind(file) === 'video' && file.type !== 'image/gif'
+      (demoWithoutHub() || hubAway()) && fileKind(file) === 'video' && file.type !== 'image/gif'
         ? await probeVideoPoster(file)
         : undefined;
     const r = await upload<Media | Media[]>(

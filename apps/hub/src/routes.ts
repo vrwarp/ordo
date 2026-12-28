@@ -1,4 +1,4 @@
-import { appendFile, rm, stat } from 'node:fs/promises';
+import { appendFile, readFile, rm, stat } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 import { type Readable, Transform } from 'node:stream';
@@ -42,6 +42,7 @@ import {
   FontMatchesReq,
   FONTS_LIVE_MESSAGE,
   HEADER_APP,
+  HEADER_CHANGE,
   LIVE_PREPARE_PATH,
   LIVE_PREPARE_WAIT_MS,
   LivePrepareReq,
@@ -117,6 +118,7 @@ import { LiveRejection, type LiveService } from './live.ts';
 import type { LogRing } from './log.ts';
 import { MAX_SVG_RASTER_BYTES, type MediaService } from './media/service.ts';
 import { type Maker, makerScope, pacedScope } from './reqctx.ts';
+import { TakenChanges, type TakenKind } from './takenchanges.ts';
 import { Trash } from './trash.ts';
 import type { Guard } from './http.ts';
 import {
@@ -230,6 +232,11 @@ const UploadCreate = z
     size: z.number().int().min(1).max(MAX_UPLOAD_BYTES),
     isBackground: z.boolean().optional(),
     tags: z.array(z.string().max(50)).max(50).optional(),
+    /** The media item it was while the hub was away. */
+    id: z.string().min(1).max(100).optional(),
+    loop: z.boolean().optional(),
+    /** Not a media item but a file of a deck: its PowerPoint. */
+    kept: z.boolean().optional(),
   })
   .strict();
 /** Server-managed fields a client may echo back with an entity it read; their values are ignored. */
@@ -557,6 +564,32 @@ async function readMultipart(
     throw e;
   }
   return { files, fields, dropped };
+}
+
+/** The largest outline file of a deck's shapes; a PowerPoint may be as large as any upload. */
+const KEPT_JSON_MAX = 16 * 1024 * 1024;
+/** Stores a file of a deck that was imported without the hub, and answers its name; the received one is gone. */
+async function keepDeckFile(
+  store: Store,
+  f: { path: string; hash?: string; bytes?: number },
+): Promise<string> {
+  const zip = sniff(await readHead(f.path))?.ext === 'zip';
+  try {
+    if (!zip) {
+      const { size } = await stat(f.path);
+      const v: unknown = size <= KEPT_JSON_MAX ? JSON.parse(await readFile(f.path, 'utf8')) : undefined;
+      if (!v || typeof v !== 'object') throw new Error('not one of these files');
+    }
+  } catch {
+    await rm(f.path, { force: true });
+    throw new HttpError(415, 'unsupported_file', 'Only a PowerPoint and the outlines of its shapes go here.');
+  }
+  const ref = await store.put(f.path, {
+    ...(zip ? { ext: 'pptx', mime: PPTX_MIME } : { ext: 'json', mime: 'application/json' }),
+    hash: f.hash,
+    bytes: f.bytes,
+  });
+  return ref.hash;
 }
 
 /** What the caller may do in Booth; undefined: nothing (nobody, an output, a person with Decks only). */
@@ -893,6 +926,34 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
           .join(', ');
     return savedByOf(name, who, !!p && p.cap !== 'full');
   };
+  // What a computer did while the hub was away comes with an id for each change, and is taken once (design/40 §5).
+  const taken = new TakenChanges(lib.db);
+  const changeOf = (req: FastifyRequest): string | undefined => {
+    const id = req.headers[HEADER_CHANGE];
+    return typeof id === 'string' && /^[\w-]{8,64}$/.test(id) ? id : undefined;
+  };
+  /** What this change made here when it was sent before; one that has been deleted since is gone. */
+  const takenBefore = (req: FastifyRequest, kind: TakenKind): string | undefined => {
+    const id = taken.entity(kind, changeOf(req));
+    if (id === undefined) return undefined;
+    if (kind === 'playlist') lib.playlists.mustExist(id);
+    else {
+      (kind === 'media' ? lib.media : lib.presentations).mustExist(id);
+      lib.access.need(req.viewer, kind, id, 'view');
+    }
+    return id;
+  };
+  const atLeast = (req: FastifyRequest): number | undefined => {
+    const n = Number((req.query as Record<string, unknown>).atLeast);
+    return changeOf(req) && Number.isInteger(n) && n > 0 && n < 1_000_000_000 ? n : undefined;
+  };
+  /** A media item that was made while the hub was away keeps its id: decks and playlists name it. */
+  const ownId = (req: FastifyRequest, id: string | undefined) => {
+    if (!id || !changeOf(req)) return {};
+    if (lib.media.has(id)) throw conflict('This media item already exists');
+    checkNewId(lib, req.viewer, 'media', id);
+    return { id, inserted: (m: Media) => taken.add('media', changeOf(req), m.id) };
+  };
   const drafts = new Drafts(lib);
   drafts.prune();
   const editing = new Editing();
@@ -1063,6 +1124,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const p = validate(PresentationBody, { ...body, id: body.id || newId(), rev: 1 });
     const copyOf = (req.query as Record<string, unknown>).copyOf;
+    const again = takenBefore(req, 'presentation');
+    if (again) return lib.presentations.must(again);
     const check = () => {
       const v = req.viewer;
       if (lib.presentations.has(p.id)) throw conflict('This presentation already exists');
@@ -1093,21 +1156,38 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       const keys = await hub.prerenderKeys.keysFor(p);
       // The keys may have waited for the CPU pool: a folder's share, a picture's deck or the id may be gone by now.
       if (req.askAgain()) check();
-      const save = () => lib.savePresentation(p, { create: true, by: by(req), keys });
+      const save = () =>
+        writeTx(lib.db, () => {
+          const made = lib.savePresentation(p, { create: true, by: by(req), keys, atLeast: atLeast(req) });
+          taken.add('presentation', changeOf(req), made.id);
+          return made;
+        });
       saved = p.kind === 'song' ? asBooth(req.viewer, save) : save();
     } catch (e) {
       if (!lib.presentations.get(p.id)) await hub.fonts.dropScoped(p.id);
       throw e;
     }
     lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
+    if (changeOf(req)) improve(saved, by(req));
     return reply.code(201).send(saved);
   });
+  /** A PowerPoint imported without the hub: what ordo could not draw there, the hub's tools draw on slides nobody edited. */
+  const improve = (p: Presentation, who: string) => {
+    const fileId = p.source?.kind === 'pptx' ? p.source.fileId : undefined;
+    if (!fileId || !lib.getFile(fileId)) return;
+    const slideIds = p.sections
+      .flatMap((s) => s.slides)
+      .filter((s) => s.pptx?.missing?.length)
+      .map((s) => s.id);
+    if (slideIds.length) hub.imports.pptx.queueReimport(p.id, fileId, { slideIds }, who);
+  };
   route('PUT', '/presentations/:id', 'decks', 'light', { of: 'presentation', need: 'edit' }, async (req) => {
     const id = params(req).id!;
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (typeof body.rev !== 'number') throw badRequest('rev is required');
     const p = validate(PresentationBody, { ...body, id });
     const rev = body.rev;
+    if (takenBefore(req, 'presentation') === id) return lib.presentations.must(id);
     // What this save changes is only known against the version it was made from. Any other one, a later one too, answers
     // its 409 here, before the checks it could not have (the client merges and saves again, and is checked then).
     const check = () => {
@@ -1133,7 +1213,14 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       if (req.askAgain()) check();
       const before = lib.presentations.get(id);
       const auto = (req.query as Record<string, unknown>).auto === '1';
-      const saved = lib.savePresentation(planned, { expectedRev: rev, by: by(req), keys, auto });
+      const saved = lib.savePresentation(planned, {
+        expectedRev: rev,
+        by: by(req),
+        keys,
+        auto,
+        atLeast: atLeast(req),
+      });
+      taken.add('presentation', changeOf(req), id);
       if (lib.access.on) noteMove(lib, req, { kind: 'presentation', id }, before?.folderId, saved.folderId);
       // Done on a phone (design/28 §17.4): the draft this save puts in goes with it, or both stay as they were.
       const put = Number((req.query as Record<string, unknown>).draft);
@@ -1600,10 +1687,16 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('POST', '/playlists', 'edit', 'light', 'filtered', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const p = validate(PlaylistBody, { ...body, id: body.id || newId(), rev: 1 });
+    const again = takenBefore(req, 'playlist');
+    if (again) return lib.playlists.must(again);
     if (lib.playlists.get(p.id)) throw conflict('This playlist already exists');
     refuseFields(req, () => playlistRefusal(undefined, p));
     checkPlaylist(lib, req.viewer, p);
-    const saved = lib.playlists.insert(p, by(req));
+    const saved = writeTx(lib.db, () => {
+      const made = lib.playlists.insert(p, by(req), atLeast(req));
+      taken.add('playlist', changeOf(req), made.id);
+      return made;
+    });
     lib.emit([{ kind: 'playlist', id: saved.id, rev: saved.rev, entity: saved }]);
     return reply.code(201).send(saved);
   });
@@ -1612,12 +1705,18 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (typeof body.rev !== 'number') throw badRequest('rev is required');
     const next = validate(PlaylistBody, { ...body, id });
+    const { rev } = body;
+    if (takenBefore(req, 'playlist') === id) return lib.playlists.must(id);
     refuseFields(req, () => {
       const stored = lib.playlists.get(id);
       return stored && stored.rev === body.rev ? playlistRefusal(stored, next) : undefined;
     });
     checkPlaylist(lib, req.viewer, next);
-    const saved = lib.playlists.update(id, next, body.rev, by(req));
+    const saved = writeTx(lib.db, () => {
+      const made = lib.playlists.update(id, next, rev, by(req), atLeast(req));
+      taken.add('playlist', changeOf(req), id);
+      return made;
+    });
     lib.emit([{ kind: 'playlist', id, rev: saved.rev, entity: saved }]);
     return saved;
   });
@@ -1790,6 +1889,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const { files: parts, fields } = await readMultipart(hub, req);
     // An SVG may come with its still (field "raster"): a PNG the uploading client drew, kept as the file
     // outputs draw (design/12 "Media pipeline"). One SVG per upload then. A countdown's is its picture without numbers.
+    const again = takenBefore(req, 'media');
+    if (again) {
+      await Promise.all(parts.map((f) => rm(f.path, { force: true })));
+      return lib.media.must(again);
+    }
     const files = parts.filter((f) => f.fieldname !== 'raster');
     const rasters = parts.filter((f) => f.fieldname === 'raster');
     const out: Media[] = [];
@@ -1804,6 +1908,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
         throw badRequest('A generated background comes with exactly one file');
       if (countdown && (files.length > 1 || generated))
         throw badRequest('A countdown comes with exactly one file');
+      if (fields.id && files.length > 1) throw badRequest('An item with an id comes with exactly one file');
       for (let i = 0; i < files.length; i++) {
         const f = files[i]!;
         const raster = rasters[0];
@@ -1821,6 +1926,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
             ...(raster ? { raster } : {}),
             ...(generated ? { generated } : {}),
             ...(countdown ? { countdown } : {}),
+            loop: fields.loop === 'true',
+            ...ownId(req, fields.id),
           }),
         );
         files[i] = { ...f, path: '' };
@@ -1969,7 +2076,14 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
         id,
         b.name,
         b.size,
-        JSON.stringify({ isBackground: b.isBackground, tags: b.tags, by: uploader(req) }),
+        JSON.stringify({
+          isBackground: b.isBackground,
+          tags: b.tags,
+          by: uploader(req),
+          id: b.id,
+          loop: b.loop,
+          kept: b.kept,
+        }),
         now,
         now,
       );
@@ -2031,10 +2145,24 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     reply.header('Upload-Offset', String(newOffset));
     if (newOffset < row.size) return reply.code(204).send();
     lib.db.prepare(`DELETE FROM uploads WHERE id = ?`).run(row.id);
-    const fields = JSON.parse(row.fields) as { isBackground?: boolean; tags?: string[] };
+    const fields = JSON.parse(row.fields) as {
+      isBackground?: boolean;
+      tags?: string[];
+      id?: string;
+      loop?: boolean;
+      kept?: boolean;
+    };
+    if (fields.kept) {
+      const hash = await keepDeckFile(hub.store, { path });
+      lib.access.uploaded(req.viewer, hash);
+      return reply.code(201).send({ hash });
+    }
     const m = await hub.media.ingest({ path }, row.name, {
+      ...(fields.id ? { title: row.name } : {}),
       isBackground: fields.isBackground,
       tags: fields.tags,
+      loop: fields.loop,
+      ...ownId(req, fields.id),
     });
     return reply.code(201).send(m);
   });
@@ -2449,6 +2577,33 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     return { ok: true };
   });
   // ---------------- files ----------------
+  /**
+   * The files of a deck that was imported while the hub was away (design/40 §5): its PowerPoint and its shapes' outlines,
+   * each named by what is in it. The deck that names them follows; until then nobody can open them.
+   */
+  route('POST', '/files/kept', 'decks', 'full', 'filtered', async (req, reply) => {
+    await room(req);
+    const { files } = await readMultipart(hub, req);
+    const hashes: string[] = [];
+    try {
+      for (const f of files) {
+        const hash = await keepDeckFile(hub.store, f);
+        lib.access.uploaded(req.viewer, hash);
+        hashes.push(hash);
+      }
+    } finally {
+      await Promise.all(files.map((f) => rm(f.path, { force: true })));
+    }
+    return reply.code(201).send({ hashes });
+  });
+  route('POST', '/files/have', 'decks', 'light', 'filtered', async (req) => {
+    const { hashes } = validate(
+      z.object({ hashes: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(5000) }).strict(),
+      req.body,
+    );
+    // One that they may not open is as good as none: they send theirs, which shows that they have it.
+    return { have: hashes.filter((h) => !!lib.getFile(h) && lib.access.mayOpenFile(req.viewer, h)) };
+  });
   const pastFiles = new PastFiles(lib, cfg.dataDir);
   route('GET', '/files/:hash', 'any', 'view', 'filtered', async (req, reply) => {
     const hash = params(req).hash!;

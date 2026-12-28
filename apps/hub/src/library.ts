@@ -279,34 +279,41 @@ class EntityTable<T extends { id: string; rev?: number }> {
   }
 
   /** The row and what `hooks` store beside it are one step: an item never exists without its owner (design/34). */
-  insert(input: T, by?: string): T {
-    return this.db.transaction(() => this.insertRow(input, by))();
+  /** `atLeast`: the version it is to have, for one a computer already has as a later one (design/40 §5). */
+  insert(input: T, by?: string, atLeast = 1): T {
+    return this.db.transaction(() => this.insertRow(input, by, atLeast))();
   }
 
-  private insertRow(input: T, by?: string): T {
+  private insertRow(input: T, by: string | undefined, rev: number): T {
     const now = nowIso();
-    const e = validate(this.schema, { ...input, id: input.id || newId(), rev: 1 }) as T;
+    const e = validate(this.schema, { ...input, id: input.id || newId(), rev }) as T;
     const cols = this.columns(e);
     const names = ['id', 'rev', 'json', 'created_at', 'updated_at', ...Object.keys(cols)];
     const stored = { ...e, createdAt: now, updatedAt: now };
     this.db
       .prepare(`INSERT INTO ${this.table} (${names.join(',')}) VALUES (${names.map(() => '?').join(',')})`)
-      .run(e.id, 1, this.toJson(stored as T), now, now, ...Object.values(cols));
+      .run(e.id, rev, this.toJson(stored as T), now, now, ...Object.values(cols));
     this.hooks.inserted?.(stored as T);
     this.hooks.saved?.(stored as T, undefined, by);
-    return { ...stored, rev: 1 } as T;
+    return { ...stored, rev } as T;
   }
 
   /** Replace with rev check. `expectedRev` undefined skips the check (server-side updates). */
-  update(id: string, input: T, expectedRev?: number, by?: string): T {
-    const run = () => this.updateRow(id, input, expectedRev, by);
+  update(id: string, input: T, expectedRev?: number, by?: string, atLeast = 0): T {
+    const run = () => this.updateRow(id, input, expectedRev, by, atLeast);
     return this.hooks.saved ? writeTx(this.db, run) : run();
   }
 
-  private updateRow(id: string, input: T, expectedRev?: number, by?: string): T {
+  private updateRow(
+    id: string,
+    input: T,
+    expectedRev: number | undefined,
+    by: string | undefined,
+    atLeast: number,
+  ): T {
     const cur = this.must(id);
     if (expectedRev !== undefined && cur.rev !== expectedRev) throw changedSince(cur);
-    const rev = (cur.rev ?? 0) + 1;
+    const rev = Math.max((cur.rev ?? 0) + 1, atLeast);
     const now = nowIso();
     const createdAt = (cur as { createdAt?: string }).createdAt ?? now;
     const e = validate(this.schema, { ...input, id, rev }) as T;
@@ -813,6 +820,8 @@ export class Library {
       keys?: readonly PrerenderKeyRow[];
       /** Decks saved by itself (design/31 W4): one person's within `AUTO_FOLD_MS` make one revision. */
       auto?: boolean;
+      /** The version it is to have, or a later one (`Repo.insert`). */
+      atLeast?: number;
     },
   ): Presentation {
     return writeTx(this.db, () => {
@@ -823,8 +832,8 @@ export class Library {
       const body = this.loopsMoved ? unlooped(full) : full;
       const saved =
         opts.create || !this.presentations.get(p.id)
-          ? this.presentations.insert(body)
-          : this.presentations.update(p.id, body, opts.expectedRev);
+          ? this.presentations.insert(body, undefined, opts.atLeast)
+          : this.presentations.update(p.id, body, opts.expectedRev, undefined, opts.atLeast);
       // The revision's JSON is built once: the same string is scanned for the files it names (no parse).
       const json = JSON.stringify(saved);
       const savedAt = saved.updatedAt ?? nowIso();

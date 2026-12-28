@@ -71,7 +71,7 @@ import { SearchIndex } from '../lib/search.ts';
 import { commandLabel } from './commandLabel.ts';
 import { DualEndpoint } from './dualEndpoint.ts';
 import { applyLibOp, diffLibrary, LibraryStore } from './libraryStore.ts';
-import { Readiness, type Ready } from './ready.ts';
+import { Readiness, type Ready, sessionsToCome } from './ready.ts';
 import { sendWaiting } from './sendHome.ts';
 import { localPlaylist, localResolveCaps, ownCacheFiles } from './localResolve.ts';
 import {
@@ -87,7 +87,19 @@ import {
   SHOW_STATE_KEY,
   WAITING_KEY,
 } from './storeKeys.ts';
-import { addedFixes, forPage, oldFixes, type Waiting, WaitingList, withWaiting } from './waiting.ts';
+import {
+  addedFixes,
+  addedSave,
+  forPage,
+  isSave,
+  listOf,
+  oldFixes,
+  openSave,
+  type SavedHere,
+  type Waiting,
+  WaitingList,
+  withWaiting,
+} from './waiting.ts';
 import type {
   CallName,
   CoreStats,
@@ -100,6 +112,8 @@ import type {
   ViewModelMsg,
   OfflineCheck,
   OfflineEntry,
+  LibOp,
+  WeekendAnswer,
 } from './protocol.ts';
 
 /** GO lead: two frames at 60 Hz. */
@@ -138,6 +152,8 @@ const STALL_WINDOW_MS = 60_000;
 const PROCESSED_MAX = 300;
 /** How often the hub hears again of a service it has no part in; after ten minutes without a word it is forgotten. */
 const TELL_ALONE_MS = 60_000;
+/** What waits for the hub and did not get there is sent again. */
+const SEND_AGAIN_MS = 15_000;
 /** A restarted core resumes the fallback authority at once only if it held it this recently. */
 const RESUME_AUTHORITY_MS = 2 * 60_000;
 /**
@@ -442,6 +458,7 @@ export class CoreEngine {
 
   dispose(): void {
     this.goLiveToken++;
+    clearTimeout(this.sendAgain);
     for (const t of this.timers) clearInterval(t);
     this.fillAbort?.abort();
     this.downloads.abortAll();
@@ -690,6 +707,7 @@ export class CoreEngine {
         this.mainHidden = !!m.hidden;
         return;
       case 'lib.op': {
+        if (this.keptHere(m.op)) return;
         this.flushVm(); // post anything older first, so moving the baseline below loses nothing
         // The baseline moves only once the library was posted in full: before that, the first full post
         // carries the op (the main thread applied it already, so it is not lost there either), and moving
@@ -703,6 +721,23 @@ export class CoreEngine {
         }
         return;
       }
+      case 'save':
+        void this.keepHere(m.saves).then(() => this.post({ t: 'saved', reqId: m.reqId }));
+        return;
+      case 'weekend.pack':
+      case 'weekend.open':
+        void (m.t === 'weekend.pack' ? this.packWeekend() : this.openWeekend(m.file))
+          .catch((e): WeekendAnswer => {
+            this.log('warn', `weekend file: ${(e as Error).message}`);
+            const full = (e as Error).name === 'QuotaExceededError';
+            return {
+              error: full
+                ? 'There is not enough space on this computer for it. Nothing was changed.'
+                : (e as Error).message,
+            };
+          })
+          .then((answer) => this.post({ t: 'weekend', reqId: m.reqId, answer }));
+        return;
       case 'lib.reload':
         void this.lib.load();
         return;
@@ -990,6 +1025,9 @@ export class CoreEngine {
       this.submit({ k: 'goLive', playlistId, ...(replaces ? { replaces } : {}) }, aid);
     };
     if (!this.hub.connected) return send();
+    // The hub runs what it has: what was changed here goes there first.
+    if (this.waiting.list.some((w) => isSave(w) && w.state === 'waiting')) await this.sendHome();
+    if (token !== this.goLiveToken) return;
     const prep = {
       playlistId,
       token,
@@ -1441,6 +1479,81 @@ export class CoreEngine {
     void this.readiness.load();
   }
 
+  /** Saved here while the hub is away: it counts at once, and waits for the hub. */
+  private keepHere(saves: readonly SavedHere[]): Promise<void> {
+    const at = this.now();
+    const hubs = (s: SavedHere) =>
+      (this.lib.data[listOf(s.what)] as SavedHere['entity'][]).find((x) => x.id === s.entity.id);
+    const done = this.waiting.update((l, id) =>
+      saves.reduce<readonly Waiting[]>((list, s) => addedSave(list, s, hubs(s), at, id), l),
+    );
+    void done.then(() => this.sendHome());
+    return done;
+  }
+
+  /** Every session to come with its files, and all that waits for the hub, in one file (step 6). */
+  private async packWeekend(): Promise<WeekendAnswer> {
+    const { packWeekend, hashesIn } = await import('./weekendFile.ts');
+    const want = new Set<string>();
+    const sessions: string[] = [];
+    for (const p of sessionsToCome(this.data.playlists, this.now())) {
+      try {
+        for (const f of ownCacheFiles(this.resolveLocal(p.id))) want.add(f.hash);
+        sessions.push(p.name);
+      } catch {
+        /* it cannot go live from here, and not from the other */
+      }
+    }
+    const waiting = this.waiting.list.filter((w) => w.state !== 'confirmed');
+    for (const w of waiting) if (isSave(w)) for (const h of hashesIn(w.entity)) want.add(h);
+    const files = new Map<string, Blob>();
+    let missing = 0;
+    for (const h of want) {
+      const b = await this.files.get(h);
+      if (b) files.set(h, b);
+      else missing++;
+    }
+    const file = await packWeekend({ at: this.now(), sessions, library: this.lib.data, waiting, files });
+    const ids = new Set(waiting.map((w) => w.id));
+    await this.waiting.update((l) => l.map((w) => (isSave(w) && ids.has(w.id) ? { ...w, out: true } : w)));
+    return { file, sessions, missing };
+  }
+
+  /** What another laptop saved: all of it is checked, then its files are kept, and only then does the library change. */
+  private async openWeekend(file: Blob): Promise<WeekendAnswer> {
+    if (this.runsLive()) return { error: 'A service is running. End it first.' };
+    const { openWeekend, newerIn, joinedWaiting } = await import('./weekendFile.ts');
+    const w = await openWeekend(file);
+    for (const [hash, b] of w.files) if (!(await this.files.has(hash))) await this.files.put(hash, b);
+    if (this.runsLive()) return { error: 'A service is running. End it first.' };
+    for (const { key, entity } of newerIn(this.lib.data, w.library))
+      this.lib.applyOp({ k: 'upsert', key, entity } as LibOp);
+    const waiting = w.waiting.map((x) => (isSave(x) ? { ...x, out: true } : x));
+    await this.waiting.update((l) =>
+      joinedWaiting(l, waiting, (a, b) => JSON.stringify(a.entity) === JSON.stringify(b.entity)),
+    );
+    if (this.waiting.failed)
+      return { error: 'This computer could not keep the changes: its storage is full or switched off.' };
+    this.readiness?.lookSoon();
+    void this.sendHome();
+    return { sessions: w.sessions };
+  }
+
+  /**
+   * The page writes what it has saved into the library. What was saved here is not the hub's: it is in the waiting changes,
+   * which go on top. What was deleted has nothing left to wait for.
+   */
+  private keptHere(op: LibOp): boolean {
+    if (op.k === 'settings') return false;
+    const what = (['presentation', 'playlist', 'media'] as const).find((w) => listOf(w) === op.key);
+    if (!what) return false;
+    if (op.k === 'upsert') return !!openSave(this.waiting.list, what, op.entity.id);
+    const { id } = op;
+    if (openSave(this.waiting.list, what, id))
+      void this.waiting.update((l) => l.filter((w) => !(isSave(w) && w.what === what && w.entity.id === id)));
+    return false;
+  }
+
   private endedWaiting(): Taken[] {
     return this.waiting.list.flatMap((w) =>
       w.kind === 'ended' && w.state === 'waiting' && w.room === this.room
@@ -1496,6 +1609,7 @@ export class CoreEngine {
   }
 
   private sending?: Promise<void>;
+  private sendAgain?: ReturnType<typeof setTimeout>;
   /** Hand over what waits, while no service runs here (`sendHome.ts`). */
   private sendHome(): Promise<void> {
     if (this.role !== 'operate' || !this.core) return Promise.resolve();
@@ -1509,8 +1623,14 @@ export class CoreEngine {
       now: this.now,
       log: (level, text) => this.log(level, text),
       toast: (text, kind) => this.toast(text, kind),
+      file: (hash) => this.files.get(hash),
+      took: ({ what, entity }) => this.lib.applyOp({ k: 'upsert', key: listOf(what), entity }),
     }).finally(() => {
       this.sending = undefined;
+      // Cut off, or added meanwhile: once more in a while. (When the hub comes back it is asked anyway.)
+      clearTimeout(this.sendAgain);
+      if (this.hub.connected && this.waiting.list.some((w) => w.kind !== 'ended' && w.state === 'waiting'))
+        this.sendAgain = setTimeout(() => void this.sendHome(), SEND_AGAIN_MS);
     });
     return this.sending;
   }

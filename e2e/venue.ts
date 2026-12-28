@@ -2,7 +2,7 @@ import { type APIRequestContext, type BrowserContext, chromium, expect, type Pag
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { deflateSync } from 'node:zlib';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { CHROMIUM_ARGS } from './chromiumargs.ts';
 import { json } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
@@ -27,6 +27,13 @@ function browserPids(profile: string): number[] {
     }
   });
 }
+
+/** A file as its contents: with a second laptop open, Playwright gives the first one nothing for a path, and says nothing. */
+const contents = (file: string) => ({
+  name: basename(file),
+  mimeType: 'application/octet-stream',
+  buffer: readFileSync(file),
+});
 
 export type Slide = { at: number; slide: string };
 
@@ -170,6 +177,30 @@ export class Laptop {
     await this.page.locator('[data-open-ready]').click();
   }
 
+  /** "Save to a file", as it lands in Downloads; answers where. */
+  async saveWeekend(dir: string): Promise<string> {
+    await this.openReady();
+    const down = this.page.waitForEvent('download');
+    await this.page.locator('[data-weekend-save]').click();
+    const file = await down;
+    const to = join(dir, file.suggestedFilename());
+    await file.saveAs(to);
+    await expect(this.page.locator('[data-weekend-says="yes"]')).toBeVisible();
+    await this.page.keyboard.press('Escape');
+    return to;
+  }
+
+  /** Opens a file another laptop saved. Answers what it says. */
+  async openWeekend(file: string): Promise<string> {
+    await this.openReady();
+    await this.page.locator('[data-weekend-file] input[type=file]').setInputFiles(contents(file));
+    const says = this.page.locator('[data-weekend-says]');
+    await expect(says).toBeVisible({ timeout: 30_000 });
+    const text = (await says.textContent()) ?? '';
+    await this.page.keyboard.press('Escape');
+    return text;
+  }
+
   endButton() {
     return this.page.getByRole('button', { name: 'End service' });
   }
@@ -212,6 +243,59 @@ export class Laptop {
   async changes(): Promise<string | null> {
     const line = this.page.locator('[data-changes]');
     return (await line.count()) ? ((await line.textContent()) ?? '').trim() : null;
+  }
+
+  /** The Library's Import tab, and this file given to it. */
+  async startImport(file: string) {
+    await this.page.bringToFront();
+    await this.page.evaluate(() => {
+      location.hash = '#/library/import';
+    });
+    await this.page.locator('input[type=file][accept*=".pptx"]').setInputFiles(contents(file));
+    return this.page.locator('[data-pptx-import]').first();
+  }
+  /** Imports a PowerPoint. Answers what the import says about it. */
+  async importDeck(file: string): Promise<string> {
+    const card = await this.startImport(file);
+    await expect(card.getByText(/^Done$/)).toBeVisible({ timeout: 90_000 });
+    const notes = card.locator('[data-import-notes]');
+    if (await notes.count()) await notes.locator('summary').click();
+    return (await card.textContent()) ?? '';
+  }
+
+  /** Adds this deck or song to the end of the playlist, from the list beside it. */
+  async addToPlaylist(id: string, title: string): Promise<void> {
+    await this.openPlaylist(id);
+    const row = this.page.locator('.add-items .vrow', { hasText: title }).first();
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await row.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(this.page.getByText(title, { exact: true }).nth(1)).toBeVisible();
+  }
+
+  /** "New song", from its words. */
+  async newSong(text: string): Promise<void> {
+    await this.page.bringToFront();
+    await this.page.evaluate(() => {
+      location.hash = '#/library';
+    });
+    await this.page.getByRole('button', { name: 'New song' }).click();
+    const d = this.page.locator('.dialog');
+    await d.locator('textarea').fill(text);
+    await d.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(d).toHaveCount(0);
+  }
+
+  /** Other words in a song, written in the editor and saved by it. */
+  async editLyrics(song: string, from: string, to: string): Promise<void> {
+    await this.page.bringToFront();
+    await this.page.evaluate((id) => {
+      location.hash = `#/edit/${id}`;
+    }, song);
+    await this.page.getByRole('button', { name: 'Lyric script', exact: true }).click();
+    const box = this.page.locator('.reflow-slide-body textarea').filter({ hasText: from }).first();
+    await box.fill(((await box.inputValue()) ?? '').replace(from, to));
+    await this.page.keyboard.press('ControlOrMeta+s');
+    await expect(this.page.getByText('Saved', { exact: true }).first()).toBeVisible();
   }
 
   async hubStatus(): Promise<string> {

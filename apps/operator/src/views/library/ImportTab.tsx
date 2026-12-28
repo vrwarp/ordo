@@ -1,4 +1,4 @@
-import { api, upload } from '@ordo/client';
+import { api, demoWithoutHub, upload } from '@ordo/client';
 import type { Presentation } from '@ordo/domain';
 import type { HubCapabilities, Job } from '@ordo/protocol';
 import { useEffect, useState } from 'react';
@@ -291,6 +291,7 @@ export function UploadCard({ u }: { u: Uploading }) {
 /** ProPresenter 7, SongSelect and PPTX/PDF imports with job progress and logs (prd/05, design/20). */
 export function ImportTab() {
   const caps = useHubCaps();
+  const here = !useLive((s) => s.hubConnected) && !demoWithoutHub();
   const jobs = useImports((s) => s.jobs);
   const [choice, setChoice] = useState<PptxImportChoice>(() => readImportChoice(storage()));
   const { uploads, documents } = useDocumentImport(choice, started);
@@ -457,7 +458,9 @@ export function ImportTab() {
                   </span>
                   {caps && !caps.pdf && (
                     <span className="muted small" data-no-pdf>
-                      PDF files cannot be imported on this hub. Ask whoever installed it to add poppler-utils.
+                      {here
+                        ? 'The hub is away: PowerPoint is imported on this computer. A PDF needs the hub.'
+                        : 'PDF files cannot be imported on this hub. Ask whoever installed it to add poppler-utils.'}
                     </span>
                   )}
                   <PptxImportChoices

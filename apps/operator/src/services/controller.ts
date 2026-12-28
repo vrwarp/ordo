@@ -1,4 +1,6 @@
 import { apiRoom, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
+import type { WeekendAnswer } from '../core/protocol.ts';
+import type { SavedHere } from '../core/waiting.ts';
 import type { LiveEvent, LiveState, ResolvedPlaylist, TimerSpec } from '@ordo/domain';
 import { settleTextEdits } from '@ordo/live-state';
 import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
@@ -449,6 +451,10 @@ export class Controller {
   readyLook(): void {
     this.call('readyLook');
   }
+  /** The weekend in one file, or one of another laptop opened here (design/40 step 6). */
+  weekend(file?: Blob): Promise<WeekendAnswer> {
+    return this.core.weekend(file);
+  }
   readyGet(): void {
     this.call('readyGet');
   }
@@ -458,6 +464,11 @@ export class Controller {
     this.call('resolveEnded', choice);
   }
   /** What the hub left out: ours all the same, or theirs. */
+  /** Saved on this computer while the hub is away (`services/away.ts`). */
+  saveHere(saves: SavedHere[]): Promise<void> {
+    return this.core.saveHere(saves);
+  }
+
   decideWaiting(id: string, choice: 'ours' | 'theirs'): void {
     this.call('decideWaiting', id, choice);
   }

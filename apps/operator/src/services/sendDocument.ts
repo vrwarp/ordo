@@ -1,33 +1,55 @@
-import { demoWithoutHub, upload, whileUploading } from '@ordo/client';
+import { ApiFailure, demoWithoutHub, upload, whileUploading } from '@ordo/client';
+import { AWAY_CAPABILITIES } from '@ordo/local-hub/away.ts';
 import type { Font } from '@ordo/domain';
 import type { HubCapabilities, Job } from '@ordo/protocol';
 import { decodesFontsHere, hubHasLibreOffice, keepsSlidesWhole, liftsAnchors } from '../lib/pptxImport.ts';
+import { canAnswer, FOR_HERE, hubAway } from './away.ts';
 import { clientScene } from './pptxParse.ts';
 
 /** Among the fields: the team whose deck it becomes, `booth` too (`homeStore.newIn`). */
 export const PLACE_FIELD = 'place';
 
 /** Send a PowerPoint or PDF file to the hub's import, read here first when the hub takes that; the job to follow. */
-export async function sendDocument(
-  f: File,
-  o: {
-    /** The import's form fields (`documentFields`, and where its deck goes). */
-    fields: readonly [string, string][];
-    extendBackgrounds: boolean;
-    caps: HubCapabilities | undefined;
-    fonts: Font[];
-    live: boolean;
-    onProgress: (phase: 'Reading' | 'Uploading', frac: number) => void;
-  },
-): Promise<Job> {
+export async function sendDocument(f: File, o: Sending): Promise<Job> {
+  if (hubAway()) return await send(f, o, true);
+  try {
+    return await send(f, o, false);
+  } catch (e) {
+    // The hub went away in the middle of it: this computer imports the same file.
+    if (!(e instanceof ApiFailure && e.status === 0 && e.code === 'network') || !takesOver(f)) throw e;
+    return await send(f, o, true);
+  }
+}
+const takesOver = (f: File) => canAnswer() && !/\.pdf$/i.test(f.name);
+
+type Sending = {
+  /** The import's form fields (`documentFields`, and where its deck goes). */
+  fields: readonly [string, string][];
+  extendBackgrounds: boolean;
+  caps: HubCapabilities | undefined;
+  fonts: Font[];
+  live: boolean;
+  onProgress: (phase: 'Reading' | 'Uploading', frac: number) => void;
+};
+
+/** `away`: this computer imports it by itself, without its hub. */
+async function send(f: File, sent: Sending, away: boolean): Promise<Job> {
+  const o: Sending = away
+    ? {
+        ...sent,
+        caps: AWAY_CAPABILITIES,
+        fields: sent.fields.map(([k, v]) => (k === 'renderer' ? [k, 'native'] : [k, v])),
+      }
+    : sent;
   const fd = new FormData();
   for (const [k, v] of o.fields) fd.append(k, v);
+  if (away) fd.append(FOR_HERE, '1');
   // Parsed in the import worker whenever the hub imports it natively (a remembered 'Pictures' choice on a
   // hub without LibreOffice too), for the LibreOffice the hub has or lacks (design/27 M9); never while a
   // playlist is live, and on any failure or timeout the hub parses it (`services/pptxParse.ts`).
   const here = o.fields.some(([k, v]) => k === 'renderer' && v === 'native');
   o.onProgress(here ? 'Reading' : 'Uploading', 0);
-  const alone = demoWithoutHub();
+  const alone = away || demoWithoutHub();
   if (here) {
     const read = {
       file: f,

@@ -180,6 +180,8 @@ const LIBRARY_API: Row[] = [
   ['DELETE', '/api/v1/rooms/:id', 'operate', 'full', 'none'],
   ['POST', '/api/v1/outputs/:id/token/rotate', 'operate', 'full', 'none'],
   ['GET', '/api/v1/files/:hash', 'any', 'view', 'filtered'],
+  ['POST', '/api/v1/files/kept', 'decks', 'full', 'filtered'],
+  ['POST', '/api/v1/files/have', 'decks', 'light', 'filtered'],
   ['PUT', '/api/v1/files/slide/:hash', 'decks', 'full', 'filtered'],
   ['PUT', '/api/v1/presentations/:id/prerenders/:key', 'decks', 'full', 'presentation:edit'],
   ['GET', '/api/v1/presentations/:id/prerenders', 'decks', 'full', 'presentation:view'],

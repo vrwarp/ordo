@@ -14,7 +14,7 @@ import type { AccessKind, LibraryData } from '../lib/libraryData.ts';
 import type { Authority, Reconcile } from '../lib/liveCore.ts';
 import type { SearchDoc } from '../lib/search.ts';
 import type { Ready } from './ready.ts';
-import type { WaitingItem } from './waiting.ts';
+import type { SavedHere, WaitingItem } from './waiting.ts';
 
 /**
  * Messages between the operator's main thread (host: React, keys, HID/MIDI, window handles) and its core
@@ -144,6 +144,9 @@ export type CoreHome = {
   opensToRun?: boolean;
 };
 
+/** `file`: packed; `missing`: files it does not have. `error`: why it could not be, and nothing was changed. */
+export type WeekendAnswer = { sessions?: string[]; file?: Blob; missing?: number; error?: string };
+
 export type MainToCore =
   | ({
       t: 'init';
@@ -173,6 +176,11 @@ export type MainToCore =
   | { t: 'lib.op'; op: LibOp }
   | { t: 'lib.reload' }
   | { t: 'search'; reqId: number; q: string; f: SearchFilter }
+  /** Saved here while the hub is away; answered (`saved`) once it is written down. */
+  | { t: 'save'; reqId: number; saves: SavedHere[] }
+  /** The weekend in one file, for a stick; and one that another laptop saved (design/40 step 6). */
+  | { t: 'weekend.pack'; reqId: number }
+  | { t: 'weekend.open'; reqId: number; file: Blob }
   | { t: 'deck.key'; reqId: number; face: KeyFace; w: number; h: number }
   | { t: 'deck.strip'; reqId: number; title: string; sub: string; w: number; h: number }
   | { t: 'budget.reset'; kind: string }
@@ -307,6 +315,8 @@ export type CoreToMain =
   | { t: 'hub'; e: 'auth'; reason: 'unauthorized' | 'forbidden' }
   | { t: 'rtc'; m: RtcSignalIn }
   | { t: 'search.res'; reqId: number; hits: SearchHit[] }
+  | { t: 'weekend'; reqId: number; answer: WeekendAnswer }
+  | { t: 'saved'; reqId: number }
   | { t: 'deck.res'; reqId: number; px: Uint8ClampedArray | null }
   /** The window's bus has been silent: offer it a fresh port. */
   | { t: 'bus.need'; outputId: string };

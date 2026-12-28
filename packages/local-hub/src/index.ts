@@ -1,7 +1,5 @@
 import {
   adjustedPlaylist,
-  DEFAULT_MOTION,
-  DEFAULT_PHONES,
   DEFAULT_THEME,
   fixedTexts,
   type Font,
@@ -32,6 +30,7 @@ import {
   type WebProtestantText,
   webProtestantVerses,
   mapDecks,
+  MISSING_LIMITS,
   showsDeck,
 } from '@ordo/domain';
 import {
@@ -48,12 +47,14 @@ import {
   remapMediaIds,
   zipSource,
 } from '@ordo/importers';
+import { importDigest } from '@ordo/importers/pptx-core.ts';
 import { ClipError, type ClipSource, type ClipTry } from '@ordo/importers/pptx-clips.ts';
 import { PPTX_CLIENT_LIMITS, sniffMediaKind } from '@ordo/importers/pptx-client.ts';
 import { sha256Blob } from '@ordo/importers/sha256.ts';
 import { clipKey } from '@ordo/pptx-scene/media.ts';
 import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import { initialState } from '@ordo/live-state';
+import { answersAway, AWAY_CAPABILITIES } from './away.ts';
 import { pro7FontReport } from './pro7Fonts.ts';
 import {
   type HubCapabilities,
@@ -104,10 +105,19 @@ export function setLocalHub(e: LocalHubEnv): void {
   env = e;
 }
 const library = () => env.library();
-const save = (next: Lib) => env.save(next);
+const save = (next: Lib) => {
+  if (noRoom) throw noRoom;
+  return env.save(next);
+};
 const getDoc: LocalHubEnv['getDoc'] = (key) => env.getDoc(key);
 const putDoc = (key: string, value: unknown) => env.putDoc(key, value);
-const putFile = (hash: string, blob: Blob) => env.putFile(hash, blob);
+/** The disk had no room for a file of this request, whoever made less of it: nothing that would name it is saved. */
+let noRoom: Error | undefined;
+const putFile = (hash: string, blob: Blob) =>
+  env.putFile(hash, blob).catch((e: Error) => {
+    if (e?.name === 'QuotaExceededError') noRoom = e;
+    throw e;
+  });
 const deleteFile = (hash: string) => env.deleteFile(hash);
 
 const json = (body: unknown, status = 200): Res =>
@@ -127,6 +137,7 @@ const notInDemo = (what: string) =>
         'not_in_demo',
         `${what} needs the ordo hub on a server; it is not available in the browser demo.`,
       );
+class NeedsHub extends Error {}
 const nowIso = () => new Date().toISOString();
 
 /** An output token as the hub mints them (library.ts `newToken`): 32 random bytes, base64url. */
@@ -372,7 +383,14 @@ async function importPro7Upload(file: File): Promise<Job> {
     for (const raw of r.playlists) {
       const pl = remapMediaIds(raw, map) as Playlist;
       pl.items = pl.items.filter((it) => it.kind !== 'media' || !it.mediaId.startsWith(PRO7_MEDIA_PREFIX));
-      playlists = upsert(playlists, PlaylistSchema.parse({ ...pl, rev: 1, updatedAt: nowIso() }));
+      playlists = upsert(
+        playlists,
+        PlaylistSchema.parse({
+          ...pl,
+          rev: (playlists.find((x) => x.id === pl.id)?.rev ?? 0) + 1,
+          updatedAt: nowIso(),
+        }),
+      );
     }
     l = { ...l, media, presentations, playlists };
     await save(l);
@@ -418,7 +436,19 @@ function stripPlaceholders(p: Presentation): void {
  * (`Slide.pptx.missing`), as on a hub without LibreOffice.
  */
 async function ensureDemoFallbackMedia(l: Lib): Promise<{ full: Media; nextLib: Lib }> {
-  let full = l.media.find((m) => m.name === 'Demo Fallback Slide');
+  const name = env.away ? 'Drawn by the hub' : 'Demo Fallback Slide';
+  const [title, why, also] = env.away
+    ? [
+        'This slide is drawn once the hub is back',
+        'It has more pictures than this computer can lay out by itself.',
+        'Show it in PowerPoint until then.',
+      ]
+    : [
+        'Rendering Not Available in Browser Demo',
+        'This element or slide picture requires LibreOffice on the Ordo Hub server.',
+        'Native editable slides remain fully supported and editable in this demo.',
+      ];
+  let full = l.media.find((m) => m.name === name);
   let mediaList = l.media;
 
   if (!full) {
@@ -432,14 +462,14 @@ async function ensureDemoFallbackMedia(l: Lib): Promise<{ full: Media; nextLib: 
     <line x1="-20" y1="15" x2="20" y2="15" stroke="#64748b" stroke-width="5" stroke-linecap="round"/>
     <line x1="-20" y1="40" x2="10" y2="40" stroke="#64748b" stroke-width="5" stroke-linecap="round"/>
   </g>
-  <text x="960" y="580" text-anchor="middle" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="44" font-weight="600">Rendering Not Available in Browser Demo</text>
-  <text x="960" y="640" text-anchor="middle" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="28">This element or slide picture requires LibreOffice on the Ordo Hub server.</text>
-  <text x="960" y="690" text-anchor="middle" fill="#64748b" font-family="system-ui, -apple-system, sans-serif" font-size="22">Native editable slides remain fully supported and editable in this demo.</text>
+  <text x="960" y="580" text-anchor="middle" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="44" font-weight="600">${title}</text>
+  <text x="960" y="640" text-anchor="middle" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="28">${why}</text>
+  <text x="960" y="690" text-anchor="middle" fill="#64748b" font-family="system-ui, -apple-system, sans-serif" font-size="22">${also}</text>
 </svg>`;
     const blob = new Blob([svg], { type: 'image/svg+xml' });
-    full = await mediaFromBlob(blob, 'Demo Fallback Slide.svg', {
+    full = await mediaFromBlob(blob, `${name}.svg`, {
       isBackground: true,
-      tags: ['demo-fallback'],
+      tags: [env.away ? 'pptx' : 'demo-fallback'],
     });
     full.width ??= 1920;
     full.height ??= 1080;
@@ -452,11 +482,22 @@ async function ensureDemoFallbackMedia(l: Lib): Promise<{ full: Media; nextLib: 
 /** Import PowerPoint or PDF in the browser demo. */
 async function importDocumentUpload(file: File, form: FormData): Promise<Job> {
   let l = await library();
-  const fallbacks = await ensureDemoFallbackMedia(l);
-  l = fallbacks.nextLib;
+  // Booth makes it only for a slide that needs it: everything made here goes to the hub.
+  let made: Media | undefined;
+  const placeholder = async (): Promise<Media> => {
+    if (!made) {
+      const f = await ensureDemoFallbackMedia(l);
+      l = f.nextLib;
+      made = f.full;
+    }
+    return made;
+  };
+  if (!env.away) await placeholder();
 
   const isPdf = /\.pdf$/i.test(file.name);
+  if (isPdf && env.away) throw new NeedsHub('A PDF');
   if (isPdf) {
+    const { id: imageMediaId } = await placeholder();
     const hash = await sha256(file);
     await putFile(hash, file);
     const p: Presentation = {
@@ -477,7 +518,7 @@ async function importDocumentUpload(file: File, form: FormData): Promise<Job> {
               imported: {
                 fileId: hash,
                 page: 1,
-                imageMediaId: fallbacks.full.id,
+                imageMediaId,
                 textBoxes: [],
                 textAligned: true,
               },
@@ -517,8 +558,9 @@ async function importDocumentUpload(file: File, form: FormData): Promise<Job> {
   // Store uploaded PPTX file by hash
   await putFile(parsed.deckHash, file);
 
-  if (renderer === 'libreoffice' || renderer === 'pptx-preview') {
+  if (!env.away && (renderer === 'libreoffice' || renderer === 'pptx-preview')) {
     let page = 0;
+    const { id: imageMediaId } = await placeholder();
     const p: Presentation = {
       id: newId(),
       rev: 1,
@@ -535,7 +577,7 @@ async function importDocumentUpload(file: File, form: FormData): Promise<Job> {
           imported: {
             fileId: parsed.deckHash,
             page: ++page,
-            imageMediaId: fallbacks.full.id,
+            imageMediaId,
             textBoxes: [],
             textAligned: true,
           },
@@ -563,13 +605,26 @@ async function importDocumentUpload(file: File, form: FormData): Promise<Job> {
 
   // Store pictures and remap presentation media IDs
   const mediaMap = new Map<string, string>();
+  // After the placeholder, should a slide need it, so that the list below has it.
+  if (
+    parsed.presentation.sections.some((s) =>
+      s.slides.some((sl) => sl.pptx?.class === 'picture' && !sl.objects.length),
+    )
+  )
+    await placeholder();
   let mediaList = [...l.media, ...[...clips.values()].filter((c) => !l.media.some((x) => x.id === c.id))];
+  const unseen = new Set<string>();
   for (const [, pic] of parsed.pictures) {
     const blob = new Blob([pic.bytes as Uint8Array<ArrayBuffer>], { type: pic.mime });
     const item = await mediaFromBlob(blob, pic.name, {
       isBackground: pic.isBackground,
       tags: ['pptx'],
     });
+    // A scan or a camera's own format, which no browser shows: said now, and not at the service.
+    if (item.width === undefined && !isSvgMime(pic.mime) && typeof createImageBitmap === 'function') {
+      unseen.add(pic.key);
+      continue;
+    }
     if (pic.width) item.width ??= pic.width;
     if (pic.height) item.height ??= pic.height;
     if (pic.hasAlpha) item.hasAlpha = true;
@@ -578,6 +633,8 @@ async function importDocumentUpload(file: File, form: FormData): Promise<Job> {
     mediaMap.set(pic.key, chosenId);
     if (!existing) mediaList = [...mediaList, item];
   }
+
+  const notShown = withoutPictures(parsed.presentation, unseen);
 
   // Apply media mapping across presentation (backgroundMediaId, slide backgrounds, image objects)
   parsed.presentation = remapMediaIds(parsed.presentation, mediaMap);
@@ -591,7 +648,7 @@ async function importDocumentUpload(file: File, form: FormData): Promise<Job> {
         sl.imported = {
           fileId: parsed.deckHash,
           page: sl.pptx.index + 1,
-          imageMediaId: fallbacks.full.id,
+          imageMediaId: (await placeholder()).id,
           textBoxes: [],
           textAligned: true,
         };
@@ -619,12 +676,46 @@ async function importDocumentUpload(file: File, form: FormData): Promise<Job> {
     libreoffice: false,
     missingFonts: parsed.missingFonts,
     notes: [
-      parse.fromClient ? 'Parsed in this browser and built in the demo' : 'Parsed and built in the demo',
+      ...(env.away
+        ? ['Imported on this computer: the hub gets it when it is back.']
+        : [
+            parse.fromClient
+              ? 'Parsed in this browser and built in the demo'
+              : 'Parsed and built in the demo',
+          ]),
       ...parsed.notes,
+      ...notShown.map((n) => `slide ${n}: a picture is in a format this computer cannot show`),
     ],
   };
 
   return saveJob(job('pptx-native', jobResult, parsed.log));
+}
+
+/** Takes these pictures out, and lists each on its slide as not drawn. Answers the numbers of those slides. */
+function withoutPictures(p: Presentation, keys: ReadonlySet<string>): number[] {
+  if (!keys.size) return [];
+  const out = new Set<number>();
+  let n = 0;
+  for (const s of p.sections)
+    for (const sl of s.slides) {
+      n++;
+      const kept = sl.objects.filter((o) => o.type !== 'image' || !keys.has(o.mediaId));
+      const behind = !!sl.backgroundMediaId && keys.has(sl.backgroundMediaId);
+      if (kept.length === sl.objects.length && !behind) continue;
+      if (behind) delete sl.backgroundMediaId;
+      sl.objects = kept;
+      if (sl.pptx) {
+        sl.pptx.missing = [...new Set([...(sl.pptx.missing ?? []), 'picture'])].slice(
+          0,
+          MISSING_LIMITS.entries,
+        );
+        // Still as it was imported: the hub may draw it.
+        sl.pptx.digest = importDigest(sl.objects);
+      }
+      out.add(n);
+    }
+  if (p.backgroundMediaId && keys.has(p.backgroundMediaId)) delete p.backgroundMediaId;
+  return [...out];
 }
 
 /**
@@ -800,6 +891,8 @@ export async function handle(req: Request): Promise<Res> {
   const path = url.pathname.replace(/^.*?\/api\/v1/, '');
   const m = req.method;
   const seg = path.split('/').filter(Boolean);
+  noRoom = undefined;
+  if (env.away && !answersAway(m, path)) return notInDemo('This');
   try {
     // ---- session: one visitor, always the operator
     if (path === '/auth/me')
@@ -813,16 +906,21 @@ export async function handle(req: Request): Promise<Res> {
     // a whole page (a picture import, 'Show original', a picture-class slide, a PDF page), so the operator
     // offers those (`importDocumentUpload`, the pptx-reference route).
     if (path === '/capabilities')
-      return json({
-        libreoffice: { state: 'absent' },
-        pdf: true,
-        documents: ['pptx', 'ppsx', 'potx', 'pptm', 'pdf'],
-        pptx: { pictures: true, reference: true, referencePdf: false, art: false },
-        // No picture routes in the demo: pictures of heavy slides are never made here.
-        prerender: { state: 'off' },
-      } satisfies HubCapabilities);
+      return json(
+        env.away
+          ? AWAY_CAPABILITIES
+          : ({
+              libreoffice: { state: 'absent' },
+              pdf: true,
+              documents: ['pptx', 'ppsx', 'potx', 'pptm', 'pdf'],
+              pptx: { pictures: true, reference: true, referencePdf: false, art: false },
+              // No picture routes in the demo: pictures of heavy slides are never made here.
+              prerender: { state: 'off' },
+            } satisfies HubCapabilities),
+      );
 
     // ---- the reset button
+
     if (path === '/demo/reset' && m === 'POST') {
       await env.clear?.();
       return json({ ok: true });
@@ -1407,9 +1505,16 @@ export async function handle(req: Request): Promise<Res> {
     if (seg[0] === 'diagnostics') return notInDemo('The diagnostics export');
     return fail(404, 'not_found', `${m} ${path} is not part of the demo`);
   } catch (e) {
+    if (e instanceof NeedsHub) return notInDemo(e.message);
     if (e instanceof ZodError) return fail(400, 'bad_request', invalid(e));
     // `req.json()` on a body that is not JSON.
     if (e instanceof SyntaxError) return fail(400, 'bad_request', `Invalid body: ${e.message}`);
+    if ((e as Error)?.name === 'QuotaExceededError')
+      return fail(
+        507,
+        'no_room',
+        'This computer’s disk is full, so nothing of it was kept. Delete something large, then try again.',
+      );
     return fail(500, 'internal', (e as Error).message);
   }
 }

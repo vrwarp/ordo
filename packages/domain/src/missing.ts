@@ -14,6 +14,7 @@ export const MISSING_KINDS = [
   'math',
   'ink',
   'decoration',
+  'picture',
   'element',
   'slide',
 ] as const;
@@ -62,6 +63,7 @@ const LABELS: ReadonlyMap<MissingKind, string> = new Map<MissingKind, string>([
   ['math', 'an equation'],
   ['ink', 'ink'],
   ['decoration', 'decoration shapes'],
+  ['picture', 'a picture'],
   ['element', 'an element'],
   ['slide', 'the slide itself'],
 ]);

@@ -345,6 +345,8 @@ const ASKS: Record<string, Asks> = {
   ],
   'POST /outputs/:id/token/rotate': on((t) => `/outputs/${t.deck}/token/rotate`),
   'GET /files/:hash': (t) => [t.picture, t.fontFile, t.head, t.page].map((h) => ({ path: `/files/${h}` })),
+  'POST /files/kept': () => [{ body: file('file', 'x', () => Buffer.from('not a PowerPoint')) }],
+  'POST /files/have': (t) => [{ json: { hashes: [t.picture, t.fontFile, t.head, t.page] } }],
   'PUT /files/slide/:hash': (t, c) => [
     { path: `/files/slide/${c.slides.pages.pages[0]!.name}`, json: c.slides.pages.pages[0]!.page },
     { path: `/files/slide/${t.head}`, json: { ...c.slides.pages.head, pages: [t.page] } },

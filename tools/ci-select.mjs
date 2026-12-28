@@ -39,6 +39,8 @@ const AREAS = [
   ['decks', /^e2e\/(decks|team-decks|show\.)/],
   ['accounts', /^e2e\/accounts/],
   ['demo', /^e2e\/pages-demo/],
+  // Booth without its hub (design/40)
+  ['away', /^e2e\/(venue-|journeys|retreat-)/],
   ['import', /^e2e\/(pptx-|pro7-|svg-media|prerender-moving|bottom-third|sw2-seams)/],
   ['backgrounds', /^e2e\/(generated-backgrounds|bake)/],
   ['playlists', /^e2e\/(playlist-|loop-|countdown-|item-media|song-tools)/],
@@ -68,6 +70,7 @@ const RULES = [
   [/^e2e\/pptx/, 'import'],
   [/^e2e\/link/, 'live'],
   [/^e2e\/bake/, 'backgrounds'],
+  [/^e2e\/venue\.ts$/, 'away'],
   [/^e2e\//, 'core'],
   [TEST_ONLY, ''],
   [/^packages\/renderer\/golden\/|^(tools|third_party)\/|^biome\.json$|^vitest\.config\.ts$/, ''],
@@ -87,6 +90,10 @@ const RULES = [
   [/^apps\/operator\/src\/(lib|services|workers)\/(pptx|import)/, 'import'],
   [/^apps\/operator\/src\/(lib|state|services)\/playlist/, 'playlists'],
   [/^apps\/operator\/src\/(lib|state|services|workers)\/(generated|bake|mixer|idea|finder)/, 'backgrounds'],
+  [
+    /^apps\/operator\/src\/(core|views\/home)\/|^apps\/operator\/src\/(services|workers)\/(away|sendDocument)/,
+    'away live',
+  ],
   [/^apps\/operator\//, 'core'],
   // the output and stage apps, and what they are made of
   [/^(apps\/(output|stage)|packages\/(live-core|live-state|client|surfaces|audio|cache))\//, 'live'],
@@ -95,6 +102,7 @@ const RULES = [
   [/^apps\/hub\/src\/(auth|access|people|teams|google|signin|shar|routes-(accounts|shares))/, 'accounts'],
   [/^apps\/hub\//, 'core'],
   [/^packages\/(importers|pptx-scene|pptx-render)\//, 'import'],
+  [/^packages\/local-hub\//, 'away demo'],
   [/^apps\/demo\//, 'demo'],
   [/^packages\/renderer\/src\/motion\//, 'backgrounds'],
   [/^packages\/renderer\//, 'live import'],

@@ -325,12 +325,20 @@ export class JsonStore {
     );
   }
 
-  async set(key: string, value: unknown): Promise<void> {
+  set(key: string, value: unknown): Promise<void> {
+    return this.write((kv) => kv.put(value, key));
+  }
+
+  delete(key: string): Promise<void> {
+    return this.write((kv) => kv.delete(key));
+  }
+
+  private write(fn: (kv: IDBObjectStore) => void): Promise<void> {
     return this.withDb(
       (db) =>
         new Promise((resolve, reject) => {
           const tx = db.transaction('kv', 'readwrite');
-          tx.objectStore('kv').put(value, key);
+          fn(tx.objectStore('kv'));
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
           tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));
