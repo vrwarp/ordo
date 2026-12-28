@@ -8,7 +8,7 @@ import { mergePlaylists } from '../lib/playlistMerge.ts';
 import { addSent, sentToKeep } from '../lib/sent.ts';
 import { journalPut, journalRemove } from './draftJournal.ts';
 import { upsertLocal, useLibrary } from './library.ts';
-import { askIfRefused, } from './session.ts';
+import { askIfRefused } from './session.ts';
 import { errorText, toast } from './toasts.ts';
 import { removeUnsaved, upsertUnsaved } from './unsaved.ts';
 

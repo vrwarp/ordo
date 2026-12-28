@@ -2,12 +2,7 @@ import { api } from '@ordo/client';
 import { ROUTES, type Settings } from '@ordo/protocol';
 import { create } from 'zustand';
 import type { CoreToMain, LibKey, LibOp } from '../core/protocol.ts';
-import {
-  applyLibOp,
-  applyLibPatch,
-  emptyLibrary,
-  withDefaults,
-} from '../core/libraryStore.ts';
+import { applyLibOp, applyLibPatch, emptyLibrary, withDefaults } from '../core/libraryStore.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
 
 /**

@@ -13,7 +13,7 @@ import {
   journalRemove,
 } from '../../state/draftJournal.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
-import { askIfRefused, } from '../../state/session.ts';
+import { askIfRefused } from '../../state/session.ts';
 import { errorText, toast, useToasts, whyNot } from '../../state/toasts.ts';
 import { removeUnsaved, upsertUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
