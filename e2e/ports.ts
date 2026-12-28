@@ -519,6 +519,7 @@ export const PORT_TABLE = {
   },
   history: { offset: 754, count: 1, spec: 'history.spec.ts', what: 'hub' },
   'music-playlists': { offset: 766, count: 1, spec: 'music-playlists.spec.ts', what: 'hub' },
+  'guest-decks': { offset: 767, count: 1, spec: 'guest-decks.spec.ts', what: 'hub' },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

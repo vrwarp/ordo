@@ -1,0 +1,151 @@
+import { expect, test } from '@playwright/test';
+import { closeContextsAfterEach } from './contexts.ts';
+import { HubProcess } from './hubproc.ts';
+import { hubApi } from './linkhelpers.ts';
+import { portOf } from './ports.ts';
+
+closeContextsAfterEach(test);
+
+const PORT = portOf('guest-decks', 0);
+const DECKS = `http://decks.localhost:${PORT}`;
+const EDIT_PIN = '018642';
+
+test('Guest Decks & Bridges: admin gate, local guest deck, claim (B2), drop-off (B1/B3), edit-pass & fork (B4/G4), room pairing (B5)', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const api = await hubApi(PORT);
+
+    // 1. Default off: sign-in screen shows "Open with presentation code", NOT "Continue as guest".
+    const guestCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const guestPage = await guestCtx.newPage();
+    await guestPage.goto(`${DECKS}/`);
+    await expect(guestPage.locator('[data-pair-open]')).toBeVisible();
+    await expect(guestPage.locator('[data-guest-decks]')).toHaveCount(0);
+
+    // 2. Admin enables Guest Decks in settings -> sign-in screen now shows "Continue as guest".
+    const putGuests = await api.put('settings/guests', { data: { enabled: true } });
+    expect(putGuests.ok()).toBe(true);
+    await guestPage.reload();
+    await expect(guestPage.locator('[data-guest-decks]')).toBeVisible();
+
+    // 3. Enter Guest Mode (G1/G2): banner visible, create local deck without hitting hub /presentations.
+    let hubPresentationWrites = 0;
+    guestPage.on('request', (req) => {
+      if (req.url().includes('/api/v1/presentations') && req.method() !== 'GET') hubPresentationWrites++;
+    });
+    await guestPage.locator('[data-guest-decks]').click();
+    await expect(guestPage.locator('[data-guest-banner]')).toBeVisible();
+    await expect(guestPage.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+
+    await guestPage.getByRole('button', { name: /^Sermon/ }).click();
+    const titleInput = guestPage.getByLabel('Deck title');
+    await expect(titleInput).toBeVisible();
+    await titleInput.fill('Guest Sermon Draft');
+    // Wait for local autosave, then return to Decks home
+    await expect(guestPage.getByRole('button', { name: 'Saved' })).toBeVisible({ timeout: 10_000 });
+    expect(hubPresentationWrites).toBe(0);
+    await guestPage.getByRole('link', { name: 'Decks home' }).click();
+    await expect(guestPage.locator('[data-guest-banner]')).toBeVisible();
+
+    // 4. Bridge B2 (Account Claim): click "Sign in", authenticate, ClaimDialog appears unchecked by default.
+    await guestPage.locator('[data-guest-signin]').click();
+    await guestPage.locator('input.pin').fill(EDIT_PIN);
+    await guestPage.getByRole('button', { name: 'OK' }).click();
+    await expect(guestPage.locator('[data-claim-dialog]')).toBeVisible();
+    const firstCheckbox = guestPage.locator('[data-claim-dialog] input[type="checkbox"]').first();
+    await expect(firstCheckbox).not.toBeChecked();
+    await firstCheckbox.check();
+    await guestPage.locator('[data-claim-import]').click();
+    await expect(guestPage.locator('[data-claim-dialog]')).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const list = (await (await api.get('presentations')).json()) as { title: string }[];
+        return list.some((d) => d.title === 'Guest Sermon Draft');
+      })
+      .toBe(true);
+
+    // 5. Bridge B1 & B3 (Drop-off Intake & Proposed Revision):
+    const dropRes = await api.post('dropoffs', { data: { title: 'Sunday Guest Speaker', days: 7 } });
+    expect(dropRes.ok()).toBe(true);
+    const dropLink = (await dropRes.json()) as { id: string; secret: string };
+
+    const speakerCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const speakerPage = await speakerCtx.newPage();
+    await speakerPage.goto(`${DECKS}/#/dropoff/${dropLink.id}.${dropLink.secret}`);
+    await expect(speakerPage.locator('[data-dropoff-page]')).toBeVisible();
+    await speakerPage.locator('[data-dropoff-name]').fill('Pastor Kim');
+    await speakerPage.locator('[data-dropoff-title]').fill('Grace & Hope');
+    await speakerPage.locator('[data-dropoff-slides]').fill('Grace & Hope\n---\nJohn 3:16');
+    await speakerPage.locator('[data-dropoff-submit]').click();
+    await expect(speakerPage.locator('[data-dropoff-sent]')).toBeVisible();
+
+    // Update submission (B3)
+    await speakerPage
+      .locator('[data-dropoff-slides]')
+      .fill('Grace & Hope (Rev 2)\n---\nJohn 3:16\n---\nAmen');
+    await speakerPage.locator('[data-dropoff-update]').click();
+    await expect(speakerPage.locator('[data-dropoff-sent]')).toContainText('revision 2');
+
+    // Trusted user accepts in DropoffInbox
+    await guestPage.locator('[data-dropoff-open]').click();
+    await expect(guestPage.locator('[data-dropoff-inbox]')).toBeVisible();
+    await guestPage.getByRole('button', { name: 'Accept into My Decks' }).first().click();
+    await expect
+      .poll(async () => {
+        const list = (await (await api.get('presentations')).json()) as { title: string }[];
+        return list.some((d) => d.title === 'Grace & Hope');
+      })
+      .toBe(true);
+
+    // 6. Bridge B4 (Guest Edit Pass) & G4 (Shared-Link Fork):
+    const allDecks = (await (await api.get('presentations')).json()) as { id: string; title: string }[];
+    const graceDeck = allDecks.find((d) => d.title === 'Grace & Hope')!;
+    const linkRes = await api.post(`presentations/${graceDeck.id}/links`, {
+      data: { can: 'edit', notes: false, days: 7 },
+    });
+    expect(linkRes.ok()).toBe(true);
+    const editLink = (await linkRes.json()) as { id: string; secret: string };
+
+    const collabCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const collabPage = await collabCtx.newPage();
+    await collabPage.goto(`${DECKS}/#/shared/${editLink.id}.${editLink.secret}`);
+    await expect(collabPage.locator('[data-shared]')).toBeVisible();
+    await expect(collabPage.locator('[data-guest-edit-pass]')).toBeVisible();
+    await collabPage.locator('[data-guest-edit-slide="1"]').click();
+    await collabPage.locator('[data-guest-edit-name]').fill('Guest Editor');
+    await collabPage.locator('[data-guest-edit-text]').fill('Grace & Hope (Polished by Guest)');
+    await collabPage.locator('[data-guest-save-slide]').click();
+    await expect(collabPage.locator('[data-guest-slide-editor]')).toHaveCount(0);
+
+    // Fork into Guest Decks (G4)
+    await collabPage.getByRole('button', { name: 'Open local copy in Guest Decks' }).click();
+    await expect(collabPage.locator('[data-guest-mode="1"]')).toBeVisible();
+    await expect(collabPage.getByLabel('Deck title')).toHaveValue(/Grace & Hope/);
+
+    // 7. Bridge B5 (Ephemeral "Present on Another Computer" Pairing):
+    const pairRes = await api.post(`presentations/${graceDeck.id}/pair`, { data: {} });
+    expect(pairRes.ok()).toBe(true);
+    const paired = (await pairRes.json()) as { id: string; code: string };
+
+    const roomCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const roomPage = await roomCtx.newPage();
+    await roomPage.goto(`${DECKS}/#/pair`);
+    await expect(roomPage.locator('[data-pair-entry]')).toBeVisible();
+    await roomPage.locator('[data-pair-code-input]').fill(paired.code);
+    await roomPage.locator('[data-pair-submit]').click();
+    await expect(roomPage.locator('[data-pair-presenting]')).toBeVisible();
+    await expect(roomPage.locator('[data-pair-presenting]')).toContainText('Grace & Hope');
+
+    // Trusted speaker disconnects -> room PC wipes cleanly back to entry screen with message
+    const delPair = await api.delete(`pair/${paired.id}`);
+    expect(delPair.ok()).toBe(true);
+    await expect(roomPage.locator('[data-pair-entry]')).toBeVisible({ timeout: 10_000 });
+    await expect(roomPage.locator('[data-pair-error]')).toBeVisible();
+  } finally {
+    hub.kill();
+  }
+});

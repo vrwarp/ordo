@@ -39,6 +39,11 @@ export function mayPromptRecovery(g: RecoveryGate): boolean {
 /** Nothing to restore on this page any more: what goes into the journal from now on is this page's own work. */
 let settled = false;
 
+/** Reset recovery gate when switching between Guest Mode and Trusted Mode. */
+export function resetDraftRecovery(): void {
+  settled = false;
+}
+
 /**
  * Offers the drafts of an earlier session (`checkStartupDraftRecovery`). Most starts have none, so what restores them,
  * the drafts of playlists and settings included, is loaded only when there is something in the journal. If it cannot be

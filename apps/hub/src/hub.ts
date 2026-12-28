@@ -367,6 +367,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     auth,
     live,
     log,
+    guestsEnabled: () => lib.getSettings().guests?.enabled === true,
     seenOf: async (v, decks) => lib.access.toldInService(v, decks),
     healthExtra: () => {
       const sizes = {

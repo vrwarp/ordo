@@ -279,9 +279,10 @@ import { APP_VERSION } from './index.ts';
 // 0.39.0 for `AudioSettings.musicFadeMs`, which a 0.38.0 tab would strip when it saves the audio settings. In the same
 // version music playlists (design/41): the settings document `music`, a loop's `musicId`, `musicCarries` and `part`, songs one
 // after the other in the reducer (`AudioContent.song`, `LiveState.music`), and `music.next` and `music.play`.
+// 0.40.0 for Guest Decks and Trusted <-> Untrusted bridges: `GuestSettings` in schemas.ts and dropoff/pair/edit-pass routes.
 const RECORDED = {
-  version: '0.39.0',
-  digest: 'f73e7b696d48c3044464288fd4e34551c84a5469910a3c8b3ff79934c209e49c',
+  version: '0.40.0',
+  digest: '449cf74623ca9ced350ac2a684b7004a7c39add059fa76804b67f1e8e45ea2fa',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

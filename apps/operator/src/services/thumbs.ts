@@ -187,8 +187,31 @@ class Thumbs {
       t: 'init',
       finePointer: !capabilities().coarsePointer,
       files: filesBase(),
+      cacheName: this.cacheName,
+      guest: this.guest,
     } satisfies ThumbIn);
     if (this.fontMsg) w.postMessage(this.fontMsg);
+  }
+
+  private cacheName = 'ordo-files';
+  private guest = false;
+
+  /** Switch Cache API store and network-fallback policy on Guest <-> Trusted transitions. */
+  configure(opts: { cacheName: string; guest: boolean }): void {
+    const changed = this.cacheName !== opts.cacheName || this.guest !== opts.guest;
+    this.cacheName = opts.cacheName;
+    this.guest = opts.guest;
+    if (!changed) return;
+    this.fontKey = '';
+    this.fontMsg = undefined;
+    this.invalidate();
+    this.worker?.postMessage({
+      t: 'init',
+      finePointer: !capabilities().coarsePointer,
+      files: filesBase(),
+      cacheName: this.cacheName,
+      guest: this.guest,
+    } satisfies ThumbIn);
   }
 
   /** A restarted worker lost its jobs: render them again (newest first, like any other request). */

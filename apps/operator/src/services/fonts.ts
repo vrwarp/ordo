@@ -74,6 +74,7 @@ export function createFontSync(deps: FontSyncDeps): {
   layoutChanged(l: Layout): void;
   /** The editor opened presentation `id`: its deck-embedded faces join the page's resolver (B3, lib/scopedFaces.ts). */
   scope(id: string | undefined): void;
+  reset(): void;
 } {
   const added = new Set<string>();
   /** Those of `added` that are a font match's: taken out again when they leave the list. */
@@ -144,6 +145,13 @@ export function createFontSync(deps: FontSyncDeps): {
       // On the compact layout the page's resolver has no list yet: the deck is remembered for a switch to regular.
       resolverFaces.want(id);
     },
+    reset() {
+      for (const k of added) deps.removeDocumentFace?.(k);
+      added.clear();
+      matched.clear();
+      last = undefined;
+      resolverFaces.list([]);
+    },
   };
 }
 
@@ -174,6 +182,11 @@ const fontSync = createFontSync({
   layout: currentLayout,
   fileUrl,
 });
+
+/** Drop every FontFace added to document.fonts (used when exiting Guest Mode or clearing guest data). */
+export function clearDocumentFonts(): void {
+  fontSync.reset();
+}
 onLayoutChange((l) => fontSync.layoutChanged(l));
 
 /**

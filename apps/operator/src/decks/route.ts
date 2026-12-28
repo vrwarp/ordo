@@ -44,6 +44,17 @@ export function sharedLink(hash: string): { id: string; secret: string } | undef
 export const sharedUrl = (id: string, secret: string) =>
   `${location.origin}${location.pathname}#/shared/${id}.${secret}`;
 
+/** A sponsored drop-off link (Bridges B1 & B3): `#/dropoff/<id>.<secret>`. */
+export function dropoffLink(hash: string): { id: string; secret: string } | undefined {
+  const m = /^#\/dropoff\/([\w-]{1,100})\.([\w-]{1,100})$/.exec(hash);
+  return m ? { id: m[1]!, secret: m[2]! } : undefined;
+}
+export const dropoffUrl = (id: string, secret: string) =>
+  `${location.origin}${location.pathname}#/dropoff/${id}.${secret}`;
+
+/** Ephemeral room pairing receiver (`#/pair`, Bridge B5). */
+export const isPairHash = (hash: string): boolean => /^#\/pair(?:$|[/?])/.test(hash);
+
 export const editHash = (id: string) => `#/edit/${encodeURIComponent(id)}`;
 export const printHash = (id: string) => `#/print/${encodeURIComponent(id)}`;
 export const presentHash = (id: string) => `#/present/${encodeURIComponent(id)}`;
