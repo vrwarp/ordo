@@ -37,7 +37,6 @@ the code. Nothing here was tried on a booth computer.
 | Edit decks, songs, playlists                       | Yes                 | Drafts that Go live does not use         | Yes                                                              | 5    |
 | Import PowerPoint                                  | Yes                 | No; the demo does, without videos        | Yes, with videos. LibreOffice's pictures come later from the hub | 4, 5 |
 | Import ProPresenter and SongSelect files           | Yes                 | No; the demo does                        | Yes, the same importers                                          | 5    |
-| Import PDF                                         | Yes                 | No                                       | Yes, drawn in the browser                                        | 11   |
 | Convert video                                      | Everything ffmpeg reads | Only for uploads to the hub          | What the browser can decode; not WMV, AVI or MPG                 | 10   |
 | **Around it**                                      |                     |                                          |                                                                  |      |
 | Record of past services                            | A year              | No                                       | Kept here and sent home                                          | 11   |
@@ -46,6 +45,8 @@ the code. Nothing here was tried on a booth computer.
 
 **Left to the hub on purpose:** delete, share and move to a team; accounts; trash and history; backups; more than one room; phones for the congregation. Each would bring the hub's rules
 over a second time.
+
+**Not in the plan for now:** PDF import (moved out by the owner, 2026-12-28). Without the hub, a speaker with a PDF exports it as PowerPoint or pictures, or uses their own laptop.
 
 **Not possible in a browser:** a device that has never opened ordo joins without the hub, and anything goes on when the laptop is off.
 
@@ -354,7 +355,7 @@ Changes on both sides are merged as two editors' are. What clashes is shown side
 | Step | What                                                                                                       | Its test                                                                                                               |
 | ---- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | 10   | **Fonts and videos:** fonts in the PowerPoint or from USB; conversion (ADR 0016's converter) and trims     | A 4K and a trimmed clip play as in PowerPoint; a conversion waits while screens are live                               |
-| 11   | **The rest of the mini-hub:** records of past services, sent home; PDF import                             | Sunday's sessions are in Past services with their times and fixes; a PDF of 20 pages goes live                        |
+| 11   | **Records of past services**, kept here and sent home                                                     | Sunday's sessions are in Past services with their times and fixes                                                      |
 
 ### Step 12. iPads follow (large)
 
