@@ -163,6 +163,7 @@ const LIBRARY_API: Row[] = [
   ['GET', '/api/v1/jobs/:id', 'decks', 'full', 'job:view'],
   ['GET', '/api/v1/bible', 'decks', 'light', 'none'],
   ['GET', '/api/v1/bible/credits', 'decks', 'light', 'none'],
+  ['GET', '/api/v1/bible/text', 'operate', 'full', 'none'],
   ['GET', '/api/v1/bible/passage', 'decks', 'light', 'none'],
   ['PUT', '/api/v1/bible/keys', 'operate', 'full', 'none'],
   ['GET', '/api/v1/settings', 'decks', 'view', 'filtered'],

@@ -534,6 +534,8 @@ export const PORT_TABLE = {
     spec: 'retreat-weekend.spec.ts',
     what: '2k the network, 2k+1 hub',
   },
+  'venue-home': { offset: 857, count: 8, spec: 'venue-home.spec.ts', what: '2k the network, 2k+1 hub' },
+  journeys: { offset: 865, count: 32, spec: 'journeys.spec.ts', what: '2k the network, 2k+1 hub' },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

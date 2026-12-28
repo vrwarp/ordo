@@ -29,6 +29,7 @@ import {
   type Presentation,
   type ResolvedPlaylist,
   resolvePlaylist,
+  type Take,
   type TimerSpec,
   LOOP_DEFAULT_MS,
 } from '@ordo/domain';
@@ -56,6 +57,7 @@ import { DoublePressGuard } from '../lib/confirm.ts';
 import { SharedDownloads } from '../lib/downloads.ts';
 import { fontFileName } from '../lib/fontMatches.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
+import { itemTitle } from '../lib/playlistItems.ts';
 import {
   type Authority,
   type Began,
@@ -149,6 +151,14 @@ export const REOFFER_MS = 10_000;
  */
 export const RECALL_MS = 3000;
 const STALL_WINDOW_MS = 60_000;
+/** What was asked to go on the screens at once (`Take.aside`) is not shown when it comes later than this. */
+const TAKE_SHOW_MS = 15_000;
+const WAITS_WHILE_HELD: ReadonlySet<string> = new Set([
+  'item.skip',
+  'item.arrange',
+  'item.hideSlides',
+  'slide.editText',
+]);
 const PROCESSED_MAX = 300;
 /** How often the hub hears again of a service it has no part in; after ten minutes without a word it is forgotten. */
 const TELL_ALONE_MS = 60_000;
@@ -387,7 +397,7 @@ export class CoreEngine {
         clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
         onChange: () => this.onCoreChange(),
         onNotice: (n) => this.notice(n),
-        resolveLocal: (playlistId) => this.resolveLocal(playlistId),
+        resolveLocal: (playlistId, given) => this.resolveLocal(playlistId, given),
         mayTakeOver: () => this.screensHere(),
         audioMaster: () => this.lib.settings.outputs.find((o) => o.audioMaster && o.kind !== 'stage')?.id,
         now: this.now,
@@ -842,6 +852,12 @@ export class CoreEngine {
   }
 
   submit(cmd: LiveCommand, id?: string): string {
+    // The slide on air is of the version before (`LiveState.held`): the reducer lets these pass until it is gone.
+    if (WAITS_WHILE_HELD.has(cmd.k) && this.core.view.held && !this.core.show)
+      this.toast(
+        'The slide on the screen is from before the change. Go to the next slide, then do this again.',
+        'warn',
+      );
     const sid = this.core.submit(cmd, id);
     this.commands.set(sid, cmd);
     if (this.commands.size > 300) {
@@ -887,6 +903,9 @@ export class CoreEngine {
       }
       case 'goLive':
         void this.goLive(String(args[0]), aid, args[1] ? String(args[1]) : undefined);
+        return;
+      case 'take':
+        void this.take(args[0] as Take, aid);
         return;
       case 'goLiveSaved':
         if (this.goLivePrep?.playlistId === String(args[0])) this.goLivePrep.saved = true;
@@ -936,7 +955,11 @@ export class CoreEngine {
         this.core.resolveEnded(args[0] === 'end' ? 'end' : 'follow');
         return;
       case 'decideWaiting':
-        this.decideWaiting(String(args[0]), args[1] === 'ours' ? 'ours' : 'theirs');
+        void this.decideWaiting(
+          String(args[0]),
+          args[1] === 'ours' ? 'ours' : 'theirs',
+          args[2] === undefined ? undefined : String(args[2]),
+        );
         return;
       case 'oldFixes':
         for (const f of oldFixes(args[0]))
@@ -1075,6 +1098,21 @@ export class CoreEngine {
       const gap = PREPARE_POLL_MIN_MS - (Date.now() - asked);
       if (gap > 0) await new Promise((r) => setTimeout(r, gap));
     }
+  }
+
+  /**
+   * Something new in the running service (`withTaken`). The hub takes it from its library, so what was made here goes there
+   * first; what was to go on the screens at once does not when that took long.
+   */
+  private async take(take: Take, aid: string): Promise<void> {
+    const playlistId = this.core.view.resolved?.playlist.id;
+    if (!playlistId) return;
+    const asked = Date.now();
+    if (this.core.authority === 'hub' && this.waiting.list.some((w) => isSave(w) && w.state === 'waiting'))
+      await this.sendHome();
+    if (take.aside && Date.now() - asked > TAKE_SHOW_MS)
+      return this.notTaken('the hub took too long to get it. Try again.');
+    this.submit({ k: 'goLive', playlistId, take }, aid);
   }
 
   /** Forget the Go live being prepared (sent, given up, or End service pressed): W41's toast closes. */
@@ -1624,6 +1662,11 @@ export class CoreEngine {
       log: (level, text) => this.log(level, text),
       toast: (text, kind) => this.toast(text, kind),
       file: (hash) => this.files.get(hash),
+      row: (it) =>
+        itemTitle(it, {
+          presentation: (id) => this.data.presentations.find((p) => p.id === id),
+          media: (id) => this.data.media.find((m) => m.id === id),
+        }),
       took: ({ what, entity }) => this.lib.applyOp({ k: 'upsert', key: listOf(what), entity }),
     }).finally(() => {
       this.sending = undefined;
@@ -1636,12 +1679,22 @@ export class CoreEngine {
   }
 
   /** The hub left it out, and somebody has looked at both: `ours` goes over what is there, `theirs` stays. */
-  private decideWaiting(which: string, choice: 'ours' | 'theirs'): void {
+  private async decideWaiting(which: string, choice: 'ours' | 'theirs', key?: string): Promise<void> {
+    const save = this.waiting.list.find((w) => w.id === which);
+    if (save && isSave(save)) {
+      const { decided } = await import('./decide.ts');
+      const hubs = (this.lib.data[listOf(save.what)] as { id: string }[]).find(
+        (x) => x.id === save.entity.id,
+      );
+      await this.waiting.update((l, id) => decided(l, which, choice, key, hubs, this.now(), id));
+      void this.sendHome();
+      return;
+    }
     void this.waiting.update((l, id) =>
       l.flatMap((w): Waiting[] => {
         if (w.id !== which || w.state !== 'left-out') return [w];
         const done: Waiting = { ...w, state: 'confirmed', at: this.now() };
-        if (choice === 'theirs' || w.kind !== 'fixes') return [done];
+        if (choice === 'theirs' || w.kind !== 'fixes') return [{ ...done, let: true }];
         const decks = (w.left ?? []).flatMap((d) =>
           d.why === 'changed' && d.rev !== undefined && d.texts.length
             ? [
@@ -1980,6 +2033,10 @@ export class CoreEngine {
 
   // ------------------------------------------------------------------ notices
 
+  private notTaken(reason: string): void {
+    this.toast(`The service goes on without it: ${reason.replace(/^Cannot go live: /, '')}`, 'warn', 10_000);
+  }
+
   private notice(n: LiveNotice): void {
     switch (n.kind) {
       case 'rejected': {
@@ -1987,6 +2044,10 @@ export class CoreEngine {
         this.recordBudget('rejected', `${n.command.k}: ${n.reason}`);
         // A goLive cancelled by End service (pressed after it, design/29 M8) is what the operator asked for.
         if (n.command.k === 'goLive' && n.reason === GOLIVE_ENDED_REASON) return;
+        if (n.command.k === 'goLive' && n.command.take) {
+          this.notTaken(n.reason);
+          return;
+        }
         if (n.command.k === 'goLive') this.post({ t: 'ui', e: { k: 'goLiveError', reason: n.reason } });
         else
           this.toast(
@@ -1998,6 +2059,10 @@ export class CoreEngine {
         return;
       }
       case 'unavailable':
+        if (n.command.k === 'goLive' && n.command.take) {
+          this.notTaken(n.reason);
+          return;
+        }
         if (n.command.k === 'goLive') this.post({ t: 'ui', e: { k: 'goLiveError', reason: n.reason } });
         else this.toast(`Couldn’t run “${commandLabel(n.command)}”. ${n.reason}`, 'warn');
         return;

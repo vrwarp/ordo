@@ -9,6 +9,7 @@ import {
   type Playlist,
   type Presentation,
 } from '@ordo/domain';
+import type { Clash } from './clash.ts';
 import type { LeftOutTexts } from '@ordo/protocol';
 import type { LibraryData } from '../lib/libraryData.ts';
 
@@ -27,6 +28,8 @@ type Common = {
   at: number;
   /** `left-out`: the hub has kept what somebody else made of it; whoever runs Booth decides (`left`). */
   state: 'waiting' | 'confirmed' | 'left-out';
+  /** Theirs was kept where both changed the same: the summary says so. */
+  let?: boolean;
 };
 /** One deck's fixed words, or one playlist's skipped items, order and hidden slides. */
 export type FixesChange = Common & {
@@ -71,6 +74,8 @@ export type SaveChange = Common & {
   /** Why the hub has not taken it (`left-out`), and in words where both changed something. */
   why?: 'changed' | 'gone' | 'refused';
   said?: string[];
+  /** Where theirs stayed (`changed`), one for each place still to be looked at. */
+  clashes?: Clash[];
   /** It is in a file that another laptop may have opened. */
   out?: boolean;
 } & WithBase;
@@ -98,6 +103,9 @@ export type WaitingItem = Pick<Waiting, 'id' | 'at' | 'state' | 'kind' | 'title'
   isNew?: boolean;
   why?: SaveChange['why'];
   said?: string[];
+  clashes?: Clash[];
+  /** Somebody looked at it and kept the hub's. */
+  let?: boolean;
 };
 export const forPage = (list: readonly Waiting[]): WaitingItem[] =>
   list.map((w) => ({
@@ -110,6 +118,8 @@ export const forPage = (list: readonly Waiting[]): WaitingItem[] =>
     ...(isSave(w)
       ? { what: w.what, of: w.entity.id, isNew: !w.base, ...(w.why ? { why: w.why, said: w.said } : {}) }
       : {}),
+    ...(isSave(w) && w.clashes ? { clashes: w.clashes } : {}),
+    ...(w.let ? { let: true } : {}),
   }));
 
 /**

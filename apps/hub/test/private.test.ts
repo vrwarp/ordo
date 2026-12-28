@@ -319,6 +319,7 @@ const ASKS: Record<string, Asks> = {
   'GET /jobs/:id': on((t) => `/jobs/${t.job}`),
   'GET /bible': nothing,
   'GET /bible/credits': nothing,
+  'GET /bible/text': nothing,
   'GET /bible/passage': () => [{ path: '/bible/passage?translation=none&ref=x' }],
   'PUT /bible/keys': () => [{ json: {} }],
   // ---- settings, files, the hub ----
@@ -370,6 +371,17 @@ const ASKS: Record<string, Asks> = {
   'GET /internal/golive/:playlistId': (t, c) => [
     { path: `/internal/golive/${c.sunday}` },
     { path: `/internal/golive/${t.deck}` },
+  ],
+  // A service of the live process: what of it is not shared with Booth is not in the answer.
+  'POST /internal/golive': (t) => [
+    {
+      json: {
+        id: 'x',
+        rev: 1,
+        name: 'x',
+        items: [{ id: 'i', kind: 'presentation', presentationId: t.deck }],
+      },
+    },
   ],
   'POST /internal/service': (t) => [
     {

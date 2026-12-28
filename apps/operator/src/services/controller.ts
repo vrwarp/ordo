@@ -1,7 +1,7 @@
 import { apiRoom, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
 import type { WeekendAnswer } from '../core/protocol.ts';
 import type { SavedHere } from '../core/waiting.ts';
-import type { LiveEvent, LiveState, ResolvedPlaylist, TimerSpec } from '@ordo/domain';
+import type { LiveEvent, LiveState, ResolvedPlaylist, Take, TimerSpec } from '@ordo/domain';
 import { settleTextEdits } from '@ordo/live-state';
 import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
@@ -398,6 +398,10 @@ export class Controller {
     this.call('goLive', playlistId, replaces);
     this.holdBakes();
   }
+  /** Something new in the running service: what is on the screens stays until the next GO, or `aside` goes up at once. */
+  take(take: Take): void {
+    this.call('take', take);
+  }
   /** W41's button: go live from the hub's saved copy of the playlist being prepared (design/29 M8). */
   goLiveFromSaved(playlistId: string): void {
     this.call('goLiveSaved', playlistId);
@@ -469,8 +473,9 @@ export class Controller {
     return this.core.saveHere(saves);
   }
 
-  decideWaiting(id: string, choice: 'ours' | 'theirs'): void {
-    this.call('decideWaiting', id, choice);
+  /** `key`: one place of it (`Clash.key`); without it all of it. */
+  decideWaiting(id: string, choice: 'ours' | 'theirs', key?: string): void {
+    this.call('decideWaiting', id, choice, key);
   }
   endService(): void {
     // Text fixes still waiting for their slide to leave the screens (it was on air to the end) are saved too.

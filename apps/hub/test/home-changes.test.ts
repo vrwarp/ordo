@@ -73,6 +73,23 @@ describe('a change sent twice counts once', () => {
     expect(again).toEqual(pl);
   });
 
+  it('one of a deck or playlist that was deleted here is refused; a new one with its id brings it back', async () => {
+    const d = await c.json<Presentation>('/presentations', { method: 'POST', json: song() });
+    const pl = await c.json<{ id: string }>('/playlists', {
+      method: 'POST',
+      json: { name: 'Sunday', items: [] },
+    });
+    for (const at of [`/presentations/${d.id}`, `/playlists/${pl.id}`])
+      expect((await c.fetch(at, { method: 'DELETE' })).ok).toBe(true);
+    const put = (at: string, json: object, change?: string) =>
+      c.fetch(at, { method: 'PUT', json, ...(change ? as(change) : {}) });
+    expect((await put(`/presentations/${d.id}`, d, 'change-20')).status).toBe(404);
+    expect((await put(`/playlists/${pl.id}`, pl, 'change-21')).status).toBe(404);
+    expect((await c.json<Presentation[]>('/presentations')).length).toBe(0);
+    const back = await c.fetch('/presentations', { method: 'POST', json: d, ...as('change-22') });
+    expect(back.ok).toBe(true);
+  });
+
   it('a picture, with the id it was used by', async () => {
     const send = () => {
       const form = new FormData();

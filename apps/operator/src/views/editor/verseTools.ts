@@ -1,16 +1,15 @@
 import { type Presentation, type Slide, type TextObject, translationLabel, verseSpan } from '@ordo/domain';
-import { fontString } from '@ordo/renderer';
 import { create } from 'zustand';
 import { toast } from '../../state/toasts.ts';
 import { lookUp } from './bibleText.ts';
 import { change, selectObject, selectSlide, startInlineEditing, useEditor } from './editorStore.ts';
 import { overQuoted } from './ops/bible.ts';
 import { pasteSlides } from './ops/clipboard.ts';
+import { measureFor } from './ops/measure.ts';
 import { deckThemeOf, inThemeOf } from './ops/deckLook.ts';
 import {
   askFor,
   mainRun,
-  type MeasureFor,
   passageSlides,
   plainPattern,
   readingBox,
@@ -38,27 +37,7 @@ export const showHover = (hover: Slide | undefined) => {
   if (useVerses.getState().hover !== hover) useVerses.setState({ hover });
 };
 
-let ctx: CanvasRenderingContext2D | null | undefined;
-/** Widths of words in the font of a box, by its main run. */
-export const measureFor: MeasureFor = (o) => {
-  const run = mainRun(o);
-  const {
-    fontFamily = o.style.fontFamily,
-    fontWeight = o.style.fontWeight,
-    fontStyle = o.style.fontStyle,
-  } = run;
-  const style = { ...o.style, fontFamily, fontWeight, fontStyle };
-  const px = o.style.fontSizePx * (run.sizeScale ?? 1);
-  const upper = o.style.transform === 'uppercase' || run.caps === 'all';
-  const extra = run.letterSpacing ?? o.style.letterSpacing;
-  const font = fontString(style, 1, px);
-  return (t) => {
-    ctx ??= document.createElement('canvas').getContext('2d');
-    if (!ctx) return t.length * px * 0.5;
-    ctx.font = font;
-    return ctx.measureText(upper ? t.toUpperCase() : t).width + t.length * extra;
-  };
-};
+export { measureFor };
 
 export const now = () => new Date().toISOString();
 

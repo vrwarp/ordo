@@ -5,7 +5,12 @@ import {
   LiveCommand,
   type LiveEvent,
   type LiveState,
+  localDigest,
+  partOf,
+  type Playlist,
   type ResolvedPlaylist,
+  type Take,
+  withTaken,
   SIZE_BUDGETS,
 } from '@ordo/domain';
 import { ADVANCE_ID, clampAt, LoopClock, refuseReport, TakenIds } from '@ordo/live-core';
@@ -103,7 +108,7 @@ export type LiveCoreDeps = {
   onChange(): void;
   onNotice(n: LiveNotice): void;
   /** Resolve a playlist from the cached library for a goLive made without the hub (throws a reason). */
-  resolveLocal?(playlistId: string): ResolvedPlaylist;
+  resolveLocal?(playlistId: string, given?: Playlist): ResolvedPlaylist;
   /** A service this computer ran has ended here. Called before anything is sent. */
   onEnded?(e: EndedHere): void;
   /** The hub has ended its copy, or had already (or somebody decided to follow it): nothing waits for it any more. */
@@ -257,6 +262,10 @@ export class LiveCore {
       return id;
     }
     if (this.authority === 'fallback') {
+      if (command.k === 'goLive' && command.take && !this.reconcile) {
+        this.takeLocal(command, command.take, id);
+        return id;
+      }
       if (command.k === 'goLive') {
         if (this.hubConnected && (this.reconcile === 'awaitState' || this.reconcile === 'ending')) {
           // The hub is back and about to take the authority (End service of a held service): the hub
@@ -576,6 +585,29 @@ export class LiveCore {
     this.applyLocal({ k: 'goLive', resolved }, id);
     this.beginHere();
     this.deps.onNotice({ kind: 'local-live', playlist: resolved.playlist.name, alone });
+  }
+
+  /** Something new in the service this computer runs (design/40 step 7), as the hub does it in its own. */
+  private takeLocal(command: LiveCommand & { k: 'goLive' }, take: Take, id: string): void {
+    const now = settleTextEdits(this.local, true);
+    const running = now.mode === 'live' ? now.resolved : undefined;
+    try {
+      if (running?.playlist.id !== command.playlistId || !this.deps.resolveLocal)
+        throw new Error('This service is not running any more.');
+      if (!this.takenIds.take(id)) return;
+      const part = this.deps.resolveLocal(running.playlist.id, partOf(running.playlist, take));
+      const resolved = withTaken(running, part, take, {
+        digest: localDigest,
+        ...(now.fixedTexts ? { fixed: now.fixedTexts } : {}),
+      });
+      const aside = take.aside ? { aside: take.aside } : {};
+      this.applyLocal({ k: 'goLive', resolved, keep: true, at: this.now(), ...aside }, id);
+      // What was said of a deck that is another one now is no longer asked for.
+      for (const key of Object.keys(this.began.was))
+        if (take.decks?.includes(key.split(' ')[0]!)) delete this.began.was[key];
+    } catch (e) {
+      this.deps.onNotice({ kind: 'rejected', id, reason: (e as Error).message, command });
+    }
   }
 
   /**

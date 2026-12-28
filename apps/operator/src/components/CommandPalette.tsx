@@ -11,6 +11,7 @@ import { rooms } from '../state/room.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { useSession } from '../state/session.ts';
+import { setUi } from '../state/ui.ts';
 import { navigate } from '../useRoute.ts';
 import { Icon, type IconName } from './Icons.tsx';
 
@@ -194,6 +195,18 @@ export function CommandPalette({
     // The same actions as the keys and buttons of the live view, so a key's name here does what the key does.
     if (canOperate && isLive) {
       items.push(
+        {
+          id: 'live-find',
+          group: 'Live',
+          title: 'Find a song or a verse…',
+          subtitle: 'On the screens now, and then back to the service',
+          icon: 'search',
+          keywords: 'bible passage show',
+          run: () => {
+            navigate({ name: 'live' });
+            setUi({ finding: true });
+          },
+        },
         {
           id: 'live-clear-slide',
           group: 'Live',

@@ -157,6 +157,7 @@ import {
   pro7TooLarge,
 } from './imports.ts';
 import { Bible } from './bible.ts';
+import { webProtestantFile } from './webProtestant.ts';
 import { Drafts } from './drafts.ts';
 import { savedByOf } from './revisions.ts';
 import { PastFiles, pastService, pastServices, playlistOfService } from './pastservices.ts';
@@ -902,6 +903,14 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   const route = routeFn(app, { paced: true });
 
   /**
+   * A change made while its computer was away from the hub (`x-ordo-change`) to what was deleted here since: whoever made it
+   * is asked, and brings it back with a POST (design/40 step 9). Any other save goes on making it again.
+   */
+  const askedOf = (req: FastifyRequest, rev: number | undefined, what: string): void => {
+    if (rev === undefined && changeOf(req)) throw notFound(what);
+  };
+
+  /**
    * Who saved: a signed-in person by their account's name (never one they typed), else the name typed in Decks
    * (design/31 W4), if any, with the booth computer it was typed on; and the session.
    */
@@ -1192,6 +1201,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // its 409 here, before the checks it could not have (the client merges and saves again, and is checked then).
     const check = () => {
       const now = lib.presentations.rev(id);
+      askedOf(req, now, 'This deck');
       if (now !== undefined && now !== rev) {
         // Without accounts, slide files the hub does not have were always asked for first.
         if (req.viewer.kind === 'all') lib.withSlideFiles(p);
@@ -1707,6 +1717,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const next = validate(PlaylistBody, { ...body, id });
     const { rev } = body;
     if (takenBefore(req, 'playlist') === id) return lib.playlists.must(id);
+    askedOf(req, lib.playlists.rev(id), 'This playlist');
     refuseFields(req, () => {
       const stored = lib.playlists.get(id);
       return stored && stored.rev === body.rev ? playlistRefusal(stored, next) : undefined;
@@ -2379,6 +2390,10 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     configured: bible.configured(),
     ...(await bible.translations()),
   }));
+  // All of the Bible that comes with ordo, for a computer that runs services without the hub (design/40 step 8).
+  route('GET', '/bible/text', 'operate', 'full', 'none', async (_req, reply) =>
+    reply.type('application/json').send(await readFile(webProtestantFile())),
+  );
   route('GET', '/bible/credits', 'decks', 'light', 'none', () => bible.credits());
   route('GET', '/bible/passage', 'decks', 'light', 'none', async (req) => {
     const q = validate(

@@ -113,6 +113,12 @@ export function checkInvariants(s: LiveState): string[] {
         v.push('waiting text fixes exceed the bound');
       else if (s.mode === 'idle' && s.pendingTextEdits.length) v.push('idle state has waiting text fixes');
     }
+    if (s.back) {
+      if (s.mode === 'idle') v.push('idle state has something shown for once');
+      else if (s.live !== undefined && s.cues[s.live]?.itemId !== s.back.itemId)
+        v.push('what is shown for once is not live');
+      inRange(s.back.cueIndex, 'the cue after what is shown for once');
+    }
     if (s.held) {
       const c = s.live === undefined ? undefined : s.cues[s.live];
       if (s.mode === 'idle') v.push('idle state has a held slide');

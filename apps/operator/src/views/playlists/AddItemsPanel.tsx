@@ -53,6 +53,8 @@ export function AddItemsPanel({
   onAddLoop,
   onCopyLoop,
   title = 'Library browser',
+  addLabel = 'Add to playlist',
+  only,
 }: {
   onAdd: (items: PlaylistItem[]) => void;
   /** Absent where a loop cannot be filled (Live). */
@@ -60,6 +62,10 @@ export function AddItemsPanel({
   /** Absent: no other playlist has a loop. */
   onCopyLoop?: () => void;
   title?: string;
+  /** What adding is called here. */
+  addLabel?: string;
+  /** Only decks and songs can be chosen. */
+  only?: 'presentation';
 }) {
   const lib = useLibrary((s) => s.data);
   const [q, setQ] = useState('');
@@ -105,7 +111,6 @@ export function AddItemsPanel({
     if (m.countdown) return onAdd([countdownItem(m)]);
     onAdd([{ id: newId(), kind: 'media', mediaId: m.id, loop: m.loop, onEnd: 'hold' }]);
   };
-  const addTitle = 'Add to playlist';
 
   return (
     <div className="add-items pl-pane pl-pane-alt">
@@ -113,17 +118,19 @@ export function AddItemsPanel({
         <div className="prop-section-title" style={{ margin: 0 }}>
           <span className="ellipsis">{title}</span>
         </div>
-        <SegmentedControl<BrowserTab>
-          size="xs"
-          ariaLabel="Insert item type"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'presentation', label: 'Slides' },
-            { value: 'media', label: 'Media' },
-            { value: 'other', label: onAddLoop ? 'Loops, timers…' : 'Timers & actions' },
-          ]}
-        />
+        {!only && (
+          <SegmentedControl<BrowserTab>
+            size="xs"
+            ariaLabel="Insert item type"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'presentation', label: 'Slides' },
+              { value: 'media', label: 'Media' },
+              { value: 'other', label: onAddLoop ? 'Loops, timers…' : 'Timers & actions' },
+            ]}
+          />
+        )}
         {tab !== 'other' && (
           <div className="row" style={{ position: 'relative' }}>
             <input
@@ -281,7 +288,7 @@ export function AddItemsPanel({
                 e,
                 [
                   {
-                    label: 'Add to playlist',
+                    label: addLabel,
                     onSelect: () => handleAddPresentation(p),
                   },
                   ...(p.arrangements.length > 1
@@ -316,7 +323,7 @@ export function AddItemsPanel({
               e,
               [
                 {
-                  label: 'Add to playlist',
+                  label: addLabel,
                   disabled: m.state !== 'ready',
                   onSelect: () => addMedia(m),
                 },
@@ -358,8 +365,8 @@ export function AddItemsPanel({
                     <button
                       type="button"
                       className="ghost icon-btn row-hover-actions"
-                      aria-label="Add"
-                      title={addTitle}
+                      aria-label={only ? addLabel : 'Add'}
+                      title={addLabel}
                       {...ownClicks}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -429,7 +436,7 @@ export function AddItemsPanel({
                   disabled={!ready}
                   title={
                     ready
-                      ? addTitle
+                      ? addLabel
                       : m.state === 'failed'
                         ? 'This file failed: see Library → Media'
                         : 'Available when processing has finished'

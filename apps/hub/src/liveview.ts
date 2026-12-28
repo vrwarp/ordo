@@ -77,7 +77,14 @@ export function servicePlaylist(
   playlistId: string,
 ): ServicePlaylist | undefined {
   const playlist = lib.playlists.get(playlistId);
-  if (!playlist) return undefined;
+  return playlist && boothRows(lib, playlist);
+}
+
+/** The rows of a playlist that Booth may show. */
+export function boothRows(
+  lib: Pick<Library, 'presentations' | 'access'>,
+  playlist: Playlist,
+): ServicePlaylist {
   return withoutDecks(playlist, (id) => whyLeftOut(lib.access, (deck) => lib.presentations.has(deck), id));
 }
 

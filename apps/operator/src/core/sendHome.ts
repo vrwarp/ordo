@@ -1,8 +1,8 @@
 import { api, ApiFailure, appHeaders } from '@ordo/client';
-import type { Media, Playlist, Presentation } from '@ordo/domain';
+import type { Media, Playlist, PlaylistItem, Presentation } from '@ordo/domain';
 import { API_PREFIX, HEADER_CHANGE, type ServiceFixesRes } from '@ordo/protocol';
 import { same } from '../lib/jsonEqual.ts';
-import { mergePlaylists } from '../lib/playlistMerge.ts';
+import type { Clash } from './clash.ts';
 import {
   type FixesChange,
   isSave,
@@ -28,6 +28,8 @@ export type SendDeps = {
   toast(text: string, kind: 'warn' | 'error'): void;
   /** A file of this computer. */
   file(hash: string): Promise<Blob | undefined>;
+  /** What people call an item of a playlist. */
+  row(it: PlaylistItem): string;
   /** The hub has it now, as this: the copy here is told before the change leaves the top of it. */
   took(s: SavedHere): void;
 };
@@ -102,58 +104,45 @@ const settle = (d: SendDeps, id: string, done: Partial<FixesChange> | Partial<Sa
 async function sendSave(d: SendDeps, w: SaveChange): Promise<void> {
   const r = w.what === 'media' ? await sendMedia(d, w) : await sendAfterGiven(d, w);
   if ('why' in r) {
-    await settle(d, w.id, { state: 'left-out', ...r });
+    await settle(d, w.id, { state: 'left-out', why: r.why });
     d.toast(
-      r.why === 'gone'
-        ? `“${w.title}” was deleted at church while this computer was away. Yours is in Changes for the hub.`
-        : `Somebody else changed “${w.title}” while this computer was away. Theirs stays; look at yours in Changes for the hub.`,
+      `“${w.title}” was deleted at church while this computer was away. Yours is in Changes for the hub.`,
       'warn',
     );
     return;
   }
   d.took({ what: w.what, entity: r.saved } as SavedHere);
-  const { merge } = await merging();
+  const { clashes } = r;
+  if (clashes?.length)
+    d.toast(
+      `Somebody at church changed the same in “${w.title}”. Theirs is there now; look at yours in Changes for the hub.`,
+      'warn',
+    );
+  const { mergeTheirs } = await import('./clash.ts');
   await d.list.update((l, id) =>
     l.map((x) => {
-      if (x.id === w.id) return { ...x, state: 'confirmed', at: d.now() } as Waiting;
+      if (x.id === w.id)
+        return {
+          ...x,
+          ...(clashes?.length ? { state: 'left-out', why: 'changed', clashes } : { state: 'confirmed' }),
+          at: d.now(),
+        } as Waiting;
       // Saved here again while this one was on its way: made from what the hub has now.
       if (x !== openSave(l, w.what, w.entity.id)) return x;
-      const m = merge(w.what, w.entity, x.entity, r.saved);
+      const m = mergeTheirs(w.what, w.entity, x.entity, r.saved);
       return (
-        m.merged
-          ? { ...x, id: id(), base: r.saved, entity: m.merged, given: undefined }
-          : // What clashes is found, and asked, when it is sent: no version of the hub's is this one.
+        m.clashes.length
+          ? // What clashes is found, and asked, when it is sent: no version of the hub's is this one.
             { ...x, id: id(), base: { ...w.entity, rev: 0 } }
+          : { ...x, id: id(), base: r.saved, entity: m.merged, given: undefined }
       ) as Waiting;
     }),
   );
 }
 
 type Any = Presentation | Playlist | Media;
-type Sent = { saved: Any } | { why: 'changed' | 'gone'; said: string[] };
-
-/** The editor's merge: only for what somebody else changed too, so it is not part of what starts with the page. */
-async function merging() {
-  const { mergeThreeWay } = await import('../views/editor/merge.ts');
-  /** Ours on top of theirs; `said`: what both changed. */
-  const merge = (
-    what: SaveChange['what'],
-    base: Any,
-    ours: Any,
-    theirs: Any,
-  ): { merged?: Any; said: string[] } => {
-    if (what === 'presentation') {
-      const r = mergeThreeWay(base as Presentation, ours as Presentation, theirs as Presentation);
-      return r.merged ? { merged: r.merged, said: [] } : { said: r.conflicts.map((c) => c.what) };
-    }
-    if (what === 'playlist') {
-      const r = mergePlaylists(base as Playlist, ours as Playlist, theirs as Playlist);
-      return r.lost ? { said: ['The same items were changed.'] } : { merged: r.merged, said: [] };
-    }
-    return { merged: ours, said: [] };
-  };
-  return { merge };
-}
+/** `clashes`: the hub has everything but these. */
+type Sent = { saved: Any; clashes?: Clash[] } | { why: 'gone' };
 
 /** Two versions with the same in them, whoever saved them and when. */
 export function sameContent(a: Any, b: Any): boolean {
@@ -167,11 +156,12 @@ async function sendAfterGiven(d: SendDeps, w: SaveChange): Promise<Sent> {
   if (!given) return sendEntity(d, w);
   const first = await sendEntity(d, { ...own, id: given.id, entity: given.entity } as SaveChange);
   if ('why' in first) return first;
-  const { merge } = await merging();
-  const m = merge(w.what, given.entity, w.entity, first.saved);
-  if (!m.merged) return { why: 'changed', said: m.said };
-  if (sameContent(m.merged, first.saved)) return first;
-  return sendEntity(d, { ...own, entity: m.merged, base: first.saved } as SaveChange);
+  const { mergeTheirs } = await import('./clash.ts');
+  const m = mergeTheirs(w.what, given.entity, w.entity, first.saved, d.row);
+  // What clashed in the earlier one is not asked: this one was made on top of it.
+  if (sameContent(m.merged, first.saved)) return { saved: first.saved, clashes: m.clashes };
+  const r = await sendEntity(d, { ...own, entity: m.merged, base: first.saved } as SaveChange);
+  return 'why' in r ? r : { ...r, clashes: [...m.clashes, ...(r.clashes ?? [])] };
 }
 
 const MAX_MERGES = 5;
@@ -183,6 +173,7 @@ async function sendEntity(d: SendDeps, w: SaveChange): Promise<Sent> {
   const headers = { [HEADER_CHANGE]: w.id };
   let { base } = w;
   let ours: Any = w.entity;
+  const clashes: Clash[] = [];
   for (let n = 0; n < MAX_MERGES; n++) {
     if (!d.may()) throw new Stopped();
     try {
@@ -196,17 +187,19 @@ async function sendEntity(d: SendDeps, w: SaveChange): Promise<Sent> {
               json: { ...ours, rev: base.rev },
             })
           : await api<Any>(`${at}?atLeast=${atLeast}`, { method: 'POST', headers, json: ours }),
+        clashes,
       };
     } catch (e) {
-      if (status(e) === 404) return { why: 'gone', said: [] };
+      if (status(e) === 404) return { why: 'gone' };
       if (status(e) !== 409) throw e;
       const theirs = await api<Any>(`${at}/${id}`);
-      if (sameContent(theirs, ours)) return { saved: theirs };
-      if (!base) return { why: 'changed', said: ['The hub has another version of it.'] };
-      const { merge } = await merging();
-      const m = merge(w.what, base, ours, theirs);
-      if (!m.merged) return { why: 'changed', said: m.said };
-      if (sameContent(theirs, m.merged)) return { saved: theirs };
+      if (sameContent(theirs, ours)) return { saved: theirs, clashes };
+      const { allOf, mergeTheirs } = await import('./clash.ts');
+      if (!base)
+        return { saved: theirs, clashes: [allOf(ours, theirs, 'The hub has another version of it', d.row)] };
+      const m = mergeTheirs(w.what, base, ours, theirs, d.row);
+      clashes.push(...m.clashes);
+      if (sameContent(theirs, m.merged)) return { saved: theirs, clashes };
       ours = m.merged;
       base = theirs as typeof base;
     }
@@ -341,7 +334,7 @@ async function sendMedia(d: SendDeps, w: SaveChange & { what: 'media' }): Promis
         : await api<Media>(`/media/${m.id}`),
     };
   } catch (e) {
-    if (status(e) === 404) return { why: 'gone', said: [] };
+    if (status(e) === 404) return { why: 'gone' };
     throw e;
   }
 }

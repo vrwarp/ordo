@@ -34,6 +34,8 @@ export type CallName =
   | 'goToSection'
   | 'clear'
   | 'goLive'
+  /** Something new in the running service, and shown at once if asked (design/40 steps 7 and 8). */
+  | 'take'
   | 'endService'
   | 'startShow'
   | 'updateShow'

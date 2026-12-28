@@ -11,6 +11,10 @@ import {
   type LiveCommand,
   type LiveEvent,
   type LiveFixes,
+  partOf,
+  resolvedSizeRefusal,
+  type Take,
+  withTaken,
   type LiveState,
   type Playlist,
   type Presentation,
@@ -37,11 +41,17 @@ import {
 import type { Logger } from 'pino';
 import { copyJson, type DeckSpan, readCopy, readCues } from './copybytes.ts';
 import { type DB, LIVE_CUES_SQL, LIVE_RESOLVED_SQL } from './db.ts';
-import { CUES_IN_WORKER_ON, GoLiveWorker, type PrepareOutput } from './golive-worker.ts';
+import { CUES_IN_WORKER_ON, GoLiveWorker, manifestDigest, type PrepareOutput } from './golive-worker.ts';
 import type { Library } from './library.ts';
 import { type FixJob, LiveAside, nameOf, type SavedFixes, type Who } from './liveaside.ts';
 import { filesIn, type Named, namedIn } from './services.ts';
-import { playlistPresentationIds, servicePlaylist, type WhyLeftOut } from './liveview.ts';
+import {
+  boothRows,
+  playlistPresentationIds,
+  type ServicePlaylist,
+  servicePlaylist,
+  type WhyLeftOut,
+} from './liveview.ts';
 
 export class LiveRejection extends Error {}
 
@@ -99,6 +109,10 @@ export interface LiveSource {
    * Go live, whenever and from whichever copy the goLive was prepared. Never throws; none when it cannot be told.
    */
   leftSince?(decks: readonly string[], playlistId: string): ReadonlyMap<string, WhyLeftOut>;
+  /** A remote source: the bundle of a few rows, for a running service that takes them (design/40 step 7). */
+  part?(playlist: Playlist): Promise<RawBundle>;
+  /** The in-process source: the same as inputs. */
+  partInputs?(playlist: Playlist): GoLiveInputs;
   /** The in-process source: the inputs, resolved on the loop (`resolve`). */
   goLiveInputs(playlistId: string): GoLiveInputs | undefined;
   /**
@@ -212,33 +226,36 @@ export function librarySource(lib: Library, keys?: () => KeysState | undefined):
       if (!k || !ids.some((id) => k.dirty(id))) return undefined;
       return k.fillNow(ids).then(() => undefined);
     },
+    partInputs: (playlist) => inputsOf(boothRows(lib, playlist)),
     goLiveInputs(playlistId) {
       const service = servicePlaylist(lib, playlistId);
-      if (!service) return undefined;
-      const s = lib.getSettings();
-      return {
-        playlist: service.playlist,
-        ...(service.leftOut.length ? { leftOut: service.leftOut } : {}),
-        presentation: (id) => lib.presentations.get(id),
-        media: (id) => lib.media.get(id),
-        file: (hash) => lib.getFile(hash),
-        // Pre-rendered slides, from the library's DB-only indexes, as the bundle route sends them to the live process.
-        slideHead: (ref) => {
-          const h = lib.slideFiles.head(ref);
-          return h ? { pages: h.pages } : undefined;
-        },
-        // a presentation whose key rows may be stale lists none: an old picture never serves as its own (W33)
-        prerenders: (id) => (dirty(id) ? [] : lib.prerenderIndex.goLive(id, (h) => lib.getFile(h)).rows),
-        prerenderKeys: (id) => (dirty(id) ? [] : lib.prerenderIndex.keySet(id)),
-        fonts: () => lib.listFonts(),
-        looks: s.looks,
-        general: s.general,
-        themes: lib.themes.list(),
-        midiPresets: s.surfaces.midiPresets,
-      };
+      return service && inputsOf(service);
     },
     settings: () => ({ outputs: lib.getSetting('outputs'), surfaces: lib.getSetting('surfaces') }),
   };
+  function inputsOf(service: ServicePlaylist): GoLiveInputs {
+    const s = lib.getSettings();
+    return {
+      playlist: service.playlist,
+      ...(service.leftOut.length ? { leftOut: service.leftOut } : {}),
+      presentation: (id) => lib.presentations.get(id),
+      media: (id) => lib.media.get(id),
+      file: (hash) => lib.getFile(hash),
+      // Pre-rendered slides, from the library's DB-only indexes, as the bundle route sends them to the live process.
+      slideHead: (ref) => {
+        const h = lib.slideFiles.head(ref);
+        return h ? { pages: h.pages } : undefined;
+      },
+      // a presentation whose key rows may be stale lists none: an old picture never serves as its own (W33)
+      prerenders: (id) => (dirty(id) ? [] : lib.prerenderIndex.goLive(id, (h) => lib.getFile(h)).rows),
+      prerenderKeys: (id) => (dirty(id) ? [] : lib.prerenderIndex.keySet(id)),
+      fonts: () => lib.listFonts(),
+      looks: s.looks,
+      general: s.general,
+      themes: lib.themes.list(),
+      midiPresets: s.surfaces.midiPresets,
+    };
+  }
 }
 
 const JOURNAL_KEEP = 5000;
@@ -268,6 +285,10 @@ export const SNAPSHOTS_PREV_KEEP = 2;
 export { AT_FUTURE_MS, AT_PAST_MS, AT_REPLACE_MS } from '@ordo/live-core';
 export { DEGRADED_MAX, quarantinePresentation, validatePlaylist };
 export type Degraded = DomainDegraded;
+
+/** What a goLive that keeps the service says besides its copy (`takeNewer`), as it goes into the journal and to every screen. */
+export const keepsJson = (e: { keep?: true; at?: number; aside?: string }): string =>
+  e.keep ? `,"keep":true,"at":${e.at}${e.aside ? `,"aside":${JSON.stringify(e.aside)}` : ''}` : '';
 
 /** Hub-authoritative live state: resolve, reduce, journal, snapshot, broadcast. */
 export class LiveService {
@@ -570,13 +591,17 @@ export class LiveService {
           break;
         }
         let rowCopy: { id: string; json: Uint8Array; object: ResolvedPlaylist } | undefined;
+        const kept =
+          isRecord(ev) && ev.keep === true && typeof ev.at === 'number'
+            ? { at: ev.at, ...(typeof ev.aside === 'string' ? { aside: ev.aside } : {}) }
+            : undefined;
         if (isRecord(ev) && ev.k === 'goLive' && typeof ev.resolvedId === 'string' && !('resolved' in ev)) {
           rowCopy = this.readCopy(ev.resolvedId, warnings);
           if (!rowCopy) {
             warnings.push(`journal row ${r.seq} names a copy that cannot be read; replay stopped`);
             break;
           }
-          ev = { k: 'goLive', resolved: rowCopy.object };
+          ev = { k: 'goLive', resolved: rowCopy.object, ...(kept ? { keep: true, ...kept } : {}) };
         }
         if (!isLiveEventShape(ev)) {
           warnings.push(`journal row ${r.seq} is not a live event; replay stopped`);
@@ -595,7 +620,7 @@ export class LiveService {
           break;
         }
         s = next;
-        if (ev.k === 'goLive') restoredCopy = rowCopy;
+        if (ev.k === 'goLive') restoredCopy = kept ? undefined : rowCopy;
         else if (ev.k === 'endService') restoredCopy = undefined;
         if (ev.k === 'goLive' || ev.k === 'endService') restoredCues = undefined;
         replayed++;
@@ -945,15 +970,11 @@ export class LiveService {
    * goes live. Missing presentations, media that is not ready and a service past GOLIVE_MAX_BYTES (W58) still
    * refuse the goLive. Throws LiveRejection.
    */
-  resolve(playlistId: string): ResolvedPlaylist {
+  resolve(playlistId: string, given?: GoLiveInputs): ResolvedPlaylist {
     try {
-      return resolvePlaylist(this.source.goLiveInputs(playlistId), playlistId, {
+      return resolvePlaylist(given ?? this.source.goLiveInputs(playlistId), playlistId, {
         ...this.pictureOptions(),
-        digest: (parts) => {
-          const h = createHash('sha256');
-          for (const p of parts) h.update(p);
-          return h.digest('hex').slice(0, 24);
-        },
+        digest: manifestDigest,
         warn: (message, detail) => this.log.warn(detail ?? {}, message),
       });
     } catch (e) {
@@ -982,6 +1003,47 @@ export class LiveService {
     return this.source.settings().surfaces.messagePresets ?? [];
   }
 
+  /** What `take` needs of the library, as a playlist: only while this playlist is the one that runs. */
+  private partFor(playlistId: string, take: Take): Playlist {
+    const running = this.state.mode === 'live' ? this.state.resolved : undefined;
+    if (running?.playlist.id !== playlistId) throw new LiveRejection('This service is not running any more.');
+    return partOf(running.playlist, take);
+  }
+
+  /** The running copy, as it is by now, with what `take` brings (`withTaken`): the event every screen gets. */
+  private takeEvent(playlistId: string, take: Take, part: ResolvedPlaylist): LiveEvent {
+    this.partFor(playlistId, take);
+    const now = settleTextEdits(this.state, true);
+    try {
+      const resolved = withTaken(now.resolved!, part, take, {
+        digest: manifestDigest,
+        ...(now.fixedTexts ? { fixed: now.fixedTexts } : {}),
+      });
+      // What it is changed from, for End service: what was taken is as it came, and nobody's fix.
+      if (this.wentLive) this.taking = withTaken(this.wentLive, part, take, { digest: manifestDigest });
+      const { aside } = take;
+      return { k: 'goLive', resolved, keep: true, at: this.now(), ...(aside ? { aside } : {}) };
+    } catch (e) {
+      if (e instanceof GoLiveRejection) throw new LiveRejection(e.message);
+      throw e;
+    }
+  }
+  private taking?: ResolvedPlaylist;
+
+  /** `take` prepared beside the running service, as a goLive is (a remote source). */
+  private async takePrepared(playlistId: string, take: Take, origin: Origin): Promise<number> {
+    const part = this.partFor(playlistId, take);
+    const bundle = await this.source.part!(part);
+    const r = await this.asOfNow(playlistId, await this.check(playlistId, bundle, false));
+    if (!r.ok) throw new LiveRejection(r.reason);
+    return this.enqueue(() => {
+      const size = resolvedSizeRefusal((this.resolvedCopy()?.json.byteLength ?? 0) + r.buffer.byteLength);
+      if (size) throw new LiveRejection(size);
+      const event = this.takeEvent(playlistId, take, readCopy(r.buffer, r.deckSpans));
+      return this.apply(event, origin.id, undefined, 'who' in origin ? origin.who : undefined);
+    });
+  }
+
   /** Validate a command against its origin and turn it into a reducer event. */
   toEvent(cmd: LiveCommand | LiveEvent, origin: Origin): LiveEvent {
     if (origin.role === 'output' || origin.role === 'stage') {
@@ -995,6 +1057,10 @@ export class LiveService {
     if (cmd.k === 'goLive') {
       if (!('playlistId' in cmd) || 'resolved' in cmd)
         throw new LiveRejection('goLive must carry only playlistId; the hub resolves it');
+      if (cmd.take) {
+        const part = this.source.partInputs?.(this.partFor(cmd.playlistId, cmd.take));
+        return this.takeEvent(cmd.playlistId, cmd.take, this.resolve(cmd.playlistId, part));
+      }
       this.refuseOther(cmd.playlistId, cmd.replaces);
       return { k: 'goLive', resolved: this.resolve(cmd.playlistId) };
     }
@@ -1207,6 +1273,8 @@ export class LiveService {
    */
   submitQueued(cmd: LiveCommand | LiveEvent, origin: Origin): Promise<number> {
     const trusted = origin.role === 'operate' || origin.role === 'system';
+    if (cmd.k === 'goLive' && 'playlistId' in cmd && cmd.take && this.source.part && trusted)
+      return this.takePrepared(cmd.playlistId, cmd.take, origin);
     if (cmd.k === 'goLive' && 'playlistId' in cmd && !('resolved' in cmd) && this.source.bundle && trusted) {
       const playlistId = cmd.playlistId;
       const gen = this.goLiveGen;
@@ -1638,7 +1706,9 @@ export class LiveService {
       event.k === 'goLive' && made
         ? startedWith(this.state, event.resolved, made)
         : reduce(this.state, event);
-    if (event.k === 'goLive' || event.k === 'endService') {
+    const newer = event.k === 'goLive' && !!event.keep;
+    if (newer) this.tookNewer(before);
+    else if (event.k === 'goLive' || event.k === 'endService') {
       this.changedBy = undefined;
       this.saved = { decks: new Map() };
     }
@@ -1651,7 +1721,7 @@ export class LiveService {
       const files = filesIn(JSON.stringify(event));
       if (files.length) this.aside.tell({ t: 'more', id: service, files });
     }
-    if (event.k === 'goLive') {
+    if (event.k === 'goLive' && !newer) {
       this.wentLive = this.state.resolved;
       this.noteStart(who, this.now(), prepared?.named);
     } else if (event.k === 'endService') {
@@ -1686,7 +1756,9 @@ export class LiveService {
           seq,
           this.now(),
           id ?? null,
-          copy ? `${JOURNAL_GOLIVE_HEAD}${copy.id}"}` : JSON.stringify(event),
+          copy
+            ? `${JOURNAL_GOLIVE_HEAD}${copy.id}"${event.k === 'goLive' ? keepsJson(event) : ''}}`
+            : JSON.stringify(event),
         );
       if (seq % 500 === 0) this.db.prepare(`DELETE FROM live_journal WHERE seq < ?`).run(seq - JOURNAL_KEEP);
       this.dirty = true;
@@ -1701,6 +1773,21 @@ export class LiveService {
     for (const l of this.deltaListeners) l({ seq, fromSeq, event, id, ...(copy ? { copy } : {}) });
     this.loop.arm();
     return seq;
+  }
+
+  /** Something new was taken into the running service (`withTaken`): what it is compared with, and its record. */
+  private tookNewer(before: ResolvedPlaylist | undefined): void {
+    const { taking } = this;
+    this.taking = undefined;
+    const now = this.state.resolved;
+    if (!now || now === before) return;
+    if (taking) this.wentLive = taking;
+    for (const id of this.saved.decks.keys())
+      if (now.presentations[id]?.rev !== before?.presentations[id]?.rev) this.saved.decks.delete(id);
+    const id = this.aside.started?.id;
+    const had = new Set(before?.files.map((f) => f.hash));
+    const files = now.files.flatMap((f) => (had.has(f.hash) ? [] : [f.hash]));
+    if (id && files.length) this.aside.tell({ t: 'more', id, files });
   }
 
   /**

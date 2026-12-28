@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import type { SessionReady } from '../../core/ready.ts';
 import { readyLine, unsavedScreens } from '../../lib/readyLine.ts';
+import { keepBible, useBibleHere } from '../../services/bibleHere.ts';
 import { controller } from '../../services/controller.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
@@ -34,10 +35,12 @@ export function ReadyDialog({ onClose }: { onClose: () => void }) {
     // Asked for at a click: some browsers put the question to the person.
     void navigator.storage?.persist?.().then(setSafe, () => undefined);
     controller()?.readyGet();
+    void keepBible();
   };
   const outputs = useLibrary((s) => s.data.settings.outputs);
   const saved = useLive((s) => s.screensSaved);
   const unsaved = unsavedScreens(outputs, saved);
+  const bible = useBibleHere((s) => s.kept);
   const line = ready && readyLine(ready, unsaved);
   const busy = !!ready?.at;
   return (
@@ -92,6 +95,12 @@ export function ReadyDialog({ onClose }: { onClose: () => void }) {
           name="Booth itself"
           yes="Opens without the hub"
           no="Not saved yet: reload this page once while the hub is there"
+        />
+        <Check
+          ok={bible}
+          name="Bible"
+          yes="World English Bible, kept on this computer"
+          no="Not kept yet: it is fetched while Booth is open and the hub is there"
         />
         <Check
           ok={!unsaved.length}

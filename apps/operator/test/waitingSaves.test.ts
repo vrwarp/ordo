@@ -35,6 +35,7 @@ vi.mock('@ordo/client', async (orig) => ({
 const { ApiFailure } = await import('@ordo/client');
 const { emptyLibrary } = await import('../src/core/libraryStore.ts');
 const { addedFixes, addedSave, isSave, WaitingList, withWaiting } = await import('../src/core/waiting.ts');
+const { decided } = await import('../src/core/decide.ts');
 const { sendWaiting } = await import('../src/core/sendHome.ts');
 
 const FILE = 'a'.repeat(64);
@@ -257,6 +258,50 @@ describe('sending it to the hub', () => {
     await sender(l2).send();
     expect(l2.list[0]).toMatchObject({ state: 'left-out', why: 'gone' });
     for (const x of [l, l2]) x.dispose();
+  });
+
+  it('sends what fits when one line clashes, and ours for that line alone once somebody takes it', async () => {
+    const l = list();
+    await save(l, deck('ours', 4, 'p', 'only ours'), deck('one'));
+    let hubs = deck('theirs', 9);
+    answer = (c) => {
+      if (c.method === 'GET') return hubs;
+      if ((c.json as Presentation).rev !== hubs.rev) throw new ApiFailure(409, 'conflict', 'changed');
+      hubs = { ...(c.json as Presentation), rev: hubs.rev + 1 };
+      return hubs;
+    };
+    const t = sender(l);
+    await t.send();
+    expect(words(hubs)).toEqual(['theirs', 'only ours']);
+    const [w] = l.list;
+    if (!w || !isSave(w)) throw new Error('no save');
+    expect(w.clashes).toMatchObject([{ slideId: 'sl1', ours: { text: 'ours' }, theirs: { text: 'theirs' } }]);
+    const kept = decided(l.list, w.id, 'theirs', w.clashes![0]!.key, hubs, Date.now(), () => 'n');
+    expect(kept).toMatchObject([{ state: 'confirmed', let: true }]);
+    // Church goes on with it in the meantime: only the line that was asked about is ours.
+    hubs = { ...hubs, title: 'Another title', rev: 20 };
+    await l.update((x) => decided(x, w.id, 'ours', w.clashes![0]!.key, hubs, Date.now(), () => 'n'));
+    await t.send();
+    expect([hubs.title, ...words(hubs)]).toEqual(['Another title', 'ours', 'only ours']);
+    expect(l.list.map((x) => x.state)).toEqual(['confirmed', 'confirmed']);
+    l.dispose();
+  });
+
+  it('puts back what was deleted at church when somebody says so', async () => {
+    const l = list();
+    await save(l, deck('ours', 4), deck('one'));
+    answer = (c) => {
+      if (c.method === 'PUT') throw new ApiFailure(404, 'not_found', 'gone');
+      return c.json;
+    };
+    const t = sender(l);
+    await t.send();
+    expect(l.list[0]).toMatchObject({ state: 'left-out', why: 'gone' });
+    await l.update((x) => decided(x, l.list[0]!.id, 'ours', undefined, undefined, Date.now(), () => 'n'));
+    await t.send();
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', json: { id: 'p' } });
+    expect(l.list.every((x) => x.state === 'confirmed')).toBe(true);
+    l.dispose();
   });
 
   it('goes on with what was saved here while it was being sent', async () => {

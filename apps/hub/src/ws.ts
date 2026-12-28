@@ -28,7 +28,7 @@ import { type AccessNotice, mayBooth, viewerOf } from './access.ts';
 import { type Audience, AudienceFrames, audienceOf } from './audience.ts';
 import type { Change } from './library.ts';
 import { HELLO_PACING_ON, StatePacer } from './hello-pacing.ts';
-import { LiveRejection, type LiveService } from './live.ts';
+import { keepsJson, LiveRejection, type LiveService } from './live.ts';
 import { originAllowed } from './net.ts';
 
 export const QUEUE_LIMIT = 100;
@@ -763,7 +763,8 @@ export class SocketHub {
     const idPart = d.id === undefined ? '' : `"id":${JSON.stringify(d.id)},`;
     const copyId = this.byRef ? `"resolvedId":"${d.copy.id}",` : '';
     const service = this.live.service ? `"service":${JSON.stringify(this.live.service)},` : '';
-    const lead = `{"t":"live.delta","v":${PROTOCOL_VERSION},"seq":${d.seq},"fromSeq":${d.fromSeq},${idPart}${copyId}${service}"event":{"k":"goLive","resolved":`;
+    const newer = keepsJson(d.event as Parameters<typeof keepsJson>[0]);
+    const lead = `{"t":"live.delta","v":${PROTOCOL_VERSION},"seq":${d.seq},"fromSeq":${d.fromSeq},${idPart}${copyId}${service}"event":{"k":"goLive"${newer},"resolved":`;
     return Buffer.concat([Buffer.from(lead), d.copy.json, Buffer.from('}}')]);
   }
 

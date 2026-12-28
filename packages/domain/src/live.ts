@@ -11,6 +11,7 @@ import {
   type MidiCue,
   MidiPreset,
   Playlist,
+  PlaylistItem,
   Presentation,
   TimerSpec,
   type Transition,
@@ -56,6 +57,8 @@ export const STALE_PICTURES_MAX = 4_096;
  * fix that would pass it is refused.
  */
 export const PENDING_TEXT_EDITS_MAX = 64;
+/** Boxes whose words were fixed that a service remembers (`LiveState.fixedTexts`): the newest. */
+export const FIXED_TEXTS_MAX = 500;
 
 /** One entry of the service cache manifest. Content addressed by sha256. */
 export const ManifestFile = z.object({ hash: z.string(), bytes: z.number().int(), mime: z.string() });
@@ -244,6 +247,8 @@ export type MediaContent = {
   startedAt: number;
   /** Position in ms when paused or ended. */
   positionMs: number;
+  /** As `AudioContent.keyCue`. */
+  keyCue?: number;
   /** A slide cue's video: the ImageObject of slide `cueIndex` it plays in (design/27 §7.2). */
   objectId?: string;
 };
@@ -346,6 +351,11 @@ export type LiveState = {
   /** The slide on air as it was before **Update show** changed the deck under it. Going to a slide ends it. */
   held?: HeldSlide;
   /**
+   * What is shown for once over the service (`Take.aside`, design/40 step 8): the item, and the cue that comes after its last
+   * and before its first. Going to any other item ends it, and Next passes over the item from then on.
+   */
+  back?: { itemId: Id; cueIndex: number };
+  /**
    * design/29 §1.7: pictures the go-live bake made during the service (`prerender.add`, the hub's), newest last,
    * at most `PRERENDERED_MAX`; `resolved` stays as it went live. Absent until the first; cleared at End service.
    */
@@ -369,6 +379,11 @@ export type LiveState = {
    * them to the library with the fixes already made.
    */
   pendingTextEdits?: { presentationId: Id; slideId: Id; objectId: Id; text: string }[];
+  /**
+   * design/40 step 7: the boxes whose words were fixed since the service began. A newer version that takes the deck's place
+   * may not have the fix, and then somebody is told. Cleared at End service.
+   */
+  fixedTexts?: { presentationId: Id; slideId: Id; objectId: Id }[];
 };
 
 /** Hub ms; clients derive it from a clock-offset estimate, so it need not be an integer. */
@@ -392,6 +407,8 @@ const CLIENT_EVENTS = [
       resolved: ResolvedPlaylist,
       keep: z.literal(true).optional(),
       at: at.optional(),
+      /** With `keep`: this item of `resolved` goes on the screens now (`LiveState.back`). */
+      aside: Id.optional(),
     })
     .strict(),
   z.object({ k: z.literal('endService'), at }).strict(),
@@ -486,12 +503,30 @@ export type LiveEvent = z.infer<typeof LiveEvent>;
  * `prerender.add`, which only the hub applies (design/29 §1.11): a protocol `live.event` or a POST /live/events
  * carrying it is refused at its parse.
  */
+/**
+ * Something new in the running service (design/40 step 7, `withTaken`): an item to show after `after` (absent: first), or
+ * in the place of the one with its id; and decks to be shown as the library has them now.
+ */
+export const Take = z
+  .object({
+    items: z
+      .array(z.object({ item: PlaylistItem, after: Id.optional() }).strict())
+      .max(100)
+      .optional(),
+    decks: z.array(Id).max(100).optional(),
+    /** The one of `items` that goes on the screens now, for once: after it the service goes on where it was. */
+    aside: Id.optional(),
+  })
+  .strict();
+export type Take = z.infer<typeof Take>;
 export const GoLiveCommand = z
   .object({
     k: z.literal('goLive'),
     playlistId: Id,
     /** The playlist this one takes the place of. While another one is live, going live is refused without its id. */
     replaces: Id.optional(),
+    /** The playlist is live, and only this is taken into it: what is on the screens stays until the next GO. */
+    take: Take.optional(),
   })
   .strict();
 export const LiveCommand = z.union([GoLiveCommand, z.discriminatedUnion('k', [...CLIENT_EVENTS])]);

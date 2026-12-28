@@ -1,5 +1,6 @@
 import { DEMO } from '@ordo/client';
 import { installAway } from './away.ts';
+import { installBibleCopy } from './bibleHere.ts';
 import { installCacheCheck } from './cacheCheck.ts';
 import { useLive } from '../state/live.ts';
 import type { Controller } from './controller.ts';
@@ -24,6 +25,7 @@ export function installOperate(ctl: Controller): () => void {
   installSurfaces(ctl);
   const offCacheCheck = installCacheCheck();
   const offAway = DEMO ? undefined : installAway((saves) => ctl.saveHere(saves));
+  const offBible = DEMO ? undefined : installBibleCopy();
   reacquireOnGesture();
   // A booth computer does not lock itself while its output windows are open; after a reload of this tab, those the hub
   // still sees.
@@ -35,6 +37,7 @@ export function installOperate(ctl: Controller): () => void {
   return () => {
     offCacheCheck();
     offAway?.();
+    offBible?.();
   };
 }
 

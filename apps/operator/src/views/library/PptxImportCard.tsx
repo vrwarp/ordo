@@ -1,4 +1,4 @@
-import type { Presentation } from '@ordo/domain';
+import { newId, type Presentation } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import { useAppMode } from '../../components/appMode.ts';
 import { JobProgress } from '../../components/JobProgress.tsx';
@@ -19,10 +19,12 @@ import {
   splitLine,
   wholeLine,
 } from '../../lib/pptxImport.ts';
+import { itemTitle } from '../../lib/playlistItems.ts';
 import { rasterLines } from '../../lib/pptxRaster.ts';
 import { useDeviceCanBake } from '../../services/bakeGate.ts';
 import { jobResultPresentationId, useJob } from '../../services/jobs.ts';
 import { useLibrary } from '../../state/library.ts';
+import { useLive } from '../../state/live.ts';
 import { navigate } from '../../useRoute.ts';
 import { ImportMissingFonts } from './Pro7MissingFonts.tsx';
 
@@ -46,6 +48,7 @@ export function PptxImportCard({ id, title }: { id: string; title: string }) {
   const pid = result?.presentationId;
   const presentation = useLibrary((s) => (pid ? s.data.presentations.find((p) => p.id === pid) : undefined));
   const deviceCanBake = useDeviceCanBake();
+  const after = useOnAir();
   return (
     <PptxImportCardView
       title={title}
@@ -57,8 +60,32 @@ export function PptxImportCard({ id, title }: { id: string; title: string }) {
       presentation={presentation}
       deviceCanBake={deviceCanBake}
       onOpen={(p) => navigate({ name: 'edit', id: p })}
+      after={after}
+      onAdd={(p) => void intoService(p, after)}
     />
   );
+}
+
+/** Slides that come while the service runs go into it from here (design/40 step 7). */
+function useOnAir(): { id: string; title: string } | undefined {
+  const { decks } = useAppMode();
+  const id = useLive((s) =>
+    s.state.mode === 'live' ? s.state.cues[s.state.live ?? s.state.armed ?? 0]?.itemId : undefined,
+  );
+  const title = useLive((s) => {
+    const { resolved } = s.state;
+    const it = resolved?.playlist.items.find((x) => x.id === id);
+    return it && resolved
+      ? itemTitle(it, { presentation: (p) => resolved.presentations[p], media: (m) => resolved.media[m] })
+      : undefined;
+  });
+  return !decks && id && title !== undefined ? { id, title } : undefined;
+}
+
+async function intoService(presentationId: string, after: { id: string } | undefined): Promise<void> {
+  const { addToService } = await import('../../services/takeLive.ts');
+  await addToService([{ id: newId(), kind: 'presentation', presentationId }], after?.id);
+  navigate({ name: 'live' });
 }
 
 export function PptxImportCardView(props: {
@@ -72,6 +99,9 @@ export function PptxImportCardView(props: {
   /** W2: false when this device cannot make the pictures of the slides kept whole (the line says where they are made). */
   deviceCanBake?: boolean;
   onOpen(presentationId: string): void;
+  /** The item of the running service that is on the screens; absent: none runs from here. */
+  after?: { id: string; title: string };
+  onAdd?(presentationId: string): void;
 }) {
   const { job, result, fallback, fallbackJob } = props;
   const state = job?.state ?? 'queued';
@@ -110,6 +140,17 @@ export function PptxImportCardView(props: {
           <button type="button" className="small primary" onClick={() => props.onOpen(pid)}>
             Edit
           </button>
+          {props.after && (
+            <button
+              type="button"
+              className="small"
+              title="What is on the screens stays until the next GO"
+              data-import-add
+              onClick={() => props.onAdd?.(pid)}
+            >
+              Add to this service, after “{props.after.title}”
+            </button>
+          )}
         </div>
       )}
       <JobLog job={job} />

@@ -89,6 +89,8 @@ export type LocalHubEnv = {
   isSeed(hash: string): boolean;
   /** Where the site's own files are (`demo/files/`, `demo/web-protestant.json`). */
   site(path: string): URL;
+  /** The Bible that comes with ordo, where this keeps its own copy. */
+  bible?(): Promise<Response>;
   /** The demo's reset. */
   clear?(): Promise<void>;
   /** This is Booth, and its hub is away. */
@@ -826,7 +828,7 @@ async function biblePassage(url: URL): Promise<Res> {
   if (!ref)
     return fail(400, 'bad_request', 'That is not a passage ordo can read. Write it like “John 3:16-18”.');
   if (url.searchParams.get('translation') !== WEB_PROTESTANT) return notInDemo('Another translation');
-  bibleText ??= fetch(env.site('demo/web-protestant.json'))
+  bibleText ??= (env.bible?.() ?? fetch(env.site('demo/web-protestant.json')))
     .then((r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return r.json() as Promise<WebProtestantText>;

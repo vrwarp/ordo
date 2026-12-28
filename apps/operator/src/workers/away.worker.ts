@@ -11,6 +11,7 @@ import type { LibrarySnapshot } from '@ordo/protocol';
 import type { LibPatch } from '../core/protocol.ts';
 import { applyLibPatch, emptyLibrary } from '../core/libraryStore.ts';
 import type { SavedHere } from '../core/waiting.ts';
+import { keptBible } from '../lib/bibleCopy.ts';
 
 export type AwayIn = {
   id: number;
@@ -67,6 +68,7 @@ setLocalHub({
   // Kept: something else here may use it, and room is made when files are downloaded.
   deleteFile: async () => undefined,
   isSeed: () => true,
+  bible: async () => (await keptBible()) ?? Response.error(),
   site: (path) => new URL(`/${path}`, self.location.origin),
 });
 

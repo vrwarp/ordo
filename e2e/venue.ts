@@ -1,4 +1,11 @@
-import { type APIRequestContext, type BrowserContext, chromium, expect, type Page } from '@playwright/test';
+import {
+  type APIRequestContext,
+  type BrowserContext,
+  chromium,
+  expect,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { deflateSync } from 'node:zlib';
@@ -217,10 +224,20 @@ export class Laptop {
     return this.page.locator('[data-slide-grid-pane] .thumb').nth(cue);
   }
 
+  /** An entry of the menu under a right click. A menu closes when the page under it still scrolls, so it may take two. */
+  private async menuOf(what: Locator, item: RegExp): Promise<void> {
+    const entry = this.page.getByRole('menuitem', { name: item });
+    await expect(async () => {
+      await what.click({ button: 'right' });
+      await expect(entry).toBeVisible({ timeout: 1000 });
+      await this.page.waitForTimeout(100);
+      await entry.click({ timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
+  }
+
   async slideMenu(cue: number, item: RegExp): Promise<void> {
     await this.page.bringToFront();
-    await this.slide(cue).click({ button: 'right' });
-    await this.page.getByRole('menuitem', { name: item }).click();
+    await this.menuOf(this.slide(cue), item);
   }
 
   /** The words of a slide fixed on the Live page while the service runs. Answers what they were. */
@@ -270,6 +287,30 @@ export class Laptop {
     await expect(row).toBeVisible({ timeout: 15_000 });
     await row.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(this.page.getByText(title, { exact: true }).nth(1)).toBeVisible();
+  }
+
+  /** Into the service that runs, after the item named `after`. */
+  async addNow(after: string, title: string): Promise<void> {
+    await this.page.locator('.pl-pane .vrow', { hasText: after }).first().click();
+    await this.page.locator('[data-live-add-toggle]').click();
+    await this.choose(title);
+    await this.page.locator('[data-live-add-toggle]').click();
+    await expect(this.page.locator('.pl-pane .vrow', { hasText: title })).toHaveCount(1, { timeout: 20_000 });
+  }
+
+  /** "Replace with…" on an item of the service that runs. */
+  async replaceNow(was: string, by: string): Promise<void> {
+    await this.menuOf(this.page.locator('.pl-pane .vrow', { hasText: was }).first(), /^Replace with…/);
+    await this.choose(by, 'Replace with this');
+    await expect(this.page.locator('.pl-pane .vrow', { hasText: by })).toHaveCount(1, { timeout: 20_000 });
+  }
+
+  private async choose(title: string, button = 'Add'): Promise<void> {
+    const list = this.page.locator('[data-live-add-popover]');
+    await list.getByPlaceholder(/Search title/).fill(title);
+    const row = list.locator('.vrow', { hasText: title }).first();
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await row.getByRole('button', { name: button, exact: true }).click();
   }
 
   /** "New song", from its words. */
