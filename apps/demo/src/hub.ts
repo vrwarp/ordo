@@ -54,6 +54,7 @@ import { initialState } from '@ordo/live-state';
 import { pro7FontReport } from '../../hub/src/pro7Fonts.ts';
 import { importAgain, NOTHING_KEPT, type Pro7Kept, withFolder, withoutFolder } from './pro7.ts';
 import { clearAll, deleteFile, getDoc, getFile, putDoc, putFile } from './store.ts';
+import { videoHasSound } from './videoSound.ts';
 import {
   type HubCapabilities,
   type Job,
@@ -238,6 +239,7 @@ async function mediaFromBlob(
     updatedAt: nowIso(),
   };
   if (kind !== 'image') m.delivery = ref;
+  if (kind === 'video' && (await videoHasSound(blob))) m.audio = { gainDb: 0 };
   if (isSvgMime(mime)) {
     // The size outputs draw it at (design/26): a service worker cannot decode an SVG.
     const size = svgRasterSizeFor(
