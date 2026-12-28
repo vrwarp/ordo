@@ -157,7 +157,9 @@ export class Ipads {
         this.links.set(device, link);
         this.give(device, link);
         old?.close();
-        if (this.shown === link) void this.showCode();
+        if (this.shown !== link) return;
+        useIpads.setState({ met: device });
+        void this.showCode();
       },
       onStranger: () => {
         if (this.shown !== link) return;
@@ -192,20 +194,24 @@ export class Ipads {
   hideCode(): void {
     if (this.shown && !this.shown.proven) this.shown.close();
     this.shown = undefined;
-    useIpads.setState({ code: undefined, codeError: undefined });
+    useIpads.setState({ code: undefined, codeError: undefined, met: undefined });
   }
 
-  /** What this computer's camera read off an iPad. */
-  async read(text: string): Promise<void> {
+  /** What this computer's camera read off an iPad, or its microphone heard. True: it is the answer, and the two connect. */
+  async read(text: string): Promise<boolean> {
     const code = readCode(text);
-    if (!code?.to || !this.shown) return;
+    if (!code?.to || !this.shown) return false;
     const known = !!this.kept.ipads[code.from];
-    if (known && (await this.shown.accept(code))) return useIpads.setState({ codeError: undefined });
+    if (known && (await this.shown.accept(code))) {
+      useIpads.setState({ codeError: undefined });
+      return true;
+    }
     useIpads.setState({
       codeError: known
         ? 'That was the answer to an earlier code. Hold the iPad to this one again.'
         : 'That iPad is not paired with this computer.',
     });
+    return false;
   }
 
   /** Tests: the connection is gone, as when the router is switched off. */

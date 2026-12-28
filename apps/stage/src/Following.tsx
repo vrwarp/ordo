@@ -29,7 +29,7 @@ export function Following({ host, bus }: { host: StageHost; bus: Bus }) {
           <b>Out of date.</b> This screen does not follow the booth.
         </span>
         <button type="button" onClick={() => setOpen(true)}>
-          Connect with a code
+          Connect
         </button>
       </div>
       {open && (

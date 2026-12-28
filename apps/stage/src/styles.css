@@ -602,6 +602,9 @@ body:has([data-lectern-view]) .fs-prompt {
   transform: translateX(-50%);
   z-index: 99991;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
   align-items: center;
   gap: 16px;
   max-width: calc(100vw - 40px);
@@ -661,6 +664,47 @@ body:has([data-lectern-view]) .fs-prompt {
   align-items: center;
   justify-content: center;
   gap: 20px;
+}
+.connect-ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+}
+.connect .connect-ways button {
+  flex: 0 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  background: #1f2937;
+  color: #f8fafc;
+  text-align: left;
+  font-weight: 400;
+}
+.connect-ways b {
+  font-size: 21px;
+}
+.connect-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.connect-check .sound-meter {
+  width: 260px;
+}
+.connect-check output {
+  min-width: 64px;
+}
+.connect-check button:disabled {
+  opacity: 0.4;
+}
+.sound-meter {
+  height: 12px;
+  border-radius: 999px;
+  background: linear-gradient(#22c55e, #22c55e) 0 / calc(var(--level, 0) * 100%) 100% no-repeat #1f2937;
 }
 .connect video {
   width: min(38vw, 420px);
