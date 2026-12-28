@@ -23,6 +23,7 @@ import {
   sectionsOfItem,
   songTitleSlide,
   nextCountdownTurn,
+  withDeck,
   withoutFitHold,
 } from '@ordo/domain';
 import { carry, letGo } from './carry.ts';
@@ -70,23 +71,31 @@ export function reduce(prev: LiveState, e: LiveEvent): LiveState {
   return s.pendingTextEdits?.length ? settleTextEdits(s) : s;
 }
 
+/** What a goLive of `resolved` makes of `prev`, its cue list (`expandCues`) already made: the hub's worker makes it. */
+export function startedWith(prev: LiveState, resolved: ResolvedPlaylist, cues: Cue[]): LiveState {
+  return {
+    ...initialState(),
+    ...turnOf(prev),
+    seq: prev.seq + 1,
+    mode: 'live',
+    resolved,
+    cues,
+    armed: nextShownCue(cues, -1),
+  };
+}
+
+/** The cues of a changed copy of what is live; those of decks nobody has read stay (a held slide has a cue of its own). */
+function changedCues(s: LiveState, next: ResolvedPlaylist): Cue[] {
+  return expandCues(next, s.held || !s.resolved ? undefined : { resolved: s.resolved, cues: s.cues });
+}
+
 function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
   const seq = prev.seq + 1;
   const s: LiveState = { ...prev, seq };
   switch (e.k) {
     case 'goLive': {
       if (e.keep) return takeNewer(s, e.resolved, e.at ?? 0);
-      const base = initialState();
-      const cues = expandCues(e.resolved);
-      return {
-        ...base,
-        ...turnOf(s),
-        seq,
-        mode: 'live',
-        resolved: e.resolved,
-        cues,
-        armed: nextShownCue(cues, -1),
-      };
+      return startedWith(prev, e.resolved, expandCues(e.resolved));
     }
     case 'endService': {
       const base = initialState();
@@ -452,7 +461,7 @@ function applyItemSkip(s: LiveState, itemId: string, skipped: boolean): LiveStat
       items: items.map((it, i) => (i === itemIndex ? nextItem : it)),
     },
   };
-  const cues = expandCues(nextResolved);
+  const cues = changedCues(s, nextResolved);
   return { ...s, resolved: nextResolved, cues, armed: rearm(s, cues, s.live) };
 }
 
@@ -474,7 +483,7 @@ function applyItemArrange(s: LiveState, itemId: string, sections: string[] | nul
       }),
     },
   };
-  const newCues = expandCues(nextResolved);
+  const newCues = changedCues(s, nextResolved);
   const oldCount = s.cues.filter((c) => c.itemIndex === itemIndex).length;
   const newCount = newCues.filter((c) => c.itemIndex === itemIndex).length;
   const delta = newCount - oldCount;
@@ -537,7 +546,7 @@ function applyItemHideSlides(s: LiveState, itemId: string, hiddenSlides: string[
       }),
     },
   };
-  const cues = expandCues(nextResolved);
+  const cues = changedCues(s, nextResolved);
   return { ...s, resolved: nextResolved, cues, armed: rearm(s, cues, s.live) };
 }
 
@@ -657,12 +666,9 @@ function editTextNow(s: LiveState, e: TextEdit): LiveState {
   if (stale.length > STALE_PICTURES_MAX) return s;
   const nextResolved: ResolvedPlaylist = {
     ...s.resolved,
-    presentations: {
-      ...s.resolved.presentations,
-      [presentationId]: { ...pres, sections },
-    },
+    presentations: withDeck(s.resolved.presentations, presentationId, { ...pres, sections }),
   };
-  const cues = expandCues(nextResolved);
+  const cues = changedCues(s, nextResolved);
   return {
     ...s,
     resolved: nextResolved,
@@ -701,7 +707,7 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
           items: items.map((it, i) => (i === cue!.itemIndex ? unskipped : it)),
         },
       };
-      const cues = expandCues(nextResolved);
+      const cues = changedCues(base, nextResolved);
       base = { ...base, resolved: nextResolved, cues };
       cue = cues[index]!;
     }

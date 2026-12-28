@@ -53,10 +53,17 @@ const textsOf = (p: Presentation): FixedText[] =>
  */
 export function liveFixesOf(
   now: ResolvedPlaylist,
-  was: { playlist?: Playlist; deck: (id: string) => Presentation | undefined },
+  was: {
+    playlist?: Playlist;
+    deck: (id: string) => Presentation | undefined;
+    /** Whether the deck is certainly as it was then, asked first: such a one is not read. */
+    untouched?: (id: string) => boolean;
+  },
 ): LiveFixes | undefined {
   const { playlist } = now;
-  const decks = Object.values(now.presentations).flatMap((p) => {
+  const decks = Object.keys(now.presentations).flatMap((id) => {
+    if (was.untouched?.(id)) return [];
+    const p = now.presentations[id]!;
     const before = was.deck(p.id);
     if (before === p) return [];
     const texts = textsOf(p);

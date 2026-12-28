@@ -119,8 +119,8 @@ started on first use, gone after a minute idle; heap 1 GB; a check past 60 s is 
 terminated) that parses them, checks and quarantines every presentation (`quarantinePresentation` through
 `resolvePlaylist`, as the loop did), resolves, serializes the resolved copy once and hashes that buffer:
 its SHA-256 is the copy's `resolvedId` (design/29 M2). The operator sends goLive once the prepare reports
-`ready` (or `failed`: the goLive is then refused with its reason); the goLive applies at once with one
-`JSON.parse` of the prepared buffer. A goLive that arrives without a prepare (an older operator, the
+`ready` (or `failed`: the goLive is then refused with its reason); the goLive applies at once: the playlist, media and
+fonts are parsed, the decks are left as bytes ("Decks unread", below). A goLive that arrives without a prepare (an older operator, the
 `/actions` bridge, a test) prepares itself the same way, outside the queue; goLives keep their order among
 themselves, and End service keeps its order with them (a goLive sent before it and still being prepared is
 canceled: "Go live canceled by End service"). A prepared copy not used within 10 s is dropped; only the
@@ -716,6 +716,32 @@ Design/25's table, as implemented in the hub:
   enabled audio master, unique `out<k>` host indices, unique look ids, and that every output's look exists.
 - **Journal and snapshots**: validated restore (Storage).
 
+## Decks unread
+
+The live process sends a service on as bytes and needs a deck's slides only when its words are fixed, or its slides hidden or
+arranged. So a take-over does not parse the decks (`DECKS_UNREAD_ON`, `live.ts`; domain `unreadDecks.ts`; `src/copybytes.ts`):
+
+- The worker says where each deck is in the prepared bytes. `state.resolved.presentations` has every deck's id as a key, and
+  reads a deck the first time that key is, once. `isUnread`, `sameDeck`, `deckJson` and `withDeck` ask about or change
+  one without reading the others. **`{ ...presentations }`, `Object.values` and `JSON.stringify` read them all**: do not use them on the live loop.
+- The worker's cue list is the state's cue list (`startedWith`). It is read beside the running service, 250 cues a turn.
+- An adjustment makes the cue list again, for the decks that were read; the cues of the others are kept and moved (`expandCues`, `was`).
+- The next copy is put together from the bytes of the unchanged decks (`copyJson`). End service compares only decks that differ from the
+  ones that went live.
+- A restore, an adopted state and a hub with `ORDO_LIVE_BYREF=off` have all decks read, as before.
+
+States, deltas, rows and fixes are the same to the byte (`apps/hub/test/golive-unread.test.ts` compares the two forms through random
+adjustments). Measured in a container with `bench:live`, median and worst of 5 runs, a take-over by a copy that is not written yet:
+
+| Hold of the live loop           | 2 MiB         | 8 MiB          | 20 MiB         |
+| ------------------------------- | ------------- | -------------- | -------------- |
+| Take-over, before               | 10 / 14 ms    | 49 / 65 ms     | 154 / 189 ms   |
+| Take-over, decks unread         | **6 / 10 ms** | **29 / 35 ms** | **75 / 89 ms** |
+| First word fixed in a deck      | 0.9 → 1.0 ms  | 6.6 → 1.2 ms   | 11.7 → 3.0 ms  |
+| The snapshot after a word fixed | 21 → 18 ms    | 58 → 44 ms     | 185 → 116 ms   |
+
+What is left of the take-over is SQLite writing the copy's first row, which must be there before the journal names it.
+
 ## The running service by reference
 
 Design/29 §2.3 M2 (live-by-ref). The resolved copy of the running service (`state.resolved`, up to 32 MB) is
@@ -725,7 +751,7 @@ same bytes, each verified against the id and its length on every read. Everythin
 
 - **The goLive's apply** (the takeover) writes the first row of the copy, the journal row
   `{"k":"goLive","resolvedId":...}`, the snapshot and the cue list's row in one transaction, then calls its listeners;
-  the copy is parsed once from the prepared bytes, which the live service keeps as the copy's bytes. Nothing on the
+  the copy is made from the prepared bytes, which the live service keeps as the copy's bytes. Nothing on the
   live loop serializes the copy again. The copy's second row is written in a transaction of its own after the loop has
   polled once more (two `setImmediate` hops): a GO pressed during the apply reaches its socket while the loop is
   held, and is read and applied by that poll before the second write, not behind it (measured at 20 MB with real
