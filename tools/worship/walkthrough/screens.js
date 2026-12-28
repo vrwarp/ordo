@@ -13,7 +13,7 @@ function read(chord, from, to, numbers) {
   return chord
     .split('/')
     .map((part) => {
-      const [, root, rest] = /^([A-G][#b]?)(.*)$/.exec(part) ?? [, '', part];
+      const [, root, rest] = /^([A-G][#b]?)(.*)$/.exec(part) ?? [undefined, '', part];
       if (!root) return part;
       if (numbers) return DEGREE[(at(root) - at(from) + 12) % 12] + rest;
       return nice((FLATKEYS.includes(to) ? FLAT : SHARP)[up(root, at(to) - at(from))]) + rest;
