@@ -30,7 +30,7 @@ import {
   keyedOut,
   LOOK_KINDS,
   nameList,
-  OVER_SLIDES,
+  overSlidesLabel,
   overSlidesOf,
   showsPart,
   withNextSlide,
@@ -268,7 +268,7 @@ export function LooksPage() {
               {overSlidesOf(look).map((part) => (
                 <Check
                   key={part}
-                  label={OVER_SLIDES[part]}
+                  label={overSlidesLabel(look, part)}
                   value={showsPart(look, part)}
                   onChange={(on) => change(withPart(look, part, on))}
                 />

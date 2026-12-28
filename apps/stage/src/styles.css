@@ -368,6 +368,20 @@ body:has([data-lectern-view]) .fs-prompt {
 .lectern-light .lectern-timer.countdown {
   color: #b45309;
 }
+.lectern-timer.stage-timer.warn {
+  color: #fbbf24;
+}
+.lectern-paper .lectern-timer.stage-timer.warn,
+.lectern-light .lectern-timer.stage-timer.warn {
+  color: #b45309;
+}
+.lectern-timer.stage-timer.over {
+  color: #f87171;
+}
+.lectern-paper .lectern-timer.stage-timer.over,
+.lectern-light .lectern-timer.stage-timer.over {
+  color: #b91c1c;
+}
 .lectern-timer.overdue {
   color: #ef4444;
 }
@@ -578,4 +592,137 @@ body:has([data-lectern-view]) .fs-prompt {
   margin-top: 8px;
   font-size: 0.68em;
   opacity: 0.85;
+}
+
+/* A page that followed the booth without the hub, and no longer does (design/42 step 12) */
+.out-of-date {
+  position: fixed;
+  left: 50%;
+  top: 20px;
+  transform: translateX(-50%);
+  z-index: 99991;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
+  align-items: center;
+  gap: 16px;
+  max-width: calc(100vw - 40px);
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #7f1d1d;
+  color: #fff;
+  font:
+    500 18px Inter,
+    system-ui,
+    sans-serif;
+}
+.out-of-date button,
+.connect button {
+  flex: none;
+  appearance: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 12px 18px;
+  background: #fff;
+  color: #111827;
+  font:
+    600 17px Inter,
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.connect {
+  position: fixed;
+  inset: 0;
+  z-index: 99992;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  background: #0b0d12;
+  color: #f8fafc;
+  font:
+    18px Inter,
+    system-ui,
+    sans-serif;
+  text-align: center;
+}
+.connect h1 {
+  margin: 0;
+  font-size: 26px;
+}
+.connect p {
+  margin: 0;
+  max-width: 640px;
+}
+.connect-two {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+.connect-ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+}
+.connect .connect-ways button {
+  flex: 0 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  background: #1f2937;
+  color: #f8fafc;
+  text-align: left;
+  font-weight: 400;
+}
+.connect-ways b {
+  font-size: 21px;
+}
+.connect-asking b {
+  display: block;
+  margin-top: 8px;
+  font-size: 44px;
+  letter-spacing: 0.15em;
+}
+.out-of-date.quiet {
+  background: #1f2937;
+}
+.connect-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.connect-check .sound-meter {
+  width: 260px;
+}
+.connect-check output {
+  min-width: 64px;
+}
+.connect-check button:disabled {
+  opacity: 0.4;
+}
+.sound-meter {
+  height: 12px;
+  border-radius: 999px;
+  background: linear-gradient(#22c55e, #22c55e) 0 / calc(var(--level, 0) * 100%) 100% no-repeat #1f2937;
+}
+.connect video {
+  width: min(38vw, 420px);
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #1f2937;
+}
+.connect svg {
+  width: min(62vh, 46vw);
+  min-width: 260px;
 }

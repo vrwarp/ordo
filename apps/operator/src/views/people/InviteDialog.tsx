@@ -3,12 +3,13 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Field } from '../../components/fields.tsx';
+import { QrCode } from '../../components/QrCode.tsx';
 import { Radios } from '../../components/Radios.tsx';
 import { useSession } from '../../state/session.ts';
 import { whyNot } from '../../state/toasts.ts';
 import { APP_NAME, appUrl } from '../auth/links.ts';
 import { invite, loadPeople } from './data.ts';
-import { AccessFields, CopyField, QrCode, TeamPicks } from './parts.tsx';
+import { AccessFields, CopyField, TeamPicks } from './parts.tsx';
 import { dayWords, opensNothing } from './words.ts';
 
 type Kind = InvitationReq['kind'];

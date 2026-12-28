@@ -98,10 +98,25 @@ function assetResponse(cache, req, key) {
   return cache.match(key).then((hit) => hit || fromNetwork(cache, req, key, false));
 }
 
+/**
+ * A file of the library: this computer's copy ("ordo-files", packages/cache) when it has one, whether the hub is there, silent
+ * or has not got it yet. Its name is its content. Never for a page: the hub's headers keep a drawing from running scripts.
+ */
+function libraryFile(req, hash) {
+  return caches
+    .open('ordo-files')
+    .then((c) => c.match('/__ordo_cache/' + hash))
+    .catch(() => undefined)
+    .then((hit) => hit || fetch(req));
+}
+const DRAWN = ['', 'image', 'video', 'audio', 'font'];
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  const file = !COMPACT && DRAWN.includes(req.destination || '') && url.origin === self.location.origin && /\\/api\\/v1\\/files\\/([0-9a-f]{64})$/.exec(url.pathname);
+  if (file) return event.respondWith(libraryFile(req, file[1]));
   if (url.origin !== self.location.origin || isNeverCached(url)) return;
   const isRootNav = req.mode === 'navigate' && (url.pathname === scopeUrl.pathname || url.href.split('?')[0].split('#')[0] === SHELL);
   const clean = url.origin + url.pathname;

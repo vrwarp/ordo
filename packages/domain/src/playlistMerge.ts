@@ -1,4 +1,6 @@
-import { decksOf, type FormerLoops, loopedItem, type Playlist, type PlaylistItem } from '@ordo/domain';
+import { type FormerLoops, loopedItem } from './loopUpgrade.ts';
+import { decksOf } from './playlistDecks.ts';
+import type { Playlist, PlaylistItem } from './schemas.ts';
 import { same } from './jsonEqual.ts';
 
 /**

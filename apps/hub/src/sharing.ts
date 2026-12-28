@@ -58,7 +58,7 @@ export type Comment = {
 };
 export type DeckLink = {
   id: string;
-  can: 'view' | 'comment';
+  can: 'view' | 'comment' | 'edit';
   notes: boolean;
   createdAt: string;
   expiresAt: string;
@@ -485,10 +485,55 @@ export class Sharing {
     return { rev: p.rev, at: this.now(), deck, json: JSON.stringify(deck), files };
   }
 
+  /** Build a sanitized read-only view for an ephemeral room pairing session (Bridge B5). */
+  buildEphemeralView(deckId: string, notes: boolean, expiresAt: string): View {
+    const p = this.lib.presentations.get(deckId);
+    if (!p || p.archived) throw ended();
+    return this.build(
+      { id: 'pair', deck: deckId, can: 'view', notes, createdAt: nowIso(), expiresAt, comments: 0 },
+      p,
+    );
+  }
+
+  /**
+   * Bridge B4 (Scoped Single-Deck Edit Pass): update one visible slide through a link with `can === 'edit'`.
+   * Rate-limited per link, attributed as `Guest (<name>)`, and never touches hidden slides or other decks.
+   */
+  guestSaveSlide(
+    l: DeckLink & { deck: string },
+    slideId: string,
+    patch: { objects?: SlideObject[]; notes?: string },
+    guestName: string,
+  ): { deck: SharedDeck; json: string } {
+    if (l.can !== 'edit') throw new HttpError(403, 'not_editable', 'This link does not allow editing.');
+    this.pace(l.id);
+    const p = this.lib.presentations.get(l.deck);
+    if (!p || p.archived) throw ended();
+    let found = false;
+    const sections = p.sections.map((sec) => ({
+      ...sec,
+      slides: sec.slides.map((sl) => {
+        if (sl.id !== slideId || sl.hidden || sl.secondOf) return sl;
+        found = true;
+        return {
+          ...sl,
+          ...(patch.objects !== undefined ? { objects: patch.objects } : {}),
+          ...(l.notes && patch.notes !== undefined ? { notes: patch.notes } : {}),
+        };
+      }),
+    }));
+    if (!found) throw notFound('That slide is gone.');
+    const who = cleanName(guestName);
+    const saved = this.lib.savePresentation({ ...p, sections, rev: p.rev + 1 }, { by: `Guest (${who})` });
+    this.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
+    this.views.delete(l.id);
+    return this.viewOf(l);
+  }
+
   private linkOf(r: LinkRow): DeckLink {
     return {
       id: r.id,
-      can: r.can === 'comment' ? 'comment' : 'view',
+      can: r.can === 'edit' ? 'edit' : r.can === 'comment' ? 'comment' : 'view',
       notes: r.notes === 1,
       createdAt: r.created_at,
       expiresAt: new Date(r.expires_at).toISOString(),

@@ -2,6 +2,7 @@ import type { Media, Playlist, Presentation } from '@ordo/domain';
 import type { ReactNode } from 'react';
 import type { MissingDeck } from '../lib/leftOut.ts';
 import { computePlaylistReadiness } from '../lib/playlists.ts';
+import { useLibrary } from '../state/library.ts';
 
 /**
  * Pre-service readiness summary shown on both Playlists and Live (Preview), with an optional `offlineSlot` for
@@ -32,8 +33,9 @@ export function PlaylistReadinessStrip({
   note?: string;
   offlineSlot?: ReactNode;
 }) {
+  const music = useLibrary((s) => s.data.settings.music);
   const issues = [
-    ...computePlaylistReadiness(playlist, presentations, media, unsavedItems, missing),
+    ...computePlaylistReadiness(playlist, presentations, media, unsavedItems, missing, music),
     ...waiting.map((text) => ({ level: 'warn' as const, text })),
   ];
   const status = issues.length === 0 ? 'ok' : issues.some((i) => i.level === 'error') ? 'error' : 'warn';

@@ -1,7 +1,6 @@
 import type { BoothLevel, PersonAccess, TeamRow } from '@ordo/protocol';
 import { type ReactNode, useId, useState } from 'react';
 import { Icon } from '../../components/Icons.tsx';
-import { QR_QUIET, qrMatrix, qrPath } from '../../lib/qr.ts';
 import { toast } from '../../state/toasts.ts';
 import { copyText } from '../auth/links.ts';
 import { ADMIN_HINT, BOOTH_LEVELS, DECKS_HINT, found } from './words.ts';
@@ -180,17 +179,5 @@ export function CopyField(props: { label: string; text: string; onCopied?: () =>
         <Icon name="copy" /> Copy
       </button>
     </div>
-  );
-}
-
-/** A QR code, dark on white with its quiet zone, whatever the look of the page. `label`: what it is, for a screen reader. */
-export function QrCode({ text, label }: { text: string; label: string }) {
-  const m = qrMatrix(text);
-  const size = m.length + 2 * QR_QUIET;
-  return (
-    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} shapeRendering="crispEdges" data-qr>
-      <rect width={size} height={size} fill="#fff" />
-      <path d={qrPath(m)} fill="#000" />
-    </svg>
   );
 }

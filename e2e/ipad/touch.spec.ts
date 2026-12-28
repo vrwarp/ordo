@@ -209,8 +209,9 @@ test('reorder a playlist and an arrangement by long-press drag and by the button
     await rows.nth(2).getByRole('button', { name: 'Move up' }).tap();
     await expect.poll(order, { timeout: 10_000 }).toEqual(['it-b', 'it-a', 'it-t']);
 
-    // Arrangement of Alpha: select its row, Edit, drag V1 after V2, save.
+    // Arrangement of Alpha: select its row, open Item options, Edit, drag V1 after V2, save.
     await rows.nth(1).locator('.ellipsis').first().tap();
+    await page.locator('[data-item-options-toggle]').tap();
     await page.getByRole('button', { name: 'Edit', exact: true }).tap();
     const chips = page.locator('[data-arr-chip]');
     await expect(chips).toHaveCount(4);

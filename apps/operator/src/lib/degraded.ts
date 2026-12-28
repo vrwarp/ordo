@@ -168,8 +168,9 @@ export const leftOutTitle = (n: number): string =>
     ? 'One item from the playlist isn’t in this service:'
     : `${n} items from the playlist aren’t in this service:`;
 
-/** A key that changes with the service, so a dismissal applies only to the service it was made in. */
+/** A key that changes with the lines, so a dismissal applies only to what was read. */
 export function degradedKey(resolved: ResolvedPlaylist | undefined): string {
   if (!resolved?.degraded?.length) return '';
-  return `${resolved.manifestId}:${resolved.degraded.length}`;
+  // Not the copy's id: that changes with everything that is taken into the service (`withTaken`).
+  return JSON.stringify([resolved.playlist?.id, ...resolved.degraded.map((d) => d.reason)]);
 }

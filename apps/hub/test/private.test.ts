@@ -185,6 +185,28 @@ const ASKS: Record<string, Asks> = {
   'POST /shared/:link/comments': on((t) => `/shared/${t.link}/comments`, {
     json: { slideId: 'x', name: 'x', text: 'x' },
   }),
+  'PUT /shared/:link/slides/:slideId': on((t) => `/shared/${t.link}/slides/${t.slide}`, {
+    json: { objects: [], guestName: 'Guest' },
+  }),
+  'GET /dropoffs': () => [{}],
+  'POST /dropoffs': () => [{ json: { title: 'x', days: 1 } }],
+  'DELETE /dropoffs/:id': on((t) => `/dropoffs/${t.link}`),
+  'GET /dropoffs/submissions/:subId': on((t) => `/dropoffs/submissions/${t.link}`),
+  'POST /dropoffs/submissions/:subId/accept': on((t) => `/dropoffs/submissions/${t.link}/accept`, {
+    json: {},
+  }),
+  'DELETE /dropoffs/submissions/:subId': on((t) => `/dropoffs/submissions/${t.link}`),
+  'POST /dropoff/:id/open': on((t) => `/dropoff/${t.link}/open`, { json: { secret: 'x'.repeat(22) } }),
+  'GET /dropoff/:id': on((t) => `/dropoff/${t.link}`),
+  'POST /dropoff/:id/submit': on((t) => `/dropoff/${t.link}/submit`, {
+    json: { guestName: 'x', title: 'x', deck: {} },
+  }),
+  'POST /presentations/:id/pair': on(deck('/pair'), { json: {} }),
+  'GET /pair/active': () => [{}],
+  'DELETE /pair/:id': on((t) => `/pair/${t.link}`),
+  'POST /pair/claim': () => [{ json: { code: '000000' } }],
+  'GET /pair/:id': on((t) => `/pair/${t.link}`),
+  'GET /pair/:id/files/:hash': on((t) => `/pair/${t.link}/files/${t.picture}`),
   'DELETE /presentations/:id': on(deck()),
   'GET /presentations/:id/revisions': on(deck('/revisions')),
   'GET /presentations/:id/revisions/:rev': on(deck('/revisions/1')),
@@ -253,6 +275,14 @@ const ASKS: Record<string, Asks> = {
   'POST /playlists/:id/restore/:rev': (_, c) => [{ path: `/playlists/${c.playlist}/restore/1` }],
   'POST /playlists/:id/copy': (_, c) => [{ path: `/playlists/${c.playlist}/copy`, json: { name: 'Next' } }],
   'DELETE /playlists/:id': on((t) => `/playlists/${t.deck}`),
+  'GET /playlist-folders': nothing,
+  'POST /playlist-folders': (t) => [{ json: { name: 'x', parentId: t.folder } }],
+  'PUT /playlist-folders/:id': on((t) => `/playlist-folders/${t.folder}`, { json: { name: 'x' } }),
+  'DELETE /playlist-folders/:id': on((t) => `/playlist-folders/${t.folder}`),
+  'PUT /playlists/:id/folder': (t, c) => [
+    { path: `/playlists/${c.playlist}/folder`, json: { folderId: t.folder } },
+    { path: `/playlists/${t.deck}/folder`, json: { folderId: null } },
+  ],
   'GET /themes': nothing,
   'GET /themes/:id': on((t) => `/themes/${t.deck}`),
   // A theme names no media (its body is strict).
@@ -319,6 +349,7 @@ const ASKS: Record<string, Asks> = {
   'GET /jobs/:id': on((t) => `/jobs/${t.job}`),
   'GET /bible': nothing,
   'GET /bible/credits': nothing,
+  'GET /bible/text': nothing,
   'GET /bible/passage': () => [{ path: '/bible/passage?translation=none&ref=x' }],
   'PUT /bible/keys': () => [{ json: {} }],
   // ---- settings, files, the hub ----
@@ -336,6 +367,17 @@ const ASKS: Record<string, Asks> = {
     ['general', 'looks'].map((k) => ({ path: `/settings/${k}/revisions` })),
   'POST /settings/:key/restore/:rev': () => [{ path: '/settings/general/restore/9999' }],
   // What was changed live in a deck that is not theirs: nothing is said and nothing is saved.
+  // A record of what a computer showed: what of it is private is left out when it is read (`GET /services/:id`).
+  'POST /services': (t) => [
+    {
+      json: {
+        id: 'held-1',
+        startedAt: 1,
+        endedAt: 2,
+        copy: { playlist: { id: t.deck, name: 'x', items: [] } },
+      },
+    },
+  ],
   'POST /service-fixes': (t) => [
     {
       json: {
@@ -345,6 +387,8 @@ const ASKS: Record<string, Asks> = {
   ],
   'POST /outputs/:id/token/rotate': on((t) => `/outputs/${t.deck}/token/rotate`),
   'GET /files/:hash': (t) => [t.picture, t.fontFile, t.head, t.page].map((h) => ({ path: `/files/${h}` })),
+  'POST /files/kept': () => [{ body: file('file', 'x', () => Buffer.from('not a PowerPoint')) }],
+  'POST /files/have': (t) => [{ json: { hashes: [t.picture, t.fontFile, t.head, t.page] } }],
   'PUT /files/slide/:hash': (t, c) => [
     { path: `/files/slide/${c.slides.pages.pages[0]!.name}`, json: c.slides.pages.pages[0]!.page },
     { path: `/files/slide/${t.head}`, json: { ...c.slides.pages.head, pages: [t.page] } },
@@ -368,6 +412,17 @@ const ASKS: Record<string, Asks> = {
   'GET /internal/golive/:playlistId': (t, c) => [
     { path: `/internal/golive/${c.sunday}` },
     { path: `/internal/golive/${t.deck}` },
+  ],
+  // A service of the live process: what of it is not shared with Booth is not in the answer.
+  'POST /internal/golive': (t) => [
+    {
+      json: {
+        id: 'x',
+        rev: 1,
+        name: 'x',
+        items: [{ id: 'i', kind: 'presentation', presentationId: t.deck }],
+      },
+    },
   ],
   'POST /internal/service': (t) => [
     {

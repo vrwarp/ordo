@@ -4,7 +4,7 @@ import {
   type Playlist,
   type ResolvedPlaylist,
   screenFiles,
-  mapDecks,
+  withoutDecks,
 } from '@ordo/domain';
 import type { LibraryData } from '../lib/libraryData.ts';
 import { PICTURE_MAX_WIDTH } from '@ordo/renderer/picture-contract.ts';
@@ -40,18 +40,6 @@ export function localPlaylist(
 ): Pick<GoLiveInputs, 'playlist' | 'leftOut'> {
   if (!d.access) return { playlist };
   const here = new Set(d.presentations.map((p) => p.id));
-  const out: string[] = [];
-  const items = playlist.items.flatMap(
-    (it) =>
-      mapDecks(it, (deck) => {
-        if (here.has(deck.presentationId)) return deck;
-        out.push(deck.id);
-        return undefined;
-      }) ?? [],
-  );
-  if (!out.length) return { playlist };
-  return {
-    playlist: { ...playlist, items },
-    leftOut: out.map((itemId) => ({ itemId, why: 'not_here' as const })),
-  };
+  const r = withoutDecks(playlist, (deck) => (here.has(deck) ? undefined : ('not_here' as const)));
+  return r.leftOut.length ? r : { playlist };
 }

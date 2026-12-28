@@ -40,6 +40,8 @@ export type ZipSource = {
   read(pos: number, len: number): Promise<Uint8Array>;
   /** The bytes [pos, pos + len) as a stream. */
   stream(pos: number, len: number): ReadableStream<Uint8Array>;
+  /** The same bytes as a part of the file itself: none of them is read. */
+  slice?(pos: number, len: number): Blob;
 };
 
 /** A read refused for a bound (`ZipLimitError.kind`): the caller decides whether that fails the deck. */
@@ -76,6 +78,7 @@ export function zipSource(input: Blob | Uint8Array | ArrayBuffer): ZipSource {
       new Uint8Array(await blob.slice(pos, Math.min(blob.size, pos + len)).arrayBuffer()),
     stream: (pos, len) =>
       blob.slice(pos, Math.min(blob.size, pos + len)).stream() as ReadableStream<Uint8Array>,
+    slice: (pos, len) => blob.slice(pos, Math.min(blob.size, pos + len)),
   };
 }
 
@@ -228,6 +231,13 @@ function concat(chunks: readonly Uint8Array[], n: number): Uint8Array {
   return out;
 }
 
+/** Throw for an entry no read takes. */
+function readable(e: BoundedEntry): void {
+  if (e.flags & 0x1) throw new Error(`zip entry ${e.path} is encrypted`);
+  if (e.method !== 0 && e.method !== 8)
+    throw new Error(`zip entry ${e.path} uses an unsupported compression method (${e.method})`);
+}
+
 /** An untrusted zip read within bounds (see the module comment). */
 export class BoundedZip {
   /** Content entries by safe path (directories and junk left out), in central-directory order. */
@@ -284,22 +294,56 @@ export class BoundedZip {
     return this.inflate(e, Math.min(n, e.uncompressedSize), true);
   }
 
-  private async inflate(e: BoundedEntry, want: number, prefix: boolean): Promise<Uint8Array> {
-    if (e.flags & 0x1) throw new Error(`zip entry ${e.path} is encrypted`);
-    if (e.method !== 0 && e.method !== 8)
-      throw new Error(`zip entry ${e.path} uses an unsupported compression method (${e.method})`);
-    if (want <= 0 || e.compressedSize === 0) return new Uint8Array(0);
+  /**
+   * The whole of `path` as a `Blob`, at most `max` bytes, for a part too large to hold (a clip): a stored entry is the part of
+   * the file itself, a deflated one is counted as it inflates, straight into the browser's own store of blobs.
+   */
+  async blob(path: string, max: number, type = ''): Promise<Blob> {
+    const e = this.entries.get(path);
+    if (!e) throw new Error(`zip has no entry ${path}`);
+    if (e.uncompressedSize > max)
+      throw new ZipLimitError(`zip entry ${path} is larger than ${max} bytes`, 'part');
+    if (e.method === 0 && !(e.flags & 0x1) && this.src.slice) {
+      if (e.compressedSize !== e.uncompressedSize)
+        throw new Error(`zip entry ${path} is not the size its header declares`);
+      return this.src.slice(await this.dataStart(e), e.compressedSize).slice(0, e.compressedSize, type);
+    }
+    let n = 0;
+    const counted = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, c) {
+        n += chunk.length;
+        if (n > e.uncompressedSize)
+          c.error(new Error(`zip entry ${path} is larger than its header declares`));
+        else c.enqueue(chunk);
+      },
+    });
+    const body = (await this.open(e)).pipeThrough(counted) as unknown as BodyInit;
+    return new Response(body, type ? { headers: { 'content-type': type } } : {}).blob();
+  }
+
+  /** Where the entry's data begins; refuses what no read takes. */
+  private async dataStart(e: BoundedEntry): Promise<number> {
+    readable(e);
     const h = view(await exactly(this.src, e.localHeaderOffset, 30));
     if (h.getUint32(0, true) !== SIG_LOCAL) throw new Error(`bad local header for ${e.path}`);
     const start = e.localHeaderOffset + 30 + h.getUint16(26, true) + h.getUint16(28, true);
     if (start + e.compressedSize > this.src.size) throw new Error(`zip entry ${e.path} is out of range`);
-    const raw = this.src.stream(start, e.compressedSize);
-    const stream =
-      e.method === 8
-        ? raw.pipeThrough(
-            new DecompressionStream('deflate-raw') as unknown as TransformStream<Uint8Array, Uint8Array>,
-          )
-        : raw;
+    return start;
+  }
+
+  private async open(e: BoundedEntry): Promise<ReadableStream<Uint8Array>> {
+    const raw = this.src.stream(await this.dataStart(e), e.compressedSize);
+    return e.method === 8
+      ? raw.pipeThrough(
+          new DecompressionStream('deflate-raw') as unknown as TransformStream<Uint8Array, Uint8Array>,
+        )
+      : raw;
+  }
+
+  private async inflate(e: BoundedEntry, want: number, prefix: boolean): Promise<Uint8Array> {
+    readable(e);
+    if (want <= 0 || e.compressedSize === 0) return new Uint8Array(0);
+    const stream = await this.open(e);
     const reader = stream.getReader();
     const chunks: Uint8Array[] = [];
     let n = 0;

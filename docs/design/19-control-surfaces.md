@@ -24,7 +24,7 @@ type ActionId =
   | 'mediaRestart'
   | 'timerStart'
   | 'timerStop'
-  | 'timerReset' /* arg: timerId */
+  | 'timerReset' /* arg: timerId; 'stage-timer' is the stage timer, which Start resumes */
   | 'messagePreset' /* arg: index */
   | 'messageDismiss'
   | 'audioMute'

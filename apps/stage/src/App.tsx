@@ -1,5 +1,12 @@
 import { hubNow } from '@ordo/client';
-import { parseStageNoteLine, type PropBox, rgbaCss, type TextStyle } from '@ordo/domain';
+import {
+  parseStageNoteLine,
+  type PropBox,
+  rgbaCss,
+  STAGE_TIMER_COLORS,
+  type StageTimerTone,
+  type TextStyle,
+} from '@ordo/domain';
 import {
   type CSSProperties,
   Fragment,
@@ -11,6 +18,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { Following } from './Following.tsx';
 import type { StageHost } from './host.ts';
 import {
   boxCss,
@@ -232,6 +240,12 @@ export function NotesRegion(props: {
   );
 }
 
+/** The box in the colour of the speaker's timer: nothing else about it changes. */
+function toned(prop: PropBox, tone: StageTimerTone | undefined): PropBox {
+  const color = tone && STAGE_TIMER_COLORS[tone];
+  return color ? { ...prop, color } : prop;
+}
+
 function PropText(props: { prop: PropBox; children: React.ReactNode; className?: string; dim?: boolean }) {
   const css = textCss(props.prop);
   return (
@@ -347,6 +361,7 @@ export function App(props: { host: StageHost }) {
           linkDown={snap.linkDown}
           onExitLectern={() => setLecternMode(false)}
         />
+        <Following host={h} bus={v.bus} />
       </Suspense>
     );
   }
@@ -409,8 +424,12 @@ export function App(props: { host: StageHost }) {
           </PropText>
         ) : null}
         {layout.elapsed && elapsed ? (
-          <PropText prop={layout.elapsed} className="elapsed" dim={!elapsed.running}>
-            <span className="timer-label">{elapsed.label}</span> {elapsed.value}
+          <PropText
+            prop={toned(layout.elapsed, elapsed.tone)}
+            className={elapsed.tone ? `stage-timer ${elapsed.tone}` : 'elapsed'}
+            dim={!elapsed.running}
+          >
+            {elapsed.label ? <span className="timer-label">{elapsed.label}</span> : null} {elapsed.value}
           </PropText>
         ) : null}
         {layout.mediaRemaining && remaining ? (
@@ -430,6 +449,8 @@ export function App(props: { host: StageHost }) {
           />
         ) : null}
       </div>
+
+      <Following host={h} bus={v.bus} />
 
       {/* The stage screen's own controls: there for a few seconds after a tap or click. */}
       {hudAwake && (

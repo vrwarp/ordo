@@ -28,17 +28,14 @@
  */
 import { copyFile, link, mkdtemp, rename } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Slide } from '@ordo/domain';
-import { place, sweep, unplace, wanted } from '@ordo/importers/pptx-core.ts';
+import { ClipError, ClipPlan, type ClipSlide, type ClipSource } from '@ordo/importers/pptx-clips.ts';
 import type { EmittedClip } from '@ordo/pptx-scene';
-import { clipKey } from '@ordo/pptx-scene/media.ts';
 import { errorMessage } from '../errors.ts';
 import { probe } from '../media/ffmpeg.ts';
 import { normTrim } from '../media/service.ts';
 import { hashFile, readHead, sniff } from '../store.ts';
 import { spillDeckParts } from './deckParts.ts';
 import { clipForFile } from './mediaParts.ts';
-import { logSafe } from './report.ts';
 import { PPTX_LIMITS, type PptxDeps } from './shared.ts';
 
 /** A spilled clip part and what its bytes are. */
@@ -85,17 +82,7 @@ export async function spillClips(
   return { files, skipped: spilled.skippedCount };
 }
 
-/** One slide's clips on their way to version 1. */
-export type ClipSlide = {
-  /** `SlideRef.index`: 'slide N' in names and warnings is this plus one. */
-  index: number;
-  slide: Slide;
-  clips: readonly EmittedClip[];
-  /** A picture-class slide keeps only its sound (its objects wait for a LibreOffice page picture). */
-  picture: boolean;
-  /** The slide's notes (`Slide.pptx.notes`). */
-  notes: string[];
-};
+export type { ClipSlide };
 
 export type ClipImportOptions = {
   /** The presentation title, for the media names (already `logSafe`). */
@@ -114,24 +101,19 @@ export type ClipImportOptions = {
   signal: AbortSignal;
 };
 
-/** Why a clip could not be imported, for its `[warn]` line. */
-class ClipError extends Error {}
+/** Step 2-3 (see the module comment): `ClipPlan` over the spilled files, ffprobe and the media service. */
+export class ClipImport extends ClipPlan {
+  constructor(deps: PptxDeps, o: ClipImportOptions) {
+    super(new SpilledClips(deps, o), { ...o, limit: PPTX_LIMITS.clips });
+  }
+}
 
-/** Step 2-3 (see the module comment). */
-export class ClipImport {
-  /** Media ids this import uses for clips (to queue, and never promoted to the presentation's background). */
-  readonly used = new Set<string>();
-  /**
-   * Media items this run created, their jobs not queued: should the import fail before version 1 is saved,
-   * the job queues them anyway (`MediaService.queue`), so no item is left waiting for a job that never comes;
-   * a re-import of the deck finds them through the hash index.
-   */
-  readonly created: string[] = [];
-  private readonly ingests = new Map<string, Promise<string | ClipError>>();
-  /** The keys stored (the first `PPTX_LIMITS.clips` in slide order). */
-  private readonly allowed = new Set<string>();
-  /** How many keys still need each spilled file: the last one may take the file, the others get a link. */
-  private readonly uses = new Map<string, number>();
+/**
+ * The spilled clip parts on their way into the media service. `ClipPlan.created`: their jobs are not queued; should the
+ * import fail before version 1 is saved, the job queues them anyway (`MediaService.queue`), so no item is left waiting for a
+ * job that never comes; a re-import of the deck finds them through the hash index.
+ */
+class SpilledClips implements ClipSource {
   /** Per part: its hash and its duration, each read once whatever the number of trims. */
   private readonly hashes = new Map<string, Promise<{ hash: string; bytes: number }>>();
   private readonly durations = new Map<string, Promise<number | undefined>>();
@@ -144,115 +126,38 @@ export class ClipImport {
     this.o = o;
   }
 
-  /** Ingest every clip the slides use and replace their placeholders. */
-  async apply(slides: readonly ClipSlide[]): Promise<void> {
-    // Each key with its part (never parsed back out of the key: a part name may hold '#').
-    const keys = new Map<string, string>();
-    for (const s of slides)
-      for (const c of s.clips)
-        if (c.part !== undefined && c.id !== undefined && wanted(c, s.picture))
-          keys.set(clipKey(c.part, c.trim), c.part);
-    let over = 0;
-    for (const [k, part] of keys) {
-      if (this.allowed.size >= PPTX_LIMITS.clips) {
-        over++;
-        continue;
-      }
-      this.allowed.add(k);
-      if (this.o.files.has(part)) this.uses.set(part, (this.uses.get(part) ?? 0) + 1);
-    }
-    if (over)
-      this.o.warn(
-        `${over} clip(s) past the ${PPTX_LIMITS.clips} (parts and trims) an import may store are not imported: their posters are shown`,
-      );
-    for (const s of slides) {
-      for (const c of s.clips) {
-        if (this.o.signal.aborted) return;
-        await this.one(s, c);
-      }
-      sweep(s.slide);
-    }
+  has(part: string): boolean {
+    return this.o.files.has(part);
+  }
+  kindOf(part: string): 'video' | 'audio' | undefined {
+    return this.o.files.get(part)?.kind;
+  }
+  still(id: string): boolean {
+    const prior = this.deps.lib.media.get(id);
+    return !!prior && prior.state !== 'failed';
+  }
+  failed(e: unknown): void {
+    // The hub's log has the error; the job log and the import log never get a scratch path.
+    this.deps.log.warn({ err: errorMessage(e) }, 'pptx clip not stored');
   }
 
-  private async one(s: ClipSlide, c: EmittedClip): Promise<void> {
-    const n = s.index + 1;
-    const what = c.kind === 'audio' ? 'sound' : 'video';
-    const keeps = c.kind === 'audio' ? 'it does not play' : 'its poster is shown';
-    if (c.role === 'linked') {
-      this.o.warn(`slide ${n}: linked ${what} (${logSafe(c.external ?? '', 100)}) not imported: ${keeps}`);
-      return;
-    }
-    if (c.role === 'missing') {
-      this.o.warn(`slide ${n}: a ${what} is missing from the deck: ${keeps}`);
-      return;
-    }
-    if (c.id === undefined || c.part === undefined) return;
-    if (!wanted(c, s.picture)) {
-      // A picture-class slide's page shows the poster: its video and motion background are left out.
-      if (c.role === 'background' && s.slide.backgroundMediaId === c.id) delete s.slide.backgroundMediaId;
-      return;
-    }
-    const got = await this.ingest(c, n);
-    if (typeof got === 'string') {
-      this.used.add(got);
-      place(s, c, got);
-      return;
-    }
-    this.o.warn(`slide ${n}: the ${what} could not be imported (${got.message}): ${keeps}`);
-    s.notes.push(`the ${what} could not be imported: ${keeps}`);
-    unplace(s, c);
-  }
-
-  /** The clip's media id (once per part and trim), or why it could not be imported. */
-  private ingest(c: EmittedClip, n: number): Promise<string | ClipError> {
-    const key = clipKey(c.part!, c.trim);
-    let p = this.ingests.get(key);
-    if (!p) {
-      p = this.store(key, c, n).catch((e: unknown) => {
-        if (e instanceof ClipError) return e;
-        // The hub's log has the error; the job log and the import log never get a scratch path.
-        this.deps.log.warn({ err: errorMessage(e) }, 'pptx clip not stored');
-        return new ClipError('it could not be stored');
-      });
-      this.ingests.set(key, p);
-    }
-    return p;
-  }
-
-  private async store(key: string, c: EmittedClip, n: number): Promise<string> {
-    const part = c.part!;
-    if (!this.allowed.has(key))
-      throw new ClipError(`past the ${PPTX_LIMITS.clips} clips (parts and trims) an import may store`);
-    const resumed = this.o.done.find(([k]) => k === key)?.[1];
-    const prior = resumed === undefined ? undefined : this.deps.lib.media.get(resumed);
-    const left = this.uses.get(part) ?? 1;
-    this.uses.set(part, left - 1);
-    if (prior && prior.state !== 'failed') return prior.id;
-    const f = this.o.files.get(part);
-    if (!f) throw new ClipError('past the clips or bytes an import may extract');
-    if (!f.kind) throw new ClipError('not a video or sound file');
-    const trim = c.trim ? await this.trimOf(part, f.file, c.trim) : undefined;
-    const hashed = await this.hashOf(part, f.file);
+  async store(c: Parameters<ClipSource['store']>[0]): ReturnType<ClipSource['store']> {
+    const f = this.o.files.get(c.part)!;
+    const trim = c.trim ? await this.trimOf(c.part, f.file, c.trim) : undefined;
+    const hashed = await this.hashOf(c.part, f.file);
     // A part used by several keys (whole and trimmed) is ingested from a link until its last use.
     let file = f.file;
-    if (left > 1) {
+    if (c.more) {
       file = join(this.o.dir, `clip-copy-${++this.copies}`);
       await link(f.file, file).catch(() => copyFile(f.file, file));
     }
-    const name = `${this.o.title} – slide ${n} ${c.kind === 'audio' ? 'sound' : 'video'}`.slice(0, 200);
     const { media, created } = await clipForFile(this.deps, file, {
-      name,
+      name: c.name,
       tags: ['pptx'],
       hashed,
       ...(trim ? { trim } : {}),
     });
-    if (created) this.created.push(media.id);
-    this.o.done.push([key, media.id]);
-    this.o.save();
-    this.o.info(
-      `slide ${n}: ${c.kind === 'audio' ? 'sound' : 'video'} ${created ? 'stored' : 'found already'}${trim ? `, trimmed to ${trim.startMs}-${trim.endMs} ms` : ''}`,
-    );
-    return media.id;
+    return { id: media.id, created, ...(trim ? { trimmed: trim } : {}) };
   }
 
   /** The part's hash and size, read once (before its last use takes the file). */

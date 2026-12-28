@@ -272,9 +272,20 @@ import { APP_VERSION } from './index.ts';
 // save it too, over what somebody else changed since, so it reloads.
 // Decks unread until something needs them (design/29 M8), in the same version: live-state and cues.ts
 // keep the cues of decks nobody has read and copy `presentations` without reading them; every state is the same.
+// 0.37.0 for the stage timer (design/16 "Stage timer"): `LiveState.stageTimer` and the `stageTimer.*` events, which a
+// 0.36.0 hub or tab refuses.
+// 0.38.0 for the folders of playlists (design/40): `Playlist.folderId` and `LibrarySnapshot.playlistFolders`, which an
+// older page neither shows nor asks for; it also imports without saying what to do with what is there.
+// 0.39.0 for `AudioSettings.musicFadeMs`, which a 0.38.0 tab would strip when it saves the audio settings. In the same
+// version music playlists (design/41): the settings document `music`, a loop's `musicId`, `musicCarries` and `part`, songs one
+// after the other in the reducer (`AudioContent.song`, `LiveState.music`), and `music.next` and `music.play`.
+// 0.40.0 for Guest Decks and Trusted <-> Untrusted bridges: `GuestSettings` in schemas.ts and dropoff/pair/edit-pass routes.
+// 0.41.0 for running without the hub (design/42): `service` on live messages, `live.endTaken`, `live.adopt`'s `taken`.
+// Slides taken into a running service, slides shown once and the way back (`take`, `aside`, `back`), fixes kept with it, services sent
+// home (`HeldService`) and pairing an iPad (`rtc.signal`'s `pair`).
 const RECORDED = {
-  version: '0.36.0',
-  digest: 'ba906eaf5da35c62d12aa17eb3669cbfe9e63416ffd25d42e193ec54f4b37b7c',
+  version: '0.41.0',
+  digest: '77964dca69f6e759ff49ad0bf6b8b2115938f6cfab92a23c7305caa808300036',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
@@ -287,7 +298,9 @@ const SHARED = [
   'packages/domain/src/content.ts',
   'packages/domain/src/cues.ts',
   'packages/domain/src/live.ts',
+  'packages/domain/src/music.ts',
   'packages/domain/src/schemas.ts',
+  'packages/domain/src/stageTimer.ts',
   'packages/domain/src/three-names.ts',
   'packages/protocol/src/index.ts',
   'packages/renderer/src/plan.ts',

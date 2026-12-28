@@ -47,6 +47,10 @@ export type ThumbJob = {
    * instant (`lib/lookPropsSample.ts`). Absent (every ordinary thumbnail): drawn exactly as before.
    */
   props?: PropsSample;
+  /** Optional Cache API store override (e.g. 'ordo-guest-files' for Guest Mode / ClaimDialog). */
+  cacheName?: string;
+  /** When true, never fall back to network fetch('/api/v1/files/...') on cache miss. */
+  guest?: boolean;
 };
 export type ThumbFont = {
   family: string;
@@ -74,7 +78,7 @@ export type ThumbIn =
    * shapes past a slide's drawing budget (prepare/units.ts); with a coarse one (a phone, a tablet) it keeps their
    * legacy copies and makes none.
    */
-  | { t: 'init'; finePointer: boolean; files?: string }
+  | { t: 'init'; finePointer: boolean; files?: string; cacheName?: string; guest?: boolean }
   | { t: 'fonts'; fonts: ThumbFont[] }
   | { t: 'render'; id: number; job: ThumbJob }
   /** The slide taken apart to be played in the editor (design/36). */
@@ -115,15 +119,31 @@ const fontUrls = new Map<string, string>();
 
 /** Where files are read from (`filesBase`, @ordo/client). */
 let filesFrom = '/api/v1/files/';
+/** Active Cache API store ('ordo-files' for trusted, 'ordo-guest-files' for Guest Mode). */
+let activeCacheName = 'ordo-files';
+/** When true, never fall back to network fetch('/api/v1/files/...') on cache miss. */
+let activeGuest = false;
 
-async function fileBlob(hash: string, url = `${filesFrom}${hash}`): Promise<Blob | undefined> {
+function clearBitmaps(map: Map<string, Promise<ImageBitmap | undefined>>): void {
+  for (const p of map.values()) void p.then((b) => b?.close());
+  map.clear();
+}
+
+export async function readThumbBlob(
+  hash: string,
+  url = `${filesFrom}${hash}`,
+  opts?: { cacheName?: string; guest?: boolean },
+): Promise<Blob | undefined> {
+  const cName = opts?.cacheName ?? activeCacheName;
+  const isGuest = opts?.guest ?? activeGuest;
   try {
-    const c = await caches.open('ordo-files');
+    const c = await caches.open(cName);
     const hit = await c.match(`/__ordo_cache/${hash}`);
     if (hit) return await hit.blob();
   } catch {
     /* no Cache API */
   }
+  if (isGuest) return undefined;
   try {
     const r = await fetch(url, { credentials: 'same-origin' });
     if (r.ok) return await r.blob();
@@ -133,17 +153,26 @@ async function fileBlob(hash: string, url = `${filesFrom}${hash}`): Promise<Blob
   return undefined;
 }
 
+const fileBlob = readThumbBlob;
+
 /** The width a file is decoded at: a grid's thumbnail, or a slide drawn big (a presenter's view, an export). */
 const SMALL = 640;
 const BIG = 1920;
 
-function bitmap(hash: string, big = false): Promise<ImageBitmap | undefined> {
+function bitmap(
+  hash: string,
+  big = false,
+  opts?: { cacheName?: string; guest?: boolean },
+): Promise<ImageBitmap | undefined> {
+  const cName = opts?.cacheName ?? activeCacheName;
+  const isGuest = opts?.guest ?? activeGuest;
+  const key = `${cName}:${hash}`;
   const bitmaps = big ? bigBitmaps : smallBitmaps;
-  let p = bitmaps.get(hash);
+  let p = bitmaps.get(key);
   if (!p) {
-    p = fileBlob(hash).then(async (b) => {
+    p = fileBlob(hash, undefined, { cacheName: cName, guest: isGuest }).then(async (b) => {
       if (!b) {
-        bitmaps.delete(hash);
+        bitmaps.delete(key);
         return undefined;
       }
       try {
@@ -153,17 +182,19 @@ function bitmap(hash: string, big = false): Promise<ImageBitmap | undefined> {
         });
       } catch {
         // If createImageBitmap failed in the worker (e.g. SVG in worker scope), delegate to main thread
-        try {
-          const bmp = await decodeViaMainThread(hash);
-          if (bmp) return bmp;
-        } catch {
-          /* fallback */
+        if (!isGuest) {
+          try {
+            const bmp = await decodeViaMainThread(hash);
+            if (bmp) return bmp;
+          } catch {
+            /* fallback */
+          }
         }
-        bitmaps.delete(hash);
+        bitmaps.delete(key);
         return undefined;
       }
     });
-    bitmaps.set(hash, p);
+    bitmaps.set(key, p);
     if (bitmaps.size > (big ? 8 : 120)) {
       const first = bitmaps.keys().next().value;
       if (first !== undefined) {
@@ -225,23 +256,27 @@ async function paint(
     ctx.fillRect(0, 0, job.width, job.height);
   }
   const scale = job.width / 1920;
+  const jobFileOpts =
+    job.cacheName !== undefined || job.guest !== undefined
+      ? { cacheName: job.cacheName, guest: job.guest }
+      : undefined;
   // The slide prepare steps (geometry files the slides draw, `ShapeGeom.ref`), run as their pictures are read.
   await prepareSlides(
     // B3: in the deck's font scope, as the draw below (the table layouts it measures).
     { slides: jobSlides(job), scale, look: job.look, ...(job.fontScope ? { fontScope: job.fontScope } : {}) },
-    { read: (hash) => fileBlob(hash), slice: async (fn) => fn(), check: () => {} },
+    { read: (hash) => fileBlob(hash, undefined, jobFileOpts), slice: async (fn) => fn(), check: () => {} },
   );
   const big = job.width > SMALL;
   const ids = Object.entries(job.images);
   const bms = new Map<string, ImageBitmap>();
   await Promise.all(
     ids.map(async ([mediaId, hash]) => {
-      const b = await bitmap(hash, big);
+      const b = await bitmap(hash, big, jobFileOpts);
       if (b) bms.set(mediaId, b);
     }),
   );
   if (job.bg) {
-    const b = await bitmap(job.bg, big);
+    const b = await bitmap(job.bg, big, jobFileOpts);
     if (b) drawImageFit(ctx, b, { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }, scale, 'cover');
   }
   // Read before the (synchronous) draw: a painter load the prepare step stopped waiting for (PAINTER_WAIT_MS) can
@@ -325,6 +360,16 @@ scope.onmessage = (ev: MessageEvent<ThumbIn>) => {
   if (m.t === 'init') {
     setGeometryUnits(m.finePointer === true);
     if (m.files) filesFrom = m.files;
+    const nextCache = m.cacheName ?? activeCacheName;
+    const nextGuest = m.guest ?? activeGuest;
+    if (nextCache !== activeCacheName || nextGuest !== activeGuest) {
+      activeCacheName = nextCache;
+      activeGuest = nextGuest;
+      clearBitmaps(smallBitmaps);
+      clearBitmaps(bigBitmaps);
+      fontUrls.clear();
+      faces.list([]);
+    }
     return;
   }
   if (m.t === 'fonts') {

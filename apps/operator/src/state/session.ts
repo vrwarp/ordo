@@ -207,6 +207,9 @@ export const scopeNow = (): string => {
   return s.me ? scopeOf(s.me) : app === 'decks' ? (s.offlinePerson?.id ?? '') : '';
 };
 
+/** Non-empty scope reserved for local-only Guest Decks so guest shows never collide with PIN scope ''. */
+export const GUEST_SCOPE = 'guest';
+
 /** Whose copies the page that is open keeps, after their sign-in ended too. */
 export const pageScope = (): string => running?.scope ?? scopeNow();
 
@@ -296,7 +299,7 @@ async function ask(quiet: boolean, again = false): Promise<boolean> {
       return true;
     }
     const role = roleOf(me);
-    if (role && running && running.scope !== scopeOf(me)) {
+    if (role && running && running.scope !== GUEST_SCOPE && running.scope !== scopeOf(me)) {
       // Someone else signed in over this page: nothing on it is theirs. What a PIN's page had typed waits for the PIN; a
       // person's goes, since they are not coming back to a computer that is somebody else's now.
       const theirs = DEMO || !running.scope ? undefined : copiesOf(running.scope);
@@ -463,7 +466,7 @@ let forgot: string | undefined;
  */
 function settleCopies(me: AuthMeRes, role: 'operate' | 'edit' | null): void {
   // The demo's sample people are one visitor, and the work of each stays with whose it was.
-  if (DEMO) return;
+  if (DEMO || running?.scope === GUEST_SCOPE) return;
   const now = me.person?.id;
   const starts = !running;
   const before = running?.scope || storedPerson()?.id;
@@ -576,7 +579,7 @@ export function watchOtherTabs(): () => void {
   if (typeof window === 'undefined') return () => undefined;
   const since = Date.now();
   const look = (out = signedOutHere(), justNow = false) => {
-    if (leaving) return;
+    if (leaving || running?.scope === GUEST_SCOPE) return;
     if (running && out?.scope === running.scope && out.at >= since && (app === 'booth' || out.scope)) {
       const again = app === 'booth' ? stored(LAST_ROLE) !== null : storedPerson()?.id === out.scope;
       // Of a tab with a service, also when it has ended: somebody has signed in again, and this page knows who.

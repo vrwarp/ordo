@@ -17,14 +17,14 @@ demo bakes nothing, so a heavy slide goes live with the W33 line and the screens
 
 `pnpm build && pnpm build:pages` writes `site/` (`apps/demo/build.mjs`):
 
-| Path         | What                                                                                          |
-| ------------ | --------------------------------------------------------------------------------------------- |
-| `/`          | The operator app built with `ORDO_DEMO=1`                                                     |
-| `/output/`   | The output window, same flag                                                                  |
-| `/stage/`    | The stage window, same flag                                                                   |
-| `/hub-sw.js` | The demo hub: a service worker answering the hub's REST API (`apps/demo/src/hub.ts`)          |
-| `/demo/`     | The sample service: `seed.json` (a library snapshot) and the files it references              |
-| `/vm/`       | The VM hub: `manifest.json`, the system image, data disk and snapshot, `host.js`, `unkernel/` |
+| Path         | What                                                                                                                                                                         |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`          | The operator app built with `ORDO_DEMO=1`                                                                                                                                    |
+| `/output/`   | The output window, same flag                                                                                                                                                 |
+| `/stage/`    | The stage window, same flag                                                                                                                                                  |
+| `/hub-sw.js` | The demo hub: a service worker answering the hub's REST API (`packages/local-hub`, shared with Booth without its hub: design/42; `apps/demo/src/hub.ts` adds the demo's own) |
+| `/demo/`     | The sample service: `seed.json` (a library snapshot) and the files it references                                                                                             |
+| `/vm/`       | The VM hub: `manifest.json`, the system image, data disk and snapshot, `host.js`, `unkernel/`                                                                                |
 
 Every path is relative, so the site works at a domain root and under `/<repo>/` (a project site).
 `.github/workflows/pages.yml` publishes it on every merge to `main` (Pages source: GitHub Actions).
@@ -175,7 +175,7 @@ The service worker answers every `/api/v1/*` request from the pages and workers 
   sample's without an extension), as a sandboxed document that loads nothing, an SVG as a download.
 - **ProPresenter import runs in the browser**: `.pro`, `.probundle`, `.proPlaylist` or a zip of a
   library go through the same `importPro7` as the hub, media included. Pasted SongSelect lyrics too.
-  Missing fonts are reported as the hub reports them (`apps/hub/src/pro7Fonts.ts`), without a Google Fonts
+  Missing fonts are reported as the hub reports them (`packages/local-hub/src/pro7Fonts.ts`), without a Google Fonts
   download: this hub cannot add fonts (the VM hub can store them, being the real one).
 - Files: the visitor's from IndexedDB, the sample's from `/demo/files/<hash>`.
 - `/output/config` finds the output by its token, as the hub does.

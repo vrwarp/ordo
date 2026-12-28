@@ -239,6 +239,27 @@ describe.each(MODES)('places: %s', (_mode, start) => {
     expect(left.get(d.id)).toEqual({ n: 0 });
   });
 
+  it('a deck that a computer without the hub still has comes back out of its deleted folder, for who may restore it', async () => {
+    const f = await makeFolder(omar, 'Autumn', youth);
+    const [d, other] = [
+      await make(omar, 'Harvest', { folderId: f.id }, youth),
+      await make(omar, 'Stays', { folderId: f.id }, youth),
+    ];
+    await remove(omar, f.id, 'folders');
+    const { folderId: _f, ...json } = d;
+    const back = (c: Client, change: string) =>
+      c.fetch('/presentations', { method: 'POST', json, headers: { 'x-ordo-change': change } });
+    expect((await back(maria, 'maria-0001')).status).toBe(404);
+    expect(await status(omar, d.id)).toBe(404);
+    expect((await back(omar, 'omar-00001')).status).toBe(201);
+    // Still the team's, with its versions, and the rest of the folder is where it was.
+    expect(await status(ben, d.id)).toBe(200);
+    expect(await status(maria, d.id)).toBe(404);
+    expect((await deck(omar, d.id)).rev).toBe(2);
+    expect(await inTrash(omar, f.id)).toMatchObject({ kind: 'folder', decks: 1 });
+    expect(await status(omar, other.id)).toBe(404);
+  });
+
   it('a deck whose folder is gone comes back to the top of its place', async () => {
     const f = await makeFolder(omar, 'Gone', youth);
     const d = await make(omar, 'Left', { folderId: f.id });

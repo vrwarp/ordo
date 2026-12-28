@@ -570,6 +570,80 @@ CREATE TRIGGER IF NOT EXISTS media_revisions_gone AFTER DELETE ON media BEGIN
 END;
 `,
   },
+  {
+    version: 29,
+    name: 'pro7-imports',
+    // What the last ProPresenter import brought of each item (design/40 §5.3, pro7Brought.ts). A hub from before this
+    // ignores the table.
+    sql: `
+CREATE TABLE IF NOT EXISTS pro7_imports (
+  kind TEXT NOT NULL, id TEXT NOT NULL, json TEXT NOT NULL,
+  PRIMARY KEY (kind, id)) STRICT;
+`,
+  },
+  {
+    version: 30,
+    name: 'playlist-folders',
+    // The folders playlists are filed in (design/40 §7). The place is beside the playlist and not in it, as
+    // `playlist_times` is, and for the same reason.
+    sql: `
+CREATE TABLE IF NOT EXISTS playlist_folders (
+  id TEXT PRIMARY KEY, rev INTEGER NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS playlist_places (
+  playlist_id TEXT PRIMARY KEY, folder_id TEXT NOT NULL) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS playlist_places_folder ON playlist_places(folder_id);
+CREATE TRIGGER IF NOT EXISTS playlist_places_gone AFTER DELETE ON playlists BEGIN
+  DELETE FROM playlist_places WHERE playlist_id = OLD.id;
+END;
+`,
+  },
+  {
+    version: 31,
+    name: 'guest-dropoffs',
+    // Sponsored drop-off links and quarantined guest submissions (Bridge B1/B3): untrusted submissions stay
+    // isolated from `presentations` until a trusted user explicitly accepts them.
+    sql: `
+CREATE TABLE IF NOT EXISTS dropoff_links (
+  id TEXT PRIMARY KEY,
+  secret_hash BLOB NOT NULL,
+  title TEXT NOT NULL,
+  sponsor_id TEXT,
+  sponsor_name TEXT NOT NULL,
+  target_booth INTEGER NOT NULL DEFAULT 0,
+  folder_id TEXT,
+  created_at TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS dropoff_links_expires ON dropoff_links(expires_at);
+
+CREATE TABLE IF NOT EXISTS guest_submissions (
+  id TEXT PRIMARY KEY,
+  dropoff_id TEXT NOT NULL REFERENCES dropoff_links(id) ON DELETE CASCADE,
+  receipt_hash BLOB NOT NULL,
+  guest_name TEXT NOT NULL,
+  deck_title TEXT NOT NULL,
+  deck_json TEXT NOT NULL,
+  slide_count INTEGER NOT NULL DEFAULT 0,
+  rev INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'pending',
+  accepted_presentation_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS guest_submissions_dropoff ON guest_submissions(dropoff_id, updated_at);
+`,
+  },
+  {
+    version: 32,
+    name: 'taken-changes',
+    // The changes computers made without the hub, by id, and what each became (design/42 §5, takenchanges.ts). A hub from
+    // before this has no such ids sent to it that it would look at.
+    sql: `
+CREATE TABLE IF NOT EXISTS taken_changes (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, entity_id TEXT NOT NULL, taken_at INTEGER NOT NULL) STRICT;
+CREATE INDEX IF NOT EXISTS taken_changes_at ON taken_changes (taken_at);
+`,
+  },
 ];
 
 /**

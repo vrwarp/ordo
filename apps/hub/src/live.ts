@@ -11,6 +11,10 @@ import {
   type LiveCommand,
   type LiveEvent,
   type LiveFixes,
+  partOf,
+  resolvedSizeRefusal,
+  type Take,
+  withTaken,
   type LiveState,
   type Playlist,
   type Presentation,
@@ -23,9 +27,10 @@ import {
   type Cue,
   type SurfaceSettings,
   validatePlaylist,
+  withMusic,
 } from '@ordo/domain';
+import { ADVANCE_ID, clampAt, LoopClock, refuseReport } from '@ordo/live-core';
 import {
-  autoAdvance,
   checkInvariants,
   initialState,
   isLiveEventShape,
@@ -37,11 +42,17 @@ import {
 import type { Logger } from 'pino';
 import { copyJson, type DeckSpan, readCopy, readCues } from './copybytes.ts';
 import { type DB, LIVE_CUES_SQL, LIVE_RESOLVED_SQL } from './db.ts';
-import { CUES_IN_WORKER_ON, GoLiveWorker, type PrepareOutput } from './golive-worker.ts';
+import { CUES_IN_WORKER_ON, GoLiveWorker, manifestDigest, type PrepareOutput } from './golive-worker.ts';
 import type { Library } from './library.ts';
 import { type FixJob, LiveAside, nameOf, type SavedFixes, type Who } from './liveaside.ts';
 import { filesIn, type Named, namedIn } from './services.ts';
-import { playlistPresentationIds, servicePlaylist, type WhyLeftOut } from './liveview.ts';
+import {
+  boothRows,
+  playlistPresentationIds,
+  type ServicePlaylist,
+  servicePlaylist,
+  type WhyLeftOut,
+} from './liveview.ts';
 
 export class LiveRejection extends Error {}
 
@@ -99,6 +110,10 @@ export interface LiveSource {
    * Go live, whenever and from whichever copy the goLive was prepared. Never throws; none when it cannot be told.
    */
   leftSince?(decks: readonly string[], playlistId: string): ReadonlyMap<string, WhyLeftOut>;
+  /** A remote source: the bundle of a few rows, for a running service that takes them (design/42 step 7). */
+  part?(playlist: Playlist): Promise<RawBundle>;
+  /** The in-process source: the same as inputs. */
+  partInputs?(playlist: Playlist): GoLiveInputs;
   /** The in-process source: the inputs, resolved on the loop (`resolve`). */
   goLiveInputs(playlistId: string): GoLiveInputs | undefined;
   /**
@@ -181,9 +196,6 @@ type Prep = {
   expiry?: NodeJS.Timeout;
 };
 
-/** After an auto-advance whose write failed, the same advance is tried again after this (see `advanceDue`). */
-export const ADVANCE_RETRY_MS = 2000;
-
 /** A prepared goLive not applied within this is dropped; a goLive after it prepares again (design/29 M8). */
 export const PREPARED_TTL_MS = 10_000;
 /**
@@ -215,33 +227,36 @@ export function librarySource(lib: Library, keys?: () => KeysState | undefined):
       if (!k || !ids.some((id) => k.dirty(id))) return undefined;
       return k.fillNow(ids).then(() => undefined);
     },
+    partInputs: (playlist) => inputsOf(boothRows(lib, withMusic(playlist, lib.getSetting('music')))),
     goLiveInputs(playlistId) {
       const service = servicePlaylist(lib, playlistId);
-      if (!service) return undefined;
-      const s = lib.getSettings();
-      return {
-        playlist: service.playlist,
-        ...(service.leftOut.length ? { leftOut: service.leftOut } : {}),
-        presentation: (id) => lib.presentations.get(id),
-        media: (id) => lib.media.get(id),
-        file: (hash) => lib.getFile(hash),
-        // Pre-rendered slides, from the library's DB-only indexes, as the bundle route sends them to the live process.
-        slideHead: (ref) => {
-          const h = lib.slideFiles.head(ref);
-          return h ? { pages: h.pages } : undefined;
-        },
-        // a presentation whose key rows may be stale lists none: an old picture never serves as its own (W33)
-        prerenders: (id) => (dirty(id) ? [] : lib.prerenderIndex.goLive(id, (h) => lib.getFile(h)).rows),
-        prerenderKeys: (id) => (dirty(id) ? [] : lib.prerenderIndex.keySet(id)),
-        fonts: () => lib.listFonts(),
-        looks: s.looks,
-        general: s.general,
-        themes: lib.themes.list(),
-        midiPresets: s.surfaces.midiPresets,
-      };
+      return service && inputsOf(service);
     },
     settings: () => ({ outputs: lib.getSetting('outputs'), surfaces: lib.getSetting('surfaces') }),
   };
+  function inputsOf(service: ServicePlaylist): GoLiveInputs {
+    const s = lib.getSettings();
+    return {
+      playlist: service.playlist,
+      ...(service.leftOut.length ? { leftOut: service.leftOut } : {}),
+      presentation: (id) => lib.presentations.get(id),
+      media: (id) => lib.media.get(id),
+      file: (hash) => lib.getFile(hash),
+      // Pre-rendered slides, from the library's DB-only indexes, as the bundle route sends them to the live process.
+      slideHead: (ref) => {
+        const h = lib.slideFiles.head(ref);
+        return h ? { pages: h.pages } : undefined;
+      },
+      // a presentation whose key rows may be stale lists none: an old picture never serves as its own (W33)
+      prerenders: (id) => (dirty(id) ? [] : lib.prerenderIndex.goLive(id, (h) => lib.getFile(h)).rows),
+      prerenderKeys: (id) => (dirty(id) ? [] : lib.prerenderIndex.keySet(id)),
+      fonts: () => lib.listFonts(),
+      looks: s.looks,
+      general: s.general,
+      themes: lib.themes.list(),
+      midiPresets: s.surfaces.midiPresets,
+    };
+  }
 }
 
 const JOURNAL_KEEP = 5000;
@@ -268,12 +283,13 @@ const RID_FROM_END = 64 + 2;
 const CID_FROM_END = 1 + SNAPSHOT_TAIL.length + RID_FROM_END + 64;
 /** Snapshots kept besides the current one; restore falls back through them (design/25). */
 export const SNAPSHOTS_PREV_KEEP = 2;
-/** Operator `at` values outside [now - AT_PAST_MS, now + AT_FUTURE_MS] are replaced by now + AT_REPLACE_MS. */
-export const AT_PAST_MS = 500;
-export const AT_FUTURE_MS = 2000;
-export const AT_REPLACE_MS = 33;
+export { AT_FUTURE_MS, AT_PAST_MS, AT_REPLACE_MS } from '@ordo/live-core';
 export { DEGRADED_MAX, quarantinePresentation, validatePlaylist };
 export type Degraded = DomainDegraded;
+
+/** What a goLive that keeps the service says besides its copy (`takeNewer`), as it goes into the journal and to every screen. */
+export const keepsJson = (e: { keep?: true; at?: number; aside?: string }): string =>
+  e.keep ? `,"keep":true,"at":${e.at}${e.aside ? `,"aside":${JSON.stringify(e.aside)}` : ''}` : '';
 
 /** Hub-authoritative live state: resolve, reduce, journal, snapshot, broadcast. */
 export class LiveService {
@@ -282,10 +298,28 @@ export class LiveService {
   private stateListeners: StateListener[] = [];
   private dirty = false;
   private snapshotTimer?: NodeJS.Timeout;
-  private advanceTimer?: NodeJS.Timeout;
-  private advanceKey = '';
-  /** Auto-advances in a row that could not be applied (reset by one that was). */
-  private advanceFailures = 0;
+  /**
+   * Moves loops on. An advance whose write fails (the data folder's disk is full) is made in memory (`apply`, ADR 0019).
+   * Anything else `apply` raises would be an uncaught exception out of a timer's callback, which the live process answers
+   * with a restart (main.ts) in the middle of a service: the clock catches it. The first and then one in 30 are logged.
+   */
+  private loop = new LoopClock({
+    now: () => this.now(),
+    timer: (fn, ms) => {
+      const t = setTimeout(fn, ms);
+      t.unref();
+      return () => clearTimeout(t);
+    },
+    state: () => this.state,
+    advance: (event) => void this.apply(event, ADVANCE_ID),
+    failed: (e, cue, failures) => {
+      if (failures % 30 === 0)
+        this.log.error(
+          { err: (e as Error).message, cue, failures: failures + 1 },
+          'the loop could not advance; the cue stays and the advance is tried again',
+        );
+    },
+  });
   /**
    * Set while what is saved is behind the state in memory (ADR 0019): a write failed (the data folder's disk is
    * full) and the event was applied all the same. `since` is the first failure's time, `error` the last one's.
@@ -440,12 +474,12 @@ export class LiveService {
     if (this.byRef) this.collect();
     this.snapshotTimer = setInterval(() => this.snapshot(), this.opts.snapshotIntervalMs);
     this.snapshotTimer.unref();
-    this.scheduleAdvance();
+    this.loop.arm();
   }
 
   stop(): void {
     clearInterval(this.snapshotTimer);
-    clearTimeout(this.advanceTimer);
+    this.loop.stop();
     for (const p of this.preps.values()) {
       clearTimeout(p.expiry);
       p.ctrl.abort();
@@ -558,13 +592,17 @@ export class LiveService {
           break;
         }
         let rowCopy: { id: string; json: Uint8Array; object: ResolvedPlaylist } | undefined;
+        const kept =
+          isRecord(ev) && ev.keep === true && typeof ev.at === 'number'
+            ? { at: ev.at, ...(typeof ev.aside === 'string' ? { aside: ev.aside } : {}) }
+            : undefined;
         if (isRecord(ev) && ev.k === 'goLive' && typeof ev.resolvedId === 'string' && !('resolved' in ev)) {
           rowCopy = this.readCopy(ev.resolvedId, warnings);
           if (!rowCopy) {
             warnings.push(`journal row ${r.seq} names a copy that cannot be read; replay stopped`);
             break;
           }
-          ev = { k: 'goLive', resolved: rowCopy.object };
+          ev = { k: 'goLive', resolved: rowCopy.object, ...(kept ? { keep: true, ...kept } : {}) };
         }
         if (!isLiveEventShape(ev)) {
           warnings.push(`journal row ${r.seq} is not a live event; replay stopped`);
@@ -583,7 +621,7 @@ export class LiveService {
           break;
         }
         s = next;
-        if (ev.k === 'goLive') restoredCopy = rowCopy;
+        if (ev.k === 'goLive') restoredCopy = kept ? undefined : rowCopy;
         else if (ev.k === 'endService') restoredCopy = undefined;
         if (ev.k === 'goLive' || ev.k === 'endService') restoredCues = undefined;
         replayed++;
@@ -933,15 +971,11 @@ export class LiveService {
    * goes live. Missing presentations, media that is not ready and a service past GOLIVE_MAX_BYTES (W58) still
    * refuse the goLive. Throws LiveRejection.
    */
-  resolve(playlistId: string): ResolvedPlaylist {
+  resolve(playlistId: string, given?: GoLiveInputs): ResolvedPlaylist {
     try {
-      return resolvePlaylist(this.source.goLiveInputs(playlistId), playlistId, {
+      return resolvePlaylist(given ?? this.source.goLiveInputs(playlistId), playlistId, {
         ...this.pictureOptions(),
-        digest: (parts) => {
-          const h = createHash('sha256');
-          for (const p of parts) h.update(p);
-          return h.digest('hex').slice(0, 24);
-        },
+        digest: manifestDigest,
         warn: (message, detail) => this.log.warn(detail ?? {}, message),
       });
     } catch (e) {
@@ -970,35 +1004,64 @@ export class LiveService {
     return this.source.settings().surfaces.messagePresets ?? [];
   }
 
+  /** What `take` needs of the library, as a playlist: only while this playlist is the one that runs. */
+  private partFor(playlistId: string, take: Take): Playlist {
+    const running = this.state.mode === 'live' ? this.state.resolved : undefined;
+    if (running?.playlist.id !== playlistId) throw new LiveRejection('This service is not running any more.');
+    return partOf(running.playlist, take);
+  }
+
+  /** The running copy, as it is by now, with what `take` brings (`withTaken`): the event every screen gets. */
+  private takeEvent(playlistId: string, take: Take, part: ResolvedPlaylist): LiveEvent {
+    this.partFor(playlistId, take);
+    const now = settleTextEdits(this.state, true);
+    try {
+      const resolved = withTaken(now.resolved!, part, take, {
+        digest: manifestDigest,
+        ...(now.fixedTexts ? { fixed: now.fixedTexts } : {}),
+      });
+      // What it is changed from, for End service: what was taken is as it came, and nobody's fix.
+      if (this.wentLive) this.taking = withTaken(this.wentLive, part, take, { digest: manifestDigest });
+      const { aside } = take;
+      return { k: 'goLive', resolved, keep: true, at: this.now(), ...(aside ? { aside } : {}) };
+    } catch (e) {
+      if (e instanceof GoLiveRejection) throw new LiveRejection(e.message);
+      throw e;
+    }
+  }
+  private taking?: ResolvedPlaylist;
+
+  /** `take` prepared beside the running service, as a goLive is (a remote source). */
+  private async takePrepared(playlistId: string, take: Take, origin: Origin): Promise<number> {
+    const part = this.partFor(playlistId, take);
+    const bundle = await this.source.part!(part);
+    const r = await this.asOfNow(playlistId, await this.check(playlistId, bundle, false));
+    if (!r.ok) throw new LiveRejection(r.reason);
+    return this.enqueue(() => {
+      const size = resolvedSizeRefusal((this.resolvedCopy()?.json.byteLength ?? 0) + r.buffer.byteLength);
+      if (size) throw new LiveRejection(size);
+      const event = this.takeEvent(playlistId, take, readCopy(r.buffer, r.deckSpans));
+      return this.apply(event, origin.id, undefined, 'who' in origin ? origin.who : undefined);
+    });
+  }
+
   /** Validate a command against its origin and turn it into a reducer event. */
   toEvent(cmd: LiveCommand | LiveEvent, origin: Origin): LiveEvent {
     if (origin.role === 'output' || origin.role === 'stage') {
       if (cmd.k !== 'media.ended' && cmd.k !== 'audio.ended')
         throw new LiveRejection('Output windows may only report media.ended and audio.ended');
       if (origin.role === 'stage') throw new LiveRejection('The stage screen does not play media');
-      const master = this.audioMasterId();
-      if (master && origin.outputId !== master)
-        throw new LiveRejection(`Only the screen that plays the sound reports ${cmd.k}`);
-      const s = this.state;
-      if (cmd.k === 'media.ended') {
-        const m = s.layers.media.content;
-        if (
-          !m ||
-          m.cueIndex !== cmd.cueIndex ||
-          m.state === 'ended' ||
-          m.loop ||
-          (cmd.startedAt !== undefined && cmd.startedAt !== m.startedAt)
-        )
-          throw new LiveRejection('stale media.ended');
-      } else {
-        const a = s.audio.content;
-        if (!a || a.cueIndex !== cmd.cueIndex || a.loop) throw new LiveRejection('stale audio.ended');
-      }
+      const why = refuseReport(this.state, cmd, { outputId: origin.outputId, master: this.audioMasterId() });
+      if (why) throw new LiveRejection(why);
       return cmd;
     }
     if (cmd.k === 'goLive') {
       if (!('playlistId' in cmd) || 'resolved' in cmd)
         throw new LiveRejection('goLive must carry only playlistId; the hub resolves it');
+      if (cmd.take) {
+        const part = this.source.partInputs?.(this.partFor(cmd.playlistId, cmd.take));
+        return this.takeEvent(cmd.playlistId, cmd.take, this.resolve(cmd.playlistId, part));
+      }
       this.refuseOther(cmd.playlistId, cmd.replaces);
       return { k: 'goLive', resolved: this.resolve(cmd.playlistId) };
     }
@@ -1011,14 +1074,14 @@ export class LiveService {
    * timers: `at` outside a short window around the hub clock is replaced by now + 33 ms.
    */
   clampAt(ev: LiveEvent): LiveEvent {
-    if (!('at' in ev) || typeof ev.at !== 'number') return ev;
     const now = this.now();
-    if (ev.at >= now - AT_PAST_MS && ev.at <= now + AT_FUTURE_MS) return ev;
-    this.log.warn(
-      { k: ev.k, at: ev.at, offsetMs: Math.round(ev.at - now) },
-      'operator at out of range; replaced',
-    );
-    return { ...ev, at: now + AT_REPLACE_MS };
+    const out = clampAt(ev, now);
+    if (out !== ev && 'at' in ev && typeof ev.at === 'number')
+      this.log.warn(
+        { k: ev.k, at: ev.at, offsetMs: Math.round(ev.at - now) },
+        'operator at out of range; replaced',
+      );
+    return out;
   }
 
   /** Submit a command: validate, reduce, journal, broadcast. Returns the new seq. */
@@ -1040,6 +1103,7 @@ export class LiveService {
 
   /** The service that is about to end or be replaced: what was changed in it goes to the library. */
   private keepFixes(who: Who | undefined): void {
+    if (this.toldElsewhere) return;
     try {
       const now = this.state.mode === 'live' ? settleTextEdits(this.state, true).resolved : undefined;
       if (!now) return;
@@ -1054,6 +1118,58 @@ export class LiveService {
     } catch (e) {
       // Never in the way of End service.
       this.log.error({ err: (e as Error).message }, 'could not tell what was changed in the service');
+    }
+  }
+
+  /** The id of the service that runs. */
+  get service(): string | undefined {
+    return this.state.mode === 'live' ? this.aside.started?.id : undefined;
+  }
+
+  /**
+   * A service that Booth went on with, and ended, while this hub was away (design/42 §5 step 1). It ends here too, unless
+   * another one runs by now, or somebody has used it since `seq`, the last Booth had of it: then Booth asks (`force`). What
+   * was changed in it Booth tells itself, all of it, because its copy went on from this one (`POST /service-fixes`).
+   */
+  endTaken(m: { service: string; seq: number; force?: boolean }, who?: Who): 'ended' | 'other' | 'used' {
+    if (this.service !== m.service) return 'other';
+    const used = this.usedSince(m.seq);
+    if (used && !m.force) return 'used';
+    this.toldElsewhere = !used;
+    try {
+      this.apply({ k: 'endService', at: this.now() }, undefined, undefined, who);
+    } finally {
+      this.toldElsewhere = false;
+    }
+    this.log.info(
+      { service: m.service, seq: m.seq, used },
+      'ended a service that had ended on the operator PC',
+    );
+    return 'ended';
+  }
+  private toldElsewhere = false;
+
+  /** It is the service that runs, and nobody did anything in it here since the operator's PC went on with it. */
+  private unused(taken: { service: string; seq: number } | undefined): boolean {
+    return !!taken && this.service === taken.service && !this.usedSince(taken.seq);
+  }
+
+  /** Whether anybody did anything since `seq`. A loop that moved on and a clip that ran out are nobody. */
+  private usedSince(seq: number): boolean {
+    if (this.state.seq <= seq) return false;
+    try {
+      const rows = this.db
+        .prepare(
+          `SELECT kind, cmd_id AS id, substr(event_json, 1, 40) AS head FROM live_journal WHERE seq > ? AND seq <= ?`,
+        )
+        .all(seq, this.state.seq) as { kind: string; id: string | null; head: string }[];
+      // A gap (the disk was full, or the rows are gone): not known, so somebody is asked.
+      if (rows.length < this.state.seq - seq) return true;
+      return rows.some(
+        (r) => r.kind !== 'event' || (r.id !== ADVANCE_ID && !/^\{"k":"(media|audio)\.ended"/.test(r.head)),
+      );
+    } catch {
+      return true;
     }
   }
 
@@ -1158,6 +1274,8 @@ export class LiveService {
    */
   submitQueued(cmd: LiveCommand | LiveEvent, origin: Origin): Promise<number> {
     const trusted = origin.role === 'operate' || origin.role === 'system';
+    if (cmd.k === 'goLive' && 'playlistId' in cmd && cmd.take && this.source.part && trusted)
+      return this.takePrepared(cmd.playlistId, cmd.take, origin);
     if (cmd.k === 'goLive' && 'playlistId' in cmd && !('resolved' in cmd) && this.source.bundle && trusted) {
       const playlistId = cmd.playlistId;
       const gen = this.goLiveGen;
@@ -1589,7 +1707,9 @@ export class LiveService {
       event.k === 'goLive' && made
         ? startedWith(this.state, event.resolved, made)
         : reduce(this.state, event);
-    if (event.k === 'goLive' || event.k === 'endService') {
+    const newer = event.k === 'goLive' && !!event.keep;
+    if (newer) this.tookNewer(before);
+    else if (event.k === 'goLive' || event.k === 'endService') {
       this.changedBy = undefined;
       this.saved = { decks: new Map() };
     }
@@ -1602,7 +1722,7 @@ export class LiveService {
       const files = filesIn(JSON.stringify(event));
       if (files.length) this.aside.tell({ t: 'more', id: service, files });
     }
-    if (event.k === 'goLive') {
+    if (event.k === 'goLive' && !newer) {
       this.wentLive = this.state.resolved;
       this.noteStart(who, this.now(), prepared?.named);
     } else if (event.k === 'endService') {
@@ -1637,7 +1757,9 @@ export class LiveService {
           seq,
           this.now(),
           id ?? null,
-          copy ? `${JOURNAL_GOLIVE_HEAD}${copy.id}"}` : JSON.stringify(event),
+          copy
+            ? `${JOURNAL_GOLIVE_HEAD}${copy.id}"${event.k === 'goLive' ? keepsJson(event) : ''}}`
+            : JSON.stringify(event),
         );
       if (seq % 500 === 0) this.db.prepare(`DELETE FROM live_journal WHERE seq < ?`).run(seq - JOURNAL_KEEP);
       this.dirty = true;
@@ -1650,8 +1772,23 @@ export class LiveService {
       this.markUnsaved(e, event.k);
     }
     for (const l of this.deltaListeners) l({ seq, fromSeq, event, id, ...(copy ? { copy } : {}) });
-    this.scheduleAdvance();
+    this.loop.arm();
     return seq;
+  }
+
+  /** Something new was taken into the running service (`withTaken`): what it is compared with, and its record. */
+  private tookNewer(before: ResolvedPlaylist | undefined): void {
+    const { taking } = this;
+    this.taking = undefined;
+    const now = this.state.resolved;
+    if (!now || now === before) return;
+    if (taking) this.wentLive = taking;
+    for (const id of this.saved.decks.keys())
+      if (now.presentations[id]?.rev !== before?.presentations[id]?.rev) this.saved.decks.delete(id);
+    const id = this.aside.started?.id;
+    const had = new Set(before?.files.map((f) => f.hash));
+    const files = now.files.flatMap((f) => (had.has(f.hash) ? [] : [f.hash]));
+    if (id && files.length) this.aside.tell({ t: 'more', id, files });
   }
 
   /**
@@ -1663,6 +1800,7 @@ export class LiveService {
     incoming: unknown,
     force = false,
     who?: Who,
+    taken?: { service: string; seq: number },
   ): { ok: true; seq: number } | { ok: false; reason: string } {
     const why = LiveService.unsound(incoming);
     if (why) return { ok: false, reason: `invalid state: ${why}` };
@@ -1670,7 +1808,7 @@ export class LiveService {
     const hub = this.state;
     const samePlaylist =
       hub.mode === 'live' && st.mode === 'live' && hub.resolved?.playlist.id === st.resolved?.playlist.id;
-    if (!force && hub.mode !== 'idle' && !(samePlaylist && hub.seq < st.seq)) {
+    if (!force && hub.mode !== 'idle' && !(samePlaylist && (hub.seq < st.seq || this.unused(taken)))) {
       return {
         ok: false,
         reason: samePlaylist ? 'hub state is newer' : 'hub is live with a different playlist',
@@ -1709,7 +1847,7 @@ export class LiveService {
     }
     this.log.info({ fromSeq: hub.seq, seq, force }, 'adopted operator state');
     for (const l of this.stateListeners) l(this.state);
-    this.scheduleAdvance();
+    this.loop.arm();
     return { ok: true, seq };
   }
 
@@ -1755,54 +1893,5 @@ export class LiveService {
         }
         return { seq: r.seq, at: r.at, id: r.cmd_id ?? undefined, kind: r.kind, event: ev };
       });
-  }
-
-  /** Loop presentations: schedule the next automatic `go`. */
-  private scheduleAdvance(): void {
-    const next = autoAdvance(this.state);
-    const key = next ? `${next.dueAt}:${next.target}` : '';
-    if (key === this.advanceKey) return;
-    clearTimeout(this.advanceTimer);
-    this.advanceKey = key;
-    if (!next) return;
-    const delay = Math.max(0, next.dueAt - 100 - this.now());
-    this.armAdvance(next, key, delay);
-  }
-
-  private armAdvance(next: { dueAt: number; target: number }, key: string, delay: number): void {
-    this.advanceTimer = setTimeout(() => this.advanceDue(next, key), delay);
-    this.advanceTimer.unref();
-  }
-
-  /**
-   * The auto-advance timer fired: send the loop's next `go` unless the state moved on. A write that fails (the data
-   * folder's disk is full) does not stop it: `apply` advances in memory (ADR 0019). Anything else `apply` raises
-   * would be an uncaught exception out of a timer's callback, which the live process answers with a restart
-   * (main.ts), in the middle of a service. So it is caught here: the cue stays where it is, and the same advance is
-   * tried again after ADVANCE_RETRY_MS (never at once: the cue is overdue, so a timer armed again from the state
-   * would fire in a loop). The first failure and then one in 30 are logged.
-   */
-  private advanceDue(next: { dueAt: number; target: number }, key: string): void {
-    this.advanceKey = '';
-    const again = autoAdvance(this.state);
-    if (!again || again.dueAt !== next.dueAt || again.target !== next.target) {
-      this.scheduleAdvance();
-      return;
-    }
-    try {
-      this.apply(
-        { k: 'go', cueIndex: next.target, at: Math.max(next.dueAt, this.now() + 33) },
-        'auto-advance',
-      );
-      this.advanceFailures = 0;
-    } catch (e) {
-      if (this.advanceFailures++ % 30 === 0)
-        this.log.error(
-          { err: (e as Error).message, cue: next.target, failures: this.advanceFailures },
-          'the loop could not advance; the cue stays and the advance is tried again',
-        );
-      this.advanceKey = key;
-      this.armAdvance(next, key, ADVANCE_RETRY_MS);
-    }
   }
 }

@@ -388,6 +388,10 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
       // Whether it plays in a loop is the cue's to say (design/37): the same deck may be shown by hand elsewhere.
       const presKind = state.cues[c.cueIndex]?.autoAdvanceMs !== undefined ? 'loop' : found.presentation.kind;
       const isSong = presKind === 'song';
+      // After a service nothing is about to start: the stage is told nothing (design/41).
+      const item = resolved?.playlist.items[state.cues[c.cueIndex]?.itemIndex ?? -1];
+      const quiet =
+        presKind === 'loop' && look.kind === 'stage' && item?.kind === 'loop' && item.part === 'after';
       let nextSlide: Slide | undefined;
       let rawNext: Slide | undefined;
       if (look.layers.slide.mode === 'lyricOnly' && look.layers.slide.nextSlide) {
@@ -400,7 +404,7 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
           rawNext = ns;
         }
       }
-      if (slideVisible(look, found.slide, presKind, nextSlide)) {
+      if (!quiet && slideVisible(look, found.slide, presKind, nextSlide)) {
         // Past the live counts a slide is drawn from pictures of its own: it comes up complete.
         const moves =
           state.cues[c.cueIndex]?.clicks !== undefined &&
@@ -455,7 +459,7 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
     if (c && m && f) {
       const cue = state.cues[c.cueIndex];
       const was = state.held && c.cueIndex === state.live ? state.held.cueIndex : c.cueIndex;
-      const key = `md|${was}|${m.id}|${f.hash}`;
+      const key = `md|${c.keyCue ?? was}|${m.id}|${f.hash}`;
       const inSlide = c.objectId ? inSlideFor(c, m, plan.slide.desc, look) : undefined;
       if (inSlide && plan.slide.desc) {
         const size = (m.width ?? 0) > 0 && (m.height ?? 0) > 0 ? { w: m.width, h: m.height } : {};

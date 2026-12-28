@@ -1,3 +1,4 @@
+import { fromFollower, wireEndpoint } from '@ordo/client/peerBus.ts';
 import { CacheApiStore, fillCache, type JsonStore } from '@ordo/cache';
 import {
   ErrorBudget,
@@ -18,6 +19,7 @@ import {
   type Cue,
   formatBytes,
   GOLIVE_ENDED_REASON,
+  liveFixesOf,
   type LiveCommand,
   type LiveEvent,
   type LiveState,
@@ -28,6 +30,8 @@ import {
   type Presentation,
   type ResolvedPlaylist,
   resolvePlaylist,
+  type Take,
+  withMusic,
   type TimerSpec,
   LOOP_DEFAULT_MS,
 } from '@ordo/domain';
@@ -37,6 +41,7 @@ import {
   initialState,
   isLiveEventShape,
   isLiveStateShape,
+  settleTextEdits,
 } from '@ordo/live-state';
 import {
   BYE_ACCESS,
@@ -54,13 +59,24 @@ import { DoublePressGuard } from '../lib/confirm.ts';
 import { SharedDownloads } from '../lib/downloads.ts';
 import { fontFileName } from '../lib/fontMatches.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
-import { type Authority, LiveCore, type LiveNotice, type PendingCommand } from '../lib/liveCore.ts';
+import { itemTitle } from '../lib/playlistItems.ts';
+import {
+  type Authority,
+  type Began,
+  type EndedHere,
+  LiveCore,
+  type LiveNotice,
+  type PendingCommand,
+  type Taken,
+} from '../lib/liveCore.ts';
 import { personHeader } from '../lib/personHeader.ts';
 import { SHOW_PLAYLIST_PREFIX } from '../lib/show.ts';
 import { SearchIndex } from '../lib/search.ts';
 import { commandLabel } from './commandLabel.ts';
 import { DualEndpoint } from './dualEndpoint.ts';
-import { diffLibrary, LibraryStore } from './libraryStore.ts';
+import { applyLibOp, diffLibrary, LibraryStore } from './libraryStore.ts';
+import { Readiness, type Ready, sessionsToCome } from './ready.ts';
+import { sendWaiting } from './sendHome.ts';
 import { localPlaylist, localResolveCaps, ownCacheFiles } from './localResolve.ts';
 import {
   COPY_SCOPE,
@@ -69,10 +85,26 @@ import {
   LEGACY_LIVE_KEY,
   LIB_KEY,
   OFFLINE_KEY,
+  READY_KEY,
   scoped,
   SHOW_DECK_KEY,
   SHOW_STATE_KEY,
+  WAITING_KEY,
 } from './storeKeys.ts';
+import {
+  addedFixes,
+  addedSave,
+  forPage,
+  isSave,
+  listOf,
+  oldFixes,
+  openSave,
+  type SavedHere,
+  type RecordChange,
+  type Waiting,
+  WaitingList,
+  withWaiting,
+} from './waiting.ts';
 import type {
   CallName,
   CoreStats,
@@ -85,6 +117,9 @@ import type {
   ViewModelMsg,
   OfflineCheck,
   OfflineEntry,
+  LibOp,
+  WeekendAnswer,
+  StageTimerCall,
 } from './protocol.ts';
 
 /** GO lead: two frames at 60 Hz. */
@@ -92,6 +127,8 @@ export const GO_LEAD_MS = 33;
 /** While a service is live, a Go live still being prepared after this offers the saved copy (W41). */
 export const SAVED_COPY_OFFER_MS = 5000;
 /** A prepare the hub still reports after this is not waited for: the goLive is sent (the hub prepares it). */
+/** An iPad's name on the bus: never an output's id. */
+const PEER = '~';
 const PREPARE_GIVE_UP_MS = 45_000;
 /** At most one prepare question this often. */
 const PREPARE_POLL_MIN_MS = 150;
@@ -120,9 +157,19 @@ export const REOFFER_MS = 10_000;
  */
 export const RECALL_MS = 3000;
 const STALL_WINDOW_MS = 60_000;
+/** What was asked to go on the screens at once (`Take.aside`) is not shown when it comes later than this. */
+const TAKE_SHOW_MS = 15_000;
+const WAITS_WHILE_HELD: ReadonlySet<string> = new Set([
+  'item.skip',
+  'item.arrange',
+  'item.hideSlides',
+  'slide.editText',
+]);
 const PROCESSED_MAX = 300;
 /** How often the hub hears again of a service it has no part in; after ten minutes without a word it is forgotten. */
 const TELL_ALONE_MS = 60_000;
+/** What waits for the hub and did not get there is sent again. */
+const SEND_AGAIN_MS = 15_000;
 /** A restarted core resumes the fallback authority at once only if it held it this recently. */
 const RESUME_AUTHORITY_MS = 2 * 60_000;
 /**
@@ -145,6 +192,10 @@ export type CoreSnapshot = {
   staleOnHub?: string;
   /** Held by choice (`LiveCore.alone`). */
   alone?: boolean;
+  /** The hub's id of the service of `state`, the one this computer went on with, and what it changed (`LiveCore`). */
+  service?: string;
+  taken?: Taken;
+  began?: Began;
   /**
    * The id of the resolved copy of the service the hub gave this core (live-by-ref): `state` is then written
    * without its copy and cue list (`slimState`), which are saved once, in pieces, under scope `operate`
@@ -167,15 +218,18 @@ export class CoreEngine {
   role: 'operate' | 'edit' = 'operate';
   private scope?: string;
   private decks = false;
+  private guest = false;
   /** Without "Keep me signed in" the library stays in memory only (design/34 §3.3). */
   private keep = true;
   private opensToRun = false;
   generation = 0;
   hub!: HubConnection;
   readonly fallback = new FallbackHost();
-  readonly files = new CacheApiStore('ordo-files');
+  files = new CacheApiStore('ordo-files');
   core!: LiveCore;
   readonly lib: LibraryStore;
+  readonly waiting: WaitingList;
+  private readiness?: Readiness;
   readonly search = new SearchIndex();
   readonly budgets = new ErrorBudget(CORE_BUDGETS);
   private commands = new Map<string, LiveCommand>();
@@ -240,6 +294,8 @@ export class CoreEngine {
     health?: Record<string, OutputHealthEntry>;
     hubUnsaved?: number | null;
     rooms?: RoomLive[];
+    waiting?: readonly Waiting[];
+    ready?: Ready;
     budgets?: string;
     stats?: string;
     lib?: LibraryData;
@@ -254,11 +310,17 @@ export class CoreEngine {
   private copySavingId?: string;
 
   private post: Post;
-  private store: JsonStore;
+  private store!: JsonStore;
+  private makeStore?: (name: string) => JsonStore;
   private now: () => number;
-  constructor(post: Post, store: JsonStore, now: () => number = () => Date.now()) {
+  constructor(
+    post: Post,
+    store: JsonStore | ((name: string) => JsonStore),
+    now: () => number = () => Date.now(),
+  ) {
     this.post = post;
-    this.store = store;
+    if (typeof store === 'function') this.makeStore = store;
+    else this.store = store;
     this.now = now;
     this.lib = new LibraryStore({
       fetchSnapshot: () => api<LibrarySnapshot>(ROUTES.snapshot),
@@ -270,9 +332,16 @@ export class CoreEngine {
       },
       onChange: () => this.scheduleVm(),
     });
+    // `init` chooses the store: a guest has one of their own.
+    const kept = {
+      get: <T>(k: string) => this.store.get<T>(k),
+      set: (k: string, v: unknown) => this.store.set(k, v),
+      delete: (k: string) => this.store.delete(k),
+    };
+    this.waiting = new WaitingList(kept, WAITING_KEY, () => this.onWaiting(), now);
     this.fallback.getFile = async (hash) => (await this.files.get(hash).catch(() => undefined)) ?? undefined;
     this.fallback.on('health', ({ outputId, health }) => {
-      if (this.core?.authority !== 'fallback') return;
+      if (this.core?.authority !== 'fallback' || outputId.startsWith(PEER)) return;
       const prev = this.health[outputId];
       this.health = {
         ...this.health,
@@ -286,7 +355,7 @@ export class CoreEngine {
       };
       this.scheduleVm();
     });
-    this.fallback.on('event', ({ event }) => this.core?.externalEvent(event));
+    this.fallback.on('event', ({ outputId, event }) => this.core?.externalEvent(event, outputId));
     this.fallback.on('ready', ({ outputId, appliedSeq }) => {
       // In hub mode a window answers every port offer with `fallback.ready`: log the first per window and
       // every one while the operator is the authority, not each re-introduction (review item 16).
@@ -308,17 +377,20 @@ export class CoreEngine {
     this.started = true;
     this.role = m.role;
     this.generation = m.generation;
+    this.guest = !!m.guest;
     this.scope = m.scope;
     this.decks = m.app === 'decks';
     this.keep = m.keep ?? true;
     this.opensToRun = !!m.opensToRun;
+    if (this.makeStore) this.store = this.makeStore(this.guest ? 'ordo-guest-core' : 'ordo-operator');
+    if (this.guest) this.files = new CacheApiStore('ordo-guest-files');
     setApiApp(m.app);
     this.room = m.room;
     this.launched = m.launched;
     setApiRoom(m.room);
     // In Decks each person has a copy of their own: the hub answers this core only while they are the one signed in,
     // whatever other tabs of this browser do with its cookie (design/34 §6).
-    const person = personHeader(m.app, m.scope);
+    const person = this.guest ? undefined : personHeader(m.app, m.scope);
     setApiPerson(person);
     this.hub = new HubConnection({ role: m.role, appVersion: m.appVersion, app: m.app, person });
     // The library copy loads alongside; the UI gets its first library post once it settled.
@@ -329,7 +401,9 @@ export class CoreEngine {
       this.scheduleVm();
     });
     let snap: CoreSnapshot | undefined;
-    if (this.role === 'operate') snap = await this.loadSnapshot();
+    if (this.role === 'operate') {
+      [snap] = await Promise.all([this.loadSnapshot(), withTimeout(this.waiting.load(), 1500)]);
+    }
     for (const id of snap?.aids ?? []) this.remember(id);
     const seed = snap?.state.mode === 'live' ? snap.state : undefined;
     const show = this.role === 'edit' ? await this.loadShow() : undefined;
@@ -345,11 +419,30 @@ export class CoreEngine {
         clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
         onChange: () => this.onCoreChange(),
         onNotice: (n) => this.notice(n),
-        resolveLocal: (playlistId) => this.resolveLocal(playlistId),
+        resolveLocal: (playlistId, given) => this.resolveLocal(playlistId, given),
         mayTakeOver: () => this.screensHere(),
+        // A show in Decks plays in a window of its own, which is none of the church's screens.
+        audioMaster: () =>
+          this.role === 'edit'
+            ? undefined
+            : this.lib.settings.outputs.find((o) => o.audioMaster && o.kind !== 'stage')?.id,
+        now: this.now,
+        onEnded: (e) => this.onEndedHere(e),
+        onEndedThere: (service) =>
+          void this.waiting.update((l) =>
+            l.map((w) =>
+              w.kind === 'ended' && w.service === service ? { ...w, state: 'confirmed', at: this.now() } : w,
+            ),
+          ),
       },
       seed ?? show,
     );
+    if (seed && snap) {
+      this.core.service = snap.service;
+      this.core.taken = snap.taken;
+      if (snap.began) this.core.began = snap.began;
+    }
+    if (this.role === 'operate') this.startReadiness();
     void withTimeout(this.store.get<Record<string, OfflineEntry>>(inRoom(OFFLINE_KEY, this.room)), 1500)
       .then((o) => {
         if (o && typeof o === 'object') {
@@ -374,6 +467,7 @@ export class CoreEngine {
         'warn',
         'a service started from this computer was left running too long ago: following the hub',
       );
+      this.leftRunning = snap;
     } else if (seed && snap?.authority === 'fallback' && this.now() - snap.at < RESUME_AUTHORITY_MS) {
       // We were the authority when the previous core died: take it back at once (no second grace).
       this.log(
@@ -385,9 +479,12 @@ export class CoreEngine {
       this.core.restorePending(snap.pending);
       this.log('info', `core restored ${snap.pending.length} unconfirmed command(s)`);
     }
-    this.wireHub();
-    this.hub.start();
-    void this.lib.load();
+    if (this.role === 'operate') this.core.endedBefore(this.endedWaiting());
+    if (!this.guest) {
+      this.wireHub();
+      this.hub.start();
+      void this.lib.load();
+    }
     this.timers.push(
       setInterval(() => this.watch(), 250),
       setInterval(() => this.watchBus(), 2000),
@@ -399,12 +496,15 @@ export class CoreEngine {
 
   dispose(): void {
     this.goLiveToken++;
+    clearTimeout(this.sendAgain);
     for (const t of this.timers) clearInterval(t);
     this.fillAbort?.abort();
     this.downloads.abortAll();
     this.hub?.stop();
     this.core?.dispose();
     this.fallback.dispose();
+    this.waiting.dispose();
+    this.readiness?.dispose();
   }
 
   /**
@@ -450,6 +550,9 @@ export class CoreEngine {
           held: s.held === true && s.authority === 'fallback',
           ...(typeof s.staleOnHub === 'string' ? { staleOnHub: s.staleOnHub.slice(0, 200) } : {}),
           ...(s.alone === true ? { alone: true } : {}),
+          ...(typeof s.service === 'string' ? { service: s.service } : {}),
+          ...(isTaken(s.taken) ? { taken: s.taken } : {}),
+          ...(s.began && typeof s.began.was === 'object' ? { began: s.began } : {}),
         };
       if (s && noCopy) {
         this.log(
@@ -485,12 +588,13 @@ export class CoreEngine {
       this.core.onStatus(connected);
       this.scheduleVm();
     });
-    h.on('lost', ({ sincePongMs }) =>
+    h.on('lost', ({ sincePongMs }) => {
       this.log(
         'warn',
         `hub liveness failed: no pong for ${Math.round(sincePongMs / 100) / 10} s; socket dropped`,
-      ),
-    );
+      );
+      this.core.onSilent();
+    });
     h.on('welcome', (w) => {
       if (this.hubRefused) {
         this.hubRefused = undefined;
@@ -502,7 +606,7 @@ export class CoreEngine {
       this.core.onWelcome();
       this.post({ t: 'hub', e: 'welcome', appVersion: w.appVersion });
       // Deltas may have been missed while away.
-      void this.lib.load();
+      void Promise.resolve(this.lib.load()).finally(() => this.readiness?.again());
       this.told = undefined;
       this.tellAlone();
       // A service that went live while the hub was away still needs its files on this PC.
@@ -510,7 +614,9 @@ export class CoreEngine {
     });
     h.on('state', (m) => {
       this.stateKnown = true;
-      this.core.onState(m.state);
+      this.core.onState(m.state, m.service);
+      this.endLeftRunning();
+      void this.sendHome();
     });
     h.on('delta', (m) => this.core.onDelta(m));
     h.on('ack', (m) => {
@@ -519,12 +625,14 @@ export class CoreEngine {
           m.rejected ? 'warn' : 'info',
           m.rejected ? `hub refused adoption: ${m.rejected}` : `hub adopted state @${m.seq}`,
         );
+        this.core.onAck(m);
         return;
       }
       const cmd = this.commands.get(m.id);
       this.core.onAck(m, cmd);
       this.commands.delete(m.id);
     });
+    h.on('ended', (m) => this.core.onEnded(m.service, m.result));
     h.on('library', (m) => this.lib.applyDelta(m));
     h.on('health', (m) => {
       // The hub says with its health whether it could save the live state (ADR 0019).
@@ -626,6 +734,13 @@ export class CoreEngine {
         this.launched = m.on;
         if (m.on) this.core?.screensHere();
         return;
+      case 'bus.peer':
+        // Not in `endpoints`: an iPad is no screen of this computer's (`screensHere`), and asks for no port.
+        this.fallback.registerEndpoint(PEER + m.device, wireEndpoint(m.port, fromFollower));
+        return;
+      case 'bus.peerGone':
+        this.fallback.unregister(PEER + m.device);
+        return;
       case 'bus.drop':
         this.fallback.unregister(m.outputId);
         this.endpoints.delete(m.outputId);
@@ -637,6 +752,7 @@ export class CoreEngine {
         this.mainHidden = !!m.hidden;
         return;
       case 'lib.op': {
+        if (this.keptHere(m.op)) return;
         this.flushVm(); // post anything older first, so moving the baseline below loses nothing
         // The baseline moves only once the library was posted in full: before that, the first full post
         // carries the op (the main thread applied it already, so it is not lost there either), and moving
@@ -645,13 +761,35 @@ export class CoreEngine {
         this.lib.applyOp(m.op);
         if (posted) {
           // The main thread applied it already: move the baseline so it is not echoed back.
-          this.posted.lib = this.lib.data;
-          this.posted.libRev = this.lib.rev;
+          this.posted.lib = applyLibOp(this.posted.lib!, m.op);
+          this.scheduleVm();
         }
         return;
       }
+      case 'save':
+        void this.keepHere(m.saves).then(() => this.post({ t: 'saved', reqId: m.reqId }));
+        return;
+      case 'weekend.pack':
+      case 'weekend.open':
+        void (m.t === 'weekend.pack' ? this.packWeekend() : this.openWeekend(m.file))
+          .catch((e): WeekendAnswer => {
+            this.log('warn', `weekend file: ${(e as Error).message}`);
+            const full = (e as Error).name === 'QuotaExceededError';
+            return {
+              error: full
+                ? 'There is not enough space on this computer for it. Nothing was changed.'
+                : (e as Error).message,
+            };
+          })
+          .then((answer) => this.post({ t: 'weekend', reqId: m.reqId, answer }));
+        return;
+      case 'lib.seed':
+        this.lib.seedLocal(m.snapshot);
+        this.libReady = true;
+        this.scheduleVm();
+        return;
       case 'lib.reload':
-        void this.lib.load();
+        if (!this.guest) void this.lib.load();
         return;
       case 'search':
         this.post({ t: 'search.res', reqId: m.reqId, hits: this.runSearch(m.q, m.f) });
@@ -754,6 +892,12 @@ export class CoreEngine {
   }
 
   submit(cmd: LiveCommand, id?: string): string {
+    // The slide on air is of the version before (`LiveState.held`): the reducer lets these pass until it is gone.
+    if (WAITS_WHILE_HELD.has(cmd.k) && this.core.view.held && !this.core.show)
+      this.toast(
+        'The slide on the screen is from before the change. Go to the next slide, then do this again.',
+        'warn',
+      );
     const sid = this.core.submit(cmd, id);
     this.commands.set(sid, cmd);
     if (this.commands.size > 300) {
@@ -800,6 +944,9 @@ export class CoreEngine {
       case 'goLive':
         void this.goLive(String(args[0]), aid, args[1] ? String(args[1]) : undefined);
         return;
+      case 'take':
+        void this.take(args[0] as Take, aid);
+        return;
       case 'goLiveSaved':
         if (this.goLivePrep?.playlistId === String(args[0])) this.goLivePrep.saved = true;
         return;
@@ -835,14 +982,48 @@ export class CoreEngine {
       case 'timerReset':
         this.submit({ k: 'timer.reset', timerId: String(args[0]), at: hubNow }, aid);
         return;
+      case 'stageTimer': {
+        const what = args[0] as StageTimerCall;
+        if (what.k === 'stageTimer.start' || what.k === 'stageTimer.warn')
+          this.submit({ ...what, at: hubNow }, aid);
+        else this.submit({ k: what.k, at: hubNow }, aid);
+        return;
+      }
       case 'media': {
         const k = args[0] as 'media.play' | 'media.pause' | 'media.restart';
         if (k === 'media.play' || k === 'media.pause' || k === 'media.restart')
           this.submit({ k, at: this.at() }, aid);
         return;
       }
+      case 'music':
+        this.submit({ k: args[0] === 'next' ? 'music.next' : 'music.play', at: this.at() }, aid);
+        return;
       case 'resolveConflict':
         this.core.resolveConflict(args[0] === 'local' ? 'local' : 'hub');
+        return;
+      case 'resolveEnded':
+        this.core.resolveEnded(args[0] === 'end' ? 'end' : 'follow');
+        return;
+      case 'decideWaiting':
+        void this.decideWaiting(
+          String(args[0]),
+          args[1] === 'ours' ? 'ours' : 'theirs',
+          args[2] === undefined ? undefined : String(args[2]),
+        );
+        return;
+      case 'oldFixes':
+        for (const f of oldFixes(args[0]))
+          void this.waiting.update((l, id) => addedFixes(l, f, this.titleOf, this.now(), id));
+        void this.sendHome();
+        return;
+      case 'readyLook':
+        void this.readiness?.look();
+        return;
+      case 'readyGet':
+        void this.readiness?.get();
+        return;
+      case 'sendHome':
+        void this.sendHome();
         return;
       case 'activateFallback':
         this.core.activateFallback();
@@ -917,11 +1098,14 @@ export class CoreEngine {
       this.submit({ k: 'goLive', playlistId, ...(replaces ? { replaces } : {}) }, aid);
     };
     if (!this.hub.connected) return send();
+    // The hub runs what it has: what was changed here goes there first.
+    if (this.waiting.list.some((w) => isSave(w) && w.state === 'waiting')) await this.sendHome();
+    if (token !== this.goLiveToken) return;
     const prep = {
       playlistId,
       token,
       since: Date.now(),
-      title: this.lib.data.playlists.find((p) => p.id === playlistId)?.name ?? 'the playlist',
+      title: this.data.playlists.find((p) => p.id === playlistId)?.name ?? 'the playlist',
       saved: false,
     };
     this.goLivePrep = prep;
@@ -966,6 +1150,21 @@ export class CoreEngine {
     }
   }
 
+  /**
+   * Something new in the running service (`withTaken`). The hub takes it from its library, so what was made here goes there
+   * first; what was to go on the screens at once does not when that took long.
+   */
+  private async take(take: Take, aid: string): Promise<void> {
+    const playlistId = this.core.view.resolved?.playlist.id;
+    if (!playlistId) return;
+    const asked = Date.now();
+    if (this.core.authority === 'hub' && this.waiting.list.some((w) => isSave(w) && w.state === 'waiting'))
+      await this.sendHome();
+    if (take.aside && Date.now() - asked > TAKE_SHOW_MS)
+      return this.notTaken('the hub took too long to get it. Try again.');
+    this.submit({ k: 'goLive', playlistId, take }, aid);
+  }
+
   /** Forget the Go live being prepared (sent, given up, or End service pressed): W41's toast closes. */
   private endGoLivePrep(): void {
     if (!this.goLivePrep) return;
@@ -988,7 +1187,7 @@ export class CoreEngine {
    */
   private startShow(presentationId: string, slideId?: string, repeat = false): void {
     if (this.role !== 'edit') return;
-    const deck = this.lib.data.presentations.find((p) => p.id === presentationId);
+    const deck = this.data.presentations.find((p) => p.id === presentationId);
     if (!deck) {
       this.toast('This presentation is not on this computer yet. Try again in a moment.', 'warn');
       return;
@@ -1004,7 +1203,7 @@ export class CoreEngine {
   /** The show that is up takes its deck as this computer's copy of the library has it now (design/31 W7). */
   private updateShow(presentationId: string): void {
     if (this.role !== 'edit') return;
-    const deck = this.lib.data.presentations.find((p) => p.id === presentationId);
+    const deck = this.data.presentations.find((p) => p.id === presentationId);
     if (!deck || !this.core.view.resolved?.presentations[presentationId]) {
       this.toast('The show could not be updated: this deck is not here any more. The show goes on.', 'warn');
       return;
@@ -1040,7 +1239,7 @@ export class CoreEngine {
 
   /** The cached library as goLive inputs (the same validation the hub applies). */
   private resolveLocal(playlistId: string, given?: Playlist): ResolvedPlaylist {
-    const d = this.lib.data;
+    const d = this.data;
     const playlist = given ?? d.playlists.find((p) => p.id === playlistId);
     const byId = <T extends { id: string }>(list: T[]) => new Map(list.map((x) => [x.id, x]));
     const pres = byId(d.presentations);
@@ -1048,7 +1247,7 @@ export class CoreEngine {
     return resolvePlaylist(
       playlist
         ? {
-            ...localPlaylist(playlist, d),
+            ...localPlaylist(withMusic(playlist, d.settings.music), d),
             presentation: (id) => pres.get(id),
             media: (id) => media.get(id),
             fonts: () => d.fonts,
@@ -1298,6 +1497,297 @@ export class CoreEngine {
     this.scheduleVm();
   }
 
+  // ------------------------------------------------------------------ what waits for the hub (design/42)
+
+  /** The library as it is here: the hub's copy with what waits for the hub on top. */
+  get data(): LibraryData {
+    const { list } = this.waiting;
+    const m = this.merged;
+    if (m?.of === this.lib.data && m.list === list) return m.out;
+    const out = withWaiting(this.lib.data, list);
+    this.merged = { of: this.lib.data, list, out };
+    return out;
+  }
+  private merged?: { of: LibraryData; list: readonly Waiting[]; out: LibraryData };
+
+  private readonly titleOf = (kind: 'deck' | 'playlist', id: string): string =>
+    (kind === 'deck'
+      ? this.lib.data.presentations.find((p) => p.id === id)?.title
+      : this.lib.data.playlists.find((p) => p.id === id)?.name) ?? '';
+
+  private onWaiting(): void {
+    if (this.waiting.failed && !this.saidFailed) {
+      this.saidFailed = true;
+      this.log('error', 'what waits for the hub could not be written to this computer');
+      this.toast(
+        'Changes made here can’t be kept on this computer: its storage is full or blocked. Keep Booth open until the hub is back.',
+        'error',
+      );
+    }
+    if (!this.waiting.failed) this.saidFailed = false;
+    this.scheduleVm();
+  }
+  /** A service of this computer that nobody ended, from another day (`RESUME_HELD_MS`). */
+  private leftRunning?: CoreSnapshot;
+  /** The hub is there and its state is followed, so that service is over: what was changed in it is kept all the same. */
+  private endLeftRunning(): void {
+    const s = this.leftRunning;
+    this.leftRunning = undefined;
+    if (!s?.state.resolved || this.core.authority !== 'hub') return;
+    this.onEndedHere({
+      snap: settleTextEdits(s.state, true).resolved ?? s.state.resolved,
+      began: s.began ?? { was: {} },
+      ...(s.taken ? { taken: s.taken } : {}),
+    });
+    this.toast(
+      `“${s.state.resolved.playlist.name}” was never ended on this computer. It is over now, and what was changed in it is kept.`,
+      'info',
+    );
+  }
+  private saidFailed = false;
+  private wasLive = false;
+
+  private startReadiness(): void {
+    this.readiness = new Readiness({
+      store: this.store,
+      key: inRoom(READY_KEY, this.room),
+      playlists: () => this.data.playlists,
+      files: (id) => ownCacheFiles(this.resolveLocal(id)),
+      has: (hash) => this.files.has(hash),
+      download: (id) => this.offlineDownload(id),
+      may: () => this.hub.connected && !this.runsLive(),
+      keeps: () => this.keep,
+      free: async () => {
+        const e = await navigator.storage?.estimate?.();
+        return e?.quota === undefined ? undefined : Math.max(0, e.quota - (e.usage ?? 0));
+      },
+      onChange: () => this.scheduleVm(),
+      now: this.now,
+    });
+    void this.readiness.load();
+  }
+
+  /** Saved here while the hub is away: it counts at once, and waits for the hub. */
+  private keepHere(saves: readonly SavedHere[]): Promise<void> {
+    const at = this.now();
+    const hubs = (s: SavedHere) =>
+      (this.lib.data[listOf(s.what)] as SavedHere['entity'][]).find((x) => x.id === s.entity.id);
+    const done = this.waiting.update((l, id) =>
+      saves.reduce<readonly Waiting[]>((list, s) => addedSave(list, s, hubs(s), at, id), l),
+    );
+    void done.then(() => this.sendHome());
+    return done;
+  }
+
+  /** Every session to come with its files, and all that waits for the hub, in one file (step 6). */
+  private async packWeekend(): Promise<WeekendAnswer> {
+    const { packWeekend, hashesIn } = await import('./weekendFile.ts');
+    const want = new Set<string>();
+    const sessions: string[] = [];
+    for (const p of sessionsToCome(this.data.playlists, this.now())) {
+      try {
+        for (const f of ownCacheFiles(this.resolveLocal(p.id))) want.add(f.hash);
+        sessions.push(p.name);
+      } catch {
+        /* it cannot go live from here, and not from the other */
+      }
+    }
+    const waiting = this.waiting.list.filter((w) => w.state !== 'confirmed');
+    for (const w of waiting) if (isSave(w)) for (const h of hashesIn(w.entity)) want.add(h);
+    const files = new Map<string, Blob>();
+    let missing = 0;
+    for (const h of want) {
+      const b = await this.files.get(h);
+      if (b) files.set(h, b);
+      else missing++;
+    }
+    const file = await packWeekend({ at: this.now(), sessions, library: this.lib.data, waiting, files });
+    const ids = new Set(waiting.map((w) => w.id));
+    await this.waiting.update((l) => l.map((w) => (isSave(w) && ids.has(w.id) ? { ...w, out: true } : w)));
+    return { file, sessions, missing };
+  }
+
+  /** What another laptop saved: all of it is checked, then its files are kept, and only then does the library change. */
+  private async openWeekend(file: Blob): Promise<WeekendAnswer> {
+    if (this.runsLive()) return { error: 'A service is running. End it first.' };
+    const { openWeekend, newerIn, joinedWaiting } = await import('./weekendFile.ts');
+    const w = await openWeekend(file);
+    for (const [hash, b] of w.files) if (!(await this.files.has(hash))) await this.files.put(hash, b);
+    if (this.runsLive()) return { error: 'A service is running. End it first.' };
+    for (const { key, entity } of newerIn(this.lib.data, w.library))
+      this.lib.applyOp({ k: 'upsert', key, entity } as LibOp);
+    const waiting = w.waiting.map((x) => (isSave(x) ? { ...x, out: true } : x));
+    await this.waiting.update((l) =>
+      joinedWaiting(l, waiting, (a, b) => JSON.stringify(a.entity) === JSON.stringify(b.entity)),
+    );
+    if (this.waiting.failed)
+      return { error: 'This computer could not keep the changes: its storage is full or switched off.' };
+    this.readiness?.lookSoon();
+    void this.sendHome();
+    return { sessions: w.sessions };
+  }
+
+  /**
+   * The page writes what it has saved into the library. What was saved here is not the hub's: it is in the waiting changes,
+   * which go on top. What was deleted has nothing left to wait for.
+   */
+  private keptHere(op: LibOp): boolean {
+    if (op.k === 'settings') return false;
+    const what = (['presentation', 'playlist', 'media', 'font'] as const).find((w) => listOf(w) === op.key);
+    if (!what) return false;
+    if (op.k === 'upsert') return !!openSave(this.waiting.list, what, op.entity.id);
+    const { id } = op;
+    if (openSave(this.waiting.list, what, id))
+      void this.waiting.update((l) =>
+        l.filter(
+          (w) =>
+            !isSave(w) ||
+            !((w.what === what && w.entity.id === id) || (w.what === 'font' && w.entity.scope === id)),
+        ),
+      );
+    return false;
+  }
+
+  private endedWaiting(): Taken[] {
+    return this.waiting.list.flatMap((w) =>
+      w.kind === 'ended' && w.state === 'waiting' && w.room === this.room
+        ? [{ service: w.service, seq: w.seq }]
+        : [],
+    );
+  }
+
+  /** A service ended here: what was fixed in it counts at once, and waits for the hub with the end of it. */
+  private onEndedHere({ snap, began, taken }: EndedHere): void {
+    if (this.role !== 'operate') return;
+    const { data } = this;
+    const at = <T extends { id: string; rev: number }>(list: readonly T[], id: string, rev: number) =>
+      list.find((x) => x.id === id && x.rev === rev);
+    const service = taken?.service ?? began.id;
+    const fixes = liveFixesOf(snap, {
+      playlist: at(data.playlists, snap.playlist.id, snap.playlist.rev),
+      deck: (id) => at(data.presentations, id, snap.presentations[id]?.rev ?? -1),
+    });
+    const full = fixes && {
+      ...fixes,
+      ...(service ? { service } : {}),
+      ...(fixes.playlist
+        ? { playlist: { ...fixes.playlist, ...(began.items ? { was: [began.items] } : {}) } }
+        : {}),
+      decks: fixes.decks.map((d) => ({
+        ...d,
+        texts: d.texts.map((t) => {
+          const was = began.was[`${d.id} ${t.slideId} ${t.objectId}`];
+          return was ? { ...t, was } : t;
+        }),
+      })),
+    };
+    const now = this.now();
+    const room = this.room ? { room: this.room } : {};
+    const record: RecordChange[] = service
+      ? [
+          {
+            id: newId(),
+            at: now,
+            state: 'waiting',
+            kind: 'record',
+            title: snap.playlist.name,
+            ...room,
+            record: { id: service, startedAt: began.at ?? now, endedAt: now, copy: snap },
+          },
+        ]
+      : [];
+    if (!full && !taken && !service) return;
+    void this.waiting.update((l, id) => {
+      const next = [...(full ? addedFixes(l, full, this.titleOf, now, id) : l), ...record];
+      return taken
+        ? [
+            ...next,
+            {
+              id: id(),
+              at: now,
+              state: 'waiting',
+              kind: 'ended',
+              title: snap.playlist.name,
+              ...room,
+              ...taken,
+            },
+          ]
+        : next;
+    });
+    void this.sendHome();
+  }
+
+  private sending?: Promise<void>;
+  private sendAgain?: ReturnType<typeof setTimeout>;
+  /** Hand over what waits, while no service runs here (`sendHome.ts`). */
+  private sendHome(): Promise<void> {
+    if (this.role !== 'operate' || !this.core) return Promise.resolve();
+    this.sending ??= sendWaiting({
+      list: this.waiting,
+      may: () =>
+        (this.hub.connected &&
+          !this.hubRefused &&
+          !(this.core.authority === 'fallback' && this.runsLive())) ||
+        demoWithoutHub(),
+      now: this.now,
+      log: (level, text) => this.log(level, text),
+      toast: (text, kind) => this.toast(text, kind),
+      file: (hash) => this.files.get(hash),
+      row: (it) =>
+        itemTitle(it, {
+          presentation: (id) => this.data.presentations.find((p) => p.id === id),
+          media: (id) => this.data.media.find((m) => m.id === id),
+        }),
+      took: ({ what, entity }) => this.lib.applyOp({ k: 'upsert', key: listOf(what), entity }),
+    }).finally(() => {
+      this.sending = undefined;
+      // Cut off, or added meanwhile: once more in a while. (When the hub comes back it is asked anyway.)
+      clearTimeout(this.sendAgain);
+      if (this.hub.connected && this.waiting.list.some((w) => w.kind !== 'ended' && w.state === 'waiting'))
+        this.sendAgain = setTimeout(() => void this.sendHome(), SEND_AGAIN_MS);
+    });
+    return this.sending;
+  }
+
+  /** The hub left it out, and somebody has looked at both: `ours` goes over what is there, `theirs` stays. */
+  private async decideWaiting(which: string, choice: 'ours' | 'theirs', key?: string): Promise<void> {
+    const save = this.waiting.list.find((w) => w.id === which);
+    if (save && isSave(save)) {
+      const { decided } = await import('./decide.ts');
+      const hubs = (this.lib.data[listOf(save.what)] as { id: string }[]).find(
+        (x) => x.id === save.entity.id,
+      );
+      await this.waiting.update((l, id) => decided(l, which, choice, key, hubs, this.now(), id));
+      void this.sendHome();
+      return;
+    }
+    void this.waiting.update((l, id) =>
+      l.flatMap((w): Waiting[] => {
+        if (w.id !== which || w.state !== 'left-out') return [w];
+        const done: Waiting = { ...w, state: 'confirmed', at: this.now() };
+        if (choice === 'theirs' || w.kind !== 'fixes') return [{ ...done, let: true }];
+        const decks = (w.left ?? []).flatMap((d) =>
+          d.why === 'changed' && d.rev !== undefined && d.texts.length
+            ? [
+                {
+                  id: d.deckId,
+                  rev: d.rev,
+                  texts: d.texts.map(({ ours, theirs, ...t }) => ({ ...t, text: ours, was: [theirs] })),
+                },
+              ]
+            : [],
+        );
+        return decks.length
+          ? [
+              done,
+              { id: id(), at: this.now(), state: 'waiting', kind: 'fixes', title: w.title, fixes: { decks } },
+            ]
+          : [done];
+      }),
+    );
+    void this.sendHome();
+  }
+
   // ------------------------------------------------------------------ state change, persistence
 
   private onCoreChange(): void {
@@ -1307,6 +1797,9 @@ export class CoreEngine {
     this.scheduleVm();
     if (this.role === 'operate') {
       void this.persist();
+      const live = this.runsLive();
+      if (this.wasLive && !live) this.readiness?.again();
+      this.wasLive = live;
       this.keepWhileLive();
       this.tellAlone();
     } else this.saveShow();
@@ -1450,6 +1943,9 @@ export class CoreEngine {
       held: c.held || undefined,
       staleOnHub: c.held ? c.staleOnHub : undefined,
       alone: c.alone || undefined,
+      service: c.service,
+      taken: c.taken,
+      began: c.authority === 'fallback' ? c.began : undefined,
     };
   }
 
@@ -1608,6 +2104,10 @@ export class CoreEngine {
 
   // ------------------------------------------------------------------ notices
 
+  private notTaken(reason: string): void {
+    this.toast(`The service goes on without it: ${reason.replace(/^Cannot go live: /, '')}`, 'warn', 10_000);
+  }
+
   private notice(n: LiveNotice): void {
     switch (n.kind) {
       case 'rejected': {
@@ -1615,6 +2115,10 @@ export class CoreEngine {
         this.recordBudget('rejected', `${n.command.k}: ${n.reason}`);
         // A goLive cancelled by End service (pressed after it, design/29 M8) is what the operator asked for.
         if (n.command.k === 'goLive' && n.reason === GOLIVE_ENDED_REASON) return;
+        if (n.command.k === 'goLive' && n.command.take) {
+          this.notTaken(n.reason);
+          return;
+        }
         if (n.command.k === 'goLive') this.post({ t: 'ui', e: { k: 'goLiveError', reason: n.reason } });
         else
           this.toast(
@@ -1626,6 +2130,10 @@ export class CoreEngine {
         return;
       }
       case 'unavailable':
+        if (n.command.k === 'goLive' && n.command.take) {
+          this.notTaken(n.reason);
+          return;
+        }
         if (n.command.k === 'goLive') this.post({ t: 'ui', e: { k: 'goLiveError', reason: n.reason } });
         else this.toast(`Couldn’t run “${commandLabel(n.command)}”. ${n.reason}`, 'warn');
         return;
@@ -1655,6 +2163,17 @@ export class CoreEngine {
         this.post({
           t: 'ui',
           e: { k: 'conflict', open: true, hubPlaylist: n.hubPlaylist, localPlaylist: n.localPlaylist },
+        });
+        return;
+      case 'ended-used':
+        this.log('warn', 'a service that ended here goes on at the hub, and was used since');
+        this.post({
+          t: 'ui',
+          e: {
+            k: 'endedUsed',
+            open: true,
+            playlist: this.waiting.list.find((w) => w.kind === 'ended' && w.service === n.service)?.title,
+          },
         });
         return;
       case 'local-live':
@@ -1724,7 +2243,7 @@ export class CoreEngine {
   // ------------------------------------------------------------------ search
 
   private runSearch(q: string, f: Parameters<SearchIndex['search']>[1]): SearchHit[] {
-    this.search.update(this.lib.data.presentations, this.lib.data.media);
+    this.search.update(this.data.presentations, this.data.media);
     return this.search.search(q, f).map(({ h: _h, t: _t, ...hit }) => hit);
   }
 
@@ -1741,18 +2260,20 @@ export class CoreEngine {
 
   /** Post only the slices that changed since the last post. */
   flushVm(): void {
-    if (this.libReady && this.posted.libRev !== this.lib.rev) {
+    const data = this.data;
+    if (this.libReady && (this.posted.libRev !== this.lib.rev || this.posted.lib !== data)) {
       const prev = this.posted.lib;
-      const patch = prev ? diffLibrary(prev, this.lib.data) : null;
+      const patch = prev ? diffLibrary(prev, data) : null;
       if (!prev || this.posted.libRev < 0) {
         this.post({
           t: 'lib',
           rev: this.lib.rev,
-          full: { data: this.lib.data, source: this.lib.source },
+          full: { data, source: this.lib.source },
           error: this.lib.error,
         });
       } else if (patch) this.post({ t: 'lib', rev: this.lib.rev, patch, error: this.lib.error });
-      this.posted.lib = this.lib.data;
+      this.posted.lib = data;
+      this.readiness?.lookSoon();
       this.posted.libRev = this.lib.rev;
     }
     if (!this.core) return;
@@ -1809,6 +2330,16 @@ export class CoreEngine {
       vm.rooms = this.roomsLive;
       any = true;
     }
+    if (this.readiness?.value !== this.posted.ready) {
+      this.posted.ready = this.readiness?.value;
+      vm.ready = this.readiness?.value;
+      any = true;
+    }
+    if (this.waiting.list !== this.posted.waiting) {
+      this.posted.waiting = this.waiting.list;
+      vm.waiting = forPage(this.waiting.list);
+      any = true;
+    }
     const ok = JSON.stringify(this.offline);
     if (ok !== this.offlinePosted) {
       this.offlinePosted = ok;
@@ -1853,6 +2384,9 @@ export class CoreEngine {
     };
   }
 }
+
+const isTaken = (t: unknown): t is Taken =>
+  typeof (t as Taken | undefined)?.service === 'string' && Number.isFinite((t as Taken).seq);
 
 /** Changes in the live slice that matter to the UI (the state object identity covers the reducer). */
 function liveSignature(l: LiveSlice, view: LiveState): string {

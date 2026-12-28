@@ -14,10 +14,15 @@ export type UiState = {
   thumbSize: number;
   libraryFolderId?: string | null;
   showDiagnostics: boolean;
+  /** "Find a song or a verse" is open on the Live page. */
+  finding?: boolean;
   /** Master gain before mute, to restore on unmute. */
   unmuteDb?: number;
   recentMessages: string[];
   messageTtlMs: number;
+  /** The stage timer's length and warning as last set. */
+  stageTimerMs: number;
+  stageTimerWarn: boolean;
 };
 
 const KEY = 'ordo.op.ui';
@@ -28,6 +33,8 @@ const defaults: UiState = {
   showDiagnostics: false,
   recentMessages: [],
   messageTtlMs: 0,
+  stageTimerMs: 35 * 60_000,
+  stageTimerWarn: true,
 };
 
 function load(): UiState {
@@ -47,7 +54,7 @@ useUi.subscribe((s) => {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try {
-      const { scrollToItem: _, ...persistable } = s;
+      const { scrollToItem: _, finding: _f, ...persistable } = s;
       localStorage.setItem(KEY, JSON.stringify(persistable));
     } catch {
       /* ignore */

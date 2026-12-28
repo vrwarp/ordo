@@ -78,10 +78,82 @@ export function appHeaders(): Record<string, string> {
 }
 
 /**
+ * Booth's own answers while its hub is away (design/42 step 5, `services/away.ts`): asked before each request, and again
+ * when one gets no answer (`failed`). Undefined: the hub's to answer.
+ */
+export type AwayApi = (
+  r: { method: string; path: string; body?: unknown; form?: FormData },
+  failed?: unknown,
+) => Promise<Response> | undefined;
+let away: AwayApi | undefined;
+export function setAwayApi(fn: AwayApi | undefined): void {
+  away = fn;
+}
+type Asked = { method: string; path: string };
+/** The requests under way that this computer could answer itself. */
+const asked = new Map<(e: ApiFailure) => void, Asked>();
+/** The hub has gone silent: what is under way gets no answer any more, though the browser would wait for one. */
+export function hubGone(which: (r: Asked) => boolean): void {
+  for (const [fail, r] of [...asked]) if (which(r)) fail(new ApiFailure(0, 'network', NO_ANSWER));
+}
+/** `ask`, given up when the hub is gone; `stop` ends it. */
+async function unlessGone<T>(r: Asked, ask: () => Promise<T>, stop?: () => void): Promise<T> {
+  if (!away) return ask();
+  let fail: ((e: ApiFailure) => void) | undefined;
+  try {
+    return await Promise.race([
+      ask(),
+      new Promise<never>((_, reject) => {
+        fail = (e) => {
+          reject(e);
+          stop?.();
+        };
+        asked.set(fail, r);
+      }),
+    ]);
+  } finally {
+    if (fail) asked.delete(fail);
+  }
+}
+/** The hub's answer to a request, or this computer's own. */
+async function answer(r: Parameters<AwayApi>[0], ask: () => Promise<Response>): Promise<Response> {
+  const own = away?.(r);
+  if (own) return own;
+  try {
+    return await unlessGone(r, ask);
+  } catch (e) {
+    const now = away?.(r, e);
+    if (now) return now;
+    throw e;
+  }
+}
+
+/**
+ * Optional browser-local transport used by Guest Decks so all Decks API/upload/file calls stay in the browser
+ * without touching the hub (except `/auth/me`, which still checks session/admin gate status).
+ */
+export type LocalTransport = {
+  api: <T>(path: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
+  upload: <T>(path: string, form: FormData, onProgress?: (frac: number) => void) => Promise<T>;
+  fileUrl: (hash: string) => string;
+};
+
+let localTransport: LocalTransport | undefined;
+export function setLocalTransport(t: LocalTransport | undefined): void {
+  localTransport = t;
+}
+export function isLocalTransport(): boolean {
+  return localTransport !== undefined;
+}
+
+/**
  * A hub request. Every one carries `x-ordo: 1` (design/28 §4): the hub needs it on writes from capped sessions,
  * and from signed-in full sessions once Phones is on, so a page made elsewhere cannot write with the cookie.
  */
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  if (localTransport && path !== '/auth/me' && !path.startsWith('/auth/')) {
+    return localTransport.api<T>(path, init);
+  }
   const headers = new Headers(init.headers);
   // A header the caller gives stands: a request may be for another room than the page's.
   for (const [k, v] of Object.entries(appHeaders())) if (!headers.has(k)) headers.set(k, v);
@@ -91,7 +163,15 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     headers.set('content-type', 'application/json');
     body = JSON.stringify(init.json);
   }
-  const res = await fetch(API_PREFIX + path, { ...init, headers, body, credentials: 'same-origin' });
+  const res = await answer(
+    {
+      method: init.method ?? 'GET',
+      path,
+      ...(init.json !== undefined ? { body: init.json } : {}),
+      ...(body instanceof FormData ? { form: body } : {}),
+    },
+    () => fetch(API_PREFIX + path, { ...init, headers, body, credentials: 'same-origin' }),
+  );
   if (!res.ok) {
     let err: ApiError | undefined;
     try {
@@ -119,6 +199,7 @@ export function setFilesBase(base: string): void {
 export const filesBase = (): string => files;
 
 export function fileUrl(hash: string): string {
+  if (localTransport) return localTransport.fileUrl(hash);
   return `${files}${hash}${authToken ? `?token=${encodeURIComponent(authToken)}` : ''}`;
 }
 
@@ -141,37 +222,58 @@ export function uploadingSince(): number | undefined {
 
 /** Upload with progress through XHR (fetch has no upload progress). */
 export function upload<T>(path: string, form: FormData, onProgress?: (frac: number) => void): Promise<T> {
-  return whileUploading(() => send<T>(path, form, onProgress));
-}
-function send<T>(path: string, form: FormData, onProgress?: (frac: number) => void): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', API_PREFIX + path);
-    xhr.withCredentials = true;
-    for (const [k, v] of Object.entries(appHeaders())) xhr.setRequestHeader(k, v);
-    if (authToken) xhr.setRequestHeader('x-ordo-token', authToken);
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
-    xhr.onload = () => {
-      let json: unknown;
-      try {
-        json = JSON.parse(xhr.responseText);
-      } catch {
-        json = undefined;
-      }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(json as T);
-      else {
-        const e = json as ApiError | undefined;
-        reject(
-          new ApiFailure(
-            xhr.status,
-            e?.error?.code ?? 'upload_failed',
-            e?.error?.message ?? xhr.statusText,
-            detailsOf(e),
-          ),
-        );
-      }
-    };
-    xhr.onerror = () => reject(new ApiFailure(0, 'network', NO_ANSWER));
-    xhr.send(form);
+  if (localTransport) return whileUploading(() => localTransport!.upload<T>(path, form, onProgress));
+  return whileUploading(async () => {
+    const r = { ...sent(path), form };
+    const own = away?.(r);
+    if (own) return ownAnswer<T>(await own);
+    try {
+      return await send<T>(path, form, onProgress);
+    } catch (e) {
+      const now = away?.(r, e);
+      if (now) return ownAnswer<T>(await now);
+      throw e;
+    }
   });
+}
+async function ownAnswer<T>(res: Response): Promise<T> {
+  const body = (await res.json()) as T & ApiError;
+  if (res.ok) return body;
+  throw new ApiFailure(res.status, body.error.code, body.error.message);
+}
+const POST = 'POST';
+const sent = (path: string): Asked => ({ method: POST, path });
+function send<T>(path: string, form: FormData, onProgress?: (frac: number) => void): Promise<T> {
+  const xhr = new XMLHttpRequest();
+  const answered = () =>
+    new Promise<T>((resolve, reject) => {
+      xhr.open('POST', API_PREFIX + path);
+      xhr.withCredentials = true;
+      for (const [k, v] of Object.entries(appHeaders())) xhr.setRequestHeader(k, v);
+      if (authToken) xhr.setRequestHeader('x-ordo-token', authToken);
+      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+      xhr.onload = () => {
+        let json: unknown;
+        try {
+          json = JSON.parse(xhr.responseText);
+        } catch {
+          json = undefined;
+        }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(json as T);
+        else {
+          const e = json as ApiError | undefined;
+          reject(
+            new ApiFailure(
+              xhr.status,
+              e?.error?.code ?? 'upload_failed',
+              e?.error?.message ?? xhr.statusText,
+              detailsOf(e),
+            ),
+          );
+        }
+      };
+      xhr.onerror = () => reject(new ApiFailure(0, 'network', NO_ANSWER));
+      xhr.send(form);
+    });
+  return unlessGone(sent(path), answered, () => xhr.abort());
 }

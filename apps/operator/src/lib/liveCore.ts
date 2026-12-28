@@ -1,12 +1,20 @@
 import {
+  type ItemState,
+  itemStateOf,
   jsonBytes,
   LiveCommand,
   type LiveEvent,
   type LiveState,
+  localDigest,
+  partOf,
+  type Playlist,
   type ResolvedPlaylist,
+  type Take,
+  withTaken,
   SIZE_BUDGETS,
 } from '@ordo/domain';
-import { autoAdvance, initialState, OptimisticState, reduce } from '@ordo/live-state';
+import { ADVANCE_ID, clampAt, LoopClock, refuseReport, TakenIds } from '@ordo/live-core';
+import { initialState, OptimisticState, reduce, settleTextEdits } from '@ordo/live-state';
 import type { LiveAck, LiveDeltaMsg } from '@ordo/protocol';
 
 /**
@@ -26,6 +34,10 @@ import type { LiveAck, LiveDeltaMsg } from '@ordo/protocol';
  * the output windows are told to ignore it (`hold`). After End service the authority returns to the hub
  * as soon as it answers.
  *
+ * What ended here (design/42 step 1): a service of the hub that this computer went on with and that ended here ends on the
+ * hub too (`live.endTaken`), whatever has run here since. Until the hub has answered, the screens hold to this computer, so
+ * it is never on them again.
+ *
  * Size (design/27 §3.4): a `live.adopt` larger than `adoptMax` is never sent (the hub would close the
  * socket, and the operator reconnect and try again). The service is then held like one started here, until
  * End service; the hub's older copy of it is ended then with this PC's idle state.
@@ -38,6 +50,8 @@ export type LiveNotice =
   | { kind: 'fallback-off' }
   | { kind: 'hub-newer' }
   | { kind: 'conflict'; hubPlaylist?: string; localPlaylist?: string }
+  /** A service that ended here goes on at the hub, where somebody has used it since. */
+  | { kind: 'ended-used'; service: string; playlist?: string }
   | { kind: 'unavailable'; reason: string; command: LiveCommand }
   | { kind: 'local-live'; playlist: string; alone: boolean }
   | { kind: 'hub-back-held' }
@@ -48,7 +62,8 @@ export type LiveNotice =
 export type HubOut =
   | { t: 'live.event'; id: string; event: LiveCommand }
   | { t: 'live.resync' }
-  | { t: 'live.adopt'; state: LiveState; force?: boolean };
+  | { t: 'live.adopt'; state: LiveState; force?: boolean; taken?: { service: string; seq: number } }
+  | { t: 'live.endTaken'; service: string; seq: number; force?: boolean };
 
 export interface FallbackPort {
   activate(state: LiveState, opts?: { hold?: boolean }): void;
@@ -64,6 +79,28 @@ export type Timer = unknown;
  */
 export type LocalEvent = Exclude<LiveEvent, { k: 'goLive' | 'prerender.add' }>;
 
+/** The hub's service this computer went on with, and the last the hub said of it. */
+/** The grace after a hub that went silent (`onSilent`), which took longer than the usual one to notice. */
+const SILENT_GRACE_MS = 1000;
+
+export type Taken = {
+  service: string;
+  seq: number;
+  /** Somebody did something in it here since: what runs here is the newer one, unless somebody did there too. */
+  used?: boolean;
+};
+/** What this computer knows of a service that it runs, for its fixes: what was there before each of its own changes. */
+export type Began = {
+  /** By `presentation slide object`: the words that were there before each fix made here. */
+  was: Record<string, string[]>;
+  items?: ItemState[];
+  /** The service's own id, and when it began: its record's (design/42 step 11). None: the hub began it. */
+  id?: string;
+  at?: number;
+};
+/** A service that ended here: what it showed at the end, with every fix made. */
+export type EndedHere = { snap: ResolvedPlaylist; began: Began; taken?: Taken };
+
 export type LiveCoreDeps = {
   sendHub(m: HubOut): boolean;
   fallback: FallbackPort;
@@ -74,7 +111,11 @@ export type LiveCoreDeps = {
   onChange(): void;
   onNotice(n: LiveNotice): void;
   /** Resolve a playlist from the cached library for a goLive made without the hub (throws a reason). */
-  resolveLocal?(playlistId: string): ResolvedPlaylist;
+  resolveLocal?(playlistId: string, given?: Playlist): ResolvedPlaylist;
+  /** A service this computer ran has ended here. Called before anything is sent. */
+  onEnded?(e: EndedHere): void;
+  /** The hub has ended its copy, or had already (or somebody decided to follow it): nothing waits for it any more. */
+  onEndedThere?(service: string): void;
   /**
    * Whether this computer is the one to go on without the hub (design/39 §8): only the one that has the room's screens
    * takes over, so that two never run one service. Asked when the grace is over; `screensHere` says when it changed.
@@ -84,7 +125,9 @@ export type LiveCoreDeps = {
   adoptTimeoutMs?: number;
   /** A `live.adopt` above this is refused locally (default `SIZE_BUDGETS.adoptMax`, design/27 §3.4). */
   adoptMaxBytes?: number;
-  /** Clock for pending-command ageing (default Date.now). */
+  /** The screen that plays the sound, when one is set: only its reports count (design/18). */
+  audioMaster?(): string | undefined;
+  /** This computer's clock (default Date.now); while it runs the service, the service's too. */
   now?: () => number;
 };
 
@@ -105,7 +148,8 @@ export function invalidCommand(command: unknown): string | undefined {
 
 export type Authority = 'hub' | 'fallback';
 export type PendingCommand = { id: string; event: LocalEvent; at: number };
-export type Reconcile = null | 'awaitState' | 'adopting' | 'conflict';
+/** `ending`: the hub still has a service that ended here, and is asked to end it. */
+export type Reconcile = null | 'awaitState' | 'adopting' | 'conflict' | 'ending';
 
 export class LiveCore {
   readonly opt: OptimisticState;
@@ -142,6 +186,16 @@ export class LiveCore {
    * this PC's is adopted and no conflict is raised: the hub never had the ended service.
    */
   private afterHeld = false;
+  /** The service the hub's state is of. Kept over a restart. */
+  service?: string;
+  /** The hub's service this computer runs now. Kept over a restart, with `began`. */
+  taken?: Taken;
+  began: Began = { was: {} };
+  /** What ended here and the hub may still have. Kept over a restart by the engine (`endedBefore`). */
+  private ended = new Map<string, Taken>();
+  /** The one the hub was used in since, until somebody decides (`resolveEnded`). */
+  private usedThere?: string;
+  private endTimer?: Timer;
   /** The hub's state while a conflict dialog is open. */
   conflictHubState?: LiveState;
   /** A goLive asked for during the hand-back after a held service: sent to the hub once it has the authority. */
@@ -149,7 +203,11 @@ export class LiveCore {
   private local: LiveState;
   private graceTimer?: Timer;
   private adoptTimer?: Timer;
-  private autoTimer?: Timer;
+  /** The hub would not take this computer's state (`onAck`). */
+  private refusedAdopt = false;
+  private readonly loop: LoopClock;
+  /** What this computer has applied while it runs the service: a command that comes again does nothing more. */
+  private readonly takenIds = new TakenIds();
   private awaitingResync = false;
   /**
    * Commands proposed and not yet confirmed by the hub (no delta carrying the id, no ack), whether or
@@ -166,6 +224,15 @@ export class LiveCore {
     this.deps = deps;
     this.opt = new OptimisticState(seed ?? initialState());
     this.local = this.opt.view;
+    this.loop = new LoopClock({
+      now: () => this.now(),
+      timer: (fn, ms) => {
+        const t = deps.setTimer(fn, ms);
+        return () => deps.clearTimer(t);
+      },
+      state: () => this.local,
+      advance: (event) => this.applyLocal(event, ADVANCE_ID),
+    });
     if (seed?.mode === 'live') this.armGrace();
   }
 
@@ -198,8 +265,12 @@ export class LiveCore {
       return id;
     }
     if (this.authority === 'fallback') {
+      if (command.k === 'goLive' && command.take && !this.reconcile) {
+        this.takeLocal(command, command.take, id);
+        return id;
+      }
       if (command.k === 'goLive') {
-        if (this.hubConnected && this.reconcile === 'awaitState') {
+        if (this.hubConnected && (this.reconcile === 'awaitState' || this.reconcile === 'ending')) {
           // The hub is back and about to take the authority (End service of a held service): the hub
           // resolves this one as soon as the hand-back is done.
           this.deferredGoLive = command;
@@ -208,7 +279,8 @@ export class LiveCore {
         this.deps.onNotice({ kind: 'unavailable', reason: 'The hub isn’t reachable.', command });
         return id;
       }
-      this.applyLocal(command, id);
+      if (!this.takenIds.take(id)) return id;
+      this.applyLocal(clampAt(command, this.now()), id);
       if (this.reconcile) this.replay.push(command);
       return id;
     }
@@ -220,7 +292,7 @@ export class LiveCore {
     }
     this.opt.propose(id, command);
     const sent = this.hubConnected && this.deps.sendHub({ t: 'live.event', id, event: command });
-    this.pending.push({ id, event: command, sent, at: this.deps.now?.() ?? Date.now() });
+    this.pending.push({ id, event: command, sent, at: this.now() });
     if (this.pending.length > PENDING_MAX) this.pending.shift();
     this.deps.onChange();
     return id;
@@ -237,7 +309,7 @@ export class LiveCore {
    */
   restorePending(list: PendingCommand[]): void {
     if (this.authority === 'fallback') return;
-    const now = this.deps.now?.() ?? Date.now();
+    const now = this.now();
     for (const p of list) {
       if (!p || typeof p.id !== 'string' || !p.event || typeof p.event !== 'object') continue;
       if (now - p.at >= PENDING_TTL_MS || this.pending.some((x) => x.id === p.id)) continue;
@@ -251,9 +323,9 @@ export class LiveCore {
   }
 
   /** An event reported by an output over the fallback bus (media.ended / audio.ended). */
-  externalEvent(event: LiveEvent): void {
+  externalEvent(event: LiveEvent, outputId?: string): void {
     if (this.authority !== 'fallback') return;
-    if (event.k !== 'media.ended' && event.k !== 'audio.ended') return;
+    if (refuseReport(this.local, event, { outputId, master: this.deps.audioMaster?.() })) return;
     this.applyLocal(event, this.deps.newId());
   }
 
@@ -275,6 +347,14 @@ export class LiveCore {
   }
 
   /**
+   * The connection was given up because the hub had said nothing for a long time: whoever pressed GO has waited already,
+   * so only a new connection made at once keeps this computer from taking over (design/42 J9: within ten seconds).
+   */
+  onSilent(): void {
+    if (this.graceTimer !== undefined) this.armGrace(Math.min(SILENT_GRACE_MS, this.deps.graceMs ?? 5000));
+  }
+
+  /**
    * The hub refused (on) or may accept again (off: a new sign-in) this operator's credentials. While
    * refused the fallback grace is neither armed nor running; when cleared and still disconnected, the
    * normal grace applies again.
@@ -289,9 +369,64 @@ export class LiveCore {
 
   onWelcome(): void {
     if (this.authority === 'fallback') this.reconcile = this.held ? null : 'awaitState';
+    this.usedThere = undefined;
+    this.tellEnded();
   }
 
-  onState(state: LiveState): void {
+  /** What ended here before this core started, and the hub was not told yet. Before the hub is asked anything. */
+  endedBefore(list: readonly Taken[]): void {
+    for (const t of list) this.ended.set(t.service, t);
+    if (!list.length) return;
+    // The screens stay with this computer until the hub has answered: it may show that service still.
+    if (this.authority === 'hub') this.activateFallback({ hold: true, quiet: true });
+    else this.deps.fallback.setHold?.(true);
+  }
+
+  private tellEnded(): void {
+    if (!this.hubConnected) return;
+    for (const { service, seq } of this.ended.values())
+      this.deps.sendHub({ t: 'live.endTaken', service, seq });
+  }
+
+  /** The hub's answer to `live.endTaken`. */
+  onEnded(service: string, result: 'ended' | 'other' | 'used'): void {
+    if (!this.ended.has(service)) return;
+    if (result !== 'used') {
+      this.settleEnded(service);
+      return;
+    }
+    // Not in the middle of a service that runs here: it is asked for again when that ends.
+    if (this.held || this.usedThere === service) return;
+    this.usedThere = service;
+    this.deps.onNotice({ kind: 'ended-used', service });
+  }
+
+  /** The answer to `ended-used`: end it there too, or follow it. */
+  resolveEnded(choice: 'end' | 'follow'): void {
+    const service = this.usedThere;
+    const t = service && this.ended.get(service);
+    this.usedThere = undefined;
+    if (!t) return;
+    if (choice === 'end') this.deps.sendHub({ t: 'live.endTaken', service, seq: t.seq, force: true });
+    else this.settleEnded(t.service);
+  }
+
+  private settleEnded(service: string): void {
+    this.ended.delete(service);
+    if (this.usedThere === service) this.usedThere = undefined;
+    this.deps.onEndedThere?.(service);
+    if (this.held || this.authority !== 'fallback') return;
+    if (!this.ended.size) this.deps.fallback.setHold?.(false);
+    // What the hub has now, to hand the authority back.
+    if (this.hubConnected) {
+      this.reconcile = 'awaitState';
+      this.deps.sendHub({ t: 'live.resync' });
+    }
+    this.deps.onChange();
+  }
+
+  onState(state: LiveState, service?: string): void {
+    this.service = state.mode === 'live' ? service : undefined;
     if (this.authority === 'fallback') {
       this.reconcileWith(state);
       return;
@@ -303,7 +438,7 @@ export class LiveCore {
       this.deps.sendHub({ t: 'live.resync' });
       return;
     }
-    const now = this.deps.now?.() ?? Date.now();
+    const now = this.now();
     this.pending = this.pending.filter((p) => now - p.at < PENDING_TTL_MS);
     for (const p of this.pending) {
       this.opt.propose(p.id, p.event);
@@ -312,7 +447,9 @@ export class LiveCore {
     this.deps.onChange();
   }
 
-  onDelta(m: Pick<LiveDeltaMsg, 'seq' | 'fromSeq' | 'event' | 'id'>): void {
+  onDelta(m: Pick<LiveDeltaMsg, 'seq' | 'fromSeq' | 'event' | 'id' | 'service'>): void {
+    if (m.event.k === 'goLive') this.service = m.service;
+    else if (m.event.k === 'endService') this.service = undefined;
     if (this.authority === 'fallback' || this.awaitingResync) return;
     if (m.seq <= this.opt.confirmed.seq) return; // duplicate
     if (!this.opt.applyDelta(m.fromSeq, m.event, m.id)) {
@@ -325,6 +462,11 @@ export class LiveCore {
   }
 
   onAck(m: Pick<LiveAck, 'id' | 'seq' | 'rejected'>, command?: LiveCommand): void {
+    if (m.id === 'adopt') {
+      // Somebody used it on the hub too: its state follows, and it is the one that counts.
+      this.refusedAdopt = !!m.rejected;
+      return;
+    }
     this.pending = this.pending.filter((p) => p.id !== m.id);
     if (m.rejected) {
       this.opt.reject(m.id);
@@ -365,12 +507,24 @@ export class LiveCore {
     if (this.authority === 'fallback') return;
     this.clearGrace();
     this.local = this.opt.view;
+    if (!opts.hold && this.local.mode === 'live' && !this.taken) {
+      // What was pressed while the hub was not missed yet never got there: it is of this computer.
+      this.taken = this.service
+        ? {
+            service: this.service,
+            seq: this.opt.confirmed.seq,
+            ...(this.pending.length ? { used: true } : {}),
+          }
+        : undefined;
+      this.beginHere();
+    }
     this.pending = [];
     this.authority = 'fallback';
     this.waiting = false;
     this.reconcile = null;
     this.deps.setClockFallback(true);
     this.deps.fallback.activate(this.local, { hold: !!opts.hold });
+    if (!opts.hold) this.loop.catchUp();
     this.scheduleAuto();
     if (!opts.quiet) this.deps.onNotice({ kind: 'fallback-on' });
     this.deps.onChange();
@@ -400,10 +554,13 @@ export class LiveCore {
       this.submit(command, id);
       return;
     }
-    if (this.view.mode === 'live') {
+    if (this.takenIds.has(id)) return;
+    // As on the hub: one playlist never takes another's place by accident.
+    const running = this.view.mode === 'live' ? this.view.resolved?.playlist : undefined;
+    if (running && running.id !== playlistId) {
       this.deps.onNotice({
         kind: 'unavailable',
-        reason: 'A service is already live. End it first.',
+        reason: `“${running.name}” is live. End that service first.`,
         command,
       });
       return;
@@ -426,8 +583,34 @@ export class LiveCore {
     // On purpose, so a hub that is there, or comes back, is no news.
     this.heldNoticeGiven = alone;
     this.alone = alone;
+    this.takenIds.take(id);
+    this.taken = undefined;
     this.applyLocal({ k: 'goLive', resolved }, id);
+    this.beginHere();
     this.deps.onNotice({ kind: 'local-live', playlist: resolved.playlist.name, alone });
+  }
+
+  /** Something new in the service this computer runs (design/42 step 7), as the hub does it in its own. */
+  private takeLocal(command: LiveCommand & { k: 'goLive' }, take: Take, id: string): void {
+    const now = settleTextEdits(this.local, true);
+    const running = now.mode === 'live' ? now.resolved : undefined;
+    try {
+      if (running?.playlist.id !== command.playlistId || !this.deps.resolveLocal)
+        throw new Error('This service is not running any more.');
+      if (!this.takenIds.take(id)) return;
+      const part = this.deps.resolveLocal(running.playlist.id, partOf(running.playlist, take));
+      const resolved = withTaken(running, part, take, {
+        digest: localDigest,
+        ...(now.fixedTexts ? { fixed: now.fixedTexts } : {}),
+      });
+      const aside = take.aside ? { aside: take.aside } : {};
+      this.applyLocal({ k: 'goLive', resolved, keep: true, at: this.now(), ...aside }, id);
+      // What was said of a deck that is another one now is no longer asked for.
+      for (const key of Object.keys(this.began.was))
+        if (take.decks?.includes(key.split(' ')[0]!)) delete this.began.was[key];
+    } catch (e) {
+      this.deps.onNotice({ kind: 'rejected', id, reason: (e as Error).message, command });
+    }
   }
 
   /**
@@ -466,12 +649,17 @@ export class LiveCore {
   dispose(): void {
     this.clearGrace();
     if (this.adoptTimer) this.deps.clearTimer(this.adoptTimer);
-    if (this.autoTimer) this.deps.clearTimer(this.autoTimer);
+    if (this.endTimer) this.deps.clearTimer(this.endTimer);
+    this.loop.stop();
   }
 
   // ---- internals ----
 
-  private armGrace(): void {
+  private now(): number {
+    return this.deps.now?.() ?? Date.now();
+  }
+
+  private armGrace(ms = this.deps.graceMs ?? 5000): void {
     this.clearGrace();
     this.graceTimer = this.deps.setTimer(() => {
       this.graceTimer = undefined;
@@ -480,7 +668,7 @@ export class LiveCore {
       if (this.deps.mayTakeOver?.() ?? true) return this.activateFallback();
       this.waiting = true;
       this.deps.onChange();
-    }, this.deps.graceMs ?? 5000);
+    }, ms);
   }
 
   private clearGrace(): void {
@@ -488,9 +676,30 @@ export class LiveCore {
     this.graceTimer = undefined;
   }
 
+  private beginHere(): void {
+    const items = this.local.resolved?.playlist.items.map(itemStateOf);
+    this.began = { was: {}, ...(items ? { items } : {}), id: this.deps.newId(), at: this.now() };
+  }
+
+  /** What a box says before it is fixed: the words may be in the library by then, from the hub or from here. */
+  private noteWords(e: Extract<LiveEvent, { k: 'slide.editText' }>): void {
+    const { presentationId, slideId, objectId } = e;
+    const o = settleTextEdits(this.local, true)
+      .resolved?.presentations[presentationId]?.sections.flatMap((s) => s.slides)
+      .find((s) => s.id === slideId)
+      ?.objects.find((x) => x.id === objectId);
+    if (o?.type !== 'text' || o.text === e.text) return;
+    const key = `${presentationId} ${slideId} ${objectId}`;
+    this.began.was[key] = [...(this.began.was[key] ?? []), o.text].slice(-50);
+  }
+
   private applyLocal(event: LiveEvent, id: string): void {
     const prev = this.local;
+    if (event.k === 'slide.editText') this.noteWords(event);
+    if (this.taken && id !== ADVANCE_ID && event.k !== 'media.ended' && event.k !== 'audio.ended')
+      this.taken.used = true;
     this.local = reduce(prev, event);
+    if (prev.mode === 'live' && this.local.mode !== 'live' && !this.show) this.endedHere(prev);
     this.deps.fallback.broadcastDelta(
       { t: 'live.delta', v: 1, seq: this.local.seq, fromSeq: prev.seq, event, id },
       this.local,
@@ -498,6 +707,20 @@ export class LiveCore {
     this.scheduleAuto();
     if (this.held && this.local.mode !== 'live') this.releaseHold();
     this.deps.onChange();
+  }
+
+  /** The service this computer ran is over: its fixes are kept, and the hub is told if it was one of its own. */
+  private endedHere(last: LiveState): void {
+    const snap = settleTextEdits(last, true).resolved;
+    // While the hub is taking it over the End service goes there with the rest (`replay`), and ends it there.
+    const taken = this.reconcile === 'adopting' ? undefined : this.taken;
+    if (snap) this.deps.onEnded?.({ snap, began: this.began, ...(taken ? { taken } : {}) });
+    this.taken = undefined;
+    this.began = { was: {} };
+    if (!taken) return;
+    this.ended.set(taken.service, taken);
+    this.deps.fallback.setHold?.(true);
+    this.tellEnded();
   }
 
   /**
@@ -515,30 +738,19 @@ export class LiveCore {
       return;
     }
     this.afterHeld = true;
-    this.deps.fallback.setHold?.(false);
+    if (!this.ended.size) this.deps.fallback.setHold?.(false);
     this.deps.onNotice({ kind: 'held-ended', hubConnected: this.hubConnected, alone });
     if (this.hubConnected) {
       this.reconcile = 'awaitState';
       this.deps.sendHub({ t: 'live.resync' });
+      this.tellEnded();
     }
   }
 
-  /** Loop presentations auto-advance; while the operator is the authority it must drive that itself. */
+  /** While this computer is the authority it moves loops on itself, by the hub's rule. */
   private scheduleAuto(): void {
-    if (this.autoTimer !== undefined) this.deps.clearTimer(this.autoTimer);
-    this.autoTimer = undefined;
-    if (this.authority !== 'fallback') return;
-    const due = autoAdvance(this.local);
-    if (!due) return;
-    const seqAt = this.local.seq;
-    this.autoTimer = this.deps.setTimer(
-      () => {
-        this.autoTimer = undefined;
-        if (this.authority === 'fallback' && this.local.seq === seqAt)
-          this.applyLocal({ k: 'go', cueIndex: due.target, at: due.dueAt }, this.deps.newId());
-      },
-      Math.max(0, due.dueAt - Date.now() - 50),
-    );
+    if (this.authority === 'fallback') this.loop.arm();
+    else this.loop.stop();
   }
 
   private reconcileWith(hub: LiveState): void {
@@ -550,6 +762,24 @@ export class LiveCore {
         this.heldNoticeGiven = true;
         this.deps.onNotice({ kind: 'hub-back-held' });
       }
+      return;
+    }
+    if (this.service && this.ended.has(this.service) && local.mode !== 'live') {
+      // It ended here. Nobody sees it again: the hub is asked to end it, and its answer says how it goes on.
+      this.reconcile = 'ending';
+      if (this.endTimer) this.deps.clearTimer(this.endTimer);
+      this.endTimer = this.deps.setTimer(() => {
+        this.endTimer = undefined;
+        if (this.reconcile === 'ending' && !this.usedThere) this.tellEnded();
+      }, this.deps.adoptTimeoutMs ?? 5000);
+      this.deps.onChange();
+      return;
+    }
+    if (this.service && local.mode !== 'live' && this.reconcile !== 'adopting' && !this.staleOnHub) {
+      // Another service runs at the hub, and none here: it is the one to follow.
+      this.afterHeld = false;
+      this.replay = [];
+      this.leaveFallback(hub);
       return;
     }
     if (this.afterHeld) {
@@ -578,6 +808,7 @@ export class LiveCore {
         local.mode !== 'live' ||
         (this.samePlaylist(hub, local) && hub.seq >= local.seq - this.replay.length)
       ) {
+        if (this.refusedAdopt) this.deps.onNotice({ kind: 'hub-newer' });
         this.leaveFallback(hub);
         return;
       }
@@ -593,10 +824,12 @@ export class LiveCore {
     if (hub.mode !== 'live') {
       this.adopt(false);
     } else if (this.samePlaylist(hub, local)) {
-      if (hub.seq < local.seq) this.adopt(false);
+      const { taken } = this;
+      if (hub.seq < local.seq || (taken?.used && taken.service === this.service)) this.adopt(false);
       else {
         // Equal seq: nothing changed on either side, so nothing to tell the operator (review item 43).
-        if (hub.seq > local.seq) this.deps.onNotice({ kind: 'hub-newer' });
+        // A loop that both moved on is no news either.
+        if (hub.seq > local.seq && (!taken || taken.used)) this.deps.onNotice({ kind: 'hub-newer' });
         this.leaveFallback(hub);
       }
     } else {
@@ -622,7 +855,13 @@ export class LiveCore {
   }
 
   private adopt(force: boolean): void {
-    const msg: HubOut = { t: 'live.adopt', state: this.local, force: force || undefined };
+    const { taken } = this;
+    const msg: HubOut = {
+      t: 'live.adopt',
+      state: this.local,
+      force: force || undefined,
+      ...(taken ? { taken: { service: taken.service, seq: taken.seq } } : {}),
+    };
     const max = this.deps.adoptMaxBytes ?? SIZE_BUDGETS.adoptMax;
     // Only a live state can be large (an idle one is a few hundred bytes).
     const bytes = this.local.mode === 'live' ? jsonBytes(msg) : 0;
@@ -631,6 +870,7 @@ export class LiveCore {
       return;
     }
     this.reconcile = 'adopting';
+    this.refusedAdopt = false;
     this.replay = [];
     this.deps.sendHub(msg);
     if (this.adoptTimer) this.deps.clearTimer(this.adoptTimer);
@@ -658,7 +898,8 @@ export class LiveCore {
     this.held = true;
     this.afterHeld = false;
     this.heldNoticeGiven = true;
-    this.staleOnHub = this.local.resolved?.playlist.id;
+    // Known by its id, it ends there as any other that ended here (`taken`).
+    this.staleOnHub = this.taken ? undefined : this.local.resolved?.playlist.id;
     this.deps.fallback.setHold?.(true);
     this.deps.onNotice({ kind: 'adopt-too-large', bytes, max });
     this.deps.onChange();
@@ -667,13 +908,14 @@ export class LiveCore {
   private leaveFallback(hub: LiveState, quiet = false): void {
     if (this.adoptTimer) this.deps.clearTimer(this.adoptTimer);
     this.adoptTimer = undefined;
-    if (this.autoTimer) this.deps.clearTimer(this.autoTimer);
-    this.autoTimer = undefined;
+    this.loop.stop();
     const replay = this.replay;
     this.replay = [];
     this.authority = 'hub';
     this.reconcile = null;
     this.conflictHubState = undefined;
+    this.taken = undefined;
+    this.began = { was: {} };
     this.opt.replace(hub);
     this.deps.setClockFallback(false);
     this.deps.fallback.deactivate();

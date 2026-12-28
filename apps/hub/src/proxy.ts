@@ -18,10 +18,13 @@ import { networkOf, normaliseIp } from './net.ts';
 
 export const PROXY_IDLE_MS = 120_000;
 
-/** What anyone may ask without a PIN: signing in, and a link to a deck. */
-const OPEN_GROUP = /^\/api\/v1\/(?:shared|auth)\//;
+/** What anyone may ask without a PIN: signing in, a link to a deck, a drop-off link, or room pairing. */
+const OPEN_GROUP = /^\/api\/v1\/(?:shared|auth|dropoff|pair)\//;
+/** Guest deck submissions and scoped edit-pass slide saves may carry up to 512 KiB JSON. */
+const OPEN_SUBMIT_GROUP = /^\/api\/v1\/(?:dropoff\/[^/]+\/submit|shared\/[^/]+\/slides\/[^/]+)$/;
 /** The largest body a route of that group takes (`OPEN_BODY_LIMIT`), how long it may take, and how many one address may send at once. */
 const OPEN_BODY_BYTES = 32 * 1024;
+const OPEN_SUBMIT_BODY_BYTES = 512 * 1024;
 const OPEN_BODY_MS = 10_000;
 const OPEN_BODIES_EACH = 32;
 
@@ -157,12 +160,14 @@ function openBodies(clientIp: (req: IncomingMessage) => string, ms: number) {
         () => end(() => refuse(408, 'request_timeout', 'The rest of this request did not arrive')),
         ms,
       );
+      const path = (req.url ?? '').split('?')[0]!;
+      const maxBytes = OPEN_SUBMIT_GROUP.test(path) ? OPEN_SUBMIT_BODY_BYTES : OPEN_BODY_BYTES;
       req.on('data', (b: Buffer) => {
         if (over) return;
         parts.push(b);
         bytes += b.length;
         // In Fastify's words, as the hub in one process says it.
-        if (bytes > OPEN_BODY_BYTES)
+        if (bytes > maxBytes)
           end(() => refuse(413, 'FST_ERR_CTP_BODY_TOO_LARGE', 'Request body is too large'));
       });
       req.once('end', () => end(() => resolve(Buffer.concat(parts))));

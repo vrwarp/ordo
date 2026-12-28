@@ -78,7 +78,9 @@ export function checkInvariants(s: LiveState): string[] {
         inRange(until, 'slide sound until cue');
         if (until < audio.cueIndex)
           v.push(`slide sound until cue ${until} is before its cue ${audio.cueIndex}`);
-        if (s.cues[audio.cueIndex]?.slideAudio?.mediaId !== audio.mediaId)
+        const own = s.cues[audio.cueIndex]?.slideAudio;
+        // A music playlist is on any of its songs.
+        if (audio.song !== undefined ? !own?.list : own?.mediaId !== audio.mediaId)
           v.push(`slide sound ${audio.mediaId} is not cue ${audio.cueIndex}'s sound`);
         if (!soundReaches({ live: s.live, gone: s.held?.gone }, audio.fromCue ?? audio.cueIndex, until))
           v.push(`slide sound of cue ${audio.cueIndex} plays while cue ${s.live} is live`);
@@ -112,6 +114,12 @@ export function checkInvariants(s: LiveState): string[] {
       if (!Array.isArray(s.pendingTextEdits) || s.pendingTextEdits.length > PENDING_TEXT_EDITS_MAX)
         v.push('waiting text fixes exceed the bound');
       else if (s.mode === 'idle' && s.pendingTextEdits.length) v.push('idle state has waiting text fixes');
+    }
+    if (s.back) {
+      if (s.mode === 'idle') v.push('idle state has something shown for once');
+      else if (s.live !== undefined && s.cues[s.live]?.itemId !== s.back.itemId)
+        v.push('what is shown for once is not live');
+      inRange(s.back.cueIndex, 'the cue after what is shown for once');
     }
     if (s.held) {
       const c = s.live === undefined ? undefined : s.cues[s.live];

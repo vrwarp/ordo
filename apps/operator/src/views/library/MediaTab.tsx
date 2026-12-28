@@ -1,6 +1,6 @@
 import { ApiFailure, api, DEMO, fileUrl } from '@ordo/client';
 import { formatDuration, type Media } from '@ordo/domain';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Check, NumberField, PropertyRow, SegmentedControl, Select } from '../../components/fields.tsx';
@@ -14,11 +14,12 @@ import { movesNote } from '../../lib/generated.ts';
 import {
   isPresentationPicture,
   mediaInUseText,
+  musicUsing,
   playlistsUsing,
   presentationsUsing,
 } from '../../lib/mediaUse.ts';
 import { patchMedia } from '../../services/mediaPatch.ts';
-import { canPlayPreview, previewPlayer } from '../../services/previewPlayer.ts';
+import { canPlayPreview } from '../../services/previewPlayer.ts';
 import { useSearch } from '../../services/search.ts';
 import { addToSharedMedia } from '../../services/sharedMedia.ts';
 import { svgNote, tileHash } from '../../services/thumbs.ts';
@@ -34,6 +35,7 @@ import {
   uploadFiles,
 } from './mediaShared.tsx';
 import { KEPT_30, saidTrashed } from '../../services/trash.ts';
+import { useListen } from './useListen.ts';
 import { MediaHistory } from './MediaHistory.tsx';
 import type { MediaTrimDialog as MediaTrimDialogType } from './MediaTrimDialog.tsx';
 
@@ -55,7 +57,7 @@ export function MediaTab() {
   const [previewing, setPreviewing] = useState<Media>();
   const [trimming, setTrimming] = useState<Media>();
   const [TrimDialogComp, setTrimDialogComp] = useState<typeof MediaTrimDialogType>();
-  const [playing, setPlaying] = useState<string>();
+  const { playing, listen, stop } = useListen();
 
   const byId = useMemo(() => new Map(lib.media.map((m) => [m.id, m])), [lib.media]);
   const docs = useSearch(q, { kind: 'media' });
@@ -90,10 +92,12 @@ export function MediaTab() {
   const del = async (m: Media) => {
     const users = presentationsUsing(m.id, lib.presentations);
     const lists = playlistsUsing(m.id, lib.playlists);
+    const music = musicUsing(m.id, lib.settings.music ?? []);
     const used = users.length + lists.length > 0;
-    const ask = used
-      ? mediaInUseText(m.name, users, lists)
-      : `Delete “${m.name}”?${m.state === 'ready' && !DEMO ? ` ${KEPT_30}` : ''}`;
+    const ask =
+      used || music.length
+        ? mediaInUseText(m.name, users, lists, music)
+        : `Delete “${m.name}”?${m.state === 'ready' && !DEMO ? ` ${KEPT_30}` : ''}`;
     if (!(await confirmDialog('Delete media', ask, 'Delete', true))) return;
     const remove = (force: boolean) => api(`/media/${m.id}${force ? '?force=1' : ''}`, { method: 'DELETE' });
     try {
@@ -112,35 +116,9 @@ export function MediaTab() {
     }
   };
 
-  // The sound being listened to ends by itself, with the Stop buttons, or when the tab is left.
-  const stopListening = useRef<() => void>(undefined);
-  useEffect(() => () => stopListening.current?.(), []);
-  const listen = async (m: Media) => {
-    const again = playing === m.id;
-    stopListening.current?.();
-    if (again) return;
-    try {
-      const p = await previewPlayer(audio);
-      const stop = () => {
-        if (stopListening.current !== stop) return;
-        stopListening.current = undefined;
-        p.onChange = undefined;
-        p.stop();
-        setPlaying(undefined);
-      };
-      stopListening.current = stop;
-      await p.play(fileUrl((m.delivery ?? m.original).hash), m.audio?.gainDb ?? 0);
-      if (stopListening.current !== stop) return;
-      setPlaying(m.id);
-      p.onChange = (on) => !on && stop();
-    } catch (e) {
-      stopListening.current?.();
-      toast(`Could not play ${m.name}: ${errorText(e)}`, 'error');
-    }
-  };
   const canListen = canPlayPreview(audio);
   const closePreview = () => {
-    if (previewing?.kind === 'audio') stopListening.current?.();
+    if (previewing?.kind === 'audio') stop();
     setPreviewing(undefined);
   };
   const tryAgain = (m: Media) =>

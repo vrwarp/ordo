@@ -20,13 +20,13 @@ import { LostDrafts, useDraftList } from './LostDrafts.tsx';
 import { NewDeckStrip, PAGE } from './NewDeckStrip.tsx';
 import { Shelves } from './Shelves.tsx';
 
-/** What a card's menu offers on a hub without accounts: everyone may do everything. */
+/** What a card's menu offers on a hub without accounts (or in Guest Mode): everyone may do everything locally. */
 const plainMenu =
-  (folders: readonly Folder[]) =>
+  (folders: readonly Folder[], guest = false) =>
   (p: Presentation, locked: boolean): MenuItem[] => [
     { label: 'Make a copy', onSelect: () => void copyDeck(p) },
     renameItem(p, locked),
-    { label: 'Share a link…', onSelect: () => shareDeck(p.id) },
+    ...(!guest ? [{ label: 'Share a link…', onSelect: () => shareDeck(p.id) }] : []),
     ...downloadItems(p.id),
     ...(p.folderId
       ? [
@@ -46,13 +46,13 @@ const plainMenu =
   ];
 
 /**
- * Decks' home. With accounts it has a place for each way a deck comes to someone (Shelves.tsx); without them it is one
- * list.
+ * Decks' home. With accounts it has a place for each way a deck comes to someone (Shelves.tsx); without them
+ * (or in Guest Mode) it is one list.
  */
-export function Home(props: { phone: boolean; q: string; onSearch: (q: string) => void }) {
+export function Home(props: { phone: boolean; q: string; onSearch: (q: string) => void; guest?: boolean }) {
   const lists = useHomeLists();
   useDraftList();
-  return lists ? (
+  return lists && !props.guest ? (
     <>
       <LostDrafts />
       <Shelves {...props} lists={lists} />
@@ -63,7 +63,7 @@ export function Home(props: { phone: boolean; q: string; onSearch: (q: string) =
 }
 
 /** Every deck, newest first, with folders and search. Songs are not listed (design/31 W2). */
-function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
+function EveryDeck({ phone, q, guest = false }: { phone: boolean; q: string; guest?: boolean }) {
   const lib = useLibrary((s) => s.data);
   const locked = useLiveIds();
   const wanted = useFolder((s) => s.id);
@@ -95,7 +95,7 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
   }, [lib.presentations, folder, words, archived]);
   const folders = lib.folders;
   const media = useMediaLookup();
-  const menu = useMemo(() => plainMenu(folders), [folders]);
+  const menu = useMemo(() => plainMenu(folders, guest), [folders, guest]);
   const newFolder = async () => {
     const name = prompt('New folder name')?.trim();
     if (!name) return;

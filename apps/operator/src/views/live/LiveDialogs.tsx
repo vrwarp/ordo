@@ -118,6 +118,34 @@ export function ConflictDialog() {
   );
 }
 
+/** A service that ended here goes on at the hub, and somebody has used it there since: theirs to decide, not ordo's. */
+export function EndedUsedDialog() {
+  const e = useLive((s) => s.endedUsed);
+  if (!e) return null;
+  const name = <b>{e.playlist ?? 'The service'}</b>;
+  return (
+    <Dialog
+      title="This service ended here, but not at the hub"
+      footer={
+        <>
+          <button type="button" onClick={() => controller()?.resolveEnded('follow')}>
+            Follow the hub’s service
+          </button>
+          <button type="button" className="primary" onClick={() => controller()?.resolveEnded('end')}>
+            End it at the hub too
+          </button>
+        </>
+      }
+    >
+      <p style={{ marginTop: 0 }}>
+        {name} ended on this computer while the hub was away. The hub still has it live, and somebody has used
+        it there since.
+      </p>
+      <p>Your screens stay as they are until you choose.</p>
+    </Dialog>
+  );
+}
+
 /** What to do about the files a refused Go live names; other reasons say it themselves. */
 function goLiveAdvice(reason: string): string {
   return [

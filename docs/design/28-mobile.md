@@ -2172,7 +2172,7 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
 - **Edit is a mode.** A plan opens to be read; Edit shows a grip, up and down, and `⋯` on each item: the order, hidden
   slides and background for this service, and Remove. A line with Undo stays for ten seconds. Each change is one operation
   (`packages/domain/src/playlistOps.ts`), saved at once and not on Done: a plan is short, and two people work on it.
-- **A conflict** is put together by item with the merge the computer has (`lib/playlistMerge.ts`), not by running the
+- **A conflict** is put together by item with the merge the computer has (`packages/domain/src/playlistMerge.ts`), not by running the
   operations again on the newer plan as §3.7 says. The result is the same for these operations, and there is one merge.
 - **Readiness** is one list for the plan's page and its row in Plans (`lib/planFindings.ts`): decks and files that are
   missing or not ready, and missing fonts. Hidden slides are told and not counted. Whether a text fits, and pictures of a

@@ -1,15 +1,18 @@
 import { apiRoom, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
-import type { LiveEvent, LiveState, ResolvedPlaylist, TimerSpec } from '@ordo/domain';
+import type { WeekendAnswer } from '../core/protocol.ts';
+import type { SavedHere } from '../core/waiting.ts';
+import type { LiveEvent, LiveState, ResolvedPlaylist, Take, TimerSpec } from '@ordo/domain';
 import { settleTextEdits } from '@ordo/live-state';
 import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
 import { CoreClient } from '../core/client.ts';
-import type { CallName, Source, ViewModelMsg } from '../core/protocol.ts';
+import type { CallName, Source, StageTimerCall, ViewModelMsg } from '../core/protocol.ts';
 import { applyCoreLibrary, connectLibrary, settings, useLibrary } from '../state/library.ts';
 import { launchedEarlier } from '../state/launched.ts';
 import { useLive } from '../state/live.ts';
 import {
   askQuietly,
+  GUEST_SCOPE,
   hasAccounts,
   keepsCopy,
   opensToRun,
@@ -27,7 +30,7 @@ import { deviceProfile } from '../lib/capabilities.ts';
 import { RecoveringGate } from '../lib/recovering.ts';
 import { holdBakesForGoLive } from './bakeHold.ts';
 import { log, logLines } from './log.ts';
-import { sendServiceFixes, serviceEnded } from './serviceFixes.ts';
+import { handOverOldFixes, serviceEnded } from './serviceFixes.ts';
 import { thumbs } from './thumbs.ts';
 
 export { APP_VERSION };
@@ -58,6 +61,9 @@ type Hooks = {
   relaunch?: () => void;
   onHealth?: (h: Record<string, OutputHealthEntry>) => void;
   onRtc?: (m: RtcSignalIn) => void;
+  onPair?: (m: RtcSignalIn) => void;
+  /** A core started: it has none of the connections that the one before it had. */
+  onCore?: () => void;
   onLiveChange?: (s: LiveState) => void;
 };
 
@@ -109,26 +115,31 @@ export class Controller {
   private stopped = false;
 
   readonly role: 'operate' | 'edit';
+  readonly guest: boolean;
   constructor(
     role: 'operate' | 'edit',
     factory: () => Worker = () =>
       new Worker(new URL('../core/core.worker.ts', import.meta.url), { type: 'module', name: 'ordo-core' }),
+    opts?: { guest?: boolean },
   ) {
     this.role = role;
+    this.guest = Boolean(opts?.guest);
     const test = testMode();
     this.core = new CoreClient(role, APP_VERSION, factory, {
       test,
       launched: launchedEarlier,
       home: {
         app: thisApp(),
-        scope: scopeNow(),
-        ...(apiRoom() ? { room: apiRoom() } : {}),
-        keep: keepsCopy(useSession.getState().me),
-        opensToRun: opensToRun(),
+        scope: this.guest ? GUEST_SCOPE : scopeNow(),
+        ...(apiRoom() && !this.guest ? { room: apiRoom() } : {}),
+        keep: this.guest ? true : keepsCopy(useSession.getState().me),
+        opensToRun: this.guest ? false : opensToRun(),
+        ...(this.guest ? { guest: true } : {}),
       },
     });
     this.hub = new HubProxy(this.core);
     const c = this.core;
+    if (role === 'operate') handOverOldFixes((list) => this.call('oldFixes', list));
     connectLibrary({ op: (op) => c.libOp(op), reload: () => c.reloadLibrary() });
     thumbs.supervise(c.sup);
     const opened = Date.now();
@@ -144,6 +155,8 @@ export class Controller {
           useLive.setState({
             conflict: e.open ? { hubPlaylist: e.hubPlaylist, localPlaylist: e.localPlaylist } : undefined,
           });
+        else if (e.k === 'endedUsed')
+          useLive.setState({ endedUsed: e.open ? { playlist: e.playlist } : undefined });
         else if (e.k === 'goLiveError') useLive.setState({ goLiveError: e.reason });
         else if (e.k === 'goLivePrepare') useLive.setState({ goLivePrepare: e.p });
         else if (e.k === 'offlineCheck')
@@ -170,8 +183,9 @@ export class Controller {
         log('warn', `hub refused this operator's session (${reason}); sign in again`);
         void refreshSession();
       }),
-      c.on('rtc', (m) => this.hooks.onRtc?.(m)),
+      c.on('rtc', (m) => (m.pair ? this.hooks.onPair?.(m) : this.hooks.onRtc?.(m))),
       c.on('ready', ({ generation, restart }) => {
+        this.hooks.onCore?.();
         if (restart) {
           log('warn', `operator core recovered (generation ${generation}); state restored, ports re-offered`);
           toast('ordo restarted a part of itself. Nothing was lost.', 'warn', 6000);
@@ -276,12 +290,12 @@ export class Controller {
     if (m.health) patch.health = m.health;
     if (m.hubUnsaved !== undefined) patch.hubUnsaved = m.hubUnsaved ?? undefined;
     if (m.rooms) patch.rooms = m.rooms;
+    if (m.ready) patch.ready = m.ready;
+    if (m.waiting) patch.changes = m.waiting;
     if (m.offline) patch.offline = m.offline;
     if (m.budgets) patch.coreBudgets = m.budgets;
     if (m.stats) patch.core = m.stats;
-    const back = patch.hubConnected && !useLive.getState().hubConnected;
     useLive.setState(patch);
-    if (back) void sendServiceFixes();
     if (patch.state) this.afterState(patch.state);
     if (m.health) this.hooks.onHealth?.(m.health);
   }
@@ -393,6 +407,10 @@ export class Controller {
     this.call('goLive', playlistId, replaces);
     this.holdBakes();
   }
+  /** Something new in the running service: what is on the screens stays until the next GO, or `aside` goes up at once. */
+  take(take: Take): void {
+    this.call('take', take);
+  }
   /** W41's button: go live from the hub's saved copy of the playlist being prepared (design/29 M8). */
   goLiveFromSaved(playlistId: string): void {
     this.call('goLiveSaved', playlistId);
@@ -442,13 +460,37 @@ export class Controller {
   editSlideText(presentationId: string, slideId: string, objectId: string, text: string): void {
     this.call('editSlideText', presentationId, slideId, objectId, text);
   }
+  /** What the sessions to come lack on this computer, and to get it (design/42 step 3). */
+  readyLook(): void {
+    this.call('readyLook');
+  }
+  /** The weekend in one file, or one of another laptop opened here (design/42 step 6). */
+  weekend(file?: Blob): Promise<WeekendAnswer> {
+    return this.core.weekend(file);
+  }
+  readyGet(): void {
+    this.call('readyGet');
+  }
+  /** The answer to `endedUsed`. */
+  resolveEnded(choice: 'end' | 'follow'): void {
+    useLive.setState({ endedUsed: undefined });
+    this.call('resolveEnded', choice);
+  }
+  /** What the hub left out: ours all the same, or theirs. */
+  /** Saved on this computer while the hub is away (`services/away.ts`). */
+  saveHere(saves: SavedHere[]): Promise<void> {
+    return this.core.saveHere(saves);
+  }
+
+  /** `key`: one place of it (`Clash.key`); without it all of it. */
+  decideWaiting(id: string, choice: 'ours' | 'theirs', key?: string): void {
+    this.call('decideWaiting', id, choice, key);
+  }
   endService(): void {
     // Text fixes still waiting for their slide to leave the screens (it was on air to the end) are saved too.
-    const { state, authority } = useLive.getState();
-    const snap = settleTextEdits(state, true).resolved;
-    const here = authority === 'fallback';
+    const snap = settleTextEdits(useLive.getState().state, true).resolved;
     this.call('endService');
-    if (snap) serviceEnded(snap, here);
+    if (snap) serviceEnded(snap);
   }
   sendMessage(text: string, ttlMs?: number): void {
     const t = text.trim();
@@ -467,6 +509,13 @@ export class Controller {
   }
   timerStop(timerId: string): void {
     this.call('timerStop', timerId);
+  }
+  /** The next song of the loop's music, or its music again after it was faded out (design/41). */
+  music(what: 'next' | 'play'): void {
+    this.call('music', what);
+  }
+  stageTimer(what: StageTimerCall): void {
+    this.call('stageTimer', what);
   }
   timerReset(timerId: string): void {
     this.call('timerReset', timerId);
@@ -581,13 +630,14 @@ export function controller(): Controller | undefined {
   return current;
 }
 
-export function startController(requested: 'operate' | 'edit'): Controller {
+export function startController(requested: 'operate' | 'edit', opts?: { guest?: boolean }): Controller {
   // An edit-profile device (an iPad) never runs the service: its core joins the hub as an editor whatever
   // the session role (no cache fill, fallback authority or keys; design/15 "iPad editing").
   const role = deviceProfile(requested) === 'edit' ? 'edit' : requested;
-  if (current && current.role === role) return current;
+  const guest = Boolean(opts?.guest);
+  if (current && current.role === role && current.guest === guest) return current;
   current?.stop();
-  const ctl = new Controller(role);
+  const ctl = new Controller(role, undefined, { guest });
   current = ctl;
   setRunning({
     scope: ctl.core.home.scope ?? '',
@@ -599,6 +649,15 @@ export function startController(requested: 'operate' | 'edit'): Controller {
     },
   });
   return current;
+}
+
+/** Stop the running controller and clear it (used when exiting Guest Mode). */
+export function stopController(): void {
+  if (!current) return;
+  const old = current;
+  current = undefined;
+  old.stop();
+  setRunning(undefined);
 }
 
 /** Dispatch helper usable from components; no-op before login. */

@@ -376,6 +376,7 @@ type AudioSettings = {
   pairs: { id: Id; name: string; left: number; right: number }[];
   defaultPairId?: Id;
   masterDb: number;
+  musicFadeMs?: number; // how long music fades out; 4000 when absent, one for every room
 };
 
 // Phones (design/28 P0; design/24 "Feature flags are settings"): `settings.phones`, off by default. Optional in
@@ -758,7 +759,7 @@ type OutputHealth = {
 
 The reducer handles events: `goLive(playlistId)`, `endService`, `select(cueIndex)`
 (arms), `go(cueIndex?, at)`, `next`, `prev`, `clear(layer | 'all')`, `logo`,
-`media.play|pause|restart`, `timer.start|stop|reset`, `message.send|dismiss`,
+`media.play|pause|restart`, `timer.start|stop|reset`, `stageTimer.start|stop|resume|reset|warn|clear`, `message.send|dismiss`,
 `output.register|health`. It is deterministic so hub, operator and outputs compute the
 same state from the same event sequence.
 

@@ -6,21 +6,21 @@
   "regularTotalLimit": 4000000,
   "apps": {
     "operator": {
-      "initial": 668998,
-      "initialGzip": 219643,
-      "css": 134172,
-      "regularTotal": 3392425,
-      "regularTotalGzip": 1187756
+      "initial": 727802,
+      "initialGzip": 239799,
+      "css": 137457,
+      "regularTotal": 3642337,
+      "regularTotalGzip": 1283150
     },
     "output": {
-      "initial": 202805,
-      "initialGzip": 60591,
-      "css": 2026
+      "initial": 209847,
+      "initialGzip": 62504,
+      "css": 2043
     },
     "stage": {
-      "initial": 410830,
-      "initialGzip": 127486,
-      "css": 8642
+      "initial": 419499,
+      "initialGzip": 129950,
+      "css": 8975
     }
   }
 }

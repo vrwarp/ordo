@@ -1,4 +1,5 @@
 import { CacheApiStore, type FileStore, JsonStore, MemoryStore } from '@ordo/cache';
+import { wireEndpoint } from '@ordo/client/peerBus.ts';
 import {
   api,
   FallbackClient,
@@ -9,8 +10,8 @@ import {
   startHeartbeat,
   demoHubMode,
 } from '@ordo/client';
-import { APP_VERSION, type OutputConfigRes, ROUTES } from '@ordo/protocol';
-import { MuxEndpoint } from './bus.ts';
+import { APP_VERSION, type OutputConfigRes, type PairSignal, ROUTES } from '@ordo/protocol';
+import { MuxEndpoint, NO_BRIDGE, PeerSet } from './bus.ts';
 import { StageLinkCore } from './link-core.ts';
 import type { LinkToMain, MainToLink } from './protocol.ts';
 
@@ -37,6 +38,8 @@ startHeartbeat(scope);
 
 let core: StageLinkCore | undefined;
 let mux: MuxEndpoint | undefined;
+let peers: PeerSet | undefined;
+let pairOut: ((pair: PairSignal) => void) | undefined;
 const early: MainToLink[] = [];
 
 scope.addEventListener('unhandledrejection', (e) => {
@@ -45,11 +48,9 @@ scope.addEventListener('unhandledrejection', (e) => {
 });
 
 function init(m: Extract<MainToLink, { t: 'init' }>): void {
-  let fallback: FallbackClient | null = null;
-  if (m.bridge) {
-    mux = new MuxEndpoint(portEndpoint(m.bridge));
-    fallback = new FallbackClient({ endpoint: mux, outputId: m.outputId });
-  }
+  mux = new MuxEndpoint(m.bridge ? portEndpoint(m.bridge) : NO_BRIDGE);
+  const fallback = new FallbackClient({ endpoint: mux, outputId: m.outputId });
+  pairOut = (pair) => link.hub.send({ t: 'rtc.signal', to: 'operator', pair });
   const link = new OutputLink({
     role: 'stage',
     appVersion: APP_VERSION,
@@ -93,6 +94,14 @@ function handle(m: MainToLink): void {
     case 'busPort':
       mux?.setPort(portEndpoint(m.port));
       c.diagLog('fallback bus: new port from the operator');
+      return;
+    case 'peer':
+      if (!peers) mux?.setPort((peers = new PeerSet()));
+      peers?.add(m.booth, wireEndpoint(m.port));
+      c.diagLog(`booth ${m.booth}: connected without the hub`);
+      return;
+    case 'pair':
+      pairOut?.(m.pair);
       return;
     case 'opener':
       c.setOpenerClosed(m.closed);

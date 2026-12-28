@@ -9,11 +9,14 @@ import {
   AudioSettings,
   type Font,
   GeneralSettings,
+  GuestSettings,
   KeyMap,
   Look,
   type Media,
   Output,
   MotionSettings,
+  MUSIC_PLAYLISTS_MAX,
+  MusicPlaylist,
   PhoneSettings,
   type Playlist,
   Room,
@@ -67,6 +70,8 @@ export type AuthMeRes = {
   person?: MePerson;
   /** This browser is a booth computer, signed in or not. */
   boothComputer?: MeBoothComputer;
+  /** Whether unauthenticated visitors may enter browser-local Guest Decks on this hub (off by default). */
+  guestDecks?: boolean;
 };
 export type SetupReq = { operatePin: string; editPin: string };
 
@@ -76,6 +81,11 @@ export type SetupReq = { operatePin: string; editPin: string };
  * made elsewhere cannot write with the venue's cookie. Without it such a write gets 403 `x_ordo_required`.
  */
 export const HEADER_CLIENT = 'x-ordo';
+/**
+ * The id of a change that was made while the hub was away (design/42 §5): sent twice, taken once. With it,
+ * `?atLeast=<rev>` asks for a version no lower than the one the computer has it as.
+ */
+export const HEADER_CHANGE = 'x-ordo-change';
 /**
  * Which room a request is for (design/39 §8), or `?room=` where a browser sets no header (a socket, a file, an output's
  * link). None is the first room, so what was set up before there were rooms goes on working. A room that is gone is refused.
@@ -107,6 +117,27 @@ export type Job = {
   family?: string;
 };
 
+/**
+ * `Job.result.again` of a ProPresenter import (design/40 §5): what became of the presentations that the library had
+ * already, by title where a person may want to look.
+ */
+export type Pro7Again = {
+  /** Left as they are: the same, or changed in ordo only. */
+  here: number;
+  overwritten: number;
+  /** Songs that got the imported version as a new arrangement. */
+  arrangements: string[];
+  /** Presentations with an imported copy beside them. */
+  copies: string[];
+  /** Arrangements in use that lost a section, with the playlist. */
+  shortened: string[];
+  /** Playlists where something was changed on both sides, and stayed as it is in ordo. */
+  playlists: string[];
+};
+
+/** Folders of playlists are at most this deep, as the ProPresenter importer reads them. */
+export const PLAYLIST_FOLDER_DEPTH = 32;
+
 /** GET /library/snapshot */
 export type LibrarySnapshot = {
   seq: number;
@@ -116,6 +147,8 @@ export type LibrarySnapshot = {
   fonts: Font[];
   themes: Theme[];
   folders: Folder[];
+  /** The folders of playlists (design/40 §7): absent from an older hub, and for whoever does not have Booth. */
+  playlistFolders?: Folder[];
   settings: Settings;
   /** What each deck, folder and media item is to the caller (design/34); absent on a hub without accounts. */
   access?: AccessMap;
@@ -131,7 +164,7 @@ export type LibrarySnapshotDelta = {
   seq: number;
   since: number;
   changes: {
-    kind: 'presentation' | 'playlist' | 'media' | 'font' | 'theme' | 'settings' | 'folder';
+    kind: 'presentation' | 'playlist' | 'media' | 'font' | 'theme' | 'settings' | 'folder' | 'playlistFolder';
     id: string;
     rev?: number;
     entity?: unknown;
@@ -155,6 +188,10 @@ export type Settings = {
   phones?: PhoneSettings;
   /** Optional in the type like `phones`: an older hub sends none, which reads as off (`settings.motion?.enabled`). */
   motion?: MotionSettings;
+  /** Music playlists (design/41), on the Library's Music page. Absent from an older hub: none. */
+  music?: MusicPlaylist[];
+  /** Optional in the type like `phones`: an older hub sends none, which reads as off (`settings.guests?.enabled`). */
+  guests?: GuestSettings;
   /** The rooms, when there is more than one (`/rooms` changes them). Everything else here is as the reader's room has it. */
   rooms?: Room[];
 };
@@ -175,6 +212,8 @@ export const SETTINGS_BODY: Record<SettingsKey, z.ZodType> = {
   surfaces: SurfaceSettings.strict(),
   phones: PhoneSettings.strict(),
   motion: MotionSettings.strict(),
+  music: z.array(MusicPlaylist.strict()).max(MUSIC_PLAYLISTS_MAX),
+  guests: GuestSettings.strict(),
 };
 
 /** `POST /playlists/:id/restore/:rev`; `leftOut`: how many items are gone, because what they show is. */

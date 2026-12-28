@@ -1,6 +1,7 @@
 import { newId } from './ids.ts';
 import { changeDeck, type DeckUse, decksOf, entriesOf, findDeck, mapDecks } from './playlistDecks.ts';
-import type { Media, Playlist, PlaylistItem, Presentation } from './schemas.ts';
+import { withMusic } from './music.ts';
+import type { Media, MusicPlaylist, Playlist, PlaylistItem, Presentation } from './schemas.ts';
 import { zonedToMs } from './time.ts';
 
 /** One change of a playlist, as a phone makes it (design/28 §3.7). `after`: the item it goes behind; null: to the top. */
@@ -138,9 +139,11 @@ export type PlanFinding = {
   | {
       what: 'media_missing' | 'media_failed' | 'media_pending';
       mediaId: string;
-      use: 'item' | 'background' | 'music' | 'entry';
+      use: 'item' | 'background' | 'music' | 'song' | 'entry';
     }
   | { what: 'loop_empty' }
+  | { what: 'music_gone' }
+  | { what: 'music_empty' }
   | { what: 'fonts_missing'; families: string[] }
   | { what: 'slides_hidden'; n: number }
 );
@@ -152,22 +155,30 @@ export function planReadiness(
     media: (id: string) => Media | undefined;
     /** The families a deck names that the library has not; absent: not looked at. */
     missingFonts?: (p: Presentation) => string[];
+    /** The library's music playlists; absent: the music of loops that have one is not looked at. */
+    music?: readonly MusicPlaylist[];
   },
 ): PlanFinding[] {
   const out: PlanFinding[] = [];
   const looked = (
     itemId: string,
     mediaId: string | undefined,
-    use: 'item' | 'background' | 'music' | 'entry',
+    use: 'item' | 'background' | 'music' | 'song' | 'entry',
   ) => {
     if (!mediaId) return;
     const m = from.media(mediaId);
     if (m?.state === 'ready') return;
     const what = !m ? 'media_missing' : m.state === 'failed' ? 'media_failed' : 'media_pending';
     // An item plays without its music.
-    out.push({ level: use === 'music' || use === 'entry' ? 'check' : 'stop', itemId, what, mediaId, use });
+    out.push({
+      level: use === 'music' || use === 'song' || use === 'entry' ? 'check' : 'stop',
+      itemId,
+      what,
+      mediaId,
+      use,
+    });
   };
-  for (const it of playlist.items) {
+  for (const it of (from.music ? withMusic(playlist, from.music) : playlist).items) {
     if (it.kind === 'media') looked(it.id, it.mediaId, 'item');
     // A loop goes on without a file that is not ready.
     for (const e of entriesOf(it)) if (e.kind === 'media') looked(it.id, e.mediaId, 'entry');
@@ -187,7 +198,11 @@ export function planReadiness(
         hiddenHere += p.sections.reduce((sum, s) => sum + s.slides.filter((x) => hidden.has(x.id)).length, 0);
     }
     if (it.kind === 'loop') {
-      looked(it.id, it.audioMediaId, 'music');
+      const songs = it.musicId ? it.music?.songs : it.audioMediaId ? [{ mediaId: it.audioMediaId }] : [];
+      for (const s of songs ?? []) looked(it.id, s.mediaId, it.musicId ? 'song' : 'music');
+      if (!songs && from.music) out.push({ level: 'check', itemId: it.id, what: 'music_gone' });
+      else if (it.musicId && songs && !songs.length)
+        out.push({ level: 'check', itemId: it.id, what: 'music_empty' });
       if (!it.entries.length) out.push({ level: 'check', itemId: it.id, what: 'loop_empty' });
     }
     if (hiddenHere) out.push({ level: 'note', itemId: it.id, what: 'slides_hidden', n: hiddenHere });

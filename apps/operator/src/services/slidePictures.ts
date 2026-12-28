@@ -3,19 +3,29 @@ import type { Media, Presentation, Slide } from '@ordo/domain';
 import { SlideFileHead, SlideFilePage, slideFromFile } from '@ordo/domain/slidefile.ts';
 import { slideImages, stillHash, thumbs } from './thumbs.ts';
 
-async function part(hash: string): Promise<unknown> {
+export type SlideDrawOpts = {
+  readFile?: (hash: string) => Promise<Blob>;
+  cacheName?: string;
+  guest?: boolean;
+};
+
+async function part(hash: string, readFile?: (hash: string) => Promise<Blob>): Promise<unknown> {
+  if (readFile) {
+    const blob = await readFile(hash);
+    return JSON.parse(await blob.text());
+  }
   const r = await fetch(fileUrl(hash), { credentials: 'same-origin' });
   if (!r.ok) throw new Error('A slide could not be read from the hub.');
   return r.json();
 }
 
 /** A very heavy slide is stored as a simple copy beside a file of its own (design/29): the slide of the file. */
-async function wholeSlide(slide: Slide): Promise<Slide> {
+async function wholeSlide(slide: Slide, readFile?: (hash: string) => Promise<Blob>): Promise<Slide> {
   const ref = slide.prerender?.file?.ref;
   if (!ref) return slide;
-  const head = SlideFileHead.parse(await part(ref));
+  const head = SlideFileHead.parse(await part(ref, readFile));
   const pages: SlideFilePage[] = [];
-  for (const name of head.pages) pages.push(SlideFilePage.parse(await part(name)));
+  for (const name of head.pages) pages.push(SlideFilePage.parse(await part(name, readFile)));
   return slideFromFile(slide, head, pages);
 }
 
@@ -25,8 +35,9 @@ export async function drawSlide(
   deck: Pick<Presentation, 'id' | 'backgroundMediaId'>,
   media: (id: string) => Media | undefined,
   width = 1920,
+  opts?: SlideDrawOpts,
 ): Promise<Blob> {
-  const slide = await wholeSlide(stored);
+  const slide = await wholeSlide(stored, opts?.readFile);
   const bgId = slide.backgroundMediaId ?? deck.backgroundMediaId;
   const bg = bgId && !slide.clearBackground ? stillHash(media(bgId)) : undefined;
   const fontScope = thumbs.scopeOf(deck.id);
@@ -38,6 +49,8 @@ export async function drawSlide(
     height: Math.round((width * 9) / 16),
     ...(bg ? { bg } : {}),
     ...(fontScope ? { fontScope } : {}),
+    ...(opts?.cacheName ? { cacheName: opts.cacheName } : {}),
+    ...(opts?.guest ? { guest: true } : {}),
   });
   if (!picture) throw new Error('A slide could not be drawn.');
   return picture;

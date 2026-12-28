@@ -31,6 +31,7 @@ import {
   MAIN_ROOM,
   type Media,
   type Output,
+  type Playlist,
   resolvedSizeRefusal,
 } from '@ordo/domain';
 import { type OutputConfigRes, PARAM_ROOM, type Settings } from '@ordo/protocol';
@@ -182,9 +183,10 @@ export function affectsContext(c: Change, mediaIds: ReadonlySet<string>): boolea
 /**
  * Settings keys the live process reads (its context copy) but outputs never do: their changes refresh the copy
  * and reach no output socket. `phones` (design/28): toggling the switch sent every output a library delta and a
- * mid-service /output/config refetch (review of P0); the live process needs it for the x-ordo check.
+ * mid-service /output/config refetch (review of P0); the live process needs it for the x-ordo check. `music`: a service has a
+ * copy of its music playlists in its playlist.
  */
-export const SETTINGS_NOT_FOR_OUTPUTS: ReadonlySet<string> = new Set(['phones', 'rooms']);
+export const SETTINGS_NOT_FOR_OUTPUTS: ReadonlySet<string> = new Set(['phones', 'rooms', 'music', 'guests']);
 
 /** Is a library change part of what outputs read from their config (`affectsContext` less the keys above)? */
 export function forOutputs(c: Change, mediaIds: ReadonlySet<string>): boolean {
@@ -400,10 +402,14 @@ export class LibraryLink implements LiveSource {
    * while bytes keep arriving (PROGRESS_TIMEOUT_MS) under BUNDLE_CEILING_MS. Throws on any failure (the reason
    * as the message); undefined when the library does not know the playlist. Aborted by `signal`.
    */
-  private async fetchBundle(playlistId: string, opts: BundleOptions): Promise<Uint8Array | undefined> {
+  private async fetchBundle(
+    playlistId: string,
+    opts: BundleOptions,
+    part?: Playlist,
+  ): Promise<Uint8Array | undefined> {
     const base = this.url;
     if (!base) throw new Error('the library is not running');
-    const path = `/internal/golive/${encodeURIComponent(playlistId)}${this.inRoom}`;
+    const path = `/internal/golive${part ? '' : `/${encodeURIComponent(playlistId)}`}${this.inRoom}`;
     const ctrl = new AbortController();
     let why = '';
     const abort = (reason: string) => {
@@ -419,7 +425,11 @@ export class LibraryLink implements LiveSource {
     const ceiling = setTimeout(() => abort(`not complete within ${ceilingMs / 1000} s`), ceilingMs);
     try {
       const res = await this.fetcher(`${base}${path}`, {
-        headers: { [HEADER_INTERNAL]: this.secret },
+        headers: {
+          [HEADER_INTERNAL]: this.secret,
+          ...(part ? { 'content-type': 'application/json' } : {}),
+        },
+        ...(part ? { method: 'POST', body: JSON.stringify(part) } : {}),
         signal: ctrl.signal,
       });
       clearTimeout(quiet);
@@ -513,6 +523,19 @@ export class LibraryLink implements LiveSource {
     this.bundles.set(playlistId, { bytes, takenAt, saved: false });
     while (this.bundles.size > BUNDLES_KEEP) this.forget(this.bundles.keys().next().value!);
     return { bytes, takenAt };
+  }
+
+  /** A few rows for the service that runs (LiveSource.part): from the library or not at all. */
+  async part(playlist: Playlist): Promise<RawBundle> {
+    if (!this.up) await this.waitUp(UP_WAIT_MS);
+    if (!this.up) throw new LiveRejection('The library is restarting; try again in a moment.');
+    try {
+      const bytes = await this.fetchBundle(playlist.id, {}, playlist);
+      if (bytes) return { bytes, takenAt: Date.now() };
+    } catch (e) {
+      this.log.warn({ err: (e as Error).message }, 'the library did not send what the service was to take');
+    }
+    throw new LiveRejection('The library did not respond; try again in a moment.');
   }
 
   /** The cached copy of a playlist with the reason a goLive from it carries; LiveRejection without one. */

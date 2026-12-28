@@ -13,7 +13,7 @@ import { demoWithoutHub } from './demo.ts';
 export type Bus = 'hub' | 'fallback' | 'none';
 export type OutputEvent =
   | { k: 'media.ended'; cueIndex: number; at: number; startedAt?: number }
-  | { k: 'audio.ended'; cueIndex: number; at: number };
+  | { k: 'audio.ended'; cueIndex: number; at: number; startedAt?: number };
 
 /** Ended events are kept for resending on a bus change for this long. */
 const EVENT_KEEP_MS = 30_000;

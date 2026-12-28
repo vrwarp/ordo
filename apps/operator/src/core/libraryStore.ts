@@ -28,6 +28,7 @@ export function emptyLibrary(): LibraryData {
     fonts: [],
     themes: [],
     folders: [],
+    playlistFolders: [],
     settings: EMPTY_SETTINGS,
     jobs: {},
   };
@@ -50,6 +51,7 @@ export function withDefaults(s: Partial<Settings> | undefined): Settings {
     phones: { enabled: s?.phones?.enabled === true },
     // The same for generated backgrounds, which move once they are on unless the venue asked for stills.
     motion: { enabled: s?.motion?.enabled === true, moving: s?.motion?.moving !== false },
+    music: s?.music ?? [],
     ...(s?.rooms && s.rooms.length > 1 ? { rooms: s.rooms } : {}),
   };
 }
@@ -229,7 +231,13 @@ export class LibraryStore {
       const cached = await this.deps.cacheGet();
       if (cached) this.learnTokens(cached);
       if (cached && this.source === 'none') {
-        let data: LibraryData = { ...cached, settings: withDefaults(cached.settings), jobs: {} };
+        let data: LibraryData = {
+          ...cached,
+          // Not in a copy from before there were folders of playlists.
+          playlistFolders: cached.playlistFolders ?? [],
+          settings: withDefaults(cached.settings),
+          jobs: {},
+        };
         for (const op of this.early) data = applyLibOp(data, op);
         this.early = [];
         this.set(data, 'cache');
@@ -239,6 +247,18 @@ export class LibraryStore {
       /* IndexedDB unavailable */
     }
     return false;
+  }
+
+  /** Seed the library directly from a local GuestBackend snapshot without calling the hub. */
+  seedLocal(snap: LibrarySnapshot): void {
+    const data: LibraryData = {
+      ...snap,
+      playlistFolders: snap.playlistFolders ?? [],
+      settings: withDefaults(snap.settings),
+      jobs: {},
+    };
+    this.early = [];
+    this.set(data, 'hub');
   }
 
   /**

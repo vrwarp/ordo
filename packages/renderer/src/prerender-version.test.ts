@@ -682,7 +682,8 @@ const RECORDED = {
   // PowerPoint's raised letters, small capitals, blank bullets and a shrinking box's line heights (TEXT_PPT_ON; PRERENDER_VERSION unchanged): an imported text with any
   // carries the mark `textPpt` in its picture's key (`drawnPart`), so its stored pictures are keyed anew; every other text
   // draws the same pixels.
-  digest: 'eb6906429cd15a3480391814ea9a03b7f3c0323335c9917ba561a6735ad89d51',
+  // Guest Decks & Bridges (same pixels, PRERENDER_VERSION unchanged): `GuestSettings` added to `packages/domain/src/schemas.ts`; no slide drawing changed.
+  digest: 'acef072594736e221bbf74cd8c22a71a2e446a5b85b8ade353c00798012c9c5b',
 };
 
 /** The source without comments and layout. */

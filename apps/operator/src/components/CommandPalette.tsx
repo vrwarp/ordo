@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { folderPath } from '../lib/playlistFolders.ts';
 import { confirmDialog } from './Confirm.tsx';
 import { commandRegistry } from '../commands/commandRegistry.ts';
 import { createPortal } from 'react-dom';
@@ -11,6 +12,7 @@ import { rooms } from '../state/room.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { useSession } from '../state/session.ts';
+import { setUi } from '../state/ui.ts';
 import { navigate } from '../useRoute.ts';
 import { Icon, type IconName } from './Icons.tsx';
 
@@ -50,6 +52,7 @@ export function CommandPalette({
   const listRef = useRef<HTMLDivElement>(null);
 
   const playlists = useLibrary((s) => s.data.playlists);
+  const playlistFolders = useLibrary((s) => s.data.playlistFolders);
   const presentations = useLibrary((s) => s.data.presentations);
   const keymap = useLibrary((s) => s.data.settings.keymap);
   const me = useSession((s) => s.me);
@@ -104,6 +107,18 @@ export function CommandPalette({
         icon: 'video',
         run: () => navigate({ name: 'library', tab: 'media' }),
       },
+      ...(role === 'operate'
+        ? [
+            {
+              id: 'nav-music',
+              group: 'Navigate',
+              title: 'Library: Music',
+              subtitle: 'Songs to play before and after the service',
+              icon: 'music',
+              run: () => navigate({ name: 'library', tab: 'music' }),
+            } satisfies PaletteItem,
+          ]
+        : []),
       {
         id: 'nav-themes',
         group: 'Navigate',
@@ -153,13 +168,14 @@ export function CommandPalette({
     }
 
     for (const pl of sortPlaylistsUpcoming(playlists)) {
+      const path = folderPath(playlistFolders, pl.folderId);
       items.push({
         id: `pl-${pl.id}`,
         group: 'Playlists',
         title: pl.name,
-        subtitle: `${itemCountLabel(pl.items.length)}${pl.serviceDate ? ` · ${serviceDateLabel(pl.serviceDate)}` : ''}`,
+        subtitle: `${path ? `${path} · ` : ''}${itemCountLabel(pl.items.length)}${pl.serviceDate ? ` · ${serviceDateLabel(pl.serviceDate)}` : ''}`,
         icon: 'playlists',
-        keywords: pl.serviceDate ?? '',
+        keywords: `${pl.serviceDate ?? ''} ${path}`,
         run: () => navigate({ name: 'playlists', id: pl.id }),
       });
     }
@@ -194,6 +210,18 @@ export function CommandPalette({
     // The same actions as the keys and buttons of the live view, so a key's name here does what the key does.
     if (canOperate && isLive) {
       items.push(
+        {
+          id: 'live-find',
+          group: 'Live',
+          title: 'Find a song or a verse…',
+          subtitle: 'On the screens now, and then back to the service',
+          icon: 'search',
+          keywords: 'bible passage show',
+          run: () => {
+            navigate({ name: 'live' });
+            setUi({ finding: true });
+          },
+        },
         {
           id: 'live-clear-slide',
           group: 'Live',
@@ -244,7 +272,7 @@ export function CommandPalette({
     }
 
     return items;
-  }, [registered, playlists, presentations, keymap, canOperate, role, profile, isLive, me]);
+  }, [registered, playlists, playlistFolders, presentations, keymap, canOperate, role, profile, isLive, me]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

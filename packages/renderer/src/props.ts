@@ -14,6 +14,8 @@ import {
   formatClock,
   formatDuration,
   liveCountdown,
+  STAGE_TIMER_COLORS,
+  stageTimerView,
   timerRun,
 } from '@ordo/domain';
 
@@ -306,6 +308,7 @@ export function propsModel(state: LiveState, look: Look, ctx: PropsContext): Pro
   let ring: CountdownRing | undefined;
   let logo: PropsModel['logo'];
   let cdSig = '';
+  let toneSig = '';
   if (state.mode === 'live' && !state.black) {
     if (rule.logo && state.props.logo && ctx.logoMediaId)
       logo = { mediaId: ctx.logoMediaId, box: propBox('logo', look).box };
@@ -359,8 +362,19 @@ export function propsModel(state: LiveState, look: Look, ctx: PropsContext): Pro
       }
     }
     if (rule.elapsed) {
-      const t = elapsedTimer(state);
-      if (t && (t.running || (t.elapsedMs ?? 0) > 0))
+      const speaker =
+        look.kind === 'stage' && state.stageTimer ? stageTimerView(state.stageTimer, ctx.now) : undefined;
+      const t = speaker ? undefined : elapsedTimer(state);
+      if (speaker) {
+        const { style, box: at } = split(propBox('elapsed', look));
+        items.push({
+          id: 'elapsed',
+          text: speaker.text,
+          style: { ...style, color: STAGE_TIMER_COLORS[speaker.tone] ?? style.color },
+          box: at,
+        });
+        toneSig = speaker.tone;
+      } else if (t && (t.running || (t.elapsedMs ?? 0) > 0))
         items.push({
           id: 'elapsed',
           text: formatDuration(elapsedMsOf(t, ctx.now)),
@@ -385,6 +399,6 @@ export function propsModel(state: LiveState, look: Look, ctx: PropsContext): Pro
   const empty = !logo && !ring && items.length === 0;
   const key = empty
     ? ''
-    : `pr|${ctx.lookSig ?? look.id}|${cdSig}|${logo ? `L:${logo.mediaId}` : ''}|${ring ? `R:${Math.round(ring.progress * 360)}` : ''}|${items.map((i) => `${i.id}=${i.text}`).join('|')}`;
+    : `pr|${ctx.lookSig ?? look.id}|${cdSig}|${toneSig ? `T:${toneSig}|` : ''}${logo ? `L:${logo.mediaId}` : ''}|${ring ? `R:${Math.round(ring.progress * 360)}` : ''}|${items.map((i) => `${i.id}=${i.text}`).join('|')}`;
   return { key, items, ring, logo, empty };
 }

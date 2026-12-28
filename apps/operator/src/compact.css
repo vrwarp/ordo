@@ -596,6 +596,9 @@ html[data-layout="compact"] .compact-past > summary {
   padding: 0.75rem 1rem;
   color: var(--fg2);
 }
+html[data-layout="compact"] .compact-past .compact-past {
+  padding-inline-start: 1rem;
+}
 /* The phone's pages on a large screen, for someone who only looks at Booth. */
 @media (min-width: 700px) {
   html[data-layout="compact"] .compact-body {
@@ -603,4 +606,98 @@ html[data-layout="compact"] .compact-past > summary {
     max-inline-size: 46rem;
     margin-inline: auto;
   }
+}
+
+/* ---- Visual 3xN plan cards in the mobile Plans tab ---- */
+html[data-layout="compact"] .compact-plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1rem;
+}
+html[data-layout="compact"] .compact-row.compact-plan-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg2);
+}
+html[data-layout="compact"] .compact-row.compact-plan-card.is-live {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: linear-gradient(180deg, rgba(239, 68, 68, 0.08), var(--bg2) 48px);
+}
+html[data-layout="compact"] .compact-plan-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+html[data-layout="compact"] .compact-plan-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+}
+html[data-layout="compact"] .compact-plan-pill {
+  padding: 0.0625rem 0.4375rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+}
+html[data-layout="compact"] .compact-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+html[data-layout="compact"] .compact-plan-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #0b0d12;
+  overflow: hidden;
+}
+html[data-layout="compact"] .compact-plan-tile::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 2.5px;
+  background: var(--accent);
+}
+html[data-layout="compact"] .compact-plan-tile.band-deck::after {
+  background: #34d399;
+}
+html[data-layout="compact"] .compact-plan-tile.band-loop::after {
+  background: #f59e0b;
+}
+html[data-layout="compact"] .compact-plan-tile img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+html[data-layout="compact"] .compact-plan-tile-fallback {
+  padding: 0.25rem;
+  color: var(--fg2);
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  text-align: center;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+html[data-layout="compact"] .compact-plan-foot {
+  color: var(--fg2);
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

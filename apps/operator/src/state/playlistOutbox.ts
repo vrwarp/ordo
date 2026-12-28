@@ -4,7 +4,7 @@ import { ACCOUNT_CODES } from '@ordo/protocol';
 import { create } from 'zustand';
 import { same } from '../lib/jsonEqual.ts';
 import { type LeftOutItem, leftOutItems } from '../lib/leftOut.ts';
-import { mergePlaylists } from '../lib/playlistMerge.ts';
+import { mergePlaylists } from '@ordo/domain';
 import { addSent, sentToKeep } from '../lib/sent.ts';
 import { journalPut, journalRemove } from './draftJournal.ts';
 import { upsertLocal, useLibrary } from './library.ts';
@@ -212,7 +212,8 @@ export async function flushPlaylist(id: string, merges = 0): Promise<boolean> {
     try {
       const saved = await api<Playlist>(`/playlists/${id}`, {
         method: 'PUT',
-        json: { ...sent, rev },
+        // Where it is filed is not saved with it, and a hub from before folders would refuse it.
+        json: { ...sent, folderId: undefined, rev },
       });
       upsertLocal('playlists', saved);
       const after = usePlaylistOutbox.getState().entries[id];

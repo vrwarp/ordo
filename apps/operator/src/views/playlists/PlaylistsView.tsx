@@ -2,11 +2,9 @@ import { useState } from 'react';
 import { api, demoWithoutHub } from '@ordo/client';
 import type { Playlist } from '@ordo/domain';
 import { confirmDialog } from '../../components/Confirm.tsx';
-import { PlaylistPicker } from '../../components/PlaylistPicker.tsx';
-import { SplitPane } from '../../components/SplitPane.tsx';
+import { ReadyHost } from '../../components/ReadyItem.tsx';
 import { useLivePlaylistId } from '../../hooks.ts';
 import { useProfile } from '../../lib/capabilities.ts';
-import { sortPlaylistsUpcoming } from '../../lib/playlists.ts';
 import { removeLocal, useLibrary } from '../../state/library.ts';
 import { discardPlaylistDraft } from '../../state/playlistOutbox.ts';
 import { currentRole } from '../../state/session.ts';
@@ -15,39 +13,28 @@ import { navigate } from '../../useRoute.ts';
 import { KEPT_30, saidTrashed } from '../../services/trash.ts';
 import { PastServices } from './PastServices.tsx';
 import { PlaylistEditor } from './PlaylistEditor.tsx';
+import { PlaylistsBrowser } from './PlaylistsBrowser.tsx';
+import { useFiling } from './useFiling.tsx';
 import { useMakePlaylist } from './useMakePlaylist.ts';
 
-const SIDEBAR_KEY = 'ordo.playlists.showSidebar';
-
+/**
+ * Two-level Playlists workspace:
+ * - Level 1 (`#/playlists`): Hybrid visual PlaylistsBrowser (Live & Upcoming aligned + Masonry Recent & Other + Folders).
+ * - Level 2 (`#/playlists/:id`): Focused 2-pane PlaylistEditor with `← Playlists` back navigation.
+ */
 export function PlaylistsView({ id }: { id?: string }) {
-  const playlists = useLibrary((s) => s.data.playlists);
+  const lib = useLibrary((s) => s.data);
+  const playlists = lib.playlists;
+  const folders = lib.playlistFolders;
+  const { filing, dialog } = useFiling();
   const liveId = useLivePlaylistId();
   const role = currentRole();
   const profile = useProfile(role);
   const noteGoLive = role === 'operate' && profile === 'edit';
-  const sorted = sortPlaylistsUpcoming(playlists);
-  const current = playlists.find((p) => p.id === id) ?? (id ? undefined : sorted[0]);
-  const [showSidebar, setShowSidebar] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(SIDEBAR_KEY) !== '0';
-    } catch {
-      return true;
-    }
-  });
-
-  const toggleSidebar = () => {
-    setShowSidebar((v) => {
-      const next = !v;
-      try {
-        localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0');
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
-  };
-
+  const current = id ? playlists.find((p) => p.id === id) : undefined;
   const [past, setPast] = useState(false);
+  const [ready, setReady] = useState(false);
+  const runsHere = role === 'operate' && profile === 'full' && !demoWithoutHub();
   const make = useMakePlaylist((p) => navigate({ name: 'playlists', id: p.id }));
 
   const del = async (p: Playlist) => {
@@ -76,67 +63,48 @@ export function PlaylistsView({ id }: { id?: string }) {
       key={p.id}
       playlist={p}
       live={p.id === liveId}
+      livePlaylistName={liveId ? playlists.find((x) => x.id === liveId)?.name : undefined}
       canOperate={role === 'operate' && profile === 'full'}
-      showPlaylistsSidebar={showSidebar}
-      onTogglePlaylistsSidebar={toggleSidebar}
+      onBack={() => navigate({ name: 'playlists' })}
       onDuplicate={() => void make.duplicate(p)}
       onDelete={() => void del(p)}
+      onMove={folders.length ? () => filing.ask({ playlist: p }) : undefined}
     />
   );
 
   return (
     <>
-      <SplitPane
-        storageKey="playlists-outer"
-        panels={[
-          // With no playlist open the list is always there: it is the only way to one.
-          ...(showSidebar || !current
-            ? [
-                {
-                  id: 'playlists-list',
-                  size: 210,
-                  min: 170,
-                  max: 320,
-                  content: (
-                    <PlaylistPicker
-                      variant="sidebar"
-                      playlists={playlists}
-                      selectedId={current?.id}
-                      liveId={liveId}
-                      onSelect={(pid) => navigate({ name: 'playlists', id: pid })}
-                      busy={make.busy}
-                      onCreate={(name) => void make.create(name)}
-                      onDuplicate={(p) => void make.duplicate(p)}
-                      onDelete={(p) => void del(p)}
-                      onPast={demoWithoutHub() ? undefined : () => setPast(true)}
-                    />
-                  ),
-                },
-              ]
-            : []),
-          {
-            id: 'playlist-workspace',
-            content: current ? (
-              noteGoLive ? (
-                <div style={{ display: 'grid', gridTemplateRows: 'auto 1fr', height: '100%' }}>
-                  <div className="muted small go-live-note" data-go-live-note>
-                    Go live from the booth computer.
-                  </div>
-                  <div style={{ minHeight: 0 }}>{editor(current)}</div>
-                </div>
-              ) : (
-                editor(current)
-              )
-            ) : (
-              <div className="center muted">
-                {id
-                  ? 'This playlist no longer exists. Choose one on the left.'
-                  : 'Create a playlist on the left to start building a service.'}
-              </div>
-            ),
-          },
-        ]}
-      />
+      {current ? (
+        noteGoLive ? (
+          <div style={{ display: 'grid', gridTemplateRows: 'auto 1fr', height: '100%' }}>
+            <div className="muted small go-live-note" data-go-live-note>
+              Go live from the booth computer.
+            </div>
+            <div style={{ minHeight: 0 }}>{editor(current)}</div>
+          </div>
+        ) : (
+          editor(current)
+        )
+      ) : (
+        <PlaylistsBrowser
+          playlists={playlists}
+          folders={folders}
+          filing={filing}
+          presentations={lib.presentations}
+          media={lib.media}
+          liveId={liveId}
+          busy={make.busy}
+          notFoundId={id}
+          onOpen={(pid) => navigate({ name: 'playlists', id: pid })}
+          onCreate={(name) => void make.create(name)}
+          onDuplicate={(p) => void make.duplicate(p)}
+          onDelete={(p) => void del(p)}
+          onPast={demoWithoutHub() ? undefined : () => setPast(true)}
+          onReady={runsHere ? () => setReady(true) : undefined}
+        />
+      )}
+      {ready && <ReadyHost onClose={() => setReady(false)} />}
+      {dialog}
       {past && (
         <PastServices
           onClose={() => setPast(false)}

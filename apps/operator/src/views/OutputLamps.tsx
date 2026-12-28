@@ -36,7 +36,7 @@ export function lampState(
     : 'amber';
 }
 
-/** A hollow red ring when off, a hollow amber one when something needs a look, a green disc when all is well. */
+/** A muted slate ring when off, a hollow amber one when something needs a look, a green disc when all is well. */
 function LampRing({ state }: { state: Lamp }) {
   return (
     <svg
@@ -50,7 +50,7 @@ function LampRing({ state }: { state: Lamp }) {
       {state === 'green' ? (
         <circle cx={8} cy={8} r={5.5} fill="#22c55e" />
       ) : (
-        <circle cx={8} cy={8} r={5} stroke={state === 'amber' ? '#f59e0b' : '#ef4444'} strokeWidth={2} />
+        <circle cx={8} cy={8} r={5} stroke={state === 'amber' ? '#f59e0b' : '#8a93a1'} strokeWidth={2} />
       )}
     </svg>
   );

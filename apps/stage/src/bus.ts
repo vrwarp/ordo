@@ -26,6 +26,10 @@ export class MuxEndpoint implements BusEndpoint {
     });
   }
 
+  get far(): boolean {
+    return this.lastFrom === 'port' && !!this.port?.far;
+  }
+
   get kind(): 'port' | 'window' {
     return this.port?.alive() ? 'port' : 'window';
   }
@@ -72,5 +76,72 @@ export class MuxEndpoint implements BusEndpoint {
 
   private deliver(m: FallbackMessage): void {
     for (const fn of this.subs) fn(m);
+  }
+}
+
+/** A stage page that Booth did not open here has no opener to talk to. */
+export const NO_BRIDGE: BusEndpoint = {
+  kind: 'window',
+  post: () => undefined,
+  onMessage: () => () => undefined,
+  alive: () => false,
+  close: () => undefined,
+};
+
+/** A booth that leads says so every 2 s; after this long without a word another one may. */
+const SILENT_MS = 5000;
+
+/**
+ * The booths this page can follow without the hub (design/42 step 12): the weekend's laptop and its spare. One at a time:
+ * the page stays with the one it follows until that one lets go or falls silent, whatever the others say.
+ */
+export class PeerSet implements BusEndpoint {
+  readonly kind = 'port';
+  readonly far = true;
+  private all = new Map<string, { ep: BusEndpoint; leads: boolean; heard: number }>();
+  private current?: string;
+  private subs = new Set<(m: FallbackMessage) => void>();
+  private now: () => number;
+  constructor(now: () => number = () => Date.now()) {
+    this.now = now;
+  }
+
+  /** A new connection to a booth takes the place of its old one. */
+  add(booth: string, ep: BusEndpoint): void {
+    this.all.get(booth)?.ep.close();
+    const b = { ep, leads: false, heard: 0 };
+    this.all.set(booth, b);
+    ep.onMessage((m) => {
+      if (this.all.get(booth) !== b) return;
+      b.heard = this.now();
+      if (m.t === 'fallback.hello') b.leads = true;
+      if (m.t === 'fallback.hub') b.leads = !m.hubUp;
+      if (this.current !== booth) {
+        const c = this.current === undefined ? undefined : this.all.get(this.current);
+        if (c?.leads && c.ep.alive() && this.now() - c.heard < SILENT_MS) return;
+        if (c && !b.leads) return;
+        this.current = booth;
+      }
+      for (const fn of this.subs) fn(m);
+    });
+  }
+
+  post(m: FallbackMessage): void {
+    if (this.current !== undefined) this.all.get(this.current)?.ep.post(m);
+  }
+
+  onMessage(fn: (m: FallbackMessage) => void): () => void {
+    this.subs.add(fn);
+    return () => this.subs.delete(fn);
+  }
+
+  alive(): boolean {
+    return [...this.all.values()].some((b) => b.ep.alive());
+  }
+
+  close(): void {
+    for (const b of this.all.values()) b.ep.close();
+    this.all.clear();
+    this.subs.clear();
   }
 }

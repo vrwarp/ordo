@@ -30,7 +30,13 @@ export type Started = {
 };
 export type FixJob = { fixes: LiveFixes; viewer: Viewer; savedBy: string; service?: string };
 /** The versions the library made of what was changed: the next changes are made to these. */
-export type SavedFixes = { playlist?: number; decks?: Record<string, number> };
+import type { LeftOutTexts } from '@ordo/protocol';
+export type SavedFixes = {
+  playlist?: number;
+  decks?: Record<string, number>;
+  /** What was not taken, for Booth to show (`ServiceFixesRes`). */
+  left?: LeftOutTexts[];
+};
 /** What the library is told of a service, in this order: it began, what was changed in it, it ended. */
 export type AsideJob = FixJob | ServiceStart | ServiceMore | ServiceEnd;
 export const isRecord = (j: AsideJob): j is Exclude<AsideJob, FixJob> => 't' in j;

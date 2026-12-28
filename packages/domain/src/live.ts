@@ -11,10 +11,13 @@ import {
   type MidiCue,
   MidiPreset,
   Playlist,
+  PlaylistItem,
   Presentation,
+  CountdownLength,
   TimerSpec,
   type Transition,
 } from './schemas.ts';
+import type { StageTimer } from './stageTimer.ts';
 
 /** A resolved MIDI cue carried on a flattened Cue, optionally annotated with its venue preset name. */
 export type ResolvedMidiCue = MidiCue & { presetName?: string };
@@ -56,6 +59,8 @@ export const STALE_PICTURES_MAX = 4_096;
  * fix that would pass it is refused.
  */
 export const PENDING_TEXT_EDITS_MAX = 64;
+/** Boxes whose words were fixed that a service remembers (`LiveState.fixedTexts`): the newest. */
+export const FIXED_TEXTS_MAX = 500;
 
 /** One entry of the service cache manifest. Content addressed by sha256. */
 export const ManifestFile = z.object({ hash: z.string(), bytes: z.number().int(), mime: z.string() });
@@ -210,8 +215,10 @@ export type Cue = {
     untilCue: number;
     /** A loop's music: it is heard from this cue on, wherever in the loop it began. */
     fromCue?: number;
+    /** The songs of the loop's music playlist (`LoopItem.music`), one after the other; `mediaId` is the first. */
+    list?: true;
   };
-  /** A video with sound in a loop: the loop's music waits while it plays. */
+  /** A video with sound: a loop's music waits while it is on. */
   holdsMusic?: true;
   /** Outgoing MIDI cues fired when this slide's background media becomes active (e.g. stage color). */
   backgroundMidi?: ResolvedMidiCue[];
@@ -244,6 +251,8 @@ export type MediaContent = {
   startedAt: number;
   /** Position in ms when paused or ended. */
   positionMs: number;
+  /** As `AudioContent.keyCue`. */
+  keyCue?: number;
   /** A slide cue's video: the ImageObject of slide `cueIndex` it plays in (design/27 §7.2). */
   objectId?: string;
 };
@@ -266,6 +275,19 @@ export type AudioContent = {
   fromCue?: number;
   /** Paused by a video of the loop, not by the operator: it goes on with the next entry. */
   waits?: true;
+  /** A music playlist (`songAt`): which song this is, counted since the music began, and what it is shuffled by. */
+  song?: number;
+  seed?: number;
+};
+
+/** Where the music of a loop was when it stopped, so that it goes on from there when somebody goes back (design/41). */
+export type MusicPlace = {
+  mediaId: Id;
+  positionMs: number;
+  song?: number;
+  seed?: number;
+  /** Somebody faded it out: it stays out until the loop is left. */
+  off?: true;
 };
 
 /** A layer always exists; `at` is the hub time its current content (or emptiness) takes effect. */
@@ -327,6 +349,10 @@ export type LiveState = {
   props: PropsState;
   audio: LayerState<AudioContent>;
   timers: Record<Id, Timer>;
+  /** By the loop's item id. Absent: no music has stopped yet. */
+  music?: Record<Id, MusicPlace>;
+  /** The speaker's timer, on stage looks alone; absent: none. Going live and End service take it away. */
+  stageTimer?: StageTimer;
   messages: StageMessage[];
   /**
    * Which drawing the drawn countdown that came up last has (design/38): one more for each, so every showing is drawn
@@ -345,6 +371,11 @@ export type LiveState = {
   blackout?: boolean;
   /** The slide on air as it was before **Update show** changed the deck under it. Going to a slide ends it. */
   held?: HeldSlide;
+  /**
+   * What is shown for once over the service (`Take.aside`, design/42 step 8): the item, and the cue that comes after its last
+   * and before its first. Going to any other item ends it, and Next passes over the item from then on.
+   */
+  back?: { itemId: Id; cueIndex: number };
   /**
    * design/29 §1.7: pictures the go-live bake made during the service (`prerender.add`, the hub's), newest last,
    * at most `PRERENDERED_MAX`; `resolved` stays as it went live. Absent until the first; cleared at End service.
@@ -369,6 +400,11 @@ export type LiveState = {
    * them to the library with the fixes already made.
    */
   pendingTextEdits?: { presentationId: Id; slideId: Id; objectId: Id; text: string }[];
+  /**
+   * design/42 step 7: the boxes whose words were fixed since the service began. A newer version that takes the deck's place
+   * may not have the fix, and then somebody is told. Cleared at End service.
+   */
+  fixedTexts?: { presentationId: Id; slideId: Id; objectId: Id }[];
 };
 
 /** Hub ms; clients derive it from a clock-offset estimate, so it need not be an integer. */
@@ -392,6 +428,8 @@ const CLIENT_EVENTS = [
       resolved: ResolvedPlaylist,
       keep: z.literal(true).optional(),
       at: at.optional(),
+      /** With `keep`: this item of `resolved` goes on the screens now (`LiveState.back`). */
+      aside: Id.optional(),
     })
     .strict(),
   z.object({ k: z.literal('endService'), at }).strict(),
@@ -426,10 +464,24 @@ const CLIENT_EVENTS = [
     })
     .strict(),
   z.object({ k: z.literal('audio.stop'), at }).strict(),
-  z.object({ k: z.literal('audio.ended'), cueIndex, at }).strict(),
+  /** `startedAt`: which song it is the end of; the songs of a music playlist have one cue. */
+  z.object({ k: z.literal('audio.ended'), cueIndex, at, startedAt: at.optional() }).strict(),
+  /** The next song of the loop's music playlist, now. */
+  z.object({ k: z.literal('music.next'), at }).strict(),
+  /** The live loop's music, that somebody faded out, is on again. */
+  z.object({ k: z.literal('music.play'), at }).strict(),
   z.object({ k: z.literal('timer.start'), timerId: Id, spec: TimerSpec.optional(), at }).strict(),
   z.object({ k: z.literal('timer.stop'), timerId: Id, at }).strict(),
   z.object({ k: z.literal('timer.reset'), timerId: Id, at }).strict(),
+  /** The speaker's timer (`LiveState.stageTimer`): from its whole length, whatever was there before. */
+  z.object({ k: z.literal('stageTimer.start'), lengthMs: CountdownLength, warn: z.boolean(), at }).strict(),
+  z.object({ k: z.literal('stageTimer.stop'), at }).strict(),
+  z.object({ k: z.literal('stageTimer.resume'), at }).strict(),
+  /** Back to its whole length, stopped. */
+  z.object({ k: z.literal('stageTimer.reset'), at }).strict(),
+  z.object({ k: z.literal('stageTimer.warn'), on: z.boolean(), at }).strict(),
+  /** Off the stage. */
+  z.object({ k: z.literal('stageTimer.clear'), at }).strict(),
   z
     .object({
       k: z.literal('message.send'),
@@ -486,12 +538,30 @@ export type LiveEvent = z.infer<typeof LiveEvent>;
  * `prerender.add`, which only the hub applies (design/29 §1.11): a protocol `live.event` or a POST /live/events
  * carrying it is refused at its parse.
  */
+/**
+ * Something new in the running service (design/42 step 7, `withTaken`): an item to show after `after` (absent: first), or
+ * in the place of the one with its id; and decks to be shown as the library has them now.
+ */
+export const Take = z
+  .object({
+    items: z
+      .array(z.object({ item: PlaylistItem, after: Id.optional() }).strict())
+      .max(100)
+      .optional(),
+    decks: z.array(Id).max(100).optional(),
+    /** The one of `items` that goes on the screens now, for once: after it the service goes on where it was. */
+    aside: Id.optional(),
+  })
+  .strict();
+export type Take = z.infer<typeof Take>;
 export const GoLiveCommand = z
   .object({
     k: z.literal('goLive'),
     playlistId: Id,
     /** The playlist this one takes the place of. While another one is live, going live is refused without its id. */
     replaces: Id.optional(),
+    /** The playlist is live, and only this is taken into it: what is on the screens stays until the next GO. */
+    take: Take.optional(),
   })
   .strict();
 export const LiveCommand = z.union([GoLiveCommand, z.discriminatedUnion('k', [...CLIENT_EVENTS])]);

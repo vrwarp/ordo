@@ -45,11 +45,12 @@ test('a volunteer builds a service in the UI, goes live, launches outputs and ru
     await page.getByRole('link', { name: 'Playlists' }).click();
     await page.getByPlaceholder('New playlist name').fill('Sunday');
     await page.getByPlaceholder('New playlist name').press('Enter');
-    // Add the song by its own row: search runs in the core worker, so the song's row can render after the
-    // action rows, and "the first Add button" would then add an action.
+    // Open the Add to playlist popover to add the song.
+    await page.locator('[data-add-to-playlist]').click();
     const songRow = page.locator('.add-items .vrow', { hasText: 'Amazing Test Song' }).first();
     await expect(songRow).toBeVisible({ timeout: 15_000 });
-    await songRow.getByRole('button', { name: 'Add', exact: true }).click();
+    await songRow.getByRole('button', { name: 'Add Amazing Test Song' }).click();
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Go live' }).click();
     await expect(page.getByRole('button', { name: 'End service' })).toBeEnabled({ timeout: 15_000 });
 

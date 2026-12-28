@@ -573,8 +573,10 @@ describe('imports', () => {
   it('a ProPresenter library brings the church’s presentations up to date, not one that is a person’s by now', async () => {
     const save = (p: Presentation) =>
       (
-        hub.imports as unknown as { savePro7Presentation(p: Presentation): Presentation }
-      ).savePro7Presentation(p);
+        hub.imports as unknown as {
+          savePro7Presentation(p: Presentation, how: string, used: () => undefined): { id: string };
+        }
+      ).savePro7Presentation(p, 'overwrite', () => undefined);
     const theirs = { ...deckOf('From ProPresenter'), source: { kind: 'pro7' as const } };
     const run = <T>(fn: () => T) => makerScope.run({ owner: null, booth: true, everyone: false }, fn);
     const first = run(() => save(theirs));

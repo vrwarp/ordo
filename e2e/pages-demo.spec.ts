@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { extname, join, resolve } from 'node:path';
@@ -6,6 +7,7 @@ import pptxgen from 'pptxgenjs';
 import { shownSlideCue } from './helpers.ts';
 import { decodePng } from './png.ts';
 import { portOf } from './ports.ts';
+import { probeMedia, speakerDeck } from './pptxdecks.ts';
 
 /**
  * The GitHub Pages demo (apps/demo), served exactly as Pages serves a project site: static files under
@@ -97,6 +99,14 @@ test('the Pages demo runs with no hub: sample service, ProPresenter import, go l
     .setInputFiles(resolve('packages/importers/test-fixtures/pro7/RestBildExportFromPP.probundle'));
   await expect(page.getByText('RestBildExportFromPP.probundle').first()).toBeVisible();
   await expect(page.getByText(/^Done$/).first()).toBeVisible({ timeout: 30_000 });
+  // The same file again: it is here already, and nothing is added (design/40).
+  await page
+    .locator('input[type=file][accept*=".zip"]')
+    .setInputFiles(resolve('packages/importers/test-fixtures/pro7/RestBildExportFromPP.probundle'));
+  await expect(page.locator('[data-import-again]').first()).toHaveText(
+    '1 presentation was here already: left as it is.',
+    { timeout: 30_000 },
+  );
   await page.evaluate(() => {
     location.hash = '#/library';
   });
@@ -440,6 +450,99 @@ test('the Pages demo imports PowerPoint without LibreOffice: classes, missing li
   expect(errors).toEqual([]);
 });
 
+/** What plays on a screen: each video or sound it holds that is not paused. */
+const playing = (out: Page) =>
+  out.evaluate(() => {
+    const { slots } = (
+      window as unknown as { __ordo: { host: { slots: { key: string; el: HTMLMediaElement }[] } } }
+    ).__ordo.host;
+    return slots
+      .filter((s) => s.key && !s.el.paused)
+      .map((s) => ({ at: s.el.currentTime, long: s.el.duration, loop: s.el.loop }));
+  });
+
+test('T4.3 T4.4 a PowerPoint with films, with no hub: they play, and what cannot is named before Go live', async ({
+  context,
+  page,
+}, info) => {
+  test.setTimeout(240_000);
+  await page.goto(`${BASE}?hub=legacy`);
+  await expect(page.locator('[data-demo-banner]')).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => {
+    location.hash = '#/library/import';
+  });
+  await page.locator('input[name="pptx-import-mode"][value="native"]').check();
+  await page
+    .locator('input[type=file][accept*=".pptx"]')
+    .setInputFiles(speakerDeck(info.outputDir, probeMedia(join(info.outputDir, 'media'))));
+  const card = page.locator('[data-pptx-import]').first();
+  await expect(card.getByText(/^Done$/)).toBeVisible({ timeout: 90_000 });
+  const notes = card.locator('[data-import-notes]');
+  await notes.locator('summary').click();
+  await expect(notes).toContainText(
+    'slide 3: the video could not be imported (this computer cannot play its format)',
+  );
+  await expect(notes).toContainText('slide 4: linked video (example.com) not imported');
+  await expect(notes).not.toContainText('slide 5');
+
+  // Into a playlist, and live.
+  await page.evaluate(async () => {
+    const all = (await (await fetch('/api/v1/presentations')).json()) as { id: string; title: string }[];
+    const p = all.find((x) => x.title === 'Walking in the light')!;
+    await fetch('/api/v1/playlists', {
+      method: 'POST',
+      body: JSON.stringify({
+        id: 'talk',
+        name: 'Talk',
+        date: '2030-01-01',
+        items: [{ id: 'i1', kind: 'presentation', presentationId: p.id }],
+      }),
+    });
+  });
+  await page.evaluate(() => {
+    location.hash = '#/playlists/talk';
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Go live', exact: true }).first().click();
+  const sure = page.locator('.backdrop button', { hasText: 'Go live' });
+  await sure.click({ timeout: 5000 }).catch(() => undefined);
+  await expect(page.locator('[data-hub-status]').first()).toContainText('Demo · Live', { timeout: 20_000 });
+  await page.getByRole('button', { name: 'Launch screens', exact: true }).click();
+  const outs = () => context.pages().filter((p) => !p.isClosed() && p.url().includes('/ordo/output/'));
+  await expect.poll(() => outs().length, { timeout: 30_000 }).toBeGreaterThan(0);
+  const out = outs()[0]!;
+  const url = out.url();
+  for (const renderer of ['2d', 'webgpu']) {
+    await out.goto(`${url}&renderer=${renderer}`);
+    await page.bringToFront();
+    const jump = async (n: number) => {
+      await page.keyboard.type(String(n));
+      await page.keyboard.press('Enter');
+      await expect.poll(() => shownSlideCue(out).catch(() => null), { timeout: 30_000 }).toBe(n - 1);
+    };
+    // The film waits for its start (F8), and then plays in its box, with its sound.
+    await jump(2);
+    expect(await playing(out)).toEqual([]);
+    await page.keyboard.press('F8');
+    await expect.poll(async () => (await playing(out)).length, { timeout: 15_000 }).toBe(1);
+    expect((await playing(out))[0]!.long).toBeCloseTo(5, 0);
+    // What cannot play shows its still picture.
+    for (const n of [3, 4]) {
+      await jump(n);
+      await out.waitForTimeout(700);
+      expect(await playing(out)).toEqual([]);
+    }
+    // PowerPoint's trim: its middle two seconds, over and over.
+    await jump(5);
+    await expect.poll(async () => (await playing(out)).length, { timeout: 15_000 }).toBe(1);
+    const [part] = await playing(out);
+    expect(part!.long).toBeGreaterThan(1.8);
+    expect(part!.long).toBeLessThan(2.3);
+    await out.waitForTimeout(3000);
+    expect((await playing(out)).length).toBe(1);
+  }
+});
+
 test('the Pages demo has Decks: a deck is changed, commented on and presented under /ordo/', async ({
   page,
 }) => {
@@ -621,5 +724,64 @@ test('the Pages demo: a deck with transitions and animations is edited, played a
   await page.keyboard.press('Escape');
   await expect(page.locator('.show-here')).toHaveCount(0);
   await expect(cards.nth(1)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the Pages demo has music: a list to change, and a strip in Live that waits for a video with sound', async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const video = info.outputPath('Camp video.mp4');
+  execFileSync('ffmpeg', [
+    ...['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=maroon:s=320x180:r=25:d=20'],
+    ...['-f', 'lavfi', '-i', 'sine=frequency=880:duration=20'],
+    ...['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', video],
+  ]);
+  const open = (hash: string) =>
+    page.evaluate((h) => {
+      location.hash = h;
+    }, hash);
+  await page.goto(`${BASE}?hub=legacy`);
+  await expect(page.locator('[data-demo-banner]')).toBeVisible({ timeout: 30_000 });
+  await open('#/library/media');
+  await page.locator('input[type=file]').first().setInputFiles(video);
+  await expect(
+    page.locator('.row.small', { hasText: 'Camp video.mp4' }).getByText('Uploaded', { exact: true }),
+  ).toBeVisible({ timeout: 20_000 });
+
+  // The sample's three hymns, and one of them again at the end; it is there after a reload.
+  await open('#/library/music');
+  const songs = page.getByRole('list', { name: 'Songs' });
+  await expect(songs.getByRole('listitem')).toHaveCount(3, { timeout: 20_000 });
+  await page.getByRole('button', { name: /^Add Silent Night/ }).click();
+  await expect(songs.getByRole('listitem')).toHaveCount(4);
+  await page.reload();
+  await expect(songs.getByRole('listitem')).toHaveCount(4, { timeout: 20_000 });
+
+  // The video goes into the sample's Pre-service.
+  await open('#/playlists');
+  await page.getByText('Sample service').first().click();
+  await page.locator('[data-playlist-item]').first().click();
+  await page.getByRole('tab', { name: 'Media', exact: true }).click();
+  await page.locator('.add-items').getByText('Camp video').first().dblclick();
+  await expect(page.locator('[data-playlist-item]').first()).toContainText('1 video');
+  await page.getByRole('button', { name: 'Go live', exact: true }).click();
+  await expect(page.locator('[data-hub-status]').first()).toContainText('Live', { timeout: 20_000 });
+  const grid = page.locator('[data-slide-grid-pane]');
+  await page.getByRole('checkbox', { name: 'Click = GO' }).click();
+  await grid.getByText('WELCOME', { exact: true }).last().click();
+  const strip = page.getByRole('region', { name: 'Music' });
+  await expect(strip).toContainText('Silent Night');
+  await strip.getByRole('button', { name: 'Next song' }).click();
+  await expect(strip).toContainText('Joy to the World');
+  await grid.getByText('Camp video', { exact: true }).last().click();
+  await expect(strip).toContainText('waits for the video');
+  await grid.getByText('WELCOME', { exact: true }).last().click();
+  await expect(strip).not.toContainText('waits for the video');
+  await expect(strip).toContainText('Joy to the World');
+  await strip.getByRole('button', { name: 'Fade out music' }).click();
+  await expect(strip).toContainText('Music is off');
   expect(errors).toEqual([]);
 });

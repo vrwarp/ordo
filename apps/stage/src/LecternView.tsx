@@ -222,8 +222,10 @@ export default function LecternView(props: {
         <div className="lectern-telemetry">
           {v.clock ? <span className="lectern-clock">{v.clock}</span> : null}
           {v.elapsed ? (
-            <span className={`lectern-timer elapsed${v.elapsed.running ? '' : ' dim'}`}>
-              <small>{v.elapsed.label}</small> {v.elapsed.value}
+            <span
+              className={`lectern-timer ${v.elapsed.tone ? `stage-timer ${v.elapsed.tone}` : 'elapsed'}${v.elapsed.running ? '' : ' dim'}`}
+            >
+              {v.elapsed.label ? <small>{v.elapsed.label}</small> : null} {v.elapsed.value}
             </span>
           ) : null}
           {v.countdown ? (

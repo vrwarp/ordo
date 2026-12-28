@@ -121,11 +121,13 @@ test('(d) every regular chunk has loaded before the Shell first paints', async (
     [
       'compact',
       'edit',
+      'find',
       'fonts',
       'hubSetup',
       'import',
       'live',
       'media',
+      'music',
       'newSong',
       'operate',
       'playlists',

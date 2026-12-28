@@ -13,7 +13,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { isGeomFileRef, LiveFixes, MAIN_ROOM } from '@ordo/domain';
+import { isGeomFileRef, LiveFixes, MAIN_ROOM, type Playlist, withMusic } from '@ordo/domain';
 import { BoothLevel } from '@ordo/protocol';
 import type { FastifyInstance, RouteHandlerMethod } from 'fastify';
 import type { Logger } from 'pino';
@@ -44,7 +44,7 @@ import { cpuPool } from './pool.ts';
 import { RevisionTitleBackfill } from './revisions.ts';
 import { PrerenderKeys } from './prerenderkeys.ts';
 import { Collector, RefBackfill } from './collect.ts';
-import { mediaIdsIn, playlistPresentationIds, servicePlaylist } from './liveview.ts';
+import { boothRows, mediaIdsIn, playlistPresentationIds, servicePlaylist } from './liveview.ts';
 import { goLiveExtras, PrerenderStore } from './prerenders.ts';
 import { SlideFiles } from './slidefiles.ts';
 import {
@@ -364,8 +364,8 @@ export async function createLibraryProcess(
     return payload;
   });
 
-  const route = (url: string, handler: RouteHandlerMethod) =>
-    app.route({ method: 'GET', url, config: { access: 'public', cap: 'full', guard: 'none' }, handler });
+  const route = (url: string, handler: RouteHandlerMethod, method: 'GET' | 'POST' = 'GET') =>
+    app.route({ method, url, config: { access: 'public', cap: 'full', guard: 'none' }, handler });
   route('/internal/context', async (req) => {
     const settings = lib.getSettings(roomNamed(req.raw) ?? MAIN_ROOM);
     const logoId = settings.general.logoMediaId;
@@ -419,6 +419,17 @@ export async function createLibraryProcess(
       }),
     );
   };
+  /** A few rows for a service that runs already (design/42 step 7): nothing is filled and nobody is asked to save. */
+  route(
+    '/internal/golive',
+    async (req) =>
+      goLiveBundle(
+        boothRows(lib, withMusic(req.body as Playlist, lib.getSetting('music'))),
+        roomNamed(req.raw) ?? MAIN_ROOM,
+        new Set(),
+      ),
+    'POST',
+  );
   route('/internal/golive/:playlistId', async (req) => {
     const id = (req.params as { playlistId: string }).playlistId;
     // Go live fills the playlist's presentations' key rows first, at most FILL_NOW_DEADLINE_MS: a font
@@ -440,7 +451,13 @@ export async function createLibraryProcess(
     await saveElsewhere(room, id, presIds);
     const service = servicePlaylist(lib, id);
     if (!service) throw gone('playlist');
-    const { playlist, leftOut } = service;
+    return goLiveBundle(service, room, stillDirty);
+  });
+  function goLiveBundle(
+    { playlist, leftOut }: NonNullable<ReturnType<typeof servicePlaylist>>,
+    room: string,
+    stillDirty: ReadonlySet<string>,
+  ) {
     const presentations: Record<string, unknown> = {};
     for (const deck of playlistPresentationIds(playlist)) {
       const p = lib.presentations.get(deck);
@@ -480,7 +497,7 @@ export async function createLibraryProcess(
       themes: lib.themes.list(),
       midiPresets: settings.surfaces.midiPresets,
     };
-  });
+  }
   registerApiNotFound(app);
 
   // A deck's size as it is stored: writing it out once more only to measure it would cost as much as sending it.

@@ -1,7 +1,7 @@
 import { demoWithoutHub } from '@ordo/client';
 import type { Look, Media, Output, Presentation, Slide } from '@ordo/domain';
 import type { OutputHealthEntry } from '@ordo/protocol';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { useMediaLookup } from '../../hooks.ts';
@@ -122,6 +122,16 @@ export function ProgramView() {
   // What Next shows (state.armed), which passes over skipped slides and items.
   const next = shown && slideOf(state.armed);
   const onAir = onAirBackground(state);
+  // After a service the stage has no words of the loop, as the stage itself (design/41).
+  const item = state.resolved?.playlist.items[state.cues[state.live ?? -1]?.itemIndex ?? -1];
+  const quiet = item?.kind === 'loop' && item.part === 'after';
+  const presentation = shown?.presentation;
+  const slideId = shown?.slide.id;
+  const wordless = useMemo(
+    () =>
+      quiet && presentation && slideId ? { presentation, slide: { id: slideId, objects: [] } } : undefined,
+    [quiet, presentation, slideId],
+  );
 
   const renderMonitor = (o: Output, isPrimary: boolean) => {
     const h = health[o.id];
@@ -162,12 +172,15 @@ export function ProgramView() {
             (h?.connected && shown ? (
               <PvLiveThumb
                 look={look}
-                {...shown}
-                next={next?.slide}
+                {...((look?.kind === 'stage' && wordless) || shown)}
+                next={look?.kind === 'stage' && wordless ? undefined : next?.slide}
                 media={media}
                 bgMediaId={onAir.mediaId}
                 bgOverride={onAir.override}
-                looping={state.cues[state.live ?? -1]?.autoAdvanceMs !== undefined}
+                looping={
+                  !(look?.kind === 'stage' && wordless) &&
+                  state.cues[state.live ?? -1]?.autoAdvanceMs !== undefined
+                }
               />
             ) : (
               <div className="pv-standby">

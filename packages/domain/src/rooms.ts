@@ -52,7 +52,7 @@ export function settingIn(id: string, room: string): string | undefined {
  */
 type Own = {
   outputs: Output[];
-  audio: Omit<AudioSettings, 'pairs' | 'previewDeviceId' | 'previewDeviceLabel'> & {
+  audio: Omit<AudioSettings, 'pairs' | 'previewDeviceId' | 'previewDeviceLabel' | 'musicFadeMs'> & {
     pairs: Record<string, [left: number, right: number]>;
   };
   surfaces: { midiPresets: Record<string, Pick<MidiPreset, 'cues'>> };
@@ -77,11 +77,12 @@ export function forRoom(key: RoomSettingsKey, church: unknown, mine: unknown): u
       const m = mine as Own['audio'] | undefined;
       const c = church as AudioSettings;
       if (!m) return c;
-      const { previewDeviceId, previewDeviceLabel } = c;
+      const { previewDeviceId, previewDeviceLabel, musicFadeMs } = c;
       return {
         ...(previewDeviceId === undefined ? {} : { previewDeviceId }),
         ...(previewDeviceLabel === undefined ? {} : { previewDeviceLabel }),
         ...m,
+        ...(musicFadeMs === undefined ? {} : { musicFadeMs }),
         pairs: c.pairs.map((p) => {
           const at = own(m.pairs, p.id);
           return at ? { ...p, left: at[0], right: at[1] } : p;
@@ -115,7 +116,7 @@ export function fromRoom(key: RoomSettingsKey, value: unknown, church: unknown):
     case 'outputs':
       return { church, own: value };
     case 'audio': {
-      const { pairs, previewDeviceId, previewDeviceLabel, ...rest } = value as AudioSettings;
+      const { pairs, previewDeviceId, previewDeviceLabel, musicFadeMs, ...rest } = value as AudioSettings;
       const c = church as AudioSettings;
       const there = new Map(c.pairs.map((p) => [p.id, p]));
       const all = pairs.map((p) => {
@@ -127,6 +128,7 @@ export function fromRoom(key: RoomSettingsKey, value: unknown, church: unknown):
           ...c,
           ...(previewDeviceId === undefined ? {} : { previewDeviceId }),
           ...(previewDeviceLabel === undefined ? {} : { previewDeviceLabel }),
+          ...(musicFadeMs === undefined ? {} : { musicFadeMs }),
           pairs: all,
         },
         own: {

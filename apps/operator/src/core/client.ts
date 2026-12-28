@@ -25,7 +25,9 @@ import type {
   SearchHit,
   Source,
   ViewModelMsg,
+  WeekendAnswer,
 } from './protocol.ts';
+import type { SavedHere } from './waiting.ts';
 
 /** Unacknowledged actions older than this are dropped instead of re-sent after a core restart. */
 export const OUTBOX_TTL_MS = 60_000;
@@ -82,6 +84,8 @@ export class CoreClient extends Emitter<CoreClientEvents> {
   private tick?: ReturnType<typeof setInterval>;
   private reqId = 1;
   private searches = new Map<number, (hits: SearchHit[]) => void>();
+  private weekends = new Map<number, (a: WeekendAnswer) => void>();
+  private saves = new Map<number, () => void>();
   private deckReqs = new Map<number, (px: Uint8ClampedArray | null) => void>();
   private portRequests?: (ev: MessageEvent) => void;
   private onPageHide?: () => void;
@@ -235,6 +239,14 @@ export class CoreClient extends Emitter<CoreClientEvents> {
         this.searches.get(m.reqId)?.(m.hits);
         this.searches.delete(m.reqId);
         return;
+      case 'weekend':
+        this.weekends.get(m.reqId)?.(m.answer);
+        this.weekends.delete(m.reqId);
+        return;
+      case 'saved':
+        this.saves.get(m.reqId)?.();
+        this.saves.delete(m.reqId);
+        return;
       case 'deck.res':
         this.deckReqs.get(m.reqId)?.(m.px);
         this.deckReqs.delete(m.reqId);
@@ -313,6 +325,9 @@ export class CoreClient extends Emitter<CoreClientEvents> {
   reloadLibrary(): void {
     this.post({ t: 'lib.reload' });
   }
+  seedLibrary(snapshot: import('@ordo/protocol').LibrarySnapshot): void {
+    this.post({ t: 'lib.seed', snapshot });
+  }
 
   resetBudget(kind: string): void {
     if (kind in MAIN_BUDGETS) this.budgets.reset(kind);
@@ -343,6 +358,28 @@ export class CoreClient extends Emitter<CoreClientEvents> {
         clearTimeout(t);
         resolve(hits);
       });
+    });
+  }
+
+  /** The weekend in one file, or (`file`) one of another laptop opened here. It takes as long as its videos do. */
+  weekend(file?: Blob): Promise<WeekendAnswer> {
+    const reqId = this.reqId++;
+    return new Promise((resolve) => {
+      this.weekends.set(reqId, resolve);
+      this.post(file ? { t: 'weekend.open', reqId, file } : { t: 'weekend.pack', reqId });
+    });
+  }
+
+  /** What was saved here while the hub is away. It is in force at once; the answer comes once it is written down. */
+  saveHere(saves: SavedHere[], timeoutMs = 5000): Promise<void> {
+    const reqId = this.reqId++;
+    return new Promise((resolve) => {
+      const t = setTimeout(resolve, timeoutMs);
+      this.saves.set(reqId, () => {
+        clearTimeout(t);
+        resolve();
+      });
+      this.post({ t: 'save', reqId, saves });
     });
   }
 
@@ -412,6 +449,15 @@ export class CoreClient extends Emitter<CoreClientEvents> {
     this.dropRelay(k);
     this.windows.delete(outputId);
     this.post({ t: 'bus.drop', outputId });
+  }
+
+  /** An iPad's connection (design/42 step 12): its pieces go straight to the core. */
+  peer(device: string, port: MessagePort): void {
+    if (!this.post({ t: 'bus.peer', device, port }, [port])) port.close();
+  }
+
+  peerGone(device: string): void {
+    this.post({ t: 'bus.peerGone', device });
   }
 
   /** Ports offered to each known window since it was attached (diagnostics and tests). */

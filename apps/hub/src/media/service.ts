@@ -17,6 +17,7 @@ import type { Job } from '@ordo/protocol';
 import type { JobCtx, JobQueue } from '../jobs.ts';
 import type { Library } from '../library.ts';
 import { lightToolPace } from '../pacing.ts';
+import { writeTx } from '../db.ts';
 import { extensionAgrees, extOf, hashFile, readHead, type Sniffed, sniff, type Store } from '../store.ts';
 import {
   canRemuxH264,
@@ -80,6 +81,10 @@ export function checkDecodeLimits(
 }
 
 export type IngestOpts = {
+  /** The id it has already: it was made while the hub was away (design/42 §5). */
+  id?: string;
+  /** Called in the transaction that makes the item. */
+  inserted?: (m: Media) => void;
   /** The item's name as the user wrote it; without one it is the file's, less its extension. */
   title?: string;
   isBackground?: boolean;
@@ -236,8 +241,8 @@ export class MediaService {
       });
     const kind = s.kind as Media['kind'];
     const trim = kind === 'image' ? undefined : normTrim(opts.trim);
-    const media = this.lib.media.insert({
-      id: newId(),
+    const item: Media = {
+      id: opts.id ?? newId(),
       rev: 1,
       name: opts.title || baseName(name),
       tags: opts.tags ?? [],
@@ -251,6 +256,11 @@ export class MediaService {
       ...(trim ? { trim } : {}),
       ...(kind === 'image' && opts.generated ? { generated: opts.generated } : {}),
       ...(kind === 'image' && opts.countdown ? { countdown: opts.countdown } : {}),
+    };
+    const media = writeTx(this.lib.db, () => {
+      const m = this.lib.media.insert(item);
+      opts.inserted?.(m);
+      return m;
     });
     this.lib.emit([{ kind: 'media', id: media.id, rev: media.rev, entity: media }]);
     if (opts.queue !== false) this.queue(media.id);

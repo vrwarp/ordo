@@ -60,6 +60,7 @@ const BESIDE = {
   playlist: [
     ['playlist_revisions', 'playlist_id'],
     ['playlist_times', 'playlist_id'],
+    ['playlist_places', 'playlist_id'],
   ],
   media: [['media_revisions', 'media_id']],
 } as const;
@@ -276,21 +277,61 @@ export class Trash {
     );
   }
 
+  /**
+   * Somebody wants this one back (a change made without the hub, design/42 step 9): out of the trash, also when it went with
+   * its folder, which stays there. False: it is not in the trash. Who may not restore it is told that it is gone.
+   */
+  back(by: Asker, kind: Kind, id: string): boolean {
+    const { db } = this.lib;
+    return writeTx(db, () => {
+      const it = this.q<Kept & { entry: string }>(
+        `SELECT * FROM trash_items WHERE kind = ? AND id = ?`,
+        kind,
+        id,
+      )[0];
+      if (!it) return false;
+      const from = this.need(by.viewer, it.entry, 'team');
+      let { entry } = it;
+      if (from.item !== id) {
+        entry = randomUUID();
+        const own = { ...from, id: entry, kind, item: id, place: it.owner, extra: null };
+        insert(db, 'trash', own as unknown as Record<string, unknown>);
+        db.prepare(`UPDATE trash_items SET entry = ? WHERE kind = ? AND id = ?`).run(entry, kind, id);
+      }
+      this.restore(by, entry);
+      return true;
+    });
+  }
+
   /** POST /trash/:id/restore. `reload`: people who are in a team again. */
   restore(by: Asker, id: string): { row: Pick<TrashRow, 'kind' | 'item' | 'name'>; reload: string[] } {
     const { lib } = this;
     const { access, db } = lib;
     const e = this.need(by.viewer, id, 'team');
-    const { changes, reload } = writeTx(db, () => {
+    const { changes, reload, item } = writeTx(db, () => {
       const items = this.kept(id);
       const reload = e.kind === 'team' ? this.teamBack(e) : [];
       // Before anything is there again: who had nothing of it is told of it as new.
       const back: { item: Kept; folder?: string }[] = [];
+      /** The ids that are taken by now, and what comes back as. */
+      const as = new Map<string, string>();
+      for (const it of items) if (lib[TABLE[it.kind]].has(it.id)) as.set(it.id, randomUUID());
+      const idOf = (id: string): string => as.get(id) ?? id;
       for (const it of items) {
         const kept = JSON.parse(it.row) as { json: string; folder_id?: string | null };
         const row = it.kind === 'presentation' && lib.loopsMoved ? rowUnlooped(kept) : kept;
-        const entity = JSON.parse(row.json) as { folderId?: string; parentId?: string };
+        const entity = JSON.parse(row.json) as {
+          folderId?: string;
+          parentId?: string;
+          name?: string;
+          title?: string;
+        };
+        const other = as.get(it.id);
         if (!isShared(it.kind)) {
+          if (other) {
+            this.besideAnother(it, other, entity);
+            continue;
+          }
           this.itemBack(it, row as Record<string, unknown>);
           continue;
         }
@@ -302,13 +343,19 @@ export class Trash {
           row.json = JSON.stringify(entity);
           if (it.kind === 'presentation') row.folder_id = null;
         }
-        insert(db, TABLE[it.kind], row);
+        if (inside && as.has(folder)) {
+          entity[field] = idOf(folder);
+          row.json = JSON.stringify(entity);
+          if (it.kind === 'presentation') row.folder_id = idOf(folder);
+        }
+        if (other) this.besideAnother(it, other, entity);
+        else insert(db, TABLE[it.kind], row);
         back.push({ item: it });
       }
       for (const { item } of back) {
         if (!isShared(item.kind)) continue;
         const r: ItemRecord = { owner: item.owner, shares: JSON.parse(item.shares) as Share[] };
-        access.putRecord(item.kind, item.id, r);
+        access.putRecord(item.kind, idOf(item.id), r);
       }
       if (e.kind === 'team')
         for (const s of (JSON.parse(e.extra!) as Team).shares)
@@ -327,24 +374,50 @@ export class Trash {
         });
       if (reload.length) access.notePeople(reload);
       const changes = items.map((it): Change => {
-        const entity = lib[TABLE[it.kind]].must(it.id) as Pick<Presentation, 'rev'>;
-        return { kind: it.kind, id: it.id, rev: entity.rev, entity };
+        const id = idOf(it.id);
+        const entity = lib[TABLE[it.kind]].must(id) as Pick<Presentation, 'rev'>;
+        return { kind: it.kind, id, rev: entity.rev, entity };
       });
-      return { changes, reload };
+      return { changes, reload, item: idOf(e.item) };
     });
     lib.emit(changes);
     if (reload.length) lib.accessChanged({ reload });
-    return { row: { kind: e.kind, item: e.item, name: e.name }, reload };
+    return { row: { kind: e.kind, item, name: e.name }, reload };
   }
 
-  /** A playlist or a media item, with what was kept beside it. Not over one that came back another way. */
+  /**
+   * Its id is somebody else's by now: it comes back beside that one, under an id of its own and saying so (design/40 §6).
+   * Its versions and comments are the other's. Nothing in the trash is ever dropped because it cannot be put back.
+   */
+  private besideAnother(it: Kept, id: string, entity: { name?: string; title?: string }): void {
+    const { lib } = this;
+    const as = (n = ''): string => `${n.slice(0, 180)} (restored)`;
+    if (it.kind === 'presentation') {
+      const p = entity as Presentation;
+      lib.savePresentation({ ...p, id, title: as(p.title) }, { create: true, by: 'restored' });
+    } else {
+      const named = { ...entity, id, name: as(entity.name) };
+      const table = lib[TABLE[it.kind]] as { insert(e: unknown): unknown };
+      table.insert(named);
+      if (it.kind === 'media') lib.access.mediaBack(id, it.owner);
+    }
+  }
+
+  /** A playlist or a media item, with what was kept beside it. */
   private itemBack(it: Kept, row: Record<string, unknown>): void {
     const { lib } = this;
     const kind = it.kind as keyof typeof BESIDE;
-    if (lib[TABLE[kind]].has(it.id)) return;
     insert(lib.db, TABLE[kind], row);
+    // One deleted by an older version kept less.
     for (const [i, [table]] of BESIDE[kind].entries())
-      for (const r of (row.beside as Record<string, unknown>[][])[i]!) insert(lib.db, table, r);
+      for (const r of (row.beside as Record<string, unknown>[][])[i] ?? []) insert(lib.db, table, r);
+    // At the top, when its folder is gone.
+    if (kind === 'playlist')
+      lib.db
+        .prepare(
+          `DELETE FROM playlist_places WHERE playlist_id = ? AND folder_id NOT IN (SELECT id FROM playlist_folders)`,
+        )
+        .run(it.id);
     if (kind === 'media') lib.access.mediaBack(it.id, it.owner);
   }
 

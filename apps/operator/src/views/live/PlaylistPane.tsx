@@ -2,7 +2,7 @@ import { demoWithoutHub } from '@ordo/client';
 import type { Playlist, PlaylistItem, Room } from '@ordo/domain';
 import { changeRow } from '../../lib/loops.ts';
 import { loopMenu } from '../playlists/loopActions.ts';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { promptDialog } from '../../components/Confirm.tsx';
 import { type ContextMenuEntry, openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -19,6 +19,8 @@ import { newPlaylistName } from '../../lib/playlists.ts';
 import { itemGoTarget } from '../../lib/sections.ts';
 import { startService } from '../../lib/startService.ts';
 import { controller } from '../../services/controller.ts';
+import { shownOnce } from '../../lib/shownOnce.ts';
+import { addToService, newerDecks, replaceInService, takeNewer } from '../../services/takeLive.ts';
 import { useLibrary } from '../../state/library.ts';
 import { waitingLines } from '../../lib/waitingDrafts.ts';
 import { useWaitingDrafts } from '../../state/playlistCheck.ts';
@@ -43,9 +45,17 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
   const selectedId = useUi((s) => s.selectedPlaylistId);
   const unsavedItems = useUnsaved((s) => s.items);
   const [showAdd, setShowAdd] = useState(false);
+  /** The item of the running service that gets another deck. */
+  const [replacing, setReplacing] = useState<PlaylistItem>();
+  const saved = useMemo(() => new Map(lib.presentations.map((p) => [p.id, p])), [lib.presentations]);
   const coarse = useCoarsePointer();
 
   const items = op.playlist?.items ?? [];
+  const once = op.live ? shownOnce(live) : undefined;
+  const rowTitle = (id: string) => {
+    const it = items.find((x) => x.id === id);
+    return it ? `“${itemTitle(it, op)}”` : 'the service';
+  };
   const numbers = itemNumbers(items);
   const liveItem = live.live !== undefined ? live.cues[live.live]?.itemIndex : undefined;
   const firstCueOf = (itemIndex: number) => (op.live ? itemGoTarget(op.cues, itemIndex) : undefined);
@@ -68,7 +78,17 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
   });
 
   const addPreviewItems = (newItems: PlaylistItem[]) => {
-    if (op.live || !storedBase) return;
+    if (op.live && replacing) {
+      setReplacing(undefined);
+      setShowAdd(false);
+      void replaceInService(replacing, newItems[0]!);
+      return;
+    }
+    if (op.live) {
+      void addToService(newItems, items[viewItem]?.id);
+      return;
+    }
+    if (!storedBase) return;
     const at = Math.min(items.length, Math.max(0, viewItem + 1));
     updatePreview((p) => {
       const list = [...p.items];
@@ -144,6 +164,17 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
                 onSelect: () => toggleSkip(it),
               },
             ]),
+        ...(op.live && it.kind === 'presentation'
+          ? [
+              {
+                label: 'Replace with…',
+                onSelect: () => {
+                  setReplacing(it);
+                  setShowAdd(true);
+                },
+              },
+            ]
+          : []),
         ...(op.live
           ? []
           : loopMenu(it, op, (x) =>
@@ -188,6 +219,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
 
   const row = (it: PlaylistItem, i: number) => {
     const active = isItemActive(i);
+    const newer = op.live ? newerDecks(it, op.presentation, saved) : [];
     return (
       <PlaylistItemRowContent
         item={it}
@@ -213,6 +245,20 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
                 aria-label={`Remove ${itemTitle(it, op)}`}
               >
                 <Icon name="close" size={12} />
+              </button>
+            )}
+            {newer.length > 0 && (
+              <button
+                type="button"
+                className="small primary"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  takeNewer(newer);
+                }}
+                title="It was changed since it went live. The slide on screen stays until the next GO; after that it is the new version."
+                data-take-newer={it.id}
+              >
+                Replace
               </button>
             )}
             {it.kind !== 'header' && (
@@ -248,6 +294,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
         <PlaylistPicker
           variant="compact"
           playlists={playlists}
+          folders={lib.playlistFolders}
           selectedId={op.playlist?.id}
           locked={op.live}
           busy={make.busy}
@@ -338,9 +385,21 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
         </div>
       )}
 
-      {!op.live && showAdd && op.playlist && (
+      {showAdd && op.playlist && (
         <div className="pl-add-drawer" data-live-add-popover>
-          <AddItemsPanel onAdd={addPreviewItems} title={`Add to ${op.playlist.name}`} />
+          <AddItemsPanel
+            key={replacing?.id ?? 'add'}
+            onAdd={addPreviewItems}
+            title={
+              op.live && replacing
+                ? `Replace “${itemTitle(replacing, op)}” with…`
+                : op.live
+                  ? `Add to this service, after “${items[viewItem] ? itemTitle(items[viewItem], op) : 'the start'}”`
+                  : `Add to ${op.playlist.name}`
+            }
+            addLabel={op.live ? (replacing ? 'Replace with this' : 'Add to this service') : undefined}
+            only={op.live && replacing ? 'presentation' : undefined}
+          />
         </div>
       )}
 
@@ -368,18 +427,48 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
         />
       )}
 
+      {once && (
+        <div className="pl-once" data-shown-once>
+          <span className="grow">
+            <b>{rowTitle(once.item)}</b> is shown this once.
+          </span>
+          <button
+            type="button"
+            className="small primary"
+            data-once-back
+            onClick={() => controller()?.go(once.back.index)}
+          >
+            Back to {rowTitle(once.back.itemId)}
+          </button>
+        </div>
+      )}
+
       {op.playlist && (
         <div className="pl-foot">
+          {op.live && (
+            <button
+              type="button"
+              className="small"
+              title="A song that is not planned, or a passage of the Bible: on the screens at once, then back"
+              onClick={() => setUi({ finding: true })}
+              data-live-find
+            >
+              <Icon name="search" size={12} />
+              Find a song or verse…
+            </button>
+          )}
           <button
             type="button"
             className="small"
-            disabled={op.live}
-            title={op.live ? 'End the service to add items' : undefined}
-            onClick={() => setShowAdd((v) => !v)}
+            title={op.live ? 'Add to this service. What is on the screens stays.' : undefined}
+            onClick={() => {
+              setReplacing(undefined);
+              setShowAdd((v) => !v);
+            }}
             data-live-add-toggle
           >
-            <Icon name={showAdd && !op.live ? 'close' : 'plus'} size={12} />
-            {showAdd && !op.live ? 'Done adding' : 'Add song, media, timer…'}
+            <Icon name={showAdd ? 'close' : 'plus'} size={12} />
+            {showAdd ? (replacing ? 'Cancel' : 'Done adding') : 'Add song, media, timer…'}
           </button>
         </div>
       )}
