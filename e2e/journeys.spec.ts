@@ -644,6 +644,8 @@ test('J13 The band follows on an iPad: it keeps up, or says that it does not', a
     }
     await shot(info, ipad.page, 'At the retreat: the iPad follows the laptop directly. No hub, no internet.');
 
+    // The stage page keeps what it shows twice a second at most: nobody is as quick as that.
+    await ipad.page.waitForTimeout(2000);
     await ipad.page.reload();
     await expect(ipad.lost()).toBeVisible({ timeout: 10_000 });
     await ipad.shows(GRACE[2]!);

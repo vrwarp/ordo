@@ -399,6 +399,10 @@ async function relock(page: Page): Promise<Page> {
 test('the last words before a reload are offered again', async ({ browser }) => {
   await world(browser, async ({ hub, maria }) => {
     await openDeck(maria, await makeDeck(maria, 'Sermon', [{ id: 'one', objects: [], notes: '' }]));
+    // Without the hub the page comes from this browser, once it is kept there.
+    await expect
+      .poll(() => maria.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 30_000 })
+      .toBe(true);
     hub.kill();
     maria.on('dialog', (d) => void d.accept());
     await maria.getByLabel('Deck title').focus();
