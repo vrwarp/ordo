@@ -998,20 +998,18 @@ two people changed the same thing.
 **The journey.** ordo knows what was played. Ruth picks two dates and gets a list with title, author, CCLI number and how often, and whether
 it was printed or streamed as far as ordo knows it. She enters it with CCLI.
 
-**This is a step back if they use it today:** WorshipTools can report to CCLI by itself, a day or two after each service. Whether ordo could is
-for CCLI to say. Until then the list must take Ruth five minutes.
+WorshipTools can report to CCLI by itself. The church does not use that (owner, 2026-12-28), so nothing is lost with a list.
 
 **Done when.** Nobody has to remember what was sung.
 
 **Today.** Each service leaves a record for a year. There is no list. CCLI is not told by ordo.
 
-| What goes wrong                              | How it shows                                                             | The way back                                                           |
-| -------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| A song has no CCLI number                    | It is at the top of the list, marked                                     | She adds it; earlier services are corrected with it                    |
-| Practices are counted                        | Marked as practice, and left out                                         | Change the mark for each                                               |
-| Nobody noticed that the reports have stopped | On the day of the change: "WorshipTools reported for you. ordo does not" | A reminder each month, with the list ready                             |
-| A song was planned and not played            | What was on the screens counts, not the plan                             | Add or take out by hand                                                |
-| Records older than a year are gone           | The list says how far back it reaches                                    | A small count for each song is kept for longer than the service itself |
+| What goes wrong                    | How it shows                                 | The way back                                                           |
+| ---------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------- |
+| A song has no CCLI number          | It is at the top of the list, marked         | She adds it; earlier services are corrected with it                    |
+| Practices are counted              | Marked as practice, and left out             | Change the mark for each                                               |
+| A song was planned and not played  | What was on the screens counts, not the plan | Add or take out by hand                                                |
+| Records older than a year are gone | The list says how far back it reaches        | A small count for each song is kept for longer than the service itself |
 
 ### W35. Somebody leaves, or an iPad is lost
 
@@ -1127,9 +1125,8 @@ One afternoon, on the band's own iPads, with a page made for it. Each line can c
 8. **What does the licence cover?** Charts on people's own iPads, copies for guests, printing, and the church's own recordings. The church
    has to check this.
 9. **Which languages** do the charts need, and which line carries the chords?
-10. **Does WorshipTools report to CCLI for them today?** Then W34 comes before the change, and not after.
-11. **Which SongSelect subscription do they have,** and does it give chords as text, or PDFs only?
-12. **Do they play to a click or to backing tracks,** and does the chart follow those today?
+10. **Which SongSelect subscription do they have,** and does it give chords as text, or PDFs only?
+11. **Do they play to a click or to backing tracks,** and does the chart follow those today?
 
 ## How we will know
 
