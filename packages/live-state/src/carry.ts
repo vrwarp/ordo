@@ -16,7 +16,7 @@ import {
  */
 
 /** Where each old cue is among the new ones: the same slide (or item) of the same item, a repeat by its count. */
-function follower(old: readonly Cue[], now: readonly Cue[]): (index: number) => number | undefined {
+export function follower(old: readonly Cue[], now: readonly Cue[]): (index: number) => number | undefined {
   const names = (cues: readonly Cue[]) => {
     const seen = new Map<string, number>();
     return cues.map((c) => {
@@ -45,6 +45,32 @@ function slideAlone(s: LiveState, cue: Cue): Presentation | undefined {
   return undefined;
 }
 
+const textOf = (p: Presentation | undefined, slideId: string | undefined): string | undefined => {
+  const slide = p?.sections.flatMap((x) => x.slides).find((x) => x.id === slideId);
+  const text = slide?.objects.flatMap((o) => (o.type === 'text' ? [o.text.trim()] : [])).join('\n');
+  return text?.trim() || undefined;
+};
+
+/**
+ * Where the slide on air is when another deck has taken the place of its own (design/42 step 7): the slide with the same
+ * words, or else the one with the same number, so that Next goes on from there.
+ */
+function inOtherDeck(
+  s: LiveState,
+  cue: Cue,
+  deck: Presentation,
+  next: ResolvedPlaylist,
+  fresh: readonly Cue[],
+) {
+  const there = fresh.filter((c) => c.itemId === cue.itemId && c.kind === 'slide');
+  if (!there.length || there.some((c) => c.presentationId === cue.presentationId)) return undefined;
+  const text = textOf(deck, cue.slideId);
+  const same = text && there.find((c) => textOf(next.presentations[c.presentationId!], c.slideId) === text);
+  if (same) return same.index;
+  const first = s.cues.findIndex((c) => c.itemId === cue.itemId);
+  return there[Math.min(there.length - 1, Math.max(0, s.live! - first))]!.index;
+}
+
 /** What the newer copy lacks and the slide on air, or what plays, still needs. */
 function withNeeded(s: LiveState, next: ResolvedPlaylist, deck: Presentation): ResolvedPlaylist {
   const was = s.resolved!;
@@ -59,20 +85,21 @@ function withNeeded(s: LiveState, next: ResolvedPlaylist, deck: Presentation): R
 }
 
 /**
- * `s` with `next` for what is live; `armed` is the caller's to set. Undefined where there is nothing to carry: no slide
+ * `s` with `next` for what is live; `armed` is the caller's to set. Undefined where there is nothing to carry: nothing
  * is on air, or its item is gone.
  */
 export function carry(s: LiveState, next: ResolvedPlaylist, at: number): LiveState | undefined {
   if (s.mode !== 'live' || s.live === undefined) return undefined;
   const cue = s.cues[s.live];
   const itemIndex = next.playlist.items.findIndex((x) => x.id === cue?.itemId);
-  if (!cue || cue.kind !== 'slide' || itemIndex < 0) return undefined;
+  if (!cue || itemIndex < 0) return undefined;
+  if (cue.kind !== 'slide') return carryFile(s, next, s.live, at);
   const deck = slideAlone(s, cue);
   if (!deck) return undefined;
 
-  const fresh = expandCues(next);
+  const fresh = expandCues(next, s.held ? undefined : { resolved: s.resolved!, cues: s.cues });
   const to = follower(s.cues, fresh);
-  const found = to(s.live);
+  const found = to(s.live) ?? inOtherDeck(s, cue, deck, next, fresh);
   const live = found ?? fresh.length;
   let gone: number | undefined;
   if (found === undefined) {
@@ -112,9 +139,8 @@ export function carry(s: LiveState, next: ResolvedPlaylist, at: number): LiveSta
   const m = s.layers.media.content;
   const video = m?.cueIndex === s.live ? live : m ? to(m.cueIndex) : undefined;
   const c = s.layers.slide.content;
-  const { prerendered: _p, drawOverride: _d, stalePictures: _s, pendingTextEdits: _t, ...rest } = s;
   return {
-    ...rest,
+    ...s,
     resolved: withNeeded(s, next, deck),
     cues,
     live,
@@ -125,7 +151,7 @@ export function carry(s: LiveState, next: ResolvedPlaylist, at: number): LiveSta
         ? s.layers.media
         : video === undefined
           ? empty
-          : { ...s.layers.media, content: { ...m, cueIndex: video } },
+          : { ...s.layers.media, content: { ...m, cueIndex: video, keyCue: m.keyCue ?? m.cueIndex } },
     },
     audio: !a ? s.audio : audio ? { ...s.audio, content: audio } : empty,
     held: {
@@ -134,6 +160,42 @@ export function carry(s: LiveState, next: ResolvedPlaylist, at: number): LiveSta
       manifestId: s.held?.manifestId ?? s.resolved!.manifestId,
       ...(gone !== undefined ? { gone } : {}),
     } satisfies HeldSlide,
+  };
+}
+
+/** The same while a video, a picture, a timer or an action is the live cue: it plays on, wherever it is now. */
+function carryFile(s: LiveState, next: ResolvedPlaylist, was: number, at: number): LiveState | undefined {
+  const cues = expandCues(next, { resolved: s.resolved!, cues: s.cues });
+  const to = follower(s.cues, cues);
+  const live = to(was);
+  if (live === undefined) return undefined;
+  const empty = { content: null, at, seq: s.seq };
+  const { slide, media } = s.layers;
+  const m = media.content;
+  const c = slide.content;
+  const video = m ? to(m.cueIndex) : undefined;
+  const shown = c ? to(c.cueIndex) : undefined;
+  const a = s.audio.content;
+  const audio = a && movedSound(a, was, live, undefined, cues, to);
+  const files = { ...next.media };
+  for (const x of [s.layers.background.content, m, a])
+    if (x && !files[x.mediaId] && s.resolved!.media[x.mediaId])
+      files[x.mediaId] = s.resolved!.media[x.mediaId]!;
+  return {
+    ...s,
+    resolved: { ...next, media: files },
+    cues,
+    live,
+    layers: {
+      ...s.layers,
+      slide: !c ? slide : shown === undefined ? empty : { ...slide, content: { ...c, cueIndex: shown } },
+      media: !m
+        ? media
+        : video === undefined
+          ? empty
+          : { ...media, content: { ...m, cueIndex: video, keyCue: m.keyCue ?? m.cueIndex } },
+    },
+    audio: !a ? s.audio : audio ? { ...s.audio, content: audio } : empty,
   };
 }
 

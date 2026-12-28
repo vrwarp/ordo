@@ -42,7 +42,7 @@ cache expires. Two defenses, both required:
 ## Hub loss: degraded mode
 
 Trigger: the operator's WebSocket closes, or goes 9 s without a `time.pong` while a service is live (pinged
-every 3 s; 30 s when idle), and does not reconnect within the 5 s grace. Liveness is judged once a second by
+every 3 s; 30 s when idle), and does not reconnect within the 5 s grace (1 s for a hub that went silent, which took 9 s to notice: design/42 J9). Liveness is judged once a second by
 the time since the last pong. A check that runs more than 2 s late (the operator's own thread was blocked: a
 long task, a garbage collection) does not judge: pongs may be queued behind it, so it pings and judges one
 ping period later, at most 12 s after the last pong; a dead hub is still lost within 12 s. A hub that answers with `bye unauthorized` or
@@ -229,6 +229,12 @@ With accounts, the booth's PIN is checked by the hub's live process, so it works
 restarts. With the whole hub away nobody can check it, and the page opens from its own copy as above (design/34 §3.4). Decks
 that are not shared with Booth are not in that copy: they are left out of the service, and the dialog lists them.
 
+### A whole weekend without it
+
+[design/42](42-running-without-the-hub.md): **Run without the hub** checks and downloads every session to come at once; PowerPoint and ProPresenter
+files, songs and edits work from `packages/local-hub` and wait for the hub; a spare laptop takes over from a file; iPads follow this
+computer directly. What waits goes home after End service. A service the hub started and that ended here is ended there too when it is back.
+
 ### The hold: the hub never takes over a service in progress
 
 A service the PC started is held to its end. The hub never had it, and handing a running service to it
@@ -275,8 +281,9 @@ worker, link-core, stacks and compositor tests.
 
 ## Outputs on other machines
 
-Not at this venue. An output elsewhere has no opener and cannot join the fallback bus; it
-would freeze on its last cue until the hub returns. Documented limit.
+An output elsewhere has no opener and cannot join the fallback bus; it freezes on its last cue until the hub returns.
+A paired iPad on the stage page or the lectern joins it over the local network ([ADR 0038](../adr/0038-ipads-follow-booth.md)). It is no screen of
+this computer: it does not count when it is decided who takes over.
 
 ## Tests
 
@@ -287,6 +294,8 @@ would freeze on its last cue until the hub returns. Documented limit.
   the background from the downloaded files; restart the hub mid-service and verify it is neither given
   the service nor followed; End service hands back. Second test: the PC starts with the hub already down
   (pages from service workers, library from cache), goes live and launches outputs from cache.
+- Playwright (`e2e/venue-*.spec.ts`, `journeys.spec.ts`, `retreat-weekend.spec.ts`): the hub keeps running and the network in front of it is
+  cut, stalled or flapping (`e2e/venue.ts`); laptops with a profile on disk that lose their power (design/42).
 - Unit: `apps/operator/test/liveCore.test.ts` (held service), `packages/client/src/link.test.ts` and
   `fallback.test.ts` (hold on the bus), `packages/domain/src/goLive.test.ts` (shared resolver).
 - Playwright (`e2e/chaos-operator.spec.ts`): kill the operator's core worker mid-service (GO pressed

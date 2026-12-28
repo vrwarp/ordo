@@ -154,6 +154,32 @@ export class Services {
     });
   }
 
+  /**
+   * One that a computer ran by itself while it was away (design/42 step 11), or that it went on with: told when it is over.
+   * It never touches what runs here.
+   */
+  held(s: ServiceStart, endedAt: number): void {
+    const was = this.get(s.id);
+    if (was && was.endedAt === undefined) return;
+    writeTx(this.db, () => {
+      this.q(
+        `INSERT INTO services (id, room, playlist_id, name, started_at, started_by, decks, ended_at, ended_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET ended_at = excluded.ended_at, decks = excluded.decks`,
+      ).run(
+        s.id,
+        s.room,
+        s.playlist.id,
+        s.playlist.name,
+        s.at,
+        s.by ?? null,
+        JSON.stringify(s.decks),
+        endedAt,
+        s.by ?? null,
+      );
+      this.more({ t: 'more', id: s.id, files: s.files });
+    });
+  }
+
   more(m: ServiceMore): void {
     if (!this.get(m.id)) return;
     const file = this.q(`INSERT OR IGNORE INTO pinned_files (hash, service_id) VALUES (?, ?)`);

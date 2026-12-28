@@ -39,6 +39,7 @@ export const CLIENT_MESSAGE_CAP: Record<ClientMessage['t'], SessionCap> = {
   health: 'full',
   'rtc.signal': 'full',
   'live.adopt': 'full',
+  'live.endTaken': 'full',
   preview: 'full',
 };
 
@@ -56,6 +57,7 @@ export const SERVER_MESSAGE_CAP: Record<ServerMessage['t'], SessionCap> = {
   'library.delta': 'view',
   'live.state': 'full',
   'live.delta': 'full',
+  'live.ended': 'full',
   'health.summary': 'full',
   'rtc.signal': 'full',
   preview: 'full',

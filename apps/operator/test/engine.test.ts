@@ -150,6 +150,33 @@ describe('CoreEngine (operator core worker)', () => {
     expect(stale.posts.some((p) => p.t === 'log' && /too long ago/.test(p.text))).toBe(true);
   });
 
+  it('T2.7 what was changed in a service that nobody ended is kept when the hub is followed again', async () => {
+    const st = live();
+    const deck = Object.values(st.resolved!.presentations)[0]!;
+    const slide = deck.sections[0]!.slides[0]!;
+    const box = slide.objects.find((o) => o.type === 'text')!;
+    const where = { presentationId: deck.id, slideId: slide.id, objectId: box.id };
+    const { posts, e } = await start({
+      state: reduce(st, { k: 'slide.editText', ...where, text: 'fixed' }),
+      authority: 'fallback',
+      pending: [],
+      aids: [],
+      held: true,
+      at: Date.now() - 9 * 60 * 60 * 1000,
+    });
+    expect(e.waiting.list).toEqual([]);
+    (e as unknown as { hub: { emit(k: string, m: unknown): void } }).hub.emit('state', {
+      state: initialState(),
+    });
+    await flush();
+    // Not known what the library had: all of it is said, and the library finds what differs.
+    const said = e.waiting.list.flatMap((w) =>
+      w.kind === 'fixes' ? w.fixes.decks.flatMap((d) => d.texts) : [],
+    );
+    expect(said.map((x) => x.text)).toContain('fixed');
+    expect(posts.some((p) => p.t === 'toast' && /“Sunday” was never ended/.test(p.text))).toBe(true);
+  });
+
   it('reports the main-thread stall it sees from the 250 ms ticks', async () => {
     let now = 1_000_000;
     const posts: CoreToMain[] = [];

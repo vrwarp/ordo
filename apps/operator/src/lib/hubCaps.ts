@@ -80,10 +80,10 @@ export function useHubCaps(): HubCapabilities | undefined {
   const connected = useLive((s) => s.hubConnected);
   const was = useRef<boolean | undefined>(undefined);
   useEffect(() => {
-    // A reconnect always asks; a screen opening asks unless the last answer is fresh.
-    const reconnected = was.current === false && connected;
+    // A reconnect always asks, and so does the hub going away: this computer then answers for itself. A screen opening asks unless the last answer is fresh.
+    const turned = was.current !== undefined && was.current !== connected;
     was.current = connected;
-    void loadHubCaps(undefined, reconnected);
+    void loadHubCaps(undefined, turned);
   }, [connected]);
   return caps;
 }

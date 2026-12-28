@@ -1,0 +1,27 @@
+{
+  "name": "@ordo/local-hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The part of the hub's REST API a browser answers itself: in the demo, and in Booth while the hub is away.",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ordo/domain": "workspace:*",
+    "@ordo/importers": "workspace:*",
+    "@ordo/live-state": "workspace:*",
+    "@ordo/pptx-scene": "workspace:*",
+    "@ordo/protocol": "workspace:*",
+    "@ordo/renderer": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {}
+}

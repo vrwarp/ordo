@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   type BannerGroup,
   bannerTitle,
@@ -46,6 +46,11 @@ export function DegradedBanner() {
   const why = usePlaylistChecks((s) => (resolved?.playlist ? s[resolved.playlist.id] : undefined));
   const stored = useLibrary((s) => s.data.playlists.find((p) => p.id === resolved?.playlist?.id));
   const [dismissed, setDismissed] = useState('');
+  // The next service says it again.
+  const running = !!resolved;
+  useEffect(() => {
+    if (!running) setDismissed('');
+  }, [running]);
   if (!key || dismissed === key) return null;
   const sum = summarizeDegraded(resolved, cues, undefined, stored, why?.decks);
   if (!sum.service.length && !sum.cues.length && !sum.leftOut) return null;

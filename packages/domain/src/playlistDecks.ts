@@ -57,6 +57,29 @@ export function mapDecks<T extends PlaylistItem>(
   return now.length === was.length && now.every((e, i) => e === was[i]) ? item : { ...item, entries: now };
 }
 
+/**
+ * A playlist without the rows whose deck has a reason to be left out, and which rows those were (design/34 §4.4). The one
+ * rule for the hub and for a computer that goes live by itself; what the reasons are, each knows. Takes a playlist as stored.
+ */
+export function withoutDecks<T, W extends string>(
+  playlist: T,
+  why: (deck: string) => W | undefined,
+): { playlist: T; leftOut: { itemId: string; why: W }[] } {
+  const items = (playlist as { items?: unknown } | null | undefined)?.items;
+  const leftOut: { itemId: string; why: W }[] = [];
+  if (!Array.isArray(items)) return { playlist, leftOut };
+  // Of a loop only what it may not have goes (design/37), and the loop with the last of it.
+  const kept = (items as PlaylistItem[]).flatMap((it) => {
+    const now = mapDecks(it, (d) => {
+      const left = why(d.presentationId);
+      if (left) leftOut.push({ itemId: String(d.id).slice(0, 200), why: left });
+      return left ? undefined : d;
+    });
+    return now === undefined ? [] : [now];
+  });
+  return { playlist: leftOut.length ? { ...playlist, items: kept } : playlist, leftOut };
+}
+
 /** The items with `fn` applied to the deck whose item or entry has this `id`; the same list when there is none. */
 export function changeDeck(
   items: readonly PlaylistItem[],

@@ -77,9 +77,9 @@ describe('the browser parse of a PowerPoint import (design/27 §2)', () => {
       w.send({ t: 'progress', pct: 0.5 });
       w.send({ t: 'done', scene: scene.buffer as ArrayBuffer, ms: 12, slides: 3 });
     });
-    const blob = await clientScene(req({ onProgress: (p) => progress.push(p) }), { worker: factory });
-    expect(await blob?.text()).toBe('{"version":2}');
-    expect(blob?.type).toBe('application/json');
+    const parsed = await clientScene(req({ onProgress: (p) => progress.push(p) }), { worker: factory });
+    expect(await parsed?.scene.text()).toBe('{"version":2}');
+    expect(parsed?.scene.type).toBe('application/json');
     expect(progress).toEqual([0.5]);
     expect(workers[0]!.posted[0]).toMatchObject({ t: 'parse', extendBackgrounds: true, libreoffice: false });
     expect(workers[0]!.posted[0]!.faces).toEqual([

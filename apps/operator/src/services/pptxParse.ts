@@ -15,11 +15,12 @@
 import { type Font, realFonts, scaleField, visibleFonts } from '@ordo/domain';
 import { fileUrl } from '@ordo/client';
 import { create } from 'zustand';
-import type { ImportIn, ImportOut } from '../workers/import.worker.ts';
+import type { ImportIn, ImportOut, TriedClip } from '../workers/import.worker.ts';
 import { log } from './log.ts';
 
 /** How long the import worker may parse one deck before it is terminated and the hub parses it. */
 export const PARSE_DEADLINE_MS = 90_000;
+const CLIPS_DEADLINE_MS = 30 * 60_000;
 
 /**
  * The largest scene the hub takes (`apps/hub/src/pptx/clientScene.ts` `CLIENT_SCENE_LIMITS`): a larger one is
@@ -108,7 +109,11 @@ export type ParseRequest = {
   /** A playlist is live: the deck goes to the hub without a parse here. */
   live: boolean;
   onProgress?: (pct: number) => void;
+  /** Try the clips here too (`ImportIn.clips`); the parse then has no deadline of its own. */
+  clips?: { convert: boolean };
 };
+/** What a parse gives: the scene for the upload, and without a hub the clips that were tried and the deck's own fonts. */
+export type Parsed = { scene: Blob; clips?: TriedClip[]; fonts?: [hash: string, file: Blob][] };
 
 /** What starts an import worker (tests give a fake one). */
 export type WorkerFactory = () => Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror'>;
@@ -126,7 +131,7 @@ const defaultWorker: WorkerFactory = () =>
 export async function clientScene(
   r: ParseRequest,
   env: { worker?: WorkerFactory; deadlineMs?: number } = {},
-): Promise<Blob | undefined> {
+): Promise<Parsed | undefined> {
   if (r.live) {
     record('live', r.name);
     return undefined;
@@ -140,10 +145,11 @@ export async function clientScene(
     return undefined;
   }
   const t0 = performance.now();
-  const deadline = env.deadlineMs ?? PARSE_DEADLINE_MS;
-  return new Promise<Blob | undefined>((resolve) => {
+  // Clips take as long as they are, and no hub is there to do it instead.
+  const deadline = env.deadlineMs ?? (r.clips ? CLIPS_DEADLINE_MS : PARSE_DEADLINE_MS);
+  return new Promise<Parsed | undefined>((resolve) => {
     let settled = false;
-    const finish = (blob: Blob | undefined, outcome: 'parsed' | HubReason, detail?: string) => {
+    const finish = (blob: Parsed | undefined, outcome: 'parsed' | HubReason, detail?: string) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -167,7 +173,15 @@ export async function clientScene(
       else if (m.t === 'done')
         if (m.scene.byteLength > SCENE_MAX_BYTES)
           finish(undefined, 'failed', 'its scene is larger than the hub takes');
-        else finish(new Blob([m.scene], { type: 'application/json' }), 'parsed');
+        else
+          finish(
+            {
+              scene: new Blob([m.scene], { type: 'application/json' }),
+              ...(m.clips ? { clips: m.clips } : {}),
+              ...(m.fonts ? { fonts: m.fonts } : {}),
+            },
+            'parsed',
+          );
       else if (m.t === 'error') finish(undefined, 'failed', m.message);
     };
     w.onerror = (e: ErrorEvent) => {
@@ -183,6 +197,7 @@ export async function clientScene(
       ...(r.wholeSlides === true && r.moving === true ? { moving: true } : {}),
       faces: faceFiles(r.fonts, { dropScoped: r.embeddedFonts === true }),
       ...(r.embeddedFonts === true ? { embeddedFonts: true as const } : {}),
+      ...(r.clips ? { clips: r.clips } : {}),
     };
     try {
       w.postMessage(msg);

@@ -1715,6 +1715,52 @@ button.arr-chip-label {
 .pl-foot > * {
   flex: 1;
 }
+.pl-foot {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pl-once {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+  background: var(--bg2);
+  font-size: 12px;
+}
+.find-box {
+  width: 100%;
+  font-size: 16px;
+}
+.find-both {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 12px;
+  height: 380px;
+  margin-top: 10px;
+}
+.find-list,
+.find-slides {
+  min-height: 0;
+  overflow-y: auto;
+}
+.find-hit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.find-hit .col {
+  min-width: 0;
+}
+.find-hit.on {
+  background: var(--accent-soft, var(--bg2));
+  outline: 1px solid var(--accent);
+}
 /* As high as the button whose place it takes. */
 .pl-golive-live {
   min-height: 36px;
@@ -5187,4 +5233,15 @@ tr.rev-row-selected td {
   max-width: 860px;
   padding: 16px 20px;
   overflow: auto;
+}
+
+.sb-button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sb-button:hover {
+  text-decoration: underline;
 }

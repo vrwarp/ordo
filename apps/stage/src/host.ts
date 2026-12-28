@@ -19,6 +19,7 @@ import {
 import { DEFAULT_GENERAL } from '@ordo/domain';
 import { initialState } from '@ordo/live-state';
 import { FrameStats, stageLayout } from './model.ts';
+import { Follow } from './follow.ts';
 import { HostFonts } from './hostFonts.ts';
 import type { HostStats, LinkToMain, MainToLink, StageView } from './protocol.ts';
 import { buildView } from './view.ts';
@@ -74,6 +75,15 @@ export class StageHost {
   private lastDiag: Record<string, unknown> = {};
   private operatorOrigin: string;
   private closed = false;
+  /** Following a booth on another computer without the hub (design/42 step 12). */
+  readonly follow = new Follow({
+    // A window Booth opened on its own computer has its opener for that.
+    on: !window.opener,
+    send: (pair) => this.post({ t: 'pair', pair }),
+    port: (booth, port) => this.post({ t: 'peer', booth, port }, [port]),
+    changed: () => this.update({}),
+    lectern: () => this.windowView === 'lectern',
+  });
   private openerWasClosed = false;
   private stopAccept?: () => void;
 
@@ -200,6 +210,7 @@ export class StageHost {
     };
     w.postMessage(init, bridge ? [bridge] : []);
     if (window.opener && generation > 0) requestPort(this.operatorOrigin, this.outputId);
+    this.follow.connect();
     if (this.openerWasClosed) this.post({ t: 'opener', closed: true });
   }
 
@@ -217,6 +228,7 @@ export class StageHost {
         // The host's own hub time (message fades) follows the worker's clock estimate.
         clock.offset = m.view.clockOffset;
         clock.fallback = m.view.clockFallback;
+        clock.far = m.view.clockFar ?? 0;
         this.update({ view: m.view, linkDown: false });
         if (m.view.title) document.title = `ordo · ${m.view.title}`;
         return;
@@ -235,6 +247,12 @@ export class StageHost {
         return;
       case 'close':
         this.close(m.reason);
+        return;
+      case 'hubHere':
+        this.follow.hello();
+        return;
+      case 'pair':
+        void this.follow.onSignal(m.pair);
         return;
     }
   }

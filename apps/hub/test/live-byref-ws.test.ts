@@ -55,7 +55,7 @@ describe('one encoded live state a seq (step 2)', () => {
     const head = JSON.stringify(rest);
     const copy = hub.live.resolvedCopy()!;
     expect(text).toBe(
-      `{"t":"live.state","v":1,"seq":${s.seq},"state":${head.slice(0, -1)},"cues":${JSON.stringify(cues)},"resolved":${Buffer.from(copy.json).toString('utf8')}},"resolvedId":"${copy.id}"}`,
+      `{"t":"live.state","v":1,"seq":${s.seq},"state":${head.slice(0, -1)},"cues":${JSON.stringify(cues)},"resolved":${Buffer.from(copy.json).toString('utf8')}},"resolvedId":"${copy.id}","service":"${hub.live.service}"}`,
     );
     fresh.close();
   });
@@ -89,6 +89,7 @@ describe('one encoded live state a seq (step 2)', () => {
         fromSeq: seqBefore,
         event: { k: 'goLive', resolved: hub.live.state.resolved },
         id: 'again',
+        service: hub.live.service,
       }),
     );
     expect(got).toEqual(want);

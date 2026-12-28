@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { LiveCommand, LiveEvent, type LiveState, type ResolvedPlaylist, Id } from '@ordo/domain';
+import { LiveCommand, LiveEvent, type LiveState, ResolvedPlaylist, type TextClash, Id } from '@ordo/domain';
 import { OrdoApp } from './account-names.ts';
 import type { ItemAccess } from './accounts.ts';
 
 export const PROTOCOL_VERSION = 1;
 
 /** Version of the hub and the browser apps, deployed together from one image. A mismatch on hello means a stale tab. */
-export const APP_VERSION = '0.40.0';
+export const APP_VERSION = '0.41.0';
 
 export const Role = z.enum(['operate', 'edit', 'output', 'stage']);
 export type Role = z.infer<typeof Role>;
@@ -31,6 +31,8 @@ export const OutputHealth = z.object({
   mediaDurationMs: z.number().optional(),
   error: z.string().optional(),
   appVersion: z.string().optional(),
+  /** This page is saved in the browser it runs in: it opens there without the hub (design/42 step 3). */
+  saved: z.boolean().optional(),
   bus: z.enum(['hub', 'fallback']).optional(),
   /** Recent log lines of this window (newest last), for the operator's diagnostics panel. */
   recentLog: z.array(z.string().max(300)).max(50).optional(),
@@ -172,6 +174,20 @@ export const HealthMsg = z.object({
   v: z.literal(PROTOCOL_VERSION),
   health: OutputHealth,
 });
+/**
+ * Pairing, through the hub. A stage page says it is `here`, and which booths it holds a key of; a booth asks `who` is
+ * there, and sends an `offer`, with a new `key` where the page has none; the page answers it. `forget`: no longer.
+ */
+export const PairSignal = z.object({
+  k: z.enum(['here', 'who', 'offer', 'answer', 'forget']),
+  device: z.string().max(40).optional(),
+  booth: z.string().max(40).optional(),
+  booths: z.array(z.string().max(40)).max(50).optional(),
+  view: z.literal('lectern').optional(),
+  code: z.string().max(1000).optional(),
+  key: z.string().max(100).optional(),
+});
+export type PairSignal = z.infer<typeof PairSignal>;
 export const RtcSignal = z.object({
   t: z.literal('rtc.signal'),
   v: z.literal(PROTOCOL_VERSION),
@@ -179,11 +195,30 @@ export const RtcSignal = z.object({
   from: z.string().optional(),
   sdp: z.any().optional(),
   ice: z.any().optional(),
+  /** Between Booth and a stage page that is to follow it without the hub (design/42 step 12), not the program view. */
+  pair: PairSignal.optional(),
 });
 export const AdoptMsg = z.object({
   t: z.literal('live.adopt'),
   v: z.literal(PROTOCOL_VERSION),
   state: z.any(),
+  force: z.boolean().optional(),
+  /**
+   * The hub's service this computer went on with, from this seq (design/42): when nobody did anything in it on the hub
+   * since, the state that comes is the newer one, however far a loop moved on there by itself.
+   */
+  taken: z.object({ service: Id, seq: z.number().int() }).optional(),
+});
+
+/**
+ * A service this computer went on with while the hub was away has ended here (design/42 §5 step 1): the hub ends its own
+ * copy, when it is still that service and nobody has used it since `seq`. `force`: somebody was asked, and ends it anyway.
+ */
+export const EndTakenMsg = z.object({
+  t: z.literal('live.endTaken'),
+  v: z.literal(PROTOCOL_VERSION),
+  service: z.string().min(1).max(200),
+  seq: z.number().int(),
   force: z.boolean().optional(),
 });
 
@@ -209,6 +244,7 @@ export const ClientMessage = z.discriminatedUnion('t', [
   HealthMsg,
   RtcSignal,
   AdoptMsg,
+  EndTakenMsg,
   PreviewMsg,
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
@@ -239,6 +275,8 @@ export type LiveStateMsg = {
   state: LiveState;
   /** The id of the running service's resolved copy (SHA-256 of its bytes), while a service is live. */
   resolvedId?: string;
+  /** Which service this is: the hub gives each one an id. An operator ends by it what ended without the hub. */
+  service?: string;
 };
 export type LiveDeltaMsg = {
   t: 'live.delta';
@@ -249,7 +287,30 @@ export type LiveDeltaMsg = {
   id?: string;
   /** A goLive's: the id of the copy `event.resolved` carries (SHA-256 of its bytes). */
   resolvedId?: string;
+  /** A goLive's: the id of the service it began (`LiveStateMsg.service`). */
+  service?: string;
 };
+/** POST /service-fixes: what somebody else changed since, so that it stays as they left it. `gone`: the deck is. */
+export type LeftOutTexts = {
+  deckId: string;
+  title: string;
+  why: 'changed' | 'gone' | 'view';
+  rev?: number;
+  texts: TextClash[];
+};
+export type ServiceFixesRes = { left: LeftOutTexts[] };
+/** A service that a computer ran by itself, for the hub's list (design/42 step 11). `copy`: what it showed at the end. */
+export const HeldService = z
+  .object({
+    id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+    startedAt: z.number().int().positive(),
+    endedAt: z.number().int().positive(),
+    copy: ResolvedPlaylist,
+  })
+  .strict();
+export type HeldService = z.infer<typeof HeldService>;
+/** The answer to `live.endTaken`. `ended`: it is over; `other`: it was already; `used`: somebody used it since. */
+export type LiveEndedMsg = { t: 'live.ended'; v: 1; service: string; result: 'ended' | 'other' | 'used' };
 export type LiveAck = { t: 'live.ack'; v: 1; id: string; seq?: number; rejected?: string };
 export type LibraryDelta = {
   t: 'library.delta';
@@ -303,6 +364,7 @@ export type ServerMessage =
   | LiveStateMsg
   | LiveDeltaMsg
   | LiveAck
+  | LiveEndedMsg
   | LibraryDelta
   | HealthSummary
   | Bye
@@ -372,7 +434,15 @@ export type FallbackFileResponse = {
   blob?: Blob;
   error?: string;
 };
-export type FallbackHub = { t: 'fallback.hub'; v: 1; hubUp: boolean; hold?: boolean; hubRefused?: boolean };
+export type FallbackHub = {
+  t: 'fallback.hub';
+  v: 1;
+  hubUp: boolean;
+  /** The operator's clock, for a stage page on another computer. */
+  operatorMs?: number;
+  hold?: boolean;
+  hubRefused?: boolean;
+};
 export type FallbackMessage =
   | FallbackHello
   | FallbackReady

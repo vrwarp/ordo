@@ -349,6 +349,7 @@ const ASKS: Record<string, Asks> = {
   'GET /jobs/:id': on((t) => `/jobs/${t.job}`),
   'GET /bible': nothing,
   'GET /bible/credits': nothing,
+  'GET /bible/text': nothing,
   'GET /bible/passage': () => [{ path: '/bible/passage?translation=none&ref=x' }],
   'PUT /bible/keys': () => [{ json: {} }],
   // ---- settings, files, the hub ----
@@ -366,6 +367,17 @@ const ASKS: Record<string, Asks> = {
     ['general', 'looks'].map((k) => ({ path: `/settings/${k}/revisions` })),
   'POST /settings/:key/restore/:rev': () => [{ path: '/settings/general/restore/9999' }],
   // What was changed live in a deck that is not theirs: nothing is said and nothing is saved.
+  // A record of what a computer showed: what of it is private is left out when it is read (`GET /services/:id`).
+  'POST /services': (t) => [
+    {
+      json: {
+        id: 'held-1',
+        startedAt: 1,
+        endedAt: 2,
+        copy: { playlist: { id: t.deck, name: 'x', items: [] } },
+      },
+    },
+  ],
   'POST /service-fixes': (t) => [
     {
       json: {
@@ -375,6 +387,8 @@ const ASKS: Record<string, Asks> = {
   ],
   'POST /outputs/:id/token/rotate': on((t) => `/outputs/${t.deck}/token/rotate`),
   'GET /files/:hash': (t) => [t.picture, t.fontFile, t.head, t.page].map((h) => ({ path: `/files/${h}` })),
+  'POST /files/kept': () => [{ body: file('file', 'x', () => Buffer.from('not a PowerPoint')) }],
+  'POST /files/have': (t) => [{ json: { hashes: [t.picture, t.fontFile, t.head, t.page] } }],
   'PUT /files/slide/:hash': (t, c) => [
     { path: `/files/slide/${c.slides.pages.pages[0]!.name}`, json: c.slides.pages.pages[0]!.page },
     { path: `/files/slide/${t.head}`, json: { ...c.slides.pages.head, pages: [t.page] } },
@@ -398,6 +412,17 @@ const ASKS: Record<string, Asks> = {
   'GET /internal/golive/:playlistId': (t, c) => [
     { path: `/internal/golive/${c.sunday}` },
     { path: `/internal/golive/${t.deck}` },
+  ],
+  // A service of the live process: what of it is not shared with Booth is not in the answer.
+  'POST /internal/golive': (t) => [
+    {
+      json: {
+        id: 'x',
+        rev: 1,
+        name: 'x',
+        items: [{ id: 'i', kind: 'presentation', presentationId: t.deck }],
+      },
+    },
   ],
   'POST /internal/service': (t) => [
     {

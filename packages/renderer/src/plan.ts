@@ -459,7 +459,7 @@ export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {
     if (c && m && f) {
       const cue = state.cues[c.cueIndex];
       const was = state.held && c.cueIndex === state.live ? state.held.cueIndex : c.cueIndex;
-      const key = `md|${was}|${m.id}|${f.hash}`;
+      const key = `md|${c.keyCue ?? was}|${m.id}|${f.hash}`;
       const inSlide = c.objectId ? inSlideFor(c, m, plan.slide.desc, look) : undefined;
       if (inSlide && plan.slide.desc) {
         const size = (m.width ?? 0) > 0 && (m.height ?? 0) > 0 ? { w: m.width, h: m.height } : {};

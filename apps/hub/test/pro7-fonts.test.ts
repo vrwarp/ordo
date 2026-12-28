@@ -10,7 +10,7 @@ import type { Job } from '@ordo/protocol';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { GOOGLE_FONTS } from '../src/fonts/google.ts';
 import { importPro7Batched, type Pro7Result } from '../src/imports.ts';
-import { pro7FontReport } from '../src/pro7Fonts.ts';
+import { pro7FontReport } from '@ordo/local-hub/pro7Fonts.ts';
 import { type Client, EDIT_PIN, login, song, startHub, type TestHub } from './helpers.ts';
 
 const box = (family: string, fallbackFonts?: string[], runFamily?: string): TextObject => ({

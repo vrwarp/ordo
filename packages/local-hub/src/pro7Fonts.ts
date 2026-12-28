@@ -1,7 +1,7 @@
 /**
  * What a ProPresenter import says about its fonts (design/20 "ProPresenter 7"): the families its text uses that
  * the library lacks, one log line per family whatever the number of slides, and the lists the import card reads.
- * Shared with the demo's service-worker hub (apps/demo/src/hub.ts), so nothing here may need Node.
+ * Shared with the demo's service-worker hub (this package), so nothing here may need Node.
  */
 import { drawnWithItself, type Presentation } from '@ordo/domain';
 import type { Pro7FontUse } from '@ordo/importers';

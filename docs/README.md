@@ -91,6 +91,7 @@ an ADR.
 | [design/39-rooms-and-versions.md](design/39-rooms-and-versions.md)                                     | Step 0 built, the rest planned. Several services and people at once: pinned versions instead of the lock, rooms, and what is shared and versioned                                                                                                         |
 | [design/40-importing-again-and-playlist-folders.md](design/40-importing-again-and-playlist-folders.md) | Importing what is there already (keep both, or overwrite), a trash that never loses what it has, and playlist folders inside each other                                                                                                                   |
 | [design/41-music-playlists.md](design/41-music-playlists.md)                                           | Built. Songs in an order for the loops before and after a service: Library > Music, Pre-service and Post-service, Next song and Fade out music in Live                                                                                                    |
+| [design/42-running-without-the-hub.md](design/42-running-without-the-hub.md)                           | Built. Booth as a mini-hub for a weekend without the hub: one live core shared with the hub, changes that wait for it, PowerPoint with videos, a spare laptop, iPads that follow, and every journey as a test                                             |
 
 ## Glossary
 

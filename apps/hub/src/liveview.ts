@@ -1,11 +1,10 @@
 import {
   deckIdsOf,
   type GoLiveInputs,
-  mapDecks,
   type Media,
   type Playlist,
-  type PlaylistItem,
   type ResolvedPlaylist,
+  withoutDecks,
   withMusic,
 } from '@ordo/domain';
 import type { Library } from './library.ts';
@@ -65,8 +64,7 @@ export function liveFiles(
 
 /** What Go live reads of a playlist: the playlist without the decks this service goes without, and which rows those were. */
 export type ServicePlaylist = { playlist: Playlist; leftOut: NonNullable<GoLiveInputs['leftOut']> };
-type LeftOutRow = NonNullable<GoLiveInputs['leftOut']>[number];
-export type WhyLeftOut = LeftOutRow['why'];
+export type WhyLeftOut = NonNullable<GoLiveInputs['leftOut']>[number]['why'];
 
 /**
  * The playlist as a service takes it (design/34 §4.4), the one place that decides it, for both process modes. On a hub
@@ -80,8 +78,14 @@ export function servicePlaylist(
   playlistId: string,
 ): ServicePlaylist | undefined {
   const stored = lib.playlists.get(playlistId);
-  if (!stored) return undefined;
-  const playlist = withMusic(stored, lib.getSetting('music'));
+  return stored && boothRows(lib, withMusic(stored, lib.getSetting('music')));
+}
+
+/** The rows of a playlist that Booth may show. */
+export function boothRows(
+  lib: Pick<Library, 'presentations' | 'access'>,
+  playlist: Playlist,
+): ServicePlaylist {
   return withoutDecks(playlist, (id) => whyLeftOut(lib.access, (deck) => lib.presentations.has(deck), id));
 }
 
@@ -95,25 +99,7 @@ export function whyLeftOut(
   return stored(deck) ? 'not_shared' : 'gone';
 }
 
-/** A playlist without the rows whose deck has a reason to be left out, and which rows those were. */
-export function withoutDecks<T>(
-  playlist: T,
-  why: (deck: string) => WhyLeftOut | undefined,
-): { playlist: T; leftOut: LeftOutRow[] } {
-  const items = (playlist as { items?: unknown } | null | undefined)?.items;
-  const leftOut: LeftOutRow[] = [];
-  if (!Array.isArray(items)) return { playlist, leftOut };
-  // Of a loop only what it may not have goes (design/37), and the loop with the last of it.
-  const kept = (items as PlaylistItem[]).flatMap((it) => {
-    const now = mapDecks(it, (d) => {
-      const left = why(d.presentationId);
-      if (left) leftOut.push({ itemId: String(d.id).slice(0, 200), why: left });
-      return left ? undefined : d;
-    });
-    return now === undefined ? [] : [now];
-  });
-  return { playlist: leftOut.length ? { ...playlist, items: kept } : playlist, leftOut };
-}
+export { withoutDecks };
 
 /** The presentations a stored (unvalidated) playlist names, once each, in order. */
 export function playlistPresentationIds(playlist: unknown): string[] {
