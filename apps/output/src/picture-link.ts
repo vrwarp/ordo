@@ -421,17 +421,7 @@ export class PictureLink implements PictureClient {
   arm(s: PicturedSlide | undefined): void {
     const a = this.armed;
     if (a && (!s || a.cue !== s.cue || a.s.pictureKey !== s.pictureKey)) {
-      const keys = [a.s.pictureKey, standInKey(a.s.fallbackKey)].filter((k) => !this.stack.has(k));
-      if (keys.length && (!this.e || this.e.s.pictureKey !== a.s.pictureKey)) {
-        this.d.postAsset({ t: 'cancel', keys });
-        this.d.trace.emit({
-          kind: 'pcancel',
-          key: a.s.pictureKey,
-          cue: a.cue,
-          job: a.picJob,
-          jobKind: 'picture',
-        });
-      }
+      if (!this.e || this.e.s.pictureKey !== a.s.pictureKey) this.cancelArmed(a);
       this.armed = undefined;
     }
     if (!s || this.failed.has(s.pictureKey) || (this.e && this.e.cue === s.cue)) return;
@@ -467,6 +457,20 @@ export class PictureLink implements PictureClient {
       x.picJob = this.sendPicture(s, 'armed', 0);
   }
 
+  /** Cancel the armed cue's picture and stand-in (those not held). */
+  private cancelArmed(a: { cue: number; s: PicturedSlide; picJob: number }): void {
+    const keys = [a.s.pictureKey, standInKey(a.s.fallbackKey)].filter((k) => !this.stack.has(k));
+    if (!keys.length) return;
+    this.d.postAsset({ t: 'cancel', keys });
+    this.d.trace.emit({
+      kind: 'pcancel',
+      key: a.s.pictureKey,
+      cue: a.cue,
+      job: a.picJob,
+      jobKind: 'picture',
+    });
+  }
+
   /** Pictures turned off (the gate or a lost hub answer): cancel what is out, stop the timers, once. */
   off(): void {
     if (this.e) this.supersede(this.e);
@@ -486,6 +490,14 @@ export class PictureLink implements PictureClient {
 
   private newGo(s: PicturedSlide): LiveEntry {
     const old = this.e;
+    // A jump: the armed cue is not the one that goes live. Its picture is cancelled before the older live one's (whose
+    // cancel frees the picture slot, Q151) and before the new jobs are sent: else the slot starts it, a decode nobody
+    // wants, and the new live picture waits behind it until its cancel is read.
+    const next = this.armed;
+    if (next && next.cue !== s.cue && next.s.pictureKey !== s.pictureKey) {
+      this.cancelArmed(next);
+      this.armed = undefined;
+    }
     if (old) this.supersede(old);
     let go: number;
     if (this.stamped?.cue === s.cue) go = this.stamped.go;
