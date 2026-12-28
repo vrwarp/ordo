@@ -5,6 +5,7 @@ import {
   FileRef,
   Font,
   Id,
+  ItemBand,
   Look,
   Media,
   type MediaOnEnd,
@@ -405,6 +406,13 @@ export type LiveState = {
    * may not have the fix, and then somebody is told. Cleared at End service.
    */
   fixedTexts?: { presentationId: Id; slideId: Id; objectId: Id }[];
+  /**
+   * The band rehearses (prd/16 REH-1): the stage and the charts follow, and the audience's screens stay as they were,
+   * unless `audience`. It does not count as played.
+   */
+  rehearsal?: { audience?: true };
+  /** The songs that were on the screens in this service, in the order they came, each item once (PLAN-5). */
+  played?: { item: Id; song: Id; at: number }[];
 };
 
 /** Hub ms; clients derive it from a clock-offset estimate, so it need not be an integer. */
@@ -501,6 +509,12 @@ const CLIENT_EVENTS = [
   z.object({ k: z.literal('item.arrange'), itemId: Id, sections: z.array(Id).max(500).nullable() }).strict(),
   /** ADR 0015: set per-service hidden slides on an off-air presentation item while live. */
   z.object({ k: z.literal('item.hideSlides'), itemId: Id, hiddenSlides: z.array(Id).max(2000) }).strict(),
+  /** What the plan says of a song for the band (prd/16 LIVE-1): its key, a note. Nothing on the screens changes. */
+  z.object({ k: z.literal('item.band'), itemId: Id, band: ItemBand.nullable() }).strict(),
+  /** A rehearsal, or the real thing from the same slide on (REH-2, REH-4). */
+  z.object({ k: z.literal('rehearse'), on: z.boolean(), at }).strict(),
+  /** The audience's screens join a rehearsal, or leave it. */
+  z.object({ k: z.literal('rehearse.audience'), on: z.boolean(), at }).strict(),
   /** ADR 0015: text-only typo hotfix on an off-air native text slide while live. */
   z
     .object({

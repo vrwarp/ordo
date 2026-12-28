@@ -14,6 +14,7 @@ COPY apps/hub/package.json apps/hub/
 COPY apps/operator/package.json apps/operator/
 COPY apps/output/package.json apps/output/
 COPY apps/stage/package.json apps/stage/
+COPY apps/band/package.json apps/band/
 COPY apps/demo/package.json apps/demo/
 COPY packages ./packages
 COPY tools/soak/package.json tools/soak/
@@ -65,6 +66,7 @@ COPY --from=build --chown=node:node /src/apps/hub/dist /app/apps/hub/dist
 COPY --from=build --chown=node:node /src/apps/operator/dist /app/apps/operator/dist
 COPY --from=build --chown=node:node /src/apps/output/dist /app/apps/output/dist
 COPY --from=build --chown=node:node /src/apps/stage/dist /app/apps/stage/dist
+COPY --from=build --chown=node:node /src/apps/band/dist /app/apps/band/dist
 RUN mkdir -p /data && chown node:node /data
 ENV NODE_ENV=production \
     ORDO_DATA=/data \

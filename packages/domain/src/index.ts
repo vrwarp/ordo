@@ -58,3 +58,8 @@ export * from './playlistMerge.ts';
 export * from './rooms.ts';
 export * from './stageTimer.ts';
 export * from './music.ts';
+export * from './band.ts';
+export * from './bandLive.ts';
+export * from './bandName.ts';
+export * from './bandRoom.ts';
+export * from './bandDocs.ts';

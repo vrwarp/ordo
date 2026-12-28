@@ -17,6 +17,7 @@ import {
   withTaken,
   type LiveState,
   type Playlist,
+  bandRecordOf,
   type Presentation,
   type Output,
   quarantinePresentation,
@@ -1237,6 +1238,7 @@ export class LiveService {
     const { playlist, decks } = this.saved;
     const fixes = liveFixesOf(now, {
       playlist: playlist?.was ?? was?.playlist,
+      rehearsal: !!this.state.rehearsal,
       deck: (id) => decks.get(id)?.was ?? was?.presentations[id],
       untouched: (id) => !decks.has(id) && !!was && sameDeck(now.presentations, was.presentations, id),
     });
@@ -1260,7 +1262,13 @@ export class LiveService {
     } catch (e) {
       this.log.error({ err: (e as Error).message }, 'could not keep what the service showed');
     }
-    this.aside.tell({ t: 'end', id, at: this.now(), ...(who ? { by: nameOf(who) } : {}) });
+    this.aside.tell({
+      t: 'end',
+      id,
+      at: this.now(),
+      ...(who ? { by: nameOf(who) } : {}),
+      band: bandRecordOf(this.state, this.saved.playlist?.was ?? this.wentLive?.playlist),
+    });
   }
 
   /**

@@ -13,6 +13,8 @@ export const LIVE_API_PATHS = new Set([
   '/cache/manifest',
   '/actions',
   '/health',
+  '/band/live',
+  '/band/live/say',
 ]);
 /**
  * Signing in and out (booth.ts): a locked booth opens while the library restarts. Only as they are posted: anything else

@@ -39,10 +39,13 @@ import {
   type LiveDiag,
   registerApiNotFound,
   registerLibraryApi,
+  type LiveApiCtx,
   registerLiveApi,
 } from './routes.ts';
+import { registerBandLive } from './bandlive.ts';
 import { BENCH_PAGE_ON, registerBenchPage } from './benchPage.ts';
 import { registerAccountRoutes } from './routes-accounts.ts';
+import { registerBandRoutes } from './routes-band.ts';
 import { registerBoothRoutes } from './routes-booth.ts';
 import { registerShareRoutes } from './routes-shares.ts';
 import { startTrash } from './trash.ts';
@@ -362,7 +365,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   };
   // Hub health reports the library snapshot's size (design/27 §3.4), measured at most every 5 s.
   const libStats = new LibraryStatsCache(lib, log);
-  registerLiveApi(app, {
+  const liveCtx: LiveApiCtx = {
     cfg,
     auth,
     live,
@@ -394,12 +397,15 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
         fonts: outputFonts(lib.drawnFonts(), s.looks, (f) => lib.namesFontFamily(f)),
       };
     },
-  });
+  };
+  registerLiveApi(app, liveCtx);
+  registerBandLive(app, liveCtx);
   live.aside.onJobs((job) => saveAside(libCtx, job));
   registerLibraryApi(app, libCtx);
   registerAccountRoutes(app, libCtx);
   registerBoothRoutes(app, libCtx);
   registerShareRoutes(app, libCtx);
+  registerBandRoutes(app, libCtx);
   registerApiNotFound(app);
   // d/svc 11 (`BENCH_PAGE_ON`): the venue bench page, operate sessions only; off, no route.
   if (cfg.benchPage ?? BENCH_PAGE_ON) registerBenchPage(app);

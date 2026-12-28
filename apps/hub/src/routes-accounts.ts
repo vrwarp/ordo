@@ -452,6 +452,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
       () => {
         const p = people.remove(id);
         sharing.endLinksOf(id);
+        lib.band.personGone(id);
         return p;
       },
     );

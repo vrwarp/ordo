@@ -644,6 +644,32 @@ CREATE TABLE IF NOT EXISTS taken_changes (
 CREATE INDEX IF NOT EXISTS taken_changes_at ON taken_changes (taken_at);
 `,
   },
+  {
+    version: 33,
+    name: 'band',
+    // What the band keeps beside songs and plans (design/44). `owner`: a person's id, 'device:<id>' where the hub has no
+    // accounts, or '' for everybody. `band_played` outlives the record of its service (prd/16 PLAN-6); `gone`: taken out
+    // by hand, `service_id` starts with 'hand:' for one that was added so. An older build ignores all of it.
+    sql: `
+CREATE TABLE IF NOT EXISTS band_docs (
+  owner TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, at INTEGER NOT NULL,
+  by TEXT, by_id TEXT, json TEXT NOT NULL, gone INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (owner, kind, id)) STRICT;
+CREATE TABLE IF NOT EXISTS band_played (
+  service_id TEXT NOT NULL, item TEXT NOT NULL, song TEXT NOT NULL, title TEXT NOT NULL, key TEXT, at INTEGER NOT NULL,
+  streamed INTEGER, gone INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (service_id, item)) STRICT;
+CREATE INDEX IF NOT EXISTS band_played_song ON band_played (song, at);
+CREATE INDEX IF NOT EXISTS band_played_at ON band_played (at);
+CREATE TABLE IF NOT EXISTS band_records (
+  service_id TEXT PRIMARY KEY, playlist_id TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, rehearsal INTEGER NOT NULL DEFAULT 0,
+  json TEXT NOT NULL, settled TEXT NOT NULL DEFAULT '[]') STRICT;
+CREATE TABLE IF NOT EXISTS band_codes (
+  id TEXT PRIMARY KEY, secret_hash TEXT NOT NULL, kind TEXT NOT NULL, plan TEXT, person TEXT, role TEXT, name TEXT NOT NULL,
+  pdfs INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS band_devices (
+  id TEXT PRIMARY KEY, person TEXT, name TEXT NOT NULL, instrument TEXT, code TEXT, last INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT '[]', gone INTEGER NOT NULL DEFAULT 0) STRICT;
+`,
+  },
 ];
 
 /**

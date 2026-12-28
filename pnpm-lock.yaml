@@ -33,6 +33,37 @@ importers:
         specifier: 3.2.7
         version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(tsx@4.23.15)
 
+  apps/band:
+    dependencies:
+      '@ordo/client':
+        specifier: workspace:*
+        version: link:../../packages/client
+      '@ordo/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@ordo/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      '@vitejs/plugin-react':
+        specifier: ^5.2.0
+        version: 5.2.0(vite@7.3.7(@types/node@24.19.4)(jiti@2.7.0)(tsx@4.23.15))
+      vite:
+        specifier: ^7.3.7
+        version: 7.3.7(@types/node@24.19.4)(jiti@2.7.0)(tsx@4.23.15)
+
   apps/demo:
     dependencies:
       '@ordo/domain':

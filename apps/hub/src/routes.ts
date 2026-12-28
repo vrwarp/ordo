@@ -538,7 +538,7 @@ async function receiveOrDrop(
   return undefined;
 }
 
-async function readMultipart(
+export async function readMultipart(
   hub: Ctx,
   req: FastifyRequest,
   opts: { maxFiles?: number; limit?: number; optional?: Record<string, number> } = {},

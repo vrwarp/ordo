@@ -2,6 +2,7 @@
 //   site/            the operator app (ORDO_DEMO=1)
 //   site/output/     the output window
 //   site/stage/      the stage window
+//   site/band/       the musicians' page
 //   site/ipad-test/  what the band's iPads can do (tools/ipad-test), a page by itself
 //   site/hub-sw.js   the demo hub service worker (src/hub-sw.ts)
 //   site/demo/       the sample service, made by the real hub (scripts/seed.ts; needs `pnpm build` first)
@@ -48,6 +49,7 @@ const app = (name, outDir, empty, dir = join(repo, 'apps', name)) => {
 app('operator', out, true);
 app('output', join(out, 'output'), true);
 app('stage', join(out, 'stage'), true);
+app('band', join(out, 'band'), true);
 app('ipad-test', join(out, 'ipad-test'), true, join(repo, 'tools/ipad-test'));
 
 await build({

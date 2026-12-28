@@ -51,8 +51,9 @@ import { LIBRARY_APPLIED_WAIT_MS, localUrl, proxied, waitForPort } from './livep
 import { type FileEntry, liveFiles, type WhyLeftOut, whyLeftOut } from './liveview.ts';
 import { createLogger, LogRing } from './log.ts';
 import { createProxy, type Proxy as HubProxy } from './proxy.ts';
-import { registerLiveApi } from './routes.ts';
+import { type LiveApiCtx, registerLiveApi } from './routes.ts';
 import { isActiveMime, sendFile } from './send.ts';
+import { registerBandLive } from './bandlive.ts';
 import { BENCH_PAGE_ON, registerBenchPage } from './benchPage.ts';
 import { StaticApps } from './static.ts';
 import { parseCookies, SocketHub } from './ws.ts';
@@ -451,7 +452,7 @@ export async function createLiveProcess(
   live.aside.onJobs((job) => link.tellLibrary(job));
   link.onUp(() => void live.aside.flush());
 
-  registerLiveApi(app, {
+  const liveCtx: LiveApiCtx = {
     cfg,
     auth,
     live,
@@ -484,7 +485,9 @@ export async function createLiveProcess(
       budgetLimitBytes: libraryStats?.budgetLimitBytes,
       budgetUsedBytes: libraryStats?.budgetUsedBytes,
     }),
-  });
+  };
+  registerLiveApi(app, liveCtx);
+  registerBandLive(app, liveCtx);
   app.route({
     method: 'GET',
     url: '/api/v1/files/:hash',

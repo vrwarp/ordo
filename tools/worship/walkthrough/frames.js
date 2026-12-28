@@ -887,7 +887,7 @@ const F = {
   'W16.a': () =>
     well(
       { order: 'I V1 C V2 C C In V3 C', new: [5], on: 2 },
-      say('From the next time through: chorus twice.'),
+      say('From the next section on: chorus twice.', ['Take it back']),
     ),
   'W16.b': () => booth({ at: 2 }, say('Grace put a chorus after verse 2.', ['Keep it', 'Take it back'])),
   'W16.c': () => well({ order: 'I V1 C V2 C C In V3 C', new: [5] }),

@@ -57,6 +57,7 @@ import {
   roomIds,
 } from './routes.ts';
 import { registerAccountRoutes } from './routes-accounts.ts';
+import { registerBandRoutes } from './routes-band.ts';
 import { registerBoothRoutes } from './routes-booth.ts';
 import { registerShareRoutes } from './routes-shares.ts';
 import { startTrash } from './trash.ts';
@@ -354,6 +355,7 @@ export async function createLibraryProcess(
   registerAccountRoutes(app, ctx);
   registerBoothRoutes(app, ctx);
   registerShareRoutes(app, ctx);
+  registerBandRoutes(app, ctx);
   // Read-your-writes through the live process: every answer to a write carries the library sequence after
   // it, and the live proxy holds that answer until the live process has applied the changes up to it
   // (its context copy refreshed, the delta broadcast). A PUT /settings/looks followed at once by an

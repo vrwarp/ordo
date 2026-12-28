@@ -24,7 +24,7 @@ export function handOverOldFixes(give: (list: unknown) => void): void {
 }
 
 /** The service of `snap` ends: words fixed in a deck that Booth may only view go no further, which is said. */
-export function serviceEnded(snap: ResolvedPlaylist): void {
+export function serviceEnded(snap: ResolvedPlaylist, rehearsal: boolean): void {
   const lib = useLibrary.getState().data;
   const at = <T extends { id: string; rev: number }>(list: readonly T[], id: string, rev: number) =>
     list.find((x) => x.id === id && x.rev === rev);
@@ -32,6 +32,7 @@ export function serviceEnded(snap: ResolvedPlaylist): void {
   const fixes = liveFixesOf(snap, {
     playlist: at(lib.playlists, playlist.id, playlist.rev),
     deck: (id) => at(lib.presentations, id, presentations[id]?.rev ?? -1),
+    rehearsal,
   });
   const viewed = fixes?.decks.filter((d) => !mayEdit(accessTo(lib, 'presentations', d.id))) ?? [];
   if (viewed.length)

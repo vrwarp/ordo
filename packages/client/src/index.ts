@@ -1,5 +1,6 @@
 export * from './env.ts';
 export * from './api.ts';
+export * from './bandTalk.ts';
 export * from './emitter.ts';
 export * from './clock.ts';
 export * from './copies.ts';

@@ -162,6 +162,7 @@ const TAKE_SHOW_MS = 15_000;
 const WAITS_WHILE_HELD: ReadonlySet<string> = new Set([
   'item.skip',
   'item.arrange',
+  'item.band',
   'item.hideSlides',
   'slide.editText',
 ]);
@@ -1536,6 +1537,7 @@ export class CoreEngine {
     if (!s?.state.resolved || this.core.authority !== 'hub') return;
     this.onEndedHere({
       snap: settleTextEdits(s.state, true).resolved ?? s.state.resolved,
+      rehearsal: !!s.state.rehearsal,
       began: s.began ?? { was: {} },
       ...(s.taken ? { taken: s.taken } : {}),
     });
@@ -1657,7 +1659,7 @@ export class CoreEngine {
   }
 
   /** A service ended here: what was fixed in it counts at once, and waits for the hub with the end of it. */
-  private onEndedHere({ snap, began, taken }: EndedHere): void {
+  private onEndedHere({ snap, rehearsal, began, taken }: EndedHere): void {
     if (this.role !== 'operate') return;
     const { data } = this;
     const at = <T extends { id: string; rev: number }>(list: readonly T[], id: string, rev: number) =>
@@ -1666,6 +1668,7 @@ export class CoreEngine {
     const fixes = liveFixesOf(snap, {
       playlist: at(data.playlists, snap.playlist.id, snap.playlist.rev),
       deck: (id) => at(data.presentations, id, snap.presentations[id]?.rev ?? -1),
+      rehearsal: !!rehearsal,
     });
     const full = fixes && {
       ...fixes,

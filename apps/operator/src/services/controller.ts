@@ -488,9 +488,10 @@ export class Controller {
   }
   endService(): void {
     // Text fixes still waiting for their slide to leave the screens (it was on air to the end) are saved too.
-    const snap = settleTextEdits(useLive.getState().state, true).resolved;
+    const { state } = useLive.getState();
+    const snap = settleTextEdits(state, true).resolved;
     this.call('endService');
-    if (snap) serviceEnded(snap);
+    if (snap) serviceEnded(snap, !!state.rehearsal);
   }
   sendMessage(text: string, ttlMs?: number): void {
     const t = text.trim();

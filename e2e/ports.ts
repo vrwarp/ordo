@@ -559,6 +559,12 @@ export const PORT_TABLE = {
   journeys: { offset: 865, count: 32, spec: 'journeys.spec.ts', what: '2k the network, 2k+1 hub' },
   'music-playlists': { offset: 766, count: 1, spec: 'music-playlists.spec.ts', what: 'hub' },
   worship: { offset: 27, count: 2, spec: 'worship.spec.ts', what: '0 the demo as Pages serves it, 1 hub' },
+  'worship-live': {
+    offset: 133,
+    count: 2,
+    spec: 'worship-live.spec.ts',
+    what: '0 hub, 1 the pretend Google (e2e/bandweek.ts)',
+  },
   'guest-decks': { offset: 767, count: 1, spec: 'guest-decks.spec.ts', what: 'hub' },
 } as const satisfies Record<string, Row>;
 

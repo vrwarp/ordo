@@ -285,9 +285,12 @@ import { APP_VERSION } from './index.ts';
 // home (`HeldService`) and pairing an iPad (`rtc.signal`'s `pair`).
 // 0.42.0 for songs with chords (design/43): `Section.chart`, `meta.time` and `meta.capo`, which a 0.41.0 tab would strip when
 // it saves a song.
+// 0.43.0 for the band (design/44): `Presentation.pdf` and `pdfs`, `PlaylistItem.band` and `Playlist.band`, which a 0.42.0 tab
+// would strip when it saves; the events `item.band`, `rehearse` and `rehearse.audience`; an order of sections for the song
+// that is on.
 const RECORDED = {
-  version: '0.42.0',
-  digest: 'ca818af2c3c0e190ae01ade71302c2f05a246af2e46dd8dbdb64069ff4eb961e',
+  version: '0.43.0',
+  digest: 'bf61b9263f608aeb1c26d4d6601c63189900985fe352f1ac69fc315c4859396b',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
@@ -296,6 +299,9 @@ const SHARED = [
   'packages/live-state/src/actions.ts',
   'packages/live-state/src/invariants.ts',
   'packages/live-state/src/carry.ts',
+  'packages/domain/src/band.ts',
+  'packages/domain/src/bandLive.ts',
+  'packages/domain/src/bandRoom.ts',
   'packages/domain/src/chart.ts',
   'packages/domain/src/content.ts',
   'packages/domain/src/cues.ts',

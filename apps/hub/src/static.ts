@@ -4,7 +4,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { notFound } from './errors.ts';
 import { sendFile } from './send.ts';
 
-export type AppName = 'operator' | 'output' | 'stage' | 'decks';
+export type AppName = 'operator' | 'output' | 'stage' | 'decks' | 'band';
 
 /** Which app a request is for: by host label under the venue domain, else by path prefix. */
 export function appFor(
@@ -16,8 +16,12 @@ export function appFor(
     .toLowerCase()
     .replace(/:\d+$/, '')
     .replace(/^\[|\]$/g, '');
+  // The band's page is at Booth's address, so that one sign-in is for both (design/44 §1).
+  const inBand = path === '/band' || path.startsWith('/band/');
   if (domain && hostname.endsWith(`.${domain}`)) {
     const label = hostname.slice(0, -domain.length - 1);
+    if ((label === 'op' || label === 'hub') && inBand)
+      return { app: 'band', prefix: '/band', hostMode: false };
     if (label === 'op' || label === 'hub') return { app: 'operator', prefix: '', hostMode: true };
     // Decks (design/31): the operator's build, and the output app for the audience window of a show, on one origin.
     if (label === 'decks' && path !== '/output' && !path.startsWith('/output/'))
@@ -29,6 +33,7 @@ export function appFor(
     return { app: 'output', prefix: '/output', hostMode: false };
   if (path === '/stage' || path.startsWith('/stage/'))
     return { app: 'stage', prefix: '/stage', hostMode: false };
+  if (inBand) return { app: 'band', prefix: '/band', hostMode: false };
   if (path === '/decks' || path.startsWith('/decks/'))
     return { app: 'decks', prefix: '/decks', hostMode: false };
   return { app: 'operator', prefix: '', hostMode: false };

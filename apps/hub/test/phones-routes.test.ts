@@ -39,11 +39,28 @@ const LIVE_API: Row[] = [
   ['POST', '/api/v1/live/alone', 'operate', 'full', 'booth'],
   ['POST', '/api/v1/actions', 'operate', 'full', 'booth'],
   ['GET', '/api/v1/health', 'public', 'view', 'none'],
+  ['GET', '/api/v1/band/live', 'public', 'view', 'link'],
+  ['POST', '/api/v1/band/live/say', 'public', 'view', 'link'],
 ];
 
 /** The library API (routes.ts registerLibraryApi), in both process models. */
 const LIBRARY_API: Row[] = [
   ['POST', '/api/v1/auth/setup', 'public', 'full', 'none'],
+  ['POST', '/api/v1/band/sync', 'public', 'view', 'link'],
+  ['GET', '/api/v1/band/files/:hash', 'public', 'view', 'link'],
+  ['POST', '/api/v1/band/files', 'edit', 'full', 'filtered'],
+  ['POST', '/api/v1/band/plan', 'public', 'view', 'link'],
+  ['GET', '/api/v1/band/records', 'public', 'view', 'link'],
+  ['POST', '/api/v1/band/records', 'public', 'view', 'link'],
+  ['PUT', '/api/v1/band/records/:id', 'public', 'view', 'link'],
+  ['GET', '/api/v1/band/played', 'edit', 'full', 'booth'],
+  ['POST', '/api/v1/band/played', 'edit', 'full', 'booth'],
+  ['GET', '/api/v1/band/codes', 'public', 'view', 'link'],
+  ['POST', '/api/v1/band/codes', 'public', 'view', 'link'],
+  ['DELETE', '/api/v1/band/codes/:id', 'public', 'view', 'link'],
+  ['POST', '/api/v1/band/open', 'public', 'view', 'link'],
+  ['GET', '/api/v1/band/devices', 'public', 'view', 'link'],
+  ['DELETE', '/api/v1/band/devices/:id', 'admin', 'full', 'none'],
   ['PUT', '/api/v1/auth/pins', 'operate', 'full', 'none'],
   ['GET', '/api/v1/auth/google/start', 'public', 'view', 'none'],
   ['POST', '/api/v1/auth/google/start', 'public', 'view', 'none'],
@@ -321,7 +338,9 @@ describe('route caps: refusals', () => {
     const path = url
       .replace(/:hash/g, '0'.repeat(64))
       .replace(/:[A-Za-z]+/g, 'x')
-      .replace(/\*$/, 'nothing-here');
+      .replace(/\*$/, 'nothing-here')
+      // A stream that would not end.
+      .replace(/band\/live$/, 'band/live?once=1');
     const write = method !== 'GET' && method !== 'HEAD';
     return fetch(`${hub.url}${path}`, {
       method,

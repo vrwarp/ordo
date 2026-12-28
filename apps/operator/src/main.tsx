@@ -1,5 +1,6 @@
 import { DEMO, ensureDemoHub } from '@ordo/client';
 import { createRoot } from 'react-dom/client';
+import './lib/toBand.ts';
 import { App } from './App.tsx';
 import { deviceProfile } from './lib/capabilities.ts';
 import { applyLayout, startLayout, thisIsPhone } from './lib/layout.ts';

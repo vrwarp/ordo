@@ -113,6 +113,9 @@ export async function saveAside(ctx: LibraryApiCtx, job: AsideJob): Promise<Save
   if (!isRecord(job)) return saveLiveFixes(ctx, job);
   if (job.t === 'start') ctx.lib.services.start(job);
   else if (job.t === 'more') ctx.lib.services.more(job);
-  else ctx.lib.services.end(job);
+  else {
+    ctx.lib.services.end(job);
+    if (job.band) ctx.lib.band.record(job.id, job.at, job.band);
+  }
   return {};
 }
