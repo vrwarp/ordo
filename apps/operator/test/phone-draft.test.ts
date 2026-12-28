@@ -73,7 +73,6 @@ class MemoryJournal implements DraftStoreBackend {
 class Hub {
   stored = deck();
   draft?: DeckDraft;
-  live = false;
   away = false;
   refuse?: number;
   sent: string[] = [];
@@ -104,7 +103,6 @@ class Hub {
       return [200, { draftRev: this.draft.draftRev, savedAt: 'now' }];
     }
     if (method === 'PUT') {
-      if (this.live) return no(423, 'locked');
       const b = body as Presentation;
       if (b.rev !== this.stored.rev)
         return no(409, 'conflict', { rev: this.stored.rev, current: this.stored });
@@ -197,22 +195,6 @@ describe('a change on a phone', () => {
     expect(notesOf(hub.stored)).toEqual(['typed', 'two']);
     expect(hub.draft).toBeUndefined();
     expect(useUnsaved.getState().items['pres:d1']).toBeUndefined();
-  });
-
-  it('while the deck is live Done says so, and the draft waits', async () => {
-    hub.live = true;
-    await openWithDraft('d1', deck());
-    note('one', 'typed');
-    await flush('d1');
-    expect(await done('d1')).toBe(false);
-    expect(hub.draft).toBeDefined();
-    expect(useEditor.getState().dirty).toBe(true);
-    expect(
-      useToasts
-        .getState()
-        .list.map((t) => t.text)
-        .join(),
-    ).toContain('Your changes wait');
   });
 
   it('everything undone leaves no draft behind', async () => {

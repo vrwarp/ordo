@@ -5,7 +5,8 @@
 // ready) for <ms> first, like a cold boot on a slow disk. With FIXTURE_STATS=1 the library child reports its
 // size once ready, and the live child logs the size it is given. FIXTURE_PREADD=<marker file> makes the library
 // child announce one picture (`prerender.add`) the first time it is ready (it creates the marker; a restarted library
-// finds it and announces nothing), and the live child logs each one it is given.
+// finds it and announces nothing), and the live child logs each one it is given. A live child behind the front door has its id
+// as a third argument: FIXTURE_CRASH=live:<id> names that one.
 import { existsSync, writeFileSync } from 'node:fs';
 const name = process.argv[3];
 const send = (m) => process.connected && process.send(m);
@@ -41,6 +42,7 @@ setTimeout(() => {
       200,
     );
   }
-  if (process.env.FIXTURE_CRASH === name) setTimeout(() => process.exit(1), 50);
+  if ([name, `${name}:${process.argv[4]}`].includes(process.env.FIXTURE_CRASH))
+    setTimeout(() => process.exit(1), 50);
 }, 20 + startDelay);
 void beat;

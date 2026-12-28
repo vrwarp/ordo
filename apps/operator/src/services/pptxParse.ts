@@ -3,8 +3,8 @@
  * PowerPoint imported as editable slides is parsed in the import worker (`workers/import.worker.ts`), so the
  * hub only checks and stores it. The service never pays for an import:
  *
- * - **Not while live**: with a playlist live the deck is uploaded without a scene (the hub refuses imports
- *   then and says so); no browser CPU is spent next to GO.
+ * - **Not while live**: while this browser runs a service or a show, the deck is uploaded without a scene and the hub
+ *   parses it at a low priority; no browser CPU is spent next to GO.
  * - **In a worker with a deadline**: one worker per parse, terminated when it answers or when
  *   `PARSE_DEADLINE_MS` passes, so a large or crafted deck can neither freeze nor crash the page.
  * - **Any failure falls back**: a timeout, an error, a browser without what the parse needs, a table in a

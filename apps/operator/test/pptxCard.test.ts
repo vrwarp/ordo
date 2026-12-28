@@ -417,7 +417,7 @@ describe('the import report', () => {
     );
     expect(text(legacy)).toContain('Imported as images: text isn’t editable.');
     expect(legacy).toMatch(/<button[^>]*disabled=""[^>]*>Re-import from PowerPoint…/);
-    expect(text(legacy)).toContain('can be re-imported after the service');
+    expect(text(legacy)).toContain('Converts the stored PowerPoint file again');
     const running = view({ run: { id: 'j', what: 'reimport', state: 'running', progress: 0.3 } });
     expect(running).toMatch(/<button[^>]*disabled=""[^>]*>Re-import from PowerPoint…/);
     expect(running).toContain('role="progressbar"');

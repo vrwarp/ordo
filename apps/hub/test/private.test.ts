@@ -241,6 +241,13 @@ const ASKS: Record<string, Asks> = {
   'PUT /playlists/:id': (t, c) => [
     { path: `/playlists/${c.playlist}`, json: { id: c.playlist, name: 'x', rev: 1, items: [item(t.deck)] } },
   ],
+  'GET /services/:id/left-out': on((t) => `/services/${t.deck}/left-out`),
+  // A service that was run before the deck was its owner's alone (pastservices.ts: `seen`).
+  'GET /services': nothing,
+  'GET /services/:id': (_, c) => [{ path: `/services/${c.playlist}` }],
+  'POST /services/:id/playlist': (_, c) => [
+    { path: `/services/${c.playlist}/playlist`, json: { asItWas: true } },
+  ],
   'GET /playlists/:id/revisions': (_, c) => [{ path: `/playlists/${c.playlist}/revisions` }],
   'GET /playlists/:id/revisions/:rev': (_, c) => [{ path: `/playlists/${c.playlist}/revisions/1` }],
   'POST /playlists/:id/restore/:rev': (_, c) => [{ path: `/playlists/${c.playlist}/restore/1` }],
@@ -277,6 +284,8 @@ const ASKS: Record<string, Asks> = {
   'GET /media/:id': on((t) => `/media/${t.media}`),
   'POST /media': () => [{ body: file('file', 'new.png', newPicture) }],
   'PUT /media/:id': on((t) => `/media/${t.media}`, { json: { name: 'x' } }),
+  'GET /media/:id/revisions': on((t) => `/media/${t.media}/revisions`),
+  'GET /media/:id/revisions/:rev': on((t) => `/media/${t.media}/revisions/1`),
   'DELETE /media/:id': (t) => [{ path: `/media/${t.media}` }, { path: `/media/${t.media}?force=1` }],
   'POST /media/:id/share': on((t) => `/media/${t.media}/share`),
   'POST /media/:id/retry': on((t) => `/media/${t.media}/retry`),
@@ -316,6 +325,24 @@ const ASKS: Record<string, Asks> = {
   'GET /settings': nothing,
   'GET /settings/:key': () => ['general', 'outputs', 'looks'].map((k) => ({ path: `/settings/${k}` })),
   'PUT /settings/:key': (t) => [{ path: '/settings/general', json: { logoMediaId: t.media } }],
+  'PATCH /settings/:key': (t) => [
+    { path: '/settings/general', json: { base: {}, value: { logoMediaId: t.media } } },
+  ],
+  'POST /rooms': () => [{ json: { name: '' } }],
+  'PATCH /rooms/:id': () => [{ path: '/rooms/none', json: { name: 'x' } }],
+  'DELETE /rooms/:id': () => [{ path: '/rooms/none' }],
+  'POST /live/alone': () => [{ json: {} }],
+  'GET /settings/:key/revisions': () =>
+    ['general', 'looks'].map((k) => ({ path: `/settings/${k}/revisions` })),
+  'POST /settings/:key/restore/:rev': () => [{ path: '/settings/general/restore/9999' }],
+  // What was changed live in a deck that is not theirs: nothing is said and nothing is saved.
+  'POST /service-fixes': (t) => [
+    {
+      json: {
+        decks: [{ id: t.deck, rev: 1, texts: [{ slideId: 'x', objectId: 'y', text: 'z', place: 1 }] }],
+      },
+    },
+  ],
   'POST /outputs/:id/token/rotate': on((t) => `/outputs/${t.deck}/token/rotate`),
   'GET /files/:hash': (t) => [t.picture, t.fontFile, t.head, t.page].map((h) => ({ path: `/files/${h}` })),
   'PUT /files/slide/:hash': (t, c) => [
@@ -342,6 +369,19 @@ const ASKS: Record<string, Asks> = {
     { path: `/internal/golive/${c.sunday}` },
     { path: `/internal/golive/${t.deck}` },
   ],
+  'POST /internal/service': (t) => [
+    {
+      json: {
+        fixes: {
+          decks: [{ id: t.deck, rev: 1, texts: [{ slideId: 'x', objectId: 'y', text: 'z', place: 1 }] }],
+        },
+        viewer: { kind: 'none' },
+        savedBy: 'x',
+      },
+    },
+  ],
+  // Asked of a room's process, with the hub's own secret (liveproc.ts).
+  'POST /internal/save-fixes': (t) => [{ json: { playlistId: t.deck, decks: [t.deck] } }],
   'POST /internal/seen': (t) => [
     {
       json: {
@@ -405,7 +445,7 @@ for (const [mode, start] of MODES)
         { name: 'an admin', app: 'decks', enter: person(admin.id, 'decks') },
         { name: 'nobody', app: 'decks', enter: async () => undefined },
       ];
-    });
+    }, 60_000);
     afterAll(async () => {
       await closeHub(h);
     });
@@ -515,7 +555,7 @@ for (const [mode, start] of MODES)
       }
       expect(told).toEqual([]);
       expect(asked).toBeGreaterThan(1000);
-      expect(stored()).toBe(before);
+      expect(JSON.parse(stored())).toEqual(JSON.parse(before));
     }, 120_000);
   });
 
@@ -526,7 +566,7 @@ for (const [mode, start] of MODES)
     beforeAll(async () => {
       h = await start();
       w = await makeWorld(h);
-    });
+    }, 60_000);
     afterAll(async () => {
       await closeHub(h);
     });

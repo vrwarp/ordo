@@ -235,7 +235,7 @@ test('the stage screen and a lectern open at once both follow a GO, a Go live mi
 
     // The next service goes live mid-service: neither window keeps the old service's notes; its first GO (a
     // slide whose notes neither window showed yet) reaches both.
-    await liveEvent(a, { k: 'goLive', playlistId: late.id });
+    await liveEvent(a, { k: 'goLive', playlistId: late.id, replaces: early.id });
     const shown = async (w: Page, sel: string) => (await w.locator(sel).allTextContents()).join('|');
     await expect.poll(() => shown(stage, '.notes')).not.toContain(CHURCH.welcome.notes);
     await expect.poll(() => shown(lectern, '[data-lectern-notes]')).not.toContain(CHURCH.welcome.notes);

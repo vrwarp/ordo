@@ -1,5 +1,7 @@
 # Design 29: Pre-rendered slides and size limits
 
+> The live lock in this document is gone: since 0.36.0 a service keeps the versions it began with and everything can be edited meanwhile ([ADR 0034](../adr/0034-pinned-versions.md)).
+
 Packages and apps involved:
 - `packages/domain`: the stand-in and slide-page schemas, the picture key and standby id, which slides get a
   picture (`pictureUnits`), `withFullSlide`, the goLive listing, the resolved copy by its hash.
@@ -705,7 +707,10 @@ stay false), so step 2 is the live draw of the slide as the presentation stores 
    then the ping, then the respawn budget (O21, Q149).
 
 Every GO's older jobs (picture and fallback) are canceled; a canceled picture decode frees the asset worker's
-picture slot at once, and its late result is closed and dropped, never shown, so the bitmaps balance (Q151). The newest live GO's fallback ranks first in the asset
+picture slot at once, and its late result is closed and dropped, never shown, so the bitmaps balance (Q151). Its lane job gives
+back the picture chain and the decode permit at the cancel too (`LaneJob.letGo`), so the new live picture starts beside it; at
+most one canceled decode is let go at a time, so at most two picture decodes run at once. At a jump the
+older armed picture is canceled first, so the freed slot never starts it. The newest live GO's fallback ranks first in the asset
 worker, then its picture, then the next cue's picture. Superseded-unseen (a successor GO before the cue's own 150 ms,
 never drawn) is not a lost GO (Q109.a); everything else is. Rapid GOs on a 2-CPU hub with LibreOffice can still leave a
 cue drawn only by its fallback; the residue is printed by the timing arms and listed in the pull request and in

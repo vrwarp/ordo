@@ -10,6 +10,10 @@ export type HubStatusInput = {
   hubRefused?: 'unauthorized' | 'forbidden';
   /** This PC started the service without the hub and keeps it to End service. */
   held?: boolean;
+  /** The hub is gone, and the computer with the room's screens runs the service. */
+  waiting?: boolean;
+  /** It runs on this computer by choice ("This computer only", design/39 §4): nothing is wrong. */
+  alone?: boolean;
 };
 
 export type HubStatus = {
@@ -29,12 +33,15 @@ export type HubStatus = {
 export function hubStatus(l: HubStatusInput): HubStatus {
   const fallback = l.authority === 'fallback';
   const refused = !!l.hubRefused && !l.hubConnected;
-  const dot = fallback || refused ? 'amber' : l.hubConnected ? 'green' : 'red';
+  const dot =
+    (fallback && !(l.alone && l.hubConnected)) || refused ? 'amber' : l.hubConnected ? 'green' : 'red';
   let text: string;
   if (fallback && l.held) {
     text = l.hubConnected
-      ? 'Running from this computer (hub back; takes over after End service)'
-      : 'Running from this computer (hub not reachable)';
+      ? l.alone
+        ? 'Running on this computer only'
+        : 'Running from this computer (hub back; takes over after End service)'
+      : `Running ${l.alone ? 'on this computer only' : 'from this computer'} (hub not reachable)`;
   } else if (fallback) {
     if (l.reconcile === 'conflict') text = 'Hub back: choose which service to keep';
     else if (l.reconcile === 'adopting' || l.reconcile === 'awaitState' || l.hubConnected)
@@ -43,6 +50,7 @@ export function hubStatus(l: HubStatusInput): HubStatus {
     else text = 'Hub not reachable: running from this computer';
   } else if (refused) text = 'Session ended: sign in again (the screens stay on the hub)';
   else if (l.hubConnected) text = 'Hub connected';
+  else if (l.waiting) text = 'Hub not reachable: the computer with the screens runs the service';
   else if (l.everConnected) text = 'Hub reconnecting…';
   else text = 'Connecting…';
   return { text, dot, fallback, refused };

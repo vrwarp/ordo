@@ -3,19 +3,18 @@ import type { Settings } from '@ordo/protocol';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** The settings documents the hub was sent, in order. */
-const puts: { key: string; value: unknown }[] = [];
+const puts: { key: string; base: unknown; value: unknown }[] = [];
 vi.mock('@ordo/client', async (orig) => ({
   ...(await orig<typeof import('@ordo/client')>()),
-  api: vi.fn(async (path: string, init: { json: unknown }) => {
-    puts.push({ key: path.split('/').at(-1)!, value: init.json });
-    return init.json;
+  api: vi.fn(async (path: string, init: { json: { base: unknown; value: unknown } }) => {
+    puts.push({ key: path.split('/').at(-1)!, ...init.json });
+    return init.json.value;
   }),
 }));
 
 const { emptyLibrary } = await import('../src/core/libraryStore.ts');
 const { useLibrary } = await import('../src/state/library.ts');
 const {
-  rebaseDraft,
   resetSettingsDraftsForTests,
   saveScreensDraft,
   saveSettingsFields,
@@ -37,34 +36,12 @@ beforeEach(() => {
 });
 
 describe('settings documents', () => {
-  it('keeps what was changed here and follows the hub in every other field, screen by screen', () => {
-    expect(
-      rebaseDraft(
-        { muted: false, masterDb: 0 },
-        { muted: false, masterDb: -6 },
-        { muted: true, masterDb: 0 },
-      ),
-    ).toEqual({ muted: true, masterDb: -6 });
-    expect(
-      rebaseDraft(
-        [{ id: 'a', name: 'Main', x: 0 }],
-        [{ id: 'a', name: 'Hall', x: 0 }],
-        [
-          { id: 'a', name: 'Main', x: 1920 },
-          { id: 'b', name: 'Stream', x: 0 },
-        ],
-      ),
-    ).toEqual([
-      { id: 'a', name: 'Hall', x: 1920 },
-      { id: 'b', name: 'Stream', x: 0 },
-    ]);
-  });
-
   it('saves one field at once and leaves the open draft of the page unsaved', async () => {
     setSettingsDraft('general', (g) => ({ ...g, venueName: 'Grace Chapel' }));
     await saveSettingsFields('general', { defaultThemeId: 't2' });
     expect(puts).toHaveLength(1);
     expect(puts[0]!.value).toMatchObject({ defaultThemeId: 't2' });
+    expect(puts[0]!.base).toEqual(emptyLibrary().settings.general);
     expect((puts[0]!.value as Settings['general']).venueName).not.toBe('Grace Chapel');
     expect(useSettingsDraftStore.getState().entries.general?.draft).toMatchObject({
       venueName: 'Grace Chapel',

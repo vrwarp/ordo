@@ -398,8 +398,8 @@ export const TRASH_DAYS = 30;
  */
 export type TrashRow = {
   id: string;
-  kind: 'presentation' | 'folder' | 'team';
-  /** The deck's, folder's or team's own id, as it was and will be. */
+  kind: 'presentation' | 'folder' | 'team' | 'playlist' | 'media';
+  /** Its own id, as it was and will be. */
   item: string;
   name: string;
   /** Where it lived: `mine`, `booth` or a team's id. */

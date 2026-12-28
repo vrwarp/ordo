@@ -98,7 +98,10 @@ function linked(db: DB = openLiveDb(join(tempDir(), 'live.db'))) {
 }
 
 const goLive = (live: LiveService, playlistId: string) =>
-  live.submitQueued({ k: 'goLive', playlistId }, { role: 'operate' });
+  live.submitQueued(
+    { k: 'goLive', playlistId, replaces: live.state.resolved?.playlist.id },
+    { role: 'operate' },
+  );
 
 describe('the goLive bundle fetch (design/29 M8)', () => {
   it('accepts a bundle whose body streams for 4 s with progress', async () => {

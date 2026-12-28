@@ -545,30 +545,44 @@ golden-pptx and the sermons today.
 
 ## CI
 
-GitHub Actions on every pull request and merge to main (and by hand), `.github/workflows/ci.yml`, in six
-jobs that run side by side (one job took 30 to 45 minutes before); the check job is limited to 45 minutes (its unit
-tests alone took 478 s on four CPUs after sub-wave 2, 299 s before it, and a runner is 1.15 to 1.65 times slower than
-that machine, with 3 to 5 minutes of setup before them; the wave measured 40, main's PR #31 set 45 for the same slow
-mirror and the larger stands), the two end-to-end jobs to 90 and 60 because their limit counts a slow runner's setup
-(below the table; PR #31's 45 for the phones is the smaller and does not stand):
+GitHub Actions, `.github/workflows/ci.yml`. How much runs depends on what started it (owner decision 2026-12-27; before,
+every push to a pull request ran everything, 51 minutes at the median and 31 more in the queue for one job in ten):
 
-| Job                                   | Runs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Limit  |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Lint, types, unit tests, build        | `pnpm lint`, `pnpm typecheck` (tests, specs and tools included), Playwright Chromium, `pnpm test` (`CI` set: timing bounds ×3, golden runs strict, browser tests run or fail), `pnpm build`, `pnpm build:pages`, `pnpm audit` (advisory)                                                                                                                                                                                                                                                       | 45 min |
-| End-to-end (2 shards)                 | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, `pnpm e2e --shard=<n>/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait --grep-invert '@nightly(\s\|$)'` with `ORDO_CI=1` (retries 1, SwiftShader, so the 100 ms timing bounds above) and `ORDO_E2E_NO_PICTURE_ARMS=1` (the B1 picture arms run in their own job); fails a `*prerender*` test that passed only on its retry (`tools/arms-ran.mjs --no-flaky`); uploads `playwright-report-<n>` on failure | 90 min |
-| End-to-end, picture arms              | `pnpm build`, Playwright Chromium, the arms of `e2e/prerender.spec.ts` and `e2e/prerender-lo.spec.ts` that are not `@nightly` (the hub without LibreOffice: H, I, P1, Q, S7a-c, stall, stand-in, Q125 jump), `--retries=0 --forbid-only`, `ORDO_CI` unset; `tools/arms-ran.mjs` fails unless every listed arm ran once and passed (a skipped arm is not a passed one)                                                                                                                          | 60 min |
-| End-to-end, phones and Android tablet | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, `pnpm e2e --project=webkit-iphone --project=chromium-android --project=chromium-tablet` with `ORDO_CI=1`; uploads `playwright-report-phones` on failure ("Projects" above)                                                                                                                                                                                                                                                        | 60 min |
-| End-to-end, Electron shell            | `pnpm build`, Chromium's system libraries and Xvfb, the Electron binary (cached), `xvfb-run -a pnpm e2e --project=electron-shell` with `ORDO_CI=1`; uploads `playwright-report-shell` on failure ("Projects" above)                                                                                                                                                                                                                                                                            | 30 min |
-| Goldens (pinned container)            | in `mcr.microsoft.com/playwright:v1.63.0-noble` with the font list: `golden --strict`, `late-font`, `golden:compositor`; uploads `golden-images` on failure ("Golden images" above)                                                                                                                                                                                                                                                                                                            | 20 min |
-| Fidelity ratchets                     | the ProPresenter 7 synthetic ratchet, the reference corpus ratchet (`--subset`) and the golden-pptx census ratchet; uploads their results on failure, and the reference scores always                                                                                                                                                                                                                                                                                                          | 30 min |
+- **A pull request** runs lint, types, unit tests and builds; the **core set** of browser tests for any change of code,
+  iPad first; and the browser tests of the **areas** its files touch.
+- **A merge to main** runs everything. Each merge has its own concurrency group, so a later merge does not cancel it.
+- **Every night** everything runs on main again, unless that commit already passed a full run.
+- **By hand** (`gh workflow run ci.yml --ref <branch>`) everything runs on any branch: do so before a release.
 
-The two end-to-end jobs' limits count their setup (the system packages and both Playwright browsers), which took 26
-to 34 minutes on a runner with a slow mirror: a shard's tests are about 33 minutes on a runner after sub-wave 2 (shard
-2 of 78 tests took 20.1 minutes on the integration machine, a runner 1.65 times that; the `sw2-seams` file in it takes
-21.5 to 26.8 seconds on two CPUs (20.8 to 21.5 on four), as it starts its browser without a GPU, where a runner of two
-CPUs took 8 to 12 minutes for it), so 35 minutes were spent before the last test and 60 could be; 90 leaves a slow
-setup 23 minutes of slack, and the phones job (61 tests, about 9 to 10 minutes on a runner, so 35 to 44 minutes
-with that slow setup) has 60.
+The job "Choose the tests" asks `tools/ci-select.mjs`, which maps changed files to areas and prints its choice in the
+run's summary. A change of `ci.yml`, `playwright.config.ts` or the tool itself, or a file no rule of it knows, runs
+everything. Shared code (`packages/domain`, the operator's `lib`, the hub's routes) asks for the core set alone: it
+changes in most pull requests, so running everything for it would run everything nearly always. A new spec needs no
+entry: its name gives its area, and `live` takes the rest.
+
+**The core set** (`CORE`, `CORE_PHONE` and all of `e2e/ipad/`) is what would hurt most if it broke on a Sunday: the live
+service, the output screens, sign-in, the iPad and the phone's main screens, kept to about 11 minutes. When a run on
+main or the nightly one catches something the core set missed, the owner decides whether that test joins it.
+
+**What this lets through.** Replayed on the failed browser tests of 2026-12-19 to 27 (74 spec failures), the choice held
+65; the other 9, of 5 specs, would have shown on main after the merge instead. The iPad test that pull request 132 broke
+is in the core set.
+
+| Job                                   | When                  | Runs                                                                                                                                                                                                                                                                                                                                                                                 | Limit  |
+| ------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Lint, types, unit tests, build        | always                | `pnpm lint`, `pnpm typecheck` (tests, specs and tools included), Playwright Chromium, `pnpm test` (`CI` set: timing bounds ×3, golden runs strict, browser tests run or fail), `pnpm build`, `pnpm build:pages`, `pnpm audit` (advisory)                                                                                                                                             | 45 min |
+| End-to-end, core set                  | any change of code    | `pnpm build`, Playwright Chromium and WebKit, then three runs with `ORDO_CI=1` (retries 1, SwiftShader, so the 100 ms timing bounds above), each reported even when the one before failed: all of `e2e/ipad/` on `webkit-ipad` and `webkit-ipad-portrait`; `CORE` on `chromium`; `CORE_PHONE` on `webkit-iphone` and `chromium-android`; uploads `playwright-report-core` on failure | 75 min |
+| End-to-end, by area (1 or 2 shards)   | the areas touched     | `pnpm build`, `build:pages` when a demo spec is chosen (with the VM hub only for `pages-demo-vm`), `pnpm e2e --project=chromium <specs>` with `ORDO_CI=1` and `ORDO_E2E_NO_PICTURE_ARMS=1`, in two shards over 20 spec files; fails a `*prerender*` test that passed only on its retry (`tools/arms-ran.mjs --no-flaky`); uploads `playwright-report-<n>` on failure                 | 90 min |
+| End-to-end, phones and Android tablet | phone or editor areas | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, the phone specs outside the core set on `webkit-iphone` and `chromium-android`, and the iPad specs on `chromium-tablet`, with `ORDO_CI=1`; uploads `playwright-report-phones` on failure ("Projects" above)                                                                                                             | 60 min |
+| End-to-end, picture arms              | the picture chain     | `pnpm build`, Playwright Chromium, the arms of `e2e/prerender.spec.ts` and `e2e/prerender-lo.spec.ts` that are not `@nightly` (the hub without LibreOffice: H, I, P1, Q, S7a-c, stall, stand-in, Q125 jump), `--retries=0 --forbid-only`, `ORDO_CI` unset; `tools/arms-ran.mjs` fails unless every listed arm ran once and passed (a skipped arm is not a passed one)                | 60 min |
+| End-to-end, Electron shell            | any change of code    | `pnpm build`, Chromium's system libraries and Xvfb, the Electron binary (cached), `xvfb-run -a pnpm e2e --project=electron-shell` with `ORDO_CI=1`; uploads `playwright-report-shell` on failure ("Projects" above)                                                                                                                                                                  | 30 min |
+| Goldens (pinned container)            | any change of code    | in `mcr.microsoft.com/playwright:v1.63.0-noble` with the font list: `golden --strict`, `late-font`, `golden:compositor`; uploads `golden-images` on failure ("Golden images" above)                                                                                                                                                                                                  | 20 min |
+| Fidelity ratchets                     | any change of code    | the ProPresenter 7 synthetic ratchet, the reference corpus ratchet (`--subset`) and the golden-pptx census ratchet; uploads their results on failure, and the reference scores always                                                                                                                                                                                                | 30 min |
+| CI result                             | always                | fails when a job of the run failed or was cancelled; a job that was not needed counts as fine                                                                                                                                                                                                                                                                                        | 5 min  |
+
+On a full run every row runs. The limits count a runner's setup (the system packages and the Playwright browsers): about
+3 minutes as a rule, 26 to 34 on a runner with a slow mirror. The unit tests took 19 minutes on a runner (2026-12-27),
+the two area shards of a full run have about 30 minutes of tests each.
 
 **Memory of a shard.** A shard runs nearly all its Chromium specs in one browser, which only a failed test or a spec
 with launch options of its own replaces. A context a spec opens with `browser.newContext()` is not closed by Playwright:
@@ -594,7 +608,7 @@ timeout), a list step that fails when the spec has no
 `@nightly` test, `--forbid-only`, a check that every listed arm ran once and passed, and the traces and the JSON and
 HTML reports uploaded on every run. It runs every night on main, by
 hand (`workflow_dispatch`) on any branch, and on a pull request that changes the picture chain or the arms (its
-`paths`), so the release's own PR gets a run before merge. The release gate also reads the shards' JSON report: a
+`paths`: the chain itself, not the shared hub files and helpers most pull requests touch), so the release's own PR gets a run before merge. The release gate also reads the shards' JSON report: a
 prerender test that passed only on its retry counts as a failure.
 
 The arms judge from pure helpers that have unit tests of their own on synthetic data (`e2e/*.test.ts`, run by
@@ -617,7 +631,7 @@ there; on a machine without LibreOffice the shared hub keeps heavy slides whole,
 CI's. `apps/output/src/bounds.test.ts` ties `picture-contract.ts` to design/29's `b1:chain` block and ADR 0017: a
 pinned number (150, 183.3, 160, 400, 50, 1920) changes in code and docs together or the test is red. The release
 gate of B1 runs at the final head with retries 0: the unit suite alone under one lock, the Chromium end-to-end suite
-whole (CI's shard split needs WebKit), phones, the shell under xvfb, the fidelity ratchets and the picture arms
+whole, phones, the shell under xvfb, the fidelity ratchets and the picture arms
 on each hub; the goldens, WebKit and the VM demo are CI's evidence. `pnpm mutate --list` lists every
 mutation with its rule.
 
@@ -661,6 +675,7 @@ catalog (334 patches at 0.13.0, each naming its red test).
 | J, K, L    | the race's flips scheduled 200 ms late (hub now + 200)                  | fx3                          | e2e    |
 | Q148       | the next cue's live-drawn slide not armed until its picture is held     | q148a, q148b                 | unit   |
 | Q151       | a canceled picture decode keeps its slot; its late bitmap not closed    | q151a, q151b                 | unit   |
+| Q151       | a canceled decode keeps its lane and permit; a jump starts the old arm  | q151c, q151d                 | unit   |
 | O21        | a generation that never beats is never judged SILENT                    | o21                          | unit   |
 | O22        | a stand-in-only GO never replaced while its cue is live (arm L)         | fx4                          | e2e    |
 | O28        | a picture or stand-in not scaled to the window on receipt (per frame)   | o28 (L2), o28u, m17          | both   |

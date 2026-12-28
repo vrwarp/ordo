@@ -2,14 +2,13 @@ import { ApiFailure, api } from '@ordo/client';
 import { type Playlist, deckIdsOf } from '@ordo/domain';
 import { ACCOUNT_CODES } from '@ordo/protocol';
 import { create } from 'zustand';
-import { deviceProfile } from '../lib/capabilities.ts';
 import { same } from '../lib/jsonEqual.ts';
 import { type LeftOutItem, leftOutItems } from '../lib/leftOut.ts';
 import { mergePlaylists } from '../lib/playlistMerge.ts';
 import { addSent, sentToKeep } from '../lib/sent.ts';
 import { journalPut, journalRemove } from './draftJournal.ts';
 import { upsertLocal, useLibrary } from './library.ts';
-import { askIfRefused, currentRole } from './session.ts';
+import { askIfRefused } from './session.ts';
 import { errorText, toast } from './toasts.ts';
 import { removeUnsaved, upsertUnsaved } from './unsaved.ts';
 
@@ -283,13 +282,6 @@ export async function flushPlaylist(id: string, merges = 0): Promise<boolean> {
             8000,
           );
         }
-      } else if (e instanceof ApiFailure && e.status === 423) {
-        toast(
-          deviceProfile(currentRole()) === 'edit'
-            ? 'This playlist is live at the venue. It can be edited again after the service.'
-            : 'This playlist is live and locked until End service.',
-          'warn',
-        );
       } else {
         toast(`Could not save the playlist: ${errorText(e)}`, 'error');
       }

@@ -1,5 +1,7 @@
 # Design 28: ordo on phones
 
+> The live lock in this document is gone: since 0.36.0 a service keeps the versions it began with and everything can be edited meanwhile ([ADR 0034](../adr/0034-pinned-versions.md)).
+
 Packages and apps involved:
 
 - `apps/operator`: a compact layout of the edit profile, phone-first views, drafts and a phone cache.
@@ -345,7 +347,7 @@ its still, state in words and kind, a tap opening the preview as a sheet; **Plan
 `PlansP0`) the plans in the booth computer's order (`sortPlaylistsUpcoming`: the next service first, past ones after,
 marked "(past)") with date and item count and "Live at the venue" on the live one, and a plan
 (`#/playlists/<id>`) its numbered items, a presentation linking to its previews (the Live now strip above names
-the live plan and its lock); a presentation's previews (`#/previews/<id>[/<slide>]`,
+the live plan); a presentation's previews (`#/previews/<id>[/<slide>]`,
 `PreviewP0`) one slide at a time under every look (`LookPreviews` as it is, its loop rules and
 `bottomThirdText` included), Previous and Next replacing the history entry, "Slide 3 of 8". No compact screen
 offers a write in P0 (no Edit, New, Upload, Rename, Delete or Archive) and none reaches the editor but
@@ -381,8 +383,8 @@ than an empty state while nothing has loaded.
   secondary line: for a song its order for this service as short labels ("V1 V2 V3 V4", `arrangementLabel`
   in `lib/arrangement.ts`) and its key; for a deck its kind and slide count; for media its length and
   state ("Processing"); for a timer or an action its label. The readiness block sits at the top and lists
-  each finding with the item it belongs to (§5.2). A live plan says "Live at the venue: locked until the
-  service ends" and offers no Edit.
+  each finding with the item it belongs to (§5.2). A live plan says "Live at the venue" and can be
+  edited too: the service keeps the version it began with (design/39 §6).
 - Built from the library copy by a pure `planView(playlist, presentations, media)` and
   `planReadiness(...)` in `packages/domain`, so the phone and the booth computer agree.
 
@@ -1342,7 +1344,7 @@ Following design/23.
   themes and theme revisions, imports and settings writes are refused; a capped save that adds, changes or
   removes `Slide.midiCues`, or changes an item's `keepBackground`, `audioMediaId` or `countdownTimer`, is
   refused with the field named, and one that leaves them alone is saved; a forced `?profile=full` on the touch
-  projects stays `edit`; a capped sign-in clears the device cookie; a live plan shows no Edit; the Live now
+  projects stays `edit`; a capped sign-in clears the device cookie; a live plan can be edited (design/39 §6); the Live now
   strip never contains slide text; a media upload while live makes no output refetch its config. (P0 as
   built, the hub side measured by `e2e/phone/live-boundary.spec.ts`: a phone signed in with the operate PIN
   during a service gets 403 `cap` for `/live/events`, `/actions`, a `DELETE`, a settings write, a font, a

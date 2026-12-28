@@ -320,7 +320,7 @@ async function libraryZip(): Promise<Uint8Array> {
   return zip.generateAsync({ type: 'uint8array' });
 }
 
-describe('items 18 and 19: resumable, idempotent imports that refuse to run during a service', () => {
+describe('items 18 and 19: resumable, idempotent imports', () => {
   it('records resume points, skips them after a restart and updates earlier copies on re-import', async () => {
     let remaps = 0;
     let stopOnce = true;
@@ -395,19 +395,20 @@ describe('items 18 and 19: resumable, idempotent imports that refuse to run duri
     expect(hub.lib.media.list().filter((m) => m.tags.includes('pro7')).length).toBe(1);
   });
 
-  it('answers 423 to imports while a playlist is live', async () => {
+  it('imports a document while a playlist is live (design/39 §6)', async () => {
     hub = await startHub();
     const pl = await livePlaylist(hub);
     const ed = await login(hub.url, EDIT_PIN);
     hub.live.submit({ k: 'goLive', playlistId: pl.id }, { role: 'operate' });
-    const res = await ed.fetch('/import/pro7', { method: 'POST', json: { path: '/etc' } });
-    expect(res.status).toBe(423);
-    expect(((await res.json()) as { error: { message: string } }).error.message).toMatch(/end the service/);
+    // Not refused for the service: this folder is not one to import from.
+    expect((await ed.fetch('/import/pro7', { method: 'POST', json: { path: '/etc' } })).status).toBe(403);
     const fd = new FormData();
     fd.append('file', new Blob([readFileSync(fixtures.pdf(fx, 1))]), 'x.pdf');
-    expect((await ed.fetch('/import/document', { method: 'POST', body: fd })).status).toBe(423);
-    hub.live.submit({ k: 'endService', at: Date.now() }, { role: 'operate' });
-    expect((await ed.fetch('/import/pro7', { method: 'POST', json: { path: '/etc' } })).status).toBe(403);
+    const res = await ed.fetch('/import/document', { method: 'POST', body: fd });
+    expect(res.status).toBe(202);
+    const { id } = (await res.json()) as { id: string };
+    await expect.poll(() => hub!.jobs.get(id).state, { timeout: 60_000 }).toBe('done');
+    expect(hub.live.state.mode).toBe('live');
   });
 
   it('item 19: decodes ProPresenter libraries in a worker thread', async () => {

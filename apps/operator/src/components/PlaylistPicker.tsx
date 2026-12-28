@@ -25,6 +25,7 @@ export function PlaylistPicker({
   busy,
   onSelect,
   onCreate,
+  onPast,
   onDuplicate,
   onDelete,
   trailing,
@@ -40,6 +41,8 @@ export function PlaylistPicker({
   onSelect: (id: string) => void;
   /** Sidebar: with the name typed there. Compact: without one, the caller asks. */
   onCreate?: (name?: string) => void;
+  /** Opens the services that were run. */
+  onPast?: () => void;
   onDuplicate?: (p: Playlist) => void;
   onDelete?: (p: Playlist) => void;
   trailing?: React.ReactNode;
@@ -190,6 +193,11 @@ export function PlaylistPicker({
           </span>
         </a>
       ))}
+      {onPast && (
+        <button type="button" className="ghost small" style={{ marginTop: 8 }} onClick={onPast}>
+          <Icon name="clock" size={12} /> Past services…
+        </button>
+      )}
     </div>
   );
 }

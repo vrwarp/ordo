@@ -1,5 +1,7 @@
 # ADR 0007: Service cache filled on go-live and editing locked while live
 
+> The lock is replaced by [ADR 0034](0034-pinned-versions.md): a service keeps the versions it began with, and editing goes on. The closed manifest stays.
+
 ## Decision
 
 Making a playlist live freezes it and the presentations it references, publishes an

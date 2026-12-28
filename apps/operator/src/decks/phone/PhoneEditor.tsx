@@ -1,7 +1,7 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/Icons.tsx';
-import { useLockedIds } from '../../hooks.ts';
+import { useLiveIds } from '../../hooks.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { toast } from '../../state/toasts.ts';
 import { ClosedBar, NotYoursBar } from '../../views/editor/ClosedBar.tsx';
@@ -125,7 +125,7 @@ function SlidesPage({
   const [sheet, setSheet] = useState<'new' | 'layout' | 'deck' | 'history'>();
   const shut = () => setSheet(undefined);
   const closed = useClosed(id);
-  const live = useLockedIds().has(id);
+  const live = useLiveIds().has(id);
   const dirty = useEditor((s) => s.dirty);
   const saving = useEditor((s) => s.saving);
   const notYours = useEditor((s) => s.notYours);
@@ -165,7 +165,7 @@ function SlidesPage({
             <button
               type="button"
               className="primary ph-done"
-              disabled={!dirty || busy || saving || live}
+              disabled={!dirty || busy || saving}
               onClick={() => void finish()}
             >
               {busy ? 'Saving…' : 'Done'}
@@ -180,12 +180,12 @@ function SlidesPage({
           <>
             {notYours && dirty && !saving && <NotYoursBar p={p} />}
             {dirty ? (
-              <WaitsBar id={id} live={live} />
+              <WaitsBar id={id} />
             ) : (
               live && (
-                <div className="ph-note" role="status" data-locked-banner>
-                  This deck is in the service that is live now. What you change waits until the service has
-                  ended.
+                <div className="ph-note" role="status" data-live-banner>
+                  The service that is live keeps an earlier version of this deck. What you change is for next
+                  time.
                 </div>
               )
             )}
@@ -275,7 +275,7 @@ function SlidesPage({
       )}
       {sheet === 'history' && (
         <Suspense>
-          <PhoneHistory id={id} readOnly={!!closed || live} onClose={shut} />
+          <PhoneHistory id={id} readOnly={!!closed} onClose={shut} />
         </Suspense>
       )}
     </>

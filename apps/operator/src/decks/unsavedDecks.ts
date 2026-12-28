@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { useLockedIds } from '../hooks.ts';
 import { useLive } from '../state/live.ts';
 import { useUnsaved } from '../state/unsaved.ts';
 
@@ -16,14 +15,13 @@ export function saveAllNow(): void {
  * Decks says that every change is saved by itself, so a deck left with unsaved changes is saved from whatever page is
  * open: one left while the hub was away, or brought back by "Restore". At once, when the hub is back, and then now and
  * again (its socket may be down while it answers requests). `open`: the deck in the editor, which saves by itself. Not
- * while signed out, and not a deck the live service at the church holds.
+ * while signed out.
  */
 export function useUnsavedDecks(open: string | undefined, signedOut: boolean): void {
-  const locked = useLockedIds();
   const connected = useLive((s) => s.hubConnected);
   const waiting = useUnsaved((s) =>
     Object.values(s.items)
-      .filter((it) => it.kind === 'presentation' && it.id !== open && !locked.has(it.id))
+      .filter((it) => it.kind === 'presentation' && it.id !== open)
       .map((it) => it.key)
       .sort()
       .join('\n'),

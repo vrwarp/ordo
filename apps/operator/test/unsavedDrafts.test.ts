@@ -220,8 +220,8 @@ describe('unsaved drafts across tabs, multiple presentations, themes, settings, 
         return json(200, saved);
       }
 
-      if (path.startsWith('/settings/') && init?.method === 'PUT') {
-        return json(200, JSON.parse(String(init.body)));
+      if (path.startsWith('/settings/') && init?.method === 'PATCH') {
+        return json(200, JSON.parse(String(init.body)).value);
       }
 
       return json(404, { error: { code: 'not_found', message: path } });

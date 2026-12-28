@@ -207,7 +207,7 @@ export function AudioSettingsPage() {
         />
         <span className="muted small">Also on Live, at the bottom.</span>
       </div>
-      <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} onRevert={revert} />
+      <SaveBar of="audio" dirty={dirty} saving={saving} onSave={() => void save()} onRevert={revert} />
     </div>
   );
 }

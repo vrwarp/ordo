@@ -23,6 +23,8 @@ twenty of them, each with numerals that never move while they count and an endin
 6. **It does not depend on `settings.motion`.** That switch is about backgrounds that move; a countdown is asked for as one.
 7. **Settings are never changed in place.** Another length is another item of the library, because another deck may use this one.
    The same settings give the same item.
+8. **Each showing is drawn differently** (the owner, 2026-12-27, in place of a button for it). The live state holds the number of the
+   drawing, not each screen and not the time it came up: the next countdown's first picture is on the screens before its GO.
 
 ## Consequences
 

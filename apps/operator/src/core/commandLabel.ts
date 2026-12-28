@@ -32,6 +32,7 @@ const LABELS: Record<Exclude<LiveCommand['k'], 'clear'>, string> = {
   'item.arrange': 'Change arrangement',
   'item.hideSlides': 'Hide slides',
   'slide.editText': 'Edit slide text',
+  'looks.show': 'Show looks as they are now',
 };
 
 const CLEAR: Record<Extract<LiveCommand, { k: 'clear' }>['layer'], string> = {

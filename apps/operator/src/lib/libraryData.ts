@@ -120,6 +120,14 @@ export function applyLibraryDelta(
         break;
       }
       case 'settings': {
+        if (c.id === 'rooms') {
+          const rooms = c.entity as Settings['rooms'];
+          out = {
+            ...out,
+            settings: { ...out.settings, rooms: rooms && rooms.length > 1 ? rooms : undefined },
+          };
+          break;
+        }
         const key = (SETTINGS_KEYS as readonly string[]).includes(c.id)
           ? (c.id as keyof Settings)
           : undefined;

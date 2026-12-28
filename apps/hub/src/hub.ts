@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ResolvedPlaylist } from '@ordo/domain';
+import { MAIN_ROOM, type ResolvedPlaylist } from '@ordo/domain';
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import { Auth } from './auth.ts';
@@ -11,6 +11,8 @@ import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
 import { Collector, RefBackfill } from './collect.ts';
 import { applyHubEvent } from './hubevents.ts';
+import { saveAside } from './livefixes.ts';
+import { keepServiceCopy } from './services.ts';
 import { errorMessage } from './errors.ts';
 import { outputFonts } from './fonts/bundled.ts';
 import { FontService } from './fonts/service.ts';
@@ -22,7 +24,7 @@ import { cpuPool } from './pool.ts';
 import { PrerenderKeys } from './prerenderkeys.ts';
 import { PrerenderStore } from './prerenders.ts';
 import { SlideFiles } from './slidefiles.ts';
-import { Library, phonesSwitch } from './library.ts';
+import { changesIn, Library, phonesSwitch } from './library.ts';
 import { LiveService, librarySource } from './live.ts';
 import { liveFiles, type LiveView } from './liveview.ts';
 import { contextMediaIds, forOutputs } from './librarylink.ts';
@@ -155,7 +157,11 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   if (cfg.devPin) await auth.devSetup(cfg.devPin);
   // Phones (design/24 "Feature flags are settings"): cached here, followed on the settings change.
   const phones = phonesSwitch(lib);
-  const pacing = new JobPacing({ graceMs: cfg.paceGraceMs, enabled: phones.enabled() });
+  const pacing = new JobPacing({
+    graceMs: cfg.paceGraceMs,
+    holdImports: cfg.holdImports,
+    enabled: phones.enabled(),
+  });
   const jobs = new JobQueue(
     db,
     log,
@@ -177,9 +183,10 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     media,
     cfg,
     log,
-    (id) => live.locks().presentations.has(id),
+    // A service has a copy of its own (design/39 §6): an import may write a deck that is live, unless this hub holds them.
+    (id) => pacing.importsWait() && live.locks().presentations.has(id),
     disk,
-    () => pacing.holding(),
+    () => pacing.importsWait(),
   );
   // the picture keys job is made below; the source asks it at goLive
   let keysJob: PrerenderKeys | undefined;
@@ -191,6 +198,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
       snapshotIntervalMs: cfg.snapshotIntervalMs,
       byRef: cfg.liveByRef,
       prerender: { ...cfg.prerender, moving: movingOn(cfg) },
+      keepCopy: (id, json) => keepServiceCopy(cfg.dataDir, id, json, log),
     },
   );
   if (cfg.liveByRefWarning) log.warn({}, cfg.liveByRefWarning);
@@ -227,7 +235,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
       : NO_MEDIA;
     // Whoever lost their access goes first: none of the changes that came with it reaches them.
     if (access) sockets.accessChanged(access);
-    sockets.broadcastLibrary(changes, (ch) => forOutputs(ch, ids));
+    sockets.broadcastLibrary(changesIn(MAIN_ROOM, changes), (ch) => forOutputs(ch, ids));
   });
 
   const prerenderKeys = new PrerenderKeys(lib, store, cpuPool, {
@@ -268,7 +276,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   const backfill = new RefBackfill(lib, { live: () => live.state.mode, log });
   const collector = new Collector(lib, store, {
     mode: cfg.collect,
-    live: () => live.state.mode,
+    live: () => (live.state.mode === 'live' && lib.services.recent() ? 'live' : 'idle'),
     known: () => true,
     timeZone,
     log,
@@ -386,6 +394,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
       };
     },
   });
+  live.aside.onJobs((job) => saveAside(libCtx, job));
   registerLibraryApi(app, libCtx);
   registerAccountRoutes(app, libCtx);
   registerBoothRoutes(app, libCtx);

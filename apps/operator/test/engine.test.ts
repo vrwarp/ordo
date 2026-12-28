@@ -57,7 +57,14 @@ describe('CoreEngine (operator core worker)', () => {
     const posts: CoreToMain[] = [];
     const { store, map } = memStore(snap ? { [CORE_KEY]: snap } : {});
     engine = new CoreEngine((m) => posts.push(m), store);
-    await engine.init({ t: 'init', role: 'operate', appVersion: 't', generation: 1, test: true });
+    await engine.init({
+      t: 'init',
+      role: 'operate',
+      appVersion: 't',
+      generation: 1,
+      test: true,
+      launched: false,
+    });
     await flush();
     return { posts, map, e: engine };
   }
@@ -151,7 +158,14 @@ describe('CoreEngine (operator core worker)', () => {
       memStore().store,
       () => now,
     );
-    await engine.init({ t: 'init', role: 'operate', appVersion: 't', generation: 0, test: true });
+    await engine.init({
+      t: 'init',
+      role: 'operate',
+      appVersion: 't',
+      generation: 0,
+      test: true,
+      launched: false,
+    });
     engine.handle({ t: 'tick', at: now });
     now += 1800;
     expect(engine.stats().mainThreadStallMs).toBe(1800);
@@ -177,7 +191,14 @@ describe('CoreEngine (operator core worker)', () => {
       });
       engine = new CoreEngine((m) => posts.push(m), store);
       const e = engine;
-      await e.init({ t: 'init', role: 'operate', appVersion: 't', generation: 1, test: true });
+      await e.init({
+        t: 'init',
+        role: 'operate',
+        appVersion: 't',
+        generation: 1,
+        test: true,
+        launched: false,
+      });
       e.hub.emit('status', { connected: true });
       e.core.onStatus(true);
       // The session expired while connected: bye, then the close.
@@ -237,7 +258,14 @@ describe('CoreEngine (operator core worker)', () => {
     // The restarted core resumes as the authority from it (GO keeps working without the hub).
     const posts2: CoreToMain[] = [];
     engine = new CoreEngine((m) => posts2.push(m), memStore({ [CORE_KEY]: saved }).store);
-    await engine.init({ t: 'init', role: 'operate', appVersion: 't', generation: 2, test: true });
+    await engine.init({
+      t: 'init',
+      role: 'operate',
+      appVersion: 't',
+      generation: 2,
+      test: true,
+      launched: false,
+    });
     await flush();
     const l = lastLiveOf(posts2);
     expect(l.authority).toBe('fallback');
@@ -267,7 +295,7 @@ describe('CoreEngine (operator core worker)', () => {
     } as unknown as JsonStore;
     engine = new CoreEngine((m) => posts.push(m), store);
     const e = engine;
-    await e.init({ t: 'init', role: 'operate', appVersion: 't', generation: 1, test: true });
+    await e.init({ t: 'init', role: 'operate', appVersion: 't', generation: 1, test: true, launched: false });
     const op: LibOp = {
       k: 'upsert',
       key: 'playlists',
@@ -371,7 +399,7 @@ describe('CoreEngine (operator core worker)', () => {
       () => now,
     );
     const e = engine;
-    await e.init({ t: 'init', role: 'operate', appVersion: 't', generation: 1, test: true });
+    await e.init({ t: 'init', role: 'operate', appVersion: 't', generation: 1, test: true, launched: false });
     expect(e.core.authority).toBe('fallback');
     const ch = new MessageChannel();
     const hellos: number[] = [];
@@ -429,7 +457,7 @@ describe('CoreEngine (operator core worker)', () => {
     });
     engine = new CoreEngine((m) => posts.push(m), store);
     const e = engine;
-    await e.init({ t: 'init', role: 'operate', appVersion: 't', generation: 1, test: true });
+    await e.init({ t: 'init', role: 'operate', appVersion: 't', generation: 1, test: true, launched: false });
     expect(e.core.authority).toBe('fallback');
     const ch = new MessageChannel();
     const got: { t: string; hubUp?: boolean; hubRefused?: boolean }[] = [];
@@ -474,7 +502,7 @@ describe('CoreEngine (operator core worker)', () => {
       () => now,
     );
     const e = engine;
-    await e.init({ t: 'init', role: 'operate', appVersion: 't', generation: 0, test: true });
+    await e.init({ t: 'init', role: 'operate', appVersion: 't', generation: 0, test: true, launched: false });
     const proven = new MessageChannel();
     const unproven = new MessageChannel();
     e.handle({ t: 'bus.port', outputId: 'o1', port: proven.port1 });
@@ -571,7 +599,7 @@ describe('Go live prepared beside the running service (design/29 M8, W41)', () =
     });
     engine = new CoreEngine((m) => posts.push(m), store);
     const e = engine;
-    await e.init({ t: 'init', role: 'operate', appVersion: 't', generation: 1, test: true });
+    await e.init({ t: 'init', role: 'operate', appVersion: 't', generation: 1, test: true, launched: false });
     (e.hub as unknown as { connected: boolean }).connected = true;
     e.core.onStatus(true);
     const goLives: string[] = [];
@@ -695,7 +723,14 @@ describe('CoreEngine saves by reference (live-by-ref)', () => {
   const boot = async (rs = recStore()) => {
     const posts: CoreToMain[] = [];
     engine = new CoreEngine((m) => posts.push(m), rs.store);
-    await engine.init({ t: 'init', role: 'operate', appVersion: 't', generation: 1, test: true });
+    await engine.init({
+      t: 'init',
+      role: 'operate',
+      appVersion: 't',
+      generation: 1,
+      test: true,
+      launched: false,
+    });
     await flush();
     const onMessage = (m: unknown) =>
       (engine!.hub as unknown as { onMessage(raw: string): void }).onMessage(JSON.stringify(m));

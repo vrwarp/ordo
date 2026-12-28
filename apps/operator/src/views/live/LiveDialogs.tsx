@@ -160,7 +160,10 @@ export function GoLiveErrorDialog() {
 export function LocalGoLiveDialog() {
   const playlistId = useLive((s) => s.localGoLive);
   const check = useLive((s) => (s.localGoLive ? s.offlineChecks[s.localGoLive] : undefined));
-  const hubConnected = useLive((s) => s.hubConnected);
+  const connected = useLive((s) => s.hubConnected);
+  // "This computer only" is a choice, not what is left when the hub is away.
+  const alone = useLive((s) => !!s.localAlone);
+  const hubConnected = connected && !alone;
   const playlist = useLibrary((s) => s.data.playlists.find((p) => p.id === playlistId));
   const presentations = useLibrary((s) => s.data.presentations);
   const accounts = useLibrary((s) => !!s.data.access);
@@ -171,16 +174,26 @@ export function LocalGoLiveDialog() {
     accounts && playlist
       ? leftOutItems(playlist, presentations, (deck) => missingDeck(deck, why)).filter((l) => !l.skipped)
       : [];
-  const close = () => useLive.setState({ localGoLive: undefined });
+  const close = () => useLive.setState({ localGoLive: undefined, localAlone: undefined });
   const go = () => {
     close();
     if (hubConnected) controller()?.goLive(playlistId);
-    else controller()?.goLiveLocal(playlistId);
+    else controller()?.goLiveLocal(playlistId, alone);
+  };
+  const shared = () => {
+    close();
+    controller()?.goLive(playlistId);
   };
   const missing = check?.missing ?? [];
   return (
     <Dialog
-      title={hubConnected ? 'The hub is back' : 'Go live without the hub?'}
+      title={
+        hubConnected
+          ? 'The hub is back'
+          : alone
+            ? 'Go live on this computer only?'
+            : 'Go live without the hub?'
+      }
       onClose={close}
       width={560}
       footer={
@@ -188,6 +201,11 @@ export function LocalGoLiveDialog() {
           <button type="button" onClick={close}>
             Cancel
           </button>
+          {alone && connected && (
+            <button type="button" data-shared-go-live onClick={shared}>
+              Go live shared instead
+            </button>
+          )}
           <button
             type="button"
             className="primary"
@@ -195,7 +213,11 @@ export function LocalGoLiveDialog() {
             disabled={!hubConnected && !check?.ok}
             onClick={go}
           >
-            {hubConnected ? 'Go live through the hub' : 'Go live from this computer'}
+            {hubConnected
+              ? 'Go live through the hub'
+              : alone
+                ? 'This computer only'
+                : 'Go live from this computer'}
           </button>
         </>
       }
@@ -204,11 +226,19 @@ export function LocalGoLiveDialog() {
         <p>The hub answered again. Go live through it as usual.</p>
       ) : (
         <>
-          <p>
-            The hub isn’t reachable. This computer can run <b>{playlist?.name ?? 'this playlist'}</b> from its
-            own copy of the library. The screens follow this computer until you press “End service”, even if
-            the hub comes back in the meantime; the next service goes through the hub again.
-          </p>
+          {alone ? (
+            <p>
+              This computer runs <b>{playlist?.name ?? 'this playlist'}</b> by itself until you press “End
+              service”, and the internet may come and go. A spare computer cannot take over; it would start
+              the playlist again.
+            </p>
+          ) : (
+            <p>
+              The hub isn’t reachable. This computer can run <b>{playlist?.name ?? 'this playlist'}</b> from
+              its own copy of the library. The screens follow this computer until you press “End service”,
+              even if the hub comes back in the meantime; the next service goes through the hub again.
+            </p>
+          )}
           {!check && <p className="muted">Checking the playlist on this computer…</p>}
           {check && !check.ok && (
             <div className="banner red" style={{ whiteSpace: 'pre-line' }}>

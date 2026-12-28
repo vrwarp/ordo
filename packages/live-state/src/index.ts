@@ -22,6 +22,9 @@ import {
   prevShownCue,
   sectionsOfItem,
   songTitleSlide,
+  manifestFiles,
+  nextCountdownTurn,
+  withDeck,
   withoutFitHold,
 } from '@ordo/domain';
 import { carry, letGo } from './carry.ts';
@@ -69,20 +72,37 @@ export function reduce(prev: LiveState, e: LiveEvent): LiveState {
   return s.pendingTextEdits?.length ? settleTextEdits(s) : s;
 }
 
+/** What a goLive of `resolved` makes of `prev`, its cue list (`expandCues`) already made: the hub's worker makes it. */
+export function startedWith(prev: LiveState, resolved: ResolvedPlaylist, cues: Cue[]): LiveState {
+  return {
+    ...initialState(),
+    ...turnOf(prev),
+    seq: prev.seq + 1,
+    mode: 'live',
+    resolved,
+    cues,
+    armed: nextShownCue(cues, -1),
+  };
+}
+
+/** The cues of a changed copy of what is live; those of decks nobody has read stay (a held slide has a cue of its own). */
+function changedCues(s: LiveState, next: ResolvedPlaylist): Cue[] {
+  return expandCues(next, s.held || !s.resolved ? undefined : { resolved: s.resolved, cues: s.cues });
+}
+
 function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
   const seq = prev.seq + 1;
   const s: LiveState = { ...prev, seq };
   switch (e.k) {
     case 'goLive': {
       if (e.keep) return takeNewer(s, e.resolved, e.at ?? 0);
-      const base = initialState();
-      const cues = expandCues(e.resolved);
-      return { ...base, seq, mode: 'live', resolved: e.resolved, cues, armed: nextShownCue(cues, -1) };
+      return startedWith(prev, e.resolved, expandCues(e.resolved));
     }
     case 'endService': {
       const base = initialState();
       return {
         ...base,
+        ...turnOf(s),
         seq,
         layers: {
           background: emptyLayer(e.at, seq),
@@ -293,9 +313,34 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       return s.held ? s : applyItemArrange(s, e.itemId, e.sections);
     case 'item.hideSlides':
       return s.held ? s : applyItemHideSlides(s, e.itemId, e.hiddenSlides);
+    case 'looks.show':
+      return showLooks(s, e);
     case 'slide.editText':
       return s.held ? s : applySlideEditText(s, e);
   }
+}
+
+/** The running service takes newer looks; the slides and their cues stay as they are. */
+function showLooks(s: LiveState, e: Extract<LiveEvent, { k: 'looks.show' }>): LiveState {
+  const r = s.resolved;
+  if (s.mode !== 'live' || !r) return s;
+  const newer = new Map(e.looks.map((l) => [l.id, l]));
+  const looks = r.looks.map((l) => newer.get(l.id) ?? l);
+  looks.push(...e.looks.filter((l) => !r.looks.some((x) => x.id === l.id)));
+  const media = (e.media ?? []).filter((m) => !r.media[m.id]);
+  const fonts = (e.fonts ?? []).filter((f) => !r.fonts.some((x) => x.id === f.id));
+  const files = new Map(r.files.map((f) => [f.hash, f]));
+  for (const f of manifestFiles(media, fonts)) files.set(f.hash, f);
+  return {
+    ...s,
+    resolved: {
+      ...r,
+      looks,
+      ...(media.length ? { media: { ...r.media, ...Object.fromEntries(media.map((m) => [m.id, m])) } } : {}),
+      ...(fonts.length ? { fonts: [...r.fonts, ...fonts] } : {}),
+      ...(files.size > r.files.length ? { files: [...files.values()] } : {}),
+    },
+  };
 }
 
 /** The cue that what comes next is counted from: the live one, or the place a deleted one had. */
@@ -442,7 +487,7 @@ function applyItemSkip(s: LiveState, itemId: string, skipped: boolean): LiveStat
       items: items.map((it, i) => (i === itemIndex ? nextItem : it)),
     },
   };
-  const cues = expandCues(nextResolved);
+  const cues = changedCues(s, nextResolved);
   return { ...s, resolved: nextResolved, cues, armed: rearm(s, cues, s.live) };
 }
 
@@ -464,7 +509,7 @@ function applyItemArrange(s: LiveState, itemId: string, sections: string[] | nul
       }),
     },
   };
-  const newCues = expandCues(nextResolved);
+  const newCues = changedCues(s, nextResolved);
   const oldCount = s.cues.filter((c) => c.itemIndex === itemIndex).length;
   const newCount = newCues.filter((c) => c.itemIndex === itemIndex).length;
   const delta = newCount - oldCount;
@@ -527,7 +572,7 @@ function applyItemHideSlides(s: LiveState, itemId: string, hiddenSlides: string[
       }),
     },
   };
-  const cues = expandCues(nextResolved);
+  const cues = changedCues(s, nextResolved);
   return { ...s, resolved: nextResolved, cues, armed: rearm(s, cues, s.live) };
 }
 
@@ -647,12 +692,9 @@ function editTextNow(s: LiveState, e: TextEdit): LiveState {
   if (stale.length > STALE_PICTURES_MAX) return s;
   const nextResolved: ResolvedPlaylist = {
     ...s.resolved,
-    presentations: {
-      ...s.resolved.presentations,
-      [presentationId]: { ...pres, sections },
-    },
+    presentations: withDeck(s.resolved.presentations, presentationId, { ...pres, sections }),
   };
-  const cues = expandCues(nextResolved);
+  const cues = changedCues(s, nextResolved);
   return {
     ...s,
     resolved: nextResolved,
@@ -691,7 +733,7 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
           items: items.map((it, i) => (i === cue!.itemIndex ? unskipped : it)),
         },
       };
-      const cues = expandCues(nextResolved);
+      const cues = changedCues(base, nextResolved);
       base = { ...base, resolved: nextResolved, cues };
       cue = cues[index]!;
     }
@@ -756,6 +798,7 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
           seq,
           transition: cue.transition,
         };
+        out = countdownUp(out, cue.backgroundMediaId, at);
       }
       layers.media = base.blankText
         ? layers.media.content?.objectId
@@ -856,7 +899,7 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
         // A drawn countdown takes the screens, and starts anew with each GO.
         const empty = <T>(l: LayerState<T>): LayerState<T> => (l.content ? { content: null, at, seq } : l);
         return {
-          ...out,
+          ...countdownUp(out, cue.backgroundMediaId, at),
           props: { ...out.props, logo: false, countdownTimerId: undefined, at, seq },
           layers: {
             ...out.layers,
@@ -876,6 +919,14 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
       return applyAction(out, cue.action!, at);
   }
 }
+
+/** What a state that starts afresh keeps: which drawing the last countdown had. */
+const turnOf = (s: LiveState): Pick<LiveState, 'countdownTurn'> =>
+  s.countdownTurn === undefined ? {} : { countdownTurn: s.countdownTurn };
+
+/** `s` with the next drawing, where the background that comes up is a drawn countdown. */
+const countdownUp = (s: LiveState, mediaId: string, at: number): LiveState =>
+  s.resolved?.media[mediaId]?.countdown ? { ...s, countdownTurn: nextCountdownTurn(s.countdownTurn, at) } : s;
 
 /** Whether the background on the screens is a drawn countdown timer (design/38). */
 const onCountdown = (s: LiveState): boolean => {
@@ -1302,6 +1353,7 @@ export function isLiveStateShape(x: unknown): x is LiveState {
   if (!isLayer(x.audio)) return false;
   if (!isObj(x.timers) || !Array.isArray(x.messages) || typeof x.black !== 'boolean') return false;
   if (x.step !== undefined && !(isObj(x.step) && isIndex(x.step.n) && isNum(x.step.at))) return false;
+  if (!isIndex(x.countdownTurn)) return false;
   if (x.blankText !== undefined && typeof x.blankText !== 'boolean') return false;
   if (x.blackout !== undefined && typeof x.blackout !== 'boolean') return false;
   if (x.held !== undefined && !(isObj(x.held) && isObj(x.held.deck) && Array.isArray(x.held.deck.sections)))
@@ -1329,6 +1381,7 @@ export function isLiveEventShape(x: unknown): x is LiveEvent {
     x.k !== 'prerender.add' &&
     x.k !== 'prerender.use' &&
     x.k !== 'item.skip' &&
+    x.k !== 'looks.show' &&
     x.k !== 'item.arrange' &&
     x.k !== 'item.hideSlides' &&
     x.k !== 'slide.editText';
@@ -1379,6 +1432,12 @@ export function isLiveEventShape(x: unknown): x is LiveEvent {
       return typeof x.presentationId === 'string' && typeof x.slideId === 'string';
     case 'item.skip':
       return typeof x.itemId === 'string' && typeof x.skipped === 'boolean';
+    case 'looks.show':
+      return (
+        Array.isArray(x.looks) &&
+        (x.media === undefined || Array.isArray(x.media)) &&
+        (x.fonts === undefined || Array.isArray(x.fonts))
+      );
     case 'item.arrange':
       return typeof x.itemId === 'string' && (x.sections === null || Array.isArray(x.sections));
     case 'item.hideSlides':

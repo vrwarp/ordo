@@ -1,5 +1,5 @@
 import { demoWithoutHub } from '@ordo/client';
-import type { Playlist, PlaylistItem } from '@ordo/domain';
+import type { Playlist, PlaylistItem, Room } from '@ordo/domain';
 import { changeRow } from '../../lib/loops.ts';
 import { loopMenu } from '../playlists/loopActions.ts';
 import { useState } from 'react';
@@ -22,6 +22,7 @@ import { controller } from '../../services/controller.ts';
 import { useLibrary } from '../../state/library.ts';
 import { waitingLines } from '../../lib/waitingDrafts.ts';
 import { useWaitingDrafts } from '../../state/playlistCheck.ts';
+import { useThisRoom } from '../../state/room.ts';
 import { useLive } from '../../state/live.ts';
 import { flushPlaylist, updatePlaylistDraft } from '../../state/playlistOutbox.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
@@ -77,10 +78,23 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
     requestScrollToPlaylistItem(items.length === 0 ? 0 : at);
   };
 
-  const handleGoLive = async () => {
+  const handleGoLive = async (by?: Room['usual']) => {
     if (!op.playlist) return;
     await flushPlaylist(op.playlist.id);
-    await startService(op.playlist.id);
+    await startService(op.playlist.id, by);
+  };
+  // In a church with rooms, who runs the service this time (design/39 §4); the click takes what is usual here.
+  const room = useThisRoom();
+  const goLiveMenu = (e: React.MouseEvent) => {
+    if (room && items.length)
+      openContextMenu(
+        e,
+        [
+          { label: 'Go live, shared', onSelect: () => void handleGoLive('shared') },
+          { label: 'Go live on this computer only', onSelect: () => void handleGoLive('computer') },
+        ],
+        { ariaLabel: 'Go live' },
+      );
   };
 
   const isItemActive = (itemIndex: number) => {
@@ -267,11 +281,18 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
               type="button"
               className="primary tactical-btn btn-golive"
               disabled={items.length === 0}
-              title={items.length === 0 ? 'Add an item first' : undefined}
+              title={
+                items.length === 0
+                  ? 'Add an item first'
+                  : room
+                    ? `Go live in ${room.name}. Right-click to choose who runs the service.`
+                    : undefined
+              }
+              onContextMenu={goLiveMenu}
               onClick={() => void handleGoLive()}
             >
               <Icon name="live" size={13} />
-              Go live with this playlist
+              {room ? `Go live in ${room.name}` : 'Go live with this playlist'}
             </button>
           )}
         </div>

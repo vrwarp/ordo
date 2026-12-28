@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react';
 import { DECK_FILES, useFileDrop } from '../lib/fileDrop.ts';
-import { useVenueLive } from '../lib/venueLive.ts';
 import { useLibrary } from '../state/library.ts';
 import { DropZone } from '../views/library/mediaShared.tsx';
 import { folderAccess, folderChoices, folderShares, teamIn } from './deckList.ts';
 import { landing, newIn, useFolder, useHomeLists } from './homeStore.ts';
-import { importFiles, SERVICE_RUNS, useImporting } from './importing.ts';
+import { importFiles, useImporting } from './importing.ts';
 
 /** Bring PowerPoint and Google Slides files in, one or many, into a folder (design/31 W2, W12). */
 export function ImportPage() {
   const folders = useLibrary((s) => s.data.folders);
-  const serviceLive = useVenueLive((s) => !!s.live);
   const lists = useHomeLists();
   // A folder, or `in:<team>` for a team's page.
   const [chosen, setFolderId] = useState(() => {
@@ -29,7 +27,7 @@ export function ImportPage() {
     return () => useImporting.setState({ slot: null });
   }, [slot]);
   const take = (files: File[]) => importFiles(files, folderId || undefined, team);
-  useFileDrop(serviceLive ? undefined : take);
+  useFileDrop(take);
   return (
     <div className="decks-import">
       <h1>Import decks</h1>
@@ -38,11 +36,6 @@ export function ImportPage() {
         PowerPoint), PDFs, or deck (.ordo) files. Choose as many files as you like; slides stay editable, and
         PDF pages are imported as images.
       </p>
-      {serviceLive && (
-        <div className="banner amber" data-import-live>
-          {SERVICE_RUNS} Your decks can still be edited and presented.
-        </div>
-      )}
       {(folders.length > 0 || teams.length > 0) && (
         <label className="field" style={{ maxWidth: 320 }}>
           <span>{lists ? 'Save to' : 'Save to folder'}</span>
@@ -81,15 +74,13 @@ export function ImportPage() {
           {shares ? `${shares}.` : '\u00a0'}
         </p>
       )}
-      {!serviceLive && (
-        <DropZone
-          accept={DECK_FILES}
-          touchAccept={DECK_FILES}
-          label="Drop PowerPoint, Google Slides (.pptx), PDF, or deck (.ordo) files here, or click to choose"
-          touchLabel="Choose files"
-          onFiles={take}
-        />
-      )}
+      <DropZone
+        accept={DECK_FILES}
+        touchAccept={DECK_FILES}
+        label="Drop PowerPoint, Google Slides (.pptx), PDF, or deck (.ordo) files here, or click to choose"
+        touchLabel="Choose files"
+        onFiles={take}
+      />
       <div ref={setSlot} className="import-cards" />
     </div>
   );

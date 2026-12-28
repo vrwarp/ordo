@@ -8,17 +8,14 @@ import { portOf } from './ports.ts';
 
 /**
  * A phone's uploads during a service (design/28 §5.3, §8 "Live boundary" and "Hub", §9's P0 exit): with Phones
- * on, a video a phone uploads while a service is live waits for End service (its media 'uploaded', its job
- * waiting 'service') and is processed within the grace after it; a photo is processed at once; and the live
- * output makes no config request for either (before P0 a photo upload sent it three library deltas and three
+ * on, a video and a photo a phone uploads while a service is live are processed during it (at low priority,
+ * design/39 §6; `ORDO_HOLD_IMPORTS` makes the video wait: phones-pacing.test.ts); and the live output makes no config request for either (before P0 a photo upload sent it three library deltas and three
  * refetches). Missed frames are printed, and asserted only on a real GPU (ORDO_E2E_REAL_GPU=1, as outputs.spec):
- * zero missed vsync cannot be measured headless with SwiftShader, so the gate is the rehearsal service. Every
- * check is a soft expectation, so a run before P0 lists what failed. Its own hub (e2e/ports.ts row
- * 'phones-live-load'), with a 3 s grace.
+ * zero missed vsync cannot be measured headless with SwiftShader, so the gate is the rehearsal service. Its own
+ * hub (e2e/ports.ts row 'phones-live-load').
  */
 const PORT = portOf('phones-live-load');
 const PIN = '246810';
-const GRACE_MS = 3000;
 const REAL_GPU = process.env.ORDO_E2E_REAL_GPU === '1';
 
 async function json<T>(r: Promise<import('@playwright/test').APIResponse>): Promise<T> {
@@ -27,7 +24,7 @@ async function json<T>(r: Promise<import('@playwright/test').APIResponse>): Prom
   return (await res.json()) as T;
 }
 
-/** A small generated clip (ffmpeg testsrc), quick to transcode once the service has ended. */
+/** A small generated clip (ffmpeg testsrc), quick to transcode. */
 function clip(): string {
   const dir = 'test-results/fixtures';
   mkdirSync(dir, { recursive: true });
@@ -68,14 +65,12 @@ async function apiFor(opts: { cap?: 'light' } = {}): Promise<APIRequestContext> 
 }
 
 type Media = { id: string; state: string; name: string };
-type Job = { id: string; kind: string; state: string; waiting?: string; result?: { mediaId?: string } };
 
-test('a phone uploads a video and a photo during a service: the video waits, the outputs never refetch', async ({
+test('a phone uploads a video and a photo during a service: both are ready during it, the outputs never refetch', async ({
   browser,
 }) => {
   test.setTimeout(180_000);
   const hub = HubProcess.fresh(PORT);
-  hub.env.ORDO_PACE_GRACE_MS = String(GRACE_MS);
   await hub.start();
   const ctx = await browser.newContext();
   try {
@@ -132,18 +127,11 @@ test('a phone uploads a video and a photo during a service: the video waits, the
     await expect
       .poll(async () => (await json<Media>(op.get(`media/${photo.id}`))).state, { timeout: budgetMs(30_000) })
       .toBe('ready');
-    // The video waits for the service for at least 10 s: uploaded, its job waiting.
-    const states: string[] = [];
-    for (let i = 0; i < 10; i++) {
-      states.push((await json<Media>(op.get(`media/${video.id}`))).state);
-      await out.waitForTimeout(1000);
-    }
-    expect
-      .soft(states, 'the video waits for the service (uploaded every second for 10 s)')
-      .toEqual(Array(10).fill('uploaded'));
-    const jobs = await json<Job[]>(op.get('jobs'));
-    const videoJob = jobs.find((j) => j.kind === 'media' && j.state !== 'done' && j.state !== 'failed');
-    expect.soft(videoJob?.waiting, "the video's job waits for the service").toBe('service');
+    const sent = Date.now();
+    await expect
+      .poll(async () => (await json<Media>(op.get(`media/${video.id}`))).state, { timeout: budgetMs(60_000) })
+      .toBe('ready');
+    const took = Date.now() - sent;
     const missed =
       (await out.evaluate(
         () =>
@@ -152,19 +140,10 @@ test('a phone uploads a video and a photo during a service: the video waits, the
     const during = configFetches.filter((t) => t >= liveFrom).length;
     expect.soft(during, 'config requests from the output during the service').toBe(0);
 
-    const ended = Date.now();
-    await json(op.post('live/events', { data: { id: 'end', event: { k: 'endService', at: Date.now() } } }));
-    await expect
-      .poll(async () => (await json<Media>(op.get(`media/${video.id}`))).state, {
-        timeout: GRACE_MS + budgetMs(60_000),
-      })
-      .toBe('ready');
-    const after = Date.now() - ended;
+    expect((await json<{ mode: string }>(op.get('live/summary'))).mode).toBe('live');
     console.log(
-      `phones-live-load: output config requests during the service ${during}; missed frames ${missed}; ` +
-        `video ready ${after} ms after End service (grace ${GRACE_MS} ms); states while live ${states.join(',')}`,
+      `phones-live-load: output config requests during the service ${during}; missed frames ${missed}; video ready after ${took} ms`,
     );
-    expect.soft(after, 'the video waited for the grace').toBeGreaterThanOrEqual(GRACE_MS);
     if (REAL_GPU) expect(missed, 'missed frames on the output while the phone uploaded').toBe(0);
   } finally {
     await ctx.close();

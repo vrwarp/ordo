@@ -70,15 +70,13 @@ const NEVER = [
 
 /** The compact route's layout checks, plus nothing of the editor and no Edit control but a plan's own (§17.8). */
 async function compactRouteChecks(page: Page, where: string): Promise<void> {
-  const edits = where.startsWith('a plan') ? 1 : 0;
+  // A live plan can be edited too (design/39 §6).
+  const edits = where.startsWith('a plan') || where.startsWith('the live plan') ? 1 : 0;
   // The page of a plan comes with its own chunk.
   if (where.includes(' plan')) await expect(page.locator('[data-plan-opens]')).toHaveCount(0);
   expect(await layoutChecks(page, where)).toEqual([]);
   for (const sel of NEVER) expect(await page.locator(sel).count(), `${where}: ${sel}`).toBe(0);
-  expect(
-    await page.getByRole('button', { name: /^edit\b/i }).count(),
-    `${where}: an Edit button (§8 "a live plan shows no Edit")`,
-  ).toBe(edits);
+  expect(await page.getByRole('button', { name: /^edit\b/i }).count(), `${where}: Edit buttons`).toBe(edits);
   expect(await page.getByRole('link', { name: /^edit\b/i }).count(), `${where}: an Edit link`).toBe(0);
 }
 
@@ -379,8 +377,8 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     const rows = page.locator('[data-compact-library] .compact-row');
     await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: 'Be Thou My Vision' })).toContainText('Live · locked');
-    await expect(rows.filter({ hasText: 'Amazing Grace' })).not.toContainText('Live · locked');
+    await expect(rows.filter({ hasText: 'Be Thou My Vision' })).toContainText('Live');
+    await expect(rows.filter({ hasText: 'Amazing Grace' })).not.toContainText('Live');
     const search = page.getByRole('searchbox');
     await search.fill('amazing');
     await expect(rows).toHaveCount(1);
@@ -453,9 +451,7 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     await page.locator('[data-back]').tap();
     await expect(page).toHaveURL(/#\/playlists$/);
     await go(page, `#/playlists/${seeded.livePlan}`);
-    await expect(page.locator('[data-live-strip]')).toContainText(
-      'Live at the venue: Sunday Service · 1 presentation locked',
-    );
+    await expect(page.locator('[data-live-strip]')).toContainText('Live at the venue: Sunday Service');
     await expect(page.locator('[data-compact-plan]')).not.toContainText('Live at the venue');
     // Back returns to the list.
     await page.locator('[data-back]').tap();
@@ -501,7 +497,7 @@ test('Live now: the plan and its lock count, never the live slide; offline it sa
     expect(summary.liveLabel ?? '').toContain('Unique live line seventeen');
     await signInPhone(page, url);
     const strip = page.locator('[data-live-strip]');
-    await expect(strip).toHaveText('Live at the venue: Sunday Service · 1 presentation locked', {
+    await expect(strip).toHaveText('Live at the venue: Sunday Service', {
       timeout: 20_000,
     });
     await expect(page.locator('[data-freshness]')).toHaveCount(0);
@@ -509,7 +505,7 @@ test('Live now: the plan and its lock count, never the live slide; offline it sa
     await expect(page.locator('[data-live-chip]')).toHaveCount(0);
     await strip.tap();
     await expect(page.locator('[data-live-sheet]')).toHaveText(
-      'A service is running at the venue. Sunday Service and its 1 presentation are locked until it ends. You can look at everything here.',
+      'A service is running at the venue. Sunday Service can be changed all the same: the service keeps the version it began with, and what you change is for next time.',
     );
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-live-sheet]')).toHaveCount(0);
@@ -525,7 +521,7 @@ test('Live now: the plan and its lock count, never the live slide; offline it sa
     await layoutChecks(page, 'offline').then((p) => expect(p).toEqual([]));
     // Online again: the strip asks at once and shows the service; the freshness line goes.
     await page.context().setOffline(false);
-    await expect(strip).toHaveText('Live at the venue: Sunday Service · 1 presentation locked', {
+    await expect(strip).toHaveText('Live at the venue: Sunday Service', {
       timeout: 20_000,
     });
     await expect(page.locator('[data-freshness]')).toHaveCount(0, { timeout: 20_000 });
@@ -686,7 +682,7 @@ test('an offline start reads the copy with its time; back online the strip and t
     await seed(api);
     await signInPhone(page, url);
     const strip = page.locator('[data-live-strip]');
-    await expect(strip).toHaveText('Live at the venue: Sunday Service · 1 presentation locked', {
+    await expect(strip).toHaveText('Live at the venue: Sunday Service', {
       timeout: 20_000,
     });
     // The service worker holds the shell (registered after load and idle on a phone); the copy is in IndexedDB.
@@ -712,7 +708,7 @@ test('an offline start reads the copy with its time; back online the strip and t
     // Back online: the core reconnects and the poll answers, although the session started offline.
     await page.context().setOffline(false);
     await expect(page.locator('[data-freshness]')).toHaveCount(0, { timeout: 30_000 });
-    await expect(strip).toHaveText('Live at the venue: Sunday Service · 1 presentation locked', {
+    await expect(strip).toHaveText('Live at the venue: Sunday Service', {
       timeout: 30_000,
     });
   } finally {

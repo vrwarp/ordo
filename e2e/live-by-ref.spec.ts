@@ -350,7 +350,7 @@ test('the service by reference: small records per GO, a restart that sends it by
     const oldHolder = await rawScreen(port, cookie2, id);
     await oldHolder.state();
     const before = (await hubLive(a2)).seq;
-    await event(a2, { k: 'goLive', playlistId: second });
+    await event(a2, { k: 'goLive', playlistId: second, replaces: first });
     await page.waitForTimeout(20);
     const press = Date.now();
     await event(a2, { k: 'next', at: Date.now() });

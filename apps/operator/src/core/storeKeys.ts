@@ -19,3 +19,6 @@ export const PERSONAL_KEYS: readonly string[] = [LIB_KEY, SHOW_DECK_KEY, SHOW_ST
 
 /** A personal key: one for each person in Decks, today's own for Booth and the PINs (no scope). */
 export const scoped = (key: string, scope: string | undefined): string => (scope ? `${key}:${scope}` : key);
+
+/** What a room has of its own on this computer (design/39 §4): the first room's keys are those from before there were rooms. */
+export const inRoom = (key: string, room: string | undefined): string => (room ? `${key}@${room}` : key);

@@ -5,7 +5,7 @@
  *   pnpm --filter @ordo/hub bench:live [--mib 20] [--runs 5] [--cues on|off] [--check]
  *
  * A live service in a temporary database with a generated service of about `--mib` MiB goes live twice (the second
- * goLive is the take-over); a 1 ms ticker on the loop records its longest gap while each apply runs (the worker's
+ * goLive is the take-over, of a copy with another name, so its rows are written); a 1 ms ticker on the loop records its longest gap while each apply runs (the worker's
  * prepare runs off the loop; its result is applied in one turn). `--cues off` runs `CUES_IN_WORKER_ON` off.
  *
  * Not measured here yet: the 20-screen hello storm's loop delay p99 (gate 5 ms; needs sockets on a ws hub, see
@@ -29,7 +29,10 @@ const CUES = arg('cues', 'on') !== 'off';
 const CHECK = process.argv.includes('--check');
 const TAKEOVER_GATE_MS = 200;
 
-function bigBundle(mib: number): Uint8Array {
+/** Each slide's words, by slide. */
+const objectOf = new Map<string, string>();
+
+function bigBundle(mib: number) {
   const presentations: Record<string, unknown> = {};
   const items: unknown[] = [];
   const line = 'Amazing grace how sweet the sound that saved a wretch like me ';
@@ -37,6 +40,7 @@ function bigBundle(mib: number): Uint8Array {
   let k = 0;
   while (bytes < mib * 1024 * 1024) {
     const slides = Array.from({ length: 50 }, (_, i) => lyricSlide(`${k}.${i} ${line.repeat(30)}`));
+    for (const s of slides) objectOf.set(s.id, s.objects[0]!.id);
     const sid = newId();
     const p = {
       id: newId(),
@@ -62,7 +66,15 @@ function bigBundle(mib: number): Uint8Array {
     looks: [],
     general: {},
   };
-  return new TextEncoder().encode(JSON.stringify(b));
+  return b;
+}
+
+/** As the hub gets a bundle: shared, so handing it to the worker copies nothing. `name`: each goLive is another copy. */
+function sent(b: ReturnType<typeof bigBundle>, name: string): Uint8Array {
+  const json = Buffer.from(JSON.stringify({ ...b, playlist: { ...b.playlist, name } }));
+  const out = new Uint8Array(new SharedArrayBuffer(json.length));
+  out.set(json);
+  return out;
 }
 
 /** The loop's longest gap while `run` is pending, from a 1 ms ticker. */
@@ -83,16 +95,25 @@ async function longestGap<T>(run: () => Promise<T>): Promise<number> {
   return Math.max(worst, performance.now() - last);
 }
 
-const bytes = bigBundle(MIB);
+const big = bigBundle(MIB);
+const bundles = [sent(big, 'Early service'), sent(big, 'Sunday service')];
+let asked = 0;
 const source: LiveSource = {
   goLiveInputs: () => undefined,
   settings: () => ({ outputs: [], surfaces: { messagePresets: [] } }),
   async bundle(id) {
-    return id === 'pl' ? { bytes, takenAt: 1 } : undefined;
+    return id === 'pl' ? { bytes: bundles[asked++ % 2]!, takenAt: 1 } : undefined;
   },
 };
 const OP = { role: 'operate' as const };
 const holds: number[] = [];
+/** What a deck costs when something first needs it, and once it was read: a word fixed, an item arranged, the next copy. */
+const uses: Record<string, number[]> = {};
+const timed = (name: string, run: () => void) => {
+  const t = performance.now();
+  run();
+  (uses[name] ??= []).push(performance.now() - t);
+};
 for (let i = 0; i < RUNS; i++) {
   const dir = mkdtempSync(join(tmpdir(), 'ordo-bench-live-'));
   const live = new LiveService(openLiveDb(join(dir, 'live.db')), source, pino({ level: 'silent' }), {
@@ -101,11 +122,51 @@ for (let i = 0; i < RUNS; i++) {
   });
   try {
     await live.submitQueued({ k: 'goLive', playlistId: 'pl' }, OP);
+    // Settled: the first service's second row is written, and nothing of the start is left to collect.
+    await new Promise((r) => setTimeout(r, 200));
+    const apply = Reflect.get(live, 'applyPrepared') as (...a: unknown[]) => number;
+    Reflect.set(live, 'applyPrepared', (...a: unknown[]) => {
+      let seq = 0;
+      timed('the apply alone (parse, state, write)', () => {
+        seq = apply.apply(live, a);
+      });
+      return seq;
+    });
     holds.push(await longestGap(() => live.submitQueued({ k: 'goLive', playlistId: 'pl' }, OP)));
+    const cues = live.state.cues;
+    const fix = (cue: (typeof cues)[number]) => {
+      const objectId = objectOf.get(cue.slideId!)!;
+      return {
+        k: 'slide.editText' as const,
+        presentationId: cue.presentationId!,
+        slideId: cue.slideId!,
+        objectId,
+      };
+    };
+    const last = cues.at(-1)!;
+    const other = cues[cues.length >> 1]!;
+    timed('first word fix in a deck', () => void live.submit({ ...fix(last), text: 'Fixed' }, OP));
+    timed('second word fix in that deck', () => void live.submit({ ...fix(last), text: 'Fixed again' }, OP));
+    timed('the snapshot after a fix', () => live.snapshot(true));
+    timed(
+      'hide a slide of another deck',
+      () =>
+        void live.submit({ k: 'item.hideSlides', itemId: other.itemId, hiddenSlides: [other.slideId!] }, OP),
+    );
+    timed(
+      'skip an item',
+      () => void live.submit({ k: 'item.skip', itemId: other.itemId, skipped: true }, OP),
+    );
+    timed('GO', () => void live.submit({ k: 'go', cueIndex: 0, at: Date.now() + 33 }, OP));
+    timed('End service', () => void live.submit({ k: 'endService', at: Date.now() }, OP));
   } finally {
     live.stop();
     rmSync(dir, { recursive: true, force: true });
   }
+}
+for (const [name, ms] of Object.entries(uses)) {
+  ms.sort((a, b) => a - b);
+  console.log(`  ${name}: median ${ms[ms.length >> 1]!.toFixed(1)} ms, worst ${ms.at(-1)!.toFixed(1)} ms`);
 }
 holds.sort((a, b) => a - b);
 const med = holds[holds.length >> 1]!;

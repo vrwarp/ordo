@@ -1,4 +1,5 @@
-import type { Settings } from '@ordo/protocol';
+import { mergeById } from '@ordo/domain';
+import type { Settings, SettingsKey } from '@ordo/protocol';
 import { create } from 'zustand';
 import { same } from '../lib/jsonEqual.ts';
 import { journalPut, journalRemove } from './draftJournal.ts';
@@ -6,7 +7,7 @@ import { saveSettings, useLibrary } from './library.ts';
 import { errorText, toast } from './toasts.ts';
 import { removeUnsaved, upsertUnsaved } from './unsaved.ts';
 
-export type SettingsEntry<K extends keyof Settings = keyof Settings> = {
+export type SettingsEntry<K extends SettingsKey = SettingsKey> = {
   key: K;
   base: Settings[K];
   draft: Settings[K];
@@ -16,12 +17,12 @@ export type SettingsEntry<K extends keyof Settings = keyof Settings> = {
 };
 
 type SettingsDraftState = {
-  entries: Partial<{ [K in keyof Settings]: SettingsEntry<K> }>;
+  entries: Partial<{ [K in SettingsKey]: SettingsEntry<K> }>;
 };
 
 export const useSettingsDraftStore = create<SettingsDraftState>(() => ({ entries: {} }));
 
-const DEFAULT_PAGE: Record<keyof Settings, string> = {
+const DEFAULT_PAGE: Record<SettingsKey, string> = {
   outputs: 'outputs',
   looks: 'looks',
   audio: 'audio',
@@ -45,42 +46,11 @@ export const PAGE_LABELS: Record<string, string> = {
   pins: 'PINs and phones settings',
 };
 
-type WithId = { id: string };
-
-/**
- * The draft on top of what the hub holds now: a field the user changed keeps the change, every other field follows
- * the hub (a mute, a new default theme, a screen placed by Launch), so a later Save does not undo it. The lists of
- * screens and of looks go item by item, by id.
- */
-export function rebaseDraft<T>(base: T, draft: T, remote: T): T {
-  if (Array.isArray(draft)) {
-    const byId = (list: T) => new Map((list as WithId[]).map((x) => [x.id, x]));
-    const b = byId(base);
-    const d = byId(draft);
-    const r = byId(remote);
-    const kept = (draft as WithId[]).map((x) => {
-      const was = b.get(x.id);
-      const now = r.get(x.id);
-      return was && now ? rebaseDraft(was, x, now) : x;
-    });
-    return [...kept, ...(remote as WithId[]).filter((x) => !b.has(x.id) && !d.has(x.id))] as T;
-  }
-  const was = base as Record<string, unknown>;
-  const now = remote as Record<string, unknown>;
-  const out = { ...(draft as Record<string, unknown>) };
-  for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) {
-    if (!same(was[k], out[k])) continue;
-    if (now[k] === undefined) delete out[k];
-    else out[k] = now[k];
-  }
-  return out as T;
-}
-
-function labelFor(key: keyof Settings, page: string): string {
+function labelFor(key: SettingsKey, page: string): string {
   return PAGE_LABELS[page] ?? PAGE_LABELS[DEFAULT_PAGE[key]] ?? `${key} settings`;
 }
 
-function syncRegistry<K extends keyof Settings>(entry: SettingsEntry<K> | undefined, key: K): void {
+function syncRegistry<K extends SettingsKey>(entry: SettingsEntry<K> | undefined, key: K): void {
   const regKey = `settings:${key}`;
   if (!entry?.dirty) {
     removeUnsaved(regKey);
@@ -109,7 +79,7 @@ function syncRegistry<K extends keyof Settings>(entry: SettingsEntry<K> | undefi
   });
 }
 
-export function setSettingsDraft<K extends keyof Settings>(
+export function setSettingsDraft<K extends SettingsKey>(
   key: K,
   next: Settings[K] | ((prev: Settings[K]) => Settings[K]),
   page?: string,
@@ -145,7 +115,7 @@ export function setSettingsDraft<K extends keyof Settings>(
   syncRegistry(entry, key);
 }
 
-export async function saveSettingsDraft<K extends keyof Settings>(key: K, quiet = false): Promise<boolean> {
+export async function saveSettingsDraft<K extends SettingsKey>(key: K, quiet = false): Promise<boolean> {
   const st = useSettingsDraftStore.getState().entries[key] as SettingsEntry<K> | undefined;
   const remote = useLibrary.getState().data.settings[key];
   const value = st?.draft ?? remote;
@@ -164,7 +134,7 @@ export async function saveSettingsDraft<K extends keyof Settings>(key: K, quiet 
   if (st?.dirty) syncRegistry(savingEntry, key);
 
   try {
-    await saveSettings(key, value);
+    await saveSettings(key, value, st?.base ?? remote);
     // Check if further edits happened while the PUT was in flight.
     const cur = useSettingsDraftStore.getState().entries[key] as SettingsEntry<K> | undefined;
     const latestRemote = useLibrary.getState().data.settings[key];
@@ -208,12 +178,12 @@ export async function saveScreensDraft(): Promise<boolean> {
   if (!dirty('looks') && !dirty('outputs')) return true;
   if (dirty('looks') && dirty('outputs')) {
     const now = useLibrary.getState().data.settings;
-    const looks = useSettingsDraftStore.getState().entries.looks!.draft;
+    const { draft: looks, base } = useSettingsDraftStore.getState().entries.looks!;
     const kept = now.looks.filter(
       (l) => !looks.some((x) => x.id === l.id) && now.outputs.some((o) => o.lookId === l.id),
     );
     try {
-      await saveSettings('looks', [...looks, ...kept]);
+      await saveSettings('looks', [...looks, ...kept], base);
     } catch (e) {
       toast(`Could not save: ${errorText(e)}`, 'error');
       return false;
@@ -229,7 +199,7 @@ export async function saveScreensDraft(): Promise<boolean> {
  * Save a few fields of one settings document at once: a switch outside its page's Save (mute, the MIDI switch, the
  * default theme). They go into an open draft of the document too, whatever it held for them.
  */
-export async function saveSettingsFields<K extends keyof Settings>(
+export async function saveSettingsFields<K extends SettingsKey>(
   key: K,
   patch: Partial<Settings[K]>,
 ): Promise<void> {
@@ -238,7 +208,7 @@ export async function saveSettingsFields<K extends keyof Settings>(
   if (entry?.dirty) setSettingsDraft(key, { ...entry.draft, ...patch }, entry.page);
 }
 
-export function revertSettingsDraft<K extends keyof Settings>(key: K): void {
+export function revertSettingsDraft<K extends SettingsKey>(key: K): void {
   useSettingsDraftStore.setState((s) => {
     if (!(key in s.entries)) return s;
     const entries = { ...s.entries };
@@ -248,14 +218,14 @@ export function revertSettingsDraft<K extends keyof Settings>(key: K): void {
   syncRegistry(undefined, key);
 }
 
-export function restoreSettingsDraftFromJournal<K extends keyof Settings>(
+export function restoreSettingsDraftFromJournal<K extends SettingsKey>(
   key: K,
   base: Settings[K],
   draft: Settings[K],
   page?: string,
 ): void {
   const remote = useLibrary.getState().data.settings[key];
-  const rebased = base === undefined ? draft : rebaseDraft(base, draft, remote);
+  const rebased = base === undefined ? draft : mergeById(base, draft, remote);
   if (same(rebased, remote)) {
     journalRemove(`settings:${key}`);
     return;
@@ -275,7 +245,7 @@ export function restoreSettingsDraftFromJournal<K extends keyof Settings>(
 }
 
 export function resetSettingsDraftsForTests(): void {
-  for (const k of Object.keys(useSettingsDraftStore.getState().entries) as (keyof Settings)[]) {
+  for (const k of Object.keys(useSettingsDraftStore.getState().entries) as SettingsKey[]) {
     removeUnsaved(`settings:${k}`);
     journalRemove(`settings:${k}`);
   }
@@ -291,7 +261,7 @@ export function dirtySettingsPagesSnapshot(
   remote: Settings = useLibrary.getState().data.settings,
 ): Set<string> {
   const out = new Set<string>();
-  for (const key of Object.keys(entries) as (keyof Settings)[]) {
+  for (const key of Object.keys(entries) as SettingsKey[]) {
     const e = entries[key];
     if (!e?.dirty) continue;
     if (key === 'surfaces') {
@@ -328,7 +298,7 @@ export function dirtySettingsPagesSnapshot(
 useLibrary.subscribe((st, prev) => {
   if (st.data.settings === prev.data.settings) return;
   const entries = useSettingsDraftStore.getState().entries;
-  for (const key of Object.keys(entries) as (keyof Settings)[]) {
+  for (const key of Object.keys(entries) as SettingsKey[]) {
     const e = entries[key];
     if (!e?.dirty || e.saving) continue;
     const remote = st.data.settings[key];
@@ -337,7 +307,7 @@ useLibrary.subscribe((st, prev) => {
       continue;
     }
     if (same(prev.data.settings[key], remote)) continue;
-    const next = { ...e, base: remote, draft: rebaseDraft(e.base, e.draft, remote) } as SettingsEntry;
+    const next = { ...e, base: remote, draft: mergeById(e.base, e.draft, remote) } as SettingsEntry;
     if (same(next.draft, remote)) {
       revertSettingsDraft(key);
       continue;

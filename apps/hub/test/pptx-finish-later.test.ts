@@ -34,7 +34,7 @@ let dir: string;
 let hub: TestHub;
 beforeAll(async () => {
   dir = tempDir('ordo-finish-');
-  hub = await startHub({ paceGraceMs: GRACE_MS });
+  hub = await startHub({ paceGraceMs: GRACE_MS, holdImports: true });
 });
 afterAll(async () => {
   await hub?.cleanup();

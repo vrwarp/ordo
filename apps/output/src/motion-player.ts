@@ -82,18 +82,21 @@ export class SlowGuard {
 }
 
 /** How each distinct background went; kept while the worker lives, so a slow one is not tried at every song. */
+type Painter = Pick<CountdownPainter, 'ready' | 'draw'>;
+
 type Judged = {
   scene?: MotionScene;
   stopped?: 'slow' | 'failed' | 'unknown';
   gpu: SlowGuard;
   done: SlowGuard;
-  /** A countdown's painter; `calm` once this computer proved too slow for its movement. */
-  painter?: Pick<CountdownPainter, 'ready' | 'draw'>;
+  /** A countdown: this computer proved too slow for its movement. */
   calm?: boolean;
 };
 
 type Item = MotionSlot & {
   rec: Judged;
+  /** A countdown's own painter: each showing is another drawing (`CountdownSpec.seed`). */
+  painter?: Painter;
   drawnAt: number;
   /** Current eased swell level and the frame clock timestamp it was updated at. */
   currentLevel: number;
@@ -124,7 +127,7 @@ export type MotionPlayerDeps = {
   /** The countdowns' canvas, their painters, and a video frame of it as it is now. */
   drawn: {
     canvas: OffscreenCanvas;
-    painter: (scene: string, seed: number) => Judged['painter'];
+    painter: (scene: string, seed: number) => Painter | undefined;
     grab: (us: number) => VideoFrame;
     /** The test frame, where there is no engine to draw it. */
     plain: (rgb: readonly number[]) => void;
@@ -172,13 +175,20 @@ export class MotionPlayer {
         if (s.at === undefined && had.at !== undefined) had.sent = false;
         had.at = s.at;
         had.level = s.level;
+        if (s.countdown && s.countdown.spec.seed !== had.countdown?.spec.seed) {
+          had.painter = this.painterOf(s.countdown.spec);
+          had.sent = false;
+          had.since = this.deps.hubNow();
+        }
         had.countdown = s.countdown;
         return had;
       }
       const initialLevel = s.level ?? SWELL_DEFAULT;
+      const painter = s.countdown && this.painterOf(s.countdown.spec);
       return {
         ...s,
-        rec: s.countdown ? this.drawnRecord(s.countdown.spec) : this.judged(s.spec!),
+        painter,
+        rec: s.countdown ? this.drawnRecord(s.countdown.spec.scene, !!painter) : this.judged(s.spec!),
         drawnAt: -Infinity,
         currentLevel: initialLevel,
         levelAt: -1,
@@ -207,14 +217,17 @@ export class MotionPlayer {
     return r;
   }
 
-  /** One painter for a drawing: it knows no time, so two slides with other times share it. */
-  private drawnRecord({ scene, seed }: CountdownSpec): Judged {
-    const id = `countdown|${scene}|${seed}`;
+  private painterOf({ scene, seed }: CountdownSpec): Painter | undefined {
+    return this.deps.drawn.painter(scene, seed);
+  }
+
+  /** How fast this computer draws a countdown, whichever drawing of it. */
+  private drawnRecord(scene: string, known: boolean): Judged {
+    const id = `countdown|${scene}`;
     let r = this.records.get(id);
     if (!r) {
       r = { gpu: new SlowGuard(SLOW_DRAW_MS), done: new SlowGuard(SLOW_DONE_MS) };
-      r.painter = this.deps.drawn.painter(scene, seed);
-      if (!r.painter) r.stopped = 'unknown';
+      if (!known) r.stopped = 'unknown';
       this.records.set(id, r);
     }
     return r;
@@ -294,7 +307,7 @@ export class MotionPlayer {
       // The programs may compile meanwhile.
       for (const i of this.items) {
         if (i.rec.scene && !i.rec.stopped) engine?.prepare(i.rec.scene);
-        i.rec.painter?.ready();
+        i.painter?.ready();
       }
       return true;
     }
@@ -354,7 +367,7 @@ export class MotionPlayer {
       const left = i.at === undefined && c.spec.lengthMs !== undefined ? totalMs : leftMs;
       const shows = over ? -1 : Math.ceil(left / 1000);
       if (stands ? i.sent && i.shows === shows : ts - i.drawnAt < FRAME_MS) continue;
-      if (!rec.painter!.ready() && hub - i.since < SKY_WAIT_MS) continue;
+      if (!i.painter!.ready() && hub - i.since < SKY_WAIT_MS) continue;
       if (!next || i.drawnAt < next.i.drawnAt)
         next = { i, moment: { leftMs: left, totalMs, sinceMs }, shows };
     }
@@ -363,7 +376,7 @@ export class MotionPlayer {
     const still = i.at === undefined || i.countdown!.calm === true || i.rec.calm === true;
     const { drawn, now = () => performance.now() } = this.deps;
     const from = now();
-    i.rec.painter!.draw(drawn.canvas, moment, from, still ? { still } : {});
+    i.painter!.draw(drawn.canvas, moment, from, still ? { still } : {});
     const frame = drawn.grab(Math.round(ts * 1000));
     const took = now() - from;
     if (!still && this.deps.guard && i.rec.gpu.add(took)) {

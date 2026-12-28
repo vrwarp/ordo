@@ -1,4 +1,5 @@
 import { appendFile, rm, stat } from 'node:fs/promises';
+import type { IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 import { type Readable, Transform } from 'node:stream';
 import type { MultipartFile } from '@fastify/multipart';
@@ -6,7 +7,10 @@ import {
   ActionId,
   DEFAULT_THEME,
   LiveCommand,
+  LiveFixes,
   type LiveState,
+  type Look,
+  MAIN_ROOM,
   type Media,
   MediaTrim,
   CountdownSpec,
@@ -18,7 +22,10 @@ import {
   Playlist,
   Presentation,
   mapDecks,
+  mergeById,
   remapSectionIds,
+  Room,
+  ROOMS_MAX,
   SONG_TOOLS_ON,
   sectionSplits,
   Theme,
@@ -39,18 +46,21 @@ import {
   LIVE_PREPARE_WAIT_MS,
   LivePrepareReq,
   type LivePrepareRes,
+  type LeftOutRes,
   LiveSummaryRes,
   type HubCapabilities,
   type ManifestRes,
   OrdoApp,
   type OutputConfigRes,
   type OutputHealthEntry,
+  RoomBody,
   SessionCap,
   SETTINGS_BODY,
   type Settings,
   type SettingsKey,
   type PlaylistRestoreRes,
 } from '@ordo/protocol';
+import { noRoom, roomOf } from './roomof.ts';
 import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods, RouteHandlerMethod } from 'fastify';
 import JSZip from 'jszip';
 import { z } from 'zod';
@@ -146,6 +156,10 @@ import {
 import { Bible } from './bible.ts';
 import { Drafts } from './drafts.ts';
 import { savedByOf } from './revisions.ts';
+import { PastFiles, pastService, pastServices, playlistOfService } from './pastservices.ts';
+import { MediaHistory } from './mediahistory.ts';
+import { whoOf } from './liveaside.ts';
+import { saveLiveFixes } from './livefixes.ts';
 import { Editing } from './editing.ts';
 import { LINK_DAYS_MAX, Sharing } from './sharing.ts';
 import { CLIENT_SCENE_LIMITS } from './pptx/clientScene.ts';
@@ -170,6 +184,15 @@ const ActionBody = z
     arg: z.union([z.number().int().min(-1_000_000).max(1_000_000), z.string().max(500)]).optional(),
   })
   .strict();
+/** Two people gave the sound to two screens: whoever saves last says which one plays it. */
+const oneAudioMaster = (mine: Output[], merged: Output[]): Output[] => {
+  const chosen = mine.find((o) => o.audioMaster)?.id;
+  return merged.filter((o) => o.audioMaster).length > 1 && chosen !== undefined
+    ? merged.map((o) => ({ ...o, audioMaster: o.id === chosen }))
+    : merged;
+};
+/** `PATCH /settings/:key`: the document the change was made from, and with the change; checked as the key's own body. */
+const SettingsChange = z.object({ base: z.unknown(), value: z.unknown() }).strict();
 const MediaPatch = z
   .object({
     rev: z.number().int().min(0).optional(),
@@ -231,6 +254,9 @@ const FolderBody = FolderSchema.extend(Meta).strict();
 const SongselectBody = z
   .object({ text: z.string().max(1_000_000), title: z.string().max(300).optional() })
   .strict();
+const AloneBody = z
+  .object({ playlistId: z.string().max(200), name: z.string().max(500), at: z.number().finite() })
+  .partial();
 const LiveEventsBody = z.object({ id: z.string().max(200).optional(), event: z.unknown() }).strict();
 /**
  * 'Show PowerPoint picture' (`PptxReferencePayload.showPicture`): the slides switched to the picture once it
@@ -398,6 +424,8 @@ export type LibraryApiCtx = {
   disconnectOutput(outputId: string, reason: string): void;
   /** The live side's journal and health for the diagnostics export; undefined when unreachable. */
   liveDiag(): Promise<LiveDiag | undefined>;
+  /** Rooms were added or removed: the processes follow. Absent: this hub is one process and has one room. */
+  roomsChanged?(): void;
   /** Extra fields for hub.json in the diagnostics export (process supervision state). */
   diagExtra?(): Record<string, unknown>;
 };
@@ -414,6 +442,8 @@ export type LiveApiCtx = {
    * has the records; an empty list when it does not answer.
    */
   seenOf(v: Viewer, decks: readonly string[]): Promise<readonly string[]>;
+  /** A computer runs a service of this room by itself, or does no longer (design/39 §8). */
+  setAlone?(what: { playlistId?: string; name: string; at?: number } | undefined): void;
   /** Extra fields for GET /health (process supervision state). */
   healthExtra?(): Record<string, unknown>;
 };
@@ -584,7 +614,7 @@ function refuseFields(req: FastifyRequest, check: () => FieldRefusal | undefined
 
 /**
  * GET /live/summary: the venue's service as an edit-profile device needs it (design/15 "iPad editing"): no
- * tokens, no full state. `locked` is what the hub refuses saves to with 423 (LiveService.locks). The output is
+ * tokens, no full state. `locked`: the decks the service shows a version of (LiveService.locks); they can be edited. The output is
  * validated so a change to the live state can never leak more than the contract says. `label`: the live cue's
  * label (slide text), for full sessions only (the iPad's chip); a phone never gets it (design/28 §10 item 9).
  * `playlist: false`: without the playlist's id and name either, for someone who may not open Booth (design/34 §6).
@@ -592,7 +622,7 @@ function refuseFields(req: FastifyRequest, check: () => FieldRefusal | undefined
 export function liveSummary(
   state: LiveState,
   locked: Iterable<string>,
-  opts: { label: boolean; playlist?: boolean } = { label: true },
+  opts: { label: boolean; playlist?: boolean; started?: LiveSummaryRes['started'] } = { label: true },
 ): LiveSummaryRes {
   const r = state.mode === 'live' ? state.resolved : undefined;
   const cue = r && state.live !== undefined ? state.cues[state.live] : undefined;
@@ -602,6 +632,7 @@ export function liveSummary(
     ...(r && opts.playlist !== false ? { playlistId: r.playlist.id, playlistName: r.playlist.name } : {}),
     ...(opts.label && cue?.label ? { liveLabel: cue.label.slice(0, 1000) } : {}),
     lockedPresentationIds: r ? [...locked] : [],
+    ...(r && opts.started ? { started: opts.started } : {}),
   });
 }
 
@@ -665,6 +696,17 @@ function makerFor(req: FastifyRequest): Maker {
   return { owner: teamOwner(place), booth: false, everyone: false };
 }
 
+export const roomIds = (lib: Pick<Library, 'rooms'>): string[] => {
+  const ids = lib.rooms().map((r) => r.id);
+  return ids.length ? ids : [MAIN_ROOM];
+};
+/** The room a request is for; refused when it names one that is gone. */
+export function roomFor(lib: Pick<Library, 'rooms'>, req: IncomingMessage): string {
+  const room = roomOf(req, roomIds(lib));
+  if (room === undefined) throw noRoom();
+  return room;
+}
+
 /** Which app a request says it is from (`HEADER_APP`); it opens nothing, it only narrows (design/34 §4.4). */
 export function appOf(req: FastifyRequest): OrdoApp | undefined {
   return OrdoApp.safeParse(req.headers[HEADER_APP]).data;
@@ -720,9 +762,24 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
   });
   route('GET', '/live', 'live', 'full', 'booth', async () => ({ seq: live.state.seq, state: live.state }));
   // `edit` admits both session roles (an operate session satisfies it too); never output tokens.
+  const startedFor = (req: FastifyRequest): LiveSummaryRes['started'] => {
+    const s = live.aside.started;
+    if (!s || s.playlistId !== live.state.resolved?.playlist.id) return undefined;
+    const me = whoOf(req.principal, req.ip);
+    const by = s.who?.booth?.name ?? s.who?.person;
+    return {
+      id: s.id,
+      ...(s.at === undefined ? {} : { at: s.at }),
+      ...(by ? { by: by.slice(0, 200) } : {}),
+      here: !!s.who && (s.who.booth ? s.who.booth.id === me.booth?.id : s.who.session === me.session),
+    };
+  };
   route('GET', '/live/summary', 'decks', 'view', 'filtered', async (req): Promise<LiveSummaryRes> => {
     const locked = live.locks().presentations;
-    if (mayBooth(req.viewer)) return liveSummary(live.state, locked, { label: !isCapped(req.principal) });
+    if (mayBooth(req.viewer)) {
+      const full = !isCapped(req.principal);
+      return liveSummary(live.state, locked, { label: full, started: full ? startedFor(req) : undefined });
+    }
     // Someone without Booth learns that a service runs and which of the decks they see are held by it, no more.
     const state = live.state;
     const seen = new Set(locked.size ? await ctx.seenOf(req.viewer, [...locked]) : []);
@@ -736,10 +793,12 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
     const r = live.state.mode === 'live' ? live.state.resolved : undefined;
     return r ? { manifestId: r.manifestId, files: r.files, resolved: r } : null;
   });
-  const submit = async (cmd: unknown, id: string | undefined) => {
+  const submit = async (req: FastifyRequest, cmd: unknown, id: string | undefined) => {
     const c = validate(LiveCommand, cmd, 'event');
     try {
-      return { seq: await live.submitQueued(c as never, { role: 'operate', id }) };
+      return {
+        seq: await live.submitQueued(c as never, { role: 'operate', id, who: whoOf(req.principal, req.ip) }),
+      };
     } catch (e) {
       if (e instanceof LiveRejection) throw new HttpError(409, 'rejected', e.message);
       throw e;
@@ -754,9 +813,14 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
     const body = (req.body ?? {}) as { event?: unknown };
     if (body && typeof body === 'object' && 'event' in body) {
       const b = validate(LiveEventsBody, body);
-      return submit(b.event, b.id);
+      return submit(req, b.event, b.id);
     }
-    return submit(body, undefined);
+    return submit(req, body, undefined);
+  });
+  route('POST', '/live/alone', 'operate', 'full', 'booth', async (req) => {
+    const { name, ...b } = validate(AloneBody, req.body ?? {});
+    ctx.setAlone?.(name === undefined ? undefined : { ...b, name });
+    return { ok: true };
   });
   route('POST', '/actions', 'operate', 'full', 'booth', async (req) => {
     const a = validate(ActionBody, req.body);
@@ -765,7 +829,7 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
       newId,
     });
     if (!ev) return { seq: live.state.seq, ignored: true };
-    return submit(ev, `action:${a.id}`);
+    return submit(req, ev, `action:${a.id}`);
   });
   route('GET', '/health', 'public', 'view', 'none', async () => ({
     ok: true,
@@ -819,9 +883,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
             .trim()
             .slice(0, 40)
         : '';
+    // Which of the church's booths, where it has more than one (design/39 step 3).
+    const at = (p?.person ? [] : lib.rooms()).find((r) => r.id === roomFor(lib, req.raw))?.name;
     const name = p?.person
       ? plain(p.person.name)
-      : [plain(q), p?.booth && 'Booth computer'].filter(Boolean).join(', ');
+      : [plain(q), p?.booth && (plain(p.booth.name) || 'Booth computer'), plain(at)]
+          .filter(Boolean)
+          .join(', ');
     return savedByOf(name, who, !!p && p.cap !== 'full');
   };
   const drafts = new Drafts(lib);
@@ -829,6 +897,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   const editing = new Editing();
   const sharing = new Sharing(lib);
   const trash = new Trash(hub);
+  const mediaHistory = new MediaHistory(lib.db);
   const bible = new Bible(lib);
   /**
    * A slide kept as a slide file (import-files, Q54) keeps its simple copy as it is beside its file: the picture and the
@@ -862,13 +931,15 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       return 'slides';
     }
   };
-  const assertPresentationUnlocked = (id: string) => {
-    if (live.locks().presentations.has(id))
-      throw locked('This presentation is in the live playlist and is locked until the service ends');
-  };
-  const assertPlaylistUnlocked = (id: string) => {
-    if (live.locks().playlistId === id)
-      throw locked('This playlist is live and is locked until the service ends');
+  /**
+   * A running service keeps the files it shows (services.ts). For the moment between Go live and the library hearing of
+   * it, a clip of its is not touched.
+   */
+  const assertPinned = (id: string) => {
+    if (!live.locks().media.has(id)) return;
+    const m = lib.media.get(id);
+    if (m && !lib.services.pinsFile(m.original.hash))
+      throw locked('A service with this file just started. Try again in a moment.');
   };
   const params = (req: FastifyRequest) => req.params as Record<string, string>;
   /** Of a list, what whoever asks may see in the app they ask from (design/34 §6). */
@@ -880,18 +951,16 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
    * B4 (deepen round 2, s-1): a save that converts a deck to a song (Convert to song splits its sections) remaps every
    * playlist item's per-service section order (`sections`) that names a split section to its parts
    * (`sectionSplits`, read from the stored and the saved presentation: nothing new is stored), so that service shows
-   * the same slides in the same order. Run inside the save's transaction; returns the playlists changed. The live
-   * playlist is never touched (a presentation in it is locked anyway). Off: nothing.
+   * the same slides in the same order. Run inside the save's transaction; returns the playlists changed. A running service
+   * has a copy of its own. Off: nothing.
    */
   const remapServiceSections = (before: Presentation | undefined, after: Presentation): Playlist[] => {
     if (!(hub.cfg.songTools ?? SONG_TOOLS_ON) || before?.kind !== 'slides' || after.kind !== 'song')
       return [];
     const splits = sectionSplits(before, after);
     if (!splits.size) return [];
-    const livePlaylist = live.locks().playlistId;
     const out: Playlist[] = [];
     for (const pl of lib.playlists.list()) {
-      if (pl.id === livePlaylist) continue;
       let changed = false;
       const items = pl.items.map((it) => {
         const now = mapDecks(it, (d) => {
@@ -928,11 +997,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     embeddedFonts: { hub: hub.cfg.embeddedFonts?.on === true, browser: browserFontsOn(hub.cfg) },
     fontMatches: true,
   });
-  /** Heavy imports (zip inflate, LibreOffice, ffmpeg) are refused while a playlist is live. */
-  const assertNotLive = () => {
-    if (live.mode() === 'live')
-      throw locked('Imports are off while a playlist is live; end the service first');
-  };
 
   // ---------------- auth ----------------
   route(
@@ -975,6 +1039,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       withTokens: sessionRole(req.principal) === 'operate',
       viewer: req.viewer,
       app: appOf(req),
+      room: roomFor(lib, req.raw),
     };
     const since = (req.query as Record<string, unknown>).since;
     if (typeof since === 'string' && since !== '') {
@@ -1040,7 +1105,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const id = params(req).id!;
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (typeof body.rev !== 'number') throw badRequest('rev is required');
-    assertPresentationUnlocked(id);
     const p = validate(PresentationBody, { ...body, id });
     const rev = body.rev;
     // What this save changes is only known against the version it was made from. Any other one, a later one too, answers
@@ -1146,7 +1210,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     async (req) => {
       const id = params(req).id!;
       const { from } = validate(z.object({ from: z.string().min(1).max(200) }).strict(), req.body);
-      assertPresentationUnlocked(id);
       lib.presentations.mustExist(id);
       lib.access.need(req.viewer, 'presentation', from, 'view');
       lib.presentations.mustExist(from);
@@ -1357,18 +1420,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     { of: 'presentation', need: 'manage' },
     async (req, reply) => {
       const id = params(req).id!;
-      assertPresentationUnlocked(id);
-      if (lib.access.on) {
-        lib.presentations.mustExist(id);
-        trash.put(req, 'presentation', id);
-        return reply.code(204).send();
-      }
-      if (!lib.presentations.delete(id)) throw gone('presentation');
-      lib.db.prepare(`DELETE FROM presentation_revisions WHERE presentation_id = ?`).run(id);
-      await hub.prerenders.forget(id);
-      lib.emit([{ kind: 'presentation', id, deleted: true }]);
-      await hub.fonts.dropScoped(id);
-      sharing.dropDeck(id);
+      lib.presentations.mustExist(id);
+      trash.put(req, 'presentation', id);
       return reply.code(204).send();
     },
   );
@@ -1401,7 +1454,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     async (req) => {
       const id = params(req).id!;
       const rev = Number(params(req).rev);
-      assertPresentationUnlocked(id);
       const check = () =>
         refuseFields(req, () => presentationRefusal(lib.presentations.must(id), lib.revision(id, rev)));
       check();
@@ -1422,7 +1474,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     { of: 'presentation', need: 'edit' },
     async (req, reply) => {
       const id = params(req).id!;
-      assertPresentationUnlocked(id);
       // A legacy PowerPoint page whose deck is stored is rebuilt natively (M4 item F): 202 and the job.
       const job = hub.imports.makeEditableNative(id, params(req).slideId!, by(req));
       if (job) return reply.code(202).send(job);
@@ -1440,7 +1491,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     async (req, reply) => {
       await room(req);
       const id = params(req).id!;
-      assertPresentationUnlocked(id);
       const p = lib.presentations.must(id);
       const fileId = p.source?.kind === 'pptx' ? p.source.fileId : undefined;
       const stored = !!fileId && !!lib.getFile(fileId);
@@ -1455,8 +1505,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
         try {
           if (!f) throw badRequest('No PDF');
           if (!stored) throw badRequest('This presentation has no stored PowerPoint file', 'no_pptx');
-          // The upload took a while: the presentation may have gone live meanwhile, or be shared no longer.
-          assertPresentationUnlocked(id);
+          // The upload took a while: the presentation may be shared no longer.
           lib.access.need(req.viewer, 'presentation', id, 'edit');
           if (sniff(await readHead(f.path))?.kind !== 'pdf')
             throw new HttpError(
@@ -1527,7 +1576,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     async (req, reply) => {
       await room(req);
       const id = params(req).id!;
-      assertPresentationUnlocked(id);
       const { fileId } = storedDeck(id);
       const body = validate(PptxReimportBody, req.body ?? {});
       const refused = unpictureRefusal(body);
@@ -1537,6 +1585,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   );
 
   // playlists
+  route('GET', '/services/:id/left-out', 'operate', 'full', 'booth', async (req): Promise<LeftOutRes> => {
+    const r = await lib.services.ended(params(req).id!, 8000);
+    if (!r) throw notFound('This service');
+    return { done: r.endedAt !== undefined, leftOut: r.leftOut };
+  });
   route('GET', '/playlists', 'edit', 'view', 'booth', async () => lib.playlists.list());
   route('GET', '/playlists/:id', 'edit', 'view', 'booth', async (req) => lib.playlists.must(params(req).id!));
   // The items Go live will leave out, and why: Booth is not told of a deck that is taken out of it (design/34 §4.4).
@@ -1557,7 +1610,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const id = params(req).id!;
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (typeof body.rev !== 'number') throw badRequest('rev is required');
-    assertPlaylistUnlocked(id);
     const next = validate(PlaylistBody, { ...body, id });
     refuseFields(req, () => {
       const stored = lib.playlists.get(id);
@@ -1581,7 +1633,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   // The version goes back without the items whose deck or file is not there any more: Go live would stop at them.
   route('POST', '/playlists/:id/restore/:rev', 'edit', 'light', 'filtered', async (req) => {
     const id = params(req).id!;
-    assertPlaylistUnlocked(id);
     const { saved, leftOut } = writeTx(lib.db, () => {
       const cur = lib.playlists.must(id);
       const old = lib.playlistHistory.revision(id, Number(params(req).rev));
@@ -1598,6 +1649,30 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     lib.emit([{ kind: 'playlist', id, rev: saved.rev, entity: saved }]);
     return { playlist: saved, leftOut } satisfies PlaylistRestoreRes;
   });
+  // A service that ended on the operator's PC while the hub was away: what was changed in it. The hub does this itself for
+  // the services it runs (`LiveService.keepFixes`).
+  route('POST', '/service-fixes', 'operate', 'full', 'booth', async (req, reply) => {
+    const fixes = validate(LiveFixes, req.body);
+    await saveLiveFixes(hub, { fixes, viewer: req.viewer, savedBy: by(req) });
+    return reply.code(204).send();
+  });
+  // The services this hub ran (design/39 step 3).
+  route('GET', '/services', 'edit', 'full', 'booth', async () => pastServices(lib));
+  route('GET', '/services/:id', 'edit', 'full', 'booth', async (req) =>
+    pastService(lib, cfg.dataDir, params(req).id!),
+  );
+  route('POST', '/services/:id/playlist', 'edit', 'full', 'booth', async (req, reply) => {
+    const id = params(req).id!;
+    const { asItWas } = validate(z.object({ asItWas: z.boolean() }).strict(), req.body);
+    const copy = await pastService(lib, cfg.dataDir, id);
+    const made = playlistOfService(lib, copy, {
+      startedAt: lib.services.get(id)!.startedAt,
+      asItWas,
+      by: by(req),
+      check: (p) => checkPlaylist(lib, req.viewer, p),
+    });
+    return reply.code(201).send(made);
+  });
   // The same items for another day. The hub copies them, so a phone, which may not make a timer or an action, can too.
   route('POST', '/playlists/:id/copy', 'edit', 'light', 'filtered', async (req, reply) => {
     const to = validate(PlaylistCopyBody, req.body ?? {});
@@ -1609,9 +1684,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   route('DELETE', '/playlists/:id', 'edit', 'full', 'booth', async (req, reply) => {
     const id = params(req).id!;
-    assertPlaylistUnlocked(id);
-    if (!lib.playlists.delete(id)) throw gone('playlist');
-    lib.emit([{ kind: 'playlist', id, deleted: true }]);
+    if (!lib.playlists.has(id)) throw gone('playlist');
+    trash.put(req, 'playlist', id);
     return reply.code(204).send();
   });
 
@@ -1775,13 +1849,26 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     refuseFields(req, () => mediaPatchRefusal(cur, next));
     const pair = next.audio?.pairId;
     if (pair && pair !== cur.audio?.pairId) lib.access.need(req.viewer, 'media', pair, 'view');
-    const saved = lib.media.update(id, next, patch.rev);
+    const saved = writeTx(lib.db, () => {
+      const saved = lib.media.update(id, next, patch.rev);
+      mediaHistory.saved(cur, saved, by(req));
+      return saved;
+    });
     lib.emit([{ kind: 'media', id, rev: saved.rev, entity: saved }]);
     return saved;
   });
+  // What was set on it before. Going back is a save like any other, with the values of that version.
+  route('GET', '/media/:id/revisions', 'decks', 'full', { of: 'media', need: 'edit' }, async (req) => {
+    const id = params(req).id!;
+    lib.media.mustExist(id);
+    return savedByName(req.viewer, mediaHistory.list(id));
+  });
+  route('GET', '/media/:id/revisions/:rev', 'decks', 'full', { of: 'media', need: 'edit' }, async (req) =>
+    mediaHistory.revision(params(req).id!, Number(params(req).rev)),
+  );
   route('DELETE', '/media/:id', 'decks', 'full', { of: 'media', need: 'manage' }, async (req, reply) => {
     const id = params(req).id!;
-    if (live.locks().media.has(id)) throw locked('This media is used by the live playlist');
+    assertPinned(id);
     const m = lib.media.must(id);
     // A missing picture refuses goLive (design/27 §11 item 15): media that stored presentations or playlists
     // use (an item's media, background or music) is deleted only with `?force=1`, which the operator sends
@@ -1806,6 +1893,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
         playlists: lists,
         ...(more ? { more } : {}),
       });
+    // One that is still made ready would come back unfinished.
+    if (m.state === 'ready') {
+      trash.put(req, 'media', id);
+      return reply.code(204).send();
+    }
     lib.media.delete(id);
     lib.emit([{ kind: 'media', id, deleted: true }]);
     for (const h of [m.original.hash, m.delivery?.hash, m.poster?.hash]) await hub.store.release(h);
@@ -1834,9 +1926,12 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('PUT', '/media/:id/trim', 'decks', 'full', { of: 'media', need: 'edit' }, async (req) => {
     await room(req);
     const id = params(req).id!;
-    if (live.locks().media.has(id)) throw locked('This media is used by the live playlist');
+    assertPinned(id);
     const body = validate(MediaTrimPatch, req.body);
-    return hub.media.retrim(id, body.trim);
+    const cur = lib.media.must(id);
+    const m = await hub.media.retrim(id, body.trim);
+    mediaHistory.saved(cur, m, by(req));
+    return m;
   });
   // An SVG's still sent after the SVG (field "raster"): the resumable upload carries the SVG alone, then the
   // uploading client draws its still and sends it here (design/12 "Media pipeline", MediaService.attachStill).
@@ -1847,7 +1942,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     try {
       const raster = files[0];
       if (raster?.fieldname !== 'raster') throw badRequest('Send the still image alone.');
-      if (live.locks().media.has(id)) throw locked('This media is used by the live playlist');
+      assertPinned(id);
       return await hub.media.attachStill(id, raster);
     } finally {
       await Promise.all(files.map((f) => rm(f.path, { force: true })));
@@ -1963,7 +2058,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('DELETE', '/fonts/:id', 'edit', 'full', 'none', async (req, reply) => {
     const deck = lib.getFont(params(req).id!)?.scope;
     if (deck && !lib.access.may(req.viewer, 'presentation', deck, 'view')) throw gone('font');
-    if (live.locks().fonts.has(params(req).id!)) throw locked('This font is used by the live playlist');
     if (!(await hub.fonts.remove(params(req).id!))) throw gone('font');
     return reply.code(204).send();
   });
@@ -2020,7 +2114,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   route('POST', '/import/pro7', 'edit', 'full', 'booth', async (req, reply) => {
     await room(req);
-    assertNotLive();
     // A ProPresenter Configuration goes into the settings: only who may `PUT /settings` brings one in.
     const maySet = sessionRole(req.principal) === 'operate';
     if (req.isMultipart()) {
@@ -2057,7 +2150,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   route('POST', '/import/document', 'decks', 'full', 'filtered', async (req, reply) => {
     await room(req);
-    assertNotLive();
     // A scene parsed in the browser (`clientScene`) is optional: past `CLIENT_SCENE_LIMITS.bytes` it is dropped
     // before it is stored, and the hub parses the deck itself (design/27 §12).
     const { files, fields, dropped } = await readMultipart(hub, req, {
@@ -2177,25 +2269,32 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
 
   // ---------------- settings and outputs ----------------
   route('GET', '/settings', 'decks', 'view', 'filtered', async (req) => {
-    const s = settingsFor(lib.getSettings(), req.viewer);
+    const s = settingsFor(lib.getSettings(roomFor(lib, req.raw)), req.viewer);
     return sessionRole(req.principal) === 'operate' ? s : stripTokens(s);
   });
   route('GET', '/settings/:key', 'decks', 'view', 'filtered', async (req) => {
     const key = params(req).key as SettingsKey;
     if (!SETTINGS_KEYS.includes(key)) throw notFound(`Unknown setting ${key}`);
     // What is Booth's reads as it is out of the box for whoever has no Booth, as in the snapshot.
-    const v = mayBooth(req.viewer) ? lib.getSetting(key) : settingsFor(lib.getSettings(), req.viewer)[key];
+    const v = mayBooth(req.viewer)
+      ? lib.getSetting(key, roomFor(lib, req.raw))
+      : settingsFor(lib.getSettings(), req.viewer)[key];
     return key === 'outputs' && sessionRole(req.principal) !== 'operate'
       ? (v as Output[]).map(({ token: _t, ...o }) => o)
       : v;
   });
-  route('PUT', '/settings/:key', 'operate', 'full', 'none', async (req) => {
+  const settingsKey = (req: FastifyRequest): SettingsKey => {
     const key = params(req).key as SettingsKey;
     if (!SETTINGS_KEYS.includes(key)) throw notFound(`Unknown setting ${key}`);
-    let value = validate(SETTINGS_BODY[key], req.body, key) as Settings[SettingsKey];
+    return key;
+  };
+  /** Checks a settings document as whoever sends it may save it, and saves it. */
+  const saveSetting = (req: FastifyRequest, key: SettingsKey, sent: unknown) => {
+    const room = roomFor(lib, req.raw);
+    let value = sent as Settings[SettingsKey];
     if (key === 'outputs') {
       if (!Array.isArray(value)) throw badRequest('outputs must be an array');
-      const cur = new Map(lib.getSetting('outputs').map((o) => [o.id, o]));
+      const cur = new Map(lib.getSetting('outputs', room).map((o) => [o.id, o]));
       // Tokens are only changed by rotation; new outputs get a fresh one.
       value = (value as Output[]).map((o) => ({
         ...o,
@@ -2209,24 +2308,142 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       }
       assertOneAudioMaster(value as Output[]);
     }
-    checkSharedMedia(lib, req.viewer, value, lib.getSetting(key));
-    return lib.putSetting(key, value);
+    checkSharedMedia(lib, req.viewer, value, lib.getSetting(key, room));
+    return lib.putSetting(key, value, by(req), room);
+  };
+  route('PUT', '/settings/:key', 'operate', 'full', 'none', async (req) => {
+    const key = settingsKey(req);
+    return saveSetting(req, key, validate(SETTINGS_BODY[key], req.body, key));
+  });
+  // What the pages send (design/39 step 0): the document as it was when the change was made, and with the change. Only
+  // the change goes in, so two people who save different things in one document both keep theirs.
+  route('PATCH', '/settings/:key', 'operate', 'full', 'none', async (req) => {
+    const key = settingsKey(req);
+    const { base, value } = validate(SettingsChange, req.body);
+    const [was, is] = [base, value].map((v) => validate(SETTINGS_BODY[key], v, key));
+    return writeTx(lib.db, () => {
+      const now = lib.getSetting(key, roomFor(lib, req.raw));
+      const next = mergeById<unknown>(was, is, now);
+      return saveSetting(
+        req,
+        key,
+        key === 'outputs' ? oneAudioMaster(is as Output[], next as Output[]) : next,
+      );
+    });
+  });
+  route('GET', '/settings/:key/revisions', 'operate', 'full', 'none', async (req) =>
+    savedByName(req.viewer, lib.settingsHistory.list(settingsKey(req), roomFor(lib, req.raw))),
+  );
+  route('POST', '/settings/:key/restore/:rev', 'operate', 'full', 'none', async (req) => {
+    const key = settingsKey(req);
+    const room = roomFor(lib, req.raw);
+    return writeTx(lib.db, () => {
+      let value: unknown = lib.settingsHistory.revision(
+        key,
+        Number(params(req).rev),
+        lib.getSetting(key, room),
+        room,
+      );
+      const there = (id: string | undefined) => !id || !!lib.media.get(id);
+      if (key === 'looks') {
+        const old = (value as Look[]).map(({ holdingMediaId, ...l }) =>
+          there(holdingMediaId) && holdingMediaId ? { ...l, holdingMediaId } : l,
+        );
+        // A look made since that a screen uses stays.
+        const used = new Set(lib.allOutputs().map((o) => o.lookId));
+        const ids = new Set(old.map((l) => l.id));
+        value = [...old, ...lib.getSetting('looks').filter((l) => used.has(l.id) && !ids.has(l.id))];
+      } else if (key === 'outputs') {
+        const looks = new Set(lib.getSetting('looks').map((l) => l.id));
+        const lost = (value as Output[]).find((o) => !looks.has(o.lookId));
+        if (lost)
+          throw conflict(
+            `“${lost.name}” had a look that was deleted since. Restore an earlier version of the looks first.`,
+          );
+      } else if (key === 'general') {
+        const { logoMediaId, defaultThemeId, ...g } = value as Settings['general'];
+        value = {
+          ...g,
+          ...(logoMediaId && there(logoMediaId) ? { logoMediaId } : {}),
+          ...(defaultThemeId && lib.themes.get(defaultThemeId) ? { defaultThemeId } : {}),
+        };
+      }
+      return saveSetting(req, key, value);
+    });
   });
   route('POST', '/outputs/:id/token/rotate', 'operate', 'full', 'none', async (req) => {
     const id = params(req).id!;
-    const outputs = lib.getSetting('outputs');
+    const room = roomFor(lib, req.raw);
+    const outputs = lib.getSetting('outputs', room);
     const o = outputs.find((x) => x.id === id);
     if (!o) throw gone('screen');
     const next = { ...o, token: newToken() };
     lib.putSetting(
       'outputs',
       outputs.map((x) => (x.id === id ? next : x)),
+      undefined,
+      room,
     );
     hub.disconnectOutput(id, 'token-rotated');
     hub.log.info({ output: id }, 'output token rotated');
     return next;
   });
+  // ---------------- rooms (design/39 §4) ----------------
+  const mayChangeRooms = () => {
+    if (!hub.roomsChanged) throw conflict('This hub runs as one process (--single) and has one room.');
+    if (hub.live.mode() === 'live' || !hub.live.known())
+      throw conflict('A service is live. Add or remove rooms when no service runs.');
+  };
+  const roomAt = (req: FastifyRequest) => {
+    const r = lib.rooms().find((x) => x.id === params(req).id);
+    if (!r) throw gone('room');
+    return r;
+  };
+  const checkRooms = (rooms: Room[]) => {
+    const names = rooms.map((r) => r.name.toLowerCase());
+    if (new Set(names).size < names.length) throw conflict('Two rooms cannot have the same name.');
+    const ids = new Set(rooms.map((r) => r.id));
+    return rooms.map((r) => ({ ...r, shares: r.shares.filter((id) => id !== r.id && ids.has(id)) }));
+  };
+  route('POST', '/rooms', 'operate', 'full', 'none', async (req): Promise<Room> => {
+    const { first, ...b } = validate(RoomBody, req.body);
+    mayChangeRooms();
+    const now = lib.rooms();
+    if (!now.length && !first) throw badRequest('Say what the room you have now is called.');
+    if (now.length >= ROOMS_MAX) throw conflict(`There can be ${ROOMS_MAX} rooms.`);
+    const rooms = now.length ? now : [Room.parse({ id: MAIN_ROOM, name: first })];
+    const slug = b.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 24);
+    const id =
+      !slug || rooms.some((r) => r.id === slug)
+        ? `${slug || 'room'}-${newId().slice(-6).toLowerCase()}`
+        : slug;
+    const room = Room.parse({ ...b, id });
+    lib.putRooms(checkRooms([...rooms, room]));
+    hub.roomsChanged?.();
+    hub.log.info({ room: id }, 'room added');
+    return room;
+  });
+  route('PATCH', '/rooms/:id', 'operate', 'full', 'none', async (req): Promise<Room> => {
+    const b = validate(RoomBody.omit({ first: true }).partial(), req.body);
+    const next = Room.parse({ ...roomAt(req), ...b });
+    lib.putRooms(checkRooms(lib.rooms().map((r) => (r.id === next.id ? next : r))));
+    return next;
+  });
+  route('DELETE', '/rooms/:id', 'operate', 'full', 'none', async (req) => {
+    const { id } = roomAt(req);
+    mayChangeRooms();
+    if (id === MAIN_ROOM) throw conflict('The first room cannot be removed.');
+    lib.putRooms(checkRooms(lib.rooms().filter((r) => r.id !== id)));
+    hub.roomsChanged?.();
+    hub.log.info({ room: id }, 'room removed');
+    return { ok: true };
+  });
   // ---------------- files ----------------
+  const pastFiles = new PastFiles(lib, cfg.dataDir);
   route('GET', '/files/:hash', 'any', 'view', 'filtered', async (req, reply) => {
     const hash = params(req).hash!;
     if (!/^[0-9a-f]{64}$/.test(hash)) throw notFound();
@@ -2236,7 +2453,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const may =
       req.principal?.kind === 'token' ||
       (mayBooth(req.viewer) && hub.live.serves?.(hash) === true) ||
-      lib.access.mayOpenFile(req.viewer, hash);
+      lib.access.mayOpenFile(req.viewer, hash) ||
+      (mayBooth(req.viewer) && (await pastFiles.shows(hash)));
     if (!f || !may) throw notFound();
     return sendFile(req, reply, hub.store.abs(f.path), {
       mime: f.mime,
@@ -2330,7 +2548,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       const size = raw === undefined ? undefined : Number(raw);
       if (size !== undefined && !PICTURE_SIZES[size])
         throw badRequest('size is 3840, 1920 or 640', 'bad_size');
-      assertPresentationUnlocked(id!);
       await hub.prerenders.remove(id!, key!, size);
       return reply.code(204).send();
     },

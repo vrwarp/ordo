@@ -237,9 +237,8 @@ export function useDocumentImport(choice: PptxImportChoice, onStarted: (job: Job
   const caps = useHubCaps();
   const uploads = useImports((s) => s.uploads);
   const fonts = useLibrary((s) => s.data.fonts);
-  const service = useLivePlaylistId() !== undefined;
-  // A show from this computer (design/31) counts too.
-  const live = useLive((s) => s.state.mode === 'live') || service;
+  // While this computer runs a service or a show, the hub parses the file.
+  const live = useLive((s) => s.state.mode === 'live');
   const documents = async (files: File[], extra: [string, string][] = []) => {
     // The hub's capabilities decide how a PowerPoint is parsed: a deck dropped before the tab heard them waits
     // briefly for the answer (`importCaps`), never parsed for a LibreOffice the hub turns out not to have.
@@ -386,8 +385,7 @@ export function ImportTab() {
               <div className="studio-well">
                 {live && (
                   <div className="banner small" style={{ margin: 14 }} role="status">
-                    A service is running. ProPresenter, PowerPoint and PDF files can be imported after it
-                    ends.
+                    A service is running. Files can be imported now; it takes longer.
                   </div>
                 )}
                 <div className="prop-section">
@@ -407,7 +405,6 @@ export function ImportTab() {
                     touchAccept=".pro,.proplaylist,.probundle,.zip,application/zip"
                     label="Drop ProPresenter files or a library .zip"
                     touchLabel="Choose ProPresenter files or a library .zip"
-                    off={live}
                     onFiles={(f) => void pro7Upload(f)}
                   />
                   <div className="row" style={{ gap: 8 }}>
@@ -418,7 +415,7 @@ export function ImportTab() {
                       value={nasPath}
                       onChange={(e) => setNasPath(e.target.value)}
                     />
-                    <button type="button" disabled={live || !nasPath.trim()} onClick={() => void pro7Path()}>
+                    <button type="button" disabled={!nasPath.trim()} onClick={() => void pro7Path()}>
                       Import
                     </button>
                   </div>
@@ -478,7 +475,6 @@ export function ImportTab() {
                     touchLabel={
                       caps && !caps.pdf ? 'Choose PowerPoint files' : 'Choose PowerPoint or PDF files'
                     }
-                    off={live}
                     onFiles={(f) => void documents(f)}
                   />
                 </div>

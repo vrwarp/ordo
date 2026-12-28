@@ -1,5 +1,12 @@
 import { api, ApiFailure, DEMO, setApiApp, setApiPerson } from '@ordo/client';
-import { type AuthMeRes, type MePerson, type OrdoApp, ROUTES, type SessionCap } from '@ordo/protocol';
+import {
+  NO_ROOM,
+  type AuthMeRes,
+  type MePerson,
+  type OrdoApp,
+  ROUTES,
+  type SessionCap,
+} from '@ordo/protocol';
 import { create } from 'zustand';
 import { thisIsPhone } from '../lib/layout.ts';
 import { personHeader } from '../lib/personHeader.ts';
@@ -15,6 +22,7 @@ import {
   tellShows,
   willForget,
 } from './copies.ts';
+import { rememberRoom, startRoom } from './roomKey.ts';
 import { journalClearAll, journalFlushNow, markBypassBeforeUnload, setDraftScope } from './draftJournal.ts';
 
 const LAST_ROLE = 'ordo.op.lastRole';
@@ -39,6 +47,8 @@ let app: OrdoApp = 'booth';
 export function startApp(a: OrdoApp): void {
   app = a;
   setApiApp(a);
+  // Decks is a person's own and in no room.
+  if (a === 'booth') startRoom();
 }
 export const thisApp = (): OrdoApp => app;
 
@@ -323,6 +333,12 @@ async function ask(quiet: boolean, again = false): Promise<boolean> {
     });
     return true;
   } catch (e) {
+    // The room this computer was set to is gone (design/39 §4): the page starts in the first one and asks again.
+    if (!leaving && e instanceof ApiFailure && e.code === NO_ROOM && app === 'booth') {
+      rememberRoom(undefined);
+      location.reload();
+      return false;
+    }
     if (quiet || leaving || isOld(n)) return false;
     if (e instanceof ApiFailure && e.status > 0 && e.status < 500) {
       useSession.setState({ status: 'error', error: e.message });

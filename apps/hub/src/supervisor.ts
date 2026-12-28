@@ -19,22 +19,38 @@
  *   START_GRACE_MS, so a hung restart is noticed in seconds.
  * - IPC relay with memory: the live process's locks go to the library, library changes go to the live
  *   process, each child learns the other's address; the last value of each is replayed to a restarted child.
+ * - With the front door (`SupervisorOpts.door`, off by default) a third child has ORDO_PORT (door.ts), and there is a live
+ *   process for each id of `lives`, one by default. What the live processes hold is told to the library as one (`mergeLocks`), its
+ *   changes go to each of them, what runs in each is told to all of them, and connections the front door hands over pass through here unread. A live process that is
+ *   down for good leaves the others running; the front door, or the last of them, ends the supervisor.
+ * - The library says which rooms there are (design/39 §4): from the second on there is a live process for each, and the front
+ *   door with them. One that is added or removed later stops and starts what that takes (`setLives`); the rooms last heard of
+ *   are in `<data>/rooms.json`, so that a start whose library is away still runs every room.
  * - Shutdown (SIGTERM/SIGINT): both children get SIGTERM, then SIGKILL after SHUTDOWN_MS.
  * - `<data>/supervisor.json` holds the current pids, states and restart counts (operators and chaos tests).
  */
+import type { RoomLive } from '@ordo/protocol';
 import { type ChildProcess, fork } from 'node:child_process';
+import { Socket } from 'node:net';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Logger } from 'pino';
-import type {
-  ChildName,
-  ChildState,
-  FromChild,
-  LibraryStatsMsg,
-  LocksMsg,
-  ProcessStatus,
-  ToChild,
+import {
+  type ChildKind,
+  type ChildName,
+  type ChildState,
+  DEFAULT_LIVE_ID,
+  type FromChild,
+  kindOf,
+  type LibraryStatsMsg,
+  LIVE_ID,
+  liveName,
+  type LocksMsg,
+  mergeLocks,
+  type ProcessStatus,
+  sendSocket,
+  type ToChild,
 } from './ipc.ts';
 
 export const BUDGET = { max: 5, windowMs: 60_000 };
@@ -49,13 +65,15 @@ const monotonicMs = (): number => performance.now();
 export const RESTART_DELAYS_MS = [100, 200, 400, 800, 1000];
 export const START_WAIT_MS = 15_000;
 export const SHUTDOWN_MS = 5000;
+/** How long the answer to whoever added or removed a room has to get to them before what carries it stops. */
+export const ROOMS_AFTER_MS = 400;
 /** No heartbeat for this long: the child is killed and restarted. The library may run long synchronous SQLite work (VACUUM INTO). */
-export const STALL_MS: Record<ChildName, number> = { live: 5000, library: 60_000 };
+export const STALL_MS: Record<ChildKind, number> = { live: 5000, library: 60_000, door: 5000 };
 /**
  * d/svc item 8d: the library's stall watchdog shortened by `ORDO_STALL_LIBRARY_MS` (the chaos e2e's hub; a config knob,
  * not a bound: unset, `STALL_MS` holds). A whole number of ms from 1,000 to 600,000; anything else is ignored.
  */
-export function stallOverrides(env: Record<string, string | undefined>): Partial<Record<ChildName, number>> {
+export function stallOverrides(env: Record<string, string | undefined>): Partial<Record<ChildKind, number>> {
   const v = env.ORDO_STALL_LIBRARY_MS;
   if (v === undefined || !/^\d+$/.test(v)) return {};
   const ms = Number(v);
@@ -86,6 +104,13 @@ export const MAX_SILENT_STARTS = 2;
 
 type Child = {
   name: ChildName;
+  kind: ChildKind;
+  /** A live process's id. */
+  id: string;
+  /** What a live process holds, as it last said. */
+  locks?: LocksMsg;
+  /** The library's changes a live process has applied, for a front door that starts again. */
+  applied?: number;
   proc?: ChildProcess;
   status: ProcessStatus;
   crashes: number[];
@@ -112,71 +137,209 @@ export type SupervisorOpts = {
   log: Logger;
   budget?: { max: number; windowMs: number };
   restartDelaysMs?: number[];
-  stallMs?: Partial<Record<ChildName, number>>;
+  stallMs?: Partial<Record<ChildKind, number>>;
   /** Silence allowed before a child is ready (default START_GRACE_MS, never below its stall timeout). */
   startGraceMs?: number;
   /** Least start grace once a child's boot time is known (default MIN_START_GRACE_MS). */
   minStartGraceMs?: number;
-  /** Called when a child exhausted its budget. Default: exit 1 for live, nothing for library. */
+  /** A front door with ORDO_PORT, and the live processes behind it (`HubConfig.frontDoor`). Default: no. */
+  door?: boolean;
+  /** The live processes' ids, only with `door`. Default: DEFAULT_LIVE_ID alone. */
+  lives?: readonly string[];
+  /** Follow the rooms the library has. Default: no. */
+  rooms?: boolean;
+  /** Called when a child exhausted its budget. Default: exit 1 for the door and the last live one, else nothing. */
   onGiveUp?(name: ChildName): void;
 };
 
 export class Supervisor {
   readonly secret = randomBytes(24).toString('base64url');
-  private children: Record<ChildName, Child>;
-  private locks?: LocksMsg;
+  /** In the order they start: the library, the live processes, the front door. */
+  private children = new Map<ChildName, Child>();
   /** The library's last size report, replayed to a restarted live process (its health shows it). */
   private stats?: LibraryStatsMsg;
   private stopping = false;
   private watchdog?: NodeJS.Timeout;
 
   private opts: SupervisorOpts;
+  /** Is there a front door? */
+  private door: boolean;
+  /** One change of the rooms after the other. */
+  private changing: Promise<void> = Promise.resolve();
   constructor(opts: SupervisorOpts) {
     this.opts = opts;
     mkdirSync(opts.dataDir, { recursive: true });
-    const mk = (name: ChildName): Child => ({
+    const known = opts.rooms ? this.lastRooms() : undefined;
+    this.door = !!opts.door || (known?.length ?? 0) > 1;
+    const ids = this.door ? (known ?? opts.lives ?? [DEFAULT_LIVE_ID]) : [DEFAULT_LIVE_ID];
+    if (!ids.length || new Set(ids).size !== ids.length || ids.some((id) => !LIVE_ID.test(id)))
+      throw new Error(`not ids of live processes: ${ids.join(', ')}`);
+    this.have(ids);
+  }
+
+  private child(name: ChildName, id = ''): Child {
+    return {
       name,
+      kind: kindOf(name),
+      id,
       status: { name, state: 'stopped', restarts: 0, recentCrashes: 0 },
       crashes: [],
       lastBeat: 0,
       spawnedAt: 0,
       silentStarts: 0,
+    };
+  }
+
+  /** The children there are to be, in the order they start; those that are there stay as they are. */
+  private have(ids: readonly string[]): void {
+    const was = this.children;
+    const keep = (name: ChildName, id?: string) => {
+      this.children.set(name, was.get(name) ?? this.child(name, id));
+    };
+    this.children = new Map();
+    keep('library');
+    for (const id of ids) keep(liveName(id), id);
+    if (this.door) keep('door');
+  }
+
+  private get roomsFile(): string {
+    return join(this.opts.dataDir, 'rooms.json');
+  }
+  private lastRooms(): string[] | undefined {
+    try {
+      const ids = JSON.parse(readFileSync(this.roomsFile, 'utf8')) as unknown;
+      return Array.isArray(ids) && ids.length && ids.every((id) => typeof id === 'string' && LIVE_ID.test(id))
+        ? ids
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The library said which rooms there are. */
+  private onRooms(ids: string[]): void {
+    if (!this.opts.rooms || !ids.length || ids.some((id) => !LIVE_ID.test(id))) return;
+    if (JSON.stringify(ids) !== JSON.stringify(this.lastRooms() ?? [DEFAULT_LIVE_ID]))
+      try {
+        writeFileSync(`${this.roomsFile}.tmp`, JSON.stringify(ids));
+        renameSync(`${this.roomsFile}.tmp`, this.roomsFile);
+      } catch (e) {
+        this.opts.log.warn({ err: (e as Error).message }, 'could not note the rooms');
+      }
+    this.changing = this.changing.then(() => this.setLives(ids)).catch(() => undefined);
+  }
+
+  /**
+   * A live process for each of these, started or stopped as it takes. The first change to more than one starts the only live
+   * process again, because the front door takes ORDO_PORT over; after that only the front door starts again, and every
+   * connection of a room that stays goes on.
+   */
+  private async setLives(ids: readonly string[]): Promise<void> {
+    const now = this.lives.map((c) => c.id);
+    if (this.stopping || (ids.length === now.length && ids.every((id) => now.includes(id)))) return;
+    // Before the start of the live processes nothing runs that would have to go; later, whoever changed it gets the answer first.
+    if (this.watchdog) await new Promise((r) => setTimeout(r, ROOMS_AFTER_MS));
+    if (this.stopping) return;
+    this.opts.log.info({ rooms: ids }, 'the rooms changed');
+    const before = [...this.children.values()];
+    const behind = this.door;
+    this.door = behind || ids.length > 1;
+    this.have(ids);
+    const go = before.filter(
+      (c) => c.kind === 'door' || (c.kind === 'live' && (!behind || !ids.includes(c.id))),
+    );
+    await Promise.all(go.map((c) => this.stop(c)));
+    for (const c of go) if (c.kind === 'live') this.tell(c);
+    this.sendLocks();
+    if (!this.watchdog) return;
+    for (const c of this.children.values())
+      if (!c.proc && !c.restartTimer && c.kind !== 'library') this.spawn(c.name);
+    this.publish();
+  }
+
+  /** Stops one child, for as long as the others run. */
+  private async stop(c: Child): Promise<void> {
+    clearTimeout(c.restartTimer);
+    c.restartTimer = undefined;
+    const p = c.proc;
+    c.proc = undefined;
+    c.url = undefined;
+    c.locks = undefined;
+    c.applied = undefined;
+    c.status = { ...c.status, pid: undefined, state: 'stopped' };
+    if (!p) return;
+    await this.end(c, p);
+  }
+
+  private end(c: Child, p: ChildProcess): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const t = setTimeout(() => {
+        this.opts.log.warn({ child: c.name }, 'child did not stop in time; killing it');
+        p.kill('SIGKILL');
+      }, SHUTDOWN_MS);
+      p.once('exit', () => {
+        clearTimeout(t);
+        resolve();
+      });
+      p.kill('SIGTERM');
     });
-    this.children = { library: mk('library'), live: mk('live') };
+  }
+
+  private get library(): Child {
+    return this.children.get('library')!;
+  }
+
+  private get lives(): Child[] {
+    return [...this.children.values()].filter((c) => c.kind === 'live');
+  }
+
+  /** What all live processes hold; undefined until each has said it (one that is down for good cannot). */
+  private locks(): LocksMsg | undefined {
+    const known = this.lives.filter((c) => c.locks || c.status.state !== 'failed');
+    return known.length && known.every((c) => c.locks) ? mergeLocks(known.map((c) => c.locks!)) : undefined;
+  }
+
+  /** A live process's address as the others are told it: its id only where there may be several. */
+  private where(c: Child): ToChild {
+    const id = this.door ? { id: c.id } : {};
+    return { t: 'live', ...id, url: c.url, state: c.status.state };
   }
 
   status(): ProcessStatus[] {
-    return [this.children.library.status, this.children.live.status].map((s) => ({ ...s }));
+    return [...this.children.values()].map((c) => ({ ...c.status }));
   }
 
   async start(): Promise<void> {
     const libReady = new Promise<void>((r) => {
-      this.children.library.ready = r;
+      this.library.ready = r;
     });
     this.spawn('library');
     const t = new Promise<void>((r) => setTimeout(r, START_WAIT_MS).unref());
     await Promise.race([libReady, t]);
-    if (this.children.library.status.state !== 'up')
+    if (this.library.status.state !== 'up')
       this.opts.log.warn('library process not ready; starting the live process anyway');
-    this.spawn('live');
+    for (const c of this.children.values()) if (c.kind !== 'library') this.spawn(c.name);
     this.watchdog = setInterval(() => this.checkHeartbeats(), 1000);
     this.watchdog.unref();
   }
 
   private spawn(name: ChildName): void {
-    const c = this.children[name];
+    const c = this.children.get(name)!;
     if (this.stopping) return;
-    const other = name === 'live' ? this.children.library : this.children.live;
+    const lib = this.library;
+    const main = this.lives[0]!;
+    const locks = this.locks();
+    const up = (o: Child) => o.url && o.status.state === 'up';
     const env: NodeJS.ProcessEnv = {
       ...(this.opts.env ?? process.env),
       ORDO_INTERNAL_SECRET: this.secret,
-      ...(name === 'live' && other.url && other.status.state === 'up' ? { ORDO_LIBRARY_URL: other.url } : {}),
-      ...(name === 'library' && other.url && other.status.state === 'up' ? { ORDO_LIVE_URL: other.url } : {}),
-      ...(name === 'library' && this.locks ? { ORDO_LIVE_LOCKS: JSON.stringify(this.locks) } : {}),
+      ...(c.kind !== 'library' && up(lib) ? { ORDO_LIBRARY_URL: lib.url } : {}),
+      ...(c.kind === 'library' && up(main) ? { ORDO_LIVE_URL: main.url } : {}),
+      ...(c.kind === 'library' && locks ? { ORDO_LIVE_LOCKS: JSON.stringify(locks) } : {}),
     };
     let proc: ChildProcess;
     try {
-      proc = fork(this.opts.entry, ['__child', name], {
+      proc = fork(this.opts.entry, ['__child', c.kind, ...this.childArgs(c)], {
         env,
         execArgv: this.opts.execArgv ?? process.execArgv,
         stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
@@ -194,14 +357,23 @@ export class Supervisor {
     c.silentKill = false;
     c.status = { ...c.status, state: 'starting', pid: proc.pid };
     this.opts.log.info({ child: name, pid: proc.pid }, 'child process started');
-    proc.on('message', (m: FromChild) => this.onMessage(c, proc, m));
+    proc.on('message', (m: FromChild, handle) => this.onMessage(c, proc, m, handle));
     proc.on('exit', (code, signal) => this.onExit(c, proc, code, signal));
     proc.on('error', (e) => this.opts.log.error({ child: name, err: e.message }, 'child process error'));
     this.publish();
   }
 
-  private send(name: ChildName, m: ToChild): void {
-    const c = this.children[name];
+  /** With the front door, a live process is told its id and the door all of them. */
+  private childArgs(c: Child): string[] {
+    if (!this.door || c.kind === 'library') return [];
+    return c.kind === 'live' ? [c.id] : this.lives.map((l) => l.id);
+  }
+
+  private sendKind(kind: ChildKind, m: ToChild): void {
+    for (const c of this.children.values()) if (c.kind === kind) this.send(c, m);
+  }
+
+  private send(c: Child, m: ToChild): void {
     if (c.status.state !== 'up') return;
     const p = c.proc;
     if (!p?.connected) return;
@@ -212,8 +384,11 @@ export class Supervisor {
     }
   }
 
-  private onMessage(c: Child, proc: ChildProcess, m: FromChild): void {
-    if (c.proc !== proc || !m || typeof m !== 'object') return;
+  private onMessage(c: Child, proc: ChildProcess, m: FromChild, handle?: unknown): void {
+    if (c.proc !== proc || !m || typeof m !== 'object') {
+      if (handle instanceof Socket) handle.destroy();
+      return;
+    }
     c.lastBeat = monotonicMs();
     switch (m.t) {
       case 'beat':
@@ -229,44 +404,103 @@ export class Supervisor {
         );
         c.ready?.();
         c.ready = undefined;
-        const lib = this.children.library;
-        const live = this.children.live;
-        if (c.name === 'library') {
-          this.send('live', { t: 'library', url: lib.url, state: 'up' });
-          if (this.locks) this.send('library', this.locks);
-          if (live.url && live.status.state === 'up')
-            this.send('library', { t: 'live', url: live.url, state: 'up' });
+        const lib = this.library;
+        if (c.kind === 'library') {
+          for (const kind of ['live', 'door'] as const)
+            this.sendKind(kind, { t: 'library', url: lib.url, state: 'up' });
+          this.sendLocks();
+          for (const live of this.lives)
+            if (live.url && live.status.state === 'up') this.send(lib, this.where(live));
         } else {
-          this.send('library', { t: 'live', url: live.url, state: 'up' });
-          this.send('live', { t: 'library', url: lib.url, state: lib.status.state });
-          if (this.stats) this.send('live', this.stats);
+          this.send(c, { t: 'library', url: lib.url, state: lib.status.state });
+          if (c.kind === 'live') {
+            for (const kind of ['library', 'door'] as const) this.sendKind(kind, this.where(c));
+            if (this.stats) this.send(c, this.stats);
+            this.sendLives(c);
+          } else
+            for (const live of this.lives) {
+              this.send(c, this.where(live));
+              if (live.applied !== undefined) this.send(c, { t: 'applied', id: live.id, seq: live.applied });
+            }
         }
         this.publish();
         return;
       }
       case 'locks':
-        if (c.name !== 'live') return;
-        this.locks = m;
-        this.send('library', m);
+        if (c.kind !== 'live') return;
+        c.locks = m;
+        this.sendLocks();
+        this.sendLives();
+        return;
+      case 'rooms':
+        if (c.kind === 'library') this.onRooms(m.ids);
         return;
       case 'changes':
-        if (c.name !== 'library') return;
-        this.send('live', m);
+        if (c.kind !== 'library') return;
+        this.sendKind('live', m);
         return;
+      case 'applied':
+        if (c.kind !== 'live') return;
+        c.applied = m.seq;
+        this.sendKind('door', { ...m, id: c.id });
+        return;
+      case 'socket': {
+        // A connection on its way from the front door: handed on unread, or closed where nobody can take it.
+        if (!(handle instanceof Socket)) return;
+        const to = c.kind === 'door' ? this.lives.find((l) => l.id === m.id) : undefined;
+        if (to?.status.state === 'up' && to.proc) sendSocket(to.proc, m, handle);
+        else handle.destroy();
+        return;
+      }
       case 'log':
         this.opts.log[m.level]({ child: c.name }, m.msg);
         return;
       case 'stats':
-        if (c.name !== 'library') return;
+        if (c.kind !== 'library') return;
         this.stats = m;
-        this.send('live', m);
+        this.sendKind('live', m);
         return;
       case 'prerender.add':
-        // An event: relayed to the live process now, remembered by nobody.
-        if (c.name !== 'library') return;
-        this.send('live', m);
+        // An event: relayed to the live process now, remembered by nobody. One whose service has no such picture drops it.
+        if (c.kind !== 'library') return;
+        this.sendKind('live', m);
         return;
     }
+  }
+
+  private sendLocks(): void {
+    const m = this.locks();
+    if (m) this.send(this.library, m);
+  }
+
+  /** What runs in each room, where there are several. */
+  private sendLives(to?: Child): void {
+    if (this.lives.length < 2) return;
+    const live = this.lives.flatMap<RoomLive>(({ id, locks: l }) =>
+      l?.mode === 'live'
+        ? [
+            {
+              room: id,
+              playlistId: l.playlistId,
+              name: l.name ?? '',
+              ...(l.at === undefined ? {} : { at: l.at }),
+            },
+          ]
+        : l?.alone
+          ? [{ room: id, ...l.alone, alone: true as const }]
+          : [],
+    );
+    if (to) this.send(to, { t: 'lives', live });
+    else this.sendKind('live', { t: 'lives', live });
+  }
+
+  /** Tell the others where a child is, or that it is not. */
+  private tell(c: Child): void {
+    if (c.kind === 'library')
+      for (const kind of ['live', 'door'] as const)
+        this.sendKind(kind, { t: 'library', state: c.status.state });
+    else if (c.kind === 'live')
+      for (const kind of ['library', 'door'] as const) this.sendKind(kind, this.where(c));
   }
 
   private onExit(
@@ -278,6 +512,7 @@ export class Supervisor {
     if (proc && c.proc !== proc) return;
     c.proc = undefined;
     c.url = undefined;
+    c.applied = undefined;
     const now = Date.now();
     c.status = { ...c.status, pid: undefined, lastExit: { code, signal, at: now } };
     if (this.stopping) {
@@ -289,13 +524,11 @@ export class Supervisor {
     c.crashes = c.crashes.filter((t) => now - t < budget.windowMs);
     c.crashes.push(now);
     c.status.recentCrashes = c.crashes.length;
-    const other: ChildName = c.name === 'live' ? 'library' : 'live';
     const silent = c.silentKill === true;
     c.silentKill = false;
     if (silent && c.silentStarts >= MAX_SILENT_STARTS) {
       this.giveUp(
         c,
-        other,
         { code, signal, silentStarts: c.silentStarts },
         'child process never reports ready; leaving it down',
       );
@@ -304,7 +537,6 @@ export class Supervisor {
     if (c.crashes.length > budget.max) {
       this.giveUp(
         c,
-        other,
         { code, signal, crashes: c.crashes.length, windowS: budget.windowMs / 1000 },
         'child process keeps crashing; restart budget exhausted, leaving it down',
       );
@@ -317,28 +549,32 @@ export class Supervisor {
       { child: c.name, code, signal, restartInMs: delay },
       'child process exited; restarting',
     );
-    this.send(other, { t: c.name, state: 'down' });
+    this.tell(c);
     this.publish();
     c.restartTimer = setTimeout(() => {
+      c.restartTimer = undefined;
       c.status.restarts++;
       this.spawn(c.name);
     }, delay);
   }
 
-  /** Leave a child down for good (and, for the live process by default, end the supervisor). */
-  private giveUp(c: Child, other: ChildName, fields: Record<string, unknown>, msg: string): void {
+  /** Leave a child down for good (and, for the front door and the last live process by default, end the supervisor). */
+  private giveUp(c: Child, fields: Record<string, unknown>, msg: string): void {
     c.status.state = 'failed';
     this.opts.log.error({ child: c.name, ...fields }, msg);
-    this.send(other, { t: c.name, state: 'failed' });
+    this.tell(c);
+    // Whatever it held stays held; one that never said what it holds no longer keeps the library waiting.
+    if (c.kind === 'live') this.sendLocks();
     this.publish();
     if (this.opts.onGiveUp) this.opts.onGiveUp(c.name);
-    else if (c.name === 'live') void this.shutdown('live process failed').then(() => process.exit(1));
+    else if (c.kind === 'door' || this.lives.every((l) => l.status.state === 'failed'))
+      void this.shutdown(`${c.kind} process failed`).then(() => process.exit(1));
   }
 
   /** Silence allowed before ready: the full grace until a boot time is known, then 3× that boot. */
   startGrace(name: ChildName): number {
-    const c = this.children[name];
-    const stall = this.opts.stallMs?.[name] ?? STALL_MS[name];
+    const c = this.children.get(name)!;
+    const stall = this.opts.stallMs?.[c.kind] ?? STALL_MS[c.kind];
     const full = this.opts.startGraceMs ?? START_GRACE_MS;
     const grace =
       c.bootMs === undefined
@@ -352,9 +588,9 @@ export class Supervisor {
 
   private checkHeartbeats(): void {
     const now = monotonicMs();
-    for (const c of Object.values(this.children)) {
+    for (const c of this.children.values()) {
       if (!c.proc || this.stopping) continue;
-      const stall = this.opts.stallMs?.[c.name] ?? STALL_MS[c.name];
+      const stall = this.opts.stallMs?.[c.kind] ?? STALL_MS[c.kind];
       const starting = c.status.state === 'starting';
       const limit = starting ? this.startGrace(c.name) : stall;
       if (now - c.lastBeat > limit) {
@@ -380,14 +616,13 @@ export class Supervisor {
 
   /** Kill a child as if it crashed (chaos tests, diagnostics). */
   kill(name: ChildName, signal: NodeJS.Signals = 'SIGKILL'): void {
-    this.children[name].proc?.kill(signal);
+    this.children.get(name)?.proc?.kill(signal);
   }
 
-  /** Tell both children the current states, and write supervisor.json. */
+  /** Tell the children the current states, and write supervisor.json. */
   private publish(): void {
     const processes = this.status();
-    this.send('live', { t: 'status', processes });
-    this.send('library', { t: 'status', processes });
+    for (const c of this.children.values()) if (c.kind !== 'door') this.send(c, { t: 'status', processes });
     const file = join(this.opts.dataDir, 'supervisor.json');
     try {
       writeFileSync(`${file}.tmp`, JSON.stringify({ pid: process.pid, at: Date.now(), processes }, null, 1));
@@ -402,21 +637,9 @@ export class Supervisor {
     this.stopping = true;
     clearInterval(this.watchdog);
     this.opts.log.info({ reason }, 'supervisor shutting down');
-    const waits = Object.values(this.children).map((c) => {
+    const waits = [...this.children.values()].map((c) => {
       clearTimeout(c.restartTimer);
-      const p = c.proc;
-      if (!p) return Promise.resolve();
-      return new Promise<void>((resolve) => {
-        const t = setTimeout(() => {
-          this.opts.log.warn({ child: c.name }, 'child did not stop in time; killing it');
-          p.kill('SIGKILL');
-        }, SHUTDOWN_MS);
-        p.once('exit', () => {
-          clearTimeout(t);
-          resolve();
-        });
-        p.kill('SIGTERM');
-      });
+      return c.proc ? this.end(c, c.proc) : Promise.resolve();
     });
     await Promise.all(waits);
     this.publish();

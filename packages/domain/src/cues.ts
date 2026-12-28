@@ -3,6 +3,7 @@ import { buildOf, buildTimeline } from './build.ts';
 import type { Cue, ResolvedMidiCue, ResolvedPlaylist } from './live.ts';
 import { withSongTitleSlide } from './lyrics.ts';
 import { extraText } from './m9-readers.ts';
+import { decksOf } from './playlistDecks.ts';
 import { readableText } from './readable.ts';
 import { playingObject } from './resolve.ts';
 import type {
@@ -17,6 +18,7 @@ import type {
   SlideObject,
   TextObject,
 } from './schemas.ts';
+import { isUnread, sameDeck } from './unreadDecks.ts';
 
 /** Resolve a MidiTrigger against the venue's snapshotted MidiPresets. Missing presets degrade silently to undefined. */
 export function resolveMidiTrigger(
@@ -56,13 +58,23 @@ export function arrangedSections(
   return out;
 }
 
-/** Flatten a resolved playlist into the operator's position space. */
-export function expandCues(resolved: Resolved): Cue[] {
+/**
+ * Flatten a resolved playlist into the operator's position space. `was`: the cues of the version this one was made from.
+ * An item that is as it was, with decks nobody has read (unreadDecks.ts), keeps its cues, so they stay unread.
+ */
+export function expandCues(resolved: Resolved, was?: { resolved: Resolved; cues: readonly Cue[] }): Cue[] {
   const cues: Cue[] = [];
+  const kept = was && unreadCues(resolved, was);
   const presets = resolved.midiPresets;
   resolved.playlist.items.forEach((item, itemIndex) => {
     // 0.16.0 SO-1: a header is a divider, never a cue (schema-level safety, whatever PLAYLIST_HEADERS_ON).
     if (item.kind === 'header') return;
+    const same = kept?.get(itemIndex);
+    if (same) {
+      const by = cues.length - same[0]!.index;
+      for (const c of same) cues.push(by ? movedCue(c, by) : c);
+      return;
+    }
     const itemSkipped = item.skipped === true;
     if (item.kind === 'presentation') {
       deckCues(cues, resolved, { item, itemIndex, use: item, clicks: item.clicks });
@@ -123,6 +135,49 @@ export function expandCues(resolved: Resolved): Cue[] {
 
 type Resolved = Pick<ResolvedPlaylist, 'playlist' | 'presentations' | 'media' | 'midiPresets'>;
 type LoopItem = Extract<PlaylistItem, { kind: 'loop' }>;
+
+/** The cues, by item, of the items that are as they were and whose decks nobody has read. */
+function unreadCues(
+  now: Resolved,
+  was: { resolved: Resolved; cues: readonly Cue[] },
+): Map<number, Cue[]> | undefined {
+  const old = was.resolved;
+  if (now.media !== old.media || now.midiPresets !== old.midiPresets) return undefined;
+  const as = new Set<number>();
+  now.playlist.items.forEach((item, i) => {
+    const decks = item === old.playlist.items[i] ? decksOf(item) : [];
+    const unread = (id: string) =>
+      isUnread(now.presentations, id) && sameDeck(now.presentations, old.presentations, id);
+    if (decks.length && decks.every((d) => unread(d.presentationId))) as.add(i);
+  });
+  const out = new Map<number, Cue[]>();
+  if (as.size)
+    for (const c of was.cues) {
+      if (!as.has(c.itemIndex)) continue;
+      const of = out.get(c.itemIndex);
+      if (of) of.push(c);
+      else out.set(c.itemIndex, [c]);
+    }
+  return out;
+}
+
+/** A cue `by` places further on. */
+function movedCue(c: Cue, by: number): Cue {
+  const a = c.slideAudio;
+  return {
+    ...c,
+    index: c.index + by,
+    ...(a
+      ? {
+          slideAudio: {
+            ...a,
+            untilCue: a.untilCue + by,
+            ...(a.fromCue !== undefined ? { fromCue: a.fromCue + by } : {}),
+          },
+        }
+      : {}),
+  };
+}
 
 /** How long a video of a loop may go on past its length before the loop moves on without its report (design/37 §4). */
 export const LOOP_VIDEO_GRACE_MS = 2000;

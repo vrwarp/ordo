@@ -1,3 +1,5 @@
+import { MAIN_ROOM } from '@ordo/domain';
+import { PARAM_ROOM } from '@ordo/protocol';
 import { DEMO } from './demo.ts';
 /** Where am I? Role and output identity derived from hostname and query string. */
 export type AppEnv = {
@@ -6,6 +8,8 @@ export type AppEnv = {
   token?: string;
   outputId?: string;
   hostIndex?: number;
+  /** The room whose service this window shows (design/39 §4); none: the first. */
+  room?: string;
 };
 
 const ROLE_LABEL = /^(op|hub|stage|decks|out\d+)$/;
@@ -22,6 +26,7 @@ export function appEnv(loc: Location = location): AppEnv {
     token: q.get('token') ?? undefined,
     outputId: q.get('output') ?? undefined,
     hostIndex,
+    room: q.get(PARAM_ROOM) ?? undefined,
   };
 }
 
@@ -31,9 +36,18 @@ export function appEnv(loc: Location = location): AppEnv {
  */
 export function roleUrl(
   kind: 'output' | 'stage',
-  opts: { domain: string; hostIndex: number; outputId: string; token: string; origin?: string },
+  opts: {
+    domain: string;
+    hostIndex: number;
+    outputId: string;
+    token: string;
+    origin?: string;
+    room?: string;
+  },
 ): string {
-  const q = `output=${encodeURIComponent(opts.outputId)}&token=${encodeURIComponent(opts.token)}`;
+  const q = `output=${encodeURIComponent(opts.outputId)}&token=${encodeURIComponent(opts.token)}${
+    opts.room && opts.room !== MAIN_ROOM ? `&${PARAM_ROOM}=${encodeURIComponent(opts.room)}` : ''
+  }`;
   const loc = typeof location !== 'undefined' ? location : undefined;
   if (opts.domain) {
     const proto = loc?.protocol ?? 'https:';

@@ -838,6 +838,7 @@ export function MidiPage() {
       </div>
 
       <SaveBar
+        of="surfaces"
         dirty={dirty}
         saving={saving}
         also={also}

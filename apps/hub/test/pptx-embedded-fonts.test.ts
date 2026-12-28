@@ -249,7 +249,6 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
     try {
       const live = async () => (await op.json<{ state: LiveState }>('/live')).state;
       const before = await live();
-      expect(on.imports.pptx.deps.locked(a.presentationId)).toBe(true);
       const shipped = before.resolved!.fonts.map((f) => `${f.id}:${f.file.hash}`);
       expect(shipped).toContain(`${aFaces[0]!.id}:${aFaces[0]!.file.hash}`);
       // The pool is the only decoder (no inline path): its eot tasks during the service, off the event loop.
@@ -265,7 +264,8 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
       const after = await live();
       expect(after.resolved!.fonts.map((f) => `${f.id}:${f.file.hash}`)).toEqual(shipped);
       expect(after.resolved!.manifestId).toBe(before.resolved!.manifestId);
-      // A re-import of A queued during the service waits and writes nothing.
+      // With imports held, a re-import of A queued during the service waits and writes nothing.
+      Object.assign(on.jobs.pacing!, { holdImports: true });
       const hash = (on.lib.presentations.must(a.presentationId).source as { fileId: string }).fileId;
       const r = await reimport(on, { id: a.presentationId }, hash, () => {
         throw new Error('nothing is decoded for a live presentation');

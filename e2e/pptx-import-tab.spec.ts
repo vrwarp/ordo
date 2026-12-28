@@ -139,7 +139,7 @@ test('a deck dropped on the Import tab is parsed in the browser and stored as th
     });
     await expect(page.locator('[data-import-parsed]')).toHaveText('1');
 
-    // With a playlist live the browser does not parse: the hub refuses the import, as it did before.
+    // With a playlist live the browser leaves the parse to the hub, which imports it during the service.
     const song = await (
       await a.post('import/songselect', { data: { text: 'Live song\n\nVerse 1\nLine one' } })
     ).json();
@@ -157,9 +157,12 @@ test('a deck dropped on the Import tab is parsed in the browser and stored as th
     // The nav's Live link with its dot: the operator knows the playlist is live.
     await expect(page.getByRole('link', { name: 'Live, on air' })).toBeVisible({ timeout: 20_000 });
     await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);
-    await expect(page.getByText(/Imports are off while a playlist is live/).first()).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(
+      page
+        .locator('[data-pptx-import]')
+        .first()
+        .getByText(/^Done$/),
+    ).toBeVisible({ timeout: 120_000 });
     await page.evaluate(() => {
       location.hash = '#/settings/diagnostics';
     });

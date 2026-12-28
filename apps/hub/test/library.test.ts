@@ -280,33 +280,26 @@ describe('library', () => {
     expect((await ed.fetch(`/folders/${folder.id}`, { method: 'DELETE' })).status).toBe(204);
   });
 
-  it('locks the live playlist and its presentations (423)', async () => {
+  it('the live playlist and its presentations can be edited and deleted, and the service keeps its versions', async () => {
     hub = await startHub();
     const op = await login(hub.url, OPERATE_PIN);
     const ed = await login(hub.url, EDIT_PIN);
     const p = await ed.json<Presentation>('/presentations', { method: 'POST', json: song() });
-    const other = await ed.json<Presentation>('/presentations', { method: 'POST', json: song('Other') });
     const pl = await ed.json<Playlist>('/playlists', {
       method: 'POST',
       json: { name: 'Live', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
     await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
-    expect(
-      (await ed.fetch(`/presentations/${p.id}`, { method: 'PUT', json: { ...p, title: 'x' } })).status,
-    ).toBe(423);
-    expect((await ed.fetch(`/presentations/${p.id}`, { method: 'DELETE' })).status).toBe(423);
-    expect(
-      (await ed.fetch(`/playlists/${pl.id}`, { method: 'PUT', json: { ...pl, name: 'x' } })).status,
-    ).toBe(423);
-    expect((await ed.fetch(`/playlists/${pl.id}`, { method: 'DELETE' })).status).toBe(423);
-    expect(
-      (await ed.fetch(`/presentations/${other.id}`, { method: 'PUT', json: { ...other, title: 'fine' } }))
-        .status,
-    ).toBe(200);
-    await op.json('/live/events', { method: 'POST', json: { k: 'endService', at: Date.now() } });
-    expect(
-      (await ed.fetch(`/presentations/${p.id}`, { method: 'PUT', json: { ...p, title: 'x' } })).status,
-    ).toBe(200);
+    const held = JSON.stringify(hub.live.state.resolved);
+    const ok = async (path: string, json: unknown) =>
+      expect((await ed.fetch(path, { method: 'PUT', json })).status).toBe(200);
+    await ok(`/presentations/${p.id}`, { ...p, title: 'Next time' });
+    await ok(`/playlists/${pl.id}`, { ...pl, name: 'Next time' });
+    expect((await ed.fetch(`/presentations/${p.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await ed.fetch(`/playlists/${pl.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect(JSON.stringify(hub.live.state.resolved)).toBe(held);
+    await op.json('/live/events', { method: 'POST', json: { k: 'next', at: Date.now() } });
+    expect(hub.live.state.live).toBe(0);
   });
 
   it('validates settings, keeps output tokens and broadcasts settings to outputs', async () => {

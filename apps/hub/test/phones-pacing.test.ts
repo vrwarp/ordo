@@ -84,8 +84,8 @@ describe('jobs paced while live', () => {
     lib = undefined;
   });
 
-  it('Phones on: a video uploaded during a service waits (uploaded, waiting service); a photo is processed', async () => {
-    hub = await startHub({ paceGraceMs: 200 });
+  it('imports held, Phones on: a video uploaded during a service waits (uploaded, waiting service); a photo is processed', async () => {
+    hub = await startHub({ holdImports: true, paceGraceMs: 200 });
     const op = await login(hub.url, OPERATE_PIN);
     await op.json('/settings/phones', { method: 'PUT', json: { enabled: true } });
     await goLive(op);
@@ -103,8 +103,8 @@ describe('jobs paced while live', () => {
     expect(mediaJob(hub, v.id)).not.toHaveProperty('waiting');
   });
 
-  it('Phones on: a heavy job running at goLive is queued again, its attempt not counted, its media uploaded', async () => {
-    hub = await startHub({ paceGraceMs: 200 });
+  it('imports held, Phones on: a heavy job running at goLive is queued again, its attempt not counted, its media uploaded', async () => {
+    hub = await startHub({ holdImports: true, paceGraceMs: 200 });
     const op = await login(hub.url, OPERATE_PIN);
     await op.json('/settings/phones', { method: 'PUT', json: { enabled: true } });
     const long = ffmpeg(hub.dir, 'long.mov', [
@@ -130,8 +130,18 @@ describe('jobs paced while live', () => {
     expect(hub.jobs.get(job.id).log.join('\n')).toMatch(/stopped for the service/);
   });
 
-  it('Phones off: a full session’s video starts at once, a phone’s waits (multipart and resumable)', async () => {
+  it('Phones on: a video uploaded during a service is ready before the service ends', async () => {
     hub = await startHub({ paceGraceMs: 200 });
+    const op = await login(hub.url, OPERATE_PIN);
+    await op.json('/settings/phones', { method: 'PUT', json: { enabled: true } });
+    await goLive(op);
+    const v = await upload(op, fixtures.video(hub.dir));
+    await expect.poll(() => hub!.lib.media.must(v.id).state, { timeout: budgetMs(30_000) }).toBe('ready');
+    expect(hub.live.state.mode).toBe('live');
+  });
+
+  it('imports held, Phones off: a full session’s video starts at once, a phone’s waits (multipart and resumable)', async () => {
+    hub = await startHub({ holdImports: true, paceGraceMs: 200 });
     const op = await login(hub.url, OPERATE_PIN);
     const ph = await phone(hub.url);
     await goLive(op);
@@ -161,8 +171,8 @@ describe('jobs paced while live', () => {
       .toBe('ready');
   });
 
-  it('Phones off: a phone’s save of a deck still waiting for LibreOffice leaves its follow-up held while live', async () => {
-    hub = await startHub({ paceGraceMs: 200 });
+  it('imports held, Phones off: a phone’s save of a deck still waiting for LibreOffice leaves its follow-up held while live', async () => {
+    hub = await startHub({ holdImports: true, paceGraceMs: 200 });
     const op = await login(hub.url, OPERATE_PIN);
     const ph = await phone(hub.url, EDIT_PIN);
     const tmp = join(hub.dir, 'deck.pptx');
@@ -200,7 +210,7 @@ describe('jobs paced while live', () => {
     expect(hub.jobs.get(lo!.id).state).toBe('queued');
   });
 
-  it('Phones off: a phone’s audio upload while live runs its tools at nice 19 on one thread; the venue PC’s does not', async () => {
+  it('Phones off: a phone’s audio upload while live runs its tools at nice 19 on one thread; the venue PC’s at nice 19', async () => {
     // Before: a light job's tools looked only at the switch, so a phone's long WAV ran ffmpeg at nice 0 with
     // every thread during the service (review of P0: "those a phone queued whatever the switch says").
     hub = await startHub({ paceGraceMs: 200 });
@@ -222,7 +232,7 @@ describe('jobs paced while live', () => {
     await expect
       .poll(() => hub!.lib.media.must(fromPc.id).state, { timeout: budgetMs(30_000) })
       .toBe('ready');
-    expect(nice.mock.results.map((r) => r.value)).toEqual([0]);
+    expect(nice.mock.results.map((r) => r.value)).toEqual([19]);
     expect(threads.mock.results.map((r) => r.value)).toEqual([undefined]);
   });
 
@@ -255,8 +265,8 @@ describe('jobs paced while live', () => {
     await expect.poll(() => marked).toBe(true);
   });
 
-  it('Phones off during a service, 25 held phone jobs do not starve a full session’s heavy job', async () => {
-    hub = await startHub();
+  it('imports held, Phones off during a service, 25 held phone jobs do not starve a full session’s heavy job', async () => {
+    hub = await startHub({ holdImports: true });
     const op = await login(hub.url, OPERATE_PIN);
     hub.jobs.register('heavy-probe', async () => undefined);
     await goLive(op);
@@ -266,8 +276,8 @@ describe('jobs paced while live', () => {
     expect(hub.jobs.list().filter((j) => j.kind === 'heavy-probe' && j.state === 'queued')).toHaveLength(25);
   });
 
-  it('while live with held jobs: no timer at all, never one longer than Node keeps, no pump spin', async () => {
-    hub = await startHub({ paceGraceMs: 2 ** 40 });
+  it('imports held, while live with held jobs: no timer at all, never one longer than Node keeps, no pump spin', async () => {
+    hub = await startHub({ holdImports: true, paceGraceMs: 2 ** 40 });
     const op = await login(hub.url, OPERATE_PIN);
     await op.json('/settings/phones', { method: 'PUT', json: { enabled: true } });
     hub.jobs.register('heavy-probe', async () => undefined);
@@ -290,7 +300,7 @@ describe('jobs paced while live', () => {
     expect(pump.mock.calls.length).toBeLessThan(10);
   });
 
-  it('a library restarted during a service keeps an interrupted heavy job held (initialLocks)', async () => {
+  it('imports held, a library restarted during a service keeps an interrupted heavy job held (initialLocks)', async () => {
     const dir = tempDir();
     const cfg = {
       minFreeBytes: 0, // the floor would refuse every upload on a volume with less free than it; it has its own tests (helpers.ts)
@@ -301,6 +311,7 @@ describe('jobs paced while live', () => {
       toolProbe: TEST_TOOLS,
       systemFaces: noSystemFaces,
       paceGraceMs: 100,
+      holdImports: true,
     };
     lib = await createLibraryProcess(cfg, { secret: 's' });
     lib.lib.putSetting('phones', { enabled: true });
@@ -397,17 +408,17 @@ describe('light tools while live', () => {
     expect(existsSync(record)).toBe(false);
   });
 
-  it('a light job’s ffmpeg gets one thread and niceness 19 only while live with Phones on', () => {
+  it('a light job’s ffmpeg gets niceness 19 while live, and one thread with Phones on', () => {
     const p = new JobPacing({ graceMs: 100 });
     expect(lightToolPace(p)).toEqual({});
     p.onMode('live');
-    expect(lightToolPace(p)).toEqual({});
+    expect(lightToolPace(p)).toEqual({ nice: 19 });
     p.setEnabled(true);
     expect(lightToolPace(p)).toEqual({ nice: 19, threads: 1 });
     expect(lightToolPace(undefined)).toEqual({});
     // A job a phone queued (paced) gets them while live whatever the switch says, and never outside a service.
     p.setEnabled(false);
-    expect(lightToolPace(p)).toEqual({});
+    expect(lightToolPace(p)).toEqual({ nice: 19 });
     expect(lightToolPace(p, true)).toEqual({ nice: 19, threads: 1 });
     p.onMode('idle');
     expect(lightToolPace(p, true)).toEqual({});
@@ -489,7 +500,7 @@ describe('job notifications at goLive and End service', () => {
     const one: string[] = [];
     const batches: Job[][] = [];
     const jobs = new JobQueue(db, pino({ level: 'silent' }), { heavy: 1, light: 1 }, (j) => one.push(j.id), {
-      pacing: new JobPacing({ graceMs: 0, enabled }),
+      pacing: new JobPacing({ graceMs: 0, holdImports: true, enabled }),
       notifyMany: (all) => batches.push(all),
     });
     let release: () => void = () => undefined;
@@ -515,7 +526,7 @@ describe('job notifications at goLive and End service', () => {
     q.db.close();
   });
 
-  it('Phones on: one change at goLive with the 29 queued jobs waiting, one at End service without', async () => {
+  it('Phones on, imports held: one change at goLive with the 29 queued jobs waiting, one at End service without', async () => {
     const q = queue(true);
     await sleep(50);
     const before = q.one.length;

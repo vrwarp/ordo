@@ -116,8 +116,11 @@ test('Go live again during a service with a slow library: GO flips on time, the 
     writeFileSync(flag, '1');
     await page.bringToFront();
     await page.evaluate(
-      (id) => (window as unknown as { __ordo: { ctl: { goLive(id: string): void } } }).__ordo.ctl.goLive(id),
-      sunday.id,
+      ([id, running]) =>
+        (
+          window as unknown as { __ordo: { ctl: { goLive(id: string, replaces?: string): void } } }
+        ).__ordo.ctl.goLive(id!, running),
+      [sunday.id, first.id],
     );
     await page.waitForTimeout(300);
 
@@ -163,8 +166,11 @@ test('Go live again during a service with a slow library: GO flips on time, the 
     // it has arrived (12 s), not after the operator's 45 s give-up.
     const t2 = Date.now();
     await page.evaluate(
-      (id) => (window as unknown as { __ordo: { ctl: { goLive(id: string): void } } }).__ordo.ctl.goLive(id),
-      first.id,
+      ([id, running]) =>
+        (
+          window as unknown as { __ordo: { ctl: { goLive(id: string, replaces?: string): void } } }
+        ).__ordo.ctl.goLive(id!, running),
+      [first.id, sunday.id],
     );
     await expect
       .poll(async () => (await hubLive(a)).resolved?.playlist.id, {

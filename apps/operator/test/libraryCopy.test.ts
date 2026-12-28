@@ -63,6 +63,7 @@ describe('without "Keep me signed in"', () => {
       appVersion: 't',
       generation: 1,
       test: false,
+      launched: false,
       app: 'booth',
       keep: o.keep ?? false,
       opensToRun: o.opensToRun,

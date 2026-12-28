@@ -1,4 +1,4 @@
-import { appEnv, LocalWindowTracker, originOf, roleUrl } from '@ordo/client';
+import { apiRoom, appEnv, LocalWindowTracker, originOf, roleUrl } from '@ordo/client';
 import type { Output } from '@ordo/domain';
 import { create } from 'zustand';
 import {
@@ -11,12 +11,14 @@ import {
   windowFeatures,
   windowName,
 } from '../lib/screens.ts';
+import { confirmDialog } from '../components/Confirm.tsx';
 import { saveSettings, settings, useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { toast } from '../state/toasts.ts';
 import type { Controller } from './controller.ts';
 import { log } from './log.ts';
-import { launchedEarlier, markLaunched, missingHandles } from './reacquire.ts';
+import { launchedEarlier, markLaunched } from '../state/launched.ts';
+import { missingHandles } from './reacquire.ts';
 
 type ScreenDetailed = ScreenInfo & { availLeft?: number; availTop?: number };
 type WindowWithScreens = Window & {
@@ -93,13 +95,17 @@ export class OutputWindows {
   /** The address each window was opened with; none for one taken back by its name. */
   private urls = new Map<string, string>();
   private watch?: ReturnType<typeof setInterval>;
+  private here?: boolean;
   readonly probeTracker: LocalWindowTracker;
 
   private ctl: Controller;
   constructor(ctl: Controller) {
     this.ctl = ctl;
     this.probeTracker = new LocalWindowTracker();
-    this.watch = setInterval(() => this.refreshOpen(), 2000);
+    this.watch = setInterval(() => {
+      if (useLive.getState().waiting && this.canProbe) void this.probeLocal();
+      this.refreshOpen();
+    }, 2000);
     this.ensureBroadcastRelays();
   }
 
@@ -154,6 +160,7 @@ export class OutputWindows {
       hostIndex: o.hostIndex,
       outputId: o.id,
       token: o.token,
+      room: apiRoom(),
     });
   }
 
@@ -221,6 +228,23 @@ export class OutputWindows {
     if (this.reacquire(found) < found.size) await sleep(100);
   }
 
+  /** Opening a screen here closes the window that shows it elsewhere: asked first, by name. */
+  private async mayTakeOver(outputs: readonly Output[]): Promise<boolean> {
+    const { hubConnected, health } = useLive.getState();
+    if (!hubConnected) return true;
+    const there = outputs.filter(
+      (o) => o.enabled && health[o.id]?.connected && (this.windows.get(o.id)?.closed ?? true),
+    );
+    if (!there.length) return true;
+    const one = there.length === 1;
+    return confirmDialog(
+      one ? 'Open this screen here instead?' : 'Open these screens here instead?',
+      `${there.map((o) => o.name).join(', ')} ${one ? 'is' : 'are'} open in another tab or on another computer. Launch opens ${one ? 'it' : 'them'} here and closes ${one ? 'it' : 'them'} there.`,
+      'Open here',
+      true,
+    );
+  }
+
   private async openAll(keep: boolean): Promise<void> {
     const isSim = useLaunch.getState().simulated;
     // An edit-profile device (an iPad) has no screens to put outputs on, unless simulating windows.
@@ -241,6 +265,7 @@ export class OutputWindows {
         return;
       }
       if (keep) await this.takeBack();
+      if (keep && !(await this.mayTakeOver(outputs))) return;
       const screens = await this.screens();
       const plan = planLaunch(outputs, screens);
       if (!plan.length) {
@@ -487,6 +512,15 @@ export class OutputWindows {
       Object.keys(open).length === Object.keys(prev).length &&
       Object.entries(open).every(([k, v]) => prev[k] === v);
     if (!same) useLaunch.setState({ open });
+    // Whether this computer has the room's screens: the core asks when the hub is gone (design/39 §8).
+    const here =
+      launchedEarlier() ||
+      Object.values(open).some(Boolean) ||
+      settings().outputs.some((o) => this.isConfirmedLocal(o.id));
+    if (here !== this.here) {
+      this.here = here;
+      this.ctl.core.setLaunched(here);
+    }
   }
 }
 

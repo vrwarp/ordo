@@ -97,6 +97,8 @@ export type MainToLink =
       t: 'init';
       outputId: string;
       token: string;
+      /** The room whose service the window shows; absent: the first. */
+      room?: string;
       /**
        * The window was opened as a lectern (`?view=lectern` when the page loaded): its hello says so, so the hub
        * neither takes it for the stage screen's window nor lets a stage screen replace it.

@@ -1,12 +1,18 @@
 import type { TrashRow } from '@ordo/protocol';
 import { useEffect, useState } from 'react';
-import { confirmDialog } from '../components/Confirm.tsx';
-import { Icon } from '../components/Icons.tsx';
+import { confirmDialog } from './Confirm.tsx';
+import { Icon } from './Icons.tsx';
 import { useLibrary } from '../state/library.ts';
-import { ago } from './deckList.ts';
+import { ago } from '../lib/ago.ts';
 import { goesIn, loadTrash, purge, restore, trashedWhat, useTrash } from '../services/trash.ts';
 
-const ICON = { presentation: 'layers', folder: 'folder', team: 'users' } as const;
+const ICON = {
+  presentation: 'layers',
+  folder: 'folder',
+  team: 'users',
+  playlist: 'playlists',
+  media: 'video',
+} as const;
 
 /** The trash of My decks, the reader's teams and Booth, newest first (design/35 §5). */
 export function TrashList() {
@@ -37,7 +43,8 @@ export function TrashList() {
     void what.finally(() => setBusy(false));
   };
   const forGood = async (r: TrashRow) => {
-    const text = `${r.kind === 'presentation' ? 'It goes' : 'It goes with everything in it'}, and its history. Nobody can restore it after this.`;
+    const all = r.kind === 'folder' || r.kind === 'team';
+    const text = `${all ? 'It goes with everything in it' : 'It goes'}, and its history. Nobody can restore it after this.`;
     if (await confirmDialog(`Delete “${r.name}” for good?`, text, 'Delete for good', true)) await purge(r);
   };
   return (

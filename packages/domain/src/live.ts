@@ -328,6 +328,12 @@ export type LiveState = {
   audio: LayerState<AudioContent>;
   timers: Record<Id, Timer>;
   messages: StageMessage[];
+  /**
+   * Which drawing the drawn countdown that came up last has (design/38): one more for each, so every showing is drawn
+   * differently and the next one's drawing is known before its GO. It goes on from service to service. Absent until
+   * the first.
+   */
+  countdownTurn?: number;
   /** Set on clear-all; outputs fade audio and draw clear colour. */
   black: boolean;
   /** Sticky blank-text mute: keeps the audience/stream slide layer empty while advancing cues and backgrounds. */
@@ -453,6 +459,18 @@ const CLIENT_EVENTS = [
       text: z.string().max(20_000),
     })
     .strict(),
+  /**
+   * design/39 §6: a service keeps the looks it began with; these, as the library has them now, take the place of those with
+   * the same ids, with what they show that the service does not have.
+   */
+  z
+    .object({
+      k: z.literal('looks.show'),
+      looks: z.array(Look).min(1).max(100),
+      media: z.array(Media).max(100).optional(),
+      fonts: z.array(Font).max(200).optional(),
+    })
+    .strict(),
 ] as const;
 /**
  * design/29 §1.7, §1.11: a picture of a key of the live service the hub accepted during it (the go-live bake).
@@ -468,7 +486,14 @@ export type LiveEvent = z.infer<typeof LiveEvent>;
  * `prerender.add`, which only the hub applies (design/29 §1.11): a protocol `live.event` or a POST /live/events
  * carrying it is refused at its parse.
  */
-export const GoLiveCommand = z.object({ k: z.literal('goLive'), playlistId: Id }).strict();
+export const GoLiveCommand = z
+  .object({
+    k: z.literal('goLive'),
+    playlistId: Id,
+    /** The playlist this one takes the place of. While another one is live, going live is refused without its id. */
+    replaces: Id.optional(),
+  })
+  .strict();
 export const LiveCommand = z.union([GoLiveCommand, z.discriminatedUnion('k', [...CLIENT_EVENTS])]);
 export type LiveCommand =
   | Exclude<LiveEvent, { k: 'goLive' | 'prerender.add' }>

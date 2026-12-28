@@ -1,7 +1,7 @@
 import type { LiveState } from '@ordo/domain';
 import { initialState } from '@ordo/live-state';
 import type { BudgetRow, SupervisedStats } from '@ordo/client';
-import type { OutputHealthEntry } from '@ordo/protocol';
+import type { OutputHealthEntry, RoomLive } from '@ordo/protocol';
 import type { CoreStats, GoLivePrepare, OfflineCheck, OfflineEntry } from '../core/protocol.ts';
 import { create } from 'zustand';
 import type { CacheIntegrity } from '../lib/health.ts';
@@ -38,12 +38,20 @@ export type LiveStore = {
   goLivePrepare?: GoLivePrepare;
   /** This PC started the live service without the hub and holds it until End service. */
   held: boolean;
+  /** It runs on this computer by choice: "This computer only" (design/39 §4). */
+  alone: boolean;
+  /** The hub is gone during a service and the screens are another computer's: that one runs it (design/39 §8). */
+  waiting: boolean;
+  /** What runs in each room, on a hub with rooms. */
+  rooms: RoomLive[];
   /** Playlists downloaded for offline use, by playlist id. */
   offline: Record<string, OfflineEntry>;
   /** The last answer to an offline check, by playlist id. */
   offlineChecks: Record<string, OfflineCheck>;
   /** A Go live asked for while the hub is not connected: the playlist awaiting the operator's answer. */
   localGoLive?: string;
+  /** It is to run on this computer only, whether the hub is there or not (design/39 §4). */
+  localAlone?: boolean;
   /** Wall-clock offset/rtt for diagnostics. */
   clock: { offset: number; rtt: number };
   /** Result of the last cache integrity check after Launch (prd/08). */
@@ -76,6 +84,9 @@ export const useLive = create<LiveStore>(() => ({
   health: {},
   ownCache: { ready: 0, total: 0, failed: 0 },
   held: false,
+  alone: false,
+  waiting: false,
+  rooms: [],
   offline: {},
   offlineChecks: {},
   clock: { offset: 0, rtt: 0 },

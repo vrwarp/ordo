@@ -1,25 +1,83 @@
 name: CI
 
-# Pull requests, and merges to main (a merge is a push to main). Pushes to other branches do not run CI
-# on their own: open a pull request (or run it by hand) to check a branch.
+# Which tests run (design/23 "CI"; tools/ci-select.mjs decides):
+# - a pull request: lint, types, unit tests and builds; the core set of browser tests, iPad first; and the browser tests
+#   of the areas its files touch;
+# - a merge to main (a push to main), every night, and a run by hand (before a release, on its branch): everything.
+# Pushes to other branches do not run CI on their own: open a pull request (or run it by hand) to check a branch.
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "47 3 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: read # the nightly run asks whether this commit already passed everything
+
+# A pull request's newer push replaces its older run. Every merge to main has a group of its own, so a later merge
+# neither cancels its run nor takes its place in a queue; the nightly run and a run by hand do not share one either.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Seven jobs side by side (design/23 "CI"): lint, types, unit tests and the builds (check, 45 minutes); the
-  # end-to-end suite in two shards (e2e, 90 minutes: its limit counts the set-up of a slow runner, see there); the
-  # B1 picture arms at retries 0 (picture-arms, 60 minutes); and
-  # the phone and Android tablet projects (e2e-phones, 60 minutes); the Electron shell against a real hub (e2e-shell); the renderer goldens in a pinned container
-  # (goldens); the fidelity ratchets (fidelity).
+  # What this run needs. A job that is not needed is skipped; "CI result" at the end is always there, so it is the one
+  # to require should main ever require a check.
+  plan:
+    name: Choose the tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      skip: ${{ steps.passed.outputs.skip }}
+      full: ${{ steps.select.outputs.full }}
+      core: ${{ steps.select.outputs.core }}
+      core_specs: ${{ steps.select.outputs.core_specs }}
+      core_phone_specs: ${{ steps.select.outputs.core_phone_specs }}
+      area: ${{ steps.select.outputs.area }}
+      area_specs: ${{ steps.select.outputs.area_specs }}
+      area_shards: ${{ steps.select.outputs.area_shards }}
+      area_shard_count: ${{ steps.select.outputs.area_shard_count }}
+      vm: ${{ steps.select.outputs.vm }}
+      pages: ${{ steps.select.outputs.pages }}
+      phones: ${{ steps.select.outputs.phones }}
+      phone_specs: ${{ steps.select.outputs.phone_specs }}
+      tablet: ${{ steps.select.outputs.tablet }}
+      arms: ${{ steps.select.outputs.arms }}
+    steps:
+      # A pull request is checked out as its merge into the base: the first parent is the base.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      # The nightly run has nothing to add to a commit whose full run passed. A failed question means: run.
+      - name: Has this commit passed everything already?
+        id: passed
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=50" \
+            --jq '[.workflow_runs[] | select(.event != "pull_request")] | length' || echo 0)
+          echo "passed full runs of $GITHUB_SHA: $n"
+          if [ "$n" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Choose
+        id: select
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git -c core.quotepath=off diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+            node tools/ci-select.mjs --files "$RUNNER_TEMP/changed.txt" | tee "$RUNNER_TEMP/selection.txt"
+          else
+            node tools/ci-select.mjs --full | tee "$RUNNER_TEMP/selection.txt"
+          fi
+          cat "$RUNNER_TEMP/selection.txt" >> "$GITHUB_OUTPUT"
+          { echo '```'; cat "$RUNNER_TEMP/selection.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
   check:
     name: Lint, types, unit tests, build
+    needs: plan
+    if: needs.plan.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     # The whole unit-test run took 478 s on the four CPUs of the integration machine after sub-wave 2 (299 s before it),
     # typecheck 124 s, the pages build 52 s and the build 19 s; a runner is 1.15 to 1.65 times slower, and the set-up
@@ -61,25 +119,73 @@ jobs:
         continue-on-error: true
         run: pnpm audit --prod --audit-level high
 
-  e2e:
-    name: End-to-end (shard ${{ matrix.shard }} of 2)
+  # The core set (tools/ci-select.mjs CORE): every change of code, iPad first, so what breaks there is known in minutes.
+  # Three runs in one job, each on its own projects and each reported even when the one before it failed.
+  e2e-core:
+    name: End-to-end, core set
+    needs: plan
+    if: needs.plan.outputs.skip != 'true' && needs.plan.outputs.core == 'true'
     runs-on: ubuntu-24.04
-    # The limit counts the job's set-up too (the system packages and both Playwright browsers). On a runner
-    # with a slow mirror that took 26 to 34 minutes on three attempts at one shard (the other shard's runner
-    # needed about one to three), so a limit of 35 minutes was spent before the first test. Sub-wave 2 of the
-    # follow-up pull request grew the suite to 169 tests in these three projects: Playwright splits them at a
-    # group boundary into 91 (shard 1) and 78 (shard 2), which took 16.6 and 20.1 minutes of test time on the
-    # integration machine (12.2 and 13.3 before; the sw2-seams file, in shard 2, takes 21.5 to 26.8 seconds on two
-    # CPUs (20.8 to 21.5 on four), because it starts its browser without a GPU: a runner of two CPUs took 8 to 12
-    # minutes for it with the GPU process). A runner took 1.65 times that machine's time for shard 2 (21.9 minutes
-    # of tests there, 13.3 here), so shard 2 is about 33 minutes of tests: with the usual 2.5 minutes of set-up the
-    # job ends near 36, with a slow runner's 24 to 34 it is 57 to 67, so a limit of 60 could be spent again. A
-    # retry of a failing test adds its time again.
+    # About 11 minutes of tests after the set-up (3 minutes, 26 to 34 on a slow mirror).
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: System tools for the media pipeline and bundled fonts
+        run: |
+          sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils libreoffice-impress fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install Playwright Chromium and WebKit
+        run: pnpm exec playwright install --with-deps chromium webkit
+      # iPad editing (design/15), both orientations.
+      - name: iPad (WebKit)
+        run: pnpm e2e --project=webkit-ipad --project=webkit-ipad-portrait --output=test-results/pw-ipad
+        env:
+          ORDO_CI: "1"
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/ipad
+      - name: Venue PC (Chromium)
+        if: success() || failure()
+        run: pnpm e2e --project=chromium --output=test-results/pw-core $SPECS
+        env:
+          ORDO_CI: "1"
+          SPECS: ${{ needs.plan.outputs.core_specs }}
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/core
+      - name: Phones (WebKit iPhone, Chromium Android)
+        if: success() || failure()
+        run: pnpm e2e --project=webkit-iphone --project=chromium-android --output=test-results/pw-phone $SPECS
+        env:
+          ORDO_CI: "1"
+          SPECS: ${{ needs.plan.outputs.core_phone_specs }}
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/phone
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: playwright-report-core
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  # The areas the change touches (tools/ci-select.mjs), or on a full run every other desktop spec, in one or two shards.
+  e2e:
+    name: End-to-end, by area (${{ matrix.shard }} of ${{ needs.plan.outputs.area_shard_count }})
+    needs: plan
+    if: needs.plan.outputs.skip != 'true' && needs.plan.outputs.area == 'true'
+    runs-on: ubuntu-24.04
+    # The limit counts the set-up too: 2.5 minutes as a rule, 24 to 34 on a runner with a slow mirror. With everything
+    # chosen the two shards have about 30 minutes of tests each (measured 2026-12-27, the core set left out), and a retry
+    # of a failing test adds its time again.
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(needs.plan.outputs.area_shards) }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5
@@ -95,34 +201,39 @@ jobs:
       - run: pnpm build
       # The demo's VM hub (apps/demo/scripts/build-vm.ts) needs Node 24 (unkernel); the rest stays on Node 22.
       - name: Node 24 for the VM hub build
+        if: needs.plan.outputs.vm == 'true'
         run: npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/node24" node@24.22.3
       # The VM build's downloads and its minimal ffmpeg (apps/demo/scripts/build-ffmpeg.sh, about 5 minutes to build),
       # kept between runs; a changed script builds ffmpeg again.
       - uses: actions/cache@v5
+        if: needs.plan.outputs.vm == 'true'
         with:
           path: .cache/vm
           key: vm-${{ hashFiles('apps/demo/scripts/build-ffmpeg.sh', 'pnpm-lock.yaml') }}
           restore-keys: vm-
-      - run: pnpm build:pages
+      - name: The demo with its VM hub
+        if: needs.plan.outputs.vm == 'true'
+        run: pnpm build:pages
         env:
           ORDO_VM_NODE: ${{ runner.temp }}/node24/node_modules/.bin/node
+      - name: The demo without it
+        if: needs.plan.outputs.vm != 'true' && needs.plan.outputs.pages == 'true'
+        run: pnpm build:pages
+        env:
+          ORDO_VM: "off"
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
-      # iPad editing (design/15): the webkit-ipad and webkit-ipad-portrait projects run in the same `pnpm e2e`.
-      - name: Install Playwright WebKit
-        run: pnpm exec playwright install --with-deps webkit
-      # The picture arms (e2e/prerender.spec.ts, e2e/prerender-lo.spec.ts) are not in these shards: the job
-      # picture-arms below runs them at retries 0 (under ORDO_CI a failing test is retried once here, which would
-      # hide a 1-in-10 failure; owner decision Q124.a), and nightly.yml the @nightly ones. Shard counts without the
-      # arms (re-derived 2026-12-04 with arms Q2, S7e and S7f, `--list`, three projects): 93 and 93 (103 and 103 if the
-      # arms were left in). The JSON report is kept on every run; the step after this one fails the job when a test
-      # of any other prerender file passed only on its retry.
+      # Not here: the picture arms (e2e/prerender.spec.ts, e2e/prerender-lo.spec.ts), which the job picture-arms runs at
+      # retries 0 (under ORDO_CI a failing test is retried once here, which would hide a 1-in-10 failure; owner decision
+      # Q124.a) and nightly.yml the @nightly ones; and the core set, which has its own job. The JSON report is kept on
+      # every run; the step after this one fails the job when a test of any other prerender file passed only on its retry.
       # tools/ci-resources.mjs puts memory, disk, the renderer count and the largest processes into this log every 5 s: a
       # runner that runs out of memory is lost without a report or an artifact, and this is what it leaves.
-      - name: End-to-end tests (Chromium venue PC, WebKit iPad)
-        run: node tools/ci-resources.mjs -- pnpm e2e --shard=${{ matrix.shard }}/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait --grep-invert '@nightly(\s|$)' --reporter=list,html,json
+      - name: End-to-end tests (Chromium venue PC)
+        run: node tools/ci-resources.mjs -- pnpm e2e --shard=${{ matrix.shard }}/${{ needs.plan.outputs.area_shard_count }} --project=chromium --grep-invert '@nightly(\s|$)' --reporter=list,html,json $SPECS
         env:
           ORDO_CI: "1"
+          SPECS: ${{ needs.plan.outputs.area_specs }}
           ORDO_E2E_NO_PICTURE_ARMS: "1"
           PLAYWRIGHT_JSON_OUTPUT_FILE: e2e-report-${{ matrix.shard }}.json
           PLAYWRIGHT_HTML_OPEN: never
@@ -148,12 +259,14 @@ jobs:
             test-results
           retention-days: 7
 
-  # The B1 picture arms that run on every pull request (ADR 0017, owner decision Q124.a): the arms on the hub
+  # The B1 picture arms that run when the picture chain changes and on every full run (ADR 0017, owner decision Q124.a): the arms on the hub
   # without LibreOffice that are not @nightly. Retries 0: ORDO_CI is unset on purpose and --retries=0 says so too,
   # so a failure cannot hide behind a retry; --forbid-only: a test.only would run one arm and report green. The
   # @nightly arms run in nightly.yml. "Every listed arm ran and passed": a skipped arm is not a passed one.
   picture-arms:
     name: End-to-end, picture arms (retries 0)
+    needs: plan
+    if: needs.plan.outputs.skip != 'true' && needs.plan.outputs.arms == 'true'
     runs-on: ubuntu-24.04
     # Set-up as the shards (3 to 34 minutes on a slow mirror) plus the arms: 20 tests since S7f (14 of them took 6
     # minutes locally on two CPUs when measured; not re-timed), so 60 leaves room for a slow runner.
@@ -197,10 +310,13 @@ jobs:
             test-results
           retention-days: 14
 
+  # The phone specs that are not in the core set, and the Android tablet, when their areas change and on every full run.
   # Phones and an Android tablet (design/28 §8, design/23 "CI"): WebKit iPhone 13 and Chromium Pixel 5 on
   # e2e/phone/, Chromium Galaxy Tab S4 on the iPad specs (the Android Chrome model: e2e/touchdevice.ts).
   e2e-phones:
     name: End-to-end, phones and Android tablet
+    needs: plan
+    if: needs.plan.outputs.skip != 'true' && needs.plan.outputs.phones == 'true'
     runs-on: ubuntu-24.04
     # The same two install steps as the e2e shards (the system packages and both Playwright browsers) count against
     # this limit, and a slow mirror took 26 to 34 minutes of them for a shard; its 61 tests take 5.4 minutes of test
@@ -225,10 +341,19 @@ jobs:
           ORDO_VM: "off"
       - name: Install Playwright Chromium and WebKit
         run: pnpm exec playwright install --with-deps chromium webkit
-      - name: End-to-end tests (WebKit iPhone, Chromium Android phone and tablet)
-        run: pnpm e2e --project=webkit-iphone --project=chromium-android --project=chromium-tablet
+      - name: End-to-end tests (WebKit iPhone, Chromium Android phone)
+        if: needs.plan.outputs.phone_specs != ''
+        run: pnpm e2e --project=webkit-iphone --project=chromium-android --output=test-results/pw-phone $SPECS
         env:
           ORDO_CI: "1"
+          SPECS: ${{ needs.plan.outputs.phone_specs }}
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/phone
+      - name: End-to-end tests (Chromium Android tablet)
+        if: (success() || failure()) && needs.plan.outputs.tablet == 'true'
+        run: pnpm e2e --project=chromium-tablet --output=test-results/pw-tablet
+        env:
+          ORDO_CI: "1"
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/tablet
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
@@ -242,6 +367,8 @@ jobs:
   # its own. No Playwright browser: the shell brings its Chromium, fetched here and not by `pnpm install`.
   e2e-shell:
     name: End-to-end, Electron shell
+    needs: plan
+    if: needs.plan.outputs.skip != 'true' && needs.plan.outputs.core == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -280,6 +407,8 @@ jobs:
 
   fidelity:
     name: Fidelity ratchets (ProPresenter 7, golden-pptx census)
+    needs: plan
+    if: needs.plan.outputs.skip != 'true' && needs.plan.outputs.core == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -338,6 +467,8 @@ jobs:
   # tools/golden-from-artifact.sh adopts its pictures.
   goldens:
     name: Goldens (pinned container)
+    needs: plan
+    if: needs.plan.outputs.skip != 'true' && needs.plan.outputs.core == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
@@ -373,3 +504,20 @@ jobs:
             test-results/golden
             test-results/compositor-golden
           retention-days: 14
+
+  # One answer for the whole run: a job that was not needed counts as fine, a failed or cancelled one does not.
+  result:
+    name: CI result
+    needs: [plan, check, e2e-core, e2e, picture-arms, e2e-phones, e2e-shell, fidelity, goldens]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job that ran passed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+          PLAN: ${{ needs.plan.result }}
+        run: |
+          echo "$RESULTS"
+          [ "$PLAN" = success ]
+          ! echo "$RESULTS" | grep -Eq 'failure|cancelled'

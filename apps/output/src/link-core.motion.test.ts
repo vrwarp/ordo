@@ -320,6 +320,12 @@ describe('drawn countdowns in the output link (design/38)', () => {
     expect(t.stills('five')).toHaveLength(1);
   });
 
+  it('have the drawing of this showing, the same on every screen', async () => {
+    t.core.applyConfig(config());
+    await t.state({ ...showingOne(Date.now() - 1000), countdownTurn: 41 });
+    expect(t.motion().at(-1)!.slots[0]!.countdown!.spec).toEqual({ ...countdown, seed: 41 });
+  });
+
   it('start anew when the same one is put on again', async () => {
     t.core.applyConfig(config());
     await t.state(showingOne(Date.now() - 60_000));

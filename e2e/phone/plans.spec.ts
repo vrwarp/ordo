@@ -175,7 +175,7 @@ test('a plan is changed on a phone, and every change can be taken back', async (
   }
 });
 
-test('shortly before the service it asks first, and a live plan is locked; one is kept offline', async ({
+test('shortly before the service it asks first, and a live plan can still be edited; one is kept offline', async ({
   browser,
 }) => {
   test.setTimeout(120_000);
@@ -214,8 +214,8 @@ test('shortly before the service it asks first, and a live plan is locked; one i
       data: { id: 'gl', event: { k: 'goLive', playlistId: next.id } },
     });
     expect(live.ok(), await live.text()).toBe(true);
-    await expect(p.locator('[data-plan-locked]')).toBeVisible();
-    await expect(p.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+    await expect(p.locator('[data-plan-live]')).toBeVisible();
+    await expect(p.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
     await shot(p, 'live');
   } finally {
     hub.kill();
