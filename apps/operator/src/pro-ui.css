@@ -2319,3 +2319,14 @@ button.font-match[aria-disabled="true"] {
 .your-decks li > button {
   margin-left: 18px;
 }
+
+/* The speaker's timer (Timers tab and its label): as on the stage, the digits change color and nothing else. */
+.stage-timer-left {
+  font-variant-numeric: tabular-nums;
+}
+.stage-timer-left.warn {
+  color: var(--amber);
+}
+.stage-timer-left.over {
+  color: var(--red);
+}

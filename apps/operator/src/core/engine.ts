@@ -85,6 +85,7 @@ import type {
   ViewModelMsg,
   OfflineCheck,
   OfflineEntry,
+  StageTimerCall,
 } from './protocol.ts';
 
 /** GO lead: two frames at 60 Hz. */
@@ -835,6 +836,13 @@ export class CoreEngine {
       case 'timerReset':
         this.submit({ k: 'timer.reset', timerId: String(args[0]), at: hubNow }, aid);
         return;
+      case 'stageTimer': {
+        const what = args[0] as StageTimerCall;
+        if (what.k === 'stageTimer.start' || what.k === 'stageTimer.warn')
+          this.submit({ ...what, at: hubNow }, aid);
+        else this.submit({ k: what.k, at: hubNow }, aid);
+        return;
+      }
       case 'media': {
         const k = args[0] as 'media.play' | 'media.pause' | 'media.restart';
         if (k === 'media.play' || k === 'media.pause' || k === 'media.restart')

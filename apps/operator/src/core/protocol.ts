@@ -42,6 +42,7 @@ export type CallName =
   | 'timerStart'
   | 'timerStop'
   | 'timerReset'
+  | 'stageTimer'
   | 'media'
   | 'resolveConflict'
   | 'activateFallback'
@@ -60,6 +61,12 @@ export type CallName =
   | 'arrangeItem'
   | 'hideItemSlides'
   | 'editSlideText';
+
+/** What the Timers tab asks of the speaker's timer; the core adds the time. */
+export type StageTimerCall =
+  | { k: 'stageTimer.start'; lengthMs: number; warn: boolean }
+  | { k: 'stageTimer.warn'; on: boolean }
+  | { k: 'stageTimer.stop' | 'stageTimer.resume' | 'stageTimer.reset' | 'stageTimer.clear' };
 
 /** A Go live being prepared on the hub (design/29 M8): W41's toast. */
 export type GoLivePrepare = {

@@ -272,6 +272,33 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
         timers: { ...s.timers, [e.timerId]: { ...t, running: false, startedAt: undefined, elapsedMs: 0 } },
       };
     }
+    case 'stageTimer.start':
+      return {
+        ...s,
+        stageTimer: { lengthMs: e.lengthMs, warn: e.warn, running: true, startedAt: e.at, elapsedMs: 0 },
+      };
+    case 'stageTimer.stop': {
+      const t = s.stageTimer;
+      if (!t?.running) return s;
+      const { startedAt = e.at, ...rest } = t;
+      return { ...s, stageTimer: { ...rest, running: false, elapsedMs: Math.max(0, e.at - startedAt) } };
+    }
+    case 'stageTimer.resume': {
+      const t = s.stageTimer;
+      if (!t || t.running) return s;
+      return { ...s, stageTimer: { ...t, running: true, startedAt: e.at - t.elapsedMs } };
+    }
+    case 'stageTimer.reset': {
+      if (!s.stageTimer) return s;
+      const { startedAt: _at, ...rest } = s.stageTimer;
+      return { ...s, stageTimer: { ...rest, running: false, elapsedMs: 0 } };
+    }
+    case 'stageTimer.warn':
+      return s.stageTimer ? { ...s, stageTimer: { ...s.stageTimer, warn: e.on } } : s;
+    case 'stageTimer.clear': {
+      const { stageTimer: _t, ...rest } = s;
+      return rest;
+    }
     case 'message.send': {
       const messages = [
         { id: e.id, text: e.text, sentAt: e.at, expiresAt: e.ttlMs ? e.at + e.ttlMs : undefined },
@@ -1352,6 +1379,12 @@ export function isLiveStateShape(x: unknown): x is LiveState {
   if (!isObj(props) || typeof props.logo !== 'boolean' || !isNum(props.at) || !isNum(props.seq)) return false;
   if (!isLayer(x.audio)) return false;
   if (!isObj(x.timers) || !Array.isArray(x.messages) || typeof x.black !== 'boolean') return false;
+  if (x.stageTimer !== undefined) {
+    const t = x.stageTimer;
+    if (!isObj(t) || !isNum(t.lengthMs) || !isNum(t.elapsedMs) || typeof t.running !== 'boolean')
+      return false;
+    if (t.running && !isNum(t.startedAt)) return false;
+  }
   if (x.step !== undefined && !(isObj(x.step) && isIndex(x.step.n) && isNum(x.step.at))) return false;
   if (!isIndex(x.countdownTurn)) return false;
   if (x.blankText !== undefined && typeof x.blankText !== 'boolean') return false;
@@ -1416,6 +1449,15 @@ export function isLiveEventShape(x: unknown): x is LiveEvent {
     case 'timer.stop':
     case 'timer.reset':
       return typeof x.timerId === 'string';
+    case 'stageTimer.start':
+      return isNum(x.lengthMs) && typeof x.warn === 'boolean';
+    case 'stageTimer.warn':
+      return typeof x.on === 'boolean';
+    case 'stageTimer.stop':
+    case 'stageTimer.resume':
+    case 'stageTimer.reset':
+    case 'stageTimer.clear':
+      return true;
     case 'message.send':
       return typeof x.id === 'string' && typeof x.text === 'string';
     case 'message.dismiss':

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type LiveState, LOOK_MAIN, LOOK_STAGE, LOOK_STREAM } from '@ordo/domain';
+import { type LiveState, LOOK_MAIN, LOOK_STAGE, LOOK_STREAM, STAGE_TIMER_COLORS } from '@ordo/domain';
 import { countdownText, elapsedTimer, propBox, propsModel, topMessage, videoRemainingText } from './props.ts';
 import { liveState } from './fixtures.test-util.ts';
 
@@ -50,6 +50,26 @@ describe('props text', () => {
     expect(m.key).toContain('countdown=30:30');
     // The stream look has no props.
     expect(propsModel(withCountdown(), LOOK_STREAM, ctx).key).toBe('');
+  });
+
+  it('shows the stage timer on stage looks alone', () => {
+    const s: LiveState = {
+      ...liveState(),
+      stageTimer: { lengthMs: 60_000, warn: true, running: true, startedAt: NOW, elapsedMs: 0 },
+    };
+    const on = (look: typeof LOOK_MAIN) => ({
+      ...look,
+      layers: { ...look.layers, props: { ...look.layers.props, elapsed: true } },
+    });
+    expect(propsModel(s, on(LOOK_MAIN), ctx).items).toEqual([]);
+    expect(propsModel(s, on(LOOK_STREAM), ctx).items).toEqual([]);
+    const at = (ms: number) => {
+      const m = propsModel(s, LOOK_STAGE, { ...ctx, now: NOW + ms });
+      return m.items.find((i) => i.id === 'elapsed')!;
+    };
+    expect(at(0).text).toBe('01:00');
+    expect(at(61_000)).toMatchObject({ text: '-00:01', style: { color: STAGE_TIMER_COLORS.over } });
+    expect(at(61_000).box).toEqual(at(0).box);
   });
 
   it('re-keys only when the text changes', () => {

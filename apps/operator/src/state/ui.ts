@@ -18,6 +18,9 @@ export type UiState = {
   unmuteDb?: number;
   recentMessages: string[];
   messageTtlMs: number;
+  /** The stage timer's length and warning as last set. */
+  stageTimerMs: number;
+  stageTimerWarn: boolean;
 };
 
 const KEY = 'ordo.op.ui';
@@ -28,6 +31,8 @@ const defaults: UiState = {
   showDiagnostics: false,
   recentMessages: [],
   messageTtlMs: 0,
+  stageTimerMs: 35 * 60_000,
+  stageTimerWarn: true,
 };
 
 function load(): UiState {

@@ -13,6 +13,18 @@ the operator on the stage screen (token in URL like an output). No WebGPU, no me
 | Bottom    | Operator message, high contrast, with a 1 s fade in and out; multiple messages stack newest first                                                                                                                                                                                                             |
 | Notes     | When the Stage look's notes are on (`stageNotesEnabled`: on unless `PropsRule.notes` is false): the live slide's `Slide.notes` for the preacher, in `style['notes']`, else where the look's stage preset puts them (below)                                                                                    |
 
+### Stage timer
+
+`LiveState.stageTimer` is the speaker's timer, started by hand in the Timers tab with a typed length. It is apart from
+`LiveState.timers`, which the audience's countdown is one of, so only a stage look can show it: the stage page, its
+lectern, and a stage look on another screen (`propsModel`). It takes the place of the elapsed time (`PropsRule.elapsed`,
+`style.elapsed`), on default boxes in the big row of the top right with a countdown small under it
+(`withStageTimer`). The look decides whether it shows; when no stage screen's look has that part on, the Timers tab says
+so. `stageTimerView` gives every screen the same text and colour: the look's own colour, amber for the last five minutes
+(at most half of the length, and only with `warn`), then from `-00:01` steady red. Only the digits' colour changes;
+nothing blinks, grows or moves. Stop holds the time, Resume goes on from it, Reset puts the whole length back, stopped.
+Clear all leaves it; End service, Go live and Remove take it away.
+
 During an announcement loop (a loop of the playlist, typically pre-service; design/37) the center shows 'Service
 Starting Soon' with the loop's title instead of the loop's text, and the next band looks ahead to the item
 after the loop (`model.ts`, #17; the owner's choice, prd/04 "Screens and announcement loops").

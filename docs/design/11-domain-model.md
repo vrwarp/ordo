@@ -758,7 +758,7 @@ type OutputHealth = {
 
 The reducer handles events: `goLive(playlistId)`, `endService`, `select(cueIndex)`
 (arms), `go(cueIndex?, at)`, `next`, `prev`, `clear(layer | 'all')`, `logo`,
-`media.play|pause|restart`, `timer.start|stop|reset`, `message.send|dismiss`,
+`media.play|pause|restart`, `timer.start|stop|reset`, `stageTimer.start|stop|resume|reset|warn|clear`, `message.send|dismiss`,
 `output.register|health`. It is deterministic so hub, operator and outputs compute the
 same state from the same event sequence.
 
