@@ -1,7 +1,7 @@
 import type { Playlist } from '@ordo/domain';
 import { useEffect, useState } from 'react';
 import { type MissingDeck, missingHint } from '../../lib/leftOut.ts';
-import { loadOwnDecks, shareable, shareWithBooth, useOwnDecks } from '../../state/ownDecks.ts';
+import { holdOwnDecks, loadOwnDecks, shareable, shareWithBooth, useOwnDecks } from '../../state/ownDecks.ts';
 import { askPlaylistCheck } from '../../state/playlistCheck.ts';
 import {
   refusedItems,
@@ -34,7 +34,10 @@ export function MissingDeckNote({
   // Which one it is, for its owner and whoever can edit it only: Booth itself never has the title of a deck that is not shared with it.
   const title = useOwnDecks((s) => (can ? shareable(s, deck)?.title : undefined));
   useEffect(() => {
-    if (can && !useOwnDecks.getState().list) void loadOwnDecks();
+    if (!can) return;
+    const letGo = holdOwnDecks();
+    if (!useOwnDecks.getState().list) void loadOwnDecks();
+    return letGo;
   }, [can]);
   return (
     <div className="col" style={{ gap: 10, padding: 16, maxWidth: 460 }} data-missing-deck={why ?? 'unknown'}>
@@ -103,6 +106,8 @@ export function RefusedItems({ playlist }: { playlist: Playlist }) {
   const items = refusedItems(entry);
   // Whether one of them is the reader's own, and so theirs to share.
   const asks = items.map((l) => l.deck).join(' ');
+  const any = !!asks;
+  useEffect(() => (any ? holdOwnDecks() : undefined), [any]);
   useEffect(() => {
     if (asks) void loadOwnDecks();
   }, [asks]);

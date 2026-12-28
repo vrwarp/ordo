@@ -6,7 +6,7 @@ import { useCoarsePointer } from '../../components/pointer.ts';
 import { useLibrary } from '../../state/library.ts';
 import {
   followOwnDecks,
-  forgetOwnDecks,
+  holdOwnDecks,
   loadOwnDecks,
   shareWithBooth,
   useOwnDecks,
@@ -32,6 +32,7 @@ export function YourDecks({ query, onAdd }: { query: string; onAdd: (p: Presenta
   const open = toggled ?? !coarse;
   useEffect(() => {
     if (!person) return;
+    const letGo = holdOwnDecks();
     void loadOwnDecks();
     // A deck made in Decks in the other tab is here on the way back.
     const back = () => document.visibilityState === 'visible' && void loadOwnDecks();
@@ -40,7 +41,7 @@ export function YourDecks({ query, onAdd }: { query: string; onAdd: (p: Presenta
     return () => {
       unfollow();
       document.removeEventListener('visibilitychange', back);
-      forgetOwnDecks();
+      letGo();
     };
   }, [person]);
   if (!person || !(list?.length || asks.length)) return null;

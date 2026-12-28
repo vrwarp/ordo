@@ -27,7 +27,7 @@ import { serviceRelevantUnsaved, startService } from '../src/lib/startService.ts
 import { setDraftJournalBackendForTests } from '../src/state/draftJournal.ts';
 import { upsertLocal, useLibrary } from '../src/state/library.ts';
 import { useLive } from '../src/state/live.ts';
-import { followOwnDecks, loadOwnDecks, useOwnDecks } from '../src/state/ownDecks.ts';
+import { followOwnDecks, holdOwnDecks, loadOwnDecks, useOwnDecks } from '../src/state/ownDecks.ts';
 import {
   askPlaylistCheck,
   askWhileFailed,
@@ -651,6 +651,17 @@ describe('during the service', () => {
 });
 
 describe('“Your decks” while it is open', () => {
+  it('are kept while anything on the page shows them, and forgotten after the last', () => {
+    const panel = holdOwnDecks();
+    const note = holdOwnDecks();
+    useOwnDecks.setState({ list: [{ id: 'priv', title: 'Notes', updatedAt: '' }] });
+    panel();
+    panel();
+    expect(useOwnDecks.getState().list).toHaveLength(1);
+    note();
+    expect(useOwnDecks.getState().list).toBeUndefined();
+  });
+
   const asked = () => calls.filter((c) => c.path === '/decks/mine').length;
   const change = (presentations: Presentation[]) =>
     useLibrary.setState((s) => ({ data: { ...s.data, presentations } }));
