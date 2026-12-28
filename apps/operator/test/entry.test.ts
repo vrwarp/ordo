@@ -137,7 +137,8 @@ describe('the operator entry', () => {
       const dir = join(REPO, 'packages', pkg);
       expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).sideEffects, pkg).toBe(false);
       for (const f of readdirSync(join(dir, 'src'), { recursive: true, encoding: 'utf8' })) {
-        if (!/\.tsx?$/.test(f) || /\.test(-util)?\.tsx?$/.test(f)) continue;
+        // A worklet is never imported: it is a file of its own, loaded by its address, and registers itself there.
+        if (!/\.tsx?$/.test(f) || /\.(test(-util)?|worklet)\.tsx?$/.test(f)) continue;
         expect(topLevelEffects(readFileSync(join(dir, 'src', f), 'utf8')), `${pkg}/src/${f}`).toEqual([]);
       }
     }

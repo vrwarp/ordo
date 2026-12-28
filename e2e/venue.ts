@@ -227,8 +227,9 @@ export class Laptop {
   /** An iPad that was lost, introduced again with a code each way. */
   async introduce(ipad: Ipad): Promise<void> {
     await this.openReady();
+    await this.page.locator('[data-ipad-connect]').click();
     await this.page.locator('[data-ipad-code]').click();
-    await ipad.lost().getByRole('button', { name: 'Connect with a code' }).click();
+    await ipad.connect('With a code');
     await looksAt(ipad.page, this.page);
     await looksAt(this.page, ipad.page);
     await expect(ipad.lost()).toHaveCount(0, { timeout: 20_000 });
@@ -425,8 +426,70 @@ async function withCamera(context: BrowserContext): Promise<void> {
         picture = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
       },
     });
-    navigator.mediaDevices.getUserMedia = async () => canvas.captureStream(10);
+    // The microphone: a hiss, and what `inOneRoom` lets it hear of the other computer.
+    let ear: { ctx: AudioContext; out: MediaStreamAudioDestinationNode } | undefined;
+    const microphone = () => {
+      if (ear) return ear.out.stream.clone();
+      const ctx = new AudioContext();
+      const out = ctx.createMediaStreamDestination();
+      const hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const h = hiss.getChannelData(0);
+      for (let i = 0; i < h.length; i++) h[i] = (Math.random() - 0.5) * 0.01;
+      const source = ctx.createBufferSource();
+      source.buffer = hiss;
+      source.loop = true;
+      source.connect(out);
+      ear = { ctx, out };
+      source.start();
+      return out.stream.clone();
+    };
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...a) {
+      const air = (window as unknown as { __air?: (b64: string, rate: number) => void }).__air;
+      if (air && this.context !== ear?.ctx && this.buffer) {
+        const x = this.buffer.getChannelData(0);
+        const pcm = Int16Array.from(x, (v) => Math.max(-1, Math.min(1, v)) * 32767);
+        let s = '';
+        for (const b of new Uint8Array(pcm.buffer)) s += String.fromCharCode(b);
+        air(btoa(s), this.buffer.sampleRate);
+      }
+      return start.apply(this, a);
+    };
+    Object.assign(window, {
+      __hear: (b64: string, rate: number) => {
+        if (!ear) return;
+        const pcm = new Int16Array(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer);
+        const heard = ear.ctx.createBuffer(1, pcm.length, rate);
+        heard.getChannelData(0).set(Float32Array.from(pcm, (v) => (v / 32767) * 0.05));
+        const source = ear.ctx.createBufferSource();
+        source.buffer = heard;
+        source.connect(ear.out);
+        source.start();
+      },
+    });
+    navigator.mediaDevices.getUserMedia = async (c) => (c?.audio ? microphone() : canvas.captureStream(10));
   });
+}
+
+/**
+ * What one of the two pages plays, the other's microphone hears, quietly and over a hiss. `lost`: how many times in a row
+ * nothing gets through at first. The count of what was said, by each.
+ */
+export async function inOneRoom(a: Page, b: Page, lost = 0): Promise<{ said: number[] }> {
+  const said = [0, 0];
+  const air = async (from: Page, to: Page, i: number) => {
+    await from.exposeFunction('__air', async (b64: string, rate: number) => {
+      said[i]!++;
+      if (lost-- > 0) return;
+      await to.evaluate(
+        ([x, r]) => (window as unknown as { __hear(x: string, r: number): void }).__hear(x, r),
+        [b64, rate] as const,
+      );
+    });
+  };
+  await air(a, b, 0);
+  await air(b, a, 1);
+  return { said };
 }
 
 /** What the camera of `eye` sees: the code on the screen of `other`. */
@@ -501,6 +564,12 @@ export class Ipad {
 
   lost() {
     return this.page.locator('[data-out-of-date]');
+  }
+
+  /** Asks to be introduced again, in one of the two ways. */
+  async connect(how: 'With a code' | 'By sound'): Promise<void> {
+    await this.lost().getByRole('button', { name: 'Connect' }).click();
+    await this.page.getByRole('dialog').getByRole('button', { name: how }).click();
   }
 
   close(): Promise<void> {

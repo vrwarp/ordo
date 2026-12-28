@@ -12,21 +12,25 @@ accept connections, and browsers offer no way to find each other on a network.
 
 1. **A WebRTC data channel between Booth and each iPad**, with addresses of the local network only. No server on the internet is asked.
 2. **They are paired at church, through the hub**, by whoever runs Booth. From then on the two share a key.
-3. **Without the hub they are introduced by a QR code each way.**
-4. **Each proves the key over both connection certificates.** Whoever stands between them, or photographs a code, cannot take part.
+3. **Without the hub they are introduced by a QR code each way, or by a sound each way.** The same code, from a loudspeaker to a microphone, for a laptop
+   without a camera and for an iPad that is fixed to a stand.
+4. **Each proves the key over both connection certificates.** Whoever stands between them, or photographs or records a code, cannot take part.
 5. **An iPad listens and does not command.** Booth takes only its readiness, its health and its requests for files.
 6. **An iPad does not count as one of this computer's screens**, or the wrong computer could take over a room.
 7. **An iPad that has lost Booth says so** over the last words, rather than showing them as current.
 
 ## Consequences
 
-- The stage and Booth pages may use the camera (`Permissions-Policy: camera=(self)`); a browser still asks the first time.
+- The stage and Booth pages may use the camera and the microphone (`Permissions-Policy: camera=(self), microphone=(self)`); a browser still asks the first time.
 - Pages closed or reloaded at the retreat need the codes again. That is the price of having nothing there to introduce them.
 - A Wi-Fi that keeps its devices from each other (guest networks do) does not work; a small router of one's own does.
 - A spare laptop is paired with the iPads by itself, at church.
 
 ## Alternatives
 
-- _Sound between speaker and microphone (ggwave)._ Kept in mind if the codes prove fiddly; a stage is loud.
+- _Sound only._ A stage is loud, and Booth's computer may play through the room's loudspeakers. The QR code stays.
+- _ggwave for the sound._ The one library there is. Its published build (0.4.0, of 2022) makes code as it runs (`new Function`), which our
+  Content-Security-Policy forbids, and it is 154 kB. Ours is 10 kB and tested against simulated rooms.
+- _Tones that nobody hears._ Many a tablet's loudspeaker and laptop's microphone hardly carry them.
 - _Bluetooth, or the browser finding devices._ Safari on an iPad has neither.
 - _The desktop app as a server_ ([ADR 0037](0037-booth-without-the-hub.md)). Next if this does not hold.

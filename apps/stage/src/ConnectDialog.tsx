@@ -1,74 +1,51 @@
-import { QR_QUIET, qrMatrix, qrPath } from '@ordo/client/qr.ts';
-import { scanCodes } from '@ordo/client/scan.ts';
-import { useEffect, useRef, useState } from 'react';
+import { wakeSound } from '@ordo/client/soundWake.ts';
+import { useState } from 'react';
+import ConnectCode from './ConnectCode.tsx';
+import ConnectSound from './ConnectSound.tsx';
 import type { StageHost } from './host.ts';
 
-function QrCode({ text, label }: { text: string; label: string }) {
-  const m = qrMatrix(text);
-  const size = m.length + 2 * QR_QUIET;
-  return (
-    <svg
-      viewBox={`0 0 ${size} ${size}`}
-      role="img"
-      aria-label={label}
-      shapeRendering="crispEdges"
-      data-qr={text}
-    >
-      <rect width={size} height={size} fill="#fff" />
-      <path d={qrPath(m)} fill="#000" />
-    </svg>
-  );
-}
-
-/**
- * Introduces this page to the booth without a hub: it reads the booth's code, then shows its own for the booth's camera.
- * The front camera, so that the page and the booth's screen face each other. It closes by itself once the page follows.
- */
+/** How this page is to be introduced to the booth without a hub: the two ways, and what each needs. */
 export default function ConnectDialog({ host, onClose }: { host: StageHost; onClose: () => void }) {
-  const video = useRef<HTMLVideoElement>(null);
-  const [code, setCode] = useState<string>();
-  const [error, setError] = useState<string>();
-  useEffect(() => {
-    const el = video.current;
-    if (!el) return;
-    let gone = false;
-    const scan = scanCodes(
-      el,
-      (text) =>
-        void host.follow.answer(text).then((a) => {
-          if (gone) return;
-          if ('code' in a) setCode(a.code);
-          setError('error' in a ? a.error : undefined);
-        }),
-      'user',
-    );
-    scan.then(
-      (s) => gone && s.stop(),
-      () => !gone && setError('This page cannot use the camera. Allow it in the browser’s settings.'),
-    );
-    return () => {
-      gone = true;
-      void scan.then((s) => s.stop()).catch(() => undefined);
-    };
-  }, [host]);
+  const [how, setHow] = useState<'code' | 'sound'>();
+  const back = () => setHow(undefined);
+  if (how === 'code') return <ConnectCode host={host} onBack={back} onClose={onClose} />;
+  if (how === 'sound') return <ConnectSound host={host} onBack={back} onClose={onClose} />;
   return (
     <div
       className="connect"
       role="dialog"
-      aria-label="Connect with a code"
+      aria-label="Connect to the booth"
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <h1>Connect with a code</h1>
+      <h1>Connect to the booth</h1>
       <p>
-        {code
-          ? 'Now hold this code to the camera of the booth’s computer.'
-          : 'In Booth, open “Run without the hub” and press “Show the code”. Hold this screen to it.'}
+        On the booth’s computer open “Run without the hub” and press “Connect an iPad”. Then choose the same
+        way on both.
       </p>
-      <div className="connect-two">
-        <video ref={video} aria-label="Camera" />
-        {code && <QrCode text={code} label="This iPad’s code" />}
+      <div className="connect-ways">
+        <button type="button" onClick={() => setHow('code')}>
+          <b>With a code</b>
+          <span>
+            Each reads a code off the other’s screen with its camera. Works in any noise. Hold this iPad up to
+            the computer.
+          </span>
+          <span>The browser asks for the camera.</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            wakeSound();
+            setHow('sound');
+          }}
+        >
+          <b>By sound</b>
+          <span>
+            Each plays a few seconds of tones that the other hears. Needs no camera. Put the two side by side,
+            somewhere quiet.
+          </span>
+          <span>The browser asks for the microphone.</span>
+        </button>
       </div>
-      {error && <p role="alert">{error}</p>}
       <button type="button" onClick={onClose}>
         Close
       </button>

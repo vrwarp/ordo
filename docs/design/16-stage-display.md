@@ -109,7 +109,7 @@ then shows the stage output as not connected until a stage screen's window opens
   few seconds, and again when the pointer moves; `packages/client/src/fullscreen.ts`, shared with the output app).
   The lectern is never forced: it has its own 'Full screen' button.
 - Works over the fallback bus like an output. An iPad that is paired with Booth joins it over the local network when the hub is away
-  ([ADR 0038](../adr/0038-ipads-follow-booth.md)); one that has lost both says **Out of date** over the last words, with **Connect with a code**.
+  ([ADR 0038](../adr/0038-ipads-follow-booth.md)); one that has lost both says **Out of date** over the last words, with **Connect**, which explains the two ways: with a code, and by sound.
 
 ## Threads (design/25, phase E)
 

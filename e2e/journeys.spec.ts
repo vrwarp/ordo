@@ -651,6 +651,8 @@ test('J13 The band follows on an iPad: it keeps up, or says that it does not', a
     await ipad.shows(GRACE[2]!);
     await shot(info, ipad.page, 'Reloaded, it keeps the last words and says that it is out of date.');
     await l.openReady();
+    await l.page.locator('[data-ipad-connect]').click();
+    await shot(info, l.page, 'Two ways to connect it again, and what each needs.');
     await l.page.locator('[data-ipad-code]').click();
     await expect(l.page.locator('[data-qr]')).toBeVisible({ timeout: 20_000 });
     await l.page.locator('[data-qr]').scrollIntoViewIfNeeded();

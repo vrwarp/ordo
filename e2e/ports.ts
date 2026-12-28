@@ -540,7 +540,7 @@ export const PORT_TABLE = {
     spec: 'venue-running.spec.ts',
     what: '2k the network, 2k+1 hub',
   },
-  'venue-ipad': { offset: 845, count: 8, spec: 'venue-ipad.spec.ts', what: '2k the network, 2k+1 hub' },
+  'venue-ipad': { offset: 923, count: 10, spec: 'venue-ipad.spec.ts', what: '2k the network, 2k+1 hub' },
   'retreat-weekend': {
     offset: 853,
     count: 4,

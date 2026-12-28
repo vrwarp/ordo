@@ -16,6 +16,8 @@ export class Follow {
   private kept: Kept = { device: newPeerId(), booths: {} };
   private loaded: Promise<void>;
   private links = new Map<string, PeerLink>();
+  /** The latest answer to each booth: the ones before it wait for nobody. */
+  private answered = new Map<string, PeerLink>();
   private store = new JsonStore('ordo-stage-follow');
   private o: {
     on: boolean;
@@ -81,7 +83,7 @@ export class Follow {
     if ('code' in a) this.o.send({ k: 'answer', device: this.kept.device, booth: p.booth, code: a.code });
   }
 
-  /** The answer to a booth's code: sent through the hub, or shown to the booth's camera. */
+  /** The answer to a booth's code: sent through the hub, shown to the booth's camera, or said to its microphone. */
   async answer(text: string): Promise<CodeAnswer> {
     await this.loaded;
     const offer = readCode(text);
@@ -102,6 +104,9 @@ export class Follow {
         old?.close();
       },
     });
+    const before = this.answered.get(offer.from);
+    if (before && !before.proven) before.close();
+    this.answered.set(offer.from, link);
     try {
       return { code: await link.answer(offer) };
     } catch (e) {
