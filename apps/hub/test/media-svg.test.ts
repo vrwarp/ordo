@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isActiveMime } from '../src/send.ts';
 import { securityHeaders } from '../src/static.ts';
 import { ffmpeg, fixtures } from './fixtures.ts';
-import { type Client, EDIT_PIN, login, startHub, type TestHub, tempDir } from './helpers.ts';
+import { deleteForGood, type Client, EDIT_PIN, login, startHub, type TestHub, tempDir } from './helpers.ts';
 
 /**
  * SVG media (design/12 "Media pipeline", design/21; review 2026-11-13 R4, R5, R13): an SVG is kept as uploaded
@@ -86,7 +86,7 @@ describe('SVG media', () => {
     expect(jobLog(m.id)).toMatch(/still image from the upload/);
     // Deleting the item removes both files.
     const files = [m.original.hash, m.delivery!.hash];
-    expect((await ed.fetch(`/media/${m.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(ed, `/media/${m.id}`);
     for (const h of files) expect(hub.lib.getFile(h)).toBeUndefined();
   });
 

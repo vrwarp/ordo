@@ -3,10 +3,10 @@
  * and playlist finds it gone, and restoring brings back what was there. What hangs on a deck by its id (versions, comments,
  * links, fonts, pictures) stays where it is until the deck is deleted for good.
  *
- * Only a hub that checks access has one: without accounts there are no places, and Delete is what it was.
+ * Playlists and media go there too (design/39 step 3), and a hub without accounts has a trash as well: Booth's.
  */
 import { randomUUID } from 'node:crypto';
-import type { Presentation } from '@ordo/domain';
+import type { Media, Presentation } from '@ordo/domain';
 import { TRASH_DAYS, type TrashRow } from '@ordo/protocol';
 import { type ItemRecord, isPersons, type Share, teamOf, teamOwner, type Viewer } from './access.ts';
 import { logAccess } from './accesslog.ts';
@@ -20,7 +20,9 @@ import { type LibraryApiCtx, playlistsUsingMedia, presentationsUsingMedia } from
 import type { Asker, Shared } from './shares.ts';
 import { Sharing } from './sharing.ts';
 
-type Item = { kind: Shared; id: string };
+/** What can be in it. A playlist is Booth's; media is somebody's or Booth's, and has no shares. */
+type Kind = Shared | 'playlist' | 'media';
+type Item = { kind: Kind; id: string };
 type Entry = {
   id: string;
   kind: TrashRow['kind'];
@@ -31,7 +33,7 @@ type Entry = {
   at: number;
   extra: string | null;
 };
-type Kept = { kind: Shared; id: string; owner: string | null; shares: string; row: string };
+type Kept = { kind: Kind; id: string; owner: string | null; shares: string; row: string };
 type Team = {
   team: Record<string, unknown>;
   members: Record<string, unknown>[];
@@ -40,7 +42,33 @@ type Team = {
 };
 const KEPT_MS = TRASH_DAYS * 86_400_000;
 const EXPIRE_EVERY_MS = 3600_000;
-const TABLE = { presentation: 'presentations', folder: 'folders' } as const;
+const TABLE = {
+  presentation: 'presentations',
+  folder: 'folders',
+  playlist: 'playlists',
+  media: 'media',
+} as const;
+const NAMES: Record<TrashRow['kind'], string> = {
+  presentation: 'deck',
+  folder: 'folder',
+  team: 'team',
+  playlist: 'playlist',
+  media: 'media item',
+};
+/** What a table keeps of an item under its id and drops with it: kept in the row, back with it. */
+const BESIDE = {
+  playlist: [
+    ['playlist_revisions', 'playlist_id'],
+    ['playlist_times', 'playlist_id'],
+  ],
+  media: [['media_revisions', 'media_id']],
+} as const;
+const isShared = (kind: Kind): kind is Shared => kind === 'presentation' || kind === 'folder';
+/** The files of a deleted media item are pinned as a service's are (services.ts), so nothing lets go of them. */
+const pinOf = (entry: string): string => `trash:${entry}`;
+
+const filesOf = (m: Media): string[] =>
+  [m.original.hash, m.delivery?.hash, m.poster?.hash].filter((h) => h !== undefined);
 
 /** A row put back into its table, by the columns the table has now. */
 function insert(db: DB, table: string, row: Record<string, unknown>): void {
@@ -67,6 +95,7 @@ export class Trash {
 
   /** A folder and what is its owner's in it. Somebody else's deck stays theirs, and is in no folder until this one is back. */
   private within(top: Item): Item[] {
+    if (!isShared(top.kind)) return [top];
     const { access } = this.lib;
     const owner = access.ownerOf(top.kind, top.id) ?? null;
     const out: Item[] = [top];
@@ -90,21 +119,34 @@ export class Trash {
     const depth = (i: Item) => (i.kind === 'folder' ? 0 : 1);
     const order = [...items].reverse().sort((a, b) => depth(b) - depth(a));
     for (const { kind, id } of order) {
-      const r = access.record(kind, id)!;
+      const r = kind === 'playlist' ? undefined : access.record(kind, id);
+      const row = db.prepare(`SELECT * FROM ${TABLE[kind]} WHERE id = ?`).get(id) as Record<string, unknown>;
+      if (!isShared(kind))
+        row.beside = BESIDE[kind].map(([t, by]) => this.q(`SELECT * FROM ${t} WHERE ${by} = ?`, id));
       insert(db, 'trash_items', {
         kind,
         id,
         entry: entry.id,
-        owner: r.owner,
-        shares: JSON.stringify(r.shares),
-        row: JSON.stringify(db.prepare(`SELECT * FROM ${TABLE[kind]} WHERE id = ?`).get(id)),
+        owner: r?.owner ?? null,
+        shares: JSON.stringify(r?.shares ?? []),
+        row: JSON.stringify(row),
       });
     }
     for (const { kind, id } of order) {
-      access.gone(kind, id, true);
-      db.prepare(`DELETE FROM ${TABLE[kind]} WHERE id = ?`).run(id);
+      if (kind === 'playlist') lib.playlists.delete(id);
+      else if (kind === 'media') {
+        for (const f of filesOf(lib.media.must(id)))
+          db.prepare(`INSERT OR IGNORE INTO pinned_files (hash, service_id) VALUES (?, ?)`).run(
+            f,
+            pinOf(entry.id),
+          );
+        lib.media.delete(id);
+      } else {
+        access.gone(kind, id, true);
+        db.prepare(`DELETE FROM ${TABLE[kind]} WHERE id = ?`).run(id);
+      }
     }
-    access.mark(PLACES_FORMAT);
+    if (order.some((i) => isShared(i.kind))) access.mark(PLACES_FORMAT);
     return order.map(({ kind, id }) => ({ kind, id, deleted: true }));
   }
 
@@ -119,20 +161,24 @@ export class Trash {
     };
   }
 
-  /** DELETE of a deck or folder: into the trash of the place it lives in. The route asked who may. */
-  put(by: Asker, kind: Shared, id: string): string {
+  /** DELETE of an item: into the trash of the place it lives in. The route asked who may. */
+  put(by: Asker, kind: Kind, id: string): string {
     const { lib } = this;
     const items = this.within({ kind, id });
-    const place = lib.access.ownerOf(kind, id) ?? null;
-    const name = kind === 'folder' ? lib.folders.must(id).name : lib.presentations.must(id).title;
+    const place = (kind === 'playlist' ? undefined : lib.access.ownerOf(kind, id)) ?? null;
+    const name =
+      kind === 'presentation'
+        ? lib.presentations.must(id).title
+        : { folder: lib.folders, playlist: lib.playlists, media: lib.media }[kind].must(id).name;
     const entry = this.entry(by, { kind, item: id, name, place });
     const changes = writeTx(lib.db, () => {
-      if (!isPersons(place))
+      // Playlists and media were never in the history of access.
+      if (lib.access.on && isShared(kind) && !isPersons(place))
         logAccess(lib.db, {
           by: by.principal,
           ip: by.ip,
           what: 'trash',
-          about: `a ${kind === 'folder' ? 'folder' : 'deck'} of ${this.placeName(place)}`,
+          about: `a ${NAMES[kind]} of ${this.placeName(place)}`,
         });
       return this.take(entry, items);
     });
@@ -244,6 +290,10 @@ export class Trash {
         const kept = JSON.parse(it.row) as { json: string; folder_id?: string | null };
         const row = it.kind === 'presentation' && lib.loopsMoved ? rowUnlooped(kept) : kept;
         const entity = JSON.parse(row.json) as { folderId?: string; parentId?: string };
+        if (!isShared(it.kind)) {
+          this.itemBack(it, row as Record<string, unknown>);
+          continue;
+        }
         const field = it.kind === 'folder' ? 'parentId' : 'folderId';
         const folder = entity[field];
         const inside = folder !== undefined && items.some((x) => x.kind === 'folder' && x.id === folder);
@@ -256,6 +306,7 @@ export class Trash {
         back.push({ item: it });
       }
       for (const { item } of back) {
+        if (!isShared(item.kind)) continue;
         const r: ItemRecord = { owner: item.owner, shares: JSON.parse(item.shares) as Share[] };
         access.putRecord(item.kind, item.id, r);
       }
@@ -265,22 +316,18 @@ export class Trash {
             access.share(s.kind, s.id, { kind: 'team', id: e.item }, s.can);
       db.prepare(`DELETE FROM trash_items WHERE entry = ?`).run(id);
       db.prepare(`DELETE FROM trash WHERE id = ?`).run(id);
-      if (!isPersons(e.place))
+      this.unpin(id);
+      if (this.isLogged(e))
         logAccess(db, {
           by: by.principal,
           ip: by.ip,
           what: 'restore',
           about:
-            e.kind === 'team'
-              ? `the team ${e.name}`
-              : `a ${e.kind === 'folder' ? 'folder' : 'deck'} of ${this.placeName(e.place)}`,
+            e.kind === 'team' ? `the team ${e.name}` : `a ${NAMES[e.kind]} of ${this.placeName(e.place)}`,
         });
       if (reload.length) access.notePeople(reload);
       const changes = items.map((it): Change => {
-        const entity = (it.kind === 'folder' ? lib.folders : lib.presentations).must(it.id) as Pick<
-          Presentation,
-          'rev'
-        >;
+        const entity = lib[TABLE[it.kind]].must(it.id) as Pick<Presentation, 'rev'>;
         return { kind: it.kind, id: it.id, rev: entity.rev, entity };
       });
       return { changes, reload };
@@ -288,6 +335,25 @@ export class Trash {
     lib.emit(changes);
     if (reload.length) lib.accessChanged({ reload });
     return { row: { kind: e.kind, item: e.item, name: e.name }, reload };
+  }
+
+  /** A playlist or a media item, with what was kept beside it. Not over one that came back another way. */
+  private itemBack(it: Kept, row: Record<string, unknown>): void {
+    const { lib } = this;
+    const kind = it.kind as keyof typeof BESIDE;
+    if (lib[TABLE[kind]].has(it.id)) return;
+    insert(lib.db, TABLE[kind], row);
+    for (const [i, [table]] of BESIDE[kind].entries())
+      for (const r of (row.beside as Record<string, unknown>[][])[i]!) insert(lib.db, table, r);
+    if (kind === 'media') lib.access.mediaBack(it.id, it.owner);
+  }
+
+  private unpin(entry: string): void {
+    this.lib.db.prepare(`DELETE FROM pinned_files WHERE service_id = ?`).run(pinOf(entry));
+  }
+
+  private isLogged(e: Entry): boolean {
+    return this.lib.access.on && e.kind !== 'playlist' && e.kind !== 'media' && !isPersons(e.place);
   }
 
   /** Is the folder still there for it, and in the same place? */
@@ -316,15 +382,12 @@ export class Trash {
   /** DELETE /trash/:id: for good, at once. */
   async purge(by: Asker, id: string): Promise<void> {
     const e = this.need(by.viewer, id, 'own');
-    if (!isPersons(e.place))
+    if (this.isLogged(e))
       logAccess(this.lib.db, {
         by: by.principal,
         ip: by.ip,
         what: 'purge',
-        about:
-          e.kind === 'team'
-            ? `the team ${e.name}`
-            : `a ${e.kind === 'folder' ? 'folder' : 'deck'} of ${this.placeName(e.place)}`,
+        about: e.kind === 'team' ? `the team ${e.name}` : `a ${NAMES[e.kind]} of ${this.placeName(e.place)}`,
       });
     await this.drop(e);
   }
@@ -340,10 +403,14 @@ export class Trash {
     writeTx(lib.db, () => {
       lib.db.prepare(`DELETE FROM trash_items WHERE entry = ?`).run(e.id);
       lib.db.prepare(`DELETE FROM trash WHERE id = ?`).run(e.id);
+      this.unpin(e.id);
     });
     const media = new Set<string>();
     for (const it of items)
-      if (it.kind === 'presentation') {
+      if (it.kind === 'media')
+        for (const f of filesOf(JSON.parse((JSON.parse(it.row) as { json: string }).json) as Media))
+          await this.ctx.store.release(f);
+      else if (it.kind === 'presentation') {
         for (const m of lib.access.heldNamed(it.id, true)) media.add(m);
         await dropDeck(this.ctx, this.sharing, it.id);
       }
@@ -378,7 +445,6 @@ export class Trash {
 
   /** What has been in the trash for 30 days goes for good; not during a service, unless it was forgotten. How many entries went. */
   async expire(now = Date.now()): Promise<number> {
-    if (!this.lib.access.on) return 0;
     let n = 0;
     for (const e of this.q<Entry>(`SELECT * FROM trash WHERE at <= ? ORDER BY at LIMIT 200`, now - KEPT_MS)) {
       if (!this.ctx.live.known() || (this.ctx.live.mode() === 'live' && this.lib.services.recent())) break;

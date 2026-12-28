@@ -13,6 +13,7 @@ import { COLLECT_DELAY_DAYS, Collector } from '../src/collect.ts';
 import { PrerenderStore } from '../src/prerenders.ts';
 import { GIB } from '../src/diskfloor.ts';
 import {
+  deleteForGood,
   byType,
   client,
   connectWs,
@@ -404,7 +405,7 @@ describe('failures, listing, sharing (PP6-PP8)', () => {
       json: { reason: 'x' },
     });
     const hash = picRows(p.id)[0]!.hash as string;
-    expect((await ed.fetch(`/presentations/${p.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(ed, `/presentations/${p.id}`);
     expect(picRows(p.id)).toEqual([]);
     expect(keysOf(p.id)).toEqual([]);
     expect(hub!.lib.getFile(hash)).toBeUndefined();
@@ -803,13 +804,13 @@ describe('the budget (BU2-BU4)', () => {
     expect((await listing(ed, a.id)).budget.usedBytes).toBe(0);
     expect((await listing(ed, b.id)).budget.usedBytes).toBe(0);
     // B goes: A has them alone again
-    expect((await ed.fetch(`/presentations/${b.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(ed, `/presentations/${b.id}`);
     expect((await listing(ed, a.id)).budget.usedBytes).toBe(alone);
     // A goes: its picture at once, its slide files only after the days
     const pictureHash = (
       hub.db.prepare(`SELECT hash FROM prerenders WHERE presentation_id = ?`).get(a.id) as { hash: string }
     ).hash;
-    expect((await ed.fetch(`/presentations/${a.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(ed, `/presentations/${a.id}`);
     expect(hub.lib.getFile(pictureHash)).toBeUndefined();
     for (const h of [f.name, ...f.pages.head.pages]) expect(hub.lib.getFile(h), h).toBeDefined();
     const t = { now: Date.UTC(2031, 0, 1) };

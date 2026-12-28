@@ -31,13 +31,13 @@ describe('the message tables', () => {
       ['time.ping', 'view'],
     ]);
   });
-  it('list every server message type; a phone receives welcome, time.pong, bye, live.ack, library.delta', () => {
+  it('list every server message type; a phone receives welcome, time.pong, bye, live.ack, library.delta, rooms', () => {
     expect(
       Object.entries(SERVER_MESSAGE_CAP)
         .filter(([, c]) => c !== 'full')
         .map(([t]) => t)
         .sort(),
-    ).toEqual(['bye', 'library.delta', 'live.ack', 'time.pong', 'welcome']);
+    ).toEqual(['bye', 'library.delta', 'live.ack', 'rooms', 'time.pong', 'welcome']);
     expect(Object.keys(SERVER_MESSAGE_CAP).sort()).toEqual(
       [
         'bye',
@@ -47,6 +47,7 @@ describe('the message tables', () => {
         'live.delta',
         'live.state',
         'preview',
+        'rooms',
         'rtc.signal',
         'time.pong',
         'welcome',

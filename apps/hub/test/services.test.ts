@@ -53,6 +53,8 @@ describe('a service and the library', () => {
     expect((await op.fetch(`/files/${file}`)).status).toBe(200);
     await end(op);
     await hub!.lib.services.ended(id, 5000);
+    for (const r of await op.json<{ id: string }[]>('/trash'))
+      await op.fetch(`/trash/${r.id}`, { method: 'DELETE' });
     expect((await op.fetch(`/files/${file}`)).status).toBe(200);
     expect(hub!.lib.services.get(id)).toMatchObject({ name: 'Sunday', playlistId: pl.id });
     expect(await readServiceCopy(hub!.dir, id)).toEqual(shown);

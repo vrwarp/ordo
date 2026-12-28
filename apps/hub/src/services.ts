@@ -123,6 +123,13 @@ export class Services {
     return !!this.q(`SELECT 1 FROM pinned_files WHERE hash = ? LIMIT 1`).get(hash);
   }
 
+  /** Whether one of the services of the last year showed this file (one of the trash is pinned too, trash.ts). */
+  shows(hash: string): boolean {
+    return !!this.q(
+      `SELECT 1 FROM pinned_files WHERE hash = ? AND service_id NOT LIKE 'trash:%' LIMIT 1`,
+    ).get(hash);
+  }
+
   /** Told again (a restart in between), it changes nothing. */
   start(s: ServiceStart): void {
     writeTx(this.db, () => {

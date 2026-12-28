@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { embeddedFontsConfig } from '../src/config.ts';
 import { openDb } from '../src/db.ts';
 import { Library } from '../src/library.ts';
-import { EDIT_PIN, login, song, startHub, type TestHub, tempDir } from './helpers.ts';
+import { deleteForGood, EDIT_PIN, login, song, startHub, type TestHub, tempDir } from './helpers.ts';
 
 let hub: TestHub | undefined;
 afterEach(async () => {
@@ -128,7 +128,7 @@ describe.skipIf(!existsSync(DEJAVU))('lifecycle of deck-embedded faces on the hu
     const abs = hub.store.abs(f.file.path);
     expect(existsSync(abs)).toBe(true);
     const c = await login(hub.url, EDIT_PIN);
-    expect((await c.fetch(`/presentations/${p.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(c, `/presentations/${p.id}`);
     expect(hub.lib.getFont(f.id)).toBeUndefined();
     expect(existsSync(abs)).toBe(false);
   });
@@ -144,7 +144,7 @@ describe.skipIf(!existsSync(DEJAVU))('lifecycle of deck-embedded faces on the hu
       source: 'upload',
     });
     const c = await login(hub.url, EDIT_PIN);
-    expect((await c.fetch(`/presentations/${p.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(c, `/presentations/${p.id}`);
     expect(hub.lib.getFont(f.id)).toBeUndefined();
     expect(existsSync(hub.store.abs(f.file.path))).toBe(true);
   });
@@ -181,7 +181,7 @@ describe.skipIf(!existsSync(DEJAVU))('a copy of a presentation with embedded fac
       embed: { subset: true },
     });
     // Deleting the original keeps the copy's face and its file.
-    expect((await c.fetch(`/presentations/${p.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(c, `/presentations/${p.id}`);
     expect(hub.lib.scopedFonts(copy.id)).toHaveLength(1);
     expect(existsSync(hub.store.abs(file.path))).toBe(true);
     // A copy of nothing, or of a presentation without faces: nothing copied.
@@ -237,7 +237,7 @@ describe.skipIf(!existsSync(DEJAVU))('refcounts of deck-embedded files (B3 deepe
       // One file for the three rows: copying writes no bytes.
       expect(hub.lib.getFile(file.hash)).toBeDefined();
       for (const [k, i] of order.entries()) {
-        expect((await c.fetch(`/presentations/${ids[i]}`, { method: 'DELETE' })).status).toBe(204);
+        await deleteForGood(c, `/presentations/${ids[i]}`);
         expect(hub.lib.scopedFonts(ids[i]!)).toEqual([]);
         const left = 2 - k;
         expect(rowsNaming(hub, file.hash), `order ${order} after ${k + 1}`).toBe(left);
@@ -255,10 +255,10 @@ describe.skipIf(!existsSync(DEJAVU))('refcounts of deck-embedded files (B3 deepe
     const b = await scopedFace(hub, 'Deck B');
     expect(b.file.hash).toBe(a.file.hash);
     const c = await login(hub.url, EDIT_PIN);
-    expect((await c.fetch(`/presentations/${a.p.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(c, `/presentations/${a.p.id}`);
     expect(hub.lib.scopedFonts(b.p.id)).toHaveLength(1);
     expect(existsSync(hub.store.abs(b.file.path))).toBe(true);
-    expect((await c.fetch(`/presentations/${b.p.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(c, `/presentations/${b.p.id}`);
     expect(existsSync(hub.store.abs(b.file.path))).toBe(false);
   });
 
@@ -300,8 +300,7 @@ describe.skipIf(!existsSync(DEJAVU))('refcounts of deck-embedded files (B3 deepe
       json: { ...p, id: 'copy-off', rev: 1, title: 'Copy' },
     });
     expect(hub.lib.scopedFonts(copy.id)).toHaveLength(1);
-    for (const id of [p.id, copy.id])
-      expect((await c.fetch(`/presentations/${id}`, { method: 'DELETE' })).status).toBe(204);
+    for (const id of [p.id, copy.id]) await deleteForGood(c, `/presentations/${id}`);
     expect(rowsNaming(hub, file.hash)).toBe(0);
     expect(existsSync(hub.store.abs(file.path))).toBe(false);
   });

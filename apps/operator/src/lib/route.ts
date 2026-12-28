@@ -1,6 +1,6 @@
 export type Route =
   | { name: 'live' }
-  | { name: 'library'; tab: 'presentations' | 'media' | 'themes' | 'fonts' | 'import' }
+  | { name: 'library'; tab: 'presentations' | 'media' | 'themes' | 'fonts' | 'import' | 'trash' }
   | { name: 'edit'; id: string }
   /** A presentation's words and slides on a phone; opened from a plan, in the order of that item. */
   | { name: 'view'; id: string; planId?: string; itemId?: string }
@@ -43,7 +43,10 @@ export function parseRoute(hash: string): Route | null {
     case 'live':
       return { name: 'live' };
     case 'library': {
-      const tab = a === 'media' || a === 'themes' || a === 'fonts' || a === 'import' ? a : 'presentations';
+      const tab =
+        a === 'media' || a === 'themes' || a === 'fonts' || a === 'import' || a === 'trash'
+          ? a
+          : 'presentations';
       return { name: 'library', tab };
     }
     case 'edit':
@@ -155,7 +158,9 @@ export function compactRedirect(r: Route, layout: 'compact' | 'regular' = 'compa
     case 'live':
       return LIBRARY;
     case 'library':
-      return r.tab === 'themes' || r.tab === 'fonts' || r.tab === 'import' ? LIBRARY : null;
+      return r.tab === 'themes' || r.tab === 'fonts' || r.tab === 'import' || r.tab === 'trash'
+        ? LIBRARY
+        : null;
     case 'previews':
       return r.id ? null : LIBRARY;
     case 'edit':

@@ -277,3 +277,13 @@ export function song(title = 'Amazing Grace'): Presentation {
     archived: false,
   };
 }
+
+/** Delete it, and then for good, out of the trash it goes to (design/39 step 3): what hangs on it goes with it. */
+export async function deleteForGood(c: Client, path: string): Promise<void> {
+  const gone = await c.fetch(path, { method: 'DELETE' });
+  if (gone.status !== 204) throw new Error(`DELETE ${path} -> ${gone.status} ${await gone.text()}`);
+  const item = path.split('?')[0]!.split('/').pop();
+  const row = (await c.json<{ id: string; item: string }[]>('/trash')).find((r) => r.item === item);
+  if (!row) throw new Error(`${path} is not in the trash`);
+  await c.fetch(`/trash/${row.id}`, { method: 'DELETE' });
+}

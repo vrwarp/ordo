@@ -1,8 +1,9 @@
-# Design 39: Several services and many people at once (plan)
+# Design 39: Several services and many people at once
 
-Status: **step 0 is built** (0.35.0; the owner, 2026-12-27: "It should start on the safety fixes"). The rest is a **plan**,
-revised on 2026-12-28 after talking it through with the owner: pinned versions in place of the lock, and rooms. §2 has the Sunday it is checked against. Written
-2026-12-27 from the code at 0.34.0, which is what "today" means in §2 to §7 unless it says otherwise. §10 has what is decided and what is open.
+Status: **built**: step 0 in 0.35.0, steps 1 to 3 in 0.36.0 (the owner, 2026-12-28: "i want you to build this fully end to end").
+iPads and a practice mode are not part of it (§9, "Later" and "Not in the plan"). §9 says of each step what was built and what turned out
+different; the decisions are [ADR 0034](../adr/0034-pinned-versions.md) and [ADR 0035](../adr/0035-rooms.md). §2 to §8 are the plan as it was
+written on 2026-12-27 and 28 from the code at 0.34.0, which is what "today" means in them unless they say otherwise.
 
 How each claim about today was checked: **[ran]** two operator sessions against a real test hub, over its HTTP and WebSocket
 API (not through the browser UI); **[read]** from the code. Nothing here was tried on a booth computer or the NAS.
@@ -399,6 +400,9 @@ _Done when_ a song and a look are edited, a clip trimmed and another deleted whi
 hub and the booth computer were restarted; a PowerPoint sent meanwhile can be used before the service ends;
 a live fix and the edit both survive End service; and everything unpinned is cleaned up afterwards.
 
+_Built_ as written ([ADR 0034](../adr/0034-pinned-versions.md), [design/12](12-hub.md)). Tests: `apps/hub/test/services.test.ts`, `e2e/pinned.spec.ts`. One thing is still
+refused during a service: adding or removing a font match, because it would change how a running deck is measured.
+
 ### Step 2: rooms (large)
 
 1. Rooms, the upgrade to one room, and a room for every screen, live state, journal and socket (§8).
@@ -413,11 +417,33 @@ _Done when_, in an end-to-end test, two browsers run two services with one song 
 neither sees anything of the other; the Sunday of §2 runs from 9:00 to 10:55 in order (S1 to S5), with the practice left running and both its edits and its live changes in the Chinese service; a spare computer takes over one of them with its own monitors; a service on This computer only runs through an hour without
 internet and its fixes arrive afterwards; and a church with one room sees no difference.
 
+_Built_ ([ADR 0035](../adr/0035-rooms.md)). Tests: `apps/hub/test/rooms*.test.ts`, and `e2e/rooms.spec.ts`, which runs the Sunday of §2, a retreat without internet
+and the way back to one room. What turned out different:
+
+- **A new room starts with a copy of the first room's set-up**: screens, volume, speakers, presets. Empty would mean an hour of set-up for a room that is mostly the same.
+- **What belongs to a computer is kept in its browser**, not on the hub. Until a computer has a value of its own, the one the hub had
+  before the upgrade counts, so a church with one room notices nothing.
+- **Which room a computer is for** is asked once, and kept in that browser. A computer that is off does not hold a room.
+- **Shared or This computer only** is asked at Go live, and the room remembers what it was last time.
+- **A service on This computer only is not in the list of past services.** The hub never had its copy. Its live fixes do arrive.
+- **Rooms that share equipment** remind of each other at Go live, which offers to end the other service. Nothing is refused.
+- **The hub starts again for a moment** when the first second room is added, because the front door takes over the port. It is refused while a service is live.
+
 ### Step 3: history that answers questions (medium)
 
 "Open last Sunday's service" from its record (J8), a trash for playlists and media and on hubs without accounts (J11), versions of media settings, and the booth's name in history.
 
 _Done when_ a service from two months ago can be opened as it was, although its songs were edited and one clip was put in the trash since.
+
+_Built._ Tests: `apps/hub/test/history.test.ts`, `e2e/history.spec.ts`.
+
+- **Playlists → Past services…** lists what was run in the last year, with its room and times, and shows its slides as they were. From it comes a new playlist, either **with these slides** (a deck
+  that was changed or deleted since is made again beside today's, named "(as on …)"; unchanged ones are used as they are) or **with today's slides**.
+- A deck whose owner has made it private since is left out of the record for everybody ([design/34](34-accounts-and-access.md)).
+- **Library → Trash** has decks, playlists and media for 30 days, with accounts or without. A clip in the trash keeps its file.
+- **Media → History…** has the name, loop, volume, sound output, lighting and trim of a clip, the newest 50. The file is not in it: it never changes.
+- **History names the booth**: "Booth computer · Chinese".
+- "Themes" are not in the trash. They have versions, and a deck keeps its own look when its theme goes.
 
 ### Later: iPads
 
@@ -443,7 +469,7 @@ Permission per room, roles for a second operator, rooms that join, a logo for ea
 | How does the Chinese practice run?              | As a room of its own: another physical room, another computer. A practice mode is for later       |
 | iPads?                                          | Following is wanted later. Today it is one person at one computer                                 |
 
-**Proposed**, and used unless the owner says otherwise:
+**Proposed**, and built that way:
 
 | #   | Question                                                  | Proposed                          | If not                                                          |
 | --- | --------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------- |
@@ -451,7 +477,7 @@ Permission per room, roles for a second operator, rooms that join, a logo for ea
 | Q2  | May whoever runs services run **any** room?               | Yes, after choosing it on purpose | Permission per room moves into step 2                           |
 | Q3  | How long is a **service record** kept?                    | A year                            | Longer costs disk: the versions it names, and their media, stay |
 | Q4  | Is the retreat's room **kept** between retreats?          | Yes, with its set-up              | Rooms need an easy way to be made and removed                   |
-| Q5  | A process for each room (§8, B)?                          | Decide after measuring on the NAS | On from the first room, if a crash must never cross over        |
+| Q5  | A process for each room (§8, B)?                          | Yes, from the second room on      | One process for all rooms, if the memory is needed              |
 
 ## 11. Not known yet
 

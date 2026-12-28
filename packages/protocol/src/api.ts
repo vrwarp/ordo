@@ -179,6 +179,22 @@ export const SETTINGS_BODY: Record<SettingsKey, z.ZodType> = {
 
 /** `POST /playlists/:id/restore/:rev`; `leftOut`: how many items are gone, because what they show is. */
 export type PlaylistRestoreRes = { playlist: Playlist; leftOut: number };
+/** What a version of a media item's settings has (`GET /media/:id/revisions/:rev`). */
+export type MediaSettings = Pick<
+  Media,
+  'name' | 'tags' | 'loop' | 'isBackground' | 'midi' | 'audio' | 'trim'
+>;
+/** `GET /services`: a service that was run, or runs. `room`: where the church has rooms. `decks`: how many were in it. */
+export type PastService = {
+  id: string;
+  name: string;
+  playlistId: string;
+  startedAt: number;
+  endedAt?: number;
+  startedBy?: string;
+  room?: string;
+  decks: number;
+};
 export type RevisionInfo = { rev: number; savedAt: string; savedBy?: string; title: string };
 
 /** GET /live returns the full state; outputs use it on start. */

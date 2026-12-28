@@ -33,6 +33,8 @@ import {
   UploadProgress,
   uploadFiles,
 } from './mediaShared.tsx';
+import { KEPT_30, saidTrashed } from '../../services/trash.ts';
+import { MediaHistory } from './MediaHistory.tsx';
 import type { MediaTrimDialog as MediaTrimDialogType } from './MediaTrimDialog.tsx';
 
 const LIGHTING_HINT = 'Fires when this is the background of a slide.';
@@ -89,7 +91,9 @@ export function MediaTab() {
     const users = presentationsUsing(m.id, lib.presentations);
     const lists = playlistsUsing(m.id, lib.playlists);
     const used = users.length + lists.length > 0;
-    const ask = used ? mediaInUseText(m.name, users, lists) : `Delete “${m.name}”?`;
+    const ask = used
+      ? mediaInUseText(m.name, users, lists)
+      : `Delete “${m.name}”?${m.state === 'ready' && !DEMO ? ` ${KEPT_30}` : ''}`;
     if (!(await confirmDialog('Delete media', ask, 'Delete', true))) return;
     const remove = (force: boolean) => api(`/media/${m.id}${force ? '?force=1' : ''}`, { method: 'DELETE' });
     try {
@@ -102,6 +106,7 @@ export function MediaTab() {
         await remove(true);
       }
       removeLocal('media', m.id);
+      if (m.state === 'ready') void saidTrashed(m.id, m.name);
     } catch (e) {
       toast(`Could not delete: ${errorText(e)}`, 'error');
     }
@@ -619,6 +624,7 @@ export function MediaTab() {
                 </button>
               )}
               <span className="spacer" />
+              {selMay.edit && !DEMO && <MediaHistory key={selected.id} media={selected} />}
               {selMay.del && (
                 <button type="button" className="danger small" onClick={() => void del(selected)}>
                   <Icon name="trash" size={12} />

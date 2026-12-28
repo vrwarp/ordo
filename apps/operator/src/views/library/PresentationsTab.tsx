@@ -1,4 +1,4 @@
-import { api, ApiFailure } from '@ordo/client';
+import { api, ApiFailure, demoWithoutHub } from '@ordo/client';
 import { DEFAULT_THEME, newId, type Playlist, type Presentation } from '@ordo/domain';
 import type { Folder } from '@ordo/protocol';
 import { useMemo, useState } from 'react';
@@ -340,9 +340,9 @@ export function PresentationsTab() {
     if (
       !(await confirmDialog(
         'Delete presentation',
-        accounts
-          ? trashText(p, playlistsWith(lib.playlists, p.id), !!dirtyEntry)
-          : `Delete “${p.title}” and its history?${dirtyEntry ? ' Its unsaved edits will also be discarded.' : ''} Archive keeps it instead.`,
+        demoWithoutHub()
+          ? `Delete “${p.title}”?${dirtyEntry ? ' Its unsaved edits will also be discarded.' : ''}`
+          : trashText(p, playlistsWith(lib.playlists, p.id), !!dirtyEntry),
         'Delete',
         true,
       ))
@@ -352,7 +352,7 @@ export function PresentationsTab() {
       await api(`/presentations/${p.id}`, { method: 'DELETE' });
       await dirtyEntry?.discard();
       removeLocal('presentations', p.id);
-      if (accounts) void asBooth((a) => a.saidTrashed(p.id, p.title).then(() => true));
+      void asBooth((a) => a.saidTrashed(p.id, p.title).then(() => true));
     } catch (e) {
       toast(`Could not delete: ${explainSaveError(e)}`, 'error');
     }

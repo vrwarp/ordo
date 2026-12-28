@@ -1,9 +1,9 @@
 import { api } from '@ordo/client';
 import type { RevisionInfo, Settings, SettingsKey } from '@ordo/protocol';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
+import { HistoryTable } from '../../components/HistoryTable.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
-import { savedByText } from '../../lib/savedBy.ts';
 import { takeSettings } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -40,12 +40,6 @@ export function SettingsHistory({ of }: { of: SettingsKey }) {
 
 function HistoryDialog({ of, onClose }: { of: SettingsKey; onClose: () => void }) {
   const about = ABOUT[of] ?? { name: 'Settings' };
-  const [list, setList] = useState<RevisionInfo[]>();
-  const [err, setErr] = useState<string>();
-  useEffect(() => {
-    api<RevisionInfo[]>(`/settings/${of}/revisions`).then(setList, (e) => setErr(errorText(e)));
-  }, [of]);
-
   const restore = async (r: RevisionInfo) => {
     const live = about.onAir && useLive.getState().state.mode === 'live';
     const when = new Date(r.savedAt).toLocaleString();
@@ -74,39 +68,7 @@ function HistoryDialog({ of, onClose }: { of: SettingsKey; onClose: () => void }
 
   return (
     <Dialog title={`Version history · ${about.name}`} onClose={onClose} width={620}>
-      {err && <div className="banner red">{err}</div>}
-      {!list && !err && <span className="muted">Loading…</span>}
-      {list?.length === 0 && <span className="muted">Nothing was changed yet.</span>}
-      {!!list?.length && (
-        <table className="list" style={{ width: '100%' }}>
-          <thead>
-            <tr>
-              <th style={{ textAlign: 'left' }}>Saved</th>
-              <th style={{ textAlign: 'left' }}>By</th>
-              <th style={{ textAlign: 'left' }}>Changed</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((r, i) => (
-              <tr key={r.rev}>
-                <td className="small">{new Date(r.savedAt).toLocaleString()}</td>
-                <td className="muted small">{savedByText(r.savedBy)}</td>
-                <td className="small">{r.title || (i === list.length - 1 ? 'First version' : '')}</td>
-                <td style={{ textAlign: 'right' }}>
-                  {i === 0 ? (
-                    <span className="tag green">Current</span>
-                  ) : (
-                    <button type="button" className="small" onClick={() => void restore(r)}>
-                      Restore
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <HistoryTable from={`/settings/${of}/revisions`} onRestore={(r) => void restore(r)} />
       {about.not && <p className="muted small">{about.not}</p>}
     </Dialog>
   );

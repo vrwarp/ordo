@@ -37,7 +37,7 @@ import { TeamHead, TeamNews } from './TeamParts.tsx';
 import { isPin, looksAtBooth, newIn, openPlace, useFolder } from './homeStore.ts';
 import { importFiles } from './importing.ts';
 import { NewDeckStrip, PAGE } from './NewDeckStrip.tsx';
-import { TrashList } from './TrashList.tsx';
+import { TrashList } from '../components/TrashList.tsx';
 
 const iconOf = (place: Place): IconName =>
   place === 'mine'

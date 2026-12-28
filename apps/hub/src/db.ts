@@ -557,6 +557,19 @@ CREATE TABLE IF NOT EXISTS settings_revisions (
     // from before this ignores the tables; it locks what is live instead.
     sql: SERVICES_SQL,
   },
+  {
+    version: 28,
+    name: 'media-revisions',
+    // What people set on a media item before (design/39 step 3, mediahistory.ts); its files are not versions.
+    sql: `
+CREATE TABLE IF NOT EXISTS media_revisions (
+  media_id TEXT NOT NULL, rev INTEGER NOT NULL, json TEXT NOT NULL, saved_by TEXT, saved_at TEXT NOT NULL,
+  PRIMARY KEY (media_id, rev)) STRICT;
+CREATE TRIGGER IF NOT EXISTS media_revisions_gone AFTER DELETE ON media BEGIN
+  DELETE FROM media_revisions WHERE media_id = OLD.id;
+END;
+`,
+  },
 ];
 
 /**

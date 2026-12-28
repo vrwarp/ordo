@@ -854,6 +854,14 @@ export class AccessStore {
     this.markPrivate(kind, id);
   }
 
+  /** A media item is out of the trash, whose it was. */
+  mediaBack(id: string, owner: string | null): void {
+    this.q(`INSERT OR REPLACE INTO owners (kind, id, user_id) VALUES ('media', ?, ?)`).run(id, owner);
+    this.q(`DELETE FROM gone_items WHERE kind = 'media' AND id = ?`).run(id);
+    this.forgetFiles('media', id);
+    this.markPrivate('media', id);
+  }
+
   /** What lies directly in a folder, with whose it is. */
   inFolder(
     folder: string,
@@ -1144,6 +1152,14 @@ export class AccessStore {
       | { grants: string }
       | undefined;
     return r ? (JSON.parse(r.grants) as Grants) : undefined;
+  }
+
+  /** Whether Booth may read what a past service has of a deck: it has the deck, or had it as its own when it was deleted. */
+  wasBooths(deck: string): boolean {
+    if (!this.on) return true;
+    if (this.grants('presentation', deck)) return this.inBooth(deck);
+    const g = this.goneGrants('presentation', deck);
+    return !!g?.booth && !g.owner;
   }
 
   // ---- telling who gains and who loses ----

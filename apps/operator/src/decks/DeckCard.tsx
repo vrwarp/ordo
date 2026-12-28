@@ -1,3 +1,4 @@
+import { ago } from '../lib/ago.ts';
 import { dressedSlide, type Media, type Presentation } from '@ordo/domain';
 import type { ItemAccess } from '@ordo/protocol';
 import { memo } from 'react';
@@ -19,7 +20,6 @@ import {
 } from './actions.ts';
 import { teamOf } from '../lib/access.ts';
 import {
-  ago,
   coverSlide,
   deckActs,
   type DeckAct,

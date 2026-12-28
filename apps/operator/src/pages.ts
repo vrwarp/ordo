@@ -132,6 +132,9 @@ export const PAGES = {
   import: chunk('./views/library/ImportTab.tsx', () =>
     import('./views/library/ImportTab.tsx').then((m) => m.ImportTab),
   ),
+  trash: chunk('./views/library/TrashTab.tsx', () =>
+    import('./views/library/TrashTab.tsx').then((m) => m.TrashTab),
+  ),
   /** The library's Media tab (B2 Q99.a: out of the first load; its shared parts are views/library/mediaShared.tsx). */
   media: chunk('./views/library/MediaTab.tsx', () =>
     import('./views/library/MediaTab.tsx').then((m) => m.MediaTab),
@@ -169,6 +172,7 @@ export const REGULAR_PAGES: Record<Profile, readonly PageName[]> = {
     'themes',
     'fonts',
     'import',
+    'trash',
     'media',
     'newSong',
     'hubSetup',
@@ -181,6 +185,7 @@ export const REGULAR_PAGES: Record<Profile, readonly PageName[]> = {
     'themes',
     'fonts',
     'import',
+    'trash',
     'media',
     'newSong',
     'hubSetup',

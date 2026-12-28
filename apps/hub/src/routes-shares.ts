@@ -125,7 +125,7 @@ export function registerShareRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
     'decks',
     'view',
     'filtered',
-    async (req): Promise<TrashRow[]> => trash.list(asker(req).viewer),
+    async (req): Promise<TrashRow[]> => trash.list(req.viewer),
   );
   route(
     'POST',
@@ -133,10 +133,10 @@ export function registerShareRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
     'decks',
     'full',
     'filtered',
-    async (req) => trash.restore(asker(req), idOf(req)).row,
+    async (req) => trash.restore(req, idOf(req)).row,
   );
   route('DELETE', `${ACCOUNT_ROUTES.trash}/:id`, 'decks', 'full', 'filtered', async (req, reply) => {
-    await trash.purge(asker(req), idOf(req));
+    await trash.purge(req, idOf(req));
     return reply.code(204).send();
   });
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api } from '@ordo/client';
+import { api, demoWithoutHub } from '@ordo/client';
 import type { Playlist } from '@ordo/domain';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { PlaylistPicker } from '../../components/PlaylistPicker.tsx';
@@ -12,6 +12,8 @@ import { discardPlaylistDraft } from '../../state/playlistOutbox.ts';
 import { currentRole } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { navigate } from '../../useRoute.ts';
+import { KEPT_30, saidTrashed } from '../../services/trash.ts';
+import { PastServices } from './PastServices.tsx';
 import { PlaylistEditor } from './PlaylistEditor.tsx';
 import { useMakePlaylist } from './useMakePlaylist.ts';
 
@@ -45,14 +47,24 @@ export function PlaylistsView({ id }: { id?: string }) {
     });
   };
 
+  const [past, setPast] = useState(false);
   const make = useMakePlaylist((p) => navigate({ name: 'playlists', id: p.id }));
 
   const del = async (p: Playlist) => {
-    if (!(await confirmDialog('Delete playlist', `Delete “${p.name}”?`, 'Delete', true))) return;
+    if (
+      !(await confirmDialog(
+        'Delete playlist',
+        `Delete “${p.name}”?${demoWithoutHub() ? '' : ` ${KEPT_30}`}`,
+        'Delete',
+        true,
+      ))
+    )
+      return;
     try {
       await api(`/playlists/${p.id}`, { method: 'DELETE' });
       discardPlaylistDraft(p.id);
       removeLocal('playlists', p.id);
+      void saidTrashed(p.id, p.name);
       if (p.id === current?.id) navigate({ name: 'playlists' });
     } catch (e) {
       toast(`Could not delete the playlist: ${errorText(e)}`, 'error');
@@ -73,55 +85,64 @@ export function PlaylistsView({ id }: { id?: string }) {
   );
 
   return (
-    <SplitPane
-      storageKey="playlists-outer"
-      panels={[
-        // With no playlist open the list is always there: it is the only way to one.
-        ...(showSidebar || !current
-          ? [
-              {
-                id: 'playlists-list',
-                size: 210,
-                min: 170,
-                max: 320,
-                content: (
-                  <PlaylistPicker
-                    variant="sidebar"
-                    playlists={playlists}
-                    selectedId={current?.id}
-                    liveId={liveId}
-                    onSelect={(pid) => navigate({ name: 'playlists', id: pid })}
-                    busy={make.busy}
-                    onCreate={(name) => void make.create(name)}
-                    onDuplicate={(p) => void make.duplicate(p)}
-                    onDelete={(p) => void del(p)}
-                  />
-                ),
-              },
-            ]
-          : []),
-        {
-          id: 'playlist-workspace',
-          content: current ? (
-            noteGoLive ? (
-              <div style={{ display: 'grid', gridTemplateRows: 'auto 1fr', height: '100%' }}>
-                <div className="muted small go-live-note" data-go-live-note>
-                  Go live from the booth computer.
+    <>
+      <SplitPane
+        storageKey="playlists-outer"
+        panels={[
+          // With no playlist open the list is always there: it is the only way to one.
+          ...(showSidebar || !current
+            ? [
+                {
+                  id: 'playlists-list',
+                  size: 210,
+                  min: 170,
+                  max: 320,
+                  content: (
+                    <PlaylistPicker
+                      variant="sidebar"
+                      playlists={playlists}
+                      selectedId={current?.id}
+                      liveId={liveId}
+                      onSelect={(pid) => navigate({ name: 'playlists', id: pid })}
+                      busy={make.busy}
+                      onCreate={(name) => void make.create(name)}
+                      onDuplicate={(p) => void make.duplicate(p)}
+                      onDelete={(p) => void del(p)}
+                      onPast={demoWithoutHub() ? undefined : () => setPast(true)}
+                    />
+                  ),
+                },
+              ]
+            : []),
+          {
+            id: 'playlist-workspace',
+            content: current ? (
+              noteGoLive ? (
+                <div style={{ display: 'grid', gridTemplateRows: 'auto 1fr', height: '100%' }}>
+                  <div className="muted small go-live-note" data-go-live-note>
+                    Go live from the booth computer.
+                  </div>
+                  <div style={{ minHeight: 0 }}>{editor(current)}</div>
                 </div>
-                <div style={{ minHeight: 0 }}>{editor(current)}</div>
-              </div>
+              ) : (
+                editor(current)
+              )
             ) : (
-              editor(current)
-            )
-          ) : (
-            <div className="center muted">
-              {id
-                ? 'This playlist no longer exists. Choose one on the left.'
-                : 'Create a playlist on the left to start building a service.'}
-            </div>
-          ),
-        },
-      ]}
-    />
+              <div className="center muted">
+                {id
+                  ? 'This playlist no longer exists. Choose one on the left.'
+                  : 'Create a playlist on the left to start building a service.'}
+              </div>
+            ),
+          },
+        ]}
+      />
+      {past && (
+        <PastServices
+          onClose={() => setPast(false)}
+          onMade={(p) => navigate({ name: 'playlists', id: p.id })}
+        />
+      )}
+    </>
   );
 }

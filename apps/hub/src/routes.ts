@@ -156,6 +156,8 @@ import {
 import { Bible } from './bible.ts';
 import { Drafts } from './drafts.ts';
 import { savedByOf } from './revisions.ts';
+import { pastService, pastServices, playlistOfService } from './pastservices.ts';
+import { MediaHistory } from './mediahistory.ts';
 import { whoOf } from './liveaside.ts';
 import { saveLiveFixes } from './livefixes.ts';
 import { Editing } from './editing.ts';
@@ -881,9 +883,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
             .trim()
             .slice(0, 40)
         : '';
+    // Which of the church's booths, where it has more than one (design/39 step 3).
+    const at = (p?.person ? [] : lib.rooms()).find((r) => r.id === roomFor(lib, req.raw))?.name;
     const name = p?.person
       ? plain(p.person.name)
-      : [plain(q), p?.booth && 'Booth computer'].filter(Boolean).join(', ');
+      : [plain(q), p?.booth && (plain(p.booth.name) || 'Booth computer'), plain(at)]
+          .filter(Boolean)
+          .join(', ');
     return savedByOf(name, who, !!p && p.cap !== 'full');
   };
   const drafts = new Drafts(lib);
@@ -891,6 +897,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   const editing = new Editing();
   const sharing = new Sharing(lib);
   const trash = new Trash(hub);
+  const mediaHistory = new MediaHistory(lib.db);
   const bible = new Bible(lib);
   /**
    * A slide kept as a slide file (import-files, Q54) keeps its simple copy as it is beside its file: the picture and the
@@ -1413,17 +1420,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     { of: 'presentation', need: 'manage' },
     async (req, reply) => {
       const id = params(req).id!;
-      if (lib.access.on) {
-        lib.presentations.mustExist(id);
-        trash.put(req, 'presentation', id);
-        return reply.code(204).send();
-      }
-      if (!lib.presentations.delete(id)) throw gone('presentation');
-      lib.db.prepare(`DELETE FROM presentation_revisions WHERE presentation_id = ?`).run(id);
-      await hub.prerenders.forget(id);
-      lib.emit([{ kind: 'presentation', id, deleted: true }]);
-      await hub.fonts.dropScoped(id);
-      sharing.dropDeck(id);
+      lib.presentations.mustExist(id);
+      trash.put(req, 'presentation', id);
       return reply.code(204).send();
     },
   );
@@ -1658,6 +1656,23 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     await saveLiveFixes(hub, { fixes, viewer: req.viewer, savedBy: by(req) });
     return reply.code(204).send();
   });
+  // The services this hub ran (design/39 step 3).
+  route('GET', '/services', 'edit', 'full', 'booth', async () => pastServices(lib));
+  route('GET', '/services/:id', 'edit', 'full', 'booth', async (req) =>
+    pastService(lib, cfg.dataDir, params(req).id!),
+  );
+  route('POST', '/services/:id/playlist', 'edit', 'full', 'booth', async (req, reply) => {
+    const id = params(req).id!;
+    const { asItWas } = validate(z.object({ asItWas: z.boolean() }).strict(), req.body);
+    const copy = await pastService(lib, cfg.dataDir, id);
+    const made = playlistOfService(lib, copy, {
+      startedAt: lib.services.get(id)!.startedAt,
+      asItWas,
+      by: by(req),
+      check: (p) => checkPlaylist(lib, req.viewer, p),
+    });
+    return reply.code(201).send(made);
+  });
   // The same items for another day. The hub copies them, so a phone, which may not make a timer or an action, can too.
   route('POST', '/playlists/:id/copy', 'edit', 'light', 'filtered', async (req, reply) => {
     const to = validate(PlaylistCopyBody, req.body ?? {});
@@ -1669,8 +1684,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   route('DELETE', '/playlists/:id', 'edit', 'full', 'booth', async (req, reply) => {
     const id = params(req).id!;
-    if (!lib.playlists.delete(id)) throw gone('playlist');
-    lib.emit([{ kind: 'playlist', id, deleted: true }]);
+    if (!lib.playlists.has(id)) throw gone('playlist');
+    trash.put(req, 'playlist', id);
     return reply.code(204).send();
   });
 
@@ -1834,10 +1849,23 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     refuseFields(req, () => mediaPatchRefusal(cur, next));
     const pair = next.audio?.pairId;
     if (pair && pair !== cur.audio?.pairId) lib.access.need(req.viewer, 'media', pair, 'view');
-    const saved = lib.media.update(id, next, patch.rev);
+    const saved = writeTx(lib.db, () => {
+      const saved = lib.media.update(id, next, patch.rev);
+      mediaHistory.saved(cur, saved, by(req));
+      return saved;
+    });
     lib.emit([{ kind: 'media', id, rev: saved.rev, entity: saved }]);
     return saved;
   });
+  // What was set on it before. Going back is a save like any other, with the values of that version.
+  route('GET', '/media/:id/revisions', 'decks', 'full', { of: 'media', need: 'edit' }, async (req) => {
+    const id = params(req).id!;
+    lib.media.mustExist(id);
+    return savedByName(req.viewer, mediaHistory.list(id));
+  });
+  route('GET', '/media/:id/revisions/:rev', 'decks', 'full', { of: 'media', need: 'edit' }, async (req) =>
+    mediaHistory.revision(params(req).id!, Number(params(req).rev)),
+  );
   route('DELETE', '/media/:id', 'decks', 'full', { of: 'media', need: 'manage' }, async (req, reply) => {
     const id = params(req).id!;
     assertPinned(id);
@@ -1865,6 +1893,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
         playlists: lists,
         ...(more ? { more } : {}),
       });
+    // One that is still made ready would come back unfinished.
+    if (m.state === 'ready') {
+      trash.put(req, 'media', id);
+      return reply.code(204).send();
+    }
     lib.media.delete(id);
     lib.emit([{ kind: 'media', id, deleted: true }]);
     for (const h of [m.original.hash, m.delivery?.hash, m.poster?.hash]) await hub.store.release(h);
@@ -1895,7 +1928,10 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const id = params(req).id!;
     assertPinned(id);
     const body = validate(MediaTrimPatch, req.body);
-    return hub.media.retrim(id, body.trim);
+    const cur = lib.media.must(id);
+    const m = await hub.media.retrim(id, body.trim);
+    mediaHistory.saved(cur, m, by(req));
+    return m;
   });
   // An SVG's still sent after the SVG (field "raster"): the resumable upload carries the SVG alone, then the
   // uploading client draws its still and sends it here (design/12 "Media pipeline", MediaService.attachStill).
@@ -2415,7 +2451,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // since. Anyone else opens what something in their sight names.
     const may =
       req.principal?.kind === 'token' ||
-      (mayBooth(req.viewer) && hub.live.serves?.(hash) === true) ||
+      (mayBooth(req.viewer) && (hub.live.serves?.(hash) === true || lib.services.shows(hash))) ||
       lib.access.mayOpenFile(req.viewer, hash);
     if (!f || !may) throw notFound();
     return sendFile(req, reply, hub.store.abs(f.path), {
