@@ -933,7 +933,6 @@ export function PlaylistEditor(props: {
               {selected.loop ? 'Looping' : 'Plays once'} · At end: {selected.onEnd ?? 'hold'}
             </span>
           )}
-          {selected.kind === 'timer' && <span>Drawn countdown</span>}
         </div>
         <button
           type="button"
