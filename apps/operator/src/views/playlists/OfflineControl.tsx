@@ -44,11 +44,11 @@ export function OfflineControl(props: { playlistId: string; rev: number }) {
     status = `Can’t run from this computer: ${check.error}`;
     tone = 'red';
   } else if (ready) {
-    status =
+    status = check.files === 0 ? 'Ready offline' : `Ready offline · ${files(check.files)}`;
+    detail =
       check.files === 0
-        ? 'Ready offline (no media files)'
-        : `Ready offline · ${files(check.files)} on this computer`;
-    if (entry?.at) detail = `Downloaded ${new Date(entry.at).toLocaleString()}`;
+        ? 'No media files needed for this service'
+        : `${files(check.files)} cached on this computer for this service${entry?.at ? ` (downloaded ${new Date(entry.at).toLocaleString()})` : ''}`;
     tone = 'green';
   } else if (check?.ok) {
     status = `${check.missing.length} of ${files(check.files)} not on this computer`;

@@ -338,101 +338,105 @@ export function ItemSettings(props: {
     return (
       <div className="col" style={{ gap: 0 }}>
         <div className="prop-section">
-          <PropertyRow label="Arrangement">
-            <Select
-              value={it.sections ? CUSTOM_ORDER : p.arrangements.length > 0 ? current.id : ''}
-              disabled={props.disabled}
-              ariaLabel="Arrangement"
-              options={[
-                ...(it.sections ? [{ value: CUSTOM_ORDER, label: 'Custom order' }] : []),
-                ...(p.arrangements.length > 0
-                  ? p.arrangements.map((a) => ({ value: a.id, label: a.name }))
-                  : [{ value: '', label: 'Order in the song' }]),
-              ]}
-              onChange={(v) => {
-                if (v !== CUSTOM_ORDER) props.onChange(withArrangement(it, v || undefined));
-              }}
-            />
-            {!props.disabled && !viewOnly && (
-              <>
-                <button
-                  type="button"
-                  className="small"
-                  title="Change this arrangement everywhere the song is used"
-                  onClick={() => setEditing({ ...current })}
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className="small"
-                  onClick={() => setEditing({ ...current, id: newId(), name: 'New arrangement' })}
-                  title="Make a new arrangement, saved on the song"
-                >
-                  New…
-                </button>
-              </>
-            )}
-          </PropertyRow>
-
-          {editing && (
-            <div
-              className="col"
-              style={{
-                padding: 8,
-                background: 'var(--bg)',
-                border: '1px solid var(--line-strong)',
-                borderRadius: 3,
-                gap: 8,
-              }}
-            >
-              <span className="muted small">
-                {p.arrangements.some((a) => a.id === editing.id)
-                  ? 'Changes this arrangement everywhere the song is used.'
-                  : 'Saved on the song: other playlists can use it too.'}
-              </span>
-              <PropertyRow label="Name">
-                <TextField
-                  value={editing.name}
-                  onChange={(name) => setEditing({ ...editing, name })}
-                  style={{ flex: 1 }}
+          {p.kind === 'song' && (
+            <>
+              <PropertyRow label="Arrangement">
+                <Select
+                  value={it.sections ? CUSTOM_ORDER : p.arrangements.length > 0 ? current.id : ''}
+                  disabled={props.disabled}
+                  ariaLabel="Arrangement"
+                  options={[
+                    ...(it.sections ? [{ value: CUSTOM_ORDER, label: 'Custom order' }] : []),
+                    ...(p.arrangements.length > 0
+                      ? p.arrangements.map((a) => ({ value: a.id, label: a.name }))
+                      : [{ value: '', label: 'Order in the song' }]),
+                  ]}
+                  onChange={(v) => {
+                    if (v !== CUSTOM_ORDER) props.onChange(withArrangement(it, v || undefined));
+                  }}
                 />
+                {!props.disabled && !viewOnly && (
+                  <>
+                    <button
+                      type="button"
+                      className="small"
+                      title="Change this arrangement everywhere the song is used"
+                      onClick={() => setEditing({ ...current })}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => setEditing({ ...current, id: newId(), name: 'New arrangement' })}
+                      title="Make a new arrangement, saved on the song"
+                    >
+                      New…
+                    </button>
+                  </>
+                )}
               </PropertyRow>
-              <ArrangementEditor
-                presentation={p}
-                value={editing}
-                onChange={setEditing}
-                onAddSection={async (sec: Section) => {
-                  const updated = { ...p, sections: [...p.sections, sec] };
-                  try {
-                    const saved = await api<typeof p>(`/presentations/${p.id}`, {
-                      method: 'PUT',
-                      json: updated,
-                    });
-                    upsertLocal('presentations', saved);
-                  } catch (e) {
-                    toast(`Couldn’t add the section: ${errorText(e)}`, 'error');
-                  }
-                }}
-              />
-              <div className="row" style={{ gap: 6 }}>
-                <button
-                  type="button"
-                  className="primary small"
-                  onClick={async () => {
-                    if (await props.onSaveArrangement(p.id, editing)) {
-                      props.onChange(withArrangement(it, editing.id));
-                      setEditing(null);
-                    }
+
+              {editing && (
+                <div
+                  className="col"
+                  style={{
+                    padding: 8,
+                    background: 'var(--bg)',
+                    border: '1px solid var(--line-strong)',
+                    borderRadius: 3,
+                    gap: 8,
                   }}
                 >
-                  Save arrangement
-                </button>
-                <button type="button" className="small" onClick={() => setEditing(null)}>
-                  Cancel
-                </button>
-              </div>
-            </div>
+                  <span className="muted small">
+                    {p.arrangements.some((a) => a.id === editing.id)
+                      ? 'Changes this arrangement everywhere the song is used.'
+                      : 'Saved on the song: other playlists can use it too.'}
+                  </span>
+                  <PropertyRow label="Name">
+                    <TextField
+                      value={editing.name}
+                      onChange={(name) => setEditing({ ...editing, name })}
+                      style={{ flex: 1 }}
+                    />
+                  </PropertyRow>
+                  <ArrangementEditor
+                    presentation={p}
+                    value={editing}
+                    onChange={setEditing}
+                    onAddSection={async (sec: Section) => {
+                      const updated = { ...p, sections: [...p.sections, sec] };
+                      try {
+                        const saved = await api<typeof p>(`/presentations/${p.id}`, {
+                          method: 'PUT',
+                          json: updated,
+                        });
+                        upsertLocal('presentations', saved);
+                      } catch (e) {
+                        toast(`Couldn’t add the section: ${errorText(e)}`, 'error');
+                      }
+                    }}
+                  />
+                  <div className="row" style={{ gap: 6 }}>
+                    <button
+                      type="button"
+                      className="primary small"
+                      onClick={async () => {
+                        if (await props.onSaveArrangement(p.id, editing)) {
+                          props.onChange(withArrangement(it, editing.id));
+                          setEditing(null);
+                        }
+                      }}
+                    >
+                      Save arrangement
+                    </button>
+                    <button type="button" className="small" onClick={() => setEditing(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
           {!props.inLoop && (
@@ -486,18 +490,20 @@ export function ItemSettings(props: {
                   props.onChange({ ...it, keepBackground: keepBackground || undefined })
                 }
               />
-              {ITEM_MEDIA_ON && !props.inLoop && (
-                // 0.16.0 SO-2: the item's media on looks that hide media but allow an item's choice.
-                <Check
-                  label="Show its video on lower-third screens too"
-                  value={it.showMedia === true}
-                  disabled={props.disabled}
-                  onChange={(on) => {
-                    const { showMedia: _s, ...rest } = it;
-                    props.onChange(on ? { ...rest, showMedia: true } : rest);
-                  }}
-                />
-              )}
+              {ITEM_MEDIA_ON &&
+                !props.inLoop &&
+                (it.showMedia === true || (effBg && effBg.kind === 'video')) && (
+                  // 0.16.0 SO-2: the item's media on looks that hide media but allow an item's choice.
+                  <Check
+                    label="Show its video on lower-third screens too"
+                    value={it.showMedia === true}
+                    disabled={props.disabled}
+                    onChange={(on) => {
+                      const { showMedia: _s, ...rest } = it;
+                      props.onChange(on ? { ...rest, showMedia: true } : rest);
+                    }}
+                  />
+                )}
             </div>
           </PropertyRow>
 

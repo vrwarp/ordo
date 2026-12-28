@@ -223,6 +223,8 @@ test('sharing: whoever may edit a deck shares and moves it, and its owner is tol
     await enter(ben, 'Ben', BOOTH);
     await ben.goto(`${BOOTH}/#/playlists`);
     await ben.reload();
+    await ben.getByText('Sunday 10 am').first().click();
+    await ben.locator('[data-add-to-playlist]').click();
     const own = ben.locator('[data-your-decks]');
     await expect(own).toContainText('Story night from Omar');
     await expect(ben.locator('[data-ask-owner]')).toHaveCount(0);
