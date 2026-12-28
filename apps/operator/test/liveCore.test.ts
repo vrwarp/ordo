@@ -315,8 +315,9 @@ describe('LiveCore fallback authority', () => {
     expect(h.core.view.live).toBe(1);
     h.core.submit({ k: 'goLive', playlistId: 'x' });
     expect(h.notices.at(-1)?.kind).toBe('unavailable');
+    // No clip plays, so nothing has ended: refused as the hub refuses it (live-core `refuseReport`).
     h.core.externalEvent({ k: 'media.ended', cueIndex: 0, at: 1 });
-    expect(h.deltas).toHaveLength(2);
+    expect(h.deltas).toHaveLength(1);
   });
 
   function inFallback() {

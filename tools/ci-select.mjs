@@ -88,7 +88,7 @@ const RULES = [
   [/^apps\/operator\/src\/(lib|state|services|workers)\/(generated|bake|mixer|idea|finder)/, 'backgrounds'],
   [/^apps\/operator\//, 'core'],
   // the output and stage apps, and what they are made of
-  [/^(apps\/(output|stage)|packages\/(live-state|client|surfaces|audio|cache))\//, 'live'],
+  [/^(apps\/(output|stage)|packages\/(live-core|live-state|client|surfaces|audio|cache))\//, 'live'],
   // the hub
   [/^apps\/hub\/src\/(pptx|fonts|media)\/|^apps\/hub\/src\/(pro7|imports)/, 'import'],
   [/^apps\/hub\/src\/(auth|access|people|teams|google|signin|shar|routes-(accounts|shares))/, 'accounts'],

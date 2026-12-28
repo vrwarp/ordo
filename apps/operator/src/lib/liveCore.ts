@@ -6,7 +6,8 @@ import {
   type ResolvedPlaylist,
   SIZE_BUDGETS,
 } from '@ordo/domain';
-import { autoAdvance, initialState, OptimisticState, reduce } from '@ordo/live-state';
+import { ADVANCE_ID, clampAt, LoopClock, refuseReport, TakenIds } from '@ordo/live-core';
+import { initialState, OptimisticState, reduce } from '@ordo/live-state';
 import type { LiveAck, LiveDeltaMsg } from '@ordo/protocol';
 
 /**
@@ -84,7 +85,9 @@ export type LiveCoreDeps = {
   adoptTimeoutMs?: number;
   /** A `live.adopt` above this is refused locally (default `SIZE_BUDGETS.adoptMax`, design/27 §3.4). */
   adoptMaxBytes?: number;
-  /** Clock for pending-command ageing (default Date.now). */
+  /** The screen that plays the sound, when one is set: only its reports count (design/18). */
+  audioMaster?(): string | undefined;
+  /** This computer's clock (default Date.now); while it runs the service, the service's too. */
   now?: () => number;
 };
 
@@ -149,7 +152,9 @@ export class LiveCore {
   private local: LiveState;
   private graceTimer?: Timer;
   private adoptTimer?: Timer;
-  private autoTimer?: Timer;
+  private readonly loop: LoopClock;
+  /** What this computer has applied while it runs the service: a command that comes again does nothing more. */
+  private readonly taken = new TakenIds();
   private awaitingResync = false;
   /**
    * Commands proposed and not yet confirmed by the hub (no delta carrying the id, no ack), whether or
@@ -166,6 +171,15 @@ export class LiveCore {
     this.deps = deps;
     this.opt = new OptimisticState(seed ?? initialState());
     this.local = this.opt.view;
+    this.loop = new LoopClock({
+      now: () => this.now(),
+      timer: (fn, ms) => {
+        const t = deps.setTimer(fn, ms);
+        return () => deps.clearTimer(t);
+      },
+      state: () => this.local,
+      advance: (event) => this.applyLocal(event, ADVANCE_ID),
+    });
     if (seed?.mode === 'live') this.armGrace();
   }
 
@@ -208,7 +222,8 @@ export class LiveCore {
         this.deps.onNotice({ kind: 'unavailable', reason: 'The hub isn’t reachable.', command });
         return id;
       }
-      this.applyLocal(command, id);
+      if (!this.taken.take(id)) return id;
+      this.applyLocal(clampAt(command, this.now()), id);
       if (this.reconcile) this.replay.push(command);
       return id;
     }
@@ -220,7 +235,7 @@ export class LiveCore {
     }
     this.opt.propose(id, command);
     const sent = this.hubConnected && this.deps.sendHub({ t: 'live.event', id, event: command });
-    this.pending.push({ id, event: command, sent, at: this.deps.now?.() ?? Date.now() });
+    this.pending.push({ id, event: command, sent, at: this.now() });
     if (this.pending.length > PENDING_MAX) this.pending.shift();
     this.deps.onChange();
     return id;
@@ -237,7 +252,7 @@ export class LiveCore {
    */
   restorePending(list: PendingCommand[]): void {
     if (this.authority === 'fallback') return;
-    const now = this.deps.now?.() ?? Date.now();
+    const now = this.now();
     for (const p of list) {
       if (!p || typeof p.id !== 'string' || !p.event || typeof p.event !== 'object') continue;
       if (now - p.at >= PENDING_TTL_MS || this.pending.some((x) => x.id === p.id)) continue;
@@ -251,9 +266,9 @@ export class LiveCore {
   }
 
   /** An event reported by an output over the fallback bus (media.ended / audio.ended). */
-  externalEvent(event: LiveEvent): void {
+  externalEvent(event: LiveEvent, outputId?: string): void {
     if (this.authority !== 'fallback') return;
-    if (event.k !== 'media.ended' && event.k !== 'audio.ended') return;
+    if (refuseReport(this.local, event, { outputId, master: this.deps.audioMaster?.() })) return;
     this.applyLocal(event, this.deps.newId());
   }
 
@@ -303,7 +318,7 @@ export class LiveCore {
       this.deps.sendHub({ t: 'live.resync' });
       return;
     }
-    const now = this.deps.now?.() ?? Date.now();
+    const now = this.now();
     this.pending = this.pending.filter((p) => now - p.at < PENDING_TTL_MS);
     for (const p of this.pending) {
       this.opt.propose(p.id, p.event);
@@ -400,10 +415,13 @@ export class LiveCore {
       this.submit(command, id);
       return;
     }
-    if (this.view.mode === 'live') {
+    if (this.taken.has(id)) return;
+    // As on the hub: one playlist never takes another's place by accident.
+    const running = this.view.mode === 'live' ? this.view.resolved?.playlist : undefined;
+    if (running && running.id !== playlistId) {
       this.deps.onNotice({
         kind: 'unavailable',
-        reason: 'A service is already live. End it first.',
+        reason: `“${running.name}” is live. End that service first.`,
         command,
       });
       return;
@@ -426,6 +444,7 @@ export class LiveCore {
     // On purpose, so a hub that is there, or comes back, is no news.
     this.heldNoticeGiven = alone;
     this.alone = alone;
+    this.taken.take(id);
     this.applyLocal({ k: 'goLive', resolved }, id);
     this.deps.onNotice({ kind: 'local-live', playlist: resolved.playlist.name, alone });
   }
@@ -466,10 +485,14 @@ export class LiveCore {
   dispose(): void {
     this.clearGrace();
     if (this.adoptTimer) this.deps.clearTimer(this.adoptTimer);
-    if (this.autoTimer) this.deps.clearTimer(this.autoTimer);
+    this.loop.stop();
   }
 
   // ---- internals ----
+
+  private now(): number {
+    return this.deps.now?.() ?? Date.now();
+  }
 
   private armGrace(): void {
     this.clearGrace();
@@ -523,22 +546,10 @@ export class LiveCore {
     }
   }
 
-  /** Loop presentations auto-advance; while the operator is the authority it must drive that itself. */
+  /** While this computer is the authority it moves loops on itself, by the hub's rule. */
   private scheduleAuto(): void {
-    if (this.autoTimer !== undefined) this.deps.clearTimer(this.autoTimer);
-    this.autoTimer = undefined;
-    if (this.authority !== 'fallback') return;
-    const due = autoAdvance(this.local);
-    if (!due) return;
-    const seqAt = this.local.seq;
-    this.autoTimer = this.deps.setTimer(
-      () => {
-        this.autoTimer = undefined;
-        if (this.authority === 'fallback' && this.local.seq === seqAt)
-          this.applyLocal({ k: 'go', cueIndex: due.target, at: due.dueAt }, this.deps.newId());
-      },
-      Math.max(0, due.dueAt - Date.now() - 50),
-    );
+    if (this.authority === 'fallback') this.loop.arm();
+    else this.loop.stop();
   }
 
   private reconcileWith(hub: LiveState): void {
@@ -667,8 +678,7 @@ export class LiveCore {
   private leaveFallback(hub: LiveState, quiet = false): void {
     if (this.adoptTimer) this.deps.clearTimer(this.adoptTimer);
     this.adoptTimer = undefined;
-    if (this.autoTimer) this.deps.clearTimer(this.autoTimer);
-    this.autoTimer = undefined;
+    this.loop.stop();
     const replay = this.replay;
     this.replay = [];
     this.authority = 'hub';

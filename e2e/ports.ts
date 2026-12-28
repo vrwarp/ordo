@@ -505,6 +505,35 @@ export const PORT_TABLE = {
   pinned: { offset: 750, count: 1, spec: 'pinned.spec.ts', what: 'hub' },
   rooms: { offset: 751, count: 3, spec: 'rooms.spec.ts', what: 'a hub for each test' },
   history: { offset: 754, count: 1, spec: 'history.spec.ts', what: 'hub' },
+  // Without the hub (design/40): a hub and the network in front of it for each test (`venue.ts`).
+  'venue-services': {
+    offset: 755,
+    count: 20,
+    spec: 'venue-services.spec.ts',
+    what: '2k the network, 2k+1 hub',
+  },
+  'venue-laptop': { offset: 775, count: 16, spec: 'venue-laptop.spec.ts', what: '2k the network, 2k+1 hub' },
+  'venue-ready': { offset: 791, count: 8, spec: 'venue-ready.spec.ts', what: '2k the network, 2k+1 hub' },
+  'venue-content': {
+    offset: 799,
+    count: 24,
+    spec: 'venue-content.spec.ts',
+    what: '2k the network, 2k+1 hub',
+  },
+  'venue-spare': { offset: 823, count: 6, spec: 'venue-spare.spec.ts', what: '2k the network, 2k+1 hub' },
+  'venue-running': {
+    offset: 829,
+    count: 16,
+    spec: 'venue-running.spec.ts',
+    what: '2k the network, 2k+1 hub',
+  },
+  'venue-ipad': { offset: 845, count: 8, spec: 'venue-ipad.spec.ts', what: '2k the network, 2k+1 hub' },
+  'retreat-weekend': {
+    offset: 853,
+    count: 4,
+    spec: 'retreat-weekend.spec.ts',
+    what: '2k the network, 2k+1 hub',
+  },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

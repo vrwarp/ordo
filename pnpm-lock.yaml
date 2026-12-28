@@ -41,6 +41,9 @@ importers:
       '@ordo/importers':
         specifier: workspace:*
         version: link:../../packages/importers
+      '@ordo/live-core':
+        specifier: workspace:*
+        version: link:../../packages/live-core
       '@ordo/live-state':
         specifier: workspace:*
         version: link:../../packages/live-state
@@ -87,6 +90,9 @@ importers:
       '@ordo/importers':
         specifier: workspace:*
         version: link:../../packages/importers
+      '@ordo/live-core':
+        specifier: workspace:*
+        version: link:../../packages/live-core
       '@ordo/live-state':
         specifier: workspace:*
         version: link:../../packages/live-state
@@ -160,6 +166,9 @@ importers:
       '@ordo/importers':
         specifier: workspace:*
         version: link:../../packages/importers
+      '@ordo/live-core':
+        specifier: workspace:*
+        version: link:../../packages/live-core
       '@ordo/live-state':
         specifier: workspace:*
         version: link:../../packages/live-state
@@ -379,6 +388,15 @@ importers:
       protobufjs:
         specifier: ^8.8.1
         version: 8.8.1
+
+  packages/live-core:
+    dependencies:
+      '@ordo/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@ordo/live-state':
+        specifier: workspace:*
+        version: link:../live-state
 
   packages/live-state:
     dependencies:

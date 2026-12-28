@@ -286,7 +286,7 @@ export class CoreEngine {
       };
       this.scheduleVm();
     });
-    this.fallback.on('event', ({ event }) => this.core?.externalEvent(event));
+    this.fallback.on('event', ({ outputId, event }) => this.core?.externalEvent(event, outputId));
     this.fallback.on('ready', ({ outputId, appliedSeq }) => {
       // In hub mode a window answers every port offer with `fallback.ready`: log the first per window and
       // every one while the operator is the authority, not each re-introduction (review item 16).
@@ -347,6 +347,8 @@ export class CoreEngine {
         onNotice: (n) => this.notice(n),
         resolveLocal: (playlistId) => this.resolveLocal(playlistId),
         mayTakeOver: () => this.screensHere(),
+        audioMaster: () => this.lib.settings.outputs.find((o) => o.audioMaster && o.kind !== 'stage')?.id,
+        now: this.now,
       },
       seed ?? show,
     );

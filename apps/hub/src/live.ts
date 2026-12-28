@@ -24,8 +24,8 @@ import {
   type SurfaceSettings,
   validatePlaylist,
 } from '@ordo/domain';
+import { ADVANCE_ID, clampAt, LoopClock, refuseReport } from '@ordo/live-core';
 import {
-  autoAdvance,
   checkInvariants,
   initialState,
   isLiveEventShape,
@@ -181,9 +181,6 @@ type Prep = {
   expiry?: NodeJS.Timeout;
 };
 
-/** After an auto-advance whose write failed, the same advance is tried again after this (see `advanceDue`). */
-export const ADVANCE_RETRY_MS = 2000;
-
 /** A prepared goLive not applied within this is dropped; a goLive after it prepares again (design/29 M8). */
 export const PREPARED_TTL_MS = 10_000;
 /**
@@ -268,10 +265,7 @@ const RID_FROM_END = 64 + 2;
 const CID_FROM_END = 1 + SNAPSHOT_TAIL.length + RID_FROM_END + 64;
 /** Snapshots kept besides the current one; restore falls back through them (design/25). */
 export const SNAPSHOTS_PREV_KEEP = 2;
-/** Operator `at` values outside [now - AT_PAST_MS, now + AT_FUTURE_MS] are replaced by now + AT_REPLACE_MS. */
-export const AT_PAST_MS = 500;
-export const AT_FUTURE_MS = 2000;
-export const AT_REPLACE_MS = 33;
+export { AT_FUTURE_MS, AT_PAST_MS, AT_REPLACE_MS } from '@ordo/live-core';
 export { DEGRADED_MAX, quarantinePresentation, validatePlaylist };
 export type Degraded = DomainDegraded;
 
@@ -282,10 +276,28 @@ export class LiveService {
   private stateListeners: StateListener[] = [];
   private dirty = false;
   private snapshotTimer?: NodeJS.Timeout;
-  private advanceTimer?: NodeJS.Timeout;
-  private advanceKey = '';
-  /** Auto-advances in a row that could not be applied (reset by one that was). */
-  private advanceFailures = 0;
+  /**
+   * Moves loops on. An advance whose write fails (the data folder's disk is full) is made in memory (`apply`, ADR 0019).
+   * Anything else `apply` raises would be an uncaught exception out of a timer's callback, which the live process answers
+   * with a restart (main.ts) in the middle of a service: the clock catches it. The first and then one in 30 are logged.
+   */
+  private loop = new LoopClock({
+    now: () => this.now(),
+    timer: (fn, ms) => {
+      const t = setTimeout(fn, ms);
+      t.unref();
+      return () => clearTimeout(t);
+    },
+    state: () => this.state,
+    advance: (event) => void this.apply(event, ADVANCE_ID),
+    failed: (e, cue, failures) => {
+      if (failures % 30 === 0)
+        this.log.error(
+          { err: (e as Error).message, cue, failures: failures + 1 },
+          'the loop could not advance; the cue stays and the advance is tried again',
+        );
+    },
+  });
   /**
    * Set while what is saved is behind the state in memory (ADR 0019): a write failed (the data folder's disk is
    * full) and the event was applied all the same. `since` is the first failure's time, `error` the last one's.
@@ -440,12 +452,12 @@ export class LiveService {
     if (this.byRef) this.collect();
     this.snapshotTimer = setInterval(() => this.snapshot(), this.opts.snapshotIntervalMs);
     this.snapshotTimer.unref();
-    this.scheduleAdvance();
+    this.loop.arm();
   }
 
   stop(): void {
     clearInterval(this.snapshotTimer);
-    clearTimeout(this.advanceTimer);
+    this.loop.stop();
     for (const p of this.preps.values()) {
       clearTimeout(p.expiry);
       p.ctrl.abort();
@@ -976,24 +988,8 @@ export class LiveService {
       if (cmd.k !== 'media.ended' && cmd.k !== 'audio.ended')
         throw new LiveRejection('Output windows may only report media.ended and audio.ended');
       if (origin.role === 'stage') throw new LiveRejection('The stage screen does not play media');
-      const master = this.audioMasterId();
-      if (master && origin.outputId !== master)
-        throw new LiveRejection(`Only the screen that plays the sound reports ${cmd.k}`);
-      const s = this.state;
-      if (cmd.k === 'media.ended') {
-        const m = s.layers.media.content;
-        if (
-          !m ||
-          m.cueIndex !== cmd.cueIndex ||
-          m.state === 'ended' ||
-          m.loop ||
-          (cmd.startedAt !== undefined && cmd.startedAt !== m.startedAt)
-        )
-          throw new LiveRejection('stale media.ended');
-      } else {
-        const a = s.audio.content;
-        if (!a || a.cueIndex !== cmd.cueIndex || a.loop) throw new LiveRejection('stale audio.ended');
-      }
+      const why = refuseReport(this.state, cmd, { outputId: origin.outputId, master: this.audioMasterId() });
+      if (why) throw new LiveRejection(why);
       return cmd;
     }
     if (cmd.k === 'goLive') {
@@ -1011,14 +1007,14 @@ export class LiveService {
    * timers: `at` outside a short window around the hub clock is replaced by now + 33 ms.
    */
   clampAt(ev: LiveEvent): LiveEvent {
-    if (!('at' in ev) || typeof ev.at !== 'number') return ev;
     const now = this.now();
-    if (ev.at >= now - AT_PAST_MS && ev.at <= now + AT_FUTURE_MS) return ev;
-    this.log.warn(
-      { k: ev.k, at: ev.at, offsetMs: Math.round(ev.at - now) },
-      'operator at out of range; replaced',
-    );
-    return { ...ev, at: now + AT_REPLACE_MS };
+    const out = clampAt(ev, now);
+    if (out !== ev && 'at' in ev && typeof ev.at === 'number')
+      this.log.warn(
+        { k: ev.k, at: ev.at, offsetMs: Math.round(ev.at - now) },
+        'operator at out of range; replaced',
+      );
+    return out;
   }
 
   /** Submit a command: validate, reduce, journal, broadcast. Returns the new seq. */
@@ -1650,7 +1646,7 @@ export class LiveService {
       this.markUnsaved(e, event.k);
     }
     for (const l of this.deltaListeners) l({ seq, fromSeq, event, id, ...(copy ? { copy } : {}) });
-    this.scheduleAdvance();
+    this.loop.arm();
     return seq;
   }
 
@@ -1709,7 +1705,7 @@ export class LiveService {
     }
     this.log.info({ fromSeq: hub.seq, seq, force }, 'adopted operator state');
     for (const l of this.stateListeners) l(this.state);
-    this.scheduleAdvance();
+    this.loop.arm();
     return { ok: true, seq };
   }
 
@@ -1755,54 +1751,5 @@ export class LiveService {
         }
         return { seq: r.seq, at: r.at, id: r.cmd_id ?? undefined, kind: r.kind, event: ev };
       });
-  }
-
-  /** Loop presentations: schedule the next automatic `go`. */
-  private scheduleAdvance(): void {
-    const next = autoAdvance(this.state);
-    const key = next ? `${next.dueAt}:${next.target}` : '';
-    if (key === this.advanceKey) return;
-    clearTimeout(this.advanceTimer);
-    this.advanceKey = key;
-    if (!next) return;
-    const delay = Math.max(0, next.dueAt - 100 - this.now());
-    this.armAdvance(next, key, delay);
-  }
-
-  private armAdvance(next: { dueAt: number; target: number }, key: string, delay: number): void {
-    this.advanceTimer = setTimeout(() => this.advanceDue(next, key), delay);
-    this.advanceTimer.unref();
-  }
-
-  /**
-   * The auto-advance timer fired: send the loop's next `go` unless the state moved on. A write that fails (the data
-   * folder's disk is full) does not stop it: `apply` advances in memory (ADR 0019). Anything else `apply` raises
-   * would be an uncaught exception out of a timer's callback, which the live process answers with a restart
-   * (main.ts), in the middle of a service. So it is caught here: the cue stays where it is, and the same advance is
-   * tried again after ADVANCE_RETRY_MS (never at once: the cue is overdue, so a timer armed again from the state
-   * would fire in a loop). The first failure and then one in 30 are logged.
-   */
-  private advanceDue(next: { dueAt: number; target: number }, key: string): void {
-    this.advanceKey = '';
-    const again = autoAdvance(this.state);
-    if (!again || again.dueAt !== next.dueAt || again.target !== next.target) {
-      this.scheduleAdvance();
-      return;
-    }
-    try {
-      this.apply(
-        { k: 'go', cueIndex: next.target, at: Math.max(next.dueAt, this.now() + 33) },
-        'auto-advance',
-      );
-      this.advanceFailures = 0;
-    } catch (e) {
-      if (this.advanceFailures++ % 30 === 0)
-        this.log.error(
-          { err: (e as Error).message, cue: next.target, failures: this.advanceFailures },
-          'the loop could not advance; the cue stays and the advance is tried again',
-        );
-      this.advanceKey = key;
-      this.armAdvance(next, key, ADVANCE_RETRY_MS);
-    }
   }
 }

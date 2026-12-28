@@ -11,6 +11,7 @@
   "dependencies": {
     "@ordo/domain": "workspace:*",
     "@ordo/importers": "workspace:*",
+    "@ordo/live-core": "workspace:*",
     "@ordo/live-state": "workspace:*",
     "@ordo/pptx-scene": "workspace:*",
     "@ordo/protocol": "workspace:*",

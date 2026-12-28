@@ -79,6 +79,20 @@ export class TcpProxy {
     this.dropAll();
   }
 
+  /** The network is gone: every connection is cut and new ones are refused at once. The hub goes on running. */
+  async cut(): Promise<void> {
+    const server = this.server;
+    this.server = undefined;
+    this.dropAll();
+    if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+
+  /** The network is back after `cut()`. */
+  async restore(): Promise<void> {
+    this.mode = 'pass';
+    if (!this.server) await this.start();
+  }
+
   dropAll(): void {
     for (const p of [...this.pairs]) {
       p.client.destroy();
