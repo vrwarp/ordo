@@ -1102,7 +1102,7 @@ export function PlaylistEditor(props: {
   if (coarse) {
     return (
       <div className="pl-editor alone" style={{ display: 'grid', height: '100%', minHeight: 0 }}>
-        <div className="col" style={{ minHeight: 0, overflow: 'auto', padding: 10, gap: 10 }}>
+        <div className="col pl-touch" style={{ minHeight: 0, overflow: 'auto', padding: 10, gap: 10 }}>
           {rundownPane}
           {selected && isVisualDeckOrMedia && (
             <div style={{ border: '1px solid var(--line)', borderRadius: 4, overflow: 'hidden' }}>

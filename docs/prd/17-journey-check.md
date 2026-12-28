@@ -1,8 +1,11 @@
 # PRD 17: The journeys against the requirements
 
 **Status: done on 2026-12-28.** [prd/15](15-worship-team.md) has 36 journeys. This page goes through each of their steps and each thing that goes
-wrong, 318 in all, and asks whether a requirement of [prd/16](16-charts.md) would deliver it. It was read through by hand, against the texts, not
-against running software. Only [release A](#release-a-as-it-is-built) has something running to compare with.
+wrong, 318 in all, and asks whether a requirement of [prd/16](16-charts.md) would deliver it. It was read through by hand, against the
+texts. What already runs is in [What works today](#what-works-today), with the test that holds it.
+
+This page is made from `tools/worship/check.txt` and `tools/worship/tests.txt` by `tools/worship/write-check.ts`. The same files make the tests
+(`e2e/worship.spec.ts`) and the walkthrough (`tools/worship/walkthrough`).
 
 ## What came out
 
@@ -10,7 +13,7 @@ against running software. Only [release A](#release-a-as-it-is-built) has someth
 | ---------------- | -------- | ------------------------------------------------------ |
 | Covered          | 213      | A requirement already said it                          |
 | **Gap, closed**  | 83       | It was missing, in whole or in part. prd/16 has it now |
-| Works today      | 3        | ordo does it already                                   |
+| Works today      | 3        | ordo did it already                                    |
 | Later            | 17       | Left for later on purpose                              |
 | Nothing to build | 2        | People solve it. ordo only has to stay out of the way  |
 
@@ -23,63 +26,70 @@ The gaps that would have hurt most:
 - **After a change in a hurry** nobody could see which iPads did not have it before release D (LIVE-9).
 - **Two mistakes in the journeys themselves:** a page that cannot be reached cannot say so (W10), and ordo cannot find a dead link by itself (W6).
 
-## Release A, as it is built
+## What works today
 
-9 are built, 15 partly, 23 not yet. "Built" means that a test holds it.
+12 are there, 41 in part, 265 not yet. A test that is in `e2e/worship.spec.ts` drives the demo at the size of an iPad; the rest of
+the journeys are listed there as tests that wait (`test.fixme`).
 
-| No.   | Step, or what goes wrong                                                                    | Now    | What is missing, or the test                                                                     |
-| ----- | ------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------ |
-| W1.1  | She copies last week's plan to a new date, or starts an empty one.                          | Built  | `playlists` tests, from before                                                                   |
-| W1.2  | She searches by title, a line, a tag or a theme, and narrows by key and tempo. Each song …  | Partly | Search by title and words. No key, tempo or "last played"                                        |
-| W1.3  | She adds five, drags them into order, and sees keys, tempos and time (4/4, 6/8) side by …   | Partly | The order. Keys, tempos and time are not side by side                                            |
-| W1.4  | She puts two more under "Maybe". The band does not see those as part of the set. (Next …    | No     |                                                                                                  |
-| W1.a  | There are three versions of the song                                                        | No     |                                                                                                  |
-| W1.b  | The song was sung last week                                                                 | No     |                                                                                                  |
-| W1.c  | It was planned last week and then skipped                                                   | No     |                                                                                                  |
-| W1.d  | The song has words but no chart                                                             | No     |                                                                                                  |
-| W1.e  | She edits the wrong Sunday                                                                  | Partly | Undo and history                                                                                 |
-| W1.f  | Her connection drops                                                                        | Partly |                                                                                                  |
-| W2.1  | She drops the file, or pastes the text.                                                     | Built  | `song-charts.spec.ts`, `songChart.test.ts`. No real file tried yet                               |
-| W2.2  | She sees the chart and the slides it makes, side by side, before anything is saved …        | Built  | `song-charts.spec.ts`                                                                            |
-| W2.3  | She corrects what was read wrong, and saves one song. The slides and the chart come from …  | Partly | She can correct the pasted text, not a chord in the preview                                      |
-| W2.4  | A PDF is attached to a song as another chart of it, with the key it is in.                  | No     |                                                                                                  |
-| W2.a  | The song is there already                                                                   | No     |                                                                                                  |
-| W2.b  | It is there under another title                                                             | No     |                                                                                                  |
-| W2.c  | Their SongSelect gives only a PDF or plain words                                            | Built  | `song-charts.spec.ts`                                                                            |
-| W2.d  | Chords pasted from a web page have slipped, because its letters are not equally wide        | No     |                                                                                                  |
-| W2.e  | The song came in before ordo kept chords                                                    | No     |                                                                                                  |
-| W2.f  | The words in the file and on the slides differ                                              | No     |                                                                                                  |
-| W2.g  | A chord or a line cannot be read                                                            | Partly | Kept and underlined, with a line that says why. She cannot type it there                         |
-| W2.h  | A chord line is taken for words, or the other way round                                     | No     |                                                                                                  |
-| W2.i  | No key is given                                                                             | Built  | `song-charts.spec.ts`: a pasted song asks; an imported file leaves the key open and proposes one |
-| W2.j  | The PDF is a scan, or too large                                                             | No     |                                                                                                  |
-| W2.k  | The file is broken or is not a song                                                         | Partly | An empty text or one without words is refused with a reason                                      |
-| W3.1  | She opens the chart, touches a syllable and picks or types a chord. She moves one by …      | No     |                                                                                                  |
-| W3.2  | She adds sections for the band only: Intro, Turnaround, Instrumental. She fills them with … | Partly | They come in with a file, and are in the order. She cannot write one                             |
-| W3.3  | She adds a direction that belongs to the song in general: "Drums in on beat 3".             | Partly | As above                                                                                         |
-| W3.4  | She looks at it as each person will: capo 4, numbers, words only.                           | Built  | `song-charts.spec.ts`; words only is the view "Words"                                            |
-| W3.a  | Someone changes the words, and a chord has no syllable any more                             | Partly | Kept and marked: `songChart.test.ts`. She cannot move it                                         |
-| W3.b  | A line is split over two slides                                                             | Built  | `songChart.test.ts`                                                                              |
-| W3.c  | A band-only section appears on a screen                                                     | Built  | It has no slide: `song-charts.spec.ts`                                                           |
-| W3.d  | Chinese words, or two languages in one song                                                 | Partly | Chinese characters. Not two languages in one song                                                |
-| W3.e  | Two people edit the same chart                                                              | Partly | As for slides: a clash keeps both. No chord-by-chord comparison                                  |
-| W3.f  | She spoils it                                                                               | Partly | Undo and history. The file itself is not kept                                                    |
-| W3.g  | The change is right for Sunday but not for good                                             | No     |                                                                                                  |
-| W36.1 | ordo lists the song's sections: Intro, Verse 1, Chorus. They touch the place on the page …  | No     |                                                                                                  |
-| W4.1  | On the song in the plan she sets the key for this Sunday: D becomes B. The song itself …    | No     |                                                                                                  |
-| W4.2  | She sets its order: `i v1 c v2 c c`. Slides and charts follow the same order.               | Partly | The order for one service moves the slides. Charts read it on the phone page                     |
-| W4.3  | She sets the tempo, and types a note for the band: "Soft pad under the prayer".             | No     |                                                                                                  |
-| W4.4  | The row in the plan says it all: "B (usually D) · 72 · Jo leads".                           | No     |                                                                                                  |
-| W4.a  | The set says B, and there is a PDF in D only                                                | No     |                                                                                                  |
-| W4.b  | The song changes key in the middle                                                          | Partly | Both keys move together. The second cannot be set                                                |
-| W4.c  | The order leaves out the only place where a line is sung                                    | No     |                                                                                                  |
-| W4.d  | The copied plan brings last month's keys                                                    | No     |                                                                                                  |
-| W4.e  | B# or F## in the new key                                                                    | Built  | `songChart.test.ts`                                                                              |
-| W4.f  | Only the last chorus goes up                                                                | No     |                                                                                                  |
+| No.   | Step, or what goes wrong                                                                    | Not there yet                                                              | Test                         |
+| ----- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------- |
+| W1.1  | She copies last week's plan to a new date, or starts an empty one.                          |                                                                            | `worship.spec.ts`            |
+| W1.2  | She searches by title, a line, a tag or a theme, and narrows by key and tempo. Each song …  | key, tempo and "last played" in the search                                 | `worship.spec.ts`            |
+| W1.3  | She adds five, drags them into order, and sees keys, tempos and time (4/4, 6/8) side by …   | keys, tempos and time side by side                                         | `worship.spec.ts`            |
+| W1.e  | ✗ She edits the wrong Sunday                                                                | the date in sight while she scrolls                                        | `worship.spec.ts`            |
+| W1.f  | ✗ Her connection drops                                                                      | saying that it is not saved yet; the work goes on and is sent later        | None in a browser            |
+| W2.1  | She drops the file, or pastes the text.                                                     |                                                                            | `worship.spec.ts`            |
+| W2.2  | She sees the chart and the slides it makes, side by side, before anything is saved …        |                                                                            | `worship.spec.ts`            |
+| W2.3  | She corrects what was read wrong, and saves one song. The slides and the chart come from …  | correcting a chord in the preview itself                                   | `worship.spec.ts`            |
+| W2.c  | ✗ Their SongSelect gives only a PDF or plain words                                          |                                                                            | `worship.spec.ts`            |
+| W2.g  | ✗ A chord or a line cannot be read                                                          | typing the chord where it is marked                                        | `worship.spec.ts`            |
+| W2.i  | ✗ No key is given                                                                           |                                                                            | `worship.spec.ts`            |
+| W2.k  | ✗ The file is broken or is not a song                                                       | a file that is broken                                                      | `worship.spec.ts`            |
+| W3.2  | She adds sections for the band only: Intro, Turnaround, Instrumental. She fills them with … | writing one in ordo; they come in with a file                              | `worship.spec.ts`            |
+| W3.3  | She adds a direction that belongs to the song in general: "Drums in on beat 3".             | writing one; they come in with a file                                      | None in a browser            |
+| W3.4  | She looks at it as each person will: capo 4, numbers, words only.                           |                                                                            | `worship.spec.ts`            |
+| W3.a  | ✗ Someone changes the words, and a chord has no syllable any more                           | moving it; songChart.test.ts holds that it stays, marked                   | None in a browser            |
+| W3.b  | ✗ A line is split over two slides                                                           |                                                                            | `worship.spec.ts`            |
+| W3.c  | ✗ A band-only section appears on a screen                                                   |                                                                            | `worship.spec.ts`            |
+| W3.d  | ✗ Chinese words, or two languages in one song                                               | two languages in one song; Chinese characters carry chords                 | None in a browser            |
+| W3.e  | ✗ Two people edit the same chart                                                            | chords compared one by one; both versions are kept                         | None in a browser            |
+| W3.f  | ✗ She spoils it                                                                             | keeping the imported file; undo and history are there                      | None in a browser            |
+| W4.2  | She sets its order: i v1 c v2 c c. Slides and charts follow the same order.                 | charts in Sunday's order on an iPad                                        | `worship.spec.ts`            |
+| W4.b  | ✗ The song changes key in the middle                                                        | setting the second key by itself; both move together                       | None in a browser            |
+| W4.e  | ✗ B# or F## in the new key                                                                  |                                                                            | `worship.spec.ts`            |
+| W5.0  | Both open the plan and see each other's changes as they are made. A second leader needs …   | the history that says who chose what                                       | `worship.spec.ts`            |
+| W5.d  | ✗ Nobody else has the access                                                                |                                                                            | `accounts-lock.spec.ts`      |
+| W8.1  | Picks a starting point: Guitar (chords), Keys (chords), Bass (numbers), Vocals (words …     | starting points by instrument; numbers and words only are there            | `worship.spec.ts`            |
+| W8.3  | For one song: Leah sets capo 4 and reads G where the room hears B. The control offers the … | keeping it for this person                                                 | `worship.spec.ts`            |
+| W8.a  | ✗ She changes the key for everyone when she meant only hers                                 | "My capo" beside it                                                        | `phone/musician.spec.ts`     |
+| W9.2  | When Leah opens ordo, the top of the set says what is new since she last looked, and each … | what changed since she last looked                                         | `worship.spec.ts`            |
+| W11.2 | Opens a song: the chart, in Sunday's key and order, and the recording Grace chose, which …  | Sunday's key and order, and the recording                                  | `worship.spec.ts`            |
+| W13.0 | She opens ordo from the Home Screen. The set is there, in her capo, with its charts and …   | charts, capo and notes; words and slides are kept                          | `phone/plans.spec.ts`        |
+| W18.b | ✗ Vic forgets to end the practice                                                           |                                                                            | `venue-services.spec.ts`     |
+| W21.0 | Vic opens "Run without the hub" and lets every iPad of the band follow: once for each …     | charts; the stage page follows                                             | `journeys.spec.ts`           |
+| W21.b | ✗ It looks connected and is not, after sleeping                                             | charts; the stage page says it                                             | `venue-ipad.spec.ts`         |
+| W22.0 | Grace changes the key and skips the song, from her iPad or by asking Vic. All iPads and …   | the key, and doing it from an iPad on the stage                            | `worship.spec.ts`            |
+| W24.2 | The booth shows a slide, and each chart brings that section to the upper part of the …      | charts; the stage page has this slide and the next                         | `worship.spec.ts`            |
+| W25.1 | She sings it. Vic hears it and touches Chorus. Every chart goes back to the chorus.         | charts; Booth and the stage page go back to it                             | `worship.spec.ts`            |
+| W27.2 | Prayer. Vic clears the words. The chart stays where it is.                                  | keeping the place: the stage page loses this section and has only the next | `worship.spec.ts`            |
+| W28.2 | Vic finds the words and puts them on the screens.                                           |                                                                            | `worship.spec.ts`            |
+| W29.1 | The chart stays, whatever happened.                                                         | charts; the last words stay on the stage page                              | `venue-ipad.spec.ts`         |
+| W29.2 | If the hub is gone, or cannot be found, Booth takes over within ten seconds and paired …    | charts                                                                     | `venue-ipad.spec.ts`         |
+| W29.3 | If Booth cannot be reached either, a small line says "Not following" after some seconds. …  | charts                                                                     | `venue-ipad.spec.ts`         |
+| W29.c | ✗ The hub, and then one iPad closes or reloads its page                                     | charts                                                                     | `venue-ipad.spec.ts`         |
+| W29.h | ✗ Booth's computer; the hub is there                                                        | charts                                                                     | `journeys.spec.ts`           |
+| W31.0 | The first service ends and the charts go back to the top. What was changed live is in the … | charts, and taking changes into the next plan                              | `rooms.spec.ts`              |
+| W32.1 | At church. Vic's "Run without the hub" is ready for every session. Each iPad opens ordo …   | the iPads of the band                                                      | `journeys.spec.ts`           |
+| W32.3 | The set changes. Vic changes it in Booth, order, key or a new song, and goes live. iPads …  | charts, and the key                                                        | `journeys.spec.ts`           |
+| W32.4 | Monday. What was changed in Booth goes to the hub after the last session. What the …        | what musicians typed                                                       | `journeys.spec.ts`           |
+| W32.a | ✗ An iPad was not paired at church                                                          | charts                                                                     | `venue-ipad.spec.ts`         |
+| W32.h | ✗ The laptop dies                                                                           | the iPads                                                                  | `venue-spare.spec.ts`        |
+| W32.i | ✗ Both the church and the retreat changed a song                                            | chords, keys and notes                                                     | `venue-home.spec.ts`         |
+| W35.0 | She ends that person's access, or only that device's. At its next contact with the hub …    | charts and PDFs on an iPad                                                 | `accounts-computers.spec.ts` |
 
 ## Every step and every failure
 
-✗ marks what goes wrong. The numbers count the steps of a journey, and its table of failures with letters. A journey told in one paragraph has the number 0.
+✗ marks what goes wrong. The numbers count the steps of a journey, and the letters its table of failures. A journey told in one paragraph has the number 0.
 
 ### W1. Choose Sunday's songs
 
@@ -118,26 +128,41 @@ The gaps that would have hurt most:
 
 ### W3. Get the chart right
 
-| No.  | Step, or what goes wrong                                                                                                                             | Requirement    | Release | Result          | What was missing, or a remark                                                  |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------- | --------------- | ------------------------------------------------------------------------------ |
-| W3.1 | She opens the chart, touches a syllable and picks or types a chord. She moves one by dragging it, or a letter at a time with two arrows, because a … | EDIT-1         | A       | Covered         |                                                                                |
-| W3.2 | She adds sections for the band only: Intro, Turnaround, Instrumental. She fills them with bars, since there is no syllable to touch: G \| D/F# \| …  | SONG-4, EDIT-5 | A       | **Gap, closed** | A song could have band-only sections, but nothing said that she can write them |
-| W3.3 | She adds a direction that belongs to the song in general: "Drums in on beat 3".                                                                      | SONG-5, EDIT-5 | A       | **Gap, closed** | As above                                                                       |
-| W3.4 | She looks at it as each person will: capo 4, numbers, words only.                                                                                    | EDIT-2         | A       | Covered         |                                                                                |
-| W3.a | ✗ Someone changes the words, and a chord has no syllable any more                                                                                    | SONG-2, EDIT-1 | A       | Covered         |                                                                                |
-| W3.b | ✗ A line is split over two slides                                                                                                                    | SONG-3         | A       | Covered         |                                                                                |
-| W3.c | ✗ A band-only section appears on a screen                                                                                                            | SONG-4         | A       | Covered         |                                                                                |
-| W3.d | ✗ Chinese words, or two languages in one song                                                                                                        | SONG-6         | A       | Covered         |                                                                                |
-| W3.e | ✗ Two people edit the same chart                                                                                                                     | EDIT-4         | A       | Covered         |                                                                                |
-| W3.f | ✗ She spoils it                                                                                                                                      | ALL-9, IN-7    | A       | Covered         |                                                                                |
-| W3.g | ✗ The change is right for Sunday but not for good                                                                                                    | EDIT-3         | A       | Covered         |                                                                                |
+| No.  | Step, or what goes wrong                                                                                                                                   | Requirement    | Release | Result          | What was missing, or a remark                                                  |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------- | --------------- | ------------------------------------------------------------------------------ |
+| W3.1 | She opens the chart, touches a syllable and picks or types a chord. She moves one by dragging it, or a letter at a time with two arrows, because a …       | EDIT-1         | A       | Covered         |                                                                                |
+| W3.2 | She adds sections for the band only: Intro, Turnaround, Instrumental. She fills them with bars, since there is no syllable to touch: G \| D/F# \| Em7 \| … | SONG-4, EDIT-5 | A       | **Gap, closed** | A song could have band-only sections, but nothing said that she can write them |
+| W3.3 | She adds a direction that belongs to the song in general: "Drums in on beat 3".                                                                            | SONG-5, EDIT-5 | A       | **Gap, closed** | As above                                                                       |
+| W3.4 | She looks at it as each person will: capo 4, numbers, words only.                                                                                          | EDIT-2         | A       | Covered         |                                                                                |
+| W3.a | ✗ Someone changes the words, and a chord has no syllable any more                                                                                          | SONG-2, EDIT-1 | A       | Covered         |                                                                                |
+| W3.b | ✗ A line is split over two slides                                                                                                                          | SONG-3         | A       | Covered         |                                                                                |
+| W3.c | ✗ A band-only section appears on a screen                                                                                                                  | SONG-4         | A       | Covered         |                                                                                |
+| W3.d | ✗ Chinese words, or two languages in one song                                                                                                              | SONG-6         | A       | Covered         |                                                                                |
+| W3.e | ✗ Two people edit the same chart                                                                                                                           | EDIT-4         | A       | Covered         |                                                                                |
+| W3.f | ✗ She spoils it                                                                                                                                            | ALL-9, IN-7    | A       | Covered         |                                                                                |
+| W3.g | ✗ The change is right for Sunday but not for good                                                                                                          | EDIT-3         | A       | Covered         |                                                                                |
+
+### W36. Make a PDF follow the band
+
+| No.   | Step, or what goes wrong                                                                                                                                | Requirement    | Release | Result          | What was missing, or a remark |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------- | --------------- | ----------------------------- |
+| W36.1 | ordo lists the song's sections: Intro, Verse 1, Chorus. They touch the place on the page where each begins. If the PDF has text in it, ordo has found … | MARK-1         | B       | Covered         |                               |
+| W36.2 | Repeats and jumps on the page need nothing: Chorus is where Chorus was marked, however often it comes.                                                  | MARK-3         | B       | **Gap, closed** | No requirement said it        |
+| W36.3 | On Sunday the page turns to the marked place, with the part before the page's edge in view early enough to read on.                                     | FOLL-3         | C       | Covered         |                               |
+| W36.a | ✗ Nobody marked it                                                                                                                                      | MARK-3, FOLL-3 | B, C    | **Gap, closed** | No requirement said it        |
+| W36.b | ✗ A mark is in the wrong place                                                                                                                          | MARK-1, FOLL-8 | B, C    | **Gap, closed** | Moving a mark was not said    |
+| W36.c | ✗ The PDF has other sections than the song                                                                                                              | MARK-3         | B       | **Gap, closed** | No requirement said it        |
+| W36.d | ✗ A newer PDF replaces it, or one in another key                                                                                                        | MARK-2         | B       | Covered         |                               |
+| W36.e | ✗ The band plays another order than the page                                                                                                            | MARK-3         | B       | **Gap, closed** | No requirement said it        |
+| W36.f | ✗ A page turn comes in the middle of a line                                                                                                             | TURN-4         | B       | Covered         |                               |
+| W36.g | ✗ The PDF cannot be opened                                                                                                                              | PDF-2, READY-1 | A, B    | Covered         |                               |
 
 ### W4. Set the key, order and notes for Sunday
 
 | No.  | Step, or what goes wrong                                                                           | Requirement           | Release | Result          | What was missing, or a remark         |
 | ---- | -------------------------------------------------------------------------------------------------- | --------------------- | ------- | --------------- | ------------------------------------- |
 | W4.1 | On the song in the plan she sets the key for this Sunday: D becomes B. The song itself stays in D. | PLAN-1                | A       | Covered         |                                       |
-| W4.2 | She sets its order: `i v1 c v2 c c`. Slides and charts follow the same order.                      | PLAN-2                | A       | Covered         |                                       |
+| W4.2 | She sets its order: i v1 c v2 c c. Slides and charts follow the same order.                        | PLAN-2                | A       | Covered         |                                       |
 | W4.3 | She sets the tempo, and types a note for the band: "Soft pad under the prayer".                    | PLAN-1                | A       | Covered         |                                       |
 | W4.4 | The row in the plan says it all: "B (usually D) · 72 · Jo leads".                                  | PLAN-1                | A       | **Gap, closed** | Who leads the song was not on the row |
 | W4.a | ✗ The set says B, and there is a PDF in D only                                                     | PDF-4, PLAN-7, LIVE-7 | A, C    | Covered         |                                       |
@@ -321,7 +346,7 @@ The gaps that would have hurt most:
 
 | No.   | Step, or what goes wrong                                                                                                                             | Requirement    | Release | Result          | What was missing, or a remark |
 | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------- | --------------- | ----------------------------- |
-| W17.0 | Hold a section and touch one of the usual words: `Drums out`, `Keys only`, `Build`, `Soft`, `Hold`, `Cut`, `2x`. It takes a second, which is about … | NOTE-1, NOTE-2 | B       | Covered         |                               |
+| W17.0 | Hold a section and touch one of the usual words: Drums out, Keys only, Build, Soft, Hold, Cut, 2x. It takes a second, which is about what a pencil … | NOTE-1, NOTE-2 | B       | Covered         |                               |
 | W17.a | ✗ The song is edited, and the place of the note is gone                                                                                              | NOTE-2         | B       | Covered         |                               |
 | W17.b | ✗ A private note is sent to all                                                                                                                      | NOTE-7         | B       | **Gap, closed** | No requirement said it        |
 | W17.c | ✗ Notes cover the chords                                                                                                                             | NOTE-2         | B       | **Gap, closed** | Folding was not said          |
@@ -563,18 +588,3 @@ The gaps that would have hurt most:
 | W35.b | ✗ A PDF was saved outside of ordo                                                                                            | ACC-3        | B       | Covered         |                                                           |
 | W35.c | ✗ It is ended by mistake, on a Sunday morning                                                                                | ACC-2, ACC-4 | B       | Covered         |                                                           |
 | W35.d | ✗ Grace leaves                                                                                                               | ACC-6        | B       | **Gap, closed** | No requirement said it                                    |
-
-### W36. Make a PDF follow the band
-
-| No.   | Step, or what goes wrong                                                                                                                                | Requirement    | Release | Result          | What was missing, or a remark |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------- | --------------- | ----------------------------- |
-| W36.1 | ordo lists the song's sections: Intro, Verse 1, Chorus. They touch the place on the page where each begins. If the PDF has text in it, ordo has found … | MARK-1         | B       | Covered         |                               |
-| W36.2 | Repeats and jumps on the page need nothing: Chorus is where Chorus was marked, however often it comes.                                                  | MARK-3         | B       | **Gap, closed** | No requirement said it        |
-| W36.3 | On Sunday the page turns to the marked place, with the part before the page's edge in view early enough to read on.                                     | FOLL-3         | C       | Covered         |                               |
-| W36.a | ✗ Nobody marked it                                                                                                                                      | MARK-3, FOLL-3 | B, C    | **Gap, closed** | No requirement said it        |
-| W36.b | ✗ A mark is in the wrong place                                                                                                                          | MARK-1, FOLL-8 | B, C    | **Gap, closed** | Moving a mark was not said    |
-| W36.c | ✗ The PDF has other sections than the song                                                                                                              | MARK-3         | B       | **Gap, closed** | No requirement said it        |
-| W36.d | ✗ A newer PDF replaces it, or one in another key                                                                                                        | MARK-2         | B       | Covered         |                               |
-| W36.e | ✗ The band plays another order than the page                                                                                                            | MARK-3         | B       | **Gap, closed** | No requirement said it        |
-| W36.f | ✗ A page turn comes in the middle of a line                                                                                                             | TURN-4         | B       | Covered         |                               |
-| W36.g | ✗ The PDF cannot be opened                                                                                                                              | PDF-2, READY-1 | A, B    | Covered         |                               |

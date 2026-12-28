@@ -1,0 +1,54 @@
+# Which end-to-end test holds a step or a failure of prd/15 today: id | spec | "all" or what of it is not there yet
+W1.1|worship|all
+W1.2|worship|key, tempo and "last played" in the search
+W1.3|worship|keys, tempos and time side by side
+W1.e|worship|the date in sight while she scrolls
+W2.1|worship|all
+W2.2|worship|all
+W2.3|worship|correcting a chord in the preview itself
+W2.c|worship|all
+W2.g|worship|typing the chord where it is marked
+W2.i|worship|all
+W2.k|worship|a file that is broken
+W3.2|worship|writing one in ordo; they come in with a file
+W3.4|worship|all
+W3.b|worship|all
+W3.c|worship|all
+W4.2|worship|charts in Sunday's order on an iPad
+W4.e|worship|all
+W5.0|worship|the history that says who chose what
+W5.d|accounts-lock.spec.ts: who was invited, or given access, gets in|all
+W8.1|worship|starting points by instrument; numbers and words only are there
+W8.3|worship|keeping it for this person
+W8.a|phone/musician.spec.ts: a musician reads the plan and the words, and can change nothing|"My capo" beside it
+W9.2|worship|what changed since she last looked
+W11.2|worship|Sunday's key and order, and the recording
+W13.0|phone/plans.spec.ts: one is kept offline|charts, capo and notes; words and slides are kept
+W18.b|venue-services.spec.ts: T1.10 church runs another service by now|all
+W21.0|journeys.spec.ts: J13 The band follows on an iPad|charts; the stage page follows
+W21.b|venue-ipad.spec.ts: T12.2 an iPad that was off says that it is out of date|charts; the stage page says it
+W22.0|worship|the key, and doing it from an iPad on the stage
+W24.2|worship|charts; the stage page has this slide and the next
+W25.1|worship|charts; Booth and the stage page go back to it
+W27.2|worship|keeping the place: the stage page loses this section and has only the next
+W28.2|worship|all
+W29.1|venue-ipad.spec.ts: T12.2 an iPad that was off says that it is out of date|charts; the last words stay on the stage page
+W29.2|venue-ipad.spec.ts: T12.1 an iPad that was paired through the hub follows|charts
+W29.3|venue-ipad.spec.ts: T12.2 an iPad that was off says that it is out of date|charts
+W29.c|venue-ipad.spec.ts: T12.2 an iPad that was off says that it is out of date|charts
+W29.h|journeys.spec.ts: J6 The laptop dies|charts
+W31.0|rooms.spec.ts: a Sunday: a second room is set up|charts, and taking changes into the next plan
+W32.1|journeys.spec.ts: J1 Pack: one check before leaving|the iPads of the band
+W32.3|journeys.spec.ts: J5 The set changes|charts, and the key
+W32.4|journeys.spec.ts: J12 Back home|what musicians typed
+W32.a|venue-ipad.spec.ts: T12.6 an iPad that never met the booth is let in|charts
+W32.h|venue-spare.spec.ts: T6.1 the laptop dies|the iPads
+W32.i|venue-home.spec.ts: T9.2 church changed the same line|chords, keys and notes
+W35.0|accounts-computers.spec.ts: a page whose sign-in was ended is covered|charts and PDFs on an iPad
+W1.f|-|saying that it is not saved yet; the work goes on and is sent later
+W3.3|-|writing one; they come in with a file
+W3.a|-|moving it; songChart.test.ts holds that it stays, marked
+W3.d|-|two languages in one song; Chinese characters carry chords
+W3.e|-|chords compared one by one; both versions are kept
+W3.f|-|keeping the imported file; undo and history are there
+W4.b|-|setting the second key by itself; both move together
