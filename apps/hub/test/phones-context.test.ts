@@ -70,7 +70,18 @@ describe('contextMediaIds and affectsContext', () => {
     expect(found.delete('music[].songs[].mediaId')).toBe(true);
     expect([...found].sort()).toEqual([...CONTEXT_MEDIA_FIELDS].sort());
     expect(Object.keys(SETTINGS_SCHEMAS).sort()).toEqual(
-      ['audio', 'general', 'guests', 'keymap', 'looks', 'motion', 'music', 'outputs', 'phones', 'surfaces'].sort(),
+      [
+        'audio',
+        'general',
+        'guests',
+        'keymap',
+        'looks',
+        'motion',
+        'music',
+        'outputs',
+        'phones',
+        'surfaces',
+      ].sort(),
     );
   });
 
