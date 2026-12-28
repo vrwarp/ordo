@@ -20,7 +20,7 @@ import { useDeviceCanBake } from '../../services/bakeGate.ts';
 import { useLibrary } from '../../state/library.ts';
 import { errorText } from '../../state/toasts.ts';
 import { ImportMissingFonts } from '../library/Pro7MissingFonts.tsx';
-import { change, selectSlide, useEditor } from './editorStore.ts';
+import { selectSlide, useEditor } from './editorStore.ts';
 import { useClosed } from './useDeckEditing.ts';
 import { type ReimportRun, reimportRunning, startReimport, useReimport } from './pptxJobs.ts';
 

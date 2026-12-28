@@ -2,14 +2,13 @@ import { ApiFailure, api } from '@ordo/client';
 import { type Playlist, deckIdsOf } from '@ordo/domain';
 import { ACCOUNT_CODES } from '@ordo/protocol';
 import { create } from 'zustand';
-import { deviceProfile } from '../lib/capabilities.ts';
 import { same } from '../lib/jsonEqual.ts';
 import { type LeftOutItem, leftOutItems } from '../lib/leftOut.ts';
 import { mergePlaylists } from '../lib/playlistMerge.ts';
 import { addSent, sentToKeep } from '../lib/sent.ts';
 import { journalPut, journalRemove } from './draftJournal.ts';
 import { upsertLocal, useLibrary } from './library.ts';
-import { askIfRefused, currentRole } from './session.ts';
+import { askIfRefused, } from './session.ts';
 import { errorText, toast } from './toasts.ts';
 import { removeUnsaved, upsertUnsaved } from './unsaved.ts';
 

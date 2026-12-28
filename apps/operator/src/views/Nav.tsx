@@ -7,7 +7,7 @@ import { DemoHost } from '../components/DemoHost.tsx';
 import { Icon, type IconName } from '../components/Icons.tsx';
 import { useCoarsePointer } from '../components/pointer.ts';
 import { usePopupOf } from '../components/popupOf.ts';
-import { useLiveIds, useRestricted } from '../hooks.ts';
+import { useRestricted } from '../hooks.ts';
 import type { Profile } from '../lib/capabilities.ts';
 import { jobsText } from '../lib/jobText.ts';
 import type { Route } from '../lib/route.ts';

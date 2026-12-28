@@ -23,7 +23,6 @@ import { useCoarsePointer } from '../../components/pointer.ts';
 import { DragHandle, useSortable } from '../../components/Sortable.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { deckLink } from '../../lib/access.ts';
-import { deviceProfile } from '../../lib/capabilities.ts';
 import type { MissingDeck } from '../../lib/leftOut.ts';
 import {
   addToLoop,
@@ -58,7 +57,6 @@ import { useLive } from '../../state/live.ts';
 import { lateLines, waitingLines } from '../../lib/waitingDrafts.ts';
 import { useLateChanges, useMissingDecks, useWaitingDrafts } from '../../state/playlistCheck.ts';
 import { flushPlaylist, updatePlaylistDraft, usePlaylistOutbox } from '../../state/playlistOutbox.ts';
-import { currentRole } from '../../state/session.ts';
 import { setUi } from '../../state/ui.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';

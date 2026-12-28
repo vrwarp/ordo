@@ -1,5 +1,5 @@
 import { api, ApiFailure } from '@ordo/client';
-import { DEFAULT_THEME, newId, type Playlist, type Presentation, type PresentationKind } from '@ordo/domain';
+import { DEFAULT_THEME, newId, type Playlist, type Presentation, } from '@ordo/domain';
 import type { Folder } from '@ordo/protocol';
 import { useMemo, useState } from 'react';
 import { choiceDialog, confirmDialog, promptDialog } from '../../components/Confirm.tsx';
@@ -10,7 +10,7 @@ import { SlidePreviewRoll } from '../../components/SlidePreviewRoll.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { useLiveIds } from '../../hooks.ts';
-import { accessTo, hasOwners, mayEdit, mayLeaveBooth, mayManage, mayOwn } from '../../lib/access.ts';
+import { accessTo, hasOwners, mayEdit, mayLeaveBooth, mayManage, } from '../../lib/access.ts';
 import { playlistsWith, trashText } from '../../lib/boothDeck.ts';
 import type { LibraryData } from '../../lib/libraryData.ts';
 import { removeLocal, upsertLocal, useLibrary } from '../../state/library.ts';

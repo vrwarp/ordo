@@ -5,7 +5,6 @@ import type { CoreToMain, LibKey, LibOp } from '../core/protocol.ts';
 import {
   applyLibOp,
   applyLibPatch,
-  EMPTY_SETTINGS,
   emptyLibrary,
   withDefaults,
 } from '../core/libraryStore.ts';

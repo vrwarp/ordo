@@ -32,7 +32,6 @@ import { useLive } from './state/live.ts';
 import { mayPromptRecovery, offerDraftRecovery, type RecoveryGate } from './state/recoveryGate.ts';
 import {
   askQuietly,
-  capOf,
   HUB_UNREACHABLE,
   refreshSession,
   roleNow,

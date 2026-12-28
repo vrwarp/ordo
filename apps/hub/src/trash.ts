@@ -12,7 +12,7 @@ import { type ItemRecord, isPersons, type Share, teamOf, teamOwner, type Viewer 
 import { logAccess } from './accesslog.ts';
 import type { DB } from './db.ts';
 import { PLACES_FORMAT, writeTx } from './db.ts';
-import { errorMessage, HttpError, locked, notFound } from './errors.ts';
+import { errorMessage, HttpError, notFound } from './errors.ts';
 import type { Change, Library } from './library.ts';
 import { rowUnlooped } from './loopsmove.ts';
 import { mayInPlace, placeId } from './places.ts';

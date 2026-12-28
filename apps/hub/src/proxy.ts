@@ -1,5 +1,5 @@
 /**
- * The live process's pass-through to the library process (design/12 "Processes"). Deliberately small:
+ * The live process's pass-through to the library process, and the front door's to both (door.ts) (design/12 "Processes"). Deliberately small:
  * one request in, one request out, bodies streamed both ways (multi-GB uploads never buffer), no retries,
  * no caching. What anyone may ask (`OPEN_GROUP`) is the exception: its small bodies are read here first. Failure modes:
  * - library down or restarting: 503 `library_unavailable` with Retry-After: 1 (no body was consumed by
@@ -53,7 +53,14 @@ export type ProxyOpts = {
    * after its own bound). The answer to a write is held until then, so what the client reads next from the
    * live process (output config, the settings delta) already includes the write.
    */
-  barrier?(seq: number): Promise<void>;
+  barrier?(seq: number, req: IncomingMessage): Promise<void>;
+  /**
+   * `drop`: where nobody listens the connection is closed without an answer. For a live process behind the front door: its
+   * clients know a hub that is away by that (they hold what they show and try again), not by an error.
+   */
+  away?: 'drop';
+  /** How many requests at once (default 128, and 48 of what anyone may ask). */
+  maxSockets?: number;
 };
 
 export type Proxy = ((req: IncomingMessage, res: ServerResponse) => void) & {
@@ -195,7 +202,11 @@ export function forwardHeaders(
 }
 
 export function createProxy(opts: ProxyOpts): Proxy {
-  const agent = new http.Agent({ keepAlive: true, maxSockets: 128, keepAliveMsecs: 10_000 });
+  const agent = new http.Agent({
+    keepAlive: true,
+    maxSockets: opts.maxSockets ?? 128,
+    keepAliveMsecs: 10_000,
+  });
   // What anyone may ask without a PIN has slots of its own, so a stranger cannot take the ones the team works with. A
   // request gets one only once its body is there. Coming back from Google holds up to 32 of them (`Places`, google.ts).
   const open = new http.Agent({ keepAlive: true, maxSockets: 48, keepAliveMsecs: 10_000 });
@@ -218,6 +229,7 @@ export function createProxy(opts: ProxyOpts): Proxy {
     const target = opts.target();
     if (!target) {
       stats.unavailable++;
+      if (opts.away === 'drop') return void req.socket.destroy();
       req.resume();
       unavailable(res, 503, 'library_unavailable', 'The library is restarting; try again in a moment', req);
       return;
@@ -258,13 +270,19 @@ export function createProxy(opts: ProxyOpts): Proxy {
         pres.pipe(res);
       };
       const seq = Number(pres.headers[HEADER_LIBRARY_SEQ]);
-      if (opts.barrier && Number.isInteger(seq) && seq > 0) opts.barrier(seq).then(forward, forward);
+      if (opts.barrier && Number.isInteger(seq) && seq > 0) opts.barrier(seq, req).then(forward, forward);
       else forward();
     });
     preq.on('error', (e) => {
       if (!responded) {
         stats.unavailable++;
-        opts.log.warn({ err: e.message, url: req.url?.split('?')[0] }, 'library unreachable');
+        const url = req.url?.split('?')[0];
+        if (opts.away === 'drop') {
+          opts.log.warn({ err: e.message, url }, 'live process unreachable');
+          req.socket.destroy();
+          return;
+        }
+        opts.log.warn({ err: e.message, url }, 'library unreachable');
         unavailable(res, 503, 'library_unavailable', 'The library is restarting; try again in a moment', req);
         req.resume();
       } else {

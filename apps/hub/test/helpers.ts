@@ -177,10 +177,16 @@ export type WsClient = {
 
 export async function connectWs(
   base: string,
-  opts: { cookie?: string; token?: string; hello?: Record<string, unknown> | false; origin?: string } = {},
+  opts: {
+    cookie?: string;
+    token?: string;
+    hello?: Record<string, unknown> | false;
+    origin?: string;
+    headers?: Record<string, string>;
+  } = {},
 ): Promise<WsClient> {
   const url = `${base.replace(/^http/, 'ws')}/ws${opts.token ? `?token=${encodeURIComponent(opts.token)}` : ''}`;
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...opts.headers };
   if (opts.cookie) headers.cookie = opts.cookie;
   if (opts.origin) headers.origin = opts.origin;
   const ws = new WebSocket(url, { headers });

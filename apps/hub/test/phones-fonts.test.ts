@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { type Font, newId, type Playlist, type Presentation, type TextObject } from '@ordo/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Client, login, OPERATE_PIN, song, startHub, type TestHub } from './helpers.ts';
-import { refusal, type TwoProcesses, twoProcesses } from './phones-helpers.ts';
+import { type TwoProcesses, twoProcesses } from './phones-helpers.ts';
 
 const DEJAVU = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
 

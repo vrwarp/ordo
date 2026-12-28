@@ -12,7 +12,7 @@ import { goBack } from '../compact/trail.ts';
 import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
 import { ClosedBar, NotYoursBar } from '../editor/ClosedBar.tsx';
 import { LockBar, SlidePic } from '../editor/DeckTools.tsx';
-import { change, selectSlide, useEditor } from '../editor/editorStore.ts';
+import { change, useEditor } from '../editor/editorStore.ts';
 import { FindReplaceDialog, NO_QUERY } from '../editor/FindReplaceDialog.tsx';
 import { LookPreviews } from '../editor/LookPreviews.tsx';
 import { mergePair, moveSlide, resetSlideToTheme, setTitleSlide, updateSlide } from '../editor/ops.ts';

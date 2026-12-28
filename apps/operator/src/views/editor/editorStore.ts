@@ -4,7 +4,6 @@ import { releaseFitHolds } from '@ordo/domain';
 import type { RevisionInfo } from '@ordo/protocol';
 import { create } from 'zustand';
 import { followSongs, makeDifferent, makeSame, repeatSlides } from './ops/deckSongs.ts';
-import { deviceProfile } from '../../lib/capabilities.ts';
 import { onlyJobSaves, rebaseOnJobs } from '../../lib/pptxImport.ts';
 import { saveSizeCheck } from '../../lib/sizes.ts';
 import {
@@ -14,7 +13,7 @@ import {
   journalRemove,
 } from '../../state/draftJournal.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
-import { askIfRefused, currentRole } from '../../state/session.ts';
+import { askIfRefused, } from '../../state/session.ts';
 import { errorText, toast, useToasts, whyNot } from '../../state/toasts.ts';
 import { removeUnsaved, upsertUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';

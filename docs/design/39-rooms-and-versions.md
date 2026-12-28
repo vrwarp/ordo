@@ -350,15 +350,9 @@ container with `bench:live`, 5 runs each:
 Since then the hub leaves the decks unread at a Go live ([design/12](12-hub.md) "Decks unread"), which halves this. The rest is the write to disk.
 
 A GO is sent 33 ms ahead by default, so a large service going live in Chapel can make a slide in Sanctuary late by a frame or a few,
-if both happen in that instant. A NAS is likely slower. Today it only delays the service being replaced. Two ways out,
-both being tried since 2026-12-28, apart from this plan:
-
-- **A. A thinner hub.** Reading the whole service into memory is what takes the time (`applyPrepared`). The hub needs the running order and the current
-  slide, and could leave each deck unread until something asks for it. It removes the cause.
-- **B. A process for each room**, behind one front door. A crash in one room then leaves the other alone. It costs memory for every room and a
-  part that every live message depends on. Built switched off; the owner decides after measuring.
-
-With B, A is no longer needed for this, only for memory. Either way `LiveService` stays free of shared state.
+if both happen in that instant. A NAS is likely slower. So each room has a live process of its own behind one front door, from the
+second room on ([design/12](12-hub.md) "The front door"). A crash or a large service in one room leaves the other alone. A hub with one
+room runs as it always did. It costs about 160 MiB for the door and the second room.
 
 ## 9. The plan
 

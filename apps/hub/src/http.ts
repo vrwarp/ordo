@@ -141,8 +141,8 @@ export async function createHttpApp(opts: {
   log: Logger;
   auth: () => Auth | undefined;
   /**
-   * The library process: requests come from the live process's proxy on loopback, carrying the internal
-   * secret. Loopback is then a trusted proxy (its X-Forwarded-* headers carry the real client), and a
+   * The library process, and a live process behind the front door: requests come from a proxy of the hub on loopback,
+   * carrying the internal secret. Loopback is then a trusted proxy (its X-Forwarded-* headers carry the real client), and a
    * request without the secret is refused, so nothing else on the host can talk to it.
    */
   behindLiveProxy?: { secret: string };
@@ -271,7 +271,7 @@ export async function createHttpApp(opts: {
 
   app.addHook('onRequest', async (req, reply) => {
     if (behind && req.headers[HEADER_INTERNAL] !== behind.secret)
-      throw forbidden('The library process only answers the hub front door');
+      throw forbidden('This process only answers the hub front door');
     const isApi = req.url.startsWith(`${API_PREFIX}/`) || req.url === API_PREFIX;
     const peer = normaliseIp(req.socket.remoteAddress ?? '');
     const host = effectiveHost(req.raw);

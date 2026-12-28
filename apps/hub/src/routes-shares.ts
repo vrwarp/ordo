@@ -21,7 +21,7 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { mayBooth, mayDecks } from './access.ts';
-import { forbidden, HttpError, locked } from './errors.ts';
+import { forbidden, HttpError, } from './errors.ts';
 import { newsSeen } from './filenews.ts';
 import { Places } from './places.ts';
 import { type LibraryApiCtx, routeFn } from './routes.ts';
