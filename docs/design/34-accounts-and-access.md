@@ -262,6 +262,8 @@ The doors for guests, added in 0.40.0, follow the same rule (`apps/hub/test/gues
 - **Drop-offs** have one inbox for everyone in Decks. What a submission became is not everyone's: that deck and the link's folder
   are told only to who may see them, and a newer version goes into the deck only by someone who may change it. A guest's deck
   brings words and shapes: no cues, and no picture its taker may not open. What nobody has looked at stays when its link ends.
+  Accepting names the version that was looked at: when the guest sent another since, the hub refuses (`newer_version`) and that one
+  is shown. One that is accepted cannot be accepted again, as that would undo what was done to the deck since.
 - **An edit link** changes the words of one slide and can add one text box. All else of the slide stays as it is stored, a guest
   can name no picture or file, and words that somebody changed meanwhile are not typed over.
 
