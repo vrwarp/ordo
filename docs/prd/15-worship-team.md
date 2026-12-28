@@ -532,14 +532,14 @@ types a note. Both go to the hub when she is home.
 
 **Today.** No. Only a computer that runs a service moves other devices. This leads iPads only, never a screen (rule 8).
 
-| What goes wrong                               | How it shows                                                 | The way back                                                                     |
-| --------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Grace's iPad sleeps, or she answers a message | "Grace is not leading at the moment" after some seconds      | Everyone stays where they are and turns by hand. When she is back, it goes on    |
-| Two people lead                               | The second is asked: "Take over from Grace?"                 | One leads at any time. Each follower sees the name                               |
-| Vic starts a real service meanwhile           | "The booth is running now. Follow the booth?"                | Nobody is moved over without a touch. Grace's iPad stops leading once she agrees |
-| Someone does not follow                       | They see their own chart, and "Not following"                | One touch. Nobody is forced                                                      |
-| Somebody has chosen to turn alone             | Their name is not marked as lost. They see where the band is | They touch it when they want to                                                  |
-| The hall has no Wi-Fi                         | Leading needs the hub, and says so                           | Each turns alone, and Grace calls the sections                                   |
+| What goes wrong                               | How it shows                                                    | The way back                                                                                     |
+| --------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Grace's iPad sleeps, or she answers a message | "Grace is not leading at the moment" after some seconds         | Everyone stays where they are and turns by hand. When she is back, it goes on                    |
+| Two people lead                               | The second takes over at one touch. Grace reads "Ben leads now" | One leads at any time, and each follower sees the name. Grace has "Take it back", also one touch |
+| Vic starts a real service meanwhile           | "The booth is running now. Follow the booth?"                   | Nobody is moved over without a touch. Grace's iPad stops leading once she agrees                 |
+| Someone does not follow                       | They see their own chart, and "Not following"                   | One touch. Nobody is forced                                                                      |
+| Somebody has chosen to turn alone             | Their name is not marked as lost. They see where the band is    | They touch it when they want to                                                                  |
+| The hall has no Wi-Fi                         | Leading needs the hub, and says so                              | Each turns alone, and Grace calls the sections                                                   |
 
 ### W15. "Can we try it lower?"
 

@@ -97,7 +97,18 @@ const access = (o, over) =>
     over,
   );
 const edit = (o, over) =>
-  chart({ s: 'well', k: 'D', f: 'none', from: 1, n: 3, says: 'Editing the chart', ...o }, over);
+  chart(
+    {
+      s: 'well',
+      k: 'D',
+      f: 'none',
+      from: 1,
+      n: 3,
+      says: 'Editing the chart',
+      ...o,
+    },
+    over,
+  );
 const homescreen = (k = '') => bare('<i class="app">ordo</i>', '', `home ${k}`);
 const practice = (o, over) => chart({ s: 'grace', k: 'G', f: 'none', ...o }, over);
 
@@ -398,7 +409,15 @@ const F = {
       notes: [['V2', 'From here: D♭']],
       keysays: 'then D♭',
     }),
-  'W4.c': () => chart({ s: 'well', k: 'B', f: 'none', from: 1, order: 'I V1 C V2 C', out: 'Verse 3' }),
+  'W4.c': () =>
+    chart({
+      s: 'well',
+      k: 'B',
+      f: 'none',
+      from: 1,
+      order: 'I V1 C V2 C',
+      out: 'Verse 3',
+    }),
   'W4.d': () =>
     plan(
       { m: { 4: ['Copied from December'], 5: ['Copied from December'] } },
@@ -585,7 +604,12 @@ const F = {
   'W8.e': () => leah({}, say('Signed in. Your capo, size and colours are back.', [], 'ok')),
   'W9.1': () =>
     plan(
-      { st: 'Ready', stk: 'ok', act: 'Tell the band', m: { 4: ['A, was B'], 3: ['New'] } },
+      {
+        st: 'Ready',
+        stk: 'ok',
+        act: 'Tell the band',
+        m: { 4: ['A, was B'], 3: ['New'] },
+      },
       say('Two changes since you said “Ready”.', ['Tell the band', 'Not yet']),
     ),
   'W9.2': () =>
@@ -617,7 +641,12 @@ const F = {
       'Guest for this service',
       `${code}<p>Sunday, January 3, until this evening</p><p><small>Wi-Fi “Band”</small></p>`,
     ),
-  'W10.2': () => set({ t: 'Guest for Sunday, January 3', sub: 'Until this evening · bass', st: 'Ready' }),
+  'W10.2': () =>
+    set({
+      t: 'Guest for Sunday, January 3',
+      sub: 'Until this evening · bass',
+      st: 'Ready',
+    }),
   'W10.3': () =>
     list({
       t: 'What to know',
@@ -667,7 +696,12 @@ const F = {
       m: { 3: ['New for you', 'hi', 'hi'], 4: ['Not since March', 'hi', 'hi'] },
       songs: [SET[2], SET[3], SET[0], SET[1], SET[4]].map((x) => x),
       t: 'New and changed first',
-      ...{ m: { 1: ['New for you', 'hi', 'hi'], 2: ['Not since March', 'hi', 'hi'] } },
+      ...{
+        m: {
+          1: ['New for you', 'hi', 'hi'],
+          2: ['Not since March', 'hi', 'hi'],
+        },
+      },
     }),
   'W11.2': () =>
     shot('W11.2', 'The demo on a phone: the song with its chords. The recording is still to come', 'ph'),
@@ -699,11 +733,23 @@ const F = {
     practice({ words: 1, big: 1, n: 2 }, say('Every third word is hidden.', ['Hide more', 'Show all'], 'ok')),
   'W12.d': () =>
     chart(
-      { s: 'well', k: 'B', f: 'none', from: 5, n: 1, says: 'The last line, and the next song' },
+      {
+        s: 'well',
+        k: 'B',
+        f: 'none',
+        from: 5,
+        n: 1,
+        says: 'The last line, and the next song',
+      },
       say('Then: Amazing Grace, in B. “Amazing grace, how sweet the sound”', [], 'ok'),
     ),
   'W12.e': () =>
-    set({ t: 'Only what is new to me', sub: '2 songs, 1 section', st: 'Practice', songs: [SET[2], SET[3]] }),
+    set({
+      t: 'Only what is new to me',
+      sub: '2 songs, 1 section',
+      st: 'Practice',
+      songs: [SET[2], SET[3]],
+    }),
   'W12.f': () =>
     practice(
       {},
@@ -751,7 +797,11 @@ const F = {
       say('A phone as a hotspot for a minute is enough.', ['Open last Sunday’s']),
     ),
   'W13.b': () =>
-    set({ st: '3 of 5 songs', tone: 'bad', m: { 4: ['PDF missing', 'bad'], 5: ['Not here', 'bad'] } }),
+    set({
+      st: '3 of 5 songs',
+      tone: 'bad',
+      m: { 4: ['PDF missing', 'bad'], 5: ['Not here', 'bad'] },
+    }),
   'W13.c': () =>
     set({ st: 'Fetching again', tone: 'bad' }, say('This iPad deleted the copy on Friday, January 1.')),
   'W13.d': () =>
@@ -786,13 +836,7 @@ const F = {
   'W14.a': () =>
     leah({ f: 'grace', says: 'Grace is away' }, say('Grace is not leading at the moment. You turn.')),
   'W14.b': () =>
-    well(
-      { f: 'grace' },
-      ask('Take over from Grace?', '<p>One person leads at a time. Grace is asked first.</p>', [
-        'Ask Grace',
-        'No',
-      ]),
-    ),
+    leah({ f: 'grace', says: 'Following Ben', at: 2, on: 2 }, say('Ben leads now.', ['Take it back'], 'ok')),
   'W14.c': () =>
     leah({ f: 'grace' }, say('The booth is running now.', ['Follow the booth', 'Stay with Grace'])),
   'W14.d': () => leah({ f: 'off' }, say('Grace is leading: chorus.', ['Follow Grace'])),
@@ -981,7 +1025,11 @@ const F = {
       ],
     }),
   'W19.i': () =>
-    set({ st: '1 song is missing', tone: 'bad', m: { 4: ['Not here. Fetching …', 'bad', 'bad'] } }),
+    set({
+      st: '1 song is missing',
+      tone: 'bad',
+      m: { 4: ['Not here. Fetching …', 'bad', 'bad'] },
+    }),
   'W19.j': () =>
     set(
       { st: 'Copy from Saturday', tone: 'bad' },
@@ -1009,8 +1057,16 @@ const F = {
         ['4. Without it', 'Follow the band, or touch the edge', ''],
       ],
     }),
-  'W19.n': () => set({ st: '1 change since 7:40', tone: 'bad', m: { 4: ['A, was B', 'hi', 'hi'] } }),
-  'W20.a': () => who({ sub: 'Devices that opened this set. ordo does not know who plays today: count them' }),
+  'W19.n': () =>
+    set({
+      st: '1 change since 7:40',
+      tone: 'bad',
+      m: { 4: ['A, was B', 'hi', 'hi'] },
+    }),
+  'W20.a': () =>
+    who({
+      sub: 'Devices that opened this set. ordo does not know who plays today: count them',
+    }),
   'W21.0': () =>
     leah({ f: 'none' }, say('The booth is running Sunday, January 3.', ['Follow the booth', 'Not now'])),
   'W21.a': () =>
@@ -1072,7 +1128,11 @@ const F = {
         ['Ivy, bass', 'Has the change', chip('9:12', 'ok')],
       ],
     }),
-  'W22.c': () => paper({ k: 'A', top: 'Printed 9:14 · replaces the sheet of 8:20 · Guitar' }),
+  'W22.c': () =>
+    paper({
+      k: 'A',
+      top: 'Printed 9:14 · replaces the sheet of 8:20 · Guitar',
+    }),
   'W22.d': () => booth({ at: 1 }, say('Grace set A. You changed the order. Both are done.', [], 'ok')),
   'W22.e': () =>
     plan(
@@ -1146,8 +1206,22 @@ const F = {
       say('Marked for after the service.', ['Take it back'], 'ok'),
     ),
   'W25.1': () => shot('W25.1', 'The demo: Vic goes back to the chorus with one press', 'pc'),
-  'W25.2': () => well({ order: 'I V1 C C V2 In V3 C', on: 3, new: [3], says: 'Chorus, again' }),
-  'W25.3': () => well({ order: 'I V1 C V2 C', out: 'Verse 3', at: 5, on: -1, from: 4, n: 2 }),
+  'W25.2': () =>
+    well({
+      order: 'I V1 C C V2 In V3 C',
+      on: 3,
+      new: [3],
+      says: 'Chorus, again',
+    }),
+  'W25.3': () =>
+    well({
+      order: 'I V1 C V2 C',
+      out: 'Verse 3',
+      at: 5,
+      on: -1,
+      from: 4,
+      n: 2,
+    }),
   'W25.a': () =>
     well(
       { at: 4, on: 4, from: 4 },
@@ -1217,7 +1291,10 @@ const F = {
       ],
     }),
   'W28.b': () =>
-    list({ t: 'Search: living hope', rows: [['Not here', 'Grace calls the chords', '', 'bad']] }),
+    list({
+      t: 'Search: living hope',
+      rows: [['Not here', 'Grace calls the chords', '', 'bad']],
+    }),
   'W28.c': () => chart({ s: 'grace', k: 'G', words: 1, at: 0, on: 0, says: 'Words only' }),
   'W28.d': () =>
     booth(
@@ -1293,7 +1370,13 @@ const F = {
   'W31.c': () => checks({ sub: 'Second service · 11:30' }),
   'W31.d': () =>
     chart(
-      { s: 'grace', k: 'B', capo: 4, f: 'off', says: 'The first service is still on' },
+      {
+        s: 'grace',
+        k: 'B',
+        capo: 4,
+        f: 'off',
+        says: 'The first service is still on',
+      },
       say('It is 11:20.', ['Next service']),
     ),
   'W32.1': () =>
@@ -1311,8 +1394,19 @@ const F = {
       ],
     }),
   'W32.2': () => leah({ says: 'Following the booth, without the hub' }),
-  'W32.3': () => leah({ k: 'A', capo: 2, says: 'Following the booth, without the hub', keysays: 'was B' }),
-  'W32.4': () => set({ t: 'Retreat', st: 'All sent', sub: '3 notes and 1 capo went to the hub' }),
+  'W32.3': () =>
+    leah({
+      k: 'A',
+      capo: 2,
+      says: 'Following the booth, without the hub',
+      keysays: 'was B',
+    }),
+  'W32.4': () =>
+    set({
+      t: 'Retreat',
+      st: 'All sent',
+      sub: '3 notes and 1 capo went to the hub',
+    }),
   'W32.a': () =>
     leah(
       { f: 'none' },

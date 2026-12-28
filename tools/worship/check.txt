@@ -130,7 +130,7 @@ W14.1|c|LEAD-1|
 W14.2|c|LEAD-1|
 W14.3|c|LEAD-1|
 W14.a|c|LEAD-2|
-W14.b|n|LEAD-1|Asking before taking over was not said
+W14.b|n|LEAD-1|Taking over, and taking it back, was not said
 W14.c|c|LEAD-2|
 W14.d|c|LEAD-1, FOLL-7|
 W14.e|c|FOLL-2, FOLL-7|

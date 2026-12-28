@@ -303,17 +303,17 @@ the journeys are listed there as tests that wait (`test.fixme`).
 
 ### W14. Practise with nobody in the booth
 
-| No.   | Step, or what goes wrong                                                                        | Requirement    | Release | Result          | What was missing, or a remark          |
-| ----- | ----------------------------------------------------------------------------------------------- | -------------- | ------- | --------------- | -------------------------------------- |
-| W14.1 | Grace presses "Lead the band" on her iPad. The others see "Grace is leading" and touch it once. | LEAD-1         | D       | Covered         |                                        |
-| W14.2 | Her pedal turns everyone, by section: each sees it in their own key, size and columns.          | LEAD-1         | D       | Covered         |                                        |
-| W14.3 | "From the bridge": she touches it, and all are there.                                           | LEAD-1         | D       | Covered         |                                        |
-| W14.a | ✗ Grace's iPad sleeps, or she answers a message                                                 | LEAD-2         | D       | Covered         |                                        |
-| W14.b | ✗ Two people lead                                                                               | LEAD-1         | D       | **Gap, closed** | Asking before taking over was not said |
-| W14.c | ✗ Vic starts a real service meanwhile                                                           | LEAD-2         | D       | Covered         |                                        |
-| W14.d | ✗ Someone does not follow                                                                       | LEAD-1, FOLL-7 | C, D    | Covered         |                                        |
-| W14.e | ✗ Somebody has chosen to turn alone                                                             | FOLL-2, FOLL-7 | C       | Covered         |                                        |
-| W14.f | ✗ The hall has no Wi-Fi                                                                         | LEAD-2         | D       | **Gap, closed** | No requirement said it                 |
+| No.   | Step, or what goes wrong                                                                        | Requirement    | Release | Result          | What was missing, or a remark                 |
+| ----- | ----------------------------------------------------------------------------------------------- | -------------- | ------- | --------------- | --------------------------------------------- |
+| W14.1 | Grace presses "Lead the band" on her iPad. The others see "Grace is leading" and touch it once. | LEAD-1         | D       | Covered         |                                               |
+| W14.2 | Her pedal turns everyone, by section: each sees it in their own key, size and columns.          | LEAD-1         | D       | Covered         |                                               |
+| W14.3 | "From the bridge": she touches it, and all are there.                                           | LEAD-1         | D       | Covered         |                                               |
+| W14.a | ✗ Grace's iPad sleeps, or she answers a message                                                 | LEAD-2         | D       | Covered         |                                               |
+| W14.b | ✗ Two people lead                                                                               | LEAD-1         | D       | **Gap, closed** | Taking over, and taking it back, was not said |
+| W14.c | ✗ Vic starts a real service meanwhile                                                           | LEAD-2         | D       | Covered         |                                               |
+| W14.d | ✗ Someone does not follow                                                                       | LEAD-1, FOLL-7 | C, D    | Covered         |                                               |
+| W14.e | ✗ Somebody has chosen to turn alone                                                             | FOLL-2, FOLL-7 | C       | Covered         |                                               |
+| W14.f | ✗ The hall has no Wi-Fi                                                                         | LEAD-2         | D       | **Gap, closed** | No requirement said it                        |
 
 ### W15. "Can we try it lower?"
 
