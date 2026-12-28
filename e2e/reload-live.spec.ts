@@ -85,7 +85,7 @@ test('reloaded during a service with a draft unsaved, the restore prompt waits f
   try {
     const a = await hubApi(port);
     await liveService(a, 1);
-    // a song that is not in the live playlist (those are locked): its edit stays a draft
+    // a song that is not in the live playlist (its editor is the plain case): its edit stays a draft
     const other = await (
       await a.post('import/songselect', { data: { text: 'Draft Song\n\nVerse 1\nA line to keep\n' } })
     ).json();

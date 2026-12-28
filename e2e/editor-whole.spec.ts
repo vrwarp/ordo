@@ -282,7 +282,7 @@ test('(C) while a service is live the editor keeps the lighter drawing, and draw
   test.setTimeout(240_000);
   const a = await hubApi(PORT);
   const ref = await referenceOf(page);
-  // A second, small presentation in a playlist that goes live (one in a live playlist is locked).
+  // A second, small presentation in a playlist that goes live.
   const small = await create('Service', {
     id: 'sv',
     objects: [

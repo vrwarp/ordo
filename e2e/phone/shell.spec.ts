@@ -70,15 +70,13 @@ const NEVER = [
 
 /** The compact route's layout checks, plus nothing of the editor and no Edit control but a plan's own (§17.8). */
 async function compactRouteChecks(page: Page, where: string): Promise<void> {
-  const edits = where.startsWith('a plan') ? 1 : 0;
+  // A live plan can be edited too (design/39 §6).
+  const edits = where.startsWith('a plan') || where.startsWith('the live plan') ? 1 : 0;
   // The page of a plan comes with its own chunk.
   if (where.includes(' plan')) await expect(page.locator('[data-plan-opens]')).toHaveCount(0);
   expect(await layoutChecks(page, where)).toEqual([]);
   for (const sel of NEVER) expect(await page.locator(sel).count(), `${where}: ${sel}`).toBe(0);
-  expect(
-    await page.getByRole('button', { name: /^edit\b/i }).count(),
-    `${where}: an Edit button (§8 "a live plan shows no Edit")`,
-  ).toBe(edits);
+  expect(await page.getByRole('button', { name: /^edit\b/i }).count(), `${where}: Edit buttons`).toBe(edits);
   expect(await page.getByRole('link', { name: /^edit\b/i }).count(), `${where}: an Edit link`).toBe(0);
 }
 
@@ -379,8 +377,8 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     const rows = page.locator('[data-compact-library] .compact-row');
     await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: 'Be Thou My Vision' })).toContainText('Live · locked');
-    await expect(rows.filter({ hasText: 'Amazing Grace' })).not.toContainText('Live · locked');
+    await expect(rows.filter({ hasText: 'Be Thou My Vision' })).toContainText('Live');
+    await expect(rows.filter({ hasText: 'Amazing Grace' })).not.toContainText('Live');
     const search = page.getByRole('searchbox');
     await search.fill('amazing');
     await expect(rows).toHaveCount(1);
