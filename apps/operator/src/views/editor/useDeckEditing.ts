@@ -1,4 +1,4 @@
-import { ApiFailure, api } from '@ordo/client';
+import { ApiFailure, api, isLocalTransport } from '@ordo/client';
 import type { Presentation } from '@ordo/domain';
 import { useEffect, useRef } from 'react';
 import { hasOwners } from '../../lib/access.ts';
@@ -54,7 +54,7 @@ export function useDeckSaving(id: string, on: boolean, readOnly: boolean): void 
         if (s.id !== id || !s.dirty) return;
         if (s.saving) return arm(300);
         // The sign-in ended: nothing can be saved until somebody signs in again, and the page says so.
-        if (!currentRole()) return arm(AUTOSAVE_MS);
+        if (!currentRole() && !isLocalTransport()) return arm(AUTOSAVE_MS);
         const ok = await save();
         const now = useEditor.getState();
         // What the hub will not take from this person is not sent again until it is changed.

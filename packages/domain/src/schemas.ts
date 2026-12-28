@@ -2195,6 +2195,15 @@ export const MotionSettings = z.object({
 });
 export type MotionSettings = z.infer<typeof MotionSettings>;
 
+/**
+ * Guest access to Decks (off by default): lets unauthenticated visitors use browser-local Decks without
+ * signing in. Sponsored links (drop-off, shared deck, pairing) work whenever created by a trusted user.
+ */
+export const GuestSettings = z.object({
+  enabled: z.boolean().default(false),
+});
+export type GuestSettings = z.infer<typeof GuestSettings>;
+
 export const GeneralSettings = z.object({
   venueName: z.string().max(200).default('ordo'),
   timeZone: z.string().max(100).default('UTC'),

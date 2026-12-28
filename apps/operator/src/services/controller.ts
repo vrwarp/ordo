@@ -10,6 +10,7 @@ import { launchedEarlier } from '../state/launched.ts';
 import { useLive } from '../state/live.ts';
 import {
   askQuietly,
+  GUEST_SCOPE,
   hasAccounts,
   keepsCopy,
   opensToRun,
@@ -109,22 +110,26 @@ export class Controller {
   private stopped = false;
 
   readonly role: 'operate' | 'edit';
+  readonly guest: boolean;
   constructor(
     role: 'operate' | 'edit',
     factory: () => Worker = () =>
       new Worker(new URL('../core/core.worker.ts', import.meta.url), { type: 'module', name: 'ordo-core' }),
+    opts?: { guest?: boolean },
   ) {
     this.role = role;
+    this.guest = Boolean(opts?.guest);
     const test = testMode();
     this.core = new CoreClient(role, APP_VERSION, factory, {
       test,
       launched: launchedEarlier,
       home: {
         app: thisApp(),
-        scope: scopeNow(),
-        ...(apiRoom() ? { room: apiRoom() } : {}),
-        keep: keepsCopy(useSession.getState().me),
-        opensToRun: opensToRun(),
+        scope: this.guest ? GUEST_SCOPE : scopeNow(),
+        ...(apiRoom() && !this.guest ? { room: apiRoom() } : {}),
+        keep: this.guest ? true : keepsCopy(useSession.getState().me),
+        opensToRun: this.guest ? false : opensToRun(),
+        ...(this.guest ? { guest: true } : {}),
       },
     });
     this.hub = new HubProxy(this.core);
@@ -588,13 +593,14 @@ export function controller(): Controller | undefined {
   return current;
 }
 
-export function startController(requested: 'operate' | 'edit'): Controller {
+export function startController(requested: 'operate' | 'edit', opts?: { guest?: boolean }): Controller {
   // An edit-profile device (an iPad) never runs the service: its core joins the hub as an editor whatever
   // the session role (no cache fill, fallback authority or keys; design/15 "iPad editing").
   const role = deviceProfile(requested) === 'edit' ? 'edit' : requested;
-  if (current && current.role === role) return current;
+  const guest = Boolean(opts?.guest);
+  if (current && current.role === role && current.guest === guest) return current;
   current?.stop();
-  const ctl = new Controller(role);
+  const ctl = new Controller(role, undefined, { guest });
   current = ctl;
   setRunning({
     scope: ctl.core.home.scope ?? '',
@@ -606,6 +612,15 @@ export function startController(requested: 'operate' | 'edit'): Controller {
     },
   });
   return current;
+}
+
+/** Stop the running controller and clear it (used when exiting Guest Mode). */
+export function stopController(): void {
+  if (!current) return;
+  const old = current;
+  current = undefined;
+  old.stop();
+  setRunning(undefined);
 }
 
 /** Dispatch helper usable from components; no-op before login. */

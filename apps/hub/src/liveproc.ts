@@ -457,6 +457,7 @@ export async function createLiveProcess(
     live,
     log,
     outputConfig: (id) => link.outputConfig(id),
+    guestsEnabled: () => link.context?.settings.guests?.enabled === true,
     seenOf: (v, decks) => link.seenOf(v, decks),
     setAlone: (what) => {
       alone = what;

@@ -1,8 +1,8 @@
-import { DEMO } from '@ordo/client';
+import { DEMO, setLocalTransport } from '@ordo/client';
 import type { AuthMeRes } from '@ordo/protocol';
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type AppMode, AppModeContext } from '../components/appMode.ts';
-import { ConfirmHost } from '../components/Confirm.tsx';
+import { ConfirmHost, confirmDialog } from '../components/Confirm.tsx';
 import { ContextMenuHost } from '../components/ContextMenu.tsx';
 import { DemoHost } from '../components/DemoHost.tsx';
 import { ErrorBoundary, PageError } from '../components/ErrorBoundary.tsx';
@@ -14,16 +14,17 @@ import { useWall, WALL } from '../components/useWall.ts';
 import { requestPersistentStorage } from '../lib/capabilities.ts';
 import { thisIsPhone } from '../lib/layout.ts';
 import { watchVenueLive } from '../lib/venueLive.ts';
-import { controller, startController } from '../services/controller.ts';
-import { syncFonts } from '../services/fonts.ts';
-import { resumeShow, useShow, useStillBackgrounds, venueMoves } from '../services/show.ts';
+import { controller, startController, stopController } from '../services/controller.ts';
+import { clearDocumentFonts, syncFonts } from '../services/fonts.ts';
+import { endShow, resumeShow, useShow, useStillBackgrounds, venueMoves } from '../services/show.ts';
 import { thumbs } from '../services/thumbs.ts';
 import { installUpdateGuard, useUpdate } from '../services/update.ts';
-import { journalLeaving, shouldBypassBeforeUnload } from '../state/draftJournal.ts';
+import { journalLeaving, setDraftScope, shouldBypassBeforeUnload } from '../state/draftJournal.ts';
 import { useLibrary } from '../state/library.ts';
-import { offerDraftRecovery } from '../state/recoveryGate.ts';
-import { capOf, refreshSession, roleNow, useSession, watchOtherTabs } from '../state/session.ts';
+import { offerDraftRecovery, resetDraftRecovery } from '../state/recoveryGate.ts';
+import { capOf, GUEST_SCOPE, refreshSession, roleNow, useSession, watchOtherTabs } from '../state/session.ts';
 import { guardedLogout, saveForOthers } from '../state/signOut.ts';
+import { toast } from '../state/toasts.ts';
 import { hasAnyPendingWork } from '../state/unsaved.ts';
 import { AccountButton } from '../views/account/AccountButton.tsx';
 import { useArrival } from '../views/auth/arrival.ts';
@@ -33,6 +34,7 @@ import { archiveDeck, copyDeck, newDeck, removeDeck } from './actions.ts';
 import { checkBibleOn, useBibleOn } from './bibleOn.ts';
 import { shareDeck, useAsk } from './dialogs.ts';
 import { downloadItems } from './download.ts';
+import { useGuestMode } from './guest/guestMode.ts';
 import { Home } from './Home.tsx';
 import { HereShow } from './HereShow.tsx';
 import { HubAway } from './HubAway.tsx';
@@ -54,6 +56,11 @@ const PeopleHome = lazy(() =>
 );
 const PrintPage = lazy(() => import('./PrintPage.tsx').then((m) => ({ default: m.PrintPage })));
 const PresenterView = lazy(() => import('./PresenterView.tsx').then((m) => ({ default: m.PresenterView })));
+const ClaimDialog = lazy(() => import('./guest/ClaimDialog.tsx').then((m) => ({ default: m.ClaimDialog })));
+const DropoffInbox = lazy(() =>
+  import('./guest/DropoffInbox.tsx').then((m) => ({ default: m.DropoffInbox })),
+);
+const PairDialog = lazy(() => import('./guest/PairDialog.tsx').then((m) => ({ default: m.PairDialog })));
 
 function Centre(props: { children: ReactNode }) {
   return <div className="center">{props.children}</div>;
@@ -72,8 +79,88 @@ export function DecksApp() {
   );
 }
 
+async function teardownGuest(clearStorage: boolean): Promise<void> {
+  const ctl = controller();
+  if (ctl?.guest) {
+    endShow(ctl);
+    stopController();
+  }
+  setLocalTransport(undefined);
+  thumbs.configure({ cacheName: 'ordo-files', guest: false });
+  clearDocumentFonts();
+  resetDraftRecovery();
+  setDraftScope('');
+  if (clearStorage) {
+    const { clearGuestData } = await import('./guest/store.ts');
+    await clearGuestData();
+    toast('Guest decks cleared from this browser.', 'ok');
+  } else {
+    const { revokeAllGuestBlobUrls } = await import('./guest/store.ts');
+    revokeAllGuestBlobUrls();
+  }
+  useGuestMode.getState().exit();
+}
+
+function GuestBoot() {
+  const [ready, setReady] = useState(false);
+  const [err, setErr] = useState<string>();
+  const exitGuest = useCallback((clear = false) => {
+    void teardownGuest(clear);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const [{ createGuestTransport }, { GUEST_FILES_CACHE }] = await Promise.all([
+          import('./guest/backend.ts'),
+          import('./guest/store.ts'),
+        ]);
+        const { transport, snapshot } = await createGuestTransport();
+        if (!alive) return;
+        setLocalTransport(transport);
+        setDraftScope(GUEST_SCOPE);
+        resetDraftRecovery();
+        thumbs.configure({ cacheName: GUEST_FILES_CACHE, guest: true });
+        const ctl = startController('edit', { guest: true });
+        const snap = await snapshot();
+        if (!alive) return;
+        ctl.core.seedLibrary(snap);
+        setReady(true);
+      } catch (e) {
+        if (alive) setErr(e instanceof Error ? e.message : String(e));
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (err)
+    return (
+      <Centre>
+        <div className="card col" style={{ width: 380 }}>
+          <h2>Guest Decks</h2>
+          <div className="banner red">{err}</div>
+          <button type="button" onClick={() => exitGuest(false)}>
+            Back to sign in
+          </button>
+        </div>
+      </Centre>
+    );
+  if (!ready)
+    return (
+      <Centre>
+        <span className="muted">Opening Guest Decks…</span>
+      </Centre>
+    );
+  return <Shell guest onExitGuest={exitGuest} />;
+}
+
 function DecksPage() {
   const session = useSession();
+  const guest = useGuestMode((s) => s.active);
+  const enterGuest = useGuestMode((s) => s.enter);
   const updateFailed = useUpdate((u) => u.phase === 'failed');
   const arrival = useArrival((s) => !!s.now);
   useEffect(() => {
@@ -86,16 +173,24 @@ function DecksPage() {
     const t = setInterval(() => void refreshSession(), 5000);
     return () => clearInterval(t);
   }, [session.status]);
+  // If an admin disabled Guest Decks while a guest tab reloaded, exit cleanly back to LoginView
+  // (only once /auth/me answered `ready`, so offline reloads keep running).
+  useEffect(() => {
+    if (guest && session.status === 'ready' && session.me?.guestDecks !== true) {
+      void teardownGuest(false);
+    }
+  }, [guest, session.status, session.me?.guestDecks]);
+
   if (updateFailed) return <UpdateFailedScreen />;
   // A sign-in link, an invitation or the way back from Google (design/34 §3) comes before the shell mounts.
   if (arrival && !controller()) return <ArrivalPage />;
-  if (session.status === 'loading')
+  if (session.status === 'loading' && !guest)
     return (
       <Centre>
         <span className="muted">Opening Decks…</span>
       </Centre>
     );
-  if (session.status === 'error' && !session.me)
+  if (session.status === 'error' && !session.me && !guest)
     return (
       <Centre>
         <div className="card col" style={{ width: 380 }}>
@@ -118,17 +213,35 @@ function DecksPage() {
     );
   const role = roleNow(session);
   if (role !== 'operate' && role !== 'edit') {
+    if (guest && (session.status !== 'ready' || session.me?.guestDecks === true)) {
+      return <GuestBoot />;
+    }
     // The session ended under an open page: it stays as it is, behind the sign-in (SignedOut below).
-    if (controller()) return <Shell signedOut />;
-    return <LoginView />;
+    if (controller() && !controller()?.guest) return <Shell signedOut />;
+    return (
+      <LoginView
+        onGuest={session.me?.guestDecks ? enterGuest : undefined}
+        onPair={() => {
+          location.hash = '#/pair';
+        }}
+      />
+    );
   }
   return <Shell />;
 }
 
-function Shell({ signedOut = false }: { signedOut?: boolean }) {
+function Shell({
+  signedOut = false,
+  guest = false,
+  onExitGuest,
+}: {
+  signedOut?: boolean;
+  guest?: boolean;
+  onExitGuest?: (clear?: boolean) => void;
+}) {
   const asked = useDecksRoute();
-  // Without accounts there is no such page, and an unknown address opens the decks.
-  const accounts = useSession((s) => !!(s.me?.accounts || s.offlinePerson));
+  // Without accounts (or in Guest Mode) there is no people page, and an unknown address opens the decks.
+  const accounts = useSession((s) => !guest && !!(s.me?.accounts || s.offlinePerson));
   const route: DecksRoute = asked.name === 'people' && !accounts ? { name: 'home' } : asked;
   const attempted = useLibrary((s) => s.attempted);
   const loaded = useLibrary((s) => s.loaded);
@@ -139,7 +252,9 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   const asking = useAsk((s) => !!s.ask);
   const [timedOut, setTimedOut] = useState(false);
   const [q, setQ] = useState('');
-  const cap = useSession((s) => capOf(s.me));
+  const [dropoffOpen, setDropoffOpen] = useState(false);
+  const [pairDeckId, setPairDeckId] = useState<string>();
+  const cap = useSession((s) => (guest ? 'full' : capOf(s.me)));
   const bible = useBibleOn((s) => s.on);
   const phone = thisIsPhone() || cap !== 'full';
   useEffect(() => {
@@ -147,11 +262,11 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
     return () => clearTimeout(t);
   }, []);
   useEffect(() => {
-    const ctl = startController('edit');
-    const off = installUpdateGuard(ctl.hub);
+    const ctl = startController('edit', { guest });
+    const off = guest ? undefined : installUpdateGuard(ctl.hub);
     resumeShow(ctl);
     return off;
-  }, []);
+  }, [guest]);
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (shouldBypassBeforeUnload() || !hasAnyPendingWork()) return;
@@ -166,12 +281,12 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [phone]);
   useEffect(() => {
-    if (!signedOut) void requestPersistentStorage();
-  }, [signedOut]);
+    if (!signedOut && !guest) void requestPersistentStorage();
+  }, [signedOut, guest]);
   useUnsavedDecks(route.name === 'edit' ? route.id : undefined, signedOut || phone);
   // Which decks the service at the church locks (GET /live/summary).
-  useEffect(() => (signedOut ? undefined : watchVenueLive('edit')), [signedOut]);
-  useEffect(saveForOthers, []);
+  useEffect(() => (signedOut || guest ? undefined : watchVenueLive('edit')), [signedOut, guest]);
+  useEffect(() => (guest ? undefined : saveForOthers()), [guest]);
   useEffect(() => {
     if (!signedOut) void checkBibleOn();
   }, [signedOut]);
@@ -183,14 +298,20 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   // What `presentItems` reads: the menus that show it are drawn again when either changes.
   const still = useStillBackgrounds((s) => s.on);
   const moves = useLibrary(venueMoves);
+  const pairDeck = useLibrary((s) =>
+    pairDeckId ? s.data.presentations.find((p) => p.id === pairDeckId) : undefined,
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: `still` and `moves` are read inside `stillItem`
   const mode = useMemo<AppMode>(
     () => ({
       decks: true,
       present: startPresenting,
-      presentItems: (id, slideId) => [...presentItems(id, slideId), ...stillItem()],
+      presentItems: (id, slideId) => [
+        ...presentItems(id, slideId, guest ? undefined : (deckId) => setPairDeckId(deckId)),
+        ...stillItem(),
+      ],
       downloads: downloadItems,
-      share: shareDeck,
+      ...(guest ? {} : { share: shareDeck }),
       copy: copyDeck,
       remove: (id) => void removeDeck(id),
       archive: (id) => void archiveDeck(id),
@@ -204,7 +325,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
           : []),
       ],
     }),
-    [bible, still, moves],
+    [bible, still, moves, guest],
   );
 
   let body: ReactNode;
@@ -232,20 +353,30 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
   else if (route.name === 'print') body = <PrintPage key={route.id} id={route.id} />;
   else if (route.name === 'present') body = <PresenterView id={route.id} />;
   else if (route.name === 'people') body = <PeopleHome tab={route.tab} />;
-  else body = <Home phone={phone} q={q} onSearch={setQ} />;
+  else body = <Home phone={phone} q={q} onSearch={setQ} guest={guest} />;
 
   const full = route.name === 'edit' || route.name === 'present' || route.name === 'print';
   return (
     <AppModeContext.Provider value={mode}>
-      <div className={`app decks at-${route.name}`}>
-        {!full && <TopBar route={route} phone={phone} q={q} onSearch={setQ} />}
+      <div className={`app decks at-${route.name}`} data-guest-mode={guest ? '1' : undefined}>
+        {!full && (
+          <TopBar
+            route={route}
+            phone={phone}
+            q={q}
+            onSearch={setQ}
+            guest={guest}
+            onExitGuest={onExitGuest}
+            onDropoff={!guest && !phone ? () => setDropoffOpen(true) : undefined}
+          />
+        )}
         {showing && here && <HereShow key={showing} id={showing} />}
         {showing && !here && route.name !== 'present' && (
           <a className="decks-onair" href={presentHash(showing)} data-show-chip>
             ● Presenting now. Return to presenter view
           </a>
         )}
-        {!signedOut && route.name !== 'present' && route.name !== 'print' && <HubAway />}
+        {!signedOut && !guest && route.name !== 'present' && route.name !== 'print' && <HubAway />}
         <div className="page">
           <ErrorBoundary
             key={route.name}
@@ -266,10 +397,35 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
         </div>
         <Toasts all />
         {/* Before the questions: one that the Share window asks lies over it. */}
-        {asking && (
+        {asking && !guest && (
           <ErrorBoundary name="decks dialogs" fallback={() => null}>
             <Suspense fallback={null}>
               <Dialogs />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+        {!guest && !signedOut && loaded && (
+          <ErrorBoundary name="claim guest decks" fallback={() => null}>
+            <Suspense fallback={null}>
+              <ClaimDialog />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+        {dropoffOpen && !guest && (
+          <ErrorBoundary name="guest dropoff inbox" fallback={() => null}>
+            <Suspense fallback={null}>
+              <DropoffInbox onClose={() => setDropoffOpen(false)} />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+        {pairDeck && !guest && (
+          <ErrorBoundary name="room pairing dialog" fallback={() => null}>
+            <Suspense fallback={null}>
+              <PairDialog
+                deckId={pairDeck.id}
+                deckTitle={pairDeck.title}
+                onClose={() => setPairDeckId(undefined)}
+              />
             </Suspense>
           </ErrorBoundary>
         )}
@@ -283,7 +439,7 @@ function Shell({ signedOut = false }: { signedOut?: boolean }) {
           </ErrorBoundary>
         )}
         <UpdatingOverlay />
-        {signedOut && <SignedOut showing={!!showing} />}
+        {signedOut && !guest && <SignedOut showing={!!showing} />}
       </div>
     </AppModeContext.Provider>
   );
@@ -332,23 +488,55 @@ function TopBar({
   phone,
   q,
   onSearch,
+  guest = false,
+  onExitGuest,
+  onDropoff,
 }: {
   route: DecksRoute;
   phone: boolean;
   q: string;
   onSearch: (q: string) => void;
+  guest?: boolean;
+  onExitGuest?: (clear?: boolean) => void;
+  onDropoff?: () => void;
 }) {
   const [demo, setDemo] = useState(false);
-  const person = useSession((s) => s.me?.person ?? s.offlinePerson);
-  const accounts = useSession((s) => !!s.me?.accounts);
+  const person = useSession((s) => (guest ? undefined : (s.me?.person ?? s.offlinePerson)));
+  const accounts = useSession((s) => !guest && !!s.me?.accounts);
   // Signed out on a hub with accounts: the card beside the page is the way in, and there is nobody to sign out.
-  const nobody = useSession((s) => !!s.me?.accounts && !s.me.role);
+  const nobody = useSession((s) => !guest && !!s.me?.accounts && !s.me.role);
+  const askClearGuest = async () => {
+    const ok = await confirmDialog(
+      'Clear guest data?',
+      'This deletes all local guest decks, uploaded media, and drafts from this browser.',
+      'Clear guest data',
+      true,
+    );
+    if (ok) onExitGuest?.(true);
+  };
   return (
     <header className="decks-top">
       <a className="decks-brand" href="#/">
         <Icon name="slides" size={26} />
         Decks
       </a>
+      {guest && (
+        <span
+          className="badge"
+          data-guest-banner
+          title="Saved only in this browser. Browser storage may be cleared; export .ordo to keep a copy."
+          style={{
+            fontSize: 12,
+            padding: '2px 8px',
+            borderRadius: 999,
+            background: 'var(--warn-bg, rgba(245, 158, 11, 0.16))',
+            color: 'var(--warn-fg, #b45309)',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          Guest mode · Saved only in this browser
+        </span>
+      )}
       {DEMO && (
         <button
           type="button"
@@ -373,12 +561,31 @@ function TopBar({
         />
       )}
       <span className="spacer" />
+      {onDropoff && route.name !== 'import' && route.name !== 'people' && (
+        <button type="button" className="ghost" data-dropoff-open onClick={onDropoff}>
+          Drop-off
+        </button>
+      )}
       {!phone && route.name !== 'import' && route.name !== 'people' && (
         <a className="btn" href="#/import">
           Import
         </a>
       )}
-      {person ? (
+      {guest ? (
+        <div className="row" style={{ gap: 6 }}>
+          <button type="button" className="ghost small" data-guest-clear onClick={() => void askClearGuest()}>
+            Clear guest data
+          </button>
+          <button
+            type="button"
+            className="primary small"
+            data-guest-signin
+            onClick={() => onExitGuest?.(false)}
+          >
+            Sign in
+          </button>
+        </div>
+      ) : person ? (
         <AccountButton name={person.name} small={phone} />
       ) : nobody ? null : (
         <Menu

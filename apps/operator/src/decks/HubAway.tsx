@@ -1,4 +1,4 @@
-import { DEMO } from '@ordo/client';
+import { DEMO, isLocalTransport } from '@ordo/client';
 import { useEffect, useState } from 'react';
 import { useLive } from '../state/live.ts';
 
@@ -10,7 +10,7 @@ const SAID_AFTER_MS = 3000;
  * refuses the session is there: the sign-in says so.
  */
 export function HubAway() {
-  const away = useLive((s) => !s.hubConnected && !s.hubRefused) && !DEMO;
+  const away = useLive((s) => !s.hubConnected && !s.hubRefused) && !DEMO && !isLocalTransport();
   const [said, setSaid] = useState(false);
   useEffect(() => {
     if (!away) return setSaid(false);

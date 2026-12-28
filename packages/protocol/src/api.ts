@@ -9,6 +9,7 @@ import {
   AudioSettings,
   type Font,
   GeneralSettings,
+  GuestSettings,
   KeyMap,
   Look,
   type Media,
@@ -69,6 +70,8 @@ export type AuthMeRes = {
   person?: MePerson;
   /** This browser is a booth computer, signed in or not. */
   boothComputer?: MeBoothComputer;
+  /** Whether unauthenticated visitors may enter browser-local Guest Decks on this hub (off by default). */
+  guestDecks?: boolean;
 };
 export type SetupReq = { operatePin: string; editPin: string };
 
@@ -182,6 +185,8 @@ export type Settings = {
   motion?: MotionSettings;
   /** Music playlists (design/41), on the Library's Music page. Absent from an older hub: none. */
   music?: MusicPlaylist[];
+  /** Optional in the type like `phones`: an older hub sends none, which reads as off (`settings.guests?.enabled`). */
+  guests?: GuestSettings;
   /** The rooms, when there is more than one (`/rooms` changes them). Everything else here is as the reader's room has it. */
   rooms?: Room[];
 };
@@ -203,6 +208,7 @@ export const SETTINGS_BODY: Record<SettingsKey, z.ZodType> = {
   phones: PhoneSettings.strict(),
   motion: MotionSettings.strict(),
   music: z.array(MusicPlaylist.strict()).max(MUSIC_PLAYLISTS_MAX),
+  guests: GuestSettings.strict(),
 };
 
 /** `POST /playlists/:id/restore/:rev`; `leftOut`: how many items are gone, because what they show is. */

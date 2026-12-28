@@ -313,6 +313,9 @@ export class CoreClient extends Emitter<CoreClientEvents> {
   reloadLibrary(): void {
     this.post({ t: 'lib.reload' });
   }
+  seedLibrary(snapshot: import('@ordo/protocol').LibrarySnapshot): void {
+    this.post({ t: 'lib.seed', snapshot });
+  }
 
   resetBudget(kind: string): void {
     if (kind in MAIN_BUDGETS) this.budgets.reset(kind);

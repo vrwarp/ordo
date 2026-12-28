@@ -12,7 +12,7 @@ import type { CoreToMain, MainToCore } from './protocol.ts';
  */
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 const post = (m: CoreToMain, transfer: Transferable[] = []) => scope.postMessage(m, transfer);
-const engine = new CoreEngine(post, new JsonStore('ordo-operator'));
+const engine = new CoreEngine(post, (name: string) => new JsonStore(name));
 engine.onFatal = (reason) => reportFatal(scope, reason);
 const queue: MainToCore[] = [];
 let ready = false;

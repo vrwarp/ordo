@@ -38,6 +38,8 @@ export function LoginView({
   autoFocus = true,
   phone = thisIsPhone(),
   over = false,
+  onGuest,
+  onPair,
 }: {
   autoFocus?: boolean;
   /** It lies over a page that must stay as it is: a running service or show, unsaved work. */
@@ -48,6 +50,10 @@ export function LoginView({
    * whose `screen` follows a window shrunk by the keyboard never signs in capped (review of P0). Tests set it.
    */
   phone?: boolean;
+  /** Decks only: enter browser-local Guest Mode (when enabled by admin and !over). */
+  onGuest?: () => void;
+  /** Decks only: open an ephemeral 6-digit room pairing code (Phase 4). */
+  onPair?: () => void;
 } = {}) {
   const compact = useCurrentLayout() === 'compact';
   const me = useSession((s) => s.me);
@@ -64,7 +70,14 @@ export function LoginView({
       <PageHost
         name="signin"
         chunk={SIGN_IN}
-        props={{ autoFocus: focus, phone, over, ...(booth ? { onBack: () => setOwn(false) } : {}) }}
+        props={{
+          autoFocus: focus,
+          phone,
+          over,
+          ...(booth ? { onBack: () => setOwn(false) } : {}),
+          ...(!over && onGuest ? { onGuest } : {}),
+          ...(!over && onPair ? { onPair } : {}),
+        }}
       />
     );
   }
@@ -77,8 +90,23 @@ export function LoginView({
         </span>
       </div>
     );
-  if (phone) return <PhoneLoginView />;
-  return <RegularLoginView autoFocus={focus} />;
+  const guestFoot =
+    !over && (onGuest || onPair) ? (
+      <div className="col" style={{ gap: 6, width: '100%', alignItems: 'center' }}>
+        {onGuest && (
+          <button type="button" className="ghost small" data-guest-decks onClick={onGuest}>
+            Continue as guest (saved on this computer)
+          </button>
+        )}
+        {onPair && (
+          <button type="button" className="ghost small" data-pair-open onClick={onPair}>
+            Open with presentation code
+          </button>
+        )}
+      </div>
+    ) : undefined;
+  if (phone) return <PhoneLoginView foot={guestFoot} />;
+  return <RegularLoginView autoFocus={focus} foot={guestFoot} />;
 }
 
 /** The booth computer (design/34 §5): the keypad under its name, or one button where the PIN is switched off. */

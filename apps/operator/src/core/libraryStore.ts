@@ -249,6 +249,18 @@ export class LibraryStore {
     return false;
   }
 
+  /** Seed the library directly from a local GuestBackend snapshot without calling the hub. */
+  seedLocal(snap: LibrarySnapshot): void {
+    const data: LibraryData = {
+      ...snap,
+      playlistFolders: snap.playlistFolders ?? [],
+      settings: withDefaults(snap.settings),
+      jobs: {},
+    };
+    this.early = [];
+    this.set(data, 'hub');
+  }
+
   /**
    * Fetch the hub snapshot. Falls back to the cached copy when the hub cannot be reached. A load asked for while
    * one is on its way runs once more after it, however many ask meanwhile: the read in flight may have left
