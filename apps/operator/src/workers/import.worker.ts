@@ -7,7 +7,8 @@
  * back as JSON bytes (transferred), so the page never serializes it.
  */
 import { loadDeckFaces, type FaceFile } from '@ordo/importers/pptx-faces.ts';
-import { parsePptxScene } from '@ordo/importers/pptx-client.ts';
+import { type ClipTry, clipUses } from '@ordo/importers/pptx-clips.ts';
+import { parsePptxScene, PPTX_CLIENT_LIMITS, type PptxSceneParse } from '@ordo/importers/pptx-client.ts';
 import { fontDecodeClient } from './fontDecodeClient.ts';
 
 export type ImportIn = {
@@ -26,10 +27,17 @@ export type ImportIn = {
    * with them and name them in the scene; absent: no (the parse of 0.14.0).
    */
   embeddedFonts?: true;
+  /**
+   * No hub makes the clips ready (the demo, a computer without its hub): each is tried here (`clipTry.ts`). `convert`: no
+   * service runs, so what needs it is converted too.
+   */
+  clips?: { convert: boolean };
 };
+/** One clip as this browser found it, by `clipKey`; `file`: what was made of it. */
+export type TriedClip = { key: string; try: ClipTry; file?: Blob };
 export type ImportOut =
   | { t: 'progress'; pct: number }
-  | { t: 'done'; scene: ArrayBuffer; ms: number; slides: number }
+  | { t: 'done'; scene: ArrayBuffer; ms: number; slides: number; clips?: TriedClip[] }
   | { t: 'error'; message: string };
 
 const post = (m: ImportOut, transfer: Transferable[] = []) =>
@@ -40,6 +48,25 @@ async function fetchFace(url: string): Promise<Uint8Array | undefined> {
   const r = await fetch(url, { credentials: 'same-origin' });
   if (!r.ok) return undefined;
   return new Uint8Array(await r.arrayBuffer());
+}
+
+/** Every clip the slides use, tried one after the other. */
+async function tried(parse: PptxSceneParse, o: { convert: boolean }): Promise<TriedClip[]> {
+  const uses = [...clipUses(parse.scene.slides)].slice(0, PPTX_CLIENT_LIMITS.clips);
+  if (!uses.length) return [];
+  const { tryClip } = await import('./clipTry.ts');
+  const out: TriedClip[] = [];
+  for (const [i, [key, c]] of uses.entries()) {
+    const zip = parse.zip;
+    if (!zip.has(c.part!)) continue;
+    const blob = await zip.blob(c.part!, PPTX_CLIENT_LIMITS.spillBytes);
+    out.push({
+      key,
+      ...(await tryClip(blob, { kind: c.kind, convert: o.convert, ...(c.trim ? { trim: c.trim } : {}) })),
+    });
+    post({ t: 'progress', pct: 0.6 + (0.4 * (i + 1)) / uses.length });
+  }
+  return out;
 }
 
 self.onmessage = async (ev: MessageEvent<ImportIn>) => {
@@ -58,11 +85,21 @@ self.onmessage = async (ev: MessageEvent<ImportIn>) => {
         loadFaces: (parts, deckFaces) => loadDeckFaces(parts, [...(deckFaces ?? []), ...m.faces], fetchFace),
         ...(fonts ? { embeddedFonts: { decode: fonts.decode } } : {}),
       },
-      (pct) => post({ t: 'progress', pct }),
+      (pct) => post({ t: 'progress', pct: m.clips ? pct * 0.6 : pct }),
     );
+    const clips = m.clips ? await tried(parse, m.clips) : undefined;
     const bytes = new TextEncoder().encode(JSON.stringify(parse.scene));
     const buf = bytes.buffer as ArrayBuffer;
-    post({ t: 'done', scene: buf, ms: Math.round(parse.ms), slides: parse.scene.listed.length }, [buf]);
+    post(
+      {
+        t: 'done',
+        scene: buf,
+        ms: Math.round(parse.ms),
+        slides: parse.scene.listed.length,
+        ...(clips ? { clips } : {}),
+      },
+      [buf],
+    );
   } catch (e) {
     post({ t: 'error', message: (e instanceof Error ? e.message : String(e)).slice(0, 300) });
   } finally {

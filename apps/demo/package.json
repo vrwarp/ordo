@@ -13,6 +13,7 @@
     "@ordo/importers": "workspace:*",
     "@ordo/live-core": "workspace:*",
     "@ordo/live-state": "workspace:*",
+    "@ordo/local-hub": "workspace:*",
     "@ordo/pptx-scene": "workspace:*",
     "@ordo/protocol": "workspace:*",
     "zod": "^4.6.7"

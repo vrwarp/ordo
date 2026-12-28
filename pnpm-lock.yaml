@@ -47,6 +47,9 @@ importers:
       '@ordo/live-state':
         specifier: workspace:*
         version: link:../../packages/live-state
+      '@ordo/local-hub':
+        specifier: workspace:*
+        version: link:../../packages/local-hub
       '@ordo/pptx-scene':
         specifier: workspace:*
         version: link:../../packages/pptx-scene
@@ -96,6 +99,9 @@ importers:
       '@ordo/live-state':
         specifier: workspace:*
         version: link:../../packages/live-state
+      '@ordo/local-hub':
+        specifier: workspace:*
+        version: link:../../packages/local-hub
       '@ordo/pptx-render':
         specifier: workspace:*
         version: link:../../packages/pptx-render
@@ -172,6 +178,9 @@ importers:
       '@ordo/live-state':
         specifier: workspace:*
         version: link:../../packages/live-state
+      '@ordo/local-hub':
+        specifier: workspace:*
+        version: link:../../packages/local-hub
       '@ordo/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -406,6 +415,30 @@ importers:
       '@ordo/protocol':
         specifier: workspace:*
         version: link:../protocol
+
+  packages/local-hub:
+    dependencies:
+      '@ordo/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@ordo/importers':
+        specifier: workspace:*
+        version: link:../importers
+      '@ordo/live-state':
+        specifier: workspace:*
+        version: link:../live-state
+      '@ordo/pptx-scene':
+        specifier: workspace:*
+        version: link:../pptx-scene
+      '@ordo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@ordo/renderer':
+        specifier: workspace:*
+        version: link:../renderer
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/pptx-render:
     dependencies:

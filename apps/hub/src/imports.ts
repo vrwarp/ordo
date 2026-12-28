@@ -29,7 +29,7 @@ import { ToolError } from './media/tools.ts';
 import { baseName, type MediaService } from './media/service.ts';
 import { GOOGLE_FONTS } from './fonts/google.ts';
 import { Pro7Configuration } from './pro7Config.ts';
-import { pro7FontReport } from './pro7Fonts.ts';
+import { pro7FontReport } from '@ordo/local-hub/pro7Fonts.ts';
 import { cpuPool, transferables, WorkerStartError } from './pool.ts';
 import { renderCopyForDocument, sofficeToPdf } from './pptx/fallback.ts';
 import type { DiskFloor } from './diskfloor.ts';

@@ -1,4 +1,4 @@
-import { upload, whileUploading } from '@ordo/client';
+import { demoWithoutHub, upload, whileUploading } from '@ordo/client';
 import type { Font } from '@ordo/domain';
 import type { HubCapabilities, Job } from '@ordo/protocol';
 import { decodesFontsHere, hubHasLibreOffice, keepsSlidesWhole, liftsAnchors } from '../lib/pptxImport.ts';
@@ -27,6 +27,7 @@ export async function sendDocument(
   // playlist is live, and on any failure or timeout the hub parses it (`services/pptxParse.ts`).
   const here = o.fields.some(([k, v]) => k === 'renderer' && v === 'native');
   o.onProgress(here ? 'Reading' : 'Uploading', 0);
+  const alone = demoWithoutHub();
   if (here) {
     const read = {
       file: f,
@@ -40,12 +41,18 @@ export async function sendDocument(
       // C4: the deck's embedded faces decoded here too when the hub says so (its last answer; unknown is no).
       embeddedFonts: decodesFontsHere(o.caps),
       fonts: o.fonts,
-      live: o.live,
+      live: o.live && !alone,
+      // Nobody else makes the clips ready there.
+      ...(alone ? { clips: { convert: !o.live } } : {}),
       onProgress: (pct: number) => o.onProgress('Reading', pct * 0.5),
     };
     // Part of the upload: a booth computer that locked itself meanwhile would refuse the file.
-    const scene = await whileUploading(() => clientScene(read));
-    if (scene) fd.append('clientScene', scene, 'scene.json');
+    const parsed = await whileUploading(() => clientScene(read));
+    if (parsed) fd.append('clientScene', parsed.scene, 'scene.json');
+    if (parsed?.clips) {
+      fd.append('clips', JSON.stringify(parsed.clips.map((c) => ({ key: c.key, try: c.try }))));
+      for (const c of parsed.clips) if (c.file) fd.append(`clip:${c.key}`, c.file);
+    }
     o.onProgress('Uploading', 0.5);
   }
   fd.append('file', f, f.name);

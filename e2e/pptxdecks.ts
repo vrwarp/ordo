@@ -1756,3 +1756,91 @@ export function chartDeck(dir: string): string {
   withPart(parts, 'ppt/charts/chart1.xml', chartXml([...CHART_DECK.values], 'C00000'), CHART_CONTENT_TYPE);
   return zip(parts, join(dir, 'Chart.pptx'));
 }
+
+/** What `speakerDeck` holds, by slide: a talk as a speaker brings it, with what a computer without its hub can and cannot show. */
+export const TALK = {
+  title: 'Walking in the light',
+  /** The speaker's own font, which nobody else has. */
+  font: 'Speaker Hand',
+  slides: [
+    'Walking in the light',
+    'A film',
+    'An old film',
+    'A film on the web',
+    'Part of a film',
+    'A scan',
+    'Go in peace',
+  ],
+} as const;
+
+/** The talk (see `TALK`); `more`: that many slides after it ("Late slide 1" …), as a speaker adds them at the last minute. */
+export function speakerDeck(
+  dir: string,
+  m: ProbeMedia,
+  o: { more?: number; name?: string; first?: string } = {},
+): string {
+  mkdirSync(dir, { recursive: true });
+  const wmv = join(dir, 'old.wmv');
+  ffmpeg(['-f', 'lavfi', '-i', 'color=c=orange:s=320x180:r=25:d=2', '-c:v', 'wmv2', '-c:a', 'wmav2', wmv]);
+  const box = { x: 1.5 * IN, y: 2 * IN, cx: W - 3 * IN, cy: H - 2.5 * IN };
+  const words = (t: string) => textBox(20, t, 0.4 * IN);
+  const [first, film, old, web, part, scan, last] = TALK.slides;
+  const linked = clipSlide(
+    [{ id: 4, kind: 'video', part: 'magenta.mp4', box, timing: { start: 'click' } }],
+    words(web),
+  );
+  linked.rels = linked.rels!.map((r) =>
+    r.target.endsWith('magenta.mp4') ? { ...r, target: 'https://example.com/film.mp4', external: true } : r,
+  );
+  linked.shapes = linked.shapes!.replace(/<p:extLst>.*?<\/p:extLst>/, '');
+  const slides: SlideSpec[] = [
+    {
+      bg: solidBg('24324A'),
+      shapes: textBox(2, o.first ?? first).replace(
+        '</a:solidFill>',
+        `</a:solidFill><a:latin typeface="${TALK.font}"/>`,
+      ),
+    },
+    clipSlide([{ id: 4, kind: 'video', part: 'magenta.mp4', box, timing: { start: 'click' } }], words(film)),
+    clipSlide([{ id: 4, kind: 'video', part: 'old.wmv', box, timing: { start: 'click' } }], words(old)),
+    linked,
+    clipSlide(
+      [
+        {
+          id: 4,
+          kind: 'video',
+          part: 'quarters.mp4',
+          box,
+          trim: { st: 1000, end: 1000 },
+          timing: { start: 'auto', loop: true },
+        },
+      ],
+      words(part),
+      { poster: 'trim-poster.png' },
+    ),
+    {
+      bg: solidBg('24324A'),
+      rels: [imageRel('rIdS', 'scan.tif')],
+      shapes: pic({ id: 3, rId: 'rIdS', ...box }) + words(scan),
+    },
+    { bg: solidBg('24324A'), shapes: textBox(2, last) },
+    ...Array.from(
+      { length: o.more ?? 0 },
+      (_, i): SlideSpec => ({
+        bg: solidBg('4A2432'),
+        shapes: textBox(2, `Late slide ${i + 1}`),
+      }),
+    ),
+  ];
+  const media: Record<string, Uint8Array> = {
+    'ppt/media/poster.png': readFileSync(m.poster),
+    'ppt/media/trim-poster.png': readFileSync(m.trimPoster),
+    'ppt/media/magenta.mp4': readFileSync(m.magenta),
+    'ppt/media/old.wmv': readFileSync(wmv),
+    'ppt/media/quarters.mp4': readFileSync(m.quarters),
+    'ppt/media/scan.tif': enc.encode(
+      'II*\0 a scan of a letter, in a way of writing pictures that no browser reads',
+    ),
+  };
+  return zip(buildDeck({ slides, media }), join(dir, `${o.name ?? TALK.title}.pptx`));
+}

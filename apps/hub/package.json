@@ -17,6 +17,7 @@
     "@ordo/importers": "workspace:*",
     "@ordo/live-core": "workspace:*",
     "@ordo/live-state": "workspace:*",
+    "@ordo/local-hub": "workspace:*",
     "@ordo/pptx-render": "workspace:*",
     "@ordo/pptx-scene": "workspace:*",
     "@ordo/protocol": "workspace:*",
