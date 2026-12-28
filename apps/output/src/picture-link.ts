@@ -994,7 +994,9 @@ export class PictureLink implements PictureClient {
     if (m.phase === 'start')
       this.ws = step(this.ws, { e: 'jobStart', key: m.key, gen: m.gen, now: this.d.now() });
     if (m.phase === 'end' && !m.cancelled) this.ws = step(this.ws, { e: 'jobEnd', gen: m.gen, at: m.at });
-    if (m.phase === 'end') this.jobStopped(m.key, m.gen);
+    // A cancelled picture may settle after its key was sent again and started (a GO back to its cue): the new job runs on.
+    const newer = m.cancelled && (this.liveJobs.get(m.key) ?? m.job) !== m.job;
+    if (m.phase === 'end' && !newer) this.jobStopped(m.key, m.gen);
     if (m.phase === 'end') this.armedEnded(m.key, m.job);
     if (m.phase === 'end') this.liveEnd(m.key, m.job);
     this.pingCheck();

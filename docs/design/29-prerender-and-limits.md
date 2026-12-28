@@ -705,7 +705,8 @@ stay false), so step 2 is the live draw of the slide as the presentation stores 
    then the ping, then the respawn budget (O21, Q149).
 
 Every GO's older jobs (picture and fallback) are canceled; a canceled picture decode frees the asset worker's
-picture slot at once, and its late result is closed and dropped, never shown, so the bitmaps balance (Q151). The newest live GO's fallback ranks first in the asset
+picture slot at once, and its late result is closed and dropped, never shown, so the bitmaps balance (Q151). Its place in the worker's lane and its decode permit are free at once too: the decode
+itself cannot be stopped and settles beside the live one, at most two such decodes at a time (`MAX_LEFT_BEHIND`). The newest live GO's fallback ranks first in the asset
 worker, then its picture, then the next cue's picture. Superseded-unseen (a successor GO before the cue's own 150 ms,
 never drawn) is not a lost GO (Q109.a); everything else is. Rapid GOs on a 2-CPU hub with LibreOffice can still leave a
 cue drawn only by its fallback; the residue is printed by the timing arms and listed in the pull request and in

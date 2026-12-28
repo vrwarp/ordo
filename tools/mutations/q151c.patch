@@ -1,0 +1,15 @@
+q151c: (Q151, arm I) a cancelled picture decode keeps its lane chain and decode permit until it settles, so the live picture after it waits. Red: apps/output/src/asset.worker.test.ts.
+Run: pnpm mutate q151c -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: asset\.worker\.test\.ts > .* > Q151: a live picture is decoded and delivered while the cancelled one before it still decodes
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -386,7 +386,6 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
+     decodePool: decodePoolOf(job),
+     // Q151: a cancelled picture holds neither the chain nor the decode permit for the live one behind it. Its read or
+     // decode cannot be stopped: it settles beside the live one, and only then does the job's span end.
+-    freeOnCancel: true,
+     started: () => {
+       go = run.started();
+     },

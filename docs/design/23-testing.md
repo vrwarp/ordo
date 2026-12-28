@@ -675,6 +675,8 @@ catalog (334 patches at 0.13.0, each naming its red test).
 | J, K, L    | the race's flips scheduled 200 ms late (hub now + 200)                  | fx3                          | e2e    |
 | Q148       | the next cue's live-drawn slide not armed until its picture is held     | q148a, q148b                 | unit   |
 | Q151       | a canceled picture decode keeps its slot; its late bitmap not closed    | q151a, q151b                 | unit   |
+| Q151       | a canceled picture decode keeps its lane; its decodes pile up unbounded | q151c, q151d                 | unit   |
+| Q151       | its late end stops the watch of the same picture sent again             | q151e                        | unit   |
 | O21        | a generation that never beats is never judged SILENT                    | o21                          | unit   |
 | O22        | a stand-in-only GO never replaced while its cue is live (arm L)         | fx4                          | e2e    |
 | O28        | a picture or stand-in not scaled to the window on receipt (per frame)   | o28 (L2), o28u, m17          | both   |

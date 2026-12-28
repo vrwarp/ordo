@@ -57,6 +57,7 @@ import { registerShapeDrawerLoader } from '@ordo/renderer/shape.ts';
 import { LIVE_TRANSIENT_COUNT, warpPictureCounts, warpPicturesMade } from '@ordo/renderer/text/pictures.ts';
 import { liveBentPictures, setLiveBentPictures } from './live-bent.ts';
 import { spriteCache } from '@ordo/renderer/spritecache.ts';
+import { MAX_LEFT_BEHIND } from './lanes.ts';
 import { type PictureJob, SLICE_CAP_MS } from './picture-contract.ts';
 import {
   bentTextPixels,
@@ -3984,22 +3985,59 @@ describe('asset worker: B1 picture jobs', () => {
     expect(liveOpenNow()).toBe(0);
   });
 
+  it('Q151: a live picture is decoded and delivered while the cancelled one before it still decodes', async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    const g = gate();
+    slowDecodes.set('pq151a.png', g.p);
+    try {
+      send({ t: 'picture', job: pic('pq151a', { job: 74 }) });
+      await vi.waitFor(() => expect(decoded).toContain('pq151a.png'));
+      send({ t: 'cancel', keys: ['pq151a'] });
+      send({ t: 'picture', job: pic('pq151b', { job: 75 }) });
+      await vi.waitFor(() =>
+        expect(reps().map((r) => [r.key, r.outcome])).toEqual([['pq151b', 'delivered']]),
+      );
+      // The cancelled decode runs on, and its span says so until it settles.
+      expect(spansOf().map((s) => [s.phase, s.key])).toEqual([
+        ['start', 'pq151a'],
+        ['start', 'pq151b'],
+        ['end', 'pq151b'],
+      ]);
+    } finally {
+      g.open();
+      slowDecodes.delete('pq151a.png');
+    }
+    await vi.waitFor(() =>
+      expect(spansOf().at(-1)).toMatchObject({ phase: 'end', key: 'pq151a', cancelled: true }),
+    );
+    expect(bitmapsMade.filter((b) => b.tag === 'pq151a.png').every((b) => b.closed)).toBe(true);
+    expect(rendered.map((r) => r.msg.key)).toEqual(['pq151b']);
+    expect(liveOpenNow()).toBe(0);
+  });
+
   it('a live picture its lane drops while it queues behind a cancelled decode leaves no live job open (GateFix13)', async () => {
     rendered.length = 0;
     replies.length = 0;
     const g = gate();
-    slowDecodes.set('pg13a.png', g.p);
+    const older = Array.from({ length: MAX_LEFT_BEHIND }, (_, i) => `pg13o${i}`);
+    for (const k of [...older, 'pg13a']) slowDecodes.set(`${k}.png`, g.p);
     try {
+      // As many cancelled decodes as may settle beside the lane: the next cancelled one keeps the lane.
+      for (const [i, k] of older.entries()) {
+        send({ t: 'picture', job: pic(k, { job: 60 + i }) });
+        await vi.waitFor(() => expect(decoded).toContain(`${k}.png`));
+        send({ t: 'cancel', keys: [k] });
+      }
       send({ t: 'picture', job: pic('pg13a', { job: 72 }) });
       await vi.waitFor(() => expect(decoded).toContain('pg13a.png'));
-      // Q151: the cancelled decode frees the picture slot at once; its lane job runs on until the decode settles.
       send({ t: 'cancel', keys: ['pg13a'] });
       // The next live picture takes the slot; its lane job queues behind the cancelled decode, and is dropped there.
       send({ t: 'picture', job: pic('pg13b', { job: 73 }) });
       send({ t: 'cancel', keys: ['pg13b'] });
     } finally {
       g.open();
-      slowDecodes.delete('pg13a.png');
+      for (const k of [...older, 'pg13a']) slowDecodes.delete(`${k}.png`);
     }
     await vi.waitFor(() => expect(spansOf().map((s) => [s.phase, s.key])).toContainEqual(['end', 'pg13a']));
     await new Promise((r) => setTimeout(r, 20));

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { Cancelled, type LaneJob, Lanes, type LanesOptions, RANK, type Steps, laneOf } from './lanes.ts';
+import {
+  Cancelled,
+  type LaneJob,
+  Lanes,
+  type LanesOptions,
+  MAX_LEFT_BEHIND,
+  RANK,
+  type Steps,
+  laneOf,
+} from './lanes.ts';
 
 /*
  * The raster lanes with fakes (design/27 §7.5): a task poster whose tasks run only when the test says, a
@@ -563,6 +572,93 @@ describe('raster lanes: named decode pools (B1, design/29 §1.6)', () => {
       'decoded a',
       'end a ran=true cancelled=true',
     ]);
+  });
+
+  describe('freeOnCancel (Q151: a cancelled picture holds nothing up)', () => {
+    /** Picture jobs of one chain whose decodes settle when the test says. */
+    function pictures() {
+      const h = harness({ pools: { picture: 1 } });
+      const events: string[] = [];
+      const holds = new Map<string, () => void>();
+      const push = (k: string, o: Partial<LaneJob> = {}) =>
+        h.lanes.push({
+          key: k,
+          chain: 'picture',
+          rank: RANK.live,
+          decodePool: 'picture',
+          freeOnCancel: true,
+          started: () => events.push(`start ${k}`),
+          settled: (r) => events.push(`end ${k} ran=${r.ran} cancelled=${r.cancelled}`),
+          run: async (s) => {
+            await s.decode(() => {
+              events.push(`decode ${k}`);
+              return new Promise<void>((r) => holds.set(k, r));
+            });
+          },
+          ...o,
+        });
+      /** What happened since the last call. */
+      const since = async () => {
+        await h.drain();
+        return events.splice(0);
+      };
+      return { h, push, since, open: (k: string) => holds.get(k)!() };
+    }
+
+    it('the next job of its chain starts and decodes at once; the cancelled one is settled only when its decode is', async () => {
+      const t = pictures();
+      t.push('a');
+      t.push('b');
+      expect(await t.since()).toEqual(['start a', 'decode a']);
+      t.h.lanes.cancel(['a']);
+      expect(await t.since(), 'b waits for neither the chain nor the permit').toEqual([
+        'start b',
+        'decode b',
+      ]);
+      expect(t.h.lanes.size, 'a still counts until it settles').toBe(2);
+      // a's late end gives nothing back a second time: c waits for b, in the chain and for the one permit.
+      t.push('c');
+      t.push('d', { chain: 'other' });
+      t.open('a');
+      expect(await t.since()).toEqual(['start d', 'end a ran=true cancelled=true']);
+      expect(t.h.lanes.decodingIn('picture')).toBe(1);
+      t.open('b');
+      const after = await t.since();
+      expect(after).toContain('end b ran=true cancelled=false');
+      expect(after.filter((e) => e.startsWith('decode'))).toHaveLength(1);
+      expect(t.h.lanes.peakOf('picture')).toBe(1);
+      expect(t.h.errors).toEqual([]);
+    });
+
+    it('at most MAX_LEFT_BEHIND settle beside the running one: a further cancelled job keeps its chain until one has', async () => {
+      const t = pictures();
+      const n = MAX_LEFT_BEHIND + 1;
+      for (let i = 0; i < n; i++) {
+        t.push(`p${i}`);
+        expect(await t.since()).toEqual([`start p${i}`, `decode p${i}`]);
+        t.h.lanes.cancel([`p${i}`]);
+      }
+      t.push('last');
+      expect(await t.since(), 'the burst does not pile up decodes').toEqual([]);
+      t.open('p0');
+      expect(await t.since()).toEqual(['end p0 ran=true cancelled=true', 'start last', 'decode last']);
+      for (let i = 1; i < n; i++) t.open(`p${i}`);
+      t.open('last');
+      await t.h.lanes.idle();
+      expect(t.h.lanes.size).toBe(0);
+      expect(t.h.lanes.decodingIn('picture')).toBe(0);
+    });
+
+    it('bulk work still waits for a job left behind, and the same key may run again beside it', async () => {
+      const t = pictures();
+      t.push('a');
+      await t.since();
+      t.h.lanes.cancel(['a']);
+      t.push('warm', { chain: 'warm', rank: RANK.bulk, decodePool: undefined });
+      expect(await t.since()).toEqual([]);
+      t.push('a');
+      expect(await t.since()).toEqual(['start a', 'decode a']);
+    });
   });
 
   it('reports progress after every slice (its duration) and every settled decode, between pieces of work', async () => {

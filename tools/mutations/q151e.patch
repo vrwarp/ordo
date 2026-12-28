@@ -1,0 +1,16 @@
+q151e: (Q151) the late end of a cancelled picture stops the watchdog's count of the same key sent again and running (a GO back). Red: apps/output/src/picture-link.test.ts.
+Run: pnpm mutate q151e -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: picture-link\.test\.ts > .* > Q151: a cancelled picture's late end does not stop the watch of the same key sent again .*
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -996,7 +996,7 @@ export class PictureLink implements PictureClient {
+     if (m.phase === 'end' && !m.cancelled) this.ws = step(this.ws, { e: 'jobEnd', gen: m.gen, at: m.at });
+     // A cancelled picture may settle after its key was sent again and started (a GO back to its cue): the new job runs on.
+     const newer = m.cancelled && (this.liveJobs.get(m.key) ?? m.job) !== m.job;
+-    if (m.phase === 'end' && !newer) this.jobStopped(m.key, m.gen);
++    if (m.phase === 'end') this.jobStopped(m.key, m.gen);
+     if (m.phase === 'end') this.armedEnded(m.key, m.job);
+     if (m.phase === 'end') this.liveEnd(m.key, m.job);
+     this.pingCheck();

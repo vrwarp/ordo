@@ -1,0 +1,16 @@
+q151d: (Q151) cancelled picture decodes settle beside the live one without bound: a held-down key piles them up. Red: apps/output/src/lanes.test.ts.
+Run: pnpm mutate q151d -- npx vitest run apps/output/src/lanes.test.ts
+Expect: lanes\.test\.ts > .* > at most MAX_LEFT_BEHIND settle beside the running one: .*
+
+diff --git a/apps/output/src/lanes.ts b/apps/output/src/lanes.ts
+--- a/apps/output/src/lanes.ts
++++ b/apps/output/src/lanes.ts
+@@ -300,7 +300,7 @@ export class Lanes {
+     let freed = false;
+     for (const chain of this.chains.values()) {
+       const e = chain.running;
+-      if (!e?.cancelled || !e.job.freeOnCancel || this.leftBehind.size >= MAX_LEFT_BEHIND) continue;
++      if (!e?.cancelled || !e.job.freeOnCancel) continue;
+       this.leftBehind.add(e);
+       chain.running = undefined;
+       this.returnPermit(e);

@@ -28,7 +28,10 @@ import { SLICE_CAP_MS } from './picture-contract.ts';
  *   never more than one frame late while a slide decodes; `asset.lanes.browser.test.ts`). Nothing preempts a
  *   slice that runs: slices are kept short instead (pictures are prepared in bands, `preparePictureSteps`).
  * - **Cancellation.** `cancel(keys)` drops queued jobs and makes running ones throw `Cancelled` at their next
- *   slice or `check()`; they unwind through their `finally` blocks (unpinning, closing what they decoded).
+ *   slice or `check()`; they unwind through their `finally` blocks (unpinning, closing what they decoded). A read
+ *   or a decode already running cannot be stopped, so a cancelled job holds its chain and its decode permit until
+ *   that settles; a job marked `freeOnCancel` (a B1 picture, Q151) gives both back at once and settles beside the
+ *   next one, at most `MAX_LEFT_BEHIND` of them at a time.
  * - **Timing.** Per job: the time it waited (in its queue, for its fonts, for its turns), the time its slices
  *   ran on this thread, the number of slices and the longest one. The asset worker reports them with each
  *   result, and the link keeps per-lane percentiles (`lane-stats.ts`).
@@ -109,6 +112,11 @@ export type LaneJob = {
   /** The decode permit pool (`LanesOptions.pools`); absent: 'general'. */
   decodePool?: string;
   run(steps: Steps): Promise<void>;
+  /**
+   * When cancelled while it runs, its chain and its decode permit are free at once: the next job of the chain does not
+   * wait for a read or a decode nobody wants. Only for a job that touches nothing shared once it is cancelled.
+   */
+  freeOnCancel?: boolean;
   /** Called once, right before `run` (the job really starts: not when it is queued). */
   started?: () => void;
   /** Called once when the job is cancelled, queued or running (a B1 picture aborts its hub read). */
@@ -122,6 +130,12 @@ export type LaneJob = {
 
 /** The default decode pool. */
 export const GENERAL_POOL = 'general';
+
+/**
+ * Cancelled `freeOnCancel` jobs that may still be settling at once: with the pool's own, the most picture decodes side
+ * by side in a burst of GOs (a held-down key). One more keeps its chain until one of them has settled.
+ */
+export const MAX_LEFT_BEHIND = 2;
 
 type Entry = {
   job: LaneJob;
@@ -137,6 +151,8 @@ type Entry = {
   /** When the slice running now started (-1: none runs), and its label. */
   sliceAt: number;
   sliceLabel: string;
+  /** Its running decode holds a permit of its pool. */
+  permit: boolean;
 };
 
 type Waiter = { e: Entry; at: number; resolve: () => void; reject: (err: Error) => void };
@@ -180,6 +196,8 @@ function defaultPost(): (fn: () => void) => void {
 export class Lanes {
   private chains = new Map<string, Chain>();
   private waiters: Waiter[] = [];
+  /** Cancelled `freeOnCancel` jobs that gave their chain back and have not settled yet. */
+  private leftBehind = new Set<Entry>();
   /** A slice was granted and has not ended. */
   private busy = false;
   private pumpPosted = false;
@@ -223,6 +241,7 @@ export class Lanes {
       over: 0,
       sliceAt: -1,
       sliceLabel: '',
+      permit: false,
     };
     let chain = this.chains.get(job.chain);
     if (!chain) this.chains.set(job.chain, (chain = { queue: [] }));
@@ -271,8 +290,36 @@ export class Lanes {
     }
     this.decodeWaiters = leftDecodes;
     for (const e of dropped) this.ended(e, false);
+    this.leaveBehind();
     this.settle();
     return n;
+  }
+
+  /** Free the chain and the decode permit of each cancelled running `freeOnCancel` job, up to MAX_LEFT_BEHIND. */
+  private leaveBehind(): void {
+    let freed = false;
+    for (const chain of this.chains.values()) {
+      const e = chain.running;
+      if (!e?.cancelled || !e.job.freeOnCancel || this.leftBehind.size >= MAX_LEFT_BEHIND) continue;
+      this.leftBehind.add(e);
+      chain.running = undefined;
+      this.returnPermit(e);
+      freed = true;
+    }
+    if (freed) this.startWaiting();
+  }
+
+  /** Start what may start now: the chains' next jobs (bulk work may have waited for others), and decodes. */
+  private startWaiting(): void {
+    for (const c of this.chains.values()) this.start(c);
+    this.grantDecodes();
+  }
+
+  private returnPermit(e: Entry): void {
+    if (!e.permit) return;
+    e.permit = false;
+    const pool = this.poolOf(e);
+    this.decoding.set(pool, this.decodingIn(pool) - 1);
   }
 
   /** The most decodes at once so far in the 'general' pool (tests and the bench). */
@@ -285,14 +332,14 @@ export class Lanes {
     return this.peaks.get(pool) ?? 0;
   }
 
-  /** Decodes running now in a pool. */
+  /** Decodes holding a permit of a pool now (not those of jobs left behind by a cancel). */
   decodingIn(pool: string): number {
     return this.decoding.get(pool) ?? 0;
   }
 
   /** Jobs queued or running. */
   get size(): number {
-    let n = 0;
+    let n = this.leftBehind.size;
     for (const c of this.chains.values()) n += c.queue.length + (c.running ? 1 : 0);
     return n;
   }
@@ -337,6 +384,7 @@ export class Lanes {
   }
 
   private interactiveBusy(): boolean {
+    for (const e of this.leftBehind) if (e.job.rank < RANK.bulk) return true;
     for (const c of this.chains.values()) {
       if (c.running && c.running.job.rank < RANK.bulk) return true;
       if (c.queue.some((e) => e.job.rank < RANK.bulk)) return true;
@@ -377,12 +425,13 @@ export class Lanes {
     } catch (err) {
       if (!(err instanceof Cancelled)) this.onError(err, e.job);
     } finally {
-      chain.running = undefined;
+      const left = this.leftBehind.delete(e);
+      // A job left behind gave its chain back already: another may run there.
+      if (!left) chain.running = undefined;
       this.ended(e, ran);
+      if (left) this.leaveBehind();
       this.start(chain);
-      // Bulk work waiting for the interactive jobs may start now, and its decodes.
-      for (const c of this.chains.values()) this.start(c);
-      this.grantDecodes();
+      this.startWaiting();
       this.settle();
     }
   }
@@ -437,7 +486,6 @@ export class Lanes {
         if (e.cancelled) throw new Cancelled();
       },
       decode: async <T>(fn: () => Promise<T>): Promise<T> => {
-        const pool = this.poolOf(e);
         await this.decodePermit(e);
         const t0 = this.now();
         let ran = false;
@@ -446,7 +494,7 @@ export class Lanes {
           ran = true;
           return await fn();
         } finally {
-          this.decoding.set(pool, this.decodingIn(pool) - 1);
+          this.returnPermit(e);
           if (ran)
             this.onProgress?.('decode', this.now() - t0, { key: e.job.key, label: '', rank: e.job.rank });
           this.grantDecodes();
@@ -531,6 +579,7 @@ export class Lanes {
       const pool = this.poolOf(w.e);
       const n = this.decodingIn(pool) + 1;
       this.decoding.set(pool, n);
+      w.e.permit = true;
       if (n > (this.peaks.get(pool) ?? 0)) this.peaks.set(pool, n);
       w.resolve();
     }

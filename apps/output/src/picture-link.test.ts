@@ -7,6 +7,7 @@ import {
   ADMIT_WINDOW_MS,
   type FlipCue,
   type FromRenderPicture,
+  type JobSpan,
   type LinkTraceRecord,
   PING_CONFIRM_MS,
   RANK_LIVE_FALLBACK,
@@ -1117,6 +1118,37 @@ describe.each<Pair>(['fake', 'real'])(
         expect.objectContaining({ why: 'hung', gen: 3, outcome: 'confirmed', waitMs: PING_CONFIRM_MS }),
       ]);
       expect(t.records('stall')).toEqual([expect.objectContaining({ why: 'hung', gen: 3, go: 1 })]);
+    });
+
+    it("Q151: a cancelled picture's late end does not stop the watch of the same key sent again and running (a GO back)", () => {
+      const t = rig({ dur: () => 5000 });
+      t.watch();
+      t.go(1);
+      const first = (t.sends('picture').at(-1) as Extract<ToAsset, { t: 'picture' }>).job;
+      t.go(2);
+      t.go(1);
+      const again = (t.sends('picture').at(-1) as Extract<ToAsset, { t: 'picture' }>).job;
+      expect([again.key, again.job > first.job]).toEqual([first.key, true]);
+      const started = () => (t.pl as unknown as { ws: { started: string[] } }).ws.started;
+      const span = (o: Partial<JobSpan>) =>
+        t.pl.onSpan({
+          t: 'span',
+          phase: 'start',
+          key: again.key,
+          job: again.job,
+          kind: 'picture',
+          role: 'live',
+          lane: 'picture',
+          pool: 'picture',
+          gen: again.gen,
+          at: 0,
+          ...o,
+        });
+      span({});
+      span({ phase: 'end', job: first.job, cancelled: true });
+      expect(started()).toContain(again.key);
+      span({ phase: 'end' });
+      expect(started()).not.toContain(again.key);
     });
 
     it('Q146: HUNG is cancelled by a pong that names the live job running with recent progress (the link had not received it)', () => {
