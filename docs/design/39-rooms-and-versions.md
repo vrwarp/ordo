@@ -1,7 +1,7 @@
 # Design 39: Several services and many people at once (plan)
 
 Status: **step 0 is built** (0.35.0; the owner, 2026-12-27: "It should start on the safety fixes"). The rest is a **plan**,
-revised on 2026-12-28 after talking it through with the owner: pinned versions in place of the lock, and rooms. Practice is left out for now (§9). Written
+revised on 2026-12-28 after talking it through with the owner: pinned versions in place of the lock, and rooms. §2 has the Sunday it is checked against. Written
 2026-12-27 from the code at 0.34.0, which is what "today" means in §2 to §7 unless it says otherwise. §10 has what is decided and what is open.
 
 How each claim about today was checked: **[ran]** two operator sessions against a real test hub, over its HTTP and WebSocket
@@ -15,7 +15,7 @@ API (not through the browser UI); **[read]** from the code. Nothing here was tri
   first one's service: Next, Clear, Launch, mute, End service.
 - **Pinned versions replace the lock.** A running service uses the versions it started with, and those cannot disappear while it needs
   them. Everybody else goes on editing. The lock (ADR 0007) goes.
-- **A room is a set-up with its own live service:** its screens, its sound, its lighting. "9:00", "11:00", "Chapel" and "Retreat" can
+- **A room is a set-up with its own live service:** its screens, its sound, its lighting. "English", "Chinese", "Chinese practice" and "Youth retreat" can
   each be one, also when they never run at the same time. Monitors, MIDI ports and the preview speakers belong to a _computer_.
 - **History has holes where many people share things:** media, and "what did we actually run". Pins fill the second.
 
@@ -40,14 +40,33 @@ Weighed by how often it happens, how bad it is when it fails, and how far today 
 
 J5 is why the unit is a room and not a browser. Were a service tied to one browser, a spare could not take it over.
 
-What this church does, from the owner (2026-12-28). It adds two journeys that must work and says how often J1 happens:
+### This church's Sunday
 
-| #   | Journey                                                                                                                     | Today                                                                                                          |
-| --- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| J16 | (Left for later, §9) **A band practises in another space, on its own computer, while a service runs.** Often with its songs | **No.** Practice would have to go live, which one hub allows once. The songs of the running service are locked |
-| J17 | **A retreat runs its own services, a few times a year**, on another computer, maybe with poor internet                      | Only with a hub of its own                                                                                     |
-| J18 | **Services with their own computer accounts** each keep their own set-up, also when they do not overlap                     | No. One set of screens, looks and volume for all of them                                                       |
-| J19 | Later: iPads follow a retreat or a service. Today it is one person at one computer                                          | Stage and phones follow the one service                                                                        |
+From the owner (2026-12-28). **This is the plan's main test:** each step says what it changes in this table. Assumed: a congregation goes live
+when its pre-service starts, and the two share some songs.
+
+| Time  | What happens                                                        | Today                                                            | With the plan                                                       |
+| ----- | ------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 7:30  | English practice                                                    | Nothing is live, so everything can be edited                     | The same                                                            |
+| 9:00  | English pre-service goes live; the service is 9:30 to 10:45         | Its songs and decks lock for everyone, and imports are refused   | English keeps its versions, nobody is refused (step 1)              |
+| 10:00 | **Chinese practice, in another physical room on its own computer**  | Cannot go live while English is, nor change a song the two share | Edits anything (step 1) and goes live in its own room (step 2)      |
+| 10:15 | New slides arrive for the Chinese service                           | The import is refused until English ends                         | Imported at once, slowly (step 1)                                   |
+| 10:45 | English ends. The sanctuary computer changes to the Chinese account | Ten minutes, with English's screens, looks and volume still set  | The account opens with its own set-up (step 2)                      |
+| 10:55 | Chinese pre-service goes live; the service is 11:15 to 12:30        | If nobody ended English, that comes first                        | It is reminded of English and goes live, with what practice changed |
+
+**A few times a year** a youth retreat has a service that overlaps one of these, on its own computer and maybe with poor internet. Today that takes a hub of its own.
+With the plan it is a room set to "This computer only" (§4, step 2).
+
+| Room             | Where          | Computer                                | Usually            |
+| ---------------- | -------------- | --------------------------------------- | ------------------ |
+| English          | Sanctuary      | The sanctuary's, in the English account | Shared             |
+| Chinese          | Sanctuary      | The sanctuary's, in the Chinese account | Shared             |
+| Chinese practice | Practice space | Its own                                 | Shared             |
+| Youth retreat    | Away           | Its own                                 | This computer only |
+
+English and Chinese share equipment (§4); the others share none. From 10:00 to 10:55 is the busiest time: a live service, a practice, late slides and the change-over.
+
+Later, iPads follow a service or a practice. Today it is one person at one computer.
 
 ### Should work
 
@@ -92,24 +111,24 @@ After B replaces A's service, A's decks are also unlocked while A still believes
 
 ## 4. The model: church, room, computer, person
 
-| Level        | What it is                                                   | Examples                                                |
-| ------------ | ------------------------------------------------------------ | ------------------------------------------------------- |
-| **Church**   | What everybody shares                                        | Library, playlists, looks, themes, media, people        |
-| **Room**     | A set-up with its own service. At most one service at a time | Chapel, 9:00, 11:00, Retreat: screens, speakers, volume |
-| **Computer** | One browser in one computer account, set to a room           | Monitors, MIDI ports, Stream Deck, preview speakers     |
-| **Person**   | Whoever is signed in                                         | Name, access, drafts                                    |
+| Level        | What it is                                                   | Examples                                             |
+| ------------ | ------------------------------------------------------------ | ---------------------------------------------------- |
+| **Church**   | What everybody shares                                        | Library, playlists, looks, themes, media, people     |
+| **Room**     | A set-up with its own service. At most one service at a time | English, Chinese, Retreat: screens, speakers, volume |
+| **Computer** | One browser in one computer account, set to a room           | Monitors, MIDI ports, Stream Deck, preview speakers  |
+| **Person**   | Whoever is signed in                                         | Name, access, drafts                                 |
 
 - **A church with one room never sees the word.** The upgrade makes one room out of what is there. The room picker
   and names appear with the second.
 - **A room need not be a place.** Services that share a building but have their own computer accounts can be a room each: to ordo each account is
   a computer of its own already. Whoever switches accounts switches rooms with it.
-- **Rooms that share equipment** are marked so. Going live in one while another is still live then asks: "9:00 is still live. End it?" It is a
+- **Rooms that share equipment** are marked so. Going live in one while another is still live then asks: "English is still live. End it?" It is a
   reminder and refuses nothing. Left alone, a forgotten service could go on playing sound or sending lighting cues from a loop.
 - **A computer is told its room once** and remembers it. A booth computer (`booth_computers`, design/34 §5) keeps it on the hub.
   Without accounts it is in the browser, and is asked again when the browser's data is cleared.
 - **A screen belongs to a room**, so its link says which service it shows, whatever computer opened it.
-- **A playlist may be live in two rooms.** With pins each has its own copy, and what is changed live is merged back (step 0). So 9:00 left
-  running does not stop 11:00 from using the same playlist.
+- **A playlist may be live in two rooms.** With pins each has its own copy, and what is changed live is merged back (step 0). So a practice
+  left running does not stop the service from using the same playlist.
 - **A room is not a permission.** Whoever may run services may run any room, after choosing it on purpose. This guards
   against accidents. The hub checks by room from the start, so a rule per room can come later without changing the model.
 
@@ -187,10 +206,12 @@ needs a pin.
 | Looks                             | In its own copy, but screens prefer the current settings                                   | Screens use the copy's                                 |
 
 - **A pin is made at Go live**, never while planning: until then a playlist means the newest version of everything.
-- **Editing** goes to the library. The editor says: "9:00 is showing an earlier version. Your changes are for next time." with a link to the live
+- **Editing** goes to the library. The editor says: "English is showing an earlier version. Your changes are for next time." with a link to the live
   text fix of [ADR 0015](../adr/0015-closed-manifest-live-adjustments.md) for whoever runs that service.
 - **Deleting** works as well. The thing leaves the library, and its files and pinned versions stay until nothing pins them.
-- **Imports** wait their turn instead of being refused (J9). Heavy jobs can already be held during a service (`jobs.ts`, `pacing`).
+- **Imports run during a service** instead of being refused (J9), one at a time and at the lowest priority. Waiting for the end would be hardly better: slides sent at
+  10:15 are needed at 10:55, and with several rooms something may always be live. Today they are refused (`assertNotLive`), and heavy jobs are held during a service
+  when Phones is on (`pacing.ts`); that hold must not catch imports. Whether a GO stays on time meanwhile has to be measured on the NAS. If not, they wait after all.
 - **Cleaning up** skips what is pinned: the pruning of old versions (decks, playlists, themes, settings) and the collection of files.
 - **A forgotten service** costs disk space and stops nobody.
 - **Words fixed live** are merged into the newest version at the end, by the hub, comparing three versions. Step 0 built this; it is what made the lock removable.
@@ -313,11 +334,12 @@ _Done:_ each guard has a test with two operator sessions (`apps/hub/test/guard-r
 2. Pruning and collection skip what is pinned, on the hub with one process and with two.
 3. The lock goes: saves, trims and deletes are accepted, and the pages say which version a service is showing.
 4. Screens use the looks the service started with, with "Show it now".
-5. Imports wait instead of being refused.
+5. Imports run during a service, slowed down, with a GO's delay measured while one runs.
 6. An ADR in place of ADR 0007's lock.
 
 _Done when_ a song and a look are edited, a clip trimmed and another deleted while they are in a running service; no screen changes, also after a screen, the
-hub and the booth computer were restarted; a live fix and the edit both survive End service; and everything unpinned is cleaned up afterwards.
+hub and the booth computer were restarted; a PowerPoint sent meanwhile can be used before the service ends;
+a live fix and the edit both survive End service; and everything unpinned is cleaned up afterwards.
 
 ### Step 2: rooms (large)
 
@@ -329,7 +351,7 @@ hub and the booth computer were restarted; a live fix and the edit both survive 
 6. Shared or This computer only (§4), and hand-back by room.
 
 _Done when_, in an end-to-end test, two browsers run two services with one song in common for ten minutes, through Next, mute, Launch, a look edit and a hub restart, and
-neither sees anything of the other; a spare computer takes over one of them with its own monitors; a service on This computer only runs through an hour without
+neither sees anything of the other; the Sunday of §2 runs from 9:00 to 10:55 in order, with the practice left running and its edits in the Chinese service; a spare computer takes over one of them with its own monitors; a service on This computer only runs through an hour without
 internet and its fixes arrive afterwards; and a church with one room sees no difference.
 
 ### Step 3: history that answers questions (medium)
@@ -345,8 +367,9 @@ prepare.
 
 ### Not in the plan
 
-**Practice** (J16; the owner, 2026-12-28: "we can figure that out later"). What was agreed so far: it is not a service, because changes to words and order must
-show at once. Pinned versions already let a band edit a song that a running service shows.
+**A practice mode.** Practice is a room like any other. What stays clumsy is that its screens keep the versions it went live with, so an edit
+shows after End and Go live, or as a live fix. If that is missed, **Update to latest** in a live service is the small answer: a show in Decks has it
+already (`updateShow`, `carry.ts`), and it would also serve slides that arrive after pre-service has begun.
 
 Permission per room, roles for a second operator, rooms that join, a logo for each room, CCLI reports. All of them fit on top.
 
@@ -358,7 +381,7 @@ Permission per room, roles for a second operator, rooms that join, a logo for ea
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | Rooms?                                          | Yes, also for services that do not overlap. Each has its own computer account                     |
 | May decks be edited while a service shows them? | Yes: pinned versions instead of a lock. This reverses ADR 0007, where the venue chose a hard lock |
-| Is practice a service?                          | No. How it works is for later                                                                     |
+| How does the Chinese practice run?              | As a room of its own: another physical room, another computer. A practice mode is for later       |
 | iPads?                                          | Following is wanted later. Today it is one person at one computer                                 |
 
 **Proposed**, and used unless the owner says otherwise:
@@ -373,6 +396,7 @@ Permission per room, roles for a second operator, rooms that join, a logo for ea
 
 ## 11. Not known yet
 
+- Whether an import during a service delays a slide on the NAS.
 - How long a Go live holds the thread on the NAS, and how the hub's memory does with two or three large services.
 - How many screens one hub serves well. Two rooms double the sockets; the known measurement is for twenty windows connecting at once.
 - How good the internet at a retreat is, and whether iPads have to follow there without it. That would take a hub at the retreat.
