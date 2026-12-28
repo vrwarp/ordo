@@ -7,8 +7,11 @@ export { mergePro7Fonts } from './font-usage.ts';
 export {
   importPro7,
   isPlaylistCandidate,
+  pro7PlaylistId,
   pro7UrlPath,
   sectionLabelFor,
+  serviceDateOf,
+  updatedPro7Playlist,
   PRO7_MEDIA_PREFIX,
   type ImportLogEntry,
   type ImportLogLevel,

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { copyFileSync, mkdirSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { newId, type Playlist, type Presentation, slideContent, type TextObject } from '@ordo/domain';
-import { readZip, remapMediaIds } from '@ordo/importers';
+import { pro7Type, readZip, remapMediaIds } from '@ordo/importers';
 import type { Job } from '@ordo/protocol';
 import JSZip from 'jszip';
 import pptxgen from 'pptxgenjs';
@@ -221,6 +221,65 @@ describe('ProPresenter 7 import', () => {
     fd.append('file', new Blob(['not a propresenter file']), 'notes.txt');
     const res = await ed.fetch('/import/pro7', { method: 'POST', body: fd });
     expect(res.status).toBe(415);
+  });
+});
+
+describe('the same .proPlaylist imported again', () => {
+  const bundle = () => {
+    const T = pro7Type('rv.data.PlaylistDocument');
+    const node = (id: string, name: string) => ({
+      uuid: { string: id },
+      name,
+      type: 'TYPE_PLAYLIST',
+      items: { items: [{ uuid: { string: `${id}-H` }, name: 'Worship', header: {} }] },
+    });
+    const playlists = [node('A', '20240107'), node('B', '20240329 Good Friday')];
+    const folder = { name: '2024', type: 'TYPE_GROUP', playlists: { playlists } };
+    const rootNode = { type: 'TYPE_ROOT', playlists: { playlists: [folder] } };
+    const data = T.encode(T.fromObject({ type: 'TYPE_PRESENTATION', rootNode })).finish();
+    return new JSZip().file('data', data).generateAsync({ type: 'uint8array' });
+  };
+
+  it('updates its playlists, and a job that goes on after a crash skips those it had', async () => {
+    const h = await startHub({ dataDir: tempDir() });
+    try {
+      const dir = join(h.dir, 'import');
+      mkdirSync(dir, { recursive: true });
+      const path = join(dir, '2024.proPlaylist');
+      writeFileSync(path, await bundle());
+      const c = await login(h.url, EDIT_PIN);
+      const run = async () => {
+        const job = await c.json<Job>('/import/pro7', { method: 'POST', json: { path } });
+        await h.jobs.idle();
+        const done = await c.json<Job>(`/jobs/${job.id}`);
+        expect(done.state, done.error).toBe('done');
+        expect(done.result).toMatchObject({ playlists: 2 });
+        return h.lib.playlists.list().filter((p) => p.name.startsWith('2024 / '));
+      };
+      const first = await run();
+      expect(first.map((p) => [p.name, p.serviceDate])).toEqual([
+        ['2024 / 20240107', '2024-01-07'],
+        ['2024 / 20240329 Good Friday', '2024-03-29'],
+      ]);
+      const [a, b] = first as [Playlist, Playlist];
+      await c.json(`/playlists/${a.id}`, {
+        method: 'PUT',
+        json: { ...a, serviceDate: '2024-01-06', serviceTime: '18:00' },
+      });
+      const again = await run();
+      expect(again.map((p) => [p.id, p.rev, p.serviceDate, p.serviceTime])).toEqual([
+        [a.id, 3, '2024-01-06', '18:00'],
+        [b.id, 2, '2024-03-29', undefined],
+      ]);
+      expect(again.map((p) => p.items)).toEqual(first.map((p) => p.items));
+
+      const done = { media: {}, presentations: {}, playlists: { [a.id]: a.id } };
+      h.jobs.enqueue('pro7-import', { path, name: '2024', done }, 'light');
+      await h.jobs.idle();
+      expect([a, b].map((p) => h.lib.playlists.rev(p.id))).toEqual([3, 3]);
+    } finally {
+      await h.cleanup();
+    }
   });
 });
 

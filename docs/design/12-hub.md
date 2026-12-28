@@ -590,7 +590,11 @@ crash or restart; `document` records the stored page images the same way; `pptx-
 [picture part, media id] pairs and the presentation id it chose before saving, so a re-run reuses the
 stored pictures and never saves a second presentation. ProPresenter
 presentations and playlists are saved under their ProPresenter UUIDs, so importing the same
-library twice updates the earlier copies instead of duplicating them. `POST /import/pro7` takes a zip, a single
+library twice updates the earlier copies instead of duplicating them. With accounts, a presentation that is a
+person's by now stays, and the import saves its own under a new id. A playlist has no owner (it is always Booth's), so
+an import updates it whoever changed it; what it was is in its history. Only an id in the trash, or of a
+playlist somebody made themselves, is left alone: the import uses `<id>-again-2` (3, ...), and finds that one the
+next time. `POST /import/pro7` takes a zip, a single
 `.pro`, `.proPlaylist` or `.probundle` upload, or a NAS path naming a folder or one such file or a library
 zip (any other file 415); a single document is stat-ed before it is read and refused past 64 MB (413,
 by the route and again by the job, as the zip and folder readers treat a file that size as media, not a

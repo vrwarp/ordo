@@ -97,6 +97,11 @@ export class PlaylistHistory {
       .get(id, rev) as Row | undefined;
   }
 
+  /** Who saved the first version; null: nobody said. undefined: it is not kept any more. */
+  firstBy(id: string): string | null | undefined {
+    return this.row(id, 1)?.saved_by;
+  }
+
   /** The versions, newest first. */
   list(id: string): RevisionInfo[] {
     const rows = this.db

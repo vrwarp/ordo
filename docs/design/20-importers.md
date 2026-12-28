@@ -139,6 +139,11 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
   - A document's ordo id is `pro7-<uuid>`, so importing the library again updates the
     earlier copy. A copy with the same UUID but other content gets a numbered suffix. An "Untitled"
     presentation name falls back to the `.pro` filename stem.
+  - A playlist's id is `pro7-playlist-<uuid>` in the same way, and its items' are `pro7-item-<uuid>` (open pages and
+    a running service merge by them). Importing it again replaces its name and items; the service time and a
+    service date it has stay. A playlist without a UUID is a new one each time.
+  - A playlist whose own name (not its folder's) begins with a day, `YYYYMMDD` or `YYYY-MM-DD`, gets it as its
+    service date ("20240329 Good Friday"); the name stays as it is. Other forms (1/7/24) are not guessed.
   - Slides of another size are scaled uniformly and centered on the 1920x1080 canvas.
   - Group names in German, Spanish, French and Portuguese (Strophe, Refrain, Coro,
     Couplet…) are recognized as song sections; unknown names get a two-letter short form.

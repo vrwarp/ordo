@@ -1,6 +1,14 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import { importPro7, PRO7_MEDIA_PREFIX, readZip, remapMediaIds } from './index.ts';
+import {
+  importPro7,
+  pro7PlaylistId,
+  serviceDateOf,
+  updatedPro7Playlist,
+  PRO7_MEDIA_PREFIX,
+  readZip,
+  remapMediaIds,
+} from './index.ts';
 import { pro7Type } from './proto.ts';
 
 const enc = new TextEncoder();
@@ -428,6 +436,115 @@ describe('importPro7', () => {
     const res = importPro7(files);
     expect(res.presentations).toHaveLength(1);
     expect(res.playlists[0]!.items.filter((i) => i.kind === 'presentation')).toHaveLength(1);
+  });
+
+  /** A playlist document of these nodes; an item is a header named after its UUID. */
+  const lists = (nodes: { id?: string; name: string; items?: (string | undefined)[]; in?: string }[]) => {
+    const T = pro7Type('rv.data.PlaylistDocument');
+    const playlists = nodes.map((p) => {
+      const node = {
+        ...(p.id ? { uuid: uuid(p.id) } : {}),
+        name: p.name,
+        type: 'TYPE_PLAYLIST',
+        items: {
+          items: (p.items ?? []).map((i) => ({ ...(i ? { uuid: uuid(i) } : {}), name: i ?? '', header: {} })),
+        },
+      };
+      return p.in ? { name: p.in, type: 'TYPE_GROUP', playlists: { playlists: [node] } } : node;
+    });
+    return T.encode(
+      T.fromObject({ type: 'TYPE_PRESENTATION', rootNode: { type: 'TYPE_ROOT', playlists: { playlists } } }),
+    ).finish();
+  };
+  const listsOf = (...docs: Parameters<typeof lists>[0][]) =>
+    importPro7(new Map(docs.map((d, i) => [`Playlists/P${i}`, lists(d)]))).playlists;
+
+  it('gives a playlist and its items the same ids in every import', async () => {
+    const files = await readZip(await fixtureZip());
+    const [a, b] = [importPro7(files).playlists, importPro7(files).playlists];
+    expect(a.map((p) => p.id)).toEqual(['pro7-playlist-pl-1', 'pro7-playlist-pl-2']);
+    expect(b.map((p) => p.id)).toEqual(a.map((p) => p.id));
+    expect(a[0]!.items.map((i) => i.id)).toContain('pro7-item-i-2');
+    expect(b[0]!.items.map((i) => i.id)).toEqual(a[0]!.items.map((i) => i.id));
+  });
+
+  it('keeps two playlists, and two items, that share a UUID', () => {
+    const got = listsOf(
+      [
+        { id: 'SAME', name: 'One', items: ['I', 'I'] },
+        { id: 'same', name: 'Two' },
+      ],
+      [
+        { id: 'SAME', name: 'Three' },
+        { id: 'SAME-3', name: 'Four' },
+      ],
+    );
+    const id = pro7PlaylistId('SAME');
+    expect(got.map((p) => [p.name, p.id])).toEqual([
+      ['One', id],
+      ['Two', `${id}-2`],
+      ['Three', `${id}-3`],
+      ['Four', `${id}-3-2`],
+    ]);
+    expect(got[0]!.items.map((i) => i.id)).toEqual(['pro7-item-i', 'pro7-item-i-2']);
+  });
+
+  it('makes an id where there is no UUID, or none that could be one', () => {
+    const nodes = [
+      { name: 'None', items: [undefined, undefined] },
+      { id: 'x'.repeat(5000), name: 'Long' },
+    ];
+    const [a, b] = [listsOf(nodes), listsOf(nodes)];
+    const ids = [...a, ...b].map((p) => p.id);
+    expect(new Set(ids).size).toBe(4);
+    for (const id of ids) expect(id).toMatch(/^[0-9A-Z]{26}$/);
+    expect(new Set(a[0]!.items.map((i) => i.id)).size).toBe(2);
+  });
+
+  it('takes the service date from the name of the playlist, not of its folder', () => {
+    const got = listsOf([
+      { name: '20240329 Good Friday' },
+      { name: '20240107', in: '2024' },
+      { name: 'Youth', in: '20240107' },
+    ]);
+    expect(got.map((p) => [p.name, p.serviceDate])).toEqual([
+      ['20240329 Good Friday', '2024-03-29'],
+      ['2024 / 20240107', '2024-01-07'],
+      ['20240107 / Youth', undefined],
+    ]);
+    expect('serviceDate' in got[2]!).toBe(false);
+  });
+
+  it.each([
+    ['20240107', '2024-01-07'],
+    ['20240526 - Joint Service', '2024-05-26'],
+    ['20241013-joint service', '2024-10-13'],
+    ['2024-01-07', '2024-01-07'],
+    ['2024-01-07 11:00', '2024-01-07'],
+    ['20240229', '2024-02-29'],
+    ['20230229', undefined],
+    ['20240230', undefined],
+    ['20241301', undefined],
+    ['20240100', undefined],
+    ['202401071', undefined],
+    ['2024-01-075', undefined],
+    ['2024-0107', undefined],
+    ['202401-07', undefined],
+    ['2024-1-7', undefined],
+    ['1/7/24', undefined],
+    ['01072024', undefined],
+    ['Sunday 20240107', undefined],
+    ['2024', undefined],
+  ])('reads the day of "%s" as %s', (name, day) => {
+    expect(serviceDateOf(name)).toBe(day);
+  });
+
+  it('updates a stored playlist without what the import does not know', () => {
+    const imported = { id: 'p', rev: 1, name: 'New', serviceDate: '2024-01-07', items: [] };
+    const stored = { ...imported, rev: 4, name: 'Old', serviceDate: '2024-01-08', serviceTime: '09:30' };
+    expect(updatedPro7Playlist(stored, imported)).toEqual({ ...stored, name: 'New' });
+    const { serviceDate: _, ...undated } = stored;
+    expect(updatedPro7Playlist(undated, imported).serviceDate).toBe('2024-01-07');
   });
 
   it('imports a document present twice only once', async () => {

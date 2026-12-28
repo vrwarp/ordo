@@ -1095,6 +1095,60 @@ export function pro7PresentationId(uuid: string): string {
   return `pro7-${uuid.toLowerCase()}`;
 }
 
+/** As `pro7PresentationId`, for a playlist. */
+export function pro7PlaylistId(uuid: string): string {
+  return `pro7-playlist-${uuid.toLowerCase()}`;
+}
+
+/** Longer than any UUID ProPresenter writes: such a string is no id to keep. */
+const UUID_MAX = 100;
+
+/**
+ * An id from a ProPresenter UUID: the same in every import, numbered when this import has it already. `used`: the ids it
+ * has, with the last number each was given.
+ */
+function stableId(
+  uuid: string | undefined,
+  idOf: (uuid: string) => string,
+  used: Map<string, number>,
+): string {
+  if (!uuid || uuid.length > UUID_MAX) return newId();
+  const base = idOf(uuid);
+  let n = used.get(base) ?? 0;
+  let id = base;
+  while (used.has(id)) id = `${base}-${++n}`;
+  used.set(base, n || 1);
+  if (id !== base) used.set(id, 1);
+  return id;
+}
+
+/**
+ * The day a playlist is for, from a name that begins with it: "20240107", "2024-01-07 Joint service". Only a year first
+ * and a day that exists: 1/7/24 is January in one church and July in another.
+ */
+export function serviceDateOf(name: string): string | undefined {
+  const m = /^\s*(\d{4})(-?)(\d{2})\2(\d{2})(?!\d)/.exec(name);
+  if (!m) return undefined;
+  const iso = `${m[1]}-${m[3]}-${m[4]}`;
+  const d = new Date(`${iso}T00:00:00Z`);
+  // Some engines read February 30 as March 1.
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(iso) ? iso : undefined;
+}
+
+/**
+ * An imported playlist over the copy an earlier import made: its name and items are the import's. The rest stays, and so
+ * does a service date that is there.
+ */
+export function updatedPro7Playlist(stored: Playlist, imported: Playlist): Playlist {
+  const serviceDate = stored.serviceDate || imported.serviceDate;
+  return {
+    ...stored,
+    ...imported,
+    ...(serviceDate ? { serviceDate } : {}),
+    rev: stored.rev,
+  };
+}
+
 function looksLikePresentation(doc: Msg): boolean {
   return Array.isArray(doc.cues) || Array.isArray(doc.cueGroups) || typeof doc.name === 'string';
 }
@@ -1193,6 +1247,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
   }
 
   const playlists: Playlist[] = [];
+  const playlistIds = new Map<string, number>();
   for (const path of paths) {
     if (phase === 'documents' || !isPlaylistCandidate(path)) continue;
     const item = basename(path) === 'data' ? basename(path.replace(/\/data$/, '')) : basename(path);
@@ -1222,6 +1277,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
         media,
         refs,
         out: playlists,
+        ids: playlistIds,
         headers: (opts.keep ?? PRO7_KEEP_ON) && (opts.headers ?? PLAYLIST_HEADERS_ON),
       });
     } catch (e) {
@@ -1284,6 +1340,8 @@ interface PlCtx {
   media: MediaResolver;
   refs: PresRef[];
   out: Playlist[];
+  /** The ids of the playlists of the whole import (`stableId`). */
+  ids: Map<string, number>;
   /** 0.16.0 SO-1/SO-3: a playlist header becomes a header item. */
   headers?: boolean;
 }
@@ -1365,6 +1423,10 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
   if (!node.items && children.length > 0) return;
   const plName = clipText([...trail, name].join(' / '), IMPORT_LIMITS.name);
   const out: PlaylistItem[] = [];
+  // The items keep their ids too: open pages and a running service merge their changes by them.
+  const itemIds = new Map<string, number>();
+  const itemId = (raw: Msg): string =>
+    stableId(uuidOf(raw.uuid as Msg | undefined), (u) => `pro7-item-${u.toLowerCase()}`, itemIds);
   const skipped = new Map<string, number>();
   let audioAsMedia = 0;
   const bump = (k: string) => skipped.set(k, (skipped.get(k) ?? 0) + 1);
@@ -1399,7 +1461,7 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
           message: `playlist "${plName}": arrangement ${arrName ? `"${arrName}"` : arrUuid} of "${ref.title}" was not found; the default is used`,
         });
       const pi: PlaylistItem = {
-        id: newId(),
+        id: itemId(raw),
         kind: 'presentation',
         presentationId: ref.id,
       };
@@ -1426,7 +1488,7 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
           break;
         }
         const { loop, onEnd } = playbackOf(m);
-        const mi: PlaylistItem = { id: newId(), kind: 'media', mediaId: key };
+        const mi: PlaylistItem = { id: itemId(raw), kind: 'media', mediaId: key };
         if (loop) mi.loop = true;
         if (onEnd) mi.onEnd = onEnd;
         // By the element: ProPresenter puts an empty `audio` block on picture actions.
@@ -1441,7 +1503,7 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
     if (it.header?.actions?.length) bump('actions on headers (timers, macros)');
     if (it.header && ctx.headers) {
       const hn = typeof it.name === 'string' ? it.name.trim().slice(0, 200) : '';
-      const h: PlaylistItem = { id: newId(), kind: 'header', title: hn };
+      const h: PlaylistItem = { id: itemId(raw), kind: 'header', title: hn };
       const c = colorOf((it.header as Msg).color as Msg | undefined);
       if (c) h.color = c;
       out.push(h);
@@ -1472,5 +1534,14 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
       message: `playlist "${plName}": skipped ${what} (${n})`,
     });
   }
-  ctx.out.push({ id: newId(), rev: 1, name: plName, items: out });
+  // Its own name says the day, not the folder's.
+  const serviceDate = serviceDateOf(name);
+  ctx.out.push({
+    // Two playlists with one UUID are both kept, as presentations are.
+    id: stableId(uuidOf(node.uuid as Msg | undefined), pro7PlaylistId, ctx.ids),
+    rev: 1,
+    name: plName,
+    ...(serviceDate ? { serviceDate } : {}),
+    items: out,
+  });
 }

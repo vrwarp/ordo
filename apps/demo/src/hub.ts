@@ -46,6 +46,7 @@ import {
   PRO7_MEDIA_PREFIX,
   readZip,
   remapMediaIds,
+  updatedPro7Playlist,
   zipSource,
 } from '@ordo/importers';
 import { importedObject } from '@ordo/domain/objectOrigin.ts';
@@ -372,7 +373,9 @@ async function importPro7Upload(file: File): Promise<Job> {
     for (const raw of r.playlists) {
       const pl = remapMediaIds(raw, map) as Playlist;
       pl.items = pl.items.filter((it) => it.kind !== 'media' || !it.mediaId.startsWith(PRO7_MEDIA_PREFIX));
-      playlists = upsert(playlists, PlaylistSchema.parse({ ...pl, rev: 1, updatedAt: nowIso() }));
+      const prev = playlists.find((x) => x.id === pl.id);
+      const next = prev ? { ...updatedPro7Playlist(prev, pl), rev: prev.rev + 1 } : { ...pl, rev: 1 };
+      playlists = upsert(playlists, PlaylistSchema.parse({ ...next, updatedAt: nowIso() }));
     }
     l = { ...l, media, presentations, playlists };
     await save(l);

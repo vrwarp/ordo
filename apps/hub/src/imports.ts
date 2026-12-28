@@ -625,11 +625,39 @@ export class ImportService {
     return saved;
   }
 
+  /**
+   * Whether an import may not write a playlist with this id. A playlist has no owner, with accounts or without: it is
+   * always Booth's, so nobody can have taken it over. But one in the trash would be lost if another had its id (`Trash`
+   * restores over nothing), and one that somebody made with this id is not the import's.
+   */
+  private playlistTaken(id: string): boolean {
+    if (this.lib.db.prepare(`SELECT 1 FROM trash_items WHERE kind = 'playlist' AND id = ?`).get(id))
+      return true;
+    if (!this.lib.playlists.has(id)) return false;
+    const first = this.lib.playlistHistory.firstBy(id);
+    return first !== undefined && first !== 'pro7-import';
+  }
+
+  /**
+   * As `savePro7Presentation`, for a playlist. Where its id is taken it gets the next one after it, not a random one, so
+   * that the import after this one finds it again. What a person had in it before is in its history.
+   */
   private savePro7Playlist(p: Playlist): Playlist {
-    const existing = this.lib.playlists.get(p.id);
+    const { playlists } = this.lib;
+    const nth = (n: number) => (n === 1 ? p.id : `${p.id}-again-${n}`);
+    let n = 1;
+    // One made while this id was in the trash stays the one to update after the trash was emptied.
+    while (this.playlistTaken(nth(n)) || (!playlists.has(nth(n)) && playlists.has(nth(n + 1)))) n++;
+    const id = nth(n);
+    const existing = playlists.get(id);
     const saved = existing
-      ? this.lib.playlists.update(p.id, { ...p, rev: existing.rev })
-      : this.lib.playlists.insert(p);
+      ? playlists.update(
+          id,
+          realImporters.updatedPro7Playlist(existing, { ...p, id }),
+          existing.rev,
+          'pro7-import',
+        )
+      : playlists.insert({ ...p, id }, 'pro7-import');
     this.lib.emit([{ kind: 'playlist', id: saved.id, rev: saved.rev, entity: saved }]);
     return saved;
   }
