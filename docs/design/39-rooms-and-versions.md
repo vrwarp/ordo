@@ -68,6 +68,67 @@ English and Chinese share equipment (§4); the others share none. From 10:00 to 
 
 Later, iPads follow a service or a practice. Today it is one person at one computer.
 
+### The journeys of that Sunday, step by step
+
+How it should go with steps 1 and 2 built. Each is an end-to-end test or a rehearsal at church.
+
+**S1. English runs its service** (sanctuary computer, 9:00)
+
+1. The operator logs into the English account. ordo opens in the English room, with its screens, looks and volume.
+2. They open today's playlist, press Launch, and Go live for pre-service.
+3. At 9:20 somebody at home corrects a song. It is saved, and the screens do not change.
+4. At 10:45 they press End service.
+
+_Works when_ nothing anybody else does moves, mutes or changes English's screens. _Watch:_ slides that arrive at 9:15 show only after End and Go live.
+
+**S2. Chinese practises** (practice computer, 10:00, English is live)
+
+1. The team opens today's Chinese playlist and goes live in Chinese practice.
+2. The chorus should come twice, and a line is wrong. They change both live, or in the song and go live again.
+3. They end practice, or forget to.
+
+_Works when_ the Chinese service at 10:55 has every change, **also with practice still running**. Edits in the library are there at once. What is changed
+_live_ (words, section order, hidden slides, skipped items) is saved only at End service (`keepFixes`, `live.ts`), so **a Go live first saves what other rooms
+changed live** in the playlist and decks it is about to use. _Watch:_ an item skipped in practice to save time is skipped in the service too.
+
+**S3. Late slides arrive** (the Chinese slides person, 10:15)
+
+1. They import the PowerPoint, check it and add it to the Chinese playlist. The page shows how far it is.
+
+_Works when_ it is ready before 10:55 and no English slide is late. _Watch:_ a large file, slowed down, may take longer than that.
+
+**S4. The sanctuary changes over** (10:45, ten minutes)
+
+1. English ends and logs out. The Chinese operator logs in; ordo opens in the Chinese room.
+2. They press Launch, check the screens, and go live at 10:55. If English is still live, ordo offers to end it.
+
+_Works when_ there is no setting to repair and nothing of English is on a screen or audible. _Watch:_ after only switching accounts, English's windows may still run and play sound.
+
+**S5. One song, two people** (10:20)
+
+1. The English operator fixes a typo live. The Chinese team changes another verse of the same song in the library.
+2. English ends, and its fix goes into the newest version.
+
+_Works when_ both changes are kept. If both changed the same text box, the library's stays. _Watch:_ a live fix left out for that is only in the hub's log today
+(`livefixes.ts`). Whoever ended the service has to be told, with the words that were left out.
+
+**S6. The youth retreat** (the retreat's computer, from the day before)
+
+1. At church they open the playlist and wait until ordo says that everything is on this computer.
+2. At the retreat they go live with "This computer only". The internet goes away; nothing changes.
+3. Their live fixes reach the library when they are online again.
+
+_Works when_ a whole service runs without internet and neither English nor Chinese notices. _Watch:_ ordo must open, know who they are and go live
+**with no internet from the start**, after the computer was off. Not checked yet.
+
+**S7. The computer dies during a service** (sanctuary)
+
+1. The screens on it go dark. The operator opens ordo on a spare, chooses English and presses Launch.
+2. The service is on the same slide, and they go on.
+
+_Works when_ it takes a couple of minutes and the spare uses its own monitors. _Watch:_ the spare must be connected to the projector. This is for Shared services; in
+one on This computer only, a spare starts the playlist again.
+
 ### Should work
 
 | #   | Journey                                                             | Today                                                                                                                                                                                   |
@@ -335,7 +396,8 @@ _Done:_ each guard has a test with two operator sessions (`apps/hub/test/guard-r
 3. The lock goes: saves, trims and deletes are accepted, and the pages say which version a service is showing.
 4. Screens use the looks the service started with, with "Show it now".
 5. Imports run during a service, slowed down, with a GO's delay measured while one runs.
-6. An ADR in place of ADR 0007's lock.
+6. Whoever ended a service is told which live fixes were left out, with their words (S5).
+7. An ADR in place of ADR 0007's lock.
 
 _Done when_ a song and a look are edited, a clip trimmed and another deleted while they are in a running service; no screen changes, also after a screen, the
 hub and the booth computer were restarted; a PowerPoint sent meanwhile can be used before the service ends;
@@ -348,10 +410,11 @@ a live fix and the edit both survive End service; and everything unpinned is cle
 3. Looks for each screen, volume, speakers and channels for each room. Names of pairs and presets shared.
 4. Choosing a computer's room; the room's name on Live, on Launch and in End service, from two rooms on.
 5. "Live now" lists every room (J15). Rooms that share equipment remind of each other.
-6. Shared or This computer only (§4), and hand-back by room.
+6. Shared or This computer only (§4), and hand-back by room. First checked: a computer that was off starts ordo and goes live without internet (S6).
+7. A Go live first saves what other rooms changed live in the playlist and decks it uses (S2).
 
 _Done when_, in an end-to-end test, two browsers run two services with one song in common for ten minutes, through Next, mute, Launch, a look edit and a hub restart, and
-neither sees anything of the other; the Sunday of §2 runs from 9:00 to 10:55 in order, with the practice left running and its edits in the Chinese service; a spare computer takes over one of them with its own monitors; a service on This computer only runs through an hour without
+neither sees anything of the other; the Sunday of §2 runs from 9:00 to 10:55 in order (S1 to S5), with the practice left running and both its edits and its live changes in the Chinese service; a spare computer takes over one of them with its own monitors; a service on This computer only runs through an hour without
 internet and its fixes arrive afterwards; and a church with one room sees no difference.
 
 ### Step 3: history that answers questions (medium)
@@ -397,6 +460,7 @@ Permission per room, roles for a second operator, rooms that join, a logo for ea
 ## 11. Not known yet
 
 - Whether an import during a service delays a slide on the NAS.
+- Whether ordo starts, signs in and goes live on a computer that has had no internet since it was switched on (S6).
 - How long a Go live holds the thread on the NAS, and how the hub's memory does with two or three large services.
 - How many screens one hub serves well. Two rooms double the sockets; the known measurement is for twenty windows connecting at once.
 - How good the internet at a retreat is, and whether iPads have to follow there without it. That would take a hub at the retreat.
