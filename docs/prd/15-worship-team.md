@@ -15,11 +15,12 @@ them in the middle of a song.
 
 ## What is settled
 
-| Decision (owner, 2026-12-28) | What follows                                                                                  |
-| ---------------------------- | --------------------------------------------------------------------------------------------- |
-| No scheduling                | ordo does not know who plays on Sunday. The set goes to everyone in the band                  |
-| A web app on the iPad        | The limits in [What a web app cannot do](#what-a-web-app-cannot-do) are part of every journey |
-| No Pencil for now            | Notes are typed. Whoever draws on charts today loses that                                     |
+| Decision (owner, 2026-12-28)            | What follows                                                                                  |
+| --------------------------------------- | --------------------------------------------------------------------------------------------- |
+| No scheduling                           | ordo does not know who plays on Sunday. The set goes to everyone in the band                  |
+| A web app on the iPad                   | The limits in [What a web app cannot do](#what-a-web-app-cannot-do) are part of every journey |
+| No Pencil for now                       | Notes are typed. Whoever draws on charts today loses that                                     |
+| Chord charts **and** PDFs, both in full | [Two kinds of chart](#two-kinds-of-chart). A song may have both, and each person picks        |
 
 Also taken as given, and open to objection: practice tracks with a mix for each instrument are not rebuilt; ordo links to recordings.
 
@@ -40,6 +41,23 @@ Also taken as given, and open to objection: practice tracks with a mix for each 
 **Words used here.** A _chart_ is a song's words with its chords. The _set_ is the songs of one plan. The _sounding key_ is what the room
 hears; the _reading key_ is what one person sees (with a capo they differ). A _section_ is Verse 1, Chorus, or an instrumental. To
 _follow_ is to let the running service move the chart.
+
+## Two kinds of chart
+
+A **chord chart** is text: ordo knows each word and chord. A **PDF** is a picture of pages. Both are kept offline, open in the set, follow the
+band, and take the pedal. What differs:
+
+|                                           | Chord chart         | PDF                                                      |
+| ----------------------------------------- | ------------------- | -------------------------------------------------------- |
+| Another key                               | Any, at once        | Only the keys there is a PDF in                          |
+| Capo, numbers, words only, larger letters | Yes                 | No. Two fingers enlarge the page                         |
+| Follows by section                        | By itself           | Once somebody has marked where each section begins (W36) |
+| This Sunday's order                       | Drawn in that order | The pages stay; ordo jumps to the marked place           |
+| Notes at a section                        | Beside it           | At the mark, in the margin                               |
+| Words changed on a slide                  | Change here too     | Do not. The PDF is marked "older than the words"         |
+
+A song can have a chord chart and several PDFs: in D and in B, for piano and for voices. Each person picks one for each song. ordo opens the PDF
+in Sunday's key if there is one, and **never one in another key without saying so.**
 
 ## Nine rules for when things break
 
@@ -79,6 +97,7 @@ ones above it. From 1 to 2 nobody notices anything; from 2 to 3 the chart says s
 | W1                     | Choose Sunday's songs                   | Grace           | Partly | Next  |
 | W2                     | Bring in a song we do not have          | Grace           | Partly | First |
 | W3                     | Get the chart right                     | Grace           | No     | First |
+| W36                    | Make a PDF follow the band              | Grace, Sam      | No     | First |
 | W4                     | Set the key, order and notes for Sunday | Grace           | Partly | First |
 | W5                     | Plan with someone, or hand it over      | Grace           | Partly | Next  |
 | **Get it to the band** |                                         |                 |        |       |
@@ -201,6 +220,31 @@ intro that has no words, and the bridge has a note for the drums.
 | She spoils it                                                   | —                                                                        | Undo, then the song's history. The imported file can always be read again |
 | The change is right for Sunday but not for good                 | Saving asks: "For this Sunday" or "For the song"                         | If the wrong one was chosen, "Move this change to the song" in the plan   |
 
+### W36. Make a PDF follow the band
+
+**Who and when.** Grace after attaching a PDF, or Sam who reads it. Once for each PDF.
+
+**The journey.**
+
+1. ordo lists the song's sections: Intro, Verse 1, Chorus. They touch the place on the page where each begins. If the PDF has text in it, ordo
+   has found the headings already, and they only look them over.
+2. Repeats and jumps on the page need nothing: Chorus is where Chorus was marked, however often it comes.
+3. On Sunday the page turns to the marked place, with the part before the page's edge in view early enough to read on.
+
+**Done when.** A three-page PDF follows the band after one minute of marking, for everyone who opens it.
+
+**Today.** No. A PDF becomes slides.
+
+| What goes wrong                                | How it shows                                                        | The way back                                                                         |
+| ---------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Nobody marked it                               | "Turns by hand" on the plan and on the iPad                         | It opens and turns by pedal as any PDF. Marking can be done at practice, on the iPad |
+| A mark is in the wrong place                   | The page jumps wrongly                                              | Hold the mark and move it, now or later. "Stay here" for the rest of the song        |
+| The PDF has other sections than the song       | "Not on the page: Bridge 2"                                         | Point both at the same place, or leave it: at that section the page stays            |
+| A newer PDF replaces it, or one in another key | "Marks from the old one. Check them"                                | The marks are carried over by page and heading, and count after a look               |
+| The band plays another order than the page     | The order at the top is ours, and the page jumps                    | A direction by hand: "After the bridge: page 1"                                      |
+| A page turn comes in the middle of a line      | —                                                                   | Half a page at a time: the next half is there before it is needed                    |
+| The PDF cannot be opened                       | "This PDF does not open here", when it is attached and again in W19 | The chord chart, or the file saved anew. Never found out during the song             |
+
 ### W4. Set the key, order and notes for Sunday
 
 **Who and when.** Grace, Tuesday. Jo sings the third song and needs it lower. The last one ends with two choruses and no bridge.
@@ -216,13 +260,13 @@ intro that has no words, and the bridge has a note for the drums.
 
 **Today.** The order for one service is there. Key and tempo belong to the song and are only shown, and a song in a plan has no note.
 
-| What goes wrong                                          | How it shows                                                         | The way back                                                                                       |
-| -------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| The chart is a PDF in D, and the set says B              | "The PDF is in D" on the plan and on the iPad, in the warning colour | Use the ChordPro chart, or attach a PDF in B. A PDF in the wrong key never opens without saying so |
-| The song changes key in the middle                       | The chart shows both keys. A new key moves both                      | If the second one is wrong, she sets it by itself                                                  |
-| The order leaves out the only place where a line is sung | "Not in the order: Bridge"                                           | It stays in the song and can be played all the same (W25)                                          |
-| The copied plan brings last month's keys                 | "Copied: B (usually D)" on each such song                            | "Use the songs' own keys" for one or for all                                                       |
-| B# or F## in the new key                                 | It must not: ordo spells chords as the key does                      | She can choose B or C♭ where both are possible                                                     |
+| What goes wrong                                          | How it shows                                                                | The way back                                                                                 |
+| -------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| The set says B, and there is a PDF in D only             | "PDF in D, we play in B" on the plan and on the iPad, in the warning colour | In this order: attach the PDF in B; the chord chart in B; what to play from the D page (W15) |
+| The song changes key in the middle                       | The chart shows both keys. A new key moves both                             | If the second one is wrong, she sets it by itself                                            |
+| The order leaves out the only place where a line is sung | "Not in the order: Bridge"                                                  | It stays in the song and can be played all the same (W25)                                    |
+| The copied plan brings last month's keys                 | "Copied: B (usually D)" on each such song                                   | "Use the songs' own keys" for one or for all                                                 |
+| B# or F## in the new key                                 | It must not: ordo spells chords as the key does                             | She can choose B or C♭ where both are possible                                               |
 
 ### W5. Plan with someone, or hand it over
 
@@ -480,15 +524,15 @@ types a note. Both go to the hub when she is home.
 **Today.** No. And a running service keeps the versions it began with ([ADR 0034](../adr/0034-pinned-versions.md)): an edit reaches it only when Booth
 takes it, as Booth can now take a newer deck. The key has to be something that is changed in the running service itself, like the order.
 
-| What goes wrong                                     | How it shows                                                                                                   | The way back                                                                                      |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| One iPad did not get it                             | It says "Not connected" at its top. The key is written large on every chart                                    | Its owner sets it by hand: "Everyone is in A" offers all keys. Their own iPad then agrees         |
-| Someone is reading when it changes                  | Between songs it changes at once. In a song: "Now in A", and a touch                                           | Rule 5. If Grace says "now", the touch is a single large one                                      |
-| A PDF cannot be moved to A                          | "The PDF is in B" on that person's iPad                                                                        | The chords chart in A, one touch away. If there is none: capo or transposing keyboard, by name    |
-| They tried four keys and nobody knows which one won | The plan has the last one, and the history the others                                                          | Grace picks from "Tried today"                                                                    |
-| It was meant for tonight only                       | "Keep for Sunday?" at the end of practice                                                                      | "No" puts B back for everyone                                                                     |
-| Someone without the right wants to change it        | Only the reading key can be changed                                                                            | They tell Grace, or Grace lets them                                                               |
-| The hub is away                                     | Grace's iPad says "Only Booth can change it for everyone now": without the hub iPads listen and do not command | Vic changes it in Booth, and it reaches every iPad that follows. Those that do not set it by hand |
+| What goes wrong                                     | How it shows                                                                                                   | The way back                                                                                                                                                                    |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One iPad did not get it                             | It says "Not connected" at its top. The key is written large on every chart                                    | Its owner sets it by hand: "Everyone is in A" offers all keys. Their own iPad then agrees                                                                                       |
+| Someone is reading when it changes                  | Between songs it changes at once. In a song: "Now in A", and a touch                                           | Rule 5. If Grace says "now", the touch is a single large one                                                                                                                    |
+| There is no PDF in A                                | "PDF in B, we play in A" on that person's iPad, large                                                          | One touch: the chord chart in A. If there is none, the iPad says what to do with the B page: "set the keyboard's transpose to -2". A capo helps only when the new key is higher |
+| They tried four keys and nobody knows which one won | The plan has the last one, and the history the others                                                          | Grace picks from "Tried today"                                                                                                                                                  |
+| It was meant for tonight only                       | "Keep for Sunday?" at the end of practice                                                                      | "No" puts B back for everyone                                                                                                                                                   |
+| Someone without the right wants to change it        | Only the reading key can be changed                                                                            | They tell Grace, or Grace lets them                                                                                                                                             |
+| The hub is away                                     | Grace's iPad says "Only Booth can change it for everyone now": without the hub iPads listen and do not command | Vic changes it in Booth, and it reaches every iPad that follows. Those that do not set it by hand                                                                               |
 
 ### W16. Try another order, and keep it or not
 
@@ -820,15 +864,15 @@ two seconds. If it does not, she reads with Sam until the song ends, and takes t
 
 **Today.** No.
 
-| What goes wrong                             | How it shows                                                                    | The way back                                                                     |
-| ------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| The app closes itself again and again       | After the second time it starts plainly: words and chords, no PDF, no following | It stays plain until the end of the service, and says what it left out           |
-| One song makes it fail                      | That song opens as plain text                                                   | The other songs are not touched by it                                            |
-| The iPad starts again and asks for its code | —                                                                               | Its owner types it: the one thing ordo cannot spare them. Church iPads have none |
-| It is flat                                  | —                                                                               | The spare (W23) between songs                                                    |
-| It asks for a sign-in                       | It must not, on a day with a service                                            | The set opens without one                                                        |
-| The hub is away while it starts again       | "Not following. Turn by hand"                                                   | It has lost Booth (W29). The place is known from before, and the set is there    |
-| The pedal dies                              | Nothing turns                                                                   | Following needs no pedal. Otherwise touch                                        |
+| What goes wrong                             | How it shows                                                                                       | The way back                                                                     |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| The app closes itself again and again       | After the second time it starts plainly: words and chords, or one PDF page at a time, no following | It stays plain until the end of the service, and says what it left out           |
+| One song makes it fail                      | That song opens as plain text                                                                      | The other songs are not touched by it                                            |
+| The iPad starts again and asks for its code | —                                                                                                  | Its owner types it: the one thing ordo cannot spare them. Church iPads have none |
+| It is flat                                  | —                                                                                                  | The spare (W23) between songs                                                    |
+| It asks for a sign-in                       | It must not, on a day with a service                                                               | The set opens without one                                                        |
+| The hub is away while it starts again       | "Not following. Turn by hand"                                                                      | It has lost Booth (W29). The place is known from before, and the set is there    |
+| The pedal dies                              | Nothing turns                                                                                      | Following needs no pedal. Otherwise touch                                        |
 
 ### W31. The second service, and the other room
 
@@ -953,7 +997,8 @@ To find holes: each kind of failure, and the journey that has the way back.
 | The wrong key                       | W11          | W15         | W22          | W25                     |
 | The wrong order                     | W11          | W16         | W22          | W25                     |
 | No chart, or a wrong one            | W2, W3       | W3, W17     | W19          | W24, W28                |
-| A PDF in another key                | W4           | W15         | W15          | W15: the chords chart   |
+| A PDF in another key                | W4           | W15         | W15, W22     | W15: the chord chart    |
+| A PDF that does not follow          | W36          | W36         | W21          | W24: pedal and touch    |
 | The pedal does nothing              | W19          | W19         | W19          | W30                     |
 | Someone is missing                  | W5           | W14         | W10          | W10: any view, any iPad |
 | The booth is late, wrong or empty   | —            | W14         | W21          | W24, W25                |
@@ -984,7 +1029,7 @@ Six things to hold to when the charts are designed, because the weekend without 
 
 1. **Pairing belongs to a page.** The stage page keeps its key in its own storage. If the charts are in another app, that one is paired for itself.
    A musician should be paired once, and not once for each page.
-2. **What Booth sends must be enough for a chart:** chords, key, notes and band-only sections, and the attached PDF as a file. Today the copy has slides.
+2. **What Booth sends must be enough for a chart:** chords, key, notes and band-only sections, and the attached PDFs with their marks, as files. Today the copy has slides.
 3. **The set comes before the service.** The stage page gets a set at Go live. The charts need it from Wednesday, and keep it by themselves.
 4. **Without the hub, iPads listen only.** Whatever Grace changes for all from her iPad needs the hub. If that is too little, ADR 0038 has to be
    opened again, for one iPad that Vic has let in.
@@ -1003,11 +1048,13 @@ One afternoon, on the band's own iPads, with a page made for it. Each line can c
    Is Booth's computer still quick, and are the screens?
 6. The internet unplugged at the church: do the iPads still reach the hub?
    Then design/42's H11: pair, cut, sleep for an hour, wake, reload, a code each way.
-7. A chart at two meters, in the light of the stage: which size, and how many lines fit?
+7. A PDF of ten scanned pages: does it turn at once, and does the app stay open for a whole service?
+8. A chart at two meters, in the light of the stage: which size, and how many lines fit?
 
 ## To be answered by the band
 
-1. **What do they read?** Chords over words, or PDFs with notes on staves? If it is mostly PDFs, keys and following by section do much less.
+1. **Where do their PDFs come from,** and in how many keys can they get them? Both kinds of chart are built, so this no longer decides what, only
+   which is tried first with real songs.
 2. **Does anybody draw on charts?** They lose the most.
 3. **Who turns the pages today?** Each alone, a leader's iPad, or the slides? It decides how early W14 comes.
 4. **Do they practise with someone in the booth?** The same.
