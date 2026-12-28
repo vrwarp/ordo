@@ -222,6 +222,8 @@ container with `bench:live`, 5 runs each:
 | 8 MiB               | 35 ms  | 53 ms  |
 | 20 MiB              | 81 ms  | 141 ms |
 
+Since then the hub leaves the decks unread at a Go live ([design/12](12-hub.md) "Decks unread"), which halves this. The rest is the write to disk.
+
 A GO is sent 33 ms ahead by default, so a large service going live in Chapel can make a slide in Sanctuary late by a frame or a few,
 if both happen in that instant. A NAS is likely slower. Today it only delays the service being replaced. So: build with all rooms in one process, measure on the
 NAS, and give each room its own process if a GO in one room is late while another goes live. Keeping `LiveService` free of

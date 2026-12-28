@@ -15,6 +15,7 @@ import {
   quarantinePresentation,
   type ResolvedPlaylist,
   resolvePlaylist,
+  sameDeck,
   type Cue,
   type SurfaceSettings,
   validatePlaylist,
@@ -27,8 +28,10 @@ import {
   isLiveStateShape,
   reduce,
   settleTextEdits,
+  startedWith,
 } from '@ordo/live-state';
 import type { Logger } from 'pino';
+import { copyJson, type DeckSpan, readCopy, readCues } from './copybytes.ts';
 import { type DB, LIVE_CUES_SQL, LIVE_RESOLVED_SQL } from './db.ts';
 import { CUES_IN_WORKER_ON, GoLiveWorker, type PrepareOutput } from './golive-worker.ts';
 import type { Library } from './library.ts';
@@ -130,13 +133,21 @@ export type PrepareState = {
 };
 
 /** d/svc 10a: the cue list the worker serialised and hashed (`PrepareOutput.cues`). */
-type PreparedCues = { id: string; json: Uint8Array; count: number };
+type PreparedCues = { id: string; json: Uint8Array; count: number; list?: Cue[] };
+
+/**
+ * A goLive leaves the decks of its copy unread (domain unreadDecks.ts): the take-over parses the playlist, not the slides,
+ * and a deck is read when its words are fixed or its slides hidden or arranged. Off, or with live-by-ref off (each
+ * snapshot then writes every deck), the whole copy is parsed at the take-over. Same bytes and states either way.
+ */
+export const DECKS_UNREAD_ON = true;
 type Prepared =
   | {
       ok: true;
       buffer: Uint8Array;
       resolvedId: string;
       cues?: PreparedCues;
+      deckSpans: DeckSpan[];
       /** The font match files a saved copy names (`PrepareOutput.matchFiles`). */
       matchFiles?: string[];
       /** Whether the operator chose the saved copy. */
@@ -319,6 +330,7 @@ export class LiveService {
     byRef?: boolean;
     prerender?: { on: boolean; store: boolean; moving?: boolean };
     cuesInWorker?: boolean;
+    decksUnread?: boolean;
   };
   /** ORDO_LIVE_BYREF: the snapshot and the journal name the copy instead of holding it (default on). */
   readonly byRef: boolean;
@@ -337,6 +349,8 @@ export class LiveService {
       prerender?: { on: boolean; store: boolean; moving?: boolean };
       /** d/svc 10a: the goLive worker serialises and hashes the cue list. Absent: `CUES_IN_WORKER_ON`. */
       cuesInWorker?: boolean;
+      /** Absent: `DECKS_UNREAD_ON`. */
+      decksUnread?: boolean;
     },
   ) {
     this.db = db;
@@ -1016,7 +1030,11 @@ export class LiveService {
       const now = this.state.mode === 'live' ? settleTextEdits(this.state, true).resolved : undefined;
       if (!now) return;
       const was = this.wentLive;
-      const fixes = liveFixesOf(now, { playlist: was?.playlist, deck: (id) => was?.presentations[id] });
+      const fixes = liveFixesOf(now, {
+        playlist: was?.playlist,
+        deck: (id) => was?.presentations[id],
+        untouched: (id) => !!was && sameDeck(now.presentations, was.presentations, id),
+      });
       if (fixes)
         this.aside.addFixes({
           fixes,
@@ -1131,11 +1149,11 @@ export class LiveService {
     return p;
   }
 
-  /** Apply a prepared goLive: one parse of the copy the worker serialised (design/29 M8, D13). */
+  /** Apply a prepared goLive: the copy the worker serialised, its decks unread (design/29 M8, D13; `DECKS_UNREAD_ON`). */
   private applyPrepared(playlistId: string, r: Prepared, origin: Origin): number {
     if (!r.ok) throw new LiveRejection(r.reason);
-    const text = Buffer.from(r.buffer.buffer, r.buffer.byteOffset, r.buffer.byteLength).toString('utf8');
-    const resolved = JSON.parse(text) as ResolvedPlaylist;
+    // Without the worker's cue list the reducer makes it, which reads every deck.
+    const resolved = readCopy(r.buffer, r.cues?.list ? r.deckSpans : []);
     // The prepared bytes stay as the copy's bytes (named by the id the worker hashed them with): nothing that
     // follows serialises the copy again (live-by-ref).
     const seq = this.apply(
@@ -1308,6 +1326,14 @@ export class LiveService {
     return this.asOfNow(playlistId, await this.check(playlistId, bundle, prep.saved));
   }
 
+  /** The worker's cue list read beside the running service, when the copy's decks are to stay unread. */
+  private async cueList(
+    c: NonNullable<Extract<PrepareOutput, { ok: true }>['cues']>,
+  ): Promise<{ list?: Cue[] }> {
+    const on = this.byRef && (this.opts.decksUnread ?? DECKS_UNREAD_ON);
+    return on ? { list: await readCues(c.json, c.ends) } : {};
+  }
+
   /** A bundle checked and resolved in the worker, without the decks in `leaveOut`. */
   private async check(
     playlistId: string,
@@ -1344,7 +1370,8 @@ export class LiveService {
       ok: true,
       buffer: out.buffer,
       resolvedId: out.resolvedId,
-      ...(out.cues ? { cues: out.cues } : {}),
+      ...(out.cues ? { cues: { ...out.cues, ...(await this.cueList(out.cues)) } } : {}),
+      deckSpans: out.deckSpans,
       ...(out.matchFiles ? { matchFiles: out.matchFiles } : {}),
       saved,
       decks: out.decks,
@@ -1406,7 +1433,7 @@ export class LiveService {
     const r = this.state.mode === 'live' ? this.state.resolved : undefined;
     if (!r) return undefined;
     if (this.copy?.object !== r) {
-      const json = Buffer.from(JSON.stringify(r));
+      const json = copyJson(r);
       this.copy = { id: createHash('sha256').update(json).digest('hex'), json, object: r };
     }
     return this.copy;
@@ -1457,7 +1484,11 @@ export class LiveService {
   ): number {
     const fromSeq = this.state.seq;
     if (event.k === 'goLive' || event.k === 'endService') this.keepFixes(who);
-    this.state = reduce(this.state, event);
+    const made = event.k === 'goLive' ? prepared?.cues?.list : undefined;
+    this.state =
+      event.k === 'goLive' && made
+        ? startedWith(this.state, event.resolved, made)
+        : reduce(this.state, event);
     const seq = this.state.seq;
     if (event.k === 'goLive') {
       this.wentLive = this.state.resolved;

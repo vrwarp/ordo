@@ -268,9 +268,11 @@ import { APP_VERSION } from './index.ts';
 // 0.35.0 for the guard rails of several people at once (design/39 step 0): live.ts `goLive.replaces`, without which the hub
 // refuses to put a playlist in the place of the running one. The hub now saves what was changed live, and a 0.34.0 tab would
 // save it too, over what somebody else changed since, so it reloads.
+// Decks unread until something needs them (design/29 M8), recorded at the UNCHANGED version 0.35.0: live-state and cues.ts
+// keep the cues of decks nobody has read and copy `presentations` without reading them; every state is the same.
 const RECORDED = {
   version: '0.35.0',
-  digest: '93a35b49d5f687b2a0429436b62ae176576ab7d0b3975e75437d53ea1253832a',
+  digest: '0aa26dd06dd21bedef9c86ab20d2c54c63f8d6dc19107c8bd5ba0052b433137e',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
