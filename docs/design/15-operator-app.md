@@ -356,8 +356,7 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   Clicking `← Library` in `EditorView` or `← Back to Themes` in `ThemesTab` while dirty prompts `Save` / `Discard` /
   `Keep draft`. `startService` flushes pending playlist edits and prompts `Save & Go live` / `Discard & Go live` /
   `Cancel` only when drafts affecting that service (presentations in the playlist, their themes, or
-  `outputs`/`looks`/`audio` settings) are dirty, leaving unrelated drafts parked; a live-locked (`423`) presentation
-  keeps its draft parked read-only until `End service`. `Shell` installs a global `beforeunload` listener across all
+  `outputs`/`looks`/`audio` settings) are dirty, leaving unrelated drafts parked. `Shell` installs a global `beforeunload` listener across all
   stores, bypassed after flushing `JsonStore('ordo-drafts')` during automated `bye: version` hub updates and explicit
   `Discard & Sign out`. On startup (once the library has loaded and while no service runs live on this PC),
   `checkStartupDraftRecovery` drops journal entries that already match the hub and prompts `Restore unsaved drafts?`
@@ -389,8 +388,8 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
 <!-- m9:render-seams -->
 
 _Object panel sections (M9 render-seams; `views/editor/objectSections.ts`, `ObjectPanel.tsx`)._ The Object panel
-renders a list of sections, each a component given one context (the object, `readOnly` for the live lock or a
-locked object, `liveLocked` alone, the slide and draft, whether it is the themed lyric box and its override marks,
+renders a list of sections, each a component given one context (the object, `readOnly` for a deck closed to this person or a
+locked object, `liveLocked` for the first alone, the slide and draft, whether it is the themed lyric box and its override marks,
 and `set`, the one way a section changes the object as an undo step). The built-in sections keep today's order and
 markup (heading, lock and group notes, text, position and size, opacity, text style, picture, video, slide
 operations, shape; `OBJECT_SECTION_ORDER` 100 to 1000), and the markup of every panel is unchanged
@@ -801,7 +800,7 @@ song slide whose lyric box is the fallback the box is pinned first (`lyricObject
 strap text changes shows a 6 s note. A slide kept as a file disables the entries with its reason. After an insert a
 laptop selects the object (a text box in inline edit, "Your words" selected); a tablet scrolls the docked Object panel
 to the kind's section (`data-ed-section`) with the focus on its first tile. Every write of the new tools reads the
-lock when it runs (`lockedWrite.ts`: `liveLocked` in the store, a frame writer for drags canceled on lock), and a
+lock when it runs (`lockedWrite.ts`: `liveLocked` in the store, a frame writer for drags canceled when the deck closes), and a
 desktop hover can preview a cheap style (`previewOverride`, drawn by the canvas before the budget, never stored).
 Tested by `test/insertSurface.test.ts`, `test/insertLock.test.ts`, `test/insertUi.test.ts`,
 `e2e/editor-insert.spec.ts` and `e2e/ipad/insert.spec.ts` (touch audit with the panel and galleries open).
@@ -1404,8 +1403,7 @@ parsed"; `services/pptxParse.ts`): in the import worker (`workers/import.worker.
 the importer never weighs on the page), one worker per deck, terminated when it answers or after 90 s, with
 the library's faces for the families a deck with a table names (fetched from the hub). The upload then
 carries the scene (`clientScene`) for the hub to check and build from; the import's progress bar shows the
-parse as its first half. The browser does not parse while a playlist is live (the hub refuses the import
-then, as before), and any failure, timeout or a table in a face only the hub can measure (WOFF, WOFF2)
+parse as its first half. The browser does not parse while a playlist is live (its hands are for the screens; the hub parses), and any failure, timeout or a table in a face only the hub can measure (WOFF, WOFF2)
 uploads the deck without a scene, so the hub parses it: the volunteer sees the same import either way.
 Settings › Diagnostics counts the decks parsed here and those left to the hub, by reason ('a playlist was
 live', 'the browser took too long', 'the browser could not read it', 'this browser cannot parse in the
@@ -1623,14 +1621,11 @@ true })`), so the refused page's chunk is never requested (design/28 §2.1, §3.
 - **Live now.** The hub sends live state only to operators and outputs, so an iPad (edit or operate PIN)
   polls `GET /live/summary` (8 s, and at once when the page becomes visible; `src/lib/venueLive.ts`):
   `{ seq, mode, playlistId?, playlistName?, liveLabel?, lockedPresentationIds }`, no tokens and no full
-  state. It feeds the nav chip "Live now: <playlist>, <cue>" and `useLockedIds`/`useLivePlaylistId`,
-  which lock the live playlist's presentations in the editor before the hub would refuse a save with 423
-  (the hub's 423 stays the real guard). A hub without the summary answers 404: an operate session then
-  falls back to `GET /live`. On this profile the locked banners and the 423 toasts say "This presentation
-  is in the playlist that is live at the venue. It can be edited again after the service." (the venue
-  PC keeps "locked until End service").
+  state. It feeds the nav chip "Live now: <playlist>, <cue>" and `useLiveIds`/`useLivePlaylistId`: the
+  editor, the playlist and its lists say that the running service keeps an earlier version, and can be changed all the same
+  (ADR 0034). A hub without the summary answers 404: an operate session then falls back to `GET /live`.
   On the compact layout (a phone) the nav chip is replaced by the Live now strip (design/28 §2.2): "Live at
-  the venue: <plan> · N locked" from the same poll's plan name and locked ids, never the cue label; "Live
+  the venue: <plan>" from the same poll's plan name, never the cue label; "Live
   status unknown" when offline or after two failed polls; polled at once on `pageshow` and `online` there; a
   401 there (the hub refused the session) asks `/auth/me` at once (`refreshSession`), so the sign-in comes up
   instead of "can't reach ordo"; the iPad's chip counts it as a failed poll, as before. The strip keeps to two

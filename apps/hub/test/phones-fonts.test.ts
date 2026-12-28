@@ -46,28 +46,23 @@ describe('fonts the live copy uses', () => {
     const op = await login(base, OPERATE_PIN);
     const { font, pl, other } = await setup(op);
     await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
-    // Before P0: 204, the face gone from under the running service.
-    const res = await op.fetch(`/fonts/${font.id}`, { method: 'DELETE' });
-    expect(res.status).toBe(423);
-    expect(await refusal(res)).toMatchObject({
-      code: 'locked',
-      message: 'This font is used by the live playlist',
-    });
-    // A face the service does not use is deleted as before.
+    // The face leaves the library; the service that runs keeps its file.
+    expect((await op.fetch(`/fonts/${font.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await op.fetch(`/files/${font.file.hash}`)).status).toBe(200);
     expect((await op.fetch(`/fonts/${other.id}`, { method: 'DELETE' })).status).toBe(204);
     await op.json('/live/events', { method: 'POST', json: { k: 'endService', at: Date.now() } });
-    await expect
-      .poll(async () => (await op.fetch(`/fonts/${font.id}`, { method: 'DELETE' })).status)
-      .toBe(204);
+    // Kept with the service's record, so that it can be opened again as it was.
+    await op.json('/live/summary');
+    expect((await op.fetch(`/files/${font.file.hash}`)).status).toBe(200);
   }
 
-  it('DELETE /fonts/:id of a live face is 423 until End service (one process)', async () => {
+  it('DELETE /fonts/:id of a live face leaves the service its file (one process)', async () => {
     hub = await startHub();
     await run(hub.url);
     expect(hub.live.locks().fonts.size).toBe(0);
   });
 
-  it('the library process refuses it through the locks the live process reports (two processes)', async () => {
+  it('the same with two processes', async () => {
     two = await twoProcesses();
     await run(two.base);
   });

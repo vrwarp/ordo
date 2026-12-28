@@ -1,5 +1,7 @@
 # Design 29: Pre-rendered slides and size limits
 
+> The live lock in this document is gone: since 0.36.0 a service keeps the versions it began with and everything can be edited meanwhile ([ADR 0034](../adr/0034-pinned-versions.md)).
+
 Packages and apps involved:
 - `packages/domain`: the stand-in and slide-page schemas, the picture key and standby id, which slides get a
   picture (`pictureUnits`), `withFullSlide`, the goLive listing, the resolved copy by its hash.

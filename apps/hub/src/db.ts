@@ -1,3 +1,4 @@
+import { SERVICES_SQL } from './servicessql.ts';
 import Database from 'better-sqlite3';
 
 export type DB = Database.Database;
@@ -548,6 +549,13 @@ CREATE TABLE IF NOT EXISTS settings_revisions (
   PRIMARY KEY (key, rev)
 ) STRICT;
 `,
+  },
+  {
+    version: 27,
+    name: 'services',
+    // What each service that was run needs (design/39 §6): its files and, while it runs, the versions it began with. A hub
+    // from before this ignores the tables; it locks what is live instead.
+    sql: SERVICES_SQL,
   },
 ];
 

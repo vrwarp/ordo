@@ -37,7 +37,7 @@ import type { Logger } from 'pino';
 import type { DB } from './db.ts';
 import { bundleInputs, type GoLiveBundle } from './golive-worker.ts';
 import { HEADER_INTERNAL } from './http.ts';
-import type { FixJob } from './liveaside.ts';
+import type { AsideJob } from './liveaside.ts';
 import type { Viewer } from './access.ts';
 import type { ChildState } from './ipc.ts';
 import type { Change } from './library.ts';
@@ -357,9 +357,8 @@ export class LibraryLink implements LiveSource {
   }
 
   /** Changes made in a service that ended, for the library to keep. Rejects unless it says that it did. */
-  async saveFixes(job: FixJob): Promise<void> {
-    if (!(await this.get<{ ok: true }>('/internal/service-fixes', job))?.ok)
-      throw new Error('the library is away');
+  async tellLibrary(job: AsideJob): Promise<void> {
+    if (!(await this.get<{ ok: true }>('/internal/service', job))?.ok) throw new Error('the library is away');
   }
 
   /** Called each time the library is there (again). */

@@ -308,18 +308,19 @@ describe('failures, listing, sharing (PP6-PP8)', () => {
     expect(list.failures.map((f) => f.key)).toEqual([key]);
   });
 
-  it('answers 423 to "Make picture again" while the presentation is live-locked (PP6)', async () => {
+  it('makes a picture again during a service, which keeps the file it began with (PP6)', async () => {
     const { ed, op, p, key } = await setup();
-    await put(ed, p.id, key, small());
+    await put(ed, p.id, key, makePng(1920, 1080), 1920);
+    const held = picRows(p.id) as { hash: string }[];
     const pl = await ed.json<{ id: string }>('/playlists', {
       method: 'POST',
       json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
     await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
     const r = await ed.fetch(`/presentations/${p.id}/prerenders/${key}`, { method: 'DELETE' });
-    expect(r.status).toBe(423);
-    expect(((await r.json()) as { error: { message: string } }).error.message).toMatch(/service/i);
-    expect(picRows(p.id)).toHaveLength(1);
+    expect(r.status).toBe(204);
+    expect(picRows(p.id)).toHaveLength(0);
+    for (const x of held) expect((await op.fetch(`/files/${x.hash}`)).status).toBe(200);
   });
 
   it('lists keys with their sizes, the failures and the budget in one answer, at most 5,000 keys, and emits no change (PP7)', async () => {

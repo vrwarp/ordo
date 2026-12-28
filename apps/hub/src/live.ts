@@ -16,6 +16,7 @@ import {
   type ResolvedPlaylist,
   resolvePlaylist,
   sameDeck,
+  newId,
   type Cue,
   type SurfaceSettings,
   validatePlaylist,
@@ -35,7 +36,8 @@ import { copyJson, type DeckSpan, readCopy, readCues } from './copybytes.ts';
 import { type DB, LIVE_CUES_SQL, LIVE_RESOLVED_SQL } from './db.ts';
 import { CUES_IN_WORKER_ON, GoLiveWorker, type PrepareOutput } from './golive-worker.ts';
 import type { Library } from './library.ts';
-import { LiveAside, type Who } from './liveaside.ts';
+import { LiveAside, nameOf, type Who } from './liveaside.ts';
+import { filesIn, type Named, namedIn } from './services.ts';
 import { playlistPresentationIds, servicePlaylist, type WhyLeftOut } from './liveview.ts';
 
 export class LiveRejection extends Error {}
@@ -148,6 +150,7 @@ type Prepared =
       resolvedId: string;
       cues?: PreparedCues;
       deckSpans: DeckSpan[];
+      named: Named;
       /** The font match files a saved copy names (`PrepareOutput.matchFiles`). */
       matchFiles?: string[];
       /** Whether the operator chose the saved copy. */
@@ -331,6 +334,8 @@ export class LiveService {
     prerender?: { on: boolean; store: boolean; moving?: boolean };
     cuesInWorker?: boolean;
     decksUnread?: boolean;
+    room?: string;
+    keepCopy?: (service: string, json: Uint8Array) => void;
   };
   /** ORDO_LIVE_BYREF: the snapshot and the journal name the copy instead of holding it (default on). */
   readonly byRef: boolean;
@@ -351,6 +356,10 @@ export class LiveService {
       cuesInWorker?: boolean;
       /** Absent: `DECKS_UNREAD_ON`. */
       decksUnread?: boolean;
+      /** The room it serves (design/39 §4). */
+      room?: string;
+      /** Keeps the copy of a service that ends (services.ts). */
+      keepCopy?: (service: string, json: Uint8Array) => void;
     },
   ) {
     this.db = db;
@@ -1036,10 +1045,11 @@ export class LiveService {
         untouched: (id) => !!was && sameDeck(now.presentations, was.presentations, id),
       });
       if (fixes)
-        this.aside.addFixes({
+        this.aside.tell({
           fixes,
           viewer: who?.viewer ?? { kind: 'none' },
           savedBy: who?.savedBy ?? 'system@live',
+          ...(this.aside.started ? { service: this.aside.started.id } : {}),
         });
     } catch (e) {
       // Never in the way of End service.
@@ -1047,9 +1057,42 @@ export class LiveService {
     }
   }
 
-  private noteStart(playlistId: string, who: Who | undefined, at?: number): void {
+  private noteStart(who: Who | undefined, at?: number, named?: Named): void {
+    const r = this.state.resolved!;
     const { viewer: _v, savedBy: _s, ...by } = who ?? ({} as Partial<Who>);
-    this.aside.setStarted({ playlistId, ...(at === undefined ? {} : { at }), ...(who ? { who: by } : {}) });
+    const id = newId();
+    this.aside.setStarted({
+      id,
+      playlistId: r.playlist.id,
+      ...(at === undefined ? {} : { at }),
+      ...(who ? { who: by } : {}),
+    });
+    try {
+      this.aside.tell({
+        t: 'start',
+        id,
+        room: this.opts.room ?? 'main',
+        at: at ?? this.now(),
+        ...(who ? { by: nameOf(who) } : {}),
+        playlist: { id: r.playlist.id, rev: r.playlist.rev, name: r.playlist.name.slice(0, 500) },
+        ...(named ?? namedIn(r, copyJson(r).toString('utf8'))),
+      });
+    } catch (e) {
+      this.log.error({ err: (e as Error).message }, 'could not tell the library that a service began');
+    }
+  }
+
+  /** The running service ends, or another takes its place: what it showed is kept, and its record is closed. */
+  private noteEnd(who: Who | undefined): void {
+    const id = this.aside.started?.id;
+    if (!id) return;
+    try {
+      const now = settleTextEdits(this.state, true).resolved;
+      if (now) this.opts.keepCopy?.(id, this.copy?.object === now ? this.copy.json : copyJson(now));
+    } catch (e) {
+      this.log.error({ err: (e as Error).message }, 'could not keep what the service showed');
+    }
+    this.aside.tell({ t: 'end', id, at: this.now(), ...(who ? { by: nameOf(who) } : {}) });
   }
 
   /**
@@ -1159,7 +1202,7 @@ export class LiveService {
     const seq = this.apply(
       { k: 'goLive', resolved },
       origin.id,
-      { id: r.resolvedId, json: r.buffer, ...(r.cues ? { cues: r.cues } : {}) },
+      { id: r.resolvedId, json: r.buffer, named: r.named, ...(r.cues ? { cues: r.cues } : {}) },
       'who' in origin ? origin.who : undefined,
     );
     this.resolvedId = r.resolvedId;
@@ -1372,6 +1415,7 @@ export class LiveService {
       resolvedId: out.resolvedId,
       ...(out.cues ? { cues: { ...out.cues, ...(await this.cueList(out.cues)) } } : {}),
       deckSpans: out.deckSpans,
+      named: out.named,
       ...(out.matchFiles ? { matchFiles: out.matchFiles } : {}),
       saved,
       decks: out.decks,
@@ -1479,20 +1523,28 @@ export class LiveService {
   apply(
     event: LiveEvent,
     id?: string,
-    prepared?: { id: string; json: Uint8Array; cues?: PreparedCues },
+    prepared?: { id: string; json: Uint8Array; cues?: PreparedCues; named?: Named },
     who?: Who,
   ): number {
     const fromSeq = this.state.seq;
-    if (event.k === 'goLive' || event.k === 'endService') this.keepFixes(who);
+    if ((event.k === 'goLive' && !event.keep) || event.k === 'endService') {
+      this.keepFixes(who);
+      this.noteEnd(who);
+    }
     const made = event.k === 'goLive' ? prepared?.cues?.list : undefined;
     this.state =
       event.k === 'goLive' && made
         ? startedWith(this.state, event.resolved, made)
         : reduce(this.state, event);
     const seq = this.state.seq;
+    const service = this.aside.started?.id;
+    if (service && (event.k === 'looks.show' || event.k === 'prerender.add')) {
+      const files = filesIn(JSON.stringify(event));
+      if (files.length) this.aside.tell({ t: 'more', id: service, files });
+    }
     if (event.k === 'goLive') {
       this.wentLive = this.state.resolved;
-      this.noteStart(event.resolved.playlist.id, who, this.now());
+      this.noteStart(who, this.now(), prepared?.named);
     } else if (event.k === 'endService') {
       this.wentLive = undefined;
       this.aside.setStarted(undefined);
@@ -1566,12 +1618,15 @@ export class LiveService {
     }
     // Another playlist takes its place: what was changed in it is not in the state that comes. A service that ended on
     // the operator's PC is told by that PC (`POST /service-fixes`).
-    if (!samePlaylist && hub.mode === 'live' && st.mode === 'live') this.keepFixes(who);
+    if (!samePlaylist && hub.mode === 'live') {
+      if (st.mode === 'live') this.keepFixes(who);
+      this.noteEnd(who);
+    }
     if (st.resolved?.manifestId !== this.wentLive?.manifestId) this.wentLive = undefined;
     if (st.mode !== 'live') this.aside.setStarted(undefined);
-    else if (!samePlaylist) this.noteStart(st.resolved!.playlist.id, who);
     const seq = Math.max(st.seq, hub.seq + 1);
     this.state = { ...st, seq };
+    if (st.mode === 'live' && !samePlaylist) this.noteStart(who);
     this.copy = undefined;
     // The adopted copy is named (one serialisation), its rows, the journal row and the snapshot in one transaction.
     // When it cannot be written (the disk is full) the state is adopted in memory all the same, as an event is

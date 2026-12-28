@@ -42,6 +42,7 @@ import {
   LIVE_PREPARE_WAIT_MS,
   LivePrepareReq,
   type LivePrepareRes,
+  type LeftOutRes,
   LiveSummaryRes,
   type HubCapabilities,
   type ManifestRes,
@@ -598,7 +599,7 @@ function refuseFields(req: FastifyRequest, check: () => FieldRefusal | undefined
 
 /**
  * GET /live/summary: the venue's service as an edit-profile device needs it (design/15 "iPad editing"): no
- * tokens, no full state. `locked` is what the hub refuses saves to with 423 (LiveService.locks). The output is
+ * tokens, no full state. `locked`: the decks the service shows a version of (LiveService.locks); they can be edited. The output is
  * validated so a change to the live state can never leak more than the contract says. `label`: the live cue's
  * label (slide text), for full sessions only (the iPad's chip); a phone never gets it (design/28 §10 item 9).
  * `playlist: false`: without the playlist's id and name either, for someone who may not open Booth (design/34 §6).
@@ -741,6 +742,7 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
     const me = whoOf(req.principal, req.ip);
     const by = s.who?.booth?.name ?? s.who?.person;
     return {
+      id: s.id,
       ...(s.at === undefined ? {} : { at: s.at }),
       ...(by ? { by: by.slice(0, 200) } : {}),
       here: !!s.who && (s.who.booth ? s.who.booth.id === me.booth?.id : s.who.session === me.session),
@@ -893,13 +895,15 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       return 'slides';
     }
   };
-  const assertPresentationUnlocked = (id: string) => {
-    if (live.locks().presentations.has(id))
-      throw locked('This presentation is in the live playlist and is locked until the service ends');
-  };
-  const assertPlaylistUnlocked = (id: string) => {
-    if (live.locks().playlistId === id)
-      throw locked('This playlist is live and is locked until the service ends');
+  /**
+   * A running service keeps the files it shows (services.ts). For the moment between Go live and the library hearing of
+   * it, a clip of its is not touched.
+   */
+  const assertPinned = (id: string) => {
+    if (!live.locks().media.has(id)) return;
+    const m = lib.media.get(id);
+    if (m && !lib.services.pinsFile(m.original.hash))
+      throw locked('A service with this file just started. Try again in a moment.');
   };
   const params = (req: FastifyRequest) => req.params as Record<string, string>;
   /** Of a list, what whoever asks may see in the app they ask from (design/34 §6). */
@@ -911,18 +915,16 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
    * B4 (deepen round 2, s-1): a save that converts a deck to a song (Convert to song splits its sections) remaps every
    * playlist item's per-service section order (`sections`) that names a split section to its parts
    * (`sectionSplits`, read from the stored and the saved presentation: nothing new is stored), so that service shows
-   * the same slides in the same order. Run inside the save's transaction; returns the playlists changed. The live
-   * playlist is never touched (a presentation in it is locked anyway). Off: nothing.
+   * the same slides in the same order. Run inside the save's transaction; returns the playlists changed. A running service
+   * has a copy of its own. Off: nothing.
    */
   const remapServiceSections = (before: Presentation | undefined, after: Presentation): Playlist[] => {
     if (!(hub.cfg.songTools ?? SONG_TOOLS_ON) || before?.kind !== 'slides' || after.kind !== 'song')
       return [];
     const splits = sectionSplits(before, after);
     if (!splits.size) return [];
-    const livePlaylist = live.locks().playlistId;
     const out: Playlist[] = [];
     for (const pl of lib.playlists.list()) {
-      if (pl.id === livePlaylist) continue;
       let changed = false;
       const items = pl.items.map((it) => {
         const now = mapDecks(it, (d) => {
@@ -959,11 +961,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     embeddedFonts: { hub: hub.cfg.embeddedFonts?.on === true, browser: browserFontsOn(hub.cfg) },
     fontMatches: true,
   });
-  /** Heavy imports (zip inflate, LibreOffice, ffmpeg) are refused while a playlist is live. */
-  const assertNotLive = () => {
-    if (live.mode() === 'live')
-      throw locked('Imports are off while a playlist is live; end the service first');
-  };
 
   // ---------------- auth ----------------
   route(
@@ -1071,7 +1068,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const id = params(req).id!;
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (typeof body.rev !== 'number') throw badRequest('rev is required');
-    assertPresentationUnlocked(id);
     const p = validate(PresentationBody, { ...body, id });
     const rev = body.rev;
     // What this save changes is only known against the version it was made from. Any other one, a later one too, answers
@@ -1177,7 +1173,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     async (req) => {
       const id = params(req).id!;
       const { from } = validate(z.object({ from: z.string().min(1).max(200) }).strict(), req.body);
-      assertPresentationUnlocked(id);
       lib.presentations.mustExist(id);
       lib.access.need(req.viewer, 'presentation', from, 'view');
       lib.presentations.mustExist(from);
@@ -1388,7 +1383,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     { of: 'presentation', need: 'manage' },
     async (req, reply) => {
       const id = params(req).id!;
-      assertPresentationUnlocked(id);
       if (lib.access.on) {
         lib.presentations.mustExist(id);
         trash.put(req, 'presentation', id);
@@ -1432,7 +1426,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     async (req) => {
       const id = params(req).id!;
       const rev = Number(params(req).rev);
-      assertPresentationUnlocked(id);
       const check = () =>
         refuseFields(req, () => presentationRefusal(lib.presentations.must(id), lib.revision(id, rev)));
       check();
@@ -1453,7 +1446,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     { of: 'presentation', need: 'edit' },
     async (req, reply) => {
       const id = params(req).id!;
-      assertPresentationUnlocked(id);
       // A legacy PowerPoint page whose deck is stored is rebuilt natively (M4 item F): 202 and the job.
       const job = hub.imports.makeEditableNative(id, params(req).slideId!, by(req));
       if (job) return reply.code(202).send(job);
@@ -1471,7 +1463,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     async (req, reply) => {
       await room(req);
       const id = params(req).id!;
-      assertPresentationUnlocked(id);
       const p = lib.presentations.must(id);
       const fileId = p.source?.kind === 'pptx' ? p.source.fileId : undefined;
       const stored = !!fileId && !!lib.getFile(fileId);
@@ -1486,8 +1477,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
         try {
           if (!f) throw badRequest('No PDF');
           if (!stored) throw badRequest('This presentation has no stored PowerPoint file', 'no_pptx');
-          // The upload took a while: the presentation may have gone live meanwhile, or be shared no longer.
-          assertPresentationUnlocked(id);
+          // The upload took a while: the presentation may be shared no longer.
           lib.access.need(req.viewer, 'presentation', id, 'edit');
           if (sniff(await readHead(f.path))?.kind !== 'pdf')
             throw new HttpError(
@@ -1558,7 +1548,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     async (req, reply) => {
       await room(req);
       const id = params(req).id!;
-      assertPresentationUnlocked(id);
       const { fileId } = storedDeck(id);
       const body = validate(PptxReimportBody, req.body ?? {});
       const refused = unpictureRefusal(body);
@@ -1568,6 +1557,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   );
 
   // playlists
+  route('GET', '/services/:id/left-out', 'operate', 'full', 'booth', async (req): Promise<LeftOutRes> => {
+    const r = await lib.services.ended(params(req).id!, 8000);
+    if (!r) throw notFound('This service');
+    return { done: r.endedAt !== undefined, leftOut: r.leftOut };
+  });
   route('GET', '/playlists', 'edit', 'view', 'booth', async () => lib.playlists.list());
   route('GET', '/playlists/:id', 'edit', 'view', 'booth', async (req) => lib.playlists.must(params(req).id!));
   // The items Go live will leave out, and why: Booth is not told of a deck that is taken out of it (design/34 §4.4).
@@ -1588,7 +1582,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const id = params(req).id!;
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (typeof body.rev !== 'number') throw badRequest('rev is required');
-    assertPlaylistUnlocked(id);
     const next = validate(PlaylistBody, { ...body, id });
     refuseFields(req, () => {
       const stored = lib.playlists.get(id);
@@ -1612,7 +1605,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   // The version goes back without the items whose deck or file is not there any more: Go live would stop at them.
   route('POST', '/playlists/:id/restore/:rev', 'edit', 'light', 'filtered', async (req) => {
     const id = params(req).id!;
-    assertPlaylistUnlocked(id);
     const { saved, leftOut } = writeTx(lib.db, () => {
       const cur = lib.playlists.must(id);
       const old = lib.playlistHistory.revision(id, Number(params(req).rev));
@@ -1647,7 +1639,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   route('DELETE', '/playlists/:id', 'edit', 'full', 'booth', async (req, reply) => {
     const id = params(req).id!;
-    assertPlaylistUnlocked(id);
     if (!lib.playlists.delete(id)) throw gone('playlist');
     lib.emit([{ kind: 'playlist', id, deleted: true }]);
     return reply.code(204).send();
@@ -1819,7 +1810,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   route('DELETE', '/media/:id', 'decks', 'full', { of: 'media', need: 'manage' }, async (req, reply) => {
     const id = params(req).id!;
-    if (live.locks().media.has(id)) throw locked('This media is used by the live playlist');
+    assertPinned(id);
     const m = lib.media.must(id);
     // A missing picture refuses goLive (design/27 §11 item 15): media that stored presentations or playlists
     // use (an item's media, background or music) is deleted only with `?force=1`, which the operator sends
@@ -1872,7 +1863,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('PUT', '/media/:id/trim', 'decks', 'full', { of: 'media', need: 'edit' }, async (req) => {
     await room(req);
     const id = params(req).id!;
-    if (live.locks().media.has(id)) throw locked('This media is used by the live playlist');
+    assertPinned(id);
     const body = validate(MediaTrimPatch, req.body);
     return hub.media.retrim(id, body.trim);
   });
@@ -1885,7 +1876,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     try {
       const raster = files[0];
       if (raster?.fieldname !== 'raster') throw badRequest('Send the still image alone.');
-      if (live.locks().media.has(id)) throw locked('This media is used by the live playlist');
+      assertPinned(id);
       return await hub.media.attachStill(id, raster);
     } finally {
       await Promise.all(files.map((f) => rm(f.path, { force: true })));
@@ -2001,7 +1992,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('DELETE', '/fonts/:id', 'edit', 'full', 'none', async (req, reply) => {
     const deck = lib.getFont(params(req).id!)?.scope;
     if (deck && !lib.access.may(req.viewer, 'presentation', deck, 'view')) throw gone('font');
-    if (live.locks().fonts.has(params(req).id!)) throw locked('This font is used by the live playlist');
     if (!(await hub.fonts.remove(params(req).id!))) throw gone('font');
     return reply.code(204).send();
   });
@@ -2058,7 +2048,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   route('POST', '/import/pro7', 'edit', 'full', 'booth', async (req, reply) => {
     await room(req);
-    assertNotLive();
     // A ProPresenter Configuration goes into the settings: only who may `PUT /settings` brings one in.
     const maySet = sessionRole(req.principal) === 'operate';
     if (req.isMultipart()) {
@@ -2095,7 +2084,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   route('POST', '/import/document', 'decks', 'full', 'filtered', async (req, reply) => {
     await room(req);
-    assertNotLive();
     // A scene parsed in the browser (`clientScene`) is optional: past `CLIENT_SCENE_LIMITS.bytes` it is dropped
     // before it is stored, and the hub parses the deck itself (design/27 §12).
     const { files, fields, dropped } = await readMultipart(hub, req, {
@@ -2426,7 +2414,6 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       const size = raw === undefined ? undefined : Number(raw);
       if (size !== undefined && !PICTURE_SIZES[size])
         throw badRequest('size is 3840, 1920 or 640', 'bad_size');
-      assertPresentationUnlocked(id!);
       await hub.prerenders.remove(id!, key!, size);
       return reply.code(204).send();
     },

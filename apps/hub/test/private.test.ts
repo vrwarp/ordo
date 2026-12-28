@@ -241,6 +241,7 @@ const ASKS: Record<string, Asks> = {
   'PUT /playlists/:id': (t, c) => [
     { path: `/playlists/${c.playlist}`, json: { id: c.playlist, name: 'x', rev: 1, items: [item(t.deck)] } },
   ],
+  'GET /services/:id/left-out': on((t) => `/services/${t.deck}/left-out`),
   'GET /playlists/:id/revisions': (_, c) => [{ path: `/playlists/${c.playlist}/revisions` }],
   'GET /playlists/:id/revisions/:rev': (_, c) => [{ path: `/playlists/${c.playlist}/revisions/1` }],
   'POST /playlists/:id/restore/:rev': (_, c) => [{ path: `/playlists/${c.playlist}/restore/1` }],
@@ -356,7 +357,7 @@ const ASKS: Record<string, Asks> = {
     { path: `/internal/golive/${c.sunday}` },
     { path: `/internal/golive/${t.deck}` },
   ],
-  'POST /internal/service-fixes': (t) => [
+  'POST /internal/service': (t) => [
     {
       json: {
         fixes: {

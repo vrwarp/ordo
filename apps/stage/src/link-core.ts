@@ -314,7 +314,7 @@ export class StageLinkCore {
   }
 
   private look(): Look {
-    return resolveStageLook(this.config?.output.lookId, this.config?.looks, this.good.resolved?.looks);
+    return resolveStageLook(this.config?.output.lookId, this.good.resolved?.looks, this.config?.looks);
   }
 
   // ---- live state ----

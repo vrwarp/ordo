@@ -1,6 +1,6 @@
 import type { Presentation } from '@ordo/domain';
 import { useMemo, useState } from 'react';
-import { useLockedIds } from '../../hooks.ts';
+import { useLiveIds } from '../../hooks.ts';
 import { type MessageKey, t } from '../../i18n/index.ts';
 import { accessTo } from '../../lib/access.ts';
 import { foundLine } from '../../lib/search.ts';
@@ -45,7 +45,7 @@ export function LibraryP0() {
   // Nothing from the phone's copy or the hub yet (an offline start without a copy): not "Nothing in the library yet."
   const loaded = useLibrary((s) => s.loaded);
   const hits = useSearch(q, { kind: 'presentation' });
-  const locked = useLockedIds();
+  const locked = useLiveIds();
   const waiting = useWaiting();
   const byId = useMemo(() => new Map(presentations.map((p) => [p.id, p])), [presentations]);
   const list = useMemo(
@@ -92,7 +92,7 @@ export function LibraryP0() {
                   {waiting(p.id) && <span className="compact-row-meta">{t('library.waits')}</span>}
                   <Found p={p} q={i < MAX_FOUND ? query : ''} />
                 </span>
-                {locked.has(p.id) && <span className="tag red">{t('library.locked')}</span>}
+                {locked.has(p.id) && <span className="tag red">{t('library.live')}</span>}
               </a>
             </li>
           ))}

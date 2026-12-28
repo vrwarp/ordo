@@ -63,7 +63,7 @@ export function PlaylistsView({ id }: { id?: string }) {
     <PlaylistEditor
       key={p.id}
       playlist={p}
-      locked={p.id === liveId}
+      live={p.id === liveId}
       canOperate={role === 'operate' && profile === 'full'}
       showPlaylistsSidebar={showSidebar}
       onTogglePlaylistsSidebar={toggleSidebar}

@@ -360,7 +360,7 @@ describe.skipIf(!tools)('pptx-lo through LibreOffice', () => {
     expect(hub.lib.presentations.must(saved.id).rev).toBe(v2.rev);
   }, 120_000);
 
-  it('waits while the presentation is live, then patches it; Show PowerPoint picture is refused meanwhile', async () => {
+  it('with imports held, waits while the presentation is live, then patches it', async () => {
     const parts = deck();
     const { saved, lo, hash } = await version1(hub, parts, {});
     const op = await login(hub.url, OPERATE_PIN);
@@ -369,10 +369,8 @@ describe.skipIf(!tools)('pptx-lo through LibreOffice', () => {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: saved.id }] },
     });
+    Object.assign(hub.jobs.pacing!, { holdImports: true });
     await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
-    expect((await ed.fetch(`/presentations/${saved.id}/pptx-reference`, { method: 'POST' })).status).toBe(
-      423,
-    );
 
     const job = hub.jobs.enqueue(
       PPTX_JOBS.lo,

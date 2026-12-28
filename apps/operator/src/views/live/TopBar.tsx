@@ -13,7 +13,7 @@ import { controller, dispatch } from '../../services/controller.ts';
 import { useLaunch } from '../../services/outputs.ts';
 import { fallbackLink, reconnectScreens } from '../../services/reacquire.ts';
 import { currentRedState, runRedAction } from '../../services/redState.ts';
-import { endServiceText, whoseService } from '../../lib/whoseService.ts';
+import { endServiceText, tellLeftOut, whoseService } from '../../lib/whoseService.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { toast } from '../../state/toasts.ts';
@@ -36,6 +36,7 @@ async function endService() {
     return;
   }
   controller()?.endService();
+  if (started?.id) void tellLeftOut(started.id);
 }
 
 /**

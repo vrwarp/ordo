@@ -61,7 +61,6 @@ describe('the playlist editor preview thumbnails and the deck font scope (B3)', 
       createElement(SelectedItemSlidePreview, {
         item: playlist.items[0]!,
         playlistName: playlist.name,
-        locked: false,
         presentation: deck,
         op: {
           presentation: () => deck,

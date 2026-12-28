@@ -274,7 +274,7 @@ import { APP_VERSION } from './index.ts';
 // keep the cues of decks nobody has read and copy `presentations` without reading them; every state is the same.
 const RECORDED = {
   version: '0.36.0',
-  digest: 'eb270aa18b487845966d7e03801e248fb2240ae9aa2d60d72cbfbd3eb099b6af',
+  digest: '9e386ff3b14b9304a31c4f6328ac1653c728be97f123abf8fe6ef77ec8585231',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

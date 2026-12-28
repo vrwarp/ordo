@@ -198,7 +198,7 @@ for (const mode of ['one process', 'two processes'] as const)
         await share(maria, shown.id, { kind: 'user', id: cleo.id }, null);
       });
 
-      it('a deck the service holds is not betrayed by its lock: 404 for a stranger, 423 for its owner', async () => {
+      it('a deck the service holds is not betrayed: 404 for a stranger, and its owner goes on working on it', async () => {
         const put = (c: Client, id: string) =>
           c.fetch(`/presentations/${id}`, {
             method: 'PUT',
@@ -210,8 +210,12 @@ for (const mode of ['one process', 'two processes'] as const)
           JSON.stringify(await refusal(never)),
         );
         expect((await cleo.fetch(`/presentations/${shown.id}`, { method: 'DELETE' })).status).toBe(404);
-        expect((await put(maria, shown.id)).status).toBe(423);
-        // left out, so not held: its owner goes on working on it
+        const held = await maria.json<{ rev: number }>(`/presentations/${shown.id}`);
+        const path = `/presentations/${shown.id}`;
+        expect(
+          (await maria.fetch(path, { method: 'PUT', json: { ...held, title: 'Next time' } })).status,
+        ).toBe(200);
+        // left out of the service: the same
         const now = await maria.json<{ rev: number }>(`/presentations/${hidden.id}`);
         expect(
           (

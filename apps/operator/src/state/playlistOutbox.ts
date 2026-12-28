@@ -283,13 +283,6 @@ export async function flushPlaylist(id: string, merges = 0): Promise<boolean> {
             8000,
           );
         }
-      } else if (e instanceof ApiFailure && e.status === 423) {
-        toast(
-          deviceProfile(currentRole()) === 'edit'
-            ? 'This playlist is live at the venue. It can be edited again after the service.'
-            : 'This playlist is live and locked until End service.',
-          'warn',
-        );
       } else {
         toast(`Could not save the playlist: ${errorText(e)}`, 'error');
       }

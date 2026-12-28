@@ -1,5 +1,7 @@
 # Design 28: ordo on phones
 
+> The live lock in this document is gone: since 0.36.0 a service keeps the versions it began with and everything can be edited meanwhile ([ADR 0034](../adr/0034-pinned-versions.md)).
+
 Packages and apps involved:
 
 - `apps/operator`: a compact layout of the edit profile, phone-first views, drafts and a phone cache.

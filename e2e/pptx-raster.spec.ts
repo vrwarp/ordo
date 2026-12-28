@@ -45,7 +45,6 @@ import { portOf } from './ports.ts';
 const PORT = portOf('pptx-raster', 0);
 const NONE_PORT = portOf('pptx-raster', 1);
 const OUT = 'test-results/pptx-raster';
-const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 /** Channel difference allowed between a shape's colour and what the screen draws. */
 const TOL = 14;
 
@@ -92,6 +91,7 @@ async function rasterHub(port: number, chromium: string): Promise<HubProcess> {
   hub.env.ORDO_CHROMIUM = chromium;
   // The pictures wait for the grace after End service too (design/28 5.3); a short one keeps the spec's waits short and its order fixed.
   hub.env.ORDO_PACE_GRACE_MS = '3000';
+  hub.env.ORDO_HOLD_IMPORTS = '1';
   await hub.start();
   return hub;
 }
@@ -226,13 +226,9 @@ test('many-point shapes come in as one picture: stored, drawn on the screen, res
       'live',
       [CONTINENTS.outlineA, CONTINENTS.outlineB, ...CONTINENTS.squares, CONTINENTS.background],
       async () => {
-        // Live safety (design/29): an upload is refused while a service is live (423), and a Re-import of a presentation that is not in
-        // the live playlist is queued: its picture step never starts while the service is live. The job goes back to the queue before
-        // it does any work and says why; it runs after End service (and its short grace) and finds the picture already made.
-        const refused = await a.post('import/document', {
-          multipart: { file: { name: 'Again.pptx', mimeType: PPTX_MIME, buffer: readFileSync(deck) } },
-        });
-        expect(refused.status()).toBe(423);
+        // With imports held (ORDO_HOLD_IMPORTS) a Re-import of a presentation that is not in the live playlist is queued: its
+        // picture step never starts while the service is live. The job goes back to the queue before it does any work and says
+        // why; it runs after End service (and its short grace) and finds the picture already made.
         const res = await a.post(`presentations/${otherId}/pptx-reimport`, { data: {} });
         expect(res.status(), await res.text()).toBe(202);
         waiting = ((await res.json()) as { id: string }).id;

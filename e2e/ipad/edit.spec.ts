@@ -228,7 +228,7 @@ test('the previews page shows a slide in four looks and follows text changes', a
   }
 });
 
-test('with a service live, an iPad signed in with the EDIT PIN sees the live chip and the lock', async ({
+test('with a service live, an iPad signed in with the EDIT PIN sees the live chip and goes on editing', async ({
   page,
 }) => {
   const { hub, api, url } = await startHub(portOf('ipad-edit', 2));
@@ -255,34 +255,30 @@ test('with a service live, an iPad signed in with the EDIT PIN sees the live chi
     });
     await shot(page, 'live-chip');
 
-    // The editor is locked for the live presentation, before any save is attempted, in the edit wording.
+    // The editor says that the service has an earlier version, and works as ever.
     await page.evaluate((id) => {
       location.hash = `#/edit/${id}`;
     }, song.id);
-    await expect(page.locator('[data-locked-banner]')).toHaveText(
-      'This presentation is in the playlist that is live at the venue. It can be edited again after the service.',
+    await expect(page.locator('[data-live-banner]')).toHaveText(
+      'The service that is live keeps an earlier version of this. What you change here is for next time.',
       { timeout: 15_000 },
     );
-    await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
-    // The slide thumbnails render in the worker ~100-200 ms after the editor opens (whether or not it is
-    // read-only): wait for all of them before the screenshot.
+    await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeEnabled();
+    // The slide thumbnails render in the worker ~100-200 ms after the editor opens: wait for all of them before the screenshot.
     await thumbsRendered(page, 3);
-    await shot(page, 'editor-locked');
+    await shot(page, 'editor-live');
 
     // The live playlist: no Go live and no way to Live on this device.
     await page.getByRole('link', { name: 'Playlists' }).tap();
     await page.getByRole('link', { name: /Sunday at the venue/ }).tap();
-    await expect(
-      page.getByText(/It and its presentations can be edited again after the service/),
-    ).toBeVisible();
+    await expect(page.locator('[data-live-note]')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Go live' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Open on Live' })).toHaveCount(0);
 
-    // The hub still refuses an edit to the live presentation (423), whatever the device.
+    // The hub takes an edit to the live presentation.
     const full = await json<Pres>(api.get(`presentations/${song.id}`));
     const r = await api.put(`presentations/${song.id}`, { data: { ...full, title: 'Changed' } });
-    expect(r.status()).toBe(423);
+    expect(r.status()).toBe(200);
   } finally {
     await api.dispose();
     hub.kill();

@@ -116,9 +116,9 @@ describe('GET /live/summary', () => {
     expect(Object.keys(sum).sort()).toEqual(
       ['seq', 'mode', 'playlistId', 'playlistName', 'liveLabel', 'lockedPresentationIds', 'started'].sort(),
     );
-    // The same answer for an operate session; and the locks are the ones the hub enforces.
+    // The same answer for an operate session. What it lists can be edited (design/39 §6).
     expect(await op.json('/live/summary')).toEqual({ ...sum, started: { ...sum.started, here: true } });
-    expect((await ed.fetch(`/presentations/${p.id}`, { method: 'PUT', json: { ...p } })).status).toBe(423);
+    expect((await ed.fetch(`/presentations/${p.id}`, { method: 'PUT', json: { ...p } })).status).toBe(200);
 
     await op.json('/live/events', { method: 'POST', json: { k: 'endService', at: Date.now() } });
     expect(await ed.json('/live/summary')).toMatchObject({ mode: 'idle', lockedPresentationIds: [] });

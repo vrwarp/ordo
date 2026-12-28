@@ -110,6 +110,7 @@ const LIBRARY_API: Row[] = [
   ['POST', '/api/v1/presentations/:id/pptx-reference', 'decks', 'full', 'presentation:edit'],
   ['GET', '/api/v1/presentations/:id/pptx-reimport', 'decks', 'full', 'presentation:edit'],
   ['POST', '/api/v1/presentations/:id/pptx-reimport', 'decks', 'full', 'presentation:edit'],
+  ['GET', '/api/v1/services/:id/left-out', 'operate', 'full', 'booth'],
   ['GET', '/api/v1/playlists', 'edit', 'view', 'booth'],
   ['GET', '/api/v1/playlists/:id', 'edit', 'view', 'booth'],
   ['GET', '/api/v1/playlists/:id/check', 'edit', 'view', 'booth'],
@@ -232,7 +233,7 @@ const EXPECTED = {
     ['GET', '/internal/context', 'public', 'full', 'none'],
     ['GET', '/internal/golive/:playlistId', 'public', 'full', 'none'],
     ['POST', '/internal/seen', 'public', 'full', 'none'],
-    ['POST', '/internal/service-fixes', 'public', 'full', 'none'],
+    ['POST', '/internal/service', 'public', 'full', 'none'],
     API_NOT_FOUND,
   ],
 } satisfies Record<string, Row[]>;

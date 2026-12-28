@@ -7,7 +7,7 @@ import { DemoHost } from '../components/DemoHost.tsx';
 import { Icon, type IconName } from '../components/Icons.tsx';
 import { useCoarsePointer } from '../components/pointer.ts';
 import { usePopupOf } from '../components/popupOf.ts';
-import { useLockedIds, useRestricted } from '../hooks.ts';
+import { useLiveIds, useRestricted } from '../hooks.ts';
 import type { Profile } from '../lib/capabilities.ts';
 import { jobsText } from '../lib/jobText.ts';
 import type { Route } from '../lib/route.ts';
@@ -31,7 +31,7 @@ import { OutputLamps } from './OutputLamps.tsx';
 
 /**
  * "Live now: <playlist>, <cue>" on an edit-profile device, so the worship lead knows which playlist is
- * locked while a service runs at the venue (read-only; the hub refuses edits to it with 423).
+ * live at the venue: what is changed in it is for next time.
  */
 function LiveChip() {
   // A string selector: a fresh object per read would re-render forever.
@@ -68,7 +68,6 @@ function LiveChip() {
 function UnsavedNavControl() {
   const rawItems = useUnsaved((s) => s.items);
   const items = visibleUnsavedItems(rawItems);
-  const locked = useLockedIds();
   const [open, setOpen] = useState(false);
   const [savingAll, setSavingAll] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -125,8 +124,7 @@ function UnsavedNavControl() {
 
   if (items.length === 0) return null;
 
-  const isLocked = (it: UnsavedItem) => it.kind === 'presentation' && locked.has(it.id);
-  const saveableItems = items.filter((it) => !isLocked(it) && !it.saving);
+  const saveableItems = items.filter((it) => !it.saving);
 
   const openItem = (it: UnsavedItem) => {
     setOpen(false);
@@ -184,14 +182,12 @@ function UnsavedNavControl() {
       </div>
       <div className="col unsaved-popover-list">
         {items.map((it) => {
-          const itemLocked = isLocked(it);
           return (
             <div key={it.key} className="row unsaved-popover-item" data-unsaved-item={it.key}>
               <div className="col grow" style={{ minWidth: 0, gap: 2 }}>
                 <span className="ellipsis" style={{ fontWeight: 500 }}>
                   {it.label}
                 </span>
-                {itemLocked && <span className="muted small">Locked until End service</span>}
                 {it.error && <span className="muted small">{it.error}</span>}
               </div>
               <div className="row" style={{ gap: 4, flexShrink: 0 }}>
@@ -201,8 +197,7 @@ function UnsavedNavControl() {
                 <button
                   type="button"
                   className="small primary"
-                  disabled={Boolean(it.saving) || itemLocked || savingAll}
-                  title={itemLocked ? 'Locked while in the live playlist' : undefined}
+                  disabled={Boolean(it.saving) || savingAll}
                   onClick={() => void it.save()}
                 >
                   {it.saving ? 'Saving…' : 'Save'}

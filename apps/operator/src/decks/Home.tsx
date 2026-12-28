@@ -3,10 +3,9 @@ import type { Folder } from '@ordo/protocol';
 import { api } from '@ordo/client';
 import { useEffect, useMemo, useState } from 'react';
 import type { MenuItem } from '../components/Menu.tsx';
-import { useLockedIds, useMediaLookup } from '../hooks.ts';
+import { useLiveIds, useMediaLookup } from '../hooks.ts';
 import { useFileDrop } from '../lib/fileDrop.ts';
 import { matches, normalize } from '../lib/deckSearch.ts';
-import { useVenueLive } from '../lib/venueLive.ts';
 import { upsertLocal, useLibrary } from '../state/library.ts';
 import { errorText, toast } from '../state/toasts.ts';
 import { copyDeck, patchDeck, removeDeck } from './actions.ts';
@@ -16,7 +15,7 @@ import { listDecks } from './deckList.ts';
 import { shareDeck } from './dialogs.ts';
 import { downloadItems } from './download.ts';
 import { useFolder, useHomeLists } from './homeStore.ts';
-import { importFiles, SERVICE_RUNS } from './importing.ts';
+import { importFiles } from './importing.ts';
 import { LostDrafts, useDraftList } from './LostDrafts.tsx';
 import { NewDeckStrip, PAGE } from './NewDeckStrip.tsx';
 import { Shelves } from './Shelves.tsx';
@@ -33,7 +32,6 @@ const plainMenu =
       ? [
           {
             label: 'Remove from folder',
-            disabled: locked,
             onSelect: () => void patchDeck(p, { folderId: undefined }),
           },
         ]
@@ -42,10 +40,9 @@ const plainMenu =
       .filter((f) => f.id !== p.folderId)
       .map((f) => ({
         label: `Move to ${f.name}`,
-        disabled: locked,
         onSelect: () => void patchDeck(p, { folderId: f.id }),
       })),
-    { label: 'Remove…', danger: true, disabled: locked, onSelect: () => void removeDeck(p.id) },
+    { label: 'Remove…', danger: true, onSelect: () => void removeDeck(p.id) },
   ];
 
 /**
@@ -68,7 +65,7 @@ export function Home(props: { phone: boolean; q: string; onSearch: (q: string) =
 /** Every deck, newest first, with folders and search. Songs are not listed (design/31 W2). */
 function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
   const lib = useLibrary((s) => s.data);
-  const locked = useLockedIds();
+  const locked = useLiveIds();
   const wanted = useFolder((s) => s.id);
   // A folder someone deleted meanwhile is every deck again.
   const inFolder = lib.folders.find((f) => f.id === wanted);
@@ -85,7 +82,6 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
     useFolder.setState({ id });
   };
   const bible = useBibleOn((s) => s.on);
-  const serviceLive = useVenueLive((s) => !!s.live);
   const dropping = useFileDrop(phone ? undefined : (files) => importFiles(files, folder));
   const [shown, setShown] = useState(PAGE);
   const words = normalize(q);
@@ -113,13 +109,7 @@ function EveryDeck({ phone, q }: { phone: boolean; q: string }) {
     <>
       {dropping && (
         <div className="page-drop" role="status">
-          <b>
-            {serviceLive
-              ? SERVICE_RUNS
-              : inFolder
-                ? `Drop to import into “${inFolder.name}”`
-                : 'Drop to import'}
-          </b>
+          <b>{inFolder ? `Drop to import into “${inFolder.name}”` : 'Drop to import'}</b>
         </div>
       )}
       {!words && <NewDeckStrip folderId={folder} />}

@@ -186,7 +186,7 @@ export async function sofficeCommand(
 export async function sofficeToPdf(
   input: string,
   outDir: string,
-  opts: { timeoutMs: number; signal: AbortSignal; addressSpaceMb?: number; exe: string },
+  opts: { timeoutMs: number; signal: AbortSignal; addressSpaceMb?: number; exe: string; nice?: number },
 ): Promise<string> {
   if (!opts.exe) throw new ToolError('soffice: this hub has no LibreOffice', '', true);
   const profile = join(outDir, 'lo-profile');
@@ -209,7 +209,13 @@ export async function sofficeToPdf(
     opts.addressSpaceMb,
     opts.exe,
   );
-  await run(c.cmd, c.args, { timeoutMs: opts.timeoutMs, signal: opts.signal, env: c.env, group: true });
+  await run(c.cmd, c.args, {
+    timeoutMs: opts.timeoutMs,
+    signal: opts.signal,
+    env: c.env,
+    group: true,
+    nice: opts.nice,
+  });
   const base = input.slice(input.lastIndexOf('/') + 1).replace(/\.[^.]*$/, '');
   const pdf = (await readdir(outDir)).find((f) => f === `${base}.pdf`);
   if (!pdf) throw new Error('LibreOffice produced no PDF');
@@ -514,6 +520,7 @@ async function printCopy(
         timeoutMs: deps.cfg.timeouts.soffice,
         signal: ctx.signal,
         exe: deps.tools.has('libreoffice') ? (deps.tools.libreoffice().exe ?? '') : '',
+        nice: deps.jobs.pacing?.childNice(),
       });
     }
     await rm(join(dir, 'deck'), { recursive: true, force: true });

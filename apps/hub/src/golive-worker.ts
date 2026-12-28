@@ -32,6 +32,7 @@ import {
 } from '@ordo/domain';
 import { type DeckSpan, partedCues, spannedCopy } from './copybytes.ts';
 import { playlistPresentationIds, type WhyLeftOut, withoutDecks } from './liveview.ts';
+import { type Named, namedIn } from './services.ts';
 import { letWorkerLimitsHold } from './worker-heap.ts';
 
 /** What the library process sends for one goLive (`GET /internal/golive/<id>`), plus when it was taken. */
@@ -149,6 +150,8 @@ export type PrepareOutput =
       deckSpans: DeckSpan[];
       /** SHA-256 of `buffer` (hex): the copy's identity (design/29 M2). */
       resolvedId: string;
+      /** What the service's record keeps (services.ts): the files the copy names and the versions of its decks. */
+      named: Named;
       /** The font match files a saved copy names, all there when it was prepared; the hub looks again before it starts. */
       matchFiles?: string[];
       /** The decks the playlist names: the hub asks once more whether Booth has them before it starts. */
@@ -160,7 +163,6 @@ export type PrepareOutput =
   | { ok: false; reason: string; warnings: PrepareWarning[] };
 
 const utf8 = new TextDecoder();
-const encoder = new TextEncoder();
 
 /**
  * The fonts of a saved copy without the matches (`Font.standIn`) that lost a file since: an output would ask for it in
@@ -240,6 +242,7 @@ export function prepareGoLive(input: PrepareInput): PrepareOutput {
       ...(cues ? { cues } : {}),
       deckSpans,
       resolvedId,
+      named: namedIn(resolved, utf8.decode(buffer)),
       ...(matchFiles.length ? { matchFiles } : {}),
       decks: playlistPresentationIds(bundle.playlist),
       ms: { parse: t1 - t0, resolve: t2 - t1, serialise: t3 - t2 },

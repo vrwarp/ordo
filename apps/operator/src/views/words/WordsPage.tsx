@@ -3,7 +3,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useMemo, us
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { flatSlideMove } from '../../components/sortableMath.ts';
-import { useLockedIds } from '../../hooks.ts';
+import { useLiveIds } from '../../hooks.ts';
 import { thumbs } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
@@ -78,7 +78,7 @@ type Sheet = 'song' | 'slide' | 'screens' | 'order' | 'history' | undefined;
 function Words({ p }: { p: Presentation }) {
   const { id } = p;
   const closed = useClosed(id);
-  const live = useLockedIds().has(id);
+  const live = useLiveIds().has(id);
   const dirty = useEditor((s) => s.dirty);
   const saving = useEditor((s) => s.saving);
   const notYours = useEditor((s) => s.notYours);
@@ -134,7 +134,7 @@ function Words({ p }: { p: Presentation }) {
             <button
               type="button"
               className="primary ph-done"
-              disabled={!dirty || busy || saving || live}
+              disabled={!dirty || busy || saving}
               onClick={() => void finish()}
             >
               {busy ? 'Saving…' : 'Done'}
@@ -149,12 +149,12 @@ function Words({ p }: { p: Presentation }) {
           <>
             {notYours && dirty && !saving && <NotYoursBar p={p} />}
             {dirty ? (
-              <WaitsBar id={id} live={live} />
+              <WaitsBar id={id} />
             ) : (
               live && (
-                <div className="ph-note" role="status" data-locked-banner>
-                  This song is in the service that is live now. What you change waits until the service has
-                  ended.
+                <div className="ph-note" role="status" data-live-banner>
+                  The service that is live keeps an earlier version of this song. What you change is for next
+                  time.
                 </div>
               )
             )}
@@ -240,9 +240,7 @@ function Words({ p }: { p: Presentation }) {
       )}
       <Suspense>
         {sheet === 'order' && <SongOrder p={p} readOnly={off} onClose={() => setSheet(undefined)} />}
-        {sheet === 'history' && (
-          <PhoneHistory id={id} readOnly={off || live} onClose={() => setSheet(undefined)} />
-        )}
+        {sheet === 'history' && <PhoneHistory id={id} readOnly={off} onClose={() => setSheet(undefined)} />}
       </Suspense>
       {finding && (
         <FindReplaceDialog

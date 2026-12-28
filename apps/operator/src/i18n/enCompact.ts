@@ -28,7 +28,7 @@ export const enCompact = {
   // ---- Library ----
   'library.search': 'Search presentations',
   'library.searchLabel': 'Search presentations: title, lyrics, CCLI, tag',
-  'library.locked': 'Live · locked',
+  'library.live': 'Live',
   // Whose deck it is, on a hub with accounts.
   'library.owner': 'Shared by {name}',
   'library.empty': 'Nothing in the library yet.',
@@ -82,24 +82,14 @@ export const enCompact = {
   'view.waits': 'Your changes are not in the song yet.',
   'view.goOn': 'Go on',
   // ---- Live now ----
-  'live.strip': {
-    one: 'Live at the venue: {name} · {n} presentation locked',
-    other: 'Live at the venue: {name} · {n} presentations locked',
-  },
-  'live.stripNoneLocked': 'Live at the venue: {name}',
+  'live.strip': 'Live at the venue: {name}',
   'live.unknown': 'Live status unknown',
   'live.sheetTitle': 'Live at the venue',
-  'live.sheet': {
-    one: 'A service is running at the venue. {name} and its {n} presentation are locked until it ends. You can look at everything here.',
-    other:
-      'A service is running at the venue. {name} and its {n} presentations are locked until it ends. You can look at everything here.',
-  },
-  'live.sheetNoneLocked':
-    'A service is running at the venue. {name} is locked until it ends. You can look at everything here.',
-  'live.sheetOffline':
-    'This device is offline, so it cannot tell whether a service is running at the venue. Presentations a service uses stay locked until it ends.',
+  'live.sheet':
+    'A service is running at the venue. {name} can be changed all the same: the service keeps the version it began with, and what you change is for next time.',
+  'live.sheetOffline': 'This device is offline, so it cannot tell whether a service is running at the venue.',
   'live.sheetUnreachable':
-    "This device can't reach ordo, so it cannot tell whether a service is running at the venue. Presentations a service uses stay locked until it ends.",
+    "This device can't reach ordo, so it cannot tell whether a service is running at the venue.",
   // ---- the sign-in over an ended session ----
   'signin.endedPhone':
     'Signed out. A phone signs in for an hour at a time, and a PIN change signs it out. Enter the PIN to keep looking.',

@@ -813,6 +813,9 @@ export class CoreEngine {
       case 'goLiveLocal':
         this.core.submit({ k: 'goLive', playlistId: String(args[0]) }, aid, { local: true });
         return;
+      case 'showLooks':
+        this.submit(args[0] as Extract<LiveEvent, { k: 'looks.show' }>, aid);
+        return;
       case 'skipItem':
         this.submit({ k: 'item.skip', itemId: String(args[0]), skipped: Boolean(args[1]) }, aid);
         return;

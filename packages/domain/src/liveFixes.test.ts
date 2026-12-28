@@ -105,11 +105,11 @@ describe('fixedTexts', () => {
     expect([o.text, o.origin?.role]).toEqual(['2026', 'body']);
   });
 
-  it('leaves words that somebody else changed since, and says how many boxes', () => {
+  it('leaves words that somebody else changed since, and says which words', () => {
     const texts = [{ slideId: 'sl', objectId: 't', text: 'won', place: 1 }];
-    expect(fixedTexts(pres('uno'), texts, pres('one'))).toEqual({ kept: 1 });
+    expect(fixedTexts(pres('uno'), texts, pres('one'))).toEqual({ kept: ['won'] });
     // the same fix made there too is nothing to save and nothing left out
-    expect(fixedTexts(pres('won'), texts, pres('one'))).toEqual({ kept: 0 });
+    expect(fixedTexts(pres('won'), texts, pres('one'))).toEqual({ kept: [] });
     // what else they changed in the box stays
     const bold = pres('one', { name: 'Verse' } as Partial<TextObject>);
     const out = textOf(fixedTexts(bold, texts, pres('one')).sections!);

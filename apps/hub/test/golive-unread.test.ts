@@ -123,7 +123,15 @@ const rows = (db: ReturnType<typeof openLiveDb>) => ({
   journal: db.prepare('SELECT seq, kind, event_json FROM live_journal ORDER BY seq').all(),
   copies: db.prepare('SELECT resolved_id, copy, bytes, json FROM live_resolved ORDER BY 1, 2').all(),
   cues: db.prepare('SELECT cues_id, bytes, json FROM live_cues ORDER BY 1').all(),
-  aside: db.prepare("SELECT json FROM live_aside WHERE key LIKE 'fixes%' ORDER BY at, rowid").all(),
+  // What the service changed; its record's own lines, and its id, differ by themselves.
+  aside: (
+    db.prepare("SELECT json FROM live_aside WHERE key LIKE 'fixes%' ORDER BY at, rowid").all() as {
+      json: string;
+    }[]
+  )
+    .map((r) => JSON.parse(r.json) as { t?: string; service?: string })
+    .filter((j) => !j.t)
+    .map(({ service: _, ...job }) => job),
 });
 
 function random(seed: number) {
@@ -268,8 +276,8 @@ describe('decks unread until something needs them', () => {
     const before = live.state;
     live.submit({ k: 'endService', at: clock }, OP);
     expect(unread(before)).toHaveLength(4);
-    const [fixes] = rows(db).aside as { json: string }[];
-    expect(JSON.parse(fixes!.json).fixes).toMatchObject({
+    const [job] = rows(db).aside as { fixes?: unknown }[];
+    expect(job!.fixes).toMatchObject({
       playlist: { id: 'pl' },
       decks: [
         {

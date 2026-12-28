@@ -250,21 +250,22 @@ test('the island inserts from its galleries, the palette inserts text, and the l
   await expect
     .poll(async () => ((await objects(page))[1] as { radius?: number }).radius ?? 0)
     .toBeGreaterThan(0);
+  const at = ((await objects(page))[1] as { radius?: number }).radius ?? 0;
   // Go live with this presentation while the pointer is still down.
   const a = await hubApi(PORT);
   const pl = await apiJson<{ id: string }>(a, 'playlists', {
     post: { name: 'Sunday', items: [{ id: 'it', kind: 'presentation', presentationId: p.id }] },
   });
   await liveEvent(a, { k: 'goLive', playlistId: pl.id });
-  await expect(page.locator('[data-locked-banner]').first()).toBeVisible({ timeout: 15_000 });
-  const atLock = (await editorState(page)).draft;
+  await expect(page.locator('[data-live-banner]').first()).toBeVisible({ timeout: 15_000 });
   await page.mouse.move(sb.x + sb.width * 0.9, sb.y + sb.height / 2, { steps: 6 });
   await page.mouse.up();
   await frames(page);
-  expect((await editorState(page)).draft).toEqual(atLock);
-  // Every insert entry is off under the lock.
+  // The drag goes on, and every insert entry stays: the service has a copy of its own (design/39 §6).
+  const max = (await objects(page))[1] as { radius?: number };
+  expect(max.radius ?? 0).toBeGreaterThan(at);
   for (const name of ['+ Text', '+ Image', 'Shape', 'Table'])
-    await expect(isl.getByRole('button', { name, exact: true })).toBeDisabled();
+    await expect(isl.getByRole('button', { name, exact: true })).toBeEnabled();
 });
 
 async function clickRect(page: Page, o: Obj): Promise<void> {

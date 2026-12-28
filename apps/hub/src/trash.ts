@@ -81,12 +81,6 @@ export class Trash {
     return out;
   }
 
-  private assertFree(items: readonly Item[]): void {
-    const held = this.ctx.live.locks().presentations;
-    if (items.some((i) => held.has(i.id)))
-      throw locked('This is in the live playlist and is locked until the service ends');
-  }
-
   /** Takes the items out of the library into an entry. In a transaction of the caller's; the changes are for `emit`. */
   private take(entry: Entry, items: readonly Item[]): Change[] {
     const { lib } = this;
@@ -129,7 +123,6 @@ export class Trash {
   put(by: Asker, kind: Shared, id: string): string {
     const { lib } = this;
     const items = this.within({ kind, id });
-    this.assertFree(items);
     const place = lib.access.ownerOf(kind, id) ?? null;
     const name = kind === 'folder' ? lib.folders.must(id).name : lib.presentations.must(id).title;
     const entry = this.entry(by, { kind, item: id, name, place });
@@ -154,7 +147,6 @@ export class Trash {
   putTeam(by: Asker, id: string): Change[] {
     const { lib } = this;
     const items = lib.access.livesIn(teamOwner(id));
-    this.assertFree(items);
     const rows = (sql: string) => this.q<Record<string, unknown>>(sql, id);
     const team = rows(`SELECT * FROM teams WHERE id = ?`)[0];
     if (!team) throw notFound('Team not found');
@@ -368,7 +360,7 @@ export class Trash {
   private async dropHeld(id: string): Promise<void> {
     const { lib, store } = this.ctx;
     const m = lib.media.get(id);
-    if (!m || lib.access.church('media', id) || this.ctx.live.locks().media.has(id)) return;
+    if (!m || lib.access.church('media', id)) return;
     if (this.q(`SELECT 1 FROM deck_names WHERE what = ? LIMIT 1`, id).length) return;
     // Nor while somebody's changes to another deck, not put in yet, show it (drafts.ts).
     if (
@@ -384,12 +376,12 @@ export class Trash {
     for (const h of [m.original.hash, m.delivery?.hash, m.poster?.hash]) await store.release(h);
   }
 
-  /** What has been in the trash for 30 days goes for good; never while a service runs. How many entries went. */
+  /** What has been in the trash for 30 days goes for good; not during a service, unless it was forgotten. How many entries went. */
   async expire(now = Date.now()): Promise<number> {
     if (!this.lib.access.on) return 0;
     let n = 0;
     for (const e of this.q<Entry>(`SELECT * FROM trash WHERE at <= ? ORDER BY at LIMIT 200`, now - KEPT_MS)) {
-      if (!this.ctx.live.known() || this.ctx.live.mode() === 'live') break;
+      if (!this.ctx.live.known() || (this.ctx.live.mode() === 'live' && this.lib.services.recent())) break;
       await this.drop(e);
       n++;
     }
@@ -410,11 +402,20 @@ export async function dropDeck(ctx: LibraryApiCtx, sharing: Sharing, id: string)
 /** Looks once an hour. Returns how to stop. */
 export function startTrash(ctx: LibraryApiCtx): () => void {
   const trash = new Trash(ctx);
-  const run = () =>
+  const services = async () => {
+    // JSON files wait for the nightly collection, as ever (collect.ts).
+    for (const h of await ctx.lib.services.expire(ctx.cfg.dataDir))
+      if (ctx.lib.getFile(h)?.mime !== 'application/json') await ctx.store.release(h);
+  };
+  const run = () => {
+    void services().catch((e) =>
+      ctx.log.warn({ err: errorMessage(e) }, 'old service records could not be removed'),
+    );
     void trash.expire().then(
       (n) => n && ctx.log.info({ entries: n }, 'the trash was emptied of what was in it for 30 days'),
       (e) => ctx.log.warn({ err: errorMessage(e) }, 'the trash could not be emptied'),
     );
+  };
   const t = setInterval(run, EXPIRE_EVERY_MS);
   t.unref();
   return () => clearInterval(t);

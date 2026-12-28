@@ -206,7 +206,7 @@ describe('Hub H.264 remux fast-path and non-destructive PUT /media/:id/trim', ()
     expect(m1.sourceDurationMs).toBeGreaterThan(3500);
   });
 
-  it('enforces validation (400), capped phone refusal (403), and live playlist lock (423)', async () => {
+  it('enforces validation (400), capped phone refusal (403), and trims a clip of the running service for next time', async () => {
     const img = await uploadFile(fixtures.png(fx));
     const badImg = await ed.fetch(`/media/${img.id}/trim`, {
       method: 'PUT',
@@ -243,11 +243,13 @@ describe('Hub H.264 remux fast-path and non-destructive PUT /media/:id/trim', ()
     });
     expect(goRes.status).toBe(200);
     try {
-      const lockedRes = await ed.fetch(`/media/${clip.id}/trim`, {
+      const held = hub.live.state.resolved!.media[clip.id]!;
+      const trimmed = await ed.fetch(`/media/${clip.id}/trim`, {
         method: 'PUT',
         json: { trim: { startMs: 0, endMs: 500 } },
       });
-      expect(lockedRes.status).toBe(423);
+      expect(trimmed.status).toBe(200);
+      expect(hub.live.state.resolved!.media[clip.id]).toEqual(held);
     } finally {
       await op.fetch('/live/events', { method: 'POST', json: { k: 'endService' } });
     }

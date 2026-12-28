@@ -227,18 +227,19 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
     post: { name: 'Sunday', items: [{ id: 'it', kind: 'presentation', presentationId: p.id }] },
   });
   await liveEvent(a, { k: 'goLive', playlistId: pl.id });
-  await expect(page.locator('[data-locked-banner]').first()).toBeVisible({ timeout: 15_000 });
-  const atLock = (await editorState(page)).draft;
+  await expect(page.locator('[data-live-banner]').first()).toBeVisible({ timeout: 15_000 });
+  const atLive = (await editorState(page)).draft;
   await page.mouse.move(ab.x + ab.width * 0.05, ab.y + ab.height / 2, { steps: 6 });
   await page.mouse.up();
   await frames(page);
   const after = await editorState(page);
-  expect(after.draft).toEqual(atLock);
+  // The drag goes on: the service has a copy of its own (design/39 §6).
+  expect(after.draft).not.toEqual(atLive);
   expect(after.preview).toBeUndefined();
   const stored = (slidesOf(after.draft as PresentationRec)[0]!.objects[1] as TextRec).warp!.adj![0]![1];
   const readout = await page.locator('.look-slider', { has: angle }).locator('output').textContent();
   expect(readout).toBe(`${Math.round((stored / 60_000) * 10) / 10}°`);
-  await expect(angle).toBeDisabled();
+  await expect(angle).toBeEnabled();
 });
 
 test('a detailed slide kept whole: the insert entries are off with a visible one-line reason', async ({

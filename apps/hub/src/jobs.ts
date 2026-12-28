@@ -174,7 +174,7 @@ export class JobQueue {
     return this.pacing.held({
       kind: r.kind,
       class: r.class,
-      paced: this.pacing.enabled() || this.paced(r.id),
+      paced: this.pacing.holdsAll() || this.paced(r.id),
     });
   }
 
@@ -409,7 +409,7 @@ export class JobQueue {
     if (!p || cls !== 'heavy' || !p.holding()) return { sql: '', args: [] };
     const exempt = p.exemptKinds();
     const inExempt = exempt.length ? `kind IN (${exempt.map(() => '?').join(', ')})` : '0';
-    if (p.enabled()) return exempt.length ? { sql: ` AND ${inExempt}`, args: [...exempt] } : null;
+    if (p.holdsAll()) return exempt.length ? { sql: ` AND ${inExempt}`, args: [...exempt] } : null;
     return {
       sql: ` AND (id NOT IN (SELECT job_id FROM job_paced) OR ${inExempt})`,
       args: [...exempt],
@@ -456,7 +456,7 @@ export class JobQueue {
         | { kind: string }
         | undefined;
       if (!row) continue;
-      const paced = this.pacing.enabled() || this.paced(id);
+      const paced = this.pacing.holdsAll() || this.paced(id);
       if (!this.pacing.held({ kind: row.kind, class: 'heavy', paced })) continue;
       this.log.info({ job: id, kind: row.kind }, 'heavy job stopped for the service; queued again');
       this.pausing.add(id);

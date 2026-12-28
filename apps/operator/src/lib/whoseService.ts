@@ -1,6 +1,7 @@
 import { api } from '@ordo/client';
 import { formatClock } from '@ordo/domain';
-import { type LiveSummaryRes, ROUTES } from '@ordo/protocol';
+import { type LeftOutRes, type LiveSummaryRes, ROUTES } from '@ordo/protocol';
+import { choiceDialog } from '../components/Confirm.tsx';
 
 /** How long End service waits to hear who went live. */
 const WAIT_MS = 800;
@@ -31,6 +32,29 @@ export function endServiceText(
       : `${what[0]!.toUpperCase()}${what.slice(1)} was started${at} ${started.by ? `by ${started.by}` : 'on another computer'}.\n\n`;
   return {
     title: who ? 'End someone else’s service?' : 'End service',
-    text: `${who}Clear every screen, end ${what}, and unlock the playlist for editing?`,
+    text: `${who}Clear every screen and end ${what}?`,
   };
+}
+
+/** What whoever ended the service reads about the words fixed live that were not put into the decks. */
+export function leftOutText(leftOut: LeftOutRes['leftOut']): string {
+  const lines = leftOut.flatMap((d) =>
+    (d.texts.length ? d.texts : ['']).map(
+      (t) => `• “${d.title}”${t ? `: ${t.replace(/\s+/g, ' ').slice(0, 160)}` : ''}`,
+    ),
+  );
+  const more = lines.length - 12;
+  return `Somebody changed the same words during the service, or the deck can no longer be changed, so these fixes are not in the decks:\n${lines.slice(0, 12).join('\n')}${more > 0 ? `\n• and ${more} more` : ''}\n\nOpen the deck to put them in by hand.`;
+}
+
+/** After End service: says which fixes were left out, when any were. */
+export async function tellLeftOut(id: string): Promise<void> {
+  const r = await api<LeftOutRes>(`/services/${encodeURIComponent(id)}/left-out`).catch(() => undefined);
+  if (!r?.leftOut.length) return;
+  await choiceDialog({
+    title: 'Some fixes were left out',
+    text: leftOutText(r.leftOut),
+    cancelValue: 'ok',
+    choices: [{ value: 'ok', label: 'OK', tone: 'primary', autoFocus: true }],
+  });
 }

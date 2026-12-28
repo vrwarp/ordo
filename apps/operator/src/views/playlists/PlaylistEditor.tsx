@@ -90,7 +90,6 @@ const PlanHistory = lazy(() => import('../../components/PlanHistory.tsx'));
 export function SelectedItemSlidePreview({
   item,
   playlistName,
-  locked,
   presentation,
   viewOnly,
   op,
@@ -100,7 +99,6 @@ export function SelectedItemSlidePreview({
 }: {
   item: PlaylistItem;
   playlistName: string;
-  locked: boolean;
   presentation?: Presentation;
   /** Booth may use this deck and not change it (design/34 §4.2). */
   viewOnly?: boolean;
@@ -178,8 +176,8 @@ export function SelectedItemSlidePreview({
         )}
         {presentation && (
           <a className="btn ghost small" href={`#/edit/${presentation.id}`}>
-            <Icon name={viewOnly || locked ? 'eye' : 'edit'} size={11} />
-            {viewOnly || locked ? 'View slides…' : 'Edit slides…'}
+            <Icon name={viewOnly ? 'eye' : 'edit'} size={11} />
+            {viewOnly ? 'View slides…' : 'Edit slides…'}
           </a>
         )}
       </div>
@@ -192,7 +190,6 @@ export function SelectedItemSlidePreview({
             presentation={presentation}
             arrangementId={item.arrangementId}
             sectionsOverride={item.sections}
-            locked={locked}
             onChangeSections={onChangeSections}
             onPromoteToSong={viewOnly ? undefined : onPromoteToSong}
           />
@@ -242,8 +239,8 @@ export function SelectedItemSlidePreview({
                           item: row,
                           slide: own,
                           presentation: deck,
-                          locked,
-                          ...(locked ? {} : { onSkipSlides: (ids: string[]) => onSkipSlides(row.id, ids) }),
+                          locked: false,
+                          onSkipSlides: (ids: string[]) => onSkipSlides(row.id, ids),
                         }),
                         { ariaLabel: `Slide ${c.label} actions` },
                       )
@@ -286,7 +283,8 @@ export function SelectedItemSlidePreview({
  */
 export function PlaylistEditor(props: {
   playlist: Playlist;
-  locked: boolean;
+  /** The service that runs shows a version of it (design/39 §6). */
+  live: boolean;
   canOperate: boolean;
   showPlaylistsSidebar?: boolean;
   onTogglePlaylistsSidebar?: () => void;
@@ -328,14 +326,12 @@ export function PlaylistEditor(props: {
   useEffect(() => () => void flushPlaylist(props.playlist.id), [props.playlist.id]);
 
   const update = (fn: (p: Playlist) => Playlist) => {
-    if (props.locked) return;
     updatePlaylistDraft(props.playlist, fn);
   };
   const [history, setHistory] = useState(false);
   const sort = useSortable({
     group: 'playlist-items',
     axis: 'y',
-    disabled: props.locked,
     onMove: (from, to) => applied((items) => moveRow(items, closed, from, to, op)),
   });
   /** A change that a loop may refuse a part of. */
@@ -372,7 +368,7 @@ export function PlaylistEditor(props: {
     if (items[0]) setSel(items[0].id);
   };
   const missing = useMissingDecks(props.playlist.id);
-  const waiting = useWaitingDrafts(props.locked ? undefined : props.playlist);
+  const waiting = useWaitingDrafts(props.playlist);
   const late = useLateChanges(props.playlist.id);
   const op = useMemo(() => {
     const presentationsMap: Record<string, Presentation> = {};
@@ -402,7 +398,6 @@ export function PlaylistEditor(props: {
       playlistId={props.playlist.id}
       deck={selected.presentationId}
       missing={why}
-      locked={props.locked}
       onRemove={() => remove(selected.id)}
     />
   );
@@ -431,7 +426,6 @@ export function PlaylistEditor(props: {
   );
 
   const rowMenu = (row: Row, it: PlaylistItem, i: number): ContextMenuEntry[] => {
-    const locked = props.locked;
     const link = it.kind === 'presentation' ? deckLink(lib, it.presentationId) : undefined;
     const inLoop = row.k === 'entry' ? row : undefined;
     const last = draft.items.length - 1;
@@ -446,7 +440,7 @@ export function PlaylistEditor(props: {
       it.kind === 'presentation' && link
         ? [
             {
-              label: locked || link !== 'edit' ? 'View presentation…' : 'Edit presentation…',
+              label: link !== 'edit' ? 'View presentation…' : 'Edit presentation…',
               onSelect: () => navigate(`#/edit/${it.presentationId}`),
             },
           ]
@@ -455,18 +449,16 @@ export function PlaylistEditor(props: {
         ? [
             {
               label: 'Take out of the loop',
-              disabled: locked,
               onSelect: () => update((p) => ({ ...p, items: takeOut(p.items, it.id) })),
             },
           ]
         : [
-            ...loopMenu(it, op, (x) => setItem(it.id, () => x), locked),
+            ...loopMenu(it, op, (x) => setItem(it.id, () => x)),
             ...(into.length
               ? [
                   {
                     kind: 'submenu' as const,
                     label: 'Move into loop',
-                    disabled: locked,
                     items: into.map((l) => ({ label: loopName(l, op), onSelect: () => intoLoop(it, l.id) })),
                   },
                 ]
@@ -478,13 +470,11 @@ export function PlaylistEditor(props: {
           : [
               {
                 label: it.skipped ? 'Don’t skip' : 'Skip',
-                disabled: locked,
                 onSelect: () => setItem(it.id, (x) => withSkipped(x, !it.skipped)),
               },
             ]),
         {
           label: 'Duplicate',
-          disabled: locked,
           onSelect: () => {
             let made: string | undefined;
             update((p) => {
@@ -499,7 +489,6 @@ export function PlaylistEditor(props: {
           ? [
               {
                 label: 'Use the presentation’s own background',
-                disabled: locked,
                 onSelect: () =>
                   setItem(it.id, (x) =>
                     x.kind === 'presentation' ? { ...x, backgroundMediaId: undefined } : x,
@@ -511,20 +500,20 @@ export function PlaylistEditor(props: {
       [
         ...(!inLoop && row.index > 0
           ? [
-              { label: 'Move to top', disabled: locked, onSelect: goTo(0) },
-              { label: 'Move up', disabled: locked, onSelect: () => step(row, i, -1) },
+              { label: 'Move to top', onSelect: goTo(0) },
+              { label: 'Move up', onSelect: () => step(row, i, -1) },
             ]
           : []),
         ...(!inLoop && row.index < last
           ? [
-              { label: 'Move down', disabled: locked, onSelect: () => step(row, i, 1) },
-              { label: 'Move to bottom', disabled: locked, onSelect: goTo(last) },
+              { label: 'Move down', onSelect: () => step(row, i, 1) },
+              { label: 'Move to bottom', onSelect: goTo(last) },
             ]
           : []),
         ...(inLoop
           ? [
-              { label: 'Move up', disabled: locked, onSelect: () => step(row, i, -1) },
-              { label: 'Move down', disabled: locked, onSelect: () => step(row, i, 1) },
+              { label: 'Move up', onSelect: () => step(row, i, -1) },
+              { label: 'Move down', onSelect: () => step(row, i, 1) },
             ]
           : []),
       ],
@@ -532,7 +521,6 @@ export function PlaylistEditor(props: {
         {
           label: inLoop ? 'Remove from the loop' : 'Remove from playlist',
           danger: true,
-          disabled: locked,
           onSelect: () => remove(it.id),
         },
       ],
@@ -542,7 +530,6 @@ export function PlaylistEditor(props: {
 
   /** What a chosen item or entry can do with loops, for those who do not find the menu. */
   const loopButtons =
-    !props.locked &&
     selected &&
     (chosen?.k === 'entry' ? (
       <button
@@ -580,7 +567,6 @@ export function PlaylistEditor(props: {
             className="grow"
             style={{ fontWeight: 600, fontSize: 14, minWidth: 0 }}
             value={draft.name}
-            disabled={props.locked}
             aria-label="Playlist name"
             onChange={(e) => update((p) => ({ ...p, name: e.target.value }))}
           />
@@ -598,7 +584,7 @@ export function PlaylistEditor(props: {
             icon="moreHorizontal"
             align="right"
             items={[
-              ...(props.canOperate && !props.locked
+              ...(props.canOperate && !props.live
                 ? [
                     {
                       label: 'Open on Live',
@@ -613,14 +599,13 @@ export function PlaylistEditor(props: {
                 : []),
               { label: 'Version history…', onSelect: () => setHistory(true) },
               { label: 'Duplicate', onSelect: props.onDuplicate },
-              { label: 'Delete…', danger: true, disabled: props.locked, onSelect: props.onDelete },
+              { label: 'Delete…', danger: true, onSelect: props.onDelete },
             ]}
           />
         </div>
         <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
           <DateField
             value={draft.serviceDate ?? ''}
-            disabled={props.locked}
             onChange={(iso) => update((p) => ({ ...p, serviceDate: iso || undefined }))}
           />
           <input
@@ -629,7 +614,6 @@ export function PlaylistEditor(props: {
             aria-label="Service starts at"
             title="When the service starts"
             value={draft.serviceTime ?? ''}
-            disabled={props.locked}
             onChange={(e) => {
               const at = e.target.value.slice(0, 5);
               update((p) => ({ ...p, serviceTime: at || undefined }));
@@ -647,7 +631,7 @@ export function PlaylistEditor(props: {
                     : 'Saved'}
             </span>
             <span className="spacer" />
-            {props.canOperate && !props.locked && (
+            {props.canOperate && !props.live && (
               <button
                 type="button"
                 className="primary small btn-golive"
@@ -670,7 +654,7 @@ export function PlaylistEditor(props: {
                 Go live
               </button>
             )}
-            {props.canOperate && props.locked && (
+            {props.canOperate && props.live && (
               <button type="button" className="small" onClick={() => navigate({ name: 'live' })}>
                 Open on Live
               </button>
@@ -697,13 +681,7 @@ export function PlaylistEditor(props: {
         {history && (
           <PlanHistory
             playlist={props.playlist}
-            blocked={
-              props.locked
-                ? 'This playlist is live: a version can be restored after the service.'
-                : saving !== 'idle'
-                  ? 'Your last change is not saved yet.'
-                  : undefined
-            }
+            blocked={saving !== 'idle' ? 'Your last change is not saved yet.' : undefined}
             onClose={() => setHistory(false)}
           />
         )}
@@ -714,7 +692,7 @@ export function PlaylistEditor(props: {
         className="pl-pane-scroll pl-list"
         tabIndex={0}
         onKeyDown={(e) => {
-          if (props.locked || !selected) return;
+          if (!selected) return;
           if (e.key === 'Delete' || e.key === 'Backspace') {
             const target = e.target as HTMLElement | null;
             if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return;
@@ -754,7 +732,7 @@ export function PlaylistEditor(props: {
                 setSel(it.id);
                 openContextMenu(e, rowMenu(row, it, i), { ariaLabel: `${itemTitle(it, op)} actions` });
               }}
-              style={{ cursor: props.locked ? 'pointer' : 'grab' }}
+              style={{ cursor: 'grab' }}
             >
               <PlaylistItemRowContent
                 item={it}
@@ -764,7 +742,7 @@ export function PlaylistEditor(props: {
                 lookup={op}
                 presets={lib.settings.surfaces.midiPresets}
                 unsaved={it.kind === 'presentation' && Boolean(unsavedItems[`pres:${it.presentationId}`])}
-                {...(it.kind === 'header' && !props.locked
+                {...(it.kind === 'header'
                   ? {
                       onRenameHeader: (title: string) =>
                         setItem(it.id, (x) => (x.kind === 'header' ? (renamedHeader(x, title) ?? x) : x)),
@@ -772,7 +750,7 @@ export function PlaylistEditor(props: {
                   : {})}
                 leading={
                   <>
-                    <DragHandle label="Drag to reorder" disabled={props.locked} {...sort.handle(i)} />
+                    <DragHandle label="Drag to reorder" {...sort.handle(i)} />
                     {it.kind === 'loop' && (
                       <button
                         type="button"
@@ -794,51 +772,49 @@ export function PlaylistEditor(props: {
                   </>
                 }
                 trailing={
-                  !props.locked && (
-                    <span className="row row-hover-actions" style={{ gap: 1, flexShrink: 0 }}>
-                      <button
-                        type="button"
-                        className="ghost icon-btn"
-                        disabled={i === 0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          step(row, i, -1);
-                        }}
-                        aria-label="Move up"
-                        title="Move up"
-                      >
-                        <Icon name="arrowUp" size={11} />
-                        <span className="touch-label">Up</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="ghost icon-btn"
-                        disabled={row.k === 'item' && row.index === draft.items.length - 1}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          step(row, i, 1);
-                        }}
-                        aria-label="Move down"
-                        title="Move down"
-                      >
-                        <Icon name="arrowDown" size={11} />
-                        <span className="touch-label">Down</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="ghost icon-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          remove(it.id);
-                        }}
-                        title={row.k === 'entry' ? 'Remove from the loop' : 'Remove'}
-                        aria-label="Remove"
-                      >
-                        <Icon name="close" size={11} />
-                        <span className="touch-label">Remove</span>
-                      </button>
-                    </span>
-                  )
+                  <span className="row row-hover-actions" style={{ gap: 1, flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      className="ghost icon-btn"
+                      disabled={i === 0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        step(row, i, -1);
+                      }}
+                      aria-label="Move up"
+                      title="Move up"
+                    >
+                      <Icon name="arrowUp" size={11} />
+                      <span className="touch-label">Up</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost icon-btn"
+                      disabled={row.k === 'item' && row.index === draft.items.length - 1}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        step(row, i, 1);
+                      }}
+                      aria-label="Move down"
+                      title="Move down"
+                    >
+                      <Icon name="arrowDown" size={11} />
+                      <span className="touch-label">Down</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost icon-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        remove(it.id);
+                      }}
+                      title={row.k === 'entry' ? 'Remove from the loop' : 'Remove'}
+                      aria-label="Remove"
+                    >
+                      <Icon name="close" size={11} />
+                      <span className="touch-label">Remove</span>
+                    </button>
+                  </span>
                 }
               />
             </div>
@@ -847,8 +823,8 @@ export function PlaylistEditor(props: {
         {draft.items.length === 0 && (
           <div className="col muted small" style={{ padding: 14, gap: 8, alignItems: 'flex-start' }}>
             This playlist is empty.
-            {!props.locked && ' Add songs, media, loops, timers or actions from the library browser.'}
-            {!props.locked && !showBrowser && (
+            {' Add songs, media, loops, timers or actions from the library browser.'}
+            {!showBrowser && (
               <button type="button" className="small" onClick={toggleBrowser}>
                 Show library browser
               </button>
@@ -858,36 +834,28 @@ export function PlaylistEditor(props: {
       </div>
 
       {/* Below the list: a line that comes or goes here moves no item. */}
-      {props.locked ? (
-        <div className="readiness ok">
-          {deviceProfile(currentRole()) === 'edit' ? (
-            <>
-              This playlist is <b>live</b> at the venue. It and its presentations can be edited again after
-              the service.
-            </>
-          ) : (
-            <>
-              This playlist is <b>live</b>. On Live you can skip items, arrange songs that are still to come
-              and fix words. End the service to change anything else.
-            </>
-          )}
+      {props.live && (
+        <div className="readiness ok" role="status" data-live-note>
+          <span>
+            This playlist is <b>live</b>. The service keeps the version it began with; what you change here is
+            for next time.
+          </span>
         </div>
-      ) : (
-        <PlaylistReadinessStrip
-          playlist={draft}
-          presentations={lib.presentations}
-          media={lib.media}
-          unsavedItems={unsavedItems}
-          missing={missing}
-          waiting={waitingLines(draft, lib.presentations, waiting)}
-          late={lateLines(draft, lib.presentations, late)}
-          offlineSlot={
-            props.canOperate && !demoWithoutHub() ? (
-              <OfflineControl playlistId={draft.id} rev={draft.rev} />
-            ) : undefined
-          }
-        />
       )}
+      <PlaylistReadinessStrip
+        playlist={draft}
+        presentations={lib.presentations}
+        media={lib.media}
+        unsavedItems={unsavedItems}
+        missing={missing}
+        waiting={waitingLines(draft, lib.presentations, waiting)}
+        late={lateLines(draft, lib.presentations, late)}
+        offlineSlot={
+          props.canOperate && !demoWithoutHub() ? (
+            <OfflineControl playlistId={draft.id} rev={draft.rev} />
+          ) : undefined
+        }
+      />
     </div>
   );
 
@@ -896,7 +864,6 @@ export function PlaylistEditor(props: {
       key={selected.id}
       item={selected}
       playlistName={draft.name}
-      locked={props.locked}
       presentation={selectedPres}
       viewOnly={viewOnly}
       op={op}
@@ -915,7 +882,7 @@ export function PlaylistEditor(props: {
         entry={chosen.entry}
         loop={chosen.loop}
         media={op.media(chosen.entry.mediaId)}
-        disabled={props.locked}
+        disabled={false}
         onChange={(e) => update((p) => ({ ...p, items: changeEntry(p.items, chosen.id, () => e) }))}
       />
     ) : undefined) ||
@@ -924,7 +891,7 @@ export function PlaylistEditor(props: {
         key={selected.id}
         inLoop={chosen?.k === 'entry'}
         item={selected}
-        disabled={props.locked}
+        disabled={false}
         onChange={(it) => setItem(selected.id, () => it)}
         onSaveArrangement={saveArrangement}
       />
@@ -939,7 +906,6 @@ export function PlaylistEditor(props: {
         setSel(loop.id);
       }}
       {...(others.length ? { onCopyLoop: () => setCopying(true) } : {})}
-      locked={props.locked}
     />
   );
 
@@ -961,7 +927,7 @@ export function PlaylistEditor(props: {
             <div className="pl-pane pl-pane-alt">
               <div className="pl-pane-head">
                 <span className="prop-section-title grow" style={{ margin: 0 }}>
-                  {props.locked ? 'Settings (read-only during the service)' : 'Settings'}
+                  Settings
                 </span>
                 {loopButtons}
               </div>

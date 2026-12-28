@@ -46,14 +46,13 @@ const ownClicks = {
 /**
  * Insert presentations (with arrangement), media, timers and actions into a playlist
  * (design/30 §5.2): 3 segmented tabs (`Slides` | `Media` | `Timers & actions`), double-click to add,
- * and hover-revealed icon-only `+` button (accessible name `Add`). `locked` shows the list and adds nothing.
+ * and hover-revealed icon-only `+` button (accessible name `Add`).
  */
 export function AddItemsPanel({
   onAdd,
   onAddLoop,
   onCopyLoop,
   title = 'Library browser',
-  locked = false,
 }: {
   onAdd: (items: PlaylistItem[]) => void;
   /** Absent where a loop cannot be filled (Live). */
@@ -61,7 +60,6 @@ export function AddItemsPanel({
   /** Absent: no other playlist has a loop. */
   onCopyLoop?: () => void;
   title?: string;
-  locked?: boolean;
 }) {
   const lib = useLibrary((s) => s.data);
   const [q, setQ] = useState('');
@@ -94,7 +92,6 @@ export function AddItemsPanel({
   };
 
   const handleAddPresentation = (p: Presentation) => {
-    if (locked) return;
     if (p.arrangements.length > 1) {
       setPickerPresId(p.id);
     } else {
@@ -103,12 +100,12 @@ export function AddItemsPanel({
   };
 
   const addMedia = (m: Media) => {
-    if (locked || m.state !== 'ready') return;
+    if (m.state !== 'ready') return;
     // As a picture it would show its first moment for good.
     if (m.countdown) return onAdd([countdownItem(m)]);
     onAdd([{ id: newId(), kind: 'media', mediaId: m.id, loop: m.loop, onEnd: 'hold' }]);
   };
-  const addTitle = locked ? 'End the service to add items' : 'Add to playlist';
+  const addTitle = 'Add to playlist';
 
   return (
     <div className="add-items pl-pane pl-pane-alt">
@@ -116,7 +113,6 @@ export function AddItemsPanel({
         <div className="prop-section-title" style={{ margin: 0 }}>
           <span className="ellipsis">{title}</span>
         </div>
-        {locked && <span className="muted small">End the service to add items.</span>}
         <SegmentedControl<BrowserTab>
           size="xs"
           ariaLabel="Insert item type"
@@ -162,12 +158,12 @@ export function AddItemsPanel({
                 instance.
               </span>
               <div className="row wrap" style={{ gap: 6 }}>
-                <button type="button" className="small" disabled={locked} onClick={onAddLoop}>
+                <button type="button" className="small" onClick={onAddLoop}>
                   <Icon name="loop" size={12} />
                   Add loop
                 </button>
                 {onCopyLoop && (
-                  <button type="button" className="small" disabled={locked} onClick={onCopyLoop}>
+                  <button type="button" className="small" onClick={onCopyLoop}>
                     <Icon name="copy" size={12} />
                     Copy a loop from another playlist…
                   </button>
@@ -186,14 +182,13 @@ export function AddItemsPanel({
               />
             </PropertyRow>
             <div className="row wrap" style={{ gap: 6, marginTop: 2 }}>
-              <button type="button" className="small" disabled={locked} onClick={() => setCounting(true)}>
+              <button type="button" className="small" onClick={() => setCounting(true)}>
                 <Icon name="timer" size={12} />
                 Add countdown…
               </button>
               <button
                 type="button"
                 className="small"
-                disabled={locked}
                 onClick={() =>
                   onAdd([
                     {
@@ -247,7 +242,6 @@ export function AddItemsPanel({
               <button
                 type="button"
                 className="small"
-                disabled={locked}
                 onClick={() => onAdd([{ id: newId(), kind: 'action', action }])}
               >
                 <Icon name="action" size={12} />
@@ -288,7 +282,6 @@ export function AddItemsPanel({
                 [
                   {
                     label: 'Add to playlist',
-                    disabled: locked,
                     onSelect: () => handleAddPresentation(p),
                   },
                   ...(p.arrangements.length > 1
@@ -296,7 +289,6 @@ export function AddItemsPanel({
                         {
                           kind: 'submenu' as const,
                           label: 'Add with arrangement',
-                          disabled: locked,
                           items: p.arrangements.map((a) => ({
                             label: a.name,
                             onSelect: () => addPresentation(p, a.id),
@@ -325,7 +317,7 @@ export function AddItemsPanel({
               [
                 {
                   label: 'Add to playlist',
-                  disabled: locked || m.state !== 'ready',
+                  disabled: m.state !== 'ready',
                   onSelect: () => addMedia(m),
                 },
               ],
@@ -358,7 +350,7 @@ export function AddItemsPanel({
                     <span
                       className="col grow"
                       style={{ gap: 0, minWidth: 0 }}
-                      title={`${p.title} (${itemKindLabel('presentation', p)})${locked ? '' : ': double-click to add'}`}
+                      title={`${p.title} (${itemKindLabel('presentation', p)}): double-click to add`}
                     >
                       <span className="ellipsis">{p.title}</span>
                       <OwnerLine access={accessTo(lib, 'presentations', p.id)} />
@@ -368,7 +360,6 @@ export function AddItemsPanel({
                       className="ghost icon-btn row-hover-actions"
                       aria-label="Add"
                       title={addTitle}
-                      disabled={locked}
                       {...ownClicks}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -397,7 +388,7 @@ export function AddItemsPanel({
                       <SlidePreviewRoll
                         p={p}
                         compact={true}
-                        onAddArrangement={locked ? undefined : (arrId) => addPresentation(p, arrId)}
+                        onAddArrangement={(arrId) => addPresentation(p, arrId)}
                       />
                       <div
                         className="row"
@@ -426,7 +417,7 @@ export function AddItemsPanel({
                 <Icon name={m.kind} size={12} className="muted" />
                 <span
                   className="ellipsis grow"
-                  title={`${m.name} (${MEDIA_KIND_LABEL[m.kind]})${locked || !ready ? '' : ': double-click to add'}`}
+                  title={`${m.name} (${MEDIA_KIND_LABEL[m.kind]})${!ready ? '' : ': double-click to add'}`}
                 >
                   {m.name}
                 </span>
@@ -435,9 +426,9 @@ export function AddItemsPanel({
                   type="button"
                   className="ghost icon-btn row-hover-actions"
                   aria-label="Add"
-                  disabled={locked || !ready}
+                  disabled={!ready}
                   title={
-                    locked || ready
+                    ready
                       ? addTitle
                       : m.state === 'failed'
                         ? 'This file failed: see Library → Media'
@@ -463,7 +454,7 @@ export function AddItemsPanel({
         <Suspense fallback={null}>
           <AddCountdownDialog
             label={label.trim() || undefined}
-            onAdd={(it) => !locked && onAdd([it])}
+            onAdd={(it) => onAdd([it])}
             onClose={() => setCounting(false)}
           />
         </Suspense>

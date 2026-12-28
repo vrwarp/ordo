@@ -105,7 +105,7 @@ describe('what End service asks', () => {
   it('names the service, and who started it when that was somebody else', () => {
     expect(endServiceText('Sunday', undefined, clock)).toEqual({
       title: 'End service',
-      text: 'Clear every screen, end “Sunday”, and unlock the playlist for editing?',
+      text: 'Clear every screen and end “Sunday”?',
     });
     expect(endServiceText('Sunday', { at, here: true, by: 'Booth' }, clock).title).toBe('End service');
     const other = endServiceText('Sunday', { at, here: false, by: 'Sanctuary booth' }, clock);

@@ -1,3 +1,4 @@
+import { pinnedRevs, Services } from './services.ts';
 import { Places } from './places.ts';
 import { randomBytes } from 'node:crypto';
 import {
@@ -377,11 +378,14 @@ export class Library {
   readonly embeddedFonts: boolean;
   /** Whose everything is and who may open it (design/34). */
   readonly access: AccessStore;
+  /** The services this hub ran, and what they pin (design/39 §6). */
+  readonly services: Services;
   constructor(db: DB, opts: { timeZone: string; embeddedFonts?: boolean; accounts?: boolean }) {
     this.db = db;
     this.timeZone = opts.timeZone;
     this.access = new AccessStore(db, opts.accounts === true);
     const access = this.access;
+    this.services = new Services(db);
     this.embeddedFonts = opts.embeddedFonts ?? EMBEDDED_FONTS_ON;
     this.presentations = new EntityTable(
       db,
@@ -865,7 +869,7 @@ export class Library {
 
   /**
    * Keep the newest 50 revisions or everything from the last 30 days, whichever is more. A revision is deleted only when it is older
-   * than 30 days AND not among the newest 50. The DELETE reads no revision body: `saved_at` and `rev` come from the covering index
+   * than 30 days, not among the newest 50 and not the one a running service began with (services.ts). The DELETE reads no revision body: `saved_at` and `rev` come from the covering index
    * `presentation_revisions_saved` (migration 16), because in the row `saved_at` follows the `json` and reading it walks the body's
    * overflow pages (about 0.5 ms per 2.4 MiB revision, on every save). Keep the statement's plan a covering index
    * (apps/hub/test/revision-prune.test.ts checks it).
@@ -875,9 +879,10 @@ export class Library {
     this.db
       .prepare(
         `DELETE FROM presentation_revisions WHERE presentation_id = ? AND saved_at < ? AND rev NOT IN
-         (SELECT rev FROM presentation_revisions WHERE presentation_id = ? ORDER BY rev DESC LIMIT 50)`,
+         (SELECT rev FROM presentation_revisions WHERE presentation_id = ? ORDER BY rev DESC LIMIT 50)
+         AND rev NOT IN ${pinnedRevs('presentation', '?')}`,
       )
-      .run(id, cutoff, id);
+      .run(id, cutoff, id, id);
     this.refs.prune(id);
   }
 

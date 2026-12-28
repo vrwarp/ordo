@@ -420,6 +420,10 @@ export class Controller {
   offlineCancel(playlistId: string): void {
     this.call('offlineCancel', playlistId);
   }
+  /** The running service takes these looks as the library has them now (design/39 §6). */
+  showLooks(e: Extract<LiveEvent, { k: 'looks.show' }>): void {
+    this.call('showLooks', e);
+  }
   skipItem(itemId: string, skipped: boolean): void {
     this.call('skipItem', itemId, skipped);
   }

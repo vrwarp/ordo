@@ -47,6 +47,7 @@ export type CallName =
   /** W41's button: go live from the hub's saved copy instead of waiting for the library (design/29 M8). */
   | 'goLiveSaved'
   /** ADR 0015: closed-manifest live adjustments (operate role only). */
+  | 'showLooks'
   | 'skipItem'
   | 'arrangeItem'
   | 'hideItemSlides'

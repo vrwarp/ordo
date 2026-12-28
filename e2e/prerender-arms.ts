@@ -1153,8 +1153,7 @@ export function pictureArms(o: ArmsOptions): void {
       'S7c: after an edit of a shown slide the screen shows its new picture, never the old (same window, next service)',
       async ({ context }) => {
         test.setTimeout(180_000);
-        // A live presentation is locked until the service ends (routes.ts assertPresentationUnlocked): the edit comes
-        // between two services, with the output window kept open, its cache holding the old picture's file.
+        // A service keeps the version it began with (design/39 §6): the edit comes between two services, with the output window kept open, its cache holding the old picture's file.
         const A = 12;
         const GREEN = [20, 200, 60] as const;
         const p = await liveOn(context, A);
@@ -1285,23 +1284,7 @@ export function pictureArms(o: ArmsOptions): void {
           }>(api, `presentations/${deckId}`);
           const slide = deck.sections.flatMap((x) => x.slides).find((x) => x.id === `ps${A}`)!;
           slide.objects[0]!.text = `Edited slide ${A + 1} (Q2)`;
-          // The lock is released when the hub has applied the service's end (423 until then; printed).
-          const tEnd = Date.now();
-          await expect
-            .poll(
-              async () => {
-                try {
-                  await apiJson(api, `presentations/${deckId}`, { put: deck });
-                  return 'saved';
-                } catch (e) {
-                  if (!/-> 423 /.test(String(e))) throw e;
-                  return 'locked';
-                }
-              },
-              { timeout: 10_000, message: 'the edit after the service ended' },
-            )
-            .toBe('saved');
-          console.log(`arm Q2: the edit was saved ${Date.now() - tEnd} ms after the service ended`);
+          await apiJson(api, `presentations/${deckId}`, { put: deck });
           const k2 = await keyOf(api as unknown as SeedApi, deckId, `ps${A}`, { not: seeded[A]!.key });
           await event({ k: 'goLive', playlistId });
           for (const w of wins) await cacheReady(w.p);

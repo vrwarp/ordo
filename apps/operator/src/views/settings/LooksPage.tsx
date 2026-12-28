@@ -1,7 +1,7 @@
 import { ITEM_MEDIA_ON } from '@ordo/domain/serviceOrder.ts';
 import { type Look, newId, type SlideRule } from '@ordo/domain';
 import { effectiveCountdownCorner, effectiveCountdownPreset } from '@ordo/renderer';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ColorField } from '../../components/ColorField.tsx';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
@@ -15,6 +15,12 @@ import {
   TransitionEditor,
 } from '../../components/fields.tsx';
 import { TextStyleEditor } from '../../components/TextStyleEditor.tsx';
+import { useProfile } from '../../lib/capabilities.ts';
+import { newerLooks } from '../../lib/looksLive.ts';
+import { controller } from '../../services/controller.ts';
+import { useLibrary } from '../../state/library.ts';
+import { useLive } from '../../state/live.ts';
+import { currentRole } from '../../state/session.ts';
 import { COUNTDOWN_CORNERS, COUNTDOWN_PRESETS } from '../../lib/countdownStyle.ts';
 import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
 import { LookPreview } from './LookPreview.tsx';
@@ -45,6 +51,30 @@ const KIND_HINTS: Record<Look['kind'], string> = {
 };
 
 const SECTION = { gap: 12, padding: '18px 0 20px' } as const;
+
+/** A running service keeps its looks until someone shows it the new ones (design/39 §6). */
+function LiveLooks() {
+  const service = useLive((s) => (s.state.mode === 'live' ? s.state.resolved : undefined));
+  const lib = useLibrary((s) => s.data);
+  const newer = useMemo(() => service && newerLooks(service, lib), [service, lib]);
+  const role = currentRole();
+  const operates = useProfile(role) === 'full' && role === 'operate';
+  if (!service || !operates) return null;
+  return (
+    <div className="banner row wrap" role="status" data-live-looks>
+      <span className="grow">
+        {newer
+          ? `“${service.playlist.name}” is live with the looks it began with.`
+          : `“${service.playlist.name}” is live. It keeps its looks: what you save here is for next time.`}
+      </span>
+      {newer && (
+        <button type="button" className="small primary" onClick={() => controller()?.showLooks(newer)}>
+          Show the saved looks now
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** Data-driven look editor (prd/04): what a look shows, its slide mode, overlays, empty-screen color and transition. */
 export function LooksPage() {
@@ -82,6 +112,7 @@ export function LooksPage() {
   return (
     <div className="col" style={{ gap: 12 }}>
       <h2>Looks</h2>
+      <LiveLooks />
       <div className="row wrap">
         {draft.map((l) => (
           <button

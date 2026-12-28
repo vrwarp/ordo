@@ -72,7 +72,7 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
   const [wants, setWants] = useState(false);
   const [sheet, setSheet] = useState<PlanSheet>();
   const [undo, setUndo] = useState<{ text: string; op: PlaylistOp }>();
-  const editing = wants && !live && connected && !reads;
+  const editing = wants && connected && !reads;
   const op = useMemo(() => ({ presentation, media, missing }), [presentation, media, missing]);
   const numbers = useMemo(() => itemNumbers(plan.items), [plan.items]);
   const found = useMemo(
@@ -151,7 +151,7 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
         <p className="compact-note">
           {[date, plan.serviceTime, itemCountLabel(serviceItemCount(plan.items))].filter(Boolean).join(' · ')}
         </p>
-        {!reads && !live && connected && (
+        {!reads && connected && (
           <>
             <button
               type="button"
@@ -172,8 +172,8 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
         )}
       </div>
       {live && (
-        <p className="plan-line" role="status" data-plan-locked>
-          This plan is on now: it is locked until the service ends.
+        <p className="plan-line" role="status" data-plan-live>
+          This plan is on now. The service keeps the version it began with; what you change is for next time.
         </p>
       )}
       {!connected && !reads && (

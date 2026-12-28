@@ -34,6 +34,7 @@ import type { Change } from './library.ts';
 import { LibraryLink, libraryTiming } from './librarylink.ts';
 import type { LibraryStats } from './libstats.ts';
 import { LiveService } from './live.ts';
+import { keepServiceCopy } from './services.ts';
 import { type FileEntry, liveFiles, type WhyLeftOut, whyLeftOut } from './liveview.ts';
 import { createLogger, LogRing } from './log.ts';
 import { createProxy, type Proxy as HubProxy } from './proxy.ts';
@@ -260,6 +261,7 @@ export async function createLiveProcess(
     snapshotIntervalMs: cfg.snapshotIntervalMs,
     byRef: cfg.liveByRef,
     prerender: { ...cfg.prerender, moving: movingOn(cfg) },
+    keepCopy: (id, json) => keepServiceCopy(cfg.dataDir, id, json, log),
   });
   if (cfg.liveByRefWarning) log.warn({}, cfg.liveByRefWarning);
   logPrerender(cfg.prerender, log, false);
@@ -447,7 +449,7 @@ export async function createLiveProcess(
   });
   live.onState(() => reportLocks());
 
-  live.aside.onFixes((job) => link.saveFixes(job));
+  live.aside.onJobs((job) => link.tellLibrary(job));
   link.onUp(() => void live.aside.flush());
 
   registerLiveApi(app, {

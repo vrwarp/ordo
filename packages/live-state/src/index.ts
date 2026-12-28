@@ -22,6 +22,7 @@ import {
   prevShownCue,
   sectionsOfItem,
   songTitleSlide,
+  manifestFiles,
   nextCountdownTurn,
   withDeck,
   withoutFitHold,
@@ -312,9 +313,34 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       return s.held ? s : applyItemArrange(s, e.itemId, e.sections);
     case 'item.hideSlides':
       return s.held ? s : applyItemHideSlides(s, e.itemId, e.hiddenSlides);
+    case 'looks.show':
+      return showLooks(s, e);
     case 'slide.editText':
       return s.held ? s : applySlideEditText(s, e);
   }
+}
+
+/** The running service takes newer looks; the slides and their cues stay as they are. */
+function showLooks(s: LiveState, e: Extract<LiveEvent, { k: 'looks.show' }>): LiveState {
+  const r = s.resolved;
+  if (s.mode !== 'live' || !r) return s;
+  const newer = new Map(e.looks.map((l) => [l.id, l]));
+  const looks = r.looks.map((l) => newer.get(l.id) ?? l);
+  looks.push(...e.looks.filter((l) => !r.looks.some((x) => x.id === l.id)));
+  const media = (e.media ?? []).filter((m) => !r.media[m.id]);
+  const fonts = (e.fonts ?? []).filter((f) => !r.fonts.some((x) => x.id === f.id));
+  const files = new Map(r.files.map((f) => [f.hash, f]));
+  for (const f of manifestFiles(media, fonts)) files.set(f.hash, f);
+  return {
+    ...s,
+    resolved: {
+      ...r,
+      looks,
+      ...(media.length ? { media: { ...r.media, ...Object.fromEntries(media.map((m) => [m.id, m])) } } : {}),
+      ...(fonts.length ? { fonts: [...r.fonts, ...fonts] } : {}),
+      ...(files.size > r.files.length ? { files: [...files.values()] } : {}),
+    },
+  };
 }
 
 /** The cue that what comes next is counted from: the live one, or the place a deleted one had. */
@@ -1355,6 +1381,7 @@ export function isLiveEventShape(x: unknown): x is LiveEvent {
     x.k !== 'prerender.add' &&
     x.k !== 'prerender.use' &&
     x.k !== 'item.skip' &&
+    x.k !== 'looks.show' &&
     x.k !== 'item.arrange' &&
     x.k !== 'item.hideSlides' &&
     x.k !== 'slide.editText';
@@ -1405,6 +1432,12 @@ export function isLiveEventShape(x: unknown): x is LiveEvent {
       return typeof x.presentationId === 'string' && typeof x.slideId === 'string';
     case 'item.skip':
       return typeof x.itemId === 'string' && typeof x.skipped === 'boolean';
+    case 'looks.show':
+      return (
+        Array.isArray(x.looks) &&
+        (x.media === undefined || Array.isArray(x.media)) &&
+        (x.fonts === undefined || Array.isArray(x.fonts))
+      );
     case 'item.arrange':
       return typeof x.itemId === 'string' && (x.sections === null || Array.isArray(x.sections));
     case 'item.hideSlides':

@@ -54,6 +54,8 @@ export type HubConfig = {
    * §5.3): a second service on the same morning, the venue PC's offline download after the first.
    */
   paceGraceMs: number;
+  /** ORDO_HOLD_IMPORTS=1: imports and their pictures wait for the service that runs (pacing.ts). */
+  holdImports?: boolean;
   /** ORDO_COLLECT: what the nightly collection of unnamed content files does (see `collectMode`). */
   collect: CollectMode;
   /**
@@ -426,6 +428,7 @@ export function loadConfig(
     snapshotIntervalMs: 5000,
     healthIntervalMs: 1000,
     paceGraceMs: paceGrace(env.ORDO_PACE_GRACE_MS),
+    holdImports: env.ORDO_HOLD_IMPORTS === '1',
     collect: collectMode(env.ORDO_COLLECT),
     minFreeBytes: minFree.bytes,
     minFreeWarning: minFree.warning,

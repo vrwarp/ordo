@@ -1,5 +1,7 @@
 # Design 31: Decks, a second app for speakers (plan)
 
+> The live lock in this document is gone: since 0.36.0 a service keeps the versions it began with and everything can be edited meanwhile ([ADR 0034](../adr/0034-pinned-versions.md)).
+
 Packages and apps involved:
 
 - `apps/operator`: a second entry, Decks, beside today's app; the editor told which app it is in.

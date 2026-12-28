@@ -82,13 +82,13 @@ export function liveFixesOf(
  * `stored` with the words fixed live. Each text object whose words changed is edited as typing the change would edit it
  * (`editText`): its runs and paragraph styles follow, so a fix beside a coloured word leaves the colour on its word. It
  * loses its import mark (`fitHold`, 0.16.0 N4) as the live edit does. `base`: the deck as it went live; words the library
- * holds otherwise than it did were changed since and stay (`kept`: on how many boxes). No `sections`: nothing to save.
+ * holds otherwise than it did were changed since and stay (`kept`: the words that were fixed there). No `sections`: nothing to save.
  */
 export function fixedTexts(
   stored: Presentation,
   texts: readonly FixedText[],
   base: Presentation,
-): { sections?: Presentation['sections']; kept: number } {
+): { sections?: Presentation['sections']; kept: string[] } {
   const said = new Map(texts.map((t) => [`${t.slideId}:${t.objectId}`, t]));
   const fixes = new Map<string, { from: string; to: string }>();
   for (const sl of base.sections.flatMap((s) => s.slides))
@@ -99,7 +99,7 @@ export function fixedTexts(
       const to = storedText(o, t.place, t.text);
       if (to !== o.text) fixes.set(key, { from: o.text, to });
     }
-  let kept = 0;
+  const kept: string[] = [];
   let changed = false;
   if (!fixes.size) return { kept };
   const sections = stored.sections.map((sec) => {
@@ -110,7 +110,7 @@ export function fixedTexts(
         const fix = fixes.get(`${sl.id}:${o.id}`);
         if (!fix || o.type !== 'text' || o.text === fix.to) return o;
         if (o.text !== fix.from) {
-          kept++;
+          kept.push(fix.to);
           return o;
         }
         slChanged = true;

@@ -171,7 +171,7 @@ async function agreeToWaiting(playlistId: string, asked: Promise<void>): Promise
 /**
  * Every Go live button goes through here. Flushes any pending save for `playlistId` and prompts if
  * presentations/themes in `playlistId` or Screens/Looks/Audio settings have unsaved edits (going live uses
- * the hub's saved versions and locks the playlist's presentations with 423). Resolves `true` when service launch
+ * the hub's saved versions). Resolves `true` when service launch
  * proceeded, `false` when cancelled or a save failed.
  */
 export async function startService(playlistId: string): Promise<boolean> {
@@ -181,7 +181,7 @@ export async function startService(playlistId: string): Promise<boolean> {
   if (relevant.length > 0) {
     const choice = await choiceDialog<'save' | 'discard' | 'cancel'>({
       title: 'Unsaved changes',
-      text: `These items affect this service and have unsaved changes (presentations in a live playlist are locked until End service):\n${relevant.map((it) => `• ${it.label}`).join('\n')}`,
+      text: `These items affect this service and have unsaved changes:\n${relevant.map((it) => `• ${it.label}`).join('\n')}`,
       cancelValue: 'cancel',
       choices: [
         { value: 'cancel', label: 'Cancel' },

@@ -86,15 +86,15 @@ export function rasterOffReason(a: RastersForArgs): 'no-maker' | 'libreoffice' |
   return a.lo ? 'libreoffice' : 'no-maker';
 }
 
-/** The slice of the hub the loop reads: whether a service is live (apps/hub/src/pacing.ts `holding`). */
-export type RasterHub = { jobs: { pacing?: { holding(): boolean } } };
+/** The slice of the hub the loop reads: whether a service is live and its imports wait (apps/hub/src/pacing.ts `importsWait`). */
+export type RasterHub = { jobs: { pacing?: { importsWait(): boolean } } };
 
 /**
- * Whether ANY service is live or in the grace after End service (`JobPacing.holding`: the live process's mode,
- * for every presentation). A hand-built hub with no pacing object (a test) is not live.
+ * Whether pictures wait: ANY service is live or in the grace after End service, on a hub that holds imports
+ * (`JobPacing.importsWait`). A hand-built hub with no pacing object (a test) is not live.
  */
 export function anyServiceLive(deps: RasterHub): boolean {
-  return deps.jobs.pacing?.holding() === true;
+  return deps.jobs.pacing?.importsWait() === true;
 }
 
 /** One browser session as the loop uses it (the driver's `RasterBrowser`, or a stub in the tests). */

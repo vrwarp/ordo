@@ -10,6 +10,7 @@ import { type Viewer, viewerOf } from './access.ts';
 import type { Principal } from './auth.ts';
 import type { DB } from './db.ts';
 import { savedByOf } from './revisions.ts';
+import type { ServiceEnd, ServiceMore, ServiceStart } from './services.ts';
 
 /** Who sent a command, as far as the hub knows. */
 export type Who = {
@@ -20,8 +21,20 @@ export type Who = {
   /** As a version keeps it (`savedByOf`). */
   savedBy: string;
 };
-export type Started = { playlistId: string; at?: number; who?: Omit<Who, 'viewer' | 'savedBy'> };
-export type FixJob = { fixes: LiveFixes; viewer: Viewer; savedBy: string };
+export type Started = {
+  /** The service's own id: its record's in the library (services.ts). */
+  id: string;
+  playlistId: string;
+  at?: number;
+  who?: Omit<Who, 'viewer' | 'savedBy'>;
+};
+export type FixJob = { fixes: LiveFixes; viewer: Viewer; savedBy: string; service?: string };
+/** What the library is told of a service, in this order: it began, what was changed in it, it ended. */
+export type AsideJob = FixJob | ServiceStart | ServiceMore | ServiceEnd;
+export const isRecord = (j: AsideJob): j is Exclude<AsideJob, FixJob> => 't' in j;
+
+/** Who that is, for people to read. */
+export const nameOf = (w: Who): string => (w.booth?.name ?? w.person ?? w.savedBy).slice(0, 500);
 
 export function whoOf(p: Principal | null | undefined, ip: string): Who {
   const s = p?.kind === 'session' ? p : undefined;
@@ -41,6 +54,7 @@ export function whoOf(p: Principal | null | undefined, ip: string): Who {
 
 const SQL = `CREATE TABLE IF NOT EXISTS live_aside (key TEXT PRIMARY KEY, json TEXT NOT NULL, at INTEGER NOT NULL)`;
 const STARTED = 'started';
+/** Every job's key, a record's too: they are read back in the order they came. */
 const FIXES = 'fixes:';
 const RETRY_MS = 15_000;
 /** Answers that asking again does not change. */
@@ -49,8 +63,8 @@ const NEVER = new Set([400, 413, 422]);
 export class LiveAside {
   private db: DB;
   private log: Logger;
-  private save?: (job: FixJob) => Promise<void>;
-  private jobs = new Map<string, FixJob>();
+  private save?: (job: AsideJob) => Promise<void>;
+  private jobs = new Map<string, AsideJob>();
   private running?: Promise<void>;
   private again = false;
   private timer?: NodeJS.Timeout;
@@ -73,7 +87,7 @@ export class LiveAside {
       for (const r of rows) {
         const v = JSON.parse(r.json);
         if (r.key === STARTED) this.started = v as Started;
-        else if (r.key.startsWith(FIXES)) this.jobs.set(r.key, v as FixJob);
+        else if (r.key.startsWith(FIXES)) this.jobs.set(r.key, v as AsideJob);
       }
     } catch (e) {
       this.log.warn({ err: (e as Error).message }, 'could not read what the last service left');
@@ -88,18 +102,18 @@ export class LiveAside {
 
   /** How many services' changes wait for the library. */
   get waiting(): number {
-    return this.jobs.size;
+    return [...this.jobs.values()].filter((j) => !isRecord(j)).length;
   }
 
-  addFixes(job: FixJob): void {
+  tell(job: AsideJob): void {
     const key = `${FIXES}${newId()}`;
     this.jobs.set(key, job);
     this.write(key, job);
     void this.flush();
   }
 
-  /** Who puts the changes into the library; it rejects while it cannot, and is asked again. */
-  onFixes(save: (job: FixJob) => Promise<void>): void {
+  /** Who tells the library; it rejects while it cannot, and is asked again. */
+  onJobs(save: (job: AsideJob) => Promise<void>): void {
     this.save = save;
   }
 
@@ -113,7 +127,7 @@ export class LiveAside {
     return this.running;
   }
 
-  private async run(save: (job: FixJob) => Promise<void>): Promise<void> {
+  private async run(save: (job: AsideJob) => Promise<void>): Promise<void> {
     clearTimeout(this.timer);
     let failed = false;
     // Asked again while it ran (the library is there now): once more, not after the wait.
@@ -129,7 +143,8 @@ export class LiveAside {
           if (!NEVER.has((e as { status?: number }).status ?? 0)) {
             this.log.warn({ err }, 'changes made live are not in the library yet; trying again');
             failed = true;
-            continue;
+            // In order: a service's end lets go of the versions its changes are compared against.
+            break;
           }
           this.log.error({ err }, 'the library refuses the changes made live; they are left out');
         }

@@ -173,7 +173,7 @@ export type LiveRes = { seq: number; state: LiveState };
 /**
  * GET /live/summary (edit or operate session): what an edit-profile device (an iPad) needs to know about
  * the service running at the venue, without the full live state or any token: the live playlist, the
- * label of the live cue and the presentations the hub locks (it refuses saves to them with 423).
+ * label of the live cue and the presentations it shows a version of (they can be edited: design/39 §6).
  */
 export const LiveSummaryRes = z
   .object({
@@ -185,15 +185,26 @@ export const LiveSummaryRes = z
     lockedPresentationIds: z.array(z.string().max(200)).max(10_000),
     /**
      * Who went live and when, for a full session with Booth: `by` is a booth computer's or a person's name, where the hub
-     * knows one, `here` whether it was whoever asks.
+     * knows one, `here` whether it was whoever asks, `id` the service's record (`GET /services/:id/left-out`).
      */
     started: z
-      .object({ at: z.number().optional(), by: z.string().max(200).optional(), here: z.boolean() })
+      .object({
+        id: z.string().max(64).optional(),
+        at: z.number().optional(),
+        by: z.string().max(200).optional(),
+        here: z.boolean(),
+      })
       .strict()
       .optional(),
   })
   .strict();
 export type LiveSummaryRes = z.infer<typeof LiveSummaryRes>;
+
+/**
+ * GET /services/:id/left-out: the words fixed live that are not in the library, because somebody else changed the same
+ * words since. It answers when the service has ended and its fixes are saved; `done: false` when that took too long.
+ */
+export type LeftOutRes = { done: boolean; leftOut: { deckId: string; title: string; texts: string[] }[] };
 
 /** GET /cache/manifest */
 export type ManifestRes = {

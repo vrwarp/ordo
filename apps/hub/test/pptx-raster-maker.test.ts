@@ -59,7 +59,7 @@ const okDraw = (r: { w: number; h: number }) => ({
 
 /** A pacing object whose state the test flips. */
 const pacing = (live = false) => {
-  const p = { live, holding: () => p.live };
+  const p = { live, importsWait: () => p.live };
   return p;
 };
 

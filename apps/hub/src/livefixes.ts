@@ -2,7 +2,8 @@ import { adjustedPlaylist, fixedTexts, type Playlist, type Presentation } from '
 import { staleStandIns } from '@ordo/domain/slidefile.ts';
 import { atLeast } from './access.ts';
 import type { Change } from './library.ts';
-import type { FixJob } from './liveaside.ts';
+import { type AsideJob, type FixJob, isRecord } from './liveaside.ts';
+import type { LeftOutFix } from './services.ts';
 import { mediaMotion, movingOn } from './pptx/shared.ts';
 import { replanOnSave } from './prerenderplan.ts';
 import type { LibraryApiCtx } from './routes.ts';
@@ -14,7 +15,8 @@ const TRIES = 5;
  * what somebody else changed since stays. Asked again with the same job it does nothing more. A deck that is gone, that
  * whoever ended the service may only view, or whose version is no longer kept, is left as it is and logged.
  */
-export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<void> {
+export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<LeftOutFix[]> {
+  const left: LeftOutFix[] = [];
   const { lib, log } = ctx;
   const { fixes, savedBy } = job;
   const viewer = lib.access.on ? job.viewer : ({ kind: 'all' } as const);
@@ -27,20 +29,31 @@ export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<vo
     }
   };
 
-  for (const deck of fixes.decks) {
+  for (const [at, deck] of fixes.decks.entries()) {
     for (let n = 0; n < TRIES; n++) {
       const now = lib.presentations.get(deck.id);
+      delete left[at];
       if (!now) break;
       const base = version<Presentation>(now, deck.rev, () => lib.revision(deck.id, deck.rev));
-      const { sections, kept } = base ? fixedTexts(now, deck.texts, base) : { sections: undefined, kept: 0 };
-      if (!base || kept)
+      const { sections, kept } = base ? fixedTexts(now, deck.texts, base) : { sections: undefined, kept: [] };
+      const leave = (texts: string[]) => {
+        left[at] = {
+          deckId: deck.id,
+          title: now.title.slice(0, 500),
+          texts: texts.slice(0, 200).map((t) => t.slice(0, 2000)),
+        };
+      };
+      if (!base || kept.length) {
+        leave(kept);
         log.warn(
-          { deck: deck.id, boxes: kept, version: deck.rev },
+          { deck: deck.id, boxes: kept.length, version: deck.rev },
           'live text fixes left out: changed since',
         );
+      }
       if (!sections) break;
       if (!atLeast(lib.access.level(viewer, 'presentation', deck.id), 'edit')) {
         log.warn({ deck: deck.id }, 'live text fixes left out: the deck may only be viewed');
+        leave(deck.texts.map((t) => t.text));
         break;
       }
       // A slide kept as a file is drawn from the file: its words here are only a copy (routes.ts, refuseStaleStandIns).
@@ -65,15 +78,26 @@ export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<vo
   }
 
   const { playlist } = fixes;
+  const leftOut = left.filter(Boolean);
+  if (job.service) lib.services.leftOut(job.service, leftOut);
   const now = playlist && lib.playlists.get(playlist.id);
-  if (!now) return;
+  if (!now) return leftOut;
   const base = version<Playlist>(now, playlist.rev, () =>
     lib.playlistHistory.revision(playlist.id, playlist.rev),
   );
   const next = base && adjustedPlaylist(now, playlist.items, base);
   if (!base)
     log.warn({ playlist: playlist.id }, 'live changes of the playlist left out: its version is gone');
-  if (!next) return;
+  if (!next) return leftOut;
   const saved = lib.playlists.update(now.id, next, now.rev, savedBy);
   lib.emit([{ kind: 'playlist', id: saved.id, rev: saved.rev, entity: saved } satisfies Change]);
+  return leftOut;
+}
+
+/** What the live process has to tell of a service (liveaside.ts), as the library keeps it. */
+export async function saveAside(ctx: LibraryApiCtx, job: AsideJob): Promise<void> {
+  if (!isRecord(job)) await saveLiveFixes(ctx, job);
+  else if (job.t === 'start') ctx.lib.services.start(job);
+  else if (job.t === 'more') ctx.lib.services.more(job);
+  else ctx.lib.services.end(job);
 }

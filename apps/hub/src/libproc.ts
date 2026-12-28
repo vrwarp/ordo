@@ -26,7 +26,8 @@ import { type HubConfig, loadConfig, logPrerender, logSwitch, movingOn } from '.
 import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
 import { errorMessage, gone } from './errors.ts';
-import { saveLiveFixes } from './livefixes.ts';
+import { saveAside } from './livefixes.ts';
+import { ServiceEnd, ServiceMore, ServiceStart } from './services.ts';
 import { outputFonts } from './fonts/bundled.ts';
 import { FontService, MATCH_RELEASE_MS } from './fonts/service.ts';
 import { venueTimeZone } from './hub.ts';
@@ -98,14 +99,16 @@ const PersonViewer = z
   .strict();
 const SeenReq = z.object({ viewer: PersonViewer, decks: z.array(Id).max(10_000) }).strict();
 
-/** POST /internal/service-fixes: what was changed in a service that ended, and by whose rights it is saved. */
+/** POST /internal/service: that a service began or ended, or what was changed in it and by whose rights it is saved. */
 const FixesReq = z
   .object({
     fixes: LiveFixes,
     viewer: z.union([PersonViewer, z.object({ kind: z.enum(['none', 'pin']) }).strict()]),
     savedBy: z.string().max(400),
+    service: z.string().max(64).optional(),
   })
   .strict();
+const AsideReq = z.union([ServiceStart, ServiceMore, ServiceEnd, FixesReq]);
 /** After a restart during the service nothing says what was changed, so all its words are sent. */
 const FIXES_BODY_LIMIT = 64 * 1024 * 1024;
 
@@ -185,7 +188,11 @@ export async function createLibraryProcess(
   });
   if (cfg.devPin) await auth.devSetup(cfg.devPin);
   const phones = phonesSwitch(lib);
-  const pacing = new JobPacing({ graceMs: cfg.paceGraceMs, enabled: phones.enabled() });
+  const pacing = new JobPacing({
+    graceMs: cfg.paceGraceMs,
+    holdImports: cfg.holdImports,
+    enabled: phones.enabled(),
+  });
   const jobs = new JobQueue(
     db,
     log,
@@ -215,10 +222,11 @@ export async function createLibraryProcess(
     media,
     cfg,
     log,
-    (id) => liveView.locks().presentations.has(id),
+    // A service has a copy of its own (design/39 §6): an import may write a deck that is live, unless this hub holds them.
+    (id) => pacing.importsWait() && liveView.locks().presentations.has(id),
     disk,
     // 0.16.0 HD-5: the finish-later job waits while a service is live or in its grace (as hub.ts; review live-3).
-    () => pacing.holding(),
+    () => pacing.importsWait(),
   );
   const timeZone = () => venueTimeZone(lib.getSetting('general').timeZone, cfg.timeZone);
   const backups = new Backups(db, lib, { dataDir: cfg.dataDir, timeZone }, log);
@@ -255,7 +263,7 @@ export async function createLibraryProcess(
   const backfill = new RefBackfill(lib, { live: () => locks.mode, log });
   const collector = new Collector(lib, store, {
     mode: cfg.collect,
-    live: () => locks.mode,
+    live: () => (locks.mode === 'live' && lib.services.recent() ? 'live' : 'idle'),
     known: () => known,
     timeZone,
     log,
@@ -362,11 +370,11 @@ export async function createLibraryProcess(
   });
   app.route({
     method: 'POST',
-    url: '/internal/service-fixes',
+    url: '/internal/service',
     config: { access: 'public', cap: 'full', guard: 'none' },
     bodyLimit: FIXES_BODY_LIMIT,
     handler: async (req) => {
-      await saveLiveFixes(ctx, validate(FixesReq, req.body));
+      await saveAside(ctx, validate(AsideReq, req.body));
       return { ok: true };
     },
   });
