@@ -136,16 +136,16 @@ devices join at the retreat, more than two iPads, or decks that only LibreOffice
 **Each journey is a test of that name** in `e2e/journeys.spec.ts`: Booth in a real browser, against a real hub that is cut off, pressing what a volunteer presses. What a step has beside it, in
 "venue" specs of its own:
 
-| Journey     | Also in                                                                  |
-| ----------- | ------------------------------------------------------------------------ |
-| J1          | `venue-ready` T3.1 to T3.4                                               |
-| J2, J9, J10 | `venue-laptop` T2.1 to T2.7                                              |
-| J3, J11     | `venue-services` T1.5 to T1.12                                           |
+| Journey     | Also in                                                                     |
+| ----------- | --------------------------------------------------------------------------- |
+| J1          | `venue-ready` T3.1 to T3.4                                                  |
+| J2, J9, J10 | `venue-laptop` T2.1 to T2.7                                                 |
+| J3, J11     | `venue-services` T1.5 to T1.12                                              |
 | J4, J5      | `venue-content` T5.1 to T5.8, `venue-files` T10.1, T10.2, `pages-demo` T4.3 |
-| J6          | `venue-spare` T6.1, T6.2                                                 |
-| J7, J8      | `venue-running` T7.1 to T8.2                                             |
-| J12         | `venue-home` T9.1 to T9.4, T11.1                                         |
-| J13         | `venue-ipad` T12.1 to T12.4, between browsers: no real iPad              |
+| J6          | `venue-spare` T6.1, T6.2                                                    |
+| J7, J8      | `venue-running` T7.1 to T8.2                                                |
+| J12         | `venue-home` T9.1 to T9.4, T11.1                                            |
+| J13         | `venue-ipad` T12.1 to T12.4, between browsers: no real iPad                 |
 
 `ORDO_SHOTS=<folder> pnpm e2e e2e/journeys.spec.ts` takes a picture at each point worth seeing, and `pictures.jsonl` says what it shows.
 
@@ -457,19 +457,19 @@ The journeys and this test found two faults that no test of a single step had: a
 
 ## 7. By hand, on the laptop that goes along
 
-| #   | Do this                                                              | Right when                                              |
-| --- | -------------------------------------------------------------------- | ------------------------------------------------------- |
-| H1  | Get ready, shut down, take the network away, wait a night, switch on | On screen in under 10 minutes                           |
-| H2  | Pull the projector's cable in a song and put it back                 | Booth says which screen is gone; it is back in a minute |
-| H3  | Close the lid for a minute, and for an hour                          | The same slide                                          |
-| H4  | A 4:3 projector, and a 1080p one that says it is 4K                  | Nothing is cut off                                      |
-| H5  | A video with sound through the room's speakers                       | The sound comes from the right place                    |
-| H6  | The speaker's clicker                                                | It moves the slide, whatever window was clicked last    |
-| H7  | On battery through a whole session                                   | No stutter                                              |
-| H8  | Three real speaker decks, one with a video                           | The speaker accepts them                                |
-| H9  | PowerPoint beside Booth: to it for the talk, and back                | Under 15 seconds, and the desktop does not show         |
-| H10 | §6's second run in a room, with a volunteer who did not build it     | They finish without help                                |
-| H11 | A real iPad on the retreat's router: pair, cut, sleep an hour, wake, reload, a code each way | It follows, or says that it does not |
+| #   | Do this                                                                                      | Right when                                              |
+| --- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| H1  | Get ready, shut down, take the network away, wait a night, switch on                         | On screen in under 10 minutes                           |
+| H2  | Pull the projector's cable in a song and put it back                                         | Booth says which screen is gone; it is back in a minute |
+| H3  | Close the lid for a minute, and for an hour                                                  | The same slide                                          |
+| H4  | A 4:3 projector, and a 1080p one that says it is 4K                                          | Nothing is cut off                                      |
+| H5  | A video with sound through the room's speakers                                               | The sound comes from the right place                    |
+| H6  | The speaker's clicker                                                                        | It moves the slide, whatever window was clicked last    |
+| H7  | On battery through a whole session                                                           | No stutter                                              |
+| H8  | Three real speaker decks, one with a video                                                   | The speaker accepts them                                |
+| H9  | PowerPoint beside Booth: to it for the talk, and back                                        | Under 15 seconds, and the desktop does not show         |
+| H10 | §6's second run in a room, with a volunteer who did not build it                             | They finish without help                                |
+| H11 | A real iPad on the retreat's router: pair, cut, sleep an hour, wake, reload, a code each way | It follows, or says that it does not                    |
 
 ## 8. Order, and where to stop
 

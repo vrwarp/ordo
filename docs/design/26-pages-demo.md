@@ -17,14 +17,14 @@ demo bakes nothing, so a heavy slide goes live with the W33 line and the screens
 
 `pnpm build && pnpm build:pages` writes `site/` (`apps/demo/build.mjs`):
 
-| Path         | What                                                                                          |
-| ------------ | --------------------------------------------------------------------------------------------- |
-| `/`          | The operator app built with `ORDO_DEMO=1`                                                     |
-| `/output/`   | The output window, same flag                                                                  |
-| `/stage/`    | The stage window, same flag                                                                   |
-| `/hub-sw.js` | The demo hub: a service worker answering the hub's REST API (`apps/demo/src/hub.ts`)          |
-| `/demo/`     | The sample service: `seed.json` (a library snapshot) and the files it references              |
-| `/vm/`       | The VM hub: `manifest.json`, the system image, data disk and snapshot, `host.js`, `unkernel/` |
+| Path         | What                                                                                                                                                                         |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`          | The operator app built with `ORDO_DEMO=1`                                                                                                                                    |
+| `/output/`   | The output window, same flag                                                                                                                                                 |
+| `/stage/`    | The stage window, same flag                                                                                                                                                  |
+| `/hub-sw.js` | The demo hub: a service worker answering the hub's REST API (`packages/local-hub`, shared with Booth without its hub: design/42; `apps/demo/src/hub.ts` adds the demo's own) |
+| `/demo/`     | The sample service: `seed.json` (a library snapshot) and the files it references                                                                                             |
+| `/vm/`       | The VM hub: `manifest.json`, the system image, data disk and snapshot, `host.js`, `unkernel/`                                                                                |
 
 Every path is relative, so the site works at a domain root and under `/<repo>/` (a project site).
 `.github/workflows/pages.yml` publishes it on every merge to `main` (Pages source: GitHub Actions).

@@ -10,6 +10,7 @@ import { loadDeckFaces, type FaceFile } from '@ordo/importers/pptx-faces.ts';
 import { type ClipTry, clipUses } from '@ordo/importers/pptx-clips.ts';
 import { parsePptxScene, PPTX_CLIENT_LIMITS, type PptxSceneParse } from '@ordo/importers/pptx-client.ts';
 import { sha256Hex } from '@ordo/importers/sha256.ts';
+import { clipTryClient } from './clipTryClient.ts';
 import { fontDecodeClient } from './fontDecodeClient.ts';
 
 export type ImportIn = {
@@ -66,7 +67,7 @@ async function fetchFace(url: string): Promise<Uint8Array | undefined> {
 async function tried(parse: PptxSceneParse, o: { convert: boolean }): Promise<TriedClip[]> {
   const uses = [...clipUses(parse.scene.slides)].slice(0, PPTX_CLIENT_LIMITS.clips);
   if (!uses.length) return [];
-  const { tryClip } = await import('./clipTry.ts');
+  const clips = clipTryClient();
   const out: TriedClip[] = [];
   for (const [i, [key, c]] of uses.entries()) {
     const zip = parse.zip;
@@ -74,18 +75,23 @@ async function tried(parse: PptxSceneParse, o: { convert: boolean }): Promise<Tr
     const blob = await zip.blob(c.part!, PPTX_CLIENT_LIMITS.spillBytes);
     out.push({
       key,
-      ...(await tryClip(blob, { kind: c.kind, convert: o.convert, ...(c.trim ? { trim: c.trim } : {}) })),
+      ...(await clips.tryClip(blob, {
+        kind: c.kind,
+        convert: o.convert,
+        ...(c.trim ? { trim: c.trim } : {}),
+      })),
     });
     post({ t: 'progress', pct: 0.6 + (0.4 * (i + 1)) / uses.length });
   }
+  clips.close();
   return out;
 }
 
 self.onmessage = async (ev: MessageEvent<ImportIn | ClipIn>) => {
   const m = ev.data;
   if (m?.t === 'clip') {
-    const { tryClip } = await import('./clipTry.ts');
-    post({ t: 'clip', clip: await tryClip(m.file, m) });
+    const { kind, convert } = m;
+    post({ t: 'clip', clip: await clipTryClient().tryClip(m.file, { kind, convert }) });
     return;
   }
   if (!m || m.t !== 'parse') return;
