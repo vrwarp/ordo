@@ -868,9 +868,9 @@ export async function handle(req: Request): Promise<Res> {
     // ---- library
     if (path === '/library/snapshot') return json(l);
     if (seg[0] === 'settings') {
-      if (m === 'GET') return json(seg[1] ? l.settings[seg[1] as keyof Settings] : l.settings);
       // One visitor and nobody else: nothing to go back to that somebody else changed.
       if (seg[2] === 'revisions') return json([]);
+      if (m === 'GET') return json(seg[1] ? l.settings[seg[1] as keyof Settings] : l.settings);
       if ((m === 'PUT' || m === 'PATCH') && seg[1]) {
         const key = seg[1] as SettingsKey;
         const schema = Object.hasOwn(SETTINGS_BODY, key) ? SETTINGS_BODY[key] : undefined;
