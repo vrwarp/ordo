@@ -5,6 +5,7 @@ import { isTitleSectionId } from './lyrics.ts';
 import type { LiveState } from './live.ts';
 import type { Id, Playlist, PlaylistItem, Presentation } from './schemas.ts';
 import { ItemBand } from './schemas.ts';
+import { isUnread } from './unreadDecks.ts';
 
 /**
  * Where the band is (design/44 §4): the running service in the few words a chart needs. The hub sends it to iPads
@@ -233,6 +234,18 @@ export function triedOf(
     return out.key || out.order || out.note || out.extra ? [out] : [];
   });
 }
+/** What was played, with the names and keys the record had to leave out; what is no song is none. */
+export const playedSongs = (
+  played: readonly BandPlayed[],
+  deck: (id: Id) => Pick<Presentation, 'kind' | 'title' | 'meta'> | undefined,
+): BandPlayed[] =>
+  played.flatMap((p) => {
+    if (p.title) return [p];
+    const d = deck(p.song);
+    const key = p.key ?? d?.meta.key;
+    return d?.kind === 'song' ? [{ ...p, title: d.title, ...(key ? { key } : {}) }] : [];
+  });
+
 /** The record of a service for the band. `was`: its plan as it went live. */
 export function bandRecordOf(s: LiveState, was: Pick<Playlist, 'items'> | undefined): BandRecord {
   const r = s.resolved;
@@ -242,10 +255,14 @@ export function bandRecordOf(s: LiveState, was: Pick<Playlist, 'items'> | undefi
   return {
     ...(s.rehearsal ? { rehearsal: true as const } : {}),
     played: (s.rehearsal ? [] : (s.played ?? [])).flatMap((p) => {
-      const d = r.presentations[p.song];
-      if (!d) return [];
       const it = items.get(p.item) ?? old.get(p.item);
-      const key = (it?.kind === 'presentation' && it.band?.key) || d.meta.key;
+      const own = it?.kind === 'presentation' ? it.band?.key : undefined;
+      // The hub has read no deck for this: whoever keeps the record knows the song (`playedSongs`).
+      if (isUnread(r.presentations, p.song))
+        return [{ item: p.item, song: p.song, title: '', ...(own ? { key: own } : {}), at: p.at }];
+      const d = r.presentations[p.song];
+      if (d?.kind !== 'song') return [];
+      const key = own || d.meta.key;
       return [{ item: p.item, song: p.song, title: d.title, ...(key ? { key } : {}), at: p.at }];
     }),
     tried: triedOf(was, r.playlist, (id) => {

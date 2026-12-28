@@ -122,7 +122,7 @@ import type { LogRing } from './log.ts';
 import { MAX_SVG_RASTER_BYTES, type MediaService } from './media/service.ts';
 import { type Maker, makerScope, pacedScope } from './reqctx.ts';
 import { DROPOFF_DAYS_MAX, Dropoffs } from './dropoffs.ts';
-import { Pairing } from './pairing.ts';
+import { pairingOf } from './pairing.ts';
 import { TakenChanges, type TakenKind } from './takenchanges.ts';
 import { Trash } from './trash.ts';
 import type { Guard } from './http.ts';
@@ -673,6 +673,8 @@ const GuestSlidePatchBody = z
     guestName: z.string().trim().max(60).optional(),
     objects: Slide.shape.objects.optional(),
     notes: z.string().max(20_000).optional(),
+    /** The version of the deck the page was shown. */
+    rev: z.number().int().optional(),
   })
   .strict();
 const PairCreateBody = z
@@ -1020,7 +1022,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   const editing = new Editing();
   const sharing = new Sharing(lib);
   const dropoffs = new Dropoffs(lib);
-  const pairing = new Pairing(lib, sharing);
+  const pairing = pairingOf(lib, sharing);
   const trash = new Trash(hub);
   const mediaHistory = new MediaHistory(lib.db);
   const bible = new Bible(lib);
@@ -1151,6 +1153,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       await auth.changePin('edit', b.editPin, keep);
       // As it ends every phone: links to a deck are doors the edit PIN opened (ADR 0022).
       sharing.endAllLinks();
+      pairing.endOfPins();
     }
     const about = [b.operatePin && 'booth PIN', b.editPin && 'edit PIN'].filter(Boolean).join(' and ');
     if (about) logLater(auth, cfg, { by: req.principal, what: 'pin_changed', about, ip: req.ip });
@@ -1584,7 +1587,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     async (req, reply) => {
       const l = linkIn(req);
       const b = validate(GuestSlidePatchBody, req.body);
-      const v = sharing.guestSaveSlide(l, params(req).slideId!, b, b.guestName ?? 'Guest');
+      const v = sharing.guestSaveSlide(l, params(req).slideId!, b, b.guestName ?? 'Guest', (p) =>
+        replanOnSave(p, { moving: movingOn(hub.cfg), isMotion: mediaMotion(lib) }),
+      );
       return reply.type('application/json; charset=utf-8').send(v.json);
     },
     { bodyLimit: GUEST_SUBMIT_BODY_LIMIT },
@@ -1594,12 +1599,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   const DROPOFF_COOKIE = 'ordo_dropoff';
   const dropoffIn = (req: FastifyRequest) => dropoffs.open(params(req).id!, req.cookies[DROPOFF_COOKIE]);
 
-  route('GET', '/dropoffs', 'decks', 'full', 'none', async () => ({
-    links: dropoffs.listLinks(),
-    submissions: dropoffs.listSubmissions(),
+  route('GET', '/dropoffs', 'decks', 'full', 'filtered', async (req) => ({
+    links: dropoffs.listLinks(req.viewer),
+    submissions: dropoffs.listSubmissions(req.viewer),
   }));
-  route('POST', '/dropoffs', 'decks', 'full', 'none', async (req, reply) => {
+  route('POST', '/dropoffs', 'decks', 'full', 'filtered', async (req, reply) => {
     const b = validate(DropoffCreateBody, req.body);
+    if (b.folderId) lib.access.needFolder(req.viewer, b.folderId);
     const p = req.principal?.kind === 'session' ? req.principal.person : undefined;
     const made = dropoffs.createLink(b, { id: p?.id, name: p?.name ?? 'Church team' });
     return reply.code(201).send(made);
@@ -1608,10 +1614,10 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     dropoffs.revokeLink(params(req).id!);
     return reply.code(204).send();
   });
-  route('GET', '/dropoffs/submissions/:subId', 'decks', 'full', 'none', async (req) =>
-    dropoffs.getSubmission(params(req).subId!),
+  route('GET', '/dropoffs/submissions/:subId', 'decks', 'full', 'filtered', async (req) =>
+    dropoffs.getSubmission(params(req).subId!, req.viewer),
   );
-  route('POST', '/dropoffs/submissions/:subId/accept', 'decks', 'full', 'none', async (req) => {
+  route('POST', '/dropoffs/submissions/:subId/accept', 'decks', 'full', 'filtered', async (req) => {
     const body =
       req.body && typeof req.body === 'object'
         ? validate(z.object({ shareWithBooth: z.boolean().optional() }).strict(), req.body)
@@ -1619,8 +1625,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const p = req.principal?.kind === 'session' ? req.principal.person : undefined;
     return dropoffs.acceptSubmission(params(req).subId!, {
       savedBy: p?.name ?? by(req),
-      ownerId: p?.id,
       shareWithBooth: body.shareWithBooth,
+      viewer: req.viewer,
     });
   });
   route('DELETE', '/dropoffs/submissions/:subId', 'decks', 'full', 'none', async (req, reply) => {
@@ -1682,19 +1688,19 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     { of: 'presentation', need: 'view' },
     async (req, reply) => {
       const b = req.body && typeof req.body === 'object' ? validate(PairCreateBody, req.body) : {};
-      const made = pairing.create(deckOf(req), b);
+      const made = pairing.create(deckOf(req), b, req.viewer);
       return reply.code(201).send(made);
     },
   );
-  route('GET', '/pair/active', 'decks', 'full', 'none', async (req) => {
+  route('GET', '/pair/active', 'decks', 'full', 'filtered', async (req) => {
     const deckId =
       typeof (req.query as Record<string, unknown>).deckId === 'string'
         ? String((req.query as Record<string, unknown>).deckId)
         : undefined;
-    return pairing.listActive(deckId);
+    return pairing.listActive(req.viewer, deckId);
   });
-  route('DELETE', '/pair/:id', 'decks', 'full', 'none', async (req, reply) => {
-    pairing.revoke(params(req).id!);
+  route('DELETE', '/pair/:id', 'decks', 'full', 'filtered', async (req, reply) => {
+    pairing.revoke(params(req).id!, req.viewer);
     return reply.code(204).send();
   });
   route(
@@ -1715,6 +1721,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     },
     { bodyLimit: OPEN_BODY_LIMIT },
   );
+  // "End" on the room computer: its cookie is no good to whoever sits down there next.
+  route('POST', '/pair/:id/end', 'public', 'view', 'link', async (req, reply) => {
+    const id = params(req).id!;
+    pairing.end(id, req.cookies[PAIR_COOKIE]);
+    reply.clearCookie(PAIR_COOKIE, { path: `${API_PREFIX}/pair/${id}` });
+    return reply.code(204).send();
+  });
   route('GET', '/pair/:id', 'public', 'view', 'link', async (req, reply) => {
     const v = pairing.view(params(req).id!, req.cookies[PAIR_COOKIE]);
     reply.header('Cache-Control', 'no-store');
@@ -1727,7 +1740,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     return sendFile(req, reply, hub.store.abs(f.path), {
       mime: f.mime,
       etag: `"${hash}"`,
-      cacheControl: 'private, max-age=3600',
+      // The room computer is nobody's: its browser keeps none of the pictures.
+      cacheControl: 'no-store',
       download: isActiveMime(f.mime),
     });
   });

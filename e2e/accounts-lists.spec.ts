@@ -168,6 +168,7 @@ test('a playlist asks again why a deck is missing, and “Your decks” follows 
       });
     });
     await booth.goto(`${BOOTH}/#/playlists/${plan.id}`);
+    // “Your decks” is in what “Add to playlist” opens.
     await booth.locator('[data-add-to-playlist]').click();
     const yours = booth.locator('[data-your-decks]');
     await expect(yours).toContainText('not in Booth yet · 1');

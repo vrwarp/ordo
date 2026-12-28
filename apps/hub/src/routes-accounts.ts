@@ -74,6 +74,7 @@ import {
 } from './people.ts';
 import { Places } from './places.ts';
 import { type LibraryApiCtx, routeFn } from './routes.ts';
+import { pairingOf } from './pairing.ts';
 import { Sharing } from './sharing.ts';
 import { Trash } from './trash.ts';
 import { validate } from './validate.ts';
@@ -135,6 +136,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   const route = routeFn(app, { paced: true });
   const people = new People(lib.db, cfg.accounts, lib.access);
   const sharing = new Sharing(lib);
+  const pairing = pairingOf(lib, sharing);
   const trash = new Trash(ctx);
   const google = cfg.accounts.google && new GoogleSignin(cfg, cfg.accounts.google);
   const wrong = new WrongSecrets();
@@ -415,7 +417,10 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   /** What a change to someone does to what they have open. */
   const tell = (c: PersonChanged) => {
     const { id } = c.person;
-    if (c.out) sharing.endLinksOf(id);
+    if (c.out) {
+      sharing.endLinksOf(id);
+      pairing.endOf(id);
+    }
     if (c.renamed) lib.access.bump();
     if (c.ended) lib.accessChanged({ end: { people: [id] } });
     else if (c.reload) lib.accessChanged({ reload: [id] });
@@ -453,6 +458,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
         const p = people.remove(id);
         sharing.endLinksOf(id);
         lib.band.personGone(id);
+        pairing.endOf(id);
         return p;
       },
     );

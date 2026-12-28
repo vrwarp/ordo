@@ -1,3 +1,4 @@
+import { namesMedia } from './DropoffPage.tsx';
 import { DEFAULT_THEME, type Presentation, SLIDE_LINK } from '@ordo/domain';
 import { describe, expect, it, vi } from 'vitest';
 import { readZip } from '../../lib/zip.ts';
@@ -32,10 +33,12 @@ describe('Guest Decks security & sanitized .ordo export', () => {
           id: 'sec-1',
           label: 'Main',
           short: 'M',
+          midi: { kind: 'preset', presetId: 'house-lights' },
           slides: [
             {
               id: 'sl-visible',
               notes: 'Confidential pastor note',
+              midi: { kind: 'preset', presetId: 'house-lights' },
               objects: [
                 {
                   id: 't1',
@@ -89,9 +92,23 @@ describe('Guest Decks security & sanitized .ordo export', () => {
     const sl = parsed.sections[0]!.slides[0]!;
     expect(sl.id).toBe('sl-visible');
     expect(sl.notes).toBeUndefined();
+    // What a slide plays on the church's equipment stays at home.
+    expect(JSON.stringify(parsed)).not.toContain('house-lights');
     const obj = sl.objects[0] as Record<string, unknown>;
     expect(obj.origin).toBeUndefined();
     expect(obj.link).toBeUndefined();
     expect(obj.text).toBe('Visible line\nxxxxxx xxxx');
+  });
+
+  it('a drop-off says so when a deck has pictures, which it does not send', () => {
+    const slide = { id: 's', objects: [] };
+    const deck = (o: object) =>
+      ({
+        sections: [{ id: 'x', label: '', short: '', slides: [{ ...slide, ...o }] }],
+      }) as unknown as Presentation;
+    expect(namesMedia(deck({}))).toBe(false);
+    expect(namesMedia(deck({ backgroundMediaId: 'm' }))).toBe(true);
+    expect(namesMedia(deck({ objects: [{ id: 'o', type: 'image', mediaId: 'm' }] }))).toBe(true);
+    expect(namesMedia({ ...deck({}), backgroundMediaId: 'm' })).toBe(true);
   });
 });

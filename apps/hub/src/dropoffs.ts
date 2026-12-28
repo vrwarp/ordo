@@ -4,10 +4,16 @@
  * A trusted user mints a time-boxed drop-off link (`#/dropoff/<id>.<secret>`). An untrusted guest
  * submits a deck (and optionally later sends an updated revision using their receipt token).
  * Submissions stay quarantined in `guest_submissions` until a trusted user reviews and clicks Accept.
+ *
+ * The inbox is one for everyone in Decks. What becomes of a submission is not: the deck it was accepted into, and the
+ * folder a link names, are told only to who may see them, and a newer version goes into that deck only by someone who may
+ * change it (design/34 §6).
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { DEFAULT_THEME, newId, Presentation, type Presentation as PresType } from '@ordo/domain';
+import type { Viewer } from './access.ts';
 import { nowIso, writeTx } from './db.ts';
+import { checkNames } from './enforce.ts';
 import { badRequest, HttpError, notFound } from './errors.ts';
 import type { Library } from './library.ts';
 
@@ -83,6 +89,16 @@ const cleanText = (s: string, max: number, fallback: string) =>
     .trim()
     .slice(0, max) || fallback;
 
+/**
+ * What a guest's deck brings: its words and shapes. Not what only this hub's own import writes (`pptx`, `imported`,
+ * `prerender`), nor cues, which would play on the church's equipment.
+ */
+const withoutHubs = (sections: PresType['sections']): PresType['sections'] =>
+  sections.map(({ midi: _s, ...sec }) => ({
+    ...sec,
+    slides: sec.slides.map(({ midiCues: _c, midi: _m, pptx: _p, imported: _i, prerender: _r, ...sl }) => sl),
+  }));
+
 export class Dropoffs {
   private submits = new Map<string, number[]>();
   private lib: Library;
@@ -94,10 +110,20 @@ export class Dropoffs {
   }
 
   private pruneExpired(): void {
-    this.lib.db.prepare(`DELETE FROM dropoff_links WHERE expires_at <= ?`).run(this.now());
+    // One with something nobody has looked at yet stays, out of sight: its submissions would go with it.
+    this.lib.db
+      .prepare(
+        `DELETE FROM dropoff_links WHERE expires_at <= ? AND NOT EXISTS
+         (SELECT 1 FROM guest_submissions s WHERE s.dropoff_id = dropoff_links.id AND s.status = 'pending')`,
+      )
+      .run(this.now());
   }
 
-  private rowToLink(r: LinkRow): DropoffLink {
+  private sees(v: Viewer | undefined, kind: 'presentation' | 'folder', id: string): boolean {
+    return !v || !!this.lib.access.level(v, kind, id);
+  }
+
+  private rowToLink(r: LinkRow, v?: Viewer): DropoffLink {
     const c = this.lib.db
       .prepare(`SELECT COUNT(*) AS n FROM guest_submissions WHERE dropoff_id = ? AND status != 'dismissed'`)
       .get(r.id) as { n: number };
@@ -106,19 +132,17 @@ export class Dropoffs {
       title: r.title,
       sponsorName: r.sponsor_name,
       targetBooth: r.target_booth === 1,
-      ...(r.folder_id ? { folderId: r.folder_id } : {}),
+      ...(r.folder_id && this.sees(v, 'folder', r.folder_id) ? { folderId: r.folder_id } : {}),
       createdAt: r.created_at,
       expiresAt: new Date(r.expires_at).toISOString(),
       submissions: c.n,
     };
   }
 
-  private rowToSummary(r: SubRow, link?: LinkRow): GuestSubmissionSummary {
-    const l =
-      link ??
-      (this.lib.db.prepare(`SELECT * FROM dropoff_links WHERE id = ?`).get(r.dropoff_id) as
-        | LinkRow
-        | undefined);
+  private rowToSummary(r: SubRow, v?: Viewer): GuestSubmissionSummary {
+    const l = this.lib.db.prepare(`SELECT * FROM dropoff_links WHERE id = ?`).get(r.dropoff_id) as
+      | LinkRow
+      | undefined;
     return {
       id: r.id,
       dropoffId: r.dropoff_id,
@@ -128,19 +152,21 @@ export class Dropoffs {
       slideCount: r.slide_count,
       rev: r.rev,
       status: r.status,
-      ...(r.accepted_presentation_id ? { acceptedPresentationId: r.accepted_presentation_id } : {}),
+      ...(r.accepted_presentation_id && this.sees(v, 'presentation', r.accepted_presentation_id)
+        ? { acceptedPresentationId: r.accepted_presentation_id }
+        : {}),
       targetBooth: l?.target_booth === 1,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };
   }
 
-  listLinks(): DropoffLink[] {
+  listLinks(v?: Viewer): DropoffLink[] {
     this.pruneExpired();
     const rows = this.lib.db
-      .prepare(`SELECT * FROM dropoff_links ORDER BY created_at DESC, rowid DESC`)
-      .all() as LinkRow[];
-    return rows.map((r) => this.rowToLink(r));
+      .prepare(`SELECT * FROM dropoff_links WHERE expires_at > ? ORDER BY created_at DESC, rowid DESC`)
+      .all(this.now()) as LinkRow[];
+    return rows.map((r) => this.rowToLink(r, v));
   }
 
   createLink(
@@ -148,7 +174,11 @@ export class Dropoffs {
     sponsor: { id?: string; name: string },
   ): DropoffLink & { secret: string } {
     this.pruneExpired();
-    const count = (this.lib.db.prepare(`SELECT COUNT(*) AS n FROM dropoff_links`).get() as { n: number }).n;
+    const count = (
+      this.lib.db.prepare(`SELECT COUNT(*) AS n FROM dropoff_links WHERE expires_at > ?`).get(this.now()) as {
+        n: number;
+      }
+    ).n;
     if (count >= DROPOFFS_MAX) {
       throw badRequest(`At most ${DROPOFFS_MAX} active drop-off links are allowed. Revoke an old one first.`);
     }
@@ -181,8 +211,12 @@ export class Dropoffs {
   }
 
   revokeLink(id: string): void {
-    const r = this.lib.db.prepare(`DELETE FROM dropoff_links WHERE id = ?`).run(id);
+    const now = this.now();
+    const r = this.lib.db
+      .prepare(`UPDATE dropoff_links SET expires_at = ? WHERE id = ? AND expires_at > ?`)
+      .run(now, id, now);
     if (!r.changes) throw notFound('Drop-off link not found.');
+    this.pruneExpired();
   }
 
   open(id: string, secret: string | undefined): DropoffLink & { expires: number } {
@@ -221,7 +255,7 @@ export class Dropoffs {
       title: deckTitle,
       kind: 'slides',
       meta: { tags: ['guest-submission'] },
-      sections: input.sections,
+      sections: withoutHubs(input.sections),
       arrangements: [],
       themeId: DEFAULT_THEME.id,
       archived: false,
@@ -279,28 +313,28 @@ export class Dropoffs {
     return { submission: this.rowToSummary(created), receipt };
   }
 
-  listSubmissions(): GuestSubmissionSummary[] {
+  listSubmissions(v?: Viewer): GuestSubmissionSummary[] {
     this.pruneExpired();
     const rows = this.lib.db
       .prepare(
         `SELECT * FROM guest_submissions WHERE status != 'dismissed' ORDER BY updated_at DESC, rowid DESC`,
       )
       .all() as SubRow[];
-    return rows.map((r) => this.rowToSummary(r));
+    return rows.map((r) => this.rowToSummary(r, v));
   }
 
-  getSubmission(subId: string): GuestSubmissionDetail {
+  getSubmission(subId: string, v?: Viewer): GuestSubmissionDetail {
     const row = this.lib.db.prepare(`SELECT * FROM guest_submissions WHERE id = ?`).get(subId) as
       | SubRow
       | undefined;
     if (!row) throw notFound('Submission not found.');
     const deck = Presentation.parse(JSON.parse(row.deck_json));
-    return { ...this.rowToSummary(row), deck };
+    return { ...this.rowToSummary(row, v), deck };
   }
 
   acceptSubmission(
     subId: string,
-    opts: { savedBy?: string; ownerId?: string; shareWithBooth?: boolean },
+    opts: { savedBy?: string; shareWithBooth?: boolean; viewer?: Viewer },
   ): { presentation: PresType; updatedExisting: boolean } {
     return writeTx(this.lib.db, () => {
       const row = this.lib.db.prepare(`SELECT * FROM guest_submissions WHERE id = ?`).get(subId) as
@@ -310,12 +344,23 @@ export class Dropoffs {
       const link = this.lib.db.prepare(`SELECT * FROM dropoff_links WHERE id = ?`).get(row.dropoff_id) as
         | LinkRow
         | undefined;
-      const incoming = Presentation.parse(JSON.parse(row.deck_json));
+      const sent = Presentation.parse(JSON.parse(row.deck_json));
+      const incoming = { ...sent, sections: withoutHubs(sent.sections) };
+      const { access } = this.lib;
+      const viewer: Viewer = opts.viewer ?? { kind: 'all' };
 
       // Bridge B3: update the previously accepted deck in place (creating a new revision; never breaks pinned live services).
       if (row.accepted_presentation_id) {
         const cur = this.lib.presentations.get(row.accepted_presentation_id);
         if (cur) {
+          // Someone else may have taken the first version, and the deck may be theirs alone.
+          if (!access.may(viewer, 'presentation', cur.id, 'edit'))
+            throw new HttpError(
+              403,
+              'taken_by_other',
+              'Someone else accepted the first version of this deck. Ask them to accept the new one.',
+            );
+          checkNames(this.lib, viewer, incoming, cur.id);
           const updated = this.lib.savePresentation(
             {
               ...cur,
@@ -334,12 +379,16 @@ export class Dropoffs {
       }
 
       // Bridge B1: create a new trusted presentation from the quarantined submission.
+      checkNames(this.lib, viewer, incoming);
+      const folder = link?.folder_id;
+      const inFolder =
+        folder && this.lib.folders.has(folder) && (viewer.kind === 'all' || access.mayAdd(viewer, folder));
       const created = this.lib.savePresentation(
         {
           ...incoming,
           id: newId(),
           rev: 1,
-          ...(link?.folder_id ? { folderId: link.folder_id } : {}),
+          ...(inFolder ? { folderId: folder } : {}),
         },
         { create: true, by: opts.savedBy ?? `Accepted from guest (${row.guest_name})` },
       );

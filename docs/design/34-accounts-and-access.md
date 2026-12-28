@@ -253,6 +253,18 @@ library, and many answers name decks. **No deck may be called private until ever
 | The library copy in the browser (`LIB_KEY`, `core/engine.ts`) and unsaved drafts | One for each hostname, kept after signing out              | One for each person, deleted at sign-out; never opened for someone else               |
 | Diagnostics export                                                               | Names decks                                                | Leaves out private titles                                                             |
 
+The doors for guests, added in 0.40.0, follow the same rule (`apps/hub/test/guest-access.test.ts`):
+
+- **A code for another computer** is its maker's: only they see it, its code and the deck's title, and end it. It stands as a
+  link does, only while they may open the deck, and gives the notes only of someone who may read them. A new edit PIN ends those
+  a PIN made; signing a person out everywhere ends theirs. "End" on the room computer ends it on the hub, and its browser keeps no
+  picture. A code that nobody used makes room for a new one; a computer that is showing the deck never does.
+- **Drop-offs** have one inbox for everyone in Decks. What a submission became is not everyone's: that deck and the link's folder
+  are told only to who may see them, and a newer version goes into the deck only by someone who may change it. A guest's deck
+  brings words and shapes: no cues, and no picture its taker may not open. What nobody has looked at stays when its link ends.
+- **An edit link** changes the words of one slide and can add one text box. All else of the slide stays as it is stored, a guest
+  can name no picture or file, and words that somebody changed meanwhile are not typed over.
+
 How it is kept right:
 
 - **One rule, in one place.** A new `apps/hub/src/access.ts` answers "may this person view or edit this?". The library

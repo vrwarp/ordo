@@ -386,11 +386,13 @@ function applyItemBand(s: LiveState, itemId: string, band: ItemBand | null): Liv
   return { ...s, resolved: { ...r, playlist: { ...r.playlist, items } } };
 }
 
-/** The song that is up counts as played (prd/16 PLAN-5), once for each time the plan has it. */
+/**
+ * What is up counts as played (prd/16 PLAN-5), once for each time the plan has it. Whether it is a song is asked at the
+ * end (`bandRecordOf`): a GO reads no deck.
+ */
 function playedNow(s: LiveState, at: number): LiveState {
   const cue = s.live === undefined ? undefined : s.cues[s.live];
   if (!cue?.presentationId || s.rehearsal) return s;
-  if (s.resolved?.presentations[cue.presentationId]?.kind !== 'song') return s;
   if (s.played?.some((p) => p.item === cue.itemId)) return s;
   return { ...s, played: [...(s.played ?? []), { item: cue.itemId, song: cue.presentationId, at }] };
 }

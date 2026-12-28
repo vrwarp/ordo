@@ -7,8 +7,8 @@ import { errorText, toast } from './toasts.ts';
 
 /**
  * "Your decks" in Booth (design/34 §4.4): the decks of the person signed in that Booth cannot use yet. They are in no list
- * of Booth and in no copy on this computer; the hub is asked for their titles when the panel that offers them opens, and
- * they are forgotten when it closes.
+ * of Booth and in no copy on this computer; the hub is asked for their titles when something that shows them opens, and
+ * they are forgotten when the last such thing closes (`holdOwnDecks`).
  */
 type OwnDecks = {
   list?: OwnDeckRow[];
@@ -39,7 +39,20 @@ export async function loadOwnDecks(): Promise<OwnDeckRow[]> {
 export const shareable = (s: OwnDecks, id: string): OwnDeckRow | undefined =>
   s.list?.find((d) => d.id === id) ?? s.asks?.find((d) => d.may && d.id === id);
 
-export const forgetOwnDecks = (): void => useOwnDecks.setState({ list: undefined, asks: undefined });
+let holders = 0;
+/**
+ * For whatever shows them, while it is on the page: "Your decks", and what is said of a playlist's missing decks beside it.
+ * Returns what lets go; the last to let go has them forgotten.
+ */
+export function holdOwnDecks(): () => void {
+  holders++;
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    if (--holders === 0) useOwnDecks.setState({ list: undefined, asks: undefined });
+  };
+}
 
 /** A folder or a whole library may change at once: one question for all of it. */
 const SETTLE_MS = 1000;

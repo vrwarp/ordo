@@ -1,4 +1,4 @@
-import { adjustedPlaylist, fixedTexts, type Playlist, type Presentation } from '@ordo/domain';
+import { adjustedPlaylist, fixedTexts, playedSongs, type Playlist, type Presentation } from '@ordo/domain';
 import { staleStandIns } from '@ordo/domain/slidefile.ts';
 import { atLeast } from './access.ts';
 import type { Change } from './library.ts';
@@ -115,7 +115,10 @@ export async function saveAside(ctx: LibraryApiCtx, job: AsideJob): Promise<Save
   else if (job.t === 'more') ctx.lib.services.more(job);
   else {
     ctx.lib.services.end(job);
-    if (job.band) ctx.lib.band.record(job.id, job.at, job.band);
+    if (job.band) {
+      const played = playedSongs(job.band.played, (id) => ctx.lib.presentations.get(id));
+      ctx.lib.band.record(job.id, job.at, { ...job.band, played });
+    }
   }
   return {};
 }
