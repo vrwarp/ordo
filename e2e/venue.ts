@@ -285,8 +285,9 @@ export class Laptop {
 
   /** The line in the status bar about what the hub has not got yet; null: nothing waits. */
   async changes(): Promise<string | null> {
-    const line = this.page.locator('[data-changes]');
-    return (await line.count()) ? ((await line.textContent()) ?? '').trim() : null;
+    // In one look: between two of them the line can go, and the second would wait for it.
+    const [text] = await this.page.locator('[data-changes]').allTextContents();
+    return text?.trim() ?? null;
   }
 
   /** The Library's Import tab, and this file given to it. */
