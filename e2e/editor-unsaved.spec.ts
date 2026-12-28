@@ -162,6 +162,7 @@ test('preserves multiple presentation, theme, and settings drafts across tabs, g
 
   // 7. Go live on Sunday Service (contains Song A, NOT Song B): prompts only for Song A + Golden Worship theme!
   await page.locator('.nav').getByRole('link', { name: 'Playlists' }).click();
+  await page.getByText('Sunday Service', { exact: true }).first().click();
   await page.getByRole('button', { name: 'Go live' }).click();
   const goLiveDialog = page.getByRole('dialog');
   await expect(goLiveDialog).toContainText('Amazing Grace (Edited)');

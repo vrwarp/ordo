@@ -308,6 +308,7 @@ test('the Pages demo: generated backgrounds, switched on and chosen without a re
   });
   await page.getByText('Sample service').first().click();
   await page.getByText('Amazing Grace', { exact: true }).first().click();
+  await page.locator('[data-item-options-toggle]').click();
   await page
     .locator('button', { hasText: /^(Choose|Replace)…$/ })
     .first()
@@ -764,8 +765,9 @@ test('the Pages demo has music: a list to change, and a strip in Live that waits
   await open('#/playlists');
   await page.getByText('Sample service').first().click();
   await page.locator('[data-playlist-item]').first().click();
-  await page.getByRole('tab', { name: 'Media', exact: true }).click();
-  await page.locator('.add-items').getByText('Camp video').first().dblclick();
+  await page.locator('[data-add-to-playlist]').click();
+  await page.locator('[data-add-popover]').getByRole('tab', { name: 'Media', exact: true }).click();
+  await page.locator('[data-add-popover]').getByText('Camp video').first().dblclick();
   await expect(page.locator('[data-playlist-item]').first()).toContainText('1 video');
   await page.getByRole('button', { name: 'Go live', exact: true }).click();
   await expect(page.locator('[data-hub-status]').first()).toContainText('Live', { timeout: 20_000 });

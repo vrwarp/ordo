@@ -168,6 +168,7 @@ test('a playlist asks again why a deck is missing, and “Your decks” follows 
       });
     });
     await booth.goto(`${BOOTH}/#/playlists/${plan.id}`);
+    await booth.locator('[data-add-to-playlist]').click();
     const yours = booth.locator('[data-your-decks]');
     await expect(yours).toContainText('not in Booth yet · 1');
     await share(null);
@@ -175,6 +176,7 @@ test('a playlist asks again why a deck is missing, and “Your decks” follows 
     await expect(yours).toContainText('Prayer points');
     await expect(booth.getByText('Not shared with Booth: item 1')).toBeVisible();
     expect(refused).toBeGreaterThan(1);
+    await booth.keyboard.press('Escape');
     await booth.locator('[data-item-missing]').first().click();
     await expect(booth.locator('[data-missing-deck]')).toContainText('This deck is yours: “Prayer points”.');
   } finally {

@@ -33,9 +33,11 @@ export function MissingDeckNote({
   const can = yours || missing.may;
   // Which one it is, for its owner and whoever can edit it only: Booth itself never has the title of a deck that is not shared with it.
   const title = useOwnDecks((s) => (can ? shareable(s, deck)?.title : undefined));
+  // "Your decks" in "Add to playlist" forgets them as it closes.
+  const known = useOwnDecks((s) => !!s.list);
   useEffect(() => {
-    if (can && !useOwnDecks.getState().list) void loadOwnDecks();
-  }, [can]);
+    if (can && !known) void loadOwnDecks();
+  }, [can, known]);
   return (
     <div className="col" style={{ gap: 10, padding: 16, maxWidth: 460 }} data-missing-deck={why ?? 'unknown'}>
       <b>
@@ -104,7 +106,12 @@ export function RefusedItems({ playlist }: { playlist: Playlist }) {
   // Whether one of them is the reader's own, and so theirs to share.
   const asks = items.map((l) => l.deck).join(' ');
   useEffect(() => {
-    if (asks) void loadOwnDecks();
+    if (!asks) return;
+    void loadOwnDecks();
+    // "Your decks" in "Add to playlist" forgets them as it closes.
+    return useOwnDecks.subscribe((s, was) => {
+      if (was.list && !s.list) void loadOwnDecks();
+    });
   }, [asks]);
   if (!items.length) return null;
   const mine = new Set([...(own ?? []), ...(others ?? []).filter((d) => d.may)].map((d) => d.id));
