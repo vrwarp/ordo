@@ -17,6 +17,7 @@ import {
   planeForward,
 } from './scene.ts';
 import {
+  LAYERS,
   type LayerStack,
   SRC_BITMAP,
   SRC_EMPTY,
@@ -154,6 +155,13 @@ export class Canvas2DCompositor implements Compositor {
    * without a fence (0.15.0).
    */
   private lead = 0;
+  /**
+   * Per layer: the running fade last drawn (its start time) and the time it was drawn for. The lead changes between two
+   * frames of one fade (LEAD_MAX_MS before anything is measured, then a fast GPU's few ms), and a fade never goes back
+   * for it (`forward`).
+   */
+  private readonly fadeOf = new Float64Array(LAYERS.length).fill(Number.NaN);
+  private readonly fadeAt = new Float64Array(LAYERS.length);
 
   readonly canvas: OffscreenCanvas;
   readonly width: number;
@@ -447,7 +455,7 @@ export class Canvas2DCompositor implements Compositor {
     const fence = this.assist.fence;
     // close-016 r12: a lag not measured yet (a fresh window's first GO) is taken as the most the lead goes.
     this.lead = this.fadeLeadMs();
-    this.partsAt = f.now + this.lead;
+    this.partsAt = this.forward(f.now, this.partsAt);
     const ctx = this.ctx;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -470,11 +478,11 @@ export class Canvas2DCompositor implements Compositor {
       ctx.drawImage(b, 0, 0, drawnPx(b.width, top.scale), drawnPx(b.height, top.scale));
       const set = this.partsOf(top);
       if (set) this.overlay(ctx, set, top);
-      for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
+      for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, i, f);
     } else {
       ctx.fillStyle = this.clearStyle;
       ctx.fillRect(0, 0, this.width, this.height);
-      for (let i = 0; i < n; i++) this.drawLayer(f.layers[i]!, f);
+      for (let i = 0; i < n; i++) this.drawLayer(f.layers[i]!, i, f);
     }
     if (f.testPixel[0]! >= 0) {
       const pk = (f.testPixel[0]! << 16) | (f.testPixel[1]! << 8) | f.testPixel[2]!;
@@ -495,7 +503,19 @@ export class Canvas2DCompositor implements Compositor {
     }
   }
 
-  private drawLayer(ls: LayerStack<ImageBitmap>, f: FrameInputs): void {
+  /**
+   * The time what moves is drawn for: `now` and the lead, never before `last`, the time it was drawn for on the frame
+   * before. A first fade is drawn LEAD_MAX_MS ahead; a fast GPU's lag, measured a frame later, took it back to its start:
+   * the new slide showed nearly whole, vanished, then faded in. Held until the time catches up, at most LEAD_MAX_MS
+   * (further ahead, the clock itself was set back).
+   */
+  private forward(now: number, last: number): number {
+    /* @hot */
+    const at = now + this.lead;
+    return last > at && last <= now + LEAD_MAX_MS ? last : at;
+  }
+
+  private drawLayer(ls: LayerStack<ImageBitmap>, i: number, f: FrameInputs): void {
     /* @hot */
     // An in-place fade (late parts, design/14 "Late units"): the fresh copy fades in over the live one, mixed
     // like a crossfade's two sides.
@@ -505,7 +525,13 @@ export class Canvas2DCompositor implements Compositor {
     const liveOn = this.hasSource(live, f);
     const outOn = (inPlace || ls.fading) && this.hasSource(out, f);
     if (!liveOn && !outOn) return;
-    const at = f.now + this.lead;
+    let at = f.now + this.lead;
+    if (inPlace || ls.fading) {
+      const start = inPlace ? ls.refadeStart : ls.fadeStart;
+      if (this.fadeOf[i] === start) at = this.forward(f.now, this.fadeAt[i]!);
+      this.fadeOf[i] = start;
+      this.fadeAt[i] = at;
+    }
     const w = inPlace ? ls.refadeWeight(at) : ls.weight(at);
     const ctx = this.ctx;
     if (ls.fading && ls.fadeFx !== 0) {
