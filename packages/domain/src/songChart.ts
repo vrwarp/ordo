@@ -144,7 +144,7 @@ export function sectionChart(section: Pick<Section, 'slides' | 'chart'>): ShownL
       // The word it stands in or before; after the last one, that one's end.
       let i = a.findIndex((w) => w.line === n && w.end > c.at);
       const after = i < 0;
-      if (after) i = a.findLastIndex((w) => w.line === n);
+      if (after) i = a.reduce((last, w, k) => (w.line === n ? k : last), -1);
       const w = a[i]!;
       let j = to[i]!;
       let check = false;
