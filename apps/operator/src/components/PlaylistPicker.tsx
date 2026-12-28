@@ -10,13 +10,13 @@ import {
   sortPlaylistsUpcoming,
 } from '../lib/playlists.ts';
 import {
+  type Filing,
   type FolderNode,
   folderPath,
   folderTrail,
   playlistGroups,
   playlistTree,
 } from '../lib/playlistFolders.ts';
-import type { Filing } from '../views/playlists/useFiling.tsx';
 
 const OPEN_KEY = 'ordo.playlists.openFolders';
 /** The list is narrow: deeper folders are not indented further. */

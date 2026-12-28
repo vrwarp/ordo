@@ -4,21 +4,9 @@ import type { Folder } from '@ordo/protocol';
 import { type ReactNode, useState } from 'react';
 import { confirmDialog, promptDialog } from '../../components/Confirm.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
-import { folderChoices } from '../../lib/playlistFolders.ts';
+import { type Filing, folderChoices, type Moving } from '../../lib/playlistFolders.ts';
 import { removeLocal, upsertLocal, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
-
-/** What is moved: a playlist, or a folder with all that is in it. */
-type Moving = { playlist: Playlist } | { folder: Folder };
-
-export type Filing = {
-  create: (parentId?: string) => void;
-  rename: (f: Folder) => void;
-  remove: (f: Folder) => void;
-  /** Into a folder (undefined: the top) at once, or where the dialog says. */
-  move: (what: Moving, to: string | undefined) => void;
-  ask: (what: Moving) => void;
-};
 
 /** What Booth does with the folders of playlists (design/40 §7), and the dialog that asks where something goes. */
 export function useFiling(): { filing: Filing; dialog: ReactNode } {

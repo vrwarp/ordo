@@ -101,3 +101,15 @@ export function playlistGroups(
     { label: 'No folder', playlists: t.top },
   ].filter((g) => g.playlists.length);
 }
+
+/** What is moved: a playlist, or a folder with all that is in it. */
+export type Moving = { playlist: Playlist } | { folder: Folder };
+
+export type Filing = {
+  create: (parentId?: string) => void;
+  rename: (f: Folder) => void;
+  remove: (f: Folder) => void;
+  /** Into a folder (undefined: the top) at once, or where the dialog says. */
+  move: (what: Moving, to: string | undefined) => void;
+  ask: (what: Moving) => void;
+};

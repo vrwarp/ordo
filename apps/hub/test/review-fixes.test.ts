@@ -295,9 +295,10 @@ function twoSongs(): Importers['importPro7'] {
       id: '33333333-3333-4333-8333-333333333333',
       rev: 1,
       name: 'Imported',
+      // The importer's items have lasting ids.
       items: [
-        { id: newId(), kind: 'presentation', presentationId: a.id },
-        { id: newId(), kind: 'presentation', presentationId: b.id },
+        { id: 'item-a', kind: 'presentation', presentationId: a.id },
+        { id: 'item-b', kind: 'presentation', presentationId: b.id },
       ],
     };
     const r: Pro7Result = {
@@ -321,7 +322,7 @@ async function libraryZip(): Promise<Uint8Array> {
 }
 
 describe('items 18 and 19: resumable, idempotent imports', () => {
-  it('records resume points, skips them after a restart and updates earlier copies on re-import', async () => {
+  it('records resume points, skips them after a restart and leaves what is here already alone on re-import', async () => {
     let remaps = 0;
     let stopOnce = true;
     hub = await startHub({
@@ -372,7 +373,7 @@ describe('items 18 and 19: resumable, idempotent imports', () => {
     // tmp/ holds nothing of the import afterwards (the spilled clip and the inflated documents are gone).
     expect(readdirSync(join(hub.dir, 'tmp'))).toEqual([]);
 
-    // Importing the same library again updates the same ids instead of duplicating them.
+    // Importing the same library again finds them, and changes nothing (design/40).
     const fd2 = new FormData();
     fd2.append('file', new Blob([(await libraryZip()) as Uint8Array<ArrayBuffer>]), 'library.zip');
     const job2 = await ed.json<Job>('/import/pro7', { method: 'POST', body: fd2 });
@@ -383,15 +384,15 @@ describe('items 18 and 19: resumable, idempotent imports', () => {
         .map((p) => [p.title, p.rev])
         .sort(),
     ).toEqual([
-      ['Song A', 2],
-      ['Song B', 2],
+      ['Song A', 1],
+      ['Song B', 1],
     ]);
     expect(
       hub.lib.playlists
         .list()
         .filter((p) => p.name === 'Imported')
         .map((p) => p.rev),
-    ).toEqual([2]);
+    ).toEqual([1]);
     expect(hub.lib.media.list().filter((m) => m.tags.includes('pro7')).length).toBe(1);
   });
 

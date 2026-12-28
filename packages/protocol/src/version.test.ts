@@ -274,9 +274,11 @@ import { APP_VERSION } from './index.ts';
 // keep the cues of decks nobody has read and copy `presentations` without reading them; every state is the same.
 // 0.37.0 for the stage timer (design/16 "Stage timer"): `LiveState.stageTimer` and the `stageTimer.*` events, which a
 // 0.36.0 hub or tab refuses.
+// 0.38.0 for the folders of playlists (design/40): `Playlist.folderId` and `LibrarySnapshot.playlistFolders`, which an
+// older page neither shows nor asks for; it also imports without saying what to do with what is there.
 const RECORDED = {
-  version: '0.37.0',
-  digest: 'faf05a43b2e9de6d5c33d008a8bd63a82ce2b507bc14d729adc96220377b6b05',
+  version: '0.38.0',
+  digest: '87ebca836086bc859054efabbbea69316d3236c635d489339de0d5c3408960a2',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
