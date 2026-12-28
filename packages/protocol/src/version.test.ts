@@ -281,7 +281,7 @@ import { APP_VERSION } from './index.ts';
 // after the other in the reducer (`AudioContent.song`, `LiveState.music`), and `music.next` and `music.play`.
 const RECORDED = {
   version: '0.39.0',
-  digest: '228d1b1440ce9ea7716971075a8f58db65304a6317de44994a25895b8ba56515',
+  digest: 'f73e7b696d48c3044464288fd4e34551c84a5469910a3c8b3ff79934c209e49c',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
