@@ -1,6 +1,8 @@
 import { demoWithoutHub } from '@ordo/client';
 import {
   type Cue,
+  deckIdsOf,
+  entriesOf,
   expandCues,
   isHiddenCue,
   type Playlist,
@@ -9,9 +11,8 @@ import {
   type Slide,
   shownDeck,
   withoutBackdrops,
-  entriesOf,
 } from '@ordo/domain';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { type ContextMenuEntry, openContextMenu } from '../../components/ContextMenu.tsx';
 import { DateField } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -63,7 +64,7 @@ import { useUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
 import { LoopEntryHead } from '../../components/LoopEntryHead.tsx';
 import { HiddenSlideTag, SlideThumb } from '../live/SlideThumb.tsx';
-import { AddItemsPanel } from './AddItemsPanel.tsx';
+import { AddItemsPopover } from './AddItemsPopover.tsx';
 import {
   saveArrangement,
   saveOrderToSong,
@@ -83,8 +84,9 @@ import { OfflineControl } from './OfflineControl.tsx';
 const PlanHistory = lazy(() => import('../../components/PlanHistory.tsx'));
 
 /**
- * Flush slide preview pane for the selected playlist item (design/30 §5.2).
- * Renders continuous multi-column color-banded SlideThumbs with collapsible Arrange strip.
+ * Flush slide preview pane for the selected playlist item.
+ * Renders continuous multi-column color-banded SlideThumbs with collapsible Arrange strip
+ * and an optional contextual override strip directly below the header.
  */
 export function SelectedItemSlidePreview({
   item,
@@ -92,6 +94,7 @@ export function SelectedItemSlidePreview({
   presentation,
   viewOnly,
   op,
+  overrideStrip,
   onChangeSections,
   onSkipSlides,
   onPromoteToSong,
@@ -108,6 +111,7 @@ export function SelectedItemSlidePreview({
     presentationsMap: Record<string, Presentation>;
     mediaMap: Record<string, import('@ordo/domain').Media>;
   };
+  overrideStrip?: React.ReactNode;
   onChangeSections: (sections: string[] | null) => void;
   /** `id`: the item's, or in a loop the entry's. */
   onSkipSlides: (id: string, slideIds: string[]) => void;
@@ -138,17 +142,7 @@ export function SelectedItemSlidePreview({
 
   // A drawn countdown is a picture on the screens, and is shown as one below.
   if ((item.kind === 'timer' && !item.mediaId) || item.kind === 'action') {
-    return (
-      <div className="pl-pane" data-playlist-slide-preview>
-        <div className="pl-pane-head">
-          <span className="small bold ellipsis grow">{itemTitle(item, op)}</span>
-          <span className="tag">{itemKindLabel(item.kind)}</span>
-        </div>
-        <div className="center muted small" style={{ padding: 20 }}>
-          The settings for this {item.kind} are below.
-        </div>
-      </div>
-    );
+    return null;
   }
 
   return (
@@ -180,6 +174,7 @@ export function SelectedItemSlidePreview({
           </a>
         )}
       </div>
+      {overrideStrip}
       {isSong &&
         presentation &&
         presentation.sections.length > 0 &&
@@ -193,12 +188,12 @@ export function SelectedItemSlidePreview({
             onPromoteToSong={viewOnly ? undefined : onPromoteToSong}
           />
         )}
-      <div className="pl-pane-scroll" style={{ padding: 10 }}>
+      <div className="pl-pane-scroll" style={{ padding: 12 }}>
         {/* Keyed by item: another item's tiles never start out showing this one's pictures. */}
         <div
           key={item.id}
           className="slide-grid"
-          style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(148px, 1fr))' }}
+          style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))' }}
         >
           {groups.flatMap((g, groupIdx) => {
             const entry = entriesOf(item).find((e) => e.id === g.entryId);
@@ -228,7 +223,7 @@ export function SelectedItemSlidePreview({
                     label={c.label}
                     number={(c.slideIndexInSection ?? 0) + 1}
                     marks={{ live: false, armed: false }}
-                    width={148}
+                    width={168}
                     hidden={hidden}
                     sectionBand={band}
                     onContextMenu={(e) =>
@@ -256,7 +251,7 @@ export function SelectedItemSlidePreview({
                   isSong={false}
                   label={c.label}
                   marks={{ live: false, armed: false }}
-                  width={148}
+                  width={168}
                   footer={<span className="tag">{cueKindLabel(c)}</span>}
                 />
               );
@@ -267,7 +262,7 @@ export function SelectedItemSlidePreview({
         {cues.length === 0 && (
           <div className="muted small">
             {item.kind === 'loop' && !item.entries.length
-              ? 'Add decks, videos and pictures to this loop from the library browser, or drag them into it from the playlist. They play one after the other and start over.'
+              ? 'Use “Add to loop…” to add decks, videos and pictures, or drag them into this loop from the playlist. They play one after the other and start over.'
               : 'Nothing to preview for this item.'}
           </div>
         )}
@@ -277,16 +272,17 @@ export function SelectedItemSlidePreview({
 }
 
 /**
- * Fixed 3-pane docked playlist editor (combined with PlaylistsView's sidebar for the 4-pane desktop workspace,
- * design/30 §5.2): Rundown | Vertical Split(Slide Preview + Docked 2-col Inspector) | Library/Insert Browser.
+ * Level 2 Calm 2-pane desktop playlist editor:
+ * Rundown | Full-height Kind-Aware Center Workspace (+ on-demand Item options inspector & Quick-Insert Add popover).
  */
 export function PlaylistEditor(props: {
   playlist: Playlist;
   /** The service that runs shows a version of it (design/39 §6). */
   live: boolean;
+  /** Name of the currently live playlist when another playlist is live. */
+  livePlaylistName?: string;
   canOperate: boolean;
-  showPlaylistsSidebar?: boolean;
-  onTogglePlaylistsSidebar?: () => void;
+  onBack?: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
   /** To another folder. */
@@ -305,24 +301,10 @@ export function PlaylistEditor(props: {
   const [copying, setCopying] = useState(false);
   const saving = outboxEntry ? outboxEntry.status : 'idle';
   const [sel, setSel] = useState<string | undefined>(draft.items[0]?.id);
-  const [showBrowser, setShowBrowser] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('ordo.playlists.showBrowser') !== '0';
-    } catch {
-      return true;
-    }
-  });
-  const toggleBrowser = () => {
-    setShowBrowser((v) => {
-      const next = !v;
-      try {
-        localStorage.setItem('ordo.playlists.showBrowser', next ? '1' : '0');
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
-  };
+  const [addOpen, setAddOpen] = useState(false);
+  const [addLoopId, setAddLoopId] = useState<string | undefined>(undefined);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const addAnchorRef = useRef<HTMLButtonElement>(null);
 
   // Flush any debounced playlist save immediately when switching away from this playlist.
   useEffect(() => () => void flushPlaylist(props.playlist.id), [props.playlist.id]);
@@ -350,13 +332,19 @@ export function PlaylistEditor(props: {
   const setItem = (id: string, fn: (it: PlaylistItem) => PlaylistItem) =>
     update((p) => ({ ...p, items: changeRow(p.items, id, fn) }));
   const remove = (id: string) => update((p) => ({ ...p, items: removeRow(p.items, id) }));
-  const addItems = (items: PlaylistItem[]) => {
-    // With a loop chosen, or something in one, what is added goes into it.
+  const addItems = (items: PlaylistItem[], explicitLoopId?: string) => {
     const row = rows.find((r) => r.id === sel);
-    const loop =
-      row?.k === 'entry' ? row.loop : row?.k === 'item' && row.item.kind === 'loop' ? row.item : undefined;
-    if (loop && items.some((it) => loopable(it, op))) {
-      applied((list) => addToLoop(list, loop.id, items, op, row?.k === 'entry' ? row.at + 1 : undefined));
+    const loop = explicitLoopId
+      ? draft.items.find((x) => x.kind === 'loop' && x.id === explicitLoopId)
+      : row?.k === 'entry'
+        ? row.loop
+        : row?.k === 'item' && row.item.kind === 'loop'
+          ? row.item
+          : undefined;
+    if (loop && loop.kind === 'loop' && items.some((it) => loopable(it, op))) {
+      applied((list) =>
+        addToLoop(list, loop.id, items, op, !explicitLoopId && row?.k === 'entry' ? row.at + 1 : undefined),
+      );
       setClosed((c) => new Set([...c].filter((id) => id !== loop.id)));
       if (items[0]) setSel(items[0].id);
       return;
@@ -369,6 +357,19 @@ export function PlaylistEditor(props: {
     });
     if (items[0]) setSel(items[0].id);
   };
+
+  const inPlaylistIds = useMemo(() => {
+    const ids = new Set<string>(deckIdsOf({ items: draft.items }));
+    for (const it of draft.items) {
+      if (it.kind === 'media') ids.add(it.mediaId);
+      else if (it.kind === 'loop') {
+        for (const e of entriesOf(it)) {
+          if (e.kind === 'media') ids.add(e.mediaId);
+        }
+      }
+    }
+    return ids;
+  }, [draft.items]);
   const missing = useMissingDecks(props.playlist.id);
   const waiting = useWaitingDrafts(props.playlist);
   const late = useLateChanges(props.playlist.id);
@@ -550,37 +551,37 @@ export function PlaylistEditor(props: {
       ))
     ));
 
+  const openAdd = (loopId?: string) => {
+    setAddLoopId(loopId);
+    setAddOpen(true);
+  };
+
   const rundownPane = (
     <div className="pl-pane pl-pane-alt">
-      <div className="col" style={{ padding: '10px 12px', gap: 8, borderBottom: '1px solid var(--line)' }}>
+      <div
+        className="col pl-rundown-head"
+        style={{ padding: '10px 12px', gap: 8, borderBottom: '1px solid var(--line)' }}
+      >
         <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-          {props.onTogglePlaylistsSidebar && (
+          {props.onBack && (
             <button
               type="button"
-              className={`ghost icon-btn${props.showPlaylistsSidebar ? ' on' : ''}`}
-              onClick={props.onTogglePlaylistsSidebar}
-              title={props.showPlaylistsSidebar ? 'Hide playlists sidebar' : 'Show playlists sidebar'}
-              aria-label={props.showPlaylistsSidebar ? 'Hide playlists sidebar' : 'Show playlists sidebar'}
+              className="ghost small pl-back-btn"
+              onClick={props.onBack}
+              title="Back to Playlists"
+              aria-label="Back to Playlists"
             >
-              <Icon name="panelLeft" size={14} />
+              <Icon name="chevronLeft" size={13} />
+              Playlists
             </button>
           )}
           <input
-            className="grow"
+            className="grow pl-title-input"
             style={{ fontWeight: 600, fontSize: 14, minWidth: 0 }}
             value={draft.name}
             aria-label="Playlist name"
             onChange={(e) => update((p) => ({ ...p, name: e.target.value }))}
           />
-          <button
-            type="button"
-            className={`ghost icon-btn${showBrowser ? ' on' : ''}`}
-            onClick={toggleBrowser}
-            title={showBrowser ? 'Hide library browser' : 'Show library browser'}
-            aria-label={showBrowser ? 'Hide library browser' : 'Show library browser'}
-          >
-            <Icon name="panelRight" size={14} />
-          </button>
           <Menu
             label="Playlist actions"
             icon="moreHorizontal"
@@ -606,7 +607,7 @@ export function PlaylistEditor(props: {
             ]}
           />
         </div>
-        <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+        <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
           <DateField
             value={draft.serviceDate ?? ''}
             onChange={(iso) => update((p) => ({ ...p, serviceDate: iso || undefined }))}
@@ -622,26 +623,40 @@ export function PlaylistEditor(props: {
               update((p) => ({ ...p, serviceTime: at || undefined }));
             }}
           />
-          {/* One unit, so a narrow pane moves Go live to a second line instead of cutting it off. */}
-          <div className="row" style={{ flex: '1 0 auto' }}>
-            <span className="muted" style={{ fontSize: 12 }}>
-              {saving === 'pending'
-                ? 'Unsaved'
-                : saving === 'saving'
-                  ? 'Saving…'
-                  : saving === 'error'
-                    ? 'Not saved'
-                    : 'Saved'}
-            </span>
+          <span className="spacer" />
+          <span className="muted" style={{ fontSize: 12 }}>
+            {saving === 'pending'
+              ? 'Unsaved'
+              : saving === 'saving'
+                ? 'Saving…'
+                : saving === 'error'
+                  ? 'Not saved'
+                  : 'Saved'}
+          </span>
+        </div>
+        {props.canOperate && (
+          <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+            {!props.live && isLive && (
+              <span
+                className="row muted small ellipsis grow"
+                style={{ gap: 5, minWidth: 0 }}
+                data-other-live-note
+              >
+                <span className="dot sm red" aria-hidden="true" />
+                <span className="ellipsis">
+                  <b>{props.livePlaylistName ?? 'Another playlist'}</b> is live
+                </span>
+              </span>
+            )}
             <span className="spacer" />
-            {props.canOperate && !props.live && (
+            {!props.live && (
               <button
                 type="button"
                 className="primary small btn-golive"
                 disabled={isLive || draft.items.length === 0}
                 title={
                   isLive
-                    ? 'Another playlist is live: end that service first'
+                    ? `${props.livePlaylistName ?? 'Another playlist'} is live: end that service first`
                     : draft.items.length === 0
                       ? 'Add an item first'
                       : 'Go live with this playlist'
@@ -657,13 +672,13 @@ export function PlaylistEditor(props: {
                 Go live
               </button>
             )}
-            {props.canOperate && props.live && (
+            {props.live && (
               <button type="button" className="small" onClick={() => navigate({ name: 'live' })}>
                 Open on Live
               </button>
             )}
           </div>
-        </div>
+        )}
       </div>
 
       <RefusedItems playlist={props.playlist} />
@@ -714,9 +729,20 @@ export function PlaylistEditor(props: {
                 data-loop-end={row.loop.id}
                 onClick={() => setSel(row.loop.entries.at(-1)?.id ?? row.loop.id)}
               >
-                <span className="muted small ellipsis">
+                <span className="muted small ellipsis grow">
                   {row.loop.entries.length ? 'Then from the start' : 'Drag decks, videos and pictures here'}
                 </span>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openAdd(row.loop.id);
+                  }}
+                >
+                  <Icon name="plus" size={11} />
+                  Add to loop…
+                </button>
               </div>
             );
           const it = row.k === 'entry' ? entryItem(row.entry) : row.item;
@@ -824,16 +850,23 @@ export function PlaylistEditor(props: {
           );
         })}
         {draft.items.length === 0 && (
-          <div className="col muted small" style={{ padding: 14, gap: 8, alignItems: 'flex-start' }}>
-            This playlist is empty.
-            {' Add songs, media, loops, timers or actions from the library browser.'}
-            {!showBrowser && (
-              <button type="button" className="small" onClick={toggleBrowser}>
-                Show library browser
-              </button>
-            )}
+          <div className="col muted small" style={{ padding: 14, gap: 6, alignItems: 'flex-start' }}>
+            No items in this playlist yet.
           </div>
         )}
+      </div>
+
+      <div className="pl-rundown-add-bar">
+        <button
+          ref={addAnchorRef}
+          type="button"
+          className="pl-rundown-add-btn"
+          onClick={() => openAdd(undefined)}
+          data-add-to-playlist
+        >
+          <Icon name="plus" size={13} />
+          Add to playlist
+        </button>
       </div>
 
       {/* Below the list: a line that comes or goes here moves no item. */}
@@ -862,6 +895,58 @@ export function PlaylistEditor(props: {
     </div>
   );
 
+  const isVisualDeckOrMedia =
+    Boolean(selected) && !missingNote && (selected!.kind === 'presentation' || selected!.kind === 'media');
+
+  const overrideStrip =
+    selected && isVisualDeckOrMedia ? (
+      <div className="pl-override-strip">
+        <div className="row wrap grow muted small" style={{ gap: 6, minWidth: 0 }}>
+          {selected.kind === 'presentation' && selectedPres?.kind === 'song' && (
+            <span className="tag xs">
+              Arrangement:{' '}
+              {selected.sections
+                ? 'Custom order'
+                : (selectedPres.arrangements.find((a) => a.id === selected.arrangementId)?.name ??
+                  selectedPres.arrangements[0]?.name ??
+                  'Default')}
+            </span>
+          )}
+          {selected.kind === 'presentation' && (
+            <>
+              <span className={selected.transition ? 'tag blue xs' : ''}>
+                Transition: {selected.transition ? selected.transition.kind : 'Look default'}
+              </span>
+              <span>·</span>
+              <span className={selected.backgroundMediaId ? 'tag blue xs' : ''}>
+                Background:{' '}
+                {selected.backgroundMediaId
+                  ? (op.media(selected.backgroundMediaId)?.name ?? 'Custom')
+                  : selected.keepBackground
+                    ? 'Keep previous'
+                    : 'None'}
+              </span>
+            </>
+          )}
+          {selected.kind === 'media' && (
+            <span>
+              {selected.loop ? 'Looping' : 'Plays once'} · At end: {selected.onEnd ?? 'hold'}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          className={inspectorOpen ? 'on small' : 'small'}
+          aria-pressed={inspectorOpen}
+          onClick={() => setInspectorOpen((v) => !v)}
+          data-item-options-toggle
+        >
+          <Icon name="sliders" size={12} />
+          Item options
+        </button>
+      </div>
+    ) : undefined;
+
   const slidePreview = selected && (
     <SelectedItemSlidePreview
       key={selected.id}
@@ -870,6 +955,7 @@ export function PlaylistEditor(props: {
       presentation={selectedPres}
       viewOnly={viewOnly}
       op={op}
+      overrideStrip={overrideStrip}
       onChangeSections={(sections) => setItem(selected.id, (it) => withSections(it, sections))}
       onSkipSlides={(id, ids) => setItem(id, (it) => withSkippedSlides(it, ids))}
       onPromoteToSong={(ids) =>
@@ -877,6 +963,7 @@ export function PlaylistEditor(props: {
       }
     />
   );
+
   const itemSettings =
     missingNote ||
     (chosen?.k === 'entry' && chosen.entry.kind === 'media' ? (
@@ -899,9 +986,102 @@ export function PlaylistEditor(props: {
         onSaveArrangement={saveArrangement}
       />
     ));
-  const browser = (
-    <AddItemsPanel
-      onAdd={addItems}
+  const emptyPlaylistCard = (
+    <div className="pl-pane center" data-empty-playlist-card>
+      <div className="pl-zero-card">
+        <div className="pl-zero-ico">
+          <Icon name="playlists" size={24} />
+        </div>
+        <h3>This playlist is empty</h3>
+        <p className="muted small">
+          Add songs, sermon decks, media, pre-service loops, headers, or countdown timers to build this
+          service.
+        </p>
+        <button type="button" className="primary" style={{ marginTop: 6 }} onClick={() => openAdd(undefined)}>
+          <Icon name="plus" size={14} />
+          Add to playlist
+        </button>
+      </div>
+    </div>
+  );
+
+  const centerWorkspace =
+    draft.items.length === 0 ? (
+      emptyPlaylistCard
+    ) : !selected ? (
+      <div className="pl-pane center muted small">Select an item on the left to inspect it.</div>
+    ) : isVisualDeckOrMedia ? (
+      slidePreview
+    ) : (
+      /* Kind-aware inline workspace for loop, timer, header, action, or missing deck */
+      <div className="pl-pane" data-playlist-inline-settings>
+        <div className="pl-pane-head">
+          <span className="small bold ellipsis grow">{itemTitle(selected, op)}</span>
+          <span className="tag xs">{itemKindLabel(selected.kind)}</span>
+          {selected.kind === 'loop' && (
+            <button type="button" className="small" onClick={() => openAdd(selected.id)}>
+              <Icon name="plus" size={12} />
+              Add to loop…
+            </button>
+          )}
+          {loopButtons}
+        </div>
+        <div className="pl-pane-scroll" style={{ padding: 14 }}>
+          <div className="pl-inline-settings-card">{itemSettings}</div>
+          {(selected.kind === 'loop' || (selected.kind === 'timer' && Boolean(selected.mediaId))) && (
+            <div style={{ marginTop: 14 }}>{slidePreview}</div>
+          )}
+        </div>
+      </div>
+    );
+
+  const inspectorPane = (
+    <div className="pl-pane pl-pane-alt" data-item-options-panel>
+      <div className="pl-pane-head">
+        <span className="prop-section-title grow" style={{ margin: 0 }}>
+          Item options
+        </span>
+        <button
+          type="button"
+          className="ghost icon-btn"
+          onClick={() => setInspectorOpen(false)}
+          aria-label="Close Item options"
+        >
+          <Icon name="close" size={12} />
+        </button>
+      </div>
+      <div className="pl-pane-scroll">
+        {itemSettings}
+        {loopButtons && (
+          <div className="prop-section">
+            <div className="prop-section-title">Playback</div>
+            <div className="row wrap" style={{ gap: 6 }}>
+              {loopButtons}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const addPopover = (
+    <AddItemsPopover
+      open={addOpen}
+      anchorRef={addAnchorRef}
+      title={
+        addLoopId
+          ? `Add to ${loopName(
+              draft.items.find((x) => x.kind === 'loop' && x.id === addLoopId) as Extract<
+                PlaylistItem,
+                { kind: 'loop' }
+              >,
+              op,
+            )}`
+          : `Add to ${draft.name || 'playlist'}`
+      }
+      forLoop={Boolean(addLoopId)}
+      inPlaylistIds={inPlaylistIds}
+      onAdd={(items) => addItems(items, addLoopId)}
       onAddLoop={(part) => {
         const loop = part ? serviceLoop(part, draft, music) : newLoop();
         // What comes before the service comes first.
@@ -910,57 +1090,26 @@ export function PlaylistEditor(props: {
         setSel(loop.id);
       }}
       {...(others.length ? { onCopyLoop: () => setCopying(true) } : {})}
+      onClose={() => {
+        setAddOpen(false);
+        setAddLoopId(undefined);
+      }}
     />
-  );
-
-  const centerWorkspace = selected ? (
-    <SplitPane
-      storageKey="playlists-item-split"
-      direction="vertical"
-      panels={[
-        {
-          id: 'item-slides',
-          content: slidePreview,
-        },
-        {
-          id: 'item-inspector',
-          size: 310,
-          min: 160,
-          max: 540,
-          content: (
-            <div className="pl-pane pl-pane-alt">
-              <div className="pl-pane-head">
-                <span className="prop-section-title grow" style={{ margin: 0 }}>
-                  Settings
-                </span>
-                {loopButtons}
-              </div>
-              <div className="pl-pane-scroll">{itemSettings}</div>
-            </div>
-          ),
-        },
-      ]}
-    />
-  ) : (
-    <div className="pl-pane center muted small">Nothing to preview yet.</div>
   );
 
   const coarse = useCoarsePointer();
 
   if (coarse) {
     return (
-      <div
-        className={`pl-editor ${showBrowser ? '' : 'alone'}`}
-        style={{ display: 'grid', height: '100%', minHeight: 0 }}
-      >
+      <div className="pl-editor alone" style={{ display: 'grid', height: '100%', minHeight: 0 }}>
         <div className="col" style={{ minHeight: 0, overflow: 'auto', padding: 10, gap: 10 }}>
           {rundownPane}
-          {selected && (
+          {selected && isVisualDeckOrMedia && (
             <div style={{ border: '1px solid var(--line)', borderRadius: 4, overflow: 'hidden' }}>
               {slidePreview}
             </div>
           )}
-          {selected && (
+          {selected && (!isVisualDeckOrMedia || inspectorOpen) && (
             <div style={{ border: '1px solid var(--line)', borderRadius: 4, background: 'var(--bg2)' }}>
               {loopButtons && (
                 <div className="row" style={{ padding: '6px 8px 0' }}>
@@ -971,11 +1120,7 @@ export function PlaylistEditor(props: {
             </div>
           )}
         </div>
-        {showBrowser && (
-          <div className="pl-add" style={{ minHeight: 0, overflow: 'hidden' }}>
-            {browser}
-          </div>
-        )}
+        {addPopover}
       </div>
     );
   }
@@ -985,13 +1130,14 @@ export function PlaylistEditor(props: {
       <SplitPane
         storageKey="playlists-inner"
         panels={[
-          { id: 'rundown', size: 300, min: 240, max: 440, content: rundownPane },
+          { id: 'rundown', size: 330, min: 260, max: 460, content: rundownPane },
           { id: 'workspace', content: centerWorkspace },
-          ...(showBrowser
-            ? [{ id: 'browser', size: 280, min: 220, max: 420, className: 'pl-add', content: browser }]
+          ...(inspectorOpen && isVisualDeckOrMedia
+            ? [{ id: 'inspector', size: 310, min: 250, max: 420, content: inspectorPane }]
             : []),
         ]}
       />
+      {addPopover}
     </div>
   );
 }

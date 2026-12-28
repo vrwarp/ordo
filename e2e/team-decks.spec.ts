@@ -322,6 +322,7 @@ test('team decks: they live with a team or with Booth, are moved, shared, delete
       await press(vic, 'Delete');
       await expect(toast(vic, 'is in the trash for 30 days')).toBeVisible();
       await vic.goto(`${BOOTH}/#/playlists`);
+      await vic.getByText('Sunday 10 am').first().click();
       await expect(vic.getByText('In the trash').first()).toBeVisible();
       await shot(vic, 'd08-b', vic.getByText('In the trash'));
       await vic.getByText('In the trash').first().click();

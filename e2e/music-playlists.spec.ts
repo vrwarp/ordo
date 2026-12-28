@@ -212,8 +212,7 @@ test('put Pre-service and Post-service into the plan', async ({ page }) => {
   await signIn(page, `#/playlists/${planId}`);
   const row = (id: string) => page.locator(`[data-playlist-item="${id}"]`);
   await expect(row('worship')).toBeVisible({ timeout: 20_000 });
-  const other = page.getByRole('tab', { name: 'Loops, timers…' });
-  await other.click();
+  await page.locator('[data-add-to-playlist]').click();
   await page.getByRole('button', { name: 'Add Pre-service' }).click();
   // Ready made: first in the plan, with the only music playlist and the countdown to the service.
   const [list] = await music(page);
@@ -229,20 +228,24 @@ test('put Pre-service and Post-service into the plan', async ({ page }) => {
   await expect(settings.getByLabel('Background music')).toContainText('Pre & Post Christmas · 3 songs');
 
   // The announcements go into it from the media.
+  await page.locator('[data-add-to-playlist]').click();
   await page.getByRole('tab', { name: 'Media', exact: true }).click();
   for (const n of ['Welcome', 'Camp video', 'Thank you'])
     await page.locator('.add-items').getByText(n, { exact: false }).first().dblclick();
+  await page.keyboard.press('Escape');
   await expect
     .poll(async () => (await items(page))[0]!.entries?.map((e) => e.mediaId))
     .toEqual([media.Welcome, media['Camp video'], media['Thank you']]);
 
-  await other.click();
+  await page.locator('[data-add-to-playlist]').click();
   await page.getByRole('button', { name: 'Add Post-service' }).click();
   await expect
     .poll(async () => (await items(page)).at(-1))
     .toMatchObject({ title: 'Post-service', part: 'after' });
+  await page.locator('[data-add-to-playlist]').click();
   await page.getByRole('tab', { name: 'Media', exact: true }).click();
   await page.locator('.add-items').getByText('Thank you', { exact: false }).first().dblclick();
+  await page.keyboard.press('Escape');
   await expect.poll(async () => (await items(page)).at(-1)!.entries?.length).toBe(1);
 
   // The music is chosen: none, one song over and over, or the playlist.

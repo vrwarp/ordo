@@ -54,16 +54,19 @@ test('last week’s service is opened as it was after its song changed and its p
       await page.evaluate(() => {
         location.hash = '#/playlists';
       });
-      await page.locator('.side a', { hasText: 'English 9:30' }).first().click({ button: 'right' });
+      await page
+        .locator('[data-playlist-card]', { hasText: 'English 9:30' })
+        .first()
+        .click({ button: 'right' });
       await page.getByRole('menuitem', { name: 'Delete…' }).click();
       const ask = page.getByRole('dialog', { name: 'Delete playlist' });
       await expect(ask).toContainText('stays in the trash for 30 days');
       await ask.getByRole('button', { name: 'Delete', exact: true }).click();
-      await expect(page.locator('.side a', { hasText: 'English 9:30' })).toHaveCount(0);
+      await expect(page.locator('[data-playlist-card]', { hasText: 'English 9:30' })).toHaveCount(0);
     };
     await del();
     await page.locator('.toast-act', { hasText: 'Restore' }).click();
-    await expect(page.locator('.side a', { hasText: 'English 9:30' })).toHaveCount(1);
+    await expect(page.locator('[data-playlist-card]', { hasText: 'English 9:30' })).toHaveCount(1);
     await del();
     await page.evaluate(() => {
       location.hash = '#/library/trash';
