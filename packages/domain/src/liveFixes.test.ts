@@ -1,9 +1,14 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  addFixes,
   adjustedPlaylist,
   DEFAULT_THEME,
+  fixedDeck,
+  fixedPlaylist,
   fixedTexts,
   type FixedText,
+  type LiveFixes,
   liveFixesOf,
   lyricSlide,
   type Playlist,
@@ -107,9 +112,12 @@ describe('fixedTexts', () => {
 
   it('leaves words that somebody else changed since, and says which words', () => {
     const texts = [{ slideId: 'sl', objectId: 't', text: 'won', place: 1 }];
-    expect(fixedTexts(pres('uno'), texts, pres('one'))).toEqual({ kept: ['won'] });
+    expect(fixedTexts(pres('uno'), texts, pres('one'))).toEqual({
+      kept: ['won'],
+      clashes: [{ slideId: 'sl', objectId: 't', place: 1, ours: 'won', theirs: 'uno' }],
+    });
     // the same fix made there too is nothing to save and nothing left out
-    expect(fixedTexts(pres('won'), texts, pres('one'))).toEqual({ kept: [] });
+    expect(fixedTexts(pres('won'), texts, pres('one'))).toEqual({ kept: [], clashes: [] });
     // what else they changed in the box stays
     const bold = pres('one', { name: 'Verse' } as Partial<TextObject>);
     const out = textOf(fixedTexts(bold, texts, pres('one')).sections!);
@@ -172,5 +180,131 @@ describe('liveFixesOf', () => {
     const out = liveFixesOf(resolved(pres('one')), { deck: () => undefined })!;
     expect(out.decks[0]!.texts).toHaveLength(1);
     expect(out.playlist?.items).toHaveLength(1);
+  });
+});
+
+/* Services of one computer without the hub, and the hub's library that somebody else may change (design/40 step 1). */
+describe('fixes that wait for the hub', () => {
+  type Hub = { now: Presentation; versions: Map<number, Presentation> };
+  const hubWith = (text: string): Hub => {
+    const now = pres(text);
+    return { now, versions: new Map([[now.rev, now]]) };
+  };
+  const put = (h: Hub, text: string): void => {
+    const o = h.now.sections[0]!.slides[0]!.objects[0] as TextObject;
+    const sl = h.now.sections[0]!.slides[0]!;
+    h.now = {
+      ...h.now,
+      rev: h.now.rev + 1,
+      sections: [{ ...h.now.sections[0]!, slides: [{ ...sl, objects: [{ ...o, text }] }] }],
+    };
+    h.versions.set(h.now.rev, h.now);
+  };
+  /** As `saveLiveFixes` does it. */
+  const send = (h: Hub, list: readonly LiveFixes[]): string[] =>
+    list.flatMap((f) =>
+      f.decks.flatMap((d) => {
+        const { sections, kept } = fixedTexts(h.now, d.texts, h.versions.get(d.rev)!);
+        if (sections) {
+          h.now = { ...h.now, rev: h.now.rev + 1, sections };
+          h.versions.set(h.now.rev, h.now);
+        }
+        return kept;
+      }),
+    );
+  const words = (p: Presentation) => textOf(p.sections).text;
+  /** A service of `copy` as it is here, in which the line gets these words. */
+  const service = (
+    copy: Presentation,
+    waiting: LiveFixes[],
+    sent: LiveFixes[],
+    text: string,
+  ): LiveFixes[] => {
+    // What was sent counts here until the copy has it (`withWaiting`).
+    const began = fixedDeck(copy, [...sent, ...waiting]);
+    if (words(began) === text) return waiting;
+    const fix: FixedText = { slideId: 'sl', objectId: 't', text, place: 1, was: [words(began)] };
+    return addFixes(waiting, { decks: [{ id: 'p', rev: copy.rev, texts: [fix] }] }, sent);
+  };
+
+  it('T1.1 takes the second fix of a line when the library has the first, and not over somebody else’s words', () => {
+    const h = hubWith('Amazing Grase');
+    const copy = h.now;
+    const first = service(copy, [], [], 'Amazing Grace');
+    expect(send(h, first)).toEqual([]);
+    const second = service(copy, first, [], 'Amazing Grace!');
+    expect(second).toHaveLength(1);
+    expect(send(h, second)).toEqual([]);
+    expect(words(h.now)).toBe('Amazing Grace!');
+    put(h, 'Somebody’s words');
+    expect(send(h, service(copy, second, [], 'Ours again'))).toEqual(['Ours again']);
+    expect(words(h.now)).toBe('Somebody’s words');
+  });
+
+  it('takes back a fix that the next service undid', () => {
+    const h = hubWith('one');
+    const copy = h.now;
+    const first = service(copy, [], [], 'two');
+    send(h, first);
+    send(h, service(copy, first, [], 'one'));
+    expect(words(h.now)).toBe('one');
+  });
+
+  it('does the same for what was skipped', () => {
+    const base = {
+      id: 'pl',
+      rev: 1,
+      name: 'Sunday',
+      items: [{ id: 'a', kind: 'presentation', presentationId: 'p' }],
+    } as unknown as Playlist;
+    const skip = (skipped: boolean) => [{ id: 'a', kind: 'presentation', skipped, decks: [{ id: 'a' }] }];
+    const one = addFixes([], { playlist: { id: 'pl', rev: 1, items: skip(true) }, decks: [] });
+    const saved = fixedPlaylist(base, one);
+    expect(saved.items[0]!.skipped).toBe(true);
+    const two = addFixes(one, { playlist: { id: 'pl', rev: 1, items: skip(false) }, decks: [] });
+    expect(two).toHaveLength(1);
+    // The library may have taken the first already.
+    const p = two[0]!.playlist!;
+    expect(adjustedPlaylist({ ...saved, rev: 2 }, p.items, base, p.was)!.items[0]!.skipped).toBeUndefined();
+    expect(fixedPlaylist(base, two)).toBe(base);
+  });
+
+  it('T1.2 keeps the newest words of ours, or somebody else’s, and never older ones of ours', () => {
+    const step = fc.oneof(
+      { weight: 4, arbitrary: fc.record({ k: fc.constant('serve' as const), w: fc.nat({ max: 3 }) }) },
+      { weight: 2, arbitrary: fc.constant({ k: 'send' as const }) },
+      { weight: 1, arbitrary: fc.constant({ k: 'lost' as const }) },
+      { weight: 1, arbitrary: fc.constant({ k: 'load' as const }) },
+      { weight: 1, arbitrary: fc.constant({ k: 'theirs' as const }) },
+    );
+    fc.assert(
+      fc.property(fc.array(step, { maxLength: 14 }), (steps) => {
+        const h = hubWith('start');
+        let copy = h.now;
+        let waiting: LiveFixes[] = [];
+        let sent: LiveFixes[] = [];
+        let ours = 'start';
+        let theirs: string | undefined;
+        for (const [i, s] of steps.entries()) {
+          if (s.k === 'serve') {
+            const next = service(copy, waiting, sent, `ours ${s.w}`);
+            waiting = next;
+            ours = `ours ${s.w}`;
+          } else if (s.k === 'send' || s.k === 'lost') {
+            send(h, waiting);
+            // The hub took it and its answer was lost: it is sent again.
+            if (s.k === 'send') [sent, waiting] = [[...sent, ...waiting], []];
+          } else if (s.k === 'load') copy = h.now;
+          else {
+            theirs = `theirs ${i}`;
+            put(h, theirs);
+          }
+        }
+        send(h, waiting);
+        const now = words(h.now);
+        expect([ours, theirs]).toContain(now);
+      }),
+      { numRuns: 500 },
+    );
   });
 });

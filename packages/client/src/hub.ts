@@ -5,6 +5,7 @@ import {
   type HealthSummary,
   type LibraryDelta,
   type LiveAck,
+  type LiveEndedMsg,
   type LiveDeltaMsg,
   type LiveStateMsg,
   type OrdoApp,
@@ -46,6 +47,7 @@ export type HubEvents = {
   state: LiveStateMsg;
   delta: LiveDeltaMsg;
   ack: LiveAck;
+  ended: LiveEndedMsg;
   library: LibraryDelta;
   health: HealthSummary;
   /** What runs in each room, on a hub with rooms (design/39 §4). */
@@ -452,6 +454,9 @@ export class HubConnection extends Emitter<HubEvents> {
         return;
       case 'live.ack':
         this.emit('ack', m);
+        return;
+      case 'live.ended':
+        this.emit('ended', m);
         return;
       case 'library.delta':
         this.emit('library', m);

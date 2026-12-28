@@ -514,7 +514,10 @@ export class SocketHub {
     // service's few MB are neither decoded nor encoded again on the live loop when the first hello asks for a state.
     const cuesBytes = this.live.cuesBytes(s.cues);
     const cues = cuesBytes ?? Buffer.from(this.live.cuesJson(s.cues));
-    const idPart = copy && this.byRef ? `,"resolvedId":"${copy.id}"` : '';
+    const service = this.live.service;
+    const idPart =
+      (copy && this.byRef ? `,"resolvedId":"${copy.id}"` : '') +
+      (service ? `,"service":${JSON.stringify(service)}` : '');
     const frame =
       copy && !byName
         ? Buffer.concat([
@@ -693,12 +696,18 @@ export class SocketHub {
       case 'live.adopt': {
         if (c.role !== 'operate')
           return this.send(c, { t: 'live.ack', v: 1, id: 'adopt', rejected: 'forbidden' });
-        const r = this.live.adopt(m.state, m.force, whoOf(c.principal, c.ip));
+        const r = this.live.adopt(m.state, m.force, whoOf(c.principal, c.ip), m.taken);
         if (r.ok) this.send(c, { t: 'live.ack', v: 1, id: 'adopt', seq: r.seq });
         else {
           this.send(c, { t: 'live.ack', v: 1, id: 'adopt', rejected: r.reason });
           this.sendState(c);
         }
+        return;
+      }
+      case 'live.endTaken': {
+        if (c.role !== 'operate') return;
+        const result = this.live.endTaken(m, whoOf(c.principal, c.ip));
+        this.send(c, { t: 'live.ended', v: 1, service: m.service, result });
         return;
       }
       case 'health': {
@@ -748,11 +757,13 @@ export class SocketHub {
           fromSeq: d.fromSeq,
           event: d.event,
           id: d.id,
+          ...((d.event as { k?: string }).k === 'goLive' ? { service: this.live.service } : {}),
         }),
       );
     const idPart = d.id === undefined ? '' : `"id":${JSON.stringify(d.id)},`;
     const copyId = this.byRef ? `"resolvedId":"${d.copy.id}",` : '';
-    const lead = `{"t":"live.delta","v":${PROTOCOL_VERSION},"seq":${d.seq},"fromSeq":${d.fromSeq},${idPart}${copyId}"event":{"k":"goLive","resolved":`;
+    const service = this.live.service ? `"service":${JSON.stringify(this.live.service)},` : '';
+    const lead = `{"t":"live.delta","v":${PROTOCOL_VERSION},"seq":${d.seq},"fromSeq":${d.fromSeq},${idPart}${copyId}${service}"event":{"k":"goLive","resolved":`;
     return Buffer.concat([Buffer.from(lead), d.copy.json, Buffer.from('}}')]);
   }
 

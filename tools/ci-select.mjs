@@ -21,6 +21,7 @@ export const CORE = [
   'e2e/outputs.spec.ts',
   'e2e/reload-live.spec.ts',
   'e2e/show.spec.ts',
+  'e2e/venue-services.spec.ts',
   'e2e/accounts.spec.ts',
   'e2e/decks-saving.spec.ts',
   'e2e/playlist-loops.spec.ts',

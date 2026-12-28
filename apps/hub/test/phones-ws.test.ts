@@ -45,6 +45,7 @@ describe('the message tables', () => {
         'library.delta',
         'live.ack',
         'live.delta',
+        'live.ended',
         'live.state',
         'preview',
         'rooms',

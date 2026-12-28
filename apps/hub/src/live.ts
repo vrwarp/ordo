@@ -1036,6 +1036,7 @@ export class LiveService {
 
   /** The service that is about to end or be replaced: what was changed in it goes to the library. */
   private keepFixes(who: Who | undefined): void {
+    if (this.toldElsewhere) return;
     try {
       const now = this.state.mode === 'live' ? settleTextEdits(this.state, true).resolved : undefined;
       if (!now) return;
@@ -1050,6 +1051,58 @@ export class LiveService {
     } catch (e) {
       // Never in the way of End service.
       this.log.error({ err: (e as Error).message }, 'could not tell what was changed in the service');
+    }
+  }
+
+  /** The id of the service that runs. */
+  get service(): string | undefined {
+    return this.state.mode === 'live' ? this.aside.started?.id : undefined;
+  }
+
+  /**
+   * A service that Booth went on with, and ended, while this hub was away (design/40 §5 step 1). It ends here too, unless
+   * another one runs by now, or somebody has used it since `seq`, the last Booth had of it: then Booth asks (`force`). What
+   * was changed in it Booth tells itself, all of it, because its copy went on from this one (`POST /service-fixes`).
+   */
+  endTaken(m: { service: string; seq: number; force?: boolean }, who?: Who): 'ended' | 'other' | 'used' {
+    if (this.service !== m.service) return 'other';
+    const used = this.usedSince(m.seq);
+    if (used && !m.force) return 'used';
+    this.toldElsewhere = !used;
+    try {
+      this.apply({ k: 'endService', at: this.now() }, undefined, undefined, who);
+    } finally {
+      this.toldElsewhere = false;
+    }
+    this.log.info(
+      { service: m.service, seq: m.seq, used },
+      'ended a service that had ended on the operator PC',
+    );
+    return 'ended';
+  }
+  private toldElsewhere = false;
+
+  /** It is the service that runs, and nobody did anything in it here since the operator's PC went on with it. */
+  private unused(taken: { service: string; seq: number } | undefined): boolean {
+    return !!taken && this.service === taken.service && !this.usedSince(taken.seq);
+  }
+
+  /** Whether anybody did anything since `seq`. A loop that moved on and a clip that ran out are nobody. */
+  private usedSince(seq: number): boolean {
+    if (this.state.seq <= seq) return false;
+    try {
+      const rows = this.db
+        .prepare(
+          `SELECT kind, cmd_id AS id, substr(event_json, 1, 40) AS head FROM live_journal WHERE seq > ? AND seq <= ?`,
+        )
+        .all(seq, this.state.seq) as { kind: string; id: string | null; head: string }[];
+      // A gap (the disk was full, or the rows are gone): not known, so somebody is asked.
+      if (rows.length < this.state.seq - seq) return true;
+      return rows.some(
+        (r) => r.kind !== 'event' || (r.id !== ADVANCE_ID && !/^\{"k":"(media|audio)\.ended"/.test(r.head)),
+      );
+    } catch {
+      return true;
     }
   }
 
@@ -1659,6 +1712,7 @@ export class LiveService {
     incoming: unknown,
     force = false,
     who?: Who,
+    taken?: { service: string; seq: number },
   ): { ok: true; seq: number } | { ok: false; reason: string } {
     const why = LiveService.unsound(incoming);
     if (why) return { ok: false, reason: `invalid state: ${why}` };
@@ -1666,7 +1720,7 @@ export class LiveService {
     const hub = this.state;
     const samePlaylist =
       hub.mode === 'live' && st.mode === 'live' && hub.resolved?.playlist.id === st.resolved?.playlist.id;
-    if (!force && hub.mode !== 'idle' && !(samePlaylist && hub.seq < st.seq)) {
+    if (!force && hub.mode !== 'idle' && !(samePlaylist && (hub.seq < st.seq || this.unused(taken)))) {
       return {
         ok: false,
         reason: samePlaylist ? 'hub state is newer' : 'hub is live with a different playlist',

@@ -5,6 +5,7 @@ import type { OutputHealthEntry, RoomLive } from '@ordo/protocol';
 import type { CoreStats, GoLivePrepare, OfflineCheck, OfflineEntry } from '../core/protocol.ts';
 import { create } from 'zustand';
 import type { CacheIntegrity } from '../lib/health.ts';
+import type { WaitingItem } from '../core/waiting.ts';
 import type { Authority, Reconcile } from '../lib/liveCore.ts';
 
 export type LiveStore = {
@@ -32,6 +33,10 @@ export type LiveStore = {
   clearAllUntil?: number;
   ownCache: { ready: number; total: number; failed: number; manifestId?: string };
   conflict?: { hubPlaylist?: string; localPlaylist?: string };
+  /** A service that ended here goes on at the hub, where somebody used it since: end it, or follow it. */
+  endedUsed?: { playlist?: string };
+  /** What was done here and the hub has not got yet, or got lately (design/40). */
+  changes: WaitingItem[];
   /** Why the hub refused the last goLive, shown in a dialog. */
   goLiveError?: string;
   /** A Go live the hub is preparing beside the running service (W41's toast, design/29 M8). */
@@ -87,6 +92,7 @@ export const useLive = create<LiveStore>(() => ({
   alone: false,
   waiting: false,
   rooms: [],
+  changes: [],
   offline: {},
   offlineChecks: {},
   clock: { offset: 0, rtt: 0 },

@@ -1,5 +1,5 @@
 import { type APIRequestContext, type BrowserContext, chromium, expect, type Page } from '@playwright/test';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CHROMIUM_ARGS } from './chromiumargs.ts';
@@ -58,6 +58,18 @@ export class Laptop {
     });
     this.page = this.context.pages()[0] ?? (await this.context.newPage());
     return this;
+  }
+
+  /** The browser has put the sign-in on its disk: it takes its time with `localStorage` and with cookies. */
+  async signInKept(): Promise<void> {
+    const own = join(this.profile, 'Default');
+    const holds = (dir: string, name: RegExp, words: string) =>
+      existsSync(dir) &&
+      readdirSync(dir).some((f) => name.test(f) && readFileSync(join(dir, f)).includes(words));
+    const kept = () =>
+      holds(join(own, 'Local Storage', 'leveldb'), /./, 'ordo.op.lastRole') &&
+      [own, join(own, 'Network')].some((d) => holds(d, /^Cookies/, 'op.localhost'));
+    await expect.poll(kept, { timeout: 90_000 }).toBe(true);
   }
 
   /** The power is gone: the browser gets no chance to write or to say goodbye. */
@@ -147,6 +159,39 @@ export class Laptop {
     await expect(this.endButton()).toBeDisabled({ timeout: 20_000 });
   }
 
+  /** A slide of the service on the Live page, by its cue. */
+  slide(cue: number) {
+    return this.page.locator('[data-slide-grid-pane] .thumb').nth(cue);
+  }
+
+  async slideMenu(cue: number, item: RegExp): Promise<void> {
+    await this.page.bringToFront();
+    await this.slide(cue).click({ button: 'right' });
+    await this.page.getByRole('menuitem', { name: item }).click();
+  }
+
+  /** The words of a slide fixed on the Live page while the service runs. Answers what they were. */
+  async fixWords(cue: number, to?: string): Promise<string> {
+    await this.slideMenu(cue, /^Fix words/);
+    const card = this.page.locator('[data-hotfix-card]');
+    const was = await card.locator('textarea').inputValue();
+    if (to !== undefined) await card.locator('textarea').fill(to);
+    await card.getByRole('button', { name: to === undefined ? /^Cancel/ : 'Save and done' }).click();
+    await expect(card).toHaveCount(0);
+    return was;
+  }
+
+  /** The words on a slide of the service that runs. */
+  wordsOf(cue: number): Promise<string> {
+    return this.fixWords(cue);
+  }
+
+  /** The line in the status bar about what the hub has not got yet; null: nothing waits. */
+  async changes(): Promise<string | null> {
+    const line = this.page.locator('[data-changes]');
+    return (await line.count()) ? ((await line.textContent()) ?? '').trim() : null;
+  }
+
   async hubStatus(): Promise<string> {
     const t = await this.page.locator('[data-hub-status]').first().textContent();
     return (t ?? '').trim();
@@ -228,7 +273,7 @@ export class Venue {
   };
 }
 
-const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+export const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** The church has one audience screen, so a window is a window. */
 async function oneScreen(a: APIRequestContext): Promise<void> {
@@ -311,3 +356,20 @@ export async function words(a: APIRequestContext, deck: string): Promise<string[
 /** What runs on the hub. */
 export const onHub = async (a: APIRequestContext): Promise<{ mode: string; live?: number }> =>
   (await (await a.get('live')).json()).state;
+
+/** Something done to the service on the hub, by somebody at church. */
+export async function atChurch(a: APIRequestContext, event: object): Promise<void> {
+  const r = await a.post('live/events', { data: { id: `church-${Math.random()}`, event } });
+  expect(r.ok(), await r.text()).toBe(true);
+}
+
+/** Somebody at church saves other words on a slide of this deck. */
+export async function rewrite(a: APIRequestContext, id: string, slide: number, text: string): Promise<void> {
+  const d = await json<{ sections: { slides: { objects: { type: string; text?: string }[] }[] }[] }>(
+    a.get(`presentations/${id}`),
+  );
+  const o = d.sections.flatMap((s) => s.slides)[slide]!.objects.find((x) => x.type === 'text')!;
+  o.text = text;
+  const r = await a.put(`presentations/${id}`, { data: d });
+  expect(r.ok(), await r.text()).toBe(true);
+}

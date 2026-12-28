@@ -18,6 +18,7 @@ import {
   type Cue,
   formatBytes,
   GOLIVE_ENDED_REASON,
+  liveFixesOf,
   type LiveCommand,
   type LiveEvent,
   type LiveState,
@@ -54,13 +55,22 @@ import { DoublePressGuard } from '../lib/confirm.ts';
 import { SharedDownloads } from '../lib/downloads.ts';
 import { fontFileName } from '../lib/fontMatches.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
-import { type Authority, LiveCore, type LiveNotice, type PendingCommand } from '../lib/liveCore.ts';
+import {
+  type Authority,
+  type Began,
+  type EndedHere,
+  LiveCore,
+  type LiveNotice,
+  type PendingCommand,
+  type Taken,
+} from '../lib/liveCore.ts';
 import { personHeader } from '../lib/personHeader.ts';
 import { SHOW_PLAYLIST_PREFIX } from '../lib/show.ts';
 import { SearchIndex } from '../lib/search.ts';
 import { commandLabel } from './commandLabel.ts';
 import { DualEndpoint } from './dualEndpoint.ts';
-import { diffLibrary, LibraryStore } from './libraryStore.ts';
+import { applyLibOp, diffLibrary, LibraryStore } from './libraryStore.ts';
+import { sendWaiting } from './sendHome.ts';
 import { localPlaylist, localResolveCaps, ownCacheFiles } from './localResolve.ts';
 import {
   COPY_SCOPE,
@@ -72,7 +82,9 @@ import {
   scoped,
   SHOW_DECK_KEY,
   SHOW_STATE_KEY,
+  WAITING_KEY,
 } from './storeKeys.ts';
+import { addedFixes, forPage, oldFixes, type Waiting, WaitingList, withWaiting } from './waiting.ts';
 import type {
   CallName,
   CoreStats,
@@ -145,6 +157,10 @@ export type CoreSnapshot = {
   staleOnHub?: string;
   /** Held by choice (`LiveCore.alone`). */
   alone?: boolean;
+  /** The hub's id of the service of `state`, the one this computer went on with, and what it changed (`LiveCore`). */
+  service?: string;
+  taken?: Taken;
+  began?: Began;
   /**
    * The id of the resolved copy of the service the hub gave this core (live-by-ref): `state` is then written
    * without its copy and cue list (`slimState`), which are saved once, in pieces, under scope `operate`
@@ -176,6 +192,7 @@ export class CoreEngine {
   readonly files = new CacheApiStore('ordo-files');
   core!: LiveCore;
   readonly lib: LibraryStore;
+  readonly waiting: WaitingList;
   readonly search = new SearchIndex();
   readonly budgets = new ErrorBudget(CORE_BUDGETS);
   private commands = new Map<string, LiveCommand>();
@@ -240,6 +257,7 @@ export class CoreEngine {
     health?: Record<string, OutputHealthEntry>;
     hubUnsaved?: number | null;
     rooms?: RoomLive[];
+    waiting?: readonly Waiting[];
     budgets?: string;
     stats?: string;
     lib?: LibraryData;
@@ -270,6 +288,7 @@ export class CoreEngine {
       },
       onChange: () => this.scheduleVm(),
     });
+    this.waiting = new WaitingList(store, WAITING_KEY, () => this.onWaiting(), now);
     this.fallback.getFile = async (hash) => (await this.files.get(hash).catch(() => undefined)) ?? undefined;
     this.fallback.on('health', ({ outputId, health }) => {
       if (this.core?.authority !== 'fallback') return;
@@ -329,7 +348,9 @@ export class CoreEngine {
       this.scheduleVm();
     });
     let snap: CoreSnapshot | undefined;
-    if (this.role === 'operate') snap = await this.loadSnapshot();
+    if (this.role === 'operate') {
+      [snap] = await Promise.all([this.loadSnapshot(), withTimeout(this.waiting.load(), 1500)]);
+    }
     for (const id of snap?.aids ?? []) this.remember(id);
     const seed = snap?.state.mode === 'live' ? snap.state : undefined;
     const show = this.role === 'edit' ? await this.loadShow() : undefined;
@@ -349,9 +370,21 @@ export class CoreEngine {
         mayTakeOver: () => this.screensHere(),
         audioMaster: () => this.lib.settings.outputs.find((o) => o.audioMaster && o.kind !== 'stage')?.id,
         now: this.now,
+        onEnded: (e) => this.onEndedHere(e),
+        onEndedThere: (service) =>
+          void this.waiting.update((l) =>
+            l.map((w) =>
+              w.kind === 'ended' && w.service === service ? { ...w, state: 'confirmed', at: this.now() } : w,
+            ),
+          ),
       },
       seed ?? show,
     );
+    if (seed && snap) {
+      this.core.service = snap.service;
+      this.core.taken = snap.taken;
+      if (snap.began) this.core.began = snap.began;
+    }
     void withTimeout(this.store.get<Record<string, OfflineEntry>>(inRoom(OFFLINE_KEY, this.room)), 1500)
       .then((o) => {
         if (o && typeof o === 'object') {
@@ -387,6 +420,7 @@ export class CoreEngine {
       this.core.restorePending(snap.pending);
       this.log('info', `core restored ${snap.pending.length} unconfirmed command(s)`);
     }
+    if (this.role === 'operate') this.core.endedBefore(this.endedWaiting());
     this.wireHub();
     this.hub.start();
     void this.lib.load();
@@ -407,6 +441,7 @@ export class CoreEngine {
     this.hub?.stop();
     this.core?.dispose();
     this.fallback.dispose();
+    this.waiting.dispose();
   }
 
   /**
@@ -452,6 +487,9 @@ export class CoreEngine {
           held: s.held === true && s.authority === 'fallback',
           ...(typeof s.staleOnHub === 'string' ? { staleOnHub: s.staleOnHub.slice(0, 200) } : {}),
           ...(s.alone === true ? { alone: true } : {}),
+          ...(typeof s.service === 'string' ? { service: s.service } : {}),
+          ...(isTaken(s.taken) ? { taken: s.taken } : {}),
+          ...(s.began && typeof s.began.was === 'object' ? { began: s.began } : {}),
         };
       if (s && noCopy) {
         this.log(
@@ -512,7 +550,8 @@ export class CoreEngine {
     });
     h.on('state', (m) => {
       this.stateKnown = true;
-      this.core.onState(m.state);
+      this.core.onState(m.state, m.service);
+      void this.sendHome();
     });
     h.on('delta', (m) => this.core.onDelta(m));
     h.on('ack', (m) => {
@@ -521,12 +560,14 @@ export class CoreEngine {
           m.rejected ? 'warn' : 'info',
           m.rejected ? `hub refused adoption: ${m.rejected}` : `hub adopted state @${m.seq}`,
         );
+        this.core.onAck(m);
         return;
       }
       const cmd = this.commands.get(m.id);
       this.core.onAck(m, cmd);
       this.commands.delete(m.id);
     });
+    h.on('ended', (m) => this.core.onEnded(m.service, m.result));
     h.on('library', (m) => this.lib.applyDelta(m));
     h.on('health', (m) => {
       // The hub says with its health whether it could save the live state (ADR 0019).
@@ -647,8 +688,8 @@ export class CoreEngine {
         this.lib.applyOp(m.op);
         if (posted) {
           // The main thread applied it already: move the baseline so it is not echoed back.
-          this.posted.lib = this.lib.data;
-          this.posted.libRev = this.lib.rev;
+          this.posted.lib = applyLibOp(this.posted.lib!, m.op);
+          this.scheduleVm();
         }
         return;
       }
@@ -846,6 +887,20 @@ export class CoreEngine {
       case 'resolveConflict':
         this.core.resolveConflict(args[0] === 'local' ? 'local' : 'hub');
         return;
+      case 'resolveEnded':
+        this.core.resolveEnded(args[0] === 'end' ? 'end' : 'follow');
+        return;
+      case 'decideWaiting':
+        this.decideWaiting(String(args[0]), args[1] === 'ours' ? 'ours' : 'theirs');
+        return;
+      case 'oldFixes':
+        for (const f of oldFixes(args[0]))
+          void this.waiting.update((l, id) => addedFixes(l, f, this.titleOf, this.now(), id));
+        void this.sendHome();
+        return;
+      case 'sendHome':
+        void this.sendHome();
+        return;
       case 'activateFallback':
         this.core.activateFallback();
         return;
@@ -923,7 +978,7 @@ export class CoreEngine {
       playlistId,
       token,
       since: Date.now(),
-      title: this.lib.data.playlists.find((p) => p.id === playlistId)?.name ?? 'the playlist',
+      title: this.data.playlists.find((p) => p.id === playlistId)?.name ?? 'the playlist',
       saved: false,
     };
     this.goLivePrep = prep;
@@ -990,7 +1045,7 @@ export class CoreEngine {
    */
   private startShow(presentationId: string, slideId?: string, repeat = false): void {
     if (this.role !== 'edit') return;
-    const deck = this.lib.data.presentations.find((p) => p.id === presentationId);
+    const deck = this.data.presentations.find((p) => p.id === presentationId);
     if (!deck) {
       this.toast('This presentation is not on this computer yet. Try again in a moment.', 'warn');
       return;
@@ -1006,7 +1061,7 @@ export class CoreEngine {
   /** The show that is up takes its deck as this computer's copy of the library has it now (design/31 W7). */
   private updateShow(presentationId: string): void {
     if (this.role !== 'edit') return;
-    const deck = this.lib.data.presentations.find((p) => p.id === presentationId);
+    const deck = this.data.presentations.find((p) => p.id === presentationId);
     if (!deck || !this.core.view.resolved?.presentations[presentationId]) {
       this.toast('The show could not be updated: this deck is not here any more. The show goes on.', 'warn');
       return;
@@ -1042,7 +1097,7 @@ export class CoreEngine {
 
   /** The cached library as goLive inputs (the same validation the hub applies). */
   private resolveLocal(playlistId: string, given?: Playlist): ResolvedPlaylist {
-    const d = this.lib.data;
+    const d = this.data;
     const playlist = given ?? d.playlists.find((p) => p.id === playlistId);
     const byId = <T extends { id: string }>(list: T[]) => new Map(list.map((x) => [x.id, x]));
     const pres = byId(d.presentations);
@@ -1300,6 +1355,141 @@ export class CoreEngine {
     this.scheduleVm();
   }
 
+  // ------------------------------------------------------------------ what waits for the hub (design/40)
+
+  /** The library as it is here: the hub's copy with what waits for the hub on top. */
+  get data(): LibraryData {
+    const { list } = this.waiting;
+    const m = this.merged;
+    if (m?.of === this.lib.data && m.list === list) return m.out;
+    const out = withWaiting(this.lib.data, list);
+    this.merged = { of: this.lib.data, list, out };
+    return out;
+  }
+  private merged?: { of: LibraryData; list: readonly Waiting[]; out: LibraryData };
+
+  private readonly titleOf = (kind: 'deck' | 'playlist', id: string): string =>
+    (kind === 'deck'
+      ? this.lib.data.presentations.find((p) => p.id === id)?.title
+      : this.lib.data.playlists.find((p) => p.id === id)?.name) ?? '';
+
+  private onWaiting(): void {
+    if (this.waiting.failed && !this.saidFailed) {
+      this.saidFailed = true;
+      this.log('error', 'what waits for the hub could not be written to this computer');
+      this.toast(
+        'Changes made here can’t be kept on this computer: its storage is full or blocked. Keep Booth open until the hub is back.',
+        'error',
+      );
+    }
+    if (!this.waiting.failed) this.saidFailed = false;
+    this.scheduleVm();
+  }
+  private saidFailed = false;
+
+  private endedWaiting(): Taken[] {
+    return this.waiting.list.flatMap((w) =>
+      w.kind === 'ended' && w.state === 'waiting' && w.room === this.room
+        ? [{ service: w.service, seq: w.seq }]
+        : [],
+    );
+  }
+
+  /** A service ended here: what was fixed in it counts at once, and waits for the hub with the end of it. */
+  private onEndedHere({ snap, began, taken }: EndedHere): void {
+    if (this.role !== 'operate') return;
+    const { data } = this;
+    const at = <T extends { id: string; rev: number }>(list: readonly T[], id: string, rev: number) =>
+      list.find((x) => x.id === id && x.rev === rev);
+    const fixes = liveFixesOf(snap, {
+      playlist: at(data.playlists, snap.playlist.id, snap.playlist.rev),
+      deck: (id) => at(data.presentations, id, snap.presentations[id]?.rev ?? -1),
+    });
+    const full = fixes && {
+      ...fixes,
+      ...(taken ? { service: taken.service } : {}),
+      ...(fixes.playlist
+        ? { playlist: { ...fixes.playlist, ...(began.items ? { was: [began.items] } : {}) } }
+        : {}),
+      decks: fixes.decks.map((d) => ({
+        ...d,
+        texts: d.texts.map((t) => {
+          const was = began.was[`${d.id} ${t.slideId} ${t.objectId}`];
+          return was ? { ...t, was } : t;
+        }),
+      })),
+    };
+    const now = this.now();
+    if (!full && !taken) return;
+    void this.waiting.update((l, id) => {
+      const next = full ? addedFixes(l, full, this.titleOf, now, id) : l;
+      return taken
+        ? [
+            ...next,
+            {
+              id: id(),
+              at: now,
+              state: 'waiting',
+              kind: 'ended',
+              title: snap.playlist.name,
+              ...(this.room ? { room: this.room } : {}),
+              ...taken,
+            },
+          ]
+        : next;
+    });
+    void this.sendHome();
+  }
+
+  private sending?: Promise<void>;
+  /** Hand over what waits, while no service runs here (`sendHome.ts`). */
+  private sendHome(): Promise<void> {
+    if (this.role !== 'operate' || !this.core) return Promise.resolve();
+    this.sending ??= sendWaiting({
+      list: this.waiting,
+      may: () =>
+        (this.hub.connected &&
+          !this.hubRefused &&
+          !(this.core.authority === 'fallback' && this.runsLive())) ||
+        demoWithoutHub(),
+      now: this.now,
+      log: (level, text) => this.log(level, text),
+      toast: (text, kind) => this.toast(text, kind),
+    }).finally(() => {
+      this.sending = undefined;
+    });
+    return this.sending;
+  }
+
+  /** The hub left it out, and somebody has looked at both: `ours` goes over what is there, `theirs` stays. */
+  private decideWaiting(which: string, choice: 'ours' | 'theirs'): void {
+    void this.waiting.update((l, id) =>
+      l.flatMap((w): Waiting[] => {
+        if (w.id !== which || w.state !== 'left-out') return [w];
+        const done: Waiting = { ...w, state: 'confirmed', at: this.now() };
+        if (choice === 'theirs' || w.kind !== 'fixes') return [done];
+        const decks = (w.left ?? []).flatMap((d) =>
+          d.why === 'changed' && d.rev !== undefined && d.texts.length
+            ? [
+                {
+                  id: d.deckId,
+                  rev: d.rev,
+                  texts: d.texts.map(({ ours, theirs, ...t }) => ({ ...t, text: ours, was: [theirs] })),
+                },
+              ]
+            : [],
+        );
+        return decks.length
+          ? [
+              done,
+              { id: id(), at: this.now(), state: 'waiting', kind: 'fixes', title: w.title, fixes: { decks } },
+            ]
+          : [done];
+      }),
+    );
+    void this.sendHome();
+  }
+
   // ------------------------------------------------------------------ state change, persistence
 
   private onCoreChange(): void {
@@ -1452,6 +1642,9 @@ export class CoreEngine {
       held: c.held || undefined,
       staleOnHub: c.held ? c.staleOnHub : undefined,
       alone: c.alone || undefined,
+      service: c.service,
+      taken: c.taken,
+      began: c.authority === 'fallback' ? c.began : undefined,
     };
   }
 
@@ -1659,6 +1852,17 @@ export class CoreEngine {
           e: { k: 'conflict', open: true, hubPlaylist: n.hubPlaylist, localPlaylist: n.localPlaylist },
         });
         return;
+      case 'ended-used':
+        this.log('warn', 'a service that ended here goes on at the hub, and was used since');
+        this.post({
+          t: 'ui',
+          e: {
+            k: 'endedUsed',
+            open: true,
+            playlist: this.waiting.list.find((w) => w.kind === 'ended' && w.service === n.service)?.title,
+          },
+        });
+        return;
       case 'local-live':
         if (n.alone) {
           this.log('info', `went live on this computer only: ${n.playlist}`);
@@ -1726,7 +1930,7 @@ export class CoreEngine {
   // ------------------------------------------------------------------ search
 
   private runSearch(q: string, f: Parameters<SearchIndex['search']>[1]): SearchHit[] {
-    this.search.update(this.lib.data.presentations, this.lib.data.media);
+    this.search.update(this.data.presentations, this.data.media);
     return this.search.search(q, f).map(({ h: _h, t: _t, ...hit }) => hit);
   }
 
@@ -1743,18 +1947,19 @@ export class CoreEngine {
 
   /** Post only the slices that changed since the last post. */
   flushVm(): void {
-    if (this.libReady && this.posted.libRev !== this.lib.rev) {
+    const data = this.data;
+    if (this.libReady && (this.posted.libRev !== this.lib.rev || this.posted.lib !== data)) {
       const prev = this.posted.lib;
-      const patch = prev ? diffLibrary(prev, this.lib.data) : null;
+      const patch = prev ? diffLibrary(prev, data) : null;
       if (!prev || this.posted.libRev < 0) {
         this.post({
           t: 'lib',
           rev: this.lib.rev,
-          full: { data: this.lib.data, source: this.lib.source },
+          full: { data, source: this.lib.source },
           error: this.lib.error,
         });
       } else if (patch) this.post({ t: 'lib', rev: this.lib.rev, patch, error: this.lib.error });
-      this.posted.lib = this.lib.data;
+      this.posted.lib = data;
       this.posted.libRev = this.lib.rev;
     }
     if (!this.core) return;
@@ -1811,6 +2016,11 @@ export class CoreEngine {
       vm.rooms = this.roomsLive;
       any = true;
     }
+    if (this.waiting.list !== this.posted.waiting) {
+      this.posted.waiting = this.waiting.list;
+      vm.waiting = forPage(this.waiting.list);
+      any = true;
+    }
     const ok = JSON.stringify(this.offline);
     if (ok !== this.offlinePosted) {
       this.offlinePosted = ok;
@@ -1855,6 +2065,9 @@ export class CoreEngine {
     };
   }
 }
+
+const isTaken = (t: unknown): t is Taken =>
+  typeof (t as Taken | undefined)?.service === 'string' && Number.isFinite((t as Taken).seq);
 
 /** Changes in the live slice that matter to the UI (the state object identity covers the reducer). */
 function liveSignature(l: LiveSlice, view: LiveState): string {

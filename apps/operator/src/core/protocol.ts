@@ -13,6 +13,7 @@ import type { Action, KeyFace } from '@ordo/surfaces';
 import type { AccessKind, LibraryData } from '../lib/libraryData.ts';
 import type { Authority, Reconcile } from '../lib/liveCore.ts';
 import type { SearchDoc } from '../lib/search.ts';
+import type { WaitingItem } from './waiting.ts';
 
 /**
  * Messages between the operator's main thread (host: React, keys, HID/MIDI, window handles) and its core
@@ -44,6 +45,14 @@ export type CallName =
   | 'timerReset'
   | 'media'
   | 'resolveConflict'
+  /** End the hub's copy of a service that ended here, or follow it (`ended-used`). */
+  | 'resolveEnded'
+  /** A change the hub left out: take ours all the same, or let theirs be (`WaitingItem.left`). */
+  | 'decideWaiting'
+  /** Fixes an older version kept in the page's storage. */
+  | 'oldFixes'
+  /** Send what waits for the hub now. */
+  | 'sendHome'
   | 'activateFallback'
   /** Go live from this PC with the hub unreachable (design/17 "Going live without the hub"). */
   | 'goLiveLocal'
@@ -255,11 +264,15 @@ export type ViewModelMsg = {
   rooms?: RoomLive[];
   budgets?: BudgetRow[];
   stats?: CoreStats;
+  /** What was done here and the hub has not got yet, or got lately. Posted when it changes. */
+  waiting?: WaitingItem[];
   /** Playlists downloaded (or downloading) for offline use, by playlist id. */
   offline?: Record<string, OfflineEntry>;
 };
 
 export type UiEvent =
+  /** A service that ended here goes on at the hub, used by somebody since; without `open` nothing is left to decide. */
+  | { k: 'endedUsed'; open?: true; playlist?: string }
   | { k: 'clearAllUntil'; until?: number }
   /** A hand-back conflict to decide; without `open` the dialog is closed (nothing left to decide). */
   | { k: 'conflict'; open?: true; hubPlaylist?: string; localPlaylist?: string }

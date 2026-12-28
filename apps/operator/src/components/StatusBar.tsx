@@ -8,6 +8,7 @@ import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { useSession } from '../state/session.ts';
 import { dismissToast, useToasts } from '../state/toasts.ts';
+import { HomeItem } from './HomeItem.tsx';
 import { Icon } from './Icons.tsx';
 
 /**
@@ -110,6 +111,7 @@ export function StatusBar(props: { onLive?: boolean }) {
           </Fragment>
         ))}
       </div>
+      <HomeItem />
     </footer>
   );
 }

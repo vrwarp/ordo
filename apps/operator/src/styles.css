@@ -5147,3 +5147,14 @@ tr.rev-row-selected td {
   padding: 16px 20px;
   overflow: auto;
 }
+
+.sb-button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sb-button:hover {
+  text-decoration: underline;
+}

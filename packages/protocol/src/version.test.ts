@@ -272,9 +272,10 @@ import { APP_VERSION } from './index.ts';
 // save it too, over what somebody else changed since, so it reloads.
 // Decks unread until something needs them (design/29 M8), in the same version: live-state and cues.ts
 // keep the cues of decks nobody has read and copy `presentations` without reading them; every state is the same.
+// 0.37.0 for running without the hub (design/40): `service` on live messages, `live.endTaken`, `live.adopt`'s `taken`.
 const RECORDED = {
-  version: '0.36.0',
-  digest: 'ba906eaf5da35c62d12aa17eb3669cbfe9e63416ffd25d42e193ec54f4b37b7c',
+  version: '0.37.0',
+  digest: '544d7b677b7c2a9e6ac3ababae17bad571c4708c63de3af37cb63bc4dc342070',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

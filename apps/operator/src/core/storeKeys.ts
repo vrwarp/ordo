@@ -11,6 +11,8 @@ export const OFFLINE_KEY = 'ordo.offline';
 export const SHOW_DECK_KEY = 'show-deck';
 export const SHOW_STATE_KEY = 'show-state';
 export const LIB_KEY = 'library';
+/** What the hub has not got yet (`waiting.ts`): nobody's in particular, and never cleared by signing out. */
+export const WAITING_KEY = 'waiting';
 /** The scope of the saved copy of the running service (`saveCopy`, packages/client). */
 export const COPY_SCOPE = 'operate';
 

@@ -7,9 +7,9 @@ diff --git a/apps/operator/src/lib/liveCore.ts b/apps/operator/src/lib/liveCore.
 index 2105d00..2e11900 100644
 --- a/apps/operator/src/lib/liveCore.ts
 +++ b/apps/operator/src/lib/liveCore.ts
-@@ -256,7 +256,6 @@ export class LiveCore {
- 
-   onState(state: LiveState): void {
+@@ -405,7 +405,6 @@ export class LiveCore {
+   onState(state: LiveState, service?: string): void {
+     this.service = state.mode === 'live' ? service : undefined;
      if (this.authority === 'fallback') {
 -      this.reconcileWith(state);
        return;

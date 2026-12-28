@@ -1,12 +1,19 @@
 import { z } from 'zod';
-import { LiveCommand, LiveEvent, type LiveState, type ResolvedPlaylist, Id } from '@ordo/domain';
+import {
+  LiveCommand,
+  LiveEvent,
+  type LiveState,
+  type ResolvedPlaylist,
+  type TextClash,
+  Id,
+} from '@ordo/domain';
 import { OrdoApp } from './account-names.ts';
 import type { ItemAccess } from './accounts.ts';
 
 export const PROTOCOL_VERSION = 1;
 
 /** Version of the hub and the browser apps, deployed together from one image. A mismatch on hello means a stale tab. */
-export const APP_VERSION = '0.36.0';
+export const APP_VERSION = '0.37.0';
 
 export const Role = z.enum(['operate', 'edit', 'output', 'stage']);
 export type Role = z.infer<typeof Role>;
@@ -185,6 +192,23 @@ export const AdoptMsg = z.object({
   v: z.literal(PROTOCOL_VERSION),
   state: z.any(),
   force: z.boolean().optional(),
+  /**
+   * The hub's service this computer went on with, from this seq (design/40): when nobody did anything in it on the hub
+   * since, the state that comes is the newer one, however far a loop moved on there by itself.
+   */
+  taken: z.object({ service: Id, seq: z.number().int() }).optional(),
+});
+
+/**
+ * A service this computer went on with while the hub was away has ended here (design/40 §5 step 1): the hub ends its own
+ * copy, when it is still that service and nobody has used it since `seq`. `force`: somebody was asked, and ends it anyway.
+ */
+export const EndTakenMsg = z.object({
+  t: z.literal('live.endTaken'),
+  v: z.literal(PROTOCOL_VERSION),
+  service: z.string().min(1).max(200),
+  seq: z.number().int(),
+  force: z.boolean().optional(),
 });
 
 /**
@@ -209,6 +233,7 @@ export const ClientMessage = z.discriminatedUnion('t', [
   HealthMsg,
   RtcSignal,
   AdoptMsg,
+  EndTakenMsg,
   PreviewMsg,
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
@@ -239,6 +264,8 @@ export type LiveStateMsg = {
   state: LiveState;
   /** The id of the running service's resolved copy (SHA-256 of its bytes), while a service is live. */
   resolvedId?: string;
+  /** Which service this is: the hub gives each one an id. An operator ends by it what ended without the hub. */
+  service?: string;
 };
 export type LiveDeltaMsg = {
   t: 'live.delta';
@@ -249,7 +276,20 @@ export type LiveDeltaMsg = {
   id?: string;
   /** A goLive's: the id of the copy `event.resolved` carries (SHA-256 of its bytes). */
   resolvedId?: string;
+  /** A goLive's: the id of the service it began (`LiveStateMsg.service`). */
+  service?: string;
 };
+/** POST /service-fixes: what somebody else changed since, so that it stays as they left it. `gone`: the deck is. */
+export type LeftOutTexts = {
+  deckId: string;
+  title: string;
+  why: 'changed' | 'gone' | 'view';
+  rev?: number;
+  texts: TextClash[];
+};
+export type ServiceFixesRes = { left: LeftOutTexts[] };
+/** The answer to `live.endTaken`. `ended`: it is over; `other`: it was already; `used`: somebody used it since. */
+export type LiveEndedMsg = { t: 'live.ended'; v: 1; service: string; result: 'ended' | 'other' | 'used' };
 export type LiveAck = { t: 'live.ack'; v: 1; id: string; seq?: number; rejected?: string };
 export type LibraryDelta = {
   t: 'library.delta';
@@ -302,6 +342,7 @@ export type ServerMessage =
   | LiveStateMsg
   | LiveDeltaMsg
   | LiveAck
+  | LiveEndedMsg
   | LibraryDelta
   | HealthSummary
   | Bye

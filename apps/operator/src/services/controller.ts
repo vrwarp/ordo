@@ -27,7 +27,7 @@ import { deviceProfile } from '../lib/capabilities.ts';
 import { RecoveringGate } from '../lib/recovering.ts';
 import { holdBakesForGoLive } from './bakeHold.ts';
 import { log, logLines } from './log.ts';
-import { sendServiceFixes, serviceEnded } from './serviceFixes.ts';
+import { handOverOldFixes, serviceEnded } from './serviceFixes.ts';
 import { thumbs } from './thumbs.ts';
 
 export { APP_VERSION };
@@ -129,6 +129,7 @@ export class Controller {
     });
     this.hub = new HubProxy(this.core);
     const c = this.core;
+    if (role === 'operate') handOverOldFixes((list) => this.call('oldFixes', list));
     connectLibrary({ op: (op) => c.libOp(op), reload: () => c.reloadLibrary() });
     thumbs.supervise(c.sup);
     const opened = Date.now();
@@ -144,6 +145,8 @@ export class Controller {
           useLive.setState({
             conflict: e.open ? { hubPlaylist: e.hubPlaylist, localPlaylist: e.localPlaylist } : undefined,
           });
+        else if (e.k === 'endedUsed')
+          useLive.setState({ endedUsed: e.open ? { playlist: e.playlist } : undefined });
         else if (e.k === 'goLiveError') useLive.setState({ goLiveError: e.reason });
         else if (e.k === 'goLivePrepare') useLive.setState({ goLivePrepare: e.p });
         else if (e.k === 'offlineCheck')
@@ -276,12 +279,11 @@ export class Controller {
     if (m.health) patch.health = m.health;
     if (m.hubUnsaved !== undefined) patch.hubUnsaved = m.hubUnsaved ?? undefined;
     if (m.rooms) patch.rooms = m.rooms;
+    if (m.waiting) patch.changes = m.waiting;
     if (m.offline) patch.offline = m.offline;
     if (m.budgets) patch.coreBudgets = m.budgets;
     if (m.stats) patch.core = m.stats;
-    const back = patch.hubConnected && !useLive.getState().hubConnected;
     useLive.setState(patch);
-    if (back) void sendServiceFixes();
     if (patch.state) this.afterState(patch.state);
     if (m.health) this.hooks.onHealth?.(m.health);
   }
@@ -442,13 +444,20 @@ export class Controller {
   editSlideText(presentationId: string, slideId: string, objectId: string, text: string): void {
     this.call('editSlideText', presentationId, slideId, objectId, text);
   }
+  /** The answer to `endedUsed`. */
+  resolveEnded(choice: 'end' | 'follow'): void {
+    useLive.setState({ endedUsed: undefined });
+    this.call('resolveEnded', choice);
+  }
+  /** What the hub left out: ours all the same, or theirs. */
+  decideWaiting(id: string, choice: 'ours' | 'theirs'): void {
+    this.call('decideWaiting', id, choice);
+  }
   endService(): void {
     // Text fixes still waiting for their slide to leave the screens (it was on air to the end) are saved too.
-    const { state, authority } = useLive.getState();
-    const snap = settleTextEdits(state, true).resolved;
-    const here = authority === 'fallback';
+    const snap = settleTextEdits(useLive.getState().state, true).resolved;
     this.call('endService');
-    if (snap) serviceEnded(snap, here);
+    if (snap) serviceEnded(snap);
   }
   sendMessage(text: string, ttlMs?: number): void {
     const t = text.trim();

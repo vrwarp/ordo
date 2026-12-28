@@ -1017,3 +1017,189 @@ describe('rooms (design/39 §4): who runs a service', () => {
     expect(h.sent.at(-1)).toMatchObject({ t: 'live.event', event: { k: 'goLive' } });
   });
 });
+
+describe('what ended here stays ended (design/40 step 1)', () => {
+  /** A service of the hub that this computer took over, two slides in. */
+  const tookOver = () => {
+    const ended: string[] = [];
+    const h = harness(undefined, {
+      resolveLocal: (id) => resolved(id, 'Next session'),
+      onEndedThere: (s) => ended.push(s),
+    });
+    h.core.onStatus(true);
+    const hub = reduce(liveHub(), { k: 'next', at: 1 });
+    h.core.onState(hub, 's1');
+    h.core.onStatus(false);
+    h.setHub(false);
+    h.fire(5000);
+    expect(h.core.authority).toBe('fallback');
+    h.core.submit({ k: 'next', at: 2 });
+    return { h, hub, ended };
+  };
+  const back = (h: ReturnType<typeof harness>, hub: LiveState, service?: string) => {
+    h.setHub(true);
+    h.core.onStatus(true);
+    h.core.onWelcome();
+    h.core.onState(hub, service);
+  };
+  const told = (h: ReturnType<typeof harness>) => h.sent.filter((m) => m.t === 'live.endTaken');
+
+  it('T1.3 the hub’s service that ended here is never shown again, whatever ran since', () => {
+    const { h, hub, ended } = tookOver();
+    h.core.submit({ k: 'endService', at: 3 });
+    h.core.submit({ k: 'goLive', playlistId: 'pl2' }, undefined, { local: true });
+    h.core.submit({ k: 'endService', at: 4 });
+    back(h, hub, 's1');
+    expect(told(h).at(-1)).toEqual({ t: 'live.endTaken', service: 's1', seq: hub.seq });
+    expect(h.core.view.mode).toBe('idle');
+    expect(h.fb.active && h.fb.hold).toBe(true);
+    h.core.onEnded('s1', 'ended');
+    h.core.onState(reduce(hub, { k: 'endService', at: 5 }));
+    expect(h.core.authority).toBe('hub');
+    expect(h.core.view.mode).toBe('idle');
+    expect(h.fb.active).toBe(false);
+    expect(ended).toEqual(['s1']);
+    expect(h.notices.some((n) => n.kind === 'conflict' || n.kind === 'ended-used')).toBe(false);
+  });
+
+  it('T1.3 the same after a restart in between', () => {
+    const { hub } = tookOver();
+    const h = harness();
+    h.setHub(false);
+    h.core.endedBefore([{ service: 's1', seq: hub.seq }]);
+    expect(h.fb.active && h.fb.hold).toBe(true);
+    back(h, hub, 's1');
+    expect(h.core.view.mode).toBe('idle');
+    h.core.onEnded('s1', 'other');
+    h.core.onState(reduce(hub, { k: 'endService', at: 5 }));
+    expect(h.core.authority).toBe('hub');
+    expect(h.core.view.mode).toBe('idle');
+  });
+
+  it('tells the hub while a later service runs here, and that service goes on', () => {
+    const { h, hub } = tookOver();
+    h.core.submit({ k: 'endService', at: 3 });
+    h.core.submit({ k: 'goLive', playlistId: 'pl2' }, undefined, { local: true });
+    back(h, hub, 's1');
+    expect(told(h)).toHaveLength(1);
+    h.core.onEnded('s1', 'ended');
+    expect(h.core.held).toBe(true);
+    expect(h.core.view.resolved?.playlist.id).toBe('pl2');
+  });
+
+  it('asks when somebody used it since, and does what is answered', () => {
+    for (const choice of ['end', 'follow'] as const) {
+      const { h, hub } = tookOver();
+      h.core.submit({ k: 'endService', at: 3 });
+      const used = reduce(hub, { k: 'next', at: 9 });
+      back(h, used, 's1');
+      h.core.onEnded('s1', 'used');
+      expect(h.notices.at(-1)).toEqual({ kind: 'ended-used', service: 's1' });
+      expect(h.core.view.mode).toBe('idle');
+      h.core.resolveEnded(choice);
+      if (choice === 'end') {
+        expect(told(h).at(-1)).toMatchObject({ force: true });
+        h.core.onEnded('s1', 'ended');
+        h.core.onState(reduce(used, { k: 'endService', at: 10 }));
+      } else h.core.onState(used, 's1');
+      expect(h.core.authority).toBe('hub');
+      expect(h.core.view.mode).toBe(choice === 'end' ? 'idle' : 'live');
+    }
+  });
+
+  it('follows another service that runs at the hub by now, and asks nothing', () => {
+    const { h } = tookOver();
+    h.core.submit({ k: 'endService', at: 3 });
+    const other = reduce(initialState(), { k: 'goLive', resolved: resolved('church', 'English') });
+    back(h, other, 's2');
+    expect(h.core.authority).toBe('hub');
+    expect(h.core.view.resolved?.playlist.id).toBe('church');
+    expect(h.notices.some((n) => n.kind === 'conflict')).toBe(false);
+  });
+
+  it('says what was there before each fix, and what the service began with', () => {
+    const got: unknown[] = [];
+    const h = harness(undefined, {
+      resolveLocal: (id) => resolved(id),
+      onEnded: ({ began, snap }) => got.push([began, snap.playlist.items[0]!.skipped]),
+    });
+    h.setHub(false);
+    h.core.onStatus(false);
+    h.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true });
+    const p = Object.values(h.core.view.resolved!.presentations)[0]!;
+    const sl = p.sections[0]!.slides[0]!;
+    const o = sl.objects.find((x) => x.type === 'text')!;
+    const where = { presentationId: p.id, slideId: sl.id, objectId: o.id };
+    for (const text of ['x', 'y', 'y']) h.core.submit({ k: 'slide.editText', ...where, text });
+    h.core.submit({ k: 'item.skip', itemId: 'i0', skipped: true });
+    h.core.submit({ k: 'endService', at: 3 });
+    expect(got).toEqual([
+      [
+        {
+          was: { [`${p.id} ${sl.id} ${o.id}`]: ['a', 'x'] },
+          items: [expect.objectContaining({ id: 'i0', skipped: false })],
+        },
+        true,
+      ],
+    ]);
+  });
+});
+
+describe('a loop that goes round at the hub and here', () => {
+  const HOUR = 1_700_000_000_000;
+  const loopLive = () => {
+    const r = resolved();
+    r.playlist.items = [
+      {
+        id: 'loop',
+        kind: 'loop',
+        defaultSlideMs: 1000,
+        entries: [{ id: 'e', kind: 'presentation', presentationId: Object.keys(r.presentations)[0]! }],
+      },
+    ] as never;
+    return reduce(reduce(initialState(), { k: 'goLive', resolved: r }), { k: 'go', cueIndex: 0, at: HOUR });
+  };
+  const away = () => {
+    let now = HOUR;
+    const h = harness(undefined, { now: () => now });
+    h.core.onStatus(true);
+    const hub = loopLive();
+    h.core.onState(hub, 's1');
+    h.setHub(false);
+    h.core.onStatus(false);
+    now = HOUR + 5200;
+    h.fire(5000);
+    return { h, hub };
+  };
+  const back = (h: ReturnType<typeof harness>, hub: LiveState) => {
+    h.setHub(true);
+    h.core.onStatus(true);
+    h.core.onWelcome();
+    h.core.onState(hub, 's1');
+  };
+
+  it('is where it would have been when this computer takes over', () => {
+    const { h, hub } = away();
+    expect(h.core.view.seq).toBe(hub.seq + 5);
+    expect(h.core.view.layers.slide.content).toMatchObject({ cueIndex: 5 % hub.cues.length });
+  });
+
+  it('follows the hub without a word when nobody did anything here', () => {
+    const { h, hub } = away();
+    back(h, { ...hub, seq: hub.seq + 50 });
+    expect(h.core.authority).toBe('hub');
+    expect(h.notices.some((n) => n.kind === 'hub-newer')).toBe(false);
+  });
+
+  it('gives the hub what somebody did here, however far the loop got there', () => {
+    const { h, hub } = away();
+    h.core.submit({ k: 'clear', layer: 'slide', at: HOUR + 5300 });
+    back(h, { ...hub, seq: hub.seq + 50 });
+    expect(h.sent.at(-1)).toMatchObject({ t: 'live.adopt', taken: { service: 's1', seq: hub.seq } });
+    // Somebody did something there as well: the hub says no, and its state follows.
+    h.core.onAck({ id: 'adopt', rejected: 'hub state is newer' });
+    h.core.onState({ ...hub, seq: hub.seq + 50 }, 's1');
+    expect(h.core.authority).toBe('hub');
+    expect(h.notices.some((n) => n.kind === 'hub-newer')).toBe(true);
+  });
+});

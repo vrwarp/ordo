@@ -59,6 +59,7 @@ import {
   type Settings,
   type SettingsKey,
   type PlaylistRestoreRes,
+  type ServiceFixesRes,
 } from '@ordo/protocol';
 import { noRoom, roomOf } from './roomof.ts';
 import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods, RouteHandlerMethod } from 'fastify';
@@ -1651,10 +1652,15 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   // A service that ended on the operator's PC while the hub was away: what was changed in it. The hub does this itself for
   // the services it runs (`LiveService.keepFixes`).
-  route('POST', '/service-fixes', 'operate', 'full', 'booth', async (req, reply) => {
+  route('POST', '/service-fixes', 'operate', 'full', 'booth', async (req) => {
     const fixes = validate(LiveFixes, req.body);
-    await saveLiveFixes(hub, { fixes, viewer: req.viewer, savedBy: by(req) });
-    return reply.code(204).send();
+    const { left = [] } = await saveLiveFixes(hub, {
+      fixes,
+      viewer: req.viewer,
+      savedBy: by(req),
+      ...(fixes.service ? { service: fixes.service } : {}),
+    });
+    return { left } satisfies ServiceFixesRes;
   });
   // The services this hub ran (design/39 step 3).
   route('GET', '/services', 'edit', 'full', 'booth', async () => pastServices(lib));

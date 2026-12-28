@@ -7,6 +7,8 @@ export const ADVANCE_AHEAD_MS = 100;
 export const ADVANCE_LEAD_MS = 33;
 /** After an advance that could not be made, the same one is tried again after this. */
 export const ADVANCE_RETRY_MS = 2000;
+/** No more steps than this at once. */
+const CATCH_UP_MAX = 1000;
 /** The command id of an advance: nobody pressed it. */
 export const ADVANCE_ID = 'auto-advance';
 
@@ -46,6 +48,18 @@ export class LoopClock {
     this.cancel?.();
     this.cancel = undefined;
     this.key = '';
+  }
+
+  /**
+   * Nobody moved the loop on for a while (the hub's screens were waiting for this computer): it goes to where it would be
+   * by now, each step at the time it was due. So it stays in step with a loop that went on elsewhere.
+   */
+  catchUp(): void {
+    for (let i = 0; i < CATCH_UP_MAX; i++) {
+      const next = autoAdvance(this.ports.state());
+      if (!next || next.dueAt > this.ports.now()) return;
+      this.ports.advance({ k: 'go', cueIndex: next.target, at: next.dueAt });
+    }
   }
 
   private wait(next: Due, key: string, ms: number): void {

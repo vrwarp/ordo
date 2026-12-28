@@ -879,7 +879,7 @@ export async function handle(req: Request): Promise<Res> {
         return adjusted ? { ...adjusted, updatedAt, rev: p.rev + 1 } : p;
       });
       await save({ ...l, presentations, playlists });
-      return noContent();
+      return json({ left: [] });
     }
     if (seg[0] === 'outputs' && seg[2] === 'token') {
       const o = l.settings.outputs.find((x) => x.id === seg[1]);

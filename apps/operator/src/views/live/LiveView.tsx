@@ -9,7 +9,13 @@ import { HubStorageBanner } from './HubStorageBanner.tsx';
 import { DiagnosticsPanel } from './DiagnosticsPanel.tsx';
 import { GoLivePrepareToast } from './GoLiveToast.tsx';
 import { LayerBar } from './LayerBar.tsx';
-import { ConflictDialog, GoLiveErrorDialog, LocalGoLiveDialog, PlacementDialog } from './LiveDialogs.tsx';
+import {
+  ConflictDialog,
+  EndedUsedDialog,
+  GoLiveErrorDialog,
+  LocalGoLiveDialog,
+  PlacementDialog,
+} from './LiveDialogs.tsx';
 import { PlaylistPane } from './PlaylistPane.tsx';
 import { ProgramView } from './ProgramView.tsx';
 import { SlideGrid } from './SlideGrid.tsx';
@@ -85,6 +91,7 @@ export function LiveView() {
       <LayerBar op={op} />
       <PlacementDialog />
       <ConflictDialog />
+      <EndedUsedDialog />
       <GoLiveErrorDialog />
       <div className="toasts golive no-print">
         <GoLivePrepareToast />

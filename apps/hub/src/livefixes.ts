@@ -5,6 +5,7 @@ import type { Change } from './library.ts';
 import { type AsideJob, type FixJob, isRecord, type SavedFixes } from './liveaside.ts';
 import type { LeftOutFix } from './services.ts';
 import { mediaMotion, movingOn } from './pptx/shared.ts';
+import type { LeftOutTexts } from '@ordo/protocol';
 import { replanOnSave } from './prerenderplan.ts';
 import type { LibraryApiCtx } from './routes.ts';
 
@@ -17,6 +18,7 @@ const TRIES = 5;
  */
 export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<SavedFixes> {
   const left: LeftOutFix[] = [];
+  const told: LeftOutTexts[] = [];
   const done: SavedFixes = {};
   const { lib, log } = ctx;
   const { fixes, savedBy } = job;
@@ -34,9 +36,15 @@ export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<Sa
     for (let n = 0; n < TRIES; n++) {
       const now = lib.presentations.get(deck.id);
       delete left[at];
-      if (!now) break;
+      delete told[at];
+      if (!now) {
+        told[at] = { deckId: deck.id, title: '', why: 'gone', texts: [] };
+        break;
+      }
       const base = version<Presentation>(now, deck.rev, () => lib.revision(deck.id, deck.rev));
-      const { sections, kept } = base ? fixedTexts(now, deck.texts, base) : { sections: undefined, kept: [] };
+      const { sections, kept, clashes } = base
+        ? fixedTexts(now, deck.texts, base)
+        : { sections: undefined, kept: [], clashes: [] };
       const leave = (texts: string[]) => {
         left[at] = {
           deckId: deck.id,
@@ -46,6 +54,7 @@ export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<Sa
       };
       if (!base || kept.length) {
         leave(kept);
+        told[at] = { deckId: deck.id, title: now.title, why: 'changed', rev: now.rev, texts: clashes };
         log.warn(
           { deck: deck.id, boxes: kept.length, version: deck.rev },
           'live text fixes left out: changed since',
@@ -55,6 +64,7 @@ export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<Sa
       if (!atLeast(lib.access.level(viewer, 'presentation', deck.id), 'edit')) {
         log.warn({ deck: deck.id }, 'live text fixes left out: the deck may only be viewed');
         leave(deck.texts.map((t) => t.text));
+        told[at] = { deckId: deck.id, title: now.title, why: 'view', texts: [] };
         break;
       }
       // A slide kept as a file is drawn from the file: its words here are only a copy (routes.ts, refuseStaleStandIns).
@@ -82,12 +92,14 @@ export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<Sa
   const { playlist } = fixes;
   const leftOut = left.filter(Boolean);
   if (job.service) lib.services.leftOut(job.service, leftOut);
+  const said = told.filter(Boolean);
+  if (said.length) done.left = said;
   const now = playlist && lib.playlists.get(playlist.id);
   if (!now) return done;
   const base = version<Playlist>(now, playlist.rev, () =>
     lib.playlistHistory.revision(playlist.id, playlist.rev),
   );
-  const next = base && adjustedPlaylist(now, playlist.items, base);
+  const next = base && adjustedPlaylist(now, playlist.items, base, playlist.was);
   if (!base)
     log.warn({ playlist: playlist.id }, 'live changes of the playlist left out: its version is gone');
   if (!next) return done;
