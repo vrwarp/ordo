@@ -24,6 +24,7 @@ on:
     paths:
       - ".github/workflows/nightly.yml"
       - "e2e/prerender*.spec.ts"
+      - "e2e/retreat-weekend.spec.ts"
       - "e2e/flipring.ts"
       - "e2e/causalcheck.ts"
       - "e2e/memsample.ts"
@@ -75,7 +76,7 @@ concurrency:
 
 jobs:
   arms:
-    name: Picture arms @nightly (${{ matrix.hub }})
+    name: Long tests @nightly (${{ matrix.hub }})
     runs-on: ubuntu-24.04
     # A backstop, not a budget: arm N judges under its own deadline (e2e/reportonly.ts); the other arms end on
     # Playwright's test timeout. The 3840 timing of arms J, K and L (and N's lateness) is report-only, printed
@@ -107,6 +108,10 @@ jobs:
             cpus: "0,1"
             grep: "arm N 3840: |arm J 3840: |arm K 3840: "
             stress: "1"
+          # A whole retreat without the hub, Friday to Monday (design/40 §6).
+          - hub: retreat
+            spec: e2e/retreat-weekend.spec.ts
+            cpus: ""
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5

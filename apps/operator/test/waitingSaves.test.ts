@@ -39,7 +39,7 @@ const { addedFixes, addedSave, forPage, isSave, WaitingList, withWaiting } = awa
   '../src/core/waiting.ts'
 );
 const { decided } = await import('../src/core/decide.ts');
-const { sendWaiting } = await import('../src/core/sendHome.ts');
+const { sendWaiting, setOn } = await import('../src/core/sendHome.ts');
 
 const FILE = 'a'.repeat(64);
 const deck = (text: string, rev = 3, id = 'p', more = 'last'): Presentation => {
@@ -358,5 +358,20 @@ describe('sending it to the hub', () => {
       ['later', 4],
     ]);
     l.dispose();
+  });
+});
+
+describe('what people set on a picture or video', () => {
+  const film = { id: 'm', rev: 1, name: 'Film', tags: ['pptx'], loop: false, isBackground: false } as Media;
+
+  it('is not what the hub found out about it, so the same change sent by a second laptop saves nothing', () => {
+    const prepared: Media = { ...film, rev: 3, audio: { gainDb: 0, loudnessLufs: -21.7 } };
+    expect(setOn(prepared, film)).toEqual({});
+  });
+  it('is its name, tags, loop, sound and lights', () => {
+    expect(setOn(film, { ...film, name: 'Other', audio: { gainDb: -3 } })).toEqual({
+      name: 'Other',
+      audio: { gainDb: -3 },
+    });
   });
 });

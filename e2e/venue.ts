@@ -296,7 +296,8 @@ export class Laptop {
       location.hash = '#/library/import';
     });
     await this.page.locator('input[type=file][accept*=".pptx"]').setInputFiles(contents(file));
-    return this.page.locator('[data-pptx-import]').first();
+    // The cards of earlier imports stay below it.
+    return this.page.getByRole('region', { name: basename(file) }).first();
   }
   /** Imports a PowerPoint. Answers what the import says about it. */
   async importDeck(file: string): Promise<string> {
