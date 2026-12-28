@@ -5,13 +5,13 @@ operator's monitor; the outputs are separate windows on the other displays.
 
 ## Layout
 
-| Region       | Content                                                                                                                                    |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Top bar      | Warnings, clock with ON AIR / Not live, End service, Launch, the Audience and Stage lamps (each lists its screens)                         |
-| Left column  | The live playlist: presentations and media in order, the live item highlighted                                                             |
-| Center       | Slides of the selected presentation, grouped by section, following the active arrangement; the live slide outlined, the armed slide marked |
-| Right column | Program view: a live picture of each screen; below it stage tools: message, timers, banner and notes                                       |
-| Bottom bar   | Clear layer menu, play, restart, time and Stop audio, lighting presets, volume and Mute, Blank slide, Clear all                            |
+| Region       | Content                                                                                                                                               |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Top bar      | Warnings, clock with ON AIR / Not live, End service, Launch, the Audience and Stage lamps (each lists its screens)                                    |
+| Left column  | The live playlist: presentations and media in order, the live item highlighted                                                                        |
+| Center       | Slides of the selected presentation, grouped by section, following the active arrangement; the live slide outlined, the armed slide with a NEXT badge |
+| Right column | Program view: a live picture of each screen; below it stage tools: message, timers, banner and notes                                                  |
+| Bottom bar   | Clear layer menu, play, restart, time and Stop audio, lighting presets, volume and Mute, Blank slide, Clear all                                       |
 
 The operator view never renders with WebGPU. Slide thumbnails are CSS renders of slide
 data at small sizes. Program thumbnails are video streamed from the outputs

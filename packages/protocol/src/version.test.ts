@@ -272,9 +272,11 @@ import { APP_VERSION } from './index.ts';
 // save it too, over what somebody else changed since, so it reloads.
 // Decks unread until something needs them (design/29 M8), in the same version: live-state and cues.ts
 // keep the cues of decks nobody has read and copy `presentations` without reading them; every state is the same.
+// 0.37.0 for the stage timer (design/16 "Stage timer"): `LiveState.stageTimer` and the `stageTimer.*` events, which a
+// 0.36.0 hub or tab refuses.
 const RECORDED = {
-  version: '0.36.0',
-  digest: 'ba906eaf5da35c62d12aa17eb3669cbfe9e63416ffd25d42e193ec54f4b37b7c',
+  version: '0.37.0',
+  digest: 'faf05a43b2e9de6d5c33d008a8bd63a82ce2b507bc14d729adc96220377b6b05',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
@@ -288,6 +290,7 @@ const SHARED = [
   'packages/domain/src/cues.ts',
   'packages/domain/src/live.ts',
   'packages/domain/src/schemas.ts',
+  'packages/domain/src/stageTimer.ts',
   'packages/domain/src/three-names.ts',
   'packages/protocol/src/index.ts',
   'packages/renderer/src/plan.ts',
