@@ -6,7 +6,7 @@ diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.
 index 6c9445c..b0a1714 100644
 --- a/packages/renderer/src/canvas2d.ts
 +++ b/packages/renderer/src/canvas2d.ts
-@@ -467,7 +467,9 @@ export class Canvas2DCompositor implements Compositor {
+@@ -475,7 +475,9 @@ export class Canvas2DCompositor implements Compositor {
        const top = f.layers[first]!.liveStack;
        const b = top.bitmap!;
        // Covers the frame (opaqueLive): whole px, never short of it (the rest would keep the last frame).
@@ -15,4 +15,4 @@ index 6c9445c..b0a1714 100644
 +      ctx.globalCompositeOperation = 'source-over';
        const set = this.partsOf(top);
        if (set) this.overlay(ctx, set, top);
-       for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
+       for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, i, f);

@@ -5,6 +5,7 @@ import { FENCE_GIVE_UP_MS, GPU_FENCE_ON, GpuFence, LEAD_MAX_MS, type FenceGl } f
 import { GPU_UPLOAD_ON, type GpuUpload } from './gpu-upload.ts';
 import { LAYER_INDEX, LAYERS, LayerStack, SRC_BITMAP, SRC_SCENE, type StackContent } from './stacks.ts';
 import type { FrameInputs } from './compositor.ts';
+import { crossfadeWeight } from './timing.ts';
 
 /**
  * close-016 leak, unit level: the fence's states (gpu-fence.ts) on a stand-in WebGL2, the Canvas 2D compositor's use
@@ -400,6 +401,42 @@ describe('Canvas 2D compositor with the GPU assist (close-016 leak)', () => {
     ]);
   });
 
+  /** A compositor whose fence has measured nothing, a small sprite fading in from t = 100 to 400, and its last alpha. */
+  const fresh = () => {
+    let alpha = Number.NaN;
+    const rec = () =>
+      new Proxy({} as Record<string, unknown>, {
+        get: (t, k) =>
+          k === 'drawImage'
+            ? () => (alpha = t.globalAlpha as number)
+            : typeof k === 'string' && k in t
+              ? t[k]
+              : () => undefined,
+        set: (t, k, v) => {
+          t[k as string] = v;
+          return true;
+        },
+      });
+    const fence = {
+      mark: () => undefined,
+      busy: () => false,
+      alive: true,
+      fadeLagMs: 0,
+      fadeMeasured: false,
+    };
+    const f = inputs();
+    const ls = f.layers[LAYER_INDEX.slide]!;
+    const sprite = { width: 8, height: 8, close: () => undefined } as unknown as ImageBitmap;
+    ls.offer({ key: 'B', kind: SRC_BITMAP, bitmap: sprite });
+    ls.requestFlip('B', 100, 300, 0);
+    ls.tick(100, 16);
+    const c = new Canvas2DCompositor({ getContext: () => rec() } as unknown as OffscreenCanvas, W, H, {
+      fence: fence as unknown as GpuFence,
+      upload: null,
+    });
+    return { c, f, ls, fence, shown: () => alpha };
+  };
+
   // close-016 r12: a frame drawn while the GPU still runs the last one reaches the screen about the fence's lag later
   // (measured, `GpuFence.lagMs`): a crossfade is drawn at the weight of that time, so on a GPU that runs a few frames a
   // second the first frames of a fade from black are not near-black frames that stay up for a GPU frame each. No fence
@@ -470,6 +507,53 @@ describe('Canvas 2D compositor with the GPU assist (close-016 leak)', () => {
       c.draw(f);
       expect(alphas.at(-1)).toBeCloseTo(ls.weight(at), 6);
     }
+  });
+
+  // e2e/decks-editing "a video plays on through Update show" on a fast CI runner: a fresh window's first fade was drawn
+  // LEAD_MAX_MS ahead, then its GPU's lag was measured (a few ms) and the next frame went back to the fade's start.
+  it('never takes a running fade back when the lead shrinks: a fresh window measures its GPU after the first frame', () => {
+    const { c, f, ls, fence, shown } = fresh();
+    const frames: number[] = [];
+    // The time a slide's moving parts are drawn for: led as the fades are.
+    const parts: number[] = [];
+    for (f.now = 100; f.now < 420; f.now += 16) {
+      ls.tick(f.now, 16);
+      c.draw(f);
+      frames.push(shown());
+      parts.push((c as unknown as { partsAt: number }).partsAt);
+      // The first frame's GPU time is seen before the second is drawn.
+      fence.fadeMeasured = true;
+      fence.fadeLagMs = 20;
+    }
+    expect(frames[0]).toBeCloseTo(crossfadeWeight(100 + LEAD_MAX_MS, 100, 300), 6);
+    expect(
+      frames.filter((a, i) => i > 0 && a < frames[i - 1]!),
+      frames.map((a) => a.toFixed(2)).join(' '),
+    ).toEqual([]);
+    expect(frames.at(-1)).toBe(1);
+    expect(parts[0]).toBe(100 + LEAD_MAX_MS);
+    expect(parts).toEqual([...parts].sort((a, b) => a - b));
+  });
+
+  it('starts the next fade at its own time, and follows a clock that was set back', () => {
+    const { c, f, ls, fence, shown } = fresh();
+    f.now = 100;
+    c.draw(f);
+    fence.fadeMeasured = true;
+    fence.fadeLagMs = 20;
+    // Another slide right after: its fade has not been drawn yet, so nothing holds it.
+    ls.offer({ key: '', kind: SRC_BITMAP });
+    ls.requestFlip('', 116, 300, 100);
+    ls.tick(116, 16);
+    f.now = 116;
+    c.draw(f);
+    expect(shown()).toBeCloseTo(1 - ls.weight(136), 6);
+    // The hub's clock stepped back further than any lead: the fade is drawn for the time it is now.
+    f.now = 316;
+    c.draw(f);
+    f.now = 40;
+    c.draw(f);
+    expect(shown()).toBeCloseTo(1 - ls.weight(60), 6);
   });
 
   it('gpuPoll: reports whether the GPU still runs the last marked frame, holding no frame (no held count)', () => {
