@@ -172,6 +172,15 @@ describe('guests on a hub with accounts', () => {
       const cue = await dropOff(h, link, sent('One', { midiCues: cues, midi: { kind: 'cues', cues } }));
       const full = await emil.json<{ deck: Presentation }>(`/dropoffs/submissions/${cue.submission.id}`);
       expect(JSON.stringify(full.deck)).not.toContain('noteOn');
+      // One that was sent before the hub left them out.
+      const old = JSON.stringify(full.deck).replace(
+        '"objects"',
+        `"midiCues":${JSON.stringify(cues)},"objects"`,
+      );
+      placeOf(h)
+        .db.prepare(`UPDATE guest_submissions SET deck_json = ? WHERE id = ?`)
+        .run(old, cue.submission.id);
+      expect(await (await accept(emil, cue.submission.id)).text()).not.toContain('noteOn');
       const named = await dropOff(h, link, sent('Two', { backgroundMediaId: hers.id }));
       expect((await accept(emil, named.submission.id)).status).toBe(403);
       expect(await status(emil, `/media/${hers.id}`)).toBe(404);
@@ -306,6 +315,22 @@ describe('an edit link and the slide it changes', () => {
     const objects = typed(v.slides[0]!, 'own', 'Three');
     expect(() => s.sharing.guestSaveSlide(s.l(), s.id, { objects, rev: v.rev }, 'Sam')).toThrow(/changed/);
     expect((s.slide().objects[0] as { text: string }).text).toBe('Two');
+  });
+
+  it('leaves notes alone that the guest did not touch, whoever changed them since', () => {
+    const s = setup({ objects: [textObject('own', 'One')], notes: 'First' });
+    const link = s.sharing.createLink(s.deck.id, { can: 'edit', notes: true, days: 1 });
+    const l = s.sharing.open(link.id, link.secret);
+    const v = s.sharing.view(l).deck;
+    const p = s.now();
+    s.lib.savePresentation(
+      { ...p, sections: [{ ...p.sections[0]!, slides: [{ ...s.slide(), notes: 'Second' }] }] },
+      {},
+    );
+    const objects = typed(v.slides[0]!, 'own', 'Two');
+    s.sharing.guestSaveSlide(l, s.id, { objects, notes: 'First', rev: v.rev }, 'Sam');
+    expect(s.slide()).toMatchObject({ notes: 'Second', objects: [{ text: 'Two' }] });
+    expect(() => s.sharing.guestSaveSlide(l, s.id, { notes: 'Third', rev: v.rev }, 'Sam')).toThrow(/changed/);
   });
 
   it('does not change a locked box, and puts words on a slide that has none', () => {

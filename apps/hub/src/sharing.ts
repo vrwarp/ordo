@@ -571,7 +571,9 @@ export class Sharing {
       throw changedMeanwhile();
     const words = fixedTexts(p, texts, base);
     if (words.clashes.length) throw changedMeanwhile();
-    const notes = l.notes && patch.notes !== undefined && patch.notes !== (now.notes ?? '');
+    // The page always sends the notes: only those the guest typed in count.
+    const notes = l.notes && patch.notes !== undefined && patch.notes !== (was.notes ?? '');
+    if (notes && (now.notes ?? '') !== (was.notes ?? '')) throw changedMeanwhile();
     if (!words.sections && !added.length && !notes) return this.viewOf(l);
     const next: Presentation = {
       ...p,

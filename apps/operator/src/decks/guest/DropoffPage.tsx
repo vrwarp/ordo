@@ -29,7 +29,9 @@ const receiptKey = (id: string) => `ordo.dropoff.receipt:${id}`;
 /** Does this deck show pictures or clips? They stay in this browser: a drop-off takes the slides only. */
 export const namesMedia = (p: Presentation): boolean =>
   !!p.backgroundMediaId ||
-  p.sections.some((sec) => sec.slides.some((s) => !!s.backgroundMediaId || [...drawnMediaIds(s), ...slideMediaIds(s)].length > 0));
+  p.sections.some((sec) =>
+    sec.slides.some((s) => !!s.backgroundMediaId || [...drawnMediaIds(s), ...slideMediaIds(s)].length > 0),
+  );
 
 /**
  * Untrusted guest drop-off page (`#/dropoff/<id>.<secret>`, Bridges B1 & B3).

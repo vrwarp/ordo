@@ -344,7 +344,8 @@ export class Dropoffs {
       const link = this.lib.db.prepare(`SELECT * FROM dropoff_links WHERE id = ?`).get(row.dropoff_id) as
         | LinkRow
         | undefined;
-      const incoming = Presentation.parse(JSON.parse(row.deck_json));
+      const sent = Presentation.parse(JSON.parse(row.deck_json));
+      const incoming = { ...sent, sections: withoutHubs(sent.sections) };
       const { access } = this.lib;
       const viewer: Viewer = opts.viewer ?? { kind: 'all' };
 
