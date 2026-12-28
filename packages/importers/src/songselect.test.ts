@@ -67,7 +67,7 @@ describe('parseSongFile', () => {
     });
     expect(p.linesPerSlide).toBe(4);
     expect(p.sections.map((s) => s.short)).toEqual(['V1', 'C']);
-    expect(p.sections[0]!.chords).toEqual(['D G D', 'D A D']);
+    expect(p.sections[0]!.chart?.map((l) => l.chords.map((c) => c.c).join(' '))).toEqual(['D G D', 'D A D']);
     const obj = p.sections[0]!.slides[0]!.objects[0]!;
     expect(obj.type === 'text' && obj.text).toBe(
       'Come thou fount of every blessing\nTune my heart to sing thy grace',

@@ -7,9 +7,12 @@ import {
   type Slide,
   withSongTitleSlide,
   findDeck,
+  hasSongChart,
+  isBandOnly,
 } from '@ordo/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NoteText } from '../../components/NoteText.tsx';
+import { SongChart } from '../../components/SongChart.tsx';
 import { useMediaLookup } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { accessTo, mayEdit } from '../../lib/access.ts';
@@ -18,7 +21,7 @@ import { useLibrary } from '../../state/library.ts';
 import { looksOnly, useSession } from '../../state/session.ts';
 import { useWaiting } from './waiting.ts';
 
-type Mode = 'words' | 'slides';
+type Mode = 'words' | 'chords' | 'slides';
 type PresentationItem = Extract<PlaylistItem, { kind: 'presentation' }>;
 type Step = { key: string; section: Section };
 
@@ -60,7 +63,9 @@ export function ViewPage({ id, planId, itemId }: { id: string; planId?: string; 
       </div>
     );
   const song = p.kind === 'song';
-  const mode = chosen ?? (song ? 'words' : 'slides');
+  const chords = song && hasSongChart(p);
+  const modes: Mode[] = chords ? ['words', 'chords', 'slides'] : ['words', 'slides'];
+  const mode = chosen && modes.includes(chosen) ? chosen : song ? 'words' : 'slides';
   const about = [
     p.meta.author,
     p.meta.key && t('view.key', { key: p.meta.key }),
@@ -74,7 +79,7 @@ export function ViewPage({ id, planId, itemId }: { id: string; planId?: string; 
     <div className="compact-body" data-compact-view={mode} ref={body}>
       <div className="compact-view-top">
         <div className="compact-seg" role="group" aria-label={t('view.show')}>
-          {(['words', 'slides'] as const).map((m) => (
+          {modes.map((m) => (
             <button key={m} type="button" aria-pressed={mode === m} onClick={() => setChosen(m)}>
               {t(`view.${m}`)}
             </button>
@@ -108,10 +113,12 @@ export function ViewPage({ id, planId, itemId }: { id: string; planId?: string; 
           ))}
         </div>
       )}
-      {!steps.some((s) => s.section.slides.length) ? (
+      {!steps.some((s) => s.section.slides.length || isBandOnly(s.section)) ? (
         <p className="compact-empty">{t('preview.noSlides')}</p>
       ) : mode === 'words' ? (
         <Words steps={steps} hidden={hidden} />
+      ) : mode === 'chords' ? (
+        <SongChart p={p} steps={steps} />
       ) : (
         <Slides p={p} steps={steps} hidden={hidden} />
       )}
@@ -130,6 +137,7 @@ function Words({ steps, hidden }: { steps: readonly Step[]; hidden: ReadonlySet<
       {steps.map(({ key, section }) => (
         <section key={key} data-step={key}>
           {section.label && <h2 dir="auto">{section.label}</h2>}
+          {isBandOnly(section) && <p className="muted">{t('view.bandOnly')}</p>}
           {section.slides.map((s) => {
             const lines = paragraphs(s);
             const notes = s.notes?.trim();

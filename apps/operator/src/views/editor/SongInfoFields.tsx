@@ -44,6 +44,13 @@ export function SongInfoFields({ p, readOnly }: { p: Presentation; readOnly: boo
         disabled={readOnly}
         onChange={(v) => set('tempo', v)}
       />
+      <TextField
+        label="Time signature"
+        value={p.meta.time ?? ''}
+        placeholder="4/4"
+        disabled={readOnly}
+        onChange={(v) => set('time', v.slice(0, 20))}
+      />
     </>
   );
 }

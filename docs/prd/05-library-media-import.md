@@ -97,8 +97,8 @@
 ### SongSelect
 
 - Import files downloaded from CCLI SongSelect: the ChordPro export and the lyrics text
-  export. The parser detects section labels, chord lines (stored but not shown on
-  slides), CCLI song number, title, author and copyright lines.
+  export. The parser detects section labels, chords (kept with their place in the words and shown
+  under **Chords**, never on slides), CCLI song number, title, author and copyright lines.
 - Paste also works: the same parser runs on pasted text in New song.
 
 ### PPTX and PDF

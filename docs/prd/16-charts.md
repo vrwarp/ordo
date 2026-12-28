@@ -1,7 +1,7 @@
 # PRD 16: Charts for the band
 
-**Status: draft for the owner (2026-12-28). Nothing here is built.** [prd/15](15-worship-team.md) says what the worship team does in a week and what
-goes wrong. This page says what ordo must do for it, and in which order. How it is built belongs in a design document, which comes next.
+**Status: draft for the owner (2026-12-28). Release A is being built: [design/43](../design/43-song-charts.md) says what is done.** [prd/15](15-worship-team.md) says what the worship team does in a week and what
+goes wrong. This page says what ordo must do for it, and in which order. How it is built is in the design documents.
 
 **The aim:** the band can stop using WorshipTools after the third release below, without losing anything it uses today except drawing on
 charts.
@@ -114,15 +114,15 @@ For Grace, at a computer or on an iPad. The band gets nothing new yet, but the s
 
 ### Planning
 
-| No.    | Requirement                                                                                                                                                     | From    |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| PLAN-1 | A song in a plan **must** be able to have its own key, tempo, order and note, without changing the song. The row shows them, and what is usual: "B (usually D)" | W4      |
-| PLAN-2 | The order of a song in a plan **must** drive slides and charts alike, may contain band-only sections, and may raise the key at one place: `c c+2`               | W4      |
-| PLAN-3 | A copied plan **must** say which keys it brought along and offer the songs' own keys. For notes it asks                                                         | W4, W17 |
-| PLAN-4 | Searching for a song **must** show key, tempo, time, when it was last played and whether it has a chart, and narrow by key and tempo                            | W1      |
-| PLAN-5 | "Last played" **must** count what was on the screens in a service. A plan and a practice do not count                                                           | W1, W34 |
-| PLAN-6 | From this release on, ordo **must** keep for each song a small record of each time it was played, with date and key, for longer than the service's own year     | W34     |
-| PLAN-7 | The plan **must** say which songs have no chart, no PDF in this key, or an order that leaves out a section                                                      | W4, W6  |
+| No.    | Requirement                                                                                                                                                                                                                     | From    |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| PLAN-1 | A song in a plan **must** be able to have its own key, tempo, order and note, without changing the song. The row shows them, and what is usual: "B (usually D)"                                                                 | W4      |
+| PLAN-2 | The order of a song in a plan **must** drive slides and charts alike, may contain band-only sections, and may raise the key at one place: `c c+2`                                                                               | W4      |
+| PLAN-3 | A copied plan **must** say which keys it brought along and offer the songs' own keys. For notes it asks                                                                                                                         | W4, W17 |
+| PLAN-4 | Searching for a song **must** show key, tempo, time, when it was last played and whether it has a chart, and narrow by key and tempo                                                                                            | W1      |
+| PLAN-5 | "Last played" **must** count what was on the screens in a service. A plan and a practice do not count                                                                                                                           | W1, W34 |
+| PLAN-6 | From this release on, ordo **must** keep a small record of each time a song was played, with date and key, for good. The record of a whole service is deleted after a year; the first of those goes at the end of December 2027 | W34     |
+| PLAN-7 | The plan **must** say which songs have no chart, no PDF in this key, or an order that leaves out a section                                                                                                                      | W4, W6  |
 
 **A is finished when** the band's thirty most used songs are in ordo with correct charts, brought in by Grace alone, and a SongSelect file takes one minute.
 On the screens nothing has changed.
@@ -334,15 +334,19 @@ The journeys left these open. The document is written as if the answer were yes.
 
 ## What we need to know from the band
 
-| Question                                                                                                             | Needed for                       |
-| -------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| **Which files can they get out of WorshipTools and SongSelect:** ChordPro, or only PDFs? Three real songs are enough | A, before anything else          |
-| Which languages do the charts need, and which line carries the chords?                                               | A (SONG-6)                       |
-| What does the church's licence cover: charts on people's own iPads, printing, guests?                                | B (ACC-3), C, D (GUEST-2)        |
-| Which iPads and pedals are there, and does the church have a spare?                                                  | B                                |
-| Does anybody draw on charts? They lose that                                                                          | B, before they are asked to move |
-| Do they practise with someone in the booth?                                                                          | Whether LEAD moves into C        |
-| Do they play to a click or backing tracks that move the chart today?                                                 | C                                |
+| Question                                                                              | Needed for                       |
+| ------------------------------------------------------------------------------------- | -------------------------------- |
+| Which languages do the charts need, and which line carries the chords?                | A (SONG-6)                       |
+| What does the church's licence cover: charts on people's own iPads, printing, guests? | B (ACC-3), C, D (GUEST-2)        |
+| Which iPads and pedals are there, and does the church have a spare?                   | B                                |
+| Does anybody draw on charts? They lose that                                           | B, before they are asked to move |
+| Do they practise with someone in the booth?                                           | Whether LEAD moves into C        |
+| Do they play to a click or backing tracks that move the chart today?                  | C                                |
+
+**Follow-up, waiting for the owner:** three real songs, exported from WorshipTools or SongSelect. The import (IN-1) is built from published
+descriptions of the formats until then, and is checked against real files before the band moves its songs (IN-5). WorshipTools
+documents no export of the whole library. What it offers is copying a song's ChordPro out of the editor one at a time, and a PDF from a
+service's Rehearse tab. SongSelect gives ChordPro with a Premium subscription, for the songs that have it.
 
 ## How we will know
 

@@ -86,7 +86,8 @@ function checkSong(input: string) {
   const song = parseLyrics(input);
   const labels = new Set<string>();
   for (const s of song.sections) {
-    expect(s.stanzas.length).toBeGreaterThan(0);
+    // With no words it is the band's, and has chords.
+    expect(s.stanzas.length || s.chart?.some((l) => l.chords.length)).toBeTruthy();
     for (const st of s.stanzas) {
       expect(st.length).toBeGreaterThan(0);
       for (const l of st) {
@@ -102,7 +103,7 @@ function checkSong(input: string) {
     expect(labels.has(s.label)).toBe(false);
     labels.add(s.label);
     expect(Object.keys(s).sort()).toEqual(
-      s.chords ? ['chords', 'label', 'short', 'stanzas'] : ['label', 'short', 'stanzas'],
+      s.chart ? ['chart', 'label', 'short', 'stanzas'] : ['label', 'short', 'stanzas'],
     );
   }
   for (const l of song.order) expect(labels.has(l)).toBe(true);
@@ -118,7 +119,7 @@ function checkSong(input: string) {
   const p = songFromParsed(song);
   const ids = new Set(p.sections.map((s) => s.id));
   for (const a of p.arrangements) for (const id of a.sectionIds) expect(ids.has(id)).toBe(true);
-  for (const s of p.sections) expect(s.slides.length).toBeGreaterThan(0);
+  for (const s of p.sections) expect(s.slides.length || s.chart?.length).toBeTruthy();
   const cues = expandCues({
     playlist: {
       id: 'pl',

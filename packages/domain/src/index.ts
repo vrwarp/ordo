@@ -4,6 +4,8 @@ export * from './size.ts';
 export * from './cues.ts';
 export * from './ids.ts';
 export * from './lyrics.ts';
+export * from './chords.ts';
+export * from './songChart.ts';
 export * from './defaults.ts';
 export * from './time.ts';
 export * from './countdown.ts';

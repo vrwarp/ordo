@@ -1,5 +1,7 @@
 import {
+  arrangedSections,
   type Arrangement,
+  hasSongChart,
   type MidiTrigger,
   newId,
   type Presentation,
@@ -19,6 +21,8 @@ import {
   shouldShowMidiUi,
   slideMidiTrigger,
 } from '../../components/MidiTriggerPicker.tsx';
+import { Dialog } from '../../components/Dialog.tsx';
+import { SongChart } from '../../components/SongChart.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import {
   authoringArrangement,
@@ -58,6 +62,7 @@ export function SongReflowEditor(props: {
   const [openMidiKey, setOpenMidiKey] = useState<string | null>(null);
   const [showSongInfo, setShowSongInfo] = useState(false);
   const [previewingTitle, setPreviewingTitle] = useState(false);
+  const [showChart, setShowChart] = useState(false);
 
   const hasAnyMidi = useMemo(
     () =>
@@ -319,6 +324,18 @@ export function SongReflowEditor(props: {
           Song info
         </button>
 
+        {hasSongChart(p) && (
+          <button
+            type="button"
+            className="small ghost"
+            onClick={() => setShowChart(true)}
+            data-song-chart-open
+          >
+            <Icon name="notes" size={13} />
+            Chords
+          </button>
+        )}
+
         <button
           type="button"
           className={`small ${p.meta.titleSlide ? 'on' : 'ghost'}`}
@@ -482,6 +499,18 @@ export function SongReflowEditor(props: {
           )}
         </div>
       </div>
+
+      {showChart && (
+        <Dialog title={`Chords of “${p.title}”`} width={720} onClose={() => setShowChart(false)}>
+          <SongChart
+            p={p}
+            steps={arrangedSections(p, activeArrangement.id).map((section, i) => ({
+              key: `${section.id}-${i}`,
+              section,
+            }))}
+          />
+        </Dialog>
+      )}
 
       {showSongInfo && (
         <div

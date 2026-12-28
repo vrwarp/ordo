@@ -1443,13 +1443,31 @@ export const DeckGuides = z.object({
 });
 export type DeckGuides = z.infer<typeof DeckGuides>;
 
+/** A chord of a chart line: before which character of the line it stands. `*text` is said over the words and is no chord. */
+export const SongChord = z.object({ at: z.number().int().min(0).max(2000), c: z.string().min(1).max(60) });
+export type SongChord = z.infer<typeof SongChord>;
+/** A line of a song's chart (songChart.ts): its words when the chords were placed, or bars, a direction, a new key. */
+export const SongLine = z.object({
+  text: z.string().max(2000),
+  chords: z.array(SongChord).max(200),
+  /** Bars to play, and no words. */
+  bars: z.literal(true).optional().catch(undefined),
+  /** A direction that always holds: "Drums in on beat 3". */
+  note: z.string().max(300).optional().catch(undefined),
+  /** The song is in this key from here on. */
+  key: z.string().max(20).optional().catch(undefined),
+});
+export type SongLine = z.infer<typeof SongLine>;
+
 export const Section = z.object({
   id: Id,
   label: z.string().max(MAX.name),
   short: z.string().max(100),
   slides: z.array(Slide).max(5000).default([]),
-  /** Chords per lyric line, kept from ChordPro imports for a future chord view. */
+  /** The names of its chords without their place, from imports before `chart`; nothing reads them. */
   chords: z.array(z.string().max(2000)).max(20_000).optional(),
+  /** Its chords and what else the band reads (prd/16). With no slides: a section only the band sees. */
+  chart: z.array(SongLine).max(2000).optional().catch(undefined),
   /** Optional MIDI trigger fired once when entering this section occurrence (repeats included). */
   midi: MidiTrigger.optional().catch(undefined),
   /** 0.16.0 SO-3: the group colour (ProPresenter), shown on the section chip. */
@@ -1493,6 +1511,10 @@ export const Presentation = z.object({
       copyright: z.string().max(5000).optional(),
       key: z.string().max(50).optional(),
       tempo: z.number().min(0).max(10_000).optional(),
+      /** 4/4, 6/8. */
+      time: z.string().max(20).optional().catch(undefined),
+      /** The capo the chart was written for: a remark, its chords are as they are. */
+      capo: z.number().int().min(1).max(11).optional().catch(undefined),
       tags: z.array(z.string().max(200)).max(200).default([]),
       /**
        * Detailed slides: Pre-rendered or Live (design/29 §1.2), the default of every pre-rendered slide without

@@ -461,6 +461,7 @@ export const PORT_TABLE = {
     spec: 'song-tools.spec.ts',
     what: 'hub without LibreOffice (Split reveal, Convert to song, the bilingual band)',
   },
+  'song-charts': { offset: 26, count: 1, spec: 'song-charts.spec.ts', what: 'hub' },
   // The Electron shell (apps/shell), project electron-shell.
   'electron-shell': {
     offset: 700,

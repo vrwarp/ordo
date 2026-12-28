@@ -43,7 +43,7 @@ const AREAS = [
   ['away', /^e2e\/(venue-|journeys|retreat-)/],
   ['import', /^e2e\/(pptx-|pro7-|svg-media|prerender-moving|bottom-third|sw2-seams)/],
   ['backgrounds', /^e2e\/(generated-backgrounds|bake)/],
-  ['playlists', /^e2e\/(playlist-|loop-|countdown-|item-media|song-tools)/],
+  ['playlists', /^e2e\/(playlist-|loop-|countdown-|item-media|song-)/],
   ['live', /^e2e\//],
 ];
 export const areaOf = (spec) => AREAS.find(([, re]) => re.test(spec))?.[0];

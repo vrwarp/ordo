@@ -283,9 +283,11 @@ import { APP_VERSION } from './index.ts';
 // 0.41.0 for running without the hub (design/42): `service` on live messages, `live.endTaken`, `live.adopt`'s `taken`.
 // Slides taken into a running service, slides shown once and the way back (`take`, `aside`, `back`), fixes kept with it, services sent
 // home (`HeldService`) and pairing an iPad (`rtc.signal`'s `pair`).
+// 0.42.0 for songs with chords (design/43): `Section.chart`, `meta.time` and `meta.capo`, which a 0.41.0 tab would strip when
+// it saves a song.
 const RECORDED = {
-  version: '0.41.0',
-  digest: '77964dca69f6e759ff49ad0bf6b8b2115938f6cfab92a23c7305caa808300036',
+  version: '0.42.0',
+  digest: 'ca818af2c3c0e190ae01ade71302c2f05a246af2e46dd8dbdb64069ff4eb961e',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

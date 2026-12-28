@@ -1,6 +1,8 @@
 import { api } from '@ordo/client';
 import {
   formatSongCredits,
+  keysLike,
+  parseKey,
   parseLyrics,
   type Presentation,
   sectionSlideTexts,
@@ -10,6 +12,7 @@ import { useMemo, useState } from 'react';
 import { keyed } from '../../lib/keys.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Check, NumberField, TextField } from '../../components/fields.tsx';
+import { SongLines } from '../../components/SongChart.tsx';
 import { defaultTheme } from '../../lib/defaultTheme.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -27,6 +30,7 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
   const [copyright, setCopyright] = useState('');
   const [titleSlide, setTitleSlide] = useState(Boolean(general.defaultTitleSlide));
   const [text, setText] = useState('');
+  const [chosenKey, setKey] = useState<string>();
   const [lps, setLps] = useState(general.defaultLinesPerSlide || 2);
   const [busy, setBusy] = useState(false);
   const parsed = useMemo(() => parseLyrics(text), [text]);
@@ -36,10 +40,12 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
     author: author.trim() || parsed.author,
     ccli: ccli.trim() || parsed.ccli,
     copyright: copyright.trim() || parsed.copyright,
-    key: parsed.key,
+    key: chosenKey ?? parsed.key,
     tempo: parsed.tempo,
     tags: [] as string[],
   };
+  const charted = parsed.sections.some((s) => s.chart);
+  const guess = parseKey(parsed.key);
   const creditsPreview = formatSongCredits(effMeta, general.ccliLicense);
 
   const save = async (open: boolean) => {
@@ -51,6 +57,7 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
           author: effMeta.author,
           ccli: effMeta.ccli,
           copyright: effMeta.copyright,
+          key: effMeta.key,
         },
         {
           title: effTitle,
@@ -130,7 +137,7 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
             aria-label="Lyrics"
             autoFocus
             placeholder={
-              'Paste lyrics. Label sections with Verse 1, Chorus, Bridge (or V1, C, B).\nBlank lines split slides.'
+              'Paste lyrics, or a chart: ChordPro, or chords on a line over the words. Label sections with Verse 1, Chorus, Bridge (or V1, C, B).\nBlank lines split slides.'
             }
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -149,12 +156,27 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
             />
           </div>
         </div>
-        <div className="col" style={{ maxHeight: 560, overflow: 'auto', gap: 8 }}>
+        <div className="col" data-song-preview style={{ maxHeight: 560, overflow: 'auto', gap: 8 }}>
           <h4>Preview</h4>
           {parsed.order.length > 0 && (
             <span className="muted small">
               Arrangement: {titleSlide ? `Title · ${parsed.order.join(' · ')}` : parsed.order.join(' · ')}
             </span>
+          )}
+          {charted && parsed.keyGuessed && guess && (
+            <label className="row small" data-key-guess>
+              No key is named. Its chords look like
+              <select
+                aria-label="Key"
+                value={effMeta.key}
+                onChange={(e) => setKey(e.target.value)}
+                style={{ width: 'auto' }}
+              >
+                {keysLike(guess).map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+            </label>
           )}
           {titleSlide && (
             <div style={{ paddingTop: 8, borderTop: '1px solid var(--line)' }}>
@@ -181,7 +203,9 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
           )}
           {parsed.sections.map((s) => (
             <div key={s.label} style={{ paddingTop: 8, borderTop: '1px solid var(--line)' }}>
-              <b>{s.label}</b> <span className="tag">{s.short}</span>
+              <b>{s.label}</b> <span className="tag">{s.short}</span>{' '}
+              {!s.stanzas.length && <span className="muted small">Band only: it is on no screen</span>}
+              {s.chart && <SongLines lines={s.chart} />}
               <div className="grid2" style={{ marginTop: 6 }}>
                 {keyed(sectionSlideTexts(s, lps), (t) => t).map(({ key, value: t }) => (
                   <div

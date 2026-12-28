@@ -1,5 +1,6 @@
+import { guessKey, knowsChord, parseKey } from './chords.ts';
 import { newId } from './ids.ts';
-import type { Presentation, Section, Slide, TextStyle, Box, Theme } from './schemas.ts';
+import type { SongChord, SongLine, Presentation, Section, Slide, TextStyle, Box, Theme } from './schemas.ts';
 import { DEFAULT_THEME } from './defaults.ts';
 
 /** Known section labels and their short forms. Matching is case-insensitive. */
@@ -50,6 +51,10 @@ export const CHORDPRO_SECTION_DIRECTIVES: Record<string, string> = {
   eov: 'end_of_verse',
   sob: 'start_of_bridge',
   eob: 'end_of_bridge',
+  sop: 'start_of_part',
+  eop: 'end_of_part',
+  sog: 'start_of_grid',
+  eog: 'end_of_grid',
   sot: 'start_of_tab',
   eot: 'end_of_tab',
 };
@@ -122,7 +127,7 @@ export type ParsedSection = {
   label: string;
   short: string /** stanzas = blocks separated by blank lines */;
   stanzas: string[][];
-  chords?: string[];
+  chart?: SongLine[];
 };
 export type ParsedSong = {
   title?: string;
@@ -130,15 +135,23 @@ export type ParsedSong = {
   ccli?: string;
   copyright?: string;
   key?: string;
+  /** The key was guessed from the chords, because the file names none. */
+  keyGuessed?: boolean;
   tempo?: number;
+  time?: string;
+  capo?: number;
   sections: ParsedSection[];
   /** Section labels in the order they appeared, used as the default arrangement when it repeats. */
   order: string[];
+  /** The file gave the order itself. */
+  flow?: boolean;
 };
 
-const CHORD_TOKEN = /^[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add)?\d*(?:\/[A-G](?:#|b)?)?$/;
+/** What stands between chords in a line of bars. */
+const BAR_TOKEN = /^(?:[|:.]+\d?>?|[-/%~]+|\(?[x×]\d+\)?|\(?\d+[x×]\)?)$/i;
+const BRACKETED = /\[([^\][]{1,62})\]/g;
 /** Bracketed chords (`[G]`, `[Am7]`) anywhere in the file mark it as a chord chart. */
-const BRACKET_CHORD = /\[[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add)?\d*(?:\/[A-G](?:#|b)?)?\]/;
+const hasBracketChord = (s: string) => [...s.matchAll(BRACKETED)].some((m) => knowsChord(m[1]!));
 
 /**
  * A line made of chord symbols only. A single token (`A`, `Am`) is a lyric unless the file has bracketed
@@ -147,14 +160,91 @@ const BRACKET_CHORD = /\[[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add)?\d*(?:\/[A-G
 export function isChordLine(line: string, chordChart = false): boolean {
   const toks = line.trim().split(/\s+/).filter(Boolean);
   if (toks.length === 0) return false;
-  if (!toks.every((t) => CHORD_TOKEN.test(t) || t === '|' || t === '-')) return false;
-  const chords = toks.filter((t) => CHORD_TOKEN.test(t)).length;
-  return chords >= 2 || chordChart;
+  if (!toks.every((t) => knowsChord(t) || BAR_TOKEN.test(t))) return false;
+  const chords = toks.filter(knowsChord).length;
+  return chords >= 2 || (chords === 1 && (chordChart || toks.some((t) => t.includes('|'))));
 }
+
+/** Tabs as the spaces they show as, so that columns count. */
+function untabbed(s: string): string {
+  if (!s.includes('\t')) return s;
+  let out = '';
+  for (const c of s) out += c === '\t' ? ' '.repeat(8 - (out.length % 8)) : c;
+  return out;
+}
+
+/** A line of words with its chords: spaces are tidied, and each chord stays before the same character. */
+function placed(raw: string, chords: readonly SongChord[]): SongLine {
+  let text = '';
+  /** For each character of `raw`, where it is now. */
+  const now: number[] = [];
+  for (const c of raw) {
+    const space = /\s/.test(c);
+    for (let i = 0; i < c.length; i++) now.push(text.length);
+    if (!space) text += c;
+    else if (text && !text.endsWith(' ')) text += ' ';
+  }
+  text = clip(text.trimEnd(), LYRIC_LINE_MAX);
+  return {
+    text,
+    chords: chords.map(({ at, c }) => ({ at: Math.min(now[at] ?? text.length, text.length), c })),
+  };
+}
+
+/** ChordPro's `[G]words`. What stands in brackets and is no chord is a chord ordo does not know, or `[*said]`. */
+function inlineLine(line: string): SongLine {
+  const chords: SongChord[] = [];
+  let raw = '';
+  let from = 0;
+  for (const m of line.matchAll(/\[([^\]]+)\]/g)) {
+    raw += line.slice(from, m.index);
+    from = m.index + m[0].length;
+    const c = clip(m[1]!.trim(), 60);
+    if (c) chords.push({ at: raw.length, c });
+  }
+  raw += line.slice(from);
+  return placed(raw, chords);
+}
+
+/** A line of chords as it stands over words, by column. A chord over a gap belongs to the word after it. */
+function overWords(chordLine: string, words: string): SongLine {
+  const below = untabbed(words);
+  const chords = [...untabbed(chordLine).matchAll(/\S+/g)]
+    .filter((m) => knowsChord(m[0]))
+    .map((m) => {
+      let at = Math.min(m.index, below.length);
+      while (at < below.length && /\s/.test(below[at]!)) at++;
+      return { at, c: m[0] };
+    });
+  return placed(below, chords);
+}
+
+/** A line of bars: `G | D/F# | Em7`, `[G] / / / [C] / / /`, or a ChordPro grid. */
+function barLine(line: string): SongLine {
+  const chords: SongChord[] = [];
+  let text = '';
+  for (const t of line.replace(BRACKETED, ' $1 ').trim().split(/\s+/)) {
+    if (!t) continue;
+    if (knowsChord(t)) chords.push({ at: text.length, c: t });
+    else text = clip(`${text}${t} `, 1000);
+  }
+  // The space before a chord at the end stays.
+  if (chords.at(-1)?.at !== text.length) text = text.trimEnd();
+  return { text, chords: chords.slice(0, 200), bars: true };
+}
+/** Whether a line has chords in brackets and nothing to sing. */
+const onlyBars = (line: string): boolean =>
+  hasBracketChord(line) &&
+  line
+    .replace(BRACKETED, (_m, c: string) => (knowsChord(c) ? ' ' : ' words '))
+    .trim()
+    .split(/\s+/)
+    .every((t) => !t || BAR_TOKEN.test(t));
 
 /**
  * Parse plain lyrics, SongSelect's lyrics text export, or ChordPro.
- * Chord brackets `[G]` are stripped from lyrics and kept per line in `chords`.
+ * Chords, in brackets or on a line over the words, are taken out of the lyrics and kept with their place in `chart`. A section
+ * with chords and no words stays, for the band only (prd/16 SONG-4).
  *
  * A repeated label (`Chorus` again) repeats the section in `order`; when its lyrics differ from the first
  * occurrence it becomes the next free numbered section (`Chorus 2`) instead.
@@ -162,13 +252,35 @@ export function isChordLine(line: string, chordChart = false): boolean {
 export function parseLyrics(input: string): ParsedSong {
   const lines = normalizeInput(input).split('\n');
   const song: ParsedSong = { sections: [], order: [] };
-  const chordChart = BRACKET_CHORD.test(input);
+  const chordChart = hasBracketChord(input) || lines.some((l) => isChordLine(l));
+  /** `[C]` alone on its line is a chord, unless the file names its sections that way: `[V1]`, `[C]`, `[B]`. */
+  const lettersAreChords =
+    hasBracketChord(input) &&
+    !/^\s*\[(?:V|PC)\d?\]\s*$/m.test(input) &&
+    /[^\]\s]\s*\[|\]\s*[^[\s]/.test(input);
   /** The section being collected; `_repeatOf` is set while re-reading an existing label. */
   type Cur = ParsedSection & { _repeatOf?: ParsedSection; _orderIndex: number; _repeat: number };
   const ctx: { current: Cur | null } = { current: null };
   let stanza: string[] = [];
   let sawDirectiveTitle = false;
+  let sawDirective = false;
+  /** Inside `{start_of_grid}` or `{start_of_tab}`. */
+  let inside: 'grid' | 'tab' | undefined;
+  let flow = '';
+  /** A line of chords that waits for the words under it. */
+  let over: string | undefined;
+  const addChart = (l: SongLine) => {
+    if (!ctx.current) startSection('Intro', 'I');
+    const cur = ctx.current!;
+    cur.chart ??= [];
+    if (cur.chart.length < 2000) cur.chart.push(l);
+  };
+  const letGo = () => {
+    if (over !== undefined) addChart(barLine(over));
+    over = undefined;
+  };
   const flush = () => {
+    letGo();
     if (ctx.current && stanza.length) ctx.current.stanzas.push(stanza);
     stanza = [];
   };
@@ -177,11 +289,26 @@ export function parseLyrics(input: string): ParsedSong {
     const cur = ctx.current;
     if (!cur?._repeatOf) return;
     const existing = cur._repeatOf;
-    if (cur.stanzas.length === 0 || sameStanzas(cur.stanzas, existing.stanzas)) return;
+    const words = cur.stanzas.length > 0;
+    // The chords may stand over a later time only.
+    if (
+      words &&
+      !existing.chart?.some((l) => l.chords.length) &&
+      sameStanzas(cur.stanzas, existing.stanzas) &&
+      cur.chart
+    )
+      existing.chart = cur.chart;
+    if (
+      words ? sameStanzas(cur.stanzas, existing.stanzas) : existing.stanzas.length || sameBars(cur, existing)
+    )
+      return;
     const { base } = splitLabel(existing.label);
     const twin = song.sections.find(
       (sec) =>
-        sec !== existing && splitLabel(sec.label).base === base && sameStanzas(sec.stanzas, cur.stanzas),
+        sec !== existing &&
+        splitLabel(sec.label).base === base &&
+        sameStanzas(sec.stanzas, cur.stanzas) &&
+        (words || sameBars(sec, cur)),
     );
     let label: string;
     if (twin) label = twin.label;
@@ -192,7 +319,7 @@ export function parseLyrics(input: string): ParsedSong {
       );
       const short = parseSectionLabel(label)?.short ?? label;
       const next: ParsedSection = { label, short, stanzas: cur.stanzas };
-      if (cur.chords?.length) next.chords = cur.chords;
+      if (cur.chart?.length) next.chart = cur.chart;
       song.sections.push(next);
     }
     for (let i = 0; i < cur._repeat; i++) song.order[cur._orderIndex + i] = label;
@@ -203,7 +330,7 @@ export function parseLyrics(input: string): ParsedSong {
     const existing = song.sections.find((s) => s.label === label);
     const orderIndex = song.order.length;
     for (let i = 0; i < repeat; i++) song.order.push(label);
-    if (existing && existing.stanzas.length > 0) {
+    if (existing && (existing.stanzas.length > 0 || existing.chart?.length)) {
       ctx.current = {
         label,
         short,
@@ -271,6 +398,8 @@ export function parseLyrics(input: string): ParsedSong {
     const line = raw.trimEnd();
     const dir = parseDirective(line.trim());
     if (dir) {
+      sawDirective = true;
+      letGo();
       const short = CHORDPRO_SECTION_DIRECTIVES[dir.name];
       const key = short ?? dir.name;
       const val = clip(dir.val, LYRIC_META_MAX);
@@ -287,21 +416,51 @@ export function parseLyrics(input: string): ParsedSong {
         song.author = song.author ?? val;
       } else if (key === 'ccli') song.ccli = val;
       else if (key === 'copyright') song.copyright = val;
-      else if (key === 'key') song.key = val;
-      else if (key === 'tempo') {
+      else if (key === 'key') {
+        // A second one inside the song changes the key from there on.
+        const k = song.key && song.sections.length ? keyInLine(val) : undefined;
+        if (k && k !== song.key) addChart({ text: '', chords: [], key: k });
+        else song.key ??= clip(val, 20) || undefined;
+      } else if (key === 'tempo') {
         const bpm = Number(val);
         song.tempo = Number.isFinite(bpm) && bpm > 0 && bpm <= 1000 ? bpm : undefined;
+      } else if (key === 'time') song.time = clip(val, 20) || undefined;
+      else if (key === 'capo') {
+        const fret = Number.parseInt(val, 10);
+        song.capo = fret >= 1 && fret <= 11 ? fret : undefined;
+      } else if (key === 'flow') flow = dir.val;
+      else if (key === 'keychange') {
+        const k = keyInLine(val);
+        if (k) addChart({ text: '', chords: [], key: k });
+      } else if (key === 'direction' || key === 'guitar_comment' || key === 'gc') {
+        if (val) addChart({ text: '', chords: [], note: clip(val, 300) });
+      } else if (key === 'chorus') {
+        if (song.sections.some((s) => s.label === 'Chorus')) startSection('Chorus', 'C');
       } else if (key === 'c' || key === 'comment' || key === 'ci' || key === 'comment_italic') {
         const lbl = parseSectionLabel(val);
         if (lbl) startSection(lbl.label, lbl.short, lbl.repeat);
+        else if (val && ctx.current) addChart({ text: '', chords: [], note: clip(val, 300) });
       } else if (key.startsWith('start_of_')) {
-        startDirectiveSection(key.replace('start_of_', ''), val);
+        const kind = key.replace('start_of_', '');
+        const named = /^label\s*=\s*["'](.*)["']/i.exec(val)?.[1] ?? val;
+        if (kind === 'grid' || kind === 'tab') {
+          inside = kind;
+          const lbl = parseSectionLabel(named);
+          if (lbl) startSection(lbl.label, lbl.short, lbl.repeat);
+        } else startDirectiveSection(kind === 'part' ? named : kind, named);
       } else if (key.startsWith('end_of_')) {
         flush();
+        inside = undefined;
       }
       continue;
     }
-    const label = parseSectionLabel(line);
+    if (inside === 'tab' || (sawDirective && /^\s*#/.test(line))) continue;
+    if (inside === 'grid') {
+      if (line.trim()) addChart(barLine(line));
+      continue;
+    }
+    const alone = /^\s*\[([^\][]+)\]\s*$/.exec(line)?.[1];
+    const label = alone && lettersAreChords && knowsChord(alone) ? null : parseSectionLabel(line);
     if (label) {
       startSection(label.label, label.short, label.repeat);
       continue;
@@ -318,23 +477,46 @@ export function parseLyrics(input: string): ParsedSong {
     if (!ctx.current) startSection('Verse 1', 'V1');
     const cur = ctx.current as unknown as Cur;
     if (isChordLine(line, chordChart)) {
-      cur.chords = [...(cur.chords ?? []), line.trim()];
+      letGo();
+      over = line;
       continue;
     }
-    const chords: string[] = [];
-    const lyric = line.replace(/\[([^\]]+)\]/g, (_m, c: string) => {
-      chords.push(c);
-      return '';
-    });
-    if (chords.length) cur.chords = [...(cur.chords ?? []), chords.join(' ')];
-    const clean = clip(lyric.replace(/\s{2,}/g, ' ').trim(), LYRIC_LINE_MAX);
-    if (!clean) continue;
-    stanza.push(clean);
+    if (onlyBars(line)) {
+      letGo();
+      addChart(barLine(line));
+      continue;
+    }
+    const read = over !== undefined && !hasBracketChord(line) ? overWords(over, line) : inlineLine(line);
+    if (over !== undefined && hasBracketChord(line)) letGo();
+    over = undefined;
+    if (!read.text) {
+      // `[Repeat chorus]` alone says what to do; it is no chord.
+      const said = read.chords.map((c) => c.c.replace(/^\*/, '')).join(' ');
+      if (read.chords.some((c) => knowsChord(c.c))) addChart({ ...read, bars: true });
+      else if (said) addChart({ text: '', chords: [], note: clip(said, 300) });
+      continue;
+    }
+    cur.chart ??= [];
+    if (cur.chart.length < 2000) cur.chart.push(read);
+    stanza.push(read.text);
   }
   flush();
   settle();
-  song.sections = song.sections.filter((s) => s.stanzas.length > 0);
+  // A chart says more than the slides do: chords, bars, a direction, a key. Otherwise the slides are all there is.
+  for (const s of song.sections)
+    if (!s.chart?.some((l) => l.chords.length || l.note || l.key)) delete s.chart;
+  song.sections = song.sections.filter((s) => s.stanzas.length > 0 || s.chart?.some((l) => l.chords.length));
   song.order = song.order.filter((l) => song.sections.some((s) => s.label === l));
+  if (flow) {
+    const order = flowOrder(flow, song.sections);
+    if (order.length) Object.assign(song, { order, flow: true });
+  }
+  if (!song.key) {
+    const k = guessKey(
+      song.sections.flatMap((s) => (s.chart ?? []).flatMap((l) => l.chords.map((c) => c.c))),
+    );
+    if (k) Object.assign(song, { key: k, keyGuessed: true });
+  }
   for (const sec of song.sections) {
     const c = sec as Partial<Cur>;
     delete c._orderIndex;
@@ -360,11 +542,44 @@ function normalizeInput(input: string): string {
 /** A ChordPro directive line `{name}` / `{name: value}` (parsed without backtracking regexes). */
 function parseDirective(t: string): { name: string; val: string } | null {
   if (t.length < 3 || t[0] !== '{' || t[t.length - 1] !== '}') return null;
-  const inner = t.slice(1, -1);
-  const colon = inner.indexOf(':');
-  const name = (colon >= 0 ? inner.slice(0, colon) : inner).trim();
-  if (!name || name.length > 40 || !/^[a-z_]+$/i.test(name)) return null;
-  return { name: name.toLowerCase(), val: colon >= 0 ? inner.slice(colon + 1).trim() : '' };
+  const inner = t.slice(1, -1).trim();
+  let end = 0;
+  while (end < inner.length && end <= 40 && /[a-z_\d]/i.test(inner[end]!)) end++;
+  const name = inner.slice(0, end);
+  const rest = inner.slice(end).trimStart();
+  // `{name: value}`, `{name value}` and `{name}`
+  if (!name || name.length > 40 || !/^[a-z]/i.test(name)) return null;
+  if (rest && rest[0] !== ':' && !/\s/.test(inner[end]!)) return null;
+  const dir = { name: name.toLowerCase(), val: rest.replace(/^:/, '').trim() };
+  if (dir.name !== 'meta') return dir;
+  const [what = '', ...value] = dir.val.split(/\s+/);
+  return { name: what.toLowerCase(), val: value.join(' ') };
+}
+
+const keyInLine = (val: string): string | undefined => (parseKey(val) ? val : undefined);
+
+function sameBars(a: Pick<ParsedSection, 'chart'>, b: Pick<ParsedSection, 'chart'>): boolean {
+  const flat = (s: Pick<ParsedSection, 'chart'>) =>
+    (s.chart ?? []).flatMap((l) => l.chords.map((c) => c.c)).join(' ');
+  return !a.chart?.length || flat(a) === flat(b);
+}
+
+/** WorshipTools' `{flow: V1 C V2 C B C}`: the order by short names. One that names a section the song has not is not used. */
+function flowOrder(flow: string, sections: readonly ParsedSection[]): string[] {
+  const out: string[] = [];
+  for (const t of flow.split(/[\s,]+/).filter(Boolean)) {
+    const l = parseSectionLabel(t);
+    if (!l) return [];
+    const { base, n } = splitLabel(l.label);
+    const hit =
+      sections.find((s) => s.label === l.label) ??
+      (n <= 1
+        ? sections.find((s) => splitLabel(s.label).base === base && splitLabel(s.label).n <= 1)
+        : undefined);
+    if (!hit) return [];
+    for (let i = 0; i < (l.repeat ?? 1) && out.length < 1000; i++) out.push(hit.label);
+  }
+  return out;
 }
 
 /** Split a section's stanzas into slide texts. Stanzas longer than linesPerSlide are chunked. */
@@ -614,13 +829,17 @@ export function songFromParsed(
     label: ps.label,
     short: ps.short,
     slides: sectionSlideTexts(ps, lps).map((t) => lyricSlide(t, theme)),
-    chords: ps.chords,
+    ...(ps.chart ? { chart: ps.chart } : {}),
   }));
   const byLabel = new Map(sections.map((s) => [s.label, s.id]));
   const authoring = sections.map((s) => s.id);
   const orderIds = parsed.order.map((l) => byLabel.get(l)!).filter(Boolean);
   const arrangements = [
-    { id: newId(), name: 'Default', sectionIds: orderIds.length > authoring.length ? orderIds : authoring },
+    {
+      id: newId(),
+      name: 'Default',
+      sectionIds: orderIds.length > authoring.length || parsed.flow ? orderIds : authoring,
+    },
   ];
   return {
     id: newId(),
@@ -633,6 +852,8 @@ export function songFromParsed(
       copyright: parsed.copyright,
       key: parsed.key,
       tempo: parsed.tempo,
+      ...(parsed.time ? { time: parsed.time } : {}),
+      ...(parsed.capo ? { capo: parsed.capo } : {}),
       ...(opts.titleSlide ? { titleSlide: true } : {}),
       tags: [],
     },
