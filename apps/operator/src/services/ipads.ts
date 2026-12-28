@@ -1,5 +1,5 @@
 import { JsonStore } from '@ordo/cache';
-import { canPair, newPeerId, newPeerKey, PeerLink, readCode } from '@ordo/client/peerLink.ts';
+import { canPair, newPeerId, newPeerKey, PeerLink, type PeerWho, readCode } from '@ordo/client/peerLink.ts';
 import type { PairSignal } from '@ordo/protocol';
 import { type Ipad, type SeenIpad, useIpads } from '../state/ipads.ts';
 import { useLibrary } from '../state/library.ts';
@@ -25,6 +25,7 @@ export class Ipads {
   /** Offers on their way through the hub, by device. */
   private asked = new Map<string, { link: PeerLink; at: number }>();
   private shown?: PeerLink;
+  private answerAsk?: (key: string | undefined) => void;
   private timer: ReturnType<typeof setInterval>;
   private offLive: () => void;
   private ctl: Controller;
@@ -145,11 +146,38 @@ export class Ipads {
     });
   }
 
-  private link(): PeerLink {
+  /** "May it follow?": the person's answer. The key goes over the connection, which is with the iPad whose code was read. */
+  async letIn(yes: boolean): Promise<void> {
+    const { asking } = useIpads.getState();
+    const answer = this.answerAsk;
+    this.answerAsk = undefined;
+    useIpads.setState({ asking: undefined });
+    if (!asking || !answer) return;
+    if (!yes) return answer(undefined);
+    const { number: _, ...seen } = asking;
+    const key = newPeerKey();
+    this.kept.ipads[seen.device] = { ...seen, key };
+    await this.save();
+    answer(key);
+  }
+
+  private link(byCode = false): PeerLink {
     const link: PeerLink = new PeerLink({
       me: this.kept.booth,
       keyOf: async (d) => this.kept.ipads[d]?.key,
-      onState: () => {
+      ...(byCode
+        ? {
+            ask: (device: string, who: PeerWho, number: string) =>
+              new Promise<string | undefined>((answer) => {
+                if (this.shown !== link) return answer(undefined);
+                this.answerAsk = answer;
+                useIpads.setState({ asking: { device, ...who, number }, codeError: undefined });
+              }),
+          }
+        : {}),
+      onState: (s) => {
+        // It went away before anybody had answered.
+        if (s === 'off' && this.shown === link && useIpads.getState().asking) void this.letIn(false);
         if (link.other && this.links.get(link.other) === link) this.tell();
       },
       onProven: (device) => {
@@ -163,7 +191,7 @@ export class Ipads {
       },
       onStranger: () => {
         if (this.shown !== link) return;
-        useIpads.setState({ codeError: 'That iPad is not paired with this computer.' });
+        useIpads.setState({ codeError: 'That iPad was not let in.' });
         void this.showCode();
       },
     });
@@ -185,7 +213,7 @@ export class Ipads {
   /** A code for the next iPad: each is good for one. */
   async showCode(): Promise<void> {
     if (this.shown && !this.shown.proven) this.shown.close();
-    const link = this.link();
+    const link = this.link(true);
     this.shown = link;
     const code = await link.offer();
     if (this.shown === link) useIpads.setState({ code });
@@ -194,6 +222,7 @@ export class Ipads {
   hideCode(): void {
     if (this.shown && !this.shown.proven) this.shown.close();
     this.shown = undefined;
+    void this.letIn(false);
     useIpads.setState({ code: undefined, codeError: undefined, met: undefined });
   }
 
@@ -201,15 +230,12 @@ export class Ipads {
   async read(text: string): Promise<boolean> {
     const code = readCode(text);
     if (!code?.to || !this.shown) return false;
-    const known = !!this.kept.ipads[code.from];
-    if (known && (await this.shown.accept(code))) {
+    if (await this.shown.accept(code)) {
       useIpads.setState({ codeError: undefined });
       return true;
     }
     useIpads.setState({
-      codeError: known
-        ? 'That was the answer to an earlier code. Hold the iPad to this one again.'
-        : 'That iPad is not paired with this computer.',
+      codeError: 'That was the answer to an earlier code. Hold the iPad to this one again.',
     });
     return false;
   }

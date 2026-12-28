@@ -25,7 +25,13 @@ export class Follow {
     port: (booth: string, port: MessagePort) => void;
     changed: () => void;
     lectern: () => boolean;
+    outputId: () => string;
   };
+
+  /** The booth's person is asked whether this page may follow; the number is on both screens. */
+  asking?: string;
+  /** They said no. */
+  refused = false;
 
   constructor(o: Follow['o']) {
     this.o = { ...o, on: o.on && canPair() };
@@ -35,6 +41,11 @@ export class Follow {
   /** A booth has paired with this page: from then on it is expected to follow one. */
   get paired(): boolean {
     return this.o.on && Object.keys(this.kept.booths).length > 0;
+  }
+
+  /** This page could follow a booth: it is not one of a booth's own windows, and the browser can do it. */
+  get able(): boolean {
+    return this.o.on;
   }
 
   private async load(): Promise<void> {
@@ -83,12 +94,13 @@ export class Follow {
     if ('code' in a) this.o.send({ k: 'answer', device: this.kept.device, booth: p.booth, code: a.code });
   }
 
-  /** The answer to a booth's code: sent through the hub, shown to the booth's camera, or said to its microphone. */
-  async answer(text: string): Promise<CodeAnswer> {
+  /** The answer to a booth's code: sent through the hub, shown to the booth's camera, or said to its microphone. `inPerson`: somebody
+   * holds this page to the booth's computer, which may then let it in although the two never met. */
+  async answer(text: string, inPerson = false): Promise<CodeAnswer> {
     await this.loaded;
     const offer = readCode(text);
     if (!offer || offer.to) return { error: 'This is not a code from Booth.' };
-    if (!this.kept.booths[offer.from])
+    if (!inPerson && !this.kept.booths[offer.from])
       return {
         error:
           'This iPad is not paired with that computer. Pair them where the hub is, in “Run without the hub”.',
@@ -96,7 +108,30 @@ export class Follow {
     const link = new PeerLink({
       me: this.kept.device,
       keyOf: async (b) => (b === offer.from ? this.kept.booths[b] : undefined),
-      onState: () => this.o.changed(),
+      onState: (s) => {
+        if (s === 'off' && this.answered.get(offer.from) === link) this.asking = undefined;
+        this.o.changed();
+      },
+      ...(inPerson
+        ? {
+            take: {
+              who: { outputId: this.o.outputId(), ...(this.o.lectern() ? { lectern: true } : {}) },
+              onAsking: (number: string) => {
+                this.asking = number;
+                this.refused = false;
+                this.o.changed();
+              },
+              onKey: async (booth: string, key: string) => {
+                this.asking = undefined;
+                this.kept.booths[booth] = key;
+                await this.save();
+              },
+              onRefused: () => {
+                this.refused = true;
+              },
+            },
+          }
+        : {}),
       onProven: (booth) => {
         const old = this.links.get(booth);
         this.links.set(booth, link);
@@ -107,6 +142,8 @@ export class Follow {
     const before = this.answered.get(offer.from);
     if (before && !before.proven) before.close();
     this.answered.set(offer.from, link);
+    this.asking = undefined;
+    this.refused = false;
     try {
       return { code: await link.answer(offer) };
     } catch (e) {

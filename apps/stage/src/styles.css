@@ -685,6 +685,15 @@ body:has([data-lectern-view]) .fs-prompt {
 .connect-ways b {
   font-size: 21px;
 }
+.connect-asking b {
+  display: block;
+  margin-top: 8px;
+  font-size: 44px;
+  letter-spacing: 0.15em;
+}
+.out-of-date.quiet {
+  background: #1f2937;
+}
 .connect-check {
   display: flex;
   flex-wrap: wrap;

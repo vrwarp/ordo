@@ -2,6 +2,7 @@ import { writeCode } from '@ordo/client/pairCode.ts';
 import { levelShower } from '@ordo/client/soundLevel.ts';
 import { openTalk, type Talk } from '@ordo/client/soundTalk.ts';
 import { useEffect, useRef, useState } from 'react';
+import { Asking } from './Asking.tsx';
 import type { StageHost } from './host.ts';
 
 const SAYS = {
@@ -41,7 +42,7 @@ export default function ConnectSound({
         if (code.to || gone || answering) return;
         answering = true;
         setNow('answers');
-        void host.follow.answer(writeCode(code)).then(async (a) => {
+        void host.follow.answer(writeCode(code), true).then(async (a) => {
           if (gone) return;
           setError('error' in a ? a.error : undefined);
           if ('code' in a) await mine?.say(a.code);
@@ -98,6 +99,7 @@ export default function ConnectSound({
           {SAYS[now]}
         </p>
       )}
+      <Asking host={host} />
       {error && <p role="alert">{error}</p>}
       <div className="connect-two">
         <button type="button" onClick={onBack}>

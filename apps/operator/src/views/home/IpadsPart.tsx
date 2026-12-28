@@ -11,7 +11,7 @@ const IpadSound = lazy(() => import('./IpadSound.tsx'));
 
 /** In "Run without the hub": the iPads that follow this computer, those that could, and the code for one that was lost. */
 export function IpadsPart() {
-  const { known, strangers, state } = useIpads();
+  const { known, strangers, state, asking } = useIpads();
   const connected = useLive((s) => s.hubConnected);
   const [how, setHow] = useState<'ask' | 'code' | 'sound'>();
   useEffect(() => {
@@ -56,16 +56,30 @@ export function IpadsPart() {
         ))}
         {!mine.length && !others.length && (
           <li className="muted">
-            {connected
-              ? 'Open the stage page on an iPad, and it shows up here.'
-              : 'None. An iPad is added while the hub is there.'}
+            {connected ? 'Open the stage page on an iPad, and it shows up here.' : 'None yet.'}
           </li>
         )}
       </ul>
-      {lost && !how && (
+      {(lost || !connected) && !how && (
         <button type="button" data-ipad-connect onClick={() => setHow('ask')}>
           Connect an iPad…
         </button>
+      )}
+      {asking && (
+        <div className="ipad-ask" role="alert" data-ipad-asking={asking.number}>
+          <p>
+            May this iPad follow this computer? Its screen shows the same number: <b>{asking.number}</b>
+          </p>
+          <p className="muted">{ipadName(asking)}</p>
+          <div className="ipad-how">
+            <button type="button" className="primary" onClick={() => void ipads()?.letIn(true)}>
+              Let it follow
+            </button>
+            <button type="button" className="ghost" onClick={() => void ipads()?.letIn(false)}>
+              No
+            </button>
+          </div>
+        </div>
       )}
       {how === 'ask' && (
         <div className="ipad-code">

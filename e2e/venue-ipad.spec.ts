@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { go } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { shows } from './roomshelpers.ts';
-import { cuesSeen, inOneRoom, playlist, songs, Venue, watchScreen } from './venue.ts';
+import { cuesSeen, inOneRoom, looksAt, playlist, songs, Venue, watchScreen } from './venue.ts';
 
 /** iPads that follow the booth without the hub (design/42 step 12), between browsers that share nothing but a network. */
 
@@ -168,6 +168,60 @@ test('T12.5 an iPad that was reloaded is introduced by sound, at the second try'
   }
 });
 
+test('T12.6 an iPad that never met the booth is let in at the retreat, by sound, and comes back by itself later', async () => {
+  const { v, l, id } = await retreat(5);
+  try {
+    const ipad = await v.ipad();
+    await ipad.stored();
+    await l.getReady();
+    await v.internet.cut();
+    await l.sees('away');
+    const out = await l.launch();
+    await l.openPlaylist(id);
+    await l.goLive('here');
+    await go(l.page);
+    await shows(out, 0);
+    await expect(ipad.lost()).toContainText('No connection to the hub', { timeout: 30_000 });
+
+    await inOneRoom(l.page, ipad.page);
+    await ipad.connect('By sound');
+    await expect(ipad.page.locator('[data-sound="listens"]')).toBeVisible();
+    await l.openReady();
+    await l.page.locator('[data-ipad-connect]').click();
+    await l.page.locator('[data-ipad-sound]').click();
+    await l.page.locator('[data-ipad-start]').click();
+    const ask = l.page.locator('[data-ipad-asking]');
+    await expect(ask).toBeVisible({ timeout: 60_000 });
+    const number = (await ask.getAttribute('data-ipad-asking'))!;
+    expect(number).toMatch(/^\d{4}$/);
+    await expect(ipad.page.locator('[data-asking]')).toContainText(number);
+    // Nothing goes to it until somebody has said yes, however long that takes.
+    await l.page.waitForTimeout(16_000);
+    await expect(l.page.locator('[data-ipad-sounds]')).toHaveAttribute('data-ipad-sounds', 'person');
+    expect(await ipad.words()).toBe('');
+    await ask.getByRole('button', { name: 'Let it follow' }).click();
+    await expect(l.page.locator('[data-ipad-sounds]')).toHaveAttribute('data-ipad-sounds', 'met');
+    await ipad.shows(LINES[0]!);
+    await l.page.keyboard.press('Escape');
+    await go(l.page);
+    await shows(out, 1);
+    await ipad.shows(LINES[1]!, 3000);
+
+    // From now on it is one of this booth's: a reload needs a code, and nobody is asked; at church, not even that.
+    await ipad.page.waitForTimeout(2000);
+    await ipad.page.reload();
+    await expect(ipad.lost()).toContainText('Out of date', { timeout: 10_000 });
+    await l.introduce(ipad);
+    await ipad.shows(LINES[1]!);
+    await v.internet.restore();
+    await l.openReady();
+    await expect(l.page.locator('[data-ipad]')).toHaveAttribute('data-state', 'follows', { timeout: 60_000 });
+    await expect(l.page.locator('[data-ipad]')).toHaveCount(1);
+  } finally {
+    await v.close();
+  }
+});
+
 test('T12.3 an iPad that is not paired gets nothing, and what a paired one says changes nothing', async () => {
   const { v, l, id } = await retreat(2);
   try {
@@ -186,14 +240,24 @@ test('T12.3 an iPad that is not paired gets nothing, and what a paired one says 
     await mine.shows(LINES[0]!);
 
     expect(await stranger.words()).toBe('');
-    expect((await stranger.telemetry()).bus).toBe('none');
-    // It reads the booth's code all the same, and is told why that does not help.
+    await expect.poll(async () => (await stranger.telemetry()).bus, { timeout: 30_000 }).toBe('none');
+    expect(await stranger.words()).toBe('');
+    // Nobody can let it in but the person at the booth, who says no.
+    await expect(stranger.lost()).toContainText('No connection to the hub', { timeout: 30_000 });
     await l.openReady();
     await expect(l.page.locator('[data-ipad]')).toHaveCount(1);
     await mine.page.reload();
     await expect(mine.lost()).toBeVisible({ timeout: 10_000 });
     await l.page.locator('[data-ipad-connect]').click({ timeout: 20_000 });
     await l.page.locator('[data-ipad-code]').click();
+    await stranger.connect('With a code');
+    await looksAt(stranger.page, l.page);
+    await looksAt(l.page, stranger.page);
+    await expect(l.page.locator('[data-ipad-asking]')).toBeVisible({ timeout: 20_000 });
+    await l.page.locator('[data-ipad-asking]').getByRole('button', { name: 'No' }).click();
+    await expect(stranger.page.getByRole('alert').filter({ hasText: 'did not let' })).toBeVisible();
+    await expect(l.page.locator('[data-ipad]')).toHaveCount(1);
+    expect(await stranger.words()).toBe('');
     const code = l.page.locator('[data-qr]');
     await expect(code).toBeVisible({ timeout: 20_000 });
     const text = (await code.getAttribute('data-qr'))!;

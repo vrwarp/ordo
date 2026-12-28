@@ -1,6 +1,7 @@
 import { QR_QUIET, qrMatrix, qrPath } from '@ordo/client/qr.ts';
 import { scanCodes } from '@ordo/client/scan.ts';
 import { useEffect, useRef, useState } from 'react';
+import { Asking } from './Asking.tsx';
 import type { StageHost } from './host.ts';
 
 function QrCode({ text, label }: { text: string; label: string }) {
@@ -44,7 +45,7 @@ export default function ConnectCode({
     const scan = scanCodes(
       el,
       (text) =>
-        void host.follow.answer(text).then((a) => {
+        void host.follow.answer(text, true).then((a) => {
           if (gone) return;
           if ('code' in a) setCode(a.code);
           setError('error' in a ? a.error : undefined);
@@ -82,6 +83,7 @@ export default function ConnectCode({
         <video ref={video} aria-label="Camera" />
         {code && <QrCode text={code} label="This iPad’s code" />}
       </div>
+      <Asking host={host} />
       {error && <p role="alert">{error}</p>}
       <div className="connect-two">
         <button type="button" onClick={onBack}>
