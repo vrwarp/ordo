@@ -151,7 +151,7 @@ describe('SlideGrid continuous playlist scroll', () => {
     expect(s2.scrollToItem?.req).toBeGreaterThan(req1!);
   });
 
-  it('renders loop subtitle, LOOPING status pill, progress bar, wrap badge, and armed next-item border', async () => {
+  it('renders loop subtitle, LOOPING status pill, progress bar, wrap badge, and the NEXT badge on the armed next item', async () => {
     const { initialState, reduce, reduceAll } = await import('@ordo/live-state');
     const { useLive } = await import('../src/state/live.ts');
     const loopPres = Presentation.parse({
@@ -244,6 +244,7 @@ describe('SlideGrid continuous playlist scroll', () => {
       // Cue 2 (first slide of p1) is armed while cue 0 (first slide of loop) is live
       expect(liveState.armed).toBe(2);
       expect(out).toContain('class="thumb armed');
+      expect(out.match(/class="next-badge"/g)).toHaveLength(1);
 
       // Clearing the slide layer stops autoAdvance and hides LOOPING while keeping ON AIR
       const cleared = reduce(liveState, { k: 'clear', layer: 'slide', at: 2000 });
