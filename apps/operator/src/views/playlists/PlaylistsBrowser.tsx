@@ -434,12 +434,6 @@ export function PlaylistsBrowser({
                 <Icon name="plus" size={14} />
                 Create your first playlist
               </button>
-              {onPast && (
-                <button type="button" className="ghost" onClick={onPast}>
-                  <Icon name="clock" size={13} />
-                  Past services…
-                </button>
-              )}
             </div>
           </div>
         ) : filtered.length === 0 && (!tree || tree.folders.length === 0) ? (

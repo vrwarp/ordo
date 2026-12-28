@@ -68,7 +68,7 @@ export function AddItemsPopover({
   const [showActionBar, setShowActionBar] = useState(false);
   const [action, setAction] = useState<ActionId>('clearAll');
 
-  usePopupOf(popRef, anchorRef, open, onClose);
+  usePopupOf(popRef, anchorRef, open && !counting && !pickerPresId, onClose);
 
   const pres = useMemo(() => new Map(lib.presentations.map((p) => [p.id, p])), [lib.presentations]);
   const media = useMemo(() => new Map(lib.media.map((m) => [m.id, m])), [lib.media]);
@@ -154,394 +154,411 @@ export function AddItemsPopover({
     onAdd([{ id: newId(), kind: 'media', mediaId: m.id, loop: m.loop, onEnd: 'hold' }]);
   };
 
-  if (!open) return null;
+  if (!open && !counting && !pickerPres) return null;
 
   return (
     <>
-      {createPortal(
-        <div
-          ref={popRef}
-          className="add-popover add-items"
-          role="dialog"
-          aria-label={title}
-          data-keys="off"
-          data-add-popover
-          style={{ position: 'fixed', left: pos.left, top: pos.top }}
-        >
-          <div className="add-pop-head">
-            <div className="row" style={{ gap: 8 }}>
-              <span className="bold small ellipsis grow">{title}</span>
-              <SegmentedControl<PopoverTab>
-                size="xs"
-                ariaLabel="Insert item type"
-                value={tab}
-                onChange={setTab}
-                options={[
-                  { value: 'presentation', label: 'Slides' },
-                  { value: 'media', label: 'Media' },
-                ]}
-              />
-              <button type="button" className="ghost icon-btn" onClick={onClose} aria-label="Close">
-                <Icon name="close" size={12} />
-              </button>
-            </div>
-            <div className="row" style={{ position: 'relative' }}>
-              <Icon
-                name="search"
-                size={13}
-                className="muted"
-                style={{ position: 'absolute', left: 9, pointerEvents: 'none' }}
-              />
-              <input
-                ref={searchRef}
-                className="grow"
-                placeholder={tab === 'media' ? 'Search media…' : 'Search title, lyrics, CCLI, tag…'}
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                style={{ paddingLeft: 28, paddingRight: q ? 24 : undefined }}
-              />
-              {q && (
-                <button
-                  type="button"
-                  className="ghost icon-btn"
-                  style={{ position: 'absolute', right: 2 }}
-                  onClick={() => setQ('')}
-                  aria-label="Clear search"
-                >
-                  <Icon name="close" size={11} />
+      {open &&
+        createPortal(
+          <div
+            ref={popRef}
+            className="add-popover add-items"
+            role="dialog"
+            aria-label={title}
+            data-keys="off"
+            data-add-popover
+            style={{ position: 'fixed', left: pos.left, top: pos.top }}
+          >
+            <div className="add-pop-head">
+              <div className="row" style={{ gap: 8 }}>
+                <span className="bold small ellipsis grow">{title}</span>
+                <SegmentedControl<PopoverTab>
+                  size="xs"
+                  ariaLabel="Insert item type"
+                  value={tab}
+                  onChange={setTab}
+                  options={[
+                    { value: 'presentation', label: 'Slides' },
+                    { value: 'media', label: 'Media' },
+                  ]}
+                />
+                <button type="button" className="ghost icon-btn" onClick={onClose} aria-label="Close">
+                  <Icon name="close" size={12} />
                 </button>
-              )}
+              </div>
+              <div className="row" style={{ position: 'relative' }}>
+                <Icon
+                  name="search"
+                  size={13}
+                  className="muted"
+                  style={{ position: 'absolute', left: 9, pointerEvents: 'none' }}
+                />
+                <input
+                  ref={searchRef}
+                  className="grow"
+                  placeholder={tab === 'media' ? 'Search media…' : 'Search title, lyrics, CCLI, tag…'}
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  style={{ paddingLeft: 28, paddingRight: q ? 24 : undefined }}
+                />
+                {q && (
+                  <button
+                    type="button"
+                    className="ghost icon-btn"
+                    style={{ position: 'absolute', right: 2 }}
+                    onClick={() => setQ('')}
+                    aria-label="Clear search"
+                  >
+                    <Icon name="close" size={11} />
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
 
-          {!forLoop && (
-            <div className="add-pop-struct">
-              <span className="muted xs">Insert:</span>
-              {headerAddEntry() && (
+            {!forLoop && (
+              <div className="add-pop-struct">
+                <span className="muted xs">Insert:</span>
+                {headerAddEntry() && (
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => {
+                      onAdd([newHeader('Header')]);
+                      onClose();
+                    }}
+                  >
+                    Add header
+                  </button>
+                )}
+                {onAddLoop && (
+                  <>
+                    <button
+                      type="button"
+                      className="small"
+                      title="A loop with music and a countdown to the service"
+                      onClick={() => {
+                        onAddLoop('before');
+                        onClose();
+                      }}
+                    >
+                      <Icon name="music" size={12} />
+                      Add Pre-service
+                    </button>
+                    <button
+                      type="button"
+                      className="small"
+                      title="A loop with music for when the service is over"
+                      onClick={() => {
+                        onAddLoop('after');
+                        onClose();
+                      }}
+                    >
+                      <Icon name="music" size={12} />
+                      Add Post-service
+                    </button>
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => {
+                        onAddLoop();
+                        onClose();
+                      }}
+                    >
+                      <Icon name="loop" size={12} />
+                      Add loop
+                    </button>
+                  </>
+                )}
+                {onCopyLoop && (
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => {
+                      onClose();
+                      onCopyLoop();
+                    }}
+                  >
+                    <Icon name="copy" size={12} />
+                    Copy loop…
+                  </button>
+                )}
                 <button
                   type="button"
                   className="small"
                   onClick={() => {
-                    onAdd([newHeader('Header')]);
+                    setCounting(true);
                     onClose();
                   }}
                 >
-                  Add header
+                  <Icon name="timer" size={12} />
+                  Countdown…
                 </button>
-              )}
-              {onAddLoop && (
-                <>
-                  <button
-                    type="button"
-                    className="small"
-                    title="A loop with music and a countdown to the service"
-                    onClick={() => {
-                      onAddLoop('before');
-                      onClose();
-                    }}
-                  >
-                    <Icon name="music" size={12} />
-                    Add Pre-service
-                  </button>
-                  <button
-                    type="button"
-                    className="small"
-                    title="A loop with music for when the service is over"
-                    onClick={() => {
-                      onAddLoop('after');
-                      onClose();
-                    }}
-                  >
-                    <Icon name="music" size={12} />
-                    Add Post-service
-                  </button>
-                  <button
-                    type="button"
-                    className="small"
-                    onClick={() => {
-                      onAddLoop();
-                      onClose();
-                    }}
-                  >
-                    <Icon name="loop" size={12} />
-                    Add loop
-                  </button>
-                </>
-              )}
-              {onCopyLoop && (
                 <button
                   type="button"
                   className="small"
                   onClick={() => {
+                    onAdd([{ id: newId(), kind: 'timer', timer: { kind: 'elapsed' } }]);
                     onClose();
-                    onCopyLoop();
                   }}
                 >
-                  <Icon name="copy" size={12} />
-                  Copy loop…
+                  <Icon name="clock" size={12} />
+                  Elapsed timer
                 </button>
-              )}
-              <button type="button" className="small" onClick={() => setCounting(true)}>
-                <Icon name="timer" size={12} />
-                Countdown…
-              </button>
-              <button
-                type="button"
-                className="small"
-                onClick={() => {
-                  onAdd([{ id: newId(), kind: 'timer', timer: { kind: 'elapsed' } }]);
-                  onClose();
-                }}
-              >
-                <Icon name="clock" size={12} />
-                Elapsed timer
-              </button>
-              <button
-                type="button"
-                className={`small${showActionBar ? ' on' : ''}`}
-                onClick={() => setShowActionBar((v) => !v)}
-              >
-                <Icon name="action" size={12} />
-                Action
-              </button>
-              {showActionBar && (
-                <div className="row" style={{ width: '100%', gap: 6, marginTop: 4 }}>
-                  <Select value={action} options={ACTIONS} onChange={setAction} style={{ flex: 1 }} />
-                  <button
-                    type="button"
-                    className="primary small"
-                    onClick={() => {
-                      onAdd([{ id: newId(), kind: 'action', action }]);
-                      setShowActionBar(false);
-                      onClose();
-                    }}
-                  >
-                    Add action
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
+                <button
+                  type="button"
+                  className={`small${showActionBar ? ' on' : ''}`}
+                  onClick={() => setShowActionBar((v) => !v)}
+                >
+                  <Icon name="action" size={12} />
+                  Action
+                </button>
+                {showActionBar && (
+                  <div className="row" style={{ width: '100%', gap: 6, marginTop: 4 }}>
+                    <Select value={action} options={ACTIONS} onChange={setAction} style={{ flex: 1 }} />
+                    <button
+                      type="button"
+                      className="primary small"
+                      onClick={() => {
+                        onAdd([{ id: newId(), kind: 'action', action }]);
+                        setShowActionBar(false);
+                        onClose();
+                      }}
+                    >
+                      Add action
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
-          <div className="add-pop-list">
-            <VirtualList
-              items={results}
-              style={{ flex: 1, minHeight: 220 }}
-              rowHeight={(d) =>
-                d.kind === 'presentation' && expandedId === d.id
-                  ? slidePreviewRollHeight(pres.get(d.id), true)
-                  : d.kind === 'presentation' && ownerText(accessTo(lib, 'presentations', d.id))
-                    ? 44
-                    : 34
-              }
-              rowClass={(d) => (d.kind === 'presentation' && expandedId === d.id ? 'expanded' : '')}
-              keyOf={(d) => d.id}
-              onRowDoubleClick={(d) => {
-                if (d.kind === 'presentation') {
-                  const p = pres.get(d.id);
-                  if (p) handleAddPresentation(p);
-                } else {
-                  const m = media.get(d.id);
-                  if (m) addMedia(m);
+            <div className="add-pop-list">
+              <VirtualList
+                items={results}
+                style={{ flex: 1, minHeight: 220 }}
+                rowHeight={(d) =>
+                  d.kind === 'presentation' && expandedId === d.id
+                    ? slidePreviewRollHeight(pres.get(d.id), true)
+                    : d.kind === 'presentation' && ownerText(accessTo(lib, 'presentations', d.id))
+                      ? 44
+                      : 34
                 }
-              }}
-              onRowContextMenu={(e, d) => {
-                if (d.kind === 'presentation') {
-                  const p = pres.get(d.id);
-                  if (!p) return;
-                  const isExpanded = expandedId === p.id;
+                rowClass={(d) => (d.kind === 'presentation' && expandedId === d.id ? 'expanded' : '')}
+                keyOf={(d) => d.id}
+                onRowDoubleClick={(d) => {
+                  if (d.kind === 'presentation') {
+                    const p = pres.get(d.id);
+                    if (p) handleAddPresentation(p);
+                  } else {
+                    const m = media.get(d.id);
+                    if (m) addMedia(m);
+                  }
+                }}
+                onRowContextMenu={(e, d) => {
+                  if (d.kind === 'presentation') {
+                    const p = pres.get(d.id);
+                    if (!p) return;
+                    const isExpanded = expandedId === p.id;
+                    openContextMenu(
+                      e,
+                      [
+                        { label: 'Add to playlist', onSelect: () => handleAddPresentation(p) },
+                        ...(p.arrangements.length > 1
+                          ? [
+                              {
+                                kind: 'submenu' as const,
+                                label: 'Add with arrangement',
+                                items: p.arrangements.map((a) => ({
+                                  label: a.name,
+                                  onSelect: () => addPresentation(p, a.id),
+                                })),
+                              },
+                            ]
+                          : []),
+                        { kind: 'separator' },
+                        {
+                          label: isExpanded ? 'Collapse slide preview' : 'Preview slides',
+                          onSelect: () => setExpandedId(isExpanded ? null : p.id),
+                        },
+                        {
+                          label: deckLink(lib, p.id) === 'view' ? 'View presentation…' : 'Edit presentation…',
+                          onSelect: () => {
+                            onClose();
+                            navigate(`#/edit/${p.id}`);
+                          },
+                        },
+                      ],
+                      { ariaLabel: `${p.title} actions` },
+                    );
+                    return;
+                  }
+                  const m = media.get(d.id);
+                  if (!m) return;
                   openContextMenu(
                     e,
                     [
-                      { label: 'Add to playlist', onSelect: () => handleAddPresentation(p) },
-                      ...(p.arrangements.length > 1
-                        ? [
-                            {
-                              kind: 'submenu' as const,
-                              label: 'Add with arrangement',
-                              items: p.arrangements.map((a) => ({
-                                label: a.name,
-                                onSelect: () => addPresentation(p, a.id),
-                              })),
-                            },
-                          ]
-                        : []),
-                      { kind: 'separator' },
                       {
-                        label: isExpanded ? 'Collapse slide preview' : 'Preview slides',
-                        onSelect: () => setExpandedId(isExpanded ? null : p.id),
-                      },
-                      {
-                        label: deckLink(lib, p.id) === 'view' ? 'View presentation…' : 'Edit presentation…',
-                        onSelect: () => {
-                          onClose();
-                          navigate(`#/edit/${p.id}`);
-                        },
+                        label: 'Add to playlist',
+                        disabled: m.state !== 'ready',
+                        onSelect: () => addMedia(m),
                       },
                     ],
-                    { ariaLabel: `${p.title} actions` },
+                    { ariaLabel: `${m.name} actions` },
                   );
-                  return;
-                }
-                const m = media.get(d.id);
-                if (!m) return;
-                openContextMenu(
-                  e,
-                  [{ label: 'Add to playlist', disabled: m.state !== 'ready', onSelect: () => addMedia(m) }],
-                  { ariaLabel: `${m.name} actions` },
-                );
-              }}
-              render={(d) => {
-                const alreadyIn = inPlaylistIds.has(d.id);
-                if (d.kind === 'presentation') {
-                  const p = pres.get(d.id);
-                  if (!p) return null;
-                  const isExpanded = expandedId === p.id;
-                  return (
-                    <>
-                      <div
-                        className="row"
-                        style={{ alignItems: 'center', gap: 6, width: '100%', minHeight: 30 }}
-                      >
-                        <button
-                          type="button"
-                          className="ghost icon-btn"
-                          style={{ width: 20, height: 20, minHeight: 20 }}
-                          {...ownClicks}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setExpandedId(isExpanded ? null : p.id);
-                          }}
-                          title={isExpanded ? 'Collapse preview' : 'Preview slides'}
-                          aria-label={isExpanded ? 'Collapse preview' : 'Preview slides'}
-                        >
-                          <Icon name={isExpanded ? 'chevronDown' : 'chevronRight'} size={11} />
-                        </button>
-                        <Icon
-                          name={playlistItemIconName('presentation', p.kind)}
-                          size={12}
-                          className="muted"
-                        />
-                        <span
-                          className="col grow"
-                          style={{ gap: 0, minWidth: 0 }}
-                          title={`${p.title} (${itemKindLabel('presentation', p)}): click + or double-click to add`}
-                        >
-                          <span className="ellipsis">{p.title}</span>
-                          <OwnerLine access={accessTo(lib, 'presentations', p.id)} />
-                        </span>
-                        {alreadyIn && (
-                          <span className="tag green xs">
-                            <Icon name="check" size={10} /> In service
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          className="small icon-btn"
-                          aria-label={`Add ${p.title}`}
-                          title="Add to playlist"
-                          {...ownClicks}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleAddPresentation(p);
-                          }}
-                        >
-                          <Icon name="plus" size={13} />
-                        </button>
-                      </div>
-                      {isExpanded && (
+                }}
+                render={(d) => {
+                  const alreadyIn = inPlaylistIds.has(d.id);
+                  if (d.kind === 'presentation') {
+                    const p = pres.get(d.id);
+                    if (!p) return null;
+                    const isExpanded = expandedId === p.id;
+                    return (
+                      <>
                         <div
-                          className="col"
-                          style={{
-                            width: '100%',
-                            marginTop: 4,
-                            padding: '8px 10px',
-                            background: 'var(--bg)',
-                            borderRadius: 3,
-                            border: '1px solid var(--line)',
-                            gap: 8,
-                            boxSizing: 'border-box',
-                          }}
-                          {...ownClicks}
-                          onClick={(e) => e.stopPropagation()}
+                          className="row"
+                          style={{ alignItems: 'center', gap: 6, width: '100%', minHeight: 30 }}
                         >
-                          <SlidePreviewRoll
-                            p={p}
-                            compact={true}
-                            onAddArrangement={(arrId) => addPresentation(p, arrId)}
+                          <button
+                            type="button"
+                            className="ghost icon-btn"
+                            style={{ width: 20, height: 20, minHeight: 20 }}
+                            {...ownClicks}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setExpandedId(isExpanded ? null : p.id);
+                            }}
+                            title={isExpanded ? 'Collapse preview' : 'Preview slides'}
+                            aria-label={isExpanded ? 'Collapse preview' : 'Preview slides'}
+                          >
+                            <Icon name={isExpanded ? 'chevronDown' : 'chevronRight'} size={11} />
+                          </button>
+                          <Icon
+                            name={playlistItemIconName('presentation', p.kind)}
+                            size={12}
+                            className="muted"
                           />
-                          <div
-                            className="row"
-                            style={{
-                              justifyContent: 'flex-start',
-                              paddingTop: 4,
-                              borderTop: '1px solid var(--line)',
+                          <span
+                            className="col grow"
+                            style={{ gap: 0, minWidth: 0 }}
+                            title={`${p.title} (${itemKindLabel('presentation', p)}): click + or double-click to add`}
+                          >
+                            <span className="ellipsis">{p.title}</span>
+                            <OwnerLine access={accessTo(lib, 'presentations', p.id)} />
+                          </span>
+                          {alreadyIn && (
+                            <span className="tag green xs">
+                              <Icon name="check" size={10} /> In service
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            className="small icon-btn"
+                            aria-label={`Add ${p.title}`}
+                            title="Add to playlist"
+                            {...ownClicks}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAddPresentation(p);
                             }}
                           >
-                            <button type="button" className="small" onClick={() => setExpandedId(null)}>
-                              Close
-                            </button>
-                          </div>
+                            <Icon name="plus" size={13} />
+                          </button>
                         </div>
-                      )}
-                    </>
-                  );
-                }
-                const m = media.get(d.id);
-                if (!m) return null;
-                const ready = m.state === 'ready';
-                return (
-                  <div className="row" style={{ alignItems: 'center', gap: 6, width: '100%', minHeight: 30 }}>
-                    <Icon name={m.kind} size={12} className="muted" />
-                    <span
-                      className="ellipsis grow"
-                      title={`${m.name} (${MEDIA_KIND_LABEL[m.kind]})${!ready ? '' : ': click + or double-click to add'}`}
+                        {isExpanded && (
+                          <div
+                            className="col"
+                            style={{
+                              width: '100%',
+                              marginTop: 4,
+                              padding: '8px 10px',
+                              background: 'var(--bg)',
+                              borderRadius: 3,
+                              border: '1px solid var(--line)',
+                              gap: 8,
+                              boxSizing: 'border-box',
+                            }}
+                            {...ownClicks}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <SlidePreviewRoll
+                              p={p}
+                              compact={true}
+                              onAddArrangement={(arrId) => addPresentation(p, arrId)}
+                            />
+                            <div
+                              className="row"
+                              style={{
+                                justifyContent: 'flex-start',
+                                paddingTop: 4,
+                                borderTop: '1px solid var(--line)',
+                              }}
+                            >
+                              <button type="button" className="small" onClick={() => setExpandedId(null)}>
+                                Close
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    );
+                  }
+                  const m = media.get(d.id);
+                  if (!m) return null;
+                  const ready = m.state === 'ready';
+                  return (
+                    <div
+                      className="row"
+                      style={{ alignItems: 'center', gap: 6, width: '100%', minHeight: 30 }}
                     >
-                      {m.name}
-                    </span>
-                    {!ready && stateTag(m)}
-                    {alreadyIn && (
-                      <span className="tag green xs">
-                        <Icon name="check" size={10} /> In service
+                      <Icon name={m.kind} size={12} className="muted" />
+                      <span
+                        className="ellipsis grow"
+                        title={`${m.name} (${MEDIA_KIND_LABEL[m.kind]})${!ready ? '' : ': click + or double-click to add'}`}
+                      >
+                        {m.name}
                       </span>
-                    )}
-                    <button
-                      type="button"
-                      className="small icon-btn"
-                      aria-label={`Add ${m.name}`}
-                      disabled={!ready}
-                      title={
-                        ready
-                          ? 'Add to playlist'
-                          : m.state === 'failed'
-                            ? 'This file failed: see Library → Media'
-                            : 'Available when processing has finished'
-                      }
-                      {...ownClicks}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        addMedia(m);
-                      }}
-                    >
-                      <Icon name="plus" size={13} />
-                    </button>
-                  </div>
-                );
-              }}
-            />
-          </div>
+                      {!ready && stateTag(m)}
+                      {alreadyIn && (
+                        <span className="tag green xs">
+                          <Icon name="check" size={10} /> In service
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        className="small icon-btn"
+                        aria-label={`Add ${m.name}`}
+                        disabled={!ready}
+                        title={
+                          ready
+                            ? 'Add to playlist'
+                            : m.state === 'failed'
+                              ? 'This file failed: see Library → Media'
+                              : 'Available when processing has finished'
+                        }
+                        {...ownClicks}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          addMedia(m);
+                        }}
+                      >
+                        <Icon name="plus" size={13} />
+                      </button>
+                    </div>
+                  );
+                }}
+              />
+            </div>
 
-          {tab === 'presentation' && <YourDecks query={q} onAdd={handleAddPresentation} />}
+            {tab === 'presentation' && <YourDecks query={q} onAdd={handleAddPresentation} />}
 
-          <div className="add-pop-foot">
-            <span>Click + to add multiple items in a row</span>
-            <span>
-              <span className="kbd">Esc</span> to close
-            </span>
-          </div>
-        </div>,
-        document.body,
-      )}
+            <div className="add-pop-foot">
+              <span>Click + to add multiple items in a row</span>
+              <span>
+                <span className="kbd">Esc</span> to close
+              </span>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {counting && (
         <Suspense fallback={null}>
