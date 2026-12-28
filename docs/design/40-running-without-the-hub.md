@@ -1,4 +1,4 @@
-# Design 40: A weekend without the hub
+# Design 40: Booth as a mini-hub
 
 Status: **plan**, nothing built (2026-12-28). Written from the code at `5a5961c`.
 
@@ -9,14 +9,106 @@ the code. Nothing here was tried on a booth computer.
 
 - **The case is a youth retreat:** Friday evening to Monday afternoon, five sessions, one laptop, speakers with PowerPoint files. Either there is no
   internet at all, or it works until Sunday morning and returns on Monday.
-- **Booth stays Booth.** It runs services and keeps changes until the hub has them. The hub remains the permanent record. There is no second hub.
+- **Booth becomes the mini-hub** (§2). One rule keeps it simple: **it runs services and keeps changes for the hub; the hub stays the permanent record.**
+- **It needs three new parts, not a second hub:** a live core that hub and Booth share, a list of waiting changes, and a connection to iPads. The first keeps the two from
+  drifting apart, so its tests come before anything is built on it.
 - **Two faults come first**, because they are in what people already use: live fixes are lost between sessions, and a session that was ended
-  without the hub can come back on the screens when the hub returns (§3).
-- **Then the missing half:** importing PowerPoint, with its videos, and editing without the hub (§4, steps 4 and 5).
-- **Every step has browser tests that switch the hub off**, and one long test plays the whole weekend (§5).
+  without the hub can come back on the screens when the hub returns (§4).
+- **Then the missing half:** importing PowerPoint, with its videos, and editing without the hub (§5, steps 4 and 5).
+- **Every step has browser tests that switch the hub off**, and one long test plays the whole weekend (§6).
 - **After step 6 a retreat can be run**, with PowerPoint itself as the way out for a deck ordo cannot draw.
 
-## 2. The journeys
+## 2. The mini-hub
+
+### What it does
+
+| Capability                                         | Hub                 | Booth alone, today                       | **Mini-hub**                                                     | Step |
+| -------------------------------------------------- | ------------------- | ---------------------------------------- | ---------------------------------------------------------------- | ---- |
+| **Run a service**                                  |                     |                                          |                                                                  |      |
+| Go live                                            | Yes                 | Yes, from its saved copy                 | Yes, with everything changed here                                | 1, 5 |
+| GO, Clear, timers, messages, loops                 | Yes                 | Yes, partly with code of its own         | Yes, with the hub's code                                         | 0, 7 |
+| Screens and stage display on its own computer      | Yes                 | Yes                                      | Yes                                                              |      |
+| Add to a running service, replace a deck           | No                  | No                                       | Yes, and the hub too                                             | 7    |
+| A song or verse that is not in the playlist        | No                  | No                                       | Yes, and the hub too                                             | 8    |
+| iPads follow                                       | Yes                 | No                                       | Yes, those that opened the stage page before                     | 12   |
+| Another computer takes the service over            | Yes                 | No                                       | From a file, starting the playlist again at the right slide      | 6    |
+| **Content**                                        |                     |                                          |                                                                  |      |
+| Live fixes reach the library                       | Yes                 | Later, with F1 and F2                    | Yes, and count here at once                                      | 1    |
+| Edit decks, songs, playlists                       | Yes                 | Drafts that Go live does not use         | Yes                                                              | 5    |
+| Import PowerPoint                                  | Yes                 | No; the demo does, without videos        | Yes, with videos. LibreOffice's pictures come later from the hub | 4, 5 |
+| Import ProPresenter and SongSelect files           | Yes                 | No; the demo does                        | Yes, the same importers                                          | 5    |
+| Import PDF                                         | Yes                 | No                                       | Yes, drawn in the browser                                        | 11   |
+| Convert video                                      | Everything ffmpeg reads | Only for uploads to the hub          | What the browser can decode; not WMV, AVI or MPG                 | 10   |
+| **Around it**                                      |                     |                                          |                                                                  |      |
+| Record of past services                            | A year              | No                                       | Kept here and sent home                                          | 11   |
+| Sign-in                                            | PIN, accounts       | Opens from its saved copy                | The same                                                         |      |
+| A copy elsewhere                                   | Backups             | No                                       | A file on a USB stick                                            | 6    |
+
+**Left to the hub on purpose:** delete, share and move to a team; accounts; trash and history; backups; more than one room; phones for the congregation. Each would bring the hub's rules
+over a second time.
+
+**Not possible in a browser:** a device that has never opened ordo joins without the hub, and anything goes on when the laptop is off.
+
+**One computer is in charge.** iPads follow, they do not change slides (design/39 §4).
+
+### The three parts
+
+**1. A shared live core.** The reducer (`packages/live-state`), `resolvePlaylist` (`packages/domain`) and the messages (`packages/protocol`) are shared already. What wraps them is written
+twice, and differs:
+
+| Rule                            | Hub (`live.ts`)                                            | Booth (`liveCore.ts`)                | In the end           |
+| ------------------------------- | ---------------------------------------------------------- | ------------------------------------ | -------------------- |
+| A loop moves on                 | 100 ms ahead, never in the past, tried again when it fails | 50 ms ahead, neither of the two      | The hub's, once      |
+| "The video has ended"           | Refused when stale, or from the wrong screen               | Only its shape is checked            | The hub's, once      |
+| A command's time that is far off | Corrected                                                 | Taken as it is                       | The hub's, once      |
+| The same command twice          | Known by its id                                            | Known by its id, in other code       | Once                 |
+| A deck Booth does not have      | Left out by the hub's own rule                             | A second copy, `localResolve.ts`     | Once, in `domain`    |
+
+A new package, `packages/live-core`, takes these rules. It has no storage, sockets or timers of its own; it is given them:
+
+```ts
+type LiveCorePorts = {
+  now(): number;
+  timer(fn: () => void, ms: number): () => void; // returns its cancel
+  keep(event: LiveEvent, state: LiveState): void; // the hub: SQLite; Booth: IndexedDB
+  tell(delta: LiveDelta, state: LiveState): void; // the hub: sockets; Booth: the fallback bus
+  resolve(playlistId: string): Promise<ResolvedPlaylist> | ResolvedPlaylist;
+};
+```
+
+What stays apart: SQLite, processes, accounts and preparing a Go live in the hub; IndexedDB, the windows, and taking over and handing back in Booth.
+
+**Tests before code:** a set of recorded services runs through the hub's `LiveService` and Booth's `LiveCore`, and the states after each command must be equal (step 0). It fails today on the rows above;
+those are listed as known differences, and each one that is removed leaves the list. A new difference fails CI. The rules then move one at a time (loops in step 1, the rest in step 7), because `live.ts` runs every Sunday.
+
+**2. A list of waiting changes.** One store in IndexedDB, written by the core worker alone:
+
+```ts
+type WaitingChange = {
+  id: string; // sent twice, taken once
+  at: number;
+  state: 'waiting' | 'sending' | 'confirmed' | 'left-out';
+} & (
+  | { kind: 'fixes'; fixes: LiveFixes } // step 1
+  | { kind: 'ended'; service: string; seq: number } // step 1
+  | { kind: 'save'; of: 'deck' | 'playlist' | 'media'; base?: number; entity: unknown; files: string[] } // step 5
+  | { kind: 'record'; service: ServiceRecord } // step 11
+);
+```
+
+`withWaiting(library, waiting)` puts it on top of the hub's copy, and everything in Booth reads the result. It is **a list for the hub, not a second library**: no versions, no
+history, no rights. Going home it uses the hub's own save and merge.
+
+**3. A connection to iPads.** The fallback bus already talks through a small interface (`BusEndpoint`, `packages/client/src/fallback.ts`). WebRTC becomes its third kind, beside the port and the
+window. See step 12.
+
+### Why not a hub in the desktop app
+
+The Electron shell (`apps/shell`) could run the hub's own code and accept connections: iPads would join and reconnect by themselves, and LibreOffice and ffmpeg could come along. It costs an install and its updates on each
+laptop, a packed hub, and a copy of the library that is kept in step; today the shell holds no app code at all. **The browser is enough for §3.** Choose the shell instead if one of these becomes a must: new
+devices join at the retreat, more than two iPads, or decks that only LibreOffice draws. Parts 1 and 2 are needed either way, so nothing before step 12 is lost.
+
+## 3. The journeys
 
 | #   | Journey                                                                              | Works when                                                              | Step |
 | --- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ---- |
@@ -34,7 +126,7 @@ the code. Nothing here was tried on a booth computer.
 | J12 | **Back home.** Everything goes to the hub                                            | Nothing twice, nothing lost, clashes shown                              | 5, 9 |
 | J13 | **The band follows on an iPad**                                                      | It keeps up, or says that it does not                                   | 12   |
 
-## 3. What is wrong today
+## 4. What is wrong today
 
 ### F1. A live fix is gone at the next Go live [read]
 
@@ -70,7 +162,7 @@ too large), so the rule exists and is only not used here.
 - Playlists are downloaded one at a time, and starting one cancels another [read].
 - An offline edit stays a draft, and Go live does not use it [read].
 
-## 4. The steps
+## 5. The steps
 
 Sizes are relative. Each step is one pull request unless it says otherwise, and ends with its tests green in CI.
 
@@ -90,9 +182,16 @@ Sizes are relative. Each step is one pull request unless it says otherwise, and 
 
 The existing specs kill the hub instead. That is another case: a hub that restarts, not one that kept running and still has the service. F3 needs the second.
 
+The comparison of the two live cores (§2) is part of this step too:
+
+| Test | Level        | What it proves                                                                                                                                    |
+| ---- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T0.1 | hub+operator | Recorded services (songs, loops, clips, timers, live fixes, late and repeated commands) give the same states in both, except the listed differences |
+| T0.2 | hub+operator | The same with random commands (`fast-check`)                                                                                                      |
+
 _Done when_ a baseline spec passes on today's code: go live, cut, GO, restore, hand back, with exactly the expected slides in `watchScreen`.
 
-### Step 1. Fixes stay, and what ended stays ended (medium, two pull requests)
+### Step 1. Fixes stay, and what ended stays ended (medium, three pull requests)
 
 **1a. Live fixes (F1, F2)**
 
@@ -113,6 +212,8 @@ _Done when_ a baseline spec passes on today's code: go live, cut, GO, restore, h
 - If somebody used it since, Booth asks, and says so in those words. If the hub runs another service, nothing is sent and nothing is asked.
 - It is sent at once, also while a later service runs here. The screens hold to this computer then, so they do not see it.
 
+**1c. The first piece of the shared core:** loops move on by one implementation. It is the smallest of the rules, and `ended` depends on telling a loop from a person.
+
 | Test   | Level         | What it proves                                                                                                                                             |
 | ------ | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | T1.1   | domain        | A second fix of a line is saved when the library has the first one; somebody else's words still win                                                        |
@@ -125,6 +226,7 @@ _Done when_ a baseline spec passes on today's code: go live, cut, GO, restore, h
 | T1.8   | **e2e**       | **The Monday fault:** live on the hub, GO, cut, End here, run another service, End, restore: the screens stay empty, and the hub's service ends           |
 | T1.9   | **e2e**       | As T1.8, but restored in the middle of the second service: `watchScreen` has no slide that was not asked for                                              |
 | T1.10  | **e2e**       | As T1.8, but `church` has gone live with something else in that room: it is left running                                                                   |
+| T1.11  | **e2e**       | A loop with a clip runs through a cut and a hand-back at the same pace, and "loops" is off the list of differences                                         |
 
 _Done when_ T1.5 and T1.8 fail on the code before this step and pass after it.
 
@@ -140,9 +242,9 @@ _Done when_ T1.5 and T1.8 fail on the code before this step and pass after it.
 | T2.6 | **e2e** | The sign-in has expired when the hub returns: the service goes on, and the sign-in is asked for after End service                      |
 | T2.7 | unit    | A service left running for more than 8 hours: what a restart then does, and what it says                                               |
 
-By hand, because no test browser shows it, on the laptop that goes along: **§6**.
+By hand, because no test browser shows it, on the laptop that goes along: **§7**.
 
-_Done when_ the tests pass and §6 has been done once, with its results written into this document.
+_Done when_ the tests pass and §7 has been done once, with its results written into this document.
 
 ### Step 3. "Get ready to run without the hub" (medium)
 
@@ -215,9 +317,11 @@ _Done when_ T5.1 and T5.5 pass, and three real speaker decks have been through i
 | T6.2 | **e2e** | Both come home and both send: one of everything                                                                            |
 | T6.3 | unit    | A file that is cut short, changed, or from a newer version is refused before anything is replaced                          |
 
-### Step 7. Into the running service (medium)
+### Step 7. The shared live core, then into the running service (large, two pull requests)
 
-"Add to this service" for a deck or song, and "Replace" for a new version of a deck. Shows in Decks already take a newer deck without a break (`updateShow`, `live-state/src/carry.ts`); this
+**7a.** The rest of the rules of §2 move into `packages/live-core`. It comes before 7b because 7b is the first step that adds a new rule to a running service, and that should be written once.
+
+**7b.** "Add to this service" for a deck or song, and "Replace" for a new version of a deck. Shows in Decks already take a newer deck without a break (`updateShow`, `live-state/src/carry.ts`); this
 gives a service the same, with the hub and without it. It is also design/39's "Update to latest".
 
 | Test | Level   | What it proves                                                                                                                       |
@@ -226,6 +330,7 @@ gives a service the same, with the hub and without it. It is also design/39's "U
 | T7.2 | **e2e** | Replace a deck that is on screen: the slide stays until the next GO, then the new one                                                |
 | T7.3 | **e2e** | A replaced deck had a live fix: Booth says that the new file does not have it                                                        |
 | T7.4 | **e2e** | The same three with the hub running the service                                                                                      |
+| T7.5 | hub+operator | T0.1 and T0.2 with an empty list of differences                                                                                 |
 
 ### Step 8. Find it and show it (medium)
 
@@ -244,17 +349,29 @@ Changes on both sides are merged as two editors' are. What clashes is shown side
 | T9.3 | **e2e** | `church` has deleted the song: it is asked, not brought back silently                                                                |
 | T9.4 | **e2e** | **Half a weekend:** Saturday's changes went to the hub, Sunday's did not. Only Sunday's are sent                                     |
 
-### Steps 10 to 12
+### Steps 10 and 11
 
 | Step | What                                                                                                       | Its test                                                                                                               |
 | ---- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | 10   | **Fonts and videos:** fonts in the PowerPoint or from USB; conversion (ADR 0016's converter) and trims     | A 4K and a trimmed clip play as in PowerPoint; a conversion waits while screens are live                               |
-| 11   | **One live core:** loops, times and the end of a video are worked out in one package for hub and Booth     | The same recorded services through both give the same states. Runs in CI from then on                                   |
-| 12   | **iPads:** the stage view follows Booth over the local network                                             | An iPad that slept through a talk is right within 10 s, or says that it is out of date                                  |
+| 11   | **The rest of the mini-hub:** records of past services, sent home; PDF import                             | Sunday's sessions are in Past services with their times and fixes; a PDF of 20 pages goes live                        |
 
-Step 11 can be done earlier, and should be if another difference between the two turns up.
+### Step 12. iPads follow (large)
 
-## 5. The weekend as one test
+- **Before leaving,** each iPad opens the stage page once, so that it is stored there, and is paired. The hub makes the introduction (`rtc.signal`, which the program view uses).
+- **At the retreat** a small router links laptop and iPads; it needs no internet. A paired iPad that was reloaded is introduced again with a QR code each way. Sound (ggwave) only if that proves too fiddly.
+- New work: messages and files in pieces, pairing in place of "my opener is Booth", a stage page that starts by itself, and reconnecting after sleep.
+- A paired iPad does not count as "this computer has the screens", or the wrong computer could take over.
+- **First an afternoon's trial** with the real iPads: does WebRTC connect on that router, and what is left of it after an hour's sleep? If it does not hold, this step is the case for the shell.
+
+| Test  | Level   | What it proves                                                                                                                        |
+| ----- | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| T12.1 | **e2e** | Two browsers paired through the hub, then cut: the stage page follows every GO                                                        |
+| T12.2 | **e2e** | The stage page is stopped and comes back: right within 10 s, or it says that it is out of date                                        |
+| T12.3 | **e2e** | A device that is not paired gets nothing; one that sends commands is not obeyed                                                       |
+| T12.4 | **e2e** | The connection dies during a GO: the main screen is not a frame late                                                                  |
+
+## 6. The weekend as one test
 
 `e2e/retreat-weekend.spec.ts`, marked `@nightly`, grows with the steps. Two runs share it: **never online**, and **online until Sunday**. It uses the screens and buttons a volunteer uses, and one profile from
 Friday to Monday.
@@ -277,7 +394,7 @@ Friday to Monday.
 
 The last row compares by content: every song, deck, playlist, video and fix that the test made, against what the hub has, one to one.
 
-## 6. By hand, on the laptop that goes along
+## 7. By hand, on the laptop that goes along
 
 | #   | Do this                                                                                          | Right when                                              |
 | --- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
@@ -290,22 +407,23 @@ The last row compares by content: every song, deck, playlist, video and fix that
 | H7  | On battery through a whole session                                                               | No stutter                                              |
 | H8  | Three real speaker decks, one with a video                                                       | The speaker accepts them                                |
 | H9  | PowerPoint beside Booth: to it for the talk, and back                                            | Under 15 seconds, and the desktop does not show         |
-| H10 | §5's second run in a room, with a volunteer who did not build it                                 | They finish without help                                |
+| H10 | §6's second run in a room, with a volunteer who did not build it                                 | They finish without help                                |
 
-## 7. Order, and where to stop
+## 8. Order, and where to stop
 
 | Stop after | What a retreat can count on                                                                                                                      |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Step 1     | What is prepared at church, with fixes that stay, and a safe Monday                                                                              |
 | Step 3     | The same, checked before leaving                                                                                                                 |
 | **Step 6** | **A whole retreat:** speakers' decks, new songs, a spare. Late slides wait for a break: End and go live again                                    |
-| Step 9     | Everything in §2 but the iPads                                                                                                                   |
+| Step 9     | Everything in §3 but the iPads; the hub and Booth share one live core                                                                                                                   |
 
-Steps 0 and 1 come first. After them, steps 2, 3 and 4 do not depend on each other. Step 5 needs 1 and 4; steps 6, 7 and 9 need 5.
+Steps 0 and 1 come first. After them, steps 2, 3 and 4 do not depend on each other. Step 5 needs 1 and 4; steps 6, 7b and 9 need 5. Step 7a needs only step 0, and moves forward if the
+comparison finds a difference that shows on the screens.
 
-**In CI:** each step's specs run with its pull request, in the area `live` or `import` (`tools/ci-select.mjs`), with ports of their own (`e2e/ports.ts`). T1.8 and T2.1 join the core set. §5 runs every night.
+**In CI:** each step's specs run with its pull request, in the area `live` or `import` (`tools/ci-select.mjs`), with ports of their own (`e2e/ports.ts`). T1.8 and T2.1 join the core set. §6 runs every night.
 
-## 8. Open questions
+## 9. Open questions
 
 | #   | Question                                                            | Proposed                                                       | If not                                                         |
 | --- | ------------------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- |
@@ -314,8 +432,9 @@ Steps 0 and 1 come first. After them, steps 2, 3 and 4 do not depend on each oth
 | Q3  | Does the hub draw a retreat's decks again with its own tools?       | Yes, but only slides nobody has edited                         | They stay as the laptop drew them                              |
 | Q4  | How long does the laptop keep what it has sent?                     | Two weeks after the hub confirmed it                           | A mistake found on Wednesday has no copy                       |
 | Q5  | Is the spare a second laptop?                                       | Yes, packed the same way                                       | Step 6 is only a safety copy, and can come later               |
+| Q6  | Browser or desktop app for the mini-hub?                            | Browser; decided again after the trial in step 12              | The shell, from step 12 on (§2)                                |
 
-## 9. Not known yet
+## 10. Not known yet
 
 - Whether a laptop that was really off for a night opens Booth without the internet (H1). `local-golive.spec.ts` covers a hub that is gone, but in a browser that never closed.
 - What real speakers' videos look like. Of 295 decks in the repository five have a video, all of them small samples.
