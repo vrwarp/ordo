@@ -64,7 +64,8 @@ export function PairPresentPage() {
     const t = setInterval(() => {
       void api<PairedDeck>(`/pair/${encodeURIComponent(pairId)}`)
         .then((d) => {
-          if (alive) setDeck(d);
+          // The same deck read again is not drawn again.
+          if (alive) setDeck((was) => (JSON.stringify(was) === JSON.stringify(d) ? was : d));
         })
         .catch((e) => {
           if (alive && e instanceof ApiFailure && e.status === 404) {
@@ -254,6 +255,9 @@ export function PairPresentPage() {
           type="button"
           className="danger small"
           onClick={() => {
+            // Ended on the hub too: whoever sits down here next cannot open it again.
+            if (pairId)
+              void api(`/pair/${encodeURIComponent(pairId)}/end`, { method: 'POST' }).catch(() => undefined);
             setDeck(undefined);
             setPairId(undefined);
             setSlideUrl(undefined);

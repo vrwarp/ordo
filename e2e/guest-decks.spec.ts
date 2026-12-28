@@ -120,6 +120,14 @@ test('Guest Decks & Bridges: admin gate, local guest deck, claim (B2), drop-off 
     await collabPage.locator('[data-guest-edit-text]').fill('Grace & Hope (Polished by Guest)');
     await collabPage.locator('[data-guest-save-slide]').click();
     await expect(collabPage.locator('[data-guest-slide-editor]')).toHaveCount(0);
+    // Only the words changed: the box is the one the deck had.
+    const edited = (await (await api.get(`presentations/${graceDeck.id}`)).json()) as {
+      sections: { slides: { objects: { id: string; text?: string }[] }[] }[];
+    };
+    const was = (graceDeck as unknown as typeof edited).sections[0]!.slides[0]!.objects;
+    expect(edited.sections[0]!.slides[0]!.objects).toEqual([
+      { ...was[0]!, text: 'Grace & Hope (Polished by Guest)' },
+    ]);
 
     // Fork into Guest Decks (G4)
     await collabPage.getByRole('button', { name: 'Open local copy in Guest Decks' }).click();
@@ -145,6 +153,16 @@ test('Guest Decks & Bridges: admin gate, local guest deck, claim (B2), drop-off 
     expect(delPair.ok()).toBe(true);
     await expect(roomPage.locator('[data-pair-entry]')).toBeVisible({ timeout: 10_000 });
     await expect(roomPage.locator('[data-pair-error]')).toBeVisible();
+
+    // "End" on the room computer ends the session on the hub too.
+    const again = (await (await api.post(`presentations/${graceDeck.id}/pair`, { data: {} })).json()) as {
+      code: string;
+    };
+    await roomPage.locator('[data-pair-code-input]').fill(again.code);
+    await roomPage.locator('[data-pair-submit]').click();
+    await expect(roomPage.locator('[data-pair-presenting]')).toBeVisible();
+    await roomPage.getByRole('button', { name: 'End', exact: true }).click();
+    await expect.poll(async () => (await (await api.get('pair/active')).json()) as unknown[]).toEqual([]);
   } finally {
     hub.kill();
   }

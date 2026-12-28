@@ -24,6 +24,9 @@ type Shared = {
   backgroundMediaId?: string;
   pictures: Record<string, string>;
   fonts: Font[];
+  /** Slides whose words an edit link changes, each with its text box; null: the words go into a new one. */
+  editable?: Record<string, string | null>;
+  guestDecks?: true;
 };
 const POLL_MS = 15_000;
 
@@ -33,7 +36,9 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
   const [comments, setComments] = useState<Comment[]>([]);
   const [problem, setProblem] = useState('');
   const [forking, setForking] = useState(false);
-  const [editingSlideId, setEditingSlideId] = useState<string>();
+  /** The slide being typed on and the deck's version, as they were when typing began: the deck is read again meanwhile. */
+  const [editing, setEditing] = useState<{ slide: Slide; rev: number }>();
+  const editingSlideId = editing?.slide.id;
   const [editText, setEditText] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [guestName, setGuestName] = useState(() => useLocks.getState().name || 'Guest');
@@ -185,17 +190,20 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
 
   // Bridge B4: Save edits to a single visible slide via the scoped edit pass.
   const startEditSlide = (s: Slide) => {
-    const firstText = s.objects.find((o) => o.type === 'text');
-    setEditText(firstText && 'text' in firstText ? firstText.text : '');
+    if (!deck) return;
+    const box = s.objects.find((o) => o.id === deck.editable?.[s.id]);
+    setEditText(box?.type === 'text' ? box.text : '');
     setEditNotes(s.notes ?? '');
-    setEditingSlideId(s.id);
+    setEditing({ slide: s, rev: deck.rev });
   };
 
-  const saveEditSlide = async (s: Slide) => {
+  const saveEditSlide = async () => {
+    if (!editing) return;
+    const { slide: s } = editing;
     setSavingSlide(true);
     try {
       let updatedObjects = s.objects;
-      const idx = s.objects.findIndex((o) => o.type === 'text');
+      const idx = s.objects.findIndex((o) => o.id === deck?.editable?.[s.id]);
       if (idx >= 0) {
         updatedObjects = s.objects.map((o, i) =>
           i === idx && o.type === 'text' ? { ...o, text: editText } : o,
@@ -232,11 +240,12 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
           guestName: guestName.trim() || 'Guest',
           objects: updatedObjects,
           notes: editNotes,
+          rev: editing.rev,
         },
       });
       rev.current = next.rev;
       setDeck(next);
-      setEditingSlideId(undefined);
+      setEditing(undefined);
       toast('Slide saved via Guest Edit Pass.', 'ok');
     } catch (e) {
       toast(`Could not save slide: ${errorText(e)}`, 'error');
@@ -278,15 +287,17 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
               </span>
             )}
           </div>
-          <button
-            type="button"
-            className="small"
-            disabled={forking}
-            onClick={() => void forkToGuest()}
-            data-shared-fork-guest
-          >
-            {forking ? 'Opening copy…' : 'Open local copy in Guest Decks'}
-          </button>
+          {deck.guestDecks && (
+            <button
+              type="button"
+              className="small"
+              disabled={forking}
+              onClick={() => void forkToGuest()}
+              data-shared-fork-guest
+            >
+              {forking ? 'Opening copy…' : 'Open local copy in Guest Decks'}
+            </button>
+          )}
         </div>
         <span className="muted small">
           {deck.slides.length} slide{deck.slides.length === 1 ? '' : 's'}. This link works until{' '}
@@ -296,7 +307,7 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
       {deck.slides.map((s, i) => (
         <section key={s.id} id={`slide-${i + 1}`}>
           <Picture slide={s} deck={deck} n={i + 1} />
-          {canEdit && editingSlideId !== s.id && (
+          {canEdit && editingSlideId !== s.id && deck.editable?.[s.id] !== undefined && (
             <div className="row" style={{ marginTop: 6 }}>
               <button
                 type="button"
@@ -333,7 +344,7 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
                   type="button"
                   className="primary small"
                   disabled={savingSlide}
-                  onClick={() => void saveEditSlide(s)}
+                  onClick={() => void saveEditSlide()}
                   data-guest-save-slide
                 >
                   {savingSlide ? 'Saving…' : 'Save slide'}
@@ -342,7 +353,7 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
                   type="button"
                   className="ghost small"
                   disabled={savingSlide}
-                  onClick={() => setEditingSlideId(undefined)}
+                  onClick={() => setEditing(undefined)}
                 >
                   Cancel
                 </button>

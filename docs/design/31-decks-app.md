@@ -12,7 +12,10 @@ Packages and apps involved:
 - `packages/client`: `decks` as a role host.
 
 Status: phases A and B are built (2026-12-24; §4.1, §4.2), without their gates: no trial with two people, no external scan,
-no check in PowerPoint itself. Phase E is built (2026-12-25; §4.8), also without its gate. Phases C and D are proposed. The journeys J1 to J23 are in
+no check in PowerPoint itself. Phase E is built (2026-12-25; §4.8), also without its gate. Of phase C, W7
+and most of W9 are built; left are shows without the internet (W8), Rehearse, handouts and "Download the original" (W9). Of phase D, adding a
+deck to a service (from Booth) and saving and importing during one ([design/39](39-rooms-and-versions.md)) and taking the result into it
+([design/42](42-running-without-the-hub.md) step 7) are built; left is "The speaker drives" (W10). §4.9 has the order. The journeys J1 to J23 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
 this document, which put a Present mode inside the operator app.
 
@@ -125,13 +128,12 @@ Sizes are Claude Code sessions, as in [milestones.md](../milestones.md), and are
 
 ### W2. Home and import (J1, J8)
 
-- Recent decks (this device's), folders and search. A deck is a presentation of kind `slides` or `loop`; songs
+- Recent decks (this device's), folders and search. A deck is a presentation of kind `slides`; songs
   are not listed, and search does not find them.
 - New (W3's starting decks), Import (.pptx, .pdf), and per deck: Present, Edit, Make a copy, Move, Remove… (Archive or Delete).
 - Import reuses the browser parse and the import card (design/15 "PowerPoint imports"), without its LibreOffice
   and renderer choices.
-- **Known limit until W10.** The hub refuses every import while a service is live at the church, so nobody can
-  import into Decks during a Sunday service. The page says so and says when to try again.
+- Imports run during a service too, since 0.36.0 (ADR 0034).
 - **Size.** 2.
 
 ### W3. The editor for speakers, layouts and the deck look (J8)
@@ -149,7 +151,7 @@ Sizes are Claude Code sessions, as in [milestones.md](../milestones.md), and are
 - **Starting decks.** Blank, Sermon, Announcements and Lesson, shipped as JSON and read through the importers'
   sanitize path.
 - **Notes** open by default under the slide.
-- **A deck in the live service** is read-only until End service, with a banner, as in Booth today (423).
+- **A deck in the live service** can be edited; the editor says that the service keeps an earlier version (ADR 0034).
 - **Size.** 6.
 
 ### W4. Two people in one deck (J11)
@@ -265,7 +267,13 @@ prevents loss, so a lock that fails never costs work.
   fonts to delete, settings or live routes. The hub enforces it on every route and leaves songs out of the
   library it sends. It amends ADR 0010.
 - **Before leaving.** "Keep on this computer" for a deck: the offline download of design/17 (`offlineDownload`),
-  given one deck. The show then runs with no connection.
+  given one deck. The show then runs with no connection. It keeps what a show of the deck resolves to (`resolveShow`), so videos
+  come along and "Repeat" (design/37 §5) works from it too. A drawn countdown (design/38) has two pictures and `manifestFiles` lists the
+  one the screens need; its small picture for the presenter view and the slide list (`stillFile`) has to be added.
+  A service on "This computer only" does the same for a playlist, for those who have Booth (design/39 §4); a speaker with only Decks
+  has nothing yet. Since 0.41.0 Booth has "Get ready" for every
+  session to come (`core/ready.ts`) and cold-start tests (`e2e/venue-laptop.spec.ts`); Decks has neither. So W8 is that check and
+  download for a deck, and the same cold start in Decks: that it opens, and knows who it is, on a computer that was off.
 - **Size.** 4 and the decision record.
 
 ### W9. PowerPoint habits, and rehearsal (J9, J10, J12)
@@ -274,23 +282,25 @@ prevents loss, so a lock that fails never costs work.
   recorded so a re-import does not double them.
 - **Timed decks.** _Done in 0.30.0._ "Use slide timings" lets a `slides` deck advance by itself and stop at the end.
 - **Rehearse.** The presenter view with a timer and no audience window: total time and time per slide. Works on
-  an iPad.
+  an iPad. It can offer to keep the times as each slide's "Moves on after", which every deck has since design/37.
 - **Handouts** (three or six slides to a page), and "Download the original" for an imported file.
 - **Size.** 7.
 
 ### W10. Sunday (J5, J6, J7)
 
-- **Add to a service.** In Decks, add the deck to a playlist that is not live. Booth gets the deck itself and not a copy, once it is
-  shared with Booth (design/34 §4.4).
-- **Edits and late decks during a service.** An operate session may save a deck the live service uses, while the
-  service keeps its frozen copy; Booth then goes live again with W7's carry-over, prepared beside the running
-  service as today. Imports are accepted from a computer that runs no screens, with heavy jobs held until End
-  service. Amends ADR 0007 and ADR 0015.
+- **Add to a service.** _Done, from Booth's side (design/34 §4.4)._ Share in Decks offers Booth, and the playlist lists a person's own
+  decks with "Share with Booth and add". Booth gets the deck itself and not a copy. Decks has no list of playlists.
+- **Edits and late decks during a service.** _Saving and importing: done in 0.36.0 (ADR 0034)._ A service keeps the versions it began
+  with until whoever runs it takes the new one (next point).
+- **Update to latest.** _Done in 0.41.0 (design/42 step 7), as "Add to this service" and "Replace"._ What is on the screens stays until the
+  next GO, with the hub and without it. A saved deck still never does this by itself (owner, 2026-12-27).
 - **The speaker drives.** Booth marks an item "Speaker drives" and shows a short code; the speaker enters it in
   Decks and gets the presenter view of W7 for that item. Decks sends "go to cue N, expecting M"; the booth computer
   decides, as for a Stream Deck press, and drops anything late, repeated or outside the item. Booth's keys always
   win, and one key takes the item back. Decks draws the slides from its own copy of the library, so it needs from
-  the hub only the item's position. Reverses a "Not now" of design/28 §11.
+  the hub only the item's position. Only for a deck played by hand: a loop plays itself. The code
+  belongs to one room's service (design/39 §4), and to a Shared one: "This computer only" takes no one else's presses. iPads that follow Booth (ADR 0038) are
+  paired by a code already, and may not change slides; this would be the first that may. Reverses a "Not now" of design/28 §11.
 - **Size.** 13 and two decision records.
 
 ### W11. Beyond the team (J11, J12, J13)
@@ -657,6 +667,19 @@ do Clear all, Logo and the end; a slide that turns by itself does not. A click w
 - **A sound from an earlier slide** goes on while the new deck still has it reaching this far, and stops otherwise.
 - **Media and fonts** the held slide needs stay in the show's copy even when the new deck has them no longer.
 - Services are not updated this way: it is a show's only, and what a service may change about itself waits while a slide is held.
+
+### 4.9 What is left, and in which order (2026-12-28, at 0.41.0)
+
+1. **What 0.40.0 opened to guests** (drop-off links, edit passes, codes for another computer) was reviewed on 2026-12-28; the rules are
+   in design/34 §6. Phase B's gate still asks for a look by somebody else. Open: a look at a guest's slides before they are accepted,
+   and a guest's pictures, which a drop-off does not take.
+2. **Shows without the internet** (W8). Smaller than planned, since Booth has the parts.
+3. **Download the original** (W9). The hub keeps the file already (`source.fileId`).
+4. **Rehearse** (W9).
+5. **Handouts** (W9).
+6. **The speaker drives** (W10). The largest; after rooms have carried a real Sunday.
+
+Beside these, by hand and not by code: design/42 §7 on the laptop that goes along, and the gates of phases A, B and E.
 
 ## 5. What changes for Booth
 

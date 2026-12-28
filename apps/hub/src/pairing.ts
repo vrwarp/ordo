@@ -5,19 +5,29 @@
  * entering the code exchanges it (single-use) for a path-scoped HttpOnly cookie granting read-only
  * access to ONLY that deck's sanitized slides and files. Clicking Disconnect (or waiting for expiry)
  * immediately invalidates the pairing so the room PC's next poll gets 404 and wipes its view.
+ *
+ * A pairing is its maker's (design/34 §6): only they see it, its code and the deck's title, and end it. It stands as a
+ * link does (`Sharing.stands`): only while they may open the deck, asked at each use.
  */
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import type { FileRef } from '@ordo/domain';
 import { newId } from '@ordo/domain';
-import { HttpError, notFound } from './errors.ts';
+import { onlyLooks, type Viewer } from './access.ts';
+import { conflict, HttpError, notFound } from './errors.ts';
 import type { Library } from './library.ts';
-import type { SharedDeck, Sharing } from './sharing.ts';
+import { isPrivateAddress, networkOf } from './net.ts';
+import type { DeckLink, SharedDeck, Sharing } from './sharing.ts';
 
 const PAIR_TTL_MS = 15 * 60_000;
 const SESSION_TTL_MS = 4 * 60 * 60_000;
+/** Of one maker (all PINs are one). */
 const PAIRINGS_MAX = 20;
+const PAIRINGS_TOTAL = 500;
 const CLAIM_WINDOW_MS = 60_000;
-const CLAIMS_PER_IP = 10;
+/** Codes one network may try in a minute. */
+const CLAIMS_PER_NETWORK = 10;
+/** Wrong codes a minute from outside the building, all networks together: six digits are few for many guessers. */
+const WRONG_CLAIMS = 60;
 
 export type ActivePairing = {
   id: string;
@@ -32,6 +42,8 @@ export type ActivePairing = {
 
 type PairEntry = {
   id: string;
+  /** The person who made it; undefined: a PIN, or a hub without accounts. */
+  maker?: string;
   deckId: string;
   deckTitle: string;
   code: string;
@@ -44,11 +56,19 @@ type PairEntry = {
 };
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest();
+/** One for a library: signing someone out everywhere (routes-accounts.ts) ends their room computers too. */
+const pairings = new WeakMap<Library, Pairing>();
+export function pairingOf(lib: Library, sharing: Sharing): Pairing {
+  let p = pairings.get(lib);
+  if (!p) pairings.set(lib, (p = new Pairing(lib, sharing)));
+  return p;
+}
 const gone = () => new HttpError(404, 'pair_ended', 'This presentation session has ended.');
 
 export class Pairing {
   private entries = new Map<string, PairEntry>();
-  private claimsByIp = new Map<string, number[]>();
+  private claims = new Map<string, number[]>();
+  private wrong: number[] = [];
   private lib: Library;
   private sharing: Sharing;
   private now: () => number;
@@ -68,11 +88,26 @@ export class Pairing {
     }
   }
 
-  create(deckId: string, opts: { notes?: boolean } = {}): ActivePairing {
+  private isOf(e: PairEntry, v: Viewer): boolean {
+    return v.kind === 'all' || (v.kind === 'person' ? e.maker === v.id : v.kind === 'pin' && !e.maker);
+  }
+
+  /** Whoever made it, while they may still open the deck; undefined: it has ended. */
+  private maker(e: PairEntry): Viewer | undefined {
+    const { access } = this.lib;
+    if (!access.on) return { kind: 'all' };
+    const v: Viewer | undefined = e.maker ? access.person(e.maker) : { kind: 'pin' };
+    return v && access.may(v, 'presentation', e.deckId, 'view') ? v : undefined;
+  }
+
+  create(deckId: string, opts: { notes?: boolean }, by: Viewer): ActivePairing {
     this.prune();
-    if (this.entries.size >= PAIRINGS_MAX) {
-      const oldest = this.entries.keys().next().value;
-      if (oldest) this.entries.delete(oldest);
+    const own = [...this.entries.values()].filter((e) => this.isOf(e, by));
+    if (own.length >= PAIRINGS_MAX || this.entries.size >= PAIRINGS_TOTAL) {
+      // A code nobody used makes room; a computer that is showing the deck never does.
+      const unused = own.find((e) => !e.claimed);
+      if (!unused) throw conflict('Too many computers are connected. Disconnect one first.');
+      this.entries.delete(unused.id);
     }
     const p = this.lib.presentations.must(deckId);
     const id = newId();
@@ -86,14 +121,15 @@ export class Pairing {
       }
     }
     if (!code) code = String(randomInt(100_000, 1_000_000));
-    const secret = randomBytes(32).toString('base64url');
     const now = this.now();
     const entry: PairEntry = {
       id,
+      ...(by.kind === 'person' ? { maker: by.id } : {}),
       deckId: p.id,
       deckTitle: p.title,
       code,
-      secretHash: sha256(secret),
+      // Nothing opens it until the code is used: the secret is made then.
+      secretHash: randomBytes(32),
       claimed: false,
       notes: opts.notes === true,
       createdAt: new Date(now).toISOString(),
@@ -101,8 +137,6 @@ export class Pairing {
       sessionExpiresAt: now + SESSION_TTL_MS,
     };
     this.entries.set(id, entry);
-    // Keep secret only until claimed? We generate a fresh secret on claim so create() never holds a reusable bearer.
-    void secret;
     return {
       id: entry.id,
       deckId: entry.deckId,
@@ -115,11 +149,12 @@ export class Pairing {
     };
   }
 
-  listActive(deckId?: string): ActivePairing[] {
+  /** The viewer's own. */
+  listActive(v: Viewer, deckId?: string): ActivePairing[] {
     this.prune();
     const out: ActivePairing[] = [];
     for (const e of this.entries.values()) {
-      if (deckId && e.deckId !== deckId) continue;
+      if (!this.isOf(e, v) || (deckId && e.deckId !== deckId) || !this.maker(e)) continue;
       out.push({
         id: e.id,
         deckId: e.deckId,
@@ -134,26 +169,51 @@ export class Pairing {
     return out;
   }
 
-  revoke(id: string): void {
-    if (!this.entries.delete(id)) throw notFound('Presentation session not found.');
+  /** Somebody else's is not there. */
+  revoke(id: string, v: Viewer): void {
+    const e = this.entries.get(id);
+    if (!e || !this.isOf(e, v)) throw notFound('Presentation session not found.');
+    this.entries.delete(id);
+  }
+
+  /** The room computer is done. */
+  end(id: string, secret: string | undefined): void {
+    this.entries.delete(this.verify(id, secret).id);
+  }
+
+  /** The edit PIN changed: what a PIN let in ends, as its links do (`Sharing.endAllLinks`). */
+  endOfPins(): void {
+    for (const e of this.entries.values()) if (!e.maker) this.entries.delete(e.id);
+  }
+
+  /** Someone was signed out everywhere, suspended or removed. */
+  endOf(person: string): void {
+    for (const e of this.entries.values()) if (e.maker === person) this.entries.delete(e.id);
   }
 
   claim(rawCode: string, ip: string): { id: string; secret: string; expiresAt: number } {
     this.prune();
     const now = this.now();
-    const hits = (this.claimsByIp.get(ip) ?? []).filter((t) => now - t < CLAIM_WINDOW_MS);
-    if (hits.length >= CLAIMS_PER_IP) {
+    const from = networkOf(ip);
+    const recent = (list: number[] = []) => list.filter((t) => now - t < CLAIM_WINDOW_MS);
+    const hits = recent(this.claims.get(from));
+    const outside = !isPrivateAddress(ip);
+    this.wrong = recent(this.wrong);
+    if (hits.length >= CLAIMS_PER_NETWORK || (outside && this.wrong.length >= WRONG_CLAIMS)) {
       throw new HttpError(429, 'too_many_requests', 'Too many code attempts. Wait a minute and try again.');
     }
-    hits.push(now);
-    this.claimsByIp.set(ip, hits);
+    if (this.claims.size > 1000)
+      for (const [k, list] of this.claims) if (!recent(list).length) this.claims.delete(k);
+    this.claims.set(from, [...hits, now]);
 
     const code = rawCode.replace(/\D/g, '');
-    if (code.length !== 6) throw new HttpError(404, 'invalid_code', 'That code is invalid or has expired.');
     const match = [...this.entries.values()].find(
-      (e) => !e.claimed && e.codeExpiresAt > now && e.code === code,
+      (e) => !e.claimed && e.codeExpiresAt > now && e.code === code && this.maker(e),
     );
-    if (!match) throw new HttpError(404, 'invalid_code', 'That code is invalid or has expired.');
+    if (code.length !== 6 || !match) {
+      if (outside) this.wrong.push(now);
+      throw new HttpError(404, 'invalid_code', 'That code is invalid or has expired.');
+    }
     const secret = randomBytes(32).toString('base64url');
     match.claimed = true;
     match.secretHash = sha256(secret);
@@ -171,14 +231,29 @@ export class Pairing {
     return e;
   }
 
+  /** What the room computer is given, as a link's page is. The notes only of someone who may read them. */
+  private link(e: PairEntry): DeckLink & { deck: string } {
+    const v = this.maker(e);
+    if (!v) {
+      this.entries.delete(e.id);
+      throw gone();
+    }
+    return {
+      id: `pair:${e.id}`,
+      deck: e.deckId,
+      can: 'view',
+      notes: e.notes && !onlyLooks(v, this.lib.access.grants('presentation', e.deckId)),
+      createdAt: e.createdAt,
+      expiresAt: new Date(e.sessionExpiresAt).toISOString(),
+      comments: 0,
+    };
+  }
+
   view(id: string, secret: string | undefined): { deck: SharedDeck; json: string } {
-    const e = this.verify(id, secret);
-    return this.sharing.buildEphemeralView(e.deckId, e.notes, new Date(e.sessionExpiresAt).toISOString());
+    return this.sharing.view(this.link(this.verify(id, secret)));
   }
 
   file(id: string, secret: string | undefined, hash: string): FileRef | undefined {
-    const e = this.verify(id, secret);
-    const v = this.sharing.buildEphemeralView(e.deckId, e.notes, new Date(e.sessionExpiresAt).toISOString());
-    return v.files.has(hash) ? this.lib.getFile(hash) : undefined;
+    return this.sharing.file(this.link(this.verify(id, secret)), hash);
   }
 }

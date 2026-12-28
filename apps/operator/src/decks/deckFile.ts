@@ -184,7 +184,7 @@ export async function saveDeckFile(
 
   const sourceSections = guestSanitize
     ? p.sections
-        .map((sec) => ({
+        .map(({ midi: _cue, ...sec }) => ({
           ...sec,
           slides: sec.slides.filter((sl) => !sl.hidden && !sl.secondOf),
         }))
@@ -205,8 +205,9 @@ export async function saveDeckFile(
         ...keep
       } = s as Slide & { digest?: unknown; midiCues?: unknown };
       if (guestSanitize) {
+        const { midi: _cue, ...shown } = keep;
         const sanitized: Slide = {
-          ...keep,
+          ...shown,
           objects: sanitizeObjectsForGuest(keep.objects, validSlideIds),
           ...(guestSanitize.stripNotes ? { notes: undefined } : {}),
         };

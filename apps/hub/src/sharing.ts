@@ -10,6 +10,9 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   dressedDeck,
+  dressedSlide,
+  type FixedText,
+  fixedTexts,
   withoutFrames,
   drawnMediaIds,
   type FileRef,
@@ -18,6 +21,7 @@ import {
   type Presentation,
   type Slide,
   slideContent,
+  slideNumber,
   type SlideObject,
   stillFile,
   visibleFonts,
@@ -76,6 +80,13 @@ export type SharedDeck = {
   /** Media id to the file of its still picture. */
   pictures: Record<string, string>;
   fonts: Font[];
+  /**
+   * Of an edit link: the slides whose words it changes, each with the text box the page offers; null: it has none, and the
+   * words go into a new one.
+   */
+  editable?: Record<string, string | null>;
+  /** Guest Decks is on (`settings.guests`): the page offers a copy of the deck in this browser. */
+  guestDecks?: true;
 };
 
 type LinkRow = {
@@ -158,6 +169,19 @@ export function sharedSlide(s: Slide, notes: boolean): Slide {
     ...(notes && s.notes ? { notes: s.notes } : {}),
   };
 }
+
+/**
+ * The text boxes of a slide whose words an edit link may change: its own, not locked, and shown whole. Undefined: nothing of
+ * the slide can be, because it is drawn from a file of its own.
+ */
+function guestTexts(s: Slide): SlideObject[] | undefined {
+  if (s.prerender?.file) return undefined;
+  return slideContent(s).objects.filter(
+    (o) => o.type === 'text' && !o.locked && o.lock !== 'all' && !o.paras?.some((x) => x?.hidden),
+  );
+}
+const changedMeanwhile = () =>
+  new HttpError(409, 'changed', 'Someone changed this slide in the meantime. Look at it and try again.');
 
 export class Sharing {
   private views = new Map<string, View>();
@@ -472,6 +496,12 @@ export class Sharing {
       ...this.lib.standInFonts(),
     ]).filter((f) => f.source === 'bundled' || lower.includes(JSON.stringify(f.family.toLowerCase())));
     for (const f of fonts) files.set(f.file.hash, f.file);
+    const editable: Record<string, string | null> = {};
+    if (l.can === 'edit')
+      for (const s of p.sections.flatMap((x) => x.slides)) {
+        const boxes = !s.hidden && !s.secondOf && guestTexts(s);
+        if (boxes) editable[s.id] = boxes[0]?.id ?? null;
+      }
     const deck: SharedDeck = {
       title: p.title,
       can: l.can,
@@ -481,53 +511,100 @@ export class Sharing {
       ...(p.backgroundMediaId ? { backgroundMediaId: p.backgroundMediaId } : {}),
       pictures,
       fonts,
+      ...(l.can === 'edit' ? { editable } : {}),
+      ...(this.lib.getSettings().guests?.enabled ? { guestDecks: true as const } : {}),
     };
     return { rev: p.rev, at: this.now(), deck, json: JSON.stringify(deck), files };
   }
 
-  /** Build a sanitized read-only view for an ephemeral room pairing session (Bridge B5). */
-  buildEphemeralView(deckId: string, notes: boolean, expiresAt: string): View {
-    const p = this.lib.presentations.get(deckId);
-    if (!p || p.archived) throw ended();
-    return this.build(
-      { id: 'pair', deck: deckId, can: 'view', notes, createdAt: nowIso(), expiresAt, comments: 0 },
-      p,
-    );
-  }
-
   /**
-   * Bridge B4 (Scoped Single-Deck Edit Pass): update one visible slide through a link with `can === 'edit'`.
-   * Rate-limited per link, attributed as `Guest (<name>)`, and never touches hidden slides or other decks.
+   * An edit link changes the words of one slide it shows, and nothing else: of `objects`, the slide as its page was given
+   * it, only the words of the text boxes that `editable` allows count, and one new text box. What the page was not given
+   * (hidden words, where an object came from, what the layout draws) stays as it is, and nothing a guest sends can name a
+   * picture or a file, which the link would then open. `rev`: the deck the page was shown; words somebody else changed
+   * since are not typed over. Signed `Guest (<name>)`.
    */
   guestSaveSlide(
     l: DeckLink & { deck: string },
     slideId: string,
-    patch: { objects?: SlideObject[]; notes?: string },
+    patch: { objects?: SlideObject[]; notes?: string; rev?: number },
     guestName: string,
+    plan: (p: Presentation) => Presentation = (p) => p,
   ): { deck: SharedDeck; json: string } {
     if (l.can !== 'edit') throw new HttpError(403, 'not_editable', 'This link does not allow editing.');
     this.pace(l.id);
     const p = this.lib.presentations.get(l.deck);
     if (!p || p.archived) throw ended();
-    let found = false;
-    const sections = p.sections.map((sec) => ({
-      ...sec,
-      slides: sec.slides.map((sl) => {
-        if (sl.id !== slideId || sl.hidden || sl.secondOf) return sl;
-        found = true;
-        return {
-          ...sl,
-          ...(patch.objects !== undefined ? { objects: patch.objects } : {}),
-          ...(l.notes && patch.notes !== undefined ? { notes: patch.notes } : {}),
-        };
-      }),
-    }));
-    if (!found) throw notFound('That slide is gone.');
-    const who = cleanName(guestName);
-    const saved = this.lib.savePresentation({ ...p, sections, rev: p.rev + 1 }, { by: `Guest (${who})` });
+    const slideOf = (d: Presentation) =>
+      d.sections.flatMap((s) => s.slides).find((s) => s.id === slideId && !s.hidden && !s.secondOf);
+    const now = slideOf(p);
+    if (!now) throw notFound('That slide is gone.');
+    const base = patch.rev === undefined || patch.rev === p.rev ? p : this.versionOf(l.deck, patch.rev);
+    const was = base && slideOf(base);
+    if (!base || !was) throw changedMeanwhile();
+    const place = slideNumber(base, slideId);
+    const shown = new Map(dressedSlide(base, was).objects.map((o) => [o.id, o]));
+    const may = new Set(guestTexts(was)?.map((o) => o.id));
+    const fixed = () =>
+      new HttpError(400, 'words_only', 'This part of the slide cannot be changed through a link.');
+
+    const texts: FixedText[] = [];
+    const added: SlideObject[] = [];
+    for (const o of patch.objects ?? []) {
+      const before = shown.get(o.id);
+      if (!before) {
+        if (o.type !== 'text' || added.length || !guestTexts(was)) throw fixed();
+        const { id, type, text, box, opacity, style } = o;
+        added.push({ id, type, text, box, opacity, style } as SlideObject);
+      } else if (o.type === 'text' && before.type === 'text') {
+        // As the page has it: hidden words are made unreadable there.
+        const [had] = sharedObjects([before]) as [typeof before];
+        if (o.text === had.text) continue;
+        if (!may.has(o.id)) throw fixed();
+        if (!now.objects.some((x) => x.id === o.id)) throw changedMeanwhile();
+        texts.push({ slideId, objectId: o.id, text: o.text, place });
+      }
+    }
+    if (added.length && (drawnMediaIds({ objects: added }).length || refsIn(JSON.stringify(added)).size))
+      throw fixed();
+    if (added.some((o) => p.sections.some((s) => s.slides.some((x) => x.objects.some((y) => y.id === o.id)))))
+      throw changedMeanwhile();
+    const words = fixedTexts(p, texts, base);
+    if (words.clashes.length) throw changedMeanwhile();
+    // The page always sends the notes: only those the guest typed in count.
+    const notes = l.notes && patch.notes !== undefined && patch.notes !== (was.notes ?? '');
+    if (notes && (now.notes ?? '') !== (was.notes ?? '')) throw changedMeanwhile();
+    if (!words.sections && !added.length && !notes) return this.viewOf(l);
+    const next: Presentation = {
+      ...p,
+      sections: (words.sections ?? p.sections).map((sec) => ({
+        ...sec,
+        slides: sec.slides.map((sl) =>
+          sl.id !== slideId
+            ? sl
+            : {
+                ...sl,
+                ...(added.length ? { objects: [...sl.objects, ...added] } : {}),
+                ...(notes ? { notes: patch.notes } : {}),
+              },
+        ),
+      })),
+    };
+    const saved = this.lib.savePresentation(plan(next), {
+      expectedRev: p.rev,
+      by: `Guest (${cleanName(guestName)})`,
+    });
     this.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
     this.views.delete(l.id);
     return this.viewOf(l);
+  }
+
+  private versionOf(deck: string, rev: number): Presentation | undefined {
+    try {
+      return this.lib.revision(deck, rev);
+    } catch {
+      return undefined;
+    }
   }
 
   private linkOf(r: LinkRow): DeckLink {

@@ -37,6 +37,7 @@ type Common = {
   theme: string;
   person: string;
   team: string;
+  submission: string;
   slides: ReturnType<typeof fullOf>;
 };
 type Asks = (t: Things, c: Common) => Ask[];
@@ -189,12 +190,17 @@ const ASKS: Record<string, Asks> = {
     json: { objects: [], guestName: 'Guest' },
   }),
   'GET /dropoffs': () => [{}],
-  'POST /dropoffs': () => [{ json: { title: 'x', days: 1 } }],
+  'POST /dropoffs': (t) => [
+    { json: { title: 'x', days: 1 } },
+    { json: { title: 'x', days: 1, folderId: t.folder } },
+  ],
   'DELETE /dropoffs/:id': on((t) => `/dropoffs/${t.link}`),
   'GET /dropoffs/submissions/:subId': on((t) => `/dropoffs/submissions/${t.link}`),
-  'POST /dropoffs/submissions/:subId/accept': on((t) => `/dropoffs/submissions/${t.link}/accept`, {
-    json: {},
-  }),
+  'POST /dropoffs/submissions/:subId/accept': (t, c) => [
+    { path: `/dropoffs/submissions/${t.link}/accept`, json: {} },
+    // One that Maria took already: only who may change what it became takes a newer version.
+    { path: `/dropoffs/submissions/${c.submission}/accept`, json: {} },
+  ],
   'DELETE /dropoffs/submissions/:subId': on((t) => `/dropoffs/submissions/${t.link}`),
   'POST /dropoff/:id/open': on((t) => `/dropoff/${t.link}/open`, { json: { secret: 'x'.repeat(22) } }),
   'GET /dropoff/:id': on((t) => `/dropoff/${t.link}`),
@@ -202,11 +208,12 @@ const ASKS: Record<string, Asks> = {
     json: { guestName: 'x', title: 'x', deck: {} },
   }),
   'POST /presentations/:id/pair': on(deck('/pair'), { json: {} }),
-  'GET /pair/active': () => [{}],
-  'DELETE /pair/:id': on((t) => `/pair/${t.link}`),
+  'GET /pair/active': (t) => [{}, { path: `/pair/active?deckId=${t.deck}` }],
+  'DELETE /pair/:id': on((t) => `/pair/${t.pair}`),
   'POST /pair/claim': () => [{ json: { code: '000000' } }],
-  'GET /pair/:id': on((t) => `/pair/${t.link}`),
-  'GET /pair/:id/files/:hash': on((t) => `/pair/${t.link}/files/${t.picture}`),
+  'POST /pair/:id/end': on((t) => `/pair/${t.pair}/end`),
+  'GET /pair/:id': on((t) => `/pair/${t.pair}`),
+  'GET /pair/:id/files/:hash': on((t) => `/pair/${t.pair}/files/${t.picture}`),
   'DELETE /presentations/:id': on(deck()),
   'GET /presentations/:id/revisions': on(deck('/revisions')),
   'GET /presentations/:id/revisions/:rev': on(deck('/revisions/1')),
@@ -486,6 +493,7 @@ for (const [mode, start] of MODES)
         theme: lib.themes.list()[0]!.id,
         person: addPerson(h, { name: 'Gustav' }).id,
         team: addTeam(h),
+        submission: w.submission,
         slides: fullOf(bigSlide('other', 300, 'Other')),
       };
       const person = (id: string, app: 'booth' | 'decks') => async () => signIn(h, id, app);
@@ -563,6 +571,7 @@ for (const [mode, start] of MODES)
           notes: lib.db.prepare(`SELECT * FROM deck_comments`).all(),
           links: lib.db.prepare(`SELECT id, presentation_id FROM deck_links`).all(),
           owners: lib.db.prepare(`SELECT * FROM owners WHERE user_id = ? ORDER BY id`).all(w.maria.id),
+          taken: lib.presentations.must(w.things.taken),
           upload: lib.db.prepare(`SELECT offset FROM uploads WHERE id = ?`).get(w.things.upload),
         });
       };
@@ -611,6 +620,7 @@ for (const [mode, start] of MODES)
       expect(told).toEqual([]);
       expect(asked).toBeGreaterThan(1000);
       expect(JSON.parse(stored())).toEqual(JSON.parse(before));
+      expect(await w.maria.json('/pair/active')).toMatchObject([{ id: w.things.pair }]);
     }, 120_000);
   });
 
