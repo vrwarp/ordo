@@ -28,16 +28,17 @@ import {
   DEFAULT_SURFACES,
   type Font,
   GOLIVE_MAX_BYTES,
+  MAIN_ROOM,
   type Media,
   type Output,
   resolvedSizeRefusal,
 } from '@ordo/domain';
-import type { OutputConfigRes, Settings } from '@ordo/protocol';
+import { type OutputConfigRes, PARAM_ROOM, type Settings } from '@ordo/protocol';
 import type { Logger } from 'pino';
 import type { DB } from './db.ts';
 import { bundleInputs, type GoLiveBundle } from './golive-worker.ts';
 import { HEADER_INTERNAL } from './http.ts';
-import type { AsideJob } from './liveaside.ts';
+import type { AsideJob, FixJob, SavedFixes } from './liveaside.ts';
 import type { Viewer } from './access.ts';
 import type { ChildState } from './ipc.ts';
 import type { Change } from './library.ts';
@@ -183,7 +184,7 @@ export function affectsContext(c: Change, mediaIds: ReadonlySet<string>): boolea
  * and reach no output socket. `phones` (design/28): toggling the switch sent every output a library delta and a
  * mid-service /output/config refetch (review of P0); the live process needs it for the x-ordo check.
  */
-export const SETTINGS_NOT_FOR_OUTPUTS: ReadonlySet<string> = new Set(['phones']);
+export const SETTINGS_NOT_FOR_OUTPUTS: ReadonlySet<string> = new Set(['phones', 'rooms']);
 
 /** Is a library change part of what outputs read from their config (`affectsContext` less the keys above)? */
 export function forOutputs(c: Change, mediaIds: ReadonlySet<string>): boolean {
@@ -230,6 +231,7 @@ export class LibraryLink implements LiveSource {
   private timing: FetchTiming;
   private dataDir?: string;
   private askBooth?: AskBooth;
+  private room: string;
   constructor(
     db: DB,
     log: Logger,
@@ -239,7 +241,9 @@ export class LibraryLink implements LiveSource {
     /** The hub's data folder: a Go live from a saved copy leaves out font matches whose files are gone from it. */
     dataDir?: string,
     askBooth?: AskBooth,
+    room = MAIN_ROOM,
   ) {
+    this.room = room;
     this.db = db;
     this.log = log;
     this.secret = secret;
@@ -253,6 +257,10 @@ export class LibraryLink implements LiveSource {
       ...timing,
     };
     this.load();
+  }
+
+  private get inRoom(): string {
+    return this.room === MAIN_ROOM ? '' : `?${PARAM_ROOM}=${this.room}`;
   }
 
   onContext(fn: (prev: LiveContext | undefined, next: LiveContext) => void): void {
@@ -357,8 +365,14 @@ export class LibraryLink implements LiveSource {
   }
 
   /** Changes made in a service that ended, for the library to keep. Rejects unless it says that it did. */
-  async tellLibrary(job: AsideJob): Promise<void> {
-    if (!(await this.get<{ ok: true }>('/internal/service', job))?.ok) throw new Error('the library is away');
+  async tellLibrary(job: AsideJob): Promise<SavedFixes> {
+    const r = await this.get<{ ok: true; saved?: SavedFixes }>('/internal/service', job);
+    if (!r?.ok) throw new Error('the library is away');
+    return r.saved ?? {};
+  }
+
+  saveFixes(job: FixJob): Promise<SavedFixes> {
+    return this.tellLibrary(job);
   }
 
   /** Called each time the library is there (again). */
@@ -368,7 +382,7 @@ export class LibraryLink implements LiveSource {
 
   async refreshContext(): Promise<boolean> {
     try {
-      const ctx = await this.get<Omit<LiveContext, 'takenAt'>>('/internal/context');
+      const ctx = await this.get<Omit<LiveContext, 'takenAt'>>(`/internal/context${this.inRoom}`);
       if (!ctx) return false;
       const prev = this.context;
       this.context = { ...ctx, takenAt: Date.now() };
@@ -389,7 +403,7 @@ export class LibraryLink implements LiveSource {
   private async fetchBundle(playlistId: string, opts: BundleOptions): Promise<Uint8Array | undefined> {
     const base = this.url;
     if (!base) throw new Error('the library is not running');
-    const path = `/internal/golive/${encodeURIComponent(playlistId)}`;
+    const path = `/internal/golive/${encodeURIComponent(playlistId)}${this.inRoom}`;
     const ctrl = new AbortController();
     let why = '';
     const abort = (reason: string) => {

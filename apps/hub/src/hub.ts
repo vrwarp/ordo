@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ResolvedPlaylist } from '@ordo/domain';
+import { MAIN_ROOM, type ResolvedPlaylist } from '@ordo/domain';
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import { Auth } from './auth.ts';
@@ -24,7 +24,7 @@ import { cpuPool } from './pool.ts';
 import { PrerenderKeys } from './prerenderkeys.ts';
 import { PrerenderStore } from './prerenders.ts';
 import { SlideFiles } from './slidefiles.ts';
-import { Library, phonesSwitch } from './library.ts';
+import { changesIn, Library, phonesSwitch } from './library.ts';
 import { LiveService, librarySource } from './live.ts';
 import { liveFiles, type LiveView } from './liveview.ts';
 import { contextMediaIds, forOutputs } from './librarylink.ts';
@@ -235,7 +235,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
       : NO_MEDIA;
     // Whoever lost their access goes first: none of the changes that came with it reaches them.
     if (access) sockets.accessChanged(access);
-    sockets.broadcastLibrary(changes, (ch) => forOutputs(ch, ids));
+    sockets.broadcastLibrary(changesIn(MAIN_ROOM, changes), (ch) => forOutputs(ch, ids));
   });
 
   const prerenderKeys = new PrerenderKeys(lib, store, cpuPool, {

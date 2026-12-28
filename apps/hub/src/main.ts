@@ -57,6 +57,7 @@ async function runSupervisor(): Promise<void> {
   logSwitch(cfg.frontDoor, 'ORDO_FRONT_DOOR', log);
   const sup = new Supervisor({
     door: cfg.frontDoor.on,
+    rooms: true,
     entry: fileURLToPath(import.meta.url),
     dataDir: cfg.dataDir,
     log,
@@ -94,6 +95,7 @@ async function runChild(name: string, ids: string[]): Promise<void> {
         secret,
         onChanges: (changes, seq, access) => sendToParent({ t: 'changes', changes, seq, access }),
         onStats: (library) => sendToParent({ t: 'stats', library }),
+        onRooms: (ids) => sendToParent({ t: 'rooms', ids }),
         onPrerenderAdd: (event) => sendToParent({ t: 'prerender.add', event }),
         initialLocks: parseLocks(process.env.ORDO_LIVE_LOCKS),
       },
@@ -170,6 +172,7 @@ async function runChild(name: string, ids: string[]): Promise<void> {
     else if (m.t === 'status') p.setStatus(m.processes);
     else if (m.t === 'stats') p.setLibraryStats(m.library);
     else if (m.t === 'prerender.add') p.applyHubEvent(m.event);
+    else if (m.t === 'lives') p.setLives(m.live);
   });
   onSignals(
     () => p.close(),

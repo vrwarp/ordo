@@ -9,10 +9,12 @@ import { createServer, Socket } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { newId, type Presentation } from '@ordo/domain';
+import { HEADER_ROOM } from '@ordo/protocol';
 import pino from 'pino';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { frontDoorConfig, type HubConfig } from '../src/config.ts';
-import { createFrontDoor, type FrontDoor, HEADER_LIVE, liveIdOf } from '../src/door.ts';
+import { createFrontDoor, type FrontDoor } from '../src/door.ts';
+import { roomOf } from '../src/roomof.ts';
 import { HEADER_INTERNAL } from '../src/http.ts';
 import { type LocksMsg, mergeLocks, sendSocket } from '../src/ipc.ts';
 import { createLibraryProcess, type LibraryProcess } from '../src/libproc.ts';
@@ -51,7 +53,7 @@ const freePort = () =>
 
 /** A session at one of the live processes: every request and socket of it names the id. */
 async function booth(base: string, id?: string) {
-  const headers: Record<string, string> = id ? { [HEADER_LIVE]: id } : {};
+  const headers: Record<string, string> = id ? { [HEADER_ROOM]: id } : {};
   const c = client(base, '', headers);
   await c.json('/auth/pin', { method: 'POST', json: { pin: OPERATE_PIN } });
   return { c, ws: () => connectWs(base, { cookie: c.cookie, headers }) };
@@ -443,7 +445,7 @@ describe('what arrives behind the front door', () => {
   it('sends each request to the live process it names, and to no other when that one is not there', async () => {
     const { door, lives } = await parts({}, ['main', 'second']);
     const at = async (id?: string) => {
-      const c = client(door.url, '', id ? { [HEADER_LIVE]: id } : {});
+      const c = client(door.url, '', id ? { [HEADER_ROOM]: id } : {});
       await c.json('/auth/pin', { method: 'POST', json: { pin: OPERATE_PIN } });
       return c;
     };
@@ -456,16 +458,16 @@ describe('what arrives behind the front door', () => {
     expect(lives.get('second')!.live.state.mode).toBe('live');
     const ws = await connectWs(door.url, {
       cookie: b.cookie,
-      headers: { [HEADER_LIVE]: 'second' },
+      headers: { [HEADER_ROOM]: 'second' },
     });
     expect(await ws.next(byType('live.state'))).toMatchObject({ state: { mode: 'live' } });
     ws.ws.terminate();
-    await expect(client(door.url, a.cookie, { [HEADER_LIVE]: 'third' }).fetch('/live')).rejects.toThrow();
+    expect((await client(door.url, a.cookie, { [HEADER_ROOM]: 'third' }).fetch('/live')).status).toBe(404);
     // Away: closed, not answered, as by a hub that is not there. The library is not its business.
     door.setLive('second', undefined);
     await expect(b.fetch('/live')).rejects.toThrow();
     await expect(
-      connectWs(door.url, { cookie: b.cookie, headers: { [HEADER_LIVE]: 'second' } }),
+      connectWs(door.url, { cookie: b.cookie, headers: { [HEADER_ROOM]: 'second' } }),
     ).rejects.toThrow();
     expect((await b.fetch('/playlists')).status).toBe(200);
     expect((await a.fetch('/live')).status).toBe(200);
@@ -562,12 +564,17 @@ describe('small parts', () => {
   });
 
   it('finds the id a request names', () => {
-    const req = (url: string, headers = {}) => ({ url, headers }) as Parameters<typeof liveIdOf>[0];
-    expect(liveIdOf(req('/ws?live=x'), ['main'])).toBe('main');
-    expect(liveIdOf(req('/ws'), ['main', 'b'])).toBe('main');
-    expect(liveIdOf(req('/ws?live=b'), ['main', 'b'])).toBe('b');
-    expect(liveIdOf(req('/', { [HEADER_LIVE]: 'b' }), ['main', 'b'])).toBe('b');
-    expect(liveIdOf(req('/ws?live=c'), ['main', 'b'])).toBeUndefined();
+    const req = (url: string, headers = {}) => ({ url, headers }) as Parameters<typeof roomOf>[0];
+    expect(roomOf(req('/ws?room=x'), ['main'])).toBeUndefined();
+    expect(roomOf(req('/ws'), ['main', 'b'])).toBe('main');
+    expect(roomOf(req('/ws?room=b'), ['main', 'b'])).toBe('b');
+    expect(roomOf(req('/', { [HEADER_ROOM]: 'b' }), ['main', 'b'])).toBe('b');
+    expect(roomOf(req('/ws?room=c'), ['main', 'b'])).toBeUndefined();
+    // A picture names no room; its cookie says where it is nearest, and nothing that is gone.
+    const cookie = (id: string) => ({ cookie: `a=1; ordo_room=${id}` });
+    expect(roomOf(req('/api/v1/files/x', cookie('b')), ['main', 'b'])).toBe('b');
+    expect(roomOf(req('/api/v1/files/x', cookie('c')), ['main', 'b'])).toBe('main');
+    expect(roomOf(req('/api/v1/live', cookie('b')), ['main', 'b'])).toBe('main');
   });
 
   it('puts what several hold together, and leaves one as it said it', () => {

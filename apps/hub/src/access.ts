@@ -13,7 +13,7 @@ import type { Presentation } from '@ordo/domain';
 import type { BoothLevel, ItemAccess, ItemLevel, OrdoApp, ShareCan, ShareWith } from '@ordo/protocol';
 import type Database from 'better-sqlite3';
 import type { DB } from './db.ts';
-import { NEEDS_FORMAT, PLACES_FORMAT, PRIVATE_FORMAT, writeTx } from './db.ts';
+import { NEEDS_FORMAT, NOT_PRIVATE, PLACES_FORMAT, PRIVATE_FORMAT, writeTx } from './db.ts';
 import { logAccess } from './accesslog.ts';
 import { gone, HttpError } from './errors.ts';
 import type { Logger } from 'pino';
@@ -1580,7 +1580,8 @@ export class AccessStore {
   }
 
   marked(): boolean {
-    return !!this.q(`SELECT 1 FROM meta WHERE key = ?`).get(NEEDS_FORMAT);
+    const has = (key: string) => !!this.q(`SELECT 1 FROM meta WHERE key = ?`).get(key);
+    return has(NEEDS_FORMAT) && !has(NOT_PRIVATE);
   }
 
   /** The first item a PIN may not open: from now on an older build must not open this library (`refuseNewerDb`). */
@@ -1595,6 +1596,7 @@ export class AccessStore {
 
   /** From now on only a build that knows this format opens the library. */
   mark(format: number): void {
+    this.q(`DELETE FROM meta WHERE key = ?`).run(NOT_PRIVATE);
     this.q(
       `INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value
          WHERE CAST(value AS INTEGER) < CAST(excluded.value AS INTEGER)`,

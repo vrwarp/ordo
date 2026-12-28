@@ -13,10 +13,9 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lyricSlide, newId } from '@ordo/domain';
-import { APP_VERSION } from '@ordo/protocol';
+import { APP_VERSION, HEADER_ROOM } from '@ordo/protocol';
 import pino from 'pino';
 import WebSocket from 'ws';
-import { HEADER_LIVE } from '../src/door.ts';
 import { Supervisor } from '../src/supervisor.ts';
 
 const arg = (name: string, d: number) => {
@@ -105,7 +104,7 @@ async function run(label: string, door: boolean, lives?: string[]) {
     memory('idle');
     const base = `http://localhost:${port}`;
     for (const id of lives ?? ['main']) {
-      const h: Record<string, string> = { 'x-ordo': '1', [HEADER_LIVE]: id };
+      const h: Record<string, string> = { 'x-ordo': '1', [HEADER_ROOM]: id };
       const api = async (path: string, body?: object): Promise<{ id: string }> => {
         const r = await fetch(`${base}/api/v1${path}`, {
           method: body ? 'POST' : 'GET',

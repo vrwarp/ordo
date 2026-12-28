@@ -29,6 +29,8 @@ export type Started = {
   who?: Omit<Who, 'viewer' | 'savedBy'>;
 };
 export type FixJob = { fixes: LiveFixes; viewer: Viewer; savedBy: string; service?: string };
+/** The versions the library made of what was changed: the next changes are made to these. */
+export type SavedFixes = { playlist?: number; decks?: Record<string, number> };
 /** What the library is told of a service, in this order: it began, what was changed in it, it ended. */
 export type AsideJob = FixJob | ServiceStart | ServiceMore | ServiceEnd;
 export const isRecord = (j: AsideJob): j is Exclude<AsideJob, FixJob> => 't' in j;
@@ -63,7 +65,7 @@ const NEVER = new Set([400, 413, 422]);
 export class LiveAside {
   private db: DB;
   private log: Logger;
-  private save?: (job: AsideJob) => Promise<void>;
+  private save?: (job: AsideJob) => Promise<unknown>;
   private jobs = new Map<string, AsideJob>();
   private running?: Promise<void>;
   private again = false;
@@ -113,7 +115,7 @@ export class LiveAside {
   }
 
   /** Who tells the library; it rejects while it cannot, and is asked again. */
-  onJobs(save: (job: AsideJob) => Promise<void>): void {
+  onJobs(save: (job: AsideJob) => Promise<unknown>): void {
     this.save = save;
   }
 
@@ -127,7 +129,7 @@ export class LiveAside {
     return this.running;
   }
 
-  private async run(save: (job: AsideJob) => Promise<void>): Promise<void> {
+  private async run(save: (job: AsideJob) => Promise<unknown>): Promise<void> {
     clearTimeout(this.timer);
     let failed = false;
     // Asked again while it ran (the library is there now): once more, not after the wait.

@@ -285,7 +285,11 @@ export type HealthSummary = {
 };
 export type Bye = { t: 'bye'; v: 1; reason: string };
 
+/** To the apps of a hub with several rooms, after the welcome and on each change: the services that run now (design/39 §4). */
+export type RoomsMsg = { t: 'rooms'; v: 1; live: RoomLive[] };
+export type RoomLive = { room: string; playlistId?: string; name: string; at?: number };
 export type ServerMessage =
+  | RoomsMsg
   | Welcome
   | TimePong
   | LiveStateMsg

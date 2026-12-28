@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { LiveState, Output } from '@ordo/domain';
+import type { RoomLive } from '@ordo/protocol';
 import {
   APP_VERSION,
   BYE_ACCESS,
@@ -23,7 +24,7 @@ import { type Auth, capAtLeast, type Person, type Principal } from './auth.ts';
 import { CLIENT_MESSAGE_CAP, SERVER_MESSAGE_CAP } from './caps.ts';
 import { sessionToken } from './cookies.ts';
 import { errorMessage, HttpError } from './errors.ts';
-import { type AccessNotice, viewerOf } from './access.ts';
+import { type AccessNotice, mayBooth, viewerOf } from './access.ts';
 import { type Audience, AudienceFrames, audienceOf } from './audience.ts';
 import type { Change } from './library.ts';
 import { HELLO_PACING_ON, StatePacer } from './hello-pacing.ts';
@@ -247,6 +248,19 @@ export class SocketHub {
       c.ws.close(1001, 'shutdown');
     }
     await new Promise<void>((r) => this.wss.close(() => r()));
+  }
+
+  /** What runs in the hub's rooms (none told: there is one). Outputs show their own room and hear of no other. */
+  setLives(live: RoomLive[]): void {
+    if (JSON.stringify(live) === JSON.stringify(this.lives)) return;
+    this.lives = live;
+    for (const c of this.clients) if (c.role === 'operate' || c.role === 'edit') this.sendLives(c);
+  }
+  private lives?: RoomLive[];
+  private sendLives(c: Client): void {
+    if (!this.lives) return;
+    // Someone who may not open Booth learns no playlist's name.
+    if (mayBooth(viewerOf(c.principal))) this.send(c, { t: 'rooms', v: 1, live: this.lives });
   }
 
   /** Close every socket of an output (after token rotation). */
@@ -613,6 +627,7 @@ export class SocketHub {
         });
         if (this.receivesLive(c)) this.stateFor(c);
         if (role === 'operate') this.sendHealth(c);
+        if (role === 'operate' || role === 'edit') this.sendLives(c);
         if (c.outputId && !c.view) {
           const h = this.health.get(c.outputId);
           this.health.set(c.outputId, { health: h?.health ?? EMPTY_HEALTH, lastSeen: Date.now() });

@@ -19,7 +19,8 @@ import { createServer, IncomingMessage } from 'node:http';
 import type { Socket } from 'node:net';
 import { join, resolve, sep } from 'node:path';
 import type { Duplex } from 'node:stream';
-import { HEADER_TOKEN } from '@ordo/protocol';
+import { HEADER_TOKEN, type RoomLive } from '@ordo/protocol';
+import { z } from 'zod';
 import Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
@@ -39,7 +40,9 @@ import {
   type ProcessStatus,
   type SocketMsg,
 } from './ipc.ts';
-import type { Change } from './library.ts';
+import { type Change, changesIn } from './library.ts';
+import { noRoom, roomOf } from './roomof.ts';
+import { validate } from './validate.ts';
 import { LibraryLink, libraryTiming } from './librarylink.ts';
 import type { LibraryStats } from './libstats.ts';
 import { LiveService } from './live.ts';
@@ -122,6 +125,8 @@ export type LiveProcess = {
   onLibraryChanges(changes: Change[], seq?: number, access?: AccessNotice): void;
   /** The library's size, relayed by the supervisor for `GET /health` (design/27 §3.4). */
   setLibraryStats(s: LibraryStats): void;
+  /** What runs in every room, from the supervisor. */
+  setLives(live: RoomLive[]): void;
   /** An event only the hub makes (`prerender.add`, relayed from the library process): applied if the service has it. */
   applyHubEvent(raw: unknown): void;
   /** Resolves once changes up to `seq` were applied (context refreshed, delta broadcast), or after a bound. */
@@ -148,6 +153,7 @@ export async function createLiveProcess(
   mkdirSync(cfg.dataDir, { recursive: true });
   const ring = new LogRing(2000);
   const log = createLogger({ level: cfg.logLevel, stdout: cfg.logToStdout, ring, proc: 'live' });
+  const room = opts.door?.id ?? DEFAULT_LIVE_ID;
   const ordoDbPath = join(cfg.dataDir, 'ordo.db');
   const liveDb = openLiveDb(liveDbPath(cfg.dataDir, opts.door?.id));
   if (!opts.door || opts.door.id === DEFAULT_LIVE_ID) importLegacyLiveState(liveDb, ordoDbPath, log);
@@ -201,6 +207,7 @@ export async function createLiveProcess(
     libraryTiming(process.env),
     cfg.dataDir,
     askBooth,
+    room,
   );
 
   const lazyDb = {
@@ -231,6 +238,7 @@ export async function createLiveProcess(
   });
 
   const live = new LiveService(liveDb, link, log, {
+    room,
     snapshotIntervalMs: cfg.snapshotIntervalMs,
     byRef: cfg.liveByRef,
     prerender: { ...cfg.prerender, moving: movingOn(cfg) },
@@ -260,15 +268,17 @@ export async function createLiveProcess(
    * the service runs on. Anyone else is sent on to the library, which knows what they may see.
    */
   const servedHere = (req: IncomingMessage): boolean => {
-    if (!cfg.accounts.on) return true;
     const header = req.headers[HEADER_TOKEN];
     const q = (req.url ?? '').indexOf('?');
     const query = q < 0 ? null : new URLSearchParams(req.url!.slice(q)).get('token');
+    if (!cfg.accounts.on && !header && !query) return true;
     const p = auth.principal({
       cookie: sessionToken(parseCookies(req.headers.cookie)),
       token: typeof header === 'string' ? header : (query ?? undefined),
     });
-    return p?.kind === 'token' || mayBooth(viewerOf(p));
+    // A screen of another room, that asked here.
+    if (!p && (header || query)) return false;
+    return p?.kind === 'token' || !cfg.accounts.on || mayBooth(viewerOf(p));
   };
 
   let proxy!: HubProxy;
@@ -281,6 +291,15 @@ export async function createLiveProcess(
     phonesEnabled: () => link.context?.settings.phones?.enabled === true,
     serverFactory: (handler) =>
       createServer((req, res) => {
+        // A computer whose room is gone is told so, and gets no other's service. The front door asks this for its own.
+        if (!opts.door && roomOf(req, [room]) === undefined && req.url?.startsWith('/api/v1/')) {
+          const { status, code, message } = noRoom();
+          res.writeHead(status, {
+            'content-type': 'application/json; charset=utf-8',
+            'cache-control': 'no-store',
+          });
+          return void res.end(JSON.stringify({ error: { code, message } }));
+        }
         if (proxied(req.method, req.url, (h) => fileIndex().has(h) && servedHere(req))) proxy(req, res);
         else handler(req, res);
       }),
@@ -324,7 +343,7 @@ export async function createLiveProcess(
           // be sent is logged and costs no later one its place.
           try {
             if (b.access) sockets.accessChanged(b.access);
-            sockets.broadcastLibrary(b.changes, (ch) => link.forOutputs(ch));
+            if (b.changes.length) sockets.broadcastLibrary(b.changes, (ch) => link.forOutputs(ch));
           } catch (e) {
             log.error({ err: (e as Error).message, seq: b.seq }, 'telling the open apps of a change failed');
           }
@@ -413,6 +432,8 @@ export async function createLiveProcess(
       t: 'locks',
       mode: live.state.mode,
       playlistId: l.playlistId,
+      name: live.state.resolved?.playlist.name.slice(0, 500),
+      at: live.aside.started?.at,
       presentations: [...l.presentations],
       media: [...l.media],
       fonts: [...l.fonts],
@@ -487,6 +508,19 @@ export async function createLiveProcess(
       };
     },
   });
+  app.route({
+    method: 'POST',
+    url: '/internal/save-fixes',
+    config: { access: 'public', cap: 'full', guard: 'none' },
+    handler: async (req) => {
+      if (req.headers[HEADER_INTERNAL] !== opts.secret) throw forbidden();
+      const id = z.string().max(200);
+      await live.saveNow(
+        validate(z.object({ playlistId: id, decks: z.array(id).max(10_000) }).strict(), req.body),
+      );
+      return { ok: true };
+    },
+  });
   // d/svc 11 (`BENCH_PAGE_ON`): the venue bench page, operate sessions only; off, no route.
   if (cfg.benchPage ?? BENCH_PAGE_ON) registerBenchPage(app);
   app.route({
@@ -496,6 +530,7 @@ export async function createLiveProcess(
     handler: (req, reply) => statics.serve(req, reply),
   });
   const upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    if (roomOf(req, [room]) === undefined) return void socket.destroy();
     const host = http.effectiveHost(req);
     if (!http.hostOk(host)) {
       log.warn({ host }, 'websocket for an unknown host refused');
@@ -546,11 +581,13 @@ export async function createLiveProcess(
     setLibraryStats(s) {
       libraryStats = s;
     },
+    setLives: (l) => sockets.setLives(l),
     applyHubEvent: (raw) => void applyHubEventTo(live, raw, log),
     setStatus(p) {
       status = p;
     },
-    onLibraryChanges(changes, seq, access) {
+    onLibraryChanges(all, seq, access) {
+      const changes = changesIn(room, all);
       pendingChanges.push({ changes, seq, access });
       void drainChanges();
     },

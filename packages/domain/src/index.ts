@@ -51,3 +51,4 @@ export * from './jsonEqual.ts';
 export * from './liveFixes.ts';
 export * from './unreadDecks.ts';
 export * from './mergeById.ts';
+export * from './rooms.ts';

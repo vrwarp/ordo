@@ -8,7 +8,7 @@
  *   over loopback (proxy.ts). The answer to a library write waits until that live process has applied it, as before.
  * - The apps are served from here, so a page loads whichever live process is away.
  *
- * Which live process: the only one, while there is one (`liveIdOf`). Its id is opaque here.
+ * Which live process: the one of the room the request names (`roomOf`). Its id is opaque here.
  */
 import { createServer, type IncomingMessage } from 'node:http';
 import type { Socket } from 'node:net';
@@ -19,25 +19,8 @@ import type { SocketMsg } from './ipc.ts';
 import { LIBRARY_APPLIED_WAIT_MS, localUrl, proxied, waitForPort } from './livepaths.ts';
 import { createLogger, LogRing } from './log.ts';
 import { createProxy, forwardHeaders, type Proxy as HubProxy } from './proxy.ts';
+import { noRoom, roomOf } from './roomof.ts';
 import { StaticApps } from './static.ts';
-
-/** How a request names its live process where there are several: a header, or a parameter where a browser sets no header. */
-export const HEADER_LIVE = 'x-ordo-live';
-export const PARAM_LIVE = 'live';
-
-/**
- * The live process a request is for: the only one whatever it says, else the one it names, or the first when it names none.
- * Undefined: it names one that is not there, and gets no other's service instead.
- */
-export function liveIdOf(req: IncomingMessage, ids: readonly string[]): string | undefined {
-  if (ids.length === 1) return ids[0];
-  const q = (req.url ?? '').indexOf('?');
-  const named =
-    req.headers[HEADER_LIVE] ??
-    (q < 0 ? undefined : (new URLSearchParams(req.url!.slice(q)).get(PARAM_LIVE) ?? undefined));
-  if (named === undefined) return ids[0];
-  return ids.find((id) => id === named);
-}
 
 type Live = { url?: string; applied: number; proxy: HubProxy; waiting: Set<() => void> };
 
@@ -83,9 +66,17 @@ export async function createFrontDoor(
         if (!(req.url ?? '').startsWith('/api/v1/')) return handler(req, res);
         // Known to be the live process's or perhaps so (a file): it passes on what it does not have.
         if (proxied(req.method, req.url, () => true)) return toLibrary(req, res);
-        const live = lives.get(liveIdOf(req, opts.ids) ?? '');
+        const id = roomOf(req, opts.ids);
+        const live = lives.get(id ?? '');
         if (live) live.proxy(req, res);
-        else req.socket.destroy();
+        else if (id === undefined) {
+          const { status, code, message } = noRoom();
+          res.writeHead(status, {
+            'content-type': 'application/json; charset=utf-8',
+            'cache-control': 'no-store',
+          });
+          res.end(JSON.stringify({ error: { code, message } }));
+        } else req.socket.destroy();
       }),
   });
   const common = {
@@ -115,7 +106,7 @@ export async function createFrontDoor(
     ...common,
     target: () => library,
     barrier: (seq, req) => {
-      const live = lives.get(liveIdOf(req, opts.ids) ?? '');
+      const live = lives.get(roomOf(req, opts.ids) ?? '');
       return new Promise<void>((resolve) => {
         const look = () => {
           // One that is away reads everything afresh when it is back.
@@ -144,7 +135,7 @@ export async function createFrontDoor(
   });
   app.server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => undefined);
-    const id = liveIdOf(req, opts.ids);
+    const id = roomOf(req, opts.ids);
     // The live process is away: closed, as by a hub that is not there. The page tries again.
     if (id === undefined || !lives.get(id)?.url) return void socket.destroy();
     // The headers that say who asks are made here, where the caller is known; the live process trusts none of its own.

@@ -21,15 +21,18 @@
  *   process, each child learns the other's address; the last value of each is replayed to a restarted child.
  * - With the front door (`SupervisorOpts.door`, off by default) a third child has ORDO_PORT (door.ts), and there is a live
  *   process for each id of `lives`, one by default. What the live processes hold is told to the library as one (`mergeLocks`), its
- *   changes go to each of them, and connections the front door hands over pass through here unread. A live process that is
+ *   changes go to each of them, what runs in each is told to all of them, and connections the front door hands over pass through here unread. A live process that is
  *   down for good leaves the others running; the front door, or the last of them, ends the supervisor.
+ * - The library says which rooms there are (design/39 §4): from the second on there is a live process for each, and the front
+ *   door with them. One that is added or removed later stops and starts what that takes (`setLives`); the rooms last heard of
+ *   are in `<data>/rooms.json`, so that a start whose library is away still runs every room.
  * - Shutdown (SIGTERM/SIGINT): both children get SIGTERM, then SIGKILL after SHUTDOWN_MS.
  * - `<data>/supervisor.json` holds the current pids, states and restart counts (operators and chaos tests).
  */
 import { type ChildProcess, fork } from 'node:child_process';
 import { Socket } from 'node:net';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Logger } from 'pino';
 import {
@@ -61,6 +64,8 @@ const monotonicMs = (): number => performance.now();
 export const RESTART_DELAYS_MS = [100, 200, 400, 800, 1000];
 export const START_WAIT_MS = 15_000;
 export const SHUTDOWN_MS = 5000;
+/** How long the answer to whoever added or removed a room has to get to them before what carries it stops. */
+export const ROOMS_AFTER_MS = 400;
 /** No heartbeat for this long: the child is killed and restarted. The library may run long synchronous SQLite work (VACUUM INTO). */
 export const STALL_MS: Record<ChildKind, number> = { live: 5000, library: 60_000, door: 5000 };
 /**
@@ -140,6 +145,8 @@ export type SupervisorOpts = {
   door?: boolean;
   /** The live processes' ids, only with `door`. Default: DEFAULT_LIVE_ID alone. */
   lives?: readonly string[];
+  /** Follow the rooms the library has. Default: no. */
+  rooms?: boolean;
   /** Called when a child exhausted its budget. Default: exit 1 for the door and the last live one, else nothing. */
   onGiveUp?(name: ChildName): void;
 };
@@ -154,10 +161,23 @@ export class Supervisor {
   private watchdog?: NodeJS.Timeout;
 
   private opts: SupervisorOpts;
+  /** Is there a front door? */
+  private door: boolean;
+  /** One change of the rooms after the other. */
+  private changing: Promise<void> = Promise.resolve();
   constructor(opts: SupervisorOpts) {
     this.opts = opts;
     mkdirSync(opts.dataDir, { recursive: true });
-    const mk = (name: ChildName, id = ''): Child => ({
+    const known = opts.rooms ? this.lastRooms() : undefined;
+    this.door = !!opts.door || (known?.length ?? 0) > 1;
+    const ids = this.door ? (known ?? opts.lives ?? [DEFAULT_LIVE_ID]) : [DEFAULT_LIVE_ID];
+    if (!ids.length || new Set(ids).size !== ids.length || ids.some((id) => !LIVE_ID.test(id)))
+      throw new Error(`not ids of live processes: ${ids.join(', ')}`);
+    this.have(ids);
+  }
+
+  private child(name: ChildName, id = ''): Child {
+    return {
       name,
       kind: kindOf(name),
       id,
@@ -166,13 +186,102 @@ export class Supervisor {
       lastBeat: 0,
       spawnedAt: 0,
       silentStarts: 0,
+    };
+  }
+
+  /** The children there are to be, in the order they start; those that are there stay as they are. */
+  private have(ids: readonly string[]): void {
+    const was = this.children;
+    const keep = (name: ChildName, id?: string) => {
+      this.children.set(name, was.get(name) ?? this.child(name, id));
+    };
+    this.children = new Map();
+    keep('library');
+    for (const id of ids) keep(liveName(id), id);
+    if (this.door) keep('door');
+  }
+
+  private get roomsFile(): string {
+    return join(this.opts.dataDir, 'rooms.json');
+  }
+  private lastRooms(): string[] | undefined {
+    try {
+      const ids = JSON.parse(readFileSync(this.roomsFile, 'utf8')) as unknown;
+      return Array.isArray(ids) && ids.length && ids.every((id) => typeof id === 'string' && LIVE_ID.test(id))
+        ? ids
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The library said which rooms there are. */
+  private onRooms(ids: string[]): void {
+    if (!this.opts.rooms || !ids.length || ids.some((id) => !LIVE_ID.test(id))) return;
+    if (JSON.stringify(ids) !== JSON.stringify(this.lastRooms() ?? [DEFAULT_LIVE_ID]))
+      try {
+        writeFileSync(`${this.roomsFile}.tmp`, JSON.stringify(ids));
+        renameSync(`${this.roomsFile}.tmp`, this.roomsFile);
+      } catch (e) {
+        this.opts.log.warn({ err: (e as Error).message }, 'could not note the rooms');
+      }
+    this.changing = this.changing.then(() => this.setLives(ids)).catch(() => undefined);
+  }
+
+  /**
+   * A live process for each of these, started or stopped as it takes. The first change to more than one starts the only live
+   * process again, because the front door takes ORDO_PORT over; after that only the front door starts again, and every
+   * connection of a room that stays goes on.
+   */
+  private async setLives(ids: readonly string[]): Promise<void> {
+    const now = this.lives.map((c) => c.id);
+    if (this.stopping || (ids.length === now.length && ids.every((id) => now.includes(id)))) return;
+    // Before the start of the live processes nothing runs that would have to go; later, whoever changed it gets the answer first.
+    if (this.watchdog) await new Promise((r) => setTimeout(r, ROOMS_AFTER_MS));
+    if (this.stopping) return;
+    this.opts.log.info({ rooms: ids }, 'the rooms changed');
+    const before = [...this.children.values()];
+    const behind = this.door;
+    this.door = behind || ids.length > 1;
+    this.have(ids);
+    const go = before.filter(
+      (c) => c.kind === 'door' || (c.kind === 'live' && (!behind || !ids.includes(c.id))),
+    );
+    await Promise.all(go.map((c) => this.stop(c)));
+    for (const c of go) if (c.kind === 'live') this.tell(c);
+    this.sendLocks();
+    if (!this.watchdog) return;
+    for (const c of this.children.values())
+      if (!c.proc && !c.restartTimer && c.kind !== 'library') this.spawn(c.name);
+    this.publish();
+  }
+
+  /** Stops one child, for as long as the others run. */
+  private async stop(c: Child): Promise<void> {
+    clearTimeout(c.restartTimer);
+    c.restartTimer = undefined;
+    const p = c.proc;
+    c.proc = undefined;
+    c.url = undefined;
+    c.locks = undefined;
+    c.applied = undefined;
+    c.status = { ...c.status, pid: undefined, state: 'stopped' };
+    if (!p) return;
+    await this.end(c, p);
+  }
+
+  private end(c: Child, p: ChildProcess): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const t = setTimeout(() => {
+        this.opts.log.warn({ child: c.name }, 'child did not stop in time; killing it');
+        p.kill('SIGKILL');
+      }, SHUTDOWN_MS);
+      p.once('exit', () => {
+        clearTimeout(t);
+        resolve();
+      });
+      p.kill('SIGTERM');
     });
-    const ids = opts.door ? (opts.lives ?? [DEFAULT_LIVE_ID]) : [DEFAULT_LIVE_ID];
-    if (!ids.length || new Set(ids).size !== ids.length || ids.some((id) => !LIVE_ID.test(id)))
-      throw new Error(`not ids of live processes: ${ids.join(', ')}`);
-    this.children.set('library', mk('library'));
-    for (const id of ids) this.children.set(liveName(id), mk(liveName(id), id));
-    if (opts.door) this.children.set('door', mk('door'));
   }
 
   private get library(): Child {
@@ -191,7 +300,7 @@ export class Supervisor {
 
   /** A live process's address as the others are told it: its id only where there may be several. */
   private where(c: Child): ToChild {
-    const id = this.opts.door ? { id: c.id } : {};
+    const id = this.door ? { id: c.id } : {};
     return { t: 'live', ...id, url: c.url, state: c.status.state };
   }
 
@@ -255,7 +364,7 @@ export class Supervisor {
 
   /** With the front door, a live process is told its id and the door all of them. */
   private childArgs(c: Child): string[] {
-    if (!this.opts.door || c.kind === 'library') return [];
+    if (!this.door || c.kind === 'library') return [];
     return c.kind === 'live' ? [c.id] : this.lives.map((l) => l.id);
   }
 
@@ -306,6 +415,7 @@ export class Supervisor {
           if (c.kind === 'live') {
             for (const kind of ['library', 'door'] as const) this.sendKind(kind, this.where(c));
             if (this.stats) this.send(c, this.stats);
+            this.sendLives(c);
           } else
             for (const live of this.lives) {
               this.send(c, this.where(live));
@@ -319,6 +429,10 @@ export class Supervisor {
         if (c.kind !== 'live') return;
         c.locks = m;
         this.sendLocks();
+        this.sendLives();
+        return;
+      case 'rooms':
+        if (c.kind === 'library') this.onRooms(m.ids);
         return;
       case 'changes':
         if (c.kind !== 'library') return;
@@ -356,6 +470,25 @@ export class Supervisor {
   private sendLocks(): void {
     const m = this.locks();
     if (m) this.send(this.library, m);
+  }
+
+  /** What runs in each room, where there are several. */
+  private sendLives(to?: Child): void {
+    if (this.lives.length < 2) return;
+    const live = this.lives.flatMap(({ id, locks: l }) =>
+      l?.mode === 'live'
+        ? [
+            {
+              room: id,
+              playlistId: l.playlistId,
+              name: l.name ?? '',
+              ...(l.at === undefined ? {} : { at: l.at }),
+            },
+          ]
+        : [],
+    );
+    if (to) this.send(to, { t: 'lives', live });
+    else this.sendKind('live', { t: 'lives', live });
   }
 
   /** Tell the others where a child is, or that it is not. */
@@ -416,6 +549,7 @@ export class Supervisor {
     this.tell(c);
     this.publish();
     c.restartTimer = setTimeout(() => {
+      c.restartTimer = undefined;
       c.status.restarts++;
       this.spawn(c.name);
     }, delay);
@@ -502,19 +636,7 @@ export class Supervisor {
     this.opts.log.info({ reason }, 'supervisor shutting down');
     const waits = [...this.children.values()].map((c) => {
       clearTimeout(c.restartTimer);
-      const p = c.proc;
-      if (!p) return Promise.resolve();
-      return new Promise<void>((resolve) => {
-        const t = setTimeout(() => {
-          this.opts.log.warn({ child: c.name }, 'child did not stop in time; killing it');
-          p.kill('SIGKILL');
-        }, SHUTDOWN_MS);
-        p.once('exit', () => {
-          clearTimeout(t);
-          resolve();
-        });
-        p.kill('SIGTERM');
-      });
+      return c.proc ? this.end(c, c.proc) : Promise.resolve();
     });
     await Promise.all(waits);
     this.publish();

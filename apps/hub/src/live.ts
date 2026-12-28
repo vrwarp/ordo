@@ -10,7 +10,10 @@ import {
   liveFixesOf,
   type LiveCommand,
   type LiveEvent,
+  type LiveFixes,
   type LiveState,
+  type Playlist,
+  type Presentation,
   type Output,
   quarantinePresentation,
   type ResolvedPlaylist,
@@ -36,7 +39,7 @@ import { copyJson, type DeckSpan, readCopy, readCues } from './copybytes.ts';
 import { type DB, LIVE_CUES_SQL, LIVE_RESOLVED_SQL } from './db.ts';
 import { CUES_IN_WORKER_ON, GoLiveWorker, type PrepareOutput } from './golive-worker.ts';
 import type { Library } from './library.ts';
-import { LiveAside, nameOf, type Who } from './liveaside.ts';
+import { type FixJob, LiveAside, nameOf, type SavedFixes, type Who } from './liveaside.ts';
 import { filesIn, type Named, namedIn } from './services.ts';
 import { playlistPresentationIds, servicePlaylist, type WhyLeftOut } from './liveview.ts';
 
@@ -104,6 +107,8 @@ export interface LiveSource {
    */
   ready?(playlistId: string): Promise<void> | undefined;
   settings(): LiveSettings;
+  /** Puts changes into the library while the service runs on; the versions it made. Rejects when it cannot. */
+  saveFixes?(job: FixJob): Promise<SavedFixes>;
 }
 
 /**
@@ -1038,12 +1043,7 @@ export class LiveService {
     try {
       const now = this.state.mode === 'live' ? settleTextEdits(this.state, true).resolved : undefined;
       if (!now) return;
-      const was = this.wentLive;
-      const fixes = liveFixesOf(now, {
-        playlist: was?.playlist,
-        deck: (id) => was?.presentations[id],
-        untouched: (id) => !!was && sameDeck(now.presentations, was.presentations, id),
-      });
+      const fixes = this.fixesOf(now);
       if (fixes)
         this.aside.tell({
           fixes,
@@ -1080,6 +1080,58 @@ export class LiveService {
     } catch (e) {
       this.log.error({ err: (e as Error).message }, 'could not tell the library that a service began');
     }
+  }
+
+  /**
+   * What was changed in the running service goes into the library now, because another room goes live with some of the same
+   * (design/39 S2), in the name of whoever changed it last. From then on it is the version the library made that is changed.
+   */
+  async saveNow(of: { playlistId: string; decks: readonly string[] }): Promise<void> {
+    const now = this.state.mode === 'live' ? settleTextEdits(this.state, true).resolved : undefined;
+    const who = this.changedBy;
+    if (!now || !who || !this.source.saveFixes) return;
+    const all = this.fixesOf(now);
+    const wanted = new Set(of.decks);
+    const decks = all?.decks.filter((d) => wanted.has(d.id)) ?? [];
+    const playlist = now.playlist.id === of.playlistId ? all?.playlist : undefined;
+    if (!playlist && !decks.length) return;
+    const service = this.aside.started?.id;
+    const saved = await this.source.saveFixes({
+      ...(service ? { service } : {}),
+      fixes: { ...(playlist ? { playlist } : {}), decks },
+      viewer: who.viewer,
+      savedBy: who.savedBy,
+    });
+    if (this.aside.started?.id !== service) return;
+    if (saved.playlist !== undefined) this.saved.playlist = { was: now.playlist, rev: saved.playlist };
+    for (const [id, rev] of Object.entries(saved.decks ?? {})) {
+      const was = now.presentations[id];
+      if (was) this.saved.decks.set(id, { was, rev });
+    }
+  }
+  private changedBy?: Who;
+  private saved: {
+    playlist?: { was: Playlist; rev: number };
+    decks: Map<string, { was: Presentation; rev: number }>;
+  } = { decks: new Map() };
+
+  /** What was changed in the service since it went live, or since it was last saved. */
+  private fixesOf(now: ResolvedPlaylist): LiveFixes | undefined {
+    const was = this.wentLive;
+    const { playlist, decks } = this.saved;
+    const fixes = liveFixesOf(now, {
+      playlist: playlist?.was ?? was?.playlist,
+      deck: (id) => decks.get(id)?.was ?? was?.presentations[id],
+      untouched: (id) => !decks.has(id) && !!was && sameDeck(now.presentations, was.presentations, id),
+    });
+    return (
+      fixes && {
+        ...(fixes.playlist
+          ? { playlist: playlist ? { ...fixes.playlist, rev: playlist.rev } : fixes.playlist }
+          : {}),
+        decks: fixes.decks.map((d) => ({ ...d, rev: decks.get(d.id)?.rev ?? d.rev })),
+      }
+    );
   }
 
   /** The running service ends, or another takes its place: what it showed is kept, and its record is closed. */
@@ -1527,6 +1579,7 @@ export class LiveService {
     who?: Who,
   ): number {
     const fromSeq = this.state.seq;
+    const before = this.state.resolved;
     if ((event.k === 'goLive' && !event.keep) || event.k === 'endService') {
       this.keepFixes(who);
       this.noteEnd(who);
@@ -1536,6 +1589,10 @@ export class LiveService {
       event.k === 'goLive' && made
         ? startedWith(this.state, event.resolved, made)
         : reduce(this.state, event);
+    if (event.k === 'goLive' || event.k === 'endService') {
+      this.changedBy = undefined;
+      this.saved = { decks: new Map() };
+    } else if (who && this.state.resolved !== before) this.changedBy = who;
     const seq = this.state.seq;
     const service = this.aside.started?.id;
     if (service && (event.k === 'looks.show' || event.k === 'prerender.add')) {

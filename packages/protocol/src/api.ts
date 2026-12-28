@@ -16,6 +16,7 @@ import {
   MotionSettings,
   PhoneSettings,
   type Playlist,
+  Room,
   type Presentation,
   SurfaceSettings,
   type Theme,
@@ -75,6 +76,16 @@ export type SetupReq = { operatePin: string; editPin: string };
  * made elsewhere cannot write with the venue's cookie. Without it such a write gets 403 `x_ordo_required`.
  */
 export const HEADER_CLIENT = 'x-ordo';
+/**
+ * Which room a request is for (design/39 §8), or `?room=` where a browser sets no header (a socket, a file, an output's
+ * link). None is the first room, so what was set up before there were rooms goes on working. A room that is gone is refused.
+ */
+export const HEADER_ROOM = 'x-ordo-room';
+export const PARAM_ROOM = 'room';
+/** The room of the app that is open, for the pictures and videos its page names: only where they are served from first. */
+export const COOKIE_ROOM = 'ordo_room';
+/** The error code of a request for a room that is not there (404). */
+export const NO_ROOM = 'no_room';
 
 export type Folder = { id: string; name: string; parentId?: string };
 export type Job = {
@@ -144,8 +155,11 @@ export type Settings = {
   phones?: PhoneSettings;
   /** Optional in the type like `phones`: an older hub sends none, which reads as off (`settings.motion?.enabled`). */
   motion?: MotionSettings;
+  /** The rooms, when there is more than one (`/rooms` changes them). Everything else here is as the reader's room has it. */
+  rooms?: Room[];
 };
-export type SettingsKey = keyof Settings;
+/** The documents `PUT /settings/:key` replaces. */
+export type SettingsKey = Exclude<keyof Settings, 'rooms'>;
 
 /**
  * PUT /settings/:key bodies (design/25): strict at the top level (unknown keys are refused); list settings
@@ -205,6 +219,18 @@ export type LiveSummaryRes = z.infer<typeof LiveSummaryRes>;
  * words since. It answers when the service has ended and its fixes are saved; `done: false` when that took too long.
  */
 export type LeftOutRes = { done: boolean; leftOut: { deckId: string; title: string; texts: string[] }[] };
+
+/** POST /rooms, and PATCH /rooms/:id with any of it. */
+export const RoomBody = z
+  .object({
+    name: Room.shape.name,
+    shares: Room.shape.shares.optional(),
+    usual: z.enum(['shared', 'computer']).optional(),
+    /** The first extra room only: what the set-up there was until now is called. */
+    first: Room.shape.name.optional(),
+  })
+  .strict();
+export type RoomBody = z.infer<typeof RoomBody>;
 
 /** GET /cache/manifest */
 export type ManifestRes = {

@@ -8,6 +8,7 @@ import type { IncomingHttpHeaders } from 'node:http';
 import type { Socket } from 'node:net';
 import type { AccessNotice } from './access.ts';
 import type { Change } from './library.ts';
+import type { RoomLive } from '@ordo/protocol';
 import type { LibraryStats } from './libstats.ts';
 
 /**
@@ -33,6 +34,9 @@ export type LocksMsg = {
   playlists?: string[];
   presentations: string[];
   media: string[];
+  /** The playlist's name and when it went live, for the other rooms (`LivesMsg`). */
+  name?: string;
+  at?: number;
   /** The font ids the frozen live copy draws with (absent from an older live process: none locked). */
   fonts?: string[];
 };
@@ -104,6 +108,7 @@ export type FromChild =
   | LibraryStatsMsg
   | PrerenderAddMsg
   | AppliedMsg
+  | RoomsMsg
   | SocketMsg;
 
 /** Supervisor -> child. */
@@ -118,7 +123,13 @@ export type ToChild =
   | LibraryStatsMsg
   | PrerenderAddMsg
   | AppliedMsg
+  | LivesMsg
   | SocketMsg;
+
+/** Library process -> supervisor: the rooms there are (design/39 §4). Each has a live process. */
+export type RoomsMsg = { t: 'rooms'; ids: string[] };
+/** Supervisor -> every live process, where there are several: what runs in each room. */
+export type LivesMsg = { t: 'lives'; live: RoomLive[] };
 
 /** Live process -> supervisor -> front door: the library's changes up to `seq` are applied there (read your writes). */
 export type AppliedMsg = { t: 'applied'; id?: string; seq: number };

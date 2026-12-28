@@ -13,7 +13,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { isGeomFileRef, LiveFixes } from '@ordo/domain';
+import { isGeomFileRef, LiveFixes, MAIN_ROOM } from '@ordo/domain';
 import { BoothLevel } from '@ordo/protocol';
 import type { FastifyInstance, RouteHandlerMethod } from 'fastify';
 import type { Logger } from 'pino';
@@ -54,11 +54,13 @@ import {
   type LiveView,
   registerApiNotFound,
   registerLibraryApi,
+  roomIds,
 } from './routes.ts';
 import { registerAccountRoutes } from './routes-accounts.ts';
 import { registerBoothRoutes } from './routes-booth.ts';
 import { registerShareRoutes } from './routes-shares.ts';
 import { startTrash } from './trash.ts';
+import { roomNamed } from './roomof.ts';
 import { Store } from './store.ts';
 import { validate } from './validate.ts';
 
@@ -112,6 +114,9 @@ const AsideReq = z.union([ServiceStart, ServiceMore, ServiceEnd, FixesReq]);
 /** After a restart during the service nothing says what was changed, so all its words are sent. */
 const FIXES_BODY_LIMIT = 64 * 1024 * 1024;
 
+/** Well under what a live process gives the library to answer a Go live (`FETCH_TIMEOUT_MS`). */
+const SAVE_ELSEWHERE_MS = 800;
+
 /** How long after a library change its size is measured for hub health (changes in between share it). */
 const STATS_DELAY_MS = 3000;
 
@@ -152,6 +157,8 @@ export async function createLibraryProcess(
      * heavy jobs it holds (design/28 §5.3) instead of relaunching one that was interrupted.
      */
     initialLocks?: LocksMsg;
+    /** The rooms there are: at the start, and when one is added or removed. */
+    onRooms?: (ids: string[]) => void;
     /** How long the files of a removed font match stay (default `MATCH_RELEASE_MS`; tests set less). */
     fontReleaseMs?: number;
   },
@@ -173,6 +180,7 @@ export async function createLibraryProcess(
     embeddedFonts: cfg.embeddedFonts.on,
     accounts: cfg.accounts.on,
   });
+  opts.onRooms?.(roomIds(lib));
   logAccounts(cfg.accounts, lib, log);
   const store = new Store(cfg.dataDir, lib);
   await store.init();
@@ -329,6 +337,7 @@ export async function createLibraryProcess(
       const d = await main;
       return d && { ...d, extra: { ...d.extra, others: Object.fromEntries(await others) } };
     },
+    ...(opts.onRooms ? { roomsChanged: () => opts.onRooms?.(roomIds(lib)) } : {}),
     diagExtra: () => ({ processes: status, cpuPool: cpuPool().stats(), library: libStats.get() }),
   };
   prerenders.onAccepted((e) =>
@@ -357,8 +366,8 @@ export async function createLibraryProcess(
 
   const route = (url: string, handler: RouteHandlerMethod) =>
     app.route({ method: 'GET', url, config: { access: 'public', cap: 'full', guard: 'none' }, handler });
-  route('/internal/context', async () => {
-    const settings = lib.getSettings();
+  route('/internal/context', async (req) => {
+    const settings = lib.getSettings(roomNamed(req.raw) ?? MAIN_ROOM);
     const logoId = settings.general.logoMediaId;
     return {
       settings,
@@ -384,10 +393,32 @@ export async function createLibraryProcess(
     config: { access: 'public', cap: 'full', guard: 'none' },
     bodyLimit: FIXES_BODY_LIMIT,
     handler: async (req) => {
-      await saveAside(ctx, validate(AsideReq, req.body));
-      return { ok: true };
+      return { ok: true, saved: await saveAside(ctx, validate(AsideReq, req.body)) };
     },
   });
+  /**
+   * A song fixed live in one room is fixed for the other (design/39 S2): what was changed in the services that run elsewhere
+   * is saved before a Go live reads these decks. For as long as `SAVE_ELSEWHERE_MS`: Go live waits for no other room.
+   */
+  const saveElsewhere = async (room: string, playlistId: string, decks: readonly string[]) => {
+    const urls = [...liveUrls].filter(([id]) => id !== room);
+    if (locks.mode !== 'live') return;
+    await Promise.all(
+      urls.map(async ([id, url]) => {
+        try {
+          const res = await fetch(`${url}/internal/save-fixes`, {
+            method: 'POST',
+            headers: { [HEADER_INTERNAL]: opts.secret, 'content-type': 'application/json' },
+            body: JSON.stringify({ playlistId, decks }),
+            signal: AbortSignal.timeout(SAVE_ELSEWHERE_MS),
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        } catch (e) {
+          log.warn({ room: id, err: errorMessage(e) }, 'going live without what was changed in another room');
+        }
+      }),
+    );
+  };
   route('/internal/golive/:playlistId', async (req) => {
     const id = (req.params as { playlistId: string }).playlistId;
     // Go live fills the playlist's presentations' key rows first, at most FILL_NOW_DEADLINE_MS: a font
@@ -405,6 +436,8 @@ export async function createLibraryProcess(
         'going live without the pictures of presentations whose keys are not ready',
       );
     // Decks that are not shared with Booth are left out here, before anything of theirs is read (design/34 §4.4).
+    const room = roomNamed(req.raw) ?? MAIN_ROOM;
+    await saveElsewhere(room, id, presIds);
     const service = servicePlaylist(lib, id);
     if (!service) throw gone('playlist');
     const { playlist, leftOut } = service;
@@ -413,7 +446,7 @@ export async function createLibraryProcess(
       const p = lib.presentations.get(deck);
       if (p) presentations[deck] = p;
     }
-    const settings = lib.getSettings();
+    const settings = lib.getSettings(room);
     const ids = mediaIdsIn([playlist, presentations, settings.looks, settings.general]);
     const media: Record<string, unknown> = {};
     for (const mid of ids) {

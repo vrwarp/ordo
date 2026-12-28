@@ -653,11 +653,13 @@ export const NEEDS_FORMAT = 'needs_format';
  * The library format this build knows. 1: private decks (design/34), which a build that does not know them would show to
  * everyone with the edit PIN. 2: decks of teams and the trash (design/35). Raise it only for the like: data an older build would give away or destroy.
  */
-export const LIBRARY_FORMAT = 2;
+export const LIBRARY_FORMAT = 3;
 /** Marks a library with private decks. */
 export const PRIVATE_FORMAT = 1;
 /** Marks one with decks that are a team's, or with something in the trash (design/35): an older build loses both. */
 export const PLACES_FORMAT = 2;
+/** Marks one with several rooms (design/39 §8): an older build would run them all as one. */
+export const ROOMS_FORMAT = 3;
 
 /**
  * Refuses a database that needs a newer ordo, before the migrations, so nothing is written to it. A mark that cannot be
@@ -670,8 +672,20 @@ export function refuseNewerDb(db: DB, format = LIBRARY_FORMAT): void {
     | undefined;
   if (r && !(Number(r.value) <= format))
     throw new Error(
-      'This library needs a newer ordo: it holds private or team decks, which this version would show to everyone or lose. Start the newer version again.',
+      'This library needs a newer ordo: it holds rooms, or private or team decks, which this version would mix up, show to everyone or lose. Start the newer version again.',
     );
+}
+
+/** Set beside the mark of a library that has rooms and never had a private deck: for access it is not a marked one. */
+export const NOT_PRIVATE = 'needs_format_not_private';
+export function markRooms(db: DB): void {
+  const put = db.prepare(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`);
+  if (put.run(NEEDS_FORMAT, String(ROOMS_FORMAT)).changes) put.run(NOT_PRIVATE, '1');
+  db.prepare(`UPDATE meta SET value = ? WHERE key = ? AND CAST(value AS INTEGER) < ?`).run(
+    String(ROOMS_FORMAT),
+    NEEDS_FORMAT,
+    ROOMS_FORMAT,
+  );
 }
 
 export function openDb(file: string): DB {

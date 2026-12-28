@@ -1,4 +1,4 @@
-import { type Look, type Output, same } from '@ordo/domain';
+import { type Look, MAIN_ROOM, type Output, same, settingId } from '@ordo/domain';
 import type { RevisionInfo, Settings, SettingsKey } from '@ordo/protocol';
 import { type DB, nowIso } from './db.ts';
 import { gone } from './errors.ts';
@@ -92,35 +92,37 @@ export class SettingsHistory {
     rev: number,
     value: unknown,
     by?: string,
+    room = MAIN_ROOM,
   ): void {
+    const id = settingId(key, room);
     const now = kept(key, value);
     const before = kept(key, was.value);
     if (same(before, now)) return;
     // Saved before there was a history, or never: what was there is the first version.
-    if (!this.db.prepare(`SELECT 1 FROM settings_revisions WHERE key = ? LIMIT 1`).get(key))
-      this.write(key, was.rev, before);
-    this.write(key, rev, now, by);
+    if (!this.db.prepare(`SELECT 1 FROM settings_revisions WHERE key = ? LIMIT 1`).get(id))
+      this.write(id, was.rev, before);
+    this.write(id, rev, now, by);
     this.db
       .prepare(
         `DELETE FROM settings_revisions WHERE key = @key AND rev NOT IN
            (SELECT rev FROM settings_revisions WHERE key = @key ORDER BY rev DESC LIMIT ${NEWEST})`,
       )
-      .run({ key });
+      .run({ key: id });
   }
 
-  private write(key: SettingsKey, rev: number, v: unknown, by?: string): void {
+  private write(id: string, rev: number, v: unknown, by?: string): void {
     this.db
       .prepare(
         `INSERT OR REPLACE INTO settings_revisions (key, rev, json, saved_by, saved_at) VALUES (?, ?, ?, ?, ?)`,
       )
-      .run(key, rev, JSON.stringify(v), by ?? null, nowIso());
+      .run(id, rev, JSON.stringify(v), by ?? null, nowIso());
   }
 
   /** The versions, newest first; `title` says what each changed. */
-  list(key: SettingsKey): RevisionInfo[] {
+  list(key: SettingsKey, room = MAIN_ROOM): RevisionInfo[] {
     const rows = this.db
       .prepare(`SELECT rev, json, saved_by, saved_at FROM settings_revisions WHERE key = ? ORDER BY rev DESC`)
-      .all(key) as Row[];
+      .all(settingId(key, room)) as Row[];
     const docs = rows.map((r) => JSON.parse(r.json) as unknown);
     return rows.map((r, i) => ({
       rev: r.rev,
@@ -131,10 +133,10 @@ export class SettingsHistory {
   }
 
   /** The document as version `rev` had it, with what versions leave out as it is `now`. */
-  revision<K extends SettingsKey>(key: K, rev: number, now: Settings[K]): Settings[K] {
+  revision<K extends SettingsKey>(key: K, rev: number, now: Settings[K], room = MAIN_ROOM): Settings[K] {
     const r = this.db
       .prepare(`SELECT json FROM settings_revisions WHERE key = ? AND rev = ?`)
-      .get(key, rev) as { json: string } | undefined;
+      .get(settingId(key, room), rev) as { json: string } | undefined;
     if (!r) throw gone('version');
     const old = JSON.parse(r.json) as unknown;
     if (!Array.isArray(old)) return filled(key, old as Doc, now as Doc) as Settings[K];

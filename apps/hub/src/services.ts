@@ -155,8 +155,17 @@ export class Services {
   }
 
   leftOut(id: string, fixes: readonly LeftOutFix[]): void {
-    if (fixes.length)
-      this.q(`UPDATE services SET left_out = ? WHERE id = ?`).run(JSON.stringify(fixes.slice(0, 200)), id);
+    if (!fixes.length) return;
+    // A service that another room's Go live saved in between has left some out before (design/39 S2).
+    const all = new Map(this.get(id)?.leftOut.map((f) => [f.deckId, f]));
+    for (const f of fixes) {
+      const texts = new Set([...(all.get(f.deckId)?.texts ?? []), ...f.texts]);
+      all.set(f.deckId, { ...f, texts: [...texts].slice(0, 200) });
+    }
+    this.q(`UPDATE services SET left_out = ? WHERE id = ?`).run(
+      JSON.stringify([...all.values()].slice(0, 200)),
+      id,
+    );
   }
 
   /** The last thing told of a service: its fixes were saved before. */

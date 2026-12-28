@@ -2,7 +2,7 @@ import { adjustedPlaylist, fixedTexts, type Playlist, type Presentation } from '
 import { staleStandIns } from '@ordo/domain/slidefile.ts';
 import { atLeast } from './access.ts';
 import type { Change } from './library.ts';
-import { type AsideJob, type FixJob, isRecord } from './liveaside.ts';
+import { type AsideJob, type FixJob, isRecord, type SavedFixes } from './liveaside.ts';
 import type { LeftOutFix } from './services.ts';
 import { mediaMotion, movingOn } from './pptx/shared.ts';
 import { replanOnSave } from './prerenderplan.ts';
@@ -15,8 +15,9 @@ const TRIES = 5;
  * what somebody else changed since stays. Asked again with the same job it does nothing more. A deck that is gone, that
  * whoever ended the service may only view, or whose version is no longer kept, is left as it is and logged.
  */
-export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<LeftOutFix[]> {
+export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<SavedFixes> {
   const left: LeftOutFix[] = [];
+  const done: SavedFixes = {};
   const { lib, log } = ctx;
   const { fixes, savedBy } = job;
   const viewer = lib.access.on ? job.viewer : ({ kind: 'all' } as const);
@@ -72,6 +73,7 @@ export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<Le
       if (lib.presentations.rev(deck.id) !== now.rev) continue;
       const saved = lib.savePresentation(planned, { expectedRev: now.rev, by: savedBy, keys });
       lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
+      done.decks = { ...done.decks, [saved.id]: saved.rev };
       ctx.imports.pptx.followUp(saved);
       break;
     }
@@ -81,23 +83,24 @@ export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<Le
   const leftOut = left.filter(Boolean);
   if (job.service) lib.services.leftOut(job.service, leftOut);
   const now = playlist && lib.playlists.get(playlist.id);
-  if (!now) return leftOut;
+  if (!now) return done;
   const base = version<Playlist>(now, playlist.rev, () =>
     lib.playlistHistory.revision(playlist.id, playlist.rev),
   );
   const next = base && adjustedPlaylist(now, playlist.items, base);
   if (!base)
     log.warn({ playlist: playlist.id }, 'live changes of the playlist left out: its version is gone');
-  if (!next) return leftOut;
+  if (!next) return done;
   const saved = lib.playlists.update(now.id, next, now.rev, savedBy);
   lib.emit([{ kind: 'playlist', id: saved.id, rev: saved.rev, entity: saved } satisfies Change]);
-  return leftOut;
+  return { ...done, playlist: saved.rev };
 }
 
 /** What the live process has to tell of a service (liveaside.ts), as the library keeps it. */
-export async function saveAside(ctx: LibraryApiCtx, job: AsideJob): Promise<void> {
-  if (!isRecord(job)) await saveLiveFixes(ctx, job);
-  else if (job.t === 'start') ctx.lib.services.start(job);
+export async function saveAside(ctx: LibraryApiCtx, job: AsideJob): Promise<SavedFixes> {
+  if (!isRecord(job)) return saveLiveFixes(ctx, job);
+  if (job.t === 'start') ctx.lib.services.start(job);
   else if (job.t === 'more') ctx.lib.services.more(job);
   else ctx.lib.services.end(job);
+  return {};
 }

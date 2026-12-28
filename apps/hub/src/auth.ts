@@ -14,6 +14,8 @@ export type AuthStore = {
   getInternal<T>(key: string): T | undefined;
   putInternal(key: string, value: unknown): void;
   getSetting(key: 'outputs'): Output[];
+  /** Every room's screens, where whoever has them all answers. */
+  allOutputs?(): Output[];
 };
 
 export type SessionRole = 'operate' | 'edit';
@@ -766,7 +768,7 @@ export class Auth {
   outputForToken(token: string | undefined): Output | undefined {
     if (!token || token.length > 200) return undefined;
     const want = createHash('sha256').update(token).digest();
-    for (const o of this.lib.getSetting('outputs')) {
+    for (const o of this.lib.allOutputs?.() ?? this.lib.getSetting('outputs')) {
       if (!o.token) continue;
       const have = createHash('sha256').update(o.token).digest();
       if (timingSafeEqual(want, have)) return o;

@@ -1,4 +1,5 @@
 import { appendFile, rm, stat } from 'node:fs/promises';
+import type { IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 import { type Readable, Transform } from 'node:stream';
 import type { MultipartFile } from '@fastify/multipart';
@@ -9,6 +10,7 @@ import {
   LiveFixes,
   type LiveState,
   type Look,
+  MAIN_ROOM,
   type Media,
   MediaTrim,
   CountdownSpec,
@@ -22,6 +24,8 @@ import {
   mapDecks,
   mergeById,
   remapSectionIds,
+  Room,
+  ROOMS_MAX,
   SONG_TOOLS_ON,
   sectionSplits,
   Theme,
@@ -49,12 +53,14 @@ import {
   OrdoApp,
   type OutputConfigRes,
   type OutputHealthEntry,
+  RoomBody,
   SessionCap,
   SETTINGS_BODY,
   type Settings,
   type SettingsKey,
   type PlaylistRestoreRes,
 } from '@ordo/protocol';
+import { noRoom, roomOf } from './roomof.ts';
 import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods, RouteHandlerMethod } from 'fastify';
 import JSZip from 'jszip';
 import { z } from 'zod';
@@ -413,6 +419,8 @@ export type LibraryApiCtx = {
   disconnectOutput(outputId: string, reason: string): void;
   /** The live side's journal and health for the diagnostics export; undefined when unreachable. */
   liveDiag(): Promise<LiveDiag | undefined>;
+  /** Rooms were added or removed: the processes follow. Absent: this hub is one process and has one room. */
+  roomsChanged?(): void;
   /** Extra fields for hub.json in the diagnostics export (process supervision state). */
   diagExtra?(): Record<string, unknown>;
 };
@@ -679,6 +687,17 @@ function makerFor(req: FastifyRequest): Maker {
   if (v.kind !== 'person' || !v.decks || !v.teams.includes(place))
     throw forbidden('Only somebody in this team can make things there.');
   return { owner: teamOwner(place), booth: false, everyone: false };
+}
+
+export const roomIds = (lib: Pick<Library, 'rooms'>): string[] => {
+  const ids = lib.rooms().map((r) => r.id);
+  return ids.length ? ids : [MAIN_ROOM];
+};
+/** The room a request is for; refused when it names one that is gone. */
+export function roomFor(lib: Pick<Library, 'rooms'>, req: IncomingMessage): string {
+  const room = roomOf(req, roomIds(lib));
+  if (room === undefined) throw noRoom();
+  return room;
 }
 
 /** Which app a request says it is from (`HEADER_APP`); it opens nothing, it only narrows (design/34 §4.4). */
@@ -1003,6 +1022,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       withTokens: sessionRole(req.principal) === 'operate',
       viewer: req.viewer,
       app: appOf(req),
+      room: roomFor(lib, req.raw),
     };
     const since = (req.query as Record<string, unknown>).since;
     if (typeof since === 'string' && since !== '') {
@@ -2203,14 +2223,16 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
 
   // ---------------- settings and outputs ----------------
   route('GET', '/settings', 'decks', 'view', 'filtered', async (req) => {
-    const s = settingsFor(lib.getSettings(), req.viewer);
+    const s = settingsFor(lib.getSettings(roomFor(lib, req.raw)), req.viewer);
     return sessionRole(req.principal) === 'operate' ? s : stripTokens(s);
   });
   route('GET', '/settings/:key', 'decks', 'view', 'filtered', async (req) => {
     const key = params(req).key as SettingsKey;
     if (!SETTINGS_KEYS.includes(key)) throw notFound(`Unknown setting ${key}`);
     // What is Booth's reads as it is out of the box for whoever has no Booth, as in the snapshot.
-    const v = mayBooth(req.viewer) ? lib.getSetting(key) : settingsFor(lib.getSettings(), req.viewer)[key];
+    const v = mayBooth(req.viewer)
+      ? lib.getSetting(key, roomFor(lib, req.raw))
+      : settingsFor(lib.getSettings(), req.viewer)[key];
     return key === 'outputs' && sessionRole(req.principal) !== 'operate'
       ? (v as Output[]).map(({ token: _t, ...o }) => o)
       : v;
@@ -2222,10 +2244,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   };
   /** Checks a settings document as whoever sends it may save it, and saves it. */
   const saveSetting = (req: FastifyRequest, key: SettingsKey, sent: unknown) => {
+    const room = roomFor(lib, req.raw);
     let value = sent as Settings[SettingsKey];
     if (key === 'outputs') {
       if (!Array.isArray(value)) throw badRequest('outputs must be an array');
-      const cur = new Map(lib.getSetting('outputs').map((o) => [o.id, o]));
+      const cur = new Map(lib.getSetting('outputs', room).map((o) => [o.id, o]));
       // Tokens are only changed by rotation; new outputs get a fresh one.
       value = (value as Output[]).map((o) => ({
         ...o,
@@ -2239,8 +2262,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       }
       assertOneAudioMaster(value as Output[]);
     }
-    checkSharedMedia(lib, req.viewer, value, lib.getSetting(key));
-    return lib.putSetting(key, value, by(req));
+    checkSharedMedia(lib, req.viewer, value, lib.getSetting(key, room));
+    return lib.putSetting(key, value, by(req), room);
   };
   route('PUT', '/settings/:key', 'operate', 'full', 'none', async (req) => {
     const key = settingsKey(req);
@@ -2253,7 +2276,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const { base, value } = validate(SettingsChange, req.body);
     const [was, is] = [base, value].map((v) => validate(SETTINGS_BODY[key], v, key));
     return writeTx(lib.db, () => {
-      const now = lib.getSetting(key);
+      const now = lib.getSetting(key, roomFor(lib, req.raw));
       const next = mergeById<unknown>(was, is, now);
       return saveSetting(
         req,
@@ -2263,19 +2286,25 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     });
   });
   route('GET', '/settings/:key/revisions', 'operate', 'full', 'none', async (req) =>
-    savedByName(req.viewer, lib.settingsHistory.list(settingsKey(req))),
+    savedByName(req.viewer, lib.settingsHistory.list(settingsKey(req), roomFor(lib, req.raw))),
   );
   route('POST', '/settings/:key/restore/:rev', 'operate', 'full', 'none', async (req) => {
     const key = settingsKey(req);
+    const room = roomFor(lib, req.raw);
     return writeTx(lib.db, () => {
-      let value: unknown = lib.settingsHistory.revision(key, Number(params(req).rev), lib.getSetting(key));
+      let value: unknown = lib.settingsHistory.revision(
+        key,
+        Number(params(req).rev),
+        lib.getSetting(key, room),
+        room,
+      );
       const there = (id: string | undefined) => !id || !!lib.media.get(id);
       if (key === 'looks') {
         const old = (value as Look[]).map(({ holdingMediaId, ...l }) =>
           there(holdingMediaId) && holdingMediaId ? { ...l, holdingMediaId } : l,
         );
         // A look made since that a screen uses stays.
-        const used = new Set(lib.getSetting('outputs').map((o) => o.lookId));
+        const used = new Set(lib.allOutputs().map((o) => o.lookId));
         const ids = new Set(old.map((l) => l.id));
         value = [...old, ...lib.getSetting('looks').filter((l) => used.has(l.id) && !ids.has(l.id))];
       } else if (key === 'outputs') {
@@ -2298,17 +2327,74 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   route('POST', '/outputs/:id/token/rotate', 'operate', 'full', 'none', async (req) => {
     const id = params(req).id!;
-    const outputs = lib.getSetting('outputs');
+    const room = roomFor(lib, req.raw);
+    const outputs = lib.getSetting('outputs', room);
     const o = outputs.find((x) => x.id === id);
     if (!o) throw gone('screen');
     const next = { ...o, token: newToken() };
     lib.putSetting(
       'outputs',
       outputs.map((x) => (x.id === id ? next : x)),
+      undefined,
+      room,
     );
     hub.disconnectOutput(id, 'token-rotated');
     hub.log.info({ output: id }, 'output token rotated');
     return next;
+  });
+  // ---------------- rooms (design/39 §4) ----------------
+  const mayChangeRooms = () => {
+    if (!hub.roomsChanged) throw conflict('This hub runs as one process (--single) and has one room.');
+    if (hub.live.mode() === 'live' || !hub.live.known())
+      throw conflict('A service is live. Add or remove rooms when no service runs.');
+  };
+  const roomAt = (req: FastifyRequest) => {
+    const r = lib.rooms().find((x) => x.id === params(req).id);
+    if (!r) throw gone('room');
+    return r;
+  };
+  const checkRooms = (rooms: Room[]) => {
+    const names = rooms.map((r) => r.name.toLowerCase());
+    if (new Set(names).size < names.length) throw conflict('Two rooms cannot have the same name.');
+    const ids = new Set(rooms.map((r) => r.id));
+    return rooms.map((r) => ({ ...r, shares: r.shares.filter((id) => id !== r.id && ids.has(id)) }));
+  };
+  route('POST', '/rooms', 'operate', 'full', 'none', async (req): Promise<Room> => {
+    const { first, ...b } = validate(RoomBody, req.body);
+    mayChangeRooms();
+    const now = lib.rooms();
+    if (!now.length && !first) throw badRequest('Say what the room you have now is called.');
+    if (now.length >= ROOMS_MAX) throw conflict(`There can be ${ROOMS_MAX} rooms.`);
+    const rooms = now.length ? now : [Room.parse({ id: MAIN_ROOM, name: first })];
+    const slug = b.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 24);
+    const id =
+      !slug || rooms.some((r) => r.id === slug)
+        ? `${slug || 'room'}-${newId().slice(-6).toLowerCase()}`
+        : slug;
+    const room = Room.parse({ ...b, id });
+    lib.putRooms(checkRooms([...rooms, room]));
+    hub.roomsChanged?.();
+    hub.log.info({ room: id }, 'room added');
+    return room;
+  });
+  route('PATCH', '/rooms/:id', 'operate', 'full', 'none', async (req): Promise<Room> => {
+    const b = validate(RoomBody.omit({ first: true }).partial(), req.body);
+    const next = Room.parse({ ...roomAt(req), ...b });
+    lib.putRooms(checkRooms(lib.rooms().map((r) => (r.id === next.id ? next : r))));
+    return next;
+  });
+  route('DELETE', '/rooms/:id', 'operate', 'full', 'none', async (req) => {
+    const { id } = roomAt(req);
+    mayChangeRooms();
+    if (id === MAIN_ROOM) throw conflict('The first room cannot be removed.');
+    lib.putRooms(checkRooms(lib.rooms().filter((r) => r.id !== id)));
+    hub.roomsChanged?.();
+    hub.log.info({ room: id }, 'room removed');
+    return { ok: true };
   });
   // ---------------- files ----------------
   route('GET', '/files/:hash', 'any', 'view', 'filtered', async (req, reply) => {

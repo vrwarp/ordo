@@ -13,9 +13,13 @@ import {
   DEFAULT_THEME,
   Font,
   FontStandIn,
+  forRoom,
+  fromRoom,
   GeneralSettings,
+  isRoomSetting,
   KeyMap,
   Look,
+  MAIN_ROOM,
   Media,
   newId,
   Output,
@@ -24,6 +28,9 @@ import {
   Playlist,
   PRERENDER_LIMITS,
   Presentation,
+  Room,
+  settingId,
+  settingIn,
   SurfaceSettings,
   Theme,
   upgradeStoredSurfaces,
@@ -43,7 +50,7 @@ import type {
 } from '@ordo/protocol';
 import { z } from 'zod';
 import { EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
-import { ACCESS_UNTOLD_SQL, type DB, nowIso, writeTx } from './db.ts';
+import { ACCESS_UNTOLD_SQL, type DB, markRooms, nowIso, writeTx } from './db.ts';
 import { loopsMoved } from './loopsmove.ts';
 import { badRequest, conflict, gone, HttpError, notFound } from './errors.ts';
 import {
@@ -648,48 +655,133 @@ export class Library {
     };
   }
 
-  getSettings(): Settings {
+  getSettings(room = MAIN_ROOM): Settings {
     const rows = new Map(
       (this.db.prepare(`SELECT key, json FROM settings`).all() as { key: string; json: string }[]).map(
         (r) => [r.key, r.json],
       ),
     );
     const out = {} as Record<string, unknown>;
-    for (const k of SETTINGS_KEYS) out[k] = this.readSetting(k, rows.get(k));
-    return out as Settings;
+    for (const k of SETTINGS_KEYS)
+      out[k] = this.inRoom(k, this.readSetting(k, rows.get(k)), room, rows.get(settingId(k, room)));
+    const rooms = this.rooms();
+    return { ...out, ...(rooms.length ? { rooms } : {}) } as Settings;
   }
-  getSetting<K extends SettingsKey>(key: K): Settings[K] {
+  getSetting<K extends SettingsKey>(key: K, room = MAIN_ROOM): Settings[K] {
     if (!SETTINGS_KEYS.includes(key)) throw notFound(`Unknown setting ${key}`);
-    const r = this.db.prepare(`SELECT json FROM settings WHERE key = ?`).get(key) as
-      | { json: string }
-      | undefined;
-    return this.readSetting(key, r?.json);
+    const row = (k: string) =>
+      (this.db.prepare(`SELECT json FROM settings WHERE key = ?`).get(k) as { json: string } | undefined)
+        ?.json;
+    const church = this.readSetting(key, row(key));
+    return room === MAIN_ROOM || !isRoomSetting(key)
+      ? church
+      : this.inRoom(key, church, room, row(settingId(key, room)));
   }
-  putSetting<K extends SettingsKey>(key: K, value: Settings[K], by?: string): Settings[K] {
+  /** A document as `room` has it: the church's, with what is stored for the room. */
+  private inRoom<K extends SettingsKey>(
+    key: K,
+    church: Settings[K],
+    room: string,
+    own: string | undefined,
+  ): Settings[K] {
+    if (room === MAIN_ROOM || !isRoomSetting(key)) return church;
+    let mine: unknown;
+    try {
+      mine = own === undefined ? undefined : JSON.parse(own);
+      return this.readSetting(key, JSON.stringify(forRoom(key, church as never, mine as never)));
+    } catch {
+      return this.readSetting(key, JSON.stringify(forRoom(key, church as never, undefined)));
+    }
+  }
+
+  // ---- rooms (design/39 §4) ----
+  /** The rooms; empty while there is one. */
+  rooms(): Room[] {
+    const r = z.array(Room).safeParse(this.getInternal('rooms') ?? []);
+    return r.success && r.data.length > 1 ? r.data : [];
+  }
+  /** Every screen of every room: a link's key says which screen it is, in whatever room. */
+  allOutputs(): Output[] {
+    return [
+      ...this.getSetting('outputs'),
+      ...this.rooms().flatMap((r) => (r.id === MAIN_ROOM ? [] : this.getSetting('outputs', r.id))),
+    ];
+  }
+  /** Saves the rooms; a new one begins with the set-up of the first. */
+  putRooms(rooms: readonly Room[]): void {
+    const had = new Set([MAIN_ROOM, ...this.rooms().map((r) => r.id)]);
+    const has = new Set(rooms.map((r) => r.id));
+    writeTx(this.db, () => {
+      this.putInternal('rooms', rooms);
+      if (rooms.length > 1) markRooms(this.db);
+      for (const id of has) {
+        if (had.has(id)) continue;
+        const outputs = this.getSetting('outputs').map(({ screen: _, ...o }) => ({
+          ...o,
+          id: newId(),
+          token: newToken(),
+        }));
+        this.putInternal(settingId('outputs', id), outputs);
+        for (const k of ['audio', 'motion'] as const) {
+          const now = this.getSetting(k) as never;
+          this.putInternal(settingId(k, id), fromRoom(k, now, now).own);
+        }
+      }
+      for (const id of had)
+        if (id !== MAIN_ROOM && !has.has(id))
+          for (const k of SETTINGS_KEYS)
+            if (isRoomSetting(k)) this.db.prepare(`DELETE FROM settings WHERE key = ?`).run(settingId(k, id));
+    });
+    this.emit([{ kind: 'settings', id: 'rooms', entity: this.rooms() }]);
+  }
+
+  putSetting<K extends SettingsKey>(key: K, value: Settings[K], by?: string, room = MAIN_ROOM): Settings[K] {
     const v = validate(SETTINGS_SCHEMAS[key], value, key) as Settings[K];
     if (key === 'outputs' || key === 'looks') {
       const problems = settingsProblems(key, v, {
         looks: this.getSetting('looks'),
-        outputs: this.getSetting('outputs'),
+        outputs: this.allOutputs(),
       });
       if (problems.length) throw badRequest(problems.slice(0, 3).join('; '), 'settings_invariant');
     }
+    // Everybody else's copy of a document of which rooms have a part: what they share may have changed with it.
+    const others = isRoomSetting(key) ? this.rooms().filter((r) => r.id !== room) : [];
+    const before = others.map((r) => JSON.stringify(this.getSetting(key, r.id)));
     writeTx(this.db, () => {
-      const stored = this.db.prepare(`SELECT rev FROM settings WHERE key = ?`).get(key) as
-        | { rev: number }
-        | undefined;
-      const was = { rev: stored?.rev ?? 0, value: this.getSetting(key) };
-      const { rev } = this.db
-        .prepare(
-          `INSERT INTO settings (key, rev, json, updated_at) VALUES (?, 1, ?, ?)
-           ON CONFLICT(key) DO UPDATE SET rev = rev + 1, json = excluded.json, updated_at = excluded.updated_at
-           RETURNING rev`,
-        )
-        .get(key, JSON.stringify(v), nowIso()) as { rev: number };
-      this.settingsHistory.saved(key, was, rev, v, by);
+      if (room === MAIN_ROOM || !isRoomSetting(key)) return this.writeSetting(key, MAIN_ROOM, v, v, by);
+      const church = this.getSetting(key);
+      const parts = fromRoom(key, v as never, church as never);
+      if (JSON.stringify(parts.church) !== JSON.stringify(church))
+        this.writeSetting(key, MAIN_ROOM, parts.church, parts.church, by);
+      this.writeSetting(key, room, parts.own, v, by);
     });
-    this.emit([{ kind: 'settings', id: key, entity: v }]);
+    const at = isRoomSetting(key) ? room : MAIN_ROOM;
+    this.emit([
+      { kind: 'settings', id: settingId(key, at), entity: v },
+      ...others.flatMap((r, i) => {
+        const now = this.getSetting(key, r.id);
+        return JSON.stringify(now) === before[i]
+          ? []
+          : [{ kind: 'settings' as const, id: settingId(key, r.id), entity: now }];
+      }),
+    ]);
     return v;
+  }
+  /** `stored`: what the row holds; `value`: the document as the room has it, which is what its history keeps. */
+  private writeSetting(key: SettingsKey, room: string, stored: unknown, value: unknown, by?: string): void {
+    const id = settingId(key, room);
+    const had = this.db.prepare(`SELECT rev FROM settings WHERE key = ?`).get(id) as
+      | { rev: number }
+      | undefined;
+    const was = { rev: had?.rev ?? 0, value: this.getSetting(key, room) };
+    const { rev } = this.db
+      .prepare(
+        `INSERT INTO settings (key, rev, json, updated_at) VALUES (?, 1, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET rev = rev + 1, json = excluded.json, updated_at = excluded.updated_at
+         RETURNING rev`,
+      )
+      .get(id, JSON.stringify(stored), nowIso()) as { rev: number };
+    this.settingsHistory.saved(key, was, rev, value, by, room);
   }
   /** Internal (non-API) settings rows such as PIN hashes. */
   getInternal<T>(key: string): T | undefined {
@@ -1352,6 +1444,8 @@ export class Library {
     }
     const changes: LibrarySnapshotDelta['changes'] = [];
     for (const { kind, id } of latest.values()) {
+      const setting = kind === 'settings' ? settingIn(id, opts.room ?? MAIN_ROOM) : undefined;
+      if (kind === 'settings' && !setting) continue;
       let entity = this.entity(kind, id, opts.withTokens);
       if (entity === undefined) {
         if (kind !== 'settings' && kind !== 'job' && (!may || may.had(kind, id)))
@@ -1361,14 +1455,14 @@ export class Library {
       const access = may?.see(kind, id, entity);
       if (may && !access) continue;
       if (may && kind === 'settings') {
-        entity = settingFor(id as SettingsKey, entity, opts.viewer!);
+        entity = settingFor(setting as SettingsKey, entity, opts.viewer!);
         if (entity === undefined) continue;
       }
       if (may && kind === 'presentation') entity = this.forReader(opts.viewer!, entity as Presentation);
       const rev = (entity as { rev?: number }).rev;
       changes.push({
         kind: kind as LibrarySnapshotDelta['changes'][number]['kind'],
-        id,
+        id: setting ?? id,
         rev,
         entity,
         ...(access && access !== true ? { access } : {}),
@@ -1432,9 +1526,11 @@ export class Library {
         return f?.scope && !this.embeddedFonts ? undefined : f;
       }
       case 'settings': {
-        if (!(SETTINGS_KEYS as string[]).includes(id)) return undefined;
-        const v = this.getSetting(id as SettingsKey);
-        return id === 'outputs' && !withTokens ? (v as Output[]).map(({ token: _t, ...o }) => o) : v;
+        if (id === 'rooms') return this.rooms();
+        const [key, room] = id.split('@') as [SettingsKey, string?];
+        if (!SETTINGS_KEYS.includes(key)) return undefined;
+        const v = this.getSetting(key, room);
+        return key === 'outputs' && !withTokens ? (v as Output[]).map(({ token: _t, ...o }) => o) : v;
       }
       default:
         return undefined;
@@ -1442,7 +1538,8 @@ export class Library {
   }
 
   snapshot(opts: ReadAs): LibrarySnapshot {
-    const settings = opts.withTokens ? this.getSettings() : stripTokens(this.getSettings());
+    const mine = this.getSettings(opts.room);
+    const settings = opts.withTokens ? mine : stripTokens(mine);
     const all = {
       seq: this.seq(),
       presentations: this.presentations.list(),
@@ -1535,7 +1632,18 @@ const GONE_FACES_KEPT = 5000;
 const SNAPSHOT_TABLES = ['presentations', 'playlists', 'media', 'fonts', 'themes', 'folders'] as const;
 
 /** Who reads the library, and in which app; no viewer: the hub itself, everything. */
-export type ReadAs = { withTokens: boolean; viewer?: Viewer; app?: OrdoApp };
+/** Changes of the library as `room` hears them: of the settings, its own and the church's. */
+export function changesIn(room: string, changes: Change[]): Change[] {
+  if (!changes.some((c) => c.kind === 'settings')) return changes;
+  return changes.flatMap((c) => {
+    if (c.kind !== 'settings') return [c];
+    const id = settingIn(c.id, room);
+    return id === undefined ? [] : [id === c.id ? c : { ...c, id }];
+  });
+}
+
+/** `room`: whose screens, sound and lights (default the first room's). */
+export type ReadAs = { withTokens: boolean; viewer?: Viewer; app?: OrdoApp; room?: string };
 
 /**
  * The settings a reader gets. Someone who may not open Booth gets what drawing and editing a deck needs (the venue's
@@ -1546,7 +1654,7 @@ export function settingsFor(s: Settings, v: Viewer): Settings {
   if (mayBooth(v)) return s;
   const out = {} as Record<SettingsKey, unknown>;
   for (const k of SETTINGS_KEYS) out[k] = settingFor(k, s[k], v) ?? BOOTH_SETTINGS[k];
-  return out as Settings;
+  return { ...out, ...(s.rooms ? { rooms: s.rooms } : {}) } as Settings;
 }
 /** One of them; undefined: this reader is not told of it. */
 export function settingFor(key: SettingsKey, value: unknown, v: Viewer): unknown {
