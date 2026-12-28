@@ -1,8 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { restoreBackup } from './backup.ts';
-import { loadConfig } from './config.ts';
+import { loadConfig, logSwitch } from './config.ts';
 import { createHub } from './hub.ts';
-import { HEARTBEAT_MS, isToChild, parseLocks, sendToParent } from './ipc.ts';
+import { Socket } from 'node:net';
+import { HEARTBEAT_MS, isToChild, parseLocks, sendSocket, sendToParent } from './ipc.ts';
 import { createLogger, LogRing } from './log.ts';
 import { SIGNIN_USAGE, signinCommand } from './signin.ts';
 import { stallOverrides, startGraceOverride, Supervisor } from './supervisor.ts';
@@ -53,7 +54,9 @@ async function runSupervisor(): Promise<void> {
   const log = createLogger({ level: cfg.logLevel, stdout: true, ring: new LogRing(200), proc: 'supervisor' });
   const stallMs = stallOverrides(process.env);
   const startGraceMs = startGraceOverride(process.env);
+  logSwitch(cfg.frontDoor, 'ORDO_FRONT_DOOR', log);
   const sup = new Supervisor({
+    door: cfg.frontDoor.on,
     entry: fileURLToPath(import.meta.url),
     dataDir: cfg.dataDir,
     log,
@@ -68,10 +71,11 @@ async function runSupervisor(): Promise<void> {
   await sup.start();
 }
 
-/** A child of the supervisor: `node main.js __child live|library`. */
-async function runChild(name: string): Promise<void> {
+/** A child of the supervisor: `node main.js __child library|live|door`, with the front door also `live <id>`, `door <id>...`. */
+async function runChild(name: string, ids: string[]): Promise<void> {
   const secret = process.env.ORDO_INTERNAL_SECRET;
-  if (!secret || (name !== 'live' && name !== 'library')) throw new Error('internal: bad child invocation');
+  if (!secret || (name !== 'live' && name !== 'library' && name !== 'door'))
+    throw new Error('internal: bad child invocation');
   // Heartbeat from a timer: a stuck event loop stops it and the supervisor restarts this process.
   setInterval(() => sendToParent({ t: 'beat' }), HEARTBEAT_MS).unref();
   // The supervisor vanished while this child was still starting (before the handlers below exist): exit,
@@ -98,7 +102,7 @@ async function runChild(name: string): Promise<void> {
     process.on('message', (m) => {
       if (!isToChild(m)) return;
       if (m.t === 'locks') p.setLocks(m);
-      else if (m.t === 'live') p.setLiveUrl(m.state === 'up' ? m.url : undefined);
+      else if (m.t === 'live') p.setLiveUrl(m.state === 'up' ? m.url : undefined, m.id);
       else if (m.t === 'status') p.setStatus(m.processes);
     });
     const close = () => p.close();
@@ -114,13 +118,53 @@ async function runChild(name: string): Promise<void> {
     sendToParent({ t: 'ready', url: p.url });
     return;
   }
+  if (name === 'door') {
+    const { createFrontDoor } = await import('./door.ts');
+    const p = await createFrontDoor(
+      {},
+      {
+        secret,
+        ids,
+        libraryUrl: process.env.ORDO_LIBRARY_URL || undefined,
+        hand: (m, socket) => sendSocket(process, m, socket),
+      },
+    );
+    process.on('message', (m) => {
+      if (!isToChild(m)) return;
+      if (m.t === 'library') p.setLibrary(m.state === 'up' ? m.url : undefined);
+      else if (m.t === 'live') p.setLive(m.id ?? '', m.state === 'up' ? m.url : undefined);
+      else if (m.t === 'applied') p.applied(m.id ?? '', m.seq);
+    });
+    onSignals(
+      () => p.close(),
+      (sig) => p.log.info({ sig }, 'front door shutting down'),
+      4000,
+    );
+    // The supervisor vanished: so has whatever this one leads to.
+    process.on('disconnect', () => process.exit(0));
+    process.on('uncaughtException', (e) => {
+      p.log.fatal({ err: e.message, stack: e.stack }, 'uncaught exception; exiting for a clean restart');
+      process.exit(1);
+    });
+    process.on('unhandledRejection', (e) => p.log.error({ err: String(e) }, 'unhandled rejection'));
+    started = true;
+    if (!process.connected) process.exit(0);
+    sendToParent({ t: 'ready', url: p.url });
+    return;
+  }
   const { createLiveProcess } = await import('./liveproc.ts');
   const p = await createLiveProcess(
     {},
-    { secret, onLocks: (m) => sendToParent(m), libraryUrl: process.env.ORDO_LIBRARY_URL || undefined },
+    {
+      secret,
+      onLocks: (m) => sendToParent(m),
+      libraryUrl: process.env.ORDO_LIBRARY_URL || undefined,
+      ...(ids[0] ? { door: { id: ids[0], onApplied: (seq) => sendToParent({ t: 'applied', seq }) } } : {}),
+    },
   );
-  process.on('message', (m) => {
+  process.on('message', (m, handle) => {
     if (!isToChild(m)) return;
+    if (m.t === 'socket') return void (handle instanceof Socket && p.takeSocket(m, handle));
     if (m.t === 'library') p.setLibrary(m.url, m.state);
     else if (m.t === 'changes') p.onLibraryChanges(m.changes, m.seq, m.access);
     else if (m.t === 'status') p.setStatus(m.processes);
@@ -157,7 +201,7 @@ async function main(argv: string[]): Promise<void> {
     console.log(USAGE);
     return;
   }
-  if (cmd === '__child') return runChild(rest[0] ?? '');
+  if (cmd === '__child') return runChild(rest[0] ?? '', rest.slice(1));
   if (cmd === 'restore') {
     const ref = rest.find((a) => !a.startsWith('--'));
     if (!ref) {

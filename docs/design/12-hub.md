@@ -154,6 +154,55 @@ memory limit. Only a worker that cannot start at all falls
 back to inline parsing (never for a PowerPoint deck: that import fails instead, design/27 §12); a worker
 that dies while working fails that task.
 
+### The front door (off by default)
+
+`ORDO_FRONT_DOOR=on` puts a process of its own on `ORDO_PORT`, with the live process behind it on loopback. It is there so
+that several live processes can run beside each other, each with its own service, without one holding up another. Only the machinery is
+built: the hub starts exactly one live process, and nothing in the apps, the settings or the library knows of more. Whether there will be more
+is open ([design/39](39-rooms-and-versions.md)).
+
+```
+supervisor
+ ├── library process            127.0.0.1:<ephemeral>, as before
+ ├── live process `main`        127.0.0.1:<ephemeral>; WebSockets come to it as connections, not over that port
+ ├── (live process `<id>` …)    only started by tests today
+ └── front door (door.ts)       ORDO_PORT: the built apps; passes the API on; hands WebSockets over
+```
+
+- **A WebSocket is handed over, not relayed.** The front door reads the opening request, decides which live process it is for, and sends
+  the connection itself (Node's `process.send` with a handle) through the supervisor to that process, which answers it. From then on
+  nothing sent over it passes the front door: a GO takes the same way as without one, and the front door can die or restart and
+  every screen stays connected. A relay would add two copies of every message and make the front door a second thing all
+  screens depend on. The browser sends nothing before the answer, so nothing is lost on the way. One trap: Node keeps
+  reading a connection it has handed over until the other side has confirmed it, and drops what it reads; `sendSocket` stops that.
+- **HTTP** goes over loopback with the same small proxy: the live API and `/files` to the live process, the rest of the API to
+  the library directly. "Read your writes" holds: the live process reports the library sequence it has applied and the front door waits for it (at most 2.5 s),
+  for the request's own live process only. The apps are served by the front door, so a page loads while a live process is away.
+- **Who asks** is settled in the front door: it knows the real peer, applies `ORDO_TRUSTED_PROXIES`, and writes the
+  forwarding headers anew. A live process behind it refuses every request without the per-boot secret, and every WebSocket on its own port.
+  Sessions, tokens and permissions are checked where they were.
+- **A live process that is away**: its requests and sockets are closed without an answer, as when the hub is away, so the clients do what
+  they do then. The others are not touched.
+- **Several ids.** An id is a folder name (`LIVE_ID`), nothing more. The default one keeps `<data>/live.db`, others have `<data>/live/<id>/live.db`,
+  so the switch can be turned on and off over one data folder, with a service running. With one id every request is for it; with several, a request
+  names it (`x-ordo-live` or `?live=`), one that names none goes to the first, and one that names an unknown one is closed. The library holds the sum of
+  what they all show (`mergeLocks`), and each delivers its own live fixes.
+- **Supervision**: each child has its own heartbeat, restarts and budget. One live process of several that is down for good leaves the others running (what it
+  held stays locked); the last one, or the front door, ends the supervisor with exit code 1. `/health` and `supervisor.json` list every process.
+
+`test/front-door.test.ts` runs two live processes by id and stops, then kills, one while the other takes GOs.
+Cost, with `bench:door` in a development container (3 rounds of 300 GOs, services of 3,000 slides, median / p95 / p99; not measured on a NAS):
+
+|                                    | Off                   | On                    | On, two live processes           |
+| ---------------------------------- | --------------------- | --------------------- | -------------------------------- |
+| GO to an output's socket           | 0.72 / 0.94 / 1.84 ms | 0.70 / 0.96 / 2.52 ms | 0.68 / 0.90 / 3.15 ms            |
+| `GET /live/summary`                | 0.75 / 1.09 / 4.46 ms | 1.14 / 1.84 / 4.96 ms | 1.18 / 1.95 / 4.95 ms            |
+| Front door, memory (PSS)           | none                  | 71 to 76 MiB          | 66 to 70 MiB                     |
+| Each live process, idle (PSS)      | 75 MiB                | 83 MiB                | 82 and 86 MiB                    |
+| Each live process, a service (PSS) | 150 MiB               | 177 MiB               | 119 and 148 MiB (garbage varies) |
+
+So the switch costs about 75 MiB, and each further live process about 85 MiB idle and 120 to 180 MiB with a large service.
+
 ## HTTP API
 
 All under `https://hub.<venue>.synology.me/api/v1`. JSON bodies validated with the
@@ -861,6 +910,10 @@ whole presentation has a budget (design/27 §3.4, `packages/domain/src/size.ts`)
 
 `ORDO_LIVE_BYREF` (`on` by default and when unset; `off`; any other value is on with a startup warning): the
 running service is kept and sent by reference ("The running service by reference" above). Read once at start.
+
+`ORDO_FRONT_DOOR` (`off` by default, when unset and for `auto`; `on`; any other value is off with a startup warning): a process
+of its own has the port, and the live process is behind it ("The front door" above). Read once at start by the supervisor; `--single`
+ignores it.
 
 <!-- store-2:config -->
 

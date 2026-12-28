@@ -32,7 +32,7 @@ import { FontService, MATCH_RELEASE_MS } from './fonts/service.ts';
 import { venueTimeZone } from './hub.ts';
 import { createHttpApp, HEADER_INTERNAL, HEADER_LIBRARY_SEQ, type RouteInfo, withTimeout } from './http.ts';
 import { ImportService } from './imports.ts';
-import type { LocksMsg, ProcessStatus } from './ipc.ts';
+import { DEFAULT_LIVE_ID, type LocksMsg, type ProcessStatus } from './ipc.ts';
 import { JobQueue } from './jobs.ts';
 import { JobPacing } from './pacing.ts';
 import { type Change, Library, phonesSwitch } from './library.ts';
@@ -128,7 +128,8 @@ export type LibraryProcess = {
   collector: Collector;
   /** Apply the live process's locks (relayed by the supervisor). */
   setLocks(m: LocksMsg): void;
-  setLiveUrl(url: string | undefined): void;
+  /** Where a live process is; `id` where there may be several. */
+  setLiveUrl(url: string | undefined, id?: string): void;
   setStatus(p: ProcessStatus[]): void;
   close(): Promise<void>;
 };
@@ -235,6 +236,7 @@ export async function createLibraryProcess(
     presentations: new Set(m.presentations),
     media: new Set(m.media),
     fonts: new Set(Array.isArray(m.fonts) ? m.fonts : []),
+    ...(m.playlists ? { playlists: new Set(m.playlists) } : {}),
   });
   let lockSets = setsOf(locks);
   // Known once the supervisor has said so (a restarted library is told with ORDO_LIVE_LOCKS), not before.
@@ -244,7 +246,7 @@ export async function createLibraryProcess(
     mode: () => locks.mode,
     known: () => known,
   };
-  let liveUrl: string | undefined;
+  const liveUrls = new Map<string, string>();
   const prerenderKeys = new PrerenderKeys(lib, store, cpuPool, {
     live: () => locks.mode,
     log,
@@ -296,20 +298,28 @@ export async function createLibraryProcess(
     // The live process notices token changes in its settings copy and closes those sockets itself.
     disconnectOutput: () => undefined,
     liveDiag: async () => {
-      if (!liveUrl) return undefined;
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 2000);
-      try {
-        const res = await fetch(`${liveUrl}/internal/diag`, {
-          headers: { [HEADER_INTERNAL]: opts.secret },
-          signal: ctrl.signal,
-        });
-        return res.ok ? ((await res.json()) as LiveDiag) : undefined;
-      } catch {
-        return undefined;
-      } finally {
-        clearTimeout(t);
-      }
+      const ask = async (url: string | undefined): Promise<LiveDiag | undefined> => {
+        if (!url) return undefined;
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 2000);
+        try {
+          const res = await fetch(`${url}/internal/diag`, {
+            headers: { [HEADER_INTERNAL]: opts.secret },
+            signal: ctrl.signal,
+          });
+          return res.ok ? ((await res.json()) as LiveDiag) : undefined;
+        } catch {
+          return undefined;
+        } finally {
+          clearTimeout(t);
+        }
+      };
+      const main = ask(liveUrls.get(DEFAULT_LIVE_ID));
+      const ids = [...liveUrls.keys()].filter((id) => id !== DEFAULT_LIVE_ID);
+      if (!ids.length) return main;
+      const others = Promise.all(ids.map(async (id) => [id, (await ask(liveUrls.get(id))) ?? null] as const));
+      const d = await main;
+      return d && { ...d, extra: { ...d.extra, others: Object.fromEntries(await others) } };
     },
     diagExtra: () => ({ processes: status, cpuPool: cpuPool().stats(), library: libStats.get() }),
   };
@@ -547,8 +557,9 @@ export async function createLibraryProcess(
       revisionTitles.onLiveMode(m.mode);
       loops.onLiveMode();
     },
-    setLiveUrl(u) {
-      liveUrl = u;
+    setLiveUrl(u, id = DEFAULT_LIVE_ID) {
+      if (u) liveUrls.set(id, u);
+      else liveUrls.delete(id);
     },
     setStatus(p) {
       status = p;

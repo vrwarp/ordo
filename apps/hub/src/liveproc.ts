@@ -7,15 +7,18 @@
  *   the library is down).
  * - Every other request is passed through to the library process (proxy.ts); while it is down they get a
  *   503 `library_unavailable` with Retry-After: 1.
+ * - With the front door on (`door`, door.ts) it listens on loopback for the front door alone, which hands it each WebSocket's
+ *   connection; everything else here is the same.
  * - Its own SQLite file (live.db) for journal, snapshots and the cached library copies (librarylink.ts).
  * - Sessions are read from the library's ordo.db (WAL; writes are best effort) so one cookie works for
  *   both processes. Signing in with a PIN and out again is served here too (booth.ts) and writes there, waiting for
  *   its turn off the event loop.
  */
 import { existsSync, mkdirSync } from 'node:fs';
-import { createServer, type IncomingMessage } from 'node:http';
-import { createServer as createNetServer } from 'node:net';
+import { createServer, IncomingMessage } from 'node:http';
+import type { Socket } from 'node:net';
 import { join, resolve, sep } from 'node:path';
+import type { Duplex } from 'node:stream';
 import { HEADER_TOKEN } from '@ordo/protocol';
 import Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -29,11 +32,18 @@ import { forbidden, notFound } from './errors.ts';
 import { liveDiagOf } from './hub.ts';
 import { applyHubEvent as applyHubEventTo } from './hubevents.ts';
 import { createHttpApp, HEADER_INTERNAL, type RouteInfo, withTimeout } from './http.ts';
-import type { ChildState, LocksMsg, ProcessStatus } from './ipc.ts';
+import {
+  type ChildState,
+  DEFAULT_LIVE_ID,
+  type LocksMsg,
+  type ProcessStatus,
+  type SocketMsg,
+} from './ipc.ts';
 import type { Change } from './library.ts';
 import { LibraryLink, libraryTiming } from './librarylink.ts';
 import type { LibraryStats } from './libstats.ts';
 import { LiveService } from './live.ts';
+import { LIBRARY_APPLIED_WAIT_MS, localUrl, proxied, waitForPort } from './livepaths.ts';
 import { type FileEntry, liveFiles, type WhyLeftOut, whyLeftOut } from './liveview.ts';
 import { createLogger, LogRing } from './log.ts';
 import { createProxy, type Proxy as HubProxy } from './proxy.ts';
@@ -43,63 +53,10 @@ import { BENCH_PAGE_ON, registerBenchPage } from './benchPage.ts';
 import { StaticApps } from './static.ts';
 import { parseCookies, SocketHub } from './ws.ts';
 
-/** API paths (after /api/v1) the live process answers itself; everything else under /api/v1 is proxied. */
-export const LIVE_API_PATHS = new Set([
-  '/auth/me',
-  '/output/config',
-  '/live',
-  '/live/summary',
-  '/live/events',
-  '/live/prepare',
-  '/cache/manifest',
-  '/actions',
-  '/health',
-]);
-/**
- * Signing in and out (booth.ts): a locked booth opens while the library restarts. Only as they are posted: anything else
- * to these paths is the library process's "unknown", as before.
- */
-export const LIVE_API_POSTS = new Set(['/auth/pin', '/auth/booth', '/auth/logout']);
-
-/** Resolve once `port` can be bound on `host` (or after `ms`; the listen that follows then reports why). */
-export async function waitForPort(port: number, host: string, ms: number): Promise<void> {
-  if (!port) return;
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const free = await new Promise<boolean>((resolve) => {
-      const srv = createNetServer();
-      srv.once('error', () => resolve(false));
-      srv.listen({ port, host, exclusive: true }, () => srv.close(() => resolve(true)));
-    });
-    if (free || Date.now() > deadline) return;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
-
 /** Library changes waiting to be told are told for so long before the loop turns: a GO comes in between. */
 const CHANGES_TURN_MS = 4;
 
-/** The longest the proxy holds the answer to a library write for the live process to apply it. */
-export const LIBRARY_APPLIED_WAIT_MS = 2500;
-
-export { liveFiles };
-
-/** Does a request go to the library process? */
-export function proxied(
-  method: string | undefined,
-  url: string | undefined,
-  known: (hash: string) => boolean,
-): boolean {
-  const u = url ?? '/';
-  const q = u.indexOf('?');
-  const path = q < 0 ? u : u.slice(0, q);
-  if (!path.startsWith('/api/v1/')) return false;
-  const sub = path.slice('/api/v1'.length);
-  if (LIVE_API_PATHS.has(sub) || (method === 'POST' && LIVE_API_POSTS.has(sub))) return false;
-  if (sub.startsWith('/files/') && (method === 'GET' || method === 'HEAD'))
-    return !known(sub.slice('/files/'.length));
-  return true;
-}
+export { liveFiles, proxied };
 
 /**
  * First start after the split: carry the live journal and snapshot over from ordo.db, where the one-process
@@ -139,6 +96,14 @@ function importLegacyLiveState(liveDb: DB, ordoDb: string, log: Logger): void {
   }
 }
 
+/** A live process's database. The default id's is where it always was, so the front door is put on and off over one folder. */
+export function liveDbPath(dataDir: string, id: string = DEFAULT_LIVE_ID): string {
+  if (id === DEFAULT_LIVE_ID) return join(dataDir, 'live.db');
+  const dir = join(dataDir, 'live', id);
+  mkdirSync(dir, { recursive: true });
+  return join(dir, 'live.db');
+}
+
 export type LiveProcess = {
   app: FastifyInstance;
   /** Every route with its access role and lowest cap (phones-routes.test.ts). */
@@ -161,6 +126,8 @@ export type LiveProcess = {
   /** Resolves once changes up to `seq` were applied (context refreshed, delta broadcast), or after a bound. */
   libraryApplied(seq: number): Promise<void>;
   locks(): LocksMsg;
+  /** A WebSocket's connection from the front door, its opening request not answered yet. */
+  takeSocket(m: SocketMsg, socket: Socket): void;
   /** Snapshot now and drop everything without goodbyes (the supervisor vanished). */
   crash(): void;
   close(): Promise<void>;
@@ -168,15 +135,21 @@ export type LiveProcess = {
 
 export async function createLiveProcess(
   overrides: Partial<HubConfig>,
-  opts: { secret: string; onLocks?: (m: LocksMsg) => void; libraryUrl?: string },
+  opts: {
+    secret: string;
+    onLocks?: (m: LocksMsg) => void;
+    libraryUrl?: string;
+    /** Behind the front door, as this id; `onApplied` tells it which of the library's changes are applied here. */
+    door?: { id: string; onApplied?: (seq: number) => void };
+  },
 ): Promise<LiveProcess> {
   const cfg: HubConfig = { ...loadConfig(process.env), ...overrides };
   mkdirSync(cfg.dataDir, { recursive: true });
   const ring = new LogRing(2000);
   const log = createLogger({ level: cfg.logLevel, stdout: cfg.logToStdout, ring, proc: 'live' });
   const ordoDbPath = join(cfg.dataDir, 'ordo.db');
-  const liveDb = openLiveDb(join(cfg.dataDir, 'live.db'));
-  importLegacyLiveState(liveDb, ordoDbPath, log);
+  const liveDb = openLiveDb(liveDbPath(cfg.dataDir, opts.door?.id));
+  if (!opts.door || opts.door.id === DEFAULT_LIVE_ID) importLegacyLiveState(liveDb, ordoDbPath, log);
 
   // ordo.db for sessions, signing in and what Booth has at Go live, opened on first use (the library process creates it).
   let shared: DB | undefined;
@@ -301,6 +274,7 @@ export async function createLiveProcess(
     cfg,
     log,
     auth: () => auth,
+    ...(opts.door ? { behindLiveProxy: { secret: opts.secret } } : {}),
     // Its copy of the settings (refreshed on a settings delta before the delta is broadcast).
     phonesEnabled: () => link.context?.settings.phones?.enabled === true,
     serverFactory: (handler) =>
@@ -320,6 +294,7 @@ export async function createLiveProcess(
   let changeRefresh = false;
   const seqWaiters = new Set<{ seq: number; done: () => void }>();
   const releaseWaiters = () => {
+    opts.door?.onApplied?.(appliedSeq);
     for (const w of seqWaiters) if (appliedSeq >= w.seq) w.done();
   };
   const drainChanges = async () => {
@@ -518,7 +493,7 @@ export async function createLiveProcess(
     config: { access: 'public', cap: 'view', guard: 'none' },
     handler: (req, reply) => statics.serve(req, reply),
   });
-  app.server.on('upgrade', (req, socket, head) => {
+  const upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const host = http.effectiveHost(req);
     if (!http.hostOk(host)) {
       log.warn({ host }, 'websocket for an unknown host refused');
@@ -527,7 +502,10 @@ export async function createLiveProcess(
       return;
     }
     sockets.handleUpgrade(req, socket, head);
-  });
+  };
+  // Behind the front door a WebSocket's connection comes from it (`takeSocket`), never over loopback.
+  if (opts.door) app.server.on('upgrade', (_req, socket) => socket.destroy());
+  else app.server.on('upgrade', upgrade);
 
   await app.ready();
   live.start();
@@ -539,12 +517,12 @@ export async function createLiveProcess(
   }
   // A previous live process may still be letting go of the port (it was just killed): wait briefly
   // rather than crash and burn a restart from the budget.
-  await waitForPort(cfg.port, cfg.host, 5000);
-  await app.listen({ port: cfg.port, host: cfg.host });
+  const listen = opts.door ? { port: 0, host: '127.0.0.1' } : { port: cfg.port, host: cfg.host };
+  await waitForPort(listen.port, listen.host, 5000);
+  await app.listen(listen);
   const addr = app.server.address();
   const port = typeof addr === 'object' && addr ? addr.port : cfg.port;
-  const loopback = cfg.host === '0.0.0.0' || cfg.host === '::' || cfg.host === '' ? '127.0.0.1' : cfg.host;
-  const url = `http://${loopback.includes(':') ? `[${loopback}]` : loopback}:${port}`;
+  const url = localUrl(listen.host, port);
   log.info(
     { port, domain: cfg.domain, data: cfg.dataDir, seq: live.state.seq, mode: live.state.mode },
     'ordo hub (live process) listening',
@@ -576,6 +554,12 @@ export async function createLiveProcess(
     },
     libraryApplied,
     locks,
+    takeSocket(m, socket) {
+      const req = new IncomingMessage(socket);
+      Object.assign(req, { method: m.req.method, url: m.req.url, headers: m.req.headers });
+      req.httpVersion = '1.1';
+      upgrade(req, socket, Buffer.from(m.head));
+    },
     crash() {
       if (closed) return;
       closed = true;

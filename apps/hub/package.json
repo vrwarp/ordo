@@ -9,6 +9,7 @@
     "build": "node build.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.bench-page.json",
     "bench:live": "tsx bench/live-loop.ts",
+    "bench:door": "tsx bench/front-door.ts",
     "bench:storm": "tsx bench/hello-storm.ts"
   },
   "dependencies": {

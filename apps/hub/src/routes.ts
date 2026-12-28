@@ -897,9 +897,12 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     if (live.locks().presentations.has(id))
       throw locked('This presentation is in the live playlist and is locked until the service ends');
   };
+  const isLive = (playlistId: string): boolean => {
+    const l = live.locks();
+    return l.playlists?.has(playlistId) ?? l.playlistId === playlistId;
+  };
   const assertPlaylistUnlocked = (id: string) => {
-    if (live.locks().playlistId === id)
-      throw locked('This playlist is live and is locked until the service ends');
+    if (isLive(id)) throw locked('This playlist is live and is locked until the service ends');
   };
   const params = (req: FastifyRequest) => req.params as Record<string, string>;
   /** Of a list, what whoever asks may see in the app they ask from (design/34 §6). */
@@ -919,10 +922,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       return [];
     const splits = sectionSplits(before, after);
     if (!splits.size) return [];
-    const livePlaylist = live.locks().playlistId;
     const out: Playlist[] = [];
     for (const pl of lib.playlists.list()) {
-      if (pl.id === livePlaylist) continue;
+      if (isLive(pl.id)) continue;
       let changed = false;
       const items = pl.items.map((it) => {
         const now = mapDecks(it, (d) => {
