@@ -328,6 +328,12 @@ export type LiveState = {
   audio: LayerState<AudioContent>;
   timers: Record<Id, Timer>;
   messages: StageMessage[];
+  /**
+   * Which drawing the drawn countdown that came up last has (design/38): one more for each, so every showing is drawn
+   * differently and the next one's drawing is known before its GO. It goes on from service to service. Absent until
+   * the first.
+   */
+  countdownTurn?: number;
   /** Set on clear-all; outputs fade audio and draw clear colour. */
   black: boolean;
   /** Sticky blank-text mute: keeps the audience/stream slide layer empty while advancing cues and backgrounds. */

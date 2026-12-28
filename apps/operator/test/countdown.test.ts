@@ -8,6 +8,7 @@ import { countdownMedia, findCountdown } from '../src/services/countdown.ts';
 import { mediaForm } from '../src/services/upload.ts';
 import { useLibrary } from '../src/state/library.ts';
 import { countdownItem, timerFor, whenOfTimer } from '../src/views/countdown/item.ts';
+import { PreviewRun } from '../src/views/countdown/previewRun.ts';
 import { nextHalfHour, WhenField } from '../src/views/countdown/when.tsx';
 import {
   clearSlideBackground,
@@ -159,5 +160,34 @@ describe('what is asked and shown', () => {
     expect(stillMoment({ timeOfDay: '09:30' }).leftMs).toBe(570_000);
     expect(stillMoment({ timeOfDay: '00:00' }).leftMs).toBeGreaterThan(0);
     expect(new Set(ALL_COUNTDOWNS.map((c) => c.id)).size).toBe(20);
+  });
+});
+
+describe('the preview of a countdown in its settings', () => {
+  const at = Date.UTC(2026, 11, 27, 19, 5);
+  const spec = (when: Partial<CountdownSpec>): CountdownSpec => ({ v: 1, scene: 'line', seed: 1, ...when });
+
+  it('shows the time that is left until a time of day, in the time zone of the venue', () => {
+    const run = new PreviewRun(spec({ timeOfDay: '19:30' }), 'UTC', at);
+    expect(run.moment(at)).toEqual({ leftMs: 25 * 60_000, totalMs: 25 * 60_000, sinceMs: 0 });
+    expect(run.moment(at + 60_000).leftMs).toBe(24 * 60_000);
+    const abroad = new PreviewRun(spec({ timeOfDay: '19:30' }), 'America/Los_Angeles', at);
+    expect(abroad.moment(at).leftMs).toBe((8 * 60 + 25) * 60_000);
+  });
+
+  it('plays the ending, then goes back to the time that is left', () => {
+    const run = new PreviewRun(spec({ timeOfDay: '19:30' }), 'UTC', at);
+    run.toEnd(at + 1000);
+    expect(run.moment(at + 1000).leftMs).toBe(4000);
+    expect(run.moment(at + 8000)).toMatchObject({ leftMs: 0, sinceMs: 3000 });
+    expect(run.again).toBe(0);
+    expect(run.moment(at + 60_000).leftMs).toBe(24 * 60_000);
+    expect(run.again).toBe(1);
+  });
+
+  it('counts a length from its beginning, and again after its ending', () => {
+    const run = new PreviewRun(spec({ lengthMs: 10_000 }), 'UTC', at);
+    expect(run.moment(at + 3000)).toEqual({ leftMs: 7000, totalMs: 10_000, sinceMs: 0 });
+    expect(run.moment(at + 40_000).leftMs).toBe(10_000);
   });
 });

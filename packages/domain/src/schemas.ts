@@ -1671,7 +1671,7 @@ export const CountdownSpec = z
       .string()
       .max(40)
       .regex(/^[a-z][a-z0-9-]*$/),
-    /** Another one draws the same timer differently. */
+    /** The drawing its stills have. On a screen each showing has another (`LiveState.countdownTurn`). */
     seed: z.number().int().min(1).max(1_000_000).default(1),
     lengthMs: CountdownLength.optional(),
     timeOfDay: TimeOfDay.optional(),

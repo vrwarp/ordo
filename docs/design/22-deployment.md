@@ -147,7 +147,8 @@ that the product's own packages kept their copyright files.
 
 ## CI and release
 
-- Every pull request, merge to main, or manual run (`ci.yml`): lint, typecheck, unit tests, Playwright. `pnpm audit`
+- Every pull request, merge to main, night, or manual run (`ci.yml`): lint, typecheck, unit tests, Playwright (a pull
+  request runs the core set and the areas it touches, the others everything: design/23 "CI"). `pnpm audit`
   runs too but never fails the build (`continue-on-error`); a weekly scheduled workflow
   (`audit.yml`, Mondays) reports advisories on its own.
 - Nightly (`nightly.yml`): the long and the 2-CPU-sensitive picture arms (tag `@nightly`, design/23 "CI",
