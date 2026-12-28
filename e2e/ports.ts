@@ -187,6 +187,12 @@ export const PORT_TABLE = {
     spec: 'pages-demo-vm.spec.ts',
     what: 'static server of the Pages build (with range requests)',
   },
+  'pages-demo-ipad-test': {
+    offset: 89,
+    count: 1,
+    spec: 'pages-demo-ipad-test.spec.ts',
+    what: 'static server of the iPad test page',
+  },
   'editor-m4': { offset: 100, count: 1, spec: 'editor-m4.spec.ts', what: 'hub' },
   'editor-text': { offset: 101, count: 1, spec: 'editor-text.spec.ts', what: 'hub' },
   'editor-group': { offset: 102, count: 1, spec: 'editor-group.spec.ts', what: 'hub' },

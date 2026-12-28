@@ -1,0 +1,24 @@
+{
+  "name": "@ordo/ipad-test",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A page that tries on the band's own iPads what the charts of prd/15 rely on. Published with the demo.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ordo/client": "workspace:*",
+    "pdfjs-dist": "6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "vite": "^7.3.7"
+  }
+}

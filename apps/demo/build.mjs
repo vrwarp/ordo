@@ -2,6 +2,7 @@
 //   site/            the operator app (ORDO_DEMO=1)
 //   site/output/     the output window
 //   site/stage/      the stage window
+//   site/ipad-test/  what the band's iPads can do (tools/ipad-test), a page by itself
 //   site/hub-sw.js   the demo hub service worker (src/hub-sw.ts)
 //   site/demo/       the sample service, made by the real hub (scripts/seed.ts; needs `pnpm build` first)
 //   site/vm/         the VM hub: the real hub in a Linux machine and its snapshot (scripts/build-vm.ts), and the
@@ -36,8 +37,7 @@ const binOf = (pkgDir, pkg, bin) => {
   const b = JSON.parse(readFileSync(pkgJson, 'utf8')).bin;
   return join(dirname(pkgJson), typeof b === 'string' ? b : b[bin]);
 };
-const app = (name, outDir, empty) => {
-  const dir = join(repo, 'apps', name);
+const app = (name, outDir, empty, dir = join(repo, 'apps', name)) => {
   execFileSync(
     process.execPath,
     [binOf(dir, 'vite', 'vite'), 'build', '--outDir', outDir, ...(empty ? ['--emptyOutDir'] : [])],
@@ -48,6 +48,7 @@ const app = (name, outDir, empty) => {
 app('operator', out, true);
 app('output', join(out, 'output'), true);
 app('stage', join(out, 'stage'), true);
+app('ipad-test', join(out, 'ipad-test'), true, join(repo, 'tools/ipad-test'));
 
 await build({
   root: here,

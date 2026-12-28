@@ -73,6 +73,7 @@ const RULES = [
   [/^e2e\/venue\.ts$/, 'away'],
   [/^e2e\//, 'core'],
   [TEST_ONLY, ''],
+  [/^tools\/ipad-test\//, 'demo'],
   [/^packages\/renderer\/golden\/|^(tools|third_party)\/|^biome\.json$|^vitest\.config\.ts$/, ''],
   [/^apps\/shell\//, ''],
   // the operator app

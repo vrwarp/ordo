@@ -16,6 +16,7 @@ ordo/
     domain/  protocol/  live-state/  renderer/  cache/  audio/  surfaces/  importers/  ui/
   tools/
     soak/           soak runner
+    ipad-test/      a page that tries the band's iPads (prd/15), published with the demo
     fixtures/       generated test media and documents
     pptx-fidelity/  PowerPoint fidelity harness, census and the golden-pptx census ratchet
     pro7-fidelity/  ProPresenter 7 fidelity harness and ratchet

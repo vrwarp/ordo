@@ -1099,6 +1099,11 @@ An independent review (2026-12-28) compared these journeys with WorshipTools. Wh
 
 One afternoon, on the band's own iPads, with a page made for it. Each line can change a journey.
 
+The page is `tools/ipad-test`, published with the demo under `/ipad-test/`. It covers every line but 6, which needs the church's own
+hub, and the half of 5 that goes through the hub. It uses the connection between iPads that Booth uses, holds no church data, keeps its
+results on the iPad, and gives them as text to send. It has been run in Chromium only (`e2e/pages-demo-ipad-test.spec.ts`), so what it
+says on an iPad is news.
+
 1. Every pedal the band has, right after opening the app, and again after the iPad slept.
 2. The screen stays on for 90 minutes, on battery, below 20% too.
 3. Sleep for 30 minutes, wake: how long until it is in the right place?
