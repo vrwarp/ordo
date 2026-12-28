@@ -44,6 +44,7 @@ an ADR.
 | [prd/13-sharing.md](prd/13-sharing.md)                                   | Sharing: who may share, move and take out a deck, and what its owner is told                    |
 | [prd/14-team-decks.md](prd/14-team-decks.md)                             | Decks that belong to a team, Booth as a team, the trash (CUJs)                                  |
 | [prd/15-worship-team.md](prd/15-worship-team.md)                         | The worship team's week, from choosing songs to the service, and what goes wrong (CUJs)         |
+| [prd/16-charts.md](prd/16-charts.md)                                     | Charts for the band: requirements by release, and what the iPads may change                     |
 
 ### Technical design
 

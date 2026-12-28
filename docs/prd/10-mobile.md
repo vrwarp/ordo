@@ -10,6 +10,7 @@ Setup, Screens and the Banner belong to the booth computer.
 **The order since 2026-12-25** ([design/28](../design/28-mobile.md) §17). This document was written for what is now
 Booth. Phone editing starts in Decks: drafts kept on the hub, then speakers fixing their own decks, then Booth's
 lyrics, the fast follows, plans, and musicians last. P1 to P3 below name parts of the design, not that order.
+Charts for the band have requirements of their own: [prd/16](16-charts.md).
 
 ## Users
 

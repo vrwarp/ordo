@@ -2,7 +2,7 @@
 
 **Status: proposed (2026-12-28). None of the chart journeys is built.** These are the journeys of the people who choose, practise and
 play the songs, from an empty plan to the week after, with what goes wrong on the way and how they get back. They come before the
-requirements: what to build, and in which order, follows from them.
+requirements: what to build, and in which order, follows from them, and is in [prd/16](16-charts.md).
 
 The band uses WorshipTools for this today. ordo runs the screens.
 
