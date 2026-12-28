@@ -73,6 +73,15 @@
   text-align: left;
   white-space: normal;
 }
+.ipad-ask {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.ipad-ask b {
+  font-size: 20px;
+  letter-spacing: 0.1em;
+}
 .ipad-check {
   display: grid;
   grid-template-columns: auto 1fr minmax(52px, auto) auto;

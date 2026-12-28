@@ -83,6 +83,7 @@ export class StageHost {
     port: (booth, port) => this.post({ t: 'peer', booth, port }, [port]),
     changed: () => this.update({}),
     lectern: () => this.windowView === 'lectern',
+    outputId: () => this.outputId,
   });
   private openerWasClosed = false;
   private stopAccept?: () => void;

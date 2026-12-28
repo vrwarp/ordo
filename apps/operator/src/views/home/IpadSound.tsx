@@ -22,6 +22,8 @@ const SAYS = {
   connects: 'Heard. Connecting…',
   met: '',
   silent: 'No iPad answered. Bring the two closer together, turn both up, or use the code.',
+  person: 'It is there. May it follow? Answer above.',
+  refused: '',
   apart: 'The two heard each other, but could not connect. Are both on the same Wi-Fi?',
   deaf: 'Booth cannot use the microphone. Allow it in the browser’s settings, then try again.',
 };
@@ -32,6 +34,7 @@ const IDLE: Partial<Record<Now, string>> = {
   met: 'Next iPad',
   silent: 'Try again',
   apart: 'Try again',
+  refused: 'Next iPad',
   deaf: 'Try again',
 };
 
@@ -108,8 +111,13 @@ export default function IpadSound({ onBack }: { onBack: () => void }) {
       if (!h.accepted) return 'silent';
       show('connects');
       for (let ms = 0; ms < CONNECT_MS && !h.gone; ms += 100) {
-        if (useIpads.getState().met) return 'met';
+        const s = useIpads.getState();
+        if (s.met) return 'met';
+        if (s.codeError) return 'refused';
         await wait(100);
+        if (!s.asking) continue;
+        show('person');
+        ms = 0;
       }
       return 'apart';
     };

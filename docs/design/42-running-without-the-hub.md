@@ -415,6 +415,7 @@ Changes on both sides are merged as two editors' are. What clashes is shown side
 | T12.3 | **e2e** | A device that is not paired gets nothing; one that sends commands is not obeyed                |
 | T12.4 | **e2e** | The connection dies during a GO: the main screen is not a frame late                           |
 | T12.5 | **e2e** | A reloaded iPad is introduced by sound, though the first code is lost and a hiss is over it    |
+| T12.6 | **e2e** | An iPad that never met Booth is let in without the hub, by sound, once somebody says yes       |
 
 **As built.** Decided in [ADR 0038](../adr/0038-ipads-follow-booth.md).
 
@@ -430,9 +431,12 @@ Changes on both sides are merged as two editors' are. What clashes is shown side
   iPad answers with its own, six times at most. One iPad at a time. `sound.ts` is the sound: tones between 1.5 and 6 kHz, which anybody hears, three bytes at a time, with enough
   spare (`reedSolomon.ts`) to mend 16 wrong bytes. `soundTalk.ts` has the loudspeaker and the microphone, and `pairBytes.ts` makes the code a third shorter. The tests
   (`sound.test.ts`) hear it over noise as loud as itself, in an echo, over a held tone and with a quarter of a second missing. That is a simulated room: a real one is H12's.
+- **One that was never let in** can be let in at the retreat, if its stage page was opened once while the hub was there (else there is nothing on it to open). After 15 s without the hub
+  the page offers "Connect"; the code or the sound go each way as before, and then Booth asks "May this iPad follow?". Both screens show the same four figures, made of both certificates. On
+  a yes, Booth gives it a key over the encrypted connection; the key is never in the code or the sound. Without a yes it gets nothing.
 - An iPad only listens. Booth takes "ready", its health and requests for files from it, and nothing else. It does not count as a screen of this computer.
 - One that has lost Booth says **"Out of date"** over the last words, after 5 s.
-- A spare laptop has to be paired with the iPads by itself, at church. The iPad follows whichever of the two runs the service.
+- A spare laptop has to be paired with the iPads by itself, at church or in the same way at the retreat. The iPad follows whichever of the two runs the service.
 - It needs https, as the camera does.
 
 ## 6. The weekend as one test
