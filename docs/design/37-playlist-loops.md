@@ -129,7 +129,10 @@ What needs care:
   comes first moves on; a report that comes after that is refused as stale already (`hub/src/live.ts`),
   because it names another cue. A loop of a single video has the same cue every round, so there the report must also say which
   start it belongs to (`startedAt`), or a late one would cut the next round short.
-- **Sound.** A video with sound pauses the loop's music, and the next entry lets it go on from there. The state for that exists
+- **Sound.** A video with sound pauses the loop's music, and the next entry lets it go on from there. Music does not stop dead: it
+  fades out over `AudioSettings.musicFadeMs` (4 s, one setting for the church) when a video makes it wait, the loop is left, **Stop
+  audio** is pressed or the service ends. Only its own source fades (`AudioEngine.fadeSource`), so a video that begins is heard whole;
+  Clear all fades every sound over 500 ms as before. The state for that exists
   (`paused` with `positionMs`, as F8 uses it); new is only who asks for it. Music that the operator paused stays paused. A video that has no
   sound, or is turned down to nothing, leaves the music alone.
 - **A file that is missing or failed** is left out of the loop with a line, as a deck is.

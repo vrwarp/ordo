@@ -2082,6 +2082,9 @@ export const AudioPair = z.object({
 });
 export type AudioPair = z.infer<typeof AudioPair>;
 
+/** How long music takes to fade out; `AudioSettings.musicFadeMs` when it is not set. */
+export const MUSIC_FADE_MS = 4000;
+
 export const AudioSettings = z.object({
   houseDeviceId: z.string().max(1000).optional(),
   houseDeviceLabel: z.string().max(1000).optional(),
@@ -2090,6 +2093,8 @@ export const AudioSettings = z.object({
   pairs: z.array(AudioPair).max(256).default([]),
   defaultPairId: Id.optional(),
   masterDb: z.number().min(-100).max(100).default(0),
+  /** One for the whole church, not one a room (`rooms.ts`). */
+  musicFadeMs: z.number().int().min(0).max(30_000).optional(),
 });
 export type AudioSettings = z.infer<typeof AudioSettings>;
 

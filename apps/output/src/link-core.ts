@@ -6,6 +6,7 @@ import {
   type Font,
   LOOK_MAIN,
   type LiveState,
+  MUSIC_FADE_MS,
   type Look,
   type ManifestFile,
   type Media,
@@ -477,6 +478,10 @@ export class LinkCore {
   private pendingEnded: { key: string; at: number }[] = [];
   private dropped = new DroppedFrames();
   private wasBlack = false;
+  /** The music (a loop's or the playlist's, no slide's own sound) that played at the last sync, by its key. */
+  private musicOn = '';
+  /** The music that a video made wait and that fades or has faded: no transport until it goes on. */
+  private musicFaded = '';
   private host?: HostStatus;
 
   // Props
@@ -2573,7 +2578,11 @@ export class LinkCore {
     const key = a?.key ?? '';
     if (key !== this.prevAuLive) {
       const old = this.auPair.find(this.prevAuLive);
-      if (old) this.pauseAt(old, state.black ? live.audio.at + 520 : live.audio.at);
+      if (old && state.black) this.pauseAt(old, live.audio.at + 520);
+      else if (old && this.musicOn === this.prevAuLive) this.fadeMusic(old, live.audio.at);
+      // One a video made wait is fading already.
+      else if (old && this.musicFaded !== this.prevAuLive) this.pauseAt(old, live.audio.at);
+      this.musicFaded = '';
       this.prevAuLive = key;
     }
     const protect = this.protectedKeys(this.auPair);
@@ -2585,7 +2594,16 @@ export class LinkCore {
     ];
     for (const d of want) {
       if (!d || this.auPair.find(d.key) || this.inflight.has(d.key) || this.errorBlocks(d.key)) continue;
-      const slot = this.auPair.pick(d.key, protect, clock.now());
+      let slot = this.auPair.pick(d.key, protect, clock.now());
+      if (!slot) {
+        const free = this.auPair.slots.filter((x) => !protect.includes(x.key));
+        // What is live does not wait for the end of a fade; what is only armed does.
+        if (d === a) slot = free.sort((x, y) => x.busyUntil - y.busyUntil)[0];
+        else if (free.length) {
+          const wait = Math.min(...free.map((x) => x.busyUntil)) - clock.now();
+          setTimeout(() => this.requestSync(), Math.max(20, wait + 10));
+        }
+      }
       if (!slot) continue;
       this.inflight.add(d.key);
       this.loadSlot(slot, d.key, d.hash, d.loop, false)
@@ -2602,8 +2620,24 @@ export class LinkCore {
     const slot = this.auPair.find(key);
     if (a && slot) {
       this.routeAudio(slot, a.audio);
-      this.apply(slot, { state: a.state, startedAt: a.startedAt, positionMs: a.positionMs, loop: a.loop });
+      const waits = !!state.audio.content?.waits && a.state === 'paused';
+      if (waits && this.musicOn === key) {
+        this.fadeMusic(slot, live.audio.at);
+        this.musicFaded = key;
+      } else if (!waits) this.musicFaded = '';
+      if (this.musicFaded !== key)
+        this.apply(slot, { state: a.state, startedAt: a.startedAt, positionMs: a.positionMs, loop: a.loop });
     }
+    const c = state.audio.content;
+    this.musicOn = a?.state === 'playing' && c && (!c.slideOwned || c.fromCue !== undefined) ? key : '';
+  }
+
+  /** Music stops: it fades out from `at` on, and its slot is not another's before that is over. */
+  private fadeMusic(slot: SlotMirror, at: number): void {
+    const ms = this.config?.audio?.musicFadeMs ?? MUSIC_FADE_MS;
+    const from = Math.max(at, clock.now());
+    slot.busyUntil = from + ms + 100;
+    this.media({ k: 'pauseAt', slot: slot.id, at: from + ms, fadeFrom: from });
   }
 
   /** The element playing `key` ended: report it for the live item (the audio master only, once per play). */
