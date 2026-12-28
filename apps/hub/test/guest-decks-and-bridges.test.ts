@@ -187,7 +187,7 @@ describe('Guest Decks & Bridges (Phases 1–4)', () => {
   it('Phase 4 (B5): ephemeral 6-digit room pairing is single-use, sanitized, and instantly revocable', () => {
     const { lib, pairing } = setup();
     const deck = lib.savePresentation(makeDeck('Classroom Talk'), { create: true, by: 'Maria' });
-    const minted = pairing.create(deck.id, { notes: false });
+    const minted = pairing.create(deck.id, { notes: false }, { kind: 'all' });
     expect(minted.code).toMatch(/^\d{6}$/);
 
     // Single-use claim succeeds once, fails on second claim
@@ -202,7 +202,7 @@ describe('Guest Decks & Bridges (Phases 1–4)', () => {
     expect(v.deck.slides[0]!.notes).toBeUndefined();
 
     // Remote disconnect immediately revokes access
-    pairing.revoke(claimed.id);
+    pairing.revoke(claimed.id, { kind: 'all' });
     expect(() => pairing.view(claimed.id, claimed.secret)).toThrow();
   });
 });

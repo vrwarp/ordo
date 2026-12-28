@@ -1,5 +1,5 @@
 import { api, ApiFailure } from '@ordo/client';
-import { newId, type Presentation } from '@ordo/domain';
+import { drawnMediaIds, newId, type Presentation, slideMediaIds } from '@ordo/domain';
 import { useEffect, useState } from 'react';
 import { Toasts } from '../../components/Toasts.tsx';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -25,6 +25,11 @@ type SubmitRes = {
 };
 
 const receiptKey = (id: string) => `ordo.dropoff.receipt:${id}`;
+
+/** Does this deck show pictures or clips? They stay in this browser: a drop-off takes the slides only. */
+export const namesMedia = (p: Presentation): boolean =>
+  !!p.backgroundMediaId ||
+  p.sections.some((sec) => sec.slides.some((s) => !!s.backgroundMediaId || [...drawnMediaIds(s), ...slideMediaIds(s)].length > 0));
 
 /**
  * Untrusted guest drop-off page (`#/dropoff/<id>.<secret>`, Bridges B1 & B3).
@@ -151,6 +156,9 @@ export function DropoffPage({ id, secret }: { id: string; secret: string }) {
     }
   };
 
+  const picked = guestDecks.find((d) => d.id === chosenDeckId);
+  const pictures = !!picked && namesMedia(picked);
+
   if (!info)
     return (
       <div className="center">
@@ -204,6 +212,13 @@ export function DropoffPage({ id, secret }: { id: string; secret: string }) {
               <option value="custom">Write quick slides here…</option>
             </select>
           </label>
+        )}
+
+        {pictures && (
+          <div className="banner" role="note" data-dropoff-no-pictures>
+            Only the words and shapes of this deck are sent. Send its pictures and clips to {info.sponsorName}{' '}
+            another way, for example as a downloaded deck file by email.
+          </div>
         )}
 
         {chosenDeckId === 'custom' && (

@@ -79,6 +79,10 @@ export type Things = {
   jobFile: string;
   upload: string;
   uploadName: string;
+  /** "Present on another computer", for the deck. */
+  pair: string;
+  /** The deck that a guest's submission became when Maria took it. */
+  taken: string;
 };
 
 const hex = () =>
@@ -97,6 +101,8 @@ export function nothings(): Things {
       link: id(),
       job: id(),
       upload: id(),
+      pair: id(),
+      taken: id(),
     },
     ...{ picture: h(), fontFile: h(), head: h(), page: h(), key: h() },
     ...{
@@ -110,7 +116,27 @@ export function nothings(): Things {
   };
 }
 
-export type World = { h: AnyHub; maria: PersonClient; things: Things };
+/** `submission`: what a guest sent. The inbox is everyone's in Decks; what it became is Maria's. */
+export type World = { h: AnyHub; maria: PersonClient; things: Things; submission: string };
+
+/** A guest sends a deck through a drop-off link, as its page does. */
+export async function dropOff(
+  h: AnyHub,
+  link: { id: string; secret: string },
+  sent: Record<string, unknown>,
+): Promise<{ submission: { id: string; rev: number }; receipt?: string }> {
+  const at = `${'base' in h ? h.base : h.url}/api/v1/dropoff/${link.id}`;
+  const post = (path: string, json: unknown, cookie = '') =>
+    fetch(`${at}${path}`, {
+      method: 'POST',
+      headers: { 'x-ordo': '1', 'x-ordo-app': 'decks', 'content-type': 'application/json', cookie },
+      body: JSON.stringify(json),
+    });
+  const opened = await post('/open', { secret: link.secret });
+  const res = await post('/submit', sent, opened.headers.getSetCookie()[0]?.split(';')[0]);
+  if (res.status !== 201) throw new Error(`the drop-off answered ${res.status}: ${await res.text()}`);
+  return (await res.json()) as { submission: { id: string; rev: number }; receipt?: string };
+}
 
 /** Maria's private things: one of everything the library keeps with a deck. */
 export async function makeWorld(h: AnyHub): Promise<World> {
@@ -186,9 +212,24 @@ export async function makeWorld(h: AnyHub): Promise<World> {
     method: 'POST',
     json: { name: `${uploadName}.mp4`, size: 1000 },
   });
+  const pair = await maria.json<{ id: string }>(`/presentations/${made.id}/pair`, {
+    method: 'POST',
+    json: { notes: true },
+  });
+  const drop = await maria.json<{ id: string; secret: string }>('/dropoffs', {
+    method: 'POST',
+    json: { title: 'Guests', days: 7 },
+  });
+  const { sections } = deckOf('Sent');
+  const { submission } = await dropOff(h, drop, { guestName: 'Kim', title: 'Sent by a guest', sections });
+  const { presentation } = await maria.json<{ presentation: Presentation }>(
+    `/dropoffs/submissions/${submission.id}/accept`,
+    { method: 'POST', json: {} },
+  );
   return {
     h,
     maria,
+    submission: submission.id,
     things: {
       deck: saved.id,
       title,
@@ -213,6 +254,8 @@ export async function makeWorld(h: AnyHub): Promise<World> {
       jobFile,
       upload: upload.id,
       uploadName,
+      pair: pair.id,
+      taken: presentation.id,
     },
   };
 }

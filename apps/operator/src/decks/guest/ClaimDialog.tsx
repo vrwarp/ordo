@@ -113,7 +113,12 @@ export function ClaimDialog() {
         setSelected(new Set());
       }
     } catch (e) {
-      if (importedIds.length) await removeGuestDecks(importedIds);
+      // What did come in is not offered again, or trying once more would make it twice.
+      if (importedIds.length) {
+        await removeGuestDecks(importedIds);
+        setDecks(decks.filter((d) => !importedIds.includes(d.id)));
+        setSelected(new Set(chosen.map((d) => d.id).filter((id) => !importedIds.includes(id))));
+      }
       toast(`Could not import guest deck: ${errorText(e)}`, 'error', 8000);
     } finally {
       setBusy(false);
