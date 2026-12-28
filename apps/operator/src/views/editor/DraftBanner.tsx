@@ -18,17 +18,15 @@ import {
 
 /**
  * On a computer, over a deck this person changed on a phone without pressing Done (design/28 §17.4): put it in, look at
- * it, or discard it. Nothing is put in by itself. `locked`: the live service has the deck; `closed`: it is only to be
+ * it, or discard it. Nothing is put in by itself. `closed`: it is only to be
  * looked at now.
  */
 export function DraftBanner({
   id,
-  locked,
   closed,
   margin,
 }: {
   id: string;
-  locked: boolean;
   closed: boolean;
   margin?: number | string;
 }) {
@@ -102,13 +100,11 @@ export function DraftBanner({
       toast(`Your changes could not be discarded: ${errorText(e)}`, 'warn');
     }
   };
-  const why = locked
-    ? 'It can be put in when the service has ended.'
-    : closed
-      ? 'You cannot change this deck any more.'
-      : dirty
-        ? 'Save what you changed here first.'
-        : undefined;
+  const why = closed
+    ? 'You cannot change this deck any more.'
+    : dirty
+      ? 'Save what you changed here first.'
+      : undefined;
   const put = (
     <button
       type="button"

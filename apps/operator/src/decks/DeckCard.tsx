@@ -1,3 +1,4 @@
+import { ago } from '../lib/ago.ts';
 import { dressedSlide, type Media, type Presentation } from '@ordo/domain';
 import type { ItemAccess } from '@ordo/protocol';
 import { memo } from 'react';
@@ -19,7 +20,6 @@ import {
 } from './actions.ts';
 import { teamOf } from '../lib/access.ts';
 import {
-  ago,
   coverSlide,
   deckActs,
   type DeckAct,
@@ -121,7 +121,6 @@ export const DeckCard = memo(function DeckCard(props: {
               className="gs-round"
               aria-label={`Delete ${p.title}`}
               title="Delete"
-              disabled={locked}
               onClick={() => void removeDeck(p.id)}
             >
               <Icon name="trash" size={16} />
@@ -216,17 +215,13 @@ export function deckItems(p: Presentation, access: ItemAccess, locked: boolean, 
     takeout: () => [
       {
         label: `Take out of “${lists?.folders.get(p.folderId!)?.name ?? ''}”`,
-        disabled: locked,
         onSelect: () => void takeOut('deck', p.id),
       },
     ],
-    move: () => [
-      { label: 'Move…', disabled: locked, onSelect: () => ask({ do: 'move', what: 'deck', id: p.id }) },
-    ],
+    move: () => [{ label: 'Move…', onSelect: () => ask({ do: 'move', what: 'deck', id: p.id }) }],
     here: () => [
       {
         label: `Move to ${team}…`,
-        disabled: locked,
         onSelect: () => ask({ do: 'move', what: 'deck', id: p.id, to: placeOfTeam(lentTo!) }),
       },
     ],
@@ -236,11 +231,9 @@ export function deckItems(p: Presentation, access: ItemAccess, locked: boolean, 
         onSelect: () => void unlend('deck', p.id, p.title, lentTo!, team),
       },
     ],
-    archive: () => [{ label: 'Archive', disabled: locked, onSelect: () => void archiveDeck(p.id) }],
+    archive: () => [{ label: 'Archive', onSelect: () => void archiveDeck(p.id) }],
     restore: () => [{ label: 'Restore', onSelect: () => void restoreDeck(p) }],
-    delete: () => [
-      { label: 'Delete…', danger: true, disabled: locked, onSelect: () => void trashDeck(p.id) },
-    ],
+    delete: () => [{ label: 'Delete…', danger: true, onSelect: () => void trashDeck(p.id) }],
   };
   return deckActs(
     access,
@@ -255,7 +248,6 @@ export function deckItems(p: Presentation, access: ItemAccess, locked: boolean, 
 
 export const renameItem = (p: Presentation, locked: boolean): MenuItem => ({
   label: 'Rename…',
-  disabled: locked,
   onSelect: () => {
     const t = prompt('Name of this deck', p.title)?.trim();
     if (t && t !== p.title) void patchDeck(p, { title: t });

@@ -2,6 +2,7 @@ import type { Playlist } from '@ordo/domain';
 import type { RevisionInfo } from '@ordo/protocol';
 import { type DB, nowIso } from './db.ts';
 import { gone } from './errors.ts';
+import { pinnedRevs } from './services.ts';
 
 /** What one person changes in a playlist within this long is one version: the pages save after every change. */
 const FOLD_MS = 2 * 60_000;
@@ -34,7 +35,8 @@ export class PlaylistHistory {
       before.rev > 1 &&
       by !== undefined &&
       before.saved_by === by &&
-      now - before.since < FOLD_MS;
+      now - before.since < FOLD_MS &&
+      !this.pinned(p.id, before.rev);
     if (folds)
       this.db
         .prepare(`DELETE FROM playlist_revisions WHERE playlist_id = ? AND rev = ?`)
@@ -42,7 +44,7 @@ export class PlaylistHistory {
     this.write(p, by, folds ? before.since : now);
     this.db
       .prepare(
-        `DELETE FROM playlist_revisions WHERE playlist_id = @id AND (
+        `DELETE FROM playlist_revisions WHERE playlist_id = @id AND rev NOT IN ${pinnedRevs('playlist', '@id')} AND (
            (saved_at < @cut AND rev NOT IN
              (SELECT rev FROM playlist_revisions WHERE playlist_id = @id ORDER BY rev DESC LIMIT ${NEWEST}))
            OR rev NOT IN
@@ -72,6 +74,13 @@ export class PlaylistHistory {
   /** The versions so far stay as they are: the next save is a version of its own. */
   close(id: string): void {
     this.db.prepare(`UPDATE playlist_revisions SET since = 0 WHERE playlist_id = ?`).run(id);
+  }
+
+  /** Whether a running service began with this version: what was changed in it is compared against it. */
+  private pinned(id: string, rev: number): boolean {
+    return !!this.db
+      .prepare(`SELECT 1 FROM pinned_revisions WHERE kind = 'playlist' AND id = ? AND rev = ? LIMIT 1`)
+      .get(id, rev);
   }
 
   private write(p: Playlist, by: string | undefined, since: number): void {

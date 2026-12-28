@@ -63,19 +63,19 @@ export class Pro7Configuration {
       added.messages.push(text);
     }
     if (added.lightingPresets.length || added.messages.length)
-      this.lib.putSetting('surfaces', { ...surfaces, midiPresets, messagePresets });
+      this.lib.putSetting('surfaces', { ...surfaces, midiPresets, messagePresets }, 'pro7-import');
     if (full.length) log(`[warn] not added, the list in Settings is full: ${full.join(', ')}`);
 
     const looks = this.lib.getSetting('looks');
     const fresh = config.stageLooks.filter((l) => !looks.some((x) => x.id === l.id));
     if (fresh.length) {
-      this.lib.putSetting('looks', [...looks, ...fresh]);
+      this.lib.putSetting('looks', [...looks, ...fresh], 'pro7-import');
       added.stageLooks = fresh.map((l) => l.name);
     }
 
     const general = this.lib.getSetting('general');
     if (config.ccliLicense && !general.ccliLicense) {
-      this.lib.putSetting('general', { ...general, ccliLicense: config.ccliLicense });
+      this.lib.putSetting('general', { ...general, ccliLicense: config.ccliLicense }, 'pro7-import');
       added.ccliLicense = true;
     }
 

@@ -5,11 +5,9 @@ import type { FileSlides } from '../components/appMode.ts';
 import { confirmDialog } from '../components/Confirm.tsx';
 import { loadHubCaps } from '../lib/hubCaps.ts';
 import { documentFields, importCaps, readNativeFallback, readNativeResult } from '../lib/pptxImport.ts';
-import { useVenueLive } from '../lib/venueLive.ts';
 import { jobGone, jobResultPresentationId } from '../services/jobs.ts';
 import { sendDocument } from '../services/sendDocument.ts';
 import { useLibrary } from '../state/library.ts';
-import { SERVICE_RUNS } from './importing.ts';
 
 /** The job when it ended. A hub that does not answer for a while is asked again. */
 async function ended(id: string, onProgress: (frac: number) => void): Promise<Job> {
@@ -33,7 +31,6 @@ async function ended(id: string, onProgress: (frac: number) => void): Promise<Jo
  * from the start, so it is never listed; `close` deletes it once its slides are taken or not wanted.
  */
 export async function slidesFrom(file: File, tell: (frac: number) => void): Promise<FileSlides> {
-  if (useVenueLive.getState().live) throw new Error(SERVICE_RUNS);
   const fonts = useLibrary.getState().data.fonts;
   const close = (id: string) => async () => {
     await api(`/presentations/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => undefined);

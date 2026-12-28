@@ -6,7 +6,7 @@ import type { ItemAccess } from './accounts.ts';
 export const PROTOCOL_VERSION = 1;
 
 /** Version of the hub and the browser apps, deployed together from one image. A mismatch on hello means a stale tab. */
-export const APP_VERSION = '0.35.0';
+export const APP_VERSION = '0.36.0';
 
 export const Role = z.enum(['operate', 'edit', 'output', 'stage']);
 export type Role = z.infer<typeof Role>;
@@ -285,7 +285,18 @@ export type HealthSummary = {
 };
 export type Bye = { t: 'bye'; v: 1; reason: string };
 
+/** To the apps of a hub with several rooms, after the welcome and on each change: the services that run now (design/39 §4). */
+export type RoomsMsg = { t: 'rooms'; v: 1; live: RoomLive[] };
+export type RoomLive = {
+  room: string;
+  playlistId?: string;
+  name: string;
+  at?: number;
+  /** It runs on the room's computer only: the hub was told of it and has no part in it. */
+  alone?: true;
+};
 export type ServerMessage =
+  | RoomsMsg
   | Welcome
   | TimePong
   | LiveStateMsg

@@ -1,4 +1,4 @@
-import type { Settings } from '@ordo/protocol';
+import type { Settings, SettingsKey } from '@ordo/protocol';
 import { useCallback } from 'react';
 import { useLibrary } from '../../state/library.ts';
 import {
@@ -11,12 +11,13 @@ import {
   useSettingsDraftStore,
 } from '../../state/settingsDrafts.ts';
 import { screensProblem } from './lookParts.ts';
+import { SettingsHistory } from './SettingsHistory.tsx';
 
 /**
  * Draft of one settings document with explicit Save / Revert, backed by `settingsDrafts` so switching
  * between Settings sub-tabs or top-nav routes preserves pending edits. Follows remote changes when clean.
  */
-export function useSettingsDraft<K extends keyof Settings>(key: K, page?: string) {
+export function useSettingsDraft<K extends SettingsKey>(key: K, page?: string) {
   const remote = useLibrary((s) => s.data.settings[key]);
   const entry = useSettingsDraftStore((s) => s.entries[key] as SettingsEntry<K> | undefined);
   const draft = entry?.dirty ? entry.draft : remote;
@@ -83,6 +84,8 @@ export function SaveBar(props: {
   also?: string[];
   /** Why the page cannot be saved as it stands. */
   problem?: string;
+  /** The document this page shows. */
+  of: SettingsKey;
 }) {
   const { dirty, saving, problem } = props;
   const also = dirty && props.also?.length ? ` (also on ${props.also.join(' and ')})` : '';
@@ -93,6 +96,7 @@ export function SaveBar(props: {
         {dirty ? (problem ?? `Unsaved changes${also}`) : 'No changes'}
       </span>
       <span className="spacer" />
+      <SettingsHistory of={props.of} />
       <button type="button" className="small ghost" disabled={!dirty || saving} onClick={props.onRevert}>
         Revert
       </button>

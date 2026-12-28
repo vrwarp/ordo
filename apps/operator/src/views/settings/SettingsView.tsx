@@ -17,6 +17,7 @@ import { MidiPage } from './MidiPage.tsx';
 import { OutputsPage } from './OutputsPage.tsx';
 import { PEOPLE_PAGES } from './peopleChunk.ts';
 import { PinsPage } from './PinsPage.tsx';
+import { RoomsPage } from './RoomsPage.tsx';
 import { StreamDeckPage } from './StreamDeckPage.tsx';
 
 /** A page of its own chunk: names and addresses are asked for only when an admin opens one. */
@@ -29,9 +30,11 @@ export function SettingsView({ page: asked, profile = 'full' }: { page: string; 
   const remoteSettings = useLibrary((s) => s.data.settings);
   const dirtyPages = dirtySettingsPagesSnapshot(entries, remoteSettings);
   const me = useSession((s) => s.me);
-  const pages = settingsPages(profile, me);
+  const pages = settingsPages(profile, me, !!remoteSettings.rooms);
   // Without accounts such an address is no page of the settings, and an unknown one opens the first.
-  const page = !me?.accounts && ACCOUNT_PAGES.includes(asked) ? pages[0]![0] : asked;
+  const none =
+    (!me?.accounts && ACCOUNT_PAGES.includes(asked)) || (asked === 'rooms' && !remoteSettings.rooms);
+  const page = none ? pages[0]![0] : asked;
   const theirs = pages.some(([k]) => k === page);
   if (!theirs && !(me?.accounts && ADMIN_PAGES.includes(page))) return null;
   let body: React.ReactNode = null;
@@ -68,6 +71,9 @@ export function SettingsView({ page: asked, profile = 'full' }: { page: string; 
       break;
     case 'general':
       body = <GeneralPage />;
+      break;
+    case 'rooms':
+      body = <RoomsPage />;
       break;
     case 'pins':
       body = <PinsPage />;

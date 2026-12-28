@@ -1,8 +1,6 @@
-import { api } from '@ordo/client';
+import { api, demoWithoutHub } from '@ordo/client';
 import { ACCOUNT_ROUTES, type TrashRow } from '@ordo/protocol';
 import { create } from 'zustand';
-import { hasOwners } from '../lib/access.ts';
-import { useLibrary } from '../state/library.ts';
 import { dismissToast, toast, whyNot } from '../state/toasts.ts';
 
 /** What was deleted in the last 30 days, as far as this person may restore it (design/35 §5). Booth's app uses it too. */
@@ -50,11 +48,13 @@ export async function purge(row: TrashRow): Promise<void> {
   }
 }
 
+/** Said when somebody is about to delete something. */
+export const KEPT_30 = 'It stays in the trash for 30 days.';
 const SAID_MS = 12_000;
 let said: { entry: string; toast: number } | undefined;
 /** Said after something was deleted, with the way back. `where`: "Youth", or nothing for one's own. */
 export async function saidTrashed(item: string, name: string): Promise<void> {
-  if (!hasOwners(useLibrary.getState().data)) return void toast(`“${name}” is deleted.`, 'ok');
+  if (demoWithoutHub()) return void toast(`“${name}” is deleted.`, 'ok');
   const row = (await loadTrash())?.find((r) => r.item === item);
   const shown = toast(
     `“${name}” is in the trash for 30 days.`,
@@ -76,6 +76,8 @@ export function goesIn(until: string, now = Date.now()): string {
 export function trashedWhat(r: Pick<TrashRow, 'kind' | 'decks'>): string {
   const n = r.decks === 1 ? '1 deck' : `${r.decks} decks`;
   if (r.kind === 'presentation') return 'Deck';
+  if (r.kind === 'playlist') return 'Playlist';
+  if (r.kind === 'media') return 'Media';
   const what = r.kind === 'team' ? 'Team' : 'Folder';
   return r.decks ? `${what} with ${n}` : `Empty ${what.toLowerCase()}`;
 }

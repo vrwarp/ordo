@@ -16,7 +16,14 @@ import type { LiveContext } from './librarylink.ts';
  * whole web framework into every program that reads them.
  */
 export type LiveView = {
-  locks(): { playlistId?: string; presentations: Set<string>; media: Set<string>; fonts: Set<string> };
+  locks(): {
+    playlistId?: string;
+    /** Every live playlist, where there may be several (ipc.ts `mergeLocks`); else `playlistId` is the one. */
+    playlists?: Set<string>;
+    presentations: Set<string>;
+    media: Set<string>;
+    fonts: Set<string>;
+  };
   mode(): 'idle' | 'live';
   /** Whether the service's state has been told yet: false in a library process until the supervisor's first word. */
   known(): boolean;

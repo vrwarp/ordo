@@ -20,13 +20,11 @@ export function MissingDeckNote({
   playlistId,
   deck,
   missing,
-  locked,
   onRemove,
 }: {
   playlistId: string;
   deck: string;
   missing: MissingDeck;
-  locked: boolean;
   onRemove: () => void;
 }) {
   const sharing = useOwnDecks((s) => !!s.sharing[deck]);
@@ -85,11 +83,9 @@ export function MissingDeckNote({
             {sharing ? 'Sharing…' : 'Share with Booth'}
           </button>
         )}
-        {!locked && (
-          <button type="button" className="small" onClick={onRemove}>
-            Take it out of the playlist
-          </button>
-        )}
+        <button type="button" className="small" onClick={onRemove}>
+          Take it out of the playlist
+        </button>
       </div>
     </div>
   );

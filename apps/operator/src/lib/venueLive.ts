@@ -10,8 +10,7 @@ import { currentLayout } from './layout.ts';
  * What the venue is running, as an edit-profile device sees it (design/15 "iPad editing"). Its core joins
  * the hub as an editor, and the hub sends live state only to operators and outputs, so an iPad (signed in
  * with the edit or the operate PIN) polls `GET /live/summary` instead: enough for the "Live now" chip and to
- * lock the live playlist's presentations in the editor before the hub has to refuse a save with 423. An
- * older hub without the summary answers 404: an operate session then falls back to `GET /live`. Never
+ * say in the editor that the service keeps an earlier version. An older hub without the summary answers 404: an operate session then falls back to `GET /live`. Never
  * started on the venue PC (the full profile reads the core's live state).
  */
 export type VenueLive = {

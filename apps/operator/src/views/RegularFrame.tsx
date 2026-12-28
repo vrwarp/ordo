@@ -11,6 +11,7 @@ import type { Layout } from '../lib/layout.ts';
 import type { Route } from '../lib/route.ts';
 import { LockCover } from './LockCover.tsx';
 import { Nav } from './Nav.tsx';
+import { AskRoom } from './rooms/RoomPicker.tsx';
 
 const CommandPalette = lazy(() => import('../components/CommandPalette.tsx'));
 
@@ -76,6 +77,7 @@ export function RegularFrame({ role, route, profile, signedOut, fallback, body }
       <ConfirmHost />
       <ContextMenuHost />
       <UpdatingOverlay />
+      {role === 'operate' && profile === 'full' && !signedOut && <AskRoom />}
       {signedOut && <LockCover fallback={fallback} />}
     </div>
   );

@@ -32,6 +32,7 @@ import { isVariableFont } from '../src/fonts/sfnt.ts';
 import type { Change } from '../src/library.ts';
 import { Store } from '../src/store.ts';
 import { PREPARED_TTL_MS } from '../src/live.ts';
+import { RECORD_KEPT_MS } from '../src/services.ts';
 import { cpuPool } from '../src/pool.ts';
 import type { SceneFontFile } from '../src/pptx/faces.ts';
 import { css, FakeGoogle, woff2 } from './font-match.test-util.ts';
@@ -645,12 +646,20 @@ describe('two processes: a Go live prepared before the match was removed', () =>
   const there = () => rows.map((f) => existsSync(join(two!.lib.cfg.dataDir, f.file.path)));
   const all = (v: boolean) => rows.map(() => v);
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** A year passes: the records of ended services go, and with them their hold on the files. */
+  const forget = async () => {
+    const { lib, cfg } = two!.lib;
+    const store = new Store(cfg.dataDir, lib);
+    await expect.poll(() => lib.services.list().every((s) => s.endedAt !== undefined)).toBe(true);
+    for (const h of await lib.services.expire(cfg.dataDir, Date.now() + 2 * RECORD_KEPT_MS))
+      await store.release(h);
+  };
 
   it('keeps the files longer than a prepared copy lives', () => {
     expect(MATCH_RELEASE_MS).toBeGreaterThanOrEqual(PREPARED_TTL_MS + 30_000);
   });
 
-  it('the service it starts still gets every file it names; they go after it ends', async () => {
+  it('the service it starts still gets every file it names; they go with its record', async () => {
     const pl = await ready();
     await prepare(pl);
     expect((await drop('Avenir')).status).toBe(204);
@@ -660,6 +669,9 @@ describe('two processes: a Go live prepared before the match was removed', () =>
     await sleep(KEEP_MS * 2.5);
     for (const f of rows) expect((await op.fetch(`/files/${f.file.hash}`)).status).toBe(200);
     await endService();
+    await sleep(KEEP_MS * 2);
+    expect(there()).toEqual(all(true));
+    await forget();
     await expect.poll(there, { timeout: 5000 }).toEqual(all(false));
     expect(two!.lib.lib.allFiles().filter((f) => f.mime === 'font/woff2')).toEqual([]);
   });
@@ -691,6 +703,7 @@ describe('two processes: a Go live prepared before the match was removed', () =>
     await endService();
     // the library hears of the end in its own time
     await expect.poll(async () => (await drop('Avenir')).status).toBe(204);
+    await forget();
     await expect.poll(there, { timeout: 5000 }).toEqual(all(false));
     await prepare(pl, true);
     await goLive(pl);
@@ -704,6 +717,7 @@ describe('two processes: a Go live prepared before the match was removed', () =>
     await goLive(pl);
     expect(matches()).toEqual(rows);
     await endService();
+    await forget();
     await expect.poll(async () => (await drop('Avenir')).status).toBe(204);
     await prepare(pl, true);
     // still there when it was prepared: the copy names them
@@ -809,7 +823,8 @@ describe('during a service', () => {
     expect(rows.every(onDisk)).toBe(true);
     await endService();
     expect((await drop('Avenir')).status).toBe(204);
-    expect(rows.some(onDisk)).toBe(false);
+    // kept with the service's record
+    expect(rows.every(onDisk)).toBe(true);
   });
 
   it('a match whose download ends after Go live waits for the end of the service', async () => {

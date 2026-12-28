@@ -267,9 +267,14 @@ import { APP_VERSION } from './index.ts';
 // `Slide.backgroundBefore`. A 0.33.0 tab would strip the fields it saves and refuse a playlist with the new timer, so it reloads.
 // 0.35.0 for `LiveState.countdownTurn`, which the reducer raises for each countdown that comes up: a 0.34.0 screen would
 // draw another picture than the others.
+// 0.36.0 for the guard rails of several people at once (design/39 step 0): live.ts `goLive.replaces`, without which the hub
+// refuses to put a playlist in the place of the running one. The hub now saves what was changed live, and a 0.35.0 tab would
+// save it too, over what somebody else changed since, so it reloads.
+// Decks unread until something needs them (design/29 M8), in the same version: live-state and cues.ts
+// keep the cues of decks nobody has read and copy `presentations` without reading them; every state is the same.
 const RECORDED = {
-  version: '0.35.0',
-  digest: 'db0cdffe25a4458f3eb4606e3a8ee31872fd07bbc92e04e598bbafe7fdf4b348',
+  version: '0.36.0',
+  digest: 'ba906eaf5da35c62d12aa17eb3669cbfe9e63416ffd25d42e193ec54f4b37b7c',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

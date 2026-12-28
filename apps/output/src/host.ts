@@ -11,6 +11,7 @@ import {
   SHOW_MOVING,
   operatorOrigin,
   requestPort,
+  setApiRoom,
   windowEndpoint,
 } from '@ordo/client';
 import type { Rgba } from '@ordo/domain';
@@ -233,6 +234,7 @@ export class OutputHost {
   // Fallback bus carriers
   private readonly outputId: string;
   private readonly token: string;
+  private readonly room?: string;
   private readonly operatorOrigin: string;
   private bridgeMain?: MessagePort;
   private winEp?: BusEndpoint;
@@ -247,6 +249,8 @@ export class OutputHost {
     const env = appEnv();
     this.outputId = env.outputId ?? 'unknown';
     this.token = env.token ?? '';
+    this.room = env.room;
+    setApiRoom(env.room);
     this.operatorOrigin = operatorOrigin(env);
     this.diag = new Diagnostics(
       () => ({
@@ -413,6 +417,7 @@ export class OutputHost {
     const init = linkInit({
       outputId: this.outputId,
       token: this.token,
+      room: this.room,
       width: this.opts.width,
       height: this.opts.height,
       testMode: this.opts.testMode,

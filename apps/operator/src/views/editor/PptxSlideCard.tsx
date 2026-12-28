@@ -192,16 +192,16 @@ export function PptxSlideCardView(props: {
     hint = pdf
       ? 'Export the deck as PDF from PowerPoint to compare with the original.'
       : 'This hub doesn’t have LibreOffice installed to render PowerPoint images.';
-  else if (props.readOnly) hint = 'PowerPoint images can be rendered after the service.';
+  else if (props.readOnly) hint = 'PowerPoint images can be rendered by someone who can change this slide.';
   else hint = 'The hub first draws every slide of the presentation as PowerPoint shows it.';
   const resetting = !!reimport && reimportRunning(reimport) && reimport.slideId === slide.id;
   const busy = reimportRunning(reimport);
-  // Showing the picture needs one that exists (a write) or LibreOffice to draw it (a revision): not while live.
+  // Showing the picture needs one that exists (a write) or LibreOffice to draw it (a revision).
   const canShowPicture =
     pptx.class !== 'picture' && !showsPicture(slide) && (has || drawable) && !!props.onShowPicture;
   let resetHint: string;
   if (resetting) resetHint = `${REIMPORT_RUNNING[reimport.what]} (${Math.round(reimport.progress * 100)}%).`;
-  else if (props.readOnly) resetHint = 'The slide can be reset after the service.';
+  else if (props.readOnly) resetHint = 'The slide can be reset by someone who can change it.';
   else if (busy) resetHint = 'A re-import of this presentation is running.';
   else if (holdsRaster(slide)) resetHint = RASTER_RESET_HINT;
   else

@@ -342,7 +342,6 @@ export function mayInPlace(v: Viewer, owner: string | null, need: 'team' | 'own'
 
 /** Is this deck in the trash? With the entry when this viewer may restore it. */
 export function trashedDeck(lib: Library, v: Viewer, deck: string): { restore?: string } | undefined {
-  if (!lib.access.on) return undefined;
   const r = lib.db
     .prepare(
       `SELECT t.id AS id, t.kind AS kind, t.place AS place FROM trash_items i JOIN trash t ON t.id = i.entry

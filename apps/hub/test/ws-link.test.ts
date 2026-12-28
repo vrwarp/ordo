@@ -63,6 +63,34 @@ describe('WebSocket link under failure', () => {
     fresh.close();
   });
 
+  it('tells the operators of a screen as it opens, and never that it is gone while the hub closes', async () => {
+    // A computer without the screens goes on with a service only when nobody else has them (design/39 §8). The hub's
+    // table comes once a second (here never): a hub that went within that second left two computers running it.
+    hub = await startHub({ healthIntervalMs: 3_600_000 });
+    const op = await login(hub.url, OPERATE_PIN);
+    const ops = await connectWs(hub.url, { cookie: op.cookie });
+    await ops.next(byType('welcome'));
+    await ops.next(byType('health.summary'));
+    const o = hub.lib.getSetting('outputs')[0]!;
+    const connected = (m: Record<string, unknown>) =>
+      m.t === 'health.summary'
+        ? (m.outputs as Record<string, { connected: boolean }>)[o.id]!.connected
+        : undefined;
+    const out = await connectWs(hub.url, { token: o.token, hello: { role: 'output', outputId: o.id } });
+    await out.next(byType('welcome'));
+    await ops.next((m) => connected(m) === true);
+    const gone = new Promise((r) => ops.ws.once('close', r));
+    await hub.sockets.close();
+    await gone;
+    expect(ops.messages.some((m) => m.t === 'bye')).toBe(true);
+    expect(
+      ops.messages
+        .map(connected)
+        .filter((x) => x !== undefined)
+        .at(-1),
+    ).toBe(true);
+  });
+
   it("a Pulpit Lectern on the stage output's link neither replaces the Stage Display nor is replaced; the output's health is the display's", async () => {
     // PR #28's lectern (`/stage?view=lectern`, the Outputs page's "Open Pulpit Lectern") is the stage output's
     // own URL and token: before its hello said `view: 'lectern'`, the hub took it for a newer Stage Display

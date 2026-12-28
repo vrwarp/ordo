@@ -84,6 +84,8 @@ For everything, My decks too, so that there is one meaning of Delete.
 - Files stay on the disk until then. When the disk is short, the storage page says how much the trash holds.
 - **A deleted team** goes to the trash too, with what it owns, for 30 days. Admins can restore it whole. The question before
   it counts the decks, and offers to move them to another team first.
+- **Since [design/39](39-rooms-and-versions.md) step 3** the trash of Booth has playlists and media too, a hub without accounts has it as well, and Booth shows it
+  under Library → Trash.
 - **Archive stays**, and is something else: put away, for as long as you like. The menu has "Archive" and "Delete" as two
   entries in place of "Remove…".
 
@@ -151,7 +153,7 @@ By the owner, 2026-12-26:
 ## 10. As built
 
 The rule is in `apps/hub/src/access.ts`, moving and Undo in `places.ts`, the trash in `trash.ts`. In Decks the lists are made in
-`decks/deckList.ts`; the trash is `decks/TrashList.tsx`. `e2e/team-decks.spec.ts` goes through D1 to D12.
+`decks/deckList.ts`; the trash is `components/TrashList.tsx`. `e2e/team-decks.spec.ts` goes through D1 to D12.
 
 - **The owner's column is used after all**, with `team:<id>` in it, and not a column of its own: every query about owners stays one
   query, and the mark on the database keeps older builds out in any case.

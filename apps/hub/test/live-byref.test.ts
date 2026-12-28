@@ -54,7 +54,8 @@ const later = async () => {
 };
 /** The goLive applied, and the turns of the loop in which its second copy is written (design/29 M2's measured decision). */
 const goLive = async (live: LiveService, playlistId = 'pl') => {
-  const seq = await live.submitQueued({ k: 'goLive', playlistId }, OP);
+  const replaces = live.state.resolved?.playlist.id;
+  const seq = await live.submitQueued({ k: 'goLive', playlistId, replaces }, OP);
   await later();
   return seq;
 };

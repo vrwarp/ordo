@@ -239,6 +239,8 @@ export type LinkCoreDeps = {
  * Mirror of one of the host's media slots, so slot choice (pick, busy, protect) runs in the link worker
  * with exactly the rules the main thread used before (design/25: the host only executes commands).
  */
+const serviceLooks = (s: LiveState): Look[] => (s.mode === 'live' ? (s.resolved?.looks ?? []) : []);
+
 export class SlotMirror {
   key = '';
   hash = '';
@@ -277,6 +279,8 @@ export class LinkCore {
   config?: OutputConfigRes;
   look: Look = LOOK_MAIN;
   private lookSig = '';
+  /** The running service's looks that `look` was taken from. */
+  private lookFrom: Look[] | undefined;
   private cachedState?: LiveState;
   private compositor: 'webgpu' | '2d' | 'none' = 'none';
   /** The GO count traced while pictures are off (PictureLink counts them while on). */
@@ -1034,8 +1038,9 @@ export class LinkCore {
     this.config = cfg;
     const state = this.state();
     this.look = clampLook(
-      resolveLook(cfg.output.lookId, [cfg.looks, state.resolved?.looks ?? [], DEFAULT_LOOKS], LOOK_MAIN),
+      resolveLook(cfg.output.lookId, [serviceLooks(state), cfg.looks, DEFAULT_LOOKS], LOOK_MAIN),
     );
+    this.lookFrom = state.resolved?.looks;
     this.lookSig = lookSignature(this.look, this.width, this.height);
     this.post({ t: 'title', text: `ordo · ${cfg.output.name}` });
     this.post({ t: 'audio', cmd: { k: 'config', master: !!cfg.output.audioMaster, settings: cfg.audio } });
@@ -1347,9 +1352,16 @@ export class LinkCore {
 
   private onState(): void {
     const s = this.state();
-    // Re-resolve the look when the playlist carries looks and no config yet.
-    if (!this.config && s.resolved?.looks.length) {
-      this.look = clampLook(resolveLook(undefined, [s.resolved.looks], this.look));
+    // A service keeps the looks it began with, or was given since (design/39 §6); End service brings back the settings'.
+    if (this.config && s.resolved?.looks !== this.lookFrom) {
+      this.lookFrom = s.resolved?.looks;
+      this.look = clampLook(
+        resolveLook(
+          this.config.output.lookId,
+          [serviceLooks(s), this.config.looks, DEFAULT_LOOKS],
+          LOOK_MAIN,
+        ),
+      );
       this.lookSig = lookSignature(this.look, this.width, this.height);
     }
     // A new service (or End service) lifts the quarantine: the operator may have fixed the slide.

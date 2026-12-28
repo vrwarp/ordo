@@ -51,4 +51,11 @@ describe('roleUrl', () => {
     });
     expect(stage).toContain('stage.venue.ordo.church');
   });
+
+  it('names the room of a screen, unless it is the first (design/39 §4)', () => {
+    const o = { domain: '', hostIndex: 1, outputId: 'o', token: 't', origin: 'http://localhost:1' };
+    expect(roleUrl('output', { ...o, room: 'hall' })).toMatch(/&room=hall/);
+    expect(roleUrl('output', { ...o, room: 'main' })).not.toContain('room');
+    expect(roleUrl('output', o)).not.toContain('room');
+  });
 });

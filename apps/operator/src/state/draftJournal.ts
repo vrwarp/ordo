@@ -1,6 +1,6 @@
 import { JsonStore } from '@ordo/cache';
 import type { Playlist, Presentation, Theme } from '@ordo/domain';
-import type { Settings } from '@ordo/protocol';
+import type { Settings, SettingsKey } from '@ordo/protocol';
 import { scoped } from '../core/storeKeys.ts';
 
 export type EditorUiPersist = {
@@ -43,9 +43,9 @@ export type JournalEntry =
     }
   | {
       kind: 'settings';
-      key: keyof Settings;
-      base: Settings[keyof Settings];
-      draft: Settings[keyof Settings];
+      key: SettingsKey;
+      base: Settings[SettingsKey];
+      draft: Settings[SettingsKey];
       page?: string;
       updatedAt: number;
     }

@@ -1,5 +1,5 @@
-import { api, ApiFailure } from '@ordo/client';
-import { DEFAULT_THEME, newId, type Playlist, type Presentation, type PresentationKind } from '@ordo/domain';
+import { api, ApiFailure, demoWithoutHub } from '@ordo/client';
+import { DEFAULT_THEME, newId, type Playlist, type Presentation } from '@ordo/domain';
 import type { Folder } from '@ordo/protocol';
 import { useMemo, useState } from 'react';
 import { choiceDialog, confirmDialog, promptDialog } from '../../components/Confirm.tsx';
@@ -9,8 +9,8 @@ import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
 import { SlidePreviewRoll } from '../../components/SlidePreviewRoll.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
-import { useLivePlaylistId, useLockedIds } from '../../hooks.ts';
-import { accessTo, hasOwners, mayEdit, mayLeaveBooth, mayManage, mayOwn } from '../../lib/access.ts';
+import { useLiveIds } from '../../hooks.ts';
+import { accessTo, hasOwners, mayEdit, mayLeaveBooth, mayManage } from '../../lib/access.ts';
 import { playlistsWith, trashText } from '../../lib/boothDeck.ts';
 import type { LibraryData } from '../../lib/libraryData.ts';
 import { removeLocal, upsertLocal, useLibrary } from '../../state/library.ts';
@@ -39,7 +39,7 @@ async function asBooth(act: (a: BoothActions) => Promise<boolean>): Promise<bool
 
 export function explainSaveError(e: unknown): string {
   if (e instanceof ApiFailure && e.status === 423)
-    return 'It is used by the live playlist and locked until End service.';
+    return 'A service with it just started. Try again in a moment.';
   if (e instanceof ApiFailure && e.status === 409 && (e.code === 'conflict' || e.code.startsWith('http_')))
     return 'Someone else changed it in the meantime. Reload and try again.';
   return errorText(e);
@@ -95,8 +95,6 @@ export async function createPresentation(folderId?: string): Promise<void> {
     toast(`Could not create: ${errorText(e)}`, 'error');
   }
 }
-
-const LOCKED = 'A service is running with it. It can be changed after the service.';
 
 const CLOSED_FOLDER = 'Booth can use the decks in this folder, but not add to it.';
 
@@ -288,7 +286,7 @@ function FolderSide(props: {
 export function PresentationsTab() {
   const lib = useLibrary((s) => s.data);
   const folderId = useUi((s) => s.libraryFolderId);
-  const locked = useLockedIds();
+  const live = useLiveIds();
   const [q, setQ] = useState('');
   const [tag, setTag] = useState<string>();
   const [newSong, setNewSong] = useState(false);
@@ -325,7 +323,7 @@ export function PresentationsTab() {
       leave: mayLeaveBooth(a, p.kind === 'song'),
     };
   };
-  const leaveBooth = (p: Presentation) => asBooth((a) => a.removeDeckFromBooth(p, locked.has(p.id)));
+  const leaveBooth = (p: Presentation) => asBooth((a) => a.removeDeckFromBooth(p, live.has(p.id)));
   // Without accounts a move changes nothing for anyone, and is not asked about.
   const agreed = async (p: Presentation, fid: string) => !accounts || asBooth((a) => a.moveAgreed(p, fid));
   const move = async (p: Presentation, fid: string) => {
@@ -342,9 +340,9 @@ export function PresentationsTab() {
     if (
       !(await confirmDialog(
         'Delete presentation',
-        accounts
-          ? trashText(p, playlistsWith(lib.playlists, p.id), !!dirtyEntry)
-          : `Delete “${p.title}” and its history?${dirtyEntry ? ' Its unsaved edits will also be discarded.' : ''} Archive keeps it instead.`,
+        demoWithoutHub()
+          ? `Delete “${p.title}”?${dirtyEntry ? ' Its unsaved edits will also be discarded.' : ''}`
+          : trashText(p, playlistsWith(lib.playlists, p.id), !!dirtyEntry),
         'Delete',
         true,
       ))
@@ -354,13 +352,12 @@ export function PresentationsTab() {
       await api(`/presentations/${p.id}`, { method: 'DELETE' });
       await dirtyEntry?.discard();
       removeLocal('presentations', p.id);
-      if (accounts) void asBooth((a) => a.saidTrashed(p.id, p.title).then(() => true));
+      void asBooth((a) => a.saidTrashed(p.id, p.title).then(() => true));
     } catch (e) {
       toast(`Could not delete: ${explainSaveError(e)}`, 'error');
     }
   };
 
-  const livePlaylistId = useLivePlaylistId();
   const duplicatePresentation = async (p: Presentation) => {
     try {
       const copy = await duplicateOf(p, useLibrary.getState().data);
@@ -465,9 +462,8 @@ export function PresentationsTab() {
         onRowClick={(p) => setSelectedId(p.id)}
         onRowContextMenu={(e, p) => {
           setSelectedId(p.id);
-          const isLocked = locked.has(p.id);
           const { edit, manage, del: mayDel, leave } = may(p);
-          const editablePlaylists = lib.playlists.filter((pl) => pl.id !== livePlaylistId);
+          const editablePlaylists = lib.playlists;
           openContextMenu(
             e,
             [
@@ -479,18 +475,15 @@ export function PresentationsTab() {
                     {
                       kind: 'submenu' as const,
                       label: 'Move to folder',
-                      disabled: isLocked,
                       items: [
                         {
                           label: 'No folder',
                           checked: !p.folderId,
-                          disabled: isLocked,
                           onSelect: () => void move(p, ''),
                         },
                         ...foldersFor(p).map((f) => ({
                           label: f.name,
                           checked: p.folderId === f.id,
-                          disabled: isLocked,
                           onSelect: () => void move(p, f.id),
                         })),
                       ],
@@ -513,7 +506,6 @@ export function PresentationsTab() {
                 ? [
                     {
                       label: p.archived ? 'Unarchive' : 'Archive',
-                      disabled: isLocked,
                       onSelect: () => setArchived(p, !p.archived),
                     },
                   ]
@@ -533,7 +525,6 @@ export function PresentationsTab() {
                     {
                       label: 'Delete…',
                       danger: true,
-                      disabled: isLocked,
                       onSelect: () => void del(p),
                     },
                   ]
@@ -545,7 +536,6 @@ export function PresentationsTab() {
         onRowDoubleClick={(p) => navigate({ name: 'edit', id: p.id })}
         render={(p) => {
           const { a, edit, manage, del: mayDel, leave } = may(p);
-          const isLocked = locked.has(p.id);
           return (
             <div className="row" style={{ alignItems: 'center', gap: 7, width: '100%', minHeight: 34 }}>
               <Icon name={playlistItemIconName('presentation', p.kind)} size={13} className="muted" />
@@ -558,7 +548,7 @@ export function PresentationsTab() {
                   <b className="ellipsis">{p.title}</b>
                   <OwnerTag access={a} />
                   {Boolean(unsavedItems[`pres:${p.id}`]) && <span className="tag amber">unsaved</span>}
-                  {isLocked && <span className="tag red">live · locked</span>}
+                  {live.has(p.id) && <span className="tag red">live</span>}
                   {p.archived && <span className="tag">archived</span>}
                 </span>
                 <span className="muted ellipsis" style={{ fontSize: 10.5 }}>
@@ -582,8 +572,6 @@ export function PresentationsTab() {
                   <button
                     type="button"
                     className="small ghost"
-                    disabled={isLocked}
-                    title={isLocked ? LOCKED : undefined}
                     onClick={(e) => {
                       e.stopPropagation();
                       setArchived(p, !p.archived);
@@ -608,12 +596,11 @@ export function PresentationsTab() {
                   <button
                     type="button"
                     className="ghost icon-btn"
-                    disabled={isLocked}
                     onClick={(e) => {
                       e.stopPropagation();
                       void del(p);
                     }}
-                    title={isLocked ? LOCKED : 'Delete'}
+                    title="Delete"
                     aria-label="Delete"
                   >
                     <Icon name="trash" size={12} />
@@ -671,7 +658,7 @@ export function PresentationsTab() {
                 <Select
                   ariaLabel="Folder"
                   value={selectedPres.folderId ?? ''}
-                  disabled={locked.has(selectedPres.id) || folders.length === 0}
+                  disabled={folders.length === 0}
                   options={[
                     { value: '', label: 'No folder' },
                     ...foldersFor(selectedPres).map((f) => ({ value: f.id, label: f.name })),
@@ -710,8 +697,6 @@ export function PresentationsTab() {
                 <button
                   type="button"
                   className="small"
-                  disabled={locked.has(selectedPres.id)}
-                  title={locked.has(selectedPres.id) ? LOCKED : undefined}
                   onClick={() => setArchived(selectedPres, !selectedPres.archived)}
                 >
                   {selectedPres.archived ? 'Unarchive' : 'Archive'}
@@ -729,13 +714,7 @@ export function PresentationsTab() {
               )}
               <span className="spacer" />
               {sel.del && (
-                <button
-                  type="button"
-                  className="danger small"
-                  disabled={locked.has(selectedPres.id)}
-                  title={locked.has(selectedPres.id) ? LOCKED : undefined}
-                  onClick={() => void del(selectedPres)}
-                >
+                <button type="button" className="danger small" onClick={() => void del(selectedPres)}>
                   <Icon name="trash" size={12} />
                   Delete
                 </button>

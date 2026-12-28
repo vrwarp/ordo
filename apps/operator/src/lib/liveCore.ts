@@ -39,9 +39,9 @@ export type LiveNotice =
   | { kind: 'hub-newer' }
   | { kind: 'conflict'; hubPlaylist?: string; localPlaylist?: string }
   | { kind: 'unavailable'; reason: string; command: LiveCommand }
-  | { kind: 'local-live'; playlist: string }
+  | { kind: 'local-live'; playlist: string; alone: boolean }
   | { kind: 'hub-back-held' }
-  | { kind: 'held-ended'; hubConnected: boolean }
+  | { kind: 'held-ended'; hubConnected: boolean; alone: boolean }
   /** Handing the service back was refused locally: its state is `bytes`, more than `max` (design/27 §3.4). */
   | { kind: 'adopt-too-large'; bytes: number; max: number };
 
@@ -75,6 +75,11 @@ export type LiveCoreDeps = {
   onNotice(n: LiveNotice): void;
   /** Resolve a playlist from the cached library for a goLive made without the hub (throws a reason). */
   resolveLocal?(playlistId: string): ResolvedPlaylist;
+  /**
+   * Whether this computer is the one to go on without the hub (design/39 §8): only the one that has the room's screens
+   * takes over, so that two never run one service. Asked when the grace is over; `screensHere` says when it changed.
+   */
+  mayTakeOver?(): boolean;
   graceMs?: number;
   adoptTimeoutMs?: number;
   /** A `live.adopt` above this is refused locally (default `SIZE_BUDGETS.adoptMax`, design/27 §3.4). */
@@ -115,6 +120,10 @@ export class LiveCore {
   reconcile: Reconcile = null;
   /** This PC started the live service without the hub and holds it until End service. */
   held = false;
+  /** Held by choice: "This computer only" (design/39 §4). */
+  alone = false;
+  /** The hub is gone during a service and the screens are another computer's: that one runs it. */
+  waiting = false;
   /**
    * The playlist of a service held because handing it back was too large (design/27 §3.4): the hub has it
    * too, at an older position. After End service the hub's copy is ended by adopting this PC's idle state,
@@ -172,7 +181,7 @@ export class LiveCore {
    * Submit a command. Returns its id. `id` may be given by the caller (an action re-sent after a core
    * restart keeps its id, so the hub de-duplicates it).
    */
-  submit(command: LiveCommand, givenId?: string, opts: { local?: boolean } = {}): string {
+  submit(command: LiveCommand, givenId?: string, opts: { local?: boolean; alone?: boolean } = {}): string {
     if (givenId && this.pending.some((p) => p.id === givenId)) return givenId;
     const id = givenId ?? this.deps.newId();
     // A command the hub's parse would refuse (a countdown without a time, a banner past its length) is refused
@@ -185,7 +194,7 @@ export class LiveCore {
       return id;
     }
     if (command.k === 'goLive' && opts.local) {
-      this.goLiveLocal(command.playlistId, id, command);
+      this.goLiveLocal(command.playlistId, id, command, !!opts.alone);
       return id;
     }
     if (this.authority === 'fallback') {
@@ -250,6 +259,7 @@ export class LiveCore {
 
   onStatus(connected: boolean): void {
     this.hubConnected = connected;
+    this.waiting = false;
     if (connected) {
       this.clearGrace();
     } else {
@@ -345,6 +355,11 @@ export class LiveCore {
     }
   }
 
+  /** A screen of this computer was opened: when it waited for another one's, it is the one to go on now. */
+  screensHere(): void {
+    if (this.waiting) this.activateFallback();
+  }
+
   /** Force fallback now (used by tests and the diagnostics panel). */
   activateFallback(opts: { hold?: boolean; quiet?: boolean } = {}): void {
     if (this.authority === 'fallback') return;
@@ -352,6 +367,7 @@ export class LiveCore {
     this.local = this.opt.view;
     this.pending = [];
     this.authority = 'fallback';
+    this.waiting = false;
     this.reconcile = null;
     this.deps.setClockFallback(true);
     this.deps.fallback.activate(this.local, { hold: !!opts.hold });
@@ -364,20 +380,22 @@ export class LiveCore {
    * Resume a held service after a core restart: authority at once, windows told to keep holding. The
    * state is the persisted one (the hub never had it).
    */
-  resumeHeld(staleOnHub?: string): void {
+  resumeHeld(staleOnHub?: string, alone = false): void {
     this.held = true;
+    this.alone = alone;
     this.staleOnHub = staleOnHub;
     this.afterHeld = false;
-    this.heldNoticeGiven = false;
+    this.heldNoticeGiven = alone;
     this.activateFallback({ hold: true, quiet: true });
   }
 
   /**
    * Go live from this PC (the hub is unreachable). Refused while the hub is connected: then the hub
-   * resolves the playlist, as always. The resolved copy is built from the cached library.
+   * resolves the playlist, as always. The resolved copy is built from the cached library. `alone`: this computer runs the
+   * service whether the hub is there or not ("This computer only", design/39 §4).
    */
-  private goLiveLocal(playlistId: string, id: string, command: LiveCommand): void {
-    if (this.hubConnected) {
+  private goLiveLocal(playlistId: string, id: string, command: LiveCommand, alone: boolean): void {
+    if (this.hubConnected && !alone) {
       // The socket came back between the dialog and its confirm: the hub resolves it, as always.
       this.submit(command, id);
       return;
@@ -405,9 +423,11 @@ export class LiveCore {
     else this.activateFallback({ hold: true, quiet: true });
     this.held = true;
     this.afterHeld = false;
-    this.heldNoticeGiven = false;
+    // On purpose, so a hub that is there, or comes back, is no news.
+    this.heldNoticeGiven = alone;
+    this.alone = alone;
     this.applyLocal({ k: 'goLive', resolved }, id);
-    this.deps.onNotice({ kind: 'local-live', playlist: resolved.playlist.name });
+    this.deps.onNotice({ kind: 'local-live', playlist: resolved.playlist.name, alone });
   }
 
   /**
@@ -455,8 +475,11 @@ export class LiveCore {
     this.clearGrace();
     this.graceTimer = this.deps.setTimer(() => {
       this.graceTimer = undefined;
-      if (!this.hubConnected && !this.hubRefused && this.authority === 'hub' && this.view.mode === 'live')
-        this.activateFallback();
+      if (this.hubConnected || this.hubRefused || this.authority !== 'hub' || this.view.mode !== 'live')
+        return;
+      if (this.deps.mayTakeOver?.() ?? true) return this.activateFallback();
+      this.waiting = true;
+      this.deps.onChange();
     }, this.deps.graceMs ?? 5000);
   }
 
@@ -483,7 +506,9 @@ export class LiveCore {
    * the authority until the hub returns.
    */
   private releaseHold(): void {
+    const { alone } = this;
     this.held = false;
+    this.alone = false;
     if (this.show) {
       this.show = false;
       this.leaveFallback(initialState(), true);
@@ -491,7 +516,7 @@ export class LiveCore {
     }
     this.afterHeld = true;
     this.deps.fallback.setHold?.(false);
-    this.deps.onNotice({ kind: 'held-ended', hubConnected: this.hubConnected });
+    this.deps.onNotice({ kind: 'held-ended', hubConnected: this.hubConnected, alone });
     if (this.hubConnected) {
       this.reconcile = 'awaitState';
       this.deps.sendHub({ t: 'live.resync' });

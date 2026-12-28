@@ -104,7 +104,7 @@ export function Steps({ off }: { off: boolean }) {
 }
 
 /** What waits, where it is, and the ways out beside Done (design/28 §17.4). */
-export function WaitsBar({ id, live }: { id: string; live: boolean }) {
+export function WaitsBar({ id }: { id: string }) {
   const place = useDraftPlace((s) => s[id]);
   const base = useEditor((s) => s.base);
   const draft = useEditor((s) => s.draft);
@@ -136,8 +136,7 @@ export function WaitsBar({ id, live }: { id: string; live: boolean }) {
     <>
       <div className="ph-note ph-waits" role="status" data-draft-waits={place?.at ?? 'here'}>
         <span className="grow">
-          <b>Not in the {what} yet.</b>{' '}
-          {live ? `The service with this ${what} is live: press Done when it has ended.` : where}
+          <b>Not in the {what} yet.</b> {where}
         </span>
         <button type="button" className="small" onClick={() => setLooking(true)}>
           See changes

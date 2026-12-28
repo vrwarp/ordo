@@ -1195,7 +1195,7 @@ describe("'Re-import from PowerPoint' through the hub", () => {
     expect(textsOf(converted.sections[0]!.slides[0]!)).toEqual(['Page text']);
   }, 180_000);
 
-  it('refuses without a stored deck, a bad body, and writes nothing while live', async () => {
+  it('refuses without a stored deck, a bad body, and with imports held writes nothing while live', async () => {
     const plain = await ed.json<Presentation>('/presentations', { method: 'POST', json: song() });
     expect((await ed.fetch(`/presentations/${plain.id}/pptx-reimport`, { method: 'POST' })).status).toBe(400);
     expect((await ed.fetch(`/presentations/${plain.id}/pptx-reimport`)).status).toBe(400);
@@ -1225,9 +1225,9 @@ describe("'Re-import from PowerPoint' through the hub", () => {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
+    Object.assign(hub.jobs.pacing!, { holdImports: true });
     await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
     try {
-      expect((await ed.fetch(`/presentations/${p.id}/pptx-reimport`, { method: 'POST' })).status).toBe(423);
       // A job queued before the service began waits: it defers itself and writes nothing.
       const job = hub.imports.pptx.queueReimport(p.id, hash, {});
       const t0 = Date.now();

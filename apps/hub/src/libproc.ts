@@ -13,7 +13,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { isGeomFileRef } from '@ordo/domain';
+import { isGeomFileRef, LiveFixes, MAIN_ROOM } from '@ordo/domain';
 import { BoothLevel } from '@ordo/protocol';
 import type { FastifyInstance, RouteHandlerMethod } from 'fastify';
 import type { Logger } from 'pino';
@@ -26,12 +26,14 @@ import { type HubConfig, loadConfig, logPrerender, logSwitch, movingOn } from '.
 import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
 import { errorMessage, gone } from './errors.ts';
+import { saveAside } from './livefixes.ts';
+import { ServiceEnd, ServiceMore, ServiceStart } from './services.ts';
 import { outputFonts } from './fonts/bundled.ts';
 import { FontService, MATCH_RELEASE_MS } from './fonts/service.ts';
 import { venueTimeZone } from './hub.ts';
 import { createHttpApp, HEADER_INTERNAL, HEADER_LIBRARY_SEQ, type RouteInfo, withTimeout } from './http.ts';
 import { ImportService } from './imports.ts';
-import type { LocksMsg, ProcessStatus } from './ipc.ts';
+import { DEFAULT_LIVE_ID, type LocksMsg, type ProcessStatus } from './ipc.ts';
 import { JobQueue } from './jobs.ts';
 import { JobPacing } from './pacing.ts';
 import { type Change, Library, phonesSwitch } from './library.ts';
@@ -52,11 +54,13 @@ import {
   type LiveView,
   registerApiNotFound,
   registerLibraryApi,
+  roomIds,
 } from './routes.ts';
 import { registerAccountRoutes } from './routes-accounts.ts';
 import { registerBoothRoutes } from './routes-booth.ts';
 import { registerShareRoutes } from './routes-shares.ts';
 import { startTrash } from './trash.ts';
+import { roomNamed } from './roomof.ts';
 import { Store } from './store.ts';
 import { validate } from './validate.ts';
 
@@ -84,22 +88,34 @@ const CHANGES_PART_SIZE = 1_000_000;
 
 /** POST /internal/seen: a person as the live process knows them, and the decks it asks about. */
 const Id = z.string().min(1).max(200);
-const SeenReq = z
+const PersonViewer = z
   .object({
-    viewer: z
-      .object({
-        kind: z.literal('person'),
-        id: Id,
-        decks: z.boolean(),
-        booth: BoothLevel,
-        admin: z.boolean(),
-        teams: z.array(Id).max(1000),
-        manages: z.array(Id).max(1000).optional(),
-      })
-      .strict(),
-    decks: z.array(Id).max(10_000),
+    kind: z.literal('person'),
+    id: Id,
+    decks: z.boolean(),
+    booth: BoothLevel,
+    admin: z.boolean(),
+    teams: z.array(Id).max(1000),
+    manages: z.array(Id).max(1000).optional(),
   })
   .strict();
+const SeenReq = z.object({ viewer: PersonViewer, decks: z.array(Id).max(10_000) }).strict();
+
+/** POST /internal/service: that a service began or ended, or what was changed in it and by whose rights it is saved. */
+const FixesReq = z
+  .object({
+    fixes: LiveFixes,
+    viewer: z.union([PersonViewer, z.object({ kind: z.enum(['none', 'pin']) }).strict()]),
+    savedBy: z.string().max(400),
+    service: z.string().max(64).optional(),
+  })
+  .strict();
+const AsideReq = z.union([ServiceStart, ServiceMore, ServiceEnd, FixesReq]);
+/** After a restart during the service nothing says what was changed, so all its words are sent. */
+const FIXES_BODY_LIMIT = 64 * 1024 * 1024;
+
+/** Well under what a live process gives the library to answer a Go live (`FETCH_TIMEOUT_MS`). */
+const SAVE_ELSEWHERE_MS = 800;
 
 /** How long after a library change its size is measured for hub health (changes in between share it). */
 const STATS_DELAY_MS = 3000;
@@ -120,7 +136,8 @@ export type LibraryProcess = {
   collector: Collector;
   /** Apply the live process's locks (relayed by the supervisor). */
   setLocks(m: LocksMsg): void;
-  setLiveUrl(url: string | undefined): void;
+  /** Where a live process is; `id` where there may be several. */
+  setLiveUrl(url: string | undefined, id?: string): void;
   setStatus(p: ProcessStatus[]): void;
   close(): Promise<void>;
 };
@@ -140,6 +157,8 @@ export async function createLibraryProcess(
      * heavy jobs it holds (design/28 §5.3) instead of relaunching one that was interrupted.
      */
     initialLocks?: LocksMsg;
+    /** The rooms there are: at the start, and when one is added or removed. */
+    onRooms?: (ids: string[]) => void;
     /** How long the files of a removed font match stay (default `MATCH_RELEASE_MS`; tests set less). */
     fontReleaseMs?: number;
   },
@@ -161,6 +180,7 @@ export async function createLibraryProcess(
     embeddedFonts: cfg.embeddedFonts.on,
     accounts: cfg.accounts.on,
   });
+  opts.onRooms?.(roomIds(lib));
   logAccounts(cfg.accounts, lib, log);
   const store = new Store(cfg.dataDir, lib);
   await store.init();
@@ -177,7 +197,11 @@ export async function createLibraryProcess(
   });
   if (cfg.devPin) await auth.devSetup(cfg.devPin);
   const phones = phonesSwitch(lib);
-  const pacing = new JobPacing({ graceMs: cfg.paceGraceMs, enabled: phones.enabled() });
+  const pacing = new JobPacing({
+    graceMs: cfg.paceGraceMs,
+    holdImports: cfg.holdImports,
+    enabled: phones.enabled(),
+  });
   const jobs = new JobQueue(
     db,
     log,
@@ -207,10 +231,11 @@ export async function createLibraryProcess(
     media,
     cfg,
     log,
-    (id) => liveView.locks().presentations.has(id),
+    // A service has a copy of its own (design/39 §6): an import may write a deck that is live, unless this hub holds them.
+    (id) => pacing.importsWait() && liveView.locks().presentations.has(id),
     disk,
     // 0.16.0 HD-5: the finish-later job waits while a service is live or in its grace (as hub.ts; review live-3).
-    () => pacing.holding(),
+    () => pacing.importsWait(),
   );
   const timeZone = () => venueTimeZone(lib.getSetting('general').timeZone, cfg.timeZone);
   const backups = new Backups(db, lib, { dataDir: cfg.dataDir, timeZone }, log);
@@ -227,6 +252,7 @@ export async function createLibraryProcess(
     presentations: new Set(m.presentations),
     media: new Set(m.media),
     fonts: new Set(Array.isArray(m.fonts) ? m.fonts : []),
+    ...(m.playlists ? { playlists: new Set(m.playlists) } : {}),
   });
   let lockSets = setsOf(locks);
   // Known once the supervisor has said so (a restarted library is told with ORDO_LIVE_LOCKS), not before.
@@ -236,7 +262,7 @@ export async function createLibraryProcess(
     mode: () => locks.mode,
     known: () => known,
   };
-  let liveUrl: string | undefined;
+  const liveUrls = new Map<string, string>();
   const prerenderKeys = new PrerenderKeys(lib, store, cpuPool, {
     live: () => locks.mode,
     log,
@@ -247,7 +273,7 @@ export async function createLibraryProcess(
   const backfill = new RefBackfill(lib, { live: () => locks.mode, log });
   const collector = new Collector(lib, store, {
     mode: cfg.collect,
-    live: () => locks.mode,
+    live: () => (locks.mode === 'live' && lib.services.recent() ? 'live' : 'idle'),
     known: () => known,
     timeZone,
     log,
@@ -288,21 +314,30 @@ export async function createLibraryProcess(
     // The live process notices token changes in its settings copy and closes those sockets itself.
     disconnectOutput: () => undefined,
     liveDiag: async () => {
-      if (!liveUrl) return undefined;
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 2000);
-      try {
-        const res = await fetch(`${liveUrl}/internal/diag`, {
-          headers: { [HEADER_INTERNAL]: opts.secret },
-          signal: ctrl.signal,
-        });
-        return res.ok ? ((await res.json()) as LiveDiag) : undefined;
-      } catch {
-        return undefined;
-      } finally {
-        clearTimeout(t);
-      }
+      const ask = async (url: string | undefined): Promise<LiveDiag | undefined> => {
+        if (!url) return undefined;
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 2000);
+        try {
+          const res = await fetch(`${url}/internal/diag`, {
+            headers: { [HEADER_INTERNAL]: opts.secret },
+            signal: ctrl.signal,
+          });
+          return res.ok ? ((await res.json()) as LiveDiag) : undefined;
+        } catch {
+          return undefined;
+        } finally {
+          clearTimeout(t);
+        }
+      };
+      const main = ask(liveUrls.get(DEFAULT_LIVE_ID));
+      const ids = [...liveUrls.keys()].filter((id) => id !== DEFAULT_LIVE_ID);
+      if (!ids.length) return main;
+      const others = Promise.all(ids.map(async (id) => [id, (await ask(liveUrls.get(id))) ?? null] as const));
+      const d = await main;
+      return d && { ...d, extra: { ...d.extra, others: Object.fromEntries(await others) } };
     },
+    ...(opts.onRooms ? { roomsChanged: () => opts.onRooms?.(roomIds(lib)) } : {}),
     diagExtra: () => ({ processes: status, cpuPool: cpuPool().stats(), library: libStats.get() }),
   };
   prerenders.onAccepted((e) =>
@@ -331,8 +366,8 @@ export async function createLibraryProcess(
 
   const route = (url: string, handler: RouteHandlerMethod) =>
     app.route({ method: 'GET', url, config: { access: 'public', cap: 'full', guard: 'none' }, handler });
-  route('/internal/context', async () => {
-    const settings = lib.getSettings();
+  route('/internal/context', async (req) => {
+    const settings = lib.getSettings(roomNamed(req.raw) ?? MAIN_ROOM);
     const logoId = settings.general.logoMediaId;
     return {
       settings,
@@ -352,6 +387,38 @@ export async function createLibraryProcess(
       return { decks: lib.access.toldInService(b.viewer, b.decks) };
     },
   });
+  app.route({
+    method: 'POST',
+    url: '/internal/service',
+    config: { access: 'public', cap: 'full', guard: 'none' },
+    bodyLimit: FIXES_BODY_LIMIT,
+    handler: async (req) => {
+      return { ok: true, saved: await saveAside(ctx, validate(AsideReq, req.body)) };
+    },
+  });
+  /**
+   * A song fixed live in one room is fixed for the other (design/39 S2): what was changed in the services that run elsewhere
+   * is saved before a Go live reads these decks. For as long as `SAVE_ELSEWHERE_MS`: Go live waits for no other room.
+   */
+  const saveElsewhere = async (room: string, playlistId: string, decks: readonly string[]) => {
+    const urls = [...liveUrls].filter(([id]) => id !== room);
+    if (locks.mode !== 'live') return;
+    await Promise.all(
+      urls.map(async ([id, url]) => {
+        try {
+          const res = await fetch(`${url}/internal/save-fixes`, {
+            method: 'POST',
+            headers: { [HEADER_INTERNAL]: opts.secret, 'content-type': 'application/json' },
+            body: JSON.stringify({ playlistId, decks }),
+            signal: AbortSignal.timeout(SAVE_ELSEWHERE_MS),
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        } catch (e) {
+          log.warn({ room: id, err: errorMessage(e) }, 'going live without what was changed in another room');
+        }
+      }),
+    );
+  };
   route('/internal/golive/:playlistId', async (req) => {
     const id = (req.params as { playlistId: string }).playlistId;
     // Go live fills the playlist's presentations' key rows first, at most FILL_NOW_DEADLINE_MS: a font
@@ -369,6 +436,8 @@ export async function createLibraryProcess(
         'going live without the pictures of presentations whose keys are not ready',
       );
     // Decks that are not shared with Booth are left out here, before anything of theirs is read (design/34 §4.4).
+    const room = roomNamed(req.raw) ?? MAIN_ROOM;
+    await saveElsewhere(room, id, presIds);
     const service = servicePlaylist(lib, id);
     if (!service) throw gone('playlist');
     const { playlist, leftOut } = service;
@@ -377,7 +446,7 @@ export async function createLibraryProcess(
       const p = lib.presentations.get(deck);
       if (p) presentations[deck] = p;
     }
-    const settings = lib.getSettings();
+    const settings = lib.getSettings(room);
     const ids = mediaIdsIn([playlist, presentations, settings.looks, settings.general]);
     const media: Record<string, unknown> = {};
     for (const mid of ids) {
@@ -529,8 +598,9 @@ export async function createLibraryProcess(
       revisionTitles.onLiveMode(m.mode);
       loops.onLiveMode();
     },
-    setLiveUrl(u) {
-      liveUrl = u;
+    setLiveUrl(u, id = DEFAULT_LIVE_ID) {
+      if (u) liveUrls.set(id, u);
+      else liveUrls.delete(id);
     },
     setStatus(p) {
       status = p;

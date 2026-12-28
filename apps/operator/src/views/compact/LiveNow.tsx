@@ -44,9 +44,8 @@ export function useOnline(): boolean {
 }
 
 /**
- * The Live now strip (design/28 §2.2, decision 12): "Live at the venue: Sunday Service · 6 presentations
- * locked" while a service runs, "Live status unknown" when the phone cannot know; hidden
- * otherwise. Its text comes from lib/liveStrip.ts, fed the plan's name and locked ids only, never the cue
+ * The Live now strip (design/28 §2.2, decision 12): "Live at the venue: Sunday Service" while a service runs, "Live status unknown" when the phone cannot know; hidden
+ * otherwise. Its text comes from lib/liveStrip.ts, fed the plan's name only, never the cue
  * label the iPad's chip shows. P0's source is the 8 s `/live/summary` poll (lib/venueLive.ts), polled at once
  * on `pageshow` and `online`; P1 swaps in the venue push behind the same input. A dot, a word and a colour;
  * a tap opens the Live sheet.
@@ -68,7 +67,7 @@ export function LiveNowStrip() {
     };
   }, []);
   const strip = liveStrip({
-    live: live ? { playlistName: live.playlistName, presentationIds: live.presentationIds } : undefined,
+    live: live ? { playlistName: live.playlistName } : undefined,
     status,
     online,
     sessionOffline,

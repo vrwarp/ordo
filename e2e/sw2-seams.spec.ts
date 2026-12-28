@@ -342,7 +342,7 @@ test('(B) a hub whose free-space floor is above any real disk pauses uploads and
   await expect.poll(colourIs(green, 'floor-cue1.png'), { timeout: 60_000, intervals: [500] }).toBe(true);
 
   // (4) another saved playlist goes live during the service: accepted and applied
-  await liveEvent(a, { k: 'goLive', playlistId: second.id });
+  await liveEvent(a, { k: 'goLive', playlistId: second.id, replaces: live.id });
   await expect
     .poll(async () => (await hubLive(a)).resolved?.playlist.id, { timeout: 60_000 })
     .toBe(second.id);

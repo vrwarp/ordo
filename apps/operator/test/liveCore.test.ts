@@ -956,3 +956,63 @@ describe('a show (design/31): one deck presented from this computer', () => {
     expect(h.sent).toEqual([]);
   });
 });
+
+describe('rooms (design/39 §4): who runs a service', () => {
+  const GRACE = 7;
+  const screens = (here: boolean) => {
+    const at = { here };
+    const h = harness(undefined, { graceMs: GRACE, mayTakeOver: () => at.here });
+    h.core.onStatus(true);
+    h.core.onState(liveHub());
+    h.setHub(false);
+    h.core.onStatus(false);
+    h.fire(GRACE);
+    return { h, at };
+  };
+
+  it('the computer with the screens takes over when the hub is gone', () => {
+    const { h } = screens(true);
+    expect([h.core.authority, h.core.waiting]).toEqual(['fallback', false]);
+  });
+
+  it('any other waits, and takes over once the screens are its own', () => {
+    const { h, at } = screens(false);
+    expect([h.core.authority, h.core.waiting, h.fb.activated]).toEqual(['hub', true, 0]);
+    at.here = true;
+    h.core.screensHere();
+    expect([h.core.authority, h.core.waiting, h.fb.activated]).toEqual(['fallback', false, 1]);
+  });
+
+  it('one that waits follows the hub again when it is back', () => {
+    const { h } = screens(false);
+    h.setHub(true);
+    h.core.onStatus(true);
+    expect([h.core.authority, h.core.waiting]).toEqual(['hub', false]);
+  });
+
+  it('this computer only: the hub is there, is told nothing, and gets the screens back at the end', () => {
+    const h = harness(undefined, { resolveLocal: () => resolved() });
+    h.core.onStatus(true);
+    h.core.onState(initialState());
+    h.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true, alone: true });
+    expect([h.core.held, h.core.alone, h.fb.hold, h.core.view.mode]).toEqual([true, true, true, 'live']);
+    expect(h.sent.filter((m) => m.t === 'live.event')).toEqual([]);
+    expect(h.notices).toEqual([expect.objectContaining({ kind: 'local-live', alone: true })]);
+    // What the hub says meanwhile changes nothing here.
+    h.core.onState(liveHub());
+    h.core.submit({ k: 'next', at: 1 });
+    expect(h.core.view.live).toBe(0);
+    h.core.submit({ k: 'endService', at: 2 });
+    expect([h.core.held, h.core.alone]).toEqual([false, false]);
+    expect(h.sent.at(-1)).toEqual({ t: 'live.resync' });
+  });
+
+  it('without that choice a hub that is there runs it', () => {
+    const h = harness(undefined, { resolveLocal: () => resolved() });
+    h.core.onStatus(true);
+    h.core.onState(initialState());
+    h.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true });
+    expect([h.core.held, h.core.alone]).toEqual([false, false]);
+    expect(h.sent.at(-1)).toMatchObject({ t: 'live.event', event: { k: 'goLive' } });
+  });
+});

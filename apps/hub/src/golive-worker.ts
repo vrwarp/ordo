@@ -30,7 +30,9 @@ import {
   expandCues,
   resolvePlaylist,
 } from '@ordo/domain';
+import { type DeckSpan, partedCues, spannedCopy } from './copybytes.ts';
 import { playlistPresentationIds, type WhyLeftOut, withoutDecks } from './liveview.ts';
+import { type Named, namedIn } from './services.ts';
 import { letWorkerLimitsHold } from './worker-heap.ts';
 
 /** What the library process sends for one goLive (`GET /internal/golive/<id>`), plus when it was taken. */
@@ -141,10 +143,15 @@ export type PrepareOutput =
       ok: true;
       /** The resolved copy, serialised once (UTF-8 JSON). */
       buffer: Uint8Array;
-      /** d/svc 10a: the cue list's bytes (`JSON.stringify(expandCues(copy))`), their SHA-256 and the cue count. */
-      cues?: { id: string; json: Uint8Array; count: number };
+      /** d/svc 10a: the cue list's bytes (`JSON.stringify(expandCues(copy))`), their SHA-256 and the cue count;
+       * `ends`: where in them each CUES_PER_TURN cues end, so the loop can read them a part at a time. */
+      cues?: { id: string; json: Uint8Array; count: number; ends: number[] };
+      /** Where each deck of the copy is in `buffer` (`spannedCopy`). */
+      deckSpans: DeckSpan[];
       /** SHA-256 of `buffer` (hex): the copy's identity (design/29 M2). */
       resolvedId: string;
+      /** What the service's record keeps (services.ts): the files the copy names and the versions of its decks. */
+      named: Named;
       /** The font match files a saved copy names, all there when it was prepared; the hub looks again before it starts. */
       matchFiles?: string[];
       /** The decks the playlist names: the hub asks once more whether Booth has them before it starts. */
@@ -156,7 +163,6 @@ export type PrepareOutput =
   | { ok: false; reason: string; warnings: PrepareWarning[] };
 
 const utf8 = new TextDecoder();
-const encoder = new TextEncoder();
 
 /**
  * The fonts of a saved copy without the matches (`Font.standIn`) that lost a file since: an output would ask for it in
@@ -217,14 +223,14 @@ export function prepareGoLive(input: PrepareInput): PrepareOutput {
       },
     );
     const t2 = performance.now();
-    const buffer = encoder.encode(JSON.stringify(resolved));
+    const { buffer, deckSpans } = spannedCopy(resolved);
     const resolvedId = createHash('sha256').update(buffer).digest('hex');
-    let cues: { id: string; json: Uint8Array; count: number } | undefined;
+    let cues: { id: string; json: Uint8Array; count: number; ends: number[] } | undefined;
     if (input.cuesOn ?? CUES_IN_WORKER_ON) {
       // The reducer builds the cue list from the copy the loop parses: built here from the same bytes.
       const list = expandCues(JSON.parse(utf8.decode(buffer)) as Parameters<typeof expandCues>[0]);
-      const json = encoder.encode(JSON.stringify(list));
-      cues = { id: createHash('sha256').update(json).digest('hex'), json, count: list.length };
+      const { json, ends } = partedCues(list);
+      cues = { id: createHash('sha256').update(json).digest('hex'), json, count: list.length, ends };
     }
     const t3 = performance.now();
     const dir = input.dataDir;
@@ -234,7 +240,9 @@ export function prepareGoLive(input: PrepareInput): PrepareOutput {
       ok: true,
       buffer,
       ...(cues ? { cues } : {}),
+      deckSpans,
       resolvedId,
+      named: namedIn(resolved, utf8.decode(buffer)),
       ...(matchFiles.length ? { matchFiles } : {}),
       decks: playlistPresentationIds(bundle.playlist),
       ms: { parse: t1 - t0, resolve: t2 - t1, serialise: t3 - t2 },

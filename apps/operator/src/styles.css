@@ -5088,3 +5088,62 @@ tr.rev-row-selected td {
 .ed-motion-head > b {
   font-variant-numeric: tabular-nums;
 }
+
+/* Rooms (design/39 §4): only a church with more than one has any of it. */
+.room-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 170px;
+  cursor: pointer;
+}
+.room-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  text-align: left;
+}
+.room-row.active {
+  border-color: var(--accent);
+}
+.nav-launch-lbl {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The trash (design/35 §5, design/39 step 3): in Decks and in Booth's library. */
+.trash-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trash-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.trash-list li > svg {
+  flex: none;
+  color: var(--fg2);
+}
+.trash-list .grow {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.trash-tab {
+  height: 100%;
+  max-width: 860px;
+  padding: 16px 20px;
+  overflow: auto;
+}

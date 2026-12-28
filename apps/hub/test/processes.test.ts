@@ -428,8 +428,8 @@ describe('two-process hub', () => {
     await until(async () => (await op.fetch('/playlists')).status === 200, 20_000, 'library back');
     // Under tsx and a loaded test machine startup is slow; the built image restarts in well under a second.
     expect(Date.now() - t0).toBeLessThan(20_000);
-    // Locks were replayed to the new library process.
-    expect((await op.fetch(`/playlists/${pl.id}`, { method: 'DELETE' })).status).toBe(423);
+    // The playlist can go, the service goes on with its copy (design/39 §6).
+    expect((await op.fetch(`/playlists/${pl.id}`, { method: 'DELETE' })).status).toBe(204);
 
     // Kill the live process: it comes back with the same live cue from its snapshot and journal.
     process.kill(pids().live, 'SIGKILL');

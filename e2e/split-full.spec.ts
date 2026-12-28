@@ -133,6 +133,7 @@ test('(d) every regular chunk has loaded before the Shell first paints', async (
       'settings',
       'setup',
       'themes',
+      'trash',
       'words',
     ].sort(),
   );

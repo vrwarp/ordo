@@ -206,18 +206,16 @@ test('insert WordArt, type, bend it from the bar in inline edit, adjust, save an
   await page.locator('[data-look-view="all-bends"] [data-bend="none"]').click();
   await expect.poll(async () => 'warp' in (await objects(page))[1]!).toBe(false);
 
-  // The live lock: Bend and the Text look are disabled.
+  // Live: the service has a copy of its own, so Bend and the Text look stay.
   const pl = await apiJson<{ id: string }>(a, 'playlists', {
     post: { name: 'Sunday', items: [{ id: 'it', kind: 'presentation', presentationId: p.id }] },
   });
   await liveEvent(a, { k: 'goLive', playlistId: pl.id });
-  await expect(page.locator('[data-locked-banner]').first()).toBeVisible({ timeout: 15_000 });
-  const before = (await editorState(page)).draft;
-  // The Bend and Style buttons (the only ways to the bends and the looks in the panel) are disabled.
-  await expect(page.locator('[data-look-row="bend"] [data-look-bend-open]')).toBeDisabled();
-  await expect(page.locator('[data-look-row="style"] [data-look-style-open]')).toBeDisabled();
-  await expect(isl.getByRole('button', { name: 'WordArt', exact: true })).toBeDisabled();
-  expect((await editorState(page)).draft).toEqual(before);
+  await expect(page.locator('[data-live-banner]').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('[data-look-view="all-bends"] [data-bend="none"]')).toBeEnabled();
+  await expect(isl.getByRole('button', { name: 'WordArt', exact: true })).toBeEnabled();
+  // The hub is this file's: the next test finds no service.
+  await liveEvent(a, { k: 'endService', at: Date.now() });
 });
 
 test('the same on the shipped build (ed1 switches on): palette WordArt, Effects bends in inline edit, Look Angle, None, lock', async ({
@@ -286,19 +284,18 @@ test('the same on the shipped build (ed1 switches on): palette WordArt, Effects 
   await look.locator('[data-look-view="all-bends"] [data-bend="none"]').click();
   await expect.poll(async () => 'warp' in (await objects(page))[1]!).toBe(false);
 
-  // The live lock: Effects and the Text look are disabled.
+  // Live: the service has a copy of its own, so Effects and the Text look stay.
   const a = await hubApi(PORT);
   const pl = await apiJson<{ id: string }>(a, 'playlists', {
     post: { name: 'Sunday on', items: [{ id: 'it', kind: 'presentation', presentationId: p.id }] },
   });
   await liveEvent(a, { k: 'goLive', playlistId: pl.id });
-  await expect(page.locator('[data-locked-banner]').first()).toBeVisible({ timeout: 15_000 });
-  const before = (await editorState(page)).draft;
-  await expect(look.locator('[data-look-row="bend"] [data-look-bend-open]')).toBeDisabled();
-  await expect(look.locator('[data-look-row="style"] [data-look-style-open]')).toBeDisabled();
+  await expect(page.locator('[data-live-banner]').first()).toBeVisible({ timeout: 15_000 });
+  await expect(look.locator('[data-look-view="all-bends"] [data-bend="none"]')).toBeEnabled();
   await page.getByRole('button', { name: 'Close panel' }).click();
-  await expect(page.locator('[data-bar-action="effects"]')).toBeDisabled();
-  expect((await editorState(page)).draft).toEqual(before);
+  await expect(page.locator('[data-bar-action="effects"]')).toBeEnabled();
+  // The hub is this file's: the next test finds no service.
+  await liveEvent(a, { k: 'endService', at: Date.now() });
 });
 
 test('the bend previews draw as Effects opens, in a grid, without waiting for an idle page', async ({

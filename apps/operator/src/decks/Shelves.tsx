@@ -3,11 +3,10 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { confirmDialog } from '../components/Confirm.tsx';
 import { Icon, type IconName } from '../components/Icons.tsx';
 import { Menu, type MenuItem } from '../components/Menu.tsx';
-import { useLockedIds, useMediaLookup } from '../hooks.ts';
+import { useLiveIds, useMediaLookup } from '../hooks.ts';
 import { mayEdit, teamOf } from '../lib/access.ts';
 import { matches, normalize } from '../lib/deckSearch.ts';
 import { useFileDrop } from '../lib/fileDrop.ts';
-import { useVenueLive } from '../lib/venueLive.ts';
 import { useSession } from '../state/session.ts';
 import { guardedLogout } from '../state/signOut.ts';
 import { deleteFolder, patchFolder, takeOut, unlend } from './actions.ts';
@@ -36,9 +35,9 @@ import { ask } from './dialogs.ts';
 import { FileNewsLines } from './FileNewsLines.tsx';
 import { TeamHead, TeamNews } from './TeamParts.tsx';
 import { isPin, looksAtBooth, newIn, openPlace, useFolder } from './homeStore.ts';
-import { importFiles, SERVICE_RUNS } from './importing.ts';
+import { importFiles } from './importing.ts';
 import { NewDeckStrip, PAGE } from './NewDeckStrip.tsx';
-import { TrashList } from './TrashList.tsx';
+import { TrashList } from '../components/TrashList.tsx';
 
 const iconOf = (place: Place): IconName =>
   place === 'mine'
@@ -88,14 +87,13 @@ export function Shelves(props: {
   onSearch: (q: string) => void;
 }) {
   const { lists, phone, q, onSearch } = props;
-  const locked = useLockedIds();
+  const locked = useLiveIds();
   const media = useMediaLookup();
   const pin = useSession(isPin);
   const bible = useBibleOn((s) => s.on);
   const open = useFolder();
   const { shelf, row } = opened(lists, open);
   const words = normalize(useDeferredValue(q));
-  const serviceLive = useVenueLive((s) => !!s.live);
   // New things go into the open folder when it may take them, else to the first place: My decks.
   const into = row && mayEdit(row.access) ? row : undefined;
   const first = lists.shelves[0]!;
@@ -124,9 +122,7 @@ export function Shelves(props: {
     <>
       {dropping && (
         <div className="page-drop" role="status">
-          <b>
-            {serviceLive ? SERVICE_RUNS : `Drop to import into ${into ? `“${into.folder.name}”` : lands}`}
-          </b>
+          <b>{`Drop to import into ${into ? `“${into.folder.name}”` : lands}`}</b>
         </div>
       )}
       {!words && (

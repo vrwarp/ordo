@@ -5,7 +5,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { gifInfo } from '../src/media/ffmpeg.ts';
 import { extensionAgrees, sniff } from '../src/store.ts';
 import { fixtures } from './fixtures.ts';
-import { type Client, client, EDIT_PIN, login, startHub, type TestHub, tempDir } from './helpers.ts';
+import {
+  deleteForGood,
+  type Client,
+  client,
+  EDIT_PIN,
+  login,
+  startHub,
+  type TestHub,
+  tempDir,
+} from './helpers.ts';
 
 let hub: TestHub;
 let ed: Client;
@@ -175,7 +184,7 @@ describe('media pipeline', () => {
     expect(u.name).toBe('Tone');
     expect(u.audio?.gainDb).toBe(-3);
     expect(u.audio?.loudnessLufs).toBe(m.audio?.loudnessLufs);
-    expect((await ed.fetch(`/media/${m.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(ed, `/media/${m.id}`);
     expect((await ed.fetch(`/files/${m.delivery!.hash}`)).status).toBe(404);
   });
 

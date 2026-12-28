@@ -7,13 +7,14 @@ import { DemoHost } from '../components/DemoHost.tsx';
 import { Icon, type IconName } from '../components/Icons.tsx';
 import { useCoarsePointer } from '../components/pointer.ts';
 import { usePopupOf } from '../components/popupOf.ts';
-import { useLockedIds, useRestricted } from '../hooks.ts';
+import { useRestricted } from '../hooks.ts';
 import type { Profile } from '../lib/capabilities.ts';
 import { jobsText } from '../lib/jobText.ts';
 import type { Route } from '../lib/route.ts';
 import { useVenueLive, venueChip } from '../lib/venueLive.ts';
 import { isBooth, lockNow } from '../services/lock.ts';
 import { useLibrary } from '../state/library.ts';
+import { useRooms } from '../state/room.ts';
 import { useLive } from '../state/live.ts';
 import { useSession } from '../state/session.ts';
 import { guardedLogout } from '../state/signOut.ts';
@@ -27,11 +28,12 @@ import {
 } from '../state/unsaved.ts';
 import { navigate } from '../useRoute.ts';
 import { NavAccountButton } from './account/AccountButton.tsx';
+import { RoomButton } from './rooms/RoomPicker.tsx';
 import { OutputLamps } from './OutputLamps.tsx';
 
 /**
  * "Live now: <playlist>, <cue>" on an edit-profile device, so the worship lead knows which playlist is
- * locked while a service runs at the venue (read-only; the hub refuses edits to it with 423).
+ * live at the venue: what is changed in it is for next time.
  */
 function LiveChip() {
   // A string selector: a fresh object per read would re-render forever.
@@ -45,7 +47,16 @@ function LiveChip() {
   const venue = useVenueLive((s) => venueChip(s).text);
   // d/svc 9b (`LIVE_STALE_MARK_ON`): while the hub is not answering, the last known plan is marked as not current.
   const stale = useVenueLive((s) => venueChip(s).stale ?? '');
-  const text = own || venue;
+  // A church with rooms: what runs in each of them.
+  const rooms = useRooms();
+  const lives = useLive((s) => s.rooms);
+  const each = rooms
+    .flatMap((r) => {
+      const l = lives.find((x) => x.room === r.id);
+      return l ? [`${r.name}${l.name ? ` (${l.name})` : ''}`] : [];
+    })
+    .join(', ');
+  const text = each ? `Live now: ${each}` : own || venue;
   if (!text) return null;
   const marked = !own && stale;
   return (
@@ -68,7 +79,6 @@ function LiveChip() {
 function UnsavedNavControl() {
   const rawItems = useUnsaved((s) => s.items);
   const items = visibleUnsavedItems(rawItems);
-  const locked = useLockedIds();
   const [open, setOpen] = useState(false);
   const [savingAll, setSavingAll] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -125,8 +135,7 @@ function UnsavedNavControl() {
 
   if (items.length === 0) return null;
 
-  const isLocked = (it: UnsavedItem) => it.kind === 'presentation' && locked.has(it.id);
-  const saveableItems = items.filter((it) => !isLocked(it) && !it.saving);
+  const saveableItems = items.filter((it) => !it.saving);
 
   const openItem = (it: UnsavedItem) => {
     setOpen(false);
@@ -184,14 +193,12 @@ function UnsavedNavControl() {
       </div>
       <div className="col unsaved-popover-list">
         {items.map((it) => {
-          const itemLocked = isLocked(it);
           return (
             <div key={it.key} className="row unsaved-popover-item" data-unsaved-item={it.key}>
               <div className="col grow" style={{ minWidth: 0, gap: 2 }}>
                 <span className="ellipsis" style={{ fontWeight: 500 }}>
                   {it.label}
                 </span>
-                {itemLocked && <span className="muted small">Locked until End service</span>}
                 {it.error && <span className="muted small">{it.error}</span>}
               </div>
               <div className="row" style={{ gap: 4, flexShrink: 0 }}>
@@ -201,8 +208,7 @@ function UnsavedNavControl() {
                 <button
                   type="button"
                   className="small primary"
-                  disabled={Boolean(it.saving) || itemLocked || savingAll}
-                  title={itemLocked ? 'Locked while in the live playlist' : undefined}
+                  disabled={Boolean(it.saving) || savingAll}
                   onClick={() => void it.save()}
                 >
                   {it.saving ? 'Saving…' : 'Save'}
@@ -425,6 +431,7 @@ export function Nav({
     <>
       <nav className="nav no-print">
         {brandElement}
+        {role === 'operate' && <RoomButton />}
         {cmdTrigger}
         <span className="nav-divider" aria-hidden="true" />
         {link('#/playlists', 'Playlists', 'playlists', route.name === 'playlists')}

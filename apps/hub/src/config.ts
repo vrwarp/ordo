@@ -54,6 +54,8 @@ export type HubConfig = {
    * §5.3): a second service on the same morning, the venue PC's offline download after the first.
    */
   paceGraceMs: number;
+  /** ORDO_HOLD_IMPORTS=1: imports and their pictures wait for the service that runs (pacing.ts). */
+  holdImports?: boolean;
   /** ORDO_COLLECT: what the nightly collection of unnamed content files does (see `collectMode`). */
   collect: CollectMode;
   /**
@@ -87,6 +89,12 @@ export type HubConfig = {
   liveByRef: boolean;
   /** Why the value given was not understood (logged once at start; on applies). */
   liveByRefWarning?: string;
+  /**
+   * ORDO_FRONT_DOOR (door.ts, design/12 "The front door"): a process of its own has ORDO_PORT, and the live process is behind
+   * it. Off unless said: then the live process has the port, as before this existed. Both ways use the same data folder. Read by
+   * the supervisor only.
+   */
+  frontDoor: SwitchConfig;
   /**
    * ORDO_PRERENDER (store-2, design/29 §1.11): the release's one switch for pictures of heavy slides, read once at
    * start by each hub process (`prerenderConfig` has the table). `on` is what operators are told
@@ -304,6 +312,11 @@ export function prerenderMovingConfig(
   return switchConfig('ORDO_PRERENDER_MOVING', v, constant);
 }
 
+/** `ORDO_FRONT_DOOR` read (`HubConfig.frontDoor`): off unless it says on. */
+export function frontDoorConfig(v: string | undefined): SwitchConfig {
+  return switchConfig('ORDO_FRONT_DOOR', v, false);
+}
+
 /** `ORDO_EMBEDDED_FONTS` read (`HubConfig.embeddedFonts`); `constant` is `EMBEDDED_FONTS_ON`, injected by tests. */
 export function embeddedFontsConfig(
   v: string | undefined,
@@ -426,6 +439,7 @@ export function loadConfig(
     snapshotIntervalMs: 5000,
     healthIntervalMs: 1000,
     paceGraceMs: paceGrace(env.ORDO_PACE_GRACE_MS),
+    holdImports: env.ORDO_HOLD_IMPORTS === '1',
     collect: collectMode(env.ORDO_COLLECT),
     minFreeBytes: minFree.bytes,
     minFreeWarning: minFree.warning,
@@ -435,6 +449,7 @@ export function loadConfig(
     libreoffice: libreofficeConfig(env.ORDO_LIBREOFFICE),
     liveByRef: liveByRefConfig(env.ORDO_LIVE_BYREF).on,
     liveByRefWarning: liveByRefConfig(env.ORDO_LIVE_BYREF).warning,
+    frontDoor: frontDoorConfig(env.ORDO_FRONT_DOOR),
     prerender: prerenderConfig(env.ORDO_PRERENDER),
     prerenderMoving: prerenderMovingConfig(env.ORDO_PRERENDER_MOVING),
     embeddedFonts: embeddedFontsConfig(env.ORDO_EMBEDDED_FONTS),

@@ -178,7 +178,7 @@ export class ImportService {
   private media: MediaService;
   private cfg: HubConfig;
   private log: Logger;
-  /** `locked`: whether a presentation is frozen in the live session (ADR 0007); imports never write it then. */
+  /** `locked`: whether imports leave a presentation alone now, because a service shows it (ORDO_HOLD_IMPORTS). */
   private config7: Pro7Configuration;
   constructor(
     lib: Library,
@@ -749,6 +749,7 @@ export class ImportService {
               timeoutMs: t.soffice,
               signal: ctx.signal,
               exe: this.tools.libreoffice().exe ?? '',
+              nice: this.jobs.pacing?.childNice(),
             });
           } catch (e) {
             if (!(e instanceof ToolError) || !e.missing || ctx.signal.aborted) throw e;

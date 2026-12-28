@@ -4,7 +4,7 @@ import { useLive } from '../../state/live.ts';
 export const HUB_UNSAVED_TITLE = 'The hub cannot save the service: its disk is full.';
 export const HUB_UNSAVED_BODY =
   'The service keeps running and every key still works. Do not restart the hub now: it would come back at an ' +
-  'older slide. Free space on the hub (delete old media or backups); this message goes away once it can save again.';
+  'older slide. Free space on the hub (delete old media, empty the trash, or remove backups); this message goes away once it can save again.';
 
 /** Whether the banner shows: the hub says it cannot save, and it is there to say so (a hub that is gone says nothing). */
 export function hubUnsavedShown(s: { hubUnsaved?: number; hubConnected: boolean }): boolean {

@@ -21,7 +21,7 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { mayBooth, mayDecks } from './access.ts';
-import { forbidden, HttpError, locked } from './errors.ts';
+import { forbidden, HttpError } from './errors.ts';
 import { newsSeen } from './filenews.ts';
 import { Places } from './places.ts';
 import { type LibraryApiCtx, routeFn } from './routes.ts';
@@ -40,11 +40,6 @@ export function registerShareRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
   const places = new Places(ctx.lib);
   const shares = new Shares(ctx.lib, places);
   const trash = new Trash(ctx);
-  const free = (decks: readonly string[]) => {
-    const held = ctx.live.locks().presentations;
-    if (decks.some((d) => held.has(d)))
-      throw locked('This presentation is in the live playlist and is locked until the service ends');
-  };
   const idOf = (req: FastifyRequest) => (req.params as { id: string }).id;
   /** Who asks. A hub without accounts has nobody to share with. */
   const asker = (req: FastifyRequest): Asker => {
@@ -110,7 +105,6 @@ export function registerShareRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
       async (req): Promise<MoveRes> => {
         const by = asker(req);
         const to = validate(MoveReq, req.body);
-        if (kind === 'presentation') free([idOf(req)]);
         const { undo, changes } = places.move(by, kind, idOf(req), to);
         ctx.lib.emit(changes);
         return { undo };
@@ -120,7 +114,6 @@ export function registerShareRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
 
   route('POST', `${ACCOUNT_ROUTES.moves}/:id/undo`, 'decks', 'full', 'filtered', async (req, reply) => {
     const { decks, run } = places.undo(asker(req), idOf(req));
-    free(decks);
     ctx.lib.emit(run());
     return reply.code(204).send();
   });
@@ -132,7 +125,7 @@ export function registerShareRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
     'decks',
     'view',
     'filtered',
-    async (req): Promise<TrashRow[]> => trash.list(asker(req).viewer),
+    async (req): Promise<TrashRow[]> => trash.list(req.viewer),
   );
   route(
     'POST',
@@ -140,10 +133,10 @@ export function registerShareRoutes(app: FastifyInstance, ctx: LibraryApiCtx): v
     'decks',
     'full',
     'filtered',
-    async (req) => trash.restore(asker(req), idOf(req)).row,
+    async (req) => trash.restore(req, idOf(req)).row,
   );
   route('DELETE', `${ACCOUNT_ROUTES.trash}/:id`, 'decks', 'full', 'filtered', async (req, reply) => {
-    await trash.purge(asker(req), idOf(req));
+    await trash.purge(req, idOf(req));
     return reply.code(204).send();
   });
 

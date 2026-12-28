@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { LiveState, Output } from '@ordo/domain';
+import type { RoomLive } from '@ordo/protocol';
 import {
   APP_VERSION,
   BYE_ACCESS,
@@ -18,11 +19,12 @@ import {
 } from '@ordo/protocol';
 import type { Logger } from 'pino';
 import { WebSocket, WebSocketServer } from 'ws';
+import { whoOf } from './liveaside.ts';
 import { type Auth, capAtLeast, type Person, type Principal } from './auth.ts';
 import { CLIENT_MESSAGE_CAP, SERVER_MESSAGE_CAP } from './caps.ts';
 import { sessionToken } from './cookies.ts';
 import { errorMessage, HttpError } from './errors.ts';
-import { type AccessNotice, viewerOf } from './access.ts';
+import { type AccessNotice, mayBooth, viewerOf } from './access.ts';
 import { type Audience, AudienceFrames, audienceOf } from './audience.ts';
 import type { Change } from './library.ts';
 import { HELLO_PACING_ON, StatePacer } from './hello-pacing.ts';
@@ -237,7 +239,9 @@ export class SocketHub {
     this.accessTimer.unref();
   }
 
+  private closing = false;
   async close(): Promise<void> {
+    this.closing = true;
     clearInterval(this.healthTimer);
     clearInterval(this.pingTimer);
     clearInterval(this.accessTimer);
@@ -246,6 +250,19 @@ export class SocketHub {
       c.ws.close(1001, 'shutdown');
     }
     await new Promise<void>((r) => this.wss.close(() => r()));
+  }
+
+  /** What runs in the hub's rooms (none told: there is one). Outputs show their own room and hear of no other. */
+  setLives(live: RoomLive[]): void {
+    if (JSON.stringify(live) === JSON.stringify(this.lives)) return;
+    this.lives = live;
+    for (const c of this.clients) if (c.role === 'operate' || c.role === 'edit') this.sendLives(c);
+  }
+  private lives?: RoomLive[];
+  private sendLives(c: Client): void {
+    if (!this.lives) return;
+    // Someone who may not open Booth learns no playlist's name.
+    if (mayBooth(viewerOf(c.principal))) this.send(c, { t: 'rooms', v: 1, live: this.lives });
   }
 
   /** Close every socket of an output (after token rotation). */
@@ -323,7 +340,8 @@ export class SocketHub {
     ws.on('close', () => {
       this.clients.delete(c);
       this.pacer?.drop(c);
-      if (c.outputId) this.sendHealth();
+      // Not while the hub closes everybody: "no screen is open" would be the last thing a computer hears.
+      if (c.outputId && !this.closing) this.sendHealth();
     });
     ws.on('error', () => ws.terminate());
     if (!principal) {
@@ -612,9 +630,13 @@ export class SocketHub {
         });
         if (this.receivesLive(c)) this.stateFor(c);
         if (role === 'operate') this.sendHealth(c);
+        if (role === 'operate' || role === 'edit') this.sendLives(c);
         if (c.outputId && !c.view) {
           const h = this.health.get(c.outputId);
           this.health.set(c.outputId, { health: h?.health ?? EMPTY_HEALTH, lastSeen: Date.now() });
+          // Told at once, not with the next second's table: should the hub go now, a computer without this screen has to
+          // know that another one has it, or both would run the service (design/39 §8).
+          this.sendHealth();
         }
         return;
       }
@@ -647,7 +669,7 @@ export class SocketHub {
         try {
           const origin =
             c.role === 'operate'
-              ? { role: 'operate' as const, id }
+              ? { role: 'operate' as const, id, who: whoOf(c.principal, c.ip) }
               : { role: c.role as 'output' | 'stage', outputId: c.outputId!, id };
           const p = this.live.submitQueued(m.event, origin);
           this.pendingCmds.set(id, p);
@@ -671,7 +693,7 @@ export class SocketHub {
       case 'live.adopt': {
         if (c.role !== 'operate')
           return this.send(c, { t: 'live.ack', v: 1, id: 'adopt', rejected: 'forbidden' });
-        const r = this.live.adopt(m.state, m.force);
+        const r = this.live.adopt(m.state, m.force, whoOf(c.principal, c.ip));
         if (r.ok) this.send(c, { t: 'live.ack', v: 1, id: 'adopt', seq: r.seq });
         else {
           this.send(c, { t: 'live.ack', v: 1, id: 'adopt', rejected: r.reason });

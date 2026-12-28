@@ -87,10 +87,10 @@ export function usePresentationLookup(): (id: string) => Presentation | undefine
 }
 
 /**
- * Presentations locked by the live playlist (prd/09). An edit-profile device (an iPad) learns the venue's
+ * The presentations the service that runs shows a version of (design/39 §6): they can be edited, for next time. An edit-profile device (an iPad) learns the venue's
  * live playlist by polling (lib/venueLive.ts); the venue PC's store stays empty.
  */
-export function useLockedIds(): Set<string> {
+export function useLiveIds(): Set<string> {
   const resolved = useLive((s) => (s.state.mode === 'live' ? s.state.resolved : undefined));
   const venue = useVenueLive((s) => s.live);
   return useMemo(() => {
@@ -102,7 +102,7 @@ export function useLockedIds(): Set<string> {
 }
 
 /**
- * The media the live playlist uses (backgrounds, items, audio): the hub refuses to trim or delete it. An iPad
+ * The media the live playlist uses (backgrounds, items, audio). An iPad
  * knows only which documents are live, and reads the media out of those.
  */
 export function useLiveMediaIds(): Set<string> {

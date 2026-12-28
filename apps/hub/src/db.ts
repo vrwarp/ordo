@@ -1,3 +1,4 @@
+import { SERVICES_SQL } from './servicessql.ts';
 import Database from 'better-sqlite3';
 
 export type DB = Database.Database;
@@ -533,6 +534,42 @@ CREATE TRIGGER IF NOT EXISTS playlists_gone AFTER DELETE ON playlists BEGIN
 END;
 `,
   },
+  {
+    version: 26,
+    name: 'settings-revisions',
+    // What each settings document was before (design/39 step 0), without keys, volume and hardware (settingshistory.ts).
+    // `rev` is the document's own in `settings`. A hub from before this leaves the table alone.
+    sql: `
+CREATE TABLE IF NOT EXISTS settings_revisions (
+  key TEXT NOT NULL,
+  rev INTEGER NOT NULL,
+  json TEXT NOT NULL,
+  saved_by TEXT,
+  saved_at TEXT NOT NULL,
+  PRIMARY KEY (key, rev)
+) STRICT;
+`,
+  },
+  {
+    version: 27,
+    name: 'services',
+    // What each service that was run needs (design/39 §6): its files and, while it runs, the versions it began with. A hub
+    // from before this ignores the tables; it locks what is live instead.
+    sql: SERVICES_SQL,
+  },
+  {
+    version: 28,
+    name: 'media-revisions',
+    // What people set on a media item before (design/39 step 3, mediahistory.ts); its files are not versions.
+    sql: `
+CREATE TABLE IF NOT EXISTS media_revisions (
+  media_id TEXT NOT NULL, rev INTEGER NOT NULL, json TEXT NOT NULL, saved_by TEXT, saved_at TEXT NOT NULL,
+  PRIMARY KEY (media_id, rev)) STRICT;
+CREATE TRIGGER IF NOT EXISTS media_revisions_gone AFTER DELETE ON media BEGIN
+  DELETE FROM media_revisions WHERE media_id = OLD.id;
+END;
+`,
+  },
 ];
 
 /**
@@ -629,11 +666,13 @@ export const NEEDS_FORMAT = 'needs_format';
  * The library format this build knows. 1: private decks (design/34), which a build that does not know them would show to
  * everyone with the edit PIN. 2: decks of teams and the trash (design/35). Raise it only for the like: data an older build would give away or destroy.
  */
-export const LIBRARY_FORMAT = 2;
+export const LIBRARY_FORMAT = 3;
 /** Marks a library with private decks. */
 export const PRIVATE_FORMAT = 1;
 /** Marks one with decks that are a team's, or with something in the trash (design/35): an older build loses both. */
 export const PLACES_FORMAT = 2;
+/** Marks one with several rooms (design/39 §8): an older build would run them all as one. */
+export const ROOMS_FORMAT = 3;
 
 /**
  * Refuses a database that needs a newer ordo, before the migrations, so nothing is written to it. A mark that cannot be
@@ -646,8 +685,20 @@ export function refuseNewerDb(db: DB, format = LIBRARY_FORMAT): void {
     | undefined;
   if (r && !(Number(r.value) <= format))
     throw new Error(
-      'This library needs a newer ordo: it holds private or team decks, which this version would show to everyone or lose. Start the newer version again.',
+      'This library needs a newer ordo: it holds rooms, or private or team decks, which this version would mix up, show to everyone or lose. Start the newer version again.',
     );
+}
+
+/** Set beside the mark of a library that has rooms and never had a private deck: for access it is not a marked one. */
+export const NOT_PRIVATE = 'needs_format_not_private';
+export function markRooms(db: DB): void {
+  const put = db.prepare(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`);
+  if (put.run(NEEDS_FORMAT, String(ROOMS_FORMAT)).changes) put.run(NOT_PRIVATE, '1');
+  db.prepare(`UPDATE meta SET value = ? WHERE key = ? AND CAST(value AS INTEGER) < ?`).run(
+    String(ROOMS_FORMAT),
+    NEEDS_FORMAT,
+    ROOMS_FORMAT,
+  );
 }
 
 export function openDb(file: string): DB {

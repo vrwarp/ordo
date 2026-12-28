@@ -37,7 +37,7 @@ import { useClosed, useDeckLocks, useDeckSaving, useStillThere } from './useDeck
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { useLive } from '../../state/live.ts';
 import { useCoarsePointer, useMedia } from '../../components/pointer.ts';
-import { useLockedIds, useMediaLookup } from '../../hooks.ts';
+import { useLiveIds, useMediaLookup } from '../../hooks.ts';
 import { useProfile } from '../../lib/capabilities.ts';
 import { useLibrary } from '../../state/library.ts';
 import { roleNow, useSession } from '../../state/session.ts';
@@ -334,11 +334,12 @@ async function reloadTheirs(): Promise<void> {
 /** The lines above the editor's work area: the live lock, and a version someone else saved meanwhile. */
 const BANNER_MARGIN = '8px 12px 0';
 function EditorBanners(props: {
-  readOnly: boolean;
-  /** What this person's own access says over the deck, in place of the lock's words (design/34 §4.2). */
+  /** The service that runs shows a version of this deck. */
+  live: boolean;
+  /** What this person's own access says over the deck, in place of the service's words (design/34 §4.2). */
   own?: React.ReactNode;
-  /** An edit-only sign-in (at home): the lock is the venue's. */
-  remote: boolean;
+  /** Where the words of the running service are fixed. */
+  toLive: boolean;
   /** The version someone else saved, or undefined. */
   theirs: number | undefined;
   dirty: boolean;
@@ -348,11 +349,15 @@ function EditorBanners(props: {
   return (
     <>
       {props.own}
-      {props.readOnly && !props.own && (
-        <div className="banner" style={style} data-locked-banner>
-          {props.remote
-            ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
-            : 'This presentation is in the live playlist. Editing is locked until the service ends.'}
+      {props.live && !props.own && (
+        <div className="banner" style={style} role="status" data-live-banner>
+          The service that is live keeps an earlier version of this. What you change here is for next time.
+          {props.toLive && (
+            <>
+              {' '}
+              <a href="#/live">Fix words on Live</a>
+            </>
+          )}
         </div>
       )}
       {props.theirs !== undefined && (
@@ -449,7 +454,7 @@ export function EditorView({
   const themes = useLibrary((s) => s.data.themes);
   const general = useLibrary((s) => s.data.settings.general);
   const allLooks = useLibrary((s) => s.data.settings.looks);
-  const locked = useLockedIds();
+  const live = useLiveIds();
   // Only to be looked at by whoever is signed in, or taken away while it is open (design/34 §4.2).
   const closed = useClosed(id);
   const media = useMediaLookup();
@@ -592,7 +597,7 @@ export function EditorView({
   );
   useStillThere(id, ed.id === id && !!ed.draft);
   /** Nothing in the whole deck can be changed: the live service has it, or it is closed to this person. */
-  const deckLocked = !!closed || locked.has(id);
+  const deckLocked = !!closed;
   // Someone else edits the open slide (design/31 W4), or their last words are still on the way: it is only looked at.
   const lockState = useLocks();
   const slideHeld = ed.id === id && (!!heldBy(ed.slideId, lockState) || lockState.settling);
@@ -1348,9 +1353,9 @@ export function EditorView({
     libP.rev !== dismissedRev;
   const banners = (
     <>
-      <DraftBanner id={id} locked={locked.has(id)} closed={!!closed} margin={BANNER_MARGIN} />
+      <DraftBanner id={id} closed={!!closed} margin={BANNER_MARGIN} />
       <EditorBanners
-        readOnly={deckLocked}
+        live={live.has(id)}
         own={
           closed ? (
             <ClosedBar p={p} why={closed} unsaved={ed.dirty} margin={BANNER_MARGIN} />
@@ -1358,7 +1363,7 @@ export function EditorView({
             <NotYoursBar p={p} margin={BANNER_MARGIN} />
           ) : undefined
         }
-        remote={profile === 'edit'}
+        toLive={profile === 'full' && !app.decks}
         theirs={changedElsewhere ? libP.rev : undefined}
         dirty={ed.dirty}
         onKeepEditing={() => setDismissedRev(libP?.rev ?? 0)}

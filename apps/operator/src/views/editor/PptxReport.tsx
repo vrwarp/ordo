@@ -20,7 +20,7 @@ import { useDeviceCanBake } from '../../services/bakeGate.ts';
 import { useLibrary } from '../../state/library.ts';
 import { errorText } from '../../state/toasts.ts';
 import { ImportMissingFonts } from '../library/Pro7MissingFonts.tsx';
-import { change, selectSlide, useEditor } from './editorStore.ts';
+import { selectSlide, useEditor } from './editorStore.ts';
 import { useClosed } from './useDeckEditing.ts';
 import { type ReimportRun, reimportRunning, startReimport, useReimport } from './pptxJobs.ts';
 
@@ -237,11 +237,9 @@ export function PptxReportView(props: {
       <span className="muted">
         {props.closed
           ? 'Only someone who can edit this deck can re-import it.'
-          : props.readOnly
-            ? 'The presentation can be re-imported after the service.'
-            : running && !whole
-              ? 'A slide in this presentation is being rebuilt from PowerPoint.'
-              : 'Converts the stored PowerPoint file again: unedited slides and image slides are rebuilt.'}
+          : running && !whole
+            ? 'A slide in this presentation is being rebuilt from PowerPoint.'
+            : 'Converts the stored PowerPoint file again: unedited slides and image slides are rebuilt.'}
       </span>
     </section>
   );

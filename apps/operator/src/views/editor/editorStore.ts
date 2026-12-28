@@ -4,7 +4,6 @@ import { releaseFitHolds } from '@ordo/domain';
 import type { RevisionInfo } from '@ordo/protocol';
 import { create } from 'zustand';
 import { followSongs, makeDifferent, makeSame, repeatSlides } from './ops/deckSongs.ts';
-import { deviceProfile } from '../../lib/capabilities.ts';
 import { onlyJobSaves, rebaseOnJobs } from '../../lib/pptxImport.ts';
 import { saveSizeCheck } from '../../lib/sizes.ts';
 import {
@@ -14,7 +13,7 @@ import {
   journalRemove,
 } from '../../state/draftJournal.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
-import { askIfRefused, currentRole } from '../../state/session.ts';
+import { askIfRefused } from '../../state/session.ts';
 import { errorText, toast, useToasts, whyNot } from '../../state/toasts.ts';
 import { removeUnsaved, upsertUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
@@ -1109,7 +1108,7 @@ const MAX_MERGES = 3;
  * Save with the base rev. On 409 the editor first takes over a revision only the PowerPoint jobs saved
  * (`adoptJobSaves`), else merges the version that won (`mergeTheirs`) and saves again (a second 409 merges
  * again, `MAX_MERGES` at most), else opens the conflict dialog with what could not be merged. `force` ('Save
- * mine anyway') saves over theirs without merging. 423 means locked by the live playlist. A presentation
+ * mine anyway') saves over theirs without merging. A presentation
  * over the 8 MiB budget saves with a warning (once per session); one over the hub's 32 MiB body limit is
  * refused here with the reason (design/27 §3.4). `merges` counts the merges this save made.
  */
@@ -1185,17 +1184,7 @@ export async function save(force = false, adopted = false, merges = 0): Promise<
       }
       return false;
     }
-    if (e instanceof ApiFailure && e.status === 423)
-      sayUnsaved(
-        s.draft.id,
-        waits
-          ? 'This is in the service that is live now. Your changes wait: put them in when it has ended.'
-          : deviceProfile(currentRole()) === 'edit'
-            ? 'This presentation is in the playlist that is live at the venue. It can be edited again after the service.'
-            : 'This presentation is in the live playlist and locked until the service ends.',
-        'warn',
-      );
-    else if (!shownElsewhere(e)) sayUnsaved(s.draft.id, `Could not save: ${errorText(e)}`, 'error');
+    if (!shownElsewhere(e)) sayUnsaved(s.draft.id, `Could not save: ${errorText(e)}`, 'error');
     return false;
   }
 }
@@ -1331,16 +1320,7 @@ export async function savePresentationById(
       navigate({ name: 'edit', id });
       return false;
     }
-    if (e instanceof ApiFailure && e.status === 423)
-      sayUnsaved(
-        id,
-        deviceProfile(currentRole()) === 'edit'
-          ? `“${sess.draft.title}” is in the playlist that is live at the venue. It can be edited again after the service.`
-          : `“${sess.draft.title}” is in the live playlist and locked until the service ends.`,
-        'warn',
-      );
-    else if (!shownElsewhere(e))
-      sayUnsaved(id, `Could not save “${sess.draft.title}”: ${errorText(e)}`, 'error');
+    if (!shownElsewhere(e)) sayUnsaved(id, `Could not save “${sess.draft.title}”: ${errorText(e)}`, 'error');
     return false;
   }
 }

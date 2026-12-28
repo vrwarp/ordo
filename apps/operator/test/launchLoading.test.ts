@@ -15,7 +15,9 @@ import {
   LAUNCH_UNLOADED_TEXT,
   type OutputWindows,
 } from '../src/services/outputs.ts';
+import * as confirm from '../src/components/Confirm.tsx';
 import { useLibrary } from '../src/state/library.ts';
+import { useLive } from '../src/state/live.ts';
 import { useToasts } from '../src/state/toasts.ts';
 
 const OUTPUT: Output = {
@@ -33,7 +35,7 @@ function controller() {
   return {
     role: 'operate',
     hooks: {},
-    core: { attachBroadcast: vi.fn(), attachWindow: vi.fn(), detachWindow: vi.fn() },
+    core: { attachBroadcast: vi.fn(), attachWindow: vi.fn(), detachWindow: vi.fn(), setLaunched: vi.fn() },
   };
 }
 
@@ -129,6 +131,26 @@ describe('Launch', () => {
     await ow?.launch();
     expect(texts()).toEqual([LAUNCH_ALL_OFF_TEXT]);
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('asks before it takes a screen from another computer, and leaves it there on Cancel', async () => {
+    loadedWith([OUTPUT]);
+    const live = useLive.getState();
+    useLive.setState({ hubConnected: true, health: { 'out-a': { connected: true } } as never });
+    const ask = vi.spyOn(confirm, 'confirmDialog').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    try {
+      await ow?.launch();
+      expect(ask.mock.calls[0]![1]).toContain('Audience is open in another tab or on another computer');
+      expect(open).not.toHaveBeenCalled();
+      await ow?.launch();
+      expect(open).toHaveBeenCalledTimes(1);
+      // It is open here now: nothing to ask.
+      await ow?.launch();
+      expect(ask).toHaveBeenCalledTimes(2);
+    } finally {
+      ask.mockRestore();
+      useLive.setState(live, true);
+    }
   });
 
   /** A window that has loaded the page it was opened with. */

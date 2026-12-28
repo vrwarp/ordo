@@ -24,7 +24,16 @@ import {
 import { collectMode, loadConfig } from '../src/config.ts';
 import { createLibraryProcess } from '../src/libproc.ts';
 import { noSystemFaces } from '../src/pptx/systemFaces.ts';
-import { EDIT_PIN, login, song, startHub, TEST_TOOLS, tempDir, type TestHub } from './helpers.ts';
+import {
+  deleteForGood,
+  EDIT_PIN,
+  login,
+  song,
+  startHub,
+  TEST_TOOLS,
+  tempDir,
+  type TestHub,
+} from './helpers.ts';
 import { bigSlide, fullOf, makePng, presentationOf, rect, uploadSlideFile } from './prerender-helpers.ts';
 
 let hub: TestHub | undefined;
@@ -245,7 +254,7 @@ describe('pruning and deleting (RC3, RC5)', () => {
     ).toBe(11);
     // the DELETE route removes them all
     const ed = await login(hub.url, EDIT_PIN);
-    expect((await ed.fetch('/presentations/pr', { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(ed, '/presentations/pr');
     expect(intervals('pr')).toEqual([]);
     expect(
       (
@@ -821,7 +830,7 @@ describe('collection: the 31 days (CO3, CO4)', () => {
     expect(marks()).toEqual([]);
     // gone again (the presentation is deleted through the route); the clock restarts at the next run
     t.now = T0 + 12 * DAY;
-    expect((await ed.fetch(`/presentations/${p.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(ed, `/presentations/${p.id}`);
     await c.run();
     expect(marks()).toEqual([u]);
     t.now = T0 + (12 + COLLECT_DELAY_DAYS - 1) * DAY;
@@ -1022,7 +1031,7 @@ describe('collection: manifests and presentations that are deleted (CO6, CO7)', 
     const p = save('deck', [g, other]);
     const { c, t } = rig();
     expect(await c.run()).toMatchObject({ ran: true, marked: 0 });
-    expect((await ed.fetch(`/presentations/${p.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(ed, `/presentations/${p.id}`);
     t.now = T0 + 2 * DAY;
     await c.run();
     expect(marks().sort()).toEqual([g, other].sort());
@@ -1033,7 +1042,7 @@ describe('collection: manifests and presentations that are deleted (CO6, CO7)', 
     save('deck-again', [g, other]);
     expect(marks()).toEqual([]);
     // deleted for good: the first run that sees them unnamed starts the clock again
-    await ed.fetch('/presentations/deck-again', { method: 'DELETE' });
+    await deleteForGood(ed, '/presentations/deck-again');
     t.now = T0 + 60 * DAY;
     await c.run();
     t.now = T0 + (60 + COLLECT_DELAY_DAYS) * DAY;
@@ -1300,7 +1309,7 @@ describe('the budget: unique bytes (BU1)', () => {
     expect(unnamed).toBeTruthy();
     // B goes (through the route): what it shared is A's alone now
     const ed = await login(hub.url, EDIT_PIN);
-    expect((await ed.fetch('/presentations/B', { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(ed, '/presentations/B');
     expect(lib.refs.uniqueBytes('A')).toBe(100 + 200 + 50 + 500 + 300 + 1000 + 700);
 
     // the query reads the indexes: no scan of presentations or of their revisions, of the references, the pictures

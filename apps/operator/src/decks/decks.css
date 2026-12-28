@@ -2116,32 +2116,6 @@ footer:has(> .look-note) {
 .move-top {
   font-weight: 600;
 }
-.trash-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.trash-list li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  min-height: 60px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--line);
-}
-.trash-list li > svg {
-  flex: none;
-  color: var(--fg2);
-}
-.trash-list .grow {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 240px;
-  min-width: 0;
-}
 .toast-act {
   flex: none;
   margin-inline-start: 10px;

@@ -16,6 +16,7 @@ import {
   MotionSettings,
   PhoneSettings,
   type Playlist,
+  Room,
   type Presentation,
   SurfaceSettings,
   type Theme,
@@ -75,6 +76,16 @@ export type SetupReq = { operatePin: string; editPin: string };
  * made elsewhere cannot write with the venue's cookie. Without it such a write gets 403 `x_ordo_required`.
  */
 export const HEADER_CLIENT = 'x-ordo';
+/**
+ * Which room a request is for (design/39 §8), or `?room=` where a browser sets no header (a socket, a file, an output's
+ * link). None is the first room, so what was set up before there were rooms goes on working. A room that is gone is refused.
+ */
+export const HEADER_ROOM = 'x-ordo-room';
+export const PARAM_ROOM = 'room';
+/** The room of the app that is open, for the pictures and videos its page names: only where they are served from first. */
+export const COOKIE_ROOM = 'ordo_room';
+/** The error code of a request for a room that is not there (404). */
+export const NO_ROOM = 'no_room';
 
 export type Folder = { id: string; name: string; parentId?: string };
 export type Job = {
@@ -144,8 +155,11 @@ export type Settings = {
   phones?: PhoneSettings;
   /** Optional in the type like `phones`: an older hub sends none, which reads as off (`settings.motion?.enabled`). */
   motion?: MotionSettings;
+  /** The rooms, when there is more than one (`/rooms` changes them). Everything else here is as the reader's room has it. */
+  rooms?: Room[];
 };
-export type SettingsKey = keyof Settings;
+/** The documents `PUT /settings/:key` replaces. */
+export type SettingsKey = Exclude<keyof Settings, 'rooms'>;
 
 /**
  * PUT /settings/:key bodies (design/25): strict at the top level (unknown keys are refused); list settings
@@ -165,6 +179,22 @@ export const SETTINGS_BODY: Record<SettingsKey, z.ZodType> = {
 
 /** `POST /playlists/:id/restore/:rev`; `leftOut`: how many items are gone, because what they show is. */
 export type PlaylistRestoreRes = { playlist: Playlist; leftOut: number };
+/** What a version of a media item's settings has (`GET /media/:id/revisions/:rev`). */
+export type MediaSettings = Pick<
+  Media,
+  'name' | 'tags' | 'loop' | 'isBackground' | 'midi' | 'audio' | 'trim'
+>;
+/** `GET /services`: a service that was run, or runs. `room`: where the church has rooms. `decks`: how many were in it. */
+export type PastService = {
+  id: string;
+  name: string;
+  playlistId: string;
+  startedAt: number;
+  endedAt?: number;
+  startedBy?: string;
+  room?: string;
+  decks: number;
+};
 export type RevisionInfo = { rev: number; savedAt: string; savedBy?: string; title: string };
 
 /** GET /live returns the full state; outputs use it on start. */
@@ -173,7 +203,7 @@ export type LiveRes = { seq: number; state: LiveState };
 /**
  * GET /live/summary (edit or operate session): what an edit-profile device (an iPad) needs to know about
  * the service running at the venue, without the full live state or any token: the live playlist, the
- * label of the live cue and the presentations the hub locks (it refuses saves to them with 423).
+ * label of the live cue and the presentations it shows a version of (they can be edited: design/39 §6).
  */
 export const LiveSummaryRes = z
   .object({
@@ -183,9 +213,40 @@ export const LiveSummaryRes = z
     playlistName: z.string().max(1000).optional(),
     liveLabel: z.string().max(1000).optional(),
     lockedPresentationIds: z.array(z.string().max(200)).max(10_000),
+    /**
+     * Who went live and when, for a full session with Booth: `by` is a booth computer's or a person's name, where the hub
+     * knows one, `here` whether it was whoever asks, `id` the service's record (`GET /services/:id/left-out`).
+     */
+    started: z
+      .object({
+        id: z.string().max(64).optional(),
+        at: z.number().optional(),
+        by: z.string().max(200).optional(),
+        here: z.boolean(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type LiveSummaryRes = z.infer<typeof LiveSummaryRes>;
+
+/**
+ * GET /services/:id/left-out: the words fixed live that are not in the library, because somebody else changed the same
+ * words since. It answers when the service has ended and its fixes are saved; `done: false` when that took too long.
+ */
+export type LeftOutRes = { done: boolean; leftOut: { deckId: string; title: string; texts: string[] }[] };
+
+/** POST /rooms, and PATCH /rooms/:id with any of it. */
+export const RoomBody = z
+  .object({
+    name: Room.shape.name,
+    shares: Room.shape.shares.optional(),
+    usual: z.enum(['shared', 'computer']).optional(),
+    /** The first extra room only: what the set-up there was until now is called. */
+    first: Room.shape.name.optional(),
+  })
+  .strict();
+export type RoomBody = z.infer<typeof RoomBody>;
 
 /** GET /cache/manifest */
 export type ManifestRes = {

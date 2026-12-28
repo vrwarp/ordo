@@ -1,3 +1,4 @@
+import { apiRoom } from '@ordo/client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PageHost } from './components/PageHost.tsx';
 import { PageError } from './components/ErrorBoundary.tsx';
@@ -32,7 +33,6 @@ import { useLive } from './state/live.ts';
 import { mayPromptRecovery, offerDraftRecovery, type RecoveryGate } from './state/recoveryGate.ts';
 import {
   askQuietly,
-  capOf,
   HUB_UNREACHABLE,
   refreshSession,
   roleNow,
@@ -368,6 +368,13 @@ function Shell({
   useEffect(() => {
     if (canPromptRecovery) void offerDraftRecovery(role, () => mayPromptRecovery(gate()));
   }, [canPromptRecovery, role]);
+  // The room was removed while this page was open: the hub knows it no more, and says so when it is asked (state/session.ts).
+  const lostRoom = apiRoom() !== undefined && !hubConnected && !fallback && !signedOut;
+  useEffect(() => {
+    if (!lostRoom) return;
+    const t = setInterval(() => void askQuietly(), 5000);
+    return () => clearInterval(t);
+  }, [lostRoom]);
   const decision = pageFor(route, { role, profile, layout, restricted });
   // The compact layout's frame and views (src/pages.ts PAGES.compact): loaded only on the compact layout, so the
   // venue PC and the iPad's regular layout never fetch them.

@@ -116,13 +116,12 @@ describe('what can be done about it', () => {
         playlistId: 'pl',
         deck: 'priv',
         missing: {},
-        locked: false,
         onRemove: () => {},
         ...p,
       }),
     );
 
-  it('sharing is offered only for one’s own deck, taking it out only while the playlist can change', () => {
+  it('sharing is offered only for one’s own deck, taking it out always', () => {
     expect(note({ missing: { why: 'not_shared' } })).not.toContain('data-share-with-booth');
     expect(note({ missing: { why: 'not_shared' } })).toContain('Its owner can share it with Booth');
     expect(note({ missing: { why: 'not_shared', owner: 'Maria' } })).toContain(
@@ -131,7 +130,6 @@ describe('what can be done about it', () => {
     expect(note({ missing: { why: 'not_shared', yours: true } })).toContain('data-share-with-booth');
     expect(note({ missing: { why: 'gone' } })).toContain('This deck was deleted.');
     expect(note({ missing: { why: 'gone' } })).toContain('Take it out of the playlist');
-    expect(note({ missing: { why: 'gone' }, locked: true })).not.toContain('<button');
   });
 
   it('one’s own deck is named, to its owner only', () => {

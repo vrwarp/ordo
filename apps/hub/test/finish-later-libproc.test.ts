@@ -22,7 +22,7 @@ describe('finish later in the library process (HD-5)', () => {
     lp = undefined;
   });
 
-  it('a pptx-finish job is deferred while a service is live, though its presentation is not locked', async () => {
+  it('with imports held, a pptx-finish job is deferred while a service is live, though its presentation is not locked', async () => {
     const dir = tempDir();
     const cfg: Partial<HubConfig> = {
       minFreeBytes: testFloor({}),
@@ -39,6 +39,7 @@ describe('finish later in the library process (HD-5)', () => {
       toolProbe: TEST_TOOLS,
       systemFaces: noSystemFaces,
       paceGraceMs: 200,
+      holdImports: true,
     };
     lp = await createLibraryProcess(cfg, { secret: 's' });
     const s = song('Deck');

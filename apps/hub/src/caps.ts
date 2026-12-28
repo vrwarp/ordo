@@ -49,6 +49,7 @@ export const CLIENT_MESSAGE_CAP: Record<ClientMessage['t'], SessionCap> = {
  */
 export const SERVER_MESSAGE_CAP: Record<ServerMessage['t'], SessionCap> = {
   welcome: 'view',
+  rooms: 'view',
   'time.pong': 'view',
   bye: 'view',
   'live.ack': 'view',

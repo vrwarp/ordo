@@ -279,7 +279,7 @@ describe('the PowerPoint card in the editor', () => {
     expect(text(hidden)).toContain('A hidden slide has no PowerPoint image');
     const live = slideCard({ id: 's', objects: [], pptx: pptx() }, { readOnly: true });
     expect(toggle(live)).toContain('disabled');
-    expect(text(live)).toContain('can be rendered after the service');
+    expect(text(live)).toContain('can be rendered by someone who can change this slide');
     // A picture already drawn can be looked at while live: it writes nothing.
     const liveRef = slideCard(
       { id: 's', objects: [], pptx: pptx({ refMediaId: 'ref' }) },

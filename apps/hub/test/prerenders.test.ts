@@ -13,6 +13,7 @@ import { COLLECT_DELAY_DAYS, Collector } from '../src/collect.ts';
 import { PrerenderStore } from '../src/prerenders.ts';
 import { GIB } from '../src/diskfloor.ts';
 import {
+  deleteForGood,
   byType,
   client,
   connectWs,
@@ -308,18 +309,19 @@ describe('failures, listing, sharing (PP6-PP8)', () => {
     expect(list.failures.map((f) => f.key)).toEqual([key]);
   });
 
-  it('answers 423 to "Make picture again" while the presentation is live-locked (PP6)', async () => {
+  it('makes a picture again during a service, which keeps the file it began with (PP6)', async () => {
     const { ed, op, p, key } = await setup();
-    await put(ed, p.id, key, small());
+    await put(ed, p.id, key, makePng(1920, 1080), 1920);
+    const held = picRows(p.id) as { hash: string }[];
     const pl = await ed.json<{ id: string }>('/playlists', {
       method: 'POST',
       json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
     await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
     const r = await ed.fetch(`/presentations/${p.id}/prerenders/${key}`, { method: 'DELETE' });
-    expect(r.status).toBe(423);
-    expect(((await r.json()) as { error: { message: string } }).error.message).toMatch(/service/i);
-    expect(picRows(p.id)).toHaveLength(1);
+    expect(r.status).toBe(204);
+    expect(picRows(p.id)).toHaveLength(0);
+    for (const x of held) expect((await op.fetch(`/files/${x.hash}`)).status).toBe(200);
   });
 
   it('lists keys with their sizes, the failures and the budget in one answer, at most 5,000 keys, and emits no change (PP7)', async () => {
@@ -403,7 +405,7 @@ describe('failures, listing, sharing (PP6-PP8)', () => {
       json: { reason: 'x' },
     });
     const hash = picRows(p.id)[0]!.hash as string;
-    expect((await ed.fetch(`/presentations/${p.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(ed, `/presentations/${p.id}`);
     expect(picRows(p.id)).toEqual([]);
     expect(keysOf(p.id)).toEqual([]);
     expect(hub!.lib.getFile(hash)).toBeUndefined();
@@ -802,13 +804,13 @@ describe('the budget (BU2-BU4)', () => {
     expect((await listing(ed, a.id)).budget.usedBytes).toBe(0);
     expect((await listing(ed, b.id)).budget.usedBytes).toBe(0);
     // B goes: A has them alone again
-    expect((await ed.fetch(`/presentations/${b.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(ed, `/presentations/${b.id}`);
     expect((await listing(ed, a.id)).budget.usedBytes).toBe(alone);
     // A goes: its picture at once, its slide files only after the days
     const pictureHash = (
       hub.db.prepare(`SELECT hash FROM prerenders WHERE presentation_id = ?`).get(a.id) as { hash: string }
     ).hash;
-    expect((await ed.fetch(`/presentations/${a.id}`, { method: 'DELETE' })).status).toBe(204);
+    await deleteForGood(ed, `/presentations/${a.id}`);
     expect(hub.lib.getFile(pictureHash)).toBeUndefined();
     for (const h of [f.name, ...f.pages.head.pages]) expect(hub.lib.getFile(h), h).toBeDefined();
     const t = { now: Date.UTC(2031, 0, 1) };

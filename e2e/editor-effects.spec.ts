@@ -280,20 +280,16 @@ test('picture shadow from the bar, reflection and shape glow from the panel, Opt
   });
   expect(objs.find((o) => o.id === 'shape')).toMatchObject({ glow: { radius: 28 } });
 
-  // ---- The live lock: the rows and the bar action are disabled; the draft does not change.
+  // ---- Live: the service has a copy of its own, so the rows stay.
   const pl = await apiJson<{ id: string }>(a, 'playlists', {
     post: { name: 'Sunday', items: [{ id: 'it', kind: 'presentation', presentationId: p.id }] },
   });
   await liveEvent(a, { k: 'goLive', playlistId: pl.id });
-  await expect(page.locator('[data-locked-banner]').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('[data-live-banner]').first()).toBeVisible({ timeout: 15_000 });
   await select(page, { id: 'pic', box: PIC });
   await openPanel(page);
   await openPanelGroup(page, 'look');
-  const before = (await editorState(page)).draft;
   await expect(
     page.locator('[data-ed-section="picture-effects"] [data-tile="subtle"]').first(),
-  ).toBeDisabled();
-  // The bar's Effects, where the floating bar shows under the lock, is disabled.
-  await expect(page.locator('[data-bar-action="effects"]:not([disabled])')).toHaveCount(0);
-  expect((await editorState(page)).draft).toEqual(before);
+  ).toBeEnabled();
 });

@@ -618,7 +618,7 @@ export function planPreview(
   return plan;
 }
 
-/** The look an output uses: by id from the config looks, then the resolved playlist's looks, then a fallback. */
+/** The look an output uses: by id from the first list that has it (a running service's own before the settings'). */
 export function resolveLook(lookId: string | undefined, looks: Look[][], fallback: Look): Look {
   for (const list of looks) {
     const l = lookId ? list.find((x) => x.id === lookId) : undefined;

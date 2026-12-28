@@ -12,6 +12,7 @@ import {
   isControl,
   operatorOrigin,
   requestPort,
+  setApiRoom,
   Supervisor,
   windowEndpoint,
 } from '@ordo/client';
@@ -48,6 +49,7 @@ type Snapshot = { view: StageView; fontsVersion: number; linkDown: boolean };
 export class StageHost {
   readonly outputId: string;
   readonly token: string;
+  private readonly room?: string;
   readonly testMode: boolean;
   /**
    * Opened as a lectern (`?view=lectern` when the page loaded): the link's hello says so (protocol
@@ -79,6 +81,8 @@ export class StageHost {
     const env = appEnv();
     this.outputId = env.outputId ?? 'unknown';
     this.token = env.token ?? '';
+    this.room = env.room;
+    setApiRoom(env.room);
     this.testMode = new URLSearchParams(location.search).get('test') === '1';
     this.windowView = new URLSearchParams(location.search).get('view') === 'lectern' ? 'lectern' : undefined;
     this.operatorOrigin = operatorOrigin(env);
@@ -186,6 +190,7 @@ export class StageHost {
       t: 'init',
       outputId: this.outputId,
       token: this.token,
+      ...(this.room ? { room: this.room } : {}),
       testMode: this.testMode,
       ...(this.windowView ? { view: this.windowView } : {}),
       generation,

@@ -13,19 +13,32 @@ import { controller, dispatch } from '../../services/controller.ts';
 import { useLaunch } from '../../services/outputs.ts';
 import { fallbackLink, reconnectScreens } from '../../services/reacquire.ts';
 import { currentRedState, runRedAction } from '../../services/redState.ts';
+import { endServiceText, tellLeftOut, whoseService } from '../../lib/whoseService.ts';
+import { isForgotten, thisRoom, thisRoomId, useThisRoom } from '../../state/room.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
+import { toast } from '../../state/toasts.ts';
 import { setUi } from '../../state/ui.ts';
 import { navigate } from '../../useRoute.ts';
 
 async function endService() {
-  const ok = await confirmDialog(
-    'End service',
-    'Clear every screen and unlock the playlist for editing?',
-    'End service',
-    true,
+  const running = () => useLive.getState().state.resolved?.playlist;
+  const playlist = running();
+  const started = useLive.getState().authority === 'hub' ? await whoseService() : undefined;
+  const { title, text } = endServiceText(
+    playlist?.name,
+    started,
+    useLibrary.getState().data.settings.general,
+    thisRoom()?.name,
   );
-  if (ok) controller()?.endService();
+  if (!(await confirmDialog(title, text, 'End service', true))) return;
+  // While the question was open somebody ended it and went live with another: that one was not meant.
+  if (running() && running()?.id !== playlist?.id) {
+    toast(`Not ended: “${running()?.name}” is live now.`, 'warn');
+    return;
+  }
+  controller()?.endService();
+  if (started?.id) void tellLeftOut(started.id);
 }
 
 /**
@@ -48,6 +61,11 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
     setSlot(inline ? document.getElementById('nav-live-slot') : null);
   }, [inline]);
 
+  const room = useThisRoom()?.name;
+  const forgotten = isForgotten(room ? live.rooms.find((l) => l.room === thisRoomId()) : undefined, now);
+  const inRoom = room ? ` in ${room}` : '';
+  const launchName = room ? `Launch the screens of ${room}` : 'Launch screens';
+
   const s = live.state;
   const isLive = s.mode === 'live';
   const status = hubStatus(live);
@@ -57,7 +75,8 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
   const hubDot = noHub ? (live.held ? 'amber' : 'green') : status.dot;
   const hubText = noHub ? (live.held ? 'Demo · Live' : 'Demo mode') : status.text;
   const cache = cacheSummary(Object.values(live.health), live.ownCache.total ? live.ownCache : undefined);
-  const tone = fallback || (isLive && !live.hubConnected) ? 'amber' : '';
+  const tone =
+    (fallback && !(live.alone && live.hubConnected)) || (isLive && !live.hubConnected) ? 'amber' : '';
   // Windows this tab can reach, out of those known to exist: without a handle the fallback bus cannot reach a
   // window. While this PC runs the service no hub reports them, so the ones launched from this browser session
   // count (`fallbackLink`).
@@ -75,11 +94,22 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
   const launchKey = keyOf(keymap, 'launchOutputs');
   const relaunchKey = keyOf(keymap, 'relaunchOutputs');
   const relaunchTitle = withKey('Close every screen and open it again', relaunchKey);
-  const endTitle = isLive ? 'Clear every screen and end the service' : 'No service is live';
+  const endTitle = isLive ? `Clear every screen and end the service${inRoom}` : `No service is live${inRoom}`;
   const clock = <span className="clock">{formatClock(now, general.timeZone, general.clock24h)}</span>;
 
   const tags = (
     <>
+      {forgotten && (
+        <button
+          type="button"
+          className="tag amber"
+          data-forgotten
+          onClick={() => void endService()}
+          title="Did somebody forget to end it?"
+        >
+          Live for more than 12 hours: end it?
+        </button>
+      )}
       {notes.length > 0 && (
         <button
           type="button"
@@ -164,6 +194,7 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
           <span className="bezel-sep" aria-hidden="true" />
           <span className={`bezel-tally ${isLive ? 'live' : 'idle'}`}>
             <span className={`dot sm ${isLive ? 'red' : 'grey'}`} />
+            {room && <b data-live-room>{room}: </b>}
             {isLive ? 'ON AIR' : 'Not live'}
           </span>
         </div>
@@ -209,13 +240,13 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
               { ariaLabel: 'Launch screens' },
             );
           }}
-          title={`${withKey('Open the screens that are not open yet', launchKey)}. Right-click to relaunch.`}
-          aria-label="Launch screens"
+          title={`${withKey(`Open the screens${room ? ` of ${room}` : ''} that are not open yet`, launchKey)}. Right-click to relaunch.`}
+          aria-label={launchName}
         >
           <span className="nav-mode-ico">
             <Icon name="external" size={16} />
           </span>
-          <span className="nav-mode-lbl">Launch</span>
+          <span className="nav-mode-lbl nav-launch-lbl">{room ? `Launch ${room}` : 'Launch'}</span>
         </button>
       </div>,
       slot,
@@ -230,6 +261,7 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
           data-live-status={isLive ? 'live' : 'idle'}
         >
           <span className={`dot sm ${isLive ? 'red' : 'grey'}`} />
+          {room && <b data-live-room>{room}: </b>}
           {isLive ? 'ON AIR' : 'Not live'}
         </span>
         {s.resolved?.playlist.name && (
@@ -262,8 +294,8 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
           disabled={launch.busy}
           data-launch
           onClick={() => dispatch({ id: 'launchOutputs' })}
-          title={withKey('Open the screens that are not open yet', launchKey)}
-          aria-label="Launch screens"
+          title={withKey(`Open the screens${room ? ` of ${room}` : ''} that are not open yet`, launchKey)}
+          aria-label={launchName}
         >
           <Icon name="external" size={12} />
           Launch

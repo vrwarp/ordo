@@ -1,15 +1,10 @@
 import { api } from '@ordo/client';
-import { ROUTES, type Settings } from '@ordo/protocol';
+import { ROUTES, type Settings, type SettingsKey } from '@ordo/protocol';
 import { create } from 'zustand';
 import type { CoreToMain, LibKey, LibOp } from '../core/protocol.ts';
-import {
-  applyLibOp,
-  applyLibPatch,
-  EMPTY_SETTINGS,
-  emptyLibrary,
-  withDefaults,
-} from '../core/libraryStore.ts';
+import { applyLibOp, applyLibPatch, emptyLibrary, withDefaults } from '../core/libraryStore.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
+import { keepComputer, onThisComputer, settingsHere } from './computer.ts';
 
 /**
  * The main thread's read model of the library (design/25). The core worker owns the library: the hub
@@ -54,7 +49,7 @@ export function applyCoreLibrary(m: Extract<CoreToMain, { t: 'lib' }>): void {
   if (m.full) {
     const { data, source } = m.full;
     useLibrary.setState({
-      data: { ...data, settings: withDefaults(data.settings) },
+      data: { ...data, settings: settingsHere(withDefaults(data.settings)) },
       loaded: source !== 'none' || useLibrary.getState().loaded,
       attempted: true,
       source,
@@ -65,7 +60,10 @@ export function applyCoreLibrary(m: Extract<CoreToMain, { t: 'lib' }>): void {
   }
   if (m.patch) {
     const st = useLibrary.getState();
-    const data = applyLibPatch(st.data, m.patch);
+    const data = applyLibPatch(
+      st.data,
+      m.patch.settings ? { ...m.patch, settings: settingsHere(m.patch.settings) } : m.patch,
+    );
     useLibrary.setState({
       data,
       rev: m.rev,
@@ -86,7 +84,9 @@ export function loadLibrary(): void {
 
 function local(op: LibOp): void {
   sink?.(op);
-  useLibrary.setState((s) => ({ data: applyLibOp(s.data, op), localRev: s.localRev + 1 }));
+  const here =
+    op.k === 'settings' ? { ...op, value: onThisComputer(op.key, op.value as Settings[SettingsKey]) } : op;
+  useLibrary.setState((s) => ({ data: applyLibOp(s.data, here), localRev: s.localRev + 1 }));
 }
 
 export function upsertLocal<K extends LibKey>(key: K, entity: LibraryData[K][number]): void {
@@ -101,14 +101,42 @@ export function settings(): Settings {
   return useLibrary.getState().data.settings;
 }
 
-/** PUT one settings document and update the local copy (and the core's). */
-export async function saveSettings<K extends keyof Settings>(key: K, value: Settings[K]): Promise<void> {
-  const res = await api<Settings[K] | undefined>(`${ROUTES.settings}/${key}`, { method: 'PUT', json: value });
-  local({ k: 'settings', key, value: settingsResult(key, value, res) });
+/** A settings document as the hub has just answered it. */
+export function takeSettings<K extends SettingsKey>(key: K, value: Settings[K]): void {
+  local({ k: 'settings', key, value });
+}
+
+/**
+ * Save the change from `base` to `value` of one settings document, and update the local copy (and the core's). The hub
+ * puts the change into what it holds now, so what somebody else saved meanwhile stays (`mergeById`). What belongs to this
+ * computer is kept by it (state/computer.ts).
+ */
+export async function saveSettings<K extends SettingsKey>(
+  key: K,
+  value: Settings[K],
+  base: Settings[K] = settings()[key],
+): Promise<void> {
+  const save = keepComputer(key, value, base);
+  if (!save) {
+    // All of it was this computer's own: the hub hears nothing.
+    useLibrary.setState((s) => ({
+      data: {
+        ...s.data,
+        settings: { ...s.data.settings, [key]: onThisComputer(key, s.data.settings[key]) },
+      },
+      localRev: s.localRev + 1,
+    }));
+    return;
+  }
+  const res = await api<Settings[K] | undefined>(`${ROUTES.settings}/${key}`, {
+    method: 'PATCH',
+    json: save,
+  });
+  local({ k: 'settings', key, value: settingsResult(key, save.value, res) });
 }
 
 /** The hub may answer a settings PUT with the document, the whole settings, or nothing. */
-function settingsResult<K extends keyof Settings>(key: K, sent: Settings[K], res: unknown): Settings[K] {
+function settingsResult<K extends SettingsKey>(key: K, sent: Settings[K], res: unknown): Settings[K] {
   if (!res || typeof res !== 'object' || res instanceof Blob) return sent;
   const r = res as Record<string, unknown>;
   if (!Array.isArray(res) && 'looks' in r && 'outputs' in r && key in r) return r[key] as Settings[K];

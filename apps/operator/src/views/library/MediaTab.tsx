@@ -9,7 +9,6 @@ import { DELETED_PRESET, shouldShowMidiUi } from '../../components/MidiTriggerPi
 import { useCoarsePointer } from '../../components/pointer.ts';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
-import { useLiveMediaIds } from '../../hooks.ts';
 import { accessTo, isShared, mayEdit, mayManage } from '../../lib/access.ts';
 import { movesNote } from '../../lib/generated.ts';
 import {
@@ -34,16 +33,16 @@ import {
   UploadProgress,
   uploadFiles,
 } from './mediaShared.tsx';
+import { KEPT_30, saidTrashed } from '../../services/trash.ts';
+import { MediaHistory } from './MediaHistory.tsx';
 import type { MediaTrimDialog as MediaTrimDialogType } from './MediaTrimDialog.tsx';
 
-const LIVE = 'A service is running with it. It can be changed after the service.';
 const LIGHTING_HINT = 'Fires when this is the background of a slide.';
 
 export function MediaTab() {
   const lib = useLibrary((s) => s.data);
   const coarse = useCoarsePointer();
   const { audio } = lib.settings;
-  const locked = useLiveMediaIds();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<'' | Media['kind']>('');
@@ -92,7 +91,9 @@ export function MediaTab() {
     const users = presentationsUsing(m.id, lib.presentations);
     const lists = playlistsUsing(m.id, lib.playlists);
     const used = users.length + lists.length > 0;
-    const ask = used ? mediaInUseText(m.name, users, lists) : `Delete “${m.name}”?`;
+    const ask = used
+      ? mediaInUseText(m.name, users, lists)
+      : `Delete “${m.name}”?${m.state === 'ready' && !DEMO ? ` ${KEPT_30}` : ''}`;
     if (!(await confirmDialog('Delete media', ask, 'Delete', true))) return;
     const remove = (force: boolean) => api(`/media/${m.id}${force ? '?force=1' : ''}`, { method: 'DELETE' });
     try {
@@ -105,6 +106,7 @@ export function MediaTab() {
         await remove(true);
       }
       removeLocal('media', m.id);
+      if (m.state === 'ready') void saidTrashed(m.id, m.name);
     } catch (e) {
       toast(`Could not delete: ${errorText(e)}`, 'error');
     }
@@ -184,10 +186,7 @@ export function MediaTab() {
           ? [{ kind: 'separator' as const }, { label: 'Try again', onSelect: () => tryAgain(m) }]
           : []),
         ...(mayDel
-          ? [
-              { kind: 'separator' as const },
-              { label: 'Delete…', danger: true, disabled: locked.has(m.id), onSelect: () => void del(m) },
-            ]
+          ? [{ kind: 'separator' as const }, { label: 'Delete…', danger: true, onSelect: () => void del(m) }]
           : []),
       ],
       { ariaLabel: `${m.name} media actions` },
@@ -524,8 +523,7 @@ export function MediaTab() {
                     <button
                       type="button"
                       className="small"
-                      disabled={locked.has(selected.id) || selected.state === 'processing'}
-                      title={locked.has(selected.id) ? LIVE : undefined}
+                      disabled={selected.state === 'processing'}
                       onClick={() => {
                         setTrimming(selected);
                         if (!TrimDialogComp) {
@@ -626,14 +624,9 @@ export function MediaTab() {
                 </button>
               )}
               <span className="spacer" />
+              {selMay.edit && !DEMO && <MediaHistory key={selected.id} media={selected} />}
               {selMay.del && (
-                <button
-                  type="button"
-                  className="danger small"
-                  disabled={locked.has(selected.id)}
-                  title={locked.has(selected.id) ? LIVE : undefined}
-                  onClick={() => void del(selected)}
-                >
+                <button type="button" className="danger small" onClick={() => void del(selected)}>
                   <Icon name="trash" size={12} />
                   Delete
                 </button>

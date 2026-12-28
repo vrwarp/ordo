@@ -175,7 +175,8 @@ export class RefIndex {
   /**
    * Whether anything the hub keeps names this file (design/29 data model, "what is a name"): (a) an interval that
    * reaches a kept revision of some presentation, (b) a head named by (a) that has it as a page or in its uses, or
-   * (c) a picture row (unless `pictures` is false), or (d) a person's draft, itself or by a head (design/28 §17.4).
+   * (c) a picture row (unless `pictures` is false), (d) a person's draft, itself or by a head (design/28 §17.4), or (e) the
+   * record of a service that showed it (services.ts).
    * The current presentations' own JSON is asked by `Library.fileReferenced`.
    */
   referenced(hash: string, opts: { pictures?: boolean } = {}): boolean {
@@ -192,6 +193,7 @@ export class RefIndex {
     ).get(like);
     if (uses) return true;
     if (this.inDraft(hash, like)) return true;
+    if (this.q(`SELECT 1 FROM pinned_files WHERE hash = ? LIMIT 1`).get(hash)) return true;
     if (opts.pictures === false) return false;
     return !!this.q(`SELECT 1 FROM prerenders WHERE hash = ? LIMIT 1`).get(hash);
   }
