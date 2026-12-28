@@ -166,7 +166,13 @@ export class StageLinkCore {
     link.on('library', (m) => {
       if (m.changes.some((c) => c.kind === 'settings' || c.kind === 'font')) void this.loadConfig();
     });
-    link.hub.on('welcome', () => void this.loadConfig());
+    link.hub.on('welcome', () => {
+      void this.loadConfig();
+      this.deps.post({ t: 'hubHere' });
+    });
+    link.on('rtc', (m) => {
+      if (m.pair && m.from === 'operator') this.deps.post({ t: 'pair', pair: m.pair });
+    });
     link.hub.on('bye', (m) => {
       this.diagLog(`hub said bye: ${m.reason}`);
       // Inside a worker HubConnection cannot reload the page: the host does.
@@ -461,6 +467,7 @@ export class StageLinkCore {
       title: this.config?.output.name,
       clockOffset: this.clock.offset,
       clockFallback: this.clock.fallback,
+      clockFar: this.clock.fallback ? this.clock.far : 0,
     });
     const sig = viewSignature(view);
     if (sig === this.lastViewSig) return;

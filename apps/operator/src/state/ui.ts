@@ -14,6 +14,8 @@ export type UiState = {
   thumbSize: number;
   libraryFolderId?: string | null;
   showDiagnostics: boolean;
+  /** "Find a song or a verse" is open on the Live page. */
+  finding?: boolean;
   /** Master gain before mute, to restore on unmute. */
   unmuteDb?: number;
   recentMessages: string[];
@@ -52,7 +54,7 @@ useUi.subscribe((s) => {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try {
-      const { scrollToItem: _, ...persistable } = s;
+      const { scrollToItem: _, finding: _f, ...persistable } = s;
       localStorage.setItem(KEY, JSON.stringify(persistable));
     } catch {
       /* ignore */

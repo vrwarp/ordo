@@ -93,7 +93,7 @@ export function securityHeaders(
   } else if (app === 'operator') {
     h['Cross-Origin-Opener-Policy'] = 'same-origin-allow-popups';
     h['Permissions-Policy'] =
-      'hid=(self), midi=(self), window-management=(self), fullscreen=(self), microphone=(self), speaker-selection=(self), camera=(), geolocation=(), payment=(), usb=()';
+      'hid=(self), midi=(self), window-management=(self), fullscreen=(self), microphone=(self), speaker-selection=(self), camera=(self), geolocation=(), payment=(), usb=()';
   } else if (app === 'output') {
     // Decks lays a show over its own page (services/show.ts `fillScreen`): this page in a frame, of its own origin only.
     h['Content-Security-Policy'] = h['Content-Security-Policy']!.replace(
@@ -109,8 +109,9 @@ export function securityHeaders(
     h['Permissions-Policy'] =
       'fullscreen=(self), screen-wake-lock=(self), window-management=(self), autoplay=(self), speaker-selection=(self), microphone=(self), camera=(), geolocation=(), payment=(), usb=(), hid=(), midi=()';
   } else {
+    // The camera reads the code that introduces an iPad and the booth to each other without a hub (design/42 step 12).
     h['Permissions-Policy'] =
-      'screen-wake-lock=(self), fullscreen=(self), camera=(), microphone=(), geolocation=(), payment=(), usb=(), hid=(), midi=()';
+      'screen-wake-lock=(self), fullscreen=(self), camera=(self), microphone=(), geolocation=(), payment=(), usb=(), hid=(), midi=()';
   }
   return h;
 }

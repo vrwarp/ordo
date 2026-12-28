@@ -80,6 +80,7 @@ export function PlaylistsBrowser({
   onDuplicate,
   onDelete,
   onPast,
+  onReady,
 }: {
   playlists: readonly Playlist[];
   folders?: readonly Folder[];
@@ -94,6 +95,7 @@ export function PlaylistsBrowser({
   onDuplicate: (p: Playlist) => void;
   onDelete: (p: Playlist) => void;
   onPast?: () => void;
+  onReady?: () => void;
 }) {
   const [q, setQ] = useState('');
   const [newName, setNewName] = useState('');
@@ -381,6 +383,13 @@ export function PlaylistsBrowser({
           <button type="button" className="ghost small" onClick={() => filing.create()}>
             <Icon name="folder" size={12} />
             New folder…
+          </button>
+        )}
+
+        {onReady && (
+          <button type="button" className="ghost small" data-open-ready onClick={onReady}>
+            <Icon name="check" size={12} />
+            Run without the hub…
           </button>
         )}
 

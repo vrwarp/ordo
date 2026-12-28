@@ -40,7 +40,7 @@ const PlanTile = memo(function PlanTile({
       ...(tile.presentationId ? { presentationId: tile.presentationId } : {}),
       media,
       bg: bg ? stillHash(media(bg)) : undefined,
-      width: 180,
+      width: 240,
     },
     Boolean(tile.slide),
   );

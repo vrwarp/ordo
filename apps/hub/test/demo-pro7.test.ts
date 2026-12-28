@@ -7,9 +7,14 @@ import {
   type Pro7List,
   proPlaylist,
 } from '../../../packages/importers/src/pro7-file.test-util.ts';
-import { importAgain, NOTHING_KEPT, withFolder, withoutFolder } from '../../demo/src/pro7.ts';
+import {
+  importAgain,
+  NOTHING_KEPT,
+  withFolder,
+  withoutFolder,
+} from '../../../packages/local-hub/src/pro7.ts';
 
-/** The browser demo's own importing again and folders (apps/demo/src/pro7.ts) do what the hub's do. */
+/** The browser demo's own importing again and folders (packages/local-hub/src/pro7.ts) do what the hub's do. */
 
 const song = (line: string): Pro7Doc => ({
   id: 'SONG',

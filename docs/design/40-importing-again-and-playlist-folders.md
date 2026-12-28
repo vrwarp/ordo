@@ -147,7 +147,7 @@ playlist got a new version, and nothing was added. The same with `pro7_imports` 
   into the trash and back with it. A hub from before this ignores the table.
 - **`POST /import/pro7`** takes `existing: 'keep' | 'overwrite'`, as a form field or in the JSON body. **Absent means `keep`**: today's
   behaviour loses things, so nobody should get it by not asking.
-- **`ImportTab.tsx`**, `lib/pptxImport.ts`: the choice and the card's line. **`apps/demo/src/pro7.ts`**: the same in the browser.
+- **`ImportTab.tsx`**, `lib/pptxImport.ts`: the choice and the card's line. **`packages/local-hub/src/pro7.ts`**: the same in the browser.
 - With accounts, a presentation that a person has taken over is still never touched. The church's copy beside it gets a lasting id
   (`…-again-2`, as playlists have) in place of a random one, so it is no longer added anew by each import.
 

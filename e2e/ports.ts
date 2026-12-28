@@ -518,6 +518,38 @@ export const PORT_TABLE = {
     what: '0 webkit-iphone, 1 chromium-android (a hub each)',
   },
   history: { offset: 754, count: 1, spec: 'history.spec.ts', what: 'hub' },
+  // Without the hub (design/42): a hub and the network in front of it for each test (`venue.ts`).
+  'venue-services': {
+    offset: 903,
+    count: 20,
+    spec: 'venue-services.spec.ts',
+    what: '2k the network, 2k+1 hub',
+  },
+  'venue-laptop': { offset: 775, count: 16, spec: 'venue-laptop.spec.ts', what: '2k the network, 2k+1 hub' },
+  'venue-ready': { offset: 791, count: 8, spec: 'venue-ready.spec.ts', what: '2k the network, 2k+1 hub' },
+  'venue-content': {
+    offset: 799,
+    count: 24,
+    spec: 'venue-content.spec.ts',
+    what: '2k the network, 2k+1 hub',
+  },
+  'venue-spare': { offset: 823, count: 6, spec: 'venue-spare.spec.ts', what: '2k the network, 2k+1 hub' },
+  'venue-running': {
+    offset: 829,
+    count: 16,
+    spec: 'venue-running.spec.ts',
+    what: '2k the network, 2k+1 hub',
+  },
+  'venue-ipad': { offset: 845, count: 8, spec: 'venue-ipad.spec.ts', what: '2k the network, 2k+1 hub' },
+  'retreat-weekend': {
+    offset: 853,
+    count: 4,
+    spec: 'retreat-weekend.spec.ts',
+    what: '2k the network, 2k+1 hub',
+  },
+  'venue-home': { offset: 857, count: 8, spec: 'venue-home.spec.ts', what: '2k the network, 2k+1 hub' },
+  'venue-files': { offset: 897, count: 6, spec: 'venue-files.spec.ts', what: '2k the network, 2k+1 hub' },
+  journeys: { offset: 865, count: 32, spec: 'journeys.spec.ts', what: '2k the network, 2k+1 hub' },
   'music-playlists': { offset: 766, count: 1, spec: 'music-playlists.spec.ts', what: 'hub' },
   'guest-decks': { offset: 767, count: 1, spec: 'guest-decks.spec.ts', what: 'hub' },
 } as const satisfies Record<string, Row>;

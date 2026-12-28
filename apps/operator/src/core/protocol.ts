@@ -13,6 +13,8 @@ import type { Action, KeyFace } from '@ordo/surfaces';
 import type { AccessKind, LibraryData } from '../lib/libraryData.ts';
 import type { Authority, Reconcile } from '../lib/liveCore.ts';
 import type { SearchDoc } from '../lib/search.ts';
+import type { Ready } from './ready.ts';
+import type { SavedHere, WaitingItem } from './waiting.ts';
 
 /**
  * Messages between the operator's main thread (host: React, keys, HID/MIDI, window handles) and its core
@@ -32,6 +34,8 @@ export type CallName =
   | 'goToSection'
   | 'clear'
   | 'goLive'
+  /** Something new in the running service, and shown at once if asked (design/42 steps 7 and 8). */
+  | 'take'
   | 'endService'
   | 'startShow'
   | 'updateShow'
@@ -46,6 +50,17 @@ export type CallName =
   | 'media'
   | 'music'
   | 'resolveConflict'
+  /** End the hub's copy of a service that ended here, or follow it (`ended-used`). */
+  | 'resolveEnded'
+  /** A change the hub left out: take ours all the same, or let theirs be (`WaitingItem.left`). */
+  | 'decideWaiting'
+  /** Fixes an older version kept in the page's storage. */
+  | 'oldFixes'
+  /** What the sessions to come lack here; and get it. */
+  | 'readyLook'
+  | 'readyGet'
+  /** Send what waits for the hub now. */
+  | 'sendHome'
   | 'activateFallback'
   /** Go live from this PC with the hub unreachable (design/17 "Going live without the hub"). */
   | 'goLiveLocal'
@@ -149,6 +164,9 @@ export type CoreHome = {
   guest?: boolean;
 };
 
+/** `file`: packed; `missing`: files it does not have. `error`: why it could not be, and nothing was changed. */
+export type WeekendAnswer = { sessions?: string[]; file?: Blob; missing?: number; error?: string };
+
 export type MainToCore =
   | ({
       t: 'init';
@@ -173,12 +191,20 @@ export type MainToCore =
   /** Legacy path: a port the main thread bridges to window.postMessage for a window without a port. */
   | { t: 'bus.relay'; outputId: string; port: MessagePort }
   | { t: 'bus.drop'; outputId: string }
+  /** A paired iPad's connection (design/42 step 12): it hears what the windows hear, and says nothing but how it is. */
+  | { t: 'bus.peer'; device: string; port: MessagePort }
+  | { t: 'bus.peerGone'; device: string }
   /** Main-thread watchdog tick (every 250 ms). */
   | { t: 'tick'; at: number; hidden?: boolean }
   | { t: 'lib.op'; op: LibOp }
   | { t: 'lib.seed'; snapshot: import('@ordo/protocol').LibrarySnapshot }
   | { t: 'lib.reload' }
   | { t: 'search'; reqId: number; q: string; f: SearchFilter }
+  /** Saved here while the hub is away; answered (`saved`) once it is written down. */
+  | { t: 'save'; reqId: number; saves: SavedHere[] }
+  /** The weekend in one file, for a stick; and one that another laptop saved (design/42 step 6). */
+  | { t: 'weekend.pack'; reqId: number }
+  | { t: 'weekend.open'; reqId: number; file: Blob }
   | { t: 'deck.key'; reqId: number; face: KeyFace; w: number; h: number }
   | { t: 'deck.strip'; reqId: number; title: string; sub: string; w: number; h: number }
   | { t: 'budget.reset'; kind: string }
@@ -274,11 +300,17 @@ export type ViewModelMsg = {
   rooms?: RoomLive[];
   budgets?: BudgetRow[];
   stats?: CoreStats;
+  /** What this computer has for the sessions to come (`ready.ts`). */
+  ready?: Ready;
+  /** What was done here and the hub has not got yet, or got lately. Posted when it changes. */
+  waiting?: WaitingItem[];
   /** Playlists downloaded (or downloading) for offline use, by playlist id. */
   offline?: Record<string, OfflineEntry>;
 };
 
 export type UiEvent =
+  /** A service that ended here goes on at the hub, used by somebody since; without `open` nothing is left to decide. */
+  | { k: 'endedUsed'; open?: true; playlist?: string }
   | { k: 'clearAllUntil'; until?: number }
   /** A hand-back conflict to decide; without `open` the dialog is closed (nothing left to decide). */
   | { k: 'conflict'; open?: true; hubPlaylist?: string; localPlaylist?: string }
@@ -307,6 +339,8 @@ export type CoreToMain =
   | { t: 'hub'; e: 'auth'; reason: 'unauthorized' | 'forbidden' }
   | { t: 'rtc'; m: RtcSignalIn }
   | { t: 'search.res'; reqId: number; hits: SearchHit[] }
+  | { t: 'weekend'; reqId: number; answer: WeekendAnswer }
+  | { t: 'saved'; reqId: number }
   | { t: 'deck.res'; reqId: number; px: Uint8ClampedArray | null }
   /** The window's bus has been silent: offer it a fresh port. */
   | { t: 'bus.need'; outputId: string };

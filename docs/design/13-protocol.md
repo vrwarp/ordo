@@ -225,6 +225,8 @@ meaning changed.
 
 ## Program view signaling
 
+The same message carries `pair` between Booth and a stage page that is introduced to it (design/42 step 12): `here`, `who`, `offer`, `answer`, `forget`.
+
 Operator sends `rtc.signal` to each output with an SDP offer for a receive-only video
 transceiver; outputs answer with a track from `canvas.captureStream(10)` scaled to
 320x180 through a second small canvas. ICE candidates are host candidates only (one PC).

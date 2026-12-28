@@ -277,6 +277,32 @@ export class Trash {
     );
   }
 
+  /**
+   * Somebody wants this one back (a change made without the hub, design/42 step 9): out of the trash, also when it went with
+   * its folder, which stays there. False: it is not in the trash. Who may not restore it is told that it is gone.
+   */
+  back(by: Asker, kind: Kind, id: string): boolean {
+    const { db } = this.lib;
+    return writeTx(db, () => {
+      const it = this.q<Kept & { entry: string }>(
+        `SELECT * FROM trash_items WHERE kind = ? AND id = ?`,
+        kind,
+        id,
+      )[0];
+      if (!it) return false;
+      const from = this.need(by.viewer, it.entry, 'team');
+      let { entry } = it;
+      if (from.item !== id) {
+        entry = randomUUID();
+        const own = { ...from, id: entry, kind, item: id, place: it.owner, extra: null };
+        insert(db, 'trash', own as unknown as Record<string, unknown>);
+        db.prepare(`UPDATE trash_items SET entry = ? WHERE kind = ? AND id = ?`).run(entry, kind, id);
+      }
+      this.restore(by, entry);
+      return true;
+    });
+  }
+
   /** POST /trash/:id/restore. `reload`: people who are in a team again. */
   restore(by: Asker, id: string): { row: Pick<TrashRow, 'kind' | 'item' | 'name'>; reload: string[] } {
     const { lib } = this;

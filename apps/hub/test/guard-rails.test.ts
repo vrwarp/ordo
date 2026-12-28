@@ -330,7 +330,7 @@ describe('what was changed live', () => {
       ],
     };
     for (let i = 0; i < 2; i++)
-      expect(await code(a.fetch('/service-fixes', { method: 'POST', json }))).toBe(204);
+      expect(await code(a.fetch('/service-fixes', { method: 'POST', json }))).toBe(200);
     expect(words(hub.lib.presentations.must(p.id), 1)).toBe('offline');
     expect(hub.lib.presentations.must(p.id).rev).toBe(p.rev + 1);
     expect(hub.lib.playlists.must(sunday.id)).toMatchObject({

@@ -1,5 +1,5 @@
 /** design/41: the hub's part in the music of a loop. */
-import { type Media, type MusicPlaylist, newId } from '@ordo/domain';
+import { type Media, type MusicPlaylist, newId, type PlaylistItem } from '@ordo/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { login, OPERATE_PIN, sleep, startHub, type TestHub } from './helpers.ts';
 
@@ -93,6 +93,21 @@ describe('music playlists', () => {
     await save([music], [{ ...music, songs: [music.songs[0]!] }]);
     send({ k: 'music.next', at: Date.now() + 5 });
     expect(song(h)).toBe(songs[1]!.id);
+  });
+
+  it('a loop added to the running service brings its songs, and the song that plays goes on', async () => {
+    const { h, songs, music, start, send } = await setup(60_000);
+    start();
+    const was = h.live.state.audio.content!;
+    const loop = h.live.state.resolved!.playlist.items[0]! as Extract<PlaylistItem, { kind: 'loop' }>;
+    const { music: _songs, ...bare } = loop;
+    const item = { ...bare, id: 'after', entries: [{ ...loop.entries[0]!, id: 'after-1' }] };
+    const playlistId = h.live.state.resolved!.playlist.id;
+    send({ k: 'goLive', playlistId, take: { items: [{ item, after: loop.id }] } });
+    expect(h.live.state.audio.content).toMatchObject(was);
+    expect(h.live.state.resolved!.playlist.items[1]).toMatchObject({ id: 'after', music: { id: music.id } });
+    send({ k: 'go', cueIndex: 1, at: Date.now() + 5 });
+    expect(h.live.state.audio.content).toMatchObject({ mediaId: songs[0]!.id, fromCue: 1 });
   });
 
   it('two people’s changes to one music playlist both stay', async () => {

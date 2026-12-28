@@ -31,7 +31,7 @@ function entries(): Record<string, string>[] {
 describe('nightly 4K stress entry (C2 track M)', () => {
   it('runs arms N, J and K at 3840 with ARMS_MOVING, ARMS_WORDART and ARMS_SHARED on two CPUs, as a gate', () => {
     const all = entries();
-    expect(all.map((e) => e.hub)).toEqual(['lo', 'no-lo', 'no-lo-4k-stress']);
+    expect(all.map((e) => e.hub)).toEqual(['lo', 'no-lo', 'no-lo-4k-stress', 'retreat']);
     const stress = all.find((e) => e.hub === 'no-lo-4k-stress')!;
     expect(stress).toEqual({
       hub: 'no-lo-4k-stress',

@@ -88,6 +88,7 @@ import { clearExifOrientation, pictureHeader } from './pptx-pictures.ts';
 import { METAFILE_DECK_LIMITS, metafileHeader, metafilesToDraw } from './pptx-metafiles.ts';
 import { ImportLog, logSafe } from './pptx-report.ts';
 import { extrasOf, PPTX_IMPORT_LIMITS, type SceneScan, type SceneSlideExtra, scanDeck } from './pptx-scan.ts';
+import { ClipPlan, type ClipSource } from './pptx-clips.ts';
 import { sha256Blob } from './sha256.ts';
 import { BoundedZip, zipSource } from './zip-bounded.ts';
 
@@ -716,12 +717,14 @@ export type AssembleOptions = {
   deckHash?: string;
   /** The families the library covers (the demo's, the harness's); absent: none. */
   libraryFamilies?: Iterable<string>;
+  /** Where the clips go (design/42 step 4); absent: they are left out, and their posters stay. */
+  clips?: (zip: BoundedZip) => ClipSource | Promise<ClipSource>;
 };
 
 /**
  * Version 1 from a client scene, with the import core (see the module comment): the same drafts, budgets,
  * provenance and assembly as the hub's; the pictures the kept slides use are read whole (bounded) and keyed
- * `pptxmedia:<n>` for the caller to store; clips are left out (their posters stay); bakes show their source.
+ * `pptxmedia:<n>` for the caller to store; clips go where `clips` says; bakes show their source.
  */
 export async function assemblePptxScene(
   parse: Pick<PptxSceneParse, 'scene' | 'zip'>,
@@ -784,12 +787,37 @@ export async function assemblePptxScene(
   const drafts = core.drafts(scene.listed, converted, scene.scan);
   core.cutWarnings(drafts);
   const simplified = core.budget(drafts);
-  // Clips: not imported by a client assembly (the hub ingests them): each use left out, its poster kept.
-  for (const d of drafts) {
-    for (const c of d.clips ?? [])
-      if (wanted(c, d.cls === 'picture')) unplace({ slide: d.slide, picture: d.cls === 'picture' }, c);
-    sweep(d.slide);
+  const title = logSafe(o.fileName.replace(/\.[^.]+$/, ''), 300) || 'PowerPoint';
+  let clipIds: ReadonlySet<string> = new Set();
+  if (o.clips) {
+    const plan = new ClipPlan(await o.clips(zip), {
+      title,
+      limit: L.clips,
+      done: [],
+      save: () => undefined,
+      warn: (msg) => core.warn('clip', msg),
+      info: (msg) => log.add('info', msg),
+    });
+    await plan.apply(
+      drafts
+        .filter((d) => d.clips?.length)
+        .map((d) => ({
+          index: d.ref.index,
+          slide: d.slide,
+          clips: d.clips!,
+          picture: d.cls === 'picture',
+          notes: d.notes,
+        })),
+    );
+    clipIds = plan.used;
   }
+  // Nowhere to store them (a check of a deck): each use left out, its poster kept.
+  else
+    for (const d of drafts) {
+      for (const c of d.clips ?? [])
+        if (wanted(c, d.cls === 'picture')) unplace({ slide: d.slide, picture: d.cls === 'picture' }, c);
+      sweep(d.slide);
+    }
   // The pictures the kept slides use, read whole within the bounds, keyed by part.
   const used = new Set<string>();
   for (const d of drafts) {
@@ -816,7 +844,6 @@ export async function assemblePptxScene(
     }
   const drawnParts = new Set(scene.metafiles ?? []);
   let extraBytes = 0;
-  const title = logSafe(o.fileName.replace(/\.[^.]+$/, ''), 300) || 'PowerPoint';
   const pictures = new Map<string, PptxClientPicture>();
   const stored = new Map<string, string>();
   let total = 0;
@@ -892,7 +919,7 @@ export async function assemblePptxScene(
     slideRect: scene.slideRect,
     scan: scene.scan,
     hasAlpha: (key) => !!byKey.get(key)?.hasAlpha,
-    clipIds: new Set(),
+    clipIds,
     libraryFamilies: o.libraryFamilies ?? [],
   });
   const p = built.p;

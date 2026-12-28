@@ -82,6 +82,11 @@ export type SetupReq = { operatePin: string; editPin: string };
  */
 export const HEADER_CLIENT = 'x-ordo';
 /**
+ * The id of a change that was made while the hub was away (design/42 §5): sent twice, taken once. With it,
+ * `?atLeast=<rev>` asks for a version no lower than the one the computer has it as.
+ */
+export const HEADER_CHANGE = 'x-ordo-change';
+/**
  * Which room a request is for (design/39 §8), or `?room=` where a browser sets no header (a socket, a file, an output's
  * link). None is the first room, so what was set up before there were rooms goes on working. A room that is gone is refused.
  */

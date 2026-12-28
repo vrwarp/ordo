@@ -43,7 +43,9 @@ describe('degraded summary', () => {
     const s = summarizeDegraded(r, cues);
     expect(s.service).toEqual(['cached copy from 09:12 UTC']);
     expect(s.cues.map((c) => c.label)).toEqual(['Verse 1: Amazing grace', 'How sweet', 'slide 10']);
-    expect(degradedKey(r)).toBe('m1:5');
+    // The same lines after something else was taken into the service are the same warning.
+    expect(degradedKey(r)).not.toBe('');
+    expect(degradedKey({ ...r, manifestId: 'm2' })).toBe(degradedKey(r));
   });
 
   it('tells an empty slide from one waiting for its media or for LibreOffice (design/27 §5, §8)', () => {

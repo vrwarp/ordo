@@ -5,6 +5,8 @@ import type { OutputHealthEntry, RoomLive } from '@ordo/protocol';
 import type { CoreStats, GoLivePrepare, OfflineCheck, OfflineEntry } from '../core/protocol.ts';
 import { create } from 'zustand';
 import type { CacheIntegrity } from '../lib/health.ts';
+import type { Ready } from '../core/ready.ts';
+import type { WaitingItem } from '../core/waiting.ts';
 import type { Authority, Reconcile } from '../lib/liveCore.ts';
 
 export type LiveStore = {
@@ -32,6 +34,14 @@ export type LiveStore = {
   clearAllUntil?: number;
   ownCache: { ready: number; total: number; failed: number; manifestId?: string };
   conflict?: { hubPlaylist?: string; localPlaylist?: string };
+  /** A service that ended here goes on at the hub, where somebody used it since: end it, or follow it. */
+  endedUsed?: { playlist?: string };
+  /** What was done here and the hub has not got yet, or got lately (design/42). */
+  changes: WaitingItem[];
+  /** What this computer has for the sessions to come; undefined: nobody asked. */
+  ready?: Ready;
+  /** The screens whose page this computer has saved, by output id: they open here without the hub. */
+  screensSaved: Record<string, true>;
   /** Why the hub refused the last goLive, shown in a dialog. */
   goLiveError?: string;
   /** A Go live the hub is preparing beside the running service (W41's toast, design/29 M8). */
@@ -73,6 +83,28 @@ export type LiveStore = {
   supervisionKey?: string;
 };
 
+const SAVED_KEY = 'ordo.op.screensSaved';
+function savedScreens(): Record<string, true> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '{}');
+    return v && typeof v === 'object' ? (v as Record<string, true>) : {};
+  } catch {
+    return {};
+  }
+}
+/** The windows of this computer have said that their page is saved. */
+export function noteSavedScreens(ids: readonly string[]): void {
+  const have = useLive.getState().screensSaved;
+  if (ids.every((id) => have[id])) return;
+  const screensSaved = { ...have, ...Object.fromEntries(ids.map((id) => [id, true as const])) };
+  useLive.setState({ screensSaved });
+  try {
+    localStorage.setItem(SAVED_KEY, JSON.stringify(screensSaved));
+  } catch {
+    /* only for this visit, then */
+  }
+}
+
 export const useLive = create<LiveStore>(() => ({
   state: initialState(),
   authority: 'hub',
@@ -87,6 +119,8 @@ export const useLive = create<LiveStore>(() => ({
   alone: false,
   waiting: false,
   rooms: [],
+  changes: [],
+  screensSaved: savedScreens(),
   offline: {},
   offlineChecks: {},
   clock: { offset: 0, rtt: 0 },

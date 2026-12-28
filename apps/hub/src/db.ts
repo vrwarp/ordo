@@ -633,6 +633,17 @@ CREATE TABLE IF NOT EXISTS guest_submissions (
 CREATE INDEX IF NOT EXISTS guest_submissions_dropoff ON guest_submissions(dropoff_id, updated_at);
 `,
   },
+  {
+    version: 32,
+    name: 'taken-changes',
+    // The changes computers made without the hub, by id, and what each became (design/42 §5, takenchanges.ts). A hub from
+    // before this has no such ids sent to it that it would look at.
+    sql: `
+CREATE TABLE IF NOT EXISTS taken_changes (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, entity_id TEXT NOT NULL, taken_at INTEGER NOT NULL) STRICT;
+CREATE INDEX IF NOT EXISTS taken_changes_at ON taken_changes (taken_at);
+`,
+  },
 ];
 
 /**

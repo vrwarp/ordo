@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { useCoarsePointer } from '../../components/pointer.ts';
+import { DialogHost } from '../../components/DialogHost.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
+import { PAGES } from '../../pages.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { setUi, useUi } from '../../state/ui.ts';
@@ -9,7 +11,13 @@ import { HubStorageBanner } from './HubStorageBanner.tsx';
 import { DiagnosticsPanel } from './DiagnosticsPanel.tsx';
 import { GoLivePrepareToast } from './GoLiveToast.tsx';
 import { LayerBar } from './LayerBar.tsx';
-import { ConflictDialog, GoLiveErrorDialog, LocalGoLiveDialog, PlacementDialog } from './LiveDialogs.tsx';
+import {
+  ConflictDialog,
+  EndedUsedDialog,
+  GoLiveErrorDialog,
+  LocalGoLiveDialog,
+  PlacementDialog,
+} from './LiveDialogs.tsx';
 import { MusicStrip } from './MusicStrip.tsx';
 import { PlaylistPane } from './PlaylistPane.tsx';
 import { ProgramView } from './ProgramView.tsx';
@@ -22,7 +30,7 @@ import { useOperatorPlaylist } from './useOperatorPlaylist.ts';
 export function LiveView() {
   const coarse = useCoarsePointer();
   const op = useOperatorPlaylist();
-  const { followLive, viewItemIndex } = useUi();
+  const { followLive, viewItemIndex, finding } = useUi();
   const liveItem = useLive((s) => {
     const i = s.state.live ?? s.state.armed;
     return i !== undefined ? s.state.cues[i]?.itemIndex : undefined;
@@ -38,6 +46,14 @@ export function LiveView() {
       <TopBar inline={!coarse} />
       <HubStorageBanner />
       <DegradedBanner />
+      {finding && op.live && (
+        <DialogHost
+          chunk={PAGES.find}
+          props={{ onClose: () => setUi({ finding: false }) }}
+          name="find"
+          title="Find a song or a verse"
+        />
+      )}
       <SplitPane
         storageKey="live-main"
         className="op-main-split"
@@ -87,6 +103,7 @@ export function LiveView() {
       <LayerBar op={op} />
       <PlacementDialog />
       <ConflictDialog />
+      <EndedUsedDialog />
       <GoLiveErrorDialog />
       <div className="toasts golive no-print">
         <GoLivePrepareToast />

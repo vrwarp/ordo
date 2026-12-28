@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, demoWithoutHub } from '@ordo/client';
 import type { Playlist } from '@ordo/domain';
 import { confirmDialog } from '../../components/Confirm.tsx';
+import { ReadyHost } from '../../components/ReadyItem.tsx';
 import { useLivePlaylistId } from '../../hooks.ts';
 import { useProfile } from '../../lib/capabilities.ts';
 import { removeLocal, useLibrary } from '../../state/library.ts';
@@ -32,6 +33,8 @@ export function PlaylistsView({ id }: { id?: string }) {
   const noteGoLive = role === 'operate' && profile === 'edit';
   const current = id ? playlists.find((p) => p.id === id) : undefined;
   const [past, setPast] = useState(false);
+  const [ready, setReady] = useState(false);
+  const runsHere = role === 'operate' && profile === 'full' && !demoWithoutHub();
   const make = useMakePlaylist((p) => navigate({ name: 'playlists', id: p.id }));
 
   const del = async (p: Playlist) => {
@@ -97,8 +100,10 @@ export function PlaylistsView({ id }: { id?: string }) {
           onDuplicate={(p) => void make.duplicate(p)}
           onDelete={(p) => void del(p)}
           onPast={demoWithoutHub() ? undefined : () => setPast(true)}
+          onReady={runsHere ? () => setReady(true) : undefined}
         />
       )}
+      {ready && <ReadyHost onClose={() => setReady(false)} />}
       {dialog}
       {past && (
         <PastServices
