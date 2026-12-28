@@ -76,6 +76,8 @@ export type HealthInputs = {
 };
 
 export type HealthReport = {
+  /** `pageSaved`. */
+  saved?: boolean;
   presented: number;
   missed: number;
   longTasks: number;

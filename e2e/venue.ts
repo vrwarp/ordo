@@ -1,6 +1,7 @@
 import { type APIRequestContext, type BrowserContext, chromium, expect, type Page } from '@playwright/test';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { deflateSync } from 'node:zlib';
 import { join } from 'node:path';
 import { CHROMIUM_ARGS } from './chromiumargs.ts';
 import { json } from './helpers.ts';
@@ -148,6 +149,27 @@ export class Laptop {
     await expect(this.page.getByText('This playlist is live')).toBeVisible({ timeout: 20_000 });
   }
 
+  /** "Run without the hub": the screen was open once, and every session to come is fetched. Answers the line it ends with. */
+  async getReady(): Promise<string> {
+    const out = await this.launch();
+    await this.openReady();
+    await this.page.locator('[data-ready-get]').click();
+    const line = this.page.locator('[data-ready-line]');
+    await expect(line).toHaveAttribute('data-ready-line', 'yes', { timeout: 60_000 });
+    const text = ((await line.textContent()) ?? '').trim();
+    await this.page.keyboard.press('Escape');
+    await out.close();
+    return text;
+  }
+
+  async openReady(): Promise<void> {
+    await this.page.bringToFront();
+    await this.page.evaluate(() => {
+      location.hash = '#/playlists';
+    });
+    await this.page.locator('[data-open-ready]').click();
+  }
+
   endButton() {
     return this.page.getByRole('button', { name: 'End service' });
   }
@@ -197,7 +219,14 @@ export class Laptop {
     return (t ?? '').trim();
   }
   /** Booth has noticed that the hub is there, or is not. */
-  async sees(hub: 'connected' | 'away'): Promise<void> {
+  async sees(hub: 'connected' | 'away' | 'back'): Promise<void> {
+    if (hub === 'back') {
+      // A service that began here stays here until End service, and it says that the hub is there again.
+      await expect(this.page.locator('[data-hub-status]').first()).toContainText('hub back', {
+        timeout: 40_000,
+      });
+      return;
+    }
     const bar = this.page.locator('.studio-statusbar');
     const is = expect(bar);
     if (hub === 'connected') await is.toHaveAttribute('data-sb-hub-status', 'connected', { timeout: 40_000 });
@@ -284,7 +313,7 @@ async function oneScreen(a: APIRequestContext): Promise<void> {
 
 /**
  * Writes down every slide the screen shows from now on, from inside its window, so nothing is missed between two looks.
- * `'song-1#2'`: the slide and its cue; `''`: no slide. Read it with `seen`.
+ * `'#2'`: the slide of cue 2; `''`: no slide. Read it with `seen`.
  */
 export async function watchScreen(out: Page): Promise<void> {
   await out.evaluate(() => {
@@ -293,8 +322,9 @@ export async function watchScreen(out: Page): Promise<void> {
       __seen?: { at: number; slide: string }[];
     };
     const now = () => {
-      const m = /^sl\|[^|]*\|([^|]*)\|(\d+)\|/.exec(w.__ordo.state().held[1]?.live ?? '');
-      return m ? `${m[1]}#${m[2]}` : '';
+      // Its cue alone: the picture of a slide may be drawn again, for a look that came later, and is the same slide.
+      const m = /^sl\|[^|]*\|[^|]*\|(\d+)\|/.exec(w.__ordo.state().held[1]?.live ?? '');
+      return m ? `#${m[1]}` : '';
     };
     const seen: { at: number; slide: string }[] = [{ at: Date.now(), slide: now() }];
     w.__seen = seen;
@@ -372,4 +402,77 @@ export async function rewrite(a: APIRequestContext, id: string, slide: number, t
   o.text = text;
   const r = await a.put(`presentations/${id}`, { data: d });
   expect(r.ok(), await r.text()).toBe(true);
+}
+
+const crcTable = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+/** A picture of one colour, as a PNG. */
+export function png(rgb: readonly [number, number, number], w = 640, h = 360): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    let c = 0xffffffff;
+    for (const b of body) c = crcTable[(c ^ b) & 0xff]! ^ (c >>> 8);
+    const [len, crc] = [Buffer.alloc(4), Buffer.alloc(4)];
+    len.writeUInt32BE(data.length);
+    crc.writeUInt32BE((c ^ 0xffffffff) >>> 0);
+    return Buffer.concat([len, body, crc]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w, 0);
+  head.writeUInt32BE(h, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  const row = Buffer.concat([
+    Buffer.from([0]),
+    Buffer.concat(Array.from({ length: w }, () => Buffer.from(rgb))),
+  ]);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', head),
+    chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: h }, () => row)))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+/** A picture in the library, ready to be shown. */
+export async function picture(
+  a: APIRequestContext,
+  name: string,
+  rgb: readonly [number, number, number],
+): Promise<string> {
+  const r = await a.post('media', {
+    multipart: {
+      file: { name: `${name}.png`, mimeType: 'image/png', buffer: png(rgb) },
+      isBackground: 'true',
+    },
+  });
+  expect(r.ok(), await r.text()).toBe(true);
+  const { id } = [await r.json()].flat()[0] as { id: string };
+  await expect
+    .poll(async () => (await json<{ state: string }>(a.get(`media/${id}`))).state, { timeout: 60_000 })
+    .toBe('ready');
+  return id;
+}
+
+/** This picture behind the words of the song. */
+export async function behind(a: APIRequestContext, song: string, mediaId: string): Promise<void> {
+  const d = await json<{ sections: { slides: { backgroundMediaId?: string }[] }[] }>(
+    a.get(`presentations/${song}`),
+  );
+  for (const s of d.sections) for (const sl of s.slides) sl.backgroundMediaId = mediaId;
+  const r = await a.put(`presentations/${song}`, { data: d });
+  expect(r.ok(), await r.text()).toBe(true);
+}
+
+/** The colour in the corner of the screen, where no word is. */
+export async function corner(out: Page): Promise<number[]> {
+  const shot = await out.screenshot({ clip: { x: 8, y: 100, width: 1, height: 1 } });
+  return out.evaluate(async (b64) => {
+    const img = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
+    const c = new OffscreenCanvas(1, 1).getContext('2d')!;
+    c.drawImage(img, 0, 0);
+    return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  }, shot.toString('base64'));
 }

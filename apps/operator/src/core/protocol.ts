@@ -13,6 +13,7 @@ import type { Action, KeyFace } from '@ordo/surfaces';
 import type { AccessKind, LibraryData } from '../lib/libraryData.ts';
 import type { Authority, Reconcile } from '../lib/liveCore.ts';
 import type { SearchDoc } from '../lib/search.ts';
+import type { Ready } from './ready.ts';
 import type { WaitingItem } from './waiting.ts';
 
 /**
@@ -51,6 +52,9 @@ export type CallName =
   | 'decideWaiting'
   /** Fixes an older version kept in the page's storage. */
   | 'oldFixes'
+  /** What the sessions to come lack here; and get it. */
+  | 'readyLook'
+  | 'readyGet'
   /** Send what waits for the hub now. */
   | 'sendHome'
   | 'activateFallback'
@@ -264,6 +268,8 @@ export type ViewModelMsg = {
   rooms?: RoomLive[];
   budgets?: BudgetRow[];
   stats?: CoreStats;
+  /** What this computer has for the sessions to come (`ready.ts`). */
+  ready?: Ready;
   /** What was done here and the hub has not got yet, or got lately. Posted when it changes. */
   waiting?: WaitingItem[];
   /** Playlists downloaded (or downloading) for offline use, by playlist id. */

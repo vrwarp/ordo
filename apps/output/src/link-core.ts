@@ -1,3 +1,4 @@
+import { pageSaved } from './saved.ts';
 import { ErrorBudget, type OutputLink, api, clock, fileUrl } from '@ordo/client';
 import { joinSaved, loadCopy, saveCopy, slimState } from '@ordo/client/savedLive.ts';
 import {
@@ -3625,6 +3626,7 @@ export class LinkCore {
       size: { width: this.width, height: this.height },
       fontCoverage: this.perf.fontCoverage(),
     });
+    if (pageSaved()) h.saved = true;
     const out: OutputHealth = {
       ...(h as OutputHealth),
       compositor: this.compositor === 'none' ? undefined : this.compositor,

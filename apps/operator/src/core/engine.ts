@@ -38,6 +38,7 @@ import {
   initialState,
   isLiveEventShape,
   isLiveStateShape,
+  settleTextEdits,
 } from '@ordo/live-state';
 import {
   BYE_ACCESS,
@@ -70,6 +71,7 @@ import { SearchIndex } from '../lib/search.ts';
 import { commandLabel } from './commandLabel.ts';
 import { DualEndpoint } from './dualEndpoint.ts';
 import { applyLibOp, diffLibrary, LibraryStore } from './libraryStore.ts';
+import { Readiness, type Ready } from './ready.ts';
 import { sendWaiting } from './sendHome.ts';
 import { localPlaylist, localResolveCaps, ownCacheFiles } from './localResolve.ts';
 import {
@@ -79,6 +81,7 @@ import {
   LEGACY_LIVE_KEY,
   LIB_KEY,
   OFFLINE_KEY,
+  READY_KEY,
   scoped,
   SHOW_DECK_KEY,
   SHOW_STATE_KEY,
@@ -193,6 +196,7 @@ export class CoreEngine {
   core!: LiveCore;
   readonly lib: LibraryStore;
   readonly waiting: WaitingList;
+  private readiness?: Readiness;
   readonly search = new SearchIndex();
   readonly budgets = new ErrorBudget(CORE_BUDGETS);
   private commands = new Map<string, LiveCommand>();
@@ -258,6 +262,7 @@ export class CoreEngine {
     hubUnsaved?: number | null;
     rooms?: RoomLive[];
     waiting?: readonly Waiting[];
+    ready?: Ready;
     budgets?: string;
     stats?: string;
     lib?: LibraryData;
@@ -385,6 +390,7 @@ export class CoreEngine {
       this.core.taken = snap.taken;
       if (snap.began) this.core.began = snap.began;
     }
+    if (this.role === 'operate') this.startReadiness();
     void withTimeout(this.store.get<Record<string, OfflineEntry>>(inRoom(OFFLINE_KEY, this.room)), 1500)
       .then((o) => {
         if (o && typeof o === 'object') {
@@ -409,6 +415,7 @@ export class CoreEngine {
         'warn',
         'a service started from this computer was left running too long ago: following the hub',
       );
+      this.leftRunning = snap;
     } else if (seed && snap?.authority === 'fallback' && this.now() - snap.at < RESUME_AUTHORITY_MS) {
       // We were the authority when the previous core died: take it back at once (no second grace).
       this.log(
@@ -442,6 +449,7 @@ export class CoreEngine {
     this.core?.dispose();
     this.fallback.dispose();
     this.waiting.dispose();
+    this.readiness?.dispose();
   }
 
   /**
@@ -525,12 +533,13 @@ export class CoreEngine {
       this.core.onStatus(connected);
       this.scheduleVm();
     });
-    h.on('lost', ({ sincePongMs }) =>
+    h.on('lost', ({ sincePongMs }) => {
       this.log(
         'warn',
         `hub liveness failed: no pong for ${Math.round(sincePongMs / 100) / 10} s; socket dropped`,
-      ),
-    );
+      );
+      this.core.onSilent();
+    });
     h.on('welcome', (w) => {
       if (this.hubRefused) {
         this.hubRefused = undefined;
@@ -542,7 +551,7 @@ export class CoreEngine {
       this.core.onWelcome();
       this.post({ t: 'hub', e: 'welcome', appVersion: w.appVersion });
       // Deltas may have been missed while away.
-      void this.lib.load();
+      void Promise.resolve(this.lib.load()).finally(() => this.readiness?.again());
       this.told = undefined;
       this.tellAlone();
       // A service that went live while the hub was away still needs its files on this PC.
@@ -551,6 +560,7 @@ export class CoreEngine {
     h.on('state', (m) => {
       this.stateKnown = true;
       this.core.onState(m.state, m.service);
+      this.endLeftRunning();
       void this.sendHome();
     });
     h.on('delta', (m) => this.core.onDelta(m));
@@ -897,6 +907,12 @@ export class CoreEngine {
         for (const f of oldFixes(args[0]))
           void this.waiting.update((l, id) => addedFixes(l, f, this.titleOf, this.now(), id));
         void this.sendHome();
+        return;
+      case 'readyLook':
+        void this.readiness?.look();
+        return;
+      case 'readyGet':
+        void this.readiness?.get();
         return;
       case 'sendHome':
         void this.sendHome();
@@ -1385,7 +1401,45 @@ export class CoreEngine {
     if (!this.waiting.failed) this.saidFailed = false;
     this.scheduleVm();
   }
+  /** A service of this computer that nobody ended, from another day (`RESUME_HELD_MS`). */
+  private leftRunning?: CoreSnapshot;
+  /** The hub is there and its state is followed, so that service is over: what was changed in it is kept all the same. */
+  private endLeftRunning(): void {
+    const s = this.leftRunning;
+    this.leftRunning = undefined;
+    if (!s?.state.resolved || this.core.authority !== 'hub') return;
+    this.onEndedHere({
+      snap: settleTextEdits(s.state, true).resolved ?? s.state.resolved,
+      began: s.began ?? { was: {} },
+      ...(s.taken ? { taken: s.taken } : {}),
+    });
+    this.toast(
+      `“${s.state.resolved.playlist.name}” was never ended on this computer. It is over now, and what was changed in it is kept.`,
+      'info',
+    );
+  }
   private saidFailed = false;
+  private wasLive = false;
+
+  private startReadiness(): void {
+    this.readiness = new Readiness({
+      store: this.store,
+      key: inRoom(READY_KEY, this.room),
+      playlists: () => this.data.playlists,
+      files: (id) => ownCacheFiles(this.resolveLocal(id)),
+      has: (hash) => this.files.has(hash),
+      download: (id) => this.offlineDownload(id),
+      may: () => this.hub.connected && !this.runsLive(),
+      keeps: () => this.keep,
+      free: async () => {
+        const e = await navigator.storage?.estimate?.();
+        return e?.quota === undefined ? undefined : Math.max(0, e.quota - (e.usage ?? 0));
+      },
+      onChange: () => this.scheduleVm(),
+      now: this.now,
+    });
+    void this.readiness.load();
+  }
 
   private endedWaiting(): Taken[] {
     return this.waiting.list.flatMap((w) =>
@@ -1499,6 +1553,9 @@ export class CoreEngine {
     this.scheduleVm();
     if (this.role === 'operate') {
       void this.persist();
+      const live = this.runsLive();
+      if (this.wasLive && !live) this.readiness?.again();
+      this.wasLive = live;
       this.keepWhileLive();
       this.tellAlone();
     } else this.saveShow();
@@ -1960,6 +2017,7 @@ export class CoreEngine {
         });
       } else if (patch) this.post({ t: 'lib', rev: this.lib.rev, patch, error: this.lib.error });
       this.posted.lib = data;
+      this.readiness?.lookSoon();
       this.posted.libRev = this.lib.rev;
     }
     if (!this.core) return;
@@ -2014,6 +2072,11 @@ export class CoreEngine {
     if (this.roomsLive !== this.posted.rooms) {
       this.posted.rooms = this.roomsLive;
       vm.rooms = this.roomsLive;
+      any = true;
+    }
+    if (this.readiness?.value !== this.posted.ready) {
+      this.posted.ready = this.readiness?.value;
+      vm.ready = this.readiness?.value;
       any = true;
     }
     if (this.waiting.list !== this.posted.waiting) {

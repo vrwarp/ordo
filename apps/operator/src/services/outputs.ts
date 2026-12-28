@@ -13,7 +13,7 @@ import {
 } from '../lib/screens.ts';
 import { confirmDialog } from '../components/Confirm.tsx';
 import { saveSettings, settings, useLibrary } from '../state/library.ts';
-import { useLive } from '../state/live.ts';
+import { noteSavedScreens, useLive } from '../state/live.ts';
 import { toast } from '../state/toasts.ts';
 import type { Controller } from './controller.ts';
 import { log } from './log.ts';
@@ -531,6 +531,13 @@ export function outputWindows(): OutputWindows | undefined {
 export function installOutputWindows(ctl: Controller): OutputWindows {
   current?.dispose();
   current = new OutputWindows(ctl);
+  // The windows here say in their health that this browser has their page, so they open without the hub.
+  const own = current;
+  useLive.subscribe((s, was) => {
+    if (s.health === was.health || own !== current) return;
+    const saved = Object.values(s.health).filter((h) => h.connected && h.saved && own.isOpen(h.outputId));
+    if (saved.length) noteSavedScreens(saved.map((h) => h.outputId));
+  });
   ctl.hooks.launch = () => void current?.launch();
   ctl.hooks.relaunch = () => void current?.relaunch();
   return current;

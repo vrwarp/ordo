@@ -38,6 +38,8 @@ export const OutputHealth = z.object({
   mediaDurationMs: z.number().optional(),
   error: z.string().optional(),
   appVersion: z.string().optional(),
+  /** This page is saved in the browser it runs in: it opens there without the hub (design/40 step 3). */
+  saved: z.boolean().optional(),
   bus: z.enum(['hub', 'fallback']).optional(),
   /** Recent log lines of this window (newest last), for the operator's diagnostics panel. */
   recentLog: z.array(z.string().max(300)).max(50).optional(),

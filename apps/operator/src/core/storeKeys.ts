@@ -7,6 +7,8 @@
 export const CORE_KEY = 'core';
 export const LEGACY_LIVE_KEY = 'live';
 export const OFFLINE_KEY = 'ordo.offline';
+/** "Get ready to run without the hub": that it was asked for, and which sessions were ready (`ready.ts`). */
+export const READY_KEY = 'ordo.ready';
 /** A show (design/31): its deck, stored once, and its state without the deck, stored at every change. */
 export const SHOW_DECK_KEY = 'show-deck';
 export const SHOW_STATE_KEY = 'show-state';

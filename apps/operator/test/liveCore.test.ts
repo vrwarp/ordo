@@ -1203,3 +1203,16 @@ describe('a loop that goes round at the hub and here', () => {
     expect(h.notices.some((n) => n.kind === 'hub-newer')).toBe(true);
   });
 });
+
+it('a hub that went silent has one second to come back: whoever pressed GO has waited already', () => {
+  const h = harness();
+  h.core.onStatus(true);
+  h.core.onState(liveHub(), 's1');
+  h.setHub(false);
+  h.core.onStatus(false);
+  h.core.onSilent();
+  h.fire(5000);
+  expect(h.core.authority).toBe('hub');
+  h.fire(1000);
+  expect(h.core.authority).toBe('fallback');
+});

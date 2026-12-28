@@ -75,6 +75,9 @@ export type Timer = unknown;
 export type LocalEvent = Exclude<LiveEvent, { k: 'goLive' | 'prerender.add' }>;
 
 /** The hub's service this computer went on with, and the last the hub said of it. */
+/** The grace after a hub that went silent (`onSilent`), which took longer than the usual one to notice. */
+const SILENT_GRACE_MS = 1000;
+
 export type Taken = {
   service: string;
   seq: number;
@@ -329,6 +332,14 @@ export class LiveCore {
       if (this.authority === 'hub' && this.view.mode === 'live' && !this.hubRefused) this.armGrace();
     }
     this.deps.onChange();
+  }
+
+  /**
+   * The connection was given up because the hub had said nothing for a long time: whoever pressed GO has waited already,
+   * so only a new connection made at once keeps this computer from taking over (design/40 J9: within ten seconds).
+   */
+  onSilent(): void {
+    if (this.graceTimer !== undefined) this.armGrace(Math.min(SILENT_GRACE_MS, this.deps.graceMs ?? 5000));
   }
 
   /**
@@ -613,7 +624,7 @@ export class LiveCore {
     return this.deps.now?.() ?? Date.now();
   }
 
-  private armGrace(): void {
+  private armGrace(ms = this.deps.graceMs ?? 5000): void {
     this.clearGrace();
     this.graceTimer = this.deps.setTimer(() => {
       this.graceTimer = undefined;
@@ -622,7 +633,7 @@ export class LiveCore {
       if (this.deps.mayTakeOver?.() ?? true) return this.activateFallback();
       this.waiting = true;
       this.deps.onChange();
-    }, this.deps.graceMs ?? 5000);
+    }, ms);
   }
 
   private clearGrace(): void {

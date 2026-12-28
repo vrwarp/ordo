@@ -26,6 +26,7 @@ export function PlaylistPicker({
   onSelect,
   onCreate,
   onPast,
+  onReady,
   onDuplicate,
   onDelete,
   trailing,
@@ -43,6 +44,8 @@ export function PlaylistPicker({
   onCreate?: (name?: string) => void;
   /** Opens the services that were run. */
   onPast?: () => void;
+  /** Opens what this computer needs to run without the hub. */
+  onReady?: () => void;
   onDuplicate?: (p: Playlist) => void;
   onDelete?: (p: Playlist) => void;
   trailing?: React.ReactNode;
@@ -196,6 +199,17 @@ export function PlaylistPicker({
       {onPast && (
         <button type="button" className="ghost small" style={{ marginTop: 8 }} onClick={onPast}>
           <Icon name="clock" size={12} /> Past services…
+        </button>
+      )}
+      {onReady && (
+        <button
+          type="button"
+          className="ghost small"
+          style={{ marginTop: 4 }}
+          data-open-ready
+          onClick={onReady}
+        >
+          <Icon name="check" size={12} /> Run without the hub…
         </button>
       )}
     </div>

@@ -42,7 +42,7 @@ cache expires. Two defenses, both required:
 ## Hub loss: degraded mode
 
 Trigger: the operator's WebSocket closes, or goes 9 s without a `time.pong` while a service is live (pinged
-every 3 s; 30 s when idle), and does not reconnect within the 5 s grace. Liveness is judged once a second by
+every 3 s; 30 s when idle), and does not reconnect within the 5 s grace (1 s for a hub that went silent, which took 9 s to notice: design/40 J9). Liveness is judged once a second by
 the time since the last pong. A check that runs more than 2 s late (the operator's own thread was blocked: a
 long task, a garbage collection) does not judge: pongs may be queued behind it, so it pings and judges one
 ping period later, at most 12 s after the last pong; a dead hub is still lost within 12 s. A hub that answers with `bye unauthorized` or

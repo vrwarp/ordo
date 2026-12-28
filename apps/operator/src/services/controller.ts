@@ -279,6 +279,7 @@ export class Controller {
     if (m.health) patch.health = m.health;
     if (m.hubUnsaved !== undefined) patch.hubUnsaved = m.hubUnsaved ?? undefined;
     if (m.rooms) patch.rooms = m.rooms;
+    if (m.ready) patch.ready = m.ready;
     if (m.waiting) patch.changes = m.waiting;
     if (m.offline) patch.offline = m.offline;
     if (m.budgets) patch.coreBudgets = m.budgets;
@@ -443,6 +444,13 @@ export class Controller {
   }
   editSlideText(presentationId: string, slideId: string, objectId: string, text: string): void {
     this.call('editSlideText', presentationId, slideId, objectId, text);
+  }
+  /** What the sessions to come lack on this computer, and to get it (design/40 step 3). */
+  readyLook(): void {
+    this.call('readyLook');
+  }
+  readyGet(): void {
+    this.call('readyGet');
   }
   /** The answer to `endedUsed`. */
   resolveEnded(choice: 'end' | 'follow'): void {

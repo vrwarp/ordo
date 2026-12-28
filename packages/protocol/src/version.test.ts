@@ -275,7 +275,7 @@ import { APP_VERSION } from './index.ts';
 // 0.37.0 for running without the hub (design/40): `service` on live messages, `live.endTaken`, `live.adopt`'s `taken`.
 const RECORDED = {
   version: '0.37.0',
-  digest: '544d7b677b7c2a9e6ac3ababae17bad571c4708c63de3af37cb63bc4dc342070',
+  digest: 'f2b24f257b0964c5d7e5be40e52a89f234e089021d25313f9bf47c944b8bc520',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
