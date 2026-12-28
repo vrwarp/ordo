@@ -62,7 +62,9 @@ test('last year’s Christmas is found in its folder on a phone', async ({ brows
     await expect(
       plans.locator('.compact-row', { hasText: 'Youth night' }).locator('[data-plan-folder]'),
     ).toHaveText('Youth');
-    await expect(plans.locator('[data-plan-folder-row="2024"]')).toBeHidden();
+    // (A <details> in a closed one counts as visible in Playwright's WebKit, so a row in it is asked.)
+    await expect(plans.locator('[data-plan-folders]')).not.toHaveAttribute('open');
+    await expect(plans.locator('[data-plan-folder-row="Christmas"] .compact-row')).toBeHidden();
     await p.locator('[data-plan-folders] > summary').tap();
     await p.locator('[data-plan-folder-row="2024"] > summary').tap();
     await p.locator('[data-plan-folder-row="Christmas"] > summary').tap();
