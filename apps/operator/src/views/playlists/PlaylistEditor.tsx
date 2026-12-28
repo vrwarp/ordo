@@ -896,11 +896,7 @@ export function PlaylistEditor(props: {
   );
 
   const isVisualDeckOrMedia =
-    Boolean(selected) &&
-    !missingNote &&
-    (selected!.kind === 'presentation' ||
-      selected!.kind === 'media' ||
-      (selected!.kind === 'timer' && Boolean(selected!.mediaId)));
+    Boolean(selected) && !missingNote && (selected!.kind === 'presentation' || selected!.kind === 'media');
 
   const overrideStrip =
     selected && isVisualDeckOrMedia ? (
@@ -1033,7 +1029,9 @@ export function PlaylistEditor(props: {
         </div>
         <div className="pl-pane-scroll" style={{ padding: 14 }}>
           <div className="pl-inline-settings-card">{itemSettings}</div>
-          {selected.kind === 'loop' && <div style={{ marginTop: 14 }}>{slidePreview}</div>}
+          {(selected.kind === 'loop' || (selected.kind === 'timer' && Boolean(selected.mediaId))) && (
+            <div style={{ marginTop: 14 }}>{slidePreview}</div>
+          )}
         </div>
       </div>
     );
