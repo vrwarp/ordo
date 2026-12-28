@@ -16,7 +16,7 @@ import {
 import type { ClipTry } from '@ordo/importers/pptx-clips.ts';
 
 /*
- * One clip of a PowerPoint, tried in this browser (design/40 steps 4 and 10): the hub converts what a screen cannot play;
+ * One clip of a PowerPoint, tried in this browser (design/42 steps 4 and 10): the hub converts what a screen cannot play;
  * without it, a clip plays as it is, or is converted here (ADR 0016's converter), or its slide is named before Go live.
  */
 

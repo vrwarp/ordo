@@ -7,7 +7,7 @@ import { probeMedia, speakerDeck, TALK } from './pptxdecks.ts';
 import { shows } from './roomshelpers.ts';
 import { playlist, songs, Venue } from './venue.ts';
 
-/** The weekend in a file, and a spare laptop that goes on from it (design/40 step 6). */
+/** The weekend in a file, and a spare laptop that goes on from it (design/42 step 6). */
 
 test.setTimeout(300_000);
 

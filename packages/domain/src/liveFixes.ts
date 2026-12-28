@@ -22,7 +22,7 @@ const FixedText = z.object({
   /** The slide's number in the service: the live copy shows it where the library keeps a mark. */
   place: z.number().int().min(1),
   /**
-   * What the box said before, as far as its service or an earlier one on the same computer knows (design/40 §5 step 1):
+   * What the box said before, as far as its service or an earlier one on the same computer knows (design/42 §5 step 1):
    * words the library may have had from us. Found there they are ours to replace, like those the service began with.
    */
   was: z.array(z.string().max(1_000_000)).max(50).optional(),
@@ -128,7 +128,7 @@ export function addFixes(
 }
 
 /**
- * The deck as it is here: the library's, with the fixes that wait for it (design/40 §5). Of fixes made of an older
+ * The deck as it is here: the library's, with the fixes that wait for it (design/42 §5). Of fixes made of an older
  * version only what the library has from us is replaced; it says itself what it makes of the rest.
  */
 export function fixedDeck(stored: Presentation, waiting: readonly LiveFixes[]): Presentation {

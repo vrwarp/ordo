@@ -10,7 +10,7 @@ import {
 } from '@ordo/domain';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-/* What was imported or changed without the hub waits for it, and goes there once (design/40 step 5). */
+/* What was imported or changed without the hub waits for it, and goes there once (design/42 step 5). */
 
 type Call = { path: string; method: string; json?: unknown; change?: string };
 const calls: Call[] = [];

@@ -17,7 +17,7 @@ import { hubApi, outputPages } from './linkhelpers.ts';
 import { TcpProxy } from './tcpproxy.ts';
 
 /*
- * A retreat (design/40): one laptop, away from the hub, that is switched off for the night and cold in the morning. The
+ * A retreat (design/42): one laptop, away from the hub, that is switched off for the night and cold in the morning. The
  * hub goes on running at church, and only the network between them comes and goes: another case than a hub that is killed.
  */
 

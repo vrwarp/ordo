@@ -18,7 +18,7 @@ import {
 import { initialState, reduce, reduceAll, settleTextEdits } from './index.ts';
 import { checkInvariants } from './invariants.ts';
 
-/** Something new taken into a running service (design/40 step 7), as the hub and Booth both do it. */
+/** Something new taken into a running service (design/42 step 7), as the hub and Booth both do it. */
 
 const file = (hash: string) => ({ hash, bytes: 1, mime: 'x', path: hash });
 const media = (id: string, hash = `${id}-file`, kind: Media['kind'] = 'video'): Media => ({

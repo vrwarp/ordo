@@ -4,7 +4,7 @@ import { portOf } from './ports.ts';
 import { shows } from './roomshelpers.ts';
 import { behind, corner, picture, playlist, songs, Venue } from './venue.ts';
 
-/** "Get ready to run without the hub" (design/40 step 3): one button before leaving, and what it says is true. */
+/** "Get ready to run without the hub" (design/42 step 3): one button before leaving, and what it says is true. */
 
 test.setTimeout(240_000);
 

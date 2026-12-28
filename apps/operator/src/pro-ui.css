@@ -1115,10 +1115,6 @@
       0 0 0 1px rgba(249, 115, 22, 0.35),
       0 0 14px rgba(239, 68, 68, 0.32);
   }
-  .thumb.armed {
-    border: 2px solid #22c55e;
-    box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.28);
-  }
   .thumb.sel {
     border: 2px solid var(--accent);
     box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.32);
@@ -2318,4 +2314,40 @@ button.font-match[aria-disabled="true"] {
 }
 .your-decks li > button {
   margin-left: 18px;
+}
+
+/* The speaker's timer (Timers tab and its label): as on the stage, the digits change color and nothing else. */
+.stage-timer-left {
+  font-variant-numeric: tabular-nums;
+}
+.stage-timer-left.warn {
+  color: var(--amber);
+}
+.stage-timer-left.over {
+  color: var(--red);
+}
+
+/* ---- The music of a loop, over the console strip (design/41) ---- */
+.music-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px;
+  min-height: 36px;
+  background: var(--panel);
+  border-top: 1px solid var(--chassis, var(--line));
+  flex-shrink: 0;
+}
+.music-strip > * {
+  flex-shrink: 0;
+}
+.music-strip > .ellipsis {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.music-strip > .console-time {
+  min-width: 52px;
+}
+.music-song {
+  cursor: default;
 }

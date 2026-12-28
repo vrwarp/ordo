@@ -317,6 +317,77 @@ function slides(title: string, label: string, objs: unknown[][], extra: Record<s
   };
 }
 
+/**
+ * Hymns for the sample's music playlist, played here so that the demo needs nobody's recording: a melody as pairs of
+ * note and beats, plucked softly over its octave. The tunes are in the public domain.
+ */
+const TUNES: { name: string; bpm: number; notes: string }[] = [
+  {
+    name: 'Silent Night',
+    bpm: 92,
+    notes:
+      'G4 1.5 A4 .5 G4 1 E4 3 G4 1.5 A4 .5 G4 1 E4 3 D5 2 D5 1 B4 3 C5 2 C5 1 G4 3 A4 2 A4 1 C5 1.5 B4 .5 A4 1 ' +
+      'G4 1.5 A4 .5 G4 1 E4 3 A4 2 A4 1 C5 1.5 B4 .5 A4 1 G4 1.5 A4 .5 G4 1 E4 3 D5 2 D5 1 F5 1.5 D5 .5 B4 1 ' +
+      'C5 3 E5 3 C5 1 G4 1 E4 1 G4 1.5 F4 .5 D4 1 C4 5',
+  },
+  {
+    name: 'Joy to the World',
+    bpm: 84,
+    notes:
+      'C5 1 B4 .75 A4 .25 G4 1.5 F4 .5 E4 1 D4 1 C4 1.5 G4 .5 A4 1.5 A4 .5 B4 1.5 B4 .5 C5 2.5 C5 .5 C5 .5 B4 .5 ' +
+      'A4 .5 G4 .5 G4 .75 F4 .25 E4 .5 C5 .5 C5 .5 B4 .5 A4 .5 G4 .5 G4 .75 F4 .25 E4 .5 E4 .5 E4 .5 E4 .5 E4 .5 ' +
+      'E4 .25 F4 .25 G4 1.5 F4 .25 E4 .25 D4 .5 D4 .5 D4 .5 D4 .25 E4 .25 F4 1.5 E4 .25 D4 .25 C4 .5 C5 1 A4 .5 ' +
+      'G4 .75 F4 .25 E4 .5 F4 .5 E4 1 D4 1 C4 4',
+  },
+  {
+    name: 'O Come, All Ye Faithful',
+    bpm: 104,
+    notes:
+      'C5 1 C5 2 G4 1 C5 1 D5 2 G4 2 E5 1 D5 1 E5 1 F5 1 E5 2 D5 1 C5 1 C5 2 B4 1 A4 1 B4 1 C5 1 D5 1 E5 1 B4 2 ' +
+      'A4 1.5 G4 .5 G4 4 G5 2 F5 1 E5 1 F5 2 E5 2 D5 1 E5 1 C5 1 D5 1 B4 1.5 A4 .5 G4 2',
+  },
+];
+
+function tuneWav(t: (typeof TUNES)[number]): Buffer {
+  const rate = 32_000;
+  const p = t.notes.split(' ');
+  const beat = 60 / t.bpm;
+  const semis: Record<string, number> = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 };
+  let beats = 0;
+  for (let i = 1; i < p.length; i += 2) beats += Number(p[i]);
+  const out = new Float32Array(Math.ceil((beats * beat + 2) * rate));
+  let at = 0;
+  for (let i = 0; i < p.length; i += 2) {
+    const freq = 440 * 2 ** ((semis[p[i]![0]!]! + 12 * (Number(p[i]![1]) - 4)) / 12);
+    const secs = Number(p[i + 1]) * beat + 1.2;
+    const from = Math.round(at * rate);
+    for (let n = 0; n < secs * rate && from + n < out.length; n++) {
+      const x = n / rate;
+      const env = Math.min(1, x / 0.012) * Math.exp(-2.1 * x);
+      const w = TAU * freq * x;
+      out[from + n]! +=
+        0.3 * env * (Math.sin(w) + 0.35 * Math.sin(2 * w) + 0.12 * Math.sin(3 * w) + 0.5 * Math.sin(w / 2));
+    }
+    at += Number(p[i + 1]) * beat;
+  }
+  const buf = Buffer.alloc(44 + out.length * 2);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + out.length * 2, 4);
+  buf.write('WAVEfmt ', 8);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(rate, 24);
+  buf.writeUInt32LE(rate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(out.length * 2, 40);
+  for (let i = 0; i < out.length; i++)
+    buf.writeInt16LE(Math.round(Math.max(-1, Math.min(1, out[i]! * 0.7)) * 32_767), 44 + i * 2);
+  return buf;
+}
+
 // ---------------------------------------------------------------- hub
 
 async function main() {
@@ -632,6 +703,23 @@ async function main() {
         { backgroundMediaId: dusk.id },
       ),
     });
+    const thanks = await api<{ id: string }>('presentations', {
+      method: 'POST',
+      json: slides(
+        'Thank you',
+        'After the service',
+        [card('Thank you', 'See you next week', 'Coffee and cake are in the hall. Everyone is welcome.')],
+        { backgroundMediaId: amber.id },
+      ),
+    });
+    const tunes: { id: string }[] = [];
+    for (const t of TUNES) tunes.push(await upload(`${t.name}.wav`, tuneWav(t), 'audio/wav', false));
+    const music = {
+      id: newId(),
+      name: 'Pre & Post Christmas',
+      songs: tunes.map((t) => ({ id: newId(), mediaId: t.id })),
+    };
+    await api('settings/music', { method: 'PATCH', json: { base: [], value: [music] } });
     await api('playlists', {
       method: 'POST',
       json: {
@@ -640,7 +728,9 @@ async function main() {
           {
             id: newId(),
             kind: 'loop',
-            title: 'Welcome loop',
+            title: 'Pre-service',
+            part: 'before',
+            musicId: music.id,
             defaultSlideMs: 8000,
             entries: [{ id: newId(), kind: 'presentation', presentationId: welcome.id }],
           },
@@ -648,6 +738,15 @@ async function main() {
           { id: newId(), kind: 'presentation', presentationId: songs[0]!.id },
           { id: newId(), kind: 'presentation', presentationId: reading.id },
           { id: newId(), kind: 'presentation', presentationId: songs[2]!.id },
+          {
+            id: newId(),
+            kind: 'loop',
+            title: 'Post-service',
+            part: 'after',
+            musicId: music.id,
+            defaultSlideMs: 8000,
+            entries: [{ id: newId(), kind: 'presentation', presentationId: thanks.id }],
+          },
         ],
       },
     });

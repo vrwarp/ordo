@@ -31,6 +31,7 @@ import {
   type ResolvedPlaylist,
   resolvePlaylist,
   type Take,
+  withMusic,
   type TimerSpec,
   LOOP_DEFAULT_MS,
 } from '@ordo/domain';
@@ -118,6 +119,7 @@ import type {
   OfflineEntry,
   LibOp,
   WeekendAnswer,
+  StageTimerCall,
 } from './protocol.ts';
 
 /** GO lead: two frames at 60 Hz. */
@@ -953,12 +955,22 @@ export class CoreEngine {
       case 'timerReset':
         this.submit({ k: 'timer.reset', timerId: String(args[0]), at: hubNow }, aid);
         return;
+      case 'stageTimer': {
+        const what = args[0] as StageTimerCall;
+        if (what.k === 'stageTimer.start' || what.k === 'stageTimer.warn')
+          this.submit({ ...what, at: hubNow }, aid);
+        else this.submit({ k: what.k, at: hubNow }, aid);
+        return;
+      }
       case 'media': {
         const k = args[0] as 'media.play' | 'media.pause' | 'media.restart';
         if (k === 'media.play' || k === 'media.pause' || k === 'media.restart')
           this.submit({ k, at: this.at() }, aid);
         return;
       }
+      case 'music':
+        this.submit({ k: args[0] === 'next' ? 'music.next' : 'music.play', at: this.at() }, aid);
+        return;
       case 'resolveConflict':
         this.core.resolveConflict(args[0] === 'local' ? 'local' : 'hub');
         return;
@@ -1208,7 +1220,7 @@ export class CoreEngine {
     return resolvePlaylist(
       playlist
         ? {
-            ...localPlaylist(playlist, d),
+            ...localPlaylist(withMusic(playlist, d.settings.music), d),
             presentation: (id) => pres.get(id),
             media: (id) => media.get(id),
             fonts: () => d.fonts,
@@ -1458,7 +1470,7 @@ export class CoreEngine {
     this.scheduleVm();
   }
 
-  // ------------------------------------------------------------------ what waits for the hub (design/40)
+  // ------------------------------------------------------------------ what waits for the hub (design/42)
 
   /** The library as it is here: the hub's copy with what waits for the hub on top. */
   get data(): LibraryData {

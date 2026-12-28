@@ -4,7 +4,7 @@ import { portOf } from './ports.ts';
 import { shows } from './roomshelpers.ts';
 import { cuesSeen, playlist, songs, Venue, watchScreen } from './venue.ts';
 
-/** iPads that follow the booth without the hub (design/40 step 12), between browsers that share nothing but a network. */
+/** iPads that follow the booth without the hub (design/42 step 12), between browsers that share nothing but a network. */
 
 test.setTimeout(240_000);
 

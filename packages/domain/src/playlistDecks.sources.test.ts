@@ -11,7 +11,7 @@ const ALLOWED: Record<string, string> = {
   'packages/domain/src/playlistDecks.ts': 'the helpers themselves',
   'packages/domain/src/loopUpgrade.ts':
     'turns decks of the old kind into loops, so it wants the items that are decks',
-  'apps/operator/src/lib/playlistMerge.ts': 'looks for items that were decks and are loops now',
+  'packages/domain/src/playlistMerge.ts': 'looks for items that were decks and are loops now',
   'apps/operator/src/state/unsaved.ts': 'goes through unsaved changes, not a playlist',
   'apps/hub/src/places.ts': 'goes through decks and folders of the library, not a playlist',
   'apps/hub/src/trash.ts': 'goes through what is in the trash, not a playlist',

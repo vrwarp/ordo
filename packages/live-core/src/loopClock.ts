@@ -1,5 +1,5 @@
 import type { LiveEvent, LiveState } from '@ordo/domain';
-import { autoAdvance } from '@ordo/live-state';
+import { autoAdvance, songDue } from '@ordo/live-state';
 
 /** A loop's next slide is asked for this long before it is due, so every screen has it in time. */
 export const ADVANCE_AHEAD_MS = 100;
@@ -12,36 +12,65 @@ const CATCH_UP_MAX = 1000;
 /** The command id of an advance: nobody pressed it. */
 export const ADVANCE_ID = 'auto-advance';
 
-type Due = { dueAt: number; target: number };
-
-export type LoopClockPorts = {
+type Ports = {
   now(): number;
   /** Returns its cancel. */
   timer(fn: () => void, ms: number): () => void;
   state(): LiveState;
-  advance(event: Extract<LiveEvent, { k: 'go' }>): void;
+};
+type Advance = Extract<LiveEvent, { k: 'go' | 'audio.ended' }>;
+export type LoopClockPorts = Ports & {
+  advance(event: Advance): void;
   /** An advance threw; `failures` in a row. */
-  failed?(error: unknown, target: number, failures: number): void;
+  failed?(error: unknown, cue: number, failures: number): void;
 };
 
-/** Moves a loop on by itself, and a slide with a time of its own: one advance at a time, armed from the state. */
-export class LoopClock {
+/** What comes by itself: `key` tells one from the next, and `event` is made for when it is asked for. */
+type Due = { key: string; dueAt: number; ahead: number; cue: number; event(at: number): Advance };
+
+const nextSlide = (s: LiveState): Due | undefined => {
+  const d = autoAdvance(s);
+  return d
+    ? {
+        key: `${d.dueAt}:${d.target}`,
+        dueAt: d.dueAt,
+        ahead: ADVANCE_AHEAD_MS,
+        cue: d.target,
+        event: (at) => ({ k: 'go', cueIndex: d.target, at }),
+      }
+    : undefined;
+};
+/** Music playlists (design/41): the next song, when no screen has said by then that this one is over. */
+const nextSong = (s: LiveState): Due | undefined => {
+  const d = songDue(s);
+  return d
+    ? {
+        key: `${d.dueAt}:${d.startedAt}`,
+        dueAt: d.dueAt,
+        ahead: 0,
+        cue: d.cueIndex,
+        event: (at) => ({ k: 'audio.ended', cueIndex: d.cueIndex, startedAt: d.startedAt, at }),
+      }
+    : undefined;
+};
+
+/** One of the two: one advance at a time, armed from the state. */
+class Turn {
   private cancel?: () => void;
   private key = '';
   private failures = 0;
   private ports: LoopClockPorts;
-  constructor(ports: LoopClockPorts) {
+  private next: (s: LiveState) => Due | undefined;
+  constructor(ports: LoopClockPorts, next: (s: LiveState) => Due | undefined) {
     this.ports = ports;
+    this.next = next;
   }
 
-  /** The state changed: wait for what is due next. Nothing happens while that is the same. */
   arm(): void {
-    const next = autoAdvance(this.ports.state());
-    const key = next ? `${next.dueAt}:${next.target}` : '';
-    if (key === this.key) return;
+    const due = this.next(this.ports.state());
+    if ((due?.key ?? '') === this.key) return;
     this.stop();
-    this.key = key;
-    if (next) this.wait(next, key, Math.max(0, next.dueAt - ADVANCE_AHEAD_MS - this.ports.now()));
+    if (due) this.wait(due, Math.max(0, due.dueAt - due.ahead - this.ports.now()));
   }
 
   stop(): void {
@@ -50,45 +79,62 @@ export class LoopClock {
     this.key = '';
   }
 
-  /**
-   * Nobody moved the loop on for a while (the hub's screens were waiting for this computer): it goes to where it would be
-   * by now, each step at the time it was due. So it stays in step with a loop that went on elsewhere.
-   */
-  catchUp(): void {
-    for (let i = 0; i < CATCH_UP_MAX; i++) {
-      const next = autoAdvance(this.ports.state());
-      if (!next || next.dueAt > this.ports.now()) return;
-      this.ports.advance({ k: 'go', cueIndex: next.target, at: next.dueAt });
-    }
-  }
-
-  private wait(next: Due, key: string, ms: number): void {
-    this.cancel = this.ports.timer(() => this.due(next, key), ms);
+  private wait(due: Due, ms: number): void {
+    this.key = due.key;
+    this.cancel = this.ports.timer(() => this.isDue(due), ms);
   }
 
   /**
    * The cue is overdue when an advance fails, so the same one is tried again after a while and never at once: a timer
    * armed again from the state would fire in a loop.
    */
-  private due(next: Due, key: string): void {
+  private isDue(due: Due): void {
     this.cancel = undefined;
     this.key = '';
-    const again = autoAdvance(this.ports.state());
-    if (!again || again.dueAt !== next.dueAt || again.target !== next.target) {
+    if (this.next(this.ports.state())?.key !== due.key) {
       this.arm();
       return;
     }
     try {
-      this.ports.advance({
-        k: 'go',
-        cueIndex: next.target,
-        at: Math.max(next.dueAt, this.ports.now() + ADVANCE_LEAD_MS),
-      });
+      this.ports.advance(due.event(Math.max(due.dueAt, this.ports.now() + ADVANCE_LEAD_MS)));
       this.failures = 0;
     } catch (e) {
-      this.ports.failed?.(e, next.target, this.failures++);
-      this.key = key;
-      this.wait(next, key, ADVANCE_RETRY_MS);
+      this.ports.failed?.(e, due.cue, this.failures++);
+      this.wait(due, ADVANCE_RETRY_MS);
+    }
+  }
+}
+
+/** Moves on what moves on by itself: a loop, a slide with a time of its own, and the songs of a music playlist. */
+export class LoopClock {
+  private turns: Turn[];
+  private ports: LoopClockPorts;
+  constructor(ports: LoopClockPorts) {
+    this.ports = ports;
+    this.turns = [new Turn(ports, nextSlide), new Turn(ports, nextSong)];
+  }
+
+  /** The state changed: wait for what is due next. Nothing happens while that is the same. */
+  arm(): void {
+    for (const t of this.turns) t.arm();
+  }
+
+  stop(): void {
+    for (const t of this.turns) t.stop();
+  }
+
+  /**
+   * Nobody moved the loop on for a while (the hub's screens were waiting for this computer): it goes to where it would be
+   * by now, each step at the time it was due. So it stays in step with a loop that went on elsewhere.
+   */
+  catchUp(): void {
+    for (let i = 0; i < CATCH_UP_MAX; i++) {
+      const s = this.ports.state();
+      const due = [nextSlide(s), nextSong(s)]
+        .filter((d) => d !== undefined)
+        .sort((a, b) => a.dueAt - b.dueAt)[0];
+      if (!due || due.dueAt > this.ports.now()) return;
+      this.ports.advance(due.event(due.dueAt));
     }
   }
 }

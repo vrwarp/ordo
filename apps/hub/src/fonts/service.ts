@@ -413,7 +413,7 @@ export class FontService {
     return made.length;
   }
 
-  /** The fonts in the PowerPoint of a deck that was imported while the hub was away (design/40 step 10). */
+  /** The fonts in the PowerPoint of a deck that was imported while the hub was away (design/42 step 10). */
   queueDeckFonts(deck: string, fileId: string): void {
     if (this.cfg.embeddedFonts?.on && !this.lib.scopedFonts(deck).length)
       this.jobs.enqueue('font-deck', { deck, fileId }, 'light');

@@ -16,6 +16,7 @@ import {
   CountdownSpec,
   GeneratedSpec,
   MidiTrigger,
+  type MusicPlaylist,
   newId,
   type Output,
   readTypedRef,
@@ -261,6 +262,11 @@ const DraftBody = z
 const PlaylistBody = Playlist.strict();
 const PlaylistCopyBody = Playlist.pick({ name: true, serviceDate: true, serviceTime: true }).strict();
 const ThemeBody = Theme.extend(Meta).strict();
+const Pro7ExistingField = z.enum(['keep', 'overwrite']).optional();
+const PlaylistFolderBody = FolderSchema.extend(Meta)
+  .extend({ name: z.string().trim().min(1).max(200) })
+  .strict()
+  .transform(({ createdAt: _c, updatedAt: _u, ...f }) => f);
 const FolderBody = FolderSchema.extend(Meta).strict();
 const SongselectBody = z
   .object({ text: z.string().max(1_000_000), title: z.string().max(300).optional() })
@@ -906,7 +912,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
 
   /**
    * A change made while its computer was away from the hub (`x-ordo-change`) to what was deleted here since: whoever made it
-   * is asked, and brings it back with a POST (design/40 step 9). Any other save goes on making it again.
+   * is asked, and brings it back with a POST (design/42 step 9). Any other save goes on making it again.
    */
   const askedOf = (req: FastifyRequest, rev: number | undefined, what: string): void => {
     if (rev === undefined && changeOf(req)) throw notFound(what);
@@ -937,7 +943,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
           .join(', ');
     return savedByOf(name, who, !!p && p.cap !== 'full');
   };
-  // What a computer did while the hub was away comes with an id for each change, and is taken once (design/40 §5).
+  // What a computer did while the hub was away comes with an id for each change, and is taken once (design/42 §5).
   const taken = new TakenChanges(lib.db);
   const changeOf = (req: FastifyRequest): string | undefined => {
     const id = req.headers[HEADER_CHANGE];
@@ -958,9 +964,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const n = Number((req.query as Record<string, unknown>).atLeast);
     return changeOf(req) && Number.isInteger(n) && n > 0 && n < 1_000_000_000 ? n : undefined;
   };
+  /** What somebody at the retreat wants back comes out of the trash, with its owner and its versions; theirs is the next one. */
+  const fromTrash = (req: FastifyRequest, kind: TakenKind, id: string): boolean =>
+    !!changeOf(req) && trash.back(req, kind, id);
   /** A media item that was made while the hub was away keeps its id: decks and playlists name it. */
   const ownId = (req: FastifyRequest, id: string | undefined) => {
     if (!id || !changeOf(req)) return {};
+    fromTrash(req, 'media', id);
     if (lib.media.has(id)) throw conflict('This media item already exists');
     checkNewId(lib, req.viewer, 'media', id);
     return { id, inserted: (m: Media) => taken.add('media', changeOf(req), m.id) };
@@ -1137,10 +1147,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const copyOf = (req.query as Record<string, unknown>).copyOf;
     const again = takenBefore(req, 'presentation');
     if (again) return lib.presentations.must(again);
+    const back = fromTrash(req, 'presentation', p.id);
     const check = () => {
       const v = req.viewer;
-      if (lib.presentations.has(p.id)) throw conflict('This presentation already exists');
-      checkNewId(lib, v, 'presentation', p.id);
+      if (!back) {
+        if (lib.presentations.has(p.id)) throw conflict('This presentation already exists');
+        checkNewId(lib, v, 'presentation', p.id);
+      }
       refuseFields(req, () => presentationRefusal(undefined, p));
       if (typeof copyOf === 'string' && copyOf) lib.access.need(v, 'presentation', copyOf, 'view');
       // A copy names its source's folder without anybody having chosen it: one that is gone, or not theirs to add to, is left
@@ -1169,7 +1182,12 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       if (req.askAgain()) check();
       const save = () =>
         writeTx(lib.db, () => {
-          const made = lib.savePresentation(p, { create: true, by: by(req), keys, atLeast: atLeast(req) });
+          const made = lib.savePresentation(p, {
+            create: !back,
+            by: by(req),
+            keys,
+            atLeast: atLeast(req),
+          });
           taken.add('presentation', changeOf(req), made.id);
           return made;
         });
@@ -1702,11 +1720,14 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const p = validate(PlaylistBody, { ...body, id: body.id || newId(), rev: 1 });
     const again = takenBefore(req, 'playlist');
     if (again) return lib.playlists.must(again);
-    if (lib.playlists.get(p.id)) throw conflict('This playlist already exists');
+    const back = fromTrash(req, 'playlist', p.id);
+    if (!back && lib.playlists.get(p.id)) throw conflict('This playlist already exists');
     refuseFields(req, () => playlistRefusal(undefined, p));
     checkPlaylist(lib, req.viewer, p);
     const saved = writeTx(lib.db, () => {
-      const made = lib.playlists.insert(p, by(req), atLeast(req));
+      const made = back
+        ? lib.playlists.update(p.id, p, undefined, by(req), atLeast(req))
+        : lib.playlists.insert(p, by(req), atLeast(req));
       taken.add('playlist', changeOf(req), made.id);
       return made;
     });
@@ -1833,6 +1854,30 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     if (!lib.playlists.has(id)) throw gone('playlist');
     trash.put(req, 'playlist', id);
     return reply.code(204).send();
+  });
+
+  // The folders playlists are in (design/40 §7). Not from a phone, which only looks.
+  route('GET', '/playlist-folders', 'edit', 'view', 'booth', async () => lib.playlistFolders.list());
+  route('POST', '/playlist-folders', 'edit', 'full', 'booth', async (req, reply) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const { rev: _r, ...f } = validate(PlaylistFolderBody, { ...body, id: body.id || newId() });
+    return reply.code(201).send(lib.filing.create(f));
+  });
+  route('PUT', '/playlist-folders/:id', 'edit', 'full', 'booth', async (req) => {
+    const id = params(req).id!;
+    const { rev, ...f } = validate(PlaylistFolderBody, { ...((req.body ?? {}) as object), id });
+    return lib.filing.update(id, f, rev);
+  });
+  route('DELETE', '/playlist-folders/:id', 'edit', 'full', 'booth', async (req, reply) => {
+    lib.filing.remove(params(req).id!);
+    return reply.code(204).send();
+  });
+  route('PUT', '/playlists/:id/folder', 'edit', 'full', 'booth', async (req) => {
+    const { folderId } = validate(
+      z.object({ folderId: z.string().min(1).max(200).nullable() }).strict(),
+      req.body,
+    );
+    return lib.filing.file(params(req).id!, folderId ?? undefined);
   });
 
   // themes
@@ -2292,9 +2337,14 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // A ProPresenter Configuration goes into the settings: only who may `PUT /settings` brings one in.
     const maySet = sessionRole(req.principal) === 'operate';
     if (req.isMultipart()) {
-      const { files } = await readMultipart(hub, req, { maxFiles: 1 });
+      const { files, fields } = await readMultipart(hub, req, { maxFiles: 1 });
       const f = files[0];
       if (!f) throw badRequest('No file');
+      const existing = Pro7ExistingField.safeParse(fields.existing || undefined);
+      if (!existing.success) {
+        await rm(f.path, { force: true });
+        throw badRequest('existing is "keep" or "overwrite"');
+      }
       const head = await readHead(f.path);
       const s = sniff(head);
       const isZip = s?.kind === 'zip';
@@ -2315,13 +2365,18 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
           throw pro7TooLarge(f.filename, size);
         }
       }
-      const job = asBooth(req.viewer, () => hub.imports.queuePro7FromUpload(f.path, f.filename, maySet));
+      const job = asBooth(req.viewer, () =>
+        hub.imports.queuePro7FromUpload(f.path, f.filename, maySet, existing.data),
+      );
       return reply.code(202).send(job);
     }
-    const b = validate(z.object({ path: z.string().min(1).max(1000) }).strict(), req.body);
+    const b = validate(
+      z.object({ path: z.string().min(1).max(1000), existing: Pro7ExistingField }).strict(),
+      req.body,
+    );
     return reply
       .code(202)
-      .send(await asBooth(req.viewer, () => hub.imports.queuePro7FromPath(b.path, maySet)));
+      .send(await asBooth(req.viewer, () => hub.imports.queuePro7FromPath(b.path, maySet, b.existing)));
   });
   route('POST', '/import/document', 'decks', 'full', 'filtered', async (req, reply) => {
     await room(req);
@@ -2420,7 +2475,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     configured: bible.configured(),
     ...(await bible.translations()),
   }));
-  // All of the Bible that comes with ordo, for a computer that runs services without the hub (design/40 step 8).
+  // All of the Bible that comes with ordo, for a computer that runs services without the hub (design/42 step 8).
   route('GET', '/bible/text', 'operate', 'full', 'none', async (_req, reply) =>
     reply.type('application/json').send(await readFile(webProtestantFile())),
   );
@@ -2539,6 +2594,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
           throw conflict(
             `“${lost.name}” had a look that was deleted since. Restore an earlier version of the looks first.`,
           );
+      } else if (key === 'music') {
+        value = (value as MusicPlaylist[]).map((l) => ({
+          ...l,
+          songs: l.songs.filter((s) => there(s.mediaId)),
+        }));
       } else if (key === 'general') {
         const { logoMediaId, defaultThemeId, ...g } = value as Settings['general'];
         value = {
@@ -2623,7 +2683,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   // ---------------- files ----------------
   /**
-   * The files of a deck that was imported while the hub was away (design/40 §5): its PowerPoint and its shapes' outlines,
+   * The files of a deck that was imported while the hub was away (design/42 §5): its PowerPoint and its shapes' outlines,
    * each named by what is in it. The deck that names them follows; until then nobody can open them.
    */
   route('POST', '/files/kept', 'decks', 'full', 'filtered', async (req, reply) => {

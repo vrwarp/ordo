@@ -11,6 +11,8 @@ ordo/
     stage/          React, Vite
     shell/          Electron wrapper for the venue PC (prototype; apps/shell/README.md)
   packages/
+    live-core/      the rules of a running service, for the hub and Booth alike (design/42)
+    local-hub/      the hub's API in a browser: the demo, and Booth while its hub is away (design/42)
     domain/  protocol/  live-state/  renderer/  cache/  audio/  surfaces/  importers/  ui/
   tools/
     soak/           soak runner

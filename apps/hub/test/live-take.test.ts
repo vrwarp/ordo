@@ -9,7 +9,7 @@ import type { AsideJob } from '../src/liveaside.ts';
 import { bigBundle, bundleBytes, bundleSource } from './byref-helpers.ts';
 import { tempDir } from './helpers.ts';
 
-/* Something new in a running service, on the hub (design/40 step 7): what `withTaken` does is tested in live-state. */
+/* Something new in a running service, on the hub (design/42 step 7): what `withTaken` does is tested in live-state. */
 
 const open: LiveService[] = [];
 afterEach(() => {

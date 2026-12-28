@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { portOf } from './ports.ts';
 import { type Laptop, playlist, rewrite, songs, Venue, words } from './venue.ts';
 
-/** Back home, and church has gone on too: what both changed (design/40 step 9). */
+/** Back home, and church has gone on too: what both changed (design/42 step 9). */
 
 test.setTimeout(240_000);
 

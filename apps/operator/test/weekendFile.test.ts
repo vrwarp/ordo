@@ -5,7 +5,7 @@ import { emptyLibrary } from '../src/core/libraryStore.ts';
 import { addedSave, isSave, type SaveChange, type Waiting } from '../src/core/waiting.ts';
 import { joinedWaiting, newerIn, openWeekend, packWeekend, type Weekend } from '../src/core/weekendFile.ts';
 
-/* A weekend in one file (design/40 step 6, T6.3). */
+/* A weekend in one file (design/42 step 6, T6.3). */
 
 const deck = (title: string, rev = 1, id = 'p'): Presentation => ({
   id,

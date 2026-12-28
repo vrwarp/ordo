@@ -5,7 +5,7 @@ import { toast } from '../state/toasts.ts';
 
 /*
  * What was changed live goes into the library when the service ends (ADR 0015). The hub does it for the services it runs;
- * for one that ended on this computer while the hub was away the core keeps it (`core/waiting.ts`, design/40).
+ * for one that ended on this computer while the hub was away the core keeps it (`core/waiting.ts`, design/42).
  */
 
 /** Where the page kept the changes before the core did. */

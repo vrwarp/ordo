@@ -6,7 +6,7 @@ import { probeMedia, speakerDeck, TALK } from './pptxdecks.ts';
 import { shows } from './roomshelpers.ts';
 import { pause, playlist, songs, Venue } from './venue.ts';
 
-/** Importing and editing without the hub, and all of it at church afterwards, once (design/40 step 5). */
+/** Importing and editing without the hub, and all of it at church afterwards, once (design/42 step 5). */
 
 test.setTimeout(300_000);
 

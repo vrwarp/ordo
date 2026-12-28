@@ -6,7 +6,7 @@ import type { ItemAccess } from './accounts.ts';
 export const PROTOCOL_VERSION = 1;
 
 /** Version of the hub and the browser apps, deployed together from one image. A mismatch on hello means a stale tab. */
-export const APP_VERSION = '0.37.0';
+export const APP_VERSION = '0.40.0';
 
 export const Role = z.enum(['operate', 'edit', 'output', 'stage']);
 export type Role = z.infer<typeof Role>;
@@ -31,7 +31,7 @@ export const OutputHealth = z.object({
   mediaDurationMs: z.number().optional(),
   error: z.string().optional(),
   appVersion: z.string().optional(),
-  /** This page is saved in the browser it runs in: it opens there without the hub (design/40 step 3). */
+  /** This page is saved in the browser it runs in: it opens there without the hub (design/42 step 3). */
   saved: z.boolean().optional(),
   bus: z.enum(['hub', 'fallback']).optional(),
   /** Recent log lines of this window (newest last), for the operator's diagnostics panel. */
@@ -195,7 +195,7 @@ export const RtcSignal = z.object({
   from: z.string().optional(),
   sdp: z.any().optional(),
   ice: z.any().optional(),
-  /** Between Booth and a stage page that is to follow it without the hub (design/40 step 12), not the program view. */
+  /** Between Booth and a stage page that is to follow it without the hub (design/42 step 12), not the program view. */
   pair: PairSignal.optional(),
 });
 export const AdoptMsg = z.object({
@@ -204,14 +204,14 @@ export const AdoptMsg = z.object({
   state: z.any(),
   force: z.boolean().optional(),
   /**
-   * The hub's service this computer went on with, from this seq (design/40): when nobody did anything in it on the hub
+   * The hub's service this computer went on with, from this seq (design/42): when nobody did anything in it on the hub
    * since, the state that comes is the newer one, however far a loop moved on there by itself.
    */
   taken: z.object({ service: Id, seq: z.number().int() }).optional(),
 });
 
 /**
- * A service this computer went on with while the hub was away has ended here (design/40 §5 step 1): the hub ends its own
+ * A service this computer went on with while the hub was away has ended here (design/42 §5 step 1): the hub ends its own
  * copy, when it is still that service and nobody has used it since `seq`. `force`: somebody was asked, and ends it anyway.
  */
 export const EndTakenMsg = z.object({
@@ -299,7 +299,7 @@ export type LeftOutTexts = {
   texts: TextClash[];
 };
 export type ServiceFixesRes = { left: LeftOutTexts[] };
-/** A service that a computer ran by itself, for the hub's list (design/40 step 11). `copy`: what it showed at the end. */
+/** A service that a computer ran by itself, for the hub's list (design/42 step 11). `copy`: what it showed at the end. */
 export const HeldService = z
   .object({
     id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
@@ -333,7 +333,8 @@ export type LibraryKind =
   | 'theme'
   | 'settings'
   | 'job'
-  | 'folder';
+  | 'folder'
+  | 'playlistFolder';
 export type HealthSummary = {
   t: 'health.summary';
   v: 1;

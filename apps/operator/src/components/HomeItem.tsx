@@ -11,7 +11,7 @@ const HOME = chunk('../views/home/HomeDialog.tsx', () =>
 /** What was sent before this was looked at, or before this page opened. */
 let lastSeen = Date.now() - 60_000;
 
-/** In the status bar: how much was done here that the hub has not got yet (design/40). Nothing: nothing is said. */
+/** In the status bar: how much was done here that the hub has not got yet (design/42). Nothing: nothing is said. */
 export function HomeItem() {
   const list = useLive((s) => s.changes);
   const [open, setOpen] = useState(false);

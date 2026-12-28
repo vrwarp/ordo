@@ -5,7 +5,7 @@ import type { LibraryData } from '../lib/libraryData.ts';
 import { isSave, type RecordChange, type SaveChange, type Waiting } from './waiting.ts';
 
 /*
- * A weekend in one file (design/40 step 6): the sessions to come with their files, and what waits for the hub, on a USB
+ * A weekend in one file (design/42 step 6): the sessions to come with their files, and what waits for the hub, on a USB
  * stick. A spare laptop opens it and has the same. Every change keeps its id, so the hub takes each once, whoever sends it.
  *
  *   'ORDOWEEK' | u32 length of the header | SHA-256 of the header | header (JSON) | the files, one after the other

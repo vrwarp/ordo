@@ -34,7 +34,7 @@ export type CallName =
   | 'goToSection'
   | 'clear'
   | 'goLive'
-  /** Something new in the running service, and shown at once if asked (design/40 steps 7 and 8). */
+  /** Something new in the running service, and shown at once if asked (design/42 steps 7 and 8). */
   | 'take'
   | 'endService'
   | 'startShow'
@@ -46,7 +46,9 @@ export type CallName =
   | 'timerStart'
   | 'timerStop'
   | 'timerReset'
+  | 'stageTimer'
   | 'media'
+  | 'music'
   | 'resolveConflict'
   /** End the hub's copy of a service that ended here, or follow it (`ended-used`). */
   | 'resolveEnded'
@@ -76,6 +78,12 @@ export type CallName =
   | 'hideItemSlides'
   | 'editSlideText';
 
+/** What the Timers tab asks of the speaker's timer; the core adds the time. */
+export type StageTimerCall =
+  | { k: 'stageTimer.start'; lengthMs: number; warn: boolean }
+  | { k: 'stageTimer.warn'; on: boolean }
+  | { k: 'stageTimer.stop' | 'stageTimer.resume' | 'stageTimer.reset' | 'stageTimer.clear' };
+
 /** A Go live being prepared on the hub (design/29 M8): W41's toast. */
 export type GoLivePrepare = {
   playlistId: string;
@@ -88,7 +96,14 @@ export type GoLivePrepare = {
   savedAgo?: string;
 };
 
-export type LibKey = 'presentations' | 'playlists' | 'media' | 'fonts' | 'themes' | 'folders';
+export type LibKey =
+  | 'presentations'
+  | 'playlists'
+  | 'media'
+  | 'fonts'
+  | 'themes'
+  | 'folders'
+  | 'playlistFolders';
 export const LIB_KEYS: readonly LibKey[] = [
   'presentations',
   'playlists',
@@ -96,6 +111,7 @@ export const LIB_KEYS: readonly LibKey[] = [
   'fonts',
   'themes',
   'folders',
+  'playlistFolders',
 ];
 
 /** Changes to the library since the last post (entities by reference identity on the worker side). */
@@ -173,7 +189,7 @@ export type MainToCore =
   /** Legacy path: a port the main thread bridges to window.postMessage for a window without a port. */
   | { t: 'bus.relay'; outputId: string; port: MessagePort }
   | { t: 'bus.drop'; outputId: string }
-  /** A paired iPad's connection (design/40 step 12): it hears what the windows hear, and says nothing but how it is. */
+  /** A paired iPad's connection (design/42 step 12): it hears what the windows hear, and says nothing but how it is. */
   | { t: 'bus.peer'; device: string; port: MessagePort }
   | { t: 'bus.peerGone'; device: string }
   /** Main-thread watchdog tick (every 250 ms). */
@@ -183,7 +199,7 @@ export type MainToCore =
   | { t: 'search'; reqId: number; q: string; f: SearchFilter }
   /** Saved here while the hub is away; answered (`saved`) once it is written down. */
   | { t: 'save'; reqId: number; saves: SavedHere[] }
-  /** The weekend in one file, for a stick; and one that another laptop saved (design/40 step 6). */
+  /** The weekend in one file, for a stick; and one that another laptop saved (design/42 step 6). */
   | { t: 'weekend.pack'; reqId: number }
   | { t: 'weekend.open'; reqId: number; file: Blob }
   | { t: 'deck.key'; reqId: number; face: KeyFace; w: number; h: number }

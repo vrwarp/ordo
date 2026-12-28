@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Readiness, type ReadyDeps, sessionsToCome } from '../src/core/ready.ts';
 import { readyLine, unsavedScreens } from '../src/lib/readyLine.ts';
 
-/* "Get ready to run without the hub" (design/40 step 3). */
+/* "Get ready to run without the hub" (design/42 step 3). */
 
 const DAY = '2026-12-28';
 const NOW = Date.parse(`${DAY}T12:00:00Z`);

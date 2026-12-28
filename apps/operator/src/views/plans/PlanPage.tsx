@@ -63,6 +63,7 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
   const missing = useMissingDecks(id);
   const presentations = useLibrary((s) => s.data.presentations);
   const fonts = useLibrary((s) => s.data.fonts);
+  const music = useLibrary((s) => s.data.settings.music);
   const zone = useLibrary((s) => s.data.settings.general.timeZone);
   const live = useLivePlaylistId() === id;
   const connected = useLive((s) => s.hubConnected);
@@ -76,8 +77,8 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
   const op = useMemo(() => ({ presentation, media, missing }), [presentation, media, missing]);
   const numbers = useMemo(() => itemNumbers(plan.items), [plan.items]);
   const found = useMemo(
-    () => planFindings(plan, { presentation, media, fonts }),
-    [plan, presentation, media, fonts],
+    () => planFindings(plan, { presentation, media, fonts, music }),
+    [plan, presentation, media, fonts, music],
   );
   useEffect(() => {
     if (!undo) return;

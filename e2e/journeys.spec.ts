@@ -23,7 +23,7 @@ import {
 } from './venue.ts';
 
 /**
- * The journeys of design/40 §3, one test for each, named after it: a youth retreat of five sessions, run by a volunteer
+ * The journeys of design/42 §3, one test for each, named after it: a youth retreat of five sessions, run by a volunteer
  * with a laptop, in a place without the internet. They press what a volunteer presses, and check what §3 calls "works when".
  *
  * `ORDO_SHOTS=<folder>` makes them take pictures on the way, for a walkthrough of the real thing (`pictures.jsonl` says what

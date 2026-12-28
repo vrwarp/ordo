@@ -2,7 +2,7 @@ import type { DB } from './db.ts';
 
 /*
  * What a computer did while it could not reach the hub comes home with an id for each change (`HEADER_CHANGE`,
- * design/40 §5). The hub writes the id down with the change, in one step, so the same one sent again, also by the spare
+ * design/42 §5). The hub writes the id down with the change, in one step, so the same one sent again, also by the spare
  * laptop that ran the same weekend, is answered with what it made and does nothing more.
  */
 

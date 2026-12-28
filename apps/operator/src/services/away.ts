@@ -9,7 +9,7 @@ import { useLive } from '../state/live.ts';
 import type { AwayIn, AwayOut } from '../workers/away.worker.ts';
 
 /*
- * Booth goes on importing and editing while its hub is away (design/40 step 5). The pages ask the hub's API as ever; what this
+ * Booth goes on importing and editing while its hub is away (design/42 step 5). The pages ask the hub's API as ever; what this
  * computer can do by itself is answered by a worker here, and what it saves is kept for the hub (`core/waiting.ts`).
  */
 

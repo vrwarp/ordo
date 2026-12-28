@@ -448,7 +448,7 @@ export class CoreClient extends Emitter<CoreClientEvents> {
     this.post({ t: 'bus.drop', outputId });
   }
 
-  /** An iPad's connection (design/40 step 12): its pieces go straight to the core. */
+  /** An iPad's connection (design/42 step 12): its pieces go straight to the core. */
   peer(device: string, port: MessagePort): void {
     if (!this.post({ t: 'bus.peer', device, port }, [port])) port.close();
   }

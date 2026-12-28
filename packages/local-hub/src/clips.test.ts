@@ -110,7 +110,7 @@ function hub(kept?: () => void) {
 
 const PLAYS = { ok: true as const, width: 640, height: 360, durationMs: 4000 };
 
-describe('the clips of a PowerPoint without a hub (design/40 step 4)', () => {
+describe('the clips of a PowerPoint without a hub (design/42 step 4)', () => {
   it('stores what plays, names the slide of what does not, and keeps the trimmed part it was given', async () => {
     const h = hub();
     const form = new FormData();

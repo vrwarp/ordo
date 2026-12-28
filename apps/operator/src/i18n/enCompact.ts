@@ -55,6 +55,8 @@ export const enCompact = {
   'plans.ready': 'Ready',
   'plans.check': '{n} to check',
   'plans.earlier': { one: 'Earlier plan', other: 'Earlier plans ({n})' },
+  'plans.folders': 'Folders',
+  'plans.emptyFolder': 'Nothing here but services to come: they are at the top.',
   'plans.items': { one: '{n} item', other: '{n} items' },
   'plans.rowMeta': '{date} · {items}',
   'plans.live': 'Live at the venue',

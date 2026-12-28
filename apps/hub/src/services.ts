@@ -155,7 +155,7 @@ export class Services {
   }
 
   /**
-   * One that a computer ran by itself while it was away (design/40 step 11), or that it went on with: told when it is over.
+   * One that a computer ran by itself while it was away (design/42 step 11), or that it went on with: told when it is over.
    * It never touches what runs here.
    */
   held(s: ServiceStart, endedAt: number): void {

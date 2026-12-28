@@ -3,6 +3,7 @@ import {
   MANUAL_ELAPSED_TIMER_ID,
   type Playlist,
   SERVICE_COUNTDOWN_TIMER_ID,
+  STAGE_TIMER_ID,
   type SurfaceSettings,
   type TimerSpec,
   timerTitle,
@@ -64,6 +65,7 @@ export function timerOptions(playlists: readonly Playlist[]): { value: string; l
   return [
     { value: '', label: 'Elapsed time' },
     { value: SERVICE_COUNTDOWN_TIMER_ID, label: 'Countdown to the service' },
+    { value: STAGE_TIMER_ID, label: 'Stage timer' },
     ...items,
   ];
 }

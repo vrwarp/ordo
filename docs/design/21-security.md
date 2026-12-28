@@ -140,7 +140,10 @@ sandbox` and `X-Content-Type-Options: nosniff` instead: opened as a page, any of
   could upload an SVG with a `<script>` that ran on the operator origin with the viewer's session when an
   operator opened its link; `e2e/svg-media.spec.ts`). The Pages demo's service-worker hub sends the same
   headers for its files (design/26).
-- `Permissions-Policy`: operator origin `hid=(self), midi=(self), window-management=(self), fullscreen=(self)`; output origins `fullscreen=(self), screen-wake-lock=(self), window-management=(self)`; stage `screen-wake-lock=(self), fullscreen=(self)`.
+- `Permissions-Policy`: operator origin `hid=(self), midi=(self), window-management=(self), fullscreen=(self), camera=(self)`; output origins `fullscreen=(self), screen-wake-lock=(self), window-management=(self)`; stage `screen-wake-lock=(self), fullscreen=(self), camera=(self)`. The camera reads the code that introduces an iPad and Booth without the hub.
+- An iPad that follows Booth directly ([ADR 0038](../adr/0038-ipads-follow-booth.md)): both prove a shared key over the certificates of the connection (HMAC-SHA-256 over
+  two nonces and both fingerprints) before anything else is said; the key is made at pairing, through the hub, and kept in each browser. Booth takes nothing from it
+  that changes a service. The file for a spare laptop has no PINs, tokens or addresses, but it has the church's decks: it is as private as the stick it is on.
 - Cookies: `HttpOnly; SameSite=Lax; Path=/`, `Secure` behind https, host-only (no `Domain`: each role host
   signs in on its own, which is safer than a domain cookie and stays). Behind https the cookies of accounts are
   `__Host-ordo_session`, `__Host-ordo_booth`, `__Host-ordo_google` and `__Host-ordo_join` (`apps/hub/src/cookies.ts`): a browser

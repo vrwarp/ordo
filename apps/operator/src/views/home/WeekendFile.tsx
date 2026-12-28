@@ -18,7 +18,7 @@ function download(file: Blob): string {
 
 const list = (names: readonly string[]) => names.map((n) => `“${n}”`).join(', ');
 
-/** The weekend on a USB stick, and a spare laptop that opens it (design/40 step 6). */
+/** The weekend on a USB stick, and a spare laptop that opens it (design/42 step 6). */
 export function WeekendFile() {
   const live = useLive((s) => s.state.mode === 'live');
   const [busy, setBusy] = useState<'save' | 'open'>();

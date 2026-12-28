@@ -121,7 +121,7 @@ export type MainToLink =
   | { t: 'busPort'; port: MessagePort }
   /** The opener window is gone (or back): checked on the main thread, which can see it. */
   | { t: 'opener'; closed: boolean }
-  /** A connection to a booth on another computer, proven to be paired (design/40 step 12): the pieces come over `port`. */
+  /** A connection to a booth on another computer, proven to be paired (design/42 step 12): the pieces come over `port`. */
   | { t: 'peer'; booth: string; port: MessagePort }
   /** For the hub to relay to the booths. */
   | { t: 'pair'; pair: PairSignal }

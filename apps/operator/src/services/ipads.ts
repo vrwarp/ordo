@@ -8,7 +8,7 @@ import type { Controller } from './controller.ts';
 import { log } from './log.ts';
 
 /**
- * The iPads that follow this computer without the hub (design/40 step 12). Each is let in once, by a press, while the hub
+ * The iPads that follow this computer without the hub (design/42 step 12). Each is let in once, by a press, while the hub
  * is there to introduce the two; this computer gives it a key. From then on the two connect by themselves whenever the
  * hub is there, and the connection stays when it goes. The core treats an iPad as it does a stage window, but for two
  * things: it is not one of this computer's screens, and nothing it says changes what is shown.

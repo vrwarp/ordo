@@ -16,7 +16,7 @@ import { Emitter } from './emitter.ts';
  */
 export interface BusEndpoint {
   readonly kind: 'port' | 'window';
-  /** The peer is another computer, with a clock of its own (design/40 step 12). */
+  /** The peer is another computer, with a clock of its own (design/42 step 12). */
   readonly far?: boolean;
   post(m: FallbackMessage): void;
   /** Subscribe to messages from the peer; returns an unsubscribe function. */

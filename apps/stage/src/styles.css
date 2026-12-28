@@ -368,6 +368,20 @@ body:has([data-lectern-view]) .fs-prompt {
 .lectern-light .lectern-timer.countdown {
   color: #b45309;
 }
+.lectern-timer.stage-timer.warn {
+  color: #fbbf24;
+}
+.lectern-paper .lectern-timer.stage-timer.warn,
+.lectern-light .lectern-timer.stage-timer.warn {
+  color: #b45309;
+}
+.lectern-timer.stage-timer.over {
+  color: #f87171;
+}
+.lectern-paper .lectern-timer.stage-timer.over,
+.lectern-light .lectern-timer.stage-timer.over {
+  color: #b91c1c;
+}
 .lectern-timer.overdue {
   color: #ef4444;
 }
@@ -580,7 +594,7 @@ body:has([data-lectern-view]) .fs-prompt {
   opacity: 0.85;
 }
 
-/* A page that followed the booth without the hub, and no longer does (design/40 step 12) */
+/* A page that followed the booth without the hub, and no longer does (design/42 step 12) */
 .out-of-date {
   position: fixed;
   left: 50%;

@@ -1,6 +1,7 @@
 import {
   copiedPlaylist,
   type Media,
+  type MusicPlaylist,
   planReadiness,
   type Playlist,
   type Presentation,
@@ -117,6 +118,7 @@ export function computePlaylistReadiness(
   media: readonly Media[],
   unsavedItems: Record<string, unknown>,
   missing?: (deck: string) => MissingDeck | undefined,
+  music?: readonly MusicPlaylist[],
 ): ReadinessIssue[] {
   const issues: ReadinessIssue[] = [];
   // SO-1: a playlist of headers only has nothing to show.
@@ -137,8 +139,20 @@ export function computePlaylistReadiness(
   const found = planReadiness(playlist, {
     presentation: (id) => presMap.get(id),
     media: (id) => mediaMap.get(id),
+    music,
   });
+  const silent = { music_gone: 0, music_empty: 0 };
+  const songs = new Set<string>();
   for (const f of found) {
+    if (f.what === 'music_gone' || f.what === 'music_empty') {
+      silent[f.what]++;
+      continue;
+    }
+    if ('mediaId' in f && f.use === 'song') {
+      // The others of its playlist play.
+      songs.add(f.mediaId);
+      continue;
+    }
     if ('mediaId' in f) bad[f.what].add(f.mediaId);
     if (f.what !== 'deck_missing') continue;
     const i = playlist.items.findIndex((it) => it.id === f.itemId);
@@ -176,6 +190,15 @@ export function computePlaylistReadiness(
       level: 'warn',
       text: `${pendingMedia} media item${pendingMedia === 1 ? '' : 's'} still processing`,
     });
+  if (songs.size)
+    issues.push({
+      level: 'warn',
+      text: `${songs.size} song${songs.size === 1 ? '' : 's'} of the music can’t play: see Library → Music`,
+    });
+  if (silent.music_gone)
+    issues.push({ level: 'warn', text: 'A loop’s music playlist was deleted: choose another' });
+  if (silent.music_empty)
+    issues.push({ level: 'warn', text: 'A loop’s music playlist has no songs yet: see Library → Music' });
   if (unsavedCount > 0)
     issues.push({
       level: 'warn',

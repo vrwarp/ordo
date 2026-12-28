@@ -1,7 +1,7 @@
 import type { HubCapabilities } from '@ordo/protocol';
 
 /*
- * What Booth does by itself while its hub is away (design/40 step 5). Apart from the rest of the package, which only a worker
+ * What Booth does by itself while its hub is away (design/42 step 5). Apart from the rest of the package, which only a worker
  * loads: the page asks this before it sends anything there.
  */
 

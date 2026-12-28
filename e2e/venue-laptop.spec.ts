@@ -15,7 +15,7 @@ import {
   watchScreen,
 } from './venue.ts';
 
-/** The laptop at the retreat (design/40 step 2): switched on without the internet, and left by it in the middle. */
+/** The laptop at the retreat (design/42 step 2): switched on without the internet, and left by it in the middle. */
 
 test.setTimeout(240_000);
 

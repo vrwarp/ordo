@@ -16,12 +16,15 @@ import { navigate } from '../../useRoute.ts';
 import { KEPT_30, saidTrashed } from '../../services/trash.ts';
 import { PastServices } from './PastServices.tsx';
 import { PlaylistEditor } from './PlaylistEditor.tsx';
+import { useFiling } from './useFiling.tsx';
 import { useMakePlaylist } from './useMakePlaylist.ts';
 
 const SIDEBAR_KEY = 'ordo.playlists.showSidebar';
 
 export function PlaylistsView({ id }: { id?: string }) {
   const playlists = useLibrary((s) => s.data.playlists);
+  const folders = useLibrary((s) => s.data.playlistFolders);
+  const { filing, dialog } = useFiling();
   const liveId = useLivePlaylistId();
   const role = currentRole();
   const profile = useProfile(role);
@@ -84,6 +87,7 @@ export function PlaylistsView({ id }: { id?: string }) {
       onTogglePlaylistsSidebar={toggleSidebar}
       onDuplicate={() => void make.duplicate(p)}
       onDelete={() => void del(p)}
+      onMove={folders.length ? () => filing.ask({ playlist: p }) : undefined}
     />
   );
 
@@ -104,6 +108,8 @@ export function PlaylistsView({ id }: { id?: string }) {
                     <PlaylistPicker
                       variant="sidebar"
                       playlists={playlists}
+                      folders={folders}
+                      filing={filing}
                       selectedId={current?.id}
                       liveId={liveId}
                       onSelect={(pid) => navigate({ name: 'playlists', id: pid })}
@@ -142,6 +148,7 @@ export function PlaylistsView({ id }: { id?: string }) {
         ]}
       />
       {ready && <ReadyHost onClose={() => setReady(false)} />}
+      {dialog}
       {past && (
         <PastServices
           onClose={() => setPast(false)}

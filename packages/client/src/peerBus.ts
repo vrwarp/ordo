@@ -2,7 +2,7 @@ import type { FallbackMessage } from '@ordo/protocol';
 import { type BusEndpoint, validBusMessage } from './fallback.ts';
 
 /**
- * The fallback bus to another computer (design/40 step 12): the booth and an iPad talk over a WebRTC data channel, which
+ * The fallback bus to another computer (design/42 step 12): the booth and an iPad talk over a WebRTC data channel, which
  * lives on the main thread of both. The workers cut a message into pieces and join them again (`wireEndpoint`), so that a
  * whole service goes through a page's main thread as small buffers it only passes on (`pipe`).
  *

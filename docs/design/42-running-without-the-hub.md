@@ -1,9 +1,12 @@
 # Design 40: Booth as a mini-hub
 
-Status: **plan**, nothing built (2026-12-28). Written from the code at `5a5961c`.
+Status: **built** (2026-12-28), steps 0 to 12, and every journey of §3 is a test. Decided in [ADR 0037](../adr/0037-booth-without-the-hub.md) and
+[ADR 0038](../adr/0038-ipads-follow-booth.md). **§7 is still to be done**: nothing here has run on a booth computer, a projector or a real iPad.
+
+§4 and the plans in §5 are kept as they were written, from the code at `5a5961c`; "As built" says where the code went another way.
 
 How each claim about today was checked: **[ran]** the real module in a throwaway unit test, with a simulated hub and no browser; **[read]** from
-the code. Nothing here was tried on a booth computer.
+the code.
 
 ## 1. In short
 
@@ -85,17 +88,20 @@ those are listed as known differences, and each one that is removed leaves the l
 **2. A list of waiting changes.** One store in IndexedDB, written by the core worker alone:
 
 ```ts
-type WaitingChange = {
+type Waiting = {
   id: string; // sent twice, taken once
   at: number;
-  state: 'waiting' | 'sending' | 'confirmed' | 'left-out';
+  state: 'waiting' | 'confirmed' | 'left-out';
 } & (
   | { kind: 'fixes'; fixes: LiveFixes } // step 1
   | { kind: 'ended'; service: string; seq: number } // step 1
-  | { kind: 'save'; of: 'deck' | 'playlist' | 'media'; base?: number; entity: unknown; files: string[] } // step 5
-  | { kind: 'record'; service: ServiceRecord } // step 11
+  | { kind: 'save'; what: 'presentation' | 'playlist' | 'media' | 'font'; entity; base?; given? } // steps 5, 9, 10
+  | { kind: 'record'; record: HeldService } // step 11
 );
 ```
+
+(`apps/operator/src/core/waiting.ts`. `base`: the hub's copy it was made from, for the merge. `given`: the save another laptop has in a file, so the hub gets that
+one first.)
 
 `withWaiting(library, waiting)` puts it on top of the hub's copy, and everything in Booth reads the result. It is **a list for the hub, not a second library**: no versions, no
 history, no rights. Going home it uses the hub's own save and merge.
@@ -127,7 +133,23 @@ devices join at the retreat, more than two iPads, or decks that only LibreOffice
 | J12 | **Back home.** Everything goes to the hub                                            | Nothing twice, nothing lost, clashes shown                                | 5, 9 |
 | J13 | **The band follows on an iPad**                                                      | It keeps up, or says that it does not                                     | 12   |
 
-## 4. What is wrong today
+**Each journey is a test of that name** in `e2e/journeys.spec.ts`: Booth in a real browser, against a real hub that is cut off, pressing what a volunteer presses. What a step has beside it, in
+"venue" specs of its own:
+
+| Journey     | Also in                                                                  |
+| ----------- | ------------------------------------------------------------------------ |
+| J1          | `venue-ready` T3.1 to T3.4                                               |
+| J2, J9, J10 | `venue-laptop` T2.1 to T2.7                                              |
+| J3, J11     | `venue-services` T1.5 to T1.12                                           |
+| J4, J5      | `venue-content` T5.1 to T5.8, `venue-files` T10.1, T10.2, `pages-demo` T4.3 |
+| J6          | `venue-spare` T6.1, T6.2                                                 |
+| J7, J8      | `venue-running` T7.1 to T8.2                                             |
+| J12         | `venue-home` T9.1 to T9.4, T11.1                                         |
+| J13         | `venue-ipad` T12.1 to T12.4, between browsers: no real iPad              |
+
+`ORDO_SHOTS=<folder> pnpm e2e e2e/journeys.spec.ts` takes a picture at each point worth seeing, and `pictures.jsonl` says what it shows.
+
+## 4. What is wrong today, as it was before step 1
 
 ### F1. A live fix is gone at the next Go live [read]
 
@@ -231,6 +253,9 @@ _Done when_ a baseline spec passes on today's code: go live, cut, GO, restore, h
 
 _Done when_ T1.5 and T1.8 fail on the code before this step and pass after it.
 
+**As built.** A loop that went round by itself on the hub does not count as somebody using the service, and what was shown here counts more than it (T1.12). When Booth takes
+over a loop, it goes to where the loop would be by now, each step at the time it was due, so it stays in step with one that went on elsewhere.
+
 ### Step 2. The real laptop, and the drop in the middle (small in code, an afternoon by hand)
 
 | Test | Level   | What it proves                                                                                                                  |
@@ -246,6 +271,11 @@ _Done when_ T1.5 and T1.8 fail on the code before this step and pass after it.
 By hand, because no test browser shows it, on the laptop that goes along: **§7**.
 
 _Done when_ the tests pass and §7 has been done once, with its results written into this document.
+
+**As built.** A screen's window opens without the hub only when it was opened once with it: each screen has an address of its own, and that is where its page is stored. "Run
+without the hub" names the screens that have not been open. The sign-in is written to disk by the browser some time after it is made; a laptop whose power goes in the first
+minute after the very first sign-in asks for it again. When the sign-in has ended by the time the hub is back, the question is a card in the corner while this computer runs the
+service: GO works before it is answered.
 
 ### Step 3. "Get ready to run without the hub" (medium)
 
@@ -307,6 +337,10 @@ runs. Nothing is removed here before the hub has confirmed it.
 
 _Done when_ T5.1 and T5.5 pass, and three real speaker decks have been through it.
 
+**As built.** The demo's hub in the browser moved out of `apps/demo` into **`packages/local-hub`** and answers for Booth as well while the hub is away, in a worker of its own.
+`away.ts` lists what it answers; everything else says that it needs the hub. ProPresenter files import too, without their folders: those are made on the hub. T5.7's
+three real decks from speakers have not been tried (H8).
+
 ### Step 6. A copy on a USB stick, and the spare laptop (medium)
 
 - After End service: "Save this weekend to a file". The waiting changes with their files, or everything needed to run the rest.
@@ -317,6 +351,10 @@ _Done when_ T5.1 and T5.5 pass, and three real speaker decks have been through i
 | T6.1 | **e2e** | Two laptops: save, kill the first, open on the second (never online since it was packed), go live with Saturday's changes |
 | T6.2 | **e2e** | Both come home and both send: one of everything                                                                           |
 | T6.3 | unit    | A file that is cut short, changed, or from a newer version is refused before anything is replaced                         |
+
+**As built.** The file (`core/weekendFile.ts`) holds the sessions to come, their files and everything that waits, services that ran included; each file in it is checked by its
+SHA-256 before anything is used. It holds no screens, addresses, PINs or tokens, so a spare has to be made ready at church as well. Music playlists are a setting too: the songs' files
+are in the file, the lists are those the spare had from church, and they change on the hub only.
 
 ### Step 7. The shared live core, then into the running service (large, two pull requests)
 
@@ -332,6 +370,11 @@ gives a service the same, with the hub and without it. It is also design/39's "U
 | T7.3 | **e2e**      | A replaced deck had a live fix: Booth says that the new file does not have it                                |
 | T7.4 | **e2e**      | The same three with the hub running the service                                                              |
 | T7.5 | hub+operator | T0.1 and T0.2 with an empty list of differences                                                              |
+
+**As built.** `packages/live-core` has the loop clock, the check of what a screen reports, the correction of times and the ids of commands. The list of differences between hub and
+Booth is empty, and stays a test. The music playlists of [design/41](41-music-playlists.md) came to the hub and to Booth as two timers while this was built; they are one there now.
+The comparison has a music playlist in its loop since.
+The new events are `take` (a newer copy of what runs, with an item more or a deck replaced) and `aside` (step 8).
 
 ### Step 8. Find it and show it (medium)
 
@@ -372,9 +415,23 @@ Changes on both sides are merged as two editors' are. What clashes is shown side
 | T12.3 | **e2e** | A device that is not paired gets nothing; one that sends commands is not obeyed                |
 | T12.4 | **e2e** | The connection dies during a GO: the main screen is not a frame late                           |
 
+**As built.** Decided in [ADR 0038](../adr/0038-ipads-follow-booth.md).
+
+- A WebRTC data channel with addresses of the local network only: no server, no internet. `packages/client/src/peerLink.ts` is the connection, `peerBus.ts` makes it a third
+  kind of fallback bus, `pairCode.ts` and `scan.ts` are the codes.
+- **Paired at church:** "Let it follow" beside the iPad in "Run without the hub". The two share a key from then on, and each proves it over both certificates, so what introduced them
+  need not be trusted.
+- **At the retreat** nothing is there to introduce them, so an iPad that was reloaded, or a Booth page that was, needs **a code each way**: the iPad reads Booth's from the screen, and
+  Booth's camera reads the iPad's. One that slept may come back by itself while neither page was closed; how long a
+  sleep that survives is for the trial with real iPads (§7, H11).
+- An iPad only listens. Booth takes "ready", its health and requests for files from it, and nothing else. It does not count as a screen of this computer.
+- One that has lost Booth says **"Out of date"** over the last words, after 5 s.
+- A spare laptop has to be paired with the iPads by itself, at church. The iPad follows whichever of the two runs the service.
+- It needs https, as the camera does.
+
 ## 6. The weekend as one test
 
-`e2e/retreat-weekend.spec.ts`, marked `@nightly`, grows with the steps. Two runs share it: **never online**, and **online until Sunday**. It uses the screens and buttons a volunteer uses, and one profile from
+`e2e/retreat-weekend.spec.ts`, marked `@nightly`. Two runs share it: **never online**, and **online until Sunday**. It uses the screens and buttons a volunteer uses, and one profile from
 Friday to Monday.
 
 | When        | What happens                                                                          | It fails if                                                    | From |
@@ -393,7 +450,10 @@ Friday to Monday.
 | Mon 10:40   | **Restored in the middle of Session 5**, with an expired sign-in                      | The screen changes, or a sign-in covers the page               | 1, 2 |
 | Mon noon    | End, sign in, send home                                                               | **Session 3 is live anywhere**; anything is doubled or missing | 5, 9 |
 
-The last row compares by content: every song, deck, playlist, video and fix that the test made, against what the hub has, one to one.
+The last row compares by content: every song, deck, playlist, video and fix that the test made, against what the hub has, one to one. Then the spare comes home with its copy of Saturday,
+sends it as well, and nothing on the hub changes.
+
+The journeys and this test found two faults that no test of a single step had: a weekend file with a finished service in it could not be opened, and a spare that sent the same video saved it once more.
 
 ## 7. By hand, on the laptop that goes along
 
@@ -409,6 +469,7 @@ The last row compares by content: every song, deck, playlist, video and fix that
 | H8  | Three real speaker decks, one with a video                           | The speaker accepts them                                |
 | H9  | PowerPoint beside Booth: to it for the talk, and back                | Under 15 seconds, and the desktop does not show         |
 | H10 | §6's second run in a room, with a volunteer who did not build it     | They finish without help                                |
+| H11 | A real iPad on the retreat's router: pair, cut, sleep an hour, wake, reload, a code each way | It follows, or says that it does not |
 
 ## 8. Order, and where to stop
 
@@ -422,7 +483,7 @@ The last row compares by content: every song, deck, playlist, video and fix that
 Steps 0 and 1 come first. After them, steps 2, 3 and 4 do not depend on each other. Step 5 needs 1 and 4; steps 6, 7b and 9 need 5. Step 7a needs only step 0, and moves forward if the
 comparison finds a difference that shows on the screens.
 
-**In CI:** each step's specs run with its pull request, in the area `live` or `import` (`tools/ci-select.mjs`), with ports of their own (`e2e/ports.ts`). T1.8 and T2.1 join the core set. §6 runs every night.
+**In CI:** each step's specs run with its pull request, in the area `live` or `import` (`tools/ci-select.mjs`), with ports of their own (`e2e/ports.ts`). `venue-services`, which has T1.8, is in the core set; the others run when Booth, the hub or the shared packages change (area `away`). §6 runs every night (`nightly.yml`).
 
 ## 9. Open questions
 

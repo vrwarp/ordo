@@ -1,6 +1,6 @@
 /**
  * Which clips of a PowerPoint are imported, under which names, within which limits and with which warnings (design/27 §2
- * step 5; design/40 step 4). The hub and a browser without its hub use this one implementation; how a clip's bytes are
+ * step 5; design/42 step 4). The hub and a browser without its hub use this one implementation; how a clip's bytes are
  * read and stored is each one's own (`ClipSource`): ffprobe and the media job there, WebCodecs and the browser's file
  * store here.
  */

@@ -139,9 +139,13 @@ export const PAGES = {
   media: chunk('./views/library/MediaTab.tsx', () =>
     import('./views/library/MediaTab.tsx').then((m) => m.MediaTab),
   ),
-  /** "Find a song or a verse" on the Live page (design/40 step 8). */
+  /** "Find a song or a verse" on the Live page (design/42 step 8). */
   find: chunk('./views/live/FindDialog.tsx', () =>
     import('./views/live/FindDialog.tsx').then((m) => m.FindDialog),
+  ),
+  /** The library's music playlists (design/41). */
+  music: chunk('./views/library/MusicTab.tsx', () =>
+    import('./views/library/MusicTab.tsx').then((m) => m.MusicTab),
   ),
   /** The New song dialog, opened from the Presentations tab (B2 Q99.a). */
   newSong: chunk('./views/library/NewSongDialog.tsx', () =>
@@ -179,6 +183,7 @@ export const REGULAR_PAGES: Record<Profile, readonly PageName[]> = {
     'trash',
     'find',
     'media',
+    'music',
     'newSong',
     'hubSetup',
   ],

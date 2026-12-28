@@ -78,7 +78,7 @@ export function appHeaders(): Record<string, string> {
 }
 
 /**
- * Booth's own answers while its hub is away (design/40 step 5, `services/away.ts`): asked before each request, and again
+ * Booth's own answers while its hub is away (design/42 step 5, `services/away.ts`): asked before each request, and again
  * when one gets no answer (`failed`). Undefined: the hub's to answer.
  */
 export type AwayApi = (

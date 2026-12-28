@@ -27,6 +27,7 @@ import {
   type Cue,
   type SurfaceSettings,
   validatePlaylist,
+  withMusic,
 } from '@ordo/domain';
 import { ADVANCE_ID, clampAt, LoopClock, refuseReport } from '@ordo/live-core';
 import {
@@ -109,7 +110,7 @@ export interface LiveSource {
    * Go live, whenever and from whichever copy the goLive was prepared. Never throws; none when it cannot be told.
    */
   leftSince?(decks: readonly string[], playlistId: string): ReadonlyMap<string, WhyLeftOut>;
-  /** A remote source: the bundle of a few rows, for a running service that takes them (design/40 step 7). */
+  /** A remote source: the bundle of a few rows, for a running service that takes them (design/42 step 7). */
   part?(playlist: Playlist): Promise<RawBundle>;
   /** The in-process source: the same as inputs. */
   partInputs?(playlist: Playlist): GoLiveInputs;
@@ -226,7 +227,7 @@ export function librarySource(lib: Library, keys?: () => KeysState | undefined):
       if (!k || !ids.some((id) => k.dirty(id))) return undefined;
       return k.fillNow(ids).then(() => undefined);
     },
-    partInputs: (playlist) => inputsOf(boothRows(lib, playlist)),
+    partInputs: (playlist) => inputsOf(boothRows(lib, withMusic(playlist, lib.getSetting('music')))),
     goLiveInputs(playlistId) {
       const service = servicePlaylist(lib, playlistId);
       return service && inputsOf(service);
@@ -1126,7 +1127,7 @@ export class LiveService {
   }
 
   /**
-   * A service that Booth went on with, and ended, while this hub was away (design/40 §5 step 1). It ends here too, unless
+   * A service that Booth went on with, and ended, while this hub was away (design/42 §5 step 1). It ends here too, unless
    * another one runs by now, or somebody has used it since `seq`, the last Booth had of it: then Booth asks (`force`). What
    * was changed in it Booth tells itself, all of it, because its copy went on from this one (`POST /service-fixes`).
    */

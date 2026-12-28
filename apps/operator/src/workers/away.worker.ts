@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 /**
- * Booth's own hub while the real one is away (design/40 step 5): the hub's API, answered by `@ordo/local-hub` over the copy
+ * Booth's own hub while the real one is away (design/42 step 5): the hub's API, answered by `@ordo/local-hub` over the copy
  * of the library the page has. What a request saves goes back with the answer; the page gives it to the core, which keeps it
  * for the hub. Files go into this computer's file store, where the screens find them.
  */

@@ -19,7 +19,7 @@ import {
 } from './venue.ts';
 
 /**
- * A whole youth retreat, Friday to Monday, with one profile (design/40 §6): once without the internet all the way, and once
+ * A whole youth retreat, Friday to Monday, with one profile (design/42 §6): once without the internet all the way, and once
  * with it until it goes in the middle of Sunday's session and comes back in the middle of Monday's. At the end everything
  * that was made is compared with what the hub has, one to one.
  */

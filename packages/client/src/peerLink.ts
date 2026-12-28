@@ -3,7 +3,7 @@ import { codeOf, type PairCode, printOf, readCode, sdpOf, writeCode } from './pa
 import { pieces, pipe } from './peerBus.ts';
 
 /**
- * One connection between the booth and an iPad (design/40 step 12), on the main thread of either. Before anything of a
+ * One connection between the booth and an iPad (design/42 step 12), on the main thread of either. Before anything of a
  * service goes over it both prove that they hold the key they were given when they were paired: the proof covers both
  * certificates, so nobody in between can pass it on. Addresses of the local network only: no server is asked for any.
  */

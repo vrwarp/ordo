@@ -81,7 +81,7 @@ export function checkDecodeLimits(
 }
 
 export type IngestOpts = {
-  /** The id it has already: it was made while the hub was away (design/40 §5). */
+  /** The id it has already: it was made while the hub was away (design/42 §5). */
   id?: string;
   /** Called in the transaction that makes the item. */
   inserted?: (m: Media) => void;

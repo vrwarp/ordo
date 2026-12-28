@@ -7,7 +7,7 @@ import { probeMedia, speakerDeck, TALK } from './pptxdecks.ts';
 import { shows } from './roomshelpers.ts';
 import { cuesSeen, type Laptop, pause, playlist, songs, Venue, watchScreen } from './venue.ts';
 
-/** Something new in the service that runs (design/40 step 7), with the hub and without it. */
+/** Something new in the service that runs (design/42 step 7), with the hub and without it. */
 
 test.setTimeout(300_000);
 

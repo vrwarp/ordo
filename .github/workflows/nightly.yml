@@ -24,7 +24,6 @@ on:
     paths:
       - ".github/workflows/nightly.yml"
       - "e2e/prerender*.spec.ts"
-      - "e2e/retreat-weekend.spec.ts"
       - "e2e/flipring.ts"
       - "e2e/causalcheck.ts"
       - "e2e/memsample.ts"
@@ -108,7 +107,7 @@ jobs:
             cpus: "0,1"
             grep: "arm N 3840: |arm J 3840: |arm K 3840: "
             stress: "1"
-          # A whole retreat without the hub, Friday to Monday (design/40 §6).
+          # A whole retreat without the hub, Friday to Monday (design/42 §6).
           - hub: retreat
             spec: e2e/retreat-weekend.spec.ts
             cpus: ""

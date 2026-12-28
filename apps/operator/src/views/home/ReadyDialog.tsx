@@ -21,7 +21,7 @@ const says = (s: SessionReady): string =>
       ? (s.error ?? 'Cannot go live from this computer')
       : `${s.state === 'changed' ? 'Changed since: ' : ''}${files(s.missing)} to download`;
 
-/** Before leaving: every session to come, and whether this computer can run it with nobody to ask (design/40 J1). */
+/** Before leaving: every session to come, and whether this computer can run it with nobody to ask (design/42 J1). */
 export function ReadyDialog({ onClose }: { onClose: () => void }) {
   const ready = useLive((s) => s.ready);
   const connected = useLive((s) => s.hubConnected);

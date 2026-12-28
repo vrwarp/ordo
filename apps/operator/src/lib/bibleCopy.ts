@@ -1,6 +1,6 @@
 import { APP_VERSION } from '@ordo/protocol';
 
-/** The World English Bible on this computer (design/40 step 8), 4 MB in a store of its own: each version of ordo brings its text. */
+/** The World English Bible on this computer (design/42 step 8), 4 MB in a store of its own: each version of ordo brings its text. */
 const STORE = 'ordo-bible';
 const AT = `/bible-text?v=${APP_VERSION}`;
 

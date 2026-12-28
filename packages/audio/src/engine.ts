@@ -83,7 +83,14 @@ type Source = {
   /** Bus generation the splitter is connected to. */
   busGen: number;
   rerouteTimer?: unknown;
+  /** Where a fade of this source alone goes (`fadeSource`), 0..1; its whole gain when absent. */
+  level?: number;
+  /** The fade there ends (deps.now ms). */
+  levelAt?: number;
 };
+
+/** A source's gain with its own fade, at the end of it. */
+const gainOf = (s: Source): number => sourceGain(s.opts) * (s.level ?? 1);
 
 type PairMeter = {
   pairId: string;
@@ -255,7 +262,24 @@ export class AudioEngine {
     s.opts = { ...s.opts, ...opts };
     if (!this.ctx || !s.gain) return;
     if (s.opts.pairId !== prevPair) this.reroute(s);
-    else setParam(this.ctx, s.gain.gain, sourceGain(s.opts));
+    else setParam(this.ctx, s.gain.gain, gainOf(s), this.rampLeft(s));
+  }
+
+  /**
+   * Fade one source to `level` (1: its whole gain) over `ms`, every other sound left as it is. It stays there until the
+   * next call.
+   */
+  fadeSource(h: SourceHandle, level: number, ms: number): void {
+    const s = this.sources.get(h.id);
+    if (!s || (s.level ?? 1) === level) return;
+    s.level = level;
+    s.levelAt = this.deps.now() + ms;
+    if (this.ctx && s.gain) setParam(this.ctx, s.gain.gain, gainOf(s), Math.max(RAMP_S, ms / 1000));
+  }
+
+  /** What is left of a source's own fade, in seconds: a new gain in the middle of it still arrives at its end. */
+  private rampLeft(s: Source): number {
+    return Math.max(RAMP_S, ((s.levelAt ?? 0) - this.deps.now()) / 1000);
   }
 
   detach(h: SourceHandle): void {
@@ -611,7 +635,7 @@ export class AudioEngine {
       gain.channelCount = 2;
       gain.channelCountMode = 'explicit';
       gain.channelInterpretation = 'speakers';
-      gain.gain.value = sourceGain(s.opts);
+      gain.gain.value = gainOf(s);
       const splitter = ctx.createChannelSplitter(2);
       try {
         node.disconnect();
@@ -648,9 +672,9 @@ export class AudioEngine {
     const bus = this.bus;
     if (!ctx || !bus || !s.gain || !s.splitter) return;
     const next = this.plan(s, bus.channels);
-    const target = sourceGain(s.opts);
+    const target = gainOf(s);
     if (s.route && s.busGen === bus.gen && next.left === s.route.left && next.right === s.route.right) {
-      setParam(ctx, s.gain.gain, target);
+      setParam(ctx, s.gain.gain, target, this.rampLeft(s));
       return;
     }
     setParam(ctx, s.gain.gain, 0);
@@ -668,7 +692,7 @@ export class AudioEngine {
         s.splitter!.connect(this.bus.merger, 1, plan.right);
         s.route = plan;
         s.busGen = this.bus.gen;
-        setParam(this.ctx, s.gain!.gain, sourceGain(s.opts));
+        setParam(this.ctx, s.gain!.gain, gainOf(s));
       },
       RAMP_S * 1000 + 5,
     );

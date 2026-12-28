@@ -75,7 +75,7 @@ export class StageHost {
   private lastDiag: Record<string, unknown> = {};
   private operatorOrigin: string;
   private closed = false;
-  /** Following a booth on another computer without the hub (design/40 step 12). */
+  /** Following a booth on another computer without the hub (design/42 step 12). */
   readonly follow = new Follow({
     // A window Booth opened on its own computer has its opener for that.
     on: !window.opener,

@@ -4,7 +4,7 @@ import { toast } from '../state/toasts.ts';
 import type { ClipIn, ClipOut } from '../workers/import.worker.ts';
 
 /**
- * A video or sound added while the hub is away (design/40 step 10): nothing else makes it ready for the screens. It is tried
+ * A video or sound added while the hub is away (design/42 step 10): nothing else makes it ready for the screens. It is tried
  * here; one that is larger than a screen is made smaller, but not while a service runs. One that this computer cannot play
  * is refused now, with the reason, and not found out on the screen.
  */

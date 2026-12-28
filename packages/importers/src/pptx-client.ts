@@ -717,7 +717,7 @@ export type AssembleOptions = {
   deckHash?: string;
   /** The families the library covers (the demo's, the harness's); absent: none. */
   libraryFamilies?: Iterable<string>;
-  /** Where the clips go (design/40 step 4); absent: they are left out, and their posters stay. */
+  /** Where the clips go (design/42 step 4); absent: they are left out, and their posters stay. */
   clips?: (zip: BoundedZip) => ClipSource | Promise<ClipSource>;
 };
 

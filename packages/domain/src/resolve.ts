@@ -65,8 +65,8 @@ export function slideMediaIds(slide: Pick<Slide, 'objects' | 'audio'>): string[]
 export type SlidePlay = {
   presentationId: string;
   slideId?: string;
-  role: 'video' | 'poster' | 'sound' | 'background' | 'picture' | 'music';
-  /** The loop whose music it is, by its title. */
+  role: 'video' | 'poster' | 'sound' | 'background' | 'picture' | 'music' | 'song';
+  /** The loop whose music it is, by its title; of a `song`, its music playlist. */
   of?: string;
 };
 
@@ -86,11 +86,12 @@ function visitPlaylistMedia(
     if (item.kind === 'media' || item.kind === 'timer') visit(item.mediaId);
     for (const e of entriesOf(item)) if (e.kind === 'media') visit(e.mediaId);
     if (item.kind === 'loop')
-      visit(item.audioMediaId, {
-        presentationId: decksOf(item)[0]?.presentationId ?? '',
-        role: 'music',
-        ...(item.title ? { of: item.title } : {}),
-      });
+      for (const id of item.musicId ? (item.music?.songs ?? []).map((s) => s.mediaId) : [item.audioMediaId])
+        visit(id, {
+          presentationId: decksOf(item)[0]?.presentationId ?? '',
+          role: item.musicId ? 'song' : 'music',
+          ...((item.music?.name ?? item.title) ? { of: item.music?.name ?? item.title } : {}),
+        });
     for (const use of decksOf(item)) {
       visit(use.backgroundMediaId);
       if (item.kind === 'presentation')

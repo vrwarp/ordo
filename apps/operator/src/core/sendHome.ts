@@ -15,7 +15,7 @@ import {
 } from './waiting.ts';
 
 /*
- * What waits goes to the hub (design/40 §5) while no service runs here: media with their files, then decks and songs with
+ * What waits goes to the hub (design/42 §5) while no service runs here: media with their files, then decks and songs with
  * theirs, playlists, and what was fixed in a service, so that nothing names what the hub does not have yet. Each keeps its
  * place in the list until the hub has said that it has it, so what is cut off is sent again, and the hub takes it once.
  */

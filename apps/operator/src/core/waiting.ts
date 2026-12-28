@@ -16,12 +16,12 @@ import type { HeldService, LeftOutTexts } from '@ordo/protocol';
 import type { LibraryData } from '../lib/libraryData.ts';
 
 /*
- * What was done here while the hub was away, and that it has not got yet (design/40 §2): the changes live fixes made, and
+ * What was done here while the hub was away, and that it has not got yet (design/42 §2): the changes live fixes made, and
  * the services that ended. The core worker is the only one to write it. It is a list for the hub, not a second library: no
  * versions, no history, no rights. Everything in Booth reads the hub's copy with this on top (`withWaiting`).
  */
 
-/** What the hub has taken stays this long: a mistake found on Wednesday still has its copy here (design/40 Q4). */
+/** What the hub has taken stays this long: a mistake found on Wednesday still has its copy here (design/42 Q4). */
 export const KEEP_SENT_MS = 14 * 24 * 3600_000;
 
 type Common = {

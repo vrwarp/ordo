@@ -1018,7 +1018,7 @@ describe('rooms (design/39 §4): who runs a service', () => {
   });
 });
 
-describe('what ended here stays ended (design/40 step 1)', () => {
+describe('what ended here stays ended (design/42 step 1)', () => {
   /** A service of the hub that this computer took over, two slides in. */
   const tookOver = () => {
     const ended: string[] = [];

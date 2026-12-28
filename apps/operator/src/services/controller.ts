@@ -6,7 +6,7 @@ import { settleTextEdits } from '@ordo/live-state';
 import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
 import { CoreClient } from '../core/client.ts';
-import type { CallName, Source, ViewModelMsg } from '../core/protocol.ts';
+import type { CallName, Source, StageTimerCall, ViewModelMsg } from '../core/protocol.ts';
 import { applyCoreLibrary, connectLibrary, settings, useLibrary } from '../state/library.ts';
 import { launchedEarlier } from '../state/launched.ts';
 import { useLive } from '../state/live.ts';
@@ -455,11 +455,11 @@ export class Controller {
   editSlideText(presentationId: string, slideId: string, objectId: string, text: string): void {
     this.call('editSlideText', presentationId, slideId, objectId, text);
   }
-  /** What the sessions to come lack on this computer, and to get it (design/40 step 3). */
+  /** What the sessions to come lack on this computer, and to get it (design/42 step 3). */
   readyLook(): void {
     this.call('readyLook');
   }
-  /** The weekend in one file, or one of another laptop opened here (design/40 step 6). */
+  /** The weekend in one file, or one of another laptop opened here (design/42 step 6). */
   weekend(file?: Blob): Promise<WeekendAnswer> {
     return this.core.weekend(file);
   }
@@ -504,6 +504,13 @@ export class Controller {
   }
   timerStop(timerId: string): void {
     this.call('timerStop', timerId);
+  }
+  /** The next song of the loop's music, or its music again after it was faded out (design/41). */
+  music(what: 'next' | 'play'): void {
+    this.call('music', what);
+  }
+  stageTimer(what: StageTimerCall): void {
+    this.call('stageTimer', what);
   }
   timerReset(timerId: string): void {
     this.call('timerReset', timerId);

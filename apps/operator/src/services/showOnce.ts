@@ -7,7 +7,7 @@ import { useLive } from '../state/live.ts';
 import { controller } from './controller.ts';
 
 /*
- * "Can we sing that other one?", and the verse the speaker did not send (design/40 step 8): found, on the screens at once,
+ * "Can we sing that other one?", and the verse the speaker did not send (design/42 step 8): found, on the screens at once,
  * and then the service goes on from the slide it was at. It is not in the playlist afterwards.
  */
 

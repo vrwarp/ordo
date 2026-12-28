@@ -27,7 +27,7 @@ import { SlideThumb } from './SlideThumb.tsx';
 
 const NOT_LIVE = { live: false, armed: false };
 
-/** Finds a song by its words, or a passage of the Bible, and puts it on the screens over the item that is up (design/40 step 8). */
+/** Finds a song by its words, or a passage of the Bible, and puts it on the screens over the item that is up (design/42 step 8). */
 export function FindDialog({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<string>();

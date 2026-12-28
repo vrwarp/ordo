@@ -61,6 +61,7 @@ export const PORT_TABLE = {
     what: 'hub (restarted on a seeded surfaces row)',
   },
   'loop-navigation': { offset: 14, count: 1, spec: 'loop-navigation.spec.ts', what: 'hub' },
+  'stage-timer': { offset: 25, count: 1, spec: 'stage-timer.spec.ts', what: 'hub' },
   'live-keys': { offset: 15, count: 1, spec: 'live-keys.spec.ts', what: 'hub' },
   'reload-live': { offset: 16, count: 2, spec: 'reload-live.spec.ts', what: 'one hub per test' },
   'link-silent-hub': { offset: 20, count: 2, spec: 'link-silent-hub.spec.ts', what: '0 TCP proxy, 1 hub' },
@@ -504,10 +505,22 @@ export const PORT_TABLE = {
   'guard-rails': { offset: 749, count: 1, spec: 'guard-rails.spec.ts', what: 'hub' },
   pinned: { offset: 750, count: 1, spec: 'pinned.spec.ts', what: 'hub' },
   rooms: { offset: 751, count: 3, spec: 'rooms.spec.ts', what: 'a hub for each test' },
-  history: { offset: 754, count: 1, spec: 'history.spec.ts', what: 'hub' },
-  // Without the hub (design/40): a hub and the network in front of it for each test (`venue.ts`).
-  'venue-services': {
+  'pro7-again': {
     offset: 755,
+    count: 9,
+    spec: 'pro7-again.spec.ts',
+    what: 'test k: k (a hub), 8 the pretend Google of the last one',
+  },
+  'phone-folders': {
+    offset: 764,
+    count: 2,
+    spec: 'phone/playlist-folders.spec.ts',
+    what: '0 webkit-iphone, 1 chromium-android (a hub each)',
+  },
+  history: { offset: 754, count: 1, spec: 'history.spec.ts', what: 'hub' },
+  // Without the hub (design/42): a hub and the network in front of it for each test (`venue.ts`).
+  'venue-services': {
+    offset: 903,
     count: 20,
     spec: 'venue-services.spec.ts',
     what: '2k the network, 2k+1 hub',
@@ -537,6 +550,7 @@ export const PORT_TABLE = {
   'venue-home': { offset: 857, count: 8, spec: 'venue-home.spec.ts', what: '2k the network, 2k+1 hub' },
   'venue-files': { offset: 897, count: 6, spec: 'venue-files.spec.ts', what: '2k the network, 2k+1 hub' },
   journeys: { offset: 865, count: 32, spec: 'journeys.spec.ts', what: '2k the network, 2k+1 hub' },
+  'music-playlists': { offset: 766, count: 1, spec: 'music-playlists.spec.ts', what: 'hub' },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

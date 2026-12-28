@@ -7,7 +7,7 @@ const ConnectDialog = lazy(() => import('./ConnectDialog.tsx'));
 /** A page that starts or changes over is not out of date yet. */
 const PATIENCE_MS = 3000;
 
-/** On a page that follows a booth (design/40 step 12): when it no longer does, it says so and how to get it back. */
+/** On a page that follows a booth (design/42 step 12): when it no longer does, it says so and how to get it back. */
 export function Following({ host, bus }: { host: StageHost; bus: Bus }) {
   const lost = host.follow.paired && bus === 'none';
   const [late, setLate] = useState(false);

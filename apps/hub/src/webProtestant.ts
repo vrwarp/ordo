@@ -10,7 +10,7 @@ export function webProtestant(): WebProtestantText {
   return text;
 }
 
-/** Its file: a computer that runs services without the hub keeps a copy (design/40 step 8). */
+/** Its file: a computer that runs services without the hub keeps a copy (design/42 step 8). */
 export function webProtestantFile(): string {
   const here = import.meta.url;
   const file = here.endsWith('.ts') ? '../assets/bible/web-protestant.json' : './bible/web-protestant.json';

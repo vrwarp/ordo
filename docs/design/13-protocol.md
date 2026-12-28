@@ -76,6 +76,12 @@ type LiveEvent =
   | { k: 'media.play' | 'media.pause' | 'media.restart'; at: number }
   | { k: 'media.ended'; cueIndex: number; startedAt?: number } // from the audio master output; which start of it (design/37 §4)
   | { k: 'timer.start' | 'timer.stop' | 'timer.reset'; timerId: Id; at: number }
+  | { k: 'stageTimer.start'; lengthMs: number; warn: boolean; at: number } // the speaker's timer (design/16 "Stage timer")
+  | { k: 'stageTimer.warn'; on: boolean; at: number }
+  | {
+      k: 'stageTimer.stop' | 'stageTimer.resume' | 'stageTimer.reset' | 'stageTimer.clear';
+      at: number;
+    }
   | { k: 'message.send'; id: Id; text: string; ttlMs?: number }
   | { k: 'message.dismiss'; id: Id }
   | { k: 'output.register'; output: Output }
@@ -218,6 +224,8 @@ layout ignored) and fails until the change records its digest, with a new versio
 meaning changed.
 
 ## Program view signaling
+
+The same message carries `pair` between Booth and a stage page that is introduced to it (design/42 step 12): `here`, `who`, `offer`, `answer`, `forget`.
 
 Operator sends `rtc.signal` to each output with an SDP offer for a receive-only video
 transceiver; outputs answer with a track from `canvas.captureStream(10)` scaled to

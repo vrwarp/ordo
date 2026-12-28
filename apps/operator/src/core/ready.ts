@@ -3,7 +3,7 @@ import type { ManifestFile, Playlist } from '@ordo/domain';
 import { isPastServiceDate, sortPlaylistsUpcoming } from '../lib/playlists.ts';
 
 /*
- * "Get ready to run without the hub" (design/40 step 3): one look at every session to come, and one download for all of
+ * "Get ready to run without the hub" (design/42 step 3): one look at every session to come, and one download for all of
  * them. What was ready and is not any more, because somebody added a picture since, is said by session.
  */
 

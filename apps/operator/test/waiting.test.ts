@@ -9,7 +9,7 @@ import {
 } from '@ordo/domain';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-/* What waits for the hub on this computer (design/40 step 1). */
+/* What waits for the hub on this computer (design/42 step 1). */
 
 const sent: LiveFixes[] = [];
 let answer: () => unknown = () => ({ left: [] });

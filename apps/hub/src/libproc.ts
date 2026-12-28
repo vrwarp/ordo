@@ -13,7 +13,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { isGeomFileRef, LiveFixes, MAIN_ROOM, type Playlist } from '@ordo/domain';
+import { isGeomFileRef, LiveFixes, MAIN_ROOM, type Playlist, withMusic } from '@ordo/domain';
 import { BoothLevel } from '@ordo/protocol';
 import type { FastifyInstance, RouteHandlerMethod } from 'fastify';
 import type { Logger } from 'pino';
@@ -419,11 +419,15 @@ export async function createLibraryProcess(
       }),
     );
   };
-  /** A few rows for a service that runs already (design/40 step 7): nothing is filled and nobody is asked to save. */
+  /** A few rows for a service that runs already (design/42 step 7): nothing is filled and nobody is asked to save. */
   route(
     '/internal/golive',
     async (req) =>
-      goLiveBundle(boothRows(lib, req.body as Playlist), roomNamed(req.raw) ?? MAIN_ROOM, new Set()),
+      goLiveBundle(
+        boothRows(lib, withMusic(req.body as Playlist, lib.getSetting('music'))),
+        roomNamed(req.raw) ?? MAIN_ROOM,
+        new Set(),
+      ),
     'POST',
   );
   route('/internal/golive/:playlistId', async (req) => {

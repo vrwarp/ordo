@@ -66,7 +66,7 @@ export function PptxImportCard({ id, title }: { id: string; title: string }) {
   );
 }
 
-/** Slides that come while the service runs go into it from here (design/40 step 7). */
+/** Slides that come while the service runs go into it from here (design/42 step 7). */
 function useOnAir(): { id: string; title: string } | undefined {
   const { decks } = useAppMode();
   const id = useLive((s) =>

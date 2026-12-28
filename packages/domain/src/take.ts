@@ -6,7 +6,7 @@ import type { Playlist, PlaylistItem, Presentation } from './schemas.ts';
 import { withDeck } from './unreadDecks.ts';
 
 /*
- * Something new in a running service (design/40 step 7): an item added, another deck in the place of one, or the
+ * Something new in a running service (design/42 step 7): an item added, another deck in the place of one, or the
  * newer version of a deck. Only what is asked for comes from the library; the rest of the service stays as it is, with
  * what was fixed, skipped and arranged in it. The hub and a computer that runs the service itself do the same here.
  */

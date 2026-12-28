@@ -1,7 +1,7 @@
 import { QR_MAX_BYTES } from './qr.ts';
 
 /**
- * How the booth and an iPad are introduced to each other (design/40 step 12): what WebRTC calls an offer and an answer,
+ * How the booth and an iPad are introduced to each other (design/42 step 12): what WebRTC calls an offer and an answer,
  * written short enough for a QR code. Both ways of introducing them, through the hub and by code, carry the same text.
  * Of the session description only what differs from one connection to the next is in it; the rest is always the same.
  */

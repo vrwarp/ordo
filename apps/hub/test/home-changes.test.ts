@@ -8,7 +8,7 @@ import { zipParts } from '../../../e2e/pptxdecks.ts';
 import { embeddedFontsDeck } from './embeddedDecks.ts';
 import { type Client, login, OPERATE_PIN, sleep, song, startHub, type TestHub } from './helpers.ts';
 
-/* What was made or changed on a computer that was away comes to the hub (design/40 step 5, T5.7). */
+/* What was made or changed on a computer that was away comes to the hub (design/42 step 5, T5.7). */
 
 let hub: TestHub;
 let c: Client;
@@ -89,7 +89,31 @@ describe('a change sent twice counts once', () => {
     expect((await put(`/playlists/${pl.id}`, pl, 'change-21')).status).toBe(404);
     expect((await c.json<Presentation[]>('/presentations')).length).toBe(0);
     const back = await c.fetch('/presentations', { method: 'POST', json: d, ...as('change-22') });
+    // Out of the trash, as its next version: what it was before is still in its history.
     expect(back.ok).toBe(true);
+    expect((await back.json()).rev).toBe(2);
+    expect((await c.json<{ rev: number }[]>(`/presentations/${d.id}/revisions`)).length).toBe(2);
+    expect((await c.fetch('/playlists', { method: 'POST', json: pl, ...as('change-23') })).ok).toBe(true);
+    expect(await c.json('/trash')).toEqual([]);
+    // Somebody's own new item cannot take the id of what is in the trash.
+    await c.fetch(`/presentations/${d.id}`, { method: 'DELETE' });
+    expect((await c.fetch('/presentations', { method: 'POST', json: d })).status).toBe(409);
+  });
+
+  it('a picture that was deleted here comes back when the laptop sends it again', async () => {
+    const send = (change: string) => {
+      const form = new FormData();
+      form.append('id', 'pic-9');
+      form.append('name', 'Lake');
+      form.append('file', new Blob([png], { type: 'image/png' }), 'Lake.png');
+      return c.fetch('/media', { method: 'POST', body: form, ...as(change) });
+    };
+    expect((await send('change-31')).ok).toBe(true);
+    await expect.poll(async () => (await c.json<Media>('/media/pic-9')).state).toBe('ready');
+    expect((await c.fetch('/media/pic-9', { method: 'DELETE' })).ok).toBe(true);
+    // It is there again; the laptop reads it and goes on.
+    expect((await send('change-32')).status).toBe(409);
+    expect((await c.fetch('/media/pic-9')).ok).toBe(true);
   });
 
   it('a picture, with the id it was used by', async () => {

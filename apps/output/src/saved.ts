@@ -1,6 +1,6 @@
 /**
  * Whether this page is saved in this browser (`public/sw.js` writes `precache.json` last), so it opens again without the
- * hub. Booth says so before a computer leaves (design/40 step 3). Asked again until it is.
+ * hub. Booth says so before a computer leaves (design/42 step 3). Asked again until it is.
  */
 let saved = false;
 let asking = false;

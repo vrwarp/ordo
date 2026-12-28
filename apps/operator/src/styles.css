@@ -831,9 +831,6 @@ button.loop-pick {
   border-color: var(--live);
   box-shadow: 0 0 0 2px var(--live);
 }
-.thumb.armed {
-  border-color: var(--amber);
-}
 .thumb.selected {
   border-color: var(--accent);
 }
@@ -846,6 +843,21 @@ button.loop-pick {
   padding: 3px;
   border-radius: 6px;
   background: #000a;
+}
+/* What Next shows. A badge, not an outline: only the slide on air has one. */
+.thumb .next-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border: 1px solid #ffffff40;
+  border-radius: 4px;
+  background: #2c2c30e6;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
 }
 .thumb .num {
   position: absolute;
@@ -1011,6 +1023,35 @@ button.loop-pick {
   text-decoration: none;
   cursor: pointer;
   box-sizing: border-box;
+}
+/* A list longer than the window scrolls: its rows keep their height. */
+.side.col > * {
+  flex-shrink: 0;
+}
+.side .pl-folders {
+  margin-block: 14px 4px;
+}
+.side .pl-folder-group {
+  display: flex;
+  flex-direction: column;
+}
+.side .link.pl-folder {
+  justify-content: flex-start;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-align: start;
+}
+.side [data-drop="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.side .pl-where {
+  gap: 4px;
+  min-width: 0;
+}
+.side .pl-empty {
+  padding: 4px 12px 8px;
 }
 .side a.active,
 .side .link.active {

@@ -183,7 +183,7 @@ describe('liveFixesOf', () => {
   });
 });
 
-/* Services of one computer without the hub, and the hub's library that somebody else may change (design/40 step 1). */
+/* Services of one computer without the hub, and the hub's library that somebody else may change (design/42 step 1). */
 describe('fixes that wait for the hub', () => {
   type Hub = { now: Presentation; versions: Map<number, Presentation> };
   const hubWith = (text: string): Hub => {

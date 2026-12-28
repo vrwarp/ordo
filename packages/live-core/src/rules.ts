@@ -42,7 +42,12 @@ export function refuseReport(
     return undefined;
   }
   const a = s.audio.content;
-  return !a || a.cueIndex !== ev.cueIndex || a.loop ? 'stale audio.ended' : undefined;
+  return !a ||
+    a.cueIndex !== ev.cueIndex ||
+    a.loop ||
+    (ev.startedAt !== undefined && ev.startedAt !== a.startedAt)
+    ? 'stale audio.ended'
+    : undefined;
 }
 
 /** The newest ids of commands that were taken: one that comes again is known by its id. */

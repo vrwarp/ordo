@@ -39,7 +39,7 @@ const AREAS = [
   ['decks', /^e2e\/(decks|team-decks|show\.)/],
   ['accounts', /^e2e\/accounts/],
   ['demo', /^e2e\/pages-demo/],
-  // Booth without its hub (design/40)
+  // Booth without its hub (design/42)
   ['away', /^e2e\/(venue-|journeys|retreat-)/],
   ['import', /^e2e\/(pptx-|pro7-|svg-media|prerender-moving|bottom-third|sw2-seams)/],
   ['backgrounds', /^e2e\/(generated-backgrounds|bake)/],

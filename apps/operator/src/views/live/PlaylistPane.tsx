@@ -294,6 +294,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
         <PlaylistPicker
           variant="compact"
           playlists={playlists}
+          folders={lib.playlistFolders}
           selectedId={op.playlist?.id}
           locked={op.live}
           busy={make.busy}

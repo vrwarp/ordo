@@ -92,7 +92,7 @@ export const NO_BRIDGE: BusEndpoint = {
 const SILENT_MS = 5000;
 
 /**
- * The booths this page can follow without the hub (design/40 step 12): the weekend's laptop and its spare. One at a time:
+ * The booths this page can follow without the hub (design/42 step 12): the weekend's laptop and its spare. One at a time:
  * the page stays with the one it follows until that one lets go or falls silent, whatever the others say.
  */
 export class PeerSet implements BusEndpoint {

@@ -391,6 +391,7 @@ describe('library deltas', () => {
       fonts: [],
       themes: [],
       folders: [],
+      playlistFolders: [],
       settings: { general: { venueName: 'x' } } as unknown as LibraryData['settings'],
       jobs: {},
     } as LibraryData;

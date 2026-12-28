@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { mergeTheirs, withOurs } from '../src/core/clash.ts';
 import { sameContent } from '../src/core/sendHome.ts';
 
-/** Both changed the same (design/40 step 9): everything that fits is kept, and ours can be had for each place that does not. */
+/** Both changed the same (design/42 step 9): everything that fits is kept, and ours can be had for each place that does not. */
 
 const slide = (id: string, text: string): Slide => {
   const s = lyricSlide(text, DEFAULT_THEME);

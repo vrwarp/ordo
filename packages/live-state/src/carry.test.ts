@@ -221,6 +221,7 @@ describe('a newer version of the deck, taken while it is shown', () => {
         S('ab'),
         0,
         { k: 'timer.start', timerId: 't', at: 1500 },
+        { k: 'stageTimer.start', lengthMs: 60_000, warn: true, at: 1500 },
         { k: 'blankText', on: true, at: 2000 },
         { k: 'blackout', on: true, at: 2000 },
       ),
@@ -230,6 +231,7 @@ describe('a newer version of the deck, taken while it is shown', () => {
       blackout: true,
       blankText: true,
       timers: { t: { startedAt: 1500, running: true } },
+      stageTimer: { startedAt: 1500, running: true },
     });
     expect(shown(reduce(s, { k: 'blankText', on: false, at: 6000 }))).toBe('a v1');
   });

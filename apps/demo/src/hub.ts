@@ -41,6 +41,7 @@ async function library(): Promise<LibrarySnapshot> {
         ...l.settings,
         phones: l.settings.phones ?? { ...DEFAULT_PHONES },
         motion: l.settings.motion ?? { ...DEFAULT_MOTION },
+        music: l.settings.music ?? [],
       },
     };
     if (!saved) await putDoc('lib', lib);

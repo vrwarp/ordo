@@ -19,7 +19,7 @@ import {
   lastAudience,
   nameList,
   nextSlideOf,
-  OVER_SLIDES,
+  overSlidesLabel,
   type OverSlides,
   overSlidesOf,
   showsPart,
@@ -442,7 +442,7 @@ function LookOptions(props: { stage: boolean; look: Look; onLook: (look: Look) =
       {parts.map((part) => (
         <Check
           key={part}
-          label={OVER_SLIDES[part]}
+          label={overSlidesLabel(props.stage ? { ...look, kind: 'stage' } : look, part)}
           value={showsPart(look, part)}
           onChange={(on) => onLook(withPart(look, part, on))}
         />

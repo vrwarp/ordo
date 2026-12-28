@@ -16,7 +16,7 @@ import {
   words,
 } from './venue.ts';
 
-/** Services with and without the hub (design/40 step 1): what is on the screens is what somebody asked for, always. */
+/** Services with and without the hub (design/42 step 1): what is on the screens is what somebody asked for, always. */
 
 test.setTimeout(240_000);
 

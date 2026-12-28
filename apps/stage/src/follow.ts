@@ -3,7 +3,7 @@ import { canPair, newPeerId, PeerLink, readCode } from '@ordo/client/peerLink.ts
 import type { PairSignal } from '@ordo/protocol';
 
 /**
- * A stage page on an iPad that follows the booth without the hub (design/40 step 12). It is paired once, through the hub:
+ * A stage page on an iPad that follows the booth without the hub (design/42 step 12). It is paired once, through the hub:
  * the booth gives it a key. From then on the two connect by themselves whenever the hub is there to introduce them, and
  * the connection stays when the hub goes. Without the hub a page that was reloaded is introduced with a code each way.
  */

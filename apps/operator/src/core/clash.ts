@@ -1,18 +1,18 @@
 import {
   dressedSlide,
   type Media,
+  mergePlaylists,
   type Playlist,
   type PlaylistItem,
   type Presentation,
   type Section,
   type Slide,
 } from '@ordo/domain';
-import { mergePlaylists } from '../lib/playlistMerge.ts';
 import { mergeThreeWay } from '../views/editor/merge.ts';
 import type { SaveChange } from './waiting.ts';
 
 /*
- * Two people changed the same thing, one at church and one here (design/40 step 9). What fits together is merged as two
+ * Two people changed the same thing, one at church and one here (design/42 step 9). What fits together is merged as two
  * editors' changes are. Where it does not, theirs stays, and what this computer has instead is kept beside it: whoever runs
  * Booth looks at both and may take it (`withOurs`). Loaded only when there is something to merge.
  */

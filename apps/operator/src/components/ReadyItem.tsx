@@ -15,7 +15,7 @@ export function ReadyHost({ onClose }: { onClose: () => void }) {
   return <DialogHost name="ready" title="Run without the hub" chunk={READY} props={{ onClose }} />;
 }
 
-/** In the status bar, once somebody has asked for it: how far this computer gets without the hub (design/40 step 3). */
+/** In the status bar, once somebody has asked for it: how far this computer gets without the hub (design/42 step 3). */
 export function ReadyItem() {
   const ready = useLive((s) => s.ready);
   const [open, setOpen] = useState(false);

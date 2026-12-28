@@ -6,7 +6,7 @@ import { toast } from '../state/toasts.ts';
 import { controller } from './controller.ts';
 
 /*
- * Something new in the service that runs (design/40 step 7): it goes into the playlist, as before a service, and into the
+ * Something new in the service that runs (design/42 step 7): it goes into the playlist, as before a service, and into the
  * service. What is on the screens stays until the next GO.
  */
 

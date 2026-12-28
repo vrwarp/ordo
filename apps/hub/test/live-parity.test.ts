@@ -22,7 +22,7 @@ import { type GoLiveInputs, LiveService, LiveRejection, type LiveSource } from '
 import { tempDir } from './helpers.ts';
 
 /*
- * One service, run by the hub and by Booth without it (design/40 step 0): the same commands at the same times, by the
+ * One service, run by the hub and by Booth without it (design/42 step 0): the same commands at the same times, by the
  * people and screens that send them, give the same state after each. The rules both follow are `@ordo/live-core`; what
  * differs is listed in KNOWN with its reason. The list only gets shorter: a new difference fails here.
  */
@@ -72,7 +72,8 @@ const DECKS = [
   deck('news', ['a', 'b'], 'slides'),
   deck('last', ['z']),
 ];
-const MEDIA = [clip('film', 5000), clip('ad', 700)];
+const song = (id: string, ms: number) => ({ ...clip(id, ms), kind: 'audio' }) as Media;
+const MEDIA = [clip('film', 5000), clip('ad', 700), song('carol', 900), song('hymn', 1500)];
 const PLAYLIST = {
   id: 'pl',
   rev: 1,
@@ -83,6 +84,15 @@ const PLAYLIST = {
       id: 'i-loop',
       kind: 'loop',
       defaultSlideMs: 1000,
+      musicId: 'quiet',
+      music: {
+        id: 'quiet',
+        name: 'Quiet',
+        songs: [
+          { id: 's1', mediaId: 'carol' },
+          { id: 's2', mediaId: 'hymn' },
+        ],
+      },
       entries: [
         { id: 'e-news', kind: 'presentation', presentationId: 'news' },
         { id: 'e-ad', kind: 'media', mediaId: 'ad' },
@@ -255,6 +265,31 @@ describe('a service run by the hub and by Booth', () => {
     );
   });
 
+  it('goes on to the next song at the same moments, whoever says that one is over, and after a fade', () => {
+    const t = { t: Date.now() };
+    const steps = [
+      op(0, GO_LIVE),
+      timed(100, (at) => ({ k: 'go', cueIndex: 3, at }), t),
+      timed(3000, (at) => ({ k: 'music.next', at }), t),
+      timed(400, (at) => ({ k: 'clear', layer: 'audio', at }), t),
+      timed(2500, (at) => ({ k: 'music.play', at }), t),
+      timed(4000, (at) => ({ k: 'go', cueIndex: 0, at }), t),
+      timed(500, (at) => ({ k: 'go', cueIndex: 3, at }), t),
+    ];
+    play(steps, 9000);
+    // And it was music that was compared.
+    const h = hub();
+    vi.setSystemTime(T0);
+    for (const s of steps.slice(0, 2)) h.send(s);
+    const heard = new Set<string | undefined>();
+    for (let i = 0; i < 80; i++) {
+      heard.add(h.state().audio.content?.mediaId);
+      vi.advanceTimersByTime(100);
+    }
+    expect([...heard]).toEqual(['carol', 'hymn']);
+    h.stop();
+  });
+
   it('corrects a time that is far off, and never applies a command twice', () => {
     const t = { t: Date.now() };
     const twice = timed(50, (at) => ({ k: 'next', at }), t);
@@ -321,6 +356,9 @@ describe('a service run by the hub and by Booth', () => {
         (at) => ({ k: 'blankText', at }),
         (at) => ({ k: 'blackout', at }),
         (at) => ({ k: 'clear', layer: 'media', at }),
+        (at) => ({ k: 'clear', layer: 'audio', at }),
+        (at) => ({ k: 'music.next', at }),
+        (at) => ({ k: 'music.play', at }),
         (at) => ({ k: 'endService', at }),
         () => GO_LIVE,
       ),
@@ -332,6 +370,11 @@ describe('a service run by the hub and by Booth', () => {
         (cueIndex): Make =>
           (at) =>
             ({ k: 'media.ended', cueIndex, at }) as LiveCommand,
+      ),
+      cue.map(
+        (cueIndex): Make =>
+          (at) =>
+            ({ k: 'audio.ended', cueIndex, at }) as LiveCommand,
       ),
     );
     const step = fc.record({
@@ -351,7 +394,7 @@ describe('a service run by the hub and by Booth', () => {
           const event = s.make(t + s.off);
           const last = steps.at(-1)!;
           if (s.again === 0) steps.push({ ...last, after: s.after });
-          else if ((event as { k: string }).k === 'media.ended')
+          else if (['media.ended', 'audio.ended'].includes(event.k))
             steps.push({ after: s.after, by: s.from, id: `e${++n}`, event });
           else steps.push(op(s.after, event));
         }

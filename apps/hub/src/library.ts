@@ -24,6 +24,7 @@ import {
   newId,
   Output,
   MotionSettings,
+  MusicPlaylists,
   PhoneSettings,
   Playlist,
   PRERENDER_LIMITS,
@@ -67,7 +68,9 @@ import {
 import { HEX64, RefIndex } from './collect.ts';
 import { PrerenderIndex } from './prerenders.ts';
 import { NAMED_MAX, SlideFileIndex } from './slidefiles.ts';
+import { PlaylistFolders } from './playlistfolders.ts';
 import { PlaylistHistory } from './playlisthistory.ts';
+import { Pro7Memory } from './pro7Brought.ts';
 import { SettingsHistory } from './settingshistory.ts';
 import { RevisionSummaries } from './revisions.ts';
 import { validate } from './validate.ts';
@@ -107,6 +110,7 @@ export const SETTINGS_SCHEMAS: Record<SettingsKey, z.ZodType> = {
   surfaces: SurfaceSettings,
   phones: PhoneSettings,
   motion: MotionSettings,
+  music: MusicPlaylists,
 };
 export const SETTINGS_KEYS = Object.keys(SETTINGS_SCHEMAS) as SettingsKey[];
 
@@ -238,7 +242,11 @@ class EntityTable<T extends { id: string; rev?: number }> {
   private parse(r: Row): T {
     const e = JSON.parse(r.json) as T;
     const all = { ...e, rev: r.rev, createdAt: r.created_at, updatedAt: r.updated_at } as T;
-    return this.hooks.aside?.give(all) ?? all;
+    return this.given(all);
+  }
+  /** With what is kept beside it as it is now, whatever a save said. */
+  private given(e: T): T {
+    return this.hooks.aside?.give(e) ?? e;
   }
   /** The row's JSON, without what is kept beside it. */
   private toJson(stored: T): string {
@@ -260,7 +268,8 @@ class EntityTable<T extends { id: string; rev?: number }> {
     return e;
   }
   private gone(): Error {
-    return gone(this.table === 'media' ? 'media item' : this.table.replace(/s$/, ''));
+    if (this.table === 'media') return gone('media item');
+    return gone(this.table === 'playlist_folders' ? 'folder' : this.table.replace(/s$/, ''));
   }
   /** Whether the row is there: one lookup, nothing parsed (a presentation's JSON is up to 8 MiB). `must` without the entity. */
   mustExist(id: string): void {
@@ -279,7 +288,7 @@ class EntityTable<T extends { id: string; rev?: number }> {
   }
 
   /** The row and what `hooks` store beside it are one step: an item never exists without its owner (design/34). */
-  /** `atLeast`: the version it is to have, for one a computer already has as a later one (design/40 §5). */
+  /** `atLeast`: the version it is to have, for one a computer already has as a later one (design/42 §5). */
   insert(input: T, by?: string, atLeast = 1): T {
     return this.db.transaction(() => this.insertRow(input, by, atLeast))();
   }
@@ -295,7 +304,7 @@ class EntityTable<T extends { id: string; rev?: number }> {
       .run(e.id, rev, this.toJson(stored as T), now, now, ...Object.values(cols));
     this.hooks.inserted?.(stored as T);
     this.hooks.saved?.(stored as T, undefined, by);
-    return { ...stored, rev } as T;
+    return this.given({ ...stored, rev } as T);
   }
 
   /** Replace with rev check. `expectedRev` undefined skips the check (server-side updates). */
@@ -325,7 +334,7 @@ class EntityTable<T extends { id: string; rev?: number }> {
       .prepare(`UPDATE ${this.table} SET ${sets.join(', ')} WHERE id = ?`)
       .run(rev, this.toJson(stored as T), now, ...Object.values(cols), id);
     this.hooks.saved?.(stored as T, cur, by);
-    return stored as T;
+    return this.given(stored as T);
   }
 
   delete(id: string): boolean {
@@ -368,6 +377,9 @@ export class Library {
   readonly presentations: EntityTable<Presentation>;
   readonly playlists: EntityTable<Playlist>;
   readonly playlistHistory: PlaylistHistory;
+  readonly playlistFolders: EntityTable<Folder & { rev?: number }>;
+  readonly filing: PlaylistFolders;
+  readonly pro7: Pro7Memory;
   readonly settingsHistory: SettingsHistory;
   readonly media: EntityTable<Media>;
   readonly themes: EntityTable<Theme & { rev?: number }>;
@@ -437,6 +449,13 @@ export class Library {
       (p) => ({ name: p.name }),
       this.playlistHistory,
     );
+    this.playlistFolders = new EntityTable(
+      db,
+      'playlist_folders',
+      FolderSchema.extend({ rev: z.number().int().optional() }),
+    );
+    this.filing = new PlaylistFolders(this);
+    this.pro7 = new Pro7Memory(db);
     this.media = new EntityTable(
       db,
       'media',
@@ -598,6 +617,7 @@ export class Library {
       surfaces: DEFAULT_SURFACES,
       phones: DEFAULT_PHONES,
       motion: DEFAULT_MOTION,
+      music: [],
     };
     const ins = this.db.prepare(
       `INSERT OR IGNORE INTO settings (key, rev, json, updated_at) VALUES (?, 1, ?, ?)`,
@@ -659,6 +679,7 @@ export class Library {
       surfaces: DEFAULT_SURFACES,
       phones: DEFAULT_PHONES,
       motion: DEFAULT_MOTION,
+      music: [],
     };
   }
 
@@ -1498,7 +1519,7 @@ export class Library {
       see: (kind, id, entity) => {
         if (kind === 'presentation' || kind === 'folder' || kind === 'media' || kind === 'job')
           return accessOf(v, access.grants(kind, id), opts.app);
-        if (kind === 'playlist') return mayBooth(v) || undefined;
+        if (kind === 'playlist' || kind === 'playlistFolder') return mayBooth(v) || undefined;
         const deck = kind === 'font' ? (entity as Font).scope : undefined;
         if (deck) return levelOf(v, access.grants('presentation', deck), opts.app) ? true : undefined;
         return v.kind === 'none' ? undefined : true;
@@ -1506,7 +1527,7 @@ export class Library {
       had: (kind, id) => {
         if (kind === 'presentation' || kind === 'folder' || kind === 'media' || kind === 'job')
           return !!levelOf(v, access.goneGrants(kind, id), opts.app);
-        return kind === 'playlist' ? mayBooth(v) : v.kind !== 'none';
+        return kind === 'playlist' || kind === 'playlistFolder' ? mayBooth(v) : v.kind !== 'none';
       },
     };
   }
@@ -1523,6 +1544,8 @@ export class Library {
         return this.presentations.get(id);
       case 'playlist':
         return this.playlists.get(id);
+      case 'playlistFolder':
+        return this.playlistFolders.get(id);
       case 'media':
         return this.media.get(id);
       case 'theme':
@@ -1557,6 +1580,7 @@ export class Library {
       fonts: this.listFonts(),
       themes: this.themes.list(),
       folders: this.folders.list(),
+      playlistFolders: this.playlistFolders.list(),
       settings,
     };
     const v = opts.viewer ?? { kind: 'all' };
@@ -1564,8 +1588,10 @@ export class Library {
     const folders = this.access.visible(v, 'folder', opts.app);
     const media = this.access.visible(v, 'media', opts.app);
     if (!decks || !folders || !media) return all;
+    const { playlistFolders, ...rest } = all;
     return {
-      ...all,
+      ...rest,
+      ...(mayBooth(v) ? { playlistFolders } : {}),
       presentations: all.presentations.filter((p) => decks.has(p.id)).map((p) => this.forReader(v, p)),
       playlists: mayBooth(v) ? all.playlists : [],
       media: all.media.filter((m) => media.has(m.id)),
@@ -1638,7 +1664,15 @@ function standInOf(json: string): Font | undefined {
 const GONE_FACES_KEPT = 5000;
 
 /** The entity tables a library snapshot lists in full. */
-const SNAPSHOT_TABLES = ['presentations', 'playlists', 'media', 'fonts', 'themes', 'folders'] as const;
+const SNAPSHOT_TABLES = [
+  'presentations',
+  'playlists',
+  'media',
+  'fonts',
+  'themes',
+  'folders',
+  'playlist_folders',
+] as const;
 
 /** Who reads the library, and in which app; no viewer: the hub itself, everything. */
 /** Changes of the library as `room` hears them: of the settings, its own and the church's. */
@@ -1675,6 +1709,7 @@ const BOOTH_SETTINGS: Partial<Settings> = {
   keymap: DEFAULT_KEYMAP,
   surfaces: DEFAULT_SURFACES,
   phones: DEFAULT_PHONES,
+  music: [],
 };
 
 export function stripTokens(s: Settings): Settings {

@@ -34,7 +34,7 @@ import type { LiveAck, LiveDeltaMsg } from '@ordo/protocol';
  * the output windows are told to ignore it (`hold`). After End service the authority returns to the hub
  * as soon as it answers.
  *
- * What ended here (design/40 step 1): a service of the hub that this computer went on with and that ended here ends on the
+ * What ended here (design/42 step 1): a service of the hub that this computer went on with and that ended here ends on the
  * hub too (`live.endTaken`), whatever has run here since. Until the hub has answered, the screens hold to this computer, so
  * it is never on them again.
  *
@@ -94,7 +94,7 @@ export type Began = {
   /** By `presentation slide object`: the words that were there before each fix made here. */
   was: Record<string, string[]>;
   items?: ItemState[];
-  /** The service's own id, and when it began: its record's (design/40 step 11). None: the hub began it. */
+  /** The service's own id, and when it began: its record's (design/42 step 11). None: the hub began it. */
   id?: string;
   at?: number;
 };
@@ -348,7 +348,7 @@ export class LiveCore {
 
   /**
    * The connection was given up because the hub had said nothing for a long time: whoever pressed GO has waited already,
-   * so only a new connection made at once keeps this computer from taking over (design/40 J9: within ten seconds).
+   * so only a new connection made at once keeps this computer from taking over (design/42 J9: within ten seconds).
    */
   onSilent(): void {
     if (this.graceTimer !== undefined) this.armGrace(Math.min(SILENT_GRACE_MS, this.deps.graceMs ?? 5000));
@@ -590,7 +590,7 @@ export class LiveCore {
     this.deps.onNotice({ kind: 'local-live', playlist: resolved.playlist.name, alone });
   }
 
-  /** Something new in the service this computer runs (design/40 step 7), as the hub does it in its own. */
+  /** Something new in the service this computer runs (design/42 step 7), as the hub does it in its own. */
   private takeLocal(command: LiveCommand & { k: 'goLive' }, take: Take, id: string): void {
     const now = settleTextEdits(this.local, true);
     const running = now.mode === 'live' ? now.resolved : undefined;

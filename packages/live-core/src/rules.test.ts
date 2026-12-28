@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ADVANCE_LEAD_MS, ADVANCE_RETRY_MS, LoopClock } from './loopClock.ts';
 import { clampAt, refuseReport, TakenIds } from './rules.ts';
 
-describe('what the hub and Booth both hold to (design/40)', () => {
+describe('what the hub and Booth both hold to (design/42)', () => {
   it('takes a time that is near, and corrects one that is far off', () => {
     const next = (at: number): LiveEvent => ({ k: 'next', at });
     expect(clampAt(next(10_033), 10_000)).toEqual(next(10_033));

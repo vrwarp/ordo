@@ -8,7 +8,7 @@ import type { AsideJob } from '../src/liveaside.ts';
 import { bigBundle, bundleBytes, bundleSource } from './byref-helpers.ts';
 import { tempDir } from './helpers.ts';
 
-/* T1.4: the hub ends a service that ended on the operator's PC while it was away, and no other (design/40 step 1). */
+/* T1.4: the hub ends a service that ended on the operator's PC while it was away, and no other (design/42 step 1). */
 
 const open: LiveService[] = [];
 afterEach(() => {

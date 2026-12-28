@@ -15,7 +15,7 @@ import {
   removeRow,
   takeOut,
 } from '../src/lib/loops.ts';
-import { mergePlaylists } from '../src/lib/playlistMerge.ts';
+import { mergePlaylists } from '@ordo/domain';
 
 const decks = Object.fromEntries(
   ['a', 'b', 'c', 'song'].map((id) => [

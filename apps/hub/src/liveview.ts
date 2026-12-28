@@ -5,6 +5,7 @@ import {
   type Playlist,
   type ResolvedPlaylist,
   withoutDecks,
+  withMusic,
 } from '@ordo/domain';
 import type { Library } from './library.ts';
 import type { LiveContext } from './librarylink.ts';
@@ -73,11 +74,11 @@ export type WhyLeftOut = NonNullable<GoLiveInputs['leftOut']>[number]['why'];
  * playlist is as stored, and a deck that is gone refuses the service, as ever.
  */
 export function servicePlaylist(
-  lib: Pick<Library, 'playlists' | 'presentations' | 'access'>,
+  lib: Pick<Library, 'playlists' | 'presentations' | 'access' | 'getSetting'>,
   playlistId: string,
 ): ServicePlaylist | undefined {
-  const playlist = lib.playlists.get(playlistId);
-  return playlist && boothRows(lib, playlist);
+  const stored = lib.playlists.get(playlistId);
+  return stored && boothRows(lib, withMusic(stored, lib.getSetting('music')));
 }
 
 /** The rows of a playlist that Booth may show. */

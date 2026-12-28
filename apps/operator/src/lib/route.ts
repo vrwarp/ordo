@@ -1,6 +1,6 @@
 export type Route =
   | { name: 'live' }
-  | { name: 'library'; tab: 'presentations' | 'media' | 'themes' | 'fonts' | 'import' | 'trash' }
+  | { name: 'library'; tab: 'presentations' | 'media' | 'music' | 'themes' | 'fonts' | 'import' | 'trash' }
   | { name: 'edit'; id: string }
   /** A presentation's words and slides on a phone; opened from a plan, in the order of that item. */
   | { name: 'view'; id: string; planId?: string; itemId?: string }
@@ -44,7 +44,7 @@ export function parseRoute(hash: string): Route | null {
       return { name: 'live' };
     case 'library': {
       const tab =
-        a === 'media' || a === 'themes' || a === 'fonts' || a === 'import' || a === 'trash'
+        a === 'media' || a === 'music' || a === 'themes' || a === 'fonts' || a === 'import' || a === 'trash'
           ? a
           : 'presentations';
       return { name: 'library', tab };
@@ -146,7 +146,7 @@ const LIBRARY: Route = { name: 'library', tab: 'presentations' };
 
 /**
  * Where a route goes on the compact layout or on a phone (design/28 §2.1, §3.1): Setup and the checklist,
- * every settings page, the live view, the Themes, Fonts and Import tabs and the Previews page without a
+ * every settings page, the live view, the Music, Themes, Fonts and Import tabs and the Previews page without a
  * presentation go to the Library. A phone never opens the canvas editor: the compact layout has the words editor in its
  * place, and the regular one (Safari's "Request Desktop Website") the previews. Null: the route opens as it is.
  */
@@ -158,7 +158,11 @@ export function compactRedirect(r: Route, layout: 'compact' | 'regular' = 'compa
     case 'live':
       return LIBRARY;
     case 'library':
-      return r.tab === 'themes' || r.tab === 'fonts' || r.tab === 'import' || r.tab === 'trash'
+      return r.tab === 'music' ||
+        r.tab === 'themes' ||
+        r.tab === 'fonts' ||
+        r.tab === 'import' ||
+        r.tab === 'trash'
         ? LIBRARY
         : null;
     case 'previews':

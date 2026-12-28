@@ -36,7 +36,7 @@ export type LiveStore = {
   conflict?: { hubPlaylist?: string; localPlaylist?: string };
   /** A service that ended here goes on at the hub, where somebody used it since: end it, or follow it. */
   endedUsed?: { playlist?: string };
-  /** What was done here and the hub has not got yet, or got lately (design/40). */
+  /** What was done here and the hub has not got yet, or got lately (design/42). */
   changes: WaitingItem[];
   /** What this computer has for the sessions to come; undefined: nobody asked. */
   ready?: Ready;

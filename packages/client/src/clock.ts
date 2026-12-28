@@ -9,7 +9,7 @@ export class HubClock {
   offset = 0;
   rtt = 0;
   fallback = false;
-  /** How far the booth's clock is ahead of this one while it leads from another computer (design/40 step 12). */
+  /** How far the booth's clock is ahead of this one while it leads from another computer (design/42 step 12). */
   far = 0;
   private farSamples: number[] = [];
 

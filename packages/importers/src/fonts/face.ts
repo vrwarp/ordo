@@ -1,6 +1,6 @@
 /*
  * What a font file says it is: its family, weight and style. The hub (`apps/hub/src/fonts/sfnt.ts`) and a computer that is
- * away from it (design/40 step 10) read a font added from a USB stick the same way, so it has the same name on both.
+ * away from it (design/42 step 10) read a font added from a USB stick the same way, so it has the same name on both.
  */
 
 export type FontFace = { family: string; weight: number; style: 'normal' | 'italic'; fullName?: string };

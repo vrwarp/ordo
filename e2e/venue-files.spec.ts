@@ -9,7 +9,7 @@ import { capture } from './pptxlive.ts';
 import type { Pixels } from './png.ts';
 import { contents, playlist, songs, Venue } from './venue.ts';
 
-/** Fonts, videos and the records of services, with no hub (design/40 steps 10 and 11). */
+/** Fonts, videos and the records of services, with no hub (design/42 steps 10 and 11). */
 
 test.setTimeout(240_000);
 

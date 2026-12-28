@@ -52,7 +52,7 @@ const textOf = (p: Presentation | undefined, slideId: string | undefined): strin
 };
 
 /**
- * Where the slide on air is when another deck has taken the place of its own (design/40 step 7): the slide with the same
+ * Where the slide on air is when another deck has taken the place of its own (design/42 step 7): the slide with the same
  * words, or else the one with the same number, so that Next goes on from there.
  */
 function inOtherDeck(
@@ -122,7 +122,7 @@ export function carry(s: LiveState, next: ResolvedPlaylist, at: number): LiveSta
     ...(sound
       ? {
           slideAudio:
-            same && same.mediaId === sound.mediaId
+            same && (same.mediaId === sound.mediaId || (same.list && sound.list))
               ? {
                   ...sound,
                   untilCue: same.untilCue,
@@ -213,7 +213,8 @@ function movedSound(
   const moved = { ...a, cueIndex, keyCue: a.keyCue ?? a.cueIndex };
   if (!a.slideOwned) return moved;
   const own = cues[cueIndex]!.slideAudio;
-  if (own?.mediaId !== a.mediaId) return undefined;
+  // A song goes on also when the newer version has it in another place, or not at all.
+  if (!own || (a.song !== undefined ? !own.list : own.mediaId !== a.mediaId)) return undefined;
   const untilCue = Math.max(cueIndex, own.untilCue);
   const fromCue = own.fromCue;
   return soundReaches({ live, gone }, fromCue ?? cueIndex, untilCue)
@@ -239,7 +240,8 @@ export function letGo(s: LiveState, at: number): LiveState {
   const cues = expandCues(s.resolved);
   const empty = { content: null, at, seq: s.seq };
   const a = s.audio.content;
-  const kept = !a?.slideOwned || cues[a.cueIndex]?.slideAudio?.mediaId === a.mediaId;
+  const own = a && cues[a.cueIndex]?.slideAudio;
+  const kept = !a?.slideOwned || (a.song !== undefined ? !!own?.list : own?.mediaId === a.mediaId);
   return {
     ...rest,
     cues,
