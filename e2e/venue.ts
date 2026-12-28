@@ -42,6 +42,10 @@ export const contents = (file: string) => ({
   buffer: readFileSync(file),
 });
 
+/** Sharper for people: `ORDO_SHOTS` makes the journeys (`journeys.spec.ts`) take their pictures. */
+export const SHOTS = process.env.ORDO_SHOTS;
+const SCALE = SHOTS ? 2 : 1;
+
 export type Slide = { at: number; slide: string };
 
 export class Laptop {
@@ -61,6 +65,7 @@ export class Laptop {
   async on(): Promise<this> {
     this.context = await chromium.launchPersistentContext(this.profile, {
       viewport: { width: 1440, height: 860 },
+      deviceScaleFactor: SCALE,
       args: [
         ...CHROMIUM_ARGS,
         ...PEER_ARGS,
@@ -327,6 +332,16 @@ export class Laptop {
     await expect(this.page.locator('.pl-pane .vrow', { hasText: by })).toHaveCount(1, { timeout: 20_000 });
   }
 
+  /** "Find a song or verse": types, and shows what is found first. */
+  async find(words: string, title: string): Promise<void> {
+    await this.page.locator('[data-live-find]').click();
+    await this.page.locator('.find-box').fill(words);
+    await expect(this.page.locator(`[data-find-hit="${title}"][aria-selected="true"]`)).toBeVisible();
+    await expect(this.page.locator('.find-slides .thumb').first()).toBeVisible();
+    await this.page.keyboard.press('Enter');
+    await expect(this.page.locator('.dialog')).toHaveCount(0);
+  }
+
   private async choose(title: string, button = 'Add'): Promise<void> {
     const list = this.page.locator('[data-live-add-popover]');
     await list.getByPlaceholder(/Search title/).fill(title);
@@ -444,6 +459,7 @@ export class Ipad {
   async on(): Promise<this> {
     this.context = await chromium.launchPersistentContext(this.profile, {
       viewport: { width: 1180, height: 820 },
+      deviceScaleFactor: SCALE,
       args: [
         ...CHROMIUM_ARGS,
         ...PEER_ARGS,
@@ -683,8 +699,9 @@ const crcTable = Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
   return c >>> 0;
 });
-/** A picture of one colour, as a PNG. */
-export function png(rgb: readonly [number, number, number], w = 640, h = 360): Buffer {
+type Rgb = readonly [number, number, number];
+/** A picture as a PNG: of one colour, or of the colour `rgb` says for each place (both 0 to 1). */
+export function png(rgb: Rgb | ((x: number, y: number) => Rgb), w = 640, h = 360): Buffer {
   const chunk = (type: string, data: Buffer) => {
     const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
     let c = 0xffffffff;
@@ -698,14 +715,13 @@ export function png(rgb: readonly [number, number, number], w = 640, h = 360): B
   head.writeUInt32BE(w, 0);
   head.writeUInt32BE(h, 4);
   head.set([8, 2, 0, 0, 0], 8);
-  const row = Buffer.concat([
-    Buffer.from([0]),
-    Buffer.concat(Array.from({ length: w }, () => Buffer.from(rgb))),
-  ]);
+  const at = typeof rgb === 'function' ? rgb : () => rgb;
+  const row = (y: number) =>
+    Buffer.from([0, ...Array.from({ length: w }, (_, x) => at(x / w, y / h)).flat()]);
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk('IHDR', head),
-    chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: h }, () => row)))),
+    chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: h }, (_, y) => row(y))))),
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }
@@ -714,7 +730,7 @@ export function png(rgb: readonly [number, number, number], w = 640, h = 360): B
 export async function picture(
   a: APIRequestContext,
   name: string,
-  rgb: readonly [number, number, number],
+  rgb: Parameters<typeof png>[0],
 ): Promise<string> {
   const r = await a.post('media', {
     multipart: {

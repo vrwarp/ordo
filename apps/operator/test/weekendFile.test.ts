@@ -1,4 +1,4 @@
-import type { Media, Presentation } from '@ordo/domain';
+import type { Media, Presentation, ResolvedPlaylist } from '@ordo/domain';
 import { sha256Blob } from '@ordo/importers/sha256.ts';
 import { describe, expect, it } from 'vitest';
 import { emptyLibrary } from '../src/core/libraryStore.ts';
@@ -41,6 +41,30 @@ describe('T6.3 the file', () => {
     const [[hash, b]] = [...r.files] as [[string, Blob]];
     expect(await sha256Blob(b)).toBe(hash);
     expect(b.type).toBe('video/mp4');
+  });
+
+  it('takes along everything that can wait for the hub, and a service that has gone there already', async () => {
+    const w = await weekend();
+    const resolved: ResolvedPlaylist = {
+      playlist: { id: 'pl', rev: 1, name: 'Saturday', items: [], archived: false } as never,
+      presentations: {},
+      media: {},
+      fonts: [],
+      looks: [],
+      manifestId: 'm',
+      files: [],
+    };
+    const common = (id: string) => ({ id, at: 4, state: 'waiting' as const, title: 'Saturday' });
+    const record = { id: 'service-1', startedAt: 1, endedAt: 2 };
+    const waiting: Waiting[] = [
+      ...w.waiting,
+      { ...common('f'), kind: 'fixes', fixes: { decks: [] } as never },
+      { ...common('e'), kind: 'ended', service: 's', seq: 3 },
+      { ...common('r'), kind: 'record', record: { ...record, copy: resolved } },
+      { ...common('sent'), state: 'confirmed', kind: 'record', record },
+    ];
+    const r = await openWeekend(await packWeekend({ ...w, waiting }));
+    expect(r.waiting.map((x) => [x.id, x.kind])).toEqual(waiting.map((x) => [x.id, x.kind]));
   });
 
   it('holds nothing of the screens or of who is signed in', async () => {

@@ -44,7 +44,7 @@ export function WeekendFile() {
     setSays({ ok: true, text: `This computer can go on with ${list(r.sessions ?? []) || 'it'}.` });
   };
   return (
-    <section data-weekend-file>
+    <section data-weekend-file style={{ marginTop: 16 }}>
       <h3>A copy for a spare laptop</h3>
       <p className="muted">
         One file with every session to come and everything changed here. A laptop that was made ready as well

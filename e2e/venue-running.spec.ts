@@ -118,15 +118,6 @@ test('T7.2 a song corrected in the editor while it is up: Replace, and the next 
   }
 });
 
-/** Opens "Find a song or verse", types, and shows what is found first. */
-async function find(l: Laptop, words: string, title: string): Promise<void> {
-  await l.page.locator('[data-live-find]').click();
-  await l.page.locator('.find-box').fill(words);
-  await expect(l.page.locator(`[data-find-hit="${title}"][aria-selected="true"]`)).toBeVisible();
-  await expect(l.page.locator('.find-slides .thumb').first()).toBeVisible();
-  await l.page.keyboard.press('Enter');
-  await expect(l.page.locator('.dialog')).toHaveCount(0);
-}
 /** The item that is on the screens. */
 const itemOnAir = (l: Laptop) => l.page.locator('.pl-pane .vrow.live');
 
@@ -136,7 +127,7 @@ test('T8.1 a song nobody planned, found by its words: two GOs, and back to the s
     await goes(l, out, 0);
     await goes(l, out, 1);
     // Not in the playlist: "Other" was sung last year. It is on this computer like everything in the library.
-    await find(l, 'still waters', 'Other');
+    await l.find('still waters', 'Other');
     await shows(out, 3);
     await expect(l.page.locator('[data-once-back]')).toHaveText('Back to “Grace”');
     await goes(l, out, 4);
@@ -149,7 +140,7 @@ test('T8.1 a song nobody planned, found by its words: two GOs, and back to the s
     await shows(out, 5);
     await expect(itemOnAir(l)).toContainText('Holy');
     // Back by the button, from its first slide.
-    await find(l, 'still waters', 'Other');
+    await l.find('still waters', 'Other');
     await l.page.locator('[data-once-back]').click();
     await expect(itemOnAir(l)).toContainText('Holy');
     await shows(out, 5);
@@ -171,7 +162,7 @@ for (const [k, hub] of (['here', 'hub'] as const).entries())
     const { v, l, out } = await sunday(4 + k, hub);
     try {
       await goes(l, out, 0);
-      await find(l, 'john 3:16', 'John 3:16 (WEB-P)');
+      await l.find('john 3:16', 'John 3:16 (WEB-P)');
       await shows(out, 3);
       await expect.poll(() => l.page.locator('.pl-pane .vrow', { hasText: 'John 3:16' }).count()).toBe(1);
       await go(l.page);

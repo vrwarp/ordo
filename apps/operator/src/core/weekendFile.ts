@@ -1,7 +1,8 @@
 import { Font, LiveFixes, Media, Playlist, Presentation, Theme } from '@ordo/domain';
+import { HeldService } from '@ordo/protocol';
 import { sha256Blob } from '@ordo/importers/sha256.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
-import { isSave, type SaveChange, type Waiting } from './waiting.ts';
+import { isSave, type RecordChange, type SaveChange, type Waiting } from './waiting.ts';
 
 /*
  * A weekend in one file (design/40 step 6): the sessions to come with their files, and what waits for the hub, on a USB
@@ -110,10 +111,17 @@ const parsedFolder = (f: { id: string; name: string }) => {
 };
 
 const ENTITY = { presentation: Presentation, playlist: Playlist, media: Media, font: Font };
+/** The hub's own schema, which has the copy: one that has been sent here has none any more. */
+function parsedRecord(r: RecordChange['record']): RecordChange['record'] {
+  if (r.copy) return HeldService.parse(r);
+  return HeldService.omit({ copy: true }).parse(r);
+}
+
 function parsedWaiting(w: Waiting): Waiting {
   if (typeof w.id !== 'string' || typeof w.at !== 'number' || typeof w.state !== 'string')
     throw new Error('id');
   if (w.kind === 'fixes') return { ...w, fixes: LiveFixes.parse(w.fixes) };
+  if (w.kind === 'record') return { ...w, record: parsedRecord(w.record) };
   if (!isSave(w)) {
     if (w.kind !== 'ended') throw new Error('kind');
     return w;
