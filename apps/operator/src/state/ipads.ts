@@ -20,6 +20,10 @@ type IpadStore = {
   /** What an iPad's camera is to read, while the code is shown. */
   code?: string;
   codeError?: string;
+  /** An iPad with no key that was introduced by code: may it follow? `number` is on its screen too. */
+  asking?: SeenIpad & { number: string };
+  /** The last iPad that was introduced by such a code. */
+  met?: string;
 };
 export const useIpads = create<IpadStore>(() => ({ known: {}, strangers: {}, state: {} }));
 

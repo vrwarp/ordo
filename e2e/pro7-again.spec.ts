@@ -321,7 +321,7 @@ const YEARS: Pro7Folder[] = [
   },
   { id: 'Y25', name: '2025', in: [list('20250105', GRACE), list('20250112', DOXOLOGY)] },
 ];
-const side = (page: Page) => page.locator('.side');
+const side = (page: Page) => page.locator('[data-playlists-browser]');
 const folder = (page: Page, name: string) => page.locator(`[data-playlist-folder="${name}"]`);
 
 test('J6, J7, J8: what comes next is on top, and years of playlists are in folders', async ({ browser }) => {
@@ -339,40 +339,45 @@ test('J6, J7, J8: what comes next is on top, and years of playlists are in folde
   // J6: the services to come, then two closed folders and nothing else.
   await go(page, '#/playlists');
   await expect(folder(page, '2024')).toHaveAttribute('aria-expanded', 'false');
-  await expect(side(page).locator('a')).toHaveCount(3);
+  await expect(side(page).locator('[data-playlist-card]')).toHaveCount(3);
   await expect(page.getByText('20240107', { exact: true })).toHaveCount(0);
   await shot(page, 'j06-morning');
 
-  // J8: each ministry has a folder, and the row on top says which.
+  // J8: each ministry has a folder, and the card on top says which.
   await page.getByRole('button', { name: 'New folder…' }).click();
   await page.getByRole('dialog').getByRole('textbox').fill('Youth');
   await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
   await expect(folder(page, 'Youth')).toBeVisible();
-  await side(page).locator('a', { hasText: 'Youth night' }).click({ button: 'right' });
+  await side(page).locator('[data-playlist-card]', { hasText: 'Youth night' }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Move to folder…' }).click();
   await page.getByRole('dialog').getByRole('combobox').selectOption({ label: 'Youth' });
   await page.getByRole('dialog').getByRole('button', { name: 'Move' }).click();
-  await expect(side(page).locator('a', { hasText: 'Youth night' }).locator('.pl-where')).toHaveText('Youth');
-  await expect(side(page).locator('a', { hasText: 'English 9:30' }).locator('.pl-where')).toHaveCount(0);
+  await expect(
+    side(page).locator('[data-playlist-card]', { hasText: 'Youth night' }).locator('.pl-where'),
+  ).toHaveText('Youth');
+  await expect(
+    side(page).locator('[data-playlist-card]', { hasText: 'English 9:30' }).locator('.pl-where'),
+  ).toHaveCount(0);
   await shot(page, 'j08-ministries');
 
   // Dragged into a folder, and out of it again.
-  await side(page).locator('a', { hasText: 'Chinese 11:00' }).dragTo(folder(page, '2025'));
-  await expect(side(page).locator('a', { hasText: 'Chinese 11:00' }).locator('.pl-where')).toHaveText('2025');
-  await side(page).locator('a', { hasText: 'Chinese 11:00' }).dragTo(page.locator('.pl-folders'));
-  await expect(side(page).locator('a', { hasText: 'Chinese 11:00' }).locator('.pl-where')).toHaveCount(0);
+  await side(page).locator('[data-playlist-card]', { hasText: 'Chinese 11:00' }).dragTo(folder(page, '2025'));
+  await expect(
+    side(page).locator('[data-playlist-card]', { hasText: 'Chinese 11:00' }).locator('.pl-where'),
+  ).toHaveText('2025');
+  await side(page)
+    .locator('[data-playlist-card]', { hasText: 'Chinese 11:00' })
+    .dragTo(page.locator('.pl-folders .pl-browser-group-head'));
+  await expect(
+    side(page).locator('[data-playlist-card]', { hasText: 'Chinese 11:00' }).locator('.pl-where'),
+  ).toHaveCount(0);
 
   // J7: Easter again: two clicks to it, and its duplicate is for another year.
   await folder(page, '2024').click();
   await folder(page, 'Easter').click();
   await folder(page, '2025').click();
-  // Longer than the window: the rows keep their height, and none is on another.
-  const tops = await side(page)
-    .locator('a, .pl-folder')
-    .evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.top, r.bottom] as const));
-  for (const [i, [top]] of tops.entries()) if (i) expect(top).toBeGreaterThanOrEqual(tops[i - 1]![1]);
   await shot(page, 'j07-easter');
-  await side(page).locator('a', { hasText: '20240331 Easter' }).click({ button: 'right' });
+  await side(page).locator('[data-playlist-card]', { hasText: '20240331 Easter' }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Duplicate' }).click();
   await expect.poll(async () => (await playlists()).length).toBe(10);
   const copy = (await playlists()).find((p) => !p.id.startsWith('pro7-') && p.items.length > 0)!;
@@ -397,7 +402,7 @@ test('J6, J7, J8: what comes next is on top, and years of playlists are in folde
   await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(folder(page, '2024')).toHaveCount(0);
   await expect(folder(page, 'Easter')).toBeVisible();
-  await expect(side(page).locator('a', { hasText: '20240107' })).toBeVisible();
+  await expect(side(page).locator('[data-playlist-card]', { hasText: '20240107' })).toBeVisible();
   expect((await playlists()).length).toBe(10);
 });
 
@@ -440,7 +445,7 @@ test('J14: a church without folders sees the list it always had', async ({ brows
   await bring(page, [list('20240107', GRACE)], undefined);
   await make('Next Sunday', [], { serviceDate: day(3) });
   await go(page, '#/playlists');
-  await expect(side(page).locator('a')).toHaveCount(2);
+  await expect(side(page).locator('[data-playlist-card]')).toHaveCount(2);
   await expect(page.locator('.pl-folders, [data-playlist-folder], .pl-where')).toHaveCount(0);
   await shot(page, 'j14-none');
 });

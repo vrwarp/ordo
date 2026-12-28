@@ -109,9 +109,10 @@ export function securityHeaders(
     h['Permissions-Policy'] =
       'fullscreen=(self), screen-wake-lock=(self), window-management=(self), autoplay=(self), speaker-selection=(self), microphone=(self), camera=(), geolocation=(), payment=(), usb=(), hid=(), midi=()';
   } else {
-    // The camera reads the code that introduces an iPad and the booth to each other without a hub (design/42 step 12).
+    // The camera reads the code that introduces an iPad and the booth to each other without a hub (design/42 step 12);
+    // the microphone hears it when it is said by sound.
     h['Permissions-Policy'] =
-      'screen-wake-lock=(self), fullscreen=(self), camera=(self), microphone=(), geolocation=(), payment=(), usb=(), hid=(), midi=()';
+      'screen-wake-lock=(self), fullscreen=(self), camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), hid=(), midi=()';
   }
   return h;
 }

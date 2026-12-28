@@ -9,6 +9,9 @@ import { pieces, pipe } from './peerBus.ts';
  */
 export type PeerState = 'connecting' | 'on' | 'off';
 
+/** Which stage page an iPad has open. */
+export type PeerWho = { outputId: string; lectern?: boolean };
+
 export type PeerOptions = {
   me: string;
   /** The key for this other side; undefined: they were never paired. */
@@ -18,10 +21,26 @@ export type PeerOptions = {
   onProven: (other: string) => void;
   /** The other side is not paired with this one, or could not prove it. */
   onStranger?: () => void;
+  /**
+   * The booth's side of an introduction by code: an iPad that has no key with this booth asks for one. A person says yes (the
+   * new key) or no. `number` is the same on both screens when nobody stands between the two.
+   */
+  ask?: (other: string, who: PeerWho, number: string) => Promise<string | undefined>;
+  /** The iPad's side of it. */
+  take?: {
+    who: PeerWho;
+    /** The booth's person is being asked. */
+    onAsking: (number: string) => void;
+    onKey: (other: string, key: string) => Promise<void>;
+    onRefused: () => void;
+  };
 };
 
 /** The browser says when it has looked at every network; one that never does is not waited for longer than this. */
 const GATHER_MS = 2000;
+
+/** A "no" is on its way for this long before the connection is closed. */
+const NO_MS = 300;
 
 const id = (bytes: number) =>
   btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes))))
@@ -53,6 +72,9 @@ export class PeerLink {
   private o: PeerOptions;
   private nonce = id(16);
   private theirs?: string;
+  private who?: PeerWho;
+  private asking = false;
+  private turn: Promise<void> = Promise.resolve();
   private queue: ArrayBuffer[] = [];
   private bridge?: { take(p: ArrayBuffer): void; close(): void };
   private closed = false;
@@ -141,11 +163,20 @@ export class PeerLink {
     if (ch.readyState === 'open') hello();
     else ch.onopen = hello;
     ch.onmessage = (ev) => {
-      if (typeof ev.data === 'string') void this.prove(ev.data).catch(() => this.refuse());
+      if (typeof ev.data === 'string') this.hear(ev.data);
       else if (!this.theirs) this.refuse();
       else if (this.bridge) this.bridge.take(ev.data as ArrayBuffer);
       else this.queue.push(ev.data as ArrayBuffer);
     };
+  }
+
+  /** One after the other: what a message changes holds for the next. */
+  private hear(raw: string): void {
+    this.turn = this.turn.then(() => this.prove(raw)).catch(() => this.refuse());
+  }
+
+  private tell(m: object): void {
+    if (this.ch?.readyState === 'open') this.ch.send(JSON.stringify(m));
   }
 
   private refuse(): void {
@@ -159,25 +190,77 @@ export class PeerLink {
     return [from, to, theirNonce, ownNonce, own ? here : there, own ? there : here].join('|');
   }
 
+  /** Four figures out of both certificates. */
+  private async number(): Promise<string> {
+    const prints = [this.pc.localDescription, this.pc.remoteDescription].map((d) => printOf(d?.sdp ?? ''));
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(prints.sort().join('|')));
+    return String(new DataView(b).getUint32(0) % 10_000).padStart(4, '0');
+  }
+
+  private async sendProof(key: string): Promise<void> {
+    if (!this.other || !this.theirs) return;
+    this.tell({ proof: await mac(key, this.text(this.o.me, this.other, this.theirs, this.nonce, true)) });
+  }
+
+  /** Not awaited by what is heard meanwhile: a person takes their time. */
+  private async askPerson(): Promise<void> {
+    if (!this.o.ask || !this.other || !this.who || this.asking || this.proven) return;
+    this.asking = true;
+    this.tell({ asking: true });
+    const key = await this.o.ask(this.other, this.who, await this.number());
+    if (this.closed) return;
+    if (!key) {
+      this.tell({ no: true });
+      setTimeout(() => this.refuse(), NO_MS);
+      return;
+    }
+    this.asking = false;
+    this.tell({ key });
+    await this.sendProof(key);
+  }
+
   private async prove(raw: string): Promise<void> {
-    const m = JSON.parse(raw) as { me?: unknown; nonce?: unknown; proof?: unknown };
+    const { ask, take } = this.o;
+    const m = JSON.parse(raw) as Record<string, unknown>;
     if (typeof m.me === 'string' && typeof m.nonce === 'string') {
       if (this.theirs) return;
       this.theirs = m.nonce;
       this.other = m.me;
       const key = await this.o.keyOf(m.me);
-      if (!key) return this.refuse();
-      const proof = await mac(key, this.text(this.o.me, m.me, m.nonce, this.nonce, true));
-      if (this.ch?.readyState === 'open') this.ch.send(JSON.stringify({ proof }));
+      if (take) this.tell({ who: take.who, need: !key });
+      if (key) return this.sendProof(key);
+      if (!ask && !take) this.refuse();
       return;
     }
-    if (typeof m.proof !== 'string' || !this.theirs || !this.other || this.proven) return;
+    if (!this.theirs || !this.other || this.proven) return;
+    if (ask && m.who && typeof m.who === 'object') {
+      const { outputId, lectern } = m.who as Record<string, unknown>;
+      if (typeof outputId !== 'string' || outputId.length > 64) return this.refuse();
+      this.who = { outputId, ...(lectern === true ? { lectern } : {}) };
+      if (m.need === true || !(await this.o.keyOf(this.other)))
+        void this.askPerson().catch(() => this.refuse());
+      return;
+    }
+    if (take && m.asking === true) return take.onAsking(await this.number());
+    if (take && m.no === true) {
+      take.onRefused();
+      return this.close();
+    }
+    if (take && typeof m.key === 'string' && /^[A-Za-z0-9_-]{43}$/.test(m.key)) {
+      await take.onKey(this.other, m.key);
+      return this.sendProof(m.key);
+    }
+    // One made with a key that is about to be replaced says nothing.
+    if (typeof m.proof !== 'string' || this.asking) return;
     const key = await this.o.keyOf(this.other);
     if (
       !key ||
       m.proof !== (await mac(key, this.text(this.other, this.o.me, this.nonce, this.theirs, false)))
-    )
-      return this.refuse();
+    ) {
+      if (ask && this.who) void this.askPerson().catch(() => this.refuse());
+      else if (!take) this.refuse();
+      return;
+    }
     this.proven = true;
     this.o.onProven(this.other);
     this.look();

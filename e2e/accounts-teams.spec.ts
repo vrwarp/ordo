@@ -217,6 +217,8 @@ test('teams: made by anyone, looked after by their managers, and what Booth gets
     await ask(ben, 'POST', 'playlists', { name: 'Sunday 10 am', items: [] });
     await ben.goto(`${BOOTH}/#/playlists`);
     await ben.reload();
+    await ben.getByText('Sunday 10 am').first().click();
+    await ben.locator('[data-add-to-playlist]').click();
     const asks = ben.locator('[data-ask-owner]');
     await expect(asks).toContainText('Story night');
     await expect(asks).toContainText('Ask Omar to share it with Booth');

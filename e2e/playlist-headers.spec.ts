@@ -102,10 +102,11 @@ test('header items: dividers in the grid, never live, skipped by Next and Next i
     await page.evaluate((id) => {
       location.hash = `#/playlists/${id}`;
     }, pl.id);
-    // The list first (the editor has loaded the playlist), then the add panel's tab for loops, timers and the rest.
+    // The list first (the editor has loaded the playlist), then the Add to playlist popover for headers, loops & timers.
     await expect(page.locator('.pl-item[data-kind="header"]')).toHaveCount(3, { timeout: 15_000 });
-    await page.getByRole('tab', { name: 'Loops, timers…' }).click();
+    await page.locator('[data-add-to-playlist]').click();
     await expect(page.getByRole('button', { name: 'Add header' })).toHaveCount(PLAYLIST_HEADERS_ON ? 1 : 0);
+    await page.keyboard.press('Escape');
     // A stored header shows as a divider in the editor list whatever the switch.
     await expect(page.locator('.pl-item[data-kind="header"]')).toHaveCount(3);
 
@@ -118,7 +119,7 @@ test('header items: dividers in the grid, never live, skipped by Next and Next i
       const [p, b] = [(await pane.boundingBox())!, (await goLive.boundingBox())!];
       expect(b.x, where).toBeGreaterThanOrEqual(p.x);
       expect(b.x + b.width, where).toBeLessThanOrEqual(p.x + p.width);
-      return p.width;
+      return Math.round(p.width);
     };
     const dragTo = async (dx: number) => {
       const d = (await divider.boundingBox())!;
@@ -134,11 +135,11 @@ test('header items: dividers in the grid, never live, skipped by Next and Next i
         expect(put.ok(), await put.text()).toBe(true);
         await expect(pane.getByText('No date')).toHaveCount(0);
       }
-      expect(await whole(`default, ${serviceDate}`)).toBe(300);
+      expect(await whole(`default, ${serviceDate}`)).toBe(330);
       await dragTo(-300);
-      expect(await whole(`narrowest, ${serviceDate}`)).toBe(240);
+      expect(await whole(`narrowest, ${serviceDate}`)).toBe(260);
       await dragTo(400);
-      expect(await whole(`widest, ${serviceDate}`)).toBe(440);
+      expect(await whole(`widest, ${serviceDate}`)).toBe(460);
       await divider.dblclick();
     }
     expect(errors).toEqual([]);

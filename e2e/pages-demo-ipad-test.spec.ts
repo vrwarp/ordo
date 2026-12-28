@@ -168,38 +168,41 @@ test('two iPads follow one that leads, by a code each way; one that is lost says
   playwright,
 }) => {
   const browser = await playwright.chromium.launch({ args: [...CHROMIUM_ARGS, ...PEER_ARGS] });
-  const contexts = await Promise.all([0, 1, 2].map(() => browser.newContext()));
-  for (const c of contexts) await withCamera(c);
-  const [lead, a, b] = (await Promise.all(contexts.map((c) => c.newPage()))) as [Page, Page, Page];
-  for (const [p, name] of [
-    [lead, 'Booth'],
-    [a, 'Keys'],
-    [b, 'Bass'],
-  ] as const) {
-    await p.goto(URL_);
-    await p.getByPlaceholder('Keys, church').fill(name);
-    await p.evaluate(() => {
-      location.hash = '#follow';
-    });
+  try {
+    const contexts = await Promise.all([0, 1, 2].map(() => browser.newContext()));
+    for (const c of contexts) await withCamera(c);
+    const [lead, a, b] = (await Promise.all(contexts.map((c) => c.newPage()))) as [Page, Page, Page];
+    for (const [p, name] of [
+      [lead, 'Booth'],
+      [a, 'Keys'],
+      [b, 'Bass'],
+    ] as const) {
+      await p.goto(URL_);
+      await p.getByPlaceholder('Keys, church').fill(name);
+      await p.evaluate(() => {
+        location.hash = '#follow';
+      });
+    }
+    await lead.getByRole('button', { name: 'This one leads' }).click();
+    for (const p of [a, b]) {
+      await p.getByRole('button', { name: 'This one follows' }).click();
+      await looksAt(p, lead);
+      await looksAt(lead, p);
+      await expect(p.locator('[data-follows="true"]')).toBeVisible({ timeout: 20_000 });
+    }
+    await expect(lead.locator('[data-follower="on"]')).toHaveCount(2);
+    await expect(lead.locator('tbody')).toContainText('Keys');
+    await lead.getByRole('button', { name: 'Verse 2' }).click();
+    for (const p of [a, b]) await expect(p.locator('.chart h3')).toHaveText('Verse 2');
+    await expect(lead.locator('tbody tr').first()).toContainText('ms');
+    await lead.getByRole('button', { name: 'Save this result' }).click();
+    await expect(verdict(lead, 'yes')).toContainText('This one led 2: 2 still follow, 0 changes missed');
+    await b.close();
+    await expect(lead.locator('[data-follower="off"]')).toHaveCount(1, { timeout: 40_000 });
+    await lead.close();
+    await expect(a.locator('[data-follows="false"]')).toHaveText('Not following', { timeout: 15_000 });
+    await expect(a.locator('.chart h3')).toHaveText('Verse 2');
+  } finally {
+    await browser.close();
   }
-  await lead.getByRole('button', { name: 'This one leads' }).click();
-  for (const p of [a, b]) {
-    await p.getByRole('button', { name: 'This one follows' }).click();
-    await looksAt(p, lead);
-    await looksAt(lead, p);
-    await expect(p.locator('[data-follows="true"]')).toBeVisible({ timeout: 20_000 });
-  }
-  await expect(lead.locator('[data-follower="on"]')).toHaveCount(2);
-  await expect(lead.locator('tbody')).toContainText('Keys');
-  await lead.getByRole('button', { name: 'Verse 2' }).click();
-  for (const p of [a, b]) await expect(p.locator('.chart h3')).toHaveText('Verse 2');
-  await expect(lead.locator('tbody tr').first()).toContainText('ms');
-  await lead.getByRole('button', { name: 'Save this result' }).click();
-  await expect(verdict(lead, 'yes')).toContainText('This one led 2: 2 still follow, 0 changes missed');
-  await b.close();
-  await expect(lead.locator('[data-follower="off"]')).toHaveCount(1, { timeout: 40_000 });
-  await lead.close();
-  await expect(a.locator('[data-follows="false"]')).toHaveText('Not following', { timeout: 15_000 });
-  await expect(a.locator('.chart h3')).toHaveText('Verse 2');
-  await browser.close();
 });

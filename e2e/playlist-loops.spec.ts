@@ -85,10 +85,10 @@ test('a loop is made in the playlist, filled by drag, browser and menu, and play
 
     // Empty, right after the item that is chosen.
     await row('i-song').click();
-    await page.getByRole('tab', { name: 'Loops, timers…' }).click();
+    await page.locator('[data-add-to-playlist]').click();
     await page.getByRole('button', { name: 'Add loop' }).click();
     const end = page.locator('[data-loop-end]');
-    await expect(end).toHaveText('Drag decks, videos and pictures here');
+    await expect(end).toContainText('Drag decks, videos and pictures here');
     await expect.poll(async () => (await items())[1]?.kind).toBe('loop');
 
     // Dragged in with the mouse.
@@ -98,8 +98,10 @@ test('a loop is made in the playlist, filled by drag, browser and menu, and play
 
     // With something of the loop chosen, what the browser adds goes into it.
     await row('i-welcome').click();
+    await page.locator('[data-add-to-playlist]').click();
     await page.getByRole('tab', { name: 'Media', exact: true }).click();
     await page.getByText('Clip', { exact: false }).last().dblclick();
+    await page.keyboard.press('Escape');
     await expect.poll(async () => (await items())[1]?.entries?.length).toBe(2);
 
     // By the menu: in, and out again; and a deck on its own as a loop, and back.
@@ -111,6 +113,8 @@ test('a loop is made in the playlist, filled by drag, browser and menu, and play
     await expect.poll(async () => (await items())[1]?.entries?.length).toBe(3);
     await menu('i-camp', 'Take out of the loop');
     await expect.poll(async () => (await shape()).at(-1)).toBe('i-camp');
+    await row('i-camp').click();
+    await page.locator('[data-item-options-toggle]').click();
     await page.getByRole('button', { name: 'Play as a loop' }).click();
     await expect.poll(async () => (await items()).at(-1)?.kind).toBe('loop');
     await menu('i-camp', 'Play by hand');
@@ -132,8 +136,8 @@ test('a loop is made in the playlist, filled by drag, browser and menu, and play
     await page.evaluate((id) => {
       location.hash = `#/playlists/${id}`;
     }, next.id);
-    await page.getByRole('tab', { name: 'Loops, timers…' }).click();
-    await page.getByRole('button', { name: 'Copy a loop from another playlist…' }).click();
+    await page.locator('[data-add-to-playlist]').click();
+    await page.getByRole('button', { name: 'Copy loop…' }).click();
     await page.locator('[data-copy-loop] .loop-pick').first().click();
     await expect.poll(async () => (await items(next.id))[0]?.entries?.length).toBe(2);
     const ids = [...(await items()), ...(await items(next.id))].flatMap((it) => [

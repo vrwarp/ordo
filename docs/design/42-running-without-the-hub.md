@@ -403,7 +403,7 @@ Changes on both sides are merged as two editors' are. What clashes is shown side
 ### Step 12. iPads follow (large)
 
 - **Before leaving,** each iPad opens the stage page once, so that it is stored there, and is paired. The hub makes the introduction (`rtc.signal`, which the program view uses).
-- **At the retreat** a small router links laptop and iPads; it needs no internet. A paired iPad that was reloaded is introduced again with a QR code each way. Sound (ggwave) only if that proves too fiddly.
+- **At the retreat** a small router links laptop and iPads; it needs no internet. A paired iPad that was reloaded is introduced again with a QR code each way. Or by sound, with a press on each.
 - New work: messages and files in pieces, pairing in place of "my opener is Booth", a stage page that starts by itself, and reconnecting after sleep.
 - A paired iPad does not count as "this computer has the screens", or the wrong computer could take over.
 - **First an afternoon's trial** with the real iPads: does WebRTC connect on that router, and what is left of it after an hour's sleep? If it does not hold, this step is the case for the shell.
@@ -414,6 +414,8 @@ Changes on both sides are merged as two editors' are. What clashes is shown side
 | T12.2 | **e2e** | The stage page is stopped and comes back: right within 10 s, or it says that it is out of date |
 | T12.3 | **e2e** | A device that is not paired gets nothing; one that sends commands is not obeyed                |
 | T12.4 | **e2e** | The connection dies during a GO: the main screen is not a frame late                           |
+| T12.5 | **e2e** | A reloaded iPad is introduced by sound, though the first code is lost and a hiss is over it    |
+| T12.6 | **e2e** | An iPad that never met Booth is let in without the hub, by sound, once somebody says yes       |
 
 **As built.** Decided in [ADR 0038](../adr/0038-ipads-follow-booth.md).
 
@@ -424,9 +426,17 @@ Changes on both sides are merged as two editors' are. What clashes is shown side
 - **At the retreat** nothing is there to introduce them, so an iPad that was reloaded, or a Booth page that was, needs **a code each way**: the iPad reads Booth's from the screen, and
   Booth's camera reads the iPad's. One that slept may come back by itself while neither page was closed; how long a
   sleep that survives is for the trial with real iPads (§7, H11).
+- **Or by sound,** for a laptop without a camera, or an iPad that is fixed to a stand: "By sound" on both, side by side. One button on each ("Connect", "Connect an iPad…") explains both ways and says whether the browser will ask for the camera or the
+  microphone. A meter shows that the microphone hears, a test sound that the loudspeaker is on, and Booth says nothing until Start. Booth says its code, about five seconds long, until an
+  iPad answers with its own, six times at most. One iPad at a time. `sound.ts` is the sound: tones between 1.5 and 6 kHz, which anybody hears, three bytes at a time, with enough
+  spare (`reedSolomon.ts`) to mend 16 wrong bytes. `soundTalk.ts` has the loudspeaker and the microphone, and `pairBytes.ts` makes the code a third shorter. The tests
+  (`sound.test.ts`) hear it over noise as loud as itself, in an echo, over a held tone and with a quarter of a second missing. That is a simulated room: a real one is H12's.
+- **One that was never let in** can be let in at the retreat, if its stage page was opened once while the hub was there (else there is nothing on it to open). After 15 s without the hub
+  the page offers "Connect"; the code or the sound go each way as before, and then Booth asks "May this iPad follow?". Both screens show the same four figures, made of both certificates. On
+  a yes, Booth gives it a key over the encrypted connection; the key is never in the code or the sound. Without a yes it gets nothing.
 - An iPad only listens. Booth takes "ready", its health and requests for files from it, and nothing else. It does not count as a screen of this computer.
 - One that has lost Booth says **"Out of date"** over the last words, after 5 s.
-- A spare laptop has to be paired with the iPads by itself, at church. The iPad follows whichever of the two runs the service.
+- A spare laptop has to be paired with the iPads by itself, at church or in the same way at the retreat. The iPad follows whichever of the two runs the service.
 - It needs https, as the camera does.
 
 ## 6. The weekend as one test
@@ -457,19 +467,20 @@ The journeys and this test found two faults that no test of a single step had: a
 
 ## 7. By hand, on the laptop that goes along
 
-| #   | Do this                                                                                      | Right when                                              |
-| --- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| H1  | Get ready, shut down, take the network away, wait a night, switch on                         | On screen in under 10 minutes                           |
-| H2  | Pull the projector's cable in a song and put it back                                         | Booth says which screen is gone; it is back in a minute |
-| H3  | Close the lid for a minute, and for an hour                                                  | The same slide                                          |
-| H4  | A 4:3 projector, and a 1080p one that says it is 4K                                          | Nothing is cut off                                      |
-| H5  | A video with sound through the room's speakers                                               | The sound comes from the right place                    |
-| H6  | The speaker's clicker                                                                        | It moves the slide, whatever window was clicked last    |
-| H7  | On battery through a whole session                                                           | No stutter                                              |
-| H8  | Three real speaker decks, one with a video                                                   | The speaker accepts them                                |
-| H9  | PowerPoint beside Booth: to it for the talk, and back                                        | Under 15 seconds, and the desktop does not show         |
-| H10 | §6's second run in a room, with a volunteer who did not build it                             | They finish without help                                |
-| H11 | A real iPad on the retreat's router: pair, cut, sleep an hour, wake, reload, a code each way | It follows, or says that it does not                    |
+| #   | Do this                                                                                                | Right when                                                                     |
+| --- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| H1  | Get ready, shut down, take the network away, wait a night, switch on                                   | On screen in under 10 minutes                                                  |
+| H2  | Pull the projector's cable in a song and put it back                                                   | Booth says which screen is gone; it is back in a minute                        |
+| H3  | Close the lid for a minute, and for an hour                                                            | The same slide                                                                 |
+| H4  | A 4:3 projector, and a 1080p one that says it is 4K                                                    | Nothing is cut off                                                             |
+| H5  | A video with sound through the room's speakers                                                         | The sound comes from the right place                                           |
+| H6  | The speaker's clicker                                                                                  | It moves the slide, whatever window was clicked last                           |
+| H7  | On battery through a whole session                                                                     | No stutter                                                                     |
+| H8  | Three real speaker decks, one with a video                                                             | The speaker accepts them                                                       |
+| H9  | PowerPoint beside Booth: to it for the talk, and back                                                  | Under 15 seconds, and the desktop does not show                                |
+| H10 | §6's second run in a room, with a volunteer who did not build it                                       | They finish without help                                                       |
+| H11 | A real iPad on the retreat's router: pair, cut, sleep an hour, wake, reload, a code each way           | It follows, or says that it does not                                           |
+| H12 | The same iPad beside the laptop, by sound: in a quiet room, with people talking, with the band playing | It follows within half a minute in the first two; the QR code is for the third |
 
 ## 8. Order, and where to stop
 
