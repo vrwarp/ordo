@@ -164,6 +164,43 @@ export function PinsPage() {
       </button>
       {accounts && <PageHost name="booth-pin" chunk={BOOTH_PIN} props={{}} />}
       <PhonesSection />
+      <GuestDecksSection />
+    </div>
+  );
+}
+
+/**
+ * Guest Decks toggle (`settings.guests.enabled`, off by default): admin-only when accounts are enabled
+ * (matching BoothPinSection.tsx:78).
+ */
+export function GuestDecksSection() {
+  const me = useSession((s) => s.me);
+  const enabled = useLibrary((s) => s.data.settings.guests?.enabled === true);
+  const [pending, setPending] = useState<boolean | undefined>(undefined);
+  if (me?.accounts && !me.person?.admin) return null;
+  const save = async (next: boolean) => {
+    setPending(next);
+    try {
+      await api('/settings/guests', { method: 'PUT', json: { enabled: next } });
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setPending(undefined);
+    }
+  };
+  return (
+    <div className="col" style={{ gap: 8 }} data-section="guests">
+      <h2>Guest Decks</h2>
+      <Check
+        label="Allow guests to use Decks without signing in"
+        value={pending ?? enabled}
+        disabled={pending !== undefined}
+        onChange={(v) => void save(v)}
+      />
+      <span className="muted small">
+        Visitors on Decks can create, import, and present decks saved only in their browser. They see nothing
+        on this hub and cannot upload to it unless you invite them or share a drop-off link.
+      </span>
     </div>
   );
 }

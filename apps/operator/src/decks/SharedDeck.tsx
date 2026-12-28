@@ -17,7 +17,7 @@ import { errorText, toast } from '../state/toasts.ts';
  */
 type Shared = {
   title: string;
-  can: 'view' | 'comment';
+  can: 'view' | 'comment' | 'edit';
   expiresAt: string;
   rev: number;
   slides: Slide[];
@@ -32,6 +32,12 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
   const [deck, setDeck] = useState<Shared>();
   const [comments, setComments] = useState<Comment[]>([]);
   const [problem, setProblem] = useState('');
+  const [forking, setForking] = useState(false);
+  const [editingSlideId, setEditingSlideId] = useState<string>();
+  const [editText, setEditText] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [guestName, setGuestName] = useState(() => useLocks.getState().name || 'Guest');
+  const [savingSlide, setSavingSlide] = useState(false);
   const rev = useRef<number | undefined>(undefined);
   const writes = useRef(0);
 
@@ -77,7 +83,8 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
     };
   }, [at, secret, read]);
 
-  const canComment = deck?.can === 'comment';
+  const canComment = deck?.can === 'comment' || deck?.can === 'edit';
+  const canEdit = deck?.can === 'edit';
   useEffect(() => {
     if (!canComment) return;
     const go = () => {
@@ -107,6 +114,137 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
     }
   };
 
+  // Journey G4: Fork this sanitized shared deck into local-only Guest Decks (never writes back to hub).
+  const forkToGuest = async () => {
+    if (!deck) return;
+    setForking(true);
+    try {
+      const [
+        { newId, DEFAULT_THEME },
+        { loadGuestDoc, saveGuestDoc, putGuestFile, isSafeGuestMime },
+        { useGuestMode },
+      ] = await Promise.all([
+        import('@ordo/domain'),
+        import('./guest/store.ts'),
+        import('./guest/guestMode.ts'),
+      ]);
+      const doc = await loadGuestDoc();
+      const newMedia: Media[] = [];
+      for (const [mediaId, hash] of Object.entries(deck.pictures)) {
+        const res = await fetch(`/api/v1${at}/files/${encodeURIComponent(hash)}`, {
+          credentials: 'same-origin',
+        });
+        if (!res.ok) continue;
+        const blob = await res.blob();
+        const mime = blob.type || 'image/png';
+        if (!isSafeGuestMime(mime)) continue;
+        const stored = await putGuestFile(blob, mime);
+        const ref = { hash: stored.hash, bytes: stored.bytes, mime, path: stored.hash };
+        newMedia.push({
+          id: mediaId,
+          rev: 1,
+          name: mediaId,
+          kind: 'image',
+          state: 'ready',
+          original: ref,
+          delivery: ref,
+          tags: [],
+          loop: false,
+          isBackground: false,
+        });
+      }
+      const forkedId = newId();
+      const forked = {
+        id: forkedId,
+        rev: 1,
+        title: `${deck.title} (local copy)`,
+        kind: 'slides' as const,
+        meta: { tags: [] },
+        ...(deck.backgroundMediaId ? { backgroundMediaId: deck.backgroundMediaId } : {}),
+        sections: [{ id: newId(), label: 'Slides', short: 'S', slides: deck.slides }],
+        arrangements: [],
+        themeId: DEFAULT_THEME.id,
+        archived: false,
+        source: { kind: 'manual' as const },
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      await saveGuestDoc({
+        ...doc,
+        media: [...doc.media, ...newMedia],
+        presentations: [...doc.presentations, forked],
+      });
+      useGuestMode.getState().enter();
+      location.hash = `#/edit/${encodeURIComponent(forkedId)}`;
+    } catch (e) {
+      toast(`Could not create local copy: ${errorText(e)}`, 'error');
+    } finally {
+      setForking(false);
+    }
+  };
+
+  // Bridge B4: Save edits to a single visible slide via the scoped edit pass.
+  const startEditSlide = (s: Slide) => {
+    const firstText = s.objects.find((o) => o.type === 'text');
+    setEditText(firstText && 'text' in firstText ? firstText.text : '');
+    setEditNotes(s.notes ?? '');
+    setEditingSlideId(s.id);
+  };
+
+  const saveEditSlide = async (s: Slide) => {
+    setSavingSlide(true);
+    try {
+      let updatedObjects = s.objects;
+      const idx = s.objects.findIndex((o) => o.type === 'text');
+      if (idx >= 0) {
+        updatedObjects = s.objects.map((o, i) =>
+          i === idx && o.type === 'text' ? { ...o, text: editText } : o,
+        );
+      } else if (editText.trim()) {
+        const { newId } = await import('@ordo/domain');
+        updatedObjects = [
+          ...s.objects,
+          {
+            id: newId(),
+            type: 'text' as const,
+            text: editText,
+            box: { x: 120, y: 200, w: 1680, h: 680, rotation: 0 },
+            opacity: 1,
+            style: {
+              fontFamily: 'Inter',
+              fontSizePx: 64,
+              fontWeight: 600,
+              fontStyle: 'normal' as const,
+              color: { r: 255, g: 255, b: 255, a: 1 },
+              align: 'center' as const,
+              valign: 'middle' as const,
+              lineHeight: 1.25,
+              letterSpacing: 0,
+              padding: 0,
+              transform: 'none' as const,
+            },
+          },
+        ];
+      }
+      const next = await api<Shared>(`${at}/slides/${encodeURIComponent(s.id)}`, {
+        method: 'PUT',
+        json: {
+          guestName: guestName.trim() || 'Guest',
+          objects: updatedObjects,
+          notes: editNotes,
+        },
+      });
+      rev.current = next.rev;
+      setDeck(next);
+      setEditingSlideId(undefined);
+      toast('Slide saved via Guest Edit Pass.', 'ok');
+    } catch (e) {
+      toast(`Could not save slide: ${errorText(e)}`, 'error');
+    } finally {
+      setSavingSlide(false);
+    }
+  };
+
   if (!deck)
     return (
       <div className="center">
@@ -116,9 +254,40 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
       </div>
     );
   return (
-    <div className="shared" data-shared>
-      <header>
-        <h1>{deck.title}</h1>
+    <div className="shared" data-shared data-shared-can={deck.can}>
+      <header className="col" style={{ gap: 8 }}>
+        <div
+          className="row"
+          style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}
+        >
+          <div className="row" style={{ alignItems: 'center', gap: 8 }}>
+            <h1 style={{ margin: 0 }}>{deck.title}</h1>
+            {canEdit && (
+              <span
+                className="badge"
+                data-guest-edit-pass
+                style={{
+                  fontSize: 12,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  background: 'rgba(59, 130, 246, 0.16)',
+                  color: '#2563eb',
+                }}
+              >
+                Guest Edit Pass
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            className="small"
+            disabled={forking}
+            onClick={() => void forkToGuest()}
+            data-shared-fork-guest
+          >
+            {forking ? 'Opening copy…' : 'Open local copy in Guest Decks'}
+          </button>
+        </div>
         <span className="muted small">
           {deck.slides.length} slide{deck.slides.length === 1 ? '' : 's'}. This link works until{' '}
           {new Date(deck.expiresAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.
@@ -127,6 +296,59 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
       {deck.slides.map((s, i) => (
         <section key={s.id} id={`slide-${i + 1}`}>
           <Picture slide={s} deck={deck} n={i + 1} />
+          {canEdit && editingSlideId !== s.id && (
+            <div className="row" style={{ marginTop: 6 }}>
+              <button
+                type="button"
+                className="small"
+                onClick={() => startEditSlide(s)}
+                data-guest-edit-slide={i + 1}
+              >
+                Edit slide {i + 1}
+              </button>
+            </div>
+          )}
+          {canEdit && editingSlideId === s.id && (
+            <div className="card col" style={{ gap: 8, padding: 12, marginTop: 8 }} data-guest-slide-editor>
+              <label className="field">
+                <span className="small">Your name (recorded in revision history)</span>
+                <input
+                  type="text"
+                  value={guestName}
+                  onChange={(e) => setGuestName(e.target.value)}
+                  data-guest-edit-name
+                />
+              </label>
+              <label className="field">
+                <span className="small">Slide {i + 1} text</span>
+                <textarea
+                  rows={4}
+                  value={editText}
+                  onChange={(e) => setEditText(e.target.value)}
+                  data-guest-edit-text
+                />
+              </label>
+              <div className="row" style={{ gap: 8 }}>
+                <button
+                  type="button"
+                  className="primary small"
+                  disabled={savingSlide}
+                  onClick={() => void saveEditSlide(s)}
+                  data-guest-save-slide
+                >
+                  {savingSlide ? 'Saving…' : 'Save slide'}
+                </button>
+                <button
+                  type="button"
+                  className="ghost small"
+                  disabled={savingSlide}
+                  onClick={() => setEditingSlideId(undefined)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
           {s.notes?.trim() && (
             <p className="shared-notes">
               <NoteText notes={s.notes.trim()} />

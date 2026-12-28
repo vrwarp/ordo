@@ -185,6 +185,28 @@ const ASKS: Record<string, Asks> = {
   'POST /shared/:link/comments': on((t) => `/shared/${t.link}/comments`, {
     json: { slideId: 'x', name: 'x', text: 'x' },
   }),
+  'PUT /shared/:link/slides/:slideId': on((t) => `/shared/${t.link}/slides/${t.slide}`, {
+    json: { objects: [], guestName: 'Guest' },
+  }),
+  'GET /dropoffs': () => [{}],
+  'POST /dropoffs': () => [{ json: { title: 'x', days: 1 } }],
+  'DELETE /dropoffs/:id': on((t) => `/dropoffs/${t.link}`),
+  'GET /dropoffs/submissions/:subId': on((t) => `/dropoffs/submissions/${t.link}`),
+  'POST /dropoffs/submissions/:subId/accept': on((t) => `/dropoffs/submissions/${t.link}/accept`, {
+    json: {},
+  }),
+  'DELETE /dropoffs/submissions/:subId': on((t) => `/dropoffs/submissions/${t.link}`),
+  'POST /dropoff/:id/open': on((t) => `/dropoff/${t.link}/open`, { json: { secret: 'x'.repeat(22) } }),
+  'GET /dropoff/:id': on((t) => `/dropoff/${t.link}`),
+  'POST /dropoff/:id/submit': on((t) => `/dropoff/${t.link}/submit`, {
+    json: { guestName: 'x', title: 'x', deck: {} },
+  }),
+  'POST /presentations/:id/pair': on(deck('/pair'), { json: {} }),
+  'GET /pair/active': () => [{}],
+  'DELETE /pair/:id': on((t) => `/pair/${t.link}`),
+  'POST /pair/claim': () => [{ json: { code: '000000' } }],
+  'GET /pair/:id': on((t) => `/pair/${t.link}`),
+  'GET /pair/:id/files/:hash': on((t) => `/pair/${t.link}/files/${t.picture}`),
   'DELETE /presentations/:id': on(deck()),
   'GET /presentations/:id/revisions': on(deck('/revisions')),
   'GET /presentations/:id/revisions/:rev': on(deck('/revisions/1')),

@@ -420,7 +420,7 @@ and the re-import `pptx-reimport`, throws `JobDeferred` instead of running: it g
 again before its delay (30 s, doubling per deferral to 15 min; kept in the payload). A deferral is not a crashed attempt. Work a job
 finished before deferring (stored pictures) is a resume pair in its payload, so LibreOffice does not run twice for it.
 
-**Changes made without the hub** (`takenchanges.ts`, migration 31, design/42): a save that carries `x-ordo-change` is taken once. The id is written down in the same transaction, for 400 days;
+**Changes made without the hub** (`takenchanges.ts`, migration 32, design/42): a save that carries `x-ordo-change` is taken once. The id is written down in the same transaction, for 400 days;
 the same one again is answered with what it made. To something deleted since, such a save is answered 404 rather than bringing it back; once somebody decides
 to have it back, the same as a new one takes it out of the trash (`Trash.back`), with its owner and versions, as its next version.
 

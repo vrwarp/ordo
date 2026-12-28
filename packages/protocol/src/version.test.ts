@@ -279,12 +279,13 @@ import { APP_VERSION } from './index.ts';
 // 0.39.0 for `AudioSettings.musicFadeMs`, which a 0.38.0 tab would strip when it saves the audio settings. In the same
 // version music playlists (design/41): the settings document `music`, a loop's `musicId`, `musicCarries` and `part`, songs one
 // after the other in the reducer (`AudioContent.song`, `LiveState.music`), and `music.next` and `music.play`.
-// 0.40.0 for running without the hub (design/42): `service` on live messages, `live.endTaken`, `live.adopt`'s `taken`.
+// 0.40.0 for Guest Decks and Trusted <-> Untrusted bridges: `GuestSettings` in schemas.ts and dropoff/pair/edit-pass routes.
+// 0.41.0 for running without the hub (design/42): `service` on live messages, `live.endTaken`, `live.adopt`'s `taken`.
 // Slides taken into a running service, slides shown once and the way back (`take`, `aside`, `back`), fixes kept with it, services sent
 // home (`HeldService`) and pairing an iPad (`rtc.signal`'s `pair`).
 const RECORDED = {
-  version: '0.40.0',
-  digest: '8967025b57446d89c6eb250cf1814616b3dcd6eb991e8c42785ea322d88d2750',
+  version: '0.41.0',
+  digest: '77964dca69f6e759ff49ad0bf6b8b2115938f6cfab92a23c7305caa808300036',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

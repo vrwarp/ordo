@@ -1,4 +1,12 @@
-import { api, ApiFailure, appHeaders, demoWithoutHub, upload, whileUploading } from '@ordo/client';
+import {
+  api,
+  ApiFailure,
+  appHeaders,
+  demoWithoutHub,
+  isLocalTransport,
+  upload,
+  whileUploading,
+} from '@ordo/client';
 import {
   type CountdownSpec,
   type GeneratedSpec,
@@ -19,9 +27,12 @@ const CHUNK = 8 * 1024 * 1024;
 const RESUMABLE_OVER = 24 * 1024 * 1024;
 const RESUME_KEY = 'ordo.op.uploads';
 
-/** Whether an upload should use chunked `/media/uploads`: never in the browser demo (local SW hub). */
-export function usesResumableUpload(bytes: number, demo = demoWithoutHub() || hubAway()): boolean {
-  return !demo && bytes > RESUMABLE_OVER;
+/** Whether an upload should use chunked `/media/uploads`: never in the browser demo, local Guest Mode or without the hub. */
+export function usesResumableUpload(
+  bytes: number,
+  local = demoWithoutHub() || isLocalTransport() || hubAway(),
+): boolean {
+  return !local && bytes > RESUMABLE_OVER;
 }
 
 /** Extensions whose containers WebCodecs + mediabunny can inspect/demux; legacy WMV/AVI/MPG go straight to the Hub. */
@@ -332,7 +343,9 @@ async function sendMedia(
   if (opts.generated || opts.countdown || !usesResumableUpload(file.size)) {
     const raster = opts.countdown?.base ?? (isSvgFile(file) ? await rasterize(file) : undefined);
     const video =
-      (demoWithoutHub() || hubAway()) && fileKind(file) === 'video' && file.type !== 'image/gif'
+      (demoWithoutHub() || isLocalTransport() || hubAway()) &&
+      fileKind(file) === 'video' &&
+      file.type !== 'image/gif'
         ? await probeVideoPoster(file)
         : undefined;
     const r = await upload<Media | Media[]>(

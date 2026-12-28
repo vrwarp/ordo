@@ -22,6 +22,7 @@ import {
   readTypedRef,
   Playlist,
   Presentation,
+  Slide,
   mapDecks,
   mergeById,
   remapSectionIds,
@@ -120,6 +121,8 @@ import { LiveRejection, type LiveService } from './live.ts';
 import type { LogRing } from './log.ts';
 import { MAX_SVG_RASTER_BYTES, type MediaService } from './media/service.ts';
 import { type Maker, makerScope, pacedScope } from './reqctx.ts';
+import { DROPOFF_DAYS_MAX, Dropoffs } from './dropoffs.ts';
+import { Pairing } from './pairing.ts';
 import { TakenChanges, type TakenKind } from './takenchanges.ts';
 import { Trash } from './trash.ts';
 import type { Guard } from './http.ts';
@@ -454,6 +457,8 @@ export type LiveApiCtx = {
   live: LiveService;
   log: Logger;
   outputConfig(outputId: string): OutputConfigRes | undefined;
+  /** Whether unauthenticated visitors may open browser-local Guest Decks (`settings.guests.enabled`). */
+  guestsEnabled?(): boolean;
   /**
    * Which of these decks a person without Booth may see, for `/live/summary` (design/34 §6). Asked of the library, which
    * has the records; an empty list when it does not answer.
@@ -642,11 +647,45 @@ const CommentBody = z
   .strict();
 const LinkBody = z
   .object({
-    can: z.enum(['view', 'comment']),
+    can: z.enum(['view', 'comment', 'edit']),
     notes: z.boolean(),
     days: z.number().int().min(1).max(LINK_DAYS_MAX),
   })
   .strict();
+const DropoffCreateBody = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    days: z.number().int().min(1).max(DROPOFF_DAYS_MAX).optional(),
+    targetBooth: z.boolean().optional(),
+    folderId: z.string().max(200).optional(),
+  })
+  .strict();
+const DropoffSubmitBody = z
+  .object({
+    guestName: z.string().trim().min(1).max(60),
+    title: z.string().trim().min(1).max(160),
+    sections: Presentation.shape.sections,
+    receipt: z.string().max(120).optional(),
+  })
+  .strict();
+const GuestSlidePatchBody = z
+  .object({
+    guestName: z.string().trim().max(60).optional(),
+    objects: Slide.shape.objects.optional(),
+    notes: z.string().max(20_000).optional(),
+  })
+  .strict();
+const PairCreateBody = z
+  .object({
+    notes: z.boolean().optional(),
+  })
+  .strict();
+const PairClaimBody = z
+  .object({
+    code: z.string().trim().min(6).max(12),
+  })
+  .strict();
+const GUEST_SUBMIT_BODY_LIMIT = 512 * 1024;
 
 /** Throw the per-field refusal for a capped session's save, if any. */
 function refuseFields(req: FastifyRequest, check: () => FieldRefusal | undefined): void {
@@ -773,6 +812,7 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
       // that lists it: an older hub refuses the key).
       ...(p?.kind === 'session' && p.cap !== 'full' ? { cap: p.cap } : {}),
       caps: [...SESSION_CAPS],
+      ...(ctx.guestsEnabled?.() ? { guestDecks: true } : {}),
       ...(cfg.accounts.on ? whoAsks(req, reply) : {}),
     };
   });
@@ -979,6 +1019,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   drafts.prune();
   const editing = new Editing();
   const sharing = new Sharing(lib);
+  const dropoffs = new Dropoffs(lib);
+  const pairing = new Pairing(lib, sharing);
   const trash = new Trash(hub);
   const mediaHistory = new MediaHistory(lib.db);
   const bible = new Bible(lib);
@@ -1512,7 +1554,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   const commentLink = (req: FastifyRequest) => {
     const l = linkIn(req);
-    if (l.can !== 'comment') throw new HttpError(403, 'view_only', 'This link is view-only.');
+    if (l.can !== 'comment' && l.can !== 'edit')
+      throw new HttpError(403, 'view_only', 'This link is view-only.');
     return l;
   };
   route('GET', '/shared/:link/comments', 'public', 'view', 'link', async (req) =>
@@ -1531,6 +1574,163 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     },
     { bodyLimit: OPEN_BODY_LIMIT },
   );
+  // Phase 3 (Bridge B4): Scoped single-deck edit pass — saves one visible slide with Guest (<name>) attribution.
+  route(
+    'PUT',
+    '/shared/:link/slides/:slideId',
+    'public',
+    'view',
+    'link',
+    async (req, reply) => {
+      const l = linkIn(req);
+      const b = validate(GuestSlidePatchBody, req.body);
+      const v = sharing.guestSaveSlide(l, params(req).slideId!, b, b.guestName ?? 'Guest');
+      return reply.type('application/json; charset=utf-8').send(v.json);
+    },
+    { bodyLimit: GUEST_SUBMIT_BODY_LIMIT },
+  );
+
+  // ---- Phase 2 (Bridges B1 & B3): Sponsored Drop-off Intake & Proposed Revisions ----
+  const DROPOFF_COOKIE = 'ordo_dropoff';
+  const dropoffIn = (req: FastifyRequest) => dropoffs.open(params(req).id!, req.cookies[DROPOFF_COOKIE]);
+
+  route('GET', '/dropoffs', 'decks', 'full', 'none', async () => ({
+    links: dropoffs.listLinks(),
+    submissions: dropoffs.listSubmissions(),
+  }));
+  route('POST', '/dropoffs', 'decks', 'full', 'none', async (req, reply) => {
+    const b = validate(DropoffCreateBody, req.body);
+    const p = req.principal?.kind === 'session' ? req.principal.person : undefined;
+    const made = dropoffs.createLink(b, { id: p?.id, name: p?.name ?? 'Church team' });
+    return reply.code(201).send(made);
+  });
+  route('DELETE', '/dropoffs/:id', 'decks', 'full', 'none', async (req, reply) => {
+    dropoffs.revokeLink(params(req).id!);
+    return reply.code(204).send();
+  });
+  route('GET', '/dropoffs/submissions/:subId', 'decks', 'full', 'none', async (req) =>
+    dropoffs.getSubmission(params(req).subId!),
+  );
+  route('POST', '/dropoffs/submissions/:subId/accept', 'decks', 'full', 'none', async (req) => {
+    const body =
+      req.body && typeof req.body === 'object'
+        ? validate(z.object({ shareWithBooth: z.boolean().optional() }).strict(), req.body)
+        : {};
+    const p = req.principal?.kind === 'session' ? req.principal.person : undefined;
+    return dropoffs.acceptSubmission(params(req).subId!, {
+      savedBy: p?.name ?? by(req),
+      ownerId: p?.id,
+      shareWithBooth: body.shareWithBooth,
+    });
+  });
+  route('DELETE', '/dropoffs/submissions/:subId', 'decks', 'full', 'none', async (req, reply) => {
+    dropoffs.dismissSubmission(params(req).subId!);
+    return reply.code(204).send();
+  });
+
+  route(
+    'POST',
+    '/dropoff/:id/open',
+    'public',
+    'view',
+    'link',
+    async (req, reply) => {
+      const { secret } = validate(z.object({ secret: z.string().max(120) }).strict(), req.body);
+      const l = dropoffs.open(params(req).id!, secret);
+      reply.setCookie(DROPOFF_COOKIE, secret, {
+        ...cookieOpts(req, Math.max(1, Math.floor((l.expires - Date.now()) / 1000))),
+        sameSite: 'strict',
+        path: `${API_PREFIX}/dropoff/${l.id}`,
+      });
+      return reply.code(204).send();
+    },
+    { bodyLimit: OPEN_BODY_LIMIT },
+  );
+  route('GET', '/dropoff/:id', 'public', 'view', 'link', async (req, reply) => {
+    const l = dropoffIn(req);
+    reply.header('Cache-Control', 'no-store');
+    return {
+      id: l.id,
+      title: l.title,
+      sponsorName: l.sponsorName,
+      targetBooth: l.targetBooth,
+      expiresAt: l.expiresAt,
+    };
+  });
+  route(
+    'POST',
+    '/dropoff/:id/submit',
+    'public',
+    'view',
+    'link',
+    async (req, reply) => {
+      const l = dropoffIn(req);
+      const b = validate(DropoffSubmitBody, req.body);
+      const res = dropoffs.submit(l, b);
+      return reply.code(201).send(res);
+    },
+    { bodyLimit: GUEST_SUBMIT_BODY_LIMIT },
+  );
+
+  // ---- Phase 4 (Bridge B5): Ephemeral "Present on Another Computer" Pairing ----
+  const PAIR_COOKIE = 'ordo_pair';
+  route(
+    'POST',
+    '/presentations/:id/pair',
+    'decks',
+    'full',
+    { of: 'presentation', need: 'view' },
+    async (req, reply) => {
+      const b = req.body && typeof req.body === 'object' ? validate(PairCreateBody, req.body) : {};
+      const made = pairing.create(deckOf(req), b);
+      return reply.code(201).send(made);
+    },
+  );
+  route('GET', '/pair/active', 'decks', 'full', 'none', async (req) => {
+    const deckId =
+      typeof (req.query as Record<string, unknown>).deckId === 'string'
+        ? String((req.query as Record<string, unknown>).deckId)
+        : undefined;
+    return pairing.listActive(deckId);
+  });
+  route('DELETE', '/pair/:id', 'decks', 'full', 'none', async (req, reply) => {
+    pairing.revoke(params(req).id!);
+    return reply.code(204).send();
+  });
+  route(
+    'POST',
+    '/pair/claim',
+    'public',
+    'view',
+    'link',
+    async (req, reply) => {
+      const { code } = validate(PairClaimBody, req.body);
+      const claimed = pairing.claim(code, req.ip);
+      reply.setCookie(PAIR_COOKIE, claimed.secret, {
+        ...cookieOpts(req, Math.max(1, Math.floor((claimed.expiresAt - Date.now()) / 1000))),
+        sameSite: 'strict',
+        path: `${API_PREFIX}/pair/${claimed.id}`,
+      });
+      return { id: claimed.id, expiresAt: new Date(claimed.expiresAt).toISOString() };
+    },
+    { bodyLimit: OPEN_BODY_LIMIT },
+  );
+  route('GET', '/pair/:id', 'public', 'view', 'link', async (req, reply) => {
+    const v = pairing.view(params(req).id!, req.cookies[PAIR_COOKIE]);
+    reply.header('Cache-Control', 'no-store');
+    return reply.type('application/json; charset=utf-8').send(v.json);
+  });
+  route('GET', '/pair/:id/files/:hash', 'public', 'view', 'link', async (req, reply) => {
+    const hash = params(req).hash!;
+    const f = pairing.file(params(req).id!, req.cookies[PAIR_COOKIE], hash);
+    if (!f) throw notFound();
+    return sendFile(req, reply, hub.store.abs(f.path), {
+      mime: f.mime,
+      etag: `"${hash}"`,
+      cacheControl: 'private, max-age=3600',
+      download: isActiveMime(f.mime),
+    });
+  });
   route(
     'DELETE',
     '/presentations/:id',
@@ -2524,6 +2724,12 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   };
   /** Checks a settings document as whoever sends it may save it, and saves it. */
   const saveSetting = (req: FastifyRequest, key: SettingsKey, sent: unknown) => {
+    if (
+      key === 'guests' &&
+      hub.cfg.accounts.on &&
+      !(req.principal?.kind === 'session' && req.principal.person?.admin === true)
+    )
+      throw forbidden('Only an admin can change Guest Decks access.');
     const room = roomFor(lib, req.raw);
     let value = sent as Settings[SettingsKey];
     if (key === 'outputs') {

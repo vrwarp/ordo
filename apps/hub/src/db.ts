@@ -599,6 +599,42 @@ END;
   },
   {
     version: 31,
+    name: 'guest-dropoffs',
+    // Sponsored drop-off links and quarantined guest submissions (Bridge B1/B3): untrusted submissions stay
+    // isolated from `presentations` until a trusted user explicitly accepts them.
+    sql: `
+CREATE TABLE IF NOT EXISTS dropoff_links (
+  id TEXT PRIMARY KEY,
+  secret_hash BLOB NOT NULL,
+  title TEXT NOT NULL,
+  sponsor_id TEXT,
+  sponsor_name TEXT NOT NULL,
+  target_booth INTEGER NOT NULL DEFAULT 0,
+  folder_id TEXT,
+  created_at TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS dropoff_links_expires ON dropoff_links(expires_at);
+
+CREATE TABLE IF NOT EXISTS guest_submissions (
+  id TEXT PRIMARY KEY,
+  dropoff_id TEXT NOT NULL REFERENCES dropoff_links(id) ON DELETE CASCADE,
+  receipt_hash BLOB NOT NULL,
+  guest_name TEXT NOT NULL,
+  deck_title TEXT NOT NULL,
+  deck_json TEXT NOT NULL,
+  slide_count INTEGER NOT NULL DEFAULT 0,
+  rev INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'pending',
+  accepted_presentation_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS guest_submissions_dropoff ON guest_submissions(dropoff_id, updated_at);
+`,
+  },
+  {
+    version: 32,
     name: 'taken-changes',
     // The changes computers made without the hub, by id, and what each became (design/42 §5, takenchanges.ts). A hub from
     // before this has no such ids sent to it that it would look at.

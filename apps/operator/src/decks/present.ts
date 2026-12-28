@@ -21,7 +21,7 @@ export function startPresenting(id: string, slideId?: string): void {
 }
 
 /** The places the slides can go, for the menus beside Present. */
-export function presentItems(id: string, slideId?: string): MenuItem[] {
+export function presentItems(id: string, slideId?: string, onPair?: (id: string) => void): MenuItem[] {
   const to =
     (where: ShowWhere, repeat = false) =>
     () =>
@@ -30,6 +30,7 @@ export function presentItems(id: string, slideId?: string): MenuItem[] {
     { label: 'Present on this screen', onSelect: to('here') },
     { label: 'Present on the other screen', onSelect: to('other') },
     { label: 'Present in a window for a video call', onSelect: to('window') },
+    ...(onPair ? [{ label: 'Present on another computer (code)…', onSelect: () => onPair(id) }] : []),
     // By itself, over and over, until it is ended: for a screen in the lobby (design/37 §5). For this one show.
     { label: 'Repeat on this screen', onSelect: to('here', true) },
     { label: 'Repeat on the other screen', onSelect: to('other', true) },

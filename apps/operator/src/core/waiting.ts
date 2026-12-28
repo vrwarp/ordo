@@ -336,6 +336,8 @@ const locked = <T>(fn: () => Promise<T>): Promise<T> => {
   return locks ? (locks.request('ordo-waiting', fn) as Promise<T>) : fn();
 };
 
+type Kept = Pick<JsonStore, 'get' | 'set' | 'delete'>;
+
 /**
  * The list, in IndexedDB. A change is in force here at once, and written on top of what is stored by then: another tab of
  * Booth on this computer has a core of its own and may have written meanwhile.
@@ -344,7 +346,7 @@ export class WaitingList {
   list: readonly Waiting[] = [];
   /** It could not be written: said, because it is somebody's work. */
   failed = false;
-  private store: JsonStore;
+  private store: Kept;
   private key: string;
   private onChange: () => void;
   private now: () => number;
@@ -352,7 +354,7 @@ export class WaitingList {
   private queue: Promise<void> = Promise.resolve();
   private behind = 0;
 
-  constructor(store: JsonStore, key: string, onChange: () => void, now: () => number = Date.now) {
+  constructor(store: Kept, key: string, onChange: () => void, now: () => number = Date.now) {
     this.store = store;
     this.key = key;
     this.onChange = onChange;

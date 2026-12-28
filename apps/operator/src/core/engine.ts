@@ -218,13 +218,14 @@ export class CoreEngine {
   role: 'operate' | 'edit' = 'operate';
   private scope?: string;
   private decks = false;
+  private guest = false;
   /** Without "Keep me signed in" the library stays in memory only (design/34 §3.3). */
   private keep = true;
   private opensToRun = false;
   generation = 0;
   hub!: HubConnection;
   readonly fallback = new FallbackHost();
-  readonly files = new CacheApiStore('ordo-files');
+  files = new CacheApiStore('ordo-files');
   core!: LiveCore;
   readonly lib: LibraryStore;
   readonly waiting: WaitingList;
@@ -309,11 +310,17 @@ export class CoreEngine {
   private copySavingId?: string;
 
   private post: Post;
-  private store: JsonStore;
+  private store!: JsonStore;
+  private makeStore?: (name: string) => JsonStore;
   private now: () => number;
-  constructor(post: Post, store: JsonStore, now: () => number = () => Date.now()) {
+  constructor(
+    post: Post,
+    store: JsonStore | ((name: string) => JsonStore),
+    now: () => number = () => Date.now(),
+  ) {
     this.post = post;
-    this.store = store;
+    if (typeof store === 'function') this.makeStore = store;
+    else this.store = store;
     this.now = now;
     this.lib = new LibraryStore({
       fetchSnapshot: () => api<LibrarySnapshot>(ROUTES.snapshot),
@@ -325,7 +332,13 @@ export class CoreEngine {
       },
       onChange: () => this.scheduleVm(),
     });
-    this.waiting = new WaitingList(store, WAITING_KEY, () => this.onWaiting(), now);
+    // `init` chooses the store: a guest has one of their own.
+    const kept = {
+      get: <T>(k: string) => this.store.get<T>(k),
+      set: (k: string, v: unknown) => this.store.set(k, v),
+      delete: (k: string) => this.store.delete(k),
+    };
+    this.waiting = new WaitingList(kept, WAITING_KEY, () => this.onWaiting(), now);
     this.fallback.getFile = async (hash) => (await this.files.get(hash).catch(() => undefined)) ?? undefined;
     this.fallback.on('health', ({ outputId, health }) => {
       if (this.core?.authority !== 'fallback' || outputId.startsWith(PEER)) return;
@@ -364,17 +377,20 @@ export class CoreEngine {
     this.started = true;
     this.role = m.role;
     this.generation = m.generation;
+    this.guest = !!m.guest;
     this.scope = m.scope;
     this.decks = m.app === 'decks';
     this.keep = m.keep ?? true;
     this.opensToRun = !!m.opensToRun;
+    if (this.makeStore) this.store = this.makeStore(this.guest ? 'ordo-guest-core' : 'ordo-operator');
+    if (this.guest) this.files = new CacheApiStore('ordo-guest-files');
     setApiApp(m.app);
     this.room = m.room;
     this.launched = m.launched;
     setApiRoom(m.room);
     // In Decks each person has a copy of their own: the hub answers this core only while they are the one signed in,
     // whatever other tabs of this browser do with its cookie (design/34 §6).
-    const person = personHeader(m.app, m.scope);
+    const person = this.guest ? undefined : personHeader(m.app, m.scope);
     setApiPerson(person);
     this.hub = new HubConnection({ role: m.role, appVersion: m.appVersion, app: m.app, person });
     // The library copy loads alongside; the UI gets its first library post once it settled.
@@ -464,9 +480,11 @@ export class CoreEngine {
       this.log('info', `core restored ${snap.pending.length} unconfirmed command(s)`);
     }
     if (this.role === 'operate') this.core.endedBefore(this.endedWaiting());
-    this.wireHub();
-    this.hub.start();
-    void this.lib.load();
+    if (!this.guest) {
+      this.wireHub();
+      this.hub.start();
+      void this.lib.load();
+    }
     this.timers.push(
       setInterval(() => this.watch(), 250),
       setInterval(() => this.watchBus(), 2000),
@@ -765,8 +783,13 @@ export class CoreEngine {
           })
           .then((answer) => this.post({ t: 'weekend', reqId: m.reqId, answer }));
         return;
+      case 'lib.seed':
+        this.lib.seedLocal(m.snapshot);
+        this.libReady = true;
+        this.scheduleVm();
+        return;
       case 'lib.reload':
-        void this.lib.load();
+        if (!this.guest) void this.lib.load();
         return;
       case 'search':
         this.post({ t: 'search.res', reqId: m.reqId, hits: this.runSearch(m.q, m.f) });

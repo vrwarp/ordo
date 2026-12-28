@@ -1,3 +1,4 @@
+import { isLocalTransport } from '@ordo/client';
 import {
   type Box,
   type Media,
@@ -1323,9 +1324,9 @@ export function EditorView({
       : closed === 'gone'
         ? 'Not available'
         : 'View only'
-    : app.decks && ed.dirty && !role
+    : app.decks && ed.dirty && !role && !isLocalTransport()
       ? 'Signed out: not saved yet'
-      : app.decks && ed.dirty && !hubConnected
+      : app.decks && ed.dirty && !hubConnected && !isLocalTransport()
         ? 'Offline: not saved yet'
         : ed.saving
           ? 'Saving…'

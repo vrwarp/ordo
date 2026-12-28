@@ -186,7 +186,7 @@ export function affectsContext(c: Change, mediaIds: ReadonlySet<string>): boolea
  * mid-service /output/config refetch (review of P0); the live process needs it for the x-ordo check. `music`: a service has a
  * copy of its music playlists in its playlist.
  */
-export const SETTINGS_NOT_FOR_OUTPUTS: ReadonlySet<string> = new Set(['phones', 'rooms', 'music']);
+export const SETTINGS_NOT_FOR_OUTPUTS: ReadonlySet<string> = new Set(['phones', 'rooms', 'music', 'guests']);
 
 /** Is a library change part of what outputs read from their config (`affectsContext` less the keys above)? */
 export function forOutputs(c: Change, mediaIds: ReadonlySet<string>): boolean {

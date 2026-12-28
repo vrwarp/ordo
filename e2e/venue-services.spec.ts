@@ -97,6 +97,10 @@ test('T1.5 what was changed in a service without the hub is there in the next on
   try {
     const l = await v.laptop();
     await l.booth();
+    // It comes back without the internet only once it is stored here.
+    await expect
+      .poll(() => l.page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 30_000 })
+      .toBe(true);
     await l.openPlaylist(saturday);
     await v.internet.cut();
     await l.sees('away');
@@ -123,9 +127,10 @@ test('T1.5 what was changed in a service without the hub is there in the next on
     await v.internet.restore();
     await l.sees('connected');
     await expect.poll(() => words(v.api, s.Grace!)).toEqual(['Amazing grace!', ...LINES.slice(1)]);
+    // The playlist is a change of its own, sent after the words.
+    await expect.poll(() => l.changes()).toBeNull();
     const pl = await (await v.api.get(`playlists/${saturday}`)).json();
     expect(pl.items[1].skipped).toBe(true);
-    await expect.poll(() => l.changes()).toBeNull();
   } finally {
     await v.close();
   }

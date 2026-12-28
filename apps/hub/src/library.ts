@@ -5,6 +5,7 @@ import {
   AudioSettings,
   DEFAULT_AUDIO,
   DEFAULT_GENERAL,
+  DEFAULT_GUESTS,
   DEFAULT_KEYMAP,
   DEFAULT_LOOKS,
   DEFAULT_MOTION,
@@ -16,6 +17,7 @@ import {
   forRoom,
   fromRoom,
   GeneralSettings,
+  GuestSettings,
   isRoomSetting,
   KeyMap,
   Look,
@@ -111,6 +113,7 @@ export const SETTINGS_SCHEMAS: Record<SettingsKey, z.ZodType> = {
   phones: PhoneSettings,
   motion: MotionSettings,
   music: MusicPlaylists,
+  guests: GuestSettings,
 };
 export const SETTINGS_KEYS = Object.keys(SETTINGS_SCHEMAS) as SettingsKey[];
 
@@ -618,6 +621,7 @@ export class Library {
       phones: DEFAULT_PHONES,
       motion: DEFAULT_MOTION,
       music: [],
+      guests: DEFAULT_GUESTS,
     };
     const ins = this.db.prepare(
       `INSERT OR IGNORE INTO settings (key, rev, json, updated_at) VALUES (?, 1, ?, ?)`,
@@ -680,6 +684,7 @@ export class Library {
       phones: DEFAULT_PHONES,
       motion: DEFAULT_MOTION,
       music: [],
+      guests: DEFAULT_GUESTS,
     };
   }
 
@@ -1710,6 +1715,7 @@ const BOOTH_SETTINGS: Partial<Settings> = {
   surfaces: DEFAULT_SURFACES,
   phones: DEFAULT_PHONES,
   music: [],
+  guests: DEFAULT_GUESTS,
 };
 
 export function stripTokens(s: Settings): Settings {

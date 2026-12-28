@@ -123,28 +123,104 @@ async function hubFile(hash: string): Promise<Blob> {
   return r.blob();
 }
 
+export type SaveDeckOpts = {
+  readFile?: (hash: string) => Promise<Blob>;
+  cacheName?: string;
+  guest?: boolean;
+  sanitizeForGuest?: { stripNotes: boolean };
+};
+
+function sanitizeObjectsForGuest(
+  objects: Slide['objects'],
+  validSlideIds: ReadonlySet<string>,
+): Slide['objects'] {
+  const stripLink = (v: unknown): unknown => {
+    if (typeof v === 'string' && v.startsWith(SLIDE_LINK)) {
+      const target = v.slice(SLIDE_LINK.length);
+      return validSlideIds.has(target) ? v : undefined;
+    }
+    if (Array.isArray(v)) return v.map(stripLink);
+    if (v && typeof v === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(v)) {
+        const cleaned = stripLink(x);
+        if (cleaned !== undefined) out[k] = cleaned;
+      }
+      return out;
+    }
+    return v;
+  };
+  return objects.map((o) => {
+    const { origin: _from, ...rest } = o as Slide['objects'][number] & { origin?: unknown };
+    let out = stripLink(rest) as Slide['objects'][number];
+    const paras = 'paras' in out ? out.paras : undefined;
+    if ('text' in out && typeof out.text === 'string' && paras?.some((p) => p?.hidden)) {
+      const text = out.text
+        .split('\n')
+        .map((line, i) => (paras[i]?.hidden ? line.replace(/\S/g, 'x') : line))
+        .join('\n');
+      out = { ...out, text } as Slide['objects'][number];
+    }
+    return out;
+  });
+}
+
 export async function saveDeckFile(
   p: Presentation,
   media: (id: string) => Media | undefined,
   fonts: readonly Font[],
-  onProgress: (frac: number) => void,
+  onProgress: (frac: number) => void = () => undefined,
+  opts?: SaveDeckOpts,
 ): Promise<{ file: Blob; pictured: number }> {
+  const readBlob = opts?.readFile ?? hubFile;
+  const drawOpts =
+    opts?.readFile || opts?.cacheName || opts?.guest
+      ? { readFile: opts.readFile, cacheName: opts.cacheName, guest: opts.guest }
+      : undefined;
+  const guestSanitize = opts?.sanitizeForGuest;
   const files = new Map<string, Blob>();
   const list: FileMedia[] = [];
   let pictured = 0;
-  const all = p.sections.flatMap((s) => s.slides);
+
+  const sourceSections = guestSanitize
+    ? p.sections
+        .map((sec) => ({
+          ...sec,
+          slides: sec.slides.filter((sl) => !sl.hidden && !sl.secondOf),
+        }))
+        .filter((sec) => sec.slides.length > 0)
+    : p.sections;
+  const validSlideIds = new Set(sourceSections.flatMap((s) => s.slides.map((sl) => sl.id)));
+
+  const all = sourceSections.flatMap((s) => s.slides);
   const slides = new Map<string, Slide>();
   let done = 0;
   for (const s of all) {
     if (standsAlone(s)) {
-      const { pptx: _p, imported: _i, digest: _d, ...keep } = s as Slide & { digest?: unknown };
-      slides.set(s.id, keep);
+      const {
+        pptx: _p,
+        imported: _i,
+        digest: _d,
+        midiCues: _mc,
+        ...keep
+      } = s as Slide & { digest?: unknown; midiCues?: unknown };
+      if (guestSanitize) {
+        const sanitized: Slide = {
+          ...keep,
+          objects: sanitizeObjectsForGuest(keep.objects, validSlideIds),
+          ...(guestSanitize.stripNotes ? { notes: undefined } : {}),
+        };
+        if (guestSanitize.stripNotes) delete sanitized.notes;
+        slides.set(s.id, sanitized);
+      } else {
+        slides.set(s.id, { ...keep, ...(s.midiCues ? { midiCues: s.midiCues } : {}) } as Slide);
+      }
     } else {
       // Drawn: its detail lives in files only this hub has.
       pictured++;
       const id = newId();
       const name = `picture-${id}`;
-      files.set(name, await drawSlide(slideWithNumber(p, s), p, media));
+      files.set(name, await drawSlide(slideWithNumber(p, s), p, media, 1920, drawOpts));
       list.push({
         id,
         name: `${p.title} (slide)`,
@@ -154,10 +230,11 @@ export async function saveDeckFile(
         loop: false,
         isBackground: false,
       });
+      const includeNotes = guestSanitize ? !guestSanitize.stripNotes && !!s.notes : !!s.notes;
       slides.set(s.id, {
         id: s.id,
-        ...(s.notes ? { notes: s.notes } : {}),
-        ...(s.hidden ? { hidden: true } : {}),
+        ...(includeNotes ? { notes: s.notes } : {}),
+        ...(s.hidden && !guestSanitize ? { hidden: true } : {}),
         ...(s.layout ? { layout: s.layout } : {}),
         ...(s.theme ? { theme: s.theme } : {}),
         objects: [
@@ -173,12 +250,22 @@ export async function saveDeckFile(
         ],
       } as Slide);
     }
-    onProgress((++done / all.length) * 0.4);
+    onProgress((++done / Math.max(1, all.length)) * 0.4);
   }
-  const sections = p.sections.map((s) => ({ ...s, slides: s.slides.map((x) => slides.get(x.id)!) }));
+  const sections = sourceSections.map((s) => ({ ...s, slides: s.slides.map((x) => slides.get(x.id)!) }));
+  const layouts =
+    guestSanitize && p.meta.layouts
+      ? p.meta.layouts.map((l) => ({
+          ...l,
+          slide: {
+            ...l.slide,
+            objects: sanitizeObjectsForGuest(l.slide.objects, validSlideIds),
+          },
+        }))
+      : p.meta.layouts;
   const have = new Set(list.map((m) => m.id));
   const wanted = new Set<string>(p.backgroundMediaId ? [p.backgroundMediaId] : []);
-  for (const s of [...sections.flatMap((x) => x.slides), ...(p.meta.layouts ?? []).map((l) => l.slide)]) {
+  for (const s of [...sections.flatMap((x) => x.slides), ...(layouts ?? []).map((l) => l.slide)]) {
     if (s.backgroundMediaId) wanted.add(s.backgroundMediaId);
     for (const id of [...drawnMediaIds(s), ...slideMediaIds(s)]) if (!have.has(id)) wanted.add(id);
   }
@@ -188,10 +275,10 @@ export async function saveDeckFile(
     if (m) {
       // A clip as the screens play it: its own cut, already converted.
       const f = m.kind === 'video' ? (m.delivery ?? m.original) : m.original;
-      if (!files.has(f.hash)) files.set(f.hash, await hubFile(f.hash));
+      if (!files.has(f.hash)) files.set(f.hash, await readBlob(f.hash));
       // A countdown is its recipe with two pictures (design/38).
       const base = m.countdown ? m.delivery : undefined;
-      if (base && !files.has(base.hash)) files.set(base.hash, await hubFile(base.hash));
+      if (base && !files.has(base.hash)) files.set(base.hash, await readBlob(base.hash));
       list.push({
         id,
         name: m.name,
@@ -203,17 +290,17 @@ export async function saveDeckFile(
         ...(m.countdown && base ? { countdown: { spec: m.countdown, base: base.hash } } : {}),
       });
     }
-    onProgress(0.4 + (++done / wanted.size) * 0.4);
+    onProgress(0.4 + (++done / Math.max(1, wanted.size)) * 0.4);
   }
   const families = familiesOf([
     ...sections,
-    { id: '', label: '', short: '', slides: (p.meta.layouts ?? []).map((l) => l.slide) },
+    { id: '', label: '', short: '', slides: (layouts ?? []).map((l) => l.slide) },
   ]);
   for (const t of p.meta.themes ?? []) families.add(t.look.titleFont).add(t.look.bodyFont);
   const faces: FileFont[] = [];
   for (const f of fonts) {
     if (!families.has(f.family) || f.scope || f.standIn || f.source === 'bundled' || f.unicodeRange) continue;
-    if (!files.has(f.file.hash)) files.set(f.file.hash, await hubFile(f.file.hash));
+    if (!files.has(f.file.hash)) files.set(f.file.hash, await readBlob(f.file.hash));
     faces.push({
       family: f.family,
       weight: f.weight,
@@ -229,7 +316,7 @@ export async function saveDeckFile(
     sections,
     ...(p.backgroundMediaId ? { backgroundMediaId: p.backgroundMediaId } : {}),
     ...(p.meta.look ? { look: p.meta.look } : {}),
-    ...(p.meta.layouts ? { layouts: p.meta.layouts } : {}),
+    ...(layouts ? { layouts } : {}),
     ...(p.meta.themes ? { themes: p.meta.themes } : {}),
     ...(p.meta.guides ? { guides: p.meta.guides } : {}),
     media: list,

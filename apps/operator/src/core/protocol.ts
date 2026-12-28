@@ -160,6 +160,8 @@ export type CoreHome = {
    * screens stays in the copy when the next one may only prepare.
    */
   opensToRun?: boolean;
+  /** True for local-only Guest Decks: uses isolated 'ordo-guest-core'/'ordo-guest-files' and skips hub WS/fetches. */
+  guest?: boolean;
 };
 
 /** `file`: packed; `missing`: files it does not have. `error`: why it could not be, and nothing was changed. */
@@ -195,6 +197,7 @@ export type MainToCore =
   /** Main-thread watchdog tick (every 250 ms). */
   | { t: 'tick'; at: number; hidden?: boolean }
   | { t: 'lib.op'; op: LibOp }
+  | { t: 'lib.seed'; snapshot: import('@ordo/protocol').LibrarySnapshot }
   | { t: 'lib.reload' }
   | { t: 'search'; reqId: number; q: string; f: SearchFilter }
   /** Saved here while the hub is away; answered (`saved`) once it is written down. */

@@ -132,6 +132,10 @@ export type SignInProps = {
   again?: MessageKey;
   /** The words of a second way to Google below it. */
   orElse?: MessageKey;
+  /** Decks only: enter browser-local Guest Mode (when enabled by admin and !over). */
+  onGuest?: () => void;
+  /** Decks only: open an ephemeral 6-digit presentation pairing code. */
+  onPair?: () => void;
 };
 
 /** What a person loses here: a show, and what they (by name) typed and did not save. */
@@ -327,6 +331,16 @@ function Main(p: SignInProps & { me: AuthMeRes; ended?: LastPerson; onPin: () =>
               {t(pinHere ? 'acc.pin' : 'acc.editPin')}
             </button>
           )
+        )}
+        {!over && p.onGuest && (
+          <button type="button" className="ghost small" data-guest-decks onClick={p.onGuest}>
+            Continue as guest (saved on this computer)
+          </button>
+        )}
+        {!over && p.onPair && (
+          <button type="button" className="ghost small" data-pair-open onClick={p.onPair}>
+            Open with presentation code
+          </button>
         )}
       </div>
     </AuthCard>
