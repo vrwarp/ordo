@@ -23,6 +23,7 @@ const CLOSES_ITS_OWN = [
   'layout-class.spec.ts',
   'list-swipe.spec.ts',
   'live-by-ref.spec.ts',
+  'pages-demo-ipad-test.spec.ts',
   'phones-live-load.spec.ts',
   'show.spec.ts',
   'split-full.spec.ts',
