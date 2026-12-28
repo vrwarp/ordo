@@ -265,9 +265,11 @@ import { APP_VERSION } from './index.ts';
 // video, and plan.ts asks the cue and not the deck whether a loop is on.
 // 0.34.0 for drawn countdowns (design/38): `Media.countdown`, the timer kind 'countdownFor', a timer item's `mediaId` and
 // `Slide.backgroundBefore`. A 0.33.0 tab would strip the fields it saves and refuse a playlist with the new timer, so it reloads.
+// 0.35.0 for `LiveState.countdownTurn`, which the reducer raises for each countdown that comes up: a 0.34.0 screen would
+// draw another picture than the others.
 const RECORDED = {
-  version: '0.34.0',
-  digest: 'ed256751db4ba3e91db6624df9d6d940ba539e0192a4d67534246f1c993413a8',
+  version: '0.35.0',
+  digest: 'db0cdffe25a4458f3eb4606e3a8ee31872fd07bbc92e04e598bbafe7fdf4b348',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

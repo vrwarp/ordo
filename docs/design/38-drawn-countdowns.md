@@ -20,12 +20,13 @@ Insert > Countdown… opens the gallery: what it counts on top, the twenty below
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Click it, where no other object is      | It is chosen: a frame around the slide, and the side panel "Countdown" with its preview, what it counts, and the ending |
 | Change the length, or "Choose another…" | The slide has the changed one at once                                                                                   |
-| "Draw it differently"                   | The same countdown with other stars, flowers, or patches                                                                |
 | Delete, or "Remove countdown"           | It is gone and the background from before is back                                                                       |
 | Open the Background picker              | It says that a countdown fills the slide, and leads to its settings. Countdowns are not listed there                    |
 
 It has no handles: it always fills the slide. The slide list marks such a slide with a clock and "5:00" or "until 10:00". It cannot
 be put on a layout.
+
+The preview runs as the screens would if it came up now: one to a time of day shows the time that is really left.
 
 ## 3. In a playlist
 
@@ -36,6 +37,9 @@ small, and a small one can be made to fill the screens, from the item's settings
 
 - The count starts when the slide or item comes up. Coming back to it starts it again; the next slide with the same countdown goes on with it.
 - Live shows the time left beside the layers and on the Timers tab, and the stage screen counts along.
+- **Each showing is drawn differently**: other stars, flowers, patches or colours; the numerals, their places and the kind of ending stay.
+  The live state counts the showings (`LiveState.countdownTurn`), from service to service, so all screens draw the same one, two in a row are
+  never the same, and the next one's first picture is right before its GO. Lists, pages and exports show the gallery's drawing.
 - Every screen works the time out from the hub's clock, so all show the same and one that is opened late is right.
 - A time of day that has passed means tomorrow's.
 

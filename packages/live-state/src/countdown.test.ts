@@ -113,6 +113,28 @@ describe('a drawn countdown on a slide', () => {
   });
 });
 
+describe('the drawing of a countdown', () => {
+  it('is another one each time it comes up, and goes on from service to service', () => {
+    let s = live();
+    expect(s.countdownTurn).toBeUndefined();
+    s = go(s, 0, 5_000);
+    expect(s.countdownTurn).toBe(6);
+    // The next slide with the same one goes on with it; other backgrounds have none.
+    s = go(go(s, 1, 6000), 3, 7000);
+    expect(s.countdownTurn).toBe(6);
+    s = go(s, 4, 8000);
+    expect(s.countdownTurn).toBe(7);
+    s = go(go(s, 6, 9000), 6, 10_000);
+    expect(s.countdownTurn).toBe(9);
+    s = reduceAll(s, [
+      { k: 'endService', at: 11_000 },
+      { k: 'goLive', resolved: service() },
+    ]);
+    expect(s.countdownTurn).toBe(9);
+    expect(go(s, 6, 90_000).countdownTurn).toBe(10);
+  });
+});
+
 describe('a drawn countdown as an item of the playlist', () => {
   it('takes the screens, without the look’s small countdown, and starts anew with each GO', () => {
     const s = go(go(live(), 3, 1000), 6, 2000);

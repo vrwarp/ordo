@@ -27,7 +27,6 @@ export function CountdownSettings(props: {
   const { spec, disabled } = props;
   const info = countdownInfo(spec.scene);
   const [when, setWhen] = useState<When>(() => whenOf(spec));
-  const [seed, setSeed] = useState(spec.seed);
   const [choosing, setChoosing] = useState(false);
   const [end, setEnd] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -43,7 +42,6 @@ export function CountdownSettings(props: {
     turn.current++;
     setSaving(false);
     setWhen(whenOf(spec));
-    setSeed(spec.seed);
   }, [stored]);
   useEffect(
     () => () => {
@@ -52,9 +50,9 @@ export function CountdownSettings(props: {
     [],
   );
 
-  const wanted: CountdownSpec = { v: 1, scene: spec.scene, seed, ...when };
-  const differs = seed !== spec.seed || !sameWhen(when, whenOf(spec));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `differs` follows from the three
+  const wanted: CountdownSpec = { v: 1, scene: spec.scene, seed: spec.seed, ...when };
+  const differs = !sameWhen(when, whenOf(spec));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `differs` follows from the two
   useEffect(() => {
     if (!differs || disabled) return;
     const mine = ++turn.current;
@@ -67,13 +65,12 @@ export function CountdownSettings(props: {
         if (mine !== turn.current) return;
         toast(`Could not change the countdown: ${errorText(e)}`, 'error');
         setWhen(whenOf(now.current));
-        setSeed(now.current.seed);
       } finally {
         if (mine === turn.current) setSaving(false);
       }
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [when.lengthMs, when.timeOfDay, seed, disabled]);
+  }, [when.lengthMs, when.timeOfDay, disabled]);
 
   return (
     <div className="cd-settings" data-countdown-settings={spec.scene}>
@@ -101,22 +98,12 @@ export function CountdownSettings(props: {
           >
             {choosing ? 'Close the list' : 'Choose another…'}
           </button>
-          <button
-            type="button"
-            className="small ghost"
-            disabled={disabled}
-            title="The same countdown, with what is left to chance in it drawn anew"
-            onClick={() => setSeed((s) => (s % 9999) + 1)}
-          >
-            Draw it differently
-          </button>
         </div>
       </div>
       {choosing && !disabled && (
         <CountdownGallery
           lookOnly
           when={when}
-          seed={seed}
           current={spec.scene}
           onPick={(m) => {
             setChoosing(false);

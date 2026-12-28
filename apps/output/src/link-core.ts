@@ -22,6 +22,7 @@ import {
   manifestFiles,
   playableFile,
   screenFiles,
+  nextCountdownTurn,
   shownPresentations,
   stillFile,
   visibleFonts,
@@ -1654,7 +1655,7 @@ export class LinkCore {
     // A countdown moves unless the operator wants no movement: then its time goes on, once a second.
     const calm = !!cfg?.enabled && !cfg.moving;
     if (this.renderPort) {
-      const want = (f: FramePlan, fallbackCue: number | undefined): MotionWant => {
+      const want = (f: FramePlan, fallbackCue: number | undefined, turn?: number): MotionWant => {
         const p = f.background;
         const spec = cfg?.enabled ? p.desc?.generated : undefined;
         const countdown = p.desc?.countdown;
@@ -1664,7 +1665,13 @@ export class LinkCore {
           key: p.key,
           spec,
           ...(countdown
-            ? { countdown: { spec: countdown, timeZone: this.timeZone(), ...(calm ? { calm } : {}) } }
+            ? {
+                countdown: {
+                  spec: turn === undefined ? countdown : { ...countdown, seed: turn },
+                  timeZone: this.timeZone(),
+                  ...(calm ? { calm } : {}),
+                },
+              }
             : {}),
           at: p.at,
           fadeMs: p.fadeMs,
@@ -1672,9 +1679,11 @@ export class LinkCore {
         };
       };
       const now = clock.now();
+      // Each showing of a countdown is drawn differently; the next one's first picture is that of its own drawing.
+      const turn = state.countdownTurn;
       const next = this.motionSlots.assign(
-        want(live, state.live),
-        armed && want(armed, state.armed),
+        want(live, state.live, turn),
+        armed && want(armed, state.armed, turn === undefined ? undefined : nextCountdownTurn(turn, 0)),
         now,
         this.gens.link,
       );
