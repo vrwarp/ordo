@@ -6,6 +6,7 @@ import {
   type Playlist,
   type PlaylistItem,
   type ResolvedPlaylist,
+  withMusic,
 } from '@ordo/domain';
 import type { Library } from './library.ts';
 import type { LiveContext } from './librarylink.ts';
@@ -75,11 +76,12 @@ export type WhyLeftOut = LeftOutRow['why'];
  * playlist is as stored, and a deck that is gone refuses the service, as ever.
  */
 export function servicePlaylist(
-  lib: Pick<Library, 'playlists' | 'presentations' | 'access'>,
+  lib: Pick<Library, 'playlists' | 'presentations' | 'access' | 'getSetting'>,
   playlistId: string,
 ): ServicePlaylist | undefined {
-  const playlist = lib.playlists.get(playlistId);
-  if (!playlist) return undefined;
+  const stored = lib.playlists.get(playlistId);
+  if (!stored) return undefined;
+  const playlist = withMusic(stored, lib.getSetting('music'));
   return withoutDecks(playlist, (id) => whyLeftOut(lib.access, (deck) => lib.presentations.has(deck), id));
 }
 

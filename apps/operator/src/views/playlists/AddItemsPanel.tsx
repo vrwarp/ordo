@@ -56,7 +56,7 @@ export function AddItemsPanel({
 }: {
   onAdd: (items: PlaylistItem[]) => void;
   /** Absent where a loop cannot be filled (Live). */
-  onAddLoop?: () => void;
+  onAddLoop?: (part?: 'before' | 'after') => void;
   /** Absent: no other playlist has a loop. */
   onCopyLoop?: () => void;
   title?: string;
@@ -154,11 +154,29 @@ export function AddItemsPanel({
             <div className="prop-section">
               <div className="prop-section-title">Loop</div>
               <span className="muted small">
-                Decks, videos and pictures that play one after the other and start over, before a service for
-                instance.
+                Decks, videos and pictures that play one after the other and start over, with music if you
+                like. Pre-service and Post-service come ready made.
               </span>
               <div className="row wrap" style={{ gap: 6 }}>
-                <button type="button" className="small" onClick={onAddLoop}>
+                <button
+                  type="button"
+                  className="small"
+                  title="A loop with music and a countdown to the service"
+                  onClick={() => onAddLoop('before')}
+                >
+                  <Icon name="music" size={12} />
+                  Add Pre-service
+                </button>
+                <button
+                  type="button"
+                  className="small"
+                  title="A loop with music for when the service is over"
+                  onClick={() => onAddLoop('after')}
+                >
+                  <Icon name="music" size={12} />
+                  Add Post-service
+                </button>
+                <button type="button" className="small" onClick={() => onAddLoop()}>
                   <Icon name="loop" size={12} />
                   Add loop
                 </button>

@@ -78,7 +78,9 @@ export function checkInvariants(s: LiveState): string[] {
         inRange(until, 'slide sound until cue');
         if (until < audio.cueIndex)
           v.push(`slide sound until cue ${until} is before its cue ${audio.cueIndex}`);
-        if (s.cues[audio.cueIndex]?.slideAudio?.mediaId !== audio.mediaId)
+        const own = s.cues[audio.cueIndex]?.slideAudio;
+        // A music playlist is on any of its songs.
+        if (audio.song !== undefined ? !own?.list : own?.mediaId !== audio.mediaId)
           v.push(`slide sound ${audio.mediaId} is not cue ${audio.cueIndex}'s sound`);
         if (!soundReaches({ live: s.live, gone: s.held?.gone }, audio.fromCue ?? audio.cueIndex, until))
           v.push(`slide sound of cue ${audio.cueIndex} plays while cue ${s.live} is live`);

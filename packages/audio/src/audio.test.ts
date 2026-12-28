@@ -271,6 +271,27 @@ function mergerInputs(_ctx: FakeContext, source: FakeNode): number[] {
   return splitter.conns.map((c) => c.in);
 }
 
+describe('AudioEngine.fadeSource', () => {
+  it('fades one source alone, through a new gain, and brings it back', async () => {
+    const { engine, contexts, clock } = harness(settings, [{ deviceId: 'usb', label: 'USB Interface' }]);
+    const music = engine.attach({} as HTMLMediaElement, { pairId: 'house', gainDb: -6 });
+    engine.attach({} as HTMLMediaElement, { pairId: 'house' });
+    await engine.start();
+    const gains = contexts[0]!.nodes.filter((n) => n.kind === 'element').map((n) => n.conns[0]!.to.gain);
+    engine.fadeSource(music, 0, 4000);
+    expect(gains[0]!.value).toBe(0);
+    expect(gains[1]!.value).toBe(1);
+    expect(masterOf(contexts[0]!).gain.value).toBe(1);
+    // A gain set in the middle of the fade does not bring the sound back.
+    clock.now = 2000;
+    engine.update(music, { gainDb: 0 });
+    expect(gains[0]!.value).toBe(0);
+    engine.fadeSource(music, 1, 300);
+    expect(gains[0]!.value).toBe(1);
+    engine.dispose();
+  });
+});
+
 describe('AudioEngine graph', () => {
   it('opens the house device and routes a source to its pair only', async () => {
     const { engine, contexts } = harness(settings, [

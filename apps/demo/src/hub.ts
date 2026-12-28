@@ -54,6 +54,7 @@ import { initialState } from '@ordo/live-state';
 import { pro7FontReport } from '../../hub/src/pro7Fonts.ts';
 import { importAgain, NOTHING_KEPT, type Pro7Kept, withFolder, withoutFolder } from './pro7.ts';
 import { clearAll, deleteFile, getDoc, getFile, putDoc, putFile } from './store.ts';
+import { videoHasSound } from './videoSound.ts';
 import {
   type HubCapabilities,
   type Job,
@@ -137,6 +138,7 @@ async function library(): Promise<Lib> {
         ...l.settings,
         phones: l.settings.phones ?? { ...DEFAULT_PHONES },
         motion: l.settings.motion ?? { ...DEFAULT_MOTION },
+        music: l.settings.music ?? [],
       },
     };
     if (!saved) await putDoc('lib', lib);
@@ -237,6 +239,7 @@ async function mediaFromBlob(
     updatedAt: nowIso(),
   };
   if (kind !== 'image') m.delivery = ref;
+  if (kind === 'video' && (await videoHasSound(blob))) m.audio = { gainDb: 0 };
   if (isSvgMime(mime)) {
     // The size outputs draw it at (design/26): a service worker cannot decode an SVG.
     const size = svgRasterSizeFor(
@@ -865,9 +868,9 @@ export async function handle(req: Request): Promise<Res> {
     // ---- library
     if (path === '/library/snapshot') return json(l);
     if (seg[0] === 'settings') {
-      if (m === 'GET') return json(seg[1] ? l.settings[seg[1] as keyof Settings] : l.settings);
       // One visitor and nobody else: nothing to go back to that somebody else changed.
       if (seg[2] === 'revisions') return json([]);
+      if (m === 'GET') return json(seg[1] ? l.settings[seg[1] as keyof Settings] : l.settings);
       if ((m === 'PUT' || m === 'PATCH') && seg[1]) {
         const key = seg[1] as SettingsKey;
         const schema = Object.hasOwn(SETTINGS_BODY, key) ? SETTINGS_BODY[key] : undefined;

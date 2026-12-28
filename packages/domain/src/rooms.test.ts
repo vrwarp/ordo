@@ -30,6 +30,7 @@ describe('settings of a room (design/39 §5)', () => {
         ...church,
         masterDb: -20,
         houseDeviceId: 'usb',
+        musicFadeMs: 2000,
         pairs: [{ ...pair('band', 8), name: 'The band' }, pair('new', 4)],
       },
       church,
@@ -37,11 +38,15 @@ describe('settings of a room (design/39 §5)', () => {
     // The name, the new pair and the removed one are everybody's; the first room keeps its channels and its volume.
     expect(saved.church).toEqual({
       ...church,
+      musicFadeMs: 2000,
       pairs: [{ ...pair('band', 0), name: 'The band' }, pair('new', 4)],
     });
     expect(saved.own).toMatchObject({ masterDb: -20, houseDeviceId: 'usb', pairs: { band: [8, 9] } });
     const chapel = forRoom('audio', saved.church, saved.own);
     expect(chapel).toMatchObject({ masterDb: -20, houseDeviceId: 'usb' });
+    // The music's fade is the church's.
+    expect(saved.own).not.toHaveProperty('musicFadeMs');
+    expect(chapel.musicFadeMs).toBe(2000);
     expect(chapel.pairs).toEqual([{ ...pair('band', 8), name: 'The band' }, pair('new', 4)]);
   });
 

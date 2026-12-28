@@ -22,16 +22,20 @@ export function findingWords(
       return `${f.n} slide${f.n === 1 ? '' : 's'} hidden in this service`;
     case 'loop_empty':
       return 'Nothing is in this loop yet';
+    case 'music_gone':
+      return 'Its music playlist was deleted; it plays without music';
+    case 'music_empty':
+      return 'Its music playlist has no songs yet; it plays without music';
     default: {
       const name = from.media(f.mediaId)?.name;
-      const what = `${f.use === 'music' ? 'The music' : f.use === 'background' ? 'The background' : 'The file'}${name ? ` “${name}”` : ''}`;
+      const what = `${f.use === 'music' ? 'The music' : f.use === 'song' ? 'The song' : f.use === 'background' ? 'The background' : 'The file'}${name ? ` “${name}”` : ''}`;
       const state =
         f.what === 'media_missing'
           ? 'is not in the library any more'
           : f.what === 'media_failed'
             ? 'could not be processed'
             : 'is still being processed';
-      return `${what} ${state}${f.use === 'music' ? '; the item plays without it' : ''}`;
+      return `${what} ${state}${f.use === 'music' ? '; the item plays without it' : f.use === 'song' ? '; the other songs play' : ''}`;
     }
   }
 }

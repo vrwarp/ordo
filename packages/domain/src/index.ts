@@ -54,3 +54,4 @@ export * from './mergeById.ts';
 export * from './playlistMerge.ts';
 export * from './rooms.ts';
 export * from './stageTimer.ts';
+export * from './music.ts';

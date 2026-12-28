@@ -376,6 +376,7 @@ type AudioSettings = {
   pairs: { id: Id; name: string; left: number; right: number }[];
   defaultPairId?: Id;
   masterDb: number;
+  musicFadeMs?: number; // how long music fades out; 4000 when absent, one for every room
 };
 
 // Phones (design/28 P0; design/24 "Feature flags are settings"): `settings.phones`, off by default. Optional in

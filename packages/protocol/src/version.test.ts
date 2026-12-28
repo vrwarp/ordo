@@ -276,9 +276,12 @@ import { APP_VERSION } from './index.ts';
 // 0.36.0 hub or tab refuses.
 // 0.38.0 for the folders of playlists (design/40): `Playlist.folderId` and `LibrarySnapshot.playlistFolders`, which an
 // older page neither shows nor asks for; it also imports without saying what to do with what is there.
+// 0.39.0 for `AudioSettings.musicFadeMs`, which a 0.38.0 tab would strip when it saves the audio settings. In the same
+// version music playlists (design/41): the settings document `music`, a loop's `musicId`, `musicCarries` and `part`, songs one
+// after the other in the reducer (`AudioContent.song`, `LiveState.music`), and `music.next` and `music.play`.
 const RECORDED = {
-  version: '0.38.0',
-  digest: '87ebca836086bc859054efabbbea69316d3236c635d489339de0d5c3408960a2',
+  version: '0.39.0',
+  digest: 'f73e7b696d48c3044464288fd4e34551c84a5469910a3c8b3ff79934c209e49c',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
@@ -291,6 +294,7 @@ const SHARED = [
   'packages/domain/src/content.ts',
   'packages/domain/src/cues.ts',
   'packages/domain/src/live.ts',
+  'packages/domain/src/music.ts',
   'packages/domain/src/schemas.ts',
   'packages/domain/src/stageTimer.ts',
   'packages/domain/src/three-names.ts',

@@ -44,6 +44,7 @@ export type CallName =
   | 'timerReset'
   | 'stageTimer'
   | 'media'
+  | 'music'
   | 'resolveConflict'
   | 'activateFallback'
   /** Go live from this PC with the hub unreachable (design/17 "Going live without the hub"). */

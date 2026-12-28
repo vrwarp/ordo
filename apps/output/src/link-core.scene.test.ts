@@ -1,5 +1,5 @@
 import { HubConnection, OutputLink } from '@ordo/client';
-import { LOOK_MAIN, LOOK_STAGE, type LiveState, type ResolvedPlaylist } from '@ordo/domain';
+import { LOOK_MAIN, LOOK_STAGE, type LiveEvent, type LiveState, type ResolvedPlaylist } from '@ordo/domain';
 import { checkInvariants, initialState, reduce } from '@ordo/live-state';
 import type { OutputConfigRes } from '@ordo/protocol';
 import { type AssetJob, SRC_VIDEO, type ToAsset, type ToRender, planFrame } from '@ordo/renderer';
@@ -676,6 +676,137 @@ describe('link worker: a slide sound that starts on click', () => {
       state: 'playing',
       startedAt: now + 400,
     });
+    t.close();
+  });
+});
+
+describe('link worker: music fades', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const track = (id: string) => ({
+    ...media.vid!,
+    id,
+    kind: 'audio' as const,
+    delivery: { hash: `h-${id}`, bytes: 10, mime: 'audio/mp4', path: `files/${id}` },
+  });
+  const deck = withClips.presentations.clips!;
+  const plain = (id: string, sound?: string) => ({
+    ...deck,
+    id,
+    sections: [
+      {
+        id: 's',
+        label: 'S',
+        short: 'S',
+        slides: [{ id: `${id}-1`, objects: [], ...(sound ? { audio: { mediaId: sound } } : {}) }],
+      },
+    ],
+  });
+  // Cue 0: the loop's deck, 1: its video with sound; 2: a deck; 3: a slide with its own sound.
+  const r = {
+    ...withClips,
+    playlist: {
+      ...withClips.playlist,
+      items: [
+        {
+          id: 'loop',
+          kind: 'loop',
+          title: 'Before',
+          audioMediaId: 'bed',
+          entries: [
+            { id: 'e1', kind: 'presentation', presentationId: 'ann' },
+            { id: 'e2', kind: 'media', mediaId: 'vid' },
+          ],
+        },
+        { id: 'w', kind: 'presentation', presentationId: 'worship' },
+        { id: 'x', kind: 'presentation', presentationId: 'noise' },
+      ],
+    },
+    presentations: { ann: plain('ann'), worship: plain('worship'), noise: plain('noise', 'sfx') },
+    media: { ...withClips.media, bed: track('bed'), sfx: track('sfx') },
+  } as unknown as ResolvedPlaylist;
+
+  async function playing(musicFadeMs?: number) {
+    const t = setup();
+    await t.core.start();
+    const cfg = config(true);
+    t.core.applyConfig({ ...cfg, audio: { ...cfg.audio, musicFadeMs } });
+    let s = reduce(initialState(), { k: 'goLive', resolved: r });
+    s = reduce(s, { k: 'go', cueIndex: 0, at: Date.now() - 60_000 });
+    await t.state(s);
+    const bed = t.cmds('load').find((c) => c.hash === 'h-bed')!;
+    t.core.onMediaEvent({ k: 'loaded', slot: bed.slot, key: bed.key });
+    await tick();
+    const last = () =>
+      t
+        .cmds('apply')
+        .filter((c) => c.slot === bed.slot)
+        .at(-1)?.transport;
+    expect(last()?.state).toBe('playing');
+    const fades = () => t.cmds('pauseAt').filter((c) => c.slot === bed.slot);
+    return { t, s, bed, last, fades };
+  }
+
+  it('leaving the loop, Stop audio and End service fade it over the church’s time', async () => {
+    const on: LiveEvent[] = [
+      { k: 'go', cueIndex: 2, at: 0 },
+      { k: 'audio.stop', at: 0 },
+      { k: 'endService', at: 0 },
+    ];
+    for (const e of on)
+      for (const ms of [undefined, 1500]) {
+        const { t, s, fades } = await playing(ms);
+        const at = Date.now() + 40;
+        await t.state(reduce(s, { ...e, at } as LiveEvent));
+        expect(fades(), e.k).toEqual([
+          { k: 'pauseAt', slot: expect.any(Number), at: at + (ms ?? 4000), fadeFrom: at },
+        ]);
+        t.close();
+      }
+  });
+
+  it('a video with sound fades it once, and it goes on from where it was', async () => {
+    const { t, s, last, fades } = await playing();
+    const at = Date.now() + 20;
+    const video = reduce(s, { k: 'go', cueIndex: 1, at });
+    expect(video.audio.content).toMatchObject({ state: 'paused', waits: true });
+    await t.state(video);
+    await t.state({ ...video, seq: video.seq + 1 });
+    expect(fades()).toHaveLength(1);
+    expect(last()?.state).toBe('playing'); // no pause that would cut the fade
+    const back = reduce(video, { k: 'go', cueIndex: 0, at: at + 9000 });
+    await t.state(back);
+    expect(last()).toMatchObject({
+      state: 'playing',
+      startedAt: at + 9000 - (video.audio.content!.positionMs ?? 0),
+    });
+    // Left while it fades for the video: that fade runs on.
+    const again = await playing();
+    const v = reduce(again.s, { k: 'go', cueIndex: 1, at: Date.now() });
+    await again.t.state(v);
+    await again.t.state(reduce(v, { k: 'go', cueIndex: 2, at: Date.now() + 500 }));
+    expect(again.fades()).toHaveLength(1);
+    t.close();
+    again.t.close();
+  });
+
+  it('a slide’s own sound still stops with its slide', async () => {
+    const t = setup();
+    await t.core.start();
+    t.core.applyConfig(config(true));
+    let s = reduce(initialState(), { k: 'goLive', resolved: r });
+    s = reduce(s, { k: 'go', cueIndex: 3, at: Date.now() - 1000 });
+    await t.state(s);
+    const l = t.cmds('load').find((c) => c.hash === 'h-sfx')!;
+    t.core.onMediaEvent({ k: 'loaded', slot: l.slot, key: l.key });
+    await tick();
+    const at = Date.now();
+    await t.state(reduce(s, { k: 'go', cueIndex: 2, at }));
+    expect(t.cmds('pauseAt').filter((c) => c.slot === l.slot)).toEqual([{ k: 'pauseAt', slot: l.slot, at }]);
     t.close();
   });
 });

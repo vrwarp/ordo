@@ -18,6 +18,7 @@ import { MidiTriggerPicker, shouldShowMidiUi } from '../../components/MidiTrigge
 import { loopName } from '../../lib/loops.ts';
 import type { ItemWords } from '../../lib/playlistItems.ts';
 import { useLibrary } from '../../state/library.ts';
+import { roleOf, useSession } from '../../state/session.ts';
 import { CountdownFields, MusicSelect, SoundFields } from './ItemSettings.tsx';
 
 const seconds = (ms: number) => Math.round(ms / 100) / 10;
@@ -33,6 +34,7 @@ export function LoopSettings({
   onChange: (it: LoopItem) => void;
 }) {
   const lib = useLibrary((s) => s.data);
+  const role = useSession((s) => roleOf(s.me));
   const words: ItemWords = {
     presentation: (id) => lib.presentations.find((p) => p.id === id),
     media: (id) => lib.media.find((m) => m.id === id),
@@ -99,20 +101,46 @@ export function LoopSettings({
         <div className="prop-section-title">With the loop</div>
         <span className="muted small">
           These start with the loop. Leaving it fades the music out and takes the countdown away. The music
-          waits while a video with sound plays.
+          waits while a video with sound plays, and going back brings it back where it was.
         </span>
         <PropertyRow label="Background music">
-          <MusicSelect
-            value={it.audioMediaId}
-            disabled={disabled}
-            onChange={(audioMediaId) => onChange({ ...it, audioMediaId })}
-          />
+          <MusicSelect value={it} disabled={disabled} onChange={(m) => onChange({ ...it, ...m })} />
         </PropertyRow>
+        {!(lib.settings.music ?? []).length && role === 'operate' && (
+          <span className="muted small">
+            For several songs, make a music playlist in <a href="#/library/music">Library → Music</a>.
+          </span>
+        )}
+        {(it.musicId || it.audioMediaId) && (
+          <PropertyRow label="When it is left">
+            <Check
+              label="The music carries on through the next item"
+              value={it.musicCarries === true}
+              disabled={disabled}
+              onChange={(on) => {
+                const { musicCarries: _m, ...rest } = it;
+                onChange(on ? { ...rest, musicCarries: true } : rest);
+              }}
+            />
+          </PropertyRow>
+        )}
         <PropertyRow label="Countdown" align="start">
           <CountdownFields
             value={it.countdownTimer}
             disabled={disabled}
             onChange={(countdownTimer) => onChange({ ...it, countdownTimer })}
+          />
+        </PropertyRow>
+        <PropertyRow label="Stage screen">
+          <Select
+            value={it.part === 'after' ? 'after' : 'before'}
+            disabled={disabled}
+            ariaLabel="What the stage shows"
+            options={[
+              { value: 'before', label: 'Says “Service starting soon”' },
+              { value: 'after', label: 'Shows no words' },
+            ]}
+            onChange={(part) => onChange({ ...it, part })}
           />
         </PropertyRow>
       </div>

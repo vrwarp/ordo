@@ -54,7 +54,8 @@ export type MediaCommand =
       gen: number;
     }
   | { k: 'apply'; slot: number; transport: Transport }
-  | { k: 'pauseAt'; slot: number; at: number }
+  /** `fadeFrom`: its sound fades out from then until `at` (hub ms). */
+  | { k: 'pauseAt'; slot: number; at: number; fadeFrom?: number }
   /** Keep an armed video paused on its first frame. */
   | { k: 'holdPaused'; slot: number }
   /** Route the slot's sound: through the audio engine on the master, muted elsewhere. */

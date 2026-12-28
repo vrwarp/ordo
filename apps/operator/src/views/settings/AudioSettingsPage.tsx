@@ -1,5 +1,5 @@
 import { type AudioDevice, listAudioOutputs, PreviewPlayer, unlockDeviceLabels } from '@ordo/audio';
-import { type AudioPair, newId } from '@ordo/domain';
+import { type AudioPair, MUSIC_FADE_MS, newId } from '@ordo/domain';
 import { useEffect, useState } from 'react';
 import { Field, NumberField, Select } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -206,6 +206,18 @@ export function AudioSettingsPage() {
           suffix={isMuted(draft.masterDb) ? 'muted' : 'dB'}
         />
         <span className="muted small">Also on Live, at the bottom.</span>
+        <NumberField
+          label="Music fades out over"
+          value={(draft.musicFadeMs ?? MUSIC_FADE_MS) / 1000}
+          min={0}
+          max={30}
+          onChange={(s) => setDraft({ ...draft, musicFadeMs: Math.round(s * 1000) })}
+          suffix="s"
+        />
+        <span className="muted small">
+          When a loop is left, a video with sound begins, the audio is stopped or the service ends. The same
+          in every room.
+        </span>
       </div>
       <SaveBar of="audio" dirty={dirty} saving={saving} onSave={() => void save()} onRevert={revert} />
     </div>

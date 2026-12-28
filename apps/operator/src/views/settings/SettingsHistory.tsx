@@ -23,6 +23,7 @@ const ABOUT: Partial<Record<SettingsKey, { name: string; not?: string; onAir?: t
     not: 'These three are kept together. The MIDI switch and the default MIDI output stay as they are.',
   },
   general: { name: 'General', onAir: true },
+  music: { name: 'Music playlists', not: 'Songs deleted from the library since then are left out.' },
 };
 
 /** "History…" in a settings page's bar, and the versions it opens. */

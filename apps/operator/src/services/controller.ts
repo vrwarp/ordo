@@ -468,6 +468,10 @@ export class Controller {
   timerStop(timerId: string): void {
     this.call('timerStop', timerId);
   }
+  /** The next song of the loop's music, or its music again after it was faded out (design/41). */
+  music(what: 'next' | 'play'): void {
+    this.call('music', what);
+  }
   stageTimer(what: StageTimerCall): void {
     this.call('stageTimer', what);
   }

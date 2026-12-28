@@ -130,6 +130,7 @@ export function expandCues(resolved: Resolved, was?: { resolved: Resolved; cues:
       void unknownKind;
     }
   });
+  carryMusic(cues, resolved);
   return cues;
 }
 
@@ -287,6 +288,7 @@ function deckCues(
       ...(sectionMidi?.length ? { sectionMidi } : {}),
       ...(slideMidi?.length ? { midiCues: slideMidi } : {}),
       ...mediaCues,
+      ...(slideVideoSounds(mediaCues, resolved.media) ? { holdsMusic: true as const } : {}),
       ...(itemSlideAudio ? { slideAudio: itemSlideAudio } : {}),
       ...(item.showMedia ? { showMedia: true as const } : {}),
     });
@@ -297,9 +299,17 @@ function deckCues(
 /** A loop's cues: those of its entries, one after the other, all of one item (design/37 §4). */
 function loopCues(cues: Cue[], resolved: Resolved, item: LoopItem, itemIndex: number): void {
   const first = cues.length;
-  const track = item.audioMediaId ? resolved.media[item.audioMediaId] : undefined;
+  const songs = item.music?.songs ?? [];
+  const track = resolved.media[songs[0]?.mediaId ?? item.audioMediaId ?? ''];
   const music = track
-    ? { mediaId: track.id, start: 'auto' as const, loop: true, untilCue: first, fromCue: first }
+    ? {
+        mediaId: track.id,
+        start: 'auto' as const,
+        loop: songs.length < 2,
+        untilCue: first,
+        fromCue: first,
+        ...(songs.length > 1 ? { list: true as const } : {}),
+      }
     : undefined;
   const itemMidi = resolveMidiTrigger(item.midi, resolved.midiPresets);
   let posBase = 0;
@@ -343,6 +353,35 @@ function loopCues(cues: Cue[], resolved: Resolved, item: LoopItem, itemIndex: nu
   }
   // The music is heard to the end of the loop, which is known only now.
   if (music) music.untilCue = Math.max(first, cues.length - 1);
+}
+
+/** Whether a slide's own video is heard as the slide comes up. */
+function slideVideoSounds(c: Partial<Cue>, media: Resolved['media']): boolean {
+  const m = c.mediaObjectId && c.mediaStart !== 'click' ? media[c.mediaId ?? ''] : undefined;
+  return !!m?.audio && (c.audio?.gainDb ?? m.audio.gainDb ?? 0) > SILENT_DB;
+}
+
+/**
+ * Music that a loop carries on (`LoopItem.musicCarries`) is heard to the end of the next item that is not skipped. A
+ * video with sound that is that item has it wait.
+ */
+function carryMusic(cues: Cue[], resolved: Resolved): void {
+  const { items } = resolved.playlist;
+  items.forEach((item, i) => {
+    if (item.kind !== 'loop' || !item.musicCarries) return;
+    const own = cues.filter((c) => c.itemIndex === i);
+    const next = cues.find((c) => c.itemIndex > i && !c.skipped)?.itemIndex;
+    const music = own.find((c) => c.slideAudio?.fromCue !== undefined)?.slideAudio;
+    if (!music || next === undefined) return;
+    const until = cues.filter((c) => c.itemIndex === next).at(-1)!.index;
+    for (const c of own)
+      if (c.slideAudio?.fromCue !== undefined)
+        cues[c.index] = { ...c, slideAudio: { ...c.slideAudio, untilCue: until } };
+    const c = cues[until]!;
+    const m = c.kind === 'media' ? resolved.media[c.mediaId ?? ''] : undefined;
+    if (m?.kind === 'video' && m.audio && (c.audio?.gainDb ?? 0) > SILENT_DB)
+      cues[until] = { ...c, holdsMusic: true };
+  });
 }
 
 /** A slide's clicks and timing for its cue, when its item plays them (design/36). */

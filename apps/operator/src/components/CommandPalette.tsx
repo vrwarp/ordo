@@ -106,6 +106,18 @@ export function CommandPalette({
         icon: 'video',
         run: () => navigate({ name: 'library', tab: 'media' }),
       },
+      ...(role === 'operate'
+        ? [
+            {
+              id: 'nav-music',
+              group: 'Navigate',
+              title: 'Library: Music',
+              subtitle: 'Songs to play before and after the service',
+              icon: 'music',
+              run: () => navigate({ name: 'library', tab: 'music' }),
+            } satisfies PaletteItem,
+          ]
+        : []),
       {
         id: 'nav-themes',
         group: 'Navigate',

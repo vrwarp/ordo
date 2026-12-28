@@ -1862,6 +1862,25 @@ export type LoopMedia = z.infer<typeof LoopMedia>;
 export const LoopEntry = z.discriminatedUnion('kind', [LoopDeck, LoopMedia]);
 export type LoopEntry = z.infer<typeof LoopEntry>;
 
+/** The most songs a music playlist holds, and the most playlists there are. */
+export const MUSIC_SONGS_MAX = 300;
+export const MUSIC_PLAYLISTS_MAX = 100;
+/** Songs in order, for a loop (design/41). They start over after the last one. */
+export const MusicPlaylist = z.object({
+  id: Id,
+  name: z.string().trim().min(1).max(200),
+  /** Each place in the order has an id of its own: a song may be there twice. */
+  songs: z
+    .array(z.object({ id: Id, mediaId: Id }))
+    .max(MUSIC_SONGS_MAX)
+    .default([]),
+  /** In a new order each time through. */
+  shuffle: z.literal(true).optional().catch(undefined),
+});
+export type MusicPlaylist = z.infer<typeof MusicPlaylist>;
+/** The settings document `music`: the church's music playlists. */
+export const MusicPlaylists = z.array(MusicPlaylist).max(MUSIC_PLAYLISTS_MAX);
+
 export const PlaylistItem = z.discriminatedUnion('kind', [
   z.object({
     id: Id,
@@ -1927,6 +1946,14 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     defaultSlideMs: z.number().min(0).max(MAX.ms),
     /** These as on a presentation item, once for the whole loop. */
     audioMediaId: Id.optional(),
+    /** design/41: a music playlist (`Settings.music`) in place of the one song. */
+    musicId: Id.optional().catch(undefined),
+    /** The playlist as it was at Go live (`withMusic`): only in the copy a service runs from. */
+    music: MusicPlaylist.optional().catch(undefined),
+    /** The music goes on through the next item, and no further. Absent: it fades as the loop is left. */
+    musicCarries: z.literal(true).optional().catch(undefined),
+    /** Before or after the service. After it, the Stage does not say that the service starts soon. */
+    part: z.enum(['before', 'after']).optional().catch(undefined),
     countdownTimer: TimerSpec.optional(),
     midi: MidiTrigger.optional().catch(undefined),
     transition: Transition.optional(),
@@ -2082,6 +2109,9 @@ export const AudioPair = z.object({
 });
 export type AudioPair = z.infer<typeof AudioPair>;
 
+/** How long music takes to fade out; `AudioSettings.musicFadeMs` when it is not set. */
+export const MUSIC_FADE_MS = 4000;
+
 export const AudioSettings = z.object({
   houseDeviceId: z.string().max(1000).optional(),
   houseDeviceLabel: z.string().max(1000).optional(),
@@ -2090,6 +2120,8 @@ export const AudioSettings = z.object({
   pairs: z.array(AudioPair).max(256).default([]),
   defaultPairId: Id.optional(),
   masterDb: z.number().min(-100).max(100).default(0),
+  /** One for the whole church, not one a room (`rooms.ts`). */
+  musicFadeMs: z.number().int().min(0).max(30_000).optional(),
 });
 export type AudioSettings = z.infer<typeof AudioSettings>;
 

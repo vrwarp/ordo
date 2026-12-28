@@ -16,6 +16,7 @@ import {
   CountdownSpec,
   GeneratedSpec,
   MidiTrigger,
+  type MusicPlaylist,
   newId,
   type Output,
   readTypedRef,
@@ -2399,6 +2400,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
           throw conflict(
             `“${lost.name}” had a look that was deleted since. Restore an earlier version of the looks first.`,
           );
+      } else if (key === 'music') {
+        value = (value as MusicPlaylist[]).map((l) => ({
+          ...l,
+          songs: l.songs.filter((s) => there(s.mediaId)),
+        }));
       } else if (key === 'general') {
         const { logoMediaId, defaultThemeId, ...g } = value as Settings['general'];
         value = {

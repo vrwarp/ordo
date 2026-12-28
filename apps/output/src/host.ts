@@ -97,6 +97,8 @@ const RELOAD_REASON_KEY = 'ordo.output.reloadReason';
  * rebuild, or the lost canvas (white) would show between the two limits (review F5). While a loss has
  * not been restored at all the hold stays up to HOLD_LOST_MAX_MS.
  */
+/** Music that comes back after a fade is whole again this soon: no click, and nobody waits for it. */
+const SOUND_BACK_MS = 300;
 const HOLD_MAX_MS = 20_000;
 const HOLD_LOST_MAX_MS = 30_000;
 /** No heartbeat from the render worker for this long: cover the screen with the hold until it beats again. */
@@ -184,6 +186,8 @@ export class OutputHost {
   private engineStarted = false;
   private master = false;
   private handles = new Map<HTMLMediaElement, SourceHandle>();
+  /** Fades of one slot's sound that have not begun. */
+  private fadeTimers = new Map<MediaSlot, ReturnType<typeof setTimeout>>();
   private hubOffset = 0;
   /**
    * O46 (Q167): the GO counter the link worker writes and the render worker reads at its frames, one buffer for every
@@ -871,6 +875,7 @@ export class OutputHost {
     switch (c.k) {
       case 'load': {
         const already = slot.key === c.key && slot.ready;
+        if (!already) this.wholeSound(slot, 0);
         if (slot.key !== c.key) this.slotStarts[c.slot] = Number.NaN;
         this.slotGens[c.slot] = c.gen;
         this.pendingBlob.set(c.hash, { blob: c.blob, url: c.url });
@@ -891,9 +896,12 @@ export class OutputHost {
       case 'apply':
         this.slotStarts[c.slot] = c.transport.state === 'playing' ? c.transport.startedAt : Number.NaN;
         slot.apply(c.transport);
+        if (c.transport.state === 'playing') this.wholeSound(slot);
         return;
       case 'pauseAt':
         slot.pauseAt(c.at);
+        this.endFade(slot);
+        if (c.fadeFrom !== undefined) this.fadeSound(slot, c.fadeFrom, c.at);
         return;
       case 'holdPaused':
         if (slot.ready && !slot.el.paused) slot.el.pause();
@@ -909,6 +917,35 @@ export class OutputHost {
         slot.unload();
         return;
     }
+  }
+
+  private clockNow(): number {
+    return Date.now() + this.hubOffset;
+  }
+
+  /** Fade the sound of one slot out between two hub times; the other slots play on. */
+  private fadeSound(slot: MediaSlot, from: number, to: number): void {
+    const run = () => {
+      this.fadeTimers.delete(slot);
+      const h = this.handles.get(slot.el);
+      if (h) this.engine?.fadeSource(h, 0, Math.max(0, to - this.clockNow()));
+    };
+    const delay = from - this.clockNow();
+    if (delay > 2) this.fadeTimers.set(slot, setTimeout(run, delay));
+    else run();
+  }
+
+  /** A fade that has not begun does not. */
+  private endFade(slot: MediaSlot): void {
+    clearTimeout(this.fadeTimers.get(slot));
+    this.fadeTimers.delete(slot);
+  }
+
+  /** The slot's sound is whole again after a fade. */
+  private wholeSound(slot: MediaSlot, ms = SOUND_BACK_MS): void {
+    this.endFade(slot);
+    const h = this.handles.get(slot.el);
+    if (h) this.engine?.fadeSource(h, 1, ms);
   }
 
   private routeAudio(
