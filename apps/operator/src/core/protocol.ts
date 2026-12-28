@@ -1,6 +1,14 @@
 import type { BudgetRow, ClientMessageBody, RtcSignalIn } from '@ordo/client';
 import type { LiveState, ResolvedPlaylist } from '@ordo/domain';
-import type { ItemAccess, Job, OrdoApp, OutputHealthEntry, Settings } from '@ordo/protocol';
+import type {
+  ItemAccess,
+  Job,
+  OrdoApp,
+  OutputHealthEntry,
+  RoomLive,
+  Settings,
+  SettingsKey,
+} from '@ordo/protocol';
 import type { Action, KeyFace } from '@ordo/surfaces';
 import type { AccessKind, LibraryData } from '../lib/libraryData.ts';
 import type { Authority, Reconcile } from '../lib/liveCore.ts';
@@ -90,7 +98,7 @@ export type LibPatch = {
 export type LibOp =
   | { k: 'upsert'; key: LibKey; entity: { id: string } }
   | { k: 'remove'; key: LibKey; id: string }
-  | { k: 'settings'; key: keyof Settings; value: unknown };
+  | { k: 'settings'; key: SettingsKey; value: unknown };
 
 export type SearchFilter = {
   kind?: 'presentation' | 'media';
@@ -112,6 +120,8 @@ export type CoreHome = {
   app?: OrdoApp;
   /** Added to the keys of the library copy and the show: one for each person in Decks. Empty: Booth, and PINs. */
   scope?: string;
+  /** The room this computer is set to (design/39 §4); none: the first, or the church has only one. */
+  room?: string;
   /** False: signed in without "Keep me signed in", so the library is never written to this computer. */
   keep?: boolean;
   /**
@@ -128,7 +138,10 @@ export type MainToCore =
       appVersion: string;
       generation: number;
       test: boolean;
+      /** The room's screens were opened from this tab, before a reload or since. */
+      launched: boolean;
     } & CoreHome)
+  | { t: 'launched'; on: boolean }
   /** The person signed in chose, or not, to stay signed in on this computer (`CoreHome.keep`). */
   | { t: 'keep'; keep: boolean; opensToRun?: boolean }
   | { t: 'action'; aid: string; action: Action; source: Source }
@@ -174,6 +187,10 @@ export type LiveSlice = {
   clock: { offset: number; rtt: number; fallback: boolean };
   /** This PC started the live service without the hub and holds it until End service. */
   held: boolean;
+  /** The hub is gone during a service and the screens are another computer's: that one runs it. */
+  waiting: boolean;
+  /** Held by choice: "This computer only" (design/39 §4). */
+  alone: boolean;
 };
 
 /** A playlist's files on this PC (Download for offline use). */
@@ -234,6 +251,8 @@ export type ViewModelMsg = {
    * Posted when it changes.
    */
   hubUnsaved?: number | null;
+  /** What runs in each room (design/39 §4). Posted when it changes, on a hub with rooms only. */
+  rooms?: RoomLive[];
   budgets?: BudgetRow[];
   stats?: CoreStats;
   /** Playlists downloaded (or downloading) for offline use, by playlist id. */

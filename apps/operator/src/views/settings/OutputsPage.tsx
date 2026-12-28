@@ -1,4 +1,4 @@
-import { api, appEnv, roleUrl } from '@ordo/client';
+import { apiRoom, api, appEnv, roleUrl } from '@ordo/client';
 import { type Look, newId, type Output } from '@ordo/domain';
 import { useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
@@ -41,6 +41,7 @@ function linkOf(o: Output, lectern = false): string {
     hostIndex: o.hostIndex,
     outputId: o.id,
     token: o.token,
+    room: apiRoom(),
   });
   return lectern ? `${url}${url.includes('?') ? '&' : '?'}view=lectern` : url;
 }

@@ -89,12 +89,12 @@ export class CoreClient extends Emitter<CoreClientEvents> {
   readonly role: 'operate' | 'edit';
   readonly appVersion: string;
   private factory: WorkerFactory;
-  private opts: { test?: boolean; supervisor?: Supervisor; home?: CoreHome };
+  private opts: { test?: boolean; supervisor?: Supervisor; home?: CoreHome; launched?: () => boolean };
   constructor(
     role: 'operate' | 'edit',
     appVersion: string,
     factory: WorkerFactory,
-    opts: { test?: boolean; supervisor?: Supervisor; home?: CoreHome } = {},
+    opts: { test?: boolean; supervisor?: Supervisor; home?: CoreHome; launched?: () => boolean } = {},
   ) {
     super();
     this.role = role;
@@ -153,6 +153,11 @@ export class CoreClient extends Emitter<CoreClientEvents> {
     this.sup.dispose();
   }
 
+  /** The room's screens are this tab's, or no longer. */
+  setLaunched(on: boolean): void {
+    this.post({ t: 'launched', on });
+  }
+
   get alive(): boolean {
     return !!this.w && !this.recovering;
   }
@@ -173,6 +178,7 @@ export class CoreClient extends Emitter<CoreClientEvents> {
       appVersion: this.appVersion,
       generation: gen,
       test: !!this.opts.test,
+      launched: this.opts.launched?.() ?? false,
       ...this.opts.home,
     });
     // A new core has no ports: hand it a fresh port (and relay) for every known window.

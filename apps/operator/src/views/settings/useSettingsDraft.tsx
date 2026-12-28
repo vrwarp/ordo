@@ -17,7 +17,7 @@ import { SettingsHistory } from './SettingsHistory.tsx';
  * Draft of one settings document with explicit Save / Revert, backed by `settingsDrafts` so switching
  * between Settings sub-tabs or top-nav routes preserves pending edits. Follows remote changes when clean.
  */
-export function useSettingsDraft<K extends keyof Settings>(key: K, page?: string) {
+export function useSettingsDraft<K extends SettingsKey>(key: K, page?: string) {
   const remote = useLibrary((s) => s.data.settings[key]);
   const entry = useSettingsDraftStore((s) => s.entries[key] as SettingsEntry<K> | undefined);
   const draft = entry?.dirty ? entry.draft : remote;

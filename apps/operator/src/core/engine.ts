@@ -10,6 +10,7 @@ import {
   api,
   setApiApp,
   setApiPerson,
+  setApiRoom,
   type ClientMessageBody,
 } from '@ordo/client';
 import { joinSaved, loadCopy, saveCopy, slimState } from '@ordo/client/savedLive.ts';
@@ -45,6 +46,7 @@ import {
   type OutputHealthEntry,
   ROUTES,
   type Settings,
+  type RoomLive,
 } from '@ordo/protocol';
 import { type Action, renderKeyPixels, renderStripPixels } from '@ordo/surfaces';
 import { CORE_BUDGETS } from '../lib/budgets.ts';
@@ -63,6 +65,7 @@ import { localPlaylist, localResolveCaps, ownCacheFiles } from './localResolve.t
 import {
   COPY_SCOPE,
   CORE_KEY,
+  inRoom,
   LEGACY_LIVE_KEY,
   LIB_KEY,
   OFFLINE_KEY,
@@ -118,6 +121,8 @@ export const REOFFER_MS = 10_000;
 export const RECALL_MS = 3000;
 const STALL_WINDOW_MS = 60_000;
 const PROCESSED_MAX = 300;
+/** How often the hub hears again of a service it has no part in; after ten minutes without a word it is forgotten. */
+const TELL_ALONE_MS = 60_000;
 /** A restarted core resumes the fallback authority at once only if it held it this recently. */
 const RESUME_AUTHORITY_MS = 2 * 60_000;
 /**
@@ -138,6 +143,8 @@ export type CoreSnapshot = {
   held?: boolean;
   /** A held service the hub has an older copy of: its playlist (`LiveCore.staleOnHub`, design/27 §3.4). */
   staleOnHub?: string;
+  /** Held by choice (`LiveCore.alone`). */
+  alone?: boolean;
   /**
    * The id of the resolved copy of the service the hub gave this core (live-by-ref): `state` is then written
    * without its copy and cue list (`slimState`), which are saved once, in pieces, under scope `operate`
@@ -177,6 +184,9 @@ export class CoreEngine {
   private endpoints = new Map<string, DualEndpoint>();
   private health: Record<string, OutputHealthEntry> = {};
   private hubUnsaved: number | null = null;
+  private roomsLive?: RoomLive[];
+  private room?: string;
+  private launched = false;
   /** The hub has sent a live state since this core started. */
   private stateKnown = false;
   private lastConnected = new Map<string, boolean>();
@@ -229,6 +239,7 @@ export class CoreEngine {
     cuesRev: number;
     health?: Record<string, OutputHealthEntry>;
     hubUnsaved?: number | null;
+    rooms?: RoomLive[];
     budgets?: string;
     stats?: string;
     lib?: LibraryData;
@@ -302,6 +313,9 @@ export class CoreEngine {
     this.keep = m.keep ?? true;
     this.opensToRun = !!m.opensToRun;
     setApiApp(m.app);
+    this.room = m.room;
+    this.launched = m.launched;
+    setApiRoom(m.room);
     // In Decks each person has a copy of their own: the hub answers this core only while they are the one signed in,
     // whatever other tabs of this browser do with its cookie (design/34 §6).
     const person = personHeader(m.app, m.scope);
@@ -332,10 +346,11 @@ export class CoreEngine {
         onChange: () => this.onCoreChange(),
         onNotice: (n) => this.notice(n),
         resolveLocal: (playlistId) => this.resolveLocal(playlistId),
+        mayTakeOver: () => this.screensHere(),
       },
       seed ?? show,
     );
-    void withTimeout(this.store.get<Record<string, OfflineEntry>>(OFFLINE_KEY), 1500)
+    void withTimeout(this.store.get<Record<string, OfflineEntry>>(inRoom(OFFLINE_KEY, this.room)), 1500)
       .then((o) => {
         if (o && typeof o === 'object') {
           for (const [k, v] of Object.entries(o))
@@ -353,7 +368,7 @@ export class CoreEngine {
     } else if (seed && snap?.held && this.now() - snap.at < RESUME_HELD_MS) {
       // A service this PC started without the hub: the hub never had it, so take it back.
       this.log('warn', 'core restarted during a service started from this computer: resuming it');
-      this.core.resumeHeld(snap.staleOnHub);
+      this.core.resumeHeld(snap.staleOnHub, snap.alone);
     } else if (seed && snap?.held) {
       this.log(
         'warn',
@@ -376,6 +391,7 @@ export class CoreEngine {
     this.timers.push(
       setInterval(() => this.watch(), 250),
       setInterval(() => this.watchBus(), 2000),
+      setInterval(() => this.tellAlone(true), TELL_ALONE_MS),
     );
     this.scheduleVm();
     this.post({ t: 'ready', generation: this.generation });
@@ -391,18 +407,27 @@ export class CoreEngine {
     this.fallback.dispose();
   }
 
+  /**
+   * Whether this computer goes on with the service when the hub is gone (design/39 §8): not when the room's screens are
+   * open and none of them from here. Without a screen anywhere there is nobody else to do it.
+   */
+  private screensHere(): boolean {
+    if (this.launched || [...this.endpoints.values()].some((d) => d.lastRx() > 0)) return true;
+    return !Object.values(this.health).some((e) => e.connected);
+  }
+
   private key(k: string): string {
-    return scoped(k, this.scope);
+    return inRoom(scoped(k, this.scope), this.room);
   }
 
   private async loadSnapshot(): Promise<CoreSnapshot | undefined> {
     try {
       // Validated at entry (design/25): a corrupt record is ignored and the hub state is used instead.
-      const s = await withTimeout(this.store.get<CoreSnapshot>(CORE_KEY), 1500);
+      const s = await withTimeout(this.store.get<CoreSnapshot>(inRoom(CORE_KEY, this.room)), 1500);
       let noCopy = false;
       if (s && typeof s.copy === 'string') {
         // A snapshot that names a copy joins it first; an incomplete copy fails validation like a corrupt record.
-        const copy = await withTimeout(loadCopy(this.store, COPY_SCOPE), 5000);
+        const copy = await withTimeout(loadCopy(this.store, inRoom(COPY_SCOPE, this.room)), 5000);
         if (copy && copy.id === s.copy) {
           s.state = joinSaved(s.state as never, copy);
           this.hub.copies.seed(copy.id, copy.resolved);
@@ -424,6 +449,7 @@ export class CoreEngine {
           at: Number(s.at) || 0,
           held: s.held === true && s.authority === 'fallback',
           ...(typeof s.staleOnHub === 'string' ? { staleOnHub: s.staleOnHub.slice(0, 200) } : {}),
+          ...(s.alone === true ? { alone: true } : {}),
         };
       if (s && noCopy) {
         this.log(
@@ -439,6 +465,7 @@ export class CoreEngine {
         };
       }
       if (s) this.log('warn', 'stored core state failed validation; starting from the hub');
+      if (this.room) return undefined;
       const legacy = await withTimeout(this.store.get<LiveState>(LEGACY_LIVE_KEY), 1000);
       if (isLiveStateShape(legacy)) return { state: legacy, authority: 'hub', pending: [], aids: [], at: 0 };
     } catch {
@@ -476,6 +503,8 @@ export class CoreEngine {
       this.post({ t: 'hub', e: 'welcome', appVersion: w.appVersion });
       // Deltas may have been missed while away.
       void this.lib.load();
+      this.told = undefined;
+      this.tellAlone();
       // A service that went live while the hub was away still needs its files on this PC.
       this.afterChange();
     });
@@ -508,6 +537,10 @@ export class CoreEngine {
         // A window that (re)connected may have reloaded and lost its port: offer a fresh one.
         if (e.connected && !was && this.endpoints.has(id)) this.needPort(id);
       }
+      this.scheduleVm();
+    });
+    h.on('rooms', (m) => {
+      this.roomsLive = m.live;
       this.scheduleVm();
     });
     h.on('rtc', (m) => this.post({ t: 'rtc', m }));
@@ -588,6 +621,10 @@ export class CoreEngine {
         return;
       case 'bus.relay':
         this.onPort(m.outputId, m.port, 'relay');
+        return;
+      case 'launched':
+        this.launched = m.on;
+        if (m.on) this.core?.screensHere();
         return;
       case 'bus.drop':
         this.fallback.unregister(m.outputId);
@@ -811,7 +848,10 @@ export class CoreEngine {
         this.core.activateFallback();
         return;
       case 'goLiveLocal':
-        this.core.submit({ k: 'goLive', playlistId: String(args[0]) }, aid, { local: true });
+        this.core.submit({ k: 'goLive', playlistId: String(args[0]) }, aid, {
+          local: true,
+          alone: args[1] === true,
+        });
         return;
       case 'showLooks':
         this.submit(args[0] as Extract<LiveEvent, { k: 'looks.show' }>, aid);
@@ -1161,7 +1201,7 @@ export class CoreEngine {
       const done = Object.fromEntries(
         Object.entries(this.offline).filter(([, v]) => v.state !== 'downloading'),
       );
-      void this.store.set(OFFLINE_KEY, done).catch(() => undefined);
+      void this.store.set(inRoom(OFFLINE_KEY, this.room), done).catch(() => undefined);
     }
     this.scheduleVm();
   }
@@ -1268,8 +1308,32 @@ export class CoreEngine {
     if (this.role === 'operate') {
       void this.persist();
       this.keepWhileLive();
+      this.tellAlone();
     } else this.saveShow();
   }
+
+  /** What the hub was told runs here ('' : nothing); undefined: nothing was said since it came back. */
+  private told?: string;
+  /**
+   * A service that this computer runs by itself is among those the other rooms see (design/39 §8): the hub is told of it, now
+   * and then again, and has no part in it.
+   */
+  private tellAlone(again = false): void {
+    if (!this.lib.settings.rooms || !this.hub.connected) return;
+    const { held, show, view } = this.core;
+    const pl = held && !show && view.mode === 'live' ? view.resolved?.playlist : undefined;
+    const said = pl ? `${pl.id} ${pl.name}` : '';
+    if (said === (this.told ?? '') && !(again && pl)) return;
+    if (pl && !this.told) this.aloneSince = this.now();
+    this.told = said;
+    void api('/live/alone', {
+      method: 'POST',
+      json: pl ? { playlistId: pl.id, name: pl.name, at: this.aloneSince } : {},
+    }).catch(() => {
+      this.told = undefined;
+    });
+  }
+  private aloneSince = 0;
 
   private runsLive(): boolean {
     return this.role === 'operate' && this.core?.view.mode === 'live';
@@ -1385,6 +1449,7 @@ export class CoreEngine {
       at: this.now(),
       held: c.held || undefined,
       staleOnHub: c.held ? c.staleOnHub : undefined,
+      alone: c.alone || undefined,
     };
   }
 
@@ -1438,7 +1503,9 @@ export class CoreEngine {
     const ctl = new AbortController();
     this.copyCtl = ctl;
     this.copySavingId = w.id;
-    void saveCopy(this.store, COPY_SCOPE, w.id, w.resolved, w.cues, { signal: ctl.signal }).then((r) => {
+    void saveCopy(this.store, inRoom(COPY_SCOPE, this.room), w.id, w.resolved, w.cues, {
+      signal: ctl.signal,
+    }).then((r) => {
       if (this.copyCtl === ctl) {
         this.copyCtl = undefined;
         this.copySavingId = undefined;
@@ -1461,7 +1528,7 @@ export class CoreEngine {
           return;
         }
         this.store
-          .set(CORE_KEY, this.slim(snap))
+          .set(inRoom(CORE_KEY, this.room), this.slim(snap))
           .catch(() => {
             this.persistFailures++;
           })
@@ -1591,6 +1658,11 @@ export class CoreEngine {
         });
         return;
       case 'local-live':
+        if (n.alone) {
+          this.log('info', `went live on this computer only: ${n.playlist}`);
+          void this.persist();
+          return;
+        }
         this.log('warn', `went live from this computer without the hub: ${n.playlist}`);
         if (!demoWithoutHub())
           this.toast(
@@ -1613,13 +1685,15 @@ export class CoreEngine {
         return;
       case 'held-ended':
         this.log('info', 'service started from this computer ended');
-        this.toast(
-          n.hubConnected
-            ? 'Service ended. The hub takes over again.'
-            : 'Service ended. The hub is still not reachable; this computer will run the screens until it’s back.',
-          'ok',
-          8000,
-        );
+        if (n.alone && n.hubConnected) this.toast('Service ended.', 'ok', 4000);
+        else
+          this.toast(
+            n.hubConnected
+              ? 'Service ended. The hub takes over again.'
+              : 'Service ended. The hub is still not reachable; this computer will run the screens until it’s back.',
+            'ok',
+            8000,
+          );
         void this.persist();
         return;
       case 'adopt-too-large':
@@ -1711,6 +1785,8 @@ export class CoreEngine {
       ownCache: this.ownCache,
       clock: { offset: this.hub.clock.offset, rtt: this.hub.clock.rtt, fallback: this.hub.clock.fallback },
       held: this.core.held,
+      waiting: this.core.waiting,
+      alone: this.core.alone,
     };
     const liveKey = liveSignature(live, view);
     if (liveKey !== this.posted.live) {
@@ -1726,6 +1802,11 @@ export class CoreEngine {
     if (this.hubUnsaved !== (this.posted.hubUnsaved ?? null)) {
       this.posted.hubUnsaved = this.hubUnsaved;
       vm.hubUnsaved = this.hubUnsaved;
+      any = true;
+    }
+    if (this.roomsLive !== this.posted.rooms) {
+      this.posted.rooms = this.roomsLive;
+      vm.rooms = this.roomsLive;
       any = true;
     }
     const ok = JSON.stringify(this.offline);
@@ -1795,6 +1876,8 @@ function liveSignature(l: LiveSlice, view: LiveState): string {
     Math.round(l.clock.rtt),
     l.clock.fallback,
     l.held,
+    l.waiting,
+    l.alone,
   ].join('|');
 }
 

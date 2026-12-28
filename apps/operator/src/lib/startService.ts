@@ -1,4 +1,5 @@
-import { decksOf, mapDecks } from '@ordo/domain';
+import { decksOf, mapDecks, type Room, sharingWith } from '@ordo/domain';
+import type { RoomLive } from '@ordo/protocol';
 import { demoWithoutHub } from '@ordo/client';
 import { type ChoiceOption, choiceDialog, confirmDialog } from '../components/Confirm.tsx';
 import { controller } from '../services/controller.ts';
@@ -19,8 +20,11 @@ import {
   usePlaylistOutbox,
 } from '../state/playlistOutbox.ts';
 import { type UnsavedItem, useUnsaved } from '../state/unsaved.ts';
+import { endIn, liveIn, rooms, thisRoom } from '../state/room.ts';
+import { errorText, toast } from '../state/toasts.ts';
 import { defaultTheme } from './defaultTheme.ts';
 import { waitingLines } from './waitingDrafts.ts';
+import { tellLeftOut } from './whoseService.ts';
 import { goLiveWithout, type LeftOutItem, leftOutItems, leftOutLine } from './leftOut.ts';
 
 /** Collect dirty drafts that directly affect going live with `playlistId`. */
@@ -169,12 +173,65 @@ async function agreeToWaiting(playlistId: string, asked: Promise<void>): Promise
 }
 
 /**
+ * A room with the same screens, speakers or lights still has a service (design/39 §4): said, with the way to end it. It
+ * refuses nothing. False: cancelled.
+ */
+async function agreeToShare(): Promise<boolean> {
+  const here = thisRoom();
+  if (!here) return true;
+  for (const r of sharingWith(rooms(), here.id)) {
+    const l = liveIn(r.id);
+    if (!l) continue;
+    const { title, text, end } = stillLive(here.name, r.name, l);
+    const choice = await choiceDialog<'cancel' | 'leave' | 'end'>({
+      title,
+      text,
+      cancelValue: 'cancel',
+      choices: [
+        { value: 'cancel', label: 'Cancel' },
+        { value: 'leave', label: end ? 'Leave it running' : 'Go live anyway', autoFocus: !end },
+        ...(end
+          ? [{ value: 'end' as const, label: `End ${r.name}`, tone: 'primary' as const, autoFocus: true }]
+          : []),
+      ],
+    });
+    if (choice === 'cancel') return false;
+    if (choice !== 'end') continue;
+    try {
+      const ended = await endIn(r.id);
+      if (ended) void tellLeftOut(ended);
+    } catch (e) {
+      toast(`${r.name} could not be ended: ${errorText(e)}`, 'error');
+      return false;
+    }
+  }
+  return true;
+}
+
+/** What is asked when a room with shared equipment is still live. */
+export function stillLive(
+  here: string,
+  name: string,
+  l: Pick<RoomLive, 'name' | 'alone'>,
+): { title: string; text: string; end: boolean } {
+  const what = l.name ? ` with “${l.name}”` : '';
+  return {
+    title: `${name} is still live`,
+    text: `${name} is live${what}, and it uses the same equipment as ${here}. Left running, it can go on playing sound and sending light cues.${
+      l.alone ? `\n\nIt runs on its own computer: end it there.` : ''
+    }`,
+    end: !l.alone,
+  };
+}
+
+/**
  * Every Go live button goes through here. Flushes any pending save for `playlistId` and prompts if
  * presentations/themes in `playlistId` or Screens/Looks/Audio settings have unsaved edits (going live uses
  * the hub's saved versions). Resolves `true` when service launch
- * proceeded, `false` when cancelled or a save failed.
+ * proceeded, `false` when cancelled or a save failed. `by`: who runs the service, where the church has rooms (design/39 §4);
+ * by default what is usual in this one.
  */
-export async function startService(playlistId: string): Promise<boolean> {
+export async function startService(playlistId: string, by?: Room['usual']): Promise<boolean> {
   await flushPlaylist(playlistId);
   if (!(await settleRefused(playlistId))) return false;
   const relevant = serviceRelevantUnsaved(playlistId);
@@ -208,17 +265,20 @@ export async function startService(playlistId: string): Promise<boolean> {
   if ((demoWithoutHub() || asksHub) && !(await agreeToLeaveOut(playlistId))) return false;
   if (drafts && !(await agreeToWaiting(playlistId, drafts))) return false;
 
+  if (!(await agreeToShare())) return false;
+
   const s = useLive.getState();
   // The GitHub Pages demo without its VM hub: every service runs in the browser, without asking.
   if (demoWithoutHub()) {
     controller()?.goLiveLocal(playlistId);
     return true;
   }
-  if (s.hubConnected) {
+  const alone = (by ?? thisRoom()?.usual) === 'computer';
+  if (s.hubConnected && !alone) {
     controller()?.goLive(playlistId);
     return true;
   }
-  useLive.setState({ localGoLive: playlistId });
+  useLive.setState({ localGoLive: playlistId, localAlone: alone });
   controller()?.offlineCheck(playlistId);
   return true;
 }

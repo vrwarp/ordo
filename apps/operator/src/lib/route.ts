@@ -19,6 +19,7 @@ export const SETTINGS_PAGES = [
   'midi',
   'messages',
   'general',
+  'rooms',
   'pins',
   'people',
   'teams',

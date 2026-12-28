@@ -1,4 +1,4 @@
-import { type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
+import { apiRoom, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
 import type { LiveEvent, LiveState, ResolvedPlaylist, TimerSpec } from '@ordo/domain';
 import { settleTextEdits } from '@ordo/live-state';
 import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
@@ -6,6 +6,7 @@ import type { Action } from '@ordo/surfaces';
 import { CoreClient } from '../core/client.ts';
 import type { CallName, Source, ViewModelMsg } from '../core/protocol.ts';
 import { applyCoreLibrary, connectLibrary, settings, useLibrary } from '../state/library.ts';
+import { launchedEarlier } from '../state/launched.ts';
 import { useLive } from '../state/live.ts';
 import {
   askQuietly,
@@ -117,9 +118,11 @@ export class Controller {
     const test = testMode();
     this.core = new CoreClient(role, APP_VERSION, factory, {
       test,
+      launched: launchedEarlier,
       home: {
         app: thisApp(),
         scope: scopeNow(),
+        ...(apiRoom() ? { room: apiRoom() } : {}),
         keep: keepsCopy(useSession.getState().me),
         opensToRun: opensToRun(),
       },
@@ -263,6 +266,8 @@ export class Controller {
       patch.hubRefused = l.hubRefused;
       patch.ownCache = l.ownCache;
       patch.held = l.held;
+      patch.waiting = l.waiting;
+      patch.alone = l.alone;
       patch.clock = { offset: l.clock.offset, rtt: l.clock.rtt };
     } else if (m.resolved || m.cues) {
       const s = useLive.getState().state;
@@ -270,6 +275,7 @@ export class Controller {
     }
     if (m.health) patch.health = m.health;
     if (m.hubUnsaved !== undefined) patch.hubUnsaved = m.hubUnsaved ?? undefined;
+    if (m.rooms) patch.rooms = m.rooms;
     if (m.offline) patch.offline = m.offline;
     if (m.budgets) patch.coreBudgets = m.budgets;
     if (m.stats) patch.core = m.stats;
@@ -392,10 +398,10 @@ export class Controller {
     this.call('goLiveSaved', playlistId);
     this.holdBakes();
   }
-  /** Go live from this PC with the hub unreachable (after the operator confirmed; design/17). */
-  goLiveLocal(playlistId: string): void {
+  /** Go live from this PC with the hub unreachable (after the operator confirmed; design/17), or `alone` by choice (design/39 §4). */
+  goLiveLocal(playlistId: string, alone = false): void {
     useLive.setState({ goLiveError: undefined });
-    this.call('goLiveLocal', playlistId);
+    this.call('goLiveLocal', playlistId, alone);
     this.holdBakes();
   }
   /**

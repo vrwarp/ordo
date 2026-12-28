@@ -100,10 +100,12 @@ beforeEach(() => session(me({ accounts, person: ruth })));
 
 describe('which pages there are', () => {
   const NEW = ['people', 'teams', 'booths', 'access'];
+  /** Only from the second room on (rooms.test.ts). */
+  const rest = SETTINGS_PAGES.filter((p) => p !== 'rooms');
   const keys = (p: 'full' | 'edit', m: AuthMeRes) => settingsPages(p, m).map(([k]) => k);
 
   it('without accounts: the settings as before, whatever the address says', () => {
-    const before = SETTINGS_PAGES.filter((p) => !NEW.includes(p));
+    const before = rest.filter((p) => !NEW.includes(p));
     expect(keys('full', me())).toEqual(before);
     expect(keys('edit', me())).toEqual(['looks', 'messages', 'general', 'pins']);
     session(me());
@@ -115,7 +117,7 @@ describe('which pages there are', () => {
   });
 
   it('with accounts: an admin has them all, others and a PIN only the booth computers', () => {
-    expect(keys('full', me({ accounts, person: ruth }))).toEqual([...SETTINGS_PAGES]);
+    expect(keys('full', me({ accounts, person: ruth }))).toEqual(rest);
     expect(keys('edit', me({ accounts, person: ruth }))).toEqual([...EDIT_PROFILE_SETTINGS]);
     for (const m of [me({ accounts, person: ben }), me({ accounts })]) {
       expect(keys('full', m)).toContain('booths');

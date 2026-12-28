@@ -8,12 +8,15 @@ import {
   type LiveDeltaMsg,
   type LiveStateMsg,
   type OrdoApp,
+  PARAM_ROOM,
+  type RoomLive,
   PROTOCOL_VERSION,
   type Role,
   type ServerMessage,
   type TimePong,
   type Welcome,
 } from '@ordo/protocol';
+import { apiRoom } from './api.ts';
 import { Emitter } from './emitter.ts';
 import { clock as defaultClock, type HubClock } from './clock.ts';
 import { HeldCopy, joinState } from './copies.ts';
@@ -45,6 +48,8 @@ export type HubEvents = {
   ack: LiveAck;
   library: LibraryDelta;
   health: HealthSummary;
+  /** What runs in each room, on a hub with rooms (design/39 §4). */
+  rooms: { live: RoomLive[] };
   rtc: RtcSignalIn;
   preview: PreviewIn;
   bye: Bye;
@@ -248,8 +253,11 @@ export class HubConnection extends Emitter<HubEvents> {
   private url(): string {
     if (this.opts.url) return this.opts.url;
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const q = this.opts.token ? `?token=${encodeURIComponent(this.opts.token)}` : '';
-    return `${proto}//${location.host}/ws${q}`;
+    const q = new URLSearchParams({
+      ...(this.opts.token ? { token: this.opts.token } : {}),
+      ...(apiRoom() ? { [PARAM_ROOM]: apiRoom()! } : {}),
+    }).toString();
+    return `${proto}//${location.host}/ws${q ? `?${q}` : ''}`;
   }
 
   private open(): void {
@@ -450,6 +458,9 @@ export class HubConnection extends Emitter<HubEvents> {
         return;
       case 'health.summary':
         this.emit('health', m);
+        return;
+      case 'rooms':
+        this.emit('rooms', { live: Array.isArray(m.live) ? m.live : [] });
         return;
       case 'rtc.signal':
         this.emit('rtc', m as RtcSignalIn);

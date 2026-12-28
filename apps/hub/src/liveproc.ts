@@ -426,6 +426,8 @@ export async function createLiveProcess(
         sockets.disconnectOutput(o.id, now.has(o.id) ? 'token-rotated' : 'removed');
   });
 
+  let alone: LocksMsg['alone'];
+  let forget: NodeJS.Timeout | undefined;
   const locks = (): LocksMsg => {
     const l = live.locks();
     return {
@@ -437,6 +439,7 @@ export async function createLiveProcess(
       presentations: [...l.presentations],
       media: [...l.media],
       fonts: [...l.fonts],
+      ...(alone ? { alone } : {}),
     };
   };
   const reportLocks = () => opts.onLocks?.(locks());
@@ -455,6 +458,19 @@ export async function createLiveProcess(
     log,
     outputConfig: (id) => link.outputConfig(id),
     seenOf: (v, decks) => link.seenOf(v, decks),
+    setAlone: (what) => {
+      alone = what;
+      clearTimeout(forget);
+      // It says so every minute: one that has gone, or has no internet for long, is no longer known to run.
+      if (what) {
+        forget = setTimeout(() => {
+          alone = undefined;
+          reportLocks();
+        }, 10 * 60_000);
+        forget.unref();
+      }
+      reportLocks();
+    },
     healthExtra: () => ({
       library: link.state,
       processes: status.map((p) => ({ name: p.name, state: p.state, restarts: p.restarts })),

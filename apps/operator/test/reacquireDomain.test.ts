@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installOutputWindows, type OutputWindows } from '../src/services/outputs.ts';
 import {
   fallbackLink,
-  markLaunched,
   missingHandles,
   reacquireMissing,
   resetReacquire,
 } from '../src/services/reacquire.ts';
 import { EMPTY_SETTINGS } from '../src/core/libraryStore.ts';
+import { markLaunched } from '../src/state/launched.ts';
 import { useLibrary } from '../src/state/library.ts';
 import * as confirm from '../src/components/Confirm.tsx';
 import { useLive } from '../src/state/live.ts';
@@ -69,7 +69,7 @@ describe('re-acquiring output windows in domain mode', () => {
   const ctl = {
     role: 'operate',
     hooks: {},
-    core: { attachBroadcast: vi.fn(), attachWindow: vi.fn(), detachWindow: vi.fn() },
+    core: { attachBroadcast: vi.fn(), attachWindow: vi.fn(), detachWindow: vi.fn(), setLaunched: vi.fn() },
   };
 
   beforeEach(() => {

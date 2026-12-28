@@ -17,11 +17,12 @@ export function whoseService(): Promise<LiveSummaryRes['started']> {
   ]);
 }
 
-/** What End service asks. */
+/** What End service asks. `room`: its name, in a church with more than one. */
 export function endServiceText(
   name: string | undefined,
   started: LiveSummaryRes['started'],
   clock: { timeZone: string; clock24h: boolean },
+  room?: string,
 ): { title: string; text: string } {
   const what = name ? `“${name}”` : 'the service';
   const at =
@@ -31,8 +32,8 @@ export function endServiceText(
       ? ''
       : `${what[0]!.toUpperCase()}${what.slice(1)} was started${at} ${started.by ? `by ${started.by}` : 'on another computer'}.\n\n`;
   return {
-    title: who ? 'End someone else’s service?' : 'End service',
-    text: `${who}Clear every screen and end ${what}?`,
+    title: who ? 'End someone else’s service?' : room ? `End the service in ${room}` : 'End service',
+    text: `${who}Clear every screen${room ? ` of ${room}` : ''} and end ${what}?`,
   };
 }
 

@@ -1,4 +1,4 @@
-import { appEnv, LocalWindowTracker, originOf, roleUrl } from '@ordo/client';
+import { apiRoom, appEnv, LocalWindowTracker, originOf, roleUrl } from '@ordo/client';
 import type { Output } from '@ordo/domain';
 import { create } from 'zustand';
 import {
@@ -17,7 +17,8 @@ import { useLive } from '../state/live.ts';
 import { toast } from '../state/toasts.ts';
 import type { Controller } from './controller.ts';
 import { log } from './log.ts';
-import { launchedEarlier, markLaunched, missingHandles } from './reacquire.ts';
+import { launchedEarlier, markLaunched } from '../state/launched.ts';
+import { missingHandles } from './reacquire.ts';
 
 type ScreenDetailed = ScreenInfo & { availLeft?: number; availTop?: number };
 type WindowWithScreens = Window & {
@@ -94,13 +95,17 @@ export class OutputWindows {
   /** The address each window was opened with; none for one taken back by its name. */
   private urls = new Map<string, string>();
   private watch?: ReturnType<typeof setInterval>;
+  private here?: boolean;
   readonly probeTracker: LocalWindowTracker;
 
   private ctl: Controller;
   constructor(ctl: Controller) {
     this.ctl = ctl;
     this.probeTracker = new LocalWindowTracker();
-    this.watch = setInterval(() => this.refreshOpen(), 2000);
+    this.watch = setInterval(() => {
+      if (useLive.getState().waiting && this.canProbe) void this.probeLocal();
+      this.refreshOpen();
+    }, 2000);
     this.ensureBroadcastRelays();
   }
 
@@ -155,6 +160,7 @@ export class OutputWindows {
       hostIndex: o.hostIndex,
       outputId: o.id,
       token: o.token,
+      room: apiRoom(),
     });
   }
 
@@ -506,6 +512,15 @@ export class OutputWindows {
       Object.keys(open).length === Object.keys(prev).length &&
       Object.entries(open).every(([k, v]) => prev[k] === v);
     if (!same) useLaunch.setState({ open });
+    // Whether this computer has the room's screens: the core asks when the hub is gone (design/39 §8).
+    const here =
+      launchedEarlier() ||
+      Object.values(open).some(Boolean) ||
+      settings().outputs.some((o) => this.isConfirmedLocal(o.id));
+    if (here !== this.here) {
+      this.here = here;
+      this.ctl.core.setLaunched(here);
+    }
   }
 }
 

@@ -4,7 +4,8 @@ import type { Controller } from './controller.ts';
 import { setShowsOutputs } from './lock.ts';
 import { installOutputWindows, useLaunch } from './outputs.ts';
 import { installProgramViews } from './programView.ts';
-import { launchedEarlier, reacquireOnGesture } from './reacquire.ts';
+import { launchedEarlier } from '../state/launched.ts';
+import { reacquireOnGesture } from './reacquire.ts';
 import { installSurfaces } from './surfaces.ts';
 
 /**

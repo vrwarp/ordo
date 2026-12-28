@@ -88,6 +88,8 @@ export type MainToLink =
       t: 'init';
       outputId: string;
       token: string;
+      /** The room whose service the window shows; absent: the first. */
+      room?: string;
       width: number;
       height: number;
       testMode: boolean;

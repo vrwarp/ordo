@@ -12,6 +12,8 @@ export type LinkInit = Extract<MainToLink, { t: 'init' }>;
 export function linkInit(o: {
   outputId: string;
   token: string;
+  /** The room in the window's address (design/39 §4). */
+  room?: string | undefined;
   width: number;
   height: number;
   testMode: boolean;
@@ -33,6 +35,7 @@ export function linkInit(o: {
     t: 'init',
     outputId: o.outputId,
     token: o.token,
+    ...(o.room ? { room: o.room } : {}),
     width: o.width,
     height: o.height,
     testMode: o.testMode,

@@ -252,6 +252,9 @@ const FolderBody = FolderSchema.extend(Meta).strict();
 const SongselectBody = z
   .object({ text: z.string().max(1_000_000), title: z.string().max(300).optional() })
   .strict();
+const AloneBody = z
+  .object({ playlistId: z.string().max(200), name: z.string().max(500), at: z.number().finite() })
+  .partial();
 const LiveEventsBody = z.object({ id: z.string().max(200).optional(), event: z.unknown() }).strict();
 /**
  * 'Show PowerPoint picture' (`PptxReferencePayload.showPicture`): the slides switched to the picture once it
@@ -437,6 +440,8 @@ export type LiveApiCtx = {
    * has the records; an empty list when it does not answer.
    */
   seenOf(v: Viewer, decks: readonly string[]): Promise<readonly string[]>;
+  /** A computer runs a service of this room by itself, or does no longer (design/39 §8). */
+  setAlone?(what: { playlistId?: string; name: string; at?: number } | undefined): void;
   /** Extra fields for GET /health (process supervision state). */
   healthExtra?(): Record<string, unknown>;
 };
@@ -809,6 +814,11 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
       return submit(req, b.event, b.id);
     }
     return submit(req, body, undefined);
+  });
+  route('POST', '/live/alone', 'operate', 'full', 'booth', async (req) => {
+    const { name, ...b } = validate(AloneBody, req.body ?? {});
+    ctx.setAlone?.(name === undefined ? undefined : { ...b, name });
+    return { ok: true };
   });
   route('POST', '/actions', 'operate', 'full', 'booth', async (req) => {
     const a = validate(ActionBody, req.body);

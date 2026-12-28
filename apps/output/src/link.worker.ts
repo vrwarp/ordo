@@ -54,6 +54,7 @@ function init(m: Extract<MainToLink, { t: 'init' }>): void {
     appVersion: APP_VERSION,
     outputId: m.outputId,
     token: m.token,
+    room: m.room,
     fallback,
     ...(m.show ? { hubless: true } : {}),
   });

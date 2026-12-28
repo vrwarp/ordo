@@ -1,5 +1,5 @@
 import { mergeById } from '@ordo/domain';
-import type { Settings } from '@ordo/protocol';
+import type { Settings, SettingsKey } from '@ordo/protocol';
 import { create } from 'zustand';
 import { same } from '../lib/jsonEqual.ts';
 import { journalPut, journalRemove } from './draftJournal.ts';
@@ -7,7 +7,7 @@ import { saveSettings, useLibrary } from './library.ts';
 import { errorText, toast } from './toasts.ts';
 import { removeUnsaved, upsertUnsaved } from './unsaved.ts';
 
-export type SettingsEntry<K extends keyof Settings = keyof Settings> = {
+export type SettingsEntry<K extends SettingsKey = SettingsKey> = {
   key: K;
   base: Settings[K];
   draft: Settings[K];
@@ -17,12 +17,12 @@ export type SettingsEntry<K extends keyof Settings = keyof Settings> = {
 };
 
 type SettingsDraftState = {
-  entries: Partial<{ [K in keyof Settings]: SettingsEntry<K> }>;
+  entries: Partial<{ [K in SettingsKey]: SettingsEntry<K> }>;
 };
 
 export const useSettingsDraftStore = create<SettingsDraftState>(() => ({ entries: {} }));
 
-const DEFAULT_PAGE: Record<keyof Settings, string> = {
+const DEFAULT_PAGE: Record<SettingsKey, string> = {
   outputs: 'outputs',
   looks: 'looks',
   audio: 'audio',
@@ -46,11 +46,11 @@ export const PAGE_LABELS: Record<string, string> = {
   pins: 'PINs and phones settings',
 };
 
-function labelFor(key: keyof Settings, page: string): string {
+function labelFor(key: SettingsKey, page: string): string {
   return PAGE_LABELS[page] ?? PAGE_LABELS[DEFAULT_PAGE[key]] ?? `${key} settings`;
 }
 
-function syncRegistry<K extends keyof Settings>(entry: SettingsEntry<K> | undefined, key: K): void {
+function syncRegistry<K extends SettingsKey>(entry: SettingsEntry<K> | undefined, key: K): void {
   const regKey = `settings:${key}`;
   if (!entry?.dirty) {
     removeUnsaved(regKey);
@@ -79,7 +79,7 @@ function syncRegistry<K extends keyof Settings>(entry: SettingsEntry<K> | undefi
   });
 }
 
-export function setSettingsDraft<K extends keyof Settings>(
+export function setSettingsDraft<K extends SettingsKey>(
   key: K,
   next: Settings[K] | ((prev: Settings[K]) => Settings[K]),
   page?: string,
@@ -115,7 +115,7 @@ export function setSettingsDraft<K extends keyof Settings>(
   syncRegistry(entry, key);
 }
 
-export async function saveSettingsDraft<K extends keyof Settings>(key: K, quiet = false): Promise<boolean> {
+export async function saveSettingsDraft<K extends SettingsKey>(key: K, quiet = false): Promise<boolean> {
   const st = useSettingsDraftStore.getState().entries[key] as SettingsEntry<K> | undefined;
   const remote = useLibrary.getState().data.settings[key];
   const value = st?.draft ?? remote;
@@ -199,7 +199,7 @@ export async function saveScreensDraft(): Promise<boolean> {
  * Save a few fields of one settings document at once: a switch outside its page's Save (mute, the MIDI switch, the
  * default theme). They go into an open draft of the document too, whatever it held for them.
  */
-export async function saveSettingsFields<K extends keyof Settings>(
+export async function saveSettingsFields<K extends SettingsKey>(
   key: K,
   patch: Partial<Settings[K]>,
 ): Promise<void> {
@@ -208,7 +208,7 @@ export async function saveSettingsFields<K extends keyof Settings>(
   if (entry?.dirty) setSettingsDraft(key, { ...entry.draft, ...patch }, entry.page);
 }
 
-export function revertSettingsDraft<K extends keyof Settings>(key: K): void {
+export function revertSettingsDraft<K extends SettingsKey>(key: K): void {
   useSettingsDraftStore.setState((s) => {
     if (!(key in s.entries)) return s;
     const entries = { ...s.entries };
@@ -218,7 +218,7 @@ export function revertSettingsDraft<K extends keyof Settings>(key: K): void {
   syncRegistry(undefined, key);
 }
 
-export function restoreSettingsDraftFromJournal<K extends keyof Settings>(
+export function restoreSettingsDraftFromJournal<K extends SettingsKey>(
   key: K,
   base: Settings[K],
   draft: Settings[K],
@@ -245,7 +245,7 @@ export function restoreSettingsDraftFromJournal<K extends keyof Settings>(
 }
 
 export function resetSettingsDraftsForTests(): void {
-  for (const k of Object.keys(useSettingsDraftStore.getState().entries) as (keyof Settings)[]) {
+  for (const k of Object.keys(useSettingsDraftStore.getState().entries) as SettingsKey[]) {
     removeUnsaved(`settings:${k}`);
     journalRemove(`settings:${k}`);
   }
@@ -261,7 +261,7 @@ export function dirtySettingsPagesSnapshot(
   remote: Settings = useLibrary.getState().data.settings,
 ): Set<string> {
   const out = new Set<string>();
-  for (const key of Object.keys(entries) as (keyof Settings)[]) {
+  for (const key of Object.keys(entries) as SettingsKey[]) {
     const e = entries[key];
     if (!e?.dirty) continue;
     if (key === 'surfaces') {
@@ -298,7 +298,7 @@ export function dirtySettingsPagesSnapshot(
 useLibrary.subscribe((st, prev) => {
   if (st.data.settings === prev.data.settings) return;
   const entries = useSettingsDraftStore.getState().entries;
-  for (const key of Object.keys(entries) as (keyof Settings)[]) {
+  for (const key of Object.keys(entries) as SettingsKey[]) {
     const e = entries[key];
     if (!e?.dirty || e.saving) continue;
     const remote = st.data.settings[key];

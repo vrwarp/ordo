@@ -1,9 +1,12 @@
+import { MAIN_ROOM } from '@ordo/domain';
 import {
   API_PREFIX,
   type ApiError,
+  COOKIE_ROOM,
   HEADER_APP,
   HEADER_CLIENT,
   HEADER_PERSON,
+  HEADER_ROOM,
   type OrdoApp,
 } from '@ordo/protocol';
 
@@ -51,12 +54,26 @@ let person: string | undefined;
 export function setApiPerson(id: string | undefined): void {
   person = id;
 }
+let room: string | undefined;
+/**
+ * The room this page or worker is in (design/39 §4). The first room is what a request without one is for, so it is not named.
+ * A picture's address names none; a page sets a cookie for those.
+ */
+export function setApiRoom(id: string | undefined): void {
+  const was = room;
+  room = id === MAIN_ROOM ? undefined : id || undefined;
+  if (typeof document === 'undefined' || (!room && !was)) return;
+  // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is not in every browser ordo runs in
+  document.cookie = `${COOKIE_ROOM}=${room ?? ''}; path=/; SameSite=Lax${room ? '' : '; Max-Age=0'}`;
+}
+export const apiRoom = (): string | undefined => room;
 /** The headers every request of an app carries, for the few that do not go through `api` (an upload's chunks). */
 export function appHeaders(): Record<string, string> {
   return {
     [HEADER_CLIENT]: '1',
     ...(app ? { [HEADER_APP]: app } : {}),
     ...(person ? { [HEADER_PERSON]: person } : {}),
+    ...(room ? { [HEADER_ROOM]: room } : {}),
   };
 }
 
@@ -66,7 +83,8 @@ export function appHeaders(): Record<string, string> {
  */
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  for (const [k, v] of Object.entries(appHeaders())) headers.set(k, v);
+  // A header the caller gives stands: a request may be for another room than the page's.
+  for (const [k, v] of Object.entries(appHeaders())) if (!headers.has(k)) headers.set(k, v);
   if (authToken) headers.set('x-ordo-token', authToken);
   let body = init.body;
   if (init.json !== undefined) {

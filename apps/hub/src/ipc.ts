@@ -37,6 +37,8 @@ export type LocksMsg = {
   /** The playlist's name and when it went live, for the other rooms (`LivesMsg`). */
   name?: string;
   at?: number;
+  /** A service this room's computer runs by itself: only named, nothing is held for it. */
+  alone?: { playlistId?: string; name: string; at?: number };
   /** The font ids the frozen live copy draws with (absent from an older live process: none locked). */
   fonts?: string[];
 };

@@ -56,6 +56,7 @@ function init(m: Extract<MainToLink, { t: 'init' }>): void {
     outputId: m.outputId,
     ...(m.view ? { view: m.view } : {}),
     token: m.token,
+    room: m.room,
     fallback,
   });
   let store: FileStore;

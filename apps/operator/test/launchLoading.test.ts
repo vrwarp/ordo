@@ -35,7 +35,7 @@ function controller() {
   return {
     role: 'operate',
     hooks: {},
-    core: { attachBroadcast: vi.fn(), attachWindow: vi.fn(), detachWindow: vi.fn() },
+    core: { attachBroadcast: vi.fn(), attachWindow: vi.fn(), detachWindow: vi.fn(), setLaunched: vi.fn() },
   };
 }
 

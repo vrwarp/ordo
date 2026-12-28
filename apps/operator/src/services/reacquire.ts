@@ -3,6 +3,7 @@ import { settings } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { toast } from '../state/toasts.ts';
 import { log } from './log.ts';
+import { launchedEarlier } from '../state/launched.ts';
 import { outputWindows } from './outputs.ts';
 
 /**
@@ -144,24 +145,4 @@ export function reacquireOnGesture(): () => void {
     window.removeEventListener('pointerdown', handler, true);
     window.removeEventListener('keydown', handler, true);
   };
-}
-
-const LAUNCHED_KEY = 'ordo.outputsLaunched';
-
-/** Remember (per browser session) that this operator has output windows open, so a reload re-acquires them. */
-export function markLaunched(on: boolean): void {
-  try {
-    if (on) sessionStorage.setItem(LAUNCHED_KEY, '1');
-    else sessionStorage.removeItem(LAUNCHED_KEY);
-  } catch {
-    /* storage unavailable */
-  }
-}
-
-export function launchedEarlier(): boolean {
-  try {
-    return sessionStorage.getItem(LAUNCHED_KEY) === '1';
-  } catch {
-    return false;
-  }
 }

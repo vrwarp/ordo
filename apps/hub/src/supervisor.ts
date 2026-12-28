@@ -29,6 +29,7 @@
  * - Shutdown (SIGTERM/SIGINT): both children get SIGTERM, then SIGKILL after SHUTDOWN_MS.
  * - `<data>/supervisor.json` holds the current pids, states and restart counts (operators and chaos tests).
  */
+import type { RoomLive } from '@ordo/protocol';
 import { type ChildProcess, fork } from 'node:child_process';
 import { Socket } from 'node:net';
 import { randomBytes } from 'node:crypto';
@@ -475,7 +476,7 @@ export class Supervisor {
   /** What runs in each room, where there are several. */
   private sendLives(to?: Child): void {
     if (this.lives.length < 2) return;
-    const live = this.lives.flatMap(({ id, locks: l }) =>
+    const live = this.lives.flatMap<RoomLive>(({ id, locks: l }) =>
       l?.mode === 'live'
         ? [
             {
@@ -485,7 +486,9 @@ export class Supervisor {
               ...(l.at === undefined ? {} : { at: l.at }),
             },
           ]
-        : [],
+        : l?.alone
+          ? [{ room: id, ...l.alone, alone: true as const }]
+          : [],
     );
     if (to) this.send(to, { t: 'lives', live });
     else this.sendKind('live', { t: 'lives', live });

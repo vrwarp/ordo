@@ -6,7 +6,7 @@ import { FALLBACK_SILENCE_MS, FallbackClient } from './fallback.ts';
 import { LiveMirror } from './mirror.ts';
 import { clock } from './clock.ts';
 import { appEnv, operatorOrigin as defaultOperatorOrigin } from './env.ts';
-import { setApiToken } from './api.ts';
+import { setApiRoom, setApiToken } from './api.ts';
 import type { LibraryDelta } from '@ordo/protocol';
 import { demoWithoutHub } from './demo.ts';
 
@@ -94,6 +94,8 @@ export class OutputLink extends Emitter<{
     /** A Pulpit Lectern on the stage output's link (`HubConnectionOptions.view`). */
     view?: 'lectern';
     token?: string;
+    /** The room of the service it shows; by default the one in its address. */
+    room?: string;
     /** Never connect to the hub: the opener's bus is the only one (a show's audience window, design/31). */
     hubless?: boolean;
   }) {
@@ -103,6 +105,7 @@ export class OutputLink extends Emitter<{
     this.outputId = opts.outputId ?? env.outputId ?? 'unknown';
     this.token = opts.token ?? env.token ?? '';
     setApiToken(this.token);
+    setApiRoom(opts.room ?? env.room);
     this.hub =
       opts.hub ??
       new HubConnection({

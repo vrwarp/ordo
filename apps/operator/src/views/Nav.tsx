@@ -14,6 +14,7 @@ import type { Route } from '../lib/route.ts';
 import { useVenueLive, venueChip } from '../lib/venueLive.ts';
 import { isBooth, lockNow } from '../services/lock.ts';
 import { useLibrary } from '../state/library.ts';
+import { useRooms } from '../state/room.ts';
 import { useLive } from '../state/live.ts';
 import { useSession } from '../state/session.ts';
 import { guardedLogout } from '../state/signOut.ts';
@@ -27,6 +28,7 @@ import {
 } from '../state/unsaved.ts';
 import { navigate } from '../useRoute.ts';
 import { NavAccountButton } from './account/AccountButton.tsx';
+import { RoomButton } from './rooms/RoomPicker.tsx';
 import { OutputLamps } from './OutputLamps.tsx';
 
 /**
@@ -45,7 +47,16 @@ function LiveChip() {
   const venue = useVenueLive((s) => venueChip(s).text);
   // d/svc 9b (`LIVE_STALE_MARK_ON`): while the hub is not answering, the last known plan is marked as not current.
   const stale = useVenueLive((s) => venueChip(s).stale ?? '');
-  const text = own || venue;
+  // A church with rooms: what runs in each of them.
+  const rooms = useRooms();
+  const lives = useLive((s) => s.rooms);
+  const each = rooms
+    .flatMap((r) => {
+      const l = lives.find((x) => x.room === r.id);
+      return l ? [`${r.name}${l.name ? ` (${l.name})` : ''}`] : [];
+    })
+    .join(', ');
+  const text = each ? `Live now: ${each}` : own || venue;
   if (!text) return null;
   const marked = !own && stale;
   return (
@@ -420,6 +431,7 @@ export function Nav({
     <>
       <nav className="nav no-print">
         {brandElement}
+        {role === 'operate' && <RoomButton />}
         {cmdTrigger}
         <span className="nav-divider" aria-hidden="true" />
         {link('#/playlists', 'Playlists', 'playlists', route.name === 'playlists')}

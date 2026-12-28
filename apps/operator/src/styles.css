@@ -5088,3 +5088,29 @@ tr.rev-row-selected td {
 .ed-motion-head > b {
   font-variant-numeric: tabular-nums;
 }
+
+/* Rooms (design/39 §4): only a church with more than one has any of it. */
+.room-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 170px;
+  cursor: pointer;
+}
+.room-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  text-align: left;
+}
+.room-row.active {
+  border-color: var(--accent);
+}
+.nav-launch-lbl {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
