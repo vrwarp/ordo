@@ -5,48 +5,22 @@
  * another font keeps its own name, and the message says so.
  */
 import type { Font } from '@ordo/domain';
+import { fileTables } from '@ordo/importers/fonts/face.ts';
 import { fontKey } from './fontMatches.ts';
 
 /** Family, full name, PostScript name, typographic family. */
 const NAME_IDS: ReadonlySet<number> = new Set([1, 4, 6, 16]);
-/** As the hub's reader (`FONT_LIMITS`): past these a file is not a real font. */
-const MAX_TABLES = 256;
-const MAX_NAME_BYTES = 4 * 1024 * 1024;
 const MAX_NAME_RECORDS = 10_000;
 
 /** 'TeX Gyre Adventor', 'TeXGyreAdventor' and 'texgyre-adventor' are one name. */
 const bare = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
-const view = async (b: Blob) => new DataView(await b.arrayBuffer());
-
-/** The `name` table of a TTF, OTF or WOFF; undefined for any other file (a WOFF2's tables no browser unpacks). */
-async function nameTable(file: Blob): Promise<DataView | undefined> {
-  const head = await view(file.slice(0, 44 + MAX_TABLES * 20));
-  const sig = head.getUint32(0);
-  const woff = sig === 0x774f4646;
-  if (!woff && sig !== 0x00010000 && sig !== 0x4f54544f && sig !== 0x74727565) return undefined;
-  const [count, first, size] = woff ? [head.getUint16(12), 44, 20] : [head.getUint16(4), 12, 16];
-  if (count > MAX_TABLES) return undefined;
-  for (let at = first; at < first + count * size; at += size) {
-    if (head.getUint32(at) !== 0x6e616d65) continue;
-    const from = head.getUint32(at + (woff ? 4 : 8));
-    const stored = head.getUint32(at + (woff ? 8 : 12));
-    const length = head.getUint32(at + 12);
-    if (Math.max(stored, length) > MAX_NAME_BYTES) return undefined;
-    const data = file.slice(from, from + stored);
-    if (stored >= length) return view(data);
-    return new DataView(
-      await new Response(data.stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer(),
-    );
-  }
-  return undefined;
-}
-
 /** Every name a font file gives itself, in all its languages; none when it cannot be read. */
 export async function fontFileNames(file: Blob): Promise<string[]> {
   try {
-    const t = await nameTable(file);
-    if (!t) return [];
+    const table = (await fileTables(file, ['name']))?.get('name');
+    if (!table) return [];
+    const t = new DataView(table.buffer, table.byteOffset, table.byteLength);
     const count = t.getUint16(2);
     const strings = t.getUint16(4);
     if (count > MAX_NAME_RECORDS) return [];

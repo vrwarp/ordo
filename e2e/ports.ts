@@ -535,6 +535,7 @@ export const PORT_TABLE = {
     what: '2k the network, 2k+1 hub',
   },
   'venue-home': { offset: 857, count: 8, spec: 'venue-home.spec.ts', what: '2k the network, 2k+1 hub' },
+  'venue-files': { offset: 897, count: 6, spec: 'venue-files.spec.ts', what: '2k the network, 2k+1 hub' },
   journeys: { offset: 865, count: 32, spec: 'journeys.spec.ts', what: '2k the network, 2k+1 hub' },
 } as const satisfies Record<string, Row>;
 

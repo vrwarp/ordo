@@ -94,6 +94,9 @@ export type Began = {
   /** By `presentation slide object`: the words that were there before each fix made here. */
   was: Record<string, string[]>;
   items?: ItemState[];
+  /** The service's own id, and when it began: its record's (design/40 step 11). None: the hub began it. */
+  id?: string;
+  at?: number;
 };
 /** A service that ended here: what it showed at the end, with every fix made. */
 export type EndedHere = { snap: ResolvedPlaylist; began: Began; taken?: Taken };
@@ -675,7 +678,7 @@ export class LiveCore {
 
   private beginHere(): void {
     const items = this.local.resolved?.playlist.items.map(itemStateOf);
-    this.began = { was: {}, ...(items ? { items } : {}) };
+    this.began = { was: {}, ...(items ? { items } : {}), id: this.deps.newId(), at: this.now() };
   }
 
   /** What a box says before it is fixed: the words may be in the library by then, from the hub or from here. */

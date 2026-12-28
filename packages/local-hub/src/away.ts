@@ -14,7 +14,7 @@ export const AWAY_CAPABILITIES: HubCapabilities = {
   prerender: { state: 'off' },
 };
 
-/** It changes decks, playlists, pictures and videos, imports, and looks up the Bible that comes with ordo. */
+/** It changes decks, playlists, pictures, videos and fonts, imports, and looks up the Bible that comes with ordo. */
 const AWAY: readonly RegExp[] = [
   /^(GET|PUT|DELETE) \/presentations\/[^/]+$/,
   /^(GET|POST) \/presentations(\/[^/]+\/editing)?$/,
@@ -22,6 +22,9 @@ const AWAY: readonly RegExp[] = [
   /^(GET|POST) \/playlists$/,
   /^(GET|PUT|DELETE) \/media\/[^/]+$/,
   /^(GET|POST) \/media$/,
+  /^GET \/fonts$/,
+  /^POST \/fonts\/upload$/,
+  /^DELETE \/fonts\/[^/]+$/,
   /^POST \/import\/(songselect|pro7|document)$/,
   /^GET \/jobs(\/[^/]+)?$/,
   /^GET \/capabilities$/,

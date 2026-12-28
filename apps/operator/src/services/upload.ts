@@ -325,6 +325,9 @@ async function sendMedia(
     if (signal?.aborted) throw new ApiFailure(0, 'aborted', 'Upload canceled');
     if (prepared) file = prepared;
   }
+  const kind = fileKind(file);
+  if (file === rawFile && !demoWithoutHub() && hubAway() && (kind === 'video' || kind === 'audio'))
+    file = await (await import('./clipHere.ts')).clipHere(file, kind);
   report('uploading', 0);
   if (opts.generated || opts.countdown || !usesResumableUpload(file.size)) {
     const raster = opts.countdown?.base ?? (isSvgFile(file) ? await rasterize(file) : undefined);

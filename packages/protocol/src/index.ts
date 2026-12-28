@@ -1,12 +1,5 @@
 import { z } from 'zod';
-import {
-  LiveCommand,
-  LiveEvent,
-  type LiveState,
-  type ResolvedPlaylist,
-  type TextClash,
-  Id,
-} from '@ordo/domain';
+import { LiveCommand, LiveEvent, type LiveState, ResolvedPlaylist, type TextClash, Id } from '@ordo/domain';
 import { OrdoApp } from './account-names.ts';
 import type { ItemAccess } from './accounts.ts';
 
@@ -290,6 +283,16 @@ export type LeftOutTexts = {
   texts: TextClash[];
 };
 export type ServiceFixesRes = { left: LeftOutTexts[] };
+/** A service that a computer ran by itself, for the hub's list (design/40 step 11). `copy`: what it showed at the end. */
+export const HeldService = z
+  .object({
+    id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+    startedAt: z.number().int().positive(),
+    endedAt: z.number().int().positive(),
+    copy: ResolvedPlaylist,
+  })
+  .strict();
+export type HeldService = z.infer<typeof HeldService>;
 /** The answer to `live.endTaken`. `ended`: it is over; `other`: it was already; `used`: somebody used it since. */
 export type LiveEndedMsg = { t: 'live.ended'; v: 1; service: string; result: 'ended' | 'other' | 'used' };
 export type LiveAck = { t: 'live.ack'; v: 1; id: string; seq?: number; rejected?: string };

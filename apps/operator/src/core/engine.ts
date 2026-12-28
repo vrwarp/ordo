@@ -98,6 +98,7 @@ import {
   oldFixes,
   openSave,
   type SavedHere,
+  type RecordChange,
   type Waiting,
   WaitingList,
   withWaiting,
@@ -1583,12 +1584,18 @@ export class CoreEngine {
    */
   private keptHere(op: LibOp): boolean {
     if (op.k === 'settings') return false;
-    const what = (['presentation', 'playlist', 'media'] as const).find((w) => listOf(w) === op.key);
+    const what = (['presentation', 'playlist', 'media', 'font'] as const).find((w) => listOf(w) === op.key);
     if (!what) return false;
     if (op.k === 'upsert') return !!openSave(this.waiting.list, what, op.entity.id);
     const { id } = op;
     if (openSave(this.waiting.list, what, id))
-      void this.waiting.update((l) => l.filter((w) => !(isSave(w) && w.what === what && w.entity.id === id)));
+      void this.waiting.update((l) =>
+        l.filter(
+          (w) =>
+            !isSave(w) ||
+            !((w.what === what && w.entity.id === id) || (w.what === 'font' && w.entity.scope === id)),
+        ),
+      );
     return false;
   }
 
@@ -1606,13 +1613,14 @@ export class CoreEngine {
     const { data } = this;
     const at = <T extends { id: string; rev: number }>(list: readonly T[], id: string, rev: number) =>
       list.find((x) => x.id === id && x.rev === rev);
+    const service = taken?.service ?? began.id;
     const fixes = liveFixesOf(snap, {
       playlist: at(data.playlists, snap.playlist.id, snap.playlist.rev),
       deck: (id) => at(data.presentations, id, snap.presentations[id]?.rev ?? -1),
     });
     const full = fixes && {
       ...fixes,
-      ...(taken ? { service: taken.service } : {}),
+      ...(service ? { service } : {}),
       ...(fixes.playlist
         ? { playlist: { ...fixes.playlist, ...(began.items ? { was: [began.items] } : {}) } }
         : {}),
@@ -1625,9 +1633,23 @@ export class CoreEngine {
       })),
     };
     const now = this.now();
-    if (!full && !taken) return;
+    const room = this.room ? { room: this.room } : {};
+    const record: RecordChange[] = service
+      ? [
+          {
+            id: newId(),
+            at: now,
+            state: 'waiting',
+            kind: 'record',
+            title: snap.playlist.name,
+            ...room,
+            record: { id: service, startedAt: began.at ?? now, endedAt: now, copy: snap },
+          },
+        ]
+      : [];
+    if (!full && !taken && !service) return;
     void this.waiting.update((l, id) => {
-      const next = full ? addedFixes(l, full, this.titleOf, now, id) : l;
+      const next = [...(full ? addedFixes(l, full, this.titleOf, now, id) : l), ...record];
       return taken
         ? [
             ...next,
@@ -1637,7 +1659,7 @@ export class CoreEngine {
               state: 'waiting',
               kind: 'ended',
               title: snap.playlist.name,
-              ...(this.room ? { room: this.room } : {}),
+              ...room,
               ...taken,
             },
           ]

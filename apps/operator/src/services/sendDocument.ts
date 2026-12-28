@@ -61,7 +61,7 @@ async function send(f: File, sent: Sending, away: boolean): Promise<Job> {
       // B2: moving heavy slides kept whole too when the hub says so (its last answer; unknown is no).
       moving: liftsAnchors(o.caps),
       // C4: the deck's embedded faces decoded here too when the hub says so (its last answer; unknown is no).
-      embeddedFonts: decodesFontsHere(o.caps),
+      embeddedFonts: alone || decodesFontsHere(o.caps),
       fonts: o.fonts,
       live: o.live && !alone,
       // Nobody else makes the clips ready there.
@@ -69,11 +69,17 @@ async function send(f: File, sent: Sending, away: boolean): Promise<Job> {
       onProgress: (pct: number) => o.onProgress('Reading', pct * 0.5),
     };
     // Part of the upload: a booth computer that locked itself meanwhile would refuse the file.
-    const parsed = await whileUploading(() => clientScene(read));
+    // Without a hub, a font that cannot be read is one that is missing, and not a deck that is.
+    const parsed = await whileUploading(
+      async () =>
+        (await clientScene(read)) ??
+        (alone ? await clientScene({ ...read, embeddedFonts: false }) : undefined),
+    );
     if (parsed) fd.append('clientScene', parsed.scene, 'scene.json');
     if (parsed?.clips) {
       fd.append('clips', JSON.stringify(parsed.clips.map((c) => ({ key: c.key, try: c.try }))));
       for (const c of parsed.clips) if (c.file) fd.append(`clip:${c.key}`, c.file);
+      for (const [hash, file] of parsed.fonts ?? []) fd.append(`font:${hash}`, file);
     }
     o.onProgress('Uploading', 0.5);
   }

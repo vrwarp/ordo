@@ -1,6 +1,7 @@
 import { brotliDecompressSync, inflateSync } from 'node:zlib';
+import { type FontFace, faceOfTables } from '@ordo/importers/fonts/face.ts';
 
-export type FontFace = { family: string; weight: number; style: 'normal' | 'italic'; fullName?: string };
+export { type FontFace, faceFromFilename, readNames } from '@ordo/importers/fonts/face.ts';
 
 const WOFF2_TAGS = [
   'cmap',
@@ -245,108 +246,5 @@ function tablesOf(
   return out;
 }
 
-function decodeName(raw: Buffer, platform: number): string {
-  if (platform === 0 || platform === 3) {
-    let s = '';
-    for (let i = 0; i + 1 < raw.length; i += 2) s += String.fromCharCode(raw.readUInt16BE(i));
-    return s;
-  }
-  return raw.toString('latin1');
-}
-
-/** name table: id → best string (Windows English first, then Unicode, then Mac). */
-export function readNames(name: Buffer): Map<number, string> {
-  const count = name.readUInt16BE(2);
-  if (count > FONT_LIMITS.maxNameRecords) throw new Error(`font name table has ${count} records`);
-  const strOff = name.readUInt16BE(4);
-  const best = new Map<number, { score: number; value: string }>();
-  for (let i = 0; i < count; i++) {
-    const r = 6 + i * 12;
-    const platform = name.readUInt16BE(r);
-    const lang = name.readUInt16BE(r + 4);
-    const id = name.readUInt16BE(r + 6);
-    const len = name.readUInt16BE(r + 8);
-    const off = name.readUInt16BE(r + 10);
-    const score =
-      platform === 3 && lang === 0x409
-        ? 4
-        : platform === 3
-          ? 3
-          : platform === 0
-            ? 2
-            : platform === 1 && lang === 0
-              ? 1
-              : 0;
-    const cur = best.get(id);
-    if (cur && cur.score >= score) continue;
-    const raw = name.subarray(strOff + off, strOff + off + len);
-    const value = decodeName(raw, platform).replace(/\0/g, '').trim();
-    if (value) best.set(id, { score, value });
-  }
-  return new Map([...best].map(([k, v]) => [k, v.value]));
-}
-
-const WEIGHT_WORDS: [RegExp, number][] = [
-  [/hairline|thin/i, 100],
-  [/extra[- ]?light|ultra[- ]?light/i, 200],
-  [/light/i, 300],
-  [/medium/i, 500],
-  [/semi[- ]?bold|demi[- ]?bold/i, 600],
-  [/extra[- ]?bold|ultra[- ]?bold/i, 800],
-  [/black|heavy/i, 900],
-  [/bold/i, 700],
-];
-
-export function weightFromName(s: string): number {
-  for (const [re, w] of WEIGHT_WORDS) if (re.test(s)) return w;
-  return 400;
-}
-
 /** Read family, weight and style from a font file. Throws if the tables are unreadable. */
-export function readFontFace(buf: Uint8Array): FontFace {
-  const tables = fontTables(buf);
-  const name = tables.get('name');
-  if (!name) throw new Error('font has no name table');
-  const names = readNames(name);
-  const family = names.get(16) ?? names.get(1);
-  if (!family) throw new Error('font has no family name');
-  const sub = names.get(17) ?? names.get(2) ?? '';
-  let weight = weightFromName(sub);
-  let italic = /italic|oblique/i.test(sub);
-  const os2 = tables.get('OS/2');
-  if (os2 && os2.length >= 64) {
-    const w = os2.readUInt16BE(4);
-    if (w >= 1 && w <= 1000) weight = w < 10 ? w * 100 : w;
-    const fsSel = os2.readUInt16BE(62);
-    italic = italic || (fsSel & 1) === 1 || (fsSel & 0x200) === 0x200;
-  } else {
-    const head = tables.get('head');
-    if (head && head.length >= 46) {
-      const mac = head.readUInt16BE(44);
-      if (mac & 1) weight = Math.max(weight, 700);
-      if (mac & 2) italic = true;
-    }
-  }
-  return {
-    family,
-    weight: Math.round(weight / 100) * 100 || 400,
-    style: italic ? 'italic' : 'normal',
-    fullName: names.get(4),
-  };
-}
-
-/** Best-effort family/weight/style from a filename such as `OpenSans-SemiBoldItalic.woff2`. */
-export function faceFromFilename(filename: string): FontFace {
-  const base = (filename.split(/[\\/]/).pop() ?? filename).replace(/\.[a-z0-9]+$/i, '');
-  const [fam, styleRaw = ''] = base.split(/[-_](?=[^-_]*$)/);
-  const styleWord = styleRaw || '';
-  const family = (fam ?? base)
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .replace(/[_-]+/g, ' ')
-    .trim();
-  return {
-    family: family || base,
-    weight: weightFromName(styleWord),
-    style: /italic|oblique/i.test(styleWord) ? 'italic' : 'normal',
-  };
-}
+export const readFontFace = (buf: Uint8Array): FontFace => faceOfTables(fontTables(buf));

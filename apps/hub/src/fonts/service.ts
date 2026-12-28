@@ -1,5 +1,5 @@
-import { dropScopedFaces } from '../pptx/embeddedFonts.ts';
-import { readFile } from 'node:fs/promises';
+import { dropScopedFaces, importEmbeddedFonts } from '../pptx/embeddedFonts.ts';
+import { readFile, rm } from 'node:fs/promises';
 import { type Font, matchComplete, matchFor } from '@ordo/domain';
 import { FONT_MATCH_JOB, FONTS_LIVE_MESSAGE, type FontMatchesRes } from '@ordo/protocol';
 import type { Logger } from 'pino';
@@ -81,6 +81,7 @@ export class FontService {
     this.releaseMs = releaseMs;
     jobs.register<{ family: string }>('font-google', (ctx) => this.googleJob(ctx));
     jobs.register<{ family: string }>(FONT_MATCH_JOB, (ctx) => this.matchJob(ctx));
+    jobs.register<{ deck: string; fileId: string }>('font-deck', (ctx) => this.deckJob(ctx));
     this.bundled = cfg.fontsDir ? this.registerBundled(cfg.fontsDir) : Promise.resolve(undefined);
     this.orphansDropped = this.dropOrphanScoped();
     this.relabelGoogle();
@@ -410,6 +411,34 @@ export class FontService {
     }
     if (made.length) this.lib.emit(made.map((f) => ({ kind: 'font' as const, id: f.id, entity: f })));
     return made.length;
+  }
+
+  /** The fonts in the PowerPoint of a deck that was imported while the hub was away (design/40 step 10). */
+  queueDeckFonts(deck: string, fileId: string): void {
+    if (this.cfg.embeddedFonts?.on && !this.lib.scopedFonts(deck).length)
+      this.jobs.enqueue('font-deck', { deck, fileId }, 'light');
+  }
+
+  private async deckJob(ctx: JobCtx<{ deck: string; fileId: string }>): Promise<{ fonts: number }> {
+    const { deck, fileId } = ctx.payload;
+    const file = this.lib.getFile(fileId);
+    if (!file || !this.lib.presentations.has(deck)) return { fonts: 0 };
+    const scratch = await this.store.tmpDir();
+    try {
+      const made = await importEmbeddedFonts({
+        deck: this.store.abs(file.path),
+        scratch,
+        presentationId: deck,
+        lib: this.lib,
+        store: this.store,
+        pool: cpuPool(),
+        signal: ctx.signal,
+        log: (_level, line) => ctx.log(line),
+      });
+      return { fonts: made.length };
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
   }
 
   queueGoogle(family: string) {

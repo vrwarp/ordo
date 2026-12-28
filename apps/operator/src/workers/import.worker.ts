@@ -9,6 +9,7 @@
 import { loadDeckFaces, type FaceFile } from '@ordo/importers/pptx-faces.ts';
 import { type ClipTry, clipUses } from '@ordo/importers/pptx-clips.ts';
 import { parsePptxScene, PPTX_CLIENT_LIMITS, type PptxSceneParse } from '@ordo/importers/pptx-client.ts';
+import { sha256Hex } from '@ordo/importers/sha256.ts';
 import { fontDecodeClient } from './fontDecodeClient.ts';
 
 export type ImportIn = {
@@ -33,14 +34,25 @@ export type ImportIn = {
    */
   clips?: { convert: boolean };
 };
+/** One file by itself: a video or sound somebody adds. */
+export type ClipIn = { t: 'clip'; file: Blob; kind: 'video' | 'audio'; convert: boolean };
+export type ClipOut = { t: 'clip'; clip: { try: ClipTry; file?: Blob } };
 /** One clip as this browser found it, by `clipKey`; `file`: what was made of it. */
 export type TriedClip = { key: string; try: ClipTry; file?: Blob };
 export type ImportOut =
   | { t: 'progress'; pct: number }
-  | { t: 'done'; scene: ArrayBuffer; ms: number; slides: number; clips?: TriedClip[] }
+  | {
+      t: 'done';
+      scene: ArrayBuffer;
+      ms: number;
+      slides: number;
+      clips?: TriedClip[];
+      /** With `clips`: the deck's own fonts, by the hash the scene names each with. */
+      fonts?: [hash: string, file: Blob][];
+    }
   | { t: 'error'; message: string };
 
-const post = (m: ImportOut, transfer: Transferable[] = []) =>
+const post = (m: ImportOut | ClipOut, transfer: Transferable[] = []) =>
   (self as unknown as DedicatedWorkerGlobalScope).postMessage(m, transfer);
 
 /** A face file fetched from the hub, or undefined when it cannot be (the face is then missing). */
@@ -69,12 +81,27 @@ async function tried(parse: PptxSceneParse, o: { convert: boolean }): Promise<Tr
   return out;
 }
 
-self.onmessage = async (ev: MessageEvent<ImportIn>) => {
+self.onmessage = async (ev: MessageEvent<ImportIn | ClipIn>) => {
   const m = ev.data;
+  if (m?.t === 'clip') {
+    const { tryClip } = await import('./clipTry.ts');
+    post({ t: 'clip', clip: await tryClip(m.file, m) });
+    return;
+  }
   if (!m || m.t !== 'parse') return;
   // C4: the decode worker's client; it starts the worker only for a deck that lists embedded faces.
   const fonts = m.embeddedFonts === true ? fontDecodeClient() : undefined;
   try {
+    const own = new Map<string, Blob>();
+    // Nobody else reads the deck's fonts where nobody else makes its clips ready.
+    const decode =
+      fonts && m.clips
+        ? async (buf: Uint8Array, part: string) => {
+            const out = await fonts.decode(buf, part);
+            if ('ttf' in out) own.set(sha256Hex(out.ttf), new Blob([out.ttf as Uint8Array<ArrayBuffer>]));
+            return out;
+          }
+        : fonts?.decode;
     const parse = await parsePptxScene(
       m.file,
       {
@@ -83,7 +110,7 @@ self.onmessage = async (ev: MessageEvent<ImportIn>) => {
         ...(m.wholeSlides === true ? { wholeSlides: true } : {}),
         ...(m.wholeSlides === true && m.moving === true ? { moving: true } : {}),
         loadFaces: (parts, deckFaces) => loadDeckFaces(parts, [...(deckFaces ?? []), ...m.faces], fetchFace),
-        ...(fonts ? { embeddedFonts: { decode: fonts.decode } } : {}),
+        ...(decode ? { embeddedFonts: { decode } } : {}),
       },
       (pct) => post({ t: 'progress', pct: m.clips ? pct * 0.6 : pct }),
     );
@@ -96,7 +123,7 @@ self.onmessage = async (ev: MessageEvent<ImportIn>) => {
         scene: buf,
         ms: Math.round(parse.ms),
         slides: parse.scene.listed.length,
-        ...(clips ? { clips } : {}),
+        ...(clips ? { clips, fonts: [...own] } : {}),
       },
       [buf],
     );

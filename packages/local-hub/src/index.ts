@@ -55,6 +55,7 @@ import { clipKey } from '@ordo/pptx-scene/media.ts';
 import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import { initialState } from '@ordo/live-state';
 import { answersAway, AWAY_CAPABILITIES } from './away.ts';
+import { faceOfFile } from '@ordo/importers/fonts/face.ts';
 import { pro7FontReport } from './pro7Fonts.ts';
 import {
   type HubCapabilities,
@@ -553,7 +554,10 @@ async function importDocumentUpload(file: File, form: FormData): Promise<Job> {
   const clips = new Map<string, Media>();
   const parsed = await assemblePptxScene(parse, file, {
     fileName: file.name,
-    libraryFamilies: l.fonts.map((f) => f.family),
+    libraryFamilies: [
+      ...(l.fonts as Font[]).filter((f) => !f.scope).map((f) => f.family),
+      ...(parse.scene.embeddedFaces ?? []).filter((e) => form.has(`font:${e.hash}`)).map((e) => e.family),
+    ],
     clips: (zip) => formClips(zip, form, clips),
   });
 
@@ -603,6 +607,22 @@ async function importDocumentUpload(file: File, form: FormData): Promise<Job> {
   // Store shape files (geometry and decoration files, by the SHA-256 the import core named them)
   for (const g of parsed.geoms) {
     await putFile(g.hash, new Blob([g.bytes as Uint8Array<ArrayBuffer>], { type: 'application/json' }));
+  }
+
+  // The deck's own fonts, as this browser read them for the slides (`import.worker.ts`).
+  let fonts = l.fonts as Font[];
+  for (const e of parse.scene.embeddedFaces ?? []) {
+    const file = form.get(`font:${e.hash}`);
+    if (!(file instanceof Blob)) continue;
+    const { family, weight, style, fsType, subset } = e;
+    const font = await storedFont(fonts, file, {
+      family,
+      weight,
+      style,
+      scope: parsed.presentation.id,
+      embed: { fsType, subset },
+    });
+    fonts = upsert(fonts, font);
   }
 
   // Store pictures and remap presentation media IDs
@@ -661,7 +681,7 @@ async function importDocumentUpload(file: File, form: FormData): Promise<Job> {
     createdAt: nowIso(),
     updatedAt: nowIso(),
   });
-  l = { ...l, media: mediaList, presentations: upsert(l.presentations, savedPres) };
+  l = { ...l, fonts, media: mediaList, presentations: upsert(l.presentations, savedPres) };
   await save(l);
 
   const slides = savedPres.sections.flatMap((s) => s.slides);
@@ -691,6 +711,33 @@ async function importDocumentUpload(file: File, form: FormData): Promise<Job> {
   };
 
   return saveJob(job('pptx-native', jobResult, parsed.log));
+}
+
+/** A font of this computer's: its file is kept, and it takes the place of the same face. */
+async function storedFont(
+  fonts: readonly Font[],
+  file: Blob,
+  f: Pick<Font, 'family' | 'weight' | 'style' | 'scope' | 'embed'>,
+): Promise<Font> {
+  const hash = await sha256(file);
+  const mime = { OTTO: 'font/otf', wOFF: 'font/woff', wOF2: 'font/woff2' }[await file.slice(0, 4).text()];
+  const type = mime ?? 'font/ttf';
+  await putFile(hash, new Blob([file], { type }));
+  const same = fonts.find(
+    (x) =>
+      x.source === 'upload' &&
+      x.scope === f.scope &&
+      x.family === f.family &&
+      x.weight === f.weight &&
+      x.style === f.style &&
+      !x.standIn,
+  );
+  return {
+    id: same?.id ?? newId(),
+    ...f,
+    file: { hash, bytes: file.size, mime: type, path: `files/${hash}` },
+    source: 'upload',
+  };
 }
 
 /** Takes these pictures out, and lists each on its slide as not drawn. Answers the numbers of those slides. */
@@ -1456,6 +1503,22 @@ export async function handle(req: Request): Promise<Res> {
         await save({ ...l, fonts: l.fonts.filter((x) => x.id !== seg[1]) });
         if (!env.isSeed(f.file.hash)) await deleteFile(f.file.hash);
         return noContent();
+      }
+      if (env.away && m === 'POST' && seg[1] === 'upload') {
+        const form = await req.formData();
+        const f = form.get('file');
+        if (!(f instanceof File)) return fail(400, 'bad_request', 'No font file in the upload');
+        const face = await faceOfFile(f, f.name);
+        if (!face) return fail(415, 'unsupported_font', `${f.name}: not a TTF, OTF, WOFF or WOFF2 font`);
+        const asked = form.get('family');
+        const family = (typeof asked === 'string' && asked.trim()) || face.family;
+        const font = await storedFont(l.fonts as Font[], f, {
+          family,
+          weight: face.weight,
+          style: face.style,
+        });
+        await save({ ...l, fonts: upsert(l.fonts as Font[], font) });
+        return json([font], 201);
       }
       return notInDemo('Adding fonts');
     }

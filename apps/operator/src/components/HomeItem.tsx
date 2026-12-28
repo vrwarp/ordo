@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DialogHost } from './DialogHost.tsx';
+import { isWork } from '../lib/isWork.ts';
 import { chunk } from '../pages.ts';
 import { useLive } from '../state/live.ts';
 
@@ -14,10 +15,10 @@ let lastSeen = Date.now() - 60_000;
 export function HomeItem() {
   const list = useLive((s) => s.changes);
   const [open, setOpen] = useState(false);
-  const waits = list.filter((w) => w.state === 'waiting').length;
+  const waits = list.filter((w) => w.state === 'waiting' && w.kind !== 'record').length;
   const asks = list.filter((w) => w.state === 'left-out').length;
   const [seen, setSeen] = useState(lastSeen);
-  const sent = list.filter((w) => w.state === 'confirmed' && w.kind !== 'ended' && w.at > seen).length;
+  const sent = list.filter((w) => w.state === 'confirmed' && isWork(w) && w.at > seen).length;
   const close = () => {
     setOpen(false);
     if (waits || asks) return;

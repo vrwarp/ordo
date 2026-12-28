@@ -36,7 +36,7 @@ function browserPids(profile: string): number[] {
 }
 
 /** A file as its contents: with a second laptop open, Playwright gives the first one nothing for a path, and says nothing. */
-const contents = (file: string) => ({
+export const contents = (file: string) => ({
   name: basename(file),
   mimeType: 'application/octet-stream',
   buffer: readFileSync(file),

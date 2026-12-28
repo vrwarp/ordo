@@ -1,6 +1,7 @@
 import type { JsonStore } from '@ordo/cache';
 import {
   DEFAULT_THEME,
+  type Font,
   lyricSlide,
   type Media,
   type Playlist,
@@ -34,7 +35,9 @@ vi.mock('@ordo/client', async (orig) => ({
 }));
 const { ApiFailure } = await import('@ordo/client');
 const { emptyLibrary } = await import('../src/core/libraryStore.ts');
-const { addedFixes, addedSave, isSave, WaitingList, withWaiting } = await import('../src/core/waiting.ts');
+const { addedFixes, addedSave, forPage, isSave, WaitingList, withWaiting } = await import(
+  '../src/core/waiting.ts'
+);
 const { decided } = await import('../src/core/decide.ts');
 const { sendWaiting } = await import('../src/core/sendHome.ts');
 
@@ -284,6 +287,41 @@ describe('sending it to the hub', () => {
     await t.send();
     expect([hubs.title, ...words(hubs)]).toEqual(['Another title', 'ours', 'only ours']);
     expect(l.list.map((x) => x.state)).toEqual(['confirmed', 'confirmed']);
+    l.dispose();
+  });
+
+  it('sends a font under the name it has here; one of a PowerPoint stays until its deck has gone, and the hub reads it there', async () => {
+    const l = list();
+    const font = (id: string, scope?: string): Font => ({
+      id,
+      family: id,
+      weight: 700,
+      style: 'normal',
+      file: { hash: FILE, bytes: 1, mime: 'font/ttf', path: FILE },
+      source: 'upload',
+      ...(scope ? { scope } : {}),
+    });
+    await l.update((x) => addedSave(x, { what: 'font', entity: font('Stick') }, undefined, 1));
+    await l.update((x) => addedSave(x, { what: 'font', entity: font('Own', 'p') }, undefined, 1));
+    await save(l, deck('ours', 1));
+    expect(withWaiting(emptyLibrary(), l.list).fonts.map((f) => f.family)).toEqual(['Stick', 'Own']);
+    // Nobody has to hear of the deck's own.
+    expect(forPage(l.list).map((w) => w.title)).toEqual(['Stick', 'Song']);
+    answer = (c) => {
+      if (c.path.startsWith('/presentations')) throw new ApiFailure(0, 'network', 'gone');
+      return c.path === '/fonts/upload' ? [font('hub')] : { have: [] };
+    };
+    const t = sender(l);
+    await t.send();
+    expect(l.list.map((w) => [w.title, w.state])).toEqual([
+      ['Stick', 'confirmed'],
+      ['Own', 'waiting'],
+      ['Song', 'waiting'],
+    ]);
+    answer = (c) => c.json;
+    await t.send();
+    expect(l.list.every((w) => w.state === 'confirmed')).toBe(true);
+    expect(calls.filter((c) => c.path === '/fonts/upload')).toHaveLength(1);
     l.dispose();
   });
 

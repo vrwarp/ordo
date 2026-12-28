@@ -337,6 +337,17 @@ const ASKS: Record<string, Asks> = {
     ['general', 'looks'].map((k) => ({ path: `/settings/${k}/revisions` })),
   'POST /settings/:key/restore/:rev': () => [{ path: '/settings/general/restore/9999' }],
   // What was changed live in a deck that is not theirs: nothing is said and nothing is saved.
+  // A record of what a computer showed: what of it is private is left out when it is read (`GET /services/:id`).
+  'POST /services': (t) => [
+    {
+      json: {
+        id: 'held-1',
+        startedAt: 1,
+        endedAt: 2,
+        copy: { playlist: { id: t.deck, name: 'x', items: [] } },
+      },
+    },
+  ],
   'POST /service-fixes': (t) => [
     {
       json: {

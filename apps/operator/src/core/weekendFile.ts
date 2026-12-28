@@ -109,7 +109,7 @@ const parsedFolder = (f: { id: string; name: string }) => {
   return f;
 };
 
-const ENTITY = { presentation: Presentation, playlist: Playlist, media: Media };
+const ENTITY = { presentation: Presentation, playlist: Playlist, media: Media, font: Font };
 function parsedWaiting(w: Waiting): Waiting {
   if (typeof w.id !== 'string' || typeof w.at !== 'number' || typeof w.state !== 'string')
     throw new Error('id');

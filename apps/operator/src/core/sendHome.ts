@@ -1,12 +1,13 @@
 import { api, ApiFailure, appHeaders } from '@ordo/client';
-import type { Media, Playlist, PlaylistItem, Presentation } from '@ordo/domain';
-import { API_PREFIX, HEADER_CHANGE, type ServiceFixesRes } from '@ordo/protocol';
+import type { Font, Media, Playlist, PlaylistItem, Presentation } from '@ordo/domain';
+import { API_PREFIX, HEADER_CHANGE, HEADER_ROOM, type ServiceFixesRes } from '@ordo/protocol';
 import { same } from '../lib/jsonEqual.ts';
 import type { Clash } from './clash.ts';
 import {
   type FixesChange,
   isSave,
   openSave,
+  type RecordChange,
   type SaveChange,
   type SavedHere,
   type Waiting,
@@ -43,8 +44,9 @@ const never = (e: unknown): boolean => [400, 403, 413, 415, 422].includes(status
 /** Not sent now: no answer, or a service began. It keeps its place. */
 class Stopped extends Error {}
 
-const ORDER = { media: 0, presentation: 1, playlist: 2 } as const;
-const rank = (w: Waiting): number => (isSave(w) ? ORDER[w.what] : 3);
+const ORDER = { media: 0, font: 0, presentation: 1, playlist: 2 } as const;
+const rank = (w: Waiting): number =>
+  isSave(w) ? (w.what === 'font' && w.entity.scope ? 5 : ORDER[w.what]) : w.kind === 'record' ? 3 : 4;
 
 export async function sendWaiting(d: SendDeps): Promise<void> {
   const tried = new Set<string>();
@@ -52,7 +54,8 @@ export async function sendWaiting(d: SendDeps): Promise<void> {
     if (!d.may()) return;
     const next = d.list.list
       .filter(
-        (w): w is FixesChange | SaveChange => w.kind !== 'ended' && w.state === 'waiting' && !tried.has(w.id),
+        (w): w is FixesChange | RecordChange | SaveChange =>
+          w.kind !== 'ended' && w.state === 'waiting' && !tried.has(w.id),
       )
       .sort((a, b) => rank(a) - rank(b))[0];
     if (!next) return;
@@ -60,6 +63,16 @@ export async function sendWaiting(d: SendDeps): Promise<void> {
     try {
       if (isSave(next)) {
         await sendSave(d, next);
+        continue;
+      }
+      if (next.kind === 'record') {
+        await api('/services', {
+          method: 'POST',
+          json: next.record,
+          ...(next.room ? { headers: { [HEADER_ROOM]: next.room } } : {}),
+        });
+        const { copy: _copy, ...record } = next.record;
+        await settle(d, next.id, { state: 'confirmed', record });
         continue;
       }
       const done = await sendFixes(next);
@@ -84,6 +97,10 @@ export async function sendWaiting(d: SendDeps): Promise<void> {
         );
         continue;
       }
+      if (next.kind === 'record') {
+        await settle(d, next.id, { state: 'confirmed' });
+        continue;
+      }
       d.toast(`The changes made live could not be saved: ${said(e)}`, 'error');
       await settle(d, next.id, { state: 'confirmed' });
     }
@@ -96,12 +113,18 @@ async function sendFixes(w: FixesChange): Promise<Partial<FixesChange>> {
   return left.length ? { state: 'left-out', left } : { state: 'confirmed' };
 }
 
-const settle = (d: SendDeps, id: string, done: Partial<FixesChange> | Partial<SaveChange>): Promise<void> =>
+const settle = (
+  d: SendDeps,
+  id: string,
+  done: Partial<FixesChange> | Partial<SaveChange> | Partial<RecordChange>,
+): Promise<void> =>
   d.list.update((l) => l.map((w) => (w.id === id ? ({ ...w, ...done, at: d.now() } as Waiting) : w)));
 
 // ---- one deck, playlist or media item
 
 async function sendSave(d: SendDeps, w: SaveChange): Promise<void> {
+  if (isFont(w)) return sendFont(d, w);
+  if (!isDoc(w)) return;
   const r = w.what === 'media' ? await sendMedia(d, w) : await sendAfterGiven(d, w);
   if ('why' in r) {
     await settle(d, w.id, { state: 'left-out', why: r.why });
@@ -129,7 +152,7 @@ async function sendSave(d: SendDeps, w: SaveChange): Promise<void> {
         } as Waiting;
       // Saved here again while this one was on its way: made from what the hub has now.
       if (x !== openSave(l, w.what, w.entity.id)) return x;
-      const m = mergeTheirs(w.what, w.entity, x.entity, r.saved);
+      const m = mergeTheirs(w.what, w.entity, x.entity as Any, r.saved);
       return (
         m.clashes.length
           ? // What clashes is found, and asked, when it is sent: no version of the hub's is this one.
@@ -141,6 +164,37 @@ async function sendSave(d: SendDeps, w: SaveChange): Promise<void> {
 }
 
 type Any = Presentation | Playlist | Media;
+type Doc = Extract<SaveChange, { what: 'presentation' | 'playlist' | 'media' }>;
+type OwnFont = Extract<SaveChange, { what: 'font' }>;
+const isFont = (w: SaveChange): w is OwnFont => w.what === 'font';
+const isDoc = (w: SaveChange): w is Doc => !isFont(w);
+
+/** One that came in a PowerPoint the hub reads there itself; it stays here until the deck has gone. */
+async function sendFont(d: SendDeps, w: OwnFont): Promise<void> {
+  const f = w.entity;
+  if (f.scope) {
+    const stays = d.list.list.some(
+      (x) => isSave(x) && x.what === 'presentation' && x.entity.id === f.scope && x.state !== 'confirmed',
+    );
+    if (!stays) await settle(d, w.id, { state: 'confirmed' });
+    return;
+  }
+  const file = await d.file(f.file.hash);
+  if (!file) {
+    d.log('warn', `the font ${f.family} is not on this computer any more`);
+    await settle(d, w.id, { state: 'confirmed' });
+    return;
+  }
+  const form = new FormData();
+  form.append('family', f.family);
+  form.append('weight', String(f.weight));
+  form.append('style', f.style);
+  form.append('file', file, `${f.family}.${f.file.mime.replace('font/', '')}`);
+  // Sent twice it is the same font once: the hub has one of each family, weight and style.
+  const [saved] = await api<Font[]>('/fonts/upload', { method: 'POST', body: form });
+  if (saved) d.took({ what: 'font', entity: saved });
+  await settle(d, w.id, { state: 'confirmed' });
+}
 /** `clashes`: the hub has everything but these. */
 type Sent = { saved: Any; clashes?: Clash[] } | { why: 'gone' };
 
@@ -151,22 +205,22 @@ export function sameContent(a: Any, b: Any): boolean {
 }
 
 /** Another laptop may have sent the version it was given (step 6): that one goes first, and the hub takes it once. */
-async function sendAfterGiven(d: SendDeps, w: SaveChange): Promise<Sent> {
+async function sendAfterGiven(d: SendDeps, w: Doc): Promise<Sent> {
   const { given, ...own } = w;
   if (!given) return sendEntity(d, w);
-  const first = await sendEntity(d, { ...own, id: given.id, entity: given.entity } as SaveChange);
+  const first = await sendEntity(d, { ...own, id: given.id, entity: given.entity } as Doc);
   if ('why' in first) return first;
   const { mergeTheirs } = await import('./clash.ts');
   const m = mergeTheirs(w.what, given.entity, w.entity, first.saved, d.row);
   // What clashed in the earlier one is not asked: this one was made on top of it.
   if (sameContent(m.merged, first.saved)) return { saved: first.saved, clashes: m.clashes };
-  const r = await sendEntity(d, { ...own, entity: m.merged, base: first.saved } as SaveChange);
+  const r = await sendEntity(d, { ...own, entity: m.merged, base: first.saved } as Doc);
   return 'why' in r ? r : { ...r, clashes: [...m.clashes, ...(r.clashes ?? [])] };
 }
 
 const MAX_MERGES = 5;
 
-async function sendEntity(d: SendDeps, w: SaveChange): Promise<Sent> {
+async function sendEntity(d: SendDeps, w: Doc): Promise<Sent> {
   const at = w.what === 'presentation' ? '/presentations' : '/playlists';
   const { id } = w.entity;
   if (w.what === 'presentation') await sendFiles(d, w);

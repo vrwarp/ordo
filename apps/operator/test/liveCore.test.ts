@@ -1137,6 +1137,8 @@ describe('what ended here stays ended (design/40 step 1)', () => {
       [
         {
           was: { [`${p.id} ${sl.id} ${o.id}`]: ['a', 'x'] },
+          id: expect.any(String),
+          at: expect.any(Number),
           items: [expect.objectContaining({ id: 'i0', skipped: false })],
         },
         true,

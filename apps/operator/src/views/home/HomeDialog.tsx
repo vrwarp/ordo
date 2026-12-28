@@ -1,6 +1,7 @@
 import { Dialog } from '../../components/Dialog.tsx';
 import type { ClashSide } from '../../core/clash.ts';
 import type { WaitingItem } from '../../core/waiting.ts';
+import { isWork } from '../../lib/isWork.ts';
 import { useMediaLookup } from '../../hooks.ts';
 import { controller } from '../../services/controller.ts';
 import { useLive } from '../../state/live.ts';
@@ -12,13 +13,15 @@ const NOT_LIVE = { live: false, armed: false };
 const time = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
-const NOUN = { presentation: 'Presentation', playlist: 'Playlist', media: 'Picture or video' };
+const NOUN = { presentation: 'Presentation', playlist: 'Playlist', media: 'Picture or video', font: 'Font' };
 const whatOf = (w: WaitingItem): string =>
   w.kind === 'fixes'
     ? 'Changed during a service'
     : w.kind === 'ended'
       ? 'Service ended here'
-      : `${NOUN[w.what ?? 'presentation']}, ${w.isNew ? 'new' : 'changed'}`;
+      : w.kind === 'record'
+        ? 'What was shown, for Past services'
+        : `${NOUN[w.what ?? 'presentation']}, ${w.isNew ? 'new' : 'changed'}`;
 
 /** What was done here while the hub was away: what waits, what somebody has to decide, and what the hub has by now. */
 export function HomeDialog({ onClose }: { onClose: () => void }) {
@@ -27,7 +30,7 @@ export function HomeDialog({ onClose }: { onClose: () => void }) {
   const live = useLive((s) => s.state.mode === 'live');
   const asks = list.filter((w) => w.state === 'left-out');
   const waits = list.filter((w) => w.state === 'waiting');
-  const done = list.filter((w) => w.state === 'confirmed' && w.kind !== 'ended');
+  const done = list.filter((w) => w.state === 'confirmed' && isWork(w));
   const places = asks.reduce((n, w) => n + Math.max(1, w.clashes?.length ?? 1), 0);
   const left = done.filter((w) => w.let).length;
   return (

@@ -43,6 +43,7 @@ import {
   FONTS_LIVE_MESSAGE,
   HEADER_APP,
   HEADER_CHANGE,
+  HeldService,
   LIVE_PREPARE_PATH,
   LIVE_PREPARE_WAIT_MS,
   LivePrepareReq,
@@ -162,7 +163,8 @@ import { Drafts } from './drafts.ts';
 import { savedByOf } from './revisions.ts';
 import { PastFiles, pastService, pastServices, playlistOfService } from './pastservices.ts';
 import { MediaHistory } from './mediahistory.ts';
-import { whoOf } from './liveaside.ts';
+import { nameOf as personOf, whoOf } from './liveaside.ts';
+import { namedIn, writeServiceCopy } from './services.ts';
 import { saveLiveFixes } from './livefixes.ts';
 import { Editing } from './editing.ts';
 import { LINK_DAYS_MAX, Sharing } from './sharing.ts';
@@ -1184,6 +1186,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   const improve = (p: Presentation, who: string) => {
     const fileId = p.source?.kind === 'pptx' ? p.source.fileId : undefined;
     if (!fileId || !lib.getFile(fileId)) return;
+    hub.fonts.queueDeckFonts(p.id, fileId);
     const slideIds = p.sections
       .flatMap((s) => s.slides)
       .filter((s) => s.pptx?.missing?.length)
@@ -1772,8 +1775,35 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     });
     return { left } satisfies ServiceFixesRes;
   });
+  /** How long the end of a service that this hub took part in may take to be told. */
+  const HELD_END_MS = 5000;
   // The services this hub ran (design/39 step 3).
   route('GET', '/services', 'edit', 'full', 'booth', async () => pastServices(lib));
+  // One that a computer ran by itself, once it is back: what the hub keeps of its own.
+  route('POST', '/services', 'operate', 'full', 'booth', async (req, reply) => {
+    await room(req);
+    const { id, startedAt, endedAt, copy } = validate(HeldService, req.body);
+    // Its end may still be on its way here from the screens' side.
+    const now = await lib.services.ended(id, HELD_END_MS);
+    if (now && now.endedAt === undefined) return reply.code(204).send();
+    const json = JSON.stringify(copy);
+    const { files, decks } = namedIn(copy, json);
+    lib.services.held(
+      {
+        t: 'start',
+        id,
+        room: roomFor(lib, req.raw),
+        at: startedAt,
+        by: personOf(whoOf(req.principal, req.ip)),
+        playlist: { id: copy.playlist.id, rev: copy.playlist.rev, name: copy.playlist.name.slice(0, 500) },
+        decks,
+        files: files.filter((h) => !!lib.getFile(h)),
+      },
+      Math.min(Math.max(startedAt, endedAt), Date.now()),
+    );
+    await writeServiceCopy(cfg.dataDir, id, Buffer.from(json));
+    return reply.code(204).send();
+  });
   route('GET', '/services/:id', 'edit', 'full', 'booth', async (req) =>
     pastService(lib, cfg.dataDir, params(req).id!),
   );

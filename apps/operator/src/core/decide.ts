@@ -19,6 +19,12 @@ export function decided(
   if (!w || !isSave(w) || w.state !== 'left-out') return [...list];
   const mine = (w.clashes ?? []).filter((c) => key === undefined || c.key === key);
   const rest = (w.clashes ?? []).filter((c) => !mine.includes(c));
+  if (w.what === 'font')
+    return list.map((x) =>
+      x === w
+        ? { ...w, at, ...(choice === 'ours' ? { state: 'waiting' } : { state: 'confirmed', let: true }) }
+        : x,
+    );
   const now = {
     ...w,
     at,

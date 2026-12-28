@@ -3,14 +3,16 @@ import {
   addFixes,
   fixedDeck,
   fixedPlaylist,
+  type Font,
   LiveFixes,
   type Media,
   newId,
   type Playlist,
   type Presentation,
+  type ResolvedPlaylist,
 } from '@ordo/domain';
 import type { Clash } from './clash.ts';
-import type { LeftOutTexts } from '@ordo/protocol';
+import type { HeldService, LeftOutTexts } from '@ordo/protocol';
 import type { LibraryData } from '../lib/libraryData.ts';
 
 /*
@@ -47,9 +49,16 @@ export type EndedChange = Common & {
   title: string;
   room?: string;
 };
-type Entities = { presentation: Presentation; playlist: Playlist; media: Media };
+/** A service that ended here, for the hub's list of them. What it showed goes once the hub has it. */
+export type RecordChange = Common & {
+  kind: 'record';
+  title: string;
+  record: Omit<HeldService, 'copy'> & { copy?: ResolvedPlaylist };
+  room?: string;
+};
+type Entities = { presentation: Presentation; playlist: Playlist; media: Media; font: Font };
 export type SavedWhat = keyof Entities;
-/** A deck, playlist or media item as it was saved here. */
+/** A deck, playlist, media item or font as it was saved here. */
 export type SavedHere = { [K in SavedWhat]: { what: K; entity: Entities[K] } }[SavedWhat];
 /** The hub's copy it was made from; none: it was made here. */
 type WithBase = {
@@ -82,11 +91,14 @@ export type SaveChange = Common & {
 /** What a save that takes the place of this one has to know of it. */
 const givenOf = (w: SaveChange | undefined) =>
   w?.given ? { given: w.given } : w?.out ? { given: { id: w.id, entity: w.entity } } : {};
-export type Waiting = FixesChange | EndedChange | SaveChange;
+export type Waiting = FixesChange | EndedChange | RecordChange | SaveChange;
 
-const LIST = { presentation: 'presentations', playlist: 'playlists', media: 'media' } as const;
+const LIST = { presentation: 'presentations', playlist: 'playlists', media: 'media', font: 'fonts' } as const;
 export const listOf = (what: SavedWhat) => LIST[what];
-const titleOfSaved = (s: SavedHere): string => (s.what === 'presentation' ? s.entity.title : s.entity.name);
+const titleOfSaved = (s: SavedHere): string =>
+  s.what === 'presentation' ? s.entity.title : s.what === 'font' ? s.entity.family : s.entity.name;
+/** A font that came in a PowerPoint: it belongs to that deck, and nobody has to hear of it. */
+const inDeck = (w: Waiting): boolean => isSave(w) && w.what === 'font' && !!w.entity.scope;
 export const isSave = (w: Waiting): w is SaveChange => w.kind === 'save';
 /** The save of this that still has to go to the hub. */
 export const openSave = (list: readonly Waiting[], what: SavedWhat, id: string): SaveChange | undefined =>
@@ -108,19 +120,21 @@ export type WaitingItem = Pick<Waiting, 'id' | 'at' | 'state' | 'kind' | 'title'
   let?: boolean;
 };
 export const forPage = (list: readonly Waiting[]): WaitingItem[] =>
-  list.map((w) => ({
-    id: w.id,
-    at: w.at,
-    state: w.state,
-    kind: w.kind,
-    title: w.title,
-    ...(w.kind === 'fixes' && w.left ? { left: w.left } : {}),
-    ...(isSave(w)
-      ? { what: w.what, of: w.entity.id, isNew: !w.base, ...(w.why ? { why: w.why, said: w.said } : {}) }
-      : {}),
-    ...(isSave(w) && w.clashes ? { clashes: w.clashes } : {}),
-    ...(w.let ? { let: true } : {}),
-  }));
+  list
+    .filter((w) => !inDeck(w))
+    .map((w) => ({
+      id: w.id,
+      at: w.at,
+      state: w.state,
+      kind: w.kind,
+      title: w.title,
+      ...(w.kind === 'fixes' && w.left ? { left: w.left } : {}),
+      ...(isSave(w)
+        ? { what: w.what, of: w.entity.id, isNew: !w.base, ...(w.why ? { why: w.why, said: w.said } : {}) }
+        : {}),
+      ...(isSave(w) && w.clashes ? { clashes: w.clashes } : {}),
+      ...(w.let ? { let: true } : {}),
+    }));
 
 /**
  * The list with something saved here. A newer save takes the place of the one before; the live fixes that waited for the
@@ -250,13 +264,13 @@ function once<T extends Entity>(
 }
 
 function withSaves(d: LibraryData, list: readonly Waiting[]): LibraryData {
-  const out: Partial<Record<SavedWhat, Map<string, Entity>>> = {};
+  const out: Partial<Record<SavedWhat, Map<string, { id: string }>>> = {};
   for (const w of list)
     if (isSave(w) && w.state === 'waiting') {
       out[w.what] ??= new Map();
       out[w.what]!.set(w.entity.id, w.entity);
     }
-  const on = <T extends Entity>(l: T[], what: SavedWhat): T[] => {
+  const on = <T extends { id: string }>(l: T[], what: SavedWhat): T[] => {
     const ours = out[what] as Map<string, T> | undefined;
     if (!ours) return l;
     const has = new Set(l.map((x) => x.id));
@@ -268,6 +282,7 @@ function withSaves(d: LibraryData, list: readonly Waiting[]): LibraryData {
     presentations: on(d.presentations, 'presentation'),
     playlists: on(d.playlists, 'playlist'),
     media: on(d.media, 'media'),
+    fonts: on(d.fonts, 'font'),
   };
 }
 

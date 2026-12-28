@@ -112,8 +112,8 @@ export type ParseRequest = {
   /** Try the clips here too (`ImportIn.clips`); the parse then has no deadline of its own. */
   clips?: { convert: boolean };
 };
-/** What a parse gives: the scene for the upload, and the clips that were tried. */
-export type Parsed = { scene: Blob; clips?: TriedClip[] };
+/** What a parse gives: the scene for the upload, and without a hub the clips that were tried and the deck's own fonts. */
+export type Parsed = { scene: Blob; clips?: TriedClip[]; fonts?: [hash: string, file: Blob][] };
 
 /** What starts an import worker (tests give a fake one). */
 export type WorkerFactory = () => Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror'>;
@@ -178,6 +178,7 @@ export async function clientScene(
             {
               scene: new Blob([m.scene], { type: 'application/json' }),
               ...(m.clips ? { clips: m.clips } : {}),
+              ...(m.fonts ? { fonts: m.fonts } : {}),
             },
             'parsed',
           );
