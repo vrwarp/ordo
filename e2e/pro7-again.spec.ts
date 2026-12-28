@@ -82,7 +82,10 @@ async function start(k: number): Promise<void> {
 }
 test.afterEach(async () => {
   hub?.kill();
-  await api?.dispose();
+  // J12 opens none, and must not close the one of the test before it again.
+  const opened = api as APIRequestContext | undefined;
+  api = undefined as unknown as APIRequestContext;
+  await opened?.dispose();
 });
 
 /** A computer with Booth open; pictures for people are taken at twice the size. */
