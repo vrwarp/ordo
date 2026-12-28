@@ -230,8 +230,7 @@ export function LocalGoLiveDialog() {
             <p>
               This computer runs <b>{playlist?.name ?? 'this playlist'}</b> by itself until you press “End
               service”, and the internet may come and go. A spare computer cannot take over; it would start
-              the playlist again. What you change live is saved to the library at the end, or when this
-              computer is online again.
+              the playlist again.
             </p>
           ) : (
             <p>

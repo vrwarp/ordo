@@ -3,12 +3,7 @@ import { initialState } from '@ordo/live-state';
 import type { OutputHealthEntry } from '@ordo/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installOutputWindows, type OutputWindows } from '../src/services/outputs.ts';
-import {
-  fallbackLink,
-  missingHandles,
-  reacquireMissing,
-  resetReacquire,
-} from '../src/services/reacquire.ts';
+import { fallbackLink, missingHandles, reacquireMissing, resetReacquire } from '../src/services/reacquire.ts';
 import { EMPTY_SETTINGS } from '../src/core/libraryStore.ts';
 import { markLaunched } from '../src/state/launched.ts';
 import { useLibrary } from '../src/state/library.ts';

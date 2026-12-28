@@ -97,7 +97,7 @@ test('a Sunday: a second room is set up; two services and a practice run side by
     // Muted there, and only there.
     const pracApi = await apiIn(port, 'chinese-practice');
     const muted = async (x: typeof a) =>
-      !!(await json<{ state: { audio?: { muted?: boolean } } }>(x.get('live'))).state.audio?.muted;
+      (await json<{ masterDb: number }>(x.get('settings/audio'))).masterDb < -50;
     await prac.page.getByRole('button', { name: /^Mute/ }).click();
     await expect.poll(() => muted(pracApi)).toBe(true);
     expect(await muted(a)).toBe(false);
@@ -189,9 +189,7 @@ test('a Sunday: a second room is set up; two services and a practice run side by
   }
 });
 
-test('a retreat on its own computer runs without the hub, is seen by the others, and brings its fixes home', async ({
-  browser,
-}) => {
+test('a retreat on its own computer runs without the hub, and the others see it', async ({ browser }) => {
   test.setTimeout(300_000);
   const port = portOf('rooms', 1);
   const hub = HubProcess.fresh(port);
@@ -231,13 +229,18 @@ test('a retreat on its own computer runs without the hub, is seen by the others,
     );
     await home.page.keyboard.press('Escape');
 
-    // The internet goes, and the service does not notice; a word is fixed meanwhile, and the page is loaded again.
+    // The internet goes, and the service does not notice, not when its page is loaded again either.
     hub.kill();
     await go(away.page);
     await shows(out, 1);
     await away.page.reload();
     await onAir(away.page);
     await shows(out, 1);
+    // (A browser under test does not take its windows back by itself at the next click.)
+    await away.page
+      .getByRole('button', { name: /reconnect/i })
+      .first()
+      .click();
     await hub.start();
     await roomsUp(port, ['retreat']);
     await expect(away.page.locator('[data-hub-status]').first()).toContainText(

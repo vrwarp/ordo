@@ -58,3 +58,20 @@ describe('hub status line', () => {
     expect(sessionEndedMessage(true)).not.toMatch(/from the hub\./);
   });
 });
+
+describe('hub status in rooms (design/39 §4)', () => {
+  it('this computer only is a choice: green while the hub is there', () => {
+    const on = { authority: 'fallback', held: true, alone: true } as const;
+    expect(hubStatus(l(on))).toMatchObject({ text: 'Running on this computer only', dot: 'green' });
+    expect(hubStatus(l({ ...on, hubConnected: false }))).toMatchObject({
+      text: 'Running on this computer only (hub not reachable)',
+      dot: 'amber',
+    });
+  });
+
+  it('a computer without the screens says who runs the service', () => {
+    expect(hubStatus(l({ hubConnected: false, waiting: true })).text).toBe(
+      'Hub not reachable: the computer with the screens runs the service',
+    );
+  });
+});

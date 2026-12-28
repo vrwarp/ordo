@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiFailure, api } from './api.ts';
+import { ApiFailure, api, apiRoom, appHeaders, setApiRoom } from './api.ts';
 
 function answer(status: number, body: unknown): void {
   vi.stubGlobal(
@@ -46,5 +46,30 @@ describe('ApiFailure', () => {
     expect(e.details).toBeUndefined();
     answer(500, { unexpected: true });
     expect((await failure()).code).toBe('http_500');
+  });
+});
+
+describe('the room of a page (design/39 §4)', () => {
+  afterEach(() => setApiRoom(undefined));
+  it('is on every request, and the first room is no word of it', async () => {
+    setApiRoom('main');
+    expect([apiRoom(), appHeaders()['x-ordo-room']]).toEqual([undefined, undefined]);
+    setApiRoom('hall');
+    answer(200, {});
+    await api('/live');
+    await api('/live', { headers: { 'x-ordo-room': 'main' } });
+    const sent = vi.mocked(fetch).mock.calls.map((c) => new Headers(c[1]?.headers).get('x-ordo-room'));
+    expect(sent).toEqual(['hall', 'main']);
+  });
+
+  it('is in a cookie too, for pictures and downloads, only once there is one', () => {
+    const doc = { cookie: 'none' };
+    vi.stubGlobal('document', doc);
+    setApiRoom(undefined);
+    expect(doc.cookie).toBe('none');
+    setApiRoom('hall');
+    expect(doc.cookie).toMatch(/^ordo_room=hall; path=\/; SameSite=Lax$/);
+    setApiRoom('main');
+    expect(doc.cookie).toMatch(/Max-Age=0/);
   });
 });
