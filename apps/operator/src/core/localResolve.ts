@@ -36,7 +36,7 @@ export function fileNames(r: Pick<ResolvedPlaylist, 'media' | 'fonts'>): Map<str
   for (const m of Object.values(r.media)) {
     if (m.delivery) names.set(m.delivery.hash, m.name);
     names.set(m.original.hash, m.name);
-    if (m.poster) names.set(m.poster.hash, `${m.name} (poster)`);
+    if (m.poster && !names.has(m.poster.hash)) names.set(m.poster.hash, m.name);
   }
   for (const f of r.fonts) names.set(f.file.hash, fontFileName(f));
   return names;

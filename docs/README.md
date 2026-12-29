@@ -92,7 +92,7 @@ an ADR.
 | [design/40-importing-again-and-playlist-folders.md](design/40-importing-again-and-playlist-folders.md) | Importing what is there already (keep both, or overwrite), a trash that never loses what it has, and playlist folders inside each other                                                                                                                   |
 | [design/41-music-playlists.md](design/41-music-playlists.md)                                           | Built. Songs in an order for the loops before and after a service: Library > Music, Pre-service and Post-service, Next song and Fade out music in Live                                                                                                    |
 | [design/42-running-without-the-hub.md](design/42-running-without-the-hub.md)                           | Built. Booth as a mini-hub for a weekend without the hub: one live core shared with the hub, changes that wait for it, PowerPoint with videos, a spare laptop, iPads that follow, and every journey as a test                                             |
-| [design/43-decks-without-the-internet.md](design/43-decks-without-the-internet.md) | Built. "Keep on this computer" for a deck in Decks: its files, the page that shows the slides, a start without the hub, and every journey as a test |
+| [design/43-decks-without-the-internet.md](design/43-decks-without-the-internet.md)                     | Built. "Keep on this computer" for a deck in Decks: its files, the page that shows the slides, a start without the hub, and every journey as a test                                                                                                       |
 
 ## Glossary
 
