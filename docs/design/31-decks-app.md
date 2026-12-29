@@ -13,7 +13,7 @@ Packages and apps involved:
 
 Status: phases A and B are built (2026-12-24; §4.1, §4.2), without their gates: no trial with two people, no external scan,
 no check in PowerPoint itself. Phase E is built (2026-12-25; §4.8), also without its gate. Of phase C, W7
-and most of W9 are built; left are shows without the internet (W8), Rehearse, handouts and "Download the original" (W9). Of phase D, adding a
+and most of W9 are built; shows without the internet (W8) are built ([design/43](43-decks-without-the-internet.md)); left are Rehearse, handouts and "Download the original" (W9). Of phase D, adding a
 deck to a service (from Booth) and saving and importing during one ([design/39](39-rooms-and-versions.md)) and taking the result into it
 ([design/42](42-running-without-the-hub.md) step 7) are built; left is "The speaker drives" (W10). §4.9 has the order. The journeys J1 to J23 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
@@ -259,7 +259,7 @@ prevents loss, so a lock that fails never costs work.
 
 **The PIN for Decks was not built.** A person with Decks and without Booth is what it was meant to be
 ([design/34](34-accounts-and-access.md)): the hub leaves playlists and the booth's settings out of what it sends them, and songs are only to copy.
-"Before leaving" is still to do.
+"Before leaving" is built (2026-12-29, [design/43](43-decks-without-the-internet.md)); what follows is the plan it was made from.
 
 - **Why.** Decks hides songs and playlists, but the edit PIN typed at Booth's address still opens them. That is
   fine for the team and not for every group leader.
@@ -674,7 +674,7 @@ do Clear all, Logo and the end; a slide that turns by itself does not. A click w
    in design/34 §6. Phase B's gate still asks for a look by somebody else. A guest's slides can be looked at before they
    are accepted (`SubmissionReview`). Its pictures come
    with it (2026-12-29); clips do not, nor what stands in the deck's own layouts.
-2. **Shows without the internet** (W8). Smaller than planned, since Booth has the parts.
+2. **Shows without the internet** (W8). _Built (2026-12-29)_: [design/43](43-decks-without-the-internet.md), with its journeys as tests.
 3. **Download the original** (W9). The hub keeps the file already (`source.fileId`).
 4. **Rehearse** (W9).
 5. **Handouts** (W9).

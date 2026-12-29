@@ -284,8 +284,10 @@ async function ask(quiet: boolean, again = false): Promise<boolean> {
     await finishSignOut();
     // The booth computer opens for a service whatever has failed (design/34 §3.4): a silent hub is one that is away.
     const booth = app === 'booth' && stored(BOOTH) !== null;
-    const me = await (booth
-      ? inTime(OPEN_MS, (signal) => api<AuthMeRes>(ROUTES.me, { signal }))
+    // Decks on a computer that keeps somebody signed in opens from here where the Wi-Fi leads nowhere (design/43).
+    const kept = !quiet && app === 'decks' && !!lastSignedIn();
+    const me = await (booth || kept
+      ? inTime(kept ? KEPT_OPEN_MS : OPEN_MS, (signal) => api<AuthMeRes>(ROUTES.me, { signal }))
       : api<AuthMeRes>(ROUTES.me));
     if (isOld(n) || leaving) return true;
     // Another tab signs out, and this was said before.
@@ -636,6 +638,7 @@ function forgetKeepChoice(): void {
 /** How long a hub that says nothing is waited for: by whoever signs out and wants to go, and by who opens the booth. */
 const SIGN_OUT_MS = 5000;
 const OPEN_MS = 10_000;
+const KEPT_OPEN_MS = 6000;
 /** Given up for good: an answer that came later would take the cookie of whoever has signed in since. */
 function inTime<T>(ms: number, asks: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const stop = new AbortController();

@@ -83,14 +83,17 @@ export class Laptop {
   }
 
   /** The browser has put the sign-in on its disk: it takes its time with `localStorage` and with cookies. */
-  async signInKept(): Promise<void> {
+  async signInKept(app: 'op' | 'decks' = 'op'): Promise<void> {
     const own = join(this.profile, 'Default');
     const holds = (dir: string, name: RegExp, words: string) =>
       existsSync(dir) &&
       readdirSync(dir).some((f) => name.test(f) && readFileSync(join(dir, f)).includes(words));
     const kept = () =>
-      holds(join(own, 'Local Storage', 'leveldb'), /./, 'ordo.op.lastRole') &&
-      [own, join(own, 'Network')].some((d) => holds(d, /^Cookies/, 'op.localhost'));
+      holds(
+        join(own, 'Local Storage', 'leveldb'),
+        /./,
+        app === 'op' ? 'ordo.op.lastRole' : 'ordo.op.lastPerson',
+      ) && [own, join(own, 'Network')].some((d) => holds(d, /^Cookies/, `${app}.localhost`));
     await expect.poll(kept, { timeout: 90_000 }).toBe(true);
   }
 
@@ -601,9 +604,11 @@ export class Venue {
     this.op = `http://op.localhost:${this.port}`;
   }
 
-  async open(): Promise<this> {
+  /** `accounts`: people sign in with Google, so there is no PIN for `api`. */
+  async open(accounts = false): Promise<this> {
     await this.hub.start();
     await this.proxy.start();
+    if (accounts) return this;
     // Straight to the hub: whoever is at church has it all weekend.
     this.api = await hubApi(this.hub.port);
     await oneScreen(this.api);
@@ -652,8 +657,10 @@ export class Venue {
     cut: (): Promise<void> => this.proxy.cut(),
     /** Connected, and nothing arrives: the worst kind. */
     stall: (): void => this.proxy.freeze(),
+    /** Connected, new connections too, and nothing ever answers: a Wi-Fi that leads nowhere. */
+    nowhere: (): void => this.proxy.blackhole(),
     restore: async (): Promise<void> => {
-      if (this.proxy.mode === 'freeze') this.proxy.thaw();
+      if (this.proxy.mode !== 'pass') this.proxy.thaw();
       await this.proxy.restore();
     },
     /** Back for `upMs` and gone again for `downMs`, `n` times; it ends without a connection. */

@@ -90,6 +90,7 @@ const RULES = [
   [/^apps\/operator\/src\/(lib|services|workers)\/(pptx|import)/, 'import'],
   [/^apps\/operator\/src\/(lib|state|services)\/playlist/, 'playlists'],
   [/^apps\/operator\/src\/(lib|state|services|workers)\/(generated|bake|mixer|idea|finder)/, 'backgrounds'],
+  [/^apps\/operator\/src\/(core\/keptDecks|services\/showPage)/, 'decks'],
   [
     /^apps\/operator\/src\/(core|views\/home)\/|^apps\/operator\/src\/(services|workers)\/(away|sendDocument)/,
     'away live',

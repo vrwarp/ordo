@@ -1,3 +1,6 @@
+import { DEMO, isLocalTransport } from '@ordo/client';
+import type { Presentation } from '@ordo/domain';
+import { choiceDialog, confirmDialog } from '../components/Confirm.tsx';
 import type { MenuItem } from '../components/Menu.tsx';
 import { controller } from '../services/controller.ts';
 import {
@@ -11,6 +14,8 @@ import {
   useStillBackgrounds,
   venueMoves,
 } from '../services/show.ts';
+import { showPageHere } from '../services/showPage.ts';
+import { useLive } from '../state/live.ts';
 import { toast } from '../state/toasts.ts';
 import { useUnsaved } from '../state/unsaved.ts';
 import { presentHash } from './route.ts';
@@ -52,6 +57,35 @@ export function stillItem(): MenuItem[] {
   ];
 }
 
+/** Where the hub is silent and not yet known to be gone, a save would wait for minutes. */
+const SAVE_MS = 4000;
+const hubAway = (): boolean => {
+  const s = useLive.getState();
+  return !s.hubConnected && !s.hubRefused && !DEMO && !isLocalTransport();
+};
+const savedInTime = (saving: Promise<boolean>): Promise<boolean | 'silent'> =>
+  Promise.race([saving, new Promise<'silent'>((r) => setTimeout(() => r('silent'), SAVE_MS))]);
+
+/** Said before anything is on the screen: what this computer does not have. */
+async function goesOn(page: boolean, lacks: readonly string[]): Promise<boolean> {
+  if (!page) {
+    await choiceDialog({
+      title: 'This computer can’t show slides without the internet yet',
+      text: 'It has not presented before, and ordo can’t be reached now. Next time, choose “Keep on this computer” for the deck while you are connected.',
+      choices: [{ value: 'ok', label: 'OK', tone: 'primary', autoFocus: true }],
+      cancelValue: 'ok',
+    });
+    return false;
+  }
+  const names = lacks.slice(0, 3).map((n) => `“${n}”`);
+  const more = lacks.length - names.length;
+  return confirmDialog(
+    'Not everything is on this computer',
+    `ordo can’t be reached, and this deck uses files that were not downloaded: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}. Where they belong, the slides stay empty.`,
+    'Present anyway',
+  );
+}
+
 async function begin(
   id: string,
   slideId: string | undefined,
@@ -63,10 +97,24 @@ async function begin(
   // At once, while the browser still takes it as the click's.
   if (where === 'here') fillScreen();
   // The draft first: the show is made from the saved deck. Both waits end well inside the click's allowance.
-  const draft = useUnsaved.getState().items[`pres:${id}`];
-  if (draft && !(await draft.save())) {
+  const unsaved = useUnsaved.getState().items[`pres:${id}`];
+  // Without the hub it cannot be saved now, and is presented as it is (design/43).
+  let draft: Presentation | undefined;
+  const saved = !unsaved || (!hubAway() && (await savedInTime(unsaved.save())));
+  if (saved === false && !hubAway()) {
     leaveScreen();
     return;
+  }
+  if (saved === 'silent' || hubAway()) {
+    draft = useUnsaved.getState().items[`pres:${id}`]?.draft?.();
+    const page = await showPageHere();
+    const lacks = page ? await ctl.showLacks(id, draft) : [];
+    if (!page || lacks.length) {
+      const left = where === 'here' && !screenFilled();
+      leaveScreen();
+      if (left || !(await goesOn(page, lacks))) return;
+      if (where === 'here') fillScreen();
+    }
   }
   // Escape, before the first slide.
   if (where === 'here' && !screenFilled()) return;
@@ -78,7 +126,7 @@ async function begin(
     );
     return;
   }
-  if (!present(ctl, id, slideId, where, screens, repeat)) {
+  if (!present(ctl, id, slideId, where, screens, repeat, draft)) {
     toast(
       'The browser blocked the window for the slides. Allow pop-ups for this page and try again.',
       'error',
