@@ -6,7 +6,7 @@ import type { ItemAccess } from './accounts.ts';
 export const PROTOCOL_VERSION = 1;
 
 /** Version of the hub and the browser apps, deployed together from one image. A mismatch on hello means a stale tab. */
-export const APP_VERSION = '0.41.0';
+export const APP_VERSION = '0.41.1';
 
 export const Role = z.enum(['operate', 'edit', 'output', 'stage']);
 export type Role = z.infer<typeof Role>;
@@ -415,6 +415,10 @@ export type LivePrepareRes = {
  * meanwhile, not even a state at its own sequence (a hub restarted from its journal equals the window without
  * having caught up). Unlike `hold` it is not remembered: the operator's silence or `hubUp` ends it, and so
  * does a hello or heartbeat without it.
+ *
+ * `used`: somebody did something at this operator since the hub went away. A window on the bus then takes nothing
+ * from the hub until the operator hands back: a loop that ran on at the hub counts past the window's sequence
+ * without the hub having what was done here. It ends as `hubRefused` does.
  */
 export type FallbackHello = {
   t: 'fallback.hello';
@@ -423,6 +427,7 @@ export type FallbackHello = {
   operatorMs: number;
   hold?: boolean;
   hubRefused?: boolean;
+  used?: boolean;
 };
 export type FallbackReady = { t: 'fallback.ready'; v: 1; outputId: string; appliedSeq: number };
 export type FallbackFileRequest = { t: 'fallback.file'; v: 1; hash: string; reqId: string };
@@ -442,6 +447,7 @@ export type FallbackHub = {
   operatorMs?: number;
   hold?: boolean;
   hubRefused?: boolean;
+  used?: boolean;
 };
 export type FallbackMessage =
   | FallbackHello

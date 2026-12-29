@@ -283,9 +283,11 @@ import { APP_VERSION } from './index.ts';
 // 0.41.0 for running without the hub (design/42): `service` on live messages, `live.endTaken`, `live.adopt`'s `taken`.
 // Slides taken into a running service, slides shown once and the way back (`take`, `aside`, `back`), fixes kept with it, services sent
 // home (`HeldService`) and pairing an iPad (`rtc.signal`'s `pair`).
+// 0.41.1 for `used` on the fallback bus (design/17): a window left open on 0.41.0 would still take a loop that ran on at the
+// hub for a hub that has what was done at the operator, and show it for a moment.
 const RECORDED = {
-  version: '0.41.0',
-  digest: '77964dca69f6e759ff49ad0bf6b8b2115938f6cfab92a23c7305caa808300036',
+  version: '0.41.1',
+  digest: '28e892331c5bcf353585c7707981e88fb4b4482f27b545908a1564d71ea4fe73',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

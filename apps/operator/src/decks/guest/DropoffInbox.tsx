@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { upsertLocal } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { dropoffUrl, editHash } from '../route.ts';
+import { SubmissionReview } from './SubmissionReview.tsx';
 
 type DropoffLink = {
   id: string;
@@ -14,7 +15,7 @@ type DropoffLink = {
   submissions: number;
 };
 
-type Submission = {
+export type Submission = {
   id: string;
   dropoffId: string;
   dropoffTitle: string;
@@ -30,7 +31,7 @@ type Submission = {
 
 /**
  * Trusted Drop-off & Guest Submissions Inbox modal (Bridges B1 & B3).
- * Lets trusted users mint time-boxed drop-off links, preview quarantined guest decks, and accept
+ * Lets trusted users mint time-boxed drop-off links, look at quarantined guest decks (`SubmissionReview`), and accept
  * new decks or proposed revisions into their library / Booth.
  */
 export function DropoffInbox({ onClose }: { onClose: () => void }) {
@@ -41,6 +42,8 @@ export function DropoffInbox({ onClose }: { onClose: () => void }) {
   const [targetBooth, setTargetBooth] = useState(true);
   const [createdUrl, setCreatedUrl] = useState<string>();
   const [busy, setBusy] = useState(false);
+  /** The submission whose slides are shown in place of the inbox. */
+  const [looking, setLooking] = useState<string>();
 
   const load = useCallback(async () => {
     try {
@@ -90,7 +93,7 @@ export function DropoffInbox({ onClose }: { onClose: () => void }) {
     try {
       const res = await api<{ presentation: Presentation; updatedExisting: boolean }>(
         `/dropoffs/submissions/${encodeURIComponent(sub.id)}/accept`,
-        { method: 'POST', json: { shareWithBooth } },
+        { method: 'POST', json: { shareWithBooth, rev: sub.rev } },
       );
       upsertLocal('presentations', res.presentation);
       toast(
@@ -99,22 +102,34 @@ export function DropoffInbox({ onClose }: { onClose: () => void }) {
           : `Accepted “${res.presentation.title}” into your decks.`,
         'ok',
       );
-      await load();
-    } catch (e) {
-      toast(errorText(e), 'error');
     } finally {
       setBusy(false);
+      // Also after a refusal: somebody else took it, or the guest sent another version.
+      await load();
     }
   };
 
-  const dismiss = async (subId: string) => {
+  const dismiss = async (sub: Submission) => {
+    setBusy(true);
     try {
-      await api(`/dropoffs/submissions/${encodeURIComponent(subId)}`, { method: 'DELETE' });
+      await api(`/dropoffs/submissions/${encodeURIComponent(sub.id)}?rev=${sub.rev}`, { method: 'DELETE' });
+    } finally {
+      setBusy(false);
       await load();
-    } catch (e) {
-      toast(errorText(e), 'error');
     }
   };
+  const told = (p: Promise<void>) => void p.catch((e) => toast(errorText(e), 'error'));
+
+  if (looking)
+    return (
+      <SubmissionReview
+        id={looking}
+        busy={busy}
+        onAccept={(s) => accept(s, s.targetBooth)}
+        onDismiss={dismiss}
+        onBack={() => setLooking(undefined)}
+      />
+    );
 
   return (
     <div
@@ -206,12 +221,20 @@ export function DropoffInbox({ onClose }: { onClose: () => void }) {
                   </span>
                 </div>
                 <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className={s.status === 'pending' ? 'primary small' : 'small'}
+                    onClick={() => setLooking(s.id)}
+                    data-look-submission
+                  >
+                    Look at the slides
+                  </button>
                   {s.status === 'pending' && (
                     <button
                       type="button"
-                      className="primary small"
+                      className="small"
                       disabled={busy}
-                      onClick={() => void accept(s, s.targetBooth)}
+                      onClick={() => told(accept(s, s.targetBooth))}
                       data-accept-submission
                     >
                       {s.acceptedPresentationId ? `Accept update (rev ${s.rev})` : 'Accept into My decks'}
@@ -226,7 +249,7 @@ export function DropoffInbox({ onClose }: { onClose: () => void }) {
                     type="button"
                     className="ghost small"
                     disabled={busy}
-                    onClick={() => void dismiss(s.id)}
+                    onClick={() => told(dismiss(s))}
                   >
                     Dismiss
                   </button>
