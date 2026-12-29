@@ -314,9 +314,11 @@ export function BackgroundPicker(props: {
   const h = tileHash(m);
   const midiBadge = m?.midi ? midiTriggerBadge(m.midi, midiPresets) : null;
   return (
-    <div className="row">
+    // In a narrow panel (the playlist's Item options) the name and the buttons go below the picture.
+    <div className="row" style={{ flexWrap: 'wrap' }}>
       <div
         style={{
+          flex: 'none',
           width: 96,
           height: 54,
           borderRadius: 4,
@@ -324,7 +326,7 @@ export function BackgroundPicker(props: {
           background: h ? `#000 center/cover url(${fileUrl(h)})` : '#000',
         }}
       />
-      <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
+      <span className="grow col" style={{ gap: 2, minWidth: 'min(100%, 96px)' }}>
         <span className="ellipsis small">{m ? m.name : props.value ? 'Missing media' : 'None'}</span>
         {midiBadge && (
           <span

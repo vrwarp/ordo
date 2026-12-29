@@ -308,6 +308,7 @@ test('the Pages demo: generated backgrounds, switched on and chosen without a re
   });
   await page.getByText('Sample service').first().click();
   await page.getByText('Amazing Grace', { exact: true }).first().click();
+  await page.locator('[data-item-options-toggle]').click();
   await page
     .locator('button', { hasText: /^(Choose|Replace)…$/ })
     .first()
@@ -319,6 +320,9 @@ test('the Pages demo: generated backgrounds, switched on and chosen without a re
   await page.getByRole('button', { name: 'Use this background' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 60_000 });
   await expect(page.getByText('First Light', { exact: true }).first()).toBeVisible();
+  // All of the choice is inside the panel, and can be used.
+  await page.getByRole('button', { name: 'Adjust', exact: true }).click({ trial: true });
+  await expect(page.getByRole('button', { name: 'None', exact: true })).toBeInViewport({ ratio: 1 });
   const stored = await page.evaluate(async () => {
     const all = (await (await fetch('api/v1/media')).json()) as {
       name: string;
@@ -764,8 +768,11 @@ test('the Pages demo has music: a list to change, and a strip in Live that waits
   await open('#/playlists');
   await page.getByText('Sample service').first().click();
   await page.locator('[data-playlist-item]').first().click();
-  await page.getByRole('tab', { name: 'Media', exact: true }).click();
-  await page.locator('.add-items').getByText('Camp video').first().dblclick();
+  await page.getByRole('button', { name: 'Add to playlist' }).click();
+  const list = page.locator('[data-add-popover]');
+  await list.getByText('Media', { exact: true }).click();
+  await list.getByRole('button', { name: 'Add Camp video' }).click();
+  await list.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.locator('[data-playlist-item]').first()).toContainText('1 video');
   await page.getByRole('button', { name: 'Go live', exact: true }).click();
   await expect(page.locator('[data-hub-status]').first()).toContainText('Live', { timeout: 20_000 });
