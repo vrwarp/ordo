@@ -669,7 +669,13 @@ const DropoffSubmitBody = z
     receipt: z.string().max(120).optional(),
     pictures: z
       .array(
-        z.object({ id: z.string().min(1).max(200), hash: z.string().regex(/^[0-9a-f]{64}$/), name: z.string().max(300) }).strict(),
+        z
+          .object({
+            id: z.string().min(1).max(200),
+            hash: z.string().regex(/^[0-9a-f]{64}$/),
+            name: z.string().max(300),
+          })
+          .strict(),
       )
       .max(PICTURES_MAX)
       .optional(),
