@@ -284,67 +284,81 @@ export function PresenterView({ id }: { id: string }) {
             </div>
           )}
           <div className="presenter-bar">
-            <button type="button" onClick={act('prev')}>
-              ‹ Back
+            <button type="button" className="pb-back" title="Back" onClick={act('prev')}>
+              <Icon name="chevronLeft" size={16} />
+              <span className="pb-label">Back</span>
             </button>
-            <button type="button" className="primary next" onClick={act('next')}>
-              Next ›
+            <button type="button" className="primary next pb-next" title="Next" onClick={act('next')}>
+              <span className="pb-label">Next</span>
+              <Icon name="chevronRight" size={16} />
             </button>
-            <span className="count" data-count>
-              {`${at < 0 ? '–' : at + 1} / ${all.length}`}
-            </span>
-            {clicks > 0 && (
-              <span className="clicks" data-clicks={`${made}/${clicks}`}>
-                {clicks <= 12 && (
-                  <span aria-hidden="true">
-                    {Array.from({ length: clicks }, (_, i) => i + 1).map((n) => (
-                      <i key={n} className={n <= made ? 'made' : undefined} />
-                    ))}
-                  </span>
-                )}
-                click {made} of {clicks}
+            <div className="presenter-status">
+              <span className="count" data-count>
+                {`${at < 0 ? '–' : at + 1} / ${all.length}`}
               </span>
-            )}
-            <TypedNumber />
-            <span className="spacer" />
+              {clicks > 0 && (
+                <span className="clicks" data-clicks={`${made}/${clicks}`}>
+                  {clicks <= 12 && (
+                    <span aria-hidden="true">
+                      {Array.from({ length: clicks }, (_, i) => i + 1).map((n) => (
+                        <i key={n} className={n <= made ? 'made' : undefined} />
+                      ))}
+                    </span>
+                  )}
+                  click {made} of {clicks}
+                </span>
+              )}
+              <TypedNumber />
+            </div>
             <button
               type="button"
-              className={black ? 'words-off' : ''}
-              title="The key B, or a clicker's blank button"
+              className={`pb-black${black ? ' words-off' : ''}`}
+              aria-pressed={black}
+              title={black ? 'Show the slide (B)' : "Black — the key B, or a clicker's blank button"}
               onClick={(e) => {
                 e.currentTarget.blur();
                 controller()?.dispatch({ id: 'toggleBlack' });
               }}
             >
-              <span className="steady-label" data-widest="Show the slide">
-                {black ? 'Show the slide' : 'Black'}
-              </span>
+              <Icon name={black ? 'monitor' : 'monitorOff'} size={16} />
+              <span className="pb-label">{black ? 'Show the slide' : 'Black'}</span>
             </button>
             <button
               type="button"
-              className={wordsOff ? 'words-off' : ''}
-              title="Shortcut: W"
+              className={`pb-text${wordsOff ? ' words-off' : ''}`}
+              aria-pressed={wordsOff}
+              title={wordsOff ? 'Show text (W)' : 'Hide text (W)'}
               onClick={(e) => {
                 e.currentTarget.blur();
                 controller()?.dispatch({ id: 'toggleBlankText' });
               }}
             >
-              <span className="steady-label" data-widest="Show text">
+              <Icon name={wordsOff ? 'eye' : 'eyeOff'} size={16} />
+              <span className="pb-label steady-label" data-widest="Show text">
                 {wordsOff ? 'Show text' : 'Hide text'}
               </span>
             </button>
             <button
               type="button"
+              className="pb-grid"
               aria-pressed={prefs.grid}
+              title="All slides"
               onClick={(e) => {
                 e.currentTarget.blur();
                 setPref({ grid: !prefs.grid });
               }}
             >
-              <Icon name="grid" size={16} /> All slides
+              <Icon name="grid" size={16} />
+              <span className="pb-label">All slides</span>
             </button>
-            <button type="button" className="danger" onClick={end}>
-              {practice ? 'End practice' : 'End show'}
+            <button
+              type="button"
+              className="danger pb-end"
+              title={practice ? 'End practice' : 'End show'}
+              onClick={end}
+            >
+              <Icon name="stop" size={16} />
+              <span className="pb-label">{practice ? 'End practice' : 'End show'}</span>
             </button>
           </div>
           {!prefs.grid && (
