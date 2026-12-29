@@ -2,6 +2,8 @@ import { DEMO, isLocalTransport } from '@ordo/client';
 import type { Presentation } from '@ordo/domain';
 import { choiceDialog, confirmDialog } from '../components/Confirm.tsx';
 import type { MenuItem } from '../components/Menu.tsx';
+import { useGuestMode } from './guest/guestMode.ts';
+import { chooseTv, presentOnTv, tvOffered } from '../services/castShow.ts';
 import { controller } from '../services/controller.ts';
 import {
   fillScreen,
@@ -19,6 +21,9 @@ import { useLive } from '../state/live.ts';
 import { toast } from '../state/toasts.ts';
 import { useUnsaved } from '../state/unsaved.ts';
 import { presentHash } from './route.ts';
+
+/** A deck of Guest Decks is not on the hub, where the TV gets it. */
+const onTv = () => tvOffered() && !useGuestMode.getState().active;
 
 /** Present a deck on this screen (design/31 W5), always: another place is chosen each time (`presentItems`). */
 export function startPresenting(id: string, slideId?: string): void {
@@ -40,6 +45,7 @@ export function presentItems(
     { label: 'Present on this screen', onSelect: to('here') },
     { label: 'Present on the other screen', onSelect: to('other') },
     { label: 'Present in a window for a video call', onSelect: to('window') },
+    ...(onTv() ? [{ label: 'Present on a TV (Google Cast)…', onSelect: to('tv') }] : []),
     ...(onPair
       ? [
           {
@@ -53,6 +59,7 @@ export function presentItems(
     { label: 'Repeat on this screen', onSelect: to('here', true) },
     { label: 'Repeat on the other screen', onSelect: to('other', true) },
     { label: 'Repeat in a window', onSelect: to('window', true) },
+    ...(onTv() ? [{ label: 'Repeat on a TV (Google Cast)…', onSelect: to('tv', true) }] : []),
   ];
 }
 
@@ -99,6 +106,14 @@ async function goesOn(page: boolean, lacks: readonly string[]): Promise<boolean>
   );
 }
 
+/** A TV has its page and the slides from the hub, not from this computer (design/46). */
+const notOnTv = () =>
+  toast(
+    'ordo can’t be reached, and a TV over Google Cast needs it. Present on this screen or a second one.',
+    'error',
+    10_000,
+  );
+
 async function begin(
   id: string,
   slideId: string | undefined,
@@ -109,6 +124,18 @@ async function begin(
   if (!ctl) return;
   // At once, while the browser still takes it as the click's.
   if (where === 'here') fillScreen();
+  if (where === 'tv') {
+    if (hubAway()) {
+      notOnTv();
+      return;
+    }
+    try {
+      if (!(await chooseTv())) return;
+    } catch (e) {
+      toast((e as Error).message, 'error', 10_000);
+      return;
+    }
+  }
   // The draft first: the show is made from the saved deck. Both waits end well inside the click's allowance.
   const unsaved = useUnsaved.getState().items[`pres:${id}`];
   // Without the hub it cannot be saved now, and is presented as it is (design/43).
@@ -119,6 +146,10 @@ async function begin(
     return;
   }
   if (saved === 'silent' || hubAway()) {
+    if (where === 'tv') {
+      notOnTv();
+      return;
+    }
     draft = useUnsaved.getState().items[`pres:${id}`]?.draft?.();
     const page = await showPageHere();
     const lacks = page ? await ctl.showLacks(id, draft) : [];
@@ -131,6 +162,10 @@ async function begin(
   }
   // Escape, before the first slide.
   if (where === 'here' && !screenFilled()) return;
+  if (where === 'tv') {
+    if (presentOnTv(ctl, id, slideId, repeat)) location.hash = presentHash(id);
+    return;
+  }
   const screens = where === 'other' ? await showScreens() : undefined;
   if (where === 'other' && (screens?.length ?? 0) < 2) {
     toast(

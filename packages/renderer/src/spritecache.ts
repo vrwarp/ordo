@@ -74,7 +74,7 @@ export class SpriteCache<S extends CachedSprite = CachedSprite> {
   private readonly marks = new Map<string, SpriteKind>();
   private total = 0;
   private budget: number;
-  private readonly maxBudget: number;
+  private maxBudget: number;
   /** Rasters running (nested ones count once), the running one's number (0: none) and its entries' bytes. */
   private depth = 0;
   private current = 0;
@@ -105,9 +105,20 @@ export class SpriteCache<S extends CachedSprite = CachedSprite> {
     return c ? { evicted: { ...c.evicted }, refused: c.refused, highWater: c.highWater } : undefined;
   }
 
-  /** The budget now (raised by the largest raster's frame so far, never lowered). */
+  /** The budget now (raised by the largest raster's frame so far; only `limit` lowers it). */
   get budgetBytes(): number {
     return this.budget;
+  }
+
+  /**
+   * The host's own limits, for a machine with less memory than these were measured on (the Cast page's, design/46
+   * §7): the budget is `budgetBytes`, raised by a raster's frame to `maxBytes` at most (by default never), and what
+   * is past it now goes. A pinned entry goes once it is unpinned.
+   */
+  limit(budgetBytes: number, maxBytes = budgetBytes): void {
+    this.budget = Math.max(0, budgetBytes);
+    this.maxBudget = Math.max(this.budget, maxBytes);
+    this.trim();
   }
 
   private static key(kind: SpriteKind, key: string): string {

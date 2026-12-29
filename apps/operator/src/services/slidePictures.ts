@@ -22,7 +22,7 @@ async function part(hash: string, readFile?: (hash: string) => Promise<Blob>): P
 }
 
 /** A very heavy slide is stored as a simple copy beside a file of its own (design/29): the slide of the file. */
-async function wholeSlide(slide: Slide, readFile?: (hash: string) => Promise<Blob>): Promise<Slide> {
+export async function wholeSlide(slide: Slide, readFile?: (hash: string) => Promise<Blob>): Promise<Slide> {
   const ref = slide.prerender?.file?.ref;
   if (!ref) return slide;
   const head = SlideFileHead.parse(await part(ref, readFile));

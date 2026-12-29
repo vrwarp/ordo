@@ -16,6 +16,7 @@ import { thisIsPhone } from '../lib/layout.ts';
 import { watchVenueLive } from '../lib/venueLive.ts';
 import { controller, startController, stopController } from '../services/controller.ts';
 import { clearDocumentFonts, syncFonts } from '../services/fonts.ts';
+import { resumeTv, warmTv } from '../services/castShow.ts';
 import { endShow, resumeShow, useShow, useStillBackgrounds, venueMoves } from '../services/show.ts';
 import { thumbs } from '../services/thumbs.ts';
 import { installUpdateGuard, useUpdate } from '../services/update.ts';
@@ -274,6 +275,7 @@ function Shell({
     const ctl = startController('edit', { guest });
     const off = guest ? undefined : installUpdateGuard(ctl.hub);
     resumeShow(ctl);
+    resumeTv(ctl);
     restorePractice();
     return off;
   }, [guest]);
@@ -305,6 +307,10 @@ function Shell({
   useEffect(() => {
     if (loaded && !signedOut && !phone) void offerDraftRecovery('edit');
   }, [loaded, signedOut, phone]);
+  const cast = useSession((s) => s.me?.cast);
+  useEffect(() => {
+    if (cast && !signedOut && !guest) warmTv();
+  }, [cast, signedOut, guest]);
   // What `presentItems` reads: the menus that show it are drawn again when either changes.
   const still = useStillBackgrounds((s) => s.on);
   const moves = useLibrary(venueMoves);
@@ -313,7 +319,7 @@ function Shell({
   );
   const kept = useLive((s) => Object.keys(s.kept).join());
   useShowPageKept(!guest && !signedOut && !!kept);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `still`, `moves` and `kept` are read inside `stillItem` and `keepItems`
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `still`, `moves` and `kept` are read inside `stillItem` and `keepItems`, `cast` inside `presentItems`
   const mode = useMemo<AppMode>(
     () => ({
       decks: true,
@@ -350,7 +356,7 @@ function Shell({
           : []),
       ],
     }),
-    [bible, still, moves, kept, guest],
+    [bible, still, moves, kept, guest, cast],
   );
 
   let body: ReactNode;

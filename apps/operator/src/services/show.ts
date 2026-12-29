@@ -16,17 +16,24 @@ import type { Controller } from './controller.ts';
  * the venue. The core hands it the deck, every GO and the files over the port outputs already use.
  */
 
-/** Where the audience's picture opens: another screen, over this page and filling its screen, or a window for a call. */
-export type ShowWhere = 'other' | 'here' | 'window';
+/** Where the audience's picture opens: another screen, over this page and filling its screen, a window for a call, or a TV. */
+export type ShowWhere = 'other' | 'here' | 'window' | 'tv';
 /** `practice`: nowhere, a run for the speaker alone (prd/11 J10). */
 type ShownWhere = ShowWhere | 'practice';
+
+/** What stands for the window when the slides are on a TV (services/castShow.ts, design/46). */
+export type ShowTv = { connected(): boolean; end(): void };
 
 export type ShowState = {
   /** The deck being presented. */
   deckId?: string;
   where?: ShownWhere;
-  /** The audience's window was closed while the show runs. */
+  /** The audience's window was closed while the show runs, or the TV is gone. */
   windowClosed: boolean;
+  /** The TV has said nothing for a while: it may have frozen. */
+  tvSilent?: boolean;
+  /** The TV moves less than the deck asks for on this slide, because of the video. */
+  tvPlainer?: boolean;
   /** When it began, by this computer's clock; the audience's window may have been opened again since. */
   startedAt?: number;
   /** The number of a slide being typed. */
@@ -37,6 +44,7 @@ export const useShow = create<ShowState>(() => ({
   typed: '',
 }));
 
+let tv: ShowTv | undefined;
 let audience: { id: string; win: Window } | undefined;
 let watch: ReturnType<typeof setInterval> | undefined;
 /** Ends the show the way its page does (back to the editor), while one listens. */
@@ -278,10 +286,50 @@ export function practiceShow(ctl: Controller, deck: Presentation): boolean {
   return true;
 }
 
+/**
+ * Present a deck on a TV: a show without a window. Without a deck it is the one that runs, taken back after a reload.
+ */
+export function presentOn(
+  ctl: Controller,
+  on: ShowTv,
+  deckId?: string,
+  slideId?: string,
+  repeat = false,
+): boolean {
+  if (deckId === undefined) {
+    tv = on;
+    setTvConnected(on.connected());
+    return true;
+  }
+  if (ctl.role !== 'edit') return false;
+  // The TV that was chosen for this show stays: only what is no TV, or shows on one, is ended.
+  if (useShow.getState().deckId) {
+    tv = undefined;
+    endShow(ctl);
+  }
+  tv = on;
+  const id = `show-${newId()}`;
+  const startedAt = Date.now();
+  mark(ctl, { id, deckId, where: 'tv', startedAt });
+  useShow.setState({ deckId, where: 'tv', windowClosed: !on.connected(), startedAt });
+  ctl.startShow(deckId, slideId, repeat);
+  return true;
+}
+
+export function setTvConnected(on: boolean): void {
+  if (useShow.getState().where === 'tv') useShow.setState({ windowClosed: !on });
+}
+export function setTvSilent(on: boolean): void {
+  if (!!useShow.getState().tvSilent !== on) useShow.setState({ tvSilent: on });
+}
+export function setTvPlainer(on: boolean): void {
+  if (!!useShow.getState().tvPlainer !== on) useShow.setState({ tvPlainer: on });
+}
+
 /** Open the audience's window again after it was closed (in a click). */
 export function reopen(ctl: Controller, screens: ScreenInfo[]): boolean {
   const { deckId, where, startedAt } = useShow.getState();
-  if (!deckId || !where || where === 'practice') return false;
+  if (!deckId || !where || where === 'tv' || where === 'practice') return false;
   if (audience) ctl.core.detachWindow(audience.id);
   const id = `show-${newId()}`;
   const win = openWindow(id, where, screens);
@@ -322,6 +370,8 @@ export function endShow(ctl: Controller): void {
   const was = shown;
   const win = audience?.win;
   if (useShow.getState().where === 'here') leaveScreen();
+  tv?.end();
+  tv = undefined;
   if (audience) ctl.core.detachWindow(audience.id);
   win?.close();
   audience = undefined;
@@ -337,6 +387,8 @@ export function endShow(ctl: Controller): void {
     where: undefined,
     windowClosed: false,
     startedAt: undefined,
+    tvSilent: false,
+    tvPlainer: false,
   });
 }
 
@@ -381,6 +433,7 @@ export function resumeShow(ctl: Controller): void {
       startedAt: m.startedAt,
     });
     runs(ctl, show);
+    if (m.where === 'tv') return;
   }
   if (practice) return;
   let win: Window | null = null;

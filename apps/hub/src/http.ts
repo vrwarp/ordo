@@ -198,7 +198,9 @@ export async function createHttpApp(opts: {
   // Raw chunk bodies for resumable uploads stream straight to disk.
   app.addContentTypeParser('application/offset+octet-stream', (_req, payload, done) => done(null, payload));
   // A pre-rendered slide's picture (design/29 §1.3): the stream goes straight to the content store, never buffered.
-  app.addContentTypeParser(['image/png', 'image/webp'], (_req, payload, done) => done(null, payload));
+  app.addContentTypeParser(['image/png', 'image/webp', 'image/jpeg'], (_req, payload, done) =>
+    done(null, payload),
+  );
 
   // Every route must declare who may call it (design/21): fail at startup otherwise.
   const routes: RouteInfo[] = [];
@@ -298,6 +300,7 @@ export async function createHttpApp(opts: {
     const sec = securityHeaders(isApi ? 'api' : appFor(host, req.url.split('?')[0]!, cfg.domain).app, {
       https: req.protocol === 'https',
       host,
+      cast: !!cfg.castAppId,
     });
     for (const [k, v] of Object.entries(sec)) reply.header(k, v);
     checkCaller(req);

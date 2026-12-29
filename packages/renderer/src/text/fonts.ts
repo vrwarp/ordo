@@ -274,6 +274,12 @@ function report(families: Iterable<Family>): { loaded: number; failed: string[] 
  * kept (its text draws in slices), and the faces kept stay within `total`, the least recently asked for let go first.
  */
 export const OUTLINE_BYTES = { face: 16 * 2 ** 20, total: 48 * 2 ** 20 } as const;
+let outlineLimit: { readonly face: number; readonly total: number } = OUTLINE_BYTES;
+
+/** A host with less memory keeps fewer of them (the Cast page, design/46 §7); undefined: `OUTLINE_BYTES` again. */
+export function limitOutlines(limit: { face: number; total: number } | undefined): void {
+  outlineLimit = limit ?? OUTLINE_BYTES;
+}
 
 /** The TrueType outline reader's module (`sfnt/glyf.ts`), loaded on demand. */
 export type OutlineReader = () => Promise<{ outlineFace(bytes: Uint8Array): OutlineFace | undefined }>;
@@ -678,7 +684,7 @@ export class FontResolver implements FontEnv {
         const host = this.#host;
         const read = outlineReader;
         const data = host && read ? await this.#timed(host.data(f), 'reading the font') : undefined;
-        if (read && data instanceof ArrayBuffer && data.byteLength <= OUTLINE_BYTES.face) {
+        if (read && data instanceof ArrayBuffer && data.byteLength <= outlineLimit.face) {
           // The reader is loaded with the first warped object that asks (never on a first load without WordArt).
           const { outlineFace } = await read();
           const face = outlineFace(new Uint8Array(data));
@@ -697,7 +703,7 @@ export class FontResolver implements FontEnv {
       this.#outlineBytes += e.bytes;
       // Let the least recently asked for go until the kept bytes are within the total.
       for (const [k, x] of this.#outlines) {
-        if (this.#outlineBytes <= OUTLINE_BYTES.total) break;
+        if (this.#outlineBytes <= outlineLimit.total) break;
         if (k === key || x.state === 'loading') continue;
         this.#outlines.delete(k);
         this.#outlineBytes -= x.bytes;

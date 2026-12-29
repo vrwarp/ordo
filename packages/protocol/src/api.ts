@@ -73,6 +73,8 @@ export type AuthMeRes = {
   boothComputer?: MeBoothComputer;
   /** Whether unauthenticated visitors may enter browser-local Guest Decks on this hub (off by default). */
   guestDecks?: boolean;
+  /** The Google Cast application that shows a deck on a TV (design/46); absent: this hub has none. */
+  cast?: string;
 };
 export type SetupReq = { operatePin: string; editPin: string };
 

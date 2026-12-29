@@ -131,6 +131,10 @@ the event loop (`Auth.soon`), so a GO never waits for a sign-in.
   `default-src 'self'; connect-src 'self' https://hub.<venue>.synology.me wss://hub.<venue>.synology.me; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' blob:; worker-src 'self' blob:; frame-ancestors 'none'`.
   The output app has `frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN`: Decks shows slides in a frame over its own page
   (design/31 W5).
+- With a Google Cast application set (`ORDO_CAST_APP_ID`, [design/46](46-google-cast.md)) Decks may run scripts from the folders of
+  Google's sender library on `www.gstatic.com`. The TV's page (`/cast/`) may run those of the receiver library, and connect to
+  `ws://localhost:*`, the TV itself. A TV has no sign-in: it holds a pass, which ends with the show, for
+  one deck: its slides without notes, its fonts, the pictures left for it and the files that play.
 - API responses (`/api/v1/*`, `securityHeaders('api')`) carry `Content-Security-Policy: default-src 'none';
 sandbox` and `X-Content-Type-Options: nosniff` instead: opened as a page, any of them (a stored file's link,
   an error) is a document with an opaque origin that may load and run nothing. A CSP applies only to the

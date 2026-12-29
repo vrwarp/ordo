@@ -42,6 +42,7 @@ import {
   initialState,
   isLiveEventShape,
   isLiveStateShape,
+  reduce,
   settleTextEdits,
 } from '@ordo/live-state';
 import {
@@ -949,6 +950,16 @@ export class CoreEngine {
       this.updateShow(String(args[0]));
       return;
     }
+    if (name === 'reportEnded') {
+      // Of a show on a TV, which has no port to report over.
+      const e = args[0] as { k: 'media.ended' | 'audio.ended'; cueIndex: number; startedAt: number };
+      if (this.core.show) this.core.externalEvent({ ...e, at: this.hub.clock.now() });
+      return;
+    }
+    if (name === 'afterNext') {
+      if (this.core.show) this.afterNext(Number(args[0]));
+      return;
+    }
     if (!this.drives()) return;
     const n = (i: number) => Number(args[i]);
     const hubNow = this.hub.clock.now();
@@ -1303,6 +1314,16 @@ export class CoreEngine {
       /* the show itself says why it cannot start */
     }
     this.post({ t: 'ui', e: { k: 'showLacks', deckId, lacks: [...lacks] } });
+  }
+
+  /** Looks one Next ahead, here because the page does not hold the reducer; nothing of the show changes. */
+  private afterNext(ask: number): void {
+    const was = this.core.view;
+    const then = reduce(was, { k: 'next', at: this.hub.clock.now() });
+    const changed: Record<string, unknown> = {};
+    for (const k of new Set([...Object.keys(was), ...Object.keys(then)]) as Set<keyof LiveState>)
+      if (then[k] !== was[k]) changed[k] = then[k];
+    this.post({ t: 'ui', e: { k: 'afterNext', ask, changed: changed as Partial<LiveState> } });
   }
 
   /** One deck as a service of one item: the deck, or with `repeat` a loop around it. */

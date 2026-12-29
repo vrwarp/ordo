@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { type FaceLike, type FontFile, FontResolver, OUTLINE_BYTES, useOutlineReader } from './fonts.ts';
+import {
+  type FaceLike,
+  type FontFile,
+  FontResolver,
+  limitOutlines,
+  OUTLINE_BYTES,
+  useOutlineReader,
+} from './fonts.ts';
 import type { FaceRequest } from './types.ts';
 
 /*
@@ -131,6 +138,26 @@ describe('the resolver’s glyph outlines (C3 X2b)', () => {
     expect(r.outlineFor(font, '0'.codePointAt(0)!)!.face.upm).toBe(2048);
     // A code point neither face has: the next family is the legacy tail (system faces): none.
     expect(r.outlineFor(font, 0x4e00)).toBeUndefined();
+  });
+
+  it('a host with less memory keeps fewer', async () => {
+    limitOutlines({ face: 2 * 2 ** 20, total: 4 * 2 ** 20 });
+    try {
+      const files: Record<string, Uint8Array> = { big: SANS };
+      for (let i = 0; i < 4; i++) files[`f${i}`] = SANS;
+      const r = new FontResolver(host(files, { pad: 900 * 1024 }).host);
+      const list = [0, 1, 2, 3].map((i) => file(`F${i}`, `f${i}`));
+      await r.sync(list);
+      for (const f of list) await r.outlines(r.font(req(f.family)));
+      expect(r.outlineBytes()).toBeGreaterThan(0);
+      expect(r.outlineBytes()).toBeLessThanOrEqual(4 * 2 ** 20);
+      const q = new FontResolver(host(files, { pad: 2 * 2 ** 20 }).host);
+      await q.sync([file('Big', 'big')]);
+      await q.outlines(q.font(req('Big')));
+      expect(q.outlineBytes()).toBe(0);
+    } finally {
+      limitOutlines(undefined);
+    }
   });
 
   it('bounds: a face past 16 MB is not kept; the faces kept stay within 48 MB, the oldest let go', async () => {

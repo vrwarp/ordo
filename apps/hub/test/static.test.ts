@@ -2,7 +2,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appFor, cacheControlFor } from '../src/static.ts';
+import { castAppId } from '../src/config.ts';
+import { appFor, cacheControlFor, securityHeaders } from '../src/static.ts';
 import { startHub, type TestHub, tempDir } from './helpers.ts';
 
 let hub: TestHub;
@@ -38,6 +39,25 @@ afterAll(async () => {
   await hub.cleanup();
 });
 
+describe('Google Cast (design/46)', () => {
+  const policy = (app: 'decks' | 'operator' | 'cast', cast?: boolean) =>
+    securityHeaders(app, { https: true, host: 'h', cast })['Content-Security-Policy']!;
+
+  it('lets in Google’s library only where it is used, and only its own folders', () => {
+    expect(policy('decks')).not.toContain('gstatic');
+    expect(policy('operator', true)).not.toContain('gstatic');
+    expect(policy('decks', true)).toContain(' www.gstatic.com/cv/js/sender/');
+    expect(policy('cast')).toMatch(/script-src 'self' https:\/\/www\.gstatic\.com\/cast\/sdk\/libs\//);
+    for (const p of [policy('decks', true), policy('cast')])
+      expect(p).not.toMatch(/www\.gstatic\.com\/?[ ;]/);
+  });
+
+  it('takes an application ID as Google gives it, and nothing else', () => {
+    expect(castAppId(' a1b2c3d4 ')).toBe('A1B2C3D4');
+    for (const v of [undefined, '', 'A1B2C3', 'A1B2C3D4; script-src *']) expect(castAppId(v)).toBeUndefined();
+  });
+});
+
 describe('host routing and static apps', () => {
   it('picks the app by host label, else by path', () => {
     expect(appFor('op.venue.example', '/', 'venue.example').app).toBe('operator');
@@ -54,6 +74,13 @@ describe('host routing and static apps', () => {
       app: 'output',
       prefix: '/output',
     });
+    // The page of a TV (design/46): on the origin of Decks, and by path where there are no host names.
+    expect(appFor('decks.venue.example', '/cast/', 'venue.example')).toMatchObject({
+      app: 'cast',
+      prefix: '/cast',
+    });
+    expect(appFor('localhost:8080', '/cast/', 'localhost').app).toBe('cast');
+    expect(appFor('op.venue.example', '/cast/', 'venue.example').app).not.toBe('stage');
     expect(appFor('localhost:8080', '/output/x', 'localhost')).toMatchObject({
       app: 'output',
       prefix: '/output',

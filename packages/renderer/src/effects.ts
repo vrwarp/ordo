@@ -481,7 +481,12 @@ export function drawEffected(ctx: Ctx2D, src: EffectSource, opacity: number): bo
   const allKey = tagged(layersOnly ? 'layers' : 'all');
   let out = cached(allKey);
   let compose = !!out || bytes <= EFFECT_COMPOSITE_BYTES || opacity < 1;
-  if (!compose && allKey !== undefined && bytes <= EFFECT_CACHE_BYTES / 2 && !thrashed.has(allKey)) {
+  if (
+    !compose &&
+    allKey !== undefined &&
+    bytes <= Math.min(EFFECT_CACHE_BYTES, spriteCache.budgetBytes) / 2 &&
+    !thrashed.has(allKey)
+  ) {
     if (composed.has(allKey)) {
       if (thrashed.size >= KEYS_MAX) thrashed.clear();
       thrashed.add(allKey);

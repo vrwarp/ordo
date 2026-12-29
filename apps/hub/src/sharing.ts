@@ -143,8 +143,11 @@ function sharedObjects(objects: SlideObject[]): SlideObject[] {
   });
 }
 
-/** A slide as a link shows it: listed field by field, so a new field stays private until someone adds it here. */
-export function sharedSlide(s: Slide, notes: boolean): Slide {
+/**
+ * A slide as a link, a guest or a TV shows it: listed field by field, so a new field stays private until someone adds it
+ * here. `build`: with what comes and goes on it (a TV plays it; the others show the slide complete).
+ */
+export function sharedSlide(s: Slide, notes: boolean, build = false): Slide {
   const ref = s.pptx?.show === 'picture' ? s.pptx.refMediaId : undefined;
   return {
     id: s.id,
@@ -167,7 +170,38 @@ export function sharedSlide(s: Slide, notes: boolean): Slide {
         }
       : {}),
     ...(notes && s.notes ? { notes: s.notes } : {}),
+    ...(build && s.build ? { build: s.build } : {}),
   };
+}
+
+/** A deck cleaned for somebody without a PIN: its slides, the fonts that draw them, and the files both name. */
+export type CleanDeck = {
+  slides: Slide[];
+  json: string;
+  fonts: Font[];
+  files: Map<string, FileRef | undefined>;
+};
+
+export function cleanDeck(lib: Library, p: Presentation, o: { notes: boolean; build?: boolean }): CleanDeck {
+  const slides = dressedDeck(p)
+    .sections.flatMap((s) => s.slides)
+    .filter((s) => !s.hidden && !s.secondOf)
+    .map((s) => sharedSlide(withoutFrames(s), o.notes, o.build));
+  const json = JSON.stringify(slides);
+  const files = new Map<string, FileRef | undefined>();
+  for (const h of refsIn(json)) files.set(h, undefined);
+  // A slide file's pages (design/29): named by its head, not by the slide.
+  const pages = lib.db.prepare(`SELECT page FROM slide_head_pages WHERE head = ?`);
+  for (const s of slides) {
+    const head = s.prerender?.file?.ref;
+    if (head) for (const r of pages.all(head) as { page: string }[]) files.set(r.page, undefined);
+  }
+  const lower = json.toLowerCase();
+  const fonts = visibleFonts([...lib.libraryFonts(), ...lib.scopedFonts(p.id), ...lib.standInFonts()]).filter(
+    (f) => f.source === 'bundled' || lower.includes(JSON.stringify(f.family.toLowerCase())),
+  );
+  for (const f of fonts) files.set(f.file.hash, f.file);
+  return { slides, json, fonts, files };
 }
 
 /**
@@ -463,19 +497,7 @@ export class Sharing {
   }
 
   private build(l: DeckLink & { deck: string }, p: Presentation): View {
-    const slides = dressedDeck(p)
-      .sections.flatMap((s) => s.slides)
-      .filter((s) => !s.hidden && !s.secondOf)
-      .map((s) => sharedSlide(withoutFrames(s), l.notes));
-    const json = JSON.stringify(slides);
-    const files = new Map<string, FileRef | undefined>();
-    for (const h of refsIn(json)) files.set(h, undefined);
-    // A slide file's pages (design/29): named by its head, not by the slide.
-    const pages = this.lib.db.prepare(`SELECT page FROM slide_head_pages WHERE head = ?`);
-    for (const s of slides) {
-      const head = s.prerender?.file?.ref;
-      if (head) for (const r of pages.all(head) as { page: string }[]) files.set(r.page, undefined);
-    }
+    const { slides, fonts, files } = cleanDeck(this.lib, p, { notes: l.notes });
     const wanted = new Set<string>(p.backgroundMediaId ? [p.backgroundMediaId] : []);
     for (const s of slides) {
       if (s.backgroundMediaId) wanted.add(s.backgroundMediaId);
@@ -489,13 +511,6 @@ export class Sharing {
       pictures[id] = f.hash;
       files.set(f.hash, f);
     }
-    const lower = json.toLowerCase();
-    const fonts = visibleFonts([
-      ...this.lib.libraryFonts(),
-      ...this.lib.scopedFonts(p.id),
-      ...this.lib.standInFonts(),
-    ]).filter((f) => f.source === 'bundled' || lower.includes(JSON.stringify(f.family.toLowerCase())));
-    for (const f of fonts) files.set(f.file.hash, f.file);
     const editable: Record<string, string | null> = {};
     if (l.can === 'edit')
       for (const s of p.sections.flatMap((x) => x.slides)) {

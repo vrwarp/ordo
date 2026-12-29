@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <title>ordo on a TV</title>
+    <!-- Google does not allow another copy of its library. -->
+    <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+  </head>
+  <body>
+    <div id="wait">ordo</div>
+    <div id="stage">
+      <canvas id="under" class="slide" width="0" height="0"></canvas>
+      <div id="clip"><video id="player" playsinline></video></div>
+      <canvas id="over" class="slide" width="0" height="0"></canvas>
+    </div>
+    <div id="black"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

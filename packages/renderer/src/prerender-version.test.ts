@@ -683,7 +683,10 @@ const RECORDED = {
   // carries the mark `textPpt` in its picture's key (`drawnPart`), so its stored pictures are keyed anew; every other text
   // draws the same pixels.
   // Guest Decks & Bridges (same pixels, PRERENDER_VERSION unchanged): `GuestSettings` added to `packages/domain/src/schemas.ts`; no slide drawing changed.
-  digest: 'acef072594736e221bbf74cd8c22a71a2e446a5b85b8ade353c00798012c9c5b',
+  // Limits a host sets (design/46 §7; same pixels, PRERENDER_VERSION unchanged): units.ts, effects.ts and text/fonts.ts read
+  // the size of their caches where they had it as a constant. Only the Cast page sets one; for every other host the
+  // figures are the constants, which spritecache.test.ts and fonts.outline.test.ts hold.
+  digest: '2926e24b20dd0fabd489d0548c7123110abff199384ad111d52cbed130e799ae',
 };
 
 /** The source without comments and layout. */

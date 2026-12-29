@@ -41,6 +41,10 @@ export type CallName =
   | 'startShow'
   | 'updateShow'
   | 'endShow'
+  /** What a show's TV played has come to its end (design/46). */
+  | 'reportEnded'
+  /** The show as it is after one Next, for the slide ahead on a TV: answers with a ui `afterNext` event. */
+  | 'afterNext'
   /** "Keep on this computer" (design/43), and no longer. */
   | 'keepDeck'
   | 'letDeckGo'
@@ -331,7 +335,9 @@ export type UiEvent =
   | { k: 'goLivePrepare'; p?: GoLivePrepare }
   | { k: 'offlineCheck'; result: OfflineCheck }
   /** The answer to `showLacks`: the names of the files that are not here. */
-  | { k: 'showLacks'; deckId: string; lacks: string[] };
+  | { k: 'showLacks'; deckId: string; lacks: string[] }
+  /** The answer to `afterNext`: what of the live state would be different, a part that would be gone as undefined. */
+  | { k: 'afterNext'; ask: number; changed: Partial<LiveState> };
 
 export type CoreToMain =
   | { t: 'ready'; generation: number }

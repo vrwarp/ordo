@@ -69,7 +69,8 @@ import { drawObject, type ImageLookup, registerSlideObjectsDrawer } from './text
  *   its rect copied out; with effects, `effectSteps` (the compose path of `drawEffected`, in steps and bands). No
  *   clip and no other transform, which would move Skia's anti-aliasing (measured, design/27 §13).
  * - **Keeping** (`unitCache`): one cache for every unit of the thread, `UNIT_CACHE_BYTES` (192 MiB, the owner's
- *   figure for all units), least recently used first, with counted pins (the asset worker's jobs). Keys
+ *   figure for all units; a host with less memory sets less, `unitCache.limit`), least recently used first, with
+ *   counted pins (the asset worker's jobs). Keys
  *   (`unitKey`): canonical JSON of what is drawn, digested; the position only where the frame cuts the unit.
  * - **Drawing** (the slide objects' drawer registered below): `drawSlide2D` copies each ready unit 1:1 in
  *   z-order under a whole-pixel translation; a unit not ready leaves the legacy copy, and with `late` (an output
@@ -464,7 +465,7 @@ function unitAt(
   if (!rects?.cut) return { left: 'nowhere' };
   const rect = rects.cut;
   const bytes = of === 'prepared' ? 0 : rect.w * rect.h * 4;
-  if (bytes > UNIT_CACHE_BYTES / 2) return { left: 'area' };
+  if (bytes > unitCache.budgetBytes / 2) return { left: 'area' };
   const u = { kind, of, drawn };
   return {
     u: { key: unitKey(u, scale, rect, phase, cutBy(rects.full, rect)), ...u, object: o, scale, rect, bytes },

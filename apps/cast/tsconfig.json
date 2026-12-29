@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["vite/client", "@webgpu/types"] },
+  "include": ["src", "trial", "vite.config.ts", "vite.trial.config.ts"]
+}

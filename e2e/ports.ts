@@ -564,6 +564,7 @@ export const PORT_TABLE = {
   'venue-files': { offset: 897, count: 6, spec: 'venue-files.spec.ts', what: '2k the network, 2k+1 hub' },
   journeys: { offset: 865, count: 32, spec: 'journeys.spec.ts', what: '2k the network, 2k+1 hub' },
   'music-playlists': { offset: 766, count: 1, spec: 'music-playlists.spec.ts', what: 'hub' },
+  cast: { offset: 767, count: 1, spec: 'cast.spec.ts', what: 'hub' },
   worship: { offset: 27, count: 2, spec: 'worship.spec.ts', what: '0 the demo as Pages serves it, 1 hub' },
   'worship-live': {
     offset: 133,

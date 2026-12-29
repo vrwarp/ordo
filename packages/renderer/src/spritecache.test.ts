@@ -52,6 +52,24 @@ describe('SpriteCache', () => {
     expect(c.set('effect', undefined, sprite(1))).toBe(false);
   });
 
+  it('a host sets its own limits: what is past them goes at once, and a frame raises them no further', () => {
+    const c = new SpriteCache(64 * MB, 128 * MB);
+    const closed: string[] = [];
+    for (let i = 0; i < 10; i++) c.set('unit', `k${i}`, sprite(3, closed, `k${i}`));
+    c.pin('unit', 'k0');
+    c.limit(10 * MB);
+    expect(c.budgetBytes).toBe(10 * MB);
+    expect(c.bytes()).toBe(9 * MB);
+    expect(c.has('unit', 'k0')).toBe(true);
+    expect(closed).toEqual(['k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7']);
+    c.raster(() => {}, 8 * MB);
+    expect(c.budgetBytes).toBe(10 * MB);
+    expect(c.set('unit', 'half', sprite(6))).toBe(false);
+    c.limit(4 * MB, 16 * MB);
+    c.raster(() => {}, 3 * MB);
+    expect(c.budgetBytes).toBe(12 * MB);
+  });
+
   it('a pinned sprite is never evicted', () => {
     const c = new SpriteCache(16 * MB);
     const closed: string[] = [];

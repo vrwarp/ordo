@@ -108,6 +108,28 @@ describe('CoreEngine (operator core worker)', () => {
     expect(saved.state.live).toBeUndefined(); // the confirmed hub state, not the optimistic view
   });
 
+  it('says what one Next would change in a show, and changes nothing (design/46)', async () => {
+    const { posts, e } = await start();
+    const core = (e as unknown as { core: LiveCore }).core;
+    const answers = () =>
+      posts.flatMap((p) => (p.t === 'ui' && p.e.k === 'afterNext' ? [structuredClone(p.e)] : []));
+    e.handle({ t: 'call', aid: 'n0', name: 'afterNext', args: [1] });
+    expect(answers()).toEqual([]); // there is no show
+    core.startShow(resolved(), 1000);
+    const was = core.view;
+    e.handle({ t: 'call', aid: 'n1', name: 'afterNext', args: [2] });
+    expect(core.view).toBe(was);
+    const [a] = answers();
+    expect(a!.ask).toBe(2);
+    // Not the deck again, which is large.
+    expect(a!.changed).not.toHaveProperty('resolved');
+    expect(a!.changed).not.toHaveProperty('cues');
+    const then = { ...was, ...a!.changed };
+    const at = then.layers.slide.at;
+    expect(then).toEqual(reduce(was, { k: 'next', at }));
+    expect(then.live).toBe(was.live! + 1);
+  });
+
   it('ignores a stored snapshot that fails validation', async () => {
     const bad = { ...live(), live: 99 } as LiveState; // out of range: violates the invariants
     const { posts } = await start({

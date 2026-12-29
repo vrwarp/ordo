@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Try a Chromecast</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+      input, button { font: inherit; padding: 0.4rem 0.7rem; }
+      textarea { width: 100%; height: 26rem; font: 13px/1.4 monospace; box-sizing: border-box; }
+      code { overflow-wrap: anywhere; }
+    </style>
+  </head>
+  <body>
+    <h1>Try a Chromecast</h1>
+    <ol>
+      <li>
+        In Google’s Cast console, add a <b>Custom Receiver</b> with this address: <br /><code id="address"></code>
+        <button id="copyAddress" type="button">Copy</button>
+      </li>
+      <li>
+        Its application ID: <input id="app" size="10" maxlength="8" placeholder="A1B2C3D4" autocomplete="off" />
+        <button id="load" type="button">Use this ID</button>
+      </li>
+      <li>
+        Start a test on the TV, one after the other:
+        <p>
+          <button data-run="endless" type="button" disabled>Endless deck</button>
+          <button data-run="slides" type="button" disabled>Endless, no videos</button>
+          <button data-run="videos" type="button" disabled>Endless, only videos</button>
+          <button data-run="large" type="button" disabled>Endless, large photos</button>
+          <button data-run="freed" type="button" disabled>Endless, photos freed</button>
+          <button data-run="small" type="button" disabled>Endless, no large photos</button>
+          <button data-run="video" type="button" disabled>Memory with a video</button>
+          <button data-run="deck" type="button" disabled>Long deck</button>
+          <button data-run="speed" type="button" disabled>Speed</button>
+          <button data-run="fill" type="button" disabled>Memory (freezes the TV)</button>
+        </p>
+        <b id="say"></b>
+      </li>
+    </ol>
+    <p>
+      The endless ones go on until you press Stop the TV; leave this page open and the laptop awake. Memory (freezes the
+      TV) fills it until it gives up, and a Chromecast may then have to be unplugged. The others stop before that. The
+      results of every test gather here.
+    </p>
+    <textarea id="out" readonly placeholder="Results"></textarea>
+    <p><button id="copy" type="button">Copy the results</button> <button id="stop" type="button">Stop the TV</button>
+      <button id="clear" type="button">Clear the results</button></p>
+    <script type="module" src="./laptop.ts"></script>
+  </body>
+</html>

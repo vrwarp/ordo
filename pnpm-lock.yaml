@@ -64,6 +64,25 @@ importers:
         specifier: ^7.3.7
         version: 7.3.7(@types/node@24.19.4)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)
 
+  apps/cast:
+    dependencies:
+      '@ordo/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@ordo/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@ordo/renderer':
+        specifier: workspace:*
+        version: link:../../packages/renderer
+    devDependencies:
+      '@webgpu/types':
+        specifier: ^0.1.74
+        version: 0.1.74
+      vite:
+        specifier: ^7.3.7
+        version: 7.3.7(@types/node@24.19.4)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)
+
   apps/demo:
     dependencies:
       '@ordo/domain':
