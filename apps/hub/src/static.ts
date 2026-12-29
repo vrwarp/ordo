@@ -4,7 +4,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { notFound } from './errors.ts';
 import { sendFile } from './send.ts';
 
-export type AppName = 'operator' | 'output' | 'stage' | 'decks' | 'band';
+export type AppName = 'operator' | 'output' | 'stage' | 'decks' | 'band' | 'cast';
 
 /** Which app a request is for: by host label under the venue domain, else by path prefix. */
 export function appFor(
@@ -23,6 +23,9 @@ export function appFor(
     if ((label === 'op' || label === 'hub') && inBand)
       return { app: 'band', prefix: '/band', hostMode: false };
     if (label === 'op' || label === 'hub') return { app: 'operator', prefix: '', hostMode: true };
+    // The page a TV opens (design/46), on the origin of Decks: its pass and its files are of this host.
+    if (label === 'decks' && (path === '/cast' || path.startsWith('/cast/')))
+      return { app: 'cast', prefix: '/cast', hostMode: true };
     // Decks (design/31): the operator's build, and the output app for the audience window of a show, on one origin.
     if (label === 'decks' && path !== '/output' && !path.startsWith('/output/'))
       return { app: 'decks', prefix: '', hostMode: true };
@@ -31,6 +34,7 @@ export function appFor(
   }
   if (path === '/output' || path.startsWith('/output/'))
     return { app: 'output', prefix: '/output', hostMode: false };
+  if (path === '/cast' || path.startsWith('/cast/')) return { app: 'cast', prefix: '/cast', hostMode: false };
   if (path === '/stage' || path.startsWith('/stage/'))
     return { app: 'stage', prefix: '/stage', hostMode: false };
   if (inBand) return { app: 'band', prefix: '/band', hostMode: false };
@@ -52,10 +56,16 @@ export function cacheControlFor(rel: string): string {
   return 'no-cache';
 }
 
+/** Only the folders of the Cast libraries: the rest of gstatic.com holds scripts that would let a policy be got around. */
+const CAST_RECEIVER = 'https://www.gstatic.com/cast/sdk/libs/';
+/** Without a scheme, which is the page's own or better: the library loads its parts over what the page came by. */
+const CAST_SENDER =
+  'www.gstatic.com/cv/js/sender/ www.gstatic.com/eureka/clank/ www.gstatic.com/cast/sdk/libs/sender/';
+
 /** Security headers per design/21, by the app being served. */
 export function securityHeaders(
   app: AppName | 'api',
-  opts: { https: boolean; host: string },
+  opts: { https: boolean; host: string; cast?: boolean },
 ): Record<string, string> {
   const h: Record<string, string> = {
     'Origin-Agent-Cluster': '?1',
@@ -90,7 +100,21 @@ export function securityHeaders(
     "frame-ancestors 'none'",
   ].join('; ');
   h['X-Frame-Options'] = 'DENY';
-  if (app === 'decks') {
+  if (app === 'cast') {
+    // Google's receiver library, which may not be served from anywhere else, and its socket to the TV it runs on.
+    h['Content-Security-Policy'] = h['Content-Security-Policy']!.replace(
+      "script-src 'self' 'wasm-unsafe-eval'",
+      `script-src 'self' ${CAST_RECEIVER}`,
+    ).replace("connect-src 'self'", "connect-src 'self' ws://localhost:*");
+    h['Permissions-Policy'] =
+      'autoplay=(self), microphone=(), camera=(), geolocation=(), payment=(), usb=(), hid=(), midi=()';
+  } else if (app === 'decks') {
+    // Google's sender library, only on a hub that has a Cast application (design/46).
+    if (opts.cast)
+      h['Content-Security-Policy'] = h['Content-Security-Policy']!.replace(
+        "script-src 'self'",
+        `script-src 'self' ${CAST_SENDER}`,
+      );
     // The operator's, without the control surfaces.
     h['Cross-Origin-Opener-Policy'] = 'same-origin-allow-popups';
     h['Permissions-Policy'] =

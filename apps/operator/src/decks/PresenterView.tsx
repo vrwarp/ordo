@@ -5,6 +5,7 @@ import { NoteText } from '../components/NoteText.tsx';
 import { Icon } from '../components/Icons.tsx';
 import { useHubNow, useMediaLookup, useVisible } from '../hooks.ts';
 import { formatTime } from '../i18n/index.ts';
+import { chooseTv } from '../services/castShow.ts';
 import { type Controller, controller } from '../services/controller.ts';
 import { reopen, showScreens, slideCount, useShow } from '../services/show.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
@@ -115,6 +116,9 @@ function GridSlide(props: {
 export function PresenterView({ id }: { id: string }) {
   const windowClosed = useShow((s) => s.windowClosed);
   const practice = useShow((s) => s.where === 'practice');
+  const onTv = useShow((s) => s.where === 'tv');
+  const tvSilent = useShow((s) => s.where === 'tv' && !s.windowClosed && !!s.tvSilent);
+  const tvPlainer = useShow((s) => s.where === 'tv' && !s.windowClosed && !!s.tvPlainer);
   const every = useLive((s) => s.state.cues);
   const held = useLive((s) => s.state.held);
   // A slide the deck has no longer is up until the speaker moves on, but is no slide to go to.
@@ -209,19 +213,39 @@ export function PresenterView({ id }: { id: string }) {
       )}
       {windowClosed && (
         <div className="banner amber row" data-window-closed>
-          <span className="grow">The slide window was closed. The audience currently sees nothing.</span>
+          <span className="grow">
+            {onTv
+              ? 'The TV is not connected. The show goes on here.'
+              : 'The slide window was closed. The audience currently sees nothing.'}
+          </span>
           <button
             type="button"
             className="primary"
             onClick={() =>
               void (async () => {
+                if (onTv) return void (await chooseTv());
                 const ctl = controller();
                 if (ctl) reopen(ctl, await showScreens());
               })()
             }
           >
-            Reopen window
+            {onTv ? 'Connect to a TV' : 'Reopen window'}
           </button>
+        </div>
+      )}
+      {tvSilent && (
+        <div className="banner amber row" data-tv-silent role="status">
+          <span className="grow">
+            The TV does not answer. It may have frozen: unplug the Chromecast and plug it in again. The show
+            goes on here, and the TV takes it up at the same slide.
+          </span>
+        </div>
+      )}
+      {tvPlainer && !tvSilent && (
+        <div className="banner row" data-tv-plainer>
+          <span className="grow">
+            Because of the video, the TV shows this slide with a short fade, and what is on it all at once.
+          </span>
         </div>
       )}
       <div

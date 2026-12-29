@@ -62,6 +62,7 @@ pnpm workspace, TypeScript everywhere, Vite for the browser apps.
 | `apps/operator`       | Operator view and editor, React 19                                                                    | Chrome            |
 | `apps/output`         | Output window: a thin main thread, render worker, asset worker                                        | Chrome            |
 | `apps/stage`          | Stage display, React, DOM/CSS only                                                                    | Chrome            |
+| `apps/cast`           | The page a TV opens over Google Cast from Decks (design/46), plain DOM                                | Chromecast        |
 | `packages/domain`     | Entity types and Zod schemas, arrangement expansion, lyric parser, slide layout math                  | Shared            |
 | `packages/protocol`   | WebSocket and fallback-bus message schemas, versioning                                                | Shared            |
 | `packages/live-state` | The live-state reducer: pure function of (state, event) used identically by hub, operator and outputs | Shared            |

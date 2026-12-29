@@ -21,6 +21,7 @@ path and the zero-dropped-frame target still need verification on the booth comp
 | `apps/band`           | The band's page: charts, PDFs and the set on musicians' iPads (React)          |
 | `apps/output`         | Output window: WebGPU compositor with render and asset workers                 |
 | `apps/stage`          | Stage display (DOM)                                                            |
+| `apps/cast`           | The page a TV opens over Google Cast: it draws a deck's slides (design/46)     |
 | `packages/domain`     | Entity schemas, cue expansion, lyric parsing, default looks                    |
 | `packages/protocol`   | WebSocket messages and the HTTP API contract                                   |
 | `packages/live-state` | The shared pure live-state reducer and action mapping                          |
@@ -92,6 +93,7 @@ the operator carrying the outputs until the restarted hub adopts the state.
 | `ORDO_IMPORT_ROOTS`       | `/data/import:/import` | NAS folders the ProPresenter import may read                                                                                                             |
 | `ORDO_DEV_PIN`            | none                   | Sets the PINs automatically (development and tests only)                                                                                                 |
 | `ORDO_LOG_LEVEL`          | `info`                 | Log level                                                                                                                                                |
+| `ORDO_CAST_APP_ID`        | none                   | Application ID from Google's Cast console: Decks offers **Present on a TV** ([deploy/README.md](deploy/README.md#a-tv-with-google-cast))                 |
 | `ORDO_ALLOWED_HOSTS`      | none                   | Extra hostnames the hub answers for besides the domain, `localhost`, and loopback (comma- or space-separated, e.g., the NAS's LAN IP); others get 421    |
 | `ORDO_SINGLE_PROCESS`     | unset                  | `1` runs the hub as one process instead of the supervisor with a live and a library process (same as `node main.js --single`; development and diagnosis) |
 | `ORDO_CPU_WORKERS`        | `1`                    | Worker threads (1 to 8) in the library process for CPU-heavy parsing (ProPresenter, PowerPoint, fonts); each has a 512 MB heap                           |

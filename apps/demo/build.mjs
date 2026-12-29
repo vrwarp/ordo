@@ -38,10 +38,10 @@ const binOf = (pkgDir, pkg, bin) => {
   const b = JSON.parse(readFileSync(pkgJson, 'utf8')).bin;
   return join(dirname(pkgJson), typeof b === 'string' ? b : b[bin]);
 };
-const app = (name, outDir, empty, dir = join(repo, 'apps', name)) => {
+const app = (name, outDir, empty, more = [], dir = join(repo, 'apps', name)) => {
   execFileSync(
     process.execPath,
-    [binOf(dir, 'vite', 'vite'), 'build', '--outDir', outDir, ...(empty ? ['--emptyOutDir'] : [])],
+    [binOf(dir, 'vite', 'vite'), 'build', '--outDir', outDir, ...(empty ? ['--emptyOutDir'] : []), ...more],
     { cwd: dir, env, stdio: 'inherit' },
   );
 };
@@ -50,7 +50,9 @@ app('operator', out, true);
 app('output', join(out, 'output'), true);
 app('stage', join(out, 'stage'), true);
 app('band', join(out, 'band'), true);
-app('ipad-test', join(out, 'ipad-test'), true, join(repo, 'tools/ipad-test'));
+app('ipad-test', join(out, 'ipad-test'), true, [], join(repo, 'tools/ipad-test'));
+// The pages that try what a Chromecast can do (docs/design/46 §7).
+app('cast', join(out, 'cast-trial'), true, ['--config', 'vite.trial.config.ts']);
 
 await build({
   root: here,

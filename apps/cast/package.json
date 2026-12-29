@@ -1,0 +1,20 @@
+{
+  "name": "@ordo/cast",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ordo/domain": "workspace:*",
+    "@ordo/protocol": "workspace:*",
+    "@ordo/renderer": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "^7.3.7",
+    "@webgpu/types": "^0.1.74"
+  }
+}

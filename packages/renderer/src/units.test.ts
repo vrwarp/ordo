@@ -638,4 +638,17 @@ describe('making geometry units in slices', () => {
     for (const o of overGeomBudget(objects)) expect(unitOf(o, 1)).toBeUndefined();
     expect(slideUnits(objects, 1)).toEqual([]);
   });
+
+  it('asks for no unit past half of what the host allows them', () => {
+    const all = unitCache.budgetBytes;
+    const biggest = Math.max(...slideUnits(objectsOf(busySlide()), 1).map((u) => u.bytes));
+    unitCache.limit(biggest);
+    try {
+      const objects = objectsOf(busySlide());
+      for (const u of slideUnits(objects, 1)) expect(u.bytes).toBeLessThanOrEqual(biggest / 2);
+      expect(slideUnitsLeft(objects, 1)).toContain('area');
+    } finally {
+      unitCache.limit(all);
+    }
+  });
 });

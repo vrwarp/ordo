@@ -70,6 +70,7 @@ Set:
 | `ORDO_DOMAIN`                                        | `<venue>.synology.me`                                                                                                                                                                    |
 | `ORDO_TRUSTED_PROXY`                                 | `172.16.0.0/12` (requests from DSM's reverse proxy arrive from the Docker bridge). Only these addresses may set `X-Forwarded-For`/`-Proto`                                               |
 | `ORDO_TZ`                                            | The venue's IANA time zone, e.g., `America/Los_Angeles`. Seeds Settings → General → Time zone on first run; that setting is the one source afterward (countdowns and the nightly backup) |
+| `ORDO_CAST_APP_ID`                                   | Optional. The application ID of your Google Cast receiver; Decks then offers **Present on a TV** (see [A TV with Google Cast](#a-tv-with-google-cast))                                   |
 | `ORDO_ALLOWED_HOSTS`                                 | Optional, comma-separated. Extra hostnames the hub answers for besides `ORDO_DOMAIN` and its labels, `localhost`, and loopback; any other `Host` gets 421                                |
 | `ORDO_PORT`                                          | `8080`, the port inside the container; leave it. For another NAS port change only the left-hand number in `ports` (`127.0.0.1:6736:8080`) and the reverse proxy's destination            |
 | `ORDO_IMPORT_ROOTS`                                  | Optional, colon-separated. Folders `POST /import/pro7 {path}` may read from (default `/data/import:/import`)                                                                             |
@@ -296,6 +297,21 @@ process (editing, media processing, imports, backups). If one crashes it is rest
 - If the live process crashes more than five times in a minute the container exits and Docker restarts it.
 
 No DSM change is needed for this: port 8080 is still the only entry.
+
+## A TV with Google Cast
+
+Decks can show a deck on a Chromecast or a TV with Google Cast ([design/46](../docs/design/46-google-cast.md)). The TV opens a
+page of your hub and draws the slides itself, so the address of Decks must be reachable by the TV over HTTPS with a certificate that browsers trust.
+
+1. In the [Google Cast SDK Developer Console](https://cast.google.com/publish/), choose **Add new application**, then
+   **Custom Receiver**. The receiver application URL is `https://decks.<ORDO_DOMAIN>/cast/`, with the slash at the end.
+2. Until the application is published, only TVs you register can open it: **Add new device**, with the serial number of the
+   Chromecast. Wait until the console says it is ready for testing (about 15 minutes), then restart the Chromecast.
+3. Set `ORDO_CAST_APP_ID` to the application ID (eight letters and digits; it is no secret) and restart the hub.
+4. In Chrome or Edge on a computer, or Chrome on Android, on the same network as the TV: Decks → **Where to present** →
+   **Present on a TV (Google Cast)…**.
+
+Not from an iPhone, an iPad, Safari or Firefox: Google has no Cast for them on the web.
 
 ## Building the image
 

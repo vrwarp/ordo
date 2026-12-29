@@ -66,6 +66,7 @@ import {
   type PlaylistRestoreRes,
   type ServiceFixesRes,
 } from '@ordo/protocol';
+import { CAST_PICTURE_MAX, HEADER_CAST } from '@ordo/protocol/cast.ts';
 import { noRoom, roomOf } from './roomof.ts';
 import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods, RouteHandlerMethod } from 'fastify';
 import JSZip from 'jszip';
@@ -124,6 +125,7 @@ import { MAX_SVG_RASTER_BYTES, type MediaService } from './media/service.ts';
 import { GuestPictures, PICTURES_MAX } from './guestpictures.ts';
 import { type Maker, makerScope, pacedScope } from './reqctx.ts';
 import { DROPOFF_DAYS_MAX, Dropoffs } from './dropoffs.ts';
+import { Casting } from './casting.ts';
 import { pairingOf } from './pairing.ts';
 import { TakenChanges, type TakenKind } from './takenchanges.ts';
 import { Trash } from './trash.ts';
@@ -542,6 +544,18 @@ async function receiveOrDrop(
   return undefined;
 }
 
+/** A small body that arrives as a stream, whole; refused once it is larger than `limit`. */
+async function readAll(body: Readable, limit: number): Promise<Buffer> {
+  const parts: Buffer[] = [];
+  let n = 0;
+  for await (const part of body as AsyncIterable<Buffer>) {
+    n += part.length;
+    if (n > limit) throw new HttpError(413, 'too_large', 'That picture is too large.');
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
+}
+
 export async function readMultipart(
   hub: Ctx,
   req: FastifyRequest,
@@ -836,6 +850,7 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
       ...(p?.kind === 'session' && p.cap !== 'full' ? { cap: p.cap } : {}),
       caps: [...SESSION_CAPS],
       ...(ctx.guestsEnabled?.() ? { guestDecks: true } : {}),
+      ...(cfg.castAppId ? { cast: cfg.castAppId } : {}),
       ...(cfg.accounts.on ? whoAsks(req, reply) : {}),
     };
   });
@@ -1048,6 +1063,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     void guestPictures.sweep().catch((err) => hub.log.warn({ err }, "guests' pictures were not cleared"));
   sweepPictures();
   const pairing = pairingOf(lib, sharing);
+  const casting = new Casting(lib);
   const trash = new Trash(hub);
   const mediaHistory = new MediaHistory(lib.db);
   const bible = new Bible(lib);
@@ -1810,6 +1826,100 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       // The room computer is nobody's: its browser keeps none of the pictures.
       cacheControl: 'no-store',
       download: isActiveMime(f.mime),
+    });
+  });
+
+  // ---- A deck on a TV over Google Cast (design/46) ----
+  // `/casting` is the laptop's side; `/cast` the TV's, which anyone may ask (proxy.ts OPEN_GROUP).
+  const CAST_COOKIE = 'ordo_cast';
+  const castKey = (req: FastifyRequest) => {
+    const k = req.headers[HEADER_CAST];
+    return typeof k === 'string' ? k : undefined;
+  };
+  route(
+    'POST',
+    '/presentations/:id/cast',
+    'decks',
+    'full',
+    { of: 'presentation', need: 'view' },
+    async (req, reply) => {
+      const { rev } = validate(z.object({ rev: z.number().int().min(0).optional() }).strict(), req.body);
+      const id = deckOf(req);
+      const now = lib.presentations.must(id).rev;
+      // A show may be of an older version; those are for who may edit the deck, as in its history.
+      const older = rev !== undefined && rev < now && lib.access.may(req.viewer, 'presentation', id, 'edit');
+      return reply.code(201).send(casting.create(id, older ? rev : now));
+    },
+  );
+  route(
+    'PUT',
+    '/casting/:id/pictures/:name',
+    'decks',
+    'full',
+    'none',
+    async (req, reply) => {
+      const { id, name } = params(req) as { id: string; name: string };
+      casting.mayPut(id, castKey(req), name);
+      if (!(req.body instanceof Readable)) throw badRequest('Send the picture as a PNG or a JPEG.');
+      casting.put(id, castKey(req), name, await readAll(req.body, CAST_PICTURE_MAX));
+      return reply.code(204).send();
+    },
+    { bodyLimit: CAST_PICTURE_MAX },
+  );
+  route('DELETE', '/casting/:id', 'decks', 'full', 'none', async (req, reply) => {
+    casting.end(params(req).id!, castKey(req));
+    return reply.code(204).send();
+  });
+  route(
+    'POST',
+    '/cast/:id/open',
+    'public',
+    'view',
+    'link',
+    async (req, reply) => {
+      const { secret } = validate(z.object({ secret: z.string().max(120) }).strict(), req.body);
+      const id = params(req).id!;
+      const left = casting.check(id, secret);
+      reply.setCookie(CAST_COOKIE, secret, {
+        ...cookieOpts(req, Math.max(1, Math.floor(left / 1000))),
+        sameSite: 'strict',
+        path: `${API_PREFIX}/cast/${encodeURIComponent(id)}`,
+      });
+      return reply.code(204).send();
+    },
+    { bodyLimit: OPEN_BODY_LIMIT },
+  );
+  route('GET', '/cast/:id/pictures/:name', 'public', 'view', 'link', async (req, reply) => {
+    const { id, name } = params(req) as { id: string; name: string };
+    const p = casting.picture(id, req.cookies[CAST_COOKIE], name);
+    if (!p) throw notFound();
+    // The TV's page holds what it needs; nothing of a show is left on the TV.
+    reply.header('Cache-Control', 'no-store');
+    return reply.type(p.mime).send(p.bytes);
+  });
+  const castRev = (req: FastifyRequest) =>
+    validate(z.object({ rev: z.coerce.number().int() }), req.query).rev;
+  route('GET', '/cast/:id/slides/:slide', 'public', 'view', 'link', async (req, reply) => {
+    const { id, slide } = params(req) as { id: string; slide: string };
+    const s = casting.slide(id, req.cookies[CAST_COOKIE], slide, castRev(req));
+    if (!s) throw notFound();
+    reply.header('Cache-Control', 'no-store');
+    return s;
+  });
+  route('GET', '/cast/:id/fonts', 'public', 'view', 'link', async (req, reply) => {
+    const fonts = casting.fonts(params(req).id!, req.cookies[CAST_COOKIE], castRev(req));
+    if (!fonts) throw notFound();
+    reply.header('Cache-Control', 'no-store');
+    return fonts;
+  });
+  route('GET', '/cast/:id/files/:hash', 'public', 'view', 'link', async (req, reply) => {
+    const hash = params(req).hash!;
+    const f = casting.file(params(req).id!, req.cookies[CAST_COOKIE], hash);
+    if (!f) throw notFound();
+    return sendFile(req, reply, hub.store.abs(f.path), {
+      mime: f.mime,
+      etag: `"${hash}"`,
+      cacheControl: 'no-store',
     });
   });
   route(

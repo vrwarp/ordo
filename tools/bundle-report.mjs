@@ -61,7 +61,7 @@ const argOf = (name) => {
 };
 const root = resolve(argOf('--root') ?? join(dirname(fileURLToPath(import.meta.url)), '..'));
 const BASELINE = join(root, 'tools/bundle-baseline.json');
-const APPS = ['operator', 'output', 'stage'];
+const APPS = ['operator', 'output', 'stage', 'cast'];
 /**
  * The compact first load's budget (design/28 §7), when the baseline file names none: 300,000 B gzip until the owner
  * doubled it on 2026-11-20.

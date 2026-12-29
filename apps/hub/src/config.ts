@@ -30,6 +30,8 @@ export type HubConfig = {
   timeZone: string;
   /** Extra Host names the hub answers for, besides the domain, its role hosts, localhost and loopback. */
   allowedHosts: string[];
+  /** The Google Cast application of this hub (design/46); absent: Decks offers no TV. */
+  castAppId?: string;
   /** Directory holding apps/<name>/dist. */
   appsDir: string;
   /** Optional `operate[:edit]` PINs for unattended dev/test setup. */
@@ -426,6 +428,7 @@ export function loadConfig(
     trustedProxies: parseCidrList(env.ORDO_TRUSTED_PROXY),
     timeZone: env.ORDO_TZ ?? env.TZ ?? 'UTC',
     allowedHosts: parseCidrList(env.ORDO_ALLOWED_HOSTS).map((h) => h.toLowerCase()),
+    castAppId: castAppId(env.ORDO_CAST_APP_ID),
     appsDir: resolve(env.ORDO_APPS_DIR ?? defaultAppsDir()),
     devPin: env.ORDO_DEV_PIN || undefined,
     // Where the tests' pretend push service is, on a hub for this computer alone.
@@ -464,6 +467,12 @@ export function loadConfig(
     ...pptxPreviewRetiredConfig(env.ORDO_PPTX_PREVIEW_RETIRED),
     ...overrides,
   };
+}
+
+/** ORDO_CAST_APP_ID: the application ID of Google's Cast console, eight letters and digits; anything else is none. */
+export function castAppId(v: string | undefined): string | undefined {
+  const id = v?.trim().toUpperCase();
+  return id && /^[0-9A-Z]{8}$/.test(id) ? id : undefined;
 }
 
 /** ORDO_FONTS_WAIT_MS: a whole number of milliseconds from 0 to 30,000; anything else is the default (2 s). */

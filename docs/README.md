@@ -97,6 +97,7 @@ an ADR.
 | [design/43-decks-without-the-internet.md](design/43-decks-without-the-internet.md)                     | Built. "Keep on this computer" for a deck in Decks: its files, the page that shows the slides, a start without the hub, and every journey as a test                                                                                                       |
 | [design/44-the-bands-page.md](design/44-the-bands-page.md)                                             | Built. The musicians' page: its address, who may do what, what it keeps, and how the band stays together with and without the hub                                                                                                                         |
 | [design/45-song-charts.md](design/45-song-charts.md)                                                   | Built. Songs with chords: where they are kept, how they follow the words, keys, PDFs, and the files ordo reads                                                                                                                                            |
+| [design/46-google-cast.md](design/46-google-cast.md)                                                   | Built, not yet tried on a real Chromecast. A deck on a TV from Decks over Google Cast: the TV draws the slides within 96 MB, the videos as files, one pass for one show                                                                                   |
 
 ## Glossary
 

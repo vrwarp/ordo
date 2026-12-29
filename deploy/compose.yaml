@@ -12,6 +12,7 @@ services:
     # tini -> supervisor -> live + library processes; the supervisor stops both within 5 s of SIGTERM.
     stop_grace_period: 15s
     environment:
+      # ORDO_CAST_APP_ID: A1B2C3D4 # a deck on a TV over Google Cast (README.md)
       ORDO_DOMAIN: venue.synology.me # your DDNS name; role hosts are op., hub., stage., out1..6.
       ORDO_TRUSTED_PROXY: 172.16.0.0/12 # DSM reverse proxy source on the Docker bridge
       ORDO_TZ: America/Los_Angeles # venue time zone on first run; Settings → General → Time zone afterwards
