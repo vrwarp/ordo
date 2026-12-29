@@ -528,6 +528,15 @@ section.now .h {
   font-style: italic;
   color: var(--soft);
 }
+/* A chord stays with its words where a column ends. */
+.ln,
+.bars,
+.dir {
+  break-inside: avoid;
+}
+.flow .h {
+  break-after: avoid;
+}
 .ln {
   margin-top: 0.22em;
   display: flex;
@@ -838,8 +847,12 @@ label {
   }
   .songs .m {
     max-width: none;
+    flex: 1 1 100%;
     justify-content: flex-start;
     padding-left: 68px;
+  }
+  .songs .m:empty {
+    display: none;
   }
 }
 

@@ -208,6 +208,9 @@ test('A PDF: missing pages, not for guests, marks, another order', async ({ brow
     await nia.goto(`${w.url}/band/#code=${encodeURIComponent(code)}`);
     await button(nia, 'Bass').click();
     await expect(nia.locator('.songs li').first()).toContainText('PDF not for guests');
+    // On her phone the title has its room, whatever there is to say about the song.
+    const title = nia.locator('.songs li').first().locator('strong');
+    expect((await title.boundingBox())!.height).toBeLessThan(40);
     await shot(nia, 'W10.e');
     // W10.b: she reads it on her phone, by the chord chart.
     await openSong(nia, 'It Is Well');

@@ -115,9 +115,9 @@ test('W18 Practise with the slides; W15 try it lower; W16 another order', async 
   await step('W15.3', '"Back to D", by anybody', async () => {
     await vic.locator('[data-said]').getByRole('button', { name: 'Back to D' }).click();
     await expect(keyOn(ivy)).toHaveAttribute('data-key', 'D', { timeout: 2000 });
+    await shot(ivy, 'W15.3');
     await setKey(grace, 'A');
     await expect(keyOn(ivy)).toHaveAttribute('data-key', 'A');
-    await shot(ivy, 'W15.3');
   });
 
   await step('W16.0 W16.a W16.c', 'another order while the song is on: what is up stays up', async () => {

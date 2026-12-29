@@ -158,8 +158,15 @@ test('W8 Make the chart mine', async ({ browser }) => {
     await mine(leah, 'Size', 'Larger');
     await mine(leah, 'Pages or scrolling', 'Scrolling');
     await expect(chart(leah).locator('.flow')).toHaveClass(/scroll/);
+    // A chord stands over its words, wherever a column ends.
+    const torn = () =>
+      chart(leah).evaluate(
+        (c) => [...c.querySelectorAll('.ln')].filter((l) => l.getClientRects().length > 1).length,
+      );
+    expect(await torn()).toBe(0);
     await shot(leah, 'W8.2');
     await mine(leah, 'Pages or scrolling', 'Pages');
+    expect(await torn()).toBe(0);
     await mine(leah, 'Columns', 'One');
   });
   await step(
@@ -391,8 +398,8 @@ test('W11 Learn the songs; W12 the hard part', async ({ browser }) => {
   await step('W11.c', 'the link is dead: Grace reads it', async () => {
     await sam.locator('dialog.sheet').getByRole('button', { name: 'It does not open' }).click();
     await expect(say(sam, 'notice')).toContainText('Whoever prepares the songs sees it');
-    await say(sam, 'notice').getByRole('button', { name: 'Take it back' }).click();
     await shot(sam, 'W11.c');
+    await say(sam, 'notice').getByRole('button', { name: 'Take it back' }).click();
   });
   await step('W11.a W11.e', 'he reads in the recording’s key, and it ends with the song', async () => {
     await keyOn(sam).click();
@@ -498,6 +505,7 @@ test('W13 Practise where there is no internet; W17 write down what we decided', 
   });
   await step('W17.f', 'it says that the note is not sent yet', async () => {
     await expect(chart(leah).locator('.note', { hasText: 'Build' })).toContainText('not sent yet');
+    await leah.locator('nav[aria-label=Order] button').nth(2).click();
     await shot(leah, 'W17.f');
   });
   await step('W13.0 W13.f', 'at home both go to the hub, with what was written meanwhile', async () => {
@@ -510,6 +518,7 @@ test('W13 Practise where there is no internet; W17 write down what we decided', 
       timeout: 70_000,
     });
     await expect(chart(leah).locator('.note', { hasText: 'Drums out' })).toContainText('Grace');
+    await leah.locator('nav[aria-label=Order] button').nth(2).click();
     await shot(leah, 'W13.f');
   });
   await step('W17.0', 'one touch for a usual word, or type; for everyone or for oneself', async () => {
@@ -551,6 +560,7 @@ test('W13 Practise where there is no internet; W17 write down what we decided', 
     await expect(chart(leah).locator('.note')).toHaveCount(0);
     await expect(chart(leah).locator('.dot').first()).toBeVisible();
     await mine(leah, 'Notes', 'Shown');
+    await leah.locator('nav[aria-label=Order] button').nth(2).click();
     await shot(leah, 'W17.c');
   });
   await step('W17.e', 'kept for the song, it holds in the next plan too', async () => {

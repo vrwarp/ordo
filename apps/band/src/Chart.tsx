@@ -583,7 +583,9 @@ function OneSong(p: {
 
   const size = pinched ?? me.size ?? 1;
   const style = { '--size': size } as CSSProperties;
-  const cols = plain ? 1 : (me.columns ?? 1);
+  // On a phone there is room for one.
+  const narrow = useSyncExternalStore(narrowSubscribe, () => NARROW.matches);
+  const cols = plain || narrow ? 1 : (me.columns ?? 1);
   return (
     <div
       className={`chart ${theme}${alone.hide ? ` hide${alone.hide}` : ''}`}
@@ -1186,6 +1188,12 @@ function useNewSteps(steps: readonly Step[]): ReadonlySet<number> {
   }, [steps]);
   return fresh;
 }
+
+const NARROW = matchMedia('(max-width: 700px)');
+const narrowSubscribe = (f: () => void) => {
+  NARROW.addEventListener('change', f);
+  return () => NARROW.removeEventListener('change', f);
+};
 
 /** The sections as pages of columns, or as one long column. */
 function Flow(p: {
