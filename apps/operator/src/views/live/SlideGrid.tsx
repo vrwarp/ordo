@@ -1,4 +1,5 @@
 import { hubNow } from '@ordo/client';
+import { MusicTag } from '../../components/MusicOnShow.tsx';
 import {
   type Cue,
   type LiveState,
@@ -586,6 +587,7 @@ function PlaylistItemSection({
                     tags.length > 0 ||
                     hidden ||
                     hasNotes ||
+                    c.music ||
                     c.index === lastShownLoopCueIndex ||
                     (isLoop && own?.durationMs !== undefined && own.durationMs !== defaultLoopMs) ? (
                       <>
@@ -599,6 +601,7 @@ function PlaylistItemSection({
                             notes
                           </span>
                         )}
+                        {c.music && <MusicTag value={{ music: c.music }} />}
                         {tags.map((t) => (
                           <span key={t.kind} className={t.notice ? 'tag amber' : 'tag'} title={t.title}>
                             {t.kind}

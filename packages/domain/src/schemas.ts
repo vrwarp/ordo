@@ -1320,6 +1320,18 @@ export const DeckColors = z.object({
 export type DeckColors = z.infer<typeof DeckColors>;
 
 /**
+ * What a slide or an item starts or stops as it comes up, beside what it shows (design/41 §7). `music`: a music playlist
+ * (`Settings.music`) begins and goes on until something else plays or it is faded out, or what plays fades out.
+ */
+export const OnShow = z.object({
+  music: z
+    .union([z.object({ play: Id }), z.object({ fade: z.literal(true) })])
+    .optional()
+    .catch(undefined),
+});
+export type OnShow = z.infer<typeof OnShow>;
+
+/**
  * A theme a deck's file brought along (design/31 §4.7): one slide master of it. `look` has the master's own mapping of
  * its text and background colours worked in; `colors` are the theme's as they are named.
  */
@@ -1394,6 +1406,8 @@ export const Slide = z.object({
   midiCues: z.array(MidiCue).max(32).optional(),
   /** Uniform MIDI trigger (named preset or custom cues) fired when this slide goes live. */
   midi: MidiTrigger.optional().catch(undefined),
+  /** What comes with this slide each time it goes live. */
+  onShow: OnShow.optional().catch(undefined),
   /**
    * design/29 §1.2: the slide is pre-rendered; its `objects` are then its stand-in (the live objects whole, the
    * rest simplified) and the full slide is in its slide file. Damaged: dropped, and the stand-in draws.
@@ -2029,7 +2043,7 @@ export type LoopEntry = z.infer<typeof LoopEntry>;
 /** The most songs a music playlist holds, and the most playlists there are. */
 export const MUSIC_SONGS_MAX = 300;
 export const MUSIC_PLAYLISTS_MAX = 100;
-/** Songs in order, for a loop (design/41). They start over after the last one. */
+/** Songs in order, for a loop, or for a slide or item to start (design/41). They start over after the last one. */
 export const MusicPlaylist = z.object({
   id: Id,
   name: z.string().trim().min(1).max(200),
@@ -2073,6 +2087,8 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     countdownTimer: TimerSpec.optional(),
     /** Optional MIDI trigger fired once when entering this playlist item. */
     midi: MidiTrigger.optional().catch(undefined),
+    /** The same for what else it starts: once, as the item is entered. A slide's own goes before it. */
+    onShow: OnShow.optional().catch(undefined),
     /** 0.16.0 SO-2: show this item's media on looks whose media layer is hidden but allow it (`itemMedia`). */
     showMedia: z.boolean().optional().catch(undefined),
     /** For the band, when it is a song (prd/16). */
@@ -2088,6 +2104,8 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     audio: z.object({ pairId: Id.optional(), gainDb: z.number().min(-100).max(100).optional() }).optional(),
     /** Optional MIDI trigger fired once when entering this playlist item. */
     midi: MidiTrigger.optional().catch(undefined),
+    /** The same for what else it starts: once, as the item is entered. A slide's own goes before it. */
+    onShow: OnShow.optional().catch(undefined),
     /** 0.16.0 SO-2: show this item's media on looks whose media layer is hidden but allow it (`itemMedia`). */
     showMedia: z.boolean().optional().catch(undefined),
   }),
@@ -2103,6 +2121,8 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     skipped: z.boolean().optional(),
     /** Optional MIDI trigger fired once when entering this playlist item. */
     midi: MidiTrigger.optional().catch(undefined),
+    /** The same for what else it starts: once, as the item is entered. A slide's own goes before it. */
+    onShow: OnShow.optional().catch(undefined),
   }),
   z.object({ id: Id, kind: z.literal('action'), action: ActionId, skipped: z.boolean().optional() }),
   /**
@@ -2165,6 +2185,8 @@ export const Playlist = z.object({
   items: z.array(PlaylistItem).max(5000).default([]),
   /** For the band (prd/16). */
   band: PlaylistBand.optional().catch(undefined),
+  /** The music playlists its slides and items start (`withMusic`): only in the copy a service runs from. */
+  music: MusicPlaylists.optional().catch(undefined),
   createdAt: z.string().max(100).optional(),
   updatedAt: z.string().max(100).optional(),
 });

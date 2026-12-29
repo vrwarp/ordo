@@ -1,6 +1,6 @@
 import { newId } from './ids.ts';
 import { changeDeck, type DeckUse, decksOf, entriesOf, findDeck, mapDecks } from './playlistDecks.ts';
-import { withMusic } from './music.ts';
+import { musicActs, withMusic } from './music.ts';
 import type { Media, MusicPlaylist, Playlist, PlaylistItem, Presentation } from './schemas.ts';
 import { zonedToMs } from './time.ts';
 
@@ -211,6 +211,15 @@ export function planReadiness(
         out.push({ level: 'check', itemId: it.id, what: 'music_empty' });
       if (!it.entries.length) out.push({ level: 'check', itemId: it.id, what: 'loop_empty' });
     }
+    if (from.music)
+      for (const { act } of musicActs({ items: [it] }, from.presentation)) {
+        if (!('play' in act)) continue;
+        const list = from.music.find((l) => l.id === act.play);
+        for (const s of list?.songs ?? []) looked(it.id, s.mediaId, 'song');
+        const what = !list ? 'music_gone' : list.songs.length ? undefined : 'music_empty';
+        if (what && !out.some((f) => f.itemId === it.id && f.what === what))
+          out.push({ level: 'check', itemId: it.id, what });
+      }
     if (hiddenHere) out.push({ level: 'note', itemId: it.id, what: 'slides_hidden', n: hiddenHere });
   }
   return out;

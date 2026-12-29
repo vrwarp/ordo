@@ -307,6 +307,7 @@ describe('Re-flow lyrics', () => {
       audio: { audio: {} as Slide['audio'] },
       midiCues: { midiCues: [{}] as unknown as Slide['midiCues'] },
       midi: { midi: {} as Slide['midi'] },
+      onShow: { onShow: { music: { fade: true } } },
       prerender: { prerender: {} as Slide['prerender'] },
       draw: { draw: 'live' },
       cut: { cut: ['line'] },

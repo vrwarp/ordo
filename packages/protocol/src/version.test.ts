@@ -287,12 +287,14 @@ import { APP_VERSION } from './index.ts';
 // hub for a hub that has what was done at the operator, and show it for a moment.
 // 0.42.0 for music out of ProPresenter (design/41 §6): a song of a music playlist may wait for its `file`, which a 0.41.1 tab
 // would strip when it saves the playlist, and the song could not be found again.
-// 0.43.0 for songs with chords (design/43): `Section.chart`, `meta.time` and `meta.capo`; and for the band (design/44):
-// `Presentation.pdf` and `pdfs`, `PlaylistItem.band` and `Playlist.band`. A 0.42.0 tab would strip them when it saves. The
+// 0.43.0 for music that slides and items start (design/41 §7): a 0.42.0 tab would drop it from what it saves, and would not
+// know that the music goes on.
+// 0.44.0 for songs with chords (design/43): `Section.chart`, `meta.time` and `meta.capo`; and for the band (design/44):
+// `Presentation.pdf` and `pdfs`, `PlaylistItem.band` and `Playlist.band`. A 0.43.0 tab would strip them when it saves. The
 // events `item.band`, `rehearse` and `rehearse.audience`; an order of sections for the song that is on.
 const RECORDED = {
-  version: '0.43.0',
-  digest: '26c09dfbb8828b759ee644b61df79111ccbba73369f259512aaaf5c28d9a2d50',
+  version: '0.44.0',
+  digest: '18dcba4c3a9db57dec024be33200dfc8e11f16a7d1c29d556d5d73dbad304e60',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

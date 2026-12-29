@@ -193,6 +193,19 @@ describe('presentationRefusal (design/28 §3.2 per field)', () => {
     expect(presentationRefusal(undefined, deck([], { source: stored.source }))).toEqual({ field: 'source' });
   });
 
+  it('what a slide or an item does to the music stays as stored, and a copy has none (design/41 §7)', () => {
+    const onShow = { music: { play: 'M' } };
+    const base = deck([slide('a', { onShow }), slide('b')]);
+    const [a0, b0] = base.sections[0]!.slides as [Slide, Slide];
+    expect(presentationRefusal(base, deck([words(a0, 'x'), b0]))).toBeUndefined();
+    expect(presentationRefusal(base, deck([slide('a'), b0]))).toEqual({ field: 'onShow', slideId: 'a' });
+    expect(presentationRefusal(base, deck([a0, b0, slide('c', { onShow })]))).toEqual({
+      field: 'onShow',
+      slideId: 'c',
+    });
+    expect(FIELD_MESSAGES.onShow).toMatch(/phone/);
+  });
+
   it('a slide’s sound and auto-advance time, and the loop timing, stay as stored (review of P0, C1)', () => {
     // Before: a light session's PUT adding a looping +100 dB slide sound and a 1 ms auto-advance answered 200.
     const sound = { mediaId: 'm1', loop: true, gainDb: 100, start: 'auto' as const };

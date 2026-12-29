@@ -10,6 +10,7 @@ import {
   withoutNoteLinks,
   withSongTitleSlide,
 } from '@ordo/domain';
+import { useMusicWords } from '../../components/MusicOnShow.tsx';
 import {
   Fragment,
   type PointerEvent as ReactPointerEvent,
@@ -108,6 +109,7 @@ function SlideItem(props: {
   const { decks } = useAppMode();
   const hiddenAs = props.slide.secondOf ? `${props.slide.secondOf.by}’s version` : 'Hidden';
   const hasAudio = !!props.slide.audio;
+  const musicWords = useMusicWords(props.slide.onShow);
   const midiBadge = midiTriggerBadge(slideMidiTrigger(props.slide), midiPresets);
   const hasMidi = !!midiBadge;
   const clicks = buildTimeline(props.slide).clicks;
@@ -174,7 +176,13 @@ function SlideItem(props: {
               {holder.name || 'Someone'}
             </span>
           )}
-          {(countdown || hasNotes || hasAudio || hasMidi || moves || loopSec !== undefined) && (
+          {(countdown ||
+            hasNotes ||
+            hasAudio ||
+            !!musicWords ||
+            hasMidi ||
+            moves ||
+            loopSec !== undefined) && (
             <div className="ed-slide-cue-badges">
               {countdown && (
                 <span
@@ -208,6 +216,11 @@ function SlideItem(props: {
               {hasAudio && (
                 <span className="ed-cue-badge" title="Has slide sound">
                   <Icon name="audio" size={12} />
+                </span>
+              )}
+              {musicWords && (
+                <span className="ed-cue-badge" title={musicWords} data-music-tag>
+                  <Icon name="music" size={12} />
                 </span>
               )}
               {midiBadge && (

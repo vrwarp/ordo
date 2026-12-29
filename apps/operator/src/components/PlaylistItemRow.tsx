@@ -1,6 +1,7 @@
 import type { Media, MidiPreset, PlaylistItem, Presentation } from '@ordo/domain';
 import { type MouseEvent, type ReactNode, useRef, useState } from 'react';
 import { Icon, playlistItemIconName } from './Icons.tsx';
+import { MusicTag } from './MusicOnShow.tsx';
 import { midiTriggerBadge } from './MidiTriggerPicker.tsx';
 import type { MissingDeck } from '../lib/leftOut.ts';
 import { bandUsed, lacksOfItem, lackText, matters, plannedOf } from '../lib/bandPlan.ts';
@@ -156,6 +157,7 @@ export function PlaylistItemRowContent({
               <Icon name="lights" size={9} /> {midiBadge.label}
             </span>
           )}
+          {'onShow' in item && <MusicTag value={item.onShow} />}
         </span>
         {(line || lacks.length > 0) && (
           <span className="ellipsis" style={{ fontSize: 11, lineHeight: 1.2 }} data-band-line>

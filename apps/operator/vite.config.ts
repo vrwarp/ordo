@@ -52,6 +52,20 @@ function pageMaps(): Plugin {
   };
 }
 
+/** The Stream Deck packages get the one helper of `tslib` they use (src/lib/exportStar.ts), not all of it. */
+function smallTslib(): Plugin {
+  return {
+    name: 'ordo-small-tslib',
+    apply: 'build',
+    enforce: 'pre',
+    resolveId(id, importer) {
+      if (id === 'tslib' && importer?.includes('@elgato-stream-deck'))
+        return resolve(import.meta.dirname, 'src/lib/exportStar.ts');
+      return undefined;
+    },
+  };
+}
+
 /** Vite's warning that two builds wrote different bytes under one file name (vite worker.ts `saveAsset`). */
 const OVERWRITES = /The emitted file "([^"]+)" overwrites a previously emitted file/;
 
@@ -85,7 +99,7 @@ export default defineConfig({
   // The GitHub Pages demo build (apps/demo) sets ORDO_DEMO=1: no hub socket, a service worker hub.
   define: { __ORDO_DEMO__: JSON.stringify(process.env.ORDO_DEMO === '1') },
   customLogger: strictLogger(),
-  plugins: [react(), serviceWorker(), pageMaps()],
+  plugins: [react(), smallTslib(), serviceWorker(), pageMaps()],
   worker: {
     format: 'es',
     rollupOptions: {

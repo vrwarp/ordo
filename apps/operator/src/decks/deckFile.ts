@@ -205,7 +205,7 @@ export async function saveDeckFile(
         ...keep
       } = s as Slide & { digest?: unknown; midiCues?: unknown };
       if (guestSanitize) {
-        const { midi: _cue, ...shown } = keep;
+        const { midi: _cue, onShow: _starts, ...shown } = keep;
         const sanitized: Slide = {
           ...shown,
           objects: sanitizeObjectsForGuest(keep.objects, validSlideIds),

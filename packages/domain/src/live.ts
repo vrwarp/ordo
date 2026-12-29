@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  type OnShow,
   type ActionId,
   ContentHash,
   FileRef,
@@ -219,7 +220,11 @@ export type Cue = {
     /** The songs of the loop's music playlist (`LoopItem.music`), one after the other; `mediaId` is the first. */
     list?: true;
   };
-  /** A video with sound: a loop's music waits while it is on. */
+  /** What this cue does to the music each time it goes live (`Slide.onShow`). */
+  music?: NonNullable<OnShow['music']>;
+  /** The same, once, as its item is entered (`PlaylistItem.onShow`), unless the cue has its own. */
+  itemMusic?: NonNullable<OnShow['music']>;
+  /** A video with sound: music waits while it is on. */
   holdsMusic?: true;
   /** Outgoing MIDI cues fired when this slide's background media becomes active (e.g. stage color). */
   backgroundMidi?: ResolvedMidiCue[];
@@ -274,7 +279,9 @@ export type AudioContent = {
   untilCue?: number;
   /** A loop's music (`Cue.slideAudio.fromCue`): its range begins here, not at `cueIndex`. */
   fromCue?: number;
-  /** Paused by a video of the loop, not by the operator: it goes on with the next entry. */
+  /** The music playlist (`Playlist.music`) that a slide or an item started: it goes on, whatever is shown. */
+  list?: Id;
+  /** Paused by a video with sound, not by the operator: it goes on with what comes next. */
   waits?: true;
   /** A music playlist (`songAt`): which song this is, counted since the music began, and what it is shuffled by. */
   song?: number;

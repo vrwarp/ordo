@@ -77,6 +77,31 @@ const WAS = [
 ];
 
 describe('a presentation imported again', () => {
+  it.each(['keep', 'overwrite'] as const)(
+    'gets what its slides do to the music in its place, once, and no copy for that (%s)',
+    (how) => {
+      const l = lib(DECK);
+      const again = (music?: { play: string } | { fade: true }) => {
+        const from = imported(DECK);
+        if (music) from.sections[0]!.slides[1]!.onShow = { music };
+        const r = placePro7Presentation(from, l.has, how, '2026-12-28');
+        l.has = [{ is: r.save ?? l.has[0]!.is, brought: r.brought }];
+        return r;
+      };
+      const acts = () => l.song.sections[0]!.slides.map((x) => x.onShow?.music);
+      expect(again({ play: 'M' }).outcome).toBe('here');
+      expect(acts()).toEqual([undefined, { play: 'M' }]);
+      expect(again({ play: 'M' }).save).toBeUndefined();
+      // Somebody chose otherwise in ordo: that stays until ProPresenter's is another.
+      l.song.sections[0]!.slides[1]!.onShow = undefined;
+      again({ play: 'M' });
+      expect(acts()).toEqual([undefined, undefined]);
+      again({ fade: true });
+      expect(acts()).toEqual([undefined, { fade: true }]);
+      again();
+      expect(acts()).toEqual([undefined, undefined]);
+    },
+  );
   it.each(['keep', 'overwrite'] as const)('is left alone when it is the same (%s)', (how) => {
     for (const d of [SONG, DECK, with_(SONG, {}, { arrangements: {} })]) {
       const l = lib(d);
