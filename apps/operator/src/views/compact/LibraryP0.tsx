@@ -1,6 +1,7 @@
 import { fileUrl } from '@ordo/client';
-import { firstText, type Presentation } from '@ordo/domain';
+import type { Presentation } from '@ordo/domain';
 import { lazy, memo, Suspense, useMemo, useState } from 'react';
+import { Icon } from '../../components/Icons.tsx';
 import { useLiveIds, useMediaLookup } from '../../hooks.ts';
 import { type MessageKey, t } from '../../i18n/index.ts';
 import { accessTo } from '../../lib/access.ts';
@@ -47,14 +48,13 @@ const LibThumb = memo(function LibThumb({ p }: { p: Presentation }) {
   const slide = p.sections.flatMap((s) => s.slides)[0];
   const bg = slide?.backgroundMediaId ?? p.backgroundMediaId;
   const still = bg ? tileHash(media(bg)) : undefined;
-  const label = (slide ? firstText(slide) : undefined)?.split('\n')[0]?.trim() || p.title;
   return (
     <span
-      className={`compact-tile compact-plan-tile band-${p.kind === 'song' ? 'song' : 'deck'}`}
+      className="compact-tile"
       aria-hidden="true"
       style={still ? { backgroundImage: `url("${fileUrl(still)}")` } : undefined}
     >
-      {!still && <span className="compact-plan-tile-fallback">{label}</span>}
+      {!still && <Icon name={p.kind === 'song' ? 'music' : 'layers'} size={18} />}
     </span>
   );
 });
