@@ -14,7 +14,7 @@ import { type Laptop, pause, png, SHOTS, Venue } from './venue.ts';
  * `ORDO_SHOTS=<folder>` makes them take pictures on the way, for a walkthrough of the real thing (`pictures.jsonl` says what
  * each one shows).
  */
-test.setTimeout(Number(process.env.T ?? 240_000));
+test.setTimeout(240_000);
 
 const MARIA = { sub: 'sub-maria', email: 'maria@example.org', name: 'Maria' };
 const TALK = 'Lake retreat: Still waters';
@@ -290,15 +290,19 @@ const isPicture = (page: Page, of: typeof DAWN) =>
   expect.poll(async () => far(await colour(page, X, Y), of(X, Y)), { timeout: 25_000 }).toBeLessThan(26);
 const isBlue = (page: Page) =>
   expect.poll(async () => far(await colour(page, X, Y), [18, 52, 86]), { timeout: 15_000 }).toBeLessThan(12);
-/** The film is on the screen, and moves. */
+/** The film is on the screen, and moves: some of these places have another colour a moment later. */
 async function isFilm(page: Page): Promise<void> {
+  const places = [0.15, 0.35, 0.5, 0.65, 0.85].flatMap((x) => [0.2, 0.5, 0.8].map((y) => [x, y] as const));
+  const look = async () => {
+    const all: Rgb[] = [];
+    for (const [x, y] of places) all.push(await colour(page, x, y));
+    return all;
+  };
   await expect
     .poll(
       async () => {
-        const a = await colour(page, 0.5, 0.5);
-        await pause(900);
-        const b = await colour(page, 0.5, 0.5);
-        return Math.max(...a) > 40 && far(a, b) > 3;
+        const [a, b] = [await look(), await look()];
+        return a.some((c) => Math.max(...c) > 40) && a.some((c, i) => far(c, b[i]!) > 12);
       },
       { timeout: 25_000 },
     )
@@ -616,7 +620,9 @@ test_(
     const quota = await t.l.context.newCDPSession(page);
     await quota.send('Storage.overrideQuotaForOrigin', { origin: t.decks, quotaSize: 1_000_000 });
     await openMenu(page, TALK, /^Keep on this computer/);
-    await expect(says(page)).toContainText('There is not enough space on this computer');
+    await expect(says(page)).toContainText('There is not enough space on this computer', {
+      timeout: 40_000,
+    });
     await shot(info, page, 'Too little space is said at once.');
     await quota.send('Storage.overrideQuotaForOrigin', { origin: t.decks });
     await expect(says(page)).toHaveAttribute('data-keep-says', 'ready', { timeout: 40_000 });

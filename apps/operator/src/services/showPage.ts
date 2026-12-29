@@ -10,8 +10,8 @@ const BASE = '/output/';
 /** Several megabytes, over a slow line. */
 const WAIT_MS = 120_000;
 
-/** `never`: this browser, or this address (not https), keeps no pages. */
-export type ShowPage = 'unknown' | 'getting' | 'here' | 'missing' | 'never';
+/** `never`: this browser, or this address (not https), keeps no pages. `short`: there is no space for them. */
+export type ShowPage = 'unknown' | 'getting' | 'here' | 'missing' | 'short' | 'never';
 export const useShowPage = create<{ state: ShowPage }>(() => ({ state: 'unknown' }));
 
 const workers = (): ServiceWorkerContainer | undefined =>
@@ -44,6 +44,29 @@ const active = (reg: ServiceWorkerRegistration): Promise<ServiceWorker> =>
     look();
   });
 
+/** Decks' own worker, which its page starts too (decks/main.tsx). */
+export const DECKS_WORKER = './sw.js?set=decks';
+/** Decks itself opens from here. A worker that could not be installed is gone, and is started again. */
+async function ownPage(): Promise<void> {
+  const reg = await navigator.serviceWorker.getRegistration();
+  if (reg?.active) return;
+  await active(reg?.installing ? reg : await navigator.serviceWorker.register(DECKS_WORKER));
+}
+
+/** Tried, since what a browser says about its space is a guess. */
+const ROOM = 8 * 1024 ** 2;
+async function why(): Promise<'short' | 'missing'> {
+  const name = 'ordo-room';
+  try {
+    await (await caches.open(name)).put('/room', new Response(new Blob([new Uint8Array(ROOM)])));
+    return 'missing';
+  } catch (e) {
+    return (e as Error).name === 'QuotaExceededError' ? 'short' : 'missing';
+  } finally {
+    await caches.delete(name).catch(() => false);
+  }
+}
+
 let running: Promise<void> | undefined;
 /** Keeps the slides' page and Decks itself, both as the hub has them now. Without the hub it only looks. */
 export function keepShowPage(connected: boolean): Promise<void> {
@@ -53,7 +76,7 @@ export function keepShowPage(connected: boolean): Promise<void> {
     if (!connected) return useShowPage.setState({ state: had ? 'here' : 'missing' });
     if (!had) useShowPage.setState({ state: 'getting' });
     try {
-      await within(navigator.serviceWorker.ready);
+      await within(ownPage());
       const reg = await navigator.serviceWorker.register(`${BASE}sw.js`, { scope: BASE });
       const w = await within(active(reg));
       const whole = await within(
@@ -63,9 +86,9 @@ export function keepShowPage(connected: boolean): Promise<void> {
           w.postMessage('keep', [c.port2]);
         }),
       );
-      useShowPage.setState({ state: whole ? 'here' : 'missing' });
+      useShowPage.setState({ state: whole ? 'here' : await why() });
     } catch {
-      useShowPage.setState({ state: (await showPageHere()) ? 'here' : 'missing' });
+      useShowPage.setState({ state: (await showPageHere()) ? 'here' : await why() });
     }
   })().finally(() => {
     running = undefined;

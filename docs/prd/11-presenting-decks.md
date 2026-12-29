@@ -76,7 +76,7 @@ of the product refuses it). None of them works from end to end.
 | J10 | Rehearse without taking the screens        | Speaker                    | Blocked | C                                     |
 | J11 | Work on a deck together                    | Speaker, collaborator      | Partly  | A, B (comments, links)                |
 | J12 | Hand the deck out                          | Speaker, collaborator      | Blocked | A (PDF), C (handouts), B (PowerPoint) |
-| J13 | Present away from the church               | Room leader, guest speaker | Blocked | A, C (offline), B (deck file)         |
+| J13 | Present away from the church               | Room leader, guest speaker | Built   | A, C (offline), B (deck file)         |
 | J14 | Reuse last week's deck                     | Speaker, collaborator      | Partly  | A                                     |
 | J15 | Add a Bible passage                        | Speaker                    | Yes     | A                                     |
 | J16 | Find a slide I made before                 | Speaker, collaborator      | Partly  | A                                     |
@@ -372,6 +372,9 @@ notes are text, with its links to click. Missing: handouts, separate pictures, e
 
 **Done when.** A leader without the operate PIN presents a deck from home while a service runs at the
 church, and neither affects the other; the same deck runs with the network off.
+
+**Since.** Shows run on the presenting computer and touch nothing at the church. "Keep on this computer" takes a deck along and presents it with
+the network off ([design/43](../design/43-decks-without-the-internet.md)), and a deck can be saved as one file. What follows is how it was before.
 
 **Today.** The hub is reachable from home (prd/09), but only the operate PIN can go live, and doing so takes
 the church's one live state. The edit PIN can prepare a deck and never show it. "Download for offline use"

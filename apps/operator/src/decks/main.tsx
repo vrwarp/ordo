@@ -1,6 +1,7 @@
 import { DEMO, ensureDemoHub } from '@ordo/client';
 import { createRoot } from 'react-dom/client';
 import { applyLayout } from '../lib/layout.ts';
+import { DECKS_WORKER } from '../services/showPage.ts';
 import { installGlobalErrorLog } from '../services/log.ts';
 import { finishForgetting } from '../state/copies.ts';
 import { startApp } from '../state/session.ts';
@@ -83,6 +84,6 @@ if (DEMO) {
   });
 } else {
   if (!standalone && 'serviceWorker' in navigator && import.meta.env.PROD)
-    void navigator.serviceWorker.register('./sw.js?set=decks').catch(() => undefined);
+    void navigator.serviceWorker.register(DECKS_WORKER).catch(() => undefined);
   void mount();
 }

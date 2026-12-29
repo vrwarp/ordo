@@ -136,6 +136,29 @@ describe('a kept deck', () => {
     expect(k.value.a?.state).toBe('ready');
   });
 
+  it('is not ready while the list of kept decks could not be written: it would be forgotten', async () => {
+    let refuses = true;
+    const disk = new Map<string, unknown>();
+    const { k, again } = setup({
+      store: {
+        get: async (key: string) => disk.get(key) as never,
+        set: async (key: string, v: unknown) => {
+          if (refuses) throw new Error('full');
+          disk.set(key, structuredClone(v));
+        },
+      },
+    });
+    await k.load();
+    await k.keep('a');
+    expect(k.value.a?.state).toBe('short');
+    refuses = false;
+    await vi.advanceTimersByTimeAsync(21_000);
+    expect(k.value.a?.state).toBe('ready');
+    const k2 = again();
+    await k2.load();
+    expect(k2.value.a?.state).toBe('ready');
+  });
+
   it('follows the deck: a new file comes, and the one it no longer uses goes', async () => {
     const { k, t, here } = setup();
     await k.load();
@@ -247,7 +270,7 @@ describe('what is said about it', () => {
   it('is "ready" only when the page of the slides is here too', () => {
     expect(keptLine(k({}), 'here', true).tone).toBe('ready');
     expect(keptLine(k({}), 'here', false).tone).toBe('ready');
-    for (const page of ['unknown', 'getting', 'missing', 'never'] as const)
+    for (const page of ['unknown', 'getting', 'missing', 'short', 'never'] as const)
       for (const connected of [true, false]) expect(keptLine(k({}), page, connected).tone).not.toBe('ready');
     for (const state of ['getting', 'missing', 'short', 'stopped'] as const)
       expect(keptLine(k({ state }), 'here', true).tone).not.toBe('ready');

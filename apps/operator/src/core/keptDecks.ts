@@ -99,6 +99,8 @@ export class KeptDeckFiles {
   /** The library was written in this round. */
   private wrote = false;
   private loaded = false;
+  /** The list on the disk is this one. */
+  private written = true;
   private gone = false;
 
   constructor(d: KeptDecksDeps) {
@@ -248,6 +250,10 @@ export class KeptDeckFiles {
       await this.save();
       await this.drop(old);
     }
+    if (!this.written && !(await this.save())) {
+      this.lookSoon(AGAIN_MS);
+      return tell('short');
+    }
     tell('ready');
   }
 
@@ -264,8 +270,12 @@ export class KeptDeckFiles {
     this.d.onChange();
   }
 
-  private save(): Promise<void> {
+  /** False when the disk refused it: the deck would be forgotten when the computer is switched off. */
+  private save(): Promise<boolean> {
     const s = Object.keys(this.saved).length ? this.saved : null;
-    return Promise.resolve(this.d.store.set(this.d.key(), s)).catch(() => undefined);
+    return Promise.resolve(this.d.store.set(this.d.key(), s)).then(
+      () => (this.written = true),
+      () => (this.written = false),
+    );
   }
 }

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import type { MenuItem } from '../components/Menu.tsx';
 import { requestPersistentStorage } from '../lib/capabilities.ts';
 import { controller } from '../services/controller.ts';
-import { keepShowPage } from '../services/showPage.ts';
+import { keepShowPage, useShowPage } from '../services/showPage.ts';
 import { useLive } from '../state/live.ts';
 import { keepsCopy, useSession } from '../state/session.ts';
 import { ask } from './dialogs.ts';
@@ -29,7 +29,14 @@ export const keepItems = (id: string): MenuItem[] => [
 /** While any deck is kept, the page its slides are shown on is kept too, as new as the hub has it. */
 export function useShowPageKept(on: boolean): void {
   const connected = useLive((s) => s.hubConnected);
+  const page = useShowPage((s) => s.state);
   useEffect(() => {
     if (on) void keepShowPage(connected);
   }, [on, connected]);
+  const again = on && connected && (page === 'missing' || page === 'short');
+  useEffect(() => {
+    if (!again) return;
+    const t = setInterval(() => void keepShowPage(true), 20_000);
+    return () => clearInterval(t);
+  }, [again]);
 }
