@@ -72,7 +72,8 @@ describe('ProPresenter Configuration', () => {
       countdownTo: '09:30',
       clearsBackground: true,
       cues: [],
-      lost: ['audio playlist "Music"'],
+      plays: { uuid: '', name: 'Music' },
+      lost: [],
     });
     expect(pre!.clearsMessages).toBeUndefined();
     expect(worship).toMatchObject({ clearsMessages: true, lost: ['timer "T"'] });

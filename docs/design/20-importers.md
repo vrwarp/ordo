@@ -25,6 +25,8 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
 | Builds, transitions per slide, timers, looks, audio routing | Skipped, logged                                                                                                                                            |
 | Macros a slide fires, MIDI commands on a slide              | `Slide.midi`, `clearBackground`, the item's `countdownTimer` ("Configuration" below); the rest logged                                                      |
 
+- **Music** (`pro7-music.ts`, hub `pro7Music.ts`): the audio playlists, and the loops before and after a service, are in
+  [design/41](41-music-playlists.md) §6.
 - **Configuration** (`pro7-config.ts`, hub `pro7Config.ts`). An export names the macros its slides fire, not what they
   do: that is in ProPresenter's Configuration folder, which is imported as a .zip of its own. Its files have no
   extension (`Macros`, `Stage`, `Timers`, `Messages`, `CCLI`; the others are not read). They go into the settings, so
@@ -38,7 +40,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     macro's UUID, else its name: the lighting preset (`Slide.midi`; two triggers become one list of commands), a cleared
     background, a countdown to a time of day (`countdownTimer`). ProPresenter leaves a countdown on until something
     clears its messages, so the items up to the one whose macro does get it too; where none does, the next item only.
-  - Logged as not imported: a macro's stage layout changes, fixed-length timers, audio playlists and clears of other
+  - Logged as not imported: a macro's stage layout changes, fixed-length timers and clears of other
     layers. A macro no Configuration explains is a warning.
 - RTF & Typography: RTF bytes are read as UTF-8 when valid UTF-8, else Latin-1; `\'hh` escapes decode
   in the font's `\fcharsetN` (136 Big5, 134 GBK, 128 Shift-JIS, 129 Korean, 204 Cyrillic…) or the

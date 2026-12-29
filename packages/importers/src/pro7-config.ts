@@ -1,5 +1,6 @@
 import { DEFAULT_LYRIC_STYLE, LOOK_STAGE, type Look, type MidiCue, newId, type PropBox } from '@ordo/domain';
 import type { ImportLogEntry } from './pro7-context.ts';
+import { clearsMusic, musicOf, type Pro7MusicRef } from './pro7-music.ts';
 import { scaleBox } from './pro7-geometry.ts';
 import { backdropColorOf, colorOf } from './pro7-paint.ts';
 import { decodeAs, type Msg } from './proto.ts';
@@ -25,6 +26,9 @@ export type Pro7Macro = {
   clearsBackground?: boolean;
   /** It takes messages off the screens, a countdown among them. */
   clearsMessages?: boolean;
+  /** The music playlist it starts. */
+  plays?: Pro7MusicRef;
+  clearsMusic?: boolean;
   /** What else it does, in words: ordo has nothing for it. */
   lost: string[];
 };
@@ -117,12 +121,15 @@ function readMacro(m: Msg): Pro7Macro | undefined {
       );
       if (layer === 'BACKGROUND' || layer === 'ALL') out.clearsBackground = true;
       if (layer === 'MESSAGES' || layer === 'ALL') out.clearsMessages = true;
-      if (layer !== 'BACKGROUND' && layer !== 'MESSAGES') lose(`clearing ${layer.toLowerCase()}`);
+      if (clearsMusic(a)) out.clearsMusic = true;
+      if (!['BACKGROUND', 'MESSAGES', 'AUDIO'].includes(layer)) lose(`clearing ${layer.toLowerCase()}`);
     } else if (kind === 'ACTION_TYPE_STAGE_LAYOUT') {
       const to = ((a.stage as Msg | undefined)?.stageScreenAssignments ?? []) as Msg[];
       for (const s of to) lose(`stage layout "${textOf(s.layout?.parameterName, 200)}"`);
     } else if (kind === 'ACTION_TYPE_AUDIO_BIN_PLAYLIST') {
-      lose(`audio playlist "${textOf((a.playlistItem as Msg | undefined)?.playlistName, 200)}"`);
+      const plays = musicOf(a);
+      if (plays) out.plays = plays;
+      else lose('an audio playlist');
     } else lose(kind.replace('ACTION_TYPE_', '').toLowerCase().replaceAll('_', ' ') || 'an unknown action');
   }
   return out;

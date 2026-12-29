@@ -12,6 +12,8 @@ export type Pro7Doc = {
   sections: Record<string, string[]>;
   /** By name: the labels in order. The first one is the default. */
   arrangements?: Record<string, string[]>;
+  /** Its first slide fires this macro. */
+  macro?: string;
 };
 export type Pro7List = {
   id: string;
@@ -36,7 +38,8 @@ const rtf = (text: string): Uint8Array =>
   );
 
 const cueId = (d: Pro7Doc, label: string, i: number) => `${d.id}-${label}-${i}`;
-const slide = (id: string, text: string) => ({
+const macroId = (name: string) => uuid(`MACRO-${name}`);
+const slide = (id: string, text: string, macro?: string) => ({
   uuid: uuid(id),
   isEnabled: true,
   actions: [
@@ -49,21 +52,32 @@ const slide = (id: string, text: string) => ({
           baseSlide: {
             uuid: uuid(`${id}-S`),
             size: { width: 1920, height: 1080 },
-            elements: [
-              {
-                element: {
-                  uuid: uuid(`${id}-E`),
-                  name: 'Text',
-                  bounds: { origin: { x: 100, y: 150 }, size: { width: 1720, height: 780 } },
-                  opacity: 1,
-                  text: { rtfData: rtf(text), verticalAlignment: 'VERTICAL_ALIGNMENT_MIDDLE' },
-                },
-              },
-            ],
+            elements: !text
+              ? []
+              : [
+                  {
+                    element: {
+                      uuid: uuid(`${id}-E`),
+                      name: 'Text',
+                      bounds: { origin: { x: 100, y: 150 }, size: { width: 1720, height: 780 } },
+                      opacity: 1,
+                      text: { rtfData: rtf(text), verticalAlignment: 'VERTICAL_ALIGNMENT_MIDDLE' },
+                    },
+                  },
+                ],
           },
         },
       },
     },
+    ...(macro
+      ? [
+          {
+            type: 'ACTION_TYPE_MACRO',
+            isEnabled: true,
+            macro: { identification: { parameterUuid: macroId(macro), parameterName: macro } },
+          },
+        ]
+      : []),
   ],
 });
 
@@ -73,7 +87,9 @@ export function pro7Document(d: Pro7Doc): Uint8Array {
     applicationInfo: { platform: 'PLATFORM_MACOS', application: 'APPLICATION_PROPRESENTER' },
     uuid: uuid(d.id),
     name: d.title,
-    cues: labels.flatMap((l) => d.sections[l]!.map((t, i) => slide(cueId(d, l, i), t))),
+    cues: labels.flatMap((l, n) =>
+      d.sections[l]!.map((t, i) => slide(cueId(d, l, i), t, n + i === 0 ? d.macro : undefined)),
+    ),
     cueGroups: labels.map((l) => ({
       group: { uuid: uuid(`${d.id}-${l}`), name: l },
       cueIdentifiers: d.sections[l]!.map((_, i) => uuid(cueId(d, l, i))),
@@ -125,5 +141,81 @@ export async function proPlaylist(root: (Pro7List | Pro7Folder)[]): Promise<Uint
     encode('rv.data.PlaylistDocument', { type: 'TYPE_PRESENTATION', rootNode }),
   );
   for (const d of docs.values()) zip.file(fileOf(d), pro7Document(d));
+  return zip.generateAsync({ type: 'uint8array' });
+}
+
+export type Pro7Settings = {
+  /** What each macro does: `plays` a music playlist by name, `counts` down to a time of day in seconds. */
+  macros: Record<string, { plays?: string; counts?: number; stopsMusic?: true }>;
+  /** The files of each music playlist, in order. */
+  music: Record<string, string[]>;
+  /** The sound files that are in the .zip. */
+  files?: Record<string, Uint8Array>;
+};
+
+/** A .zip of ProPresenter's Configuration with the audio bin and some of its files. */
+export async function pro7Settings(s: Pro7Settings): Promise<Uint8Array> {
+  const on = (type: string, o: object) => ({ type: `ACTION_TYPE_${type}`, isEnabled: true, ...o });
+  const macros = Object.entries(s.macros).map(([name, m]) => ({
+    uuid: macroId(name),
+    name,
+    actions: [
+      ...(m.counts === undefined
+        ? []
+        : [
+            on('TIMER', {
+              timer: {
+                actionType: 'ACTION_RESET_AND_START',
+                timerConfiguration: { countdownToTime: { timeOfDay: m.counts } },
+              },
+            }),
+          ]),
+      ...(m.plays
+        ? [
+            on('AUDIO_BIN_PLAYLIST', {
+              playlistItem: { playlistUuid: uuid(`MUSIC-${m.plays}`), playlistName: m.plays },
+            }),
+          ]
+        : []),
+      ...(m.stopsMusic
+        ? [
+            on('CLEAR', { clear: { targetLayer: 'CLEAR_TARGET_LAYER_AUDIO' } }),
+            on('CLEAR', { clear: { targetLayer: 'CLEAR_TARGET_LAYER_MESSAGES' } }),
+          ]
+        : []),
+    ],
+  }));
+  const lists = Object.entries(s.music).map(([name, songs]) => ({
+    uuid: uuid(`MUSIC-${name}`),
+    name,
+    type: 'TYPE_PLAYLIST',
+    items: {
+      items: songs.map((file, i) => ({
+        uuid: uuid(`${name}-SONG-${i}`),
+        cue: {
+          actions: [
+            on('MEDIA', {
+              media: {
+                element: {
+                  url: { absoluteString: `file:///Users/booth/Music/${encodeURIComponent(file)}` },
+                  audio: {},
+                },
+              },
+            }),
+          ],
+        },
+      })),
+    },
+  }));
+  const zip = new JSZip()
+    .file('ProPresenter/Configuration/Macros', encode('rv.data.MacrosDocument', { macros }))
+    .file(
+      'ProPresenter/Playlists/Audio',
+      encode('rv.data.PlaylistDocument', {
+        type: 'TYPE_AUDIO',
+        rootNode: { type: 'TYPE_ROOT', playlists: { playlists: lists } },
+      }),
+    );
+  for (const [name, bytes] of Object.entries(s.files ?? {})) zip.file(`Music/${name}`, bytes);
   return zip.generateAsync({ type: 'uint8array' });
 }

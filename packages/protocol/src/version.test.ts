@@ -285,9 +285,11 @@ import { APP_VERSION } from './index.ts';
 // home (`HeldService`) and pairing an iPad (`rtc.signal`'s `pair`).
 // 0.41.1 for `used` on the fallback bus (design/17): a window left open on 0.41.0 would still take a loop that ran on at the
 // hub for a hub that has what was done at the operator, and show it for a moment.
+// 0.42.0 for music out of ProPresenter (design/41 §6): a song of a music playlist may wait for its `file`, which a 0.41.1 tab
+// would strip when it saves the playlist, and the song could not be found again.
 const RECORDED = {
-  version: '0.41.1',
-  digest: '28e892331c5bcf353585c7707981e88fb4b4482f27b545908a1564d71ea4fe73',
+  version: '0.42.0',
+  digest: '7f902ee91ae0fc73ed1910e916175ad0096c233711d2952e4ea812dcac87def3',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
