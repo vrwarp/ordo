@@ -180,3 +180,98 @@ test('Guest Decks & Bridges: admin gate, local guest deck, claim (B2), drop-off 
     hub.kill();
   }
 });
+
+test('a guest sends the pictures of a deck: they are seen in the review, and come into the library with it', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(portOf('guest-decks', 1));
+  await hub.start();
+  try {
+    const decks = `http://decks.localhost:${portOf('guest-decks', 1)}`;
+    const api = await hubApi(portOf('guest-decks', 1));
+    expect((await api.put('settings/guests', { data: { enabled: true } })).ok()).toBe(true);
+    const link = (await (await api.post('dropoffs', { data: { title: 'Sunday' } })).json()) as {
+      id: string;
+      secret: string;
+    };
+
+    // The guest's own deck, with a picture of one colour that takes several requests to send.
+    const guest = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+    await guest.goto(`${decks}/`);
+    await guest.locator('[data-guest-decks]').click();
+    await guest.getByRole('button', { name: /^Sermon/ }).click();
+    await guest.getByLabel('Deck title').fill('With a picture');
+    await guest.evaluate(async () => {
+      const c = new OffscreenCanvas(1600, 900);
+      const g = c.getContext('2d')!;
+      const px = g.createImageData(1600, 900);
+      for (let i = 0; i < px.data.length; i += 4)
+        px.data.set([215 + Math.random() * 40, Math.random() * 40, Math.random() * 40, 255], i);
+      g.putImageData(px, 0, 0);
+      const dt = new DataTransfer();
+      dt.items.add(new File([await c.convertToBlob()], 'hall.png', { type: 'image/png' }));
+      const el = document.querySelector('.canvasbox')!;
+      const { x, y, width, height } = el.getBoundingClientRect();
+      const at = { clientX: x + width / 2, clientY: y + height / 2 };
+      for (const t of ['dragover', 'drop'])
+        el.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt, ...at }));
+    });
+    await expect(guest.getByRole('button', { name: 'Saved' })).toBeVisible({ timeout: 10_000 });
+    const pictures = () => guest.locator('[data-dropoff-pictures]');
+    await expect(async () => {
+      await guest.goto(`${decks}/#/dropoff/${link.id}.${link.secret}`);
+      await guest.reload();
+      await expect(pictures()).toHaveText('The picture of this deck is sent too.', { timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+    let pieces = 0;
+    guest.on('request', (r) => {
+      if (r.method() === 'PUT' && r.url().includes('/pictures/')) pieces++;
+    });
+    await guest.locator('[data-dropoff-name]').fill('Kim');
+    await guest.locator('[data-dropoff-submit]').click();
+    await expect(guest.locator('[data-dropoff-sent]')).toBeVisible({ timeout: 30_000 });
+    await expect(guest.locator('[data-dropoff-sent]')).not.toContainText('not sent');
+    expect(pieces).toBeGreaterThan(3);
+
+    // Whoever looks at it sees the picture on its slide, before it is in the library.
+    const team = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+    await team.goto(`${decks}/`);
+    await team.locator('input.pin').fill(EDIT_PIN);
+    await team.getByRole('button', { name: 'OK' }).click();
+    await team.locator('[data-dropoff-open]').click();
+    await team.locator('[data-look-submission]').click();
+    const slide = team.locator('[data-review-slide="1"] img');
+    await expect(slide).toBeVisible();
+    const reddish = () =>
+      slide.evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        const c = new OffscreenCanvas(64, 36);
+        const g = c.getContext('2d')!;
+        g.drawImage(img, 0, 0, 64, 36);
+        const { data } = g.getImageData(0, 0, 64, 36);
+        let n = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if (data[i]! > 180 && data[i + 1]! < 70 && data[i + 2]! < 70) n++;
+        return n / (64 * 36);
+      });
+    await expect.poll(reddish).toBeGreaterThan(0.05);
+    await expect(team.locator('[data-review-remark]')).toHaveCount(0);
+    type Item = { id: string; name: string; state: string };
+    const media = async () => (await (await api.get('media')).json()) as Item[];
+    expect(await media()).toEqual([]);
+    if (process.env.SHOTS) await team.screenshot({ path: `${process.env.SHOTS}/review.png` });
+
+    await team.locator('[data-review-accept]').click();
+    await expect(team.locator('[data-submission-review]')).toHaveCount(0);
+    await expect.poll(async () => (await media()).map((m) => m.state)).toEqual(['ready']);
+    const [hall] = await media();
+    const list = (await (await api.get('presentations')).json()) as { id: string; title: string }[];
+    const deck = await (
+      await api.get(`presentations/${list.find((d) => d.title === 'With a picture')!.id}`)
+    ).text();
+    expect(deck).toContain(hall!.id);
+  } finally {
+    hub.kill();
+  }
+});

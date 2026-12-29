@@ -435,7 +435,7 @@ compared with. Pruning, the trash and the collection of files (`collect.ts`) ski
 (or after 12 hours, `FORGOTTEN_MS`, for a service nobody ended); files a year after it (`RECORD_KEPT_MS`), together with the copy
 itself in `<data>/services/<id>.json.gz`. `GET /services/:id/left-out` answers which words fixed live were not put into the decks.
 
-Files under `/data/media/<hh>/<hash>.<ext>`, `/data/fonts/`, `/data/uploads/` (temporary),
+Files under `/data/media/<hh>/<hash>.<ext>`, `/data/fonts/`, `/data/uploads/` (temporary), `/data/dropoffs/` (guests' pictures nobody accepted yet, design/34 §6),
 `/data/backups/`.
 
 <!-- prerender-store:storage -->
