@@ -290,7 +290,7 @@ import { APP_VERSION } from './index.ts';
 // that is on.
 const RECORDED = {
   version: '0.43.0',
-  digest: '3189ae2a6ab5728ecaa45266540cbffb2f833650137f6e87611c5564dfcafd81',
+  digest: 'f51ae9b6ba999b74732f212cc54d16b083d5933a4f9835e5166747eeb8f3f398',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

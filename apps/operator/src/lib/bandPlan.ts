@@ -1,16 +1,19 @@
 import {
   type BandSong,
+  type BandTried,
   hasSongChart,
   type Lack,
   lacksOf,
   type PlannedSong,
   type PlaylistItem,
   planSong,
+  sameKey,
   type Presentation,
   type SongItem,
   songOf,
   type ToldSong,
 } from '@ordo/domain';
+import type { BandLeft } from '@ordo/protocol';
 
 /*
  * What Booth says of a song in a plan for the band (prd/16 PLAN-1, PLAN-7). Pure: the rows of Playlists and of Live, the
@@ -80,3 +83,15 @@ export const lateReady = (
   return (Date.parse(p.serviceDate) - Date.parse(today)) / 86_400_000 <= 2;
 };
 export type Told = readonly ToldSong[];
+
+/** What nobody has answered yet. */
+export const openOf = (l: BandLeft): BandTried[] => l.tried.filter((t) => !l.settled.includes(t.item));
+
+/** What is kept of what was tried, as a change of the plan's item. `own`: the song's own key, which a plan does not repeat. */
+export const asChange = (item: string, t: BandTried, own: string | undefined) => ({
+  item,
+  ...(t.key ? { key: t.key.now && !sameKey(t.key.now, own) ? t.key.now : null } : {}),
+  ...(t.order ? { sections: t.order.sections, rises: t.order.rises ?? null } : {}),
+  ...(t.extra ? { extra: t.extra } : {}),
+  ...(t.note ? { note: t.note } : {}),
+});

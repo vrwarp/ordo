@@ -286,6 +286,8 @@ export function hubPath(h: HubHears, device: string): HubPath {
   let over = false;
   let stop: AbortController | undefined;
   let last = 0;
+  /** When it last heard anything, and not only asked. */
+  let heard = 0;
   let tries = 0;
   let again: ReturnType<typeof setTimeout> | undefined;
   const open = async () => {
@@ -312,7 +314,7 @@ export function hubPath(h: HubHears, device: string): HubPath {
       const from = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let text = '';
       for (let r = await from.read(); !r.done; r = await from.read()) {
-        last = Date.now();
+        last = heard = Date.now();
         text += r.value;
         for (let i = text.indexOf('\n\n'); i >= 0; i = text.indexOf('\n\n')) {
           const m = /^data: (.*)$/m.exec(text.slice(0, i));
@@ -362,7 +364,7 @@ export function hubPath(h: HubHears, device: string): HubPath {
       return busy;
     },
     wake: () => {
-      if (Date.now() - last < SILENT_MS / 2) return;
+      if (Date.now() - heard < SILENT_MS / 2) return;
       const old = stop;
       stop = undefined;
       old?.abort();

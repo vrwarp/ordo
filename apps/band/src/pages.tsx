@@ -134,20 +134,36 @@ export function Welcome() {
     </div>
   );
 }
+/** This iPad is somebody else's, for today: it can be given back (SPARE-1). */
+const LENT = 'ordo.band.lent';
 export async function openCode(code: string): Promise<void> {
-  await api(BAND_ROUTES.open, { method: 'POST', json: { code: decodeURIComponent(code) } });
+  const { kind } = await api<{ kind: string }>(BAND_ROUTES.open, {
+    method: 'POST',
+    json: { code: decodeURIComponent(code) },
+  });
   // Whoever was here before has nothing to do with this person.
   await band.leave();
+  if (kind === 'spare') localStorage.setItem(LENT, '1');
   band.net = 'start';
   await band.sync();
   history.replaceState(null, '', location.pathname);
 }
 
+const ASKED = 'ordo.band.asked';
+/** Who has not said what they play; on an iPad of the church, each time it is opened (W7.g). */
+export const toAsk = (): boolean =>
+  !!band.me && (band.me.shared ? !sessionStorage.getItem(ASKED) : !band.mine().instrument);
 export function First() {
   return (
     <div className="page mid">
-      <h2>Hello {band.me?.name}</h2>
-      <Instruments value={undefined} onPick={(i) => band.write('me', 'me', { ...startsWith[i] })} />
+      <h2>{band.me?.shared ? 'An iPad of the church' : `Hello ${band.me?.name}`}</h2>
+      <Instruments
+        value={undefined}
+        onPick={(i) => {
+          sessionStorage.setItem(ASKED, '1');
+          band.write('me', 'me', { ...startsWith[i] });
+        }}
+      />
     </div>
   );
 }
@@ -425,7 +441,7 @@ export function Find(p: { onBack: () => void; onOpen: (o: Open) => void }) {
       {next && (
         <p className="row">
           <span className="chip hi">Next</span> {next.title} {next.key} · from {next.by}
-          <button type="button" className="bt" onClick={() => b.say({ k: 'next', next: null })}>
+          <button type="button" className="bt" onClick={() => b.sendNext(null)}>
             Take it back
           </button>
         </p>
@@ -456,10 +472,10 @@ export function Find(p: { onBack: () => void; onOpen: (o: Open) => void }) {
                 className="bt go"
                 onClick={() => {
                   const key = b.played[s.id]?.key ?? s.key;
-                  b.say({ k: 'next', next: { song: s.id, title: s.title, ...(key ? { key } : {}) } });
+                  b.sendNext({ song: s.id, title: s.title, ...(key ? { key } : {}) });
                   b.tell(`Everyone has it as the next one: ${s.title}${key ? ` in ${key}` : ''}.`, {
                     label: 'Take it back',
-                    run: () => b.say({ k: 'next', next: null }),
+                    run: () => b.sendNext(null),
                   });
                 }}
               >
@@ -469,6 +485,11 @@ export function Find(p: { onBack: () => void; onOpen: (o: Open) => void }) {
           </li>
         ))}
       </ul>
+      {!found.length && (
+        <p>
+          Not here. Whoever leads calls the chords; the words are added in Booth, by title or from a file.
+        </p>
+      )}
       {b.notice && <p role="status">{b.notice.text}</p>}
     </Page>
   );
@@ -916,12 +937,17 @@ export function More(p: { plan: BandPlan | undefined; go: Go; onBack: () => void
         {!guest &&
           item('What was tried', 'Keys and orders of practice: keep them, or not', () => p.go('tried'))}
         {!guest && p.plan && item('Print', 'The set or one song, for any instrument', () => p.go('paper'))}
-        {(guest || b.me?.spare || b.me?.shared) &&
+        {(guest || !!localStorage.getItem(LENT) || b.me?.shared) &&
           item('Give it back', 'Removes everything from this device', () => {
-            void api('/auth/logout', { method: 'POST', json: {} }).catch(() => {});
-            // The code's own sign-in is a cookie of this page alone.
-            void api(BAND_ROUTES.open, { method: 'POST', json: { code: '' } }).catch(() => {});
-            void b.leave().then(() => location.reload());
+            // The code's own sign-in is a cookie of this page alone. Without the hub the copy goes all the same.
+            const out = [
+              api('/auth/logout', { method: 'POST', json: {} }),
+              api(BAND_ROUTES.open, { method: 'POST', json: { code: null } }),
+            ];
+            void Promise.allSettled(out)
+              .then(() => b.leave())
+              .then(() => localStorage.removeItem(LENT))
+              .then(() => location.reload());
           })}
       </ul>
     </Page>

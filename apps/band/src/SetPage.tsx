@@ -246,6 +246,20 @@ export function SetPage(p: { plan: BandPlan; onOpen: (o: Open) => void; go: Go; 
           Other sets
         </button>
       </footer>
+      {service && (
+        <Say
+          id="booth"
+          tone="ok"
+          acts={[
+            [
+              'Follow the booth',
+              () => p.onOpen({ plan: plan.id, item: service.pos?.item ?? songs[0]?.item ?? '' }),
+            ],
+          ]}
+        >
+          {service.rehearsal ? 'The booth rehearses this set.' : 'The booth runs this set now.'}
+        </Say>
+      )}
       {lead && !b.leading() && !service && (
         <Say
           id="lead"
@@ -260,7 +274,7 @@ export function SetPage(p: { plan: BandPlan; onOpen: (o: Open) => void; go: Go; 
           {lead.by} is leading.
         </Say>
       )}
-      {b.notice && (!lead || b.leading()) && (
+      {b.notice && !service && (!lead || b.leading()) && (
         <Say
           id="notice"
           tone={b.notice.tone ?? 'ok'}

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { BandSong, SongItem } from './band.ts';
+import type { BandSong, PlannedSong, SongItem } from './band.ts';
 import { bandSong, orderIds, orderText, planSong } from './band.ts';
 import { isTitleSectionId } from './lyrics.ts';
 import type { LiveState } from './live.ts';
@@ -271,3 +271,39 @@ export function bandRecordOf(s: LiveState, was: Pick<Playlist, 'items'> | undefi
     }),
   };
 }
+
+/** An item with what somebody said of it. */
+export function withSaid<T extends { id: string }>(it: T, c: BandSaid): T {
+  const { sections, skipped, ...said } = c;
+  const { band, sections: order, skipped: out, ...rest } = it as unknown as SongItem;
+  const now = changedBand(band, said as Omit<BandChange, 'item'>);
+  const next = sections === undefined ? order : (sections ?? undefined);
+  return {
+    ...rest,
+    ...(now ? { band: now } : {}),
+    ...(next ? { sections: next } : {}),
+    ...((skipped ?? out) ? { skipped: true } : {}),
+  } as unknown as T;
+}
+/** What a change changes, as it is before it. */
+export function wasOf(it: SongItem, c: BandSaid): BandSaid {
+  const band = (it.band ?? {}) as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.keys(c)
+      .filter((k) => k !== 'item')
+      .map((k) => [
+        k,
+        k === 'sections' ? (it.sections ?? null) : k === 'skipped' ? !!it.skipped : (band[k] ?? null),
+      ]),
+  ) as BandSaid;
+}
+export function saidText(song: Pick<PlannedSong, 'title' | 'key' | 'usual'>, c: BandSaid): string {
+  if (c.key !== undefined) return `${song.title} in ${c.key ?? song.usual ?? 'its own key'}`;
+  if (c.skipped !== undefined) return c.skipped ? `${song.title} is left out` : `${song.title} is back in`;
+  if (c.sections !== undefined || c.rises !== undefined || c.extra !== undefined)
+    return `${song.title} in a new order`;
+  if (c.note !== undefined) return c.note ? `${song.title}: “${c.note}”` : `${song.title}: the note is gone`;
+  return `${song.title} has changed`;
+}
+export const backText = (was: BandSaid, song: Pick<PlannedSong, 'usual' | 'key'>): string =>
+  was.key ? `Back to ${was.key}` : was.key === null && song.usual ? `Back to ${song.usual}` : 'Undo';

@@ -1,3 +1,4 @@
+import { rehearseNext } from '../services/band.ts';
 import { decksOf, mapDecks, type Room, sharingWith } from '@ordo/domain';
 import type { RoomLive } from '@ordo/protocol';
 import { demoWithoutHub } from '@ordo/client';
@@ -229,9 +230,14 @@ export function stillLive(
  * presentations/themes in `playlistId` or Screens/Looks/Audio settings have unsaved edits (going live uses
  * the hub's saved versions). Resolves `true` when service launch
  * proceeded, `false` when cancelled or a save failed. `by`: who runs the service, where the church has rooms (design/39 §4);
- * by default what is usual in this one.
+ * by default what is usual in this one. `rehearse`: with the band, and the audience sees nothing (prd/16 REH-1).
  */
-export async function startService(playlistId: string, by?: Room['usual']): Promise<boolean> {
+export async function startService(
+  playlistId: string,
+  by?: Room['usual'],
+  rehearse = false,
+): Promise<boolean> {
+  rehearseNext(rehearse ? playlistId : undefined);
   await flushPlaylist(playlistId);
   if (!(await settleRefused(playlistId))) return false;
   const relevant = serviceRelevantUnsaved(playlistId);

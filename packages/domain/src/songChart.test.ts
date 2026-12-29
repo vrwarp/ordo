@@ -18,6 +18,7 @@ import {
   isBandOnly,
   readChart,
   sectionChart,
+  songInKey,
   type ShownLine,
 } from './songChart.ts';
 
@@ -354,5 +355,48 @@ e|--0--2--|
     const p = songFromParsed(parseLyrics('T\n\nVerse 1\nA\nBe still\n\nChorus\nGo'));
     expect(p.sections.every((s) => !('chart' in s))).toBe(true);
     expect(p.meta.key).toBeUndefined();
+  });
+});
+
+describe('a song that gets another key of its own', () => {
+  const p = {
+    meta: { key: 'D', tags: [] },
+    sections: [
+      {
+        id: 'v',
+        chart: [
+          {
+            text: 'When peace',
+            chords: [
+              { at: 0, c: 'D' },
+              { at: 5, c: 'A/C#' },
+            ],
+          },
+          { text: 'said', chords: [{ at: 0, c: '*soft' }] },
+          {
+            text: 'up',
+            key: 'E',
+            chords: [
+              { at: 0, c: 'E' },
+              { at: 1, c: 'C#m' },
+            ],
+          },
+        ],
+      },
+    ],
+  } as unknown as Presentation;
+  it('moves the chords and the later key, and leaves the words', () => {
+    const q = songInKey(p, 'Bb');
+    expect(q.meta.key).toBe('Bb');
+    expect(q.sections[0]!.chart!.map((l) => l.chords.map((c) => c.c))).toEqual([
+      ['Bb', 'F/A'],
+      ['*soft'],
+      ['C', 'Am'],
+    ]);
+    expect(q.sections[0]!.chart![2]!.key).toBe('C');
+    expect(q.sections[0]!.chart!.map((l) => l.text)).toEqual(['When peace', 'said', 'up']);
+  });
+  it('without a key of its own only the key is set', () => {
+    expect(songInKey({ ...p, meta: { tags: [] } } as never, 'G').sections).toBe(p.sections);
   });
 });

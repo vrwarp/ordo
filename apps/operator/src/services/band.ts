@@ -11,13 +11,18 @@ import {
   bandLiveOf,
   changedBand,
   dataOf,
+  isTitleSectionId,
   newId,
+  type BandSaid,
+  type SongItem,
   songOf,
+  wasOf,
 } from '@ordo/domain';
-import { BAND_ROUTES } from '@ordo/protocol';
+import { BAND_ROUTES, type BandLeft } from '@ordo/protocol';
 import { useBand } from '../state/band.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
+import { toast } from '../state/toasts.ts';
 import { useSession } from '../state/session.ts';
 import { controller } from './controller.ts';
 import { log } from './log.ts';
@@ -44,6 +49,45 @@ export function boothDevice(): string {
 
 /** Booth decides here: no hub does. */
 const decides = (): boolean => demoWithoutHub() || useLive.getState().authority !== 'hub';
+
+let taking: ((w: Extract<BandWord, { k: 'change' }>) => void) | undefined;
+
+/** Booth changes a song of the running service for everyone, as an iPad does: everybody reads who it was (LIVE-3). */
+export function changeForBand(item: string, change: BandSaid): void {
+  const { talk } = useBand.getState();
+  const { state } = useLive.getState();
+  const plan = state.mode === 'live' ? state.resolved?.playlist : undefined;
+  const it = plan?.items.find((x) => x.id === item);
+  if (!talk || !plan || it?.kind !== 'presentation') return;
+  const w = talk.say({
+    k: 'change',
+    run: plan.id,
+    item,
+    change: change as never,
+    was: wasOf(it as SongItem, change) as never,
+  });
+  if (w.k === 'change') taking?.(w);
+}
+
+/** Another order in the running service, also of the song that is on: what is up has to be in it (LIVE-3). */
+export function arrangeLive(item: string, sections: string[] | null): void {
+  const { state } = useLive.getState();
+  const cue = state.live === undefined ? undefined : state.cues[state.live];
+  if (sections && cue?.itemId === item && cue.sectionId && !isTitleSectionId(cue.sectionId)) {
+    if (!sections.includes(cue.sectionId)) {
+      toast('That section is on the screens now. It can be taken out once another one is up.', 'warn');
+      return;
+    }
+  }
+  if (useBand.getState().talk) changeForBand(item, { sections });
+  else controller()?.arrangeItem(item, sections);
+}
+
+let toRehearse: string | undefined;
+/** This plan goes live as a rehearsal (REH-1): it is one before anything is put on. */
+export function rehearseNext(plan: string | undefined): void {
+  toRehearse = plan;
+}
 
 let running: (() => void) | undefined;
 let asking: Promise<void> | undefined;
@@ -72,6 +116,14 @@ async function ask(put: BandPut[] = []): Promise<void> {
     // Away, or this sign-in is not the band's: it is asked again.
     if (put.length) throw e;
     if (!(e instanceof ApiFailure)) log('warn', `the band's notes could not be read: ${String(e)}`);
+  }
+}
+/** What practices and services have left to decide (REH-3, AFTER-1). */
+export async function refreshLeft(): Promise<void> {
+  try {
+    useBand.setState({ left: await api<BandLeft[]>(BAND_ROUTES.records) });
+  } catch {
+    // Away: asked again with the rest.
   }
 }
 /** Writes a note, a mark or "wrong here" for everyone. */
@@ -131,6 +183,7 @@ export function startBand(): () => void {
     if (skipped !== undefined) c.skipItem(w.item, skipped);
     talk.say({ k: 'took', of: w.id });
   };
+  taking = take;
   const heard = (words: readonly BandWord[]) => {
     for (const w of words) {
       if (w.k === 'change') take(w);
@@ -175,7 +228,10 @@ export function startBand(): () => void {
       onPoke: () => void refreshBand(),
       onHub: (hub) => {
         useBand.setState({ hub });
-        if (hub) void refreshBand();
+        if (hub) {
+          void refreshBand();
+          void refreshLeft();
+        }
       },
       links: !legacy,
     });
@@ -184,11 +240,18 @@ export function startBand(): () => void {
   };
   void demoHubMode().then((m) => make(m === 'legacy' && demoWithoutHub()));
   const off = useLive.subscribe((s, was) => {
+    // The hub writes down what was played once the service has ended.
+    if (was.state.mode === 'live' && s.state.mode !== 'live') setTimeout(() => void refreshLeft(), 1500);
+    if (toRehearse && s.state.mode === 'live' && s.state.resolved?.playlist.id === toRehearse) {
+      toRehearse = undefined;
+      controller()?.rehearse(true);
+    }
     if (s.state !== was.state || s.authority !== was.authority) look();
   });
   const again = setInterval(() => void refreshBand(), LOOK_AGAIN_MS);
   running = () => {
     over = true;
+    taking = undefined;
     off();
     clearInterval(again);
     talk?.close();

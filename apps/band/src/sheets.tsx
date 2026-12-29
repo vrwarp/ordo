@@ -125,13 +125,15 @@ export function KeySheet(p: {
             return [[up > 6 ? up - 12 : up, `${l.name}: ${keyName(keyAt(z, 0))}`] as const];
           }),
         ].filter((x, i, xs) => xs.findIndex((y) => y[0] === x[0]) === i)}
-        onPick={(shift) =>
+        onPick={(shift) => {
           p.onAlone({
             ...p.alone,
             shift,
             why: shift && ![1, 2, -1].includes(shift) ? 'recording' : undefined,
-          } as Alone)
-        }
+          } as Alone);
+          // One touch, in the middle of a song (W25.d).
+          p.onClose();
+        }}
       />
     </Sheet>
   );
@@ -734,6 +736,15 @@ export function ViewSheet(p: {
           [true, 'This section'],
         ]}
         onPick={(loop) => p.onAlone({ ...p.alone, loop })}
+      />
+      <Pick
+        label="Into the next song"
+        value={!!p.alone.into}
+        of={[
+          [false, 'Only this one'],
+          [true, 'Show how the next one begins'],
+        ]}
+        onPick={(into) => p.onAlone({ ...p.alone, into })}
       />
       <Pick
         label="By heart: hide words"

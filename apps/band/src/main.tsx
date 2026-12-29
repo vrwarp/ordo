@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
+import { countStart } from './plain.ts';
 import { band } from './store.ts';
 import './styles.css';
 import { register } from './update.ts';
@@ -37,10 +38,13 @@ class Safe extends Component<{ children: ReactNode }, { n: number; error?: strin
   }
 }
 
+countStart();
 createRoot(document.getElementById('root')!).render(
   <Safe>
     <App />
   </Safe>,
 );
+// For the end-to-end tests, as in Booth.
+if (localStorage.getItem('ordo.test')) Object.assign(globalThis, { ordoBand: band });
 void band.start();
 void register();

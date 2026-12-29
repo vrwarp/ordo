@@ -41,6 +41,8 @@ export const BandWord = z.discriminatedUnion('k', [
     ...Who,
     k: z.literal('next'),
     next: z.object({ song: Id, title: z.string().max(1000), key: z.string().max(20).optional() }).nullable(),
+    /** What was played as it was said: it is not the next one of another service. */
+    run: z.string().max(200).optional(),
   }),
   /** Where the service is, from whoever runs it. */
   z.object({
@@ -224,7 +226,7 @@ export class BandRoom {
     const last = run ? this.changesOf(run).at(-1) : undefined;
     const playing = main.pos && main.items.find((x) => x.id === main.pos!.item)?.song;
     const next: BandNext | undefined =
-      this.next?.next && this.next.next.song !== playing
+      this.next?.next && this.next.next.song !== playing && (!this.next.run || this.next.run === run)
         ? { ...this.next.next, by: this.next.by, id: this.next.id }
         : undefined;
     return {

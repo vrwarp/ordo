@@ -68,11 +68,13 @@ export function registerBandLive(app: FastifyInstance, ctx: LiveApiCtx): void {
     say({ k: 'live', seq: live.state.seq, live: now });
   };
   // After what is running now: a GO is out before a chart is thought of (ALL-10).
-  live.onState(() => {
+  const soon = () => {
     if (due || !streams.size) return;
     due = true;
     setImmediate(look);
-  });
+  };
+  live.onDelta(soon);
+  live.onState(soon);
 
   /** What somebody said for everyone becomes part of the running service, slides and all (LIVE-1, LIVE-2). */
   const take = async (w: Extract<BandWord, { k: 'change' }>, req: FastifyRequest) => {

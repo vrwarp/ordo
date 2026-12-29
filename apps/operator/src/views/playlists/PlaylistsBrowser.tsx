@@ -1,6 +1,6 @@
 import { type Media, type Playlist, type Presentation, entriesOf, shownDeck } from '@ordo/domain';
 import type { Folder } from '@ordo/protocol';
-import { type DragEvent, useEffect, useMemo, useState } from 'react';
+import { type DragEvent, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { SegmentedControl } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -81,6 +81,7 @@ export function PlaylistsBrowser({
   onDelete,
   onPast,
   onReady,
+  top,
 }: {
   playlists: readonly Playlist[];
   folders?: readonly Folder[];
@@ -96,6 +97,8 @@ export function PlaylistsBrowser({
   onDelete: (p: Playlist) => void;
   onPast?: () => void;
   onReady?: () => void;
+  /** What stands above the plans. */
+  top?: ReactNode;
 }) {
   const [q, setQ] = useState('');
   const [newName, setNewName] = useState('');
@@ -343,6 +346,7 @@ export function PlaylistsBrowser({
 
   return (
     <div className="pl-browser" data-playlists-browser>
+      {top}
       <div className="pl-browser-toolbar">
         <div className="row pl-browser-search">
           <Icon name="search" size={13} className="muted pl-browser-search-ico" />

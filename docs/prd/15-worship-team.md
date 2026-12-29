@@ -578,13 +578,13 @@ trying it she keeps it for Sunday, makes it the song's own order, or drops it.
 **Today.** The order is set in the plan, and in a running service from the booth for songs that are not on. A phone or an iPad cannot do it
 while a service runs.
 
-| What goes wrong                                | How it shows                                                                                                                                  | The way back                                                                                   |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| The song is being played                       | What is up stays up. The new order counts from the next section on, and the booth says who made it | "Take it back", one touch, in the booth and on every iPad                               |
-| Vic and Grace both change it                   | Each sees the other's change with the name                                                                                                    | The booth decides while a service runs                                                         |
-| Someone reads an order they have in their head | The order is at the top of every chart, with what is new marked                                                                               | —                                                                                              |
-| A new section is needed                        | —                                                                                                                                             | Grace adds a band-only one at once (W3). One with new words needs the slides, and ordo says so |
-| The practised order is not kept                | "Practised, not kept" on the plan                                                                                                             | One press within the next days                                                                 |
+| What goes wrong                                | How it shows                                                                                       | The way back                                                                                   |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| The song is being played                       | What is up stays up. The new order counts from the next section on, and the booth says who made it | "Take it back", one touch, in the booth and on every iPad                                      |
+| Vic and Grace both change it                   | Each sees the other's change with the name                                                         | The booth decides while a service runs                                                         |
+| Someone reads an order they have in their head | The order is at the top of every chart, with what is new marked                                    | —                                                                                              |
+| A new section is needed                        | —                                                                                                  | Grace adds a band-only one at once (W3). One with new words needs the slides, and ordo says so |
+| The practised order is not kept                | "Practised, not kept" on the plan                                                                  | One press within the next days                                                                 |
 
 ### W17. Write down what we decided
 

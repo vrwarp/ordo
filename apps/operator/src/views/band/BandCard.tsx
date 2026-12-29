@@ -18,6 +18,9 @@ import { useBand } from '../../state/band.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useSession } from '../../state/session.ts';
 import { appUrl, copyText } from '../auth/links.ts';
+import { openOf } from '../../lib/bandPlan.ts';
+import { TakeOver } from './TakeOver.tsx';
+import { AfterDialog } from './After.tsx';
 import './band.css';
 
 /** The set on the band's page. */
@@ -60,10 +63,13 @@ export function BandCard({
     return n;
   }, [docs]);
   const [message, setMessage] = useState<string>();
+  const left = useBand((s) => s.left);
+  const [settling, setSettling] = useState(false);
   const band = plan.band ?? {};
   const maybe = band.maybe ?? [];
   if ((!used && !band.ready && !maybe.length) || (!songs.size && !maybe.length)) return null;
 
+  const tried = left.filter((l) => l.plan === plan.id).reduce((n, l) => n + openOf(l).length, 0);
   const lacks = plan.items.flatMap((it) => {
     const p = it.kind === 'presentation' ? deck(it.presentationId) : undefined;
     return p?.kind === 'song' ? lacksOfItem(it, p, wrong) : [];
@@ -120,6 +126,13 @@ export function BandCard({
           </ul>
         </details>
       )}
+      <TakeOver plan={plan} />
+      {tried > 0 && (
+        <button type="button" className="small" data-tried={tried} onClick={() => setSettling(true)}>
+          Practised, not kept: {tried}
+        </button>
+      )}
+      {settling && <AfterDialog plan={plan.id} onClose={() => setSettling(false)} />}
       <div className="row wrap" style={{ gap: 6 }}>
         {!band.ready ? (
           <button type="button" className="small primary" onClick={ready} disabled={!songs.size}>

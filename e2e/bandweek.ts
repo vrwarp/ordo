@@ -2,7 +2,7 @@
  * The band's page against a real hub: a church with accounts, four songs, a set for today, and people who sign in as on an
  * iPad (through the pretend Google of the hub's tests). Shared by the worship-*.spec.ts files.
  */
-import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test';
+import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { type PretendGoogle, startPretendGoogle } from '../apps/hub/test/pretend-google.ts';
 import { HubProcess } from './hubproc.ts';
 
@@ -119,7 +119,8 @@ export class BandWeek {
   readonly google: PretendGoogle & { env: Record<string, string>; close?: () => Promise<void> };
   readonly url: string;
   admin!: Page;
-  private invited = new Set<string>(['Vic']);
+  /** Who may sign in already. */
+  readonly invited = new Set<string>(['Vic']);
   private constructor(hub: HubProcess, google: BandWeek['google']) {
     this.hub = hub;
     this.google = google;
@@ -141,6 +142,16 @@ export class BandWeek {
     await this.admin?.context().close();
     this.hub.kill();
     await this.google.close?.();
+  }
+
+  /** Ends a service that runs, and closes what lies over Booth. */
+  async quiet(): Promise<void> {
+    await this.ask(this.admin, 'POST', 'live/events', { event: { k: 'endService', at: Date.now() } }).catch(
+      () => {},
+    );
+    await this.admin.goto('about:blank');
+    await this.admin.goto(this.url);
+    await expect(this.admin.locator('nav.nav')).toBeVisible();
   }
 
   /** A plan: songs by their short names, or items as they are. */
@@ -209,7 +220,14 @@ export class BandWeek {
   }
 
   /** Somebody signs in to Booth, invited before with this level. */
-  async signedIn(browser: Browser, name: string, size = IPAD, booth = 'view', to = '/'): Promise<Page> {
+  async signedIn(
+    browser: Browser,
+    name: string,
+    size = IPAD,
+    booth = 'view',
+    to = '/',
+    links = true,
+  ): Promise<Page> {
     const email = `${name.toLowerCase()}@example.org`;
     if (!this.invited.has(name)) {
       await this.ask(this.admin, 'POST', 'invitations', {
@@ -221,7 +239,9 @@ export class BandWeek {
       });
       this.invited.add(name);
     }
-    const page = await (await this.context(browser, size)).newPage();
+    const ctx = await this.context(browser, size);
+    if (!links) await ctx.addInitScript(() => Reflect.deleteProperty(globalThis, 'RTCPeerConnection'));
+    const page = await ctx.newPage();
     page.setDefaultTimeout(15_000);
     this.google.person = { sub: `sub-${name}`, email, name };
     await page.goto(this.url + to);
@@ -231,9 +251,12 @@ export class BandWeek {
     return page;
   }
 
-  /** Somebody of the band with their iPad, signed in, at the set. */
-  async ipad(browser: Browser, name: string, plays = 'Guitar', size = IPAD): Promise<Page> {
-    const page = await this.signedIn(browser, name, size, 'view', '/band/');
+  /**
+   * Somebody of the band with their iPad, signed in, at the set. `links: false`: it hears the hub and nobody else, as on a
+   * network that keeps devices from each other; taking a context offline does not end a link between two pages.
+   */
+  async ipad(browser: Browser, name: string, plays = 'Guitar', size = IPAD, links = true): Promise<Page> {
+    const page = await this.signedIn(browser, name, size, 'view', '/band/', links);
     const what = page.getByRole('button', { name: plays, exact: true });
     await expect(what.or(page.locator('.set')).first()).toBeVisible({ timeout: 30_000 });
     if (await what.isVisible()) await what.click();
@@ -309,3 +332,57 @@ export const wellSheet = (key: string) =>
       { text: 'Let this blest assurance control', y: 0.21 },
     ],
   ]);
+
+export const step = (ids: string, what: string, run: () => Promise<void>) => test.step(`${ids} ${what}`, run);
+/** Booth's Live page with this plan chosen. */
+export async function live(page: Page, name: string) {
+  await page.evaluate(() => {
+    location.hash = '#/live';
+  });
+  const pick = page.locator('.pl-pane').getByRole('combobox', { name: 'Select service playlist' });
+  const option = pick.locator('option', { hasText: name });
+  await expect(option).toHaveCount(1);
+  await pick.selectOption((await option.getAttribute('value'))!);
+  await expect(option).toHaveJSProperty('selected', true);
+}
+export const toSong = async (page: Page, title: string) => {
+  await page.getByRole('button', { name: '☰ Set' }).click();
+  await openSong(page, title);
+};
+export const strip = (page: Page) => page.locator('[data-band-strip]');
+export const order = (page: Page) => strip(page).locator('ol button');
+export const end = async (page: Page) => {
+  await page.getByRole('button', { name: 'End service' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'End service' }).click();
+};
+
+/** The first slide of an item goes on, by a double click; right after "Go live" the service may still be starting. */
+export async function first(page: Page, title: string): Promise<void> {
+  const item = page.locator('.playlist-item-section', {
+    has: page.locator('.playlist-item-head', { hasText: title }),
+  });
+  await expect(async () => {
+    await item.locator('.slide-grid .thumb').first().dblclick();
+    await expect(item.locator('.live-pill-mini')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
+}
+export const keyOn = (page: Page) => page.locator('.chart .key');
+export const say = (page: Page, id: string) => page.locator(`.say[data-say="${id}"]`);
+export const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
+/** Somebody sets the key of the song that is open for everyone, on their iPad. */
+export async function setKey(page: Page, k: string) {
+  await keyOn(page).click();
+  await page
+    .getByRole('group', { name: /^Everyone/ })
+    .getByRole('button', { name: new RegExp(`^${k}( · own)?$`) })
+    .click();
+}
+
+/** Another set than the one the iPad opened with. */
+export async function openSet(page: Page, name: string): Promise<void> {
+  if ((await page.locator('.set').getAttribute('data-set')) === name) return;
+  await page.getByRole('button', { name: 'Other sets' }).click();
+  await page.locator('.checks li', { hasText: name }).getByRole('button', { name: 'Open' }).click();
+  await expect(page.locator('.set')).toHaveAttribute('data-set', name);
+}
+export const nowIn = (page: Page) => chart(page).locator('section.now');

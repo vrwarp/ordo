@@ -101,4 +101,14 @@ describe('the words of the band', () => {
     expect(r.tick(10)).toBe(9001);
     expect(r.tick(10)).toBe(9002);
   });
+
+  it('keeps the next song to the service it was sent in', () => {
+    const r = new BandRoom();
+    const next = { song: 's9', title: 'Doxology' };
+    r.hear([word('hub', 1, { k: 'live', seq: 1, live: service() })]);
+    r.hear([word('grace', 2, { k: 'next', next, run: service().plan })]);
+    expect(r.now(3).live.next).toMatchObject(next);
+    r.hear([word('hub', 4, { k: 'live', seq: 2, live: service({ plan: 'another' }) })]);
+    expect(r.now(5).live.next).toBeUndefined();
+  });
 });

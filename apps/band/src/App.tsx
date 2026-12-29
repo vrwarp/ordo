@@ -1,12 +1,13 @@
 import { DEMO } from '@ordo/client';
 import { useCallback, useEffect, useState } from 'react';
-import { ChartPage, forgetPlace, lastPlace, type Open } from './Chart.tsx';
+import { ChartPage, forgetPlace, picked, lastPlace, type Open } from './Chart.tsx';
 import {
   Codes,
   Crew,
   Find,
   First,
   HomeHint,
+  toAsk,
   Mine,
   More,
   openCode,
@@ -90,7 +91,7 @@ export function App() {
         )}
       </>
     );
-  if (b.me && !b.mine().instrument && !b.me.shared) return <First />;
+  if (toAsk()) return <First />;
   const back = () => setPlace('set');
   switch (place) {
     case 'ready':
@@ -148,7 +149,14 @@ export function App() {
   return (
     <>
       <HomeHint />
-      <SetPage plan={plan} onOpen={onOpen} go={setPlace} />
+      <SetPage
+        plan={plan}
+        onOpen={(o) => {
+          picked(o);
+          onOpen(o);
+        }}
+        go={setPlace}
+      />
     </>
   );
 }

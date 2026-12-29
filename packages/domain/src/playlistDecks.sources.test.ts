@@ -24,6 +24,8 @@ const ALLOWED: Record<string, string> = {
   'apps/operator/src/lib/bandPlan.ts': 'wants the songs',
   'apps/operator/src/services/band.ts': 'wants the songs',
   'apps/operator/src/views/band/BandCard.tsx': 'wants the songs',
+  'apps/operator/src/views/live/BandStrip.tsx': 'wants the songs',
+  'apps/operator/src/views/band/TakeOver.tsx': 'wants the songs',
   'apps/operator/src/state/unsaved.ts': 'goes through unsaved changes, not a playlist',
   'apps/hub/src/places.ts': 'goes through decks and folders of the library, not a playlist',
   'apps/hub/src/trash.ts': 'goes through what is in the trash, not a playlist',

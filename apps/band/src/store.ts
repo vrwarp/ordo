@@ -5,7 +5,6 @@
 import { ApiFailure, api, appHeaders, BandTalk, hubPath, setApiApp } from '@ordo/client';
 import {
   type BandBundle,
-  type BandChange,
   type BandData,
   type BandDoc,
   type BandKind,
@@ -19,19 +18,22 @@ import {
   type BandSong,
   type BandWhoAmI,
   type BandWord,
-  changedBand,
+  backText,
   currentPlans,
   dataOf,
   newId,
   type PlannedSong,
   pdfFiles,
   planSong,
+  saidText,
   type SongItem,
   startsWith,
   type Step,
   type ToldSong,
   toldNow,
   triedOf,
+  wasOf,
+  withSaid,
 } from '@ordo/domain';
 import { API_PREFIX, BAND_ROUTES } from '@ordo/protocol';
 import { useSyncExternalStore } from 'react';
@@ -183,6 +185,8 @@ export class Band {
       }),
       onPoke: () => void this.sync(),
       onHub: (up, why) => {
+        // What changed while it was away was said to those who were there.
+        if (up && !this.hubLive && this.at) void this.sync();
         if (this.hubLive && !up) {
           const t = Date.now();
           this.drops = [...this.drops.filter((x) => t - x < 5 * 60_000), t];
@@ -204,9 +208,13 @@ export class Band {
   }
   /** Whether the open chart goes with the band; the page says it. */
   follows = false;
+  /** How many others this iPad hears directly. */
+  private near = 0;
   private look(): void {
     const next = this.talk?.room.now(Date.now()) ?? { live: { items: [] } };
-    if (JSON.stringify(next) === JSON.stringify(this.now)) return;
+    const near = this.talk?.linked() ?? 0;
+    if (near === this.near && JSON.stringify(next) === JSON.stringify(this.now)) return;
+    this.near = near;
     this.now = next;
     this.bump();
   }
@@ -344,8 +352,11 @@ export class Band {
   private refused(e: unknown): void {
     const s = e instanceof ApiFailure ? e.status : 0;
     const code = e instanceof ApiFailure ? e.code : '';
-    if (s === 401) this.net = this.me?.guest || code === 'band_ended' ? 'gone' : 'signin';
-    else if (s === 403) this.net = code === 'band_ended' || this.me ? 'gone' : 'denied';
+    // Said once, it stays said: the copy is gone by then, and with it who this was.
+    if (s === 401)
+      this.net = this.net === 'gone' || this.me?.guest || code === 'band_ended' ? 'gone' : 'signin';
+    else if (s === 403)
+      this.net = this.net === 'gone' || code === 'band_ended' || this.me ? 'gone' : 'denied';
     else this.net = navigator.onLine === false ? 'offline' : 'nohub';
     if (e instanceof ApiFailure && s) this.why = e.message;
     if (this.net === 'gone') void this.leave();
@@ -551,6 +562,11 @@ export class Band {
       ) as BandPlan['items'],
     };
   }
+  /** Sends every iPad a song as the next one, or takes it back (LIVE-5). */
+  sendNext(next: { song: string; title: string; key?: string } | null): void {
+    const run = this.now.live.run ?? this.now.live.plan;
+    this.say({ k: 'next', next, ...(run ? { run } : {}) });
+  }
   /** The run a change belongs to while this set is played or led. */
   runOf(plan: string): BandLive | undefined {
     const { live, led } = this.now;
@@ -706,42 +722,6 @@ type Kept = {
   later?: PlanChange[];
   played: BandBundle['played'];
 };
-
-/** An item with what somebody said of it. */
-export function withSaid<T extends BandPlan['items'][number]>(it: T, c: BandSaid): T {
-  const { sections, skipped, ...said } = c;
-  const { band, sections: order, skipped: out, ...rest } = it as SongItem;
-  const now = changedBand(band, said as Omit<BandChange, 'item'>);
-  const next = sections === undefined ? order : (sections ?? undefined);
-  return {
-    ...rest,
-    ...(now ? { band: now } : {}),
-    ...(next ? { sections: next } : {}),
-    ...((skipped ?? out) ? { skipped: true } : {}),
-  } as unknown as T;
-}
-/** What a change changes, as it is before it. */
-function wasOf(it: SongItem, c: BandSaid): BandSaid {
-  const band = (it.band ?? {}) as Record<string, unknown>;
-  return Object.fromEntries(
-    Object.keys(c)
-      .filter((k) => k !== 'item')
-      .map((k) => [
-        k,
-        k === 'sections' ? (it.sections ?? null) : k === 'skipped' ? !!it.skipped : (band[k] ?? null),
-      ]),
-  ) as BandSaid;
-}
-export function saidText(song: Pick<PlannedSong, 'title' | 'key' | 'usual'>, c: BandSaid): string {
-  if (c.key !== undefined) return `${song.title} in ${c.key ?? song.usual ?? 'its own key'}`;
-  if (c.skipped !== undefined) return c.skipped ? `${song.title} is left out` : `${song.title} is back in`;
-  if (c.sections !== undefined || c.rises !== undefined || c.extra !== undefined)
-    return `${song.title} in a new order`;
-  if (c.note !== undefined) return c.note ? `${song.title}: “${c.note}”` : `${song.title}: the note is gone`;
-  return `${song.title} has changed`;
-}
-const backText = (was: BandSaid, song: Pick<PlannedSong, 'usual' | 'key'>): string =>
-  was.key ? `Back to ${was.key}` : was.key === null && song.usual ? `Back to ${song.usual}` : 'Undo';
 
 export const band = new Band();
 /** Draws again whenever anything here is different. */

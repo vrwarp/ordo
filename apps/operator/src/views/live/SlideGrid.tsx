@@ -36,6 +36,7 @@ import {
 import { sectionColorTone, sectionTone } from '../../lib/sectionColors.ts';
 import { type CueGroup, groupCues, sectionGoTarget } from '../../lib/sections.ts';
 import { slideMediaTags } from '../../lib/slideMedia.ts';
+import { arrangeLive } from '../../services/band.ts';
 import { controller, dispatch } from '../../services/controller.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
@@ -246,9 +247,8 @@ function PlaylistItemSection({
   // An item with an order of its own shows it until the button hides it.
   const [arrange, setArrange] = useState<boolean>();
   const showArrange = arrange ?? hasCustomOrder;
-  const arrangeLocked = liveHere && isActiveItem;
   // Opened by hand during a service: the grid does not scroll away from it (Follow live).
-  const arranging = arrange === true && liveHere && !arrangeLocked;
+  const arranging = arrange === true && liveHere;
   useEffect(() => {
     if (!arranging) return;
     onArrangeOpenChange(true);
@@ -359,11 +359,10 @@ function PlaylistItemSection({
               type="button"
               className={showArrange ? 'on small' : 'ghost small'}
               aria-pressed={showArrange}
-              disabled={arrangeLocked}
               onClick={() => setArrange(!showArrange)}
               title={
-                arrangeLocked
-                  ? 'Locked while this song is ON AIR'
+                isActiveItem && liveHere
+                  ? 'Show or hide the order. What is up stays up; a new order counts from the next section on'
                   : 'Show or hide the order of the song’s sections'
               }
               data-arrange-strip-toggle={item.id}
@@ -401,9 +400,9 @@ function PlaylistItemSection({
             presentation={presentation}
             arrangementId={item.arrangementId}
             sectionsOverride={item.sections}
-            locked={arrangeLocked}
+            extra={item.band?.extra}
             onChangeSections={(sections) => {
-              if (liveHere) ctl?.arrangeItem(item.id, sections);
+              if (liveHere) arrangeLive(item.id, sections);
               else onUpdatePreviewItem((it) => withSections(it, sections));
             }}
             onPromoteToSong={

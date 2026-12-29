@@ -210,7 +210,10 @@ for (const [mode, start] of [
       const go = (event: object) => vic.json('/live/events', { method: 'POST', json: { event } });
       await go({ k: 'goLive', playlistId: plan.id });
       await go({ k: 'next', at: Date.now() });
+      // With the slide, and not with the next beat, which comes every two seconds (FOLL-4).
+      const pressed = performance.now();
       await ipad.until((w) => w.some((x) => x.k === 'live' && x.live.pos?.item === plan.items[0]!.id));
+      expect(performance.now() - pressed).toBeLessThan(500);
       const id = await say(leah, 'ipad-leah', {
         k: 'change',
         run: plan.id,

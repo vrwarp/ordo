@@ -259,3 +259,41 @@ export function chartGroups(l: ShownLine): ChartPiece[][] {
   }
   return out;
 }
+
+/** The song in another key of its own from now on: every chord, and where it changes key. The words and slides stay. */
+export function songInKey(p: Presentation, key: string): Presentation {
+  const from = parseKey(p.meta.key);
+  const to = parseKey(key);
+  const meta = { ...p.meta, key };
+  if (!from || !to) return { ...p, meta };
+  const moved = (k: string) => {
+    const at = parseKey(k);
+    return at ? (parseKey(transposeChord(keyName(at), from, to)) ?? at) : undefined;
+  };
+  return {
+    ...p,
+    meta,
+    sections: p.sections.map((s) => {
+      if (!s.chart) return s;
+      let here = from;
+      let there = to;
+      return {
+        ...s,
+        chart: s.chart.map((l) => {
+          const next = l.key && parseKey(l.key);
+          if (next) {
+            here = next;
+            there = moved(l.key!) ?? next;
+          }
+          return {
+            ...l,
+            ...(next ? { key: keyName(there) } : {}),
+            chords: l.chords.map((c) =>
+              c.c.startsWith('*') ? c : { ...c, c: transposeChord(c.c, here, there) },
+            ),
+          };
+        }),
+      };
+    }),
+  };
+}

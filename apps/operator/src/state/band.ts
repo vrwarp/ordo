@@ -1,5 +1,6 @@
 import type { BandDoc, BandNow, LastPlayed } from '@ordo/domain';
 import type { BandTalk } from '@ordo/client';
+import type { BandLeft } from '@ordo/protocol';
 import { create } from 'zustand';
 
 /** What Booth knows of the band: notes and marks, what was played, who is here. `services/band.ts` fills it. */
@@ -9,6 +10,8 @@ export type BandState = {
   docs: readonly BandDoc[];
   played: Readonly<Record<string, LastPlayed>>;
   now: BandNow;
+  /** What practices and services have left to decide. */
+  left: readonly BandLeft[];
   talk?: BandTalk;
   /** The hub's stream is heard. */
   hub: boolean;
@@ -18,5 +21,6 @@ export const useBand = create<BandState>(() => ({
   docs: [],
   played: {},
   now: { live: { items: [] } },
+  left: [],
   hub: false,
 }));

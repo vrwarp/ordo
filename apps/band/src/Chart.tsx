@@ -19,7 +19,10 @@ import {
   stepsOf,
 } from '@ordo/domain';
 import {
+  Component,
   type CSSProperties,
+  type ReactNode,
+  type TouchList,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -31,6 +34,7 @@ import {
 import { leaders, nextSongAfter, placeFor, type With } from './follow.ts';
 import { keyOf, Lines } from './Lines.tsx';
 import { type Turner, PdfPages } from './Pdf.tsx';
+import { isPlain, startFully } from './plain.ts';
 import { KeySheet, NoteSheet, OrderSheet, ViewSheet, WhoSheet } from './sheets.tsx';
 import { band, useBand } from './store.ts';
 import { dayText, Say, when } from './ui.tsx';
@@ -70,6 +74,8 @@ export type Alone = {
   /** Practice: how many words are hidden, and one section again and again. */
   hide?: number;
   loop?: boolean;
+  /** From this song into the next one. */
+  into?: boolean;
 };
 
 export function ChartPage(p: { open: Open; onOpen: (o: Open) => void; onSet: () => void }) {
@@ -109,17 +115,49 @@ export function ChartPage(p: { open: Open; onOpen: (o: Open) => void; onSet: () 
       </div>
     );
   return (
-    <OneSong
-      key={s.item + s.song}
-      s={s}
-      gone={!now}
-      plan={plan}
-      songs={songs}
-      onOpen={p.onOpen}
-      onSet={p.onSet}
-    />
+    <SongSafe key={s.item + s.song} s={s} onSet={p.onSet}>
+      <OneSong s={s} gone={!now} plan={plan} songs={songs} onOpen={p.onOpen} onSet={p.onSet} />
+    </SongSafe>
   );
 }
+
+/** A song that makes the page fail opens as plain text, and the others are not touched by it (TURN-7). */
+class SongSafe extends Component<
+  { s: PlannedSong; onSet: () => void; children: ReactNode },
+  { bad: boolean }
+> {
+  override state = { bad: false };
+  static getDerivedStateFromError() {
+    return { bad: true };
+  }
+  override render() {
+    if (!this.state.bad) return this.props.children;
+    const { s } = this.props;
+    return (
+      <div className="page" data-plain={s.title}>
+        <header>
+          <button type="button" className="bt" onClick={this.props.onSet}>
+            ☰ Set
+          </button>
+          <div className="tt">
+            <h1>{s.title}</h1>
+            <small>{s.key} · This song could only be opened as plain text</small>
+          </div>
+        </header>
+        <pre>
+          {s.sections.map((x) => `${x.label}\n${x.lines.map((l) => plainLine(l)).join('\n')}`).join('\n\n')}
+        </pre>
+      </div>
+    );
+  }
+}
+const plainLine = (l: PlannedSong['sections'][number]['lines'][number]): string => {
+  try {
+    return l.chords.reduceRight((t, c) => `${t.slice(0, c.at)}[${c.c}]${t.slice(c.at)}`, l.text);
+  } catch {
+    return l?.text ?? '';
+  }
+};
 const loneOf = (song: BandSong, key?: string): PlannedSong => ({
   item: song.id,
   song: song.id,
@@ -136,7 +174,21 @@ const loneOf = (song: BandSong, key?: string): PlannedSong => ({
 });
 
 /** Whom the band's page goes with, across songs: it lasts longer than one chart. */
-const going: { away: boolean; lead?: string; notLead?: string; notBooth?: string } = { away: false };
+const going: {
+  away: boolean /** The song the band was at then. */;
+  from?: string;
+  lead?: string;
+  notLead?: string;
+  notBooth?: string;
+} = { away: false };
+/** A song somebody picks from the set: another one than the band's is a look ahead, and the band's own is the way back (W26). */
+export function picked(o: Open): void {
+  const { live, led } = band.now;
+  const at = (going.lead && going.lead === led?.run ? led.pos : undefined) ?? live.pos;
+  if (!at || !o.item || band.leading()) return;
+  going.away = at.item !== o.item;
+  going.from = at.item;
+}
 const PLACE = 'ordo.band.place';
 export const lastPlace = (): (Open & { at: number; t: number }) | undefined => {
   try {
@@ -153,6 +205,9 @@ const keepPlace = (o: Open, at: number) => {
     // It is only for coming back.
   }
 };
+/** It went with the band when the page ended: opened again without the hub it knows of nobody, and says so (W30.g). */
+const WENT = 'ordo.band.went';
+const wentBefore = Date.now() - Number(localStorage.getItem(WENT) ?? 0) < 6 * 3600_000;
 export const forgetPlace = () => localStorage.removeItem(PLACE);
 
 function OneSong(p: {
@@ -205,6 +260,8 @@ function OneSong(p: {
   const readKey = baseKey && alone.shift ? keyBy(baseKey, alone.shift) : baseKey;
   const capo = me.instrument === 'two' || me.show === 'numbers' ? 0 : (mine.capo ?? 0);
 
+  const tempo = s.tempo ?? mine.tempo;
+
   // ---- which paper ----
   const pdfs = song?.pdfs ?? [];
   const chords = !!song && hasChords(song);
@@ -217,15 +274,19 @@ function OneSong(p: {
   const paper = pdf && !broken ? pdf : undefined;
 
   // ---- whom it goes with ----
-  const turns = me.turns ?? 'band';
+  const plain = isPlain();
+  const [plainSaid, setPlainSaid] = useState(plain);
+  const turns = plain ? 'me' : (me.turns ?? 'band');
   let withWho: With | undefined;
   if (service && going.notBooth !== service.run) withWho = service;
   else if (lead && (going.lead === lead.run || b.leading())) withWho = lead;
   else if (service && !lead) withWho = service;
+  // Whoever goes with somebody of the band, or leads, is not moved over to the booth without a touch (W14.c).
+  const askBooth =
+    !!service && !!lead && (going.lead === lead.run || b.leading()) && going.notBooth === undefined;
+  if (askBooth) withWho = lead;
   const iLead = b.leading() && withWho?.kind === 'lead';
   const wasWith = useRef(withWho?.run);
-  const askBooth = !!service && !!lead && going.lead === lead.run && going.notBooth === undefined;
-  if (askBooth) withWho = lead;
   const [, redraw] = useState(0);
   const again = useCallback(() => redraw((n) => n + 1), []);
   const heard = b.hubLive || (b.talk?.linked() ?? 0) > 0;
@@ -235,6 +296,14 @@ function OneSong(p: {
     const t = setTimeout(() => setQuiet(true), 2000);
     return () => clearTimeout(t);
   }, [heard]);
+  /** It lost the band: it hears nobody, and went with somebody. */
+  const adrift = quiet && (!!withWho || wentBefore);
+  const withSome = !!withWho;
+  const nobody = heard && !b.now.live.from;
+  useEffect(() => {
+    if (withSome) localStorage.setItem(WENT, String(Date.now()));
+    else if (nobody) localStorage.removeItem(WENT);
+  }, [withSome, nobody]);
   const [stay, setStay] = useState(false);
   const away = going.away || stay;
   const following = !!withWho && turns !== 'me' && !away && !b.shaky;
@@ -315,9 +384,10 @@ function OneSong(p: {
   const left = useCallback(() => {
     if (withWho && !iLead && turns !== 'me' && !going.away) {
       going.away = true;
+      going.from = pos?.item;
       again();
     }
-  }, [withWho, iLead, turns, again]);
+  }, [withWho, iLead, turns, again, pos?.item]);
   /** By hand, or by the pedal: it wins over the band until the person goes back (ALL-3). */
   const turn = useCallback(
     (by: 1 | -1, within = false) => {
@@ -393,7 +463,7 @@ function OneSong(p: {
   const [speed, setSpeed] = useState(1);
   useEffect(() => {
     if (!rolling) return;
-    const secs = stepSeconds(s, song?.seconds);
+    const secs = stepSeconds(tempo ? { ...s, tempo } : s, song?.seconds);
     let step = at_.current;
     let t: ReturnType<typeof setTimeout>;
     const next = () => {
@@ -408,7 +478,24 @@ function OneSong(p: {
     };
     next();
     return () => clearTimeout(t);
-  }, [rolling, s, song?.seconds, go, speed, alone.loop]);
+  }, [rolling, s, tempo, song?.seconds, go, speed, alone.loop]);
+
+  // Practice ends when a service begins, and says so (W12.n).
+  const practising =
+    rolling || !!alone.hide || !!alone.loop || !!alone.own || !!alone.into || alone.why === 'recording';
+  const serviceRun = service?.run;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the service begins
+  useEffect(() => {
+    if (!serviceRun || !practising) return;
+    setRolling(false);
+    setAlone({ shift: 0 });
+    band.tell('The booth has begun: what you had set for practice is off.');
+  }, [serviceRun]);
+
+  // Two fingers make the letters larger, and the lines break anew (W8.d).
+  const pinch = useRef<{ d: number; size: number; now: number }>(undefined);
+  const [pinched, setPinched] = useState<number>();
+  const apart = (t: TouchList) => Math.hypot(t[0]!.clientX - t[1]!.clientX, t[0]!.clientY - t[1]!.clientY);
 
   const [sheet, setSheet] = useState<SheetName>();
   const [flash, setFlash] = useState(false);
@@ -439,15 +526,19 @@ function OneSong(p: {
     !!lead && !b.leading() && going.lead !== lead.run && going.notLead !== lead.run && !service;
   const other = b.now.live.from === 'service' && b.now.live.plan !== planId && !!planId;
   const next = b.now.live.next;
+  // Corrected in the library while it runs (LIVE-8): the booth can take it in.
+  const [known, setKnown] = useState(0);
+  const inService = service && b.now.live.items.find((x) => x.id === s.item)?.rev;
+  const earlier = inService !== undefined && !!song && inService < song.rev && known !== song.rev;
 
   const pill: { cls: string; text: string; small?: string; act: () => void } = iLead
     ? { cls: 'lead', text: 'You lead', small: 'Touch to stop', act: () => b.stopLeading() }
-    : withWho && quiet
+    : adrift
       ? {
           cls: 'off',
           text: 'Not following',
           small: b.net === 'offline' ? 'No network' : 'ordo is not in reach',
-          act: back,
+          act: () => setSheet('who'),
         }
       : withWho && b.shaky
         ? { cls: 'off', text: 'Shaky connection', small: 'Touch to follow', act: back }
@@ -482,9 +573,9 @@ function OneSong(p: {
                     act: () => setSheet('who'),
                   };
 
-  const size = me.size ?? 1;
+  const size = pinched ?? me.size ?? 1;
   const style = { '--size': size } as CSSProperties;
-  const cols = me.columns ?? 1;
+  const cols = plain ? 1 : (me.columns ?? 1);
   return (
     <div
       className={`chart ${theme}${alone.hide ? ` hide${alone.hide}` : ''}`}
@@ -514,16 +605,19 @@ function OneSong(p: {
                     .join(' · ')}
           </small>
         </div>
-        {!!s.tempo && (
+        {!tempo && !b.me?.guest && (
+          <TapTempo onTempo={(t) => b.write('mine', s.song, { ...mine, tempo: t })} />
+        )}
+        {!!tempo && (
           <button
             type="button"
             className={`bpm${flash ? ' beat' : ''}`}
-            style={{ '--beat': `${60 / s.tempo}s` } as CSSProperties}
-            aria-label={`Tempo ${s.tempo}. Touch to flash it`}
+            style={{ '--beat': `${60 / tempo}s` } as CSSProperties}
+            aria-label={`Tempo ${tempo}. Touch to flash it`}
             onClick={() => setFlash((x) => !x)}
           >
-            {s.tempo}
-            <small>{s.time ?? 'bpm'}</small>
+            {tempo}
+            <small>{s.tempo ? (s.time ?? 'bpm') : 'Only you'}</small>
           </button>
         )}
         <button
@@ -606,6 +700,22 @@ function OneSong(p: {
         </button>
       </nav>
       <main
+        onTouchStart={(e) => {
+          if (e.touches.length === 2 && !paper)
+            pinch.current = { d: apart(e.touches), size: me.size ?? 1, now: me.size ?? 1 };
+        }}
+        onTouchMove={(e) => {
+          const g = pinch.current;
+          if (!g || e.touches.length !== 2) return;
+          g.now = Math.min(3, Math.max(0.6, Math.round(((g.size * apart(e.touches)) / g.d) * 20) / 20));
+          setPinched(g.now);
+        }}
+        onTouchEnd={() => {
+          const g = pinch.current;
+          pinch.current = undefined;
+          setPinched(undefined);
+          if (g && g.now !== g.size) b.setMe({ size: g.now });
+        }}
         onPointerDown={(e) => {
           fingers.current++;
           press.current = { x: e.clientX, y: e.clientY, t: Date.now(), n: fingers.current };
@@ -648,7 +758,7 @@ function OneSong(p: {
             turner={turner}
             cols={cols}
             layout={me.layout ?? 'pages'}
-            print={`${size}|${cols}|${me.layout}|${me.show}|${me.brief}|${me.lang}|${me.folded}|${s.steps.length}|${readKey}|${capo}`}
+            print={`${size}|${cols}|${me.layout}|${me.show}|${me.brief}|${me.lang}|${me.folded}|${alone.into ? 1 : 0}|${s.steps.length}|${readKey}|${capo}`}
             onAt={setAt}
             onHand={left}
           >
@@ -729,11 +839,23 @@ function OneSong(p: {
                 Next: {nextSong.title} {nextSong.key && <b>{nextSong.key}</b>}
               </div>
             )}
+            {alone.into && nextSong && <FirstOf s={nextSong} />}
           </Flow>
         )}
       </main>
       {/* One thing at a time: what the person has to know first. */}
-      {held ? (
+      {plainSaid ? (
+        <Say
+          id="plain"
+          acts={[
+            ['OK', () => setPlainSaid(false)],
+            ['Everything again', startFully],
+          ]}
+        >
+          ordo was closed by the iPad twice, so it is kept simple: one column, and it does not follow the
+          band. You turn.
+        </Say>
+      ) : held ? (
         <Say id="key" tone="loud" acts={[['Show it', showIt]]}>
           Now in {p.s.key} for everyone{b.now.live.said ? ` (${b.now.live.said.by})` : ''}
         </Say>
@@ -746,11 +868,12 @@ function OneSong(p: {
               () => {
                 delete going.lead;
                 going.away = false;
+                if (b.leading()) b.stopLeading();
                 again();
               },
             ],
             [
-              `Stay with ${lead!.by}`,
+              b.leading() ? 'Go on leading' : `Stay with ${lead!.by}`,
               () => {
                 going.notBooth = service!.run;
                 again();
@@ -760,7 +883,7 @@ function OneSong(p: {
         >
           The booth is running now.
         </Say>
-      ) : offerLead ? (
+      ) : offerLead && !b.notice ? (
         <Say
           id="lead"
           tone="ok"
@@ -779,7 +902,7 @@ function OneSong(p: {
           {lead!.pos && lead!.pos.item === s.item && lead!.pos.at >= 0 ? `: ${labelOf(s, lead!.pos.at)}` : ''}
           .
         </Say>
-      ) : bandSong && withWho && away ? (
+      ) : bandSong && withWho && away && going.from !== pos?.item ? (
         <Say id="nextsong" tone="loud" acts={[['Go there', back]]}>
           The band is at {bandSong.title}
         </Say>
@@ -857,6 +980,10 @@ function OneSong(p: {
           Next: {next.title}
           {next.key ? `, in ${next.key}` : ''}. From {next.by}.
         </Say>
+      ) : earlier ? (
+        <Say id="earlier" acts={[['OK', () => setKnown(song!.rev)]]}>
+          The service has the earlier version of this song. The chart here is the newer one.
+        </Say>
       ) : talkNow && quiet ? (
         <Say id="talk">The hub is away. Leave ordo open during the talk, and it goes on following.</Say>
       ) : null}
@@ -867,7 +994,7 @@ function OneSong(p: {
           alone={alone}
           onAlone={setAlone}
           onClose={() => setSheet(undefined)}
-          quiet={!!withWho && quiet}
+          quiet={adrift}
         />
       )}
       {sheet === 'order' && (
@@ -917,6 +1044,56 @@ function OneSong(p: {
       {capo > 0 && capoNews(p.s, capo, mine.read, playKey)}
       {p.plan?.serviceDate && <span hidden>{dayText(p.plan.serviceDate)}</span>}
     </div>
+  );
+}
+
+/** How the next song begins, below the end of this one: to practise the way from one into the other (PRAC-3). */
+function FirstOf({ s }: { s: PlannedSong }) {
+  const b = useBand();
+  const me = b.mine();
+  const sec = s.sections.find((x) => x.id === s.steps[0]?.section);
+  const from = parseKey(s.usual ?? s.key);
+  const key = keyOf(b.doc('mine', s.song)?.read ?? s.key);
+  if (!sec) return null;
+  return (
+    <section className="into" data-into={s.title}>
+      <strong className="h">
+        {s.title}: {sec.label}
+      </strong>
+      <Lines
+        section={sec}
+        from={from}
+        read={{
+          ...(key ? { key } : {}),
+          capo: b.doc('mine', s.song)?.capo ?? 0,
+          as: me.show === 'numbers' ? 'numbers' : 'letters',
+        }}
+        words={me.show === 'words'}
+        brief={!!me.brief}
+      />
+    </section>
+  );
+}
+
+/** Nobody has given this song a tempo: four taps, and this person has one (PRAC-6). */
+function TapTempo(p: { onTempo: (bpm: number) => void }) {
+  const [taps, setTaps] = useState<number[]>([]);
+  return (
+    <button
+      type="button"
+      className="bpm"
+      aria-label="Tempo? Tap it four times"
+      onClick={() => {
+        const t = performance.now();
+        const all = [...taps.filter((x) => t - x < 6000), t];
+        const beat = all.length > 3 ? (all.at(-1)! - all[0]!) / (all.length - 1) : 0;
+        if (beat > 150) p.onTempo(Math.min(400, Math.max(20, Math.round(60_000 / beat))));
+        setTaps(beat ? [] : all);
+      }}
+    >
+      {taps.length ? '●'.repeat(taps.length) : '?'}
+      <small>Tap tempo</small>
+    </button>
   );
 }
 

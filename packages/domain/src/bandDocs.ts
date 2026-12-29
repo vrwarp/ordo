@@ -43,7 +43,7 @@ export type BandMe = z.infer<typeof BandMe>;
 export const startsWith: Record<Instrument, BandMe> = {
   guitar: { instrument: 'guitar', show: 'letters', size: 1, columns: 2, layout: 'pages' },
   keys: { instrument: 'keys', show: 'letters', size: 1, columns: 2, layout: 'pages' },
-  bass: { instrument: 'bass', show: 'letters', size: 1.1, columns: 2, layout: 'pages' },
+  bass: { instrument: 'bass', show: 'numbers', size: 1.1, columns: 2, layout: 'pages' },
   vocals: { instrument: 'vocals', show: 'words', size: 1.25, columns: 1, layout: 'scroll' },
   drums: { instrument: 'drums', show: 'letters', size: 1.1, columns: 1, layout: 'pages', brief: true },
   two: { instrument: 'two', show: 'letters', size: 1.6, columns: 1, layout: 'scroll' },
@@ -57,6 +57,8 @@ export const BandMine = z.object({
   /** 'chart', or the id of the PDF that opens. */
   open: opt(z.string().max(200)),
   known: opt(z.boolean()),
+  /** Tapped by this person for a song that has no tempo yet (PRAC-6). */
+  tempo: opt(z.number().int().min(20).max(400)),
 });
 export type BandMine = z.infer<typeof BandMine>;
 export const BandNote = z.object({

@@ -17,6 +17,7 @@ import {
 } from '../../state/session.ts';
 import { guardedLogout } from '../../state/signOut.ts';
 import { hasAnyPendingWork } from '../../state/unsaved.ts';
+import { forBand } from '../../lib/toBand.ts';
 import { keepChoice, rememberKeep, rememberPlace, WINDOW_HASH } from './arrival.ts';
 import { type PinWords, PinLogin } from './LoginView.tsx';
 import { googleHref, inAppBrowser, signInWith } from './google.ts';
@@ -77,10 +78,11 @@ export function InAppNote({ link }: { link?: string }) {
 
 /**
  * "Keep me signed in", as it was chosen on the way to Google and back; else off, also when the sign-in that ended had it:
- * whoever sits here now may be somebody else.
+ * whoever sits here now may be somebody else. On a musician's iPad, on the way to the band's page, it starts on: signed
+ * out in twelve hours, the iPad would ask on Sunday morning what it was told on Saturday (design/44 §2).
  */
 export function useKeep(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(() => keepChoice() === true);
+  const [on, setOn] = useState(() => keepChoice() ?? forBand());
   return [
     on,
     (v) => {
