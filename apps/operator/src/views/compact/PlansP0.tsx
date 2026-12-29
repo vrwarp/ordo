@@ -1,5 +1,5 @@
 import { fileUrl } from '@ordo/client';
-import { type Media, type Playlist, type Presentation, shownDeck } from '@ordo/domain';
+import { deckIdsOf, type Media, type Playlist, type Presentation, shownDeck } from '@ordo/domain';
 import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
 import { useLivePlaylistId, useMediaLookup, usePresentationLookup } from '../../hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
@@ -195,11 +195,9 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
     return sorted.filter((p) => {
       if (p.name.toLowerCase().includes(query)) return true;
       if (p.serviceDate?.includes(query)) return true;
-      for (const it of p.items) {
-        if (it.kind === 'presentation') {
-          const pr = presMap.get(it.presentationId);
-          if (pr?.title.toLowerCase().includes(query)) return true;
-        }
+      for (const id of deckIdsOf(p)) {
+        const pr = presMap.get(id);
+        if (pr?.title.toLowerCase().includes(query)) return true;
       }
       return false;
     });

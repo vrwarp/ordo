@@ -1,6 +1,6 @@
 import {
   arrangedSections,
-  entriesOf,
+  decksOf,
   findDeck,
   type Presentation,
   readableText,
@@ -119,16 +119,9 @@ export function ViewPage({ id, planId, itemId }: { id: string; planId?: string; 
     const flat: { itemId: string; presId: string; title: string }[] = [];
     const byId = new Map(presentations.map((x) => [x.id, x]));
     for (const it of plan.items) {
-      if (it.kind === 'presentation') {
-        const pr = byId.get(it.presentationId);
-        if (pr) flat.push({ itemId: it.id, presId: pr.id, title: pr.title });
-      } else if (it.kind === 'loop') {
-        for (const e of entriesOf(it)) {
-          if (e.kind === 'presentation') {
-            const pr = byId.get(e.presentationId);
-            if (pr) flat.push({ itemId: e.id, presId: pr.id, title: pr.title });
-          }
-        }
+      for (const d of decksOf(it)) {
+        const pr = byId.get(d.presentationId);
+        if (pr) flat.push({ itemId: d.id, presId: pr.id, title: pr.title });
       }
     }
     const idx = flat.findIndex((x) => x.itemId === itemId);
