@@ -261,7 +261,12 @@ The doors for guests, added in 0.40.0, follow the same rule (`apps/hub/test/gues
   picture. A code that nobody used makes room for a new one; a computer that is showing the deck never does.
 - **Drop-offs** have one inbox for everyone in Decks. What a submission became is not everyone's: that deck and the link's folder
   are told only to who may see them, and a newer version goes into the deck only by someone who may change it. A guest's deck
-  brings words and shapes: no cues, and no picture its taker may not open. What nobody has looked at stays when its link ends.
+  brings words, shapes and its own pictures: no cues, no clips, and no picture of the library that its taker may not open.
+  Its pictures (PNG, JPEG, WebP, GIF; 20 MB each, 300 MB a link) wait in `dropoffs/` of the data directory, apart from the
+  library's files (`apps/hub/src/guestpictures.ts`). Until somebody accepts the deck only the inbox opens them, and only with the
+  deck they came with; then they are media of whoever accepted it, seen by those who may see that deck. They go when the
+  submission is dismissed or its link is cleared away. They come in pieces of at most 512 KiB, so the front door still reads
+  what strangers send whole, in small bodies. What nobody has looked at stays when its link ends.
   Accepting names the version that was looked at: when the guest sent another since, the hub refuses (`newer_version`) and that one
   is shown. One that is accepted cannot be accepted again, as that would undo what was done to the deck since.
 - **An edit link** changes the words of one slide and can add one text box. All else of the slide stays as it is stored, a guest

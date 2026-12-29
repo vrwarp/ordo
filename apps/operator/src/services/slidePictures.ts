@@ -7,6 +7,8 @@ export type SlideDrawOpts = {
   readFile?: (hash: string) => Promise<Blob>;
   cacheName?: string;
   guest?: boolean;
+  /** Where pictures are that are not among the library's files, by hash. */
+  urls?: Record<string, string>;
 };
 
 async function part(hash: string, readFile?: (hash: string) => Promise<Blob>): Promise<unknown> {
@@ -51,6 +53,7 @@ export async function drawSlide(
     ...(fontScope ? { fontScope } : {}),
     ...(opts?.cacheName ? { cacheName: opts.cacheName } : {}),
     ...(opts?.guest ? { guest: true } : {}),
+    ...(opts?.urls ? { urls: opts.urls } : {}),
   });
   if (!picture) throw new Error('A slide could not be drawn.');
   return picture;
