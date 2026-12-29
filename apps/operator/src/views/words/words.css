@@ -26,19 +26,46 @@
   field-sizing: content;
   overflow: hidden;
 }
-.ph-song .reflow-slide-row:not(.active) .reflow-note-tools {
+/* Hide the 6 bulky cue chip buttons on phone so the speaker notes stay compact above the keyboard. */
+.ph-song .reflow-note-tools {
   display: none;
+}
+.ph-song .reflow-notes-label {
+  font-size: 12px;
 }
 /* The heading, Add slide and Delete share a line. */
 .ph-song .reflow-section > .row .muted.small {
   display: none;
 }
-.ph-song .ph-look {
-  display: block;
-  width: min(100% - 24px, 18dvh * 16 / 9);
-  margin: 6px auto;
-  padding: 0;
-  overflow: hidden;
+.ph-song .ph-meter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--bg2);
+}
+.ph-song .ph-meter-pill {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.ph-song .ph-meter-pill.ok {
+  background: rgba(34, 197, 94, 0.14);
+  color: #86efac;
+}
+.ph-song .ph-meter-pill.warn {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+.ph-song .ph-preview-btn {
+  min-height: 44px;
+  padding-inline: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #93c5fd;
 }
 .ph-cut {
   margin: 0;
@@ -76,4 +103,173 @@
   bottom: 0;
   padding: 8px 0;
   background: var(--bg2);
+}
+
+/* ---- Light Deck Editor (non-song decks) ---- */
+.ph-deck {
+  z-index: 5;
+}
+.ph-deck-head-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ph-deck-sub {
+  font-size: 12px;
+  color: var(--fg2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ph-deck-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 24px;
+}
+.ph-deck-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg2);
+  padding: 8px 12px 10px;
+}
+.ph-deck-card.is-expanded {
+  border-color: var(--accent);
+}
+.ph-deck-card.is-hidden {
+  opacity: 0.62;
+}
+.ph-deck-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ph-deck-card-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 2px;
+  font-size: 14px;
+}
+.ph-deck-collapse,
+.ph-deck-quick-hide {
+  min-height: 44px;
+  min-width: 44px;
+  font-size: 13px;
+}
+.ph-deck-collapse {
+  color: #93c5fd;
+  font-weight: 600;
+}
+.ph-deck-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  padding: 4px 2px;
+  text-align: start;
+}
+.ph-deck-sum-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+  white-space: normal;
+}
+.ph-deck-sum-sub {
+  font-size: 12px;
+  color: var(--fg2);
+  white-space: normal;
+}
+.ph-deck-sum-note {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+  text-align: start;
+}
+.ph-deck-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+}
+.ph-deck-thumb {
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.ph-deck-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ph-deck-field > span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg2);
+}
+.ph-deck-field textarea {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 16px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.ph-deck-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.ph-deck-actions button {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.ph-deck-act-hide {
+  flex: 1;
+}
+.ph-deck-addbar {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--bg2);
+}
+.ph-deck-addbar button {
+  flex: 1;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ph-kb-done {
+  flex: 1;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 600;
 }
