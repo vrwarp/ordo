@@ -11,7 +11,7 @@ import { toast } from '../../state/toasts.ts';
 import { goBack } from '../compact/trail.ts';
 import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
 import { ClosedBar, NotYoursBar } from '../editor/ClosedBar.tsx';
-import { LockBar, SlidePic } from '../editor/DeckTools.tsx';
+import { LockBar } from '../editor/DeckTools.tsx';
 import { change, useEditor } from '../editor/editorStore.ts';
 import { FindReplaceDialog, NO_QUERY } from '../editor/FindReplaceDialog.tsx';
 import { LookPreviews } from '../editor/LookPreviews.tsx';
@@ -33,11 +33,12 @@ import './words.css';
 
 const SongOrder = lazy(() => import('./SongOrder.tsx'));
 const PhoneHistory = lazy(() => import('../editor/phone/PhoneHistory.tsx'));
+const DeckLightEditor = lazy(() => import('./DeckLightEditor.tsx'));
 
 /**
- * The words of a song on a phone (design/28 §2.7, §17.6): the Lyric Script of the computer, with one bar over the keyboard
- * for the slide the cursor is in and a sheet for the rest. What is changed waits as a draft until Done. There is no canvas
- * here, and nothing on this page may load one (test/phoneImports.test.ts).
+ * The words of a song — or light text/notes editing of a non-song deck — on a phone (design/28 §2.7, §17.6):
+ * What is changed waits as a draft until Done/Save. There is no canvas here, and nothing on this page may load
+ * one (test/phoneImports.test.ts).
  */
 export function WordsPage({ id }: { id: string }) {
   const p = useEditor((s) => (s.id === id ? s.draft : undefined));
@@ -46,17 +47,25 @@ export function WordsPage({ id }: { id: string }) {
   const opened = useDraftEditing(id, !closed);
   useViewportHeight();
   if (p && opened && p.kind === 'song') return <Words p={p} />;
+  if (p && opened)
+    return (
+      <Suspense
+        fallback={
+          <div className="ph-ed">
+            <div className="center muted">Opening…</div>
+          </div>
+        }
+      >
+        <DeckLightEditor p={p} />
+      </Suspense>
+    );
   return (
     <div className="ph-ed">
       <header className="ph-top">
         <Back id={id} />
       </header>
       <div className="center muted" role="status">
-        {loadError
-          ? `This song could not be opened: ${loadError}`
-          : p && opened
-            ? 'This one is no song. Its slides are changed in Decks, or on a computer.'
-            : 'Opening…'}
+        {loadError ? `This deck could not be opened: ${loadError}` : 'Opening…'}
       </div>
     </div>
   );
@@ -182,14 +191,21 @@ function Words({ p }: { p: Presentation }) {
         <footer className="ph-foot">
           <FitNote p={p} slide={slide} />
           {!up && !previewingTitle && (
-            <button
-              type="button"
-              className="ghost ph-slide ph-small ph-look"
-              aria-label="This slide on every screen"
-              onClick={() => setSheet('screens')}
-            >
-              <SlidePic deck={p} slide={slide} width={480} />
-            </button>
+            <div className="ph-meter-row">
+              <span className={`ph-meter-pill ${lines > 2 ? 'warn' : 'ok'}`} data-wrap-meter>
+                {lines > 2
+                  ? `${lines} lines · Exceeds 2-line livestream`
+                  : `${lines} ${lines === 1 ? 'line' : 'lines'} · Fits all screens`}
+              </span>
+              <button
+                type="button"
+                className="ghost ph-preview-btn"
+                aria-label="This slide on every screen"
+                onClick={() => setSheet('screens')}
+              >
+                Preview ›
+              </button>
+            </div>
           )}
           {!off && (
             <div className="ph-bar" role="toolbar" aria-label="This slide">
@@ -205,15 +221,26 @@ function Words({ p }: { p: Presentation }) {
                 off={held || lines < 3}
                 onPress={() => edits.splitInto(slide.id, twoLinePieces)}
               />
-              <BarButton
-                label="More"
-                icon="moreHorizontal"
-                off={false}
-                onPress={() => {
-                  (document.activeElement as HTMLElement | null)?.blur();
-                  setSheet('slide');
-                }}
-              />
+              {up ? (
+                <BarButton
+                  label="Done"
+                  icon="check"
+                  off={false}
+                  onPress={() => {
+                    (document.activeElement as HTMLElement | null)?.blur();
+                  }}
+                />
+              ) : (
+                <BarButton
+                  label="More"
+                  icon="moreHorizontal"
+                  off={false}
+                  onPress={() => {
+                    (document.activeElement as HTMLElement | null)?.blur();
+                    setSheet('slide');
+                  }}
+                />
+              )}
             </div>
           )}
         </footer>
@@ -257,7 +284,7 @@ function Words({ p }: { p: Presentation }) {
 
 function BarButton(props: {
   label: string;
-  icon: 'scissors' | 'list' | 'moreHorizontal';
+  icon: 'scissors' | 'list' | 'moreHorizontal' | 'check';
   off: boolean;
   onPress: () => void;
 }) {

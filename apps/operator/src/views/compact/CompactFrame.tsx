@@ -9,7 +9,9 @@ import { type MessageKey, t } from '../../i18n/index.ts';
 import { sessionEndedMessage } from '../../lib/hubStatus.ts';
 import { thisIsPhone } from '../../lib/layout.ts';
 import type { Route } from '../../lib/route.ts';
+import { useDeckDrafts } from '../../state/deckDrafts.ts';
 import { useLibrary } from '../../state/library.ts';
+import { usePlaylistOutbox } from '../../state/playlistOutbox.ts';
 import { useSession } from '../../state/session.ts';
 import { SignInAgain } from '../LockCover.tsx';
 import type { FrameProps } from '../RegularFrame.tsx';
@@ -60,6 +62,9 @@ export function CompactFrame({ route, signedOut, fallback, body }: FrameProps) {
   const detail = isDetail(route);
   const tab = tabOf(route);
   const title = useTitle(route);
+  const deckDraftCount = useDeckDrafts((s) => Object.keys(s.rows ?? {}).length);
+  const planDraftCount = usePlaylistOutbox((s) => Object.keys(s.entries).length);
+  const pendingDrafts = deckDraftCount + planDraftCount;
   const routeKey = JSON.stringify(route);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key names the route
   useEffect(() => {
@@ -122,6 +127,9 @@ export function CompactFrame({ route, signedOut, fallback, body }: FrameProps) {
             aria-expanded={more}
             onClick={() => setMore(true)}
           >
+            {pendingDrafts > 0 && (
+              <span className="compact-tab-badge" data-more-badge={pendingDrafts} aria-hidden="true" />
+            )}
             <Icon name="more" />
             <span>{t('tab.more')}</span>
           </button>
