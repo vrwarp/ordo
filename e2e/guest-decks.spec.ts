@@ -93,7 +93,20 @@ test('Guest Decks & Bridges: admin gate, local guest deck, claim (B2), drop-off 
     // Trusted user accepts in DropoffInbox
     await guestPage.locator('[data-dropoff-open]').click();
     await expect(guestPage.locator('[data-dropoff-inbox]')).toBeVisible();
-    await guestPage.getByRole('button', { name: 'Accept into My Decks' }).first().click();
+    // Look at the slides first. The guest sends once more meanwhile: that version is shown before it can be accepted.
+    await guestPage.locator('[data-look-submission]').click();
+    await expect(guestPage.locator('[data-review-slide]')).toHaveCount(3);
+    await expect(guestPage.getByRole('img', { name: 'Slide 1. Grace & Hope (Rev 2)' })).toBeVisible();
+    await speakerPage.locator('[data-dropoff-slides]').fill('Grace & Hope (Rev 3)\n---\nJohn 3:16');
+    await speakerPage.locator('[data-dropoff-update]').click();
+    await expect(speakerPage.locator('[data-dropoff-sent]')).toContainText('revision 3');
+    await guestPage.locator('[data-review-accept]').click();
+    await expect(guestPage.locator('[data-review-problem]')).toContainText('Pastor Kim sent a newer version');
+    await expect(guestPage.locator('[data-review-slide]')).toHaveCount(2);
+    await expect(guestPage.getByRole('img', { name: 'Slide 1. Grace & Hope (Rev 3)' })).toBeVisible();
+    await expect(guestPage.locator('[data-review-problem]')).toBeInViewport();
+    await guestPage.locator('[data-review-accept]').click();
+    await expect(guestPage.locator('[data-dropoff-inbox]')).toBeVisible();
     await expect
       .poll(async () => {
         const list = (await (await api.get('presentations')).json()) as { title: string }[];

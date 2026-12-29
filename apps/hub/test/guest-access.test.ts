@@ -180,10 +180,32 @@ describe('guests on a hub with accounts', () => {
       placeOf(h)
         .db.prepare(`UPDATE guest_submissions SET deck_json = ? WHERE id = ?`)
         .run(old, cue.submission.id);
+      expect(JSON.stringify(await emil.json(`/dropoffs/submissions/${cue.submission.id}`))).not.toContain(
+        'noteOn',
+      );
       expect(await (await accept(emil, cue.submission.id)).text()).not.toContain('noteOn');
       const named = await dropOff(h, link, sent('Two', { backgroundMediaId: hers.id }));
       expect((await accept(emil, named.submission.id)).status).toBe(403);
       expect(await status(emil, `/media/${hers.id}`)).toBe(404);
+    });
+
+    it('are accepted as they were looked at: a version sent meanwhile is not', async () => {
+      h = await accountsHub();
+      const maria = addPerson(h, { name: 'Maria' });
+      const link = await newLink(maria);
+      const first = await dropOff(h, link, sent('One'));
+      const at = `/dropoffs/submissions/${first.submission.id}`;
+      const seen = await maria.json<{ rev: number }>(at);
+      await dropOff(h, link, sent('Two', {}, first.receipt));
+      const take = (rev: number) => maria.fetch(`${at}/accept`, { method: 'POST', json: { rev } });
+      expect(await status(maria, `${at}?rev=${seen.rev}`, 'DELETE')).toBe(409);
+      const refused = await take(seen.rev);
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({ error: { code: 'newer_version' } });
+      expect(await maria.json<unknown[]>('/presentations')).toEqual([]);
+      const taken = await take((await maria.json<{ rev: number }>(at)).rev);
+      expect(await taken.text()).toContain('Two');
+      expect((await take(2)).status).toBe(409);
     });
 
     it('what nobody has looked at stays when its link ends or runs out', async () => {

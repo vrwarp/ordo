@@ -283,6 +283,8 @@ import { APP_VERSION } from './index.ts';
 // 0.41.0 for running without the hub (design/42): `service` on live messages, `live.endTaken`, `live.adopt`'s `taken`.
 // Slides taken into a running service, slides shown once and the way back (`take`, `aside`, `back`), fixes kept with it, services sent
 // home (`HeldService`) and pairing an iPad (`rtc.signal`'s `pair`).
+// 0.41.1 for `used` on the fallback bus (design/17): a window left open on 0.41.0 would still take a loop that ran on at the
+// hub for a hub that has what was done at the operator, and show it for a moment.
 // 0.42.0 for songs with chords (design/43): `Section.chart`, `meta.time` and `meta.capo`, which a 0.41.0 tab would strip when
 // it saves a song.
 // 0.43.0 for the band (design/44): `Presentation.pdf` and `pdfs`, `PlaylistItem.band` and `Playlist.band`, which a 0.42.0 tab

@@ -14,7 +14,7 @@ import { DEFAULT_THEME, newId, Presentation, type Presentation as PresType } fro
 import type { Viewer } from './access.ts';
 import { nowIso, writeTx } from './db.ts';
 import { checkNames } from './enforce.ts';
-import { badRequest, HttpError, notFound } from './errors.ts';
+import { badRequest, conflict, HttpError, notFound } from './errors.ts';
 import type { Library } from './library.ts';
 
 export const DROPOFF_DAYS_MAX = 30;
@@ -98,6 +98,16 @@ const withoutHubs = (sections: PresType['sections']): PresType['sections'] =>
     ...sec,
     slides: sec.slides.map(({ midiCues: _c, midi: _m, pptx: _p, imported: _i, prerender: _r, ...sl }) => sl),
   }));
+
+/** `rev`: the version somebody looked at. The guest may have sent another since. */
+function asSeen(row: SubRow, rev: number | undefined): void {
+  if (rev !== undefined && rev !== row.rev)
+    throw new HttpError(
+      409,
+      'newer_version',
+      `${row.guest_name} sent a newer version in the meantime. Look at it first.`,
+    );
+}
 
 export class Dropoffs {
   private submits = new Map<string, number[]>();
@@ -329,18 +339,22 @@ export class Dropoffs {
       | undefined;
     if (!row) throw notFound('Submission not found.');
     const deck = Presentation.parse(JSON.parse(row.deck_json));
-    return { ...this.rowToSummary(row, v), deck };
+    // As it would be accepted.
+    return { ...this.rowToSummary(row, v), deck: { ...deck, sections: withoutHubs(deck.sections) } };
   }
 
   acceptSubmission(
     subId: string,
-    opts: { savedBy?: string; shareWithBooth?: boolean; viewer?: Viewer },
+    opts: { savedBy?: string; shareWithBooth?: boolean; viewer?: Viewer; rev?: number },
   ): { presentation: PresType; updatedExisting: boolean } {
     return writeTx(this.lib.db, () => {
       const row = this.lib.db.prepare(`SELECT * FROM guest_submissions WHERE id = ?`).get(subId) as
         | SubRow
         | undefined;
       if (!row) throw notFound('Submission not found.');
+      asSeen(row, opts.rev);
+      // Once more would put the guest's slides over what was done to the deck since.
+      if (row.status === 'accepted') throw conflict('Someone accepted this deck already.');
       const link = this.lib.db.prepare(`SELECT * FROM dropoff_links WHERE id = ?`).get(row.dropoff_id) as
         | LinkRow
         | undefined;
@@ -405,7 +419,11 @@ export class Dropoffs {
     });
   }
 
-  dismissSubmission(subId: string): void {
+  dismissSubmission(subId: string, rev?: number): void {
+    const row = this.lib.db.prepare(`SELECT * FROM guest_submissions WHERE id = ?`).get(subId) as
+      | SubRow
+      | undefined;
+    if (row) asSeen(row, rev);
     const r = this.lib.db
       .prepare(`UPDATE guest_submissions SET status = 'dismissed', updated_at = ? WHERE id = ?`)
       .run(nowIso(), subId);

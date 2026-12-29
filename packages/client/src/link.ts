@@ -41,7 +41,8 @@ const HELD_REFRESH_MS = 60_000;
  *   reaches that after adopting the operator's state, or when nothing changed while it was away),
  *   unless the operator says the hub refuses its session (`hubRefused`): then the hub cannot have been
  *   handed the service, and a hub restarted from its journal at the window's own sequence is not a
- *   catch-up (chaos-operator.spec.ts:818);
+ *   catch-up (chaos-operator.spec.ts:818); nor while it says that somebody did something there (`used`):
+ *   a loop that ran on at the hub counts past the window without the hub having what was done;
  * - no message has arrived from the operator for 5 s (the host heartbeats every 2 s);
  * - the opener window is closed.
  * It also leaves when the operator posts `fallback.hub { hubUp: true }`.
@@ -80,6 +81,11 @@ export class OutputLink extends Emitter<{
    * one without it, by `hubUp` and whenever the window leaves the bus.
    */
   private hubRefused = false;
+  /**
+   * Somebody did something at the operator while the hub was away: the hub has it only once the operator hands
+   * back, whatever its sequence says (a loop that ran on there raises it too). Set and cleared as `hubRefused` is.
+   */
+  private used = false;
   /** A show's window (design/31): it never connects to the hub, only its opener drives it. */
   private readonly hubless: boolean;
 
@@ -133,7 +139,7 @@ export class OutputLink extends Emitter<{
       if (this.held) return;
       if (this.bus === 'fallback') {
         // The hub has not caught up (adopted) yet, or cannot while it refuses the operator.
-        if (this.hubRefused || m.seq < this.mirror.state.seq) return;
+        if (this.hubRefused || this.used || m.seq < this.mirror.state.seq) return;
         this.leaveFallback('hub caught up');
       }
       this.mirror.applyState(m.state);
@@ -141,7 +147,7 @@ export class OutputLink extends Emitter<{
     this.hub.on('delta', (m) => {
       if (this.held) return;
       if (this.bus === 'fallback') {
-        if (this.hubRefused || m.fromSeq < this.mirror.state.seq) return;
+        if (this.hubRefused || this.used || m.fromSeq < this.mirror.state.seq) return;
         this.leaveFallback('hub caught up');
       }
       if (!this.mirror.applyDelta(m)) this.requestResync();
@@ -156,9 +162,10 @@ export class OutputLink extends Emitter<{
     this.hub.on('library', (m) => this.emit('library', m));
     this.hub.on('rtc', (m) => this.emit('rtc', m));
 
-    this.fallback?.on('hello', ({ hold, hubRefused }) => {
+    this.fallback?.on('hello', ({ hold, hubRefused, used }) => {
       this.setHeld(hold);
       this.hubRefused = hubRefused;
+      this.used = used;
       this.setBus('fallback', 'operator hello');
       clock.fallback = true;
       this.fallback!.ready(this.mirror.state.seq);
@@ -170,11 +177,12 @@ export class OutputLink extends Emitter<{
       if (this.bus !== 'fallback') return;
       if (!this.mirror.applyDelta(m)) this.requestResync({ fallbackSeq: this.mirror.state.seq });
     });
-    this.fallback?.on('hub', ({ hubUp, hold, hubRefused }) => {
+    this.fallback?.on('hub', ({ hubUp, hold, hubRefused, used }) => {
       if (hubUp) {
         if (demoWithoutHub()) return; // The demo without its VM hub has no hub socket: stay on the fallback bus
         this.setHeld(false);
         this.hubRefused = false;
+        this.used = false;
         if (this.bus === 'fallback') this.leaveFallback('operator says hub up');
         else clock.fallback = false;
         return;
@@ -183,6 +191,7 @@ export class OutputLink extends Emitter<{
         this.setHeld(hold);
         if (hold && this.held) this.refreshHeld();
         this.hubRefused = hubRefused;
+        this.used = used;
       }
     });
   }
@@ -308,6 +317,7 @@ export class OutputLink extends Emitter<{
   private leaveFallback(reason: string): void {
     clock.fallback = false;
     this.hubRefused = false;
+    this.used = false;
     // A held window keeps its picture: it does not ask the hub for a state it would not apply.
     this.setBus(this.hub.connected && !this.held ? 'hub' : 'none', reason);
     if (!this.held) this.hub.send({ t: 'live.resync' });

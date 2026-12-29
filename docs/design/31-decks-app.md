@@ -671,8 +671,8 @@ do Clear all, Logo and the end; a slide that turns by itself does not. A click w
 ### 4.9 What is left, and in which order (2026-12-28, at 0.41.0)
 
 1. **What 0.40.0 opened to guests** (drop-off links, edit passes, codes for another computer) was reviewed on 2026-12-28; the rules are
-   in design/34 §6. Phase B's gate still asks for a look by somebody else. Open: a look at a guest's slides before they are accepted,
-   and a guest's pictures, which a drop-off does not take.
+   in design/34 §6. Phase B's gate still asks for a look by somebody else. A guest's slides can be looked at before they
+   are accepted (`SubmissionReview`). Open: a guest's pictures, which a drop-off does not take.
 2. **Shows without the internet** (W8). Smaller than planned, since Booth has the parts.
 3. **Download the original** (W9). The hub keeps the file already (`source.fileId`).
 4. **Rehearse** (W9).

@@ -66,8 +66,9 @@ export type HubOut =
   | { t: 'live.endTaken'; service: string; seq: number; force?: boolean };
 
 export interface FallbackPort {
-  activate(state: LiveState, opts?: { hold?: boolean }): void;
+  activate(state: LiveState, opts?: { hold?: boolean; used?: boolean }): void;
   setHold?(on: boolean): void;
+  setUsed?(on: boolean): void;
   deactivate(): void;
   broadcastDelta(d: LiveDeltaMsg, state: LiveState): void;
 }
@@ -523,7 +524,7 @@ export class LiveCore {
     this.waiting = false;
     this.reconcile = null;
     this.deps.setClockFallback(true);
-    this.deps.fallback.activate(this.local, { hold: !!opts.hold });
+    this.deps.fallback.activate(this.local, { hold: !!opts.hold, used: !!this.taken?.used });
     if (!opts.hold) this.loop.catchUp();
     this.scheduleAuto();
     if (!opts.quiet) this.deps.onNotice({ kind: 'fallback-on' });
@@ -585,6 +586,7 @@ export class LiveCore {
     this.alone = alone;
     this.takenIds.take(id);
     this.taken = undefined;
+    this.deps.fallback.setUsed?.(false);
     this.applyLocal({ k: 'goLive', resolved }, id);
     this.beginHere();
     this.deps.onNotice({ kind: 'local-live', playlist: resolved.playlist.name, alone });
@@ -696,8 +698,11 @@ export class LiveCore {
   private applyLocal(event: LiveEvent, id: string): void {
     const prev = this.local;
     if (event.k === 'slide.editText') this.noteWords(event);
-    if (this.taken && id !== ADVANCE_ID && event.k !== 'media.ended' && event.k !== 'audio.ended')
+    if (this.taken && id !== ADVANCE_ID && event.k !== 'media.ended' && event.k !== 'audio.ended') {
       this.taken.used = true;
+      // Before the change: a window that hears it must not take a hub that is back for one that has it.
+      this.deps.fallback.setUsed?.(true);
+    }
     this.local = reduce(prev, event);
     if (prev.mode === 'live' && this.local.mode !== 'live' && !this.show) this.endedHere(prev);
     this.deps.fallback.broadcastDelta(

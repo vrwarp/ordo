@@ -1,5 +1,6 @@
 import { namesMedia } from './DropoffPage.tsx';
-import { DEFAULT_THEME, type Presentation, SLIDE_LINK } from '@ordo/domain';
+import { acceptWords, slideRemarks } from './SubmissionReview.tsx';
+import { DEFAULT_THEME, type Presentation, SLIDE_LINK, type Slide } from '@ordo/domain';
 import { describe, expect, it, vi } from 'vitest';
 import { readZip } from '../../lib/zip.ts';
 import { readDeckJson, saveDeckFile } from '../deckFile.ts';
@@ -110,5 +111,27 @@ describe('Guest Decks security & sanitized .ordo export', () => {
     expect(namesMedia(deck({ backgroundMediaId: 'm' }))).toBe(true);
     expect(namesMedia(deck({ objects: [{ id: 'o', type: 'image', mediaId: 'm' }] }))).toBe(true);
     expect(namesMedia({ ...deck({}), backgroundMediaId: 'm' })).toBe(true);
+  });
+});
+
+describe('looking at what a guest sent', () => {
+  it('says which slides are hidden, and which lack a picture', () => {
+    const here = (id: string) => (id === 'here' ? {} : undefined);
+    const about = (s: Partial<Slide>, bg?: string) =>
+      slideRemarks({ backgroundMediaId: bg }, { id: 's', objects: [], ...s } as Slide, here).join(' ');
+    expect(about({})).toBe('');
+    expect(about({ backgroundMediaId: 'here' })).toBe('');
+    expect(about({ hidden: true })).toMatch(/^Hidden/);
+    expect(about({ backgroundMediaId: 'gone' })).toMatch(/not sent/);
+    expect(about({}, 'gone')).toMatch(/not sent/);
+    expect(about({ clearBackground: true }, 'gone')).toBe('');
+    const image = { id: 'i', type: 'image', mediaId: 'gone' } as unknown as Slide['objects'][number];
+    expect(about({ objects: [image] })).toMatch(/not sent/);
+  });
+
+  it('says what accepting does', () => {
+    expect(acceptWords({ targetBooth: false })).not.toContain('Booth');
+    expect(acceptWords({ targetBooth: true })).toContain('shares it with Booth');
+    expect(acceptWords({ targetBooth: true, acceptedPresentationId: 'p' })).toContain('replaces all slides');
   });
 });

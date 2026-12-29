@@ -1623,17 +1623,27 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   route('POST', '/dropoffs/submissions/:subId/accept', 'decks', 'full', 'filtered', async (req) => {
     const body =
       req.body && typeof req.body === 'object'
-        ? validate(z.object({ shareWithBooth: z.boolean().optional() }).strict(), req.body)
+        ? validate(
+            z
+              .object({ shareWithBooth: z.boolean().optional(), rev: z.number().int().positive().optional() })
+              .strict(),
+            req.body,
+          )
         : {};
     const p = req.principal?.kind === 'session' ? req.principal.person : undefined;
     return dropoffs.acceptSubmission(params(req).subId!, {
       savedBy: p?.name ?? by(req),
       shareWithBooth: body.shareWithBooth,
       viewer: req.viewer,
+      rev: body.rev,
     });
   });
   route('DELETE', '/dropoffs/submissions/:subId', 'decks', 'full', 'none', async (req, reply) => {
-    dropoffs.dismissSubmission(params(req).subId!);
+    const { rev } = validate(
+      z.object({ rev: z.coerce.number().int().positive().optional() }),
+      req.query ?? {},
+    );
+    dropoffs.dismissSubmission(params(req).subId!, rev);
     return reply.code(204).send();
   });
 

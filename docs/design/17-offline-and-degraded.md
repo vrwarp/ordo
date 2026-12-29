@@ -52,7 +52,9 @@ their own socket closes and they receive a `fallback.hello` from the operator. A
 the operator is already the authority keeps it the authority until the sign-in; its hellos and heartbeats
 then carry `hubRefused`, and a window on the bus takes nothing from the hub meanwhile, not even a state at
 its own sequence: an output leaves the bus once the hub's sequence reaches the one it applied, which
-assumes the hand-back of "Hub returns" below, and that cannot happen before the sign-in.
+assumes the hand-back of "Hub returns" below, and that cannot happen before the sign-in. The same holds once
+somebody did something at the operator while the hub was away (`used`): a loop that ran on at the hub
+raises its sequence too, so the window waits for the operator to hand back.
 
 ### Fallback bus
 

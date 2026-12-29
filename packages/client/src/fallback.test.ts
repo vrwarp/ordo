@@ -107,6 +107,29 @@ describe('FallbackHost', () => {
     expect(out.posted.at(-1)!.m).toMatchObject({ t: 'fallback.hello', hubRefused: true });
   });
 
+  it('says in every hello and heartbeat that this operator was used, from then until it hands back', () => {
+    host.register('o1', out as unknown as Window, OUT);
+    host.activate(state(5));
+    expect(out.posted.at(-1)!.m).not.toHaveProperty('used');
+    op.deliver(out, { t: 'fallback.ready', v: 1, outputId: 'o1', appliedSeq: 5 });
+    out.posted = [];
+    host.setUsed(true);
+    host.setUsed(true);
+    vi.advanceTimersByTime(FALLBACK_HEARTBEAT_MS);
+    expect(out.posted.map((p) => p.m)).toEqual([
+      { t: 'fallback.hub', v: 1, hubUp: false, used: true },
+      { t: 'fallback.hub', v: 1, hubUp: false, used: true },
+    ]);
+    host.reintroduce('o1');
+    expect(out.posted.at(-1)!.m).toMatchObject({ t: 'fallback.hello', seq: 5, used: true });
+    host.deactivate();
+    host.activate(state(6));
+    expect(out.posted.at(-1)!.m).not.toHaveProperty('used');
+    host.deactivate();
+    host.activate(state(7), { used: true });
+    expect(out.posted.at(-1)!.m).toMatchObject({ t: 'fallback.hello', used: true });
+  });
+
   it('reintroduces a window whose endpoint now reaches a new page (a reload or a re-offered port)', () => {
     host.register('o1', out as unknown as Window, OUT);
     host.activate(state(3));
