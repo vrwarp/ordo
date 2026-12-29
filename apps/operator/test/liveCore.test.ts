@@ -39,6 +39,9 @@ function harness(seed?: LiveState, extra: Partial<LiveCoreDeps> = {}) {
     activated: 0,
     deactivated: 0,
     hold: false,
+    used: false,
+    /** `used`, at each change sent to the windows. */
+    usedAt: [] as boolean[],
     last: undefined as LiveState | undefined,
   };
   let clockFallback = false;
@@ -55,18 +58,24 @@ function harness(seed?: LiveState, extra: Partial<LiveCoreDeps> = {}) {
           fb.active = true;
           fb.activated++;
           fb.hold = !!o?.hold;
+          fb.used = !!o?.used;
           fb.last = s;
         },
         setHold: (on) => {
           fb.hold = on;
         },
+        setUsed: (on) => {
+          fb.used = on;
+        },
         deactivate: () => {
           fb.active = false;
+          fb.used = false;
           fb.hold = false;
           fb.deactivated++;
         },
         broadcastDelta: (d, s) => {
           deltas.push(d);
+          fb.usedAt.push(fb.used);
           fb.last = s;
         },
       },
@@ -1191,6 +1200,33 @@ describe('a loop that goes round at the hub and here', () => {
     back(h, { ...hub, seq: hub.seq + 50 });
     expect(h.core.authority).toBe('hub');
     expect(h.notices.some((n) => n.kind === 'hub-newer')).toBe(false);
+  });
+
+  it('tells the windows, before the change itself, that somebody did something here', () => {
+    const { h, hub } = away();
+    // The loop alone is no reason for a window to stay: it goes on at the hub as well.
+    expect(h.fb.used).toBe(false);
+    h.fb.usedAt.length = 0;
+    h.core.submit({ k: 'clear', layer: 'slide', at: HOUR + 5300 });
+    expect(h.fb.usedAt).toEqual([true]);
+    // Until the hub has it.
+    back(h, { ...hub, seq: hub.seq + 50 });
+    expect(h.fb.used).toBe(true);
+    h.core.onState({ ...h.core.view, seq: hub.seq + 51 }, 's1');
+    expect(h.core.authority).toBe('hub');
+    expect(h.fb.used).toBe(false);
+  });
+
+  it('tells the windows from the start when something was pressed before this computer took over', () => {
+    const h = harness();
+    h.core.onStatus(true);
+    h.core.onState(loopLive(), 's1');
+    h.setHub(false);
+    h.core.onStatus(false);
+    h.core.submit({ k: 'clear', layer: 'slide', at: HOUR + 100 });
+    h.fire(5000);
+    expect(h.core.authority).toBe('fallback');
+    expect(h.fb.used).toBe(true);
   });
 
   it('gives the hub what somebody did here, however far the loop got there', () => {

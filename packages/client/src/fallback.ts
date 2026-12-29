@@ -201,6 +201,8 @@ export class FallbackHost extends Emitter<{
    * windows on the bus take nothing from it until the operator is accepted again.
    */
   hubRefused = false;
+  /** Somebody did something here since the hub went away (`FallbackHello.used`). */
+  used = false;
   private lastState?: LiveStateMsg;
   private timer?: ReturnType<typeof setInterval>;
   private seenEvents: string[] = [];
@@ -236,6 +238,7 @@ export class FallbackHost extends Emitter<{
       operatorMs: Date.now(),
       ...(this.hold ? { hold: true } : {}),
       ...(this.hubRefused ? { hubRefused: true } : {}),
+      ...(this.used ? { used: true } : {}),
     };
   }
 
@@ -270,9 +273,10 @@ export class FallbackHost extends Emitter<{
   }
 
   /** Become the authority: announce to every window and keep re-announcing to those not yet ready. */
-  activate(state: LiveState, opts: { hold?: boolean } = {}): void {
+  activate(state: LiveState, opts: { hold?: boolean; used?: boolean } = {}): void {
     this.active = true;
     this.hold = !!opts.hold;
+    this.used = !!opts.used;
     this.lastState = { t: 'live.state', v: 1, seq: state.seq, state };
     for (const w of this.windows.values()) w.ready = false;
     this.announce();
@@ -297,10 +301,18 @@ export class FallbackHost extends Emitter<{
     if (this.active) this.announce();
   }
 
+  /** Somebody did something here (on): the windows hear it at once, before the change itself. */
+  setUsed(on: boolean): void {
+    if (this.used === on) return;
+    this.used = on;
+    if (this.active) this.announce();
+  }
+
   /** Hub is back: tell windows to return to their hub connection. */
   deactivate(): void {
     this.active = false;
     this.hold = false;
+    this.used = false;
     clearInterval(this.timer);
     this.timer = undefined;
     this.post({ t: 'fallback.hub', v: 1, hubUp: true });
@@ -325,6 +337,7 @@ export class FallbackHost extends Emitter<{
           ...(w.ep.far ? { operatorMs: Date.now() } : {}),
           ...(this.hold ? { hold: true } : {}),
           ...(this.hubRefused ? { hubRefused: true } : {}),
+          ...(this.used ? { used: true } : {}),
         });
       else this.postTo(w, this.hello());
     }
@@ -388,10 +401,10 @@ export class FallbackHost extends Emitter<{
  * Output and stage side of the fallback bus. Accepts messages only from window.opener at the operator origin.
  */
 export class FallbackClient extends Emitter<{
-  hello: { seq: number; hold: boolean; hubRefused: boolean };
+  hello: { seq: number; hold: boolean; hubRefused: boolean; used: boolean };
   state: LiveStateMsg;
   delta: LiveDeltaMsg;
-  hub: { hubUp: boolean; hold: boolean; hubRefused: boolean };
+  hub: { hubUp: boolean; hold: boolean; hubRefused: boolean; used: boolean };
 }> {
   private pendingFiles = new Map<string, (b: Blob | undefined) => void>();
   private ep: BusEndpoint;
@@ -483,7 +496,12 @@ export class FallbackClient extends Emitter<{
       clock.addFar(m.operatorMs, this.lastTraffic);
     switch (m.t) {
       case 'fallback.hello':
-        this.emit('hello', { seq: m.seq, hold: m.hold === true, hubRefused: m.hubRefused === true });
+        this.emit('hello', {
+          seq: m.seq,
+          hold: m.hold === true,
+          hubRefused: m.hubRefused === true,
+          used: m.used === true,
+        });
         return;
       case 'live.state':
         this.emit('state', m);
@@ -492,7 +510,12 @@ export class FallbackClient extends Emitter<{
         this.emit('delta', m);
         return;
       case 'fallback.hub':
-        this.emit('hub', { hubUp: m.hubUp, hold: m.hold === true, hubRefused: m.hubRefused === true });
+        this.emit('hub', {
+          hubUp: m.hubUp,
+          hold: m.hold === true,
+          hubRefused: m.hubRefused === true,
+          used: m.used === true,
+        });
         return;
       case 'fallback.file.res': {
         const r = this.pendingFiles.get(m.reqId);

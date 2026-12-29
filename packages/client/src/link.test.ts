@@ -229,6 +229,44 @@ describe('OutputLink bus transitions', () => {
     expect(link.state.black).toBe(true);
   });
 
+  it('keeps what was done at the operator over a loop that ran on at the hub, until the operator hands back', () => {
+    const { link, ws, out, op, buses } = setup();
+    ws.finishClose();
+    out.deliver(op, { t: 'fallback.hello', v: 1, seq: 2, operatorMs: Date.now() });
+    out.deliver(op, { t: 'live.state', v: 1, seq: 2, state: st(2) });
+    // Somebody presses a slide at the operator: the windows hear that it was used, then the slide.
+    out.deliver(op, { t: 'fallback.hub', v: 1, hubUp: false, used: true });
+    out.deliver(op, { t: 'live.state', v: 1, seq: 3, state: st(3, { black: true }) });
+    // The window's own socket is back before the operator's, and the hub's loop has counted past it.
+    vi.advanceTimersByTime(600);
+    const ws2 = lastSocket();
+    welcome(ws2, 9);
+    ws2.receive({ t: 'live.state', v: 1, seq: 9, state: st(9) });
+    ws2.receive({ t: 'live.delta', v: 1, seq: 10, fromSeq: 9, event: { k: 'endService', at: 9 } });
+    expect(link.bus).toBe('fallback');
+    expect(link.state.black).toBe(true);
+    // The hub has adopted it and the operator hands back: only now the hub is followed.
+    out.deliver(op, { t: 'fallback.hub', v: 1, hubUp: true });
+    expect(link.bus).toBe('hub');
+    ws2.receive({ t: 'live.state', v: 1, seq: 11, state: st(11, { black: true }) });
+    expect(link.state.seq).toBe(11);
+    expect(buses).not.toContain('hub:hub caught up');
+  });
+
+  it('a used operator that falls silent releases the window to the hub', () => {
+    const { link, ws, out, op } = setup();
+    out.deliver(op, { t: 'fallback.hello', v: 1, seq: 2, operatorMs: Date.now(), used: true });
+    ws.receive({ t: 'live.state', v: 1, seq: 9, state: st(9, { black: true }) });
+    expect(link.bus).toBe('fallback');
+    vi.advanceTimersByTime(FALLBACK_SILENCE_MS + 1000);
+    link.watchFallback();
+    expect(link.bus).toBe('hub');
+    // Nothing of it is left for a later introduction.
+    out.deliver(op, { t: 'fallback.hello', v: 1, seq: 2, operatorMs: Date.now() });
+    ws.receive({ t: 'live.state', v: 1, seq: 10, state: st(10) });
+    expect(link.bus).toBe('hub');
+  });
+
   it('a refused operator that falls silent or hands back releases the window to the hub', () => {
     const { link, ws, out, op } = setup();
     out.deliver(op, { t: 'fallback.hello', v: 1, seq: 2, operatorMs: Date.now(), hubRefused: true });
