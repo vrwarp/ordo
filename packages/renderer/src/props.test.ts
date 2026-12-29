@@ -32,10 +32,6 @@ describe('props text', () => {
     expect(countdownText(withCountdown(), { ...ctx, now: NOW + 40 * 60_000 })?.text).toBe('00:00');
     // On audience look, it auto-hides after holding 00:00 for 3.5 seconds.
     expect(countdownText(withCountdown(), { ...ctx, now: NOW + 40 * 60_000 }, LOOK_MAIN)).toBeNull();
-    // On stage look, it holds 00:00 so platform sees it.
-    expect(countdownText(withCountdown(), { ...ctx, now: NOW + 40 * 60_000 }, LOOK_STAGE)?.text).toBe(
-      '00:00',
-    );
     // In another zone 10:30 local is a different instant.
     const ny = countdownText(withCountdown(), { ...ctx, timeZone: 'America/New_York' });
     expect(ny?.text).not.toBe('30:30');
@@ -225,20 +221,14 @@ describe('countdown presets and corners', () => {
     expect(cdCompact?.style.align).toBe('center');
   });
 
-  it('supports centerHero and keeps stage looks on the top strip', () => {
+  it('supports centerHero, and a stage look has no countdown: it has a timer of its own', () => {
     const hero = propsModel(withCountdown(), withPreset('centerHero'), ctx);
     expect(hero.ring).toBeUndefined();
     expect(hero.items.find((i) => i.id === 'countdown')?.style.fontSizePx).toBe(180);
 
-    const stage = propsModel(withCountdown(), LOOK_STAGE, ctx);
+    const stage = propsModel(withCountdown(), LOOK_STAGE, { ...ctx, countdownPlain: true });
     expect(stage.ring).toBeUndefined();
-    expect(stage.items.find((i) => i.id === 'countdown')?.box).toEqual({
-      x: 660,
-      y: 16,
-      w: 600,
-      h: 110,
-      rotation: 0,
-    });
+    expect(stage.items.map((i) => i.id)).toEqual(['clock']);
   });
 
   it('allows per-timer preset and corner overrides on non-stage looks', () => {
@@ -258,8 +248,5 @@ describe('countdown presets and corners', () => {
     const m = propsModel(s, withPreset('cornerCircle', 'bottomRight'), ctx);
     expect(m.ring).toBeUndefined();
     expect(m.items.find((i) => i.id === 'countdown')?.style.fontSizePx).toBe(180);
-
-    const stage = propsModel(s, LOOK_STAGE, ctx);
-    expect(stage.items.find((i) => i.id === 'countdown')?.box.y).toBe(16);
   });
 });

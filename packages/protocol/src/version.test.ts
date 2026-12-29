@@ -287,11 +287,13 @@ import { APP_VERSION } from './index.ts';
 // hub for a hub that has what was done at the operator, and show it for a moment.
 // 0.42.0 for music out of ProPresenter (design/41 §6): a song of a music playlist may wait for its `file`, which a 0.41.1 tab
 // would strip when it saves the playlist, and the song could not be found again.
+// 0.44.0 for the stage timers of playlist items (design/16): a 0.43.0 tab would drop them from what it saves, and would
+// show the audience's countdown on the stage.
 // 0.43.0 for music that slides and items start (design/41 §7): a 0.42.0 tab would drop it from what it saves, and would not
 // know that the music goes on.
 const RECORDED = {
-  version: '0.43.0',
-  digest: 'f6e11970bacb53275719d0e976f515eb00963cdad3cf1eaeee872e3938b68d92',
+  version: '0.44.0',
+  digest: '4ce6e52b8f1fa6197110b2164588b448fa8eed35f0e15e39e78fe40f54aca0bc',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
@@ -300,6 +302,7 @@ const SHARED = [
   'packages/live-state/src/actions.ts',
   'packages/live-state/src/invariants.ts',
   'packages/live-state/src/carry.ts',
+  'packages/live-state/src/stageTimers.ts',
   'packages/domain/src/chart.ts',
   'packages/domain/src/content.ts',
   'packages/domain/src/cues.ts',

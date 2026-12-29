@@ -24,6 +24,7 @@ export type CapField =
   | 'keepBackground'
   | 'audioMediaId'
   | 'countdownTimer'
+  | 'stageTimer'
   | 'item.action'
   | 'item.timer'
   | 'item.header'
@@ -50,6 +51,7 @@ export const FIELD_MESSAGES: Record<CapField, string> = {
   keepBackground: 'A phone cannot change whether an item keeps the background.',
   audioMediaId: "A phone cannot change an item's music.",
   countdownTimer: "A phone cannot change an item's countdown.",
+  stageTimer: "A phone cannot change an item's stage timer.",
   'item.action': 'A phone cannot add, change, or remove an action item.',
   'item.timer': 'A phone cannot add, change, or remove a timer item.',
   'item.header': 'A phone cannot add, change, or remove a header.',
@@ -195,12 +197,14 @@ function itemRefusal(old: Item | undefined, it: Item): FieldRefusal | undefined 
       return { field: 'keepBackground', itemId };
     if (!same(o?.audioMediaId, it.audioMediaId)) return { field: 'audioMediaId', itemId };
     if (!same(o?.countdownTimer, it.countdownTimer)) return { field: 'countdownTimer', itemId };
+    if (!same(o?.stageTimer, it.stageTimer)) return { field: 'stageTimer', itemId };
     if (!same(o?.midi, it.midi)) return { field: 'midi', itemId };
     if (!same(o?.onShow, it.onShow)) return { field: 'onShow', itemId };
     if (!same(o?.showMedia, it.showMedia)) return { field: 'showMedia', itemId };
     return undefined;
   }
   const o = old?.kind === 'media' ? old : undefined;
+  if (!same(o?.stageTimer, it.stageTimer)) return { field: 'stageTimer', itemId };
   if (!same(o?.midi, it.midi)) return { field: 'midi', itemId };
   if (!same(o?.showMedia, it.showMedia)) return { field: 'showMedia', itemId };
   if (!same(o?.onShow, it.onShow)) return { field: 'onShow', itemId };
@@ -212,7 +216,7 @@ function itemRefusal(old: Item | undefined, it: Item): FieldRefusal | undefined 
 
 /**
  * Why a capped save of a playlist is refused, or undefined: per item id, a presentation item keeps its
- * `keepBackground`, `audioMediaId`, `countdownTimer` and `midi` (a new one has none), a media item its `loop`,
+ * `keepBackground`, `audioMediaId`, `countdownTimer`, `stageTimer` and `midi` (a new one has none), a media item its `loop`,
  * `onEnd`, `audio` and `midi`; action, timer and loop items are not added or removed, and of a loop only what `loopKept` lets change.
  */
 export function playlistRefusal(stored: Playlist | undefined, next: Playlist): FieldRefusal | undefined {

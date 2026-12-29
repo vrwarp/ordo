@@ -12,6 +12,7 @@ import type { Backups } from './backup.ts';
 import { type DB, writeTx } from './db.ts';
 import { errorMessage } from './errors.ts';
 import type { Change, Library } from './library.ts';
+import { moveStageTimers } from './stagetimersmove.ts';
 
 /*
  * The library's announcement loops become decks, and what showed them in playlists loops that hold those decks
@@ -140,9 +141,19 @@ export class LoopsMove {
     this.stopped = true;
   }
 
+  private stageTimers(): void {
+    try {
+      const playlists = moveStageTimers(this.lib);
+      if (playlists) this.opts.log.info({ playlists }, 'countdowns have a stage timer of their own now');
+    } catch (e) {
+      this.opts.log.error({ err: errorMessage(e) }, 'stage timers could not be added; tried again later');
+    }
+  }
+
   async run(): Promise<void> {
     const ready = () => !this.stopped && this.opts.known() && this.opts.live() !== 'live';
-    if (this.lib.loopsMoved || this.running || !ready()) return;
+    if (this.running || !ready()) return;
+    if (this.lib.loopsMoved) return this.stageTimers();
     this.running = true;
     try {
       const { file } = await this.backups.run();
@@ -150,6 +161,7 @@ export class LoopsMove {
       if (!ready()) return;
       const n = moveLoops(this.lib);
       this.opts.log.info({ ...n, backup: file }, "the library's loops are in its playlists now");
+      this.stageTimers();
     } catch (e) {
       this.opts.log.error(
         { err: errorMessage(e) },

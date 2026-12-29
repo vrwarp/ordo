@@ -1,10 +1,18 @@
-import { type LiveState, type Look, type Output, stageTimerView } from '@ordo/domain';
+import {
+  type LiveState,
+  LOOK_STAGE,
+  type Look,
+  type Output,
+  showsStageTimer,
+  stageTimerView,
+} from '@ordo/domain';
 import { Check } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { controller } from '../../services/controller.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { setUi, useUi } from '../../state/ui.ts';
+import { itemTitle } from '../../lib/playlistItems.ts';
 import { WhenField } from '../countdown/when.tsx';
 
 /** The stage screens whose look leaves the timer out, when that is all of them: else somebody on the stage sees it. */
@@ -12,8 +20,11 @@ export function stagesWithoutTimer(state: LiveState, outputs: readonly Output[],
   const stages = outputs.filter((o) => o.enabled && o.kind === 'stage');
   const shows = (o: Output) =>
     // A service keeps the looks it began with.
-    (state.resolved?.looks?.find((l) => l.id === o.lookId) ?? looks.find((l) => l.id === o.lookId))?.layers
-      .props.elapsed !== false;
+    showsStageTimer(
+      state.resolved?.looks?.find((l) => l.id === o.lookId) ??
+        looks.find((l) => l.id === o.lookId) ??
+        LOOK_STAGE,
+    );
   return stages.some(shows) ? [] : stages;
 }
 
@@ -21,12 +32,19 @@ export function stagesWithoutTimer(state: LiveState, outputs: readonly Output[],
 export function StageTimerCard({ now }: { now: number }) {
   const ctl = controller();
   const state = useLive((s) => s.state);
-  const { outputs, looks } = useLibrary((s) => s.data.settings);
+  const { outputs, looks, general } = useLibrary((s) => s.data.settings);
   const { stageTimerMs, stageTimerWarn } = useUi();
   const t = state.stageTimer;
-  const view = t && stageTimerView(t, now);
+  const view = t && stageTimerView(t, now, general.timeZone);
   const begun = !!t && (t.running || t.elapsedMs > 0);
+  // One that came with a playlist item has its length there.
+  const ofItem = t?.itemId !== undefined;
+  const from = ofItem ? state.resolved?.playlist.items.find((x) => x.id === t.itemId) : undefined;
   const warn = t ? t.warn : stageTimerWarn;
+  const words = {
+    presentation: (id: string) => state.resolved?.presentations[id],
+    media: (id: string) => state.resolved?.media[id],
+  };
   const without = t ? stagesWithoutTimer(state, outputs, looks) : [];
   return (
     <div className="col" style={{ gap: 6 }} data-stage-timer>
@@ -36,12 +54,19 @@ export function StageTimerCard({ now }: { now: number }) {
           {view?.text ?? '--:--'}
         </b>
       </div>
-      <WhenField
-        lengthOnly
-        value={{ lengthMs: begun ? t.lengthMs : stageTimerMs }}
-        disabled={begun}
-        onChange={(w) => w.lengthMs !== undefined && setUi({ stageTimerMs: w.lengthMs })}
-      />
+      {from && (
+        <span className="muted small ellipsis" data-stage-timer-item>
+          From “{itemTitle(from, words)}”{t?.timeOfDay ? `, to ${t.timeOfDay}` : ''}
+        </span>
+      )}
+      {!t?.timeOfDay && (
+        <WhenField
+          lengthOnly
+          value={{ lengthMs: begun || ofItem ? t.lengthMs : stageTimerMs }}
+          disabled={begun || ofItem}
+          onChange={(w) => w.lengthMs !== undefined && setUi({ stageTimerMs: w.lengthMs })}
+        />
+      )}
       <div className="row" style={{ gap: 6 }}>
         {t?.running ? (
           <button
@@ -64,7 +89,11 @@ export function StageTimerCard({ now }: { now: number }) {
             type="button"
             className="primary small"
             onClick={() =>
-              ctl?.stageTimer({ k: 'stageTimer.start', lengthMs: useUi.getState().stageTimerMs, warn })
+              ctl?.stageTimer(
+                ofItem
+                  ? { k: 'stageTimer.resume' }
+                  : { k: 'stageTimer.start', lengthMs: useUi.getState().stageTimerMs, warn },
+              )
             }
           >
             <Icon name="play" size={11} /> Start
@@ -73,7 +102,7 @@ export function StageTimerCard({ now }: { now: number }) {
         <button
           type="button"
           className="small"
-          disabled={!begun}
+          disabled={!begun || t.timeOfDay !== undefined}
           title="Back to the whole length, stopped"
           onClick={() => ctl?.stageTimer({ k: 'stageTimer.reset' })}
         >

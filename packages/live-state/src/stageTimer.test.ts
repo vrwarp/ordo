@@ -12,7 +12,7 @@ import { initialState, isLiveStateShape, reduceAll, safeReduce } from './index.t
 const MIN = 60_000;
 const START: LiveEvent = { k: 'stageTimer.start', lengthMs: 10 * MIN, warn: true, at: 1000 };
 const run = (...events: LiveEvent[]) => reduceAll(initialState(), events);
-const text = (s: LiveState, now: number) => stageTimerView(s.stageTimer!, now).text;
+const text = (s: LiveState, now: number) => stageTimerView(s.stageTimer!, now, 'UTC')!.text;
 
 describe('the stage timer', () => {
   it('stops, goes on from there, and resets to its whole length', () => {
@@ -44,7 +44,7 @@ describe('the stage timer', () => {
   it('switches its amber while it runs', () => {
     const s = run(START, { k: 'stageTimer.warn', on: false, at: 2000 });
     expect(s.stageTimer).toMatchObject({ warn: false, running: true, startedAt: 1000 });
-    expect(stageTimerView(s.stageTimer!, 9 * MIN).tone).toBe('normal');
+    expect(stageTimerView(s.stageTimer!, 9 * MIN, 'UTC')!.tone).toBe('normal');
   });
 
   it('answers the same keys as the other timers', () => {

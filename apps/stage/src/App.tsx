@@ -370,7 +370,7 @@ export function App(props: { host: StageHost }) {
     transform: `translate(-50%, -50%) scale(${scale})`,
     background: rgbaCss(layout.clearColor),
   };
-  const { countdown, elapsed, remaining } = v;
+  const { elapsed, remaining } = v;
   const scaledNotesProp: PropBox | null = layout.notes
     ? notesZoom === 1
       ? layout.notes
@@ -418,15 +418,12 @@ export function App(props: { host: StageHost }) {
             {v.clock}
           </PropText>
         ) : null}
-        {layout.countdown && countdown ? (
-          <PropText prop={layout.countdown} className="countdown">
-            <span className="timer-label">{countdown.label}</span> {countdown.value}
-          </PropText>
-        ) : null}
         {layout.elapsed && elapsed ? (
           <PropText
             prop={toned(layout.elapsed, elapsed.tone)}
-            className={elapsed.tone ? `stage-timer ${elapsed.tone}` : 'elapsed'}
+            className={
+              elapsed.tone ? `stage-timer ${elapsed.tone}${elapsed.waiting ? ' waiting' : ''}` : 'elapsed'
+            }
             dim={!elapsed.running}
           >
             {elapsed.label ? <span className="timer-label">{elapsed.label}</span> : null} {elapsed.value}

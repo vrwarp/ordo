@@ -1,4 +1,4 @@
-import { newId, type PlaylistItem } from '@ordo/domain';
+import { newId, type PlaylistItem, withStageTimerLike } from '@ordo/domain';
 import { useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { CountdownGallery } from './CountdownGallery.tsx';
@@ -28,11 +28,13 @@ export function AddCountdownDialog(props: {
             className="small"
             data-countdown-small
             onClick={() =>
-              add({
-                id: newId(),
-                kind: 'timer',
-                timer: timerFor(when, props.label ? { kind: 'elapsed', label: props.label } : undefined),
-              })
+              add(
+                withStageTimerLike({
+                  id: newId(),
+                  kind: 'timer',
+                  timer: timerFor(when, props.label ? { kind: 'elapsed', label: props.label } : undefined),
+                }),
+              )
             }
           >
             Add in the corner

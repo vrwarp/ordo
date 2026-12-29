@@ -45,7 +45,6 @@ export type StageView = {
   isSong?: boolean;
   lecternSlides?: LecternSlide[];
   clock: string;
-  countdown: TimerDisplay | null;
   elapsed: TimerDisplay | null;
   remaining: TimerDisplay | null;
   /** Active operator messages, newest first (fades are animated by the host). */

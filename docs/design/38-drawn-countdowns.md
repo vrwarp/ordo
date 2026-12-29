@@ -36,7 +36,7 @@ small, and a small one can be made to fill the screens, from the item's settings
 ## 4. In the service
 
 - The count starts when the slide or item comes up. Coming back to it starts it again; the next slide with the same countdown goes on with it.
-- Live shows the time left beside the layers and on the Timers tab, and the stage screen counts along.
+- Live shows the time left beside the layers and on the Timers tab. The stage screen does not show it: it has a timer of its own (design/16).
 - **Each showing is drawn differently**: other stars, flowers, patches or colours; the numerals, their places and the kind of ending stay.
   The live state counts the showings (`LiveState.countdownTurn`), from service to service, so all screens draw the same one, two in a row are
   never the same, and the next one's first picture is right before its GO. Lists, pages and exports show the gallery's drawing.

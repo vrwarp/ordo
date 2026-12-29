@@ -15,7 +15,6 @@ import {
   loopTitle,
   type LiveState,
   type Look,
-  liveCountdown,
   type PropBox,
   readableText,
   type Rgba,
@@ -25,12 +24,12 @@ import {
   type StageMessage,
   type StageNotesScale,
   type StageTimerTone,
+  showsStageTimer,
   stageTimerView,
   stageNotesEnabled,
   type StagePreset,
   type TextObject,
   type TextStyle,
-  timerRun,
   type Timer,
   scriptureOf,
 } from '@ordo/domain';
@@ -43,7 +42,6 @@ export type StageLayout = {
   current: Region | null;
   next: Region | null;
   clock: PropBox | null;
-  countdown: PropBox | null;
   elapsed: PropBox | null;
   /** Remaining time of the live video (prd/04: the stage shows nothing of the media layer but this). */
   mediaRemaining: PropBox | null;
@@ -60,8 +58,8 @@ export type StageLayout = {
   stagePreset?: StagePreset;
   notesScale?: StageNotesScale;
   hasCustomNotesStyle?: boolean;
-  /** Neither timer has a box of its own in the look. */
-  timersOnDefaults: boolean;
+  /** The elapsed time and stage timer have no box of their own in the look. */
+  timerOnDefault: boolean;
   clearColor: Rgba;
   nonSong: 'text' | 'none';
 };
@@ -86,17 +84,13 @@ function base(style: Partial<TextStyle>): TextStyle {
 }
 
 /** Defaults for prop boxes the look does not style. The top band (y < 140) holds clock and timers. */
-export type PropKey = 'clock' | 'countdown' | 'elapsed' | 'mediaRemaining' | 'messages';
+export type PropKey = 'clock' | 'elapsed' | 'mediaRemaining' | 'messages';
 
 export function defaultPropBoxes(fontFamily: string): Record<PropKey, PropBox> {
   return {
     clock: {
       ...base({ fontFamily, fontSizePx: 84, fontWeight: 700 }),
       box: { x: 60, y: 16, w: 700, h: 110, rotation: 0 },
-    },
-    countdown: {
-      ...base({ fontFamily, fontSizePx: 64, align: 'right', color: { r: 255, g: 214, b: 10, a: 1 } }),
-      box: { x: 1060, y: 16, w: 800, h: 110, rotation: 0 },
     },
     elapsed: {
       ...base({ fontFamily, fontSizePx: 64, align: 'right', color: { r: 120, g: 220, b: 255, a: 1 } }),
@@ -202,18 +196,11 @@ export function notesRegion(look: Look, current: Region | null, next: Region | n
   return box ? { ...n, box } : null;
 }
 
-/**
- * The layout while there is a stage timer: on default boxes its digits get the big row of the top right, to be read from
- * the pulpit, and a countdown the small one under it. A look with boxes of its own keeps them.
- */
+/** The layout while there is a stage timer: on the default box its digits are large, to be read from the pulpit. */
 export function withStageTimer(layout: StageLayout): StageLayout {
-  const { elapsed, countdown } = layout;
-  if (!elapsed || !layout.timersOnDefaults) return layout;
-  return {
-    ...layout,
-    elapsed: { ...elapsed, fontSizePx: 84, box: { ...elapsed.box, y: 6, h: 92 } },
-    countdown: countdown && { ...countdown, fontSizePx: 32, box: { ...countdown.box, y: 98, h: 40 } },
-  };
+  const { elapsed } = layout;
+  if (!elapsed || !layout.timerOnDefault) return layout;
+  return { ...layout, elapsed: { ...elapsed, fontSizePx: 84 } };
 }
 
 /** Compute the stage layout from a look; props without a style box use the defaults above. */
@@ -239,13 +226,9 @@ export function stageLayout(look: Look | undefined): StageLayout {
   const family = current?.style.fontFamily ?? 'Inter';
   const d = defaultPropBoxes(family);
   const pick = (k: PropKey, on: boolean) => (on ? (props.style[k] ?? d[k]) : null);
-  let countdown = pick('countdown', props.countdown);
-  let elapsed = pick('elapsed', props.elapsed);
-  // Both timers top right on default boxes: stack them in two half-height rows.
-  if (countdown && elapsed && !props.style.countdown && !props.style.elapsed) {
-    elapsed = { ...elapsed, fontSizePx: 44, box: { ...elapsed.box, y: 72, h: 60 } };
-    countdown = { ...countdown, fontSizePx: 44, box: { ...countdown.box, y: 10, h: 60 } };
-  }
+  // A look from when a stage had the audience's countdown may have a box for that alone.
+  const place = !props.style.elapsed && props.style.countdown;
+  const timer = pick('elapsed', showsStageTimer(l));
   const section = current
     ? {
         ...current.style,
@@ -261,9 +244,8 @@ export function stageLayout(look: Look | undefined): StageLayout {
     current,
     next,
     clock: pick('clock', props.clock),
-    countdown,
-    elapsed,
-    timersOnDefaults: !props.style.countdown && !props.style.elapsed,
+    elapsed: timer && place ? place : timer,
+    timerOnDefault: !props.style.countdown && !props.style.elapsed,
     // Looks saved before the flag existed follow `elapsed`.
     mediaRemaining: pick('mediaRemaining', props.mediaRemaining ?? props.elapsed),
     messages: pick('messages', props.messages),
@@ -546,35 +528,17 @@ export type TimerDisplay = {
   label: string;
   value: string;
   running: boolean;
+  /** A video whose end has passed. */
   overdue?: boolean;
+  /** A stage timer before its start. */
+  waiting?: boolean;
   tone?: StageTimerTone;
 };
 
-/** The countdown to service from `props.countdownTimerId`, else the drawn one on the screens (design/38). */
-export function countdownDisplay(s: LiveState, now: number, timeZone: string): TimerDisplay | null {
-  const id = s.props.countdownTimerId;
-  const t = id ? s.timers[id] : undefined;
-  const spec = t?.running && t.spec.kind !== 'elapsed' ? t.spec : undefined;
-  const drawn = spec ? undefined : liveCountdown(s, timeZone);
-  if (!spec && !drawn) return null;
-  // A time of day is asked anew each time, so a countdown left on goes on to the next day's.
-  const target =
-    drawn?.targetMs ??
-    timerRun(spec!, spec!.kind === 'countdownFor' ? (t!.startedAt ?? now) : now, timeZone)!.targetMs;
-  const remaining = target - now;
-  return {
-    label: drawn ? 'Countdown' : (spec?.label ?? 'Service in'),
-    value: formatDuration(Math.max(0, remaining + 999)),
-    running: true,
-    overdue: remaining <= 0,
-  };
-}
-
 /** The speaker's timer. It takes the place of the elapsed time while there is one. */
-export function stageTimerDisplay(s: LiveState, now: number): TimerDisplay | null {
-  if (!s.stageTimer) return null;
-  const { text, tone, running } = stageTimerView(s.stageTimer, now);
-  return { label: '', value: text, running, tone };
+export function stageTimerDisplay(s: LiveState, now: number, timeZone: string): TimerDisplay | null {
+  const v = s.stageTimer && stageTimerView(s.stageTimer, now, timeZone);
+  return v ? { label: '', value: v.text, running: v.running, waiting: v.waiting, tone: v.tone } : null;
 }
 
 /** The elapsed timer to show: the most recently started running one, else a stopped one with time on it. */
@@ -751,14 +715,7 @@ export function boxCss(b: Box): Record<string, string> {
 export function stageFontFamilies(layout: StageLayout): Set<string> {
   const fams = new Set<string>();
   for (const r of [layout.current, layout.next]) if (r) fams.add(r.style.fontFamily);
-  for (const p of [
-    layout.clock,
-    layout.countdown,
-    layout.elapsed,
-    layout.mediaRemaining,
-    layout.messages,
-    layout.notes,
-  ])
+  for (const p of [layout.clock, layout.elapsed, layout.mediaRemaining, layout.messages, layout.notes])
     if (p) fams.add(p.fontFamily);
   if (layout.section) fams.add(layout.section.fontFamily);
   return fams;
