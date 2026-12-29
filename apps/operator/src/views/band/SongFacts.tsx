@@ -12,22 +12,11 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { Select } from '../../components/fields.tsx';
 import { SongChart } from '../../components/SongChart.tsx';
 import { bandUsed } from '../../lib/bandPlan.ts';
+import { playedText } from '../../lib/played.ts';
 import { useBand } from '../../state/band.ts';
 import { useLibrary } from '../../state/library.ts';
 import { keyChoices } from './SongForBand.tsx';
 import './band.css';
-
-/** "Played last Sunday", "Last played March 3" (PLAN-4, W1.b). */
-export function playedText(at: number, now = Date.now()): string {
-  const d = new Date(at);
-  const days = Math.round(
-    (new Date(now).setHours(12, 0, 0, 0) - new Date(at).setHours(12, 0, 0, 0)) / 86_400_000,
-  );
-  if (days <= 0) return 'Played today';
-  if (days < 8) return `Played last ${d.toLocaleDateString([], { weekday: 'long' })}`;
-  const far = days > 300;
-  return `Last played ${d.toLocaleDateString([], { month: 'long', day: 'numeric', ...(far ? { year: 'numeric' as const } : {}) })}`;
-}
 
 /** Key, tempo, time, when it was last played, and whether there is a chart: what one chooses a song by. */
 export function songFacts(p: Presentation, last: LastPlayed | undefined, now = Date.now()): string[] {

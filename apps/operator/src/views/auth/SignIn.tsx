@@ -17,7 +17,7 @@ import {
 } from '../../state/session.ts';
 import { guardedLogout } from '../../state/signOut.ts';
 import { hasAnyPendingWork } from '../../state/unsaved.ts';
-import { forBand } from '../../lib/toBand.ts';
+import { forBand } from '../../lib/route.ts';
 import { keepChoice, rememberKeep, rememberPlace, WINDOW_HASH } from './arrival.ts';
 import { type PinWords, PinLogin } from './LoginView.tsx';
 import { googleHref, inAppBrowser, signInWith } from './google.ts';

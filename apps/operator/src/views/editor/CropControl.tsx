@@ -2,7 +2,7 @@ import { fileUrl } from '@ordo/client';
 import type { ImageCrop, ImageObject, Media, SlideObject } from '@ordo/domain';
 import type Konva from 'konva';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { Group, Rect, Shape } from 'react-konva';
+import { Group, Rect, Shape } from './konva.ts';
 import { create } from 'zustand';
 import { NumberField } from '../../components/fields.tsx';
 import { useFieldTag } from '../../components/fieldTag.ts';

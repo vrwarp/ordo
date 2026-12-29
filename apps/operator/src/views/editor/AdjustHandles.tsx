@@ -1,7 +1,7 @@
 import type { ShapeObject, SlideObject } from '@ordo/domain';
 import type Konva from 'konva';
 import { useEffect, useMemo, useRef } from 'react';
-import { Group, Shape } from 'react-konva';
+import { Group, Shape } from './konva.ts';
 import { useCoarsePointer } from '../../components/pointer.ts';
 import { change, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';

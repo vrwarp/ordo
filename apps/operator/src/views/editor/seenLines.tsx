@@ -1,5 +1,5 @@
 import type Konva from 'konva';
-import { Rect } from 'react-konva';
+import { Rect } from './konva.ts';
 
 /*
  * The lines the editor draws over a slide (the selection's frame, the box select, a cell): blue over a wider white

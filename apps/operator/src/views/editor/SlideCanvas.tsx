@@ -49,7 +49,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Layer, Line, Rect, Shape, Stage, Transformer } from 'react-konva';
+import { Layer, Line, Rect, Shape, Stage, Transformer } from './konva.ts';
 import { useCoarsePointer } from '../../components/pointer.ts';
 import { onFontsChanged, onOutlinesRead } from '../../services/fonts.ts';
 import { stillHash } from '../../services/thumbs.ts';

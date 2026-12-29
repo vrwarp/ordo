@@ -22,7 +22,7 @@ import { useUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
 import { bandUsed } from '../../lib/bandPlan.ts';
 import { useBand } from '../../state/band.ts';
-import { playedText } from '../band/SongFacts.tsx';
+import { playedText } from '../../lib/played.ts';
 import { chunk, PAGES, useChunk } from '../../pages.ts';
 import { NewSongHost, warmNewSong } from './NewSongHost.tsx';
 import { OwnerLine, OwnerTag } from './OwnerTag.tsx';
