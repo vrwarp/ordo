@@ -6,6 +6,7 @@ export * from './ids.ts';
 export * from './lyrics.ts';
 export * from './chords.ts';
 export * from './songChart.ts';
+export * from './songMerge.ts';
 export * from './defaults.ts';
 export * from './time.ts';
 export * from './countdown.ts';

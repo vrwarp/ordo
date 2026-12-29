@@ -21,8 +21,7 @@ import {
   shouldShowMidiUi,
   slideMidiTrigger,
 } from '../../components/MidiTriggerPicker.tsx';
-import { Dialog } from '../../components/Dialog.tsx';
-import { SongChart } from '../../components/SongChart.tsx';
+import { SongBandDialog } from '../band/SongBand.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import {
   authoringArrangement,
@@ -324,17 +323,16 @@ export function SongReflowEditor(props: {
           Song info
         </button>
 
-        {hasSongChart(p) && (
-          <button
-            type="button"
-            className="small ghost"
-            onClick={() => setShowChart(true)}
-            data-song-chart-open
-          >
-            <Icon name="notes" size={13} />
-            Chords
-          </button>
-        )}
+        <button
+          type="button"
+          className="small ghost"
+          onClick={() => setShowChart(true)}
+          data-song-chart-open
+          title="Chords, PDFs, recordings and keys"
+        >
+          <Icon name="notes" size={13} />
+          Chords
+        </button>
 
         <button
           type="button"
@@ -501,18 +499,17 @@ export function SongReflowEditor(props: {
       </div>
 
       {showChart && (
-        <Dialog title={`Chords of “${p.title}”`} width={720} onClose={() => setShowChart(false)}>
-          <SongChart
-            p={p}
-            onKey={
-              readOnly ? undefined : (key) => change((q) => ({ ...q, meta: { ...q.meta, key } }), 'meta:key')
-            }
-            steps={arrangedSections(p, activeArrangement.id).map((section, i) => ({
-              key: `${section.id}-${i}`,
-              section,
-            }))}
-          />
-        </Dialog>
+        <SongBandDialog
+          p={p}
+          readOnly={readOnly}
+          change={(fn, tag) => change(fn, tag)}
+          first={hasSongChart(p) || readOnly ? 'read' : 'edit'}
+          onClose={() => setShowChart(false)}
+          steps={arrangedSections(p, activeArrangement.id).map((section, i) => ({
+            key: `${section.id}-${i}`,
+            section,
+          }))}
+        />
       )}
 
       {showSongInfo && (

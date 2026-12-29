@@ -8,6 +8,7 @@ export const enChart = {
   'chart.as': 'Chords as',
   'chart.letters': 'Letters',
   'chart.numbers': 'Numbers',
+  'chart.words': 'Words only',
   'chart.noKey': 'This song has no key, so its chords stay as they are. Add the key in Song info.',
   'chart.guess': 'This song has no key, so its chords stay as they are. They look like {key}.',
   'chart.take': 'The key is {key}',

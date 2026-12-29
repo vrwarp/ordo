@@ -1,5 +1,5 @@
 import { api, ApiFailure, demoWithoutHub } from '@ordo/client';
-import { DEFAULT_THEME, newId, type Playlist, type Presentation } from '@ordo/domain';
+import { DEFAULT_THEME, hasSongChart, newId, type Playlist, type Presentation } from '@ordo/domain';
 import type { Folder } from '@ordo/protocol';
 import { useMemo, useState } from 'react';
 import { choiceDialog, confirmDialog, promptDialog } from '../../components/Confirm.tsx';
@@ -20,6 +20,9 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { setUi, useUi } from '../../state/ui.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
+import { bandUsed } from '../../lib/bandPlan.ts';
+import { useBand } from '../../state/band.ts';
+import { playedText } from '../band/SongFacts.tsx';
 import { chunk, PAGES, useChunk } from '../../pages.ts';
 import { NewSongHost, warmNewSong } from './NewSongHost.tsx';
 import { OwnerLine, OwnerTag } from './OwnerTag.tsx';
@@ -105,6 +108,10 @@ function FolderSide(props: {
   tags: string[];
   tag?: string;
   setTag: (t?: string) => void;
+  /** Songs without a chart, how many; absent where nobody has any (prd/16 IN-6). */
+  bare?: number;
+  onBare: () => void;
+  isBare: boolean;
 }) {
   const folderId = useUi((s) => s.libraryFolderId);
   const lib = useLibrary((s) => s.data);
@@ -161,11 +168,25 @@ function FolderSide(props: {
   return (
     <div className="side col" style={{ gap: 4 }}>
       <h4>Folders</h4>
-      <div className={`link link-row ${folderId === undefined ? 'active' : ''}`}>
-        <button type="button" className="link-name" onClick={() => setUi({ libraryFolderId: undefined })}>
+      <div className={`link link-row ${folderId === undefined && !props.isBare ? 'active' : ''}`}>
+        <button
+          type="button"
+          className="link-name"
+          onClick={() => {
+            setUi({ libraryFolderId: undefined });
+            if (props.isBare) props.onBare();
+          }}
+        >
           All presentations
         </button>
       </div>
+      {props.bare !== undefined && (
+        <div className={`link link-row ${props.isBare ? 'active' : ''}`} data-without-chart>
+          <button type="button" className="link-name" onClick={props.onBare}>
+            Songs without a chart ({props.bare})
+          </button>
+        </div>
+      )}
       {props.folders.map((f) => {
         const access = accessTo(lib, 'folders', f.id);
         const may = {
@@ -303,10 +324,28 @@ export function PresentationsTab() {
     folderId: folderId ?? undefined,
     tag,
   });
+  const played = useBand((s) => s.played);
+  const [isBare, setBare] = useState(false);
+  const bare = useMemo(
+    () =>
+      bandUsed(lib.presentations)
+        ? lib.presentations
+            .filter((p) => p.kind === 'song' && !p.archived && !hasSongChart(p) && !p.meta.pdfs?.length)
+            .sort(
+              (a, b) =>
+                (played[b.id]?.year ?? 0) - (played[a.id]?.year ?? 0) || a.title.localeCompare(b.title),
+            )
+        : undefined,
+    [lib.presentations, played],
+  );
   const results = useMemo(() => {
     const list = docs.map((d) => byId.get(d.id)!).filter(Boolean);
+    if (isBare && bare) {
+      const found = new Set(list);
+      return bare.filter((p) => !q.trim() || found.has(p));
+    }
     return folderId === null ? list.filter((p) => p.archived) : list;
-  }, [docs, folderId, byId]);
+  }, [docs, folderId, byId, isBare, bare, q]);
   const folders = lib.folders;
   const accounts = hasOwners(lib);
   useChunk(BOOTH_ACTIONS, accounts);
@@ -556,6 +595,7 @@ export function PresentationsTab() {
                     kindText(p),
                     p.meta.author,
                     p.meta.ccli && `CCLI ${p.meta.ccli}`,
+                    isBare && played[p.id] ? playedText(played[p.id]!.last) : '',
                     `${p.sections.length} ${p.sections.length === 1 ? 'section' : 'sections'}`,
                     p.meta.tags?.length ? p.meta.tags.join(', ') : '',
                   ]
@@ -739,7 +779,20 @@ export function PresentationsTab() {
             size: 192,
             min: 150,
             max: 300,
-            content: <FolderSide folders={folders} tags={tags} tag={tag} setTag={setTag} />,
+            content: (
+              <FolderSide
+                folders={folders}
+                tags={tags}
+                tag={tag}
+                setTag={setTag}
+                bare={bare?.length}
+                isBare={isBare}
+                onBare={() => {
+                  setBare((b) => !b);
+                  setUi({ libraryFolderId: undefined });
+                }}
+              />
+            ),
           },
           { id: 'pres-list', content: listPane },
           { id: 'pres-inspector', size: 296, min: 230, max: 440, content: inspectorPane },

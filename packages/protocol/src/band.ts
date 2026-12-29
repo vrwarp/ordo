@@ -6,6 +6,7 @@ import {
   type BandTried,
   BandWord,
   INSTRUMENTS,
+  type SongPdf,
 } from '@ordo/domain';
 import { z } from 'zod';
 
@@ -84,6 +85,9 @@ export const BandPlayedPut = z.union([
   z.object({ service: Short, item: Short, gone: z.literal(true) }).strict(),
 ]);
 export type BandPlayedPut = z.infer<typeof BandPlayedPut>;
+
+/** A PDF or photographs that were tried, as the song keeps them (PDF-2, PDF-3). */
+export type BandPaper = Pick<SongPdf, 'ref' | 'bytes' | 'files' | 'ratios' | 'found' | 'key'>;
 
 /** What is left to be decided of a service or a rehearsal (REH-3, AFTER-1). */
 export type BandLeft = {

@@ -1,0 +1,135 @@
+/* Chords set by touch (views/band/ChartEditor.tsx). */
+.chart-editor {
+  padding-block-end: 1rem;
+  user-select: none;
+}
+.chart-editor h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1rem 0 0.25rem;
+  color: var(--fg2);
+  font-size: 0.9375rem;
+}
+.ce-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin: 0;
+  font-size: 1.0625rem;
+}
+.ce-word {
+  display: inline-flex;
+  align-items: flex-end;
+  margin-inline-end: 0.3em;
+}
+.ce-piece {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border-radius: 4px;
+}
+.ce-piece[data-over] {
+  background: var(--accent, #3b82f6);
+}
+.ce-over {
+  display: flex;
+  min-block-size: 1.75rem;
+  align-items: flex-end;
+}
+.chart-editor .ce-chord {
+  min-inline-size: 0;
+  min-block-size: 1.75rem;
+  margin-inline-end: 0.25rem;
+  padding: 0 0.3rem;
+  border: 1px solid transparent;
+  background: none;
+  box-shadow: none;
+  color: var(--chord, #8fc7ff);
+  font-weight: 700;
+  touch-action: none;
+}
+.chart-editor .ce-chord[aria-pressed="true"] {
+  border-color: var(--accent, #3b82f6);
+  background: var(--panel, #222);
+}
+.ce-chord[data-look="check"] {
+  color: var(--amber, #fbbf24);
+  text-decoration: underline wavy;
+}
+.ce-chord[data-look="unknown"] {
+  text-decoration: underline wavy;
+}
+.chart-editor .ce-syl {
+  min-inline-size: 0;
+  min-block-size: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  white-space: pre;
+}
+.chart-editor .ce-syl:hover {
+  border-block-end-color: var(--line);
+}
+.chart-editor .ce-syl[aria-pressed="true"] {
+  border-block-end-color: var(--accent, #3b82f6);
+}
+.ce-end {
+  min-inline-size: 2rem;
+}
+.ce-other {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: 0.25rem;
+}
+.ce-other input {
+  flex: 1;
+  max-inline-size: 32rem;
+}
+.ce-add {
+  gap: 0.25rem;
+  margin-block-start: 0.25rem;
+}
+/* Always as high as with a chord in hand, so that the chart does not move under the finger. */
+.ce-tools {
+  position: sticky;
+  inset-block-end: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  min-block-size: 6.5rem;
+  align-content: center;
+  margin-block-start: 1rem;
+  padding: 0.5rem;
+  border-block-start: 1px solid var(--line);
+  background: var(--bg2, #1b1b1d);
+}
+.ce-quick {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.ce-quick button,
+.ce-moves button {
+  min-inline-size: 2.75rem;
+  min-block-size: 2.25rem;
+}
+.ce-moves {
+  gap: 0.25rem;
+}
+@media (pointer: coarse) {
+  .ce-line {
+    font-size: 1.25rem;
+  }
+  .ce-word {
+    margin-inline-end: 0.5em;
+  }
+}

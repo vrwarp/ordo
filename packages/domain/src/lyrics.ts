@@ -220,7 +220,7 @@ function overWords(chordLine: string, words: string): SongLine {
 }
 
 /** A line of bars: `G | D/F# | Em7`, `[G] / / / [C] / / /`, or a ChordPro grid. */
-function barLine(line: string): SongLine {
+export function barLine(line: string): SongLine {
   const chords: SongChord[] = [];
   let text = '';
   for (const t of line.replace(BRACKETED, ' $1 ').trim().split(/\s+/)) {
@@ -396,6 +396,18 @@ export function parseLyrics(input: string): ParsedSong {
   for (const raw of lines) {
     lineIndex++;
     const line = raw.trimEnd();
+    // `{words: A}`: somebody said that this line is no chord (songMerge.ts `lineIsWords`).
+    const sung = /^\{words:\s?(.+)\}$/i.exec(line.trim())?.[1];
+    if (sung) {
+      if (!ctx.current) startSection('Verse 1', 'V1');
+      const cur = ctx.current as unknown as Cur;
+      const read =
+        over === undefined ? { text: clip(sung, LYRIC_LINE_MAX), chords: [] } : overWords(over, sung);
+      over = undefined;
+      (cur.chart ??= []).push(read);
+      stanza.push(read.text);
+      continue;
+    }
     const dir = parseDirective(line.trim());
     if (dir) {
       sawDirective = true;
@@ -820,6 +832,8 @@ export function songFromParsed(
     theme?: Theme;
     source?: Presentation['source'];
     titleSlide?: boolean;
+    /** The text it is from, kept so that it can be read again (IN-7). */
+    original?: { name: string; text: string };
   } = {},
 ): Presentation {
   const lps = opts.linesPerSlide ?? 2;
@@ -855,6 +869,9 @@ export function songFromParsed(
       ...(parsed.time ? { time: parsed.time } : {}),
       ...(parsed.capo ? { capo: parsed.capo } : {}),
       ...(opts.titleSlide ? { titleSlide: true } : {}),
+      ...(opts.original && opts.original.text.length <= 200_000 && parsed.sections.some((s) => s.chart)
+        ? { original: { name: opts.original.name.slice(0, 300), text: opts.original.text } }
+        : {}),
       tags: [],
     },
     themeId: opts.theme?.id,

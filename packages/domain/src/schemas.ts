@@ -1444,7 +1444,12 @@ export const DeckGuides = z.object({
 export type DeckGuides = z.infer<typeof DeckGuides>;
 
 /** A chord of a chart line: before which character of the line it stands. `*text` is said over the words and is no chord. */
-export const SongChord = z.object({ at: z.number().int().min(0).max(2000), c: z.string().min(1).max(60) });
+export const SongChord = z.object({
+  at: z.number().int().min(0).max(2000),
+  c: z.string().min(1).max(60),
+  /** The words under it have gone, and nobody has looked at it since (SONG-2). */
+  check: z.literal(true).optional().catch(undefined),
+});
 export type SongChord = z.infer<typeof SongChord>;
 /** A line of a song's chart (songChart.ts): its words when the chords were placed, or bars, a direction, a new key. */
 export const SongLine = z.object({

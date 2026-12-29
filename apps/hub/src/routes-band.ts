@@ -2,7 +2,9 @@
  * What the band's page asks of the library (design/44 §3): everything it needs in one request that says what it has
  * already, the codes that let a guest or a borrowed iPad in, what was played, and what was tried.
  */
-import { rm } from 'node:fs/promises';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   type BandBundle,
   type BandPlan,
@@ -26,6 +28,7 @@ import {
   BandCodeBody,
   type BandCodeMade,
   BandLeftPut,
+  type BandPaper,
   BandPlanBody,
   BandPlayedPut,
   BandRecordBody,
@@ -37,9 +40,10 @@ import { z } from 'zod';
 import { BAND_COOKIE, type BandCaller, bandCaller, member } from './bandcaller.ts';
 import { cookieOpts, OPEN_BODY_LIMIT } from './booth.ts';
 import { cookieName } from './cookies.ts';
-import { gone, HttpError, notFound } from './errors.ts';
+import { badRequest, gone, HttpError, notFound } from './errors.ts';
 import type { Library } from './library.ts';
 import { whoOf } from './liveaside.ts';
+import { pdfPaper, photoPaper } from './media/paper.ts';
 import { deviceName } from './people.ts';
 import { type LibraryApiCtx, readMultipart, routeFn } from './routes.ts';
 import { isActiveMime, sendFile } from './send.ts';
@@ -220,30 +224,46 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
       download: isActiveMime(f.mime),
     });
   });
+  // A PDF, or photographs of a sheet: tried now, and its pages made for iPads (PDF-2, PDF-3).
   route('POST', BAND_ROUTES.files, 'edit', 'full', 'filtered', async (req, reply) => {
-    const { files } = await readMultipart(ctx, req, { maxFiles: 60, limit: PDF_MAX_BYTES });
-    const hashes: string[] = [];
+    const { files } = await readMultipart(ctx, req, { maxFiles: 20, limit: PDF_MAX_BYTES });
+    const dir = await mkdtemp(join(tmpdir(), 'ordo-paper-'));
     try {
-      for (const f of files) {
-        const head = await readHead(f.path);
-        const kind = Buffer.from(head).includes('%PDF-')
-          ? { ext: 'pdf', mime: 'application/pdf' }
-          : sniff(head);
-        if (!kind || (kind.ext !== 'pdf' && !kind.mime.startsWith('image/')))
-          throw new HttpError(415, 'unsupported_file', 'Only a PDF or a picture goes here.');
-        const { hash } = await store.put(f.path, {
-          ext: kind.ext,
-          mime: kind.mime,
-          hash: f.hash,
-          bytes: f.bytes,
-        });
-        lib.access.uploaded(req.viewer, hash);
-        hashes.push(hash);
-      }
+      const [first] = files;
+      if (!first) throw badRequest('No file');
+      const heads = await Promise.all(files.map(async (f) => Buffer.from(await readHead(f.path))));
+      const isPdf = heads[0]!.includes('%PDF-');
+      const kinds = heads.map((h) => sniff(h));
+      if (isPdf ? files.length > 1 : !kinds.every((k) => k?.mime.startsWith('image/')))
+        throw new HttpError(415, 'unsupported_file', 'Add one PDF, or pictures of its pages.');
+      const paper = isPdf
+        ? await pdfPaper(first.path, dir)
+        : await photoPaper(
+            files.map((f) => f.path),
+            dir,
+          );
+      const keep = async (path: string, ext: string, mime: string, hash?: string) => {
+        const put = await store.put(path, { ext, mime, hash, bytes: (await stat(path)).size });
+        lib.access.uploaded(req.viewer, put.hash);
+        return put.hash;
+      };
+      const pages: string[] = [];
+      for (const p of paper.pages) pages.push(await keep(p, 'jpg', 'image/jpeg'));
+      const kind = isPdf ? { ext: 'pdf', mime: 'application/pdf' } : kinds[0]!;
+      const bytes = first.bytes;
+      const made: BandPaper = {
+        ref: await keep(first.path, kind.ext, kind.mime, first.hash),
+        bytes,
+        files: pages,
+        ratios: paper.ratios,
+        found: paper.found,
+        ...(paper.key ? { key: paper.key } : {}),
+      };
+      return reply.code(201).send(made);
     } finally {
       await Promise.all(files.map((f) => rm(f.path, { force: true })));
+      await rm(dir, { recursive: true, force: true });
     }
-    return reply.code(201).send({ hashes });
   });
 
   // Anyone in the band says what a song of a plan is in, from an iPad (ALL-13). The plan's history says who.

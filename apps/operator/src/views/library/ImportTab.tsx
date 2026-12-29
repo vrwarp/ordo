@@ -1,5 +1,4 @@
 import { api, demoWithoutHub, upload } from '@ordo/client';
-import type { Presentation } from '@ordo/domain';
 import type { HubCapabilities, Job } from '@ordo/protocol';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
@@ -31,13 +30,15 @@ import {
 } from '../../lib/pptxImport.ts';
 import { jobResultPresentationId, useJob } from '../../services/jobs.ts';
 import { sendDocument } from '../../services/sendDocument.ts';
-import { upsertLocal, useLibrary } from '../../state/library.ts';
+import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { navigate } from '../../useRoute.ts';
 import { DropZone } from './mediaShared.tsx';
 import { JobLog, PptxImportCard } from './PptxImportCard.tsx';
 import { Pro7MissingFonts } from './Pro7MissingFonts.tsx';
+import { SongImportList } from './SongImports.tsx';
+import { importSongs, textOf, useSongImports } from './songImports.ts';
 
 export function JobCard({ id, title }: { id: string; title: string }) {
   const job = useJob(id);
@@ -365,6 +366,7 @@ export function ImportTab() {
     const id = (r.result as { presentationId?: string } | undefined)?.presentationId;
     return (id && presentations.find((p) => p.id === id)?.title) || importJobTitle(r);
   };
+  const anySongs = useSongImports((s) => s.list.length > 0);
   const others = recent.filter((r) => !jobs.some((j) => j.id === r.id));
 
   const pro7Upload = async (files: File[]) => {
@@ -395,33 +397,23 @@ export function ImportTab() {
       toast(`ProPresenter import: ${errorText(e)}`, 'error');
     }
   };
-  const songselectFiles = async (files: File[]) => {
-    for (const f of files) {
-      if (await isProPresenterFile(f)) {
-        await pro7Upload([f]);
-        continue;
-      }
-      const fd = new FormData();
-      fd.append('file', f, f.name);
-      try {
-        const p = await upload<Presentation>('/import/songselect', fd);
-        upsertLocal('presentations', p);
-        toast(`Imported “${p.title}”.`, 'ok');
-        if (files.length === 1) navigate({ name: 'edit', id: p.id });
-      } catch (e) {
-        toast(`${f.name}: ${errorText(e)}`, 'error');
-      }
-    }
+  /** One song without a question opens at once; otherwise the list says what became of each. */
+  const songs = async (files: Parameters<typeof importSongs>[0]) => {
+    const [one, ...more] = await importSongs(files);
+    if (one?.state === 'added' && !more.length && files.length === 1 && !one.parsed?.keyGuessed)
+      navigate({ name: 'edit', id: one.song! });
   };
-  const songselectPaste = async () => {
-    try {
-      const p = await api<Presentation>('/import/songselect', { method: 'POST', json: { text: pasted } });
-      upsertLocal('presentations', p);
-      setPasted('');
-      navigate({ name: 'edit', id: p.id });
-    } catch (e) {
-      toast(`SongSelect: ${errorText(e)}`, 'error');
-    }
+  const songselectFiles = async (files: File[]) => {
+    const pro7 = await Promise.all(files.map(isProPresenterFile));
+    const own = files.filter((_, i) => pro7[i]);
+    if (own.length) await pro7Upload(own);
+    const texts = files.filter((_, i) => !pro7[i]);
+    if (texts.length) await songs(texts.map((f) => ({ name: f.name, read: () => textOf(f) })));
+  };
+  const songselectPaste = () => {
+    const text = pasted;
+    setPasted('');
+    return songs([{ name: 'Pasted text', read: async () => text }]);
   };
   return (
     <SplitPane
@@ -483,16 +475,16 @@ export function ImportTab() {
                 </div>
 
                 <div className="prop-section">
-                  <span className="prop-section-title">SongSelect (CCLI / ChordPro)</span>
+                  <span className="prop-section-title">Songs (SongSelect, ChordPro)</span>
                   <span className="muted small">
-                    ChordPro (.chordpro, .cho) or lyrics text (.txt) downloaded from CCLI SongSelect. Chords
-                    are kept but not shown.
+                    Songs as text: ChordPro (.chordpro, .cho, .pro) or .txt, from SongSelect, WorshipTools or
+                    anywhere else, as many at once as you like. Their chords become the band’s charts.
                   </span>
                   <DropZone
                     accept=".txt,.chordpro,.cho,.chopro,.pro,.crd"
                     touchAccept=""
-                    label="Drop SongSelect files"
-                    touchLabel="Choose SongSelect files"
+                    label="Drop song files"
+                    touchLabel="Choose song files"
                     onFiles={(f) => void songselectFiles(f)}
                   />
                   <textarea
@@ -558,6 +550,7 @@ export function ImportTab() {
                 </span>
               </div>
               <div className="pl-pane-scroll">
+                <SongImportList />
                 {uploads.map((u) => (
                   <UploadCard key={`upload-${u.key}`} u={u} />
                 ))}
@@ -567,7 +560,7 @@ export function ImportTab() {
                 {others.map((r) => (
                   <ImportJobCard key={r.id} id={r.id} kind={r.kind} title={recentTitle(r)} />
                 ))}
-                {!uploads.length && !jobs.length && !others.length && (
+                {!uploads.length && !jobs.length && !others.length && !anySongs && (
                   <div className="muted small" style={{ padding: 14 }}>
                     No imports yet. ProPresenter, PowerPoint and PDF files show their progress here; a song
                     from SongSelect opens at once.

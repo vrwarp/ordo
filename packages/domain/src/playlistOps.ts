@@ -97,7 +97,13 @@ export function copiedPlaylist(
     id: newId(),
     rev: 1,
     ...to,
-    items: p.items.map(copiedItem),
+    items: p.items.map((it) => {
+      const copy = copiedItem(it);
+      // What last time's plan said of a song comes along, and says where from until somebody has looked at it (PLAN-3).
+      return copy.kind === 'presentation' && copy.band
+        ? { ...copy, band: { ...copy.band, from: p.name.slice(0, 200) } }
+        : copy;
+    }),
   };
 }
 

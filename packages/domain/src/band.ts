@@ -288,6 +288,68 @@ export function orderText(p: Pick<PlannedSong, 'sections' | 'steps'>): string {
     .join(' ');
 }
 
+/**
+ * The order a band writes, read back: names of sections, and `+2` or `-1` behind one that goes up or down from there on.
+ * `unknown`: what is no section of this song.
+ */
+export function readOrder(
+  text: string,
+  sections: readonly Pick<BandSection, 'id' | 'label' | 'short'>[],
+): { sections: string[]; rises: NonNullable<ItemBand['rises']>; unknown: string[] } {
+  const plain = (s: string) => s.toLowerCase().replace(/\s+/g, '');
+  const find = (t: string) =>
+    sections.find((s) => plain(s.short) === t) ??
+    sections.find((s) => plain(s.label) === t) ??
+    // "V" of a song with one verse, and "V1" of a song that has only "V".
+    sections.find((s) => plain(s.short) === `${t}1` || `${plain(s.short)}1` === t);
+  const out = {
+    sections: [] as string[],
+    rises: [] as { at: number; by: number }[],
+    unknown: [] as string[],
+  };
+  for (const word of text.split(/[\s,]+/).filter(Boolean)) {
+    const whole = find(plain(word));
+    const m = whole ? null : /^(.+?)([+-]\d{1,2})$/.exec(word);
+    const s = whole ?? (m ? find(plain(m[1]!)) : undefined);
+    if (!s) {
+      out.unknown.push(word);
+      continue;
+    }
+    const by = m ? Number(m[2]) : 0;
+    if (by && Math.abs(by) <= 11) out.rises.push({ at: out.sections.length, by });
+    out.sections.push(s.id);
+  }
+  return out;
+}
+
+/** Where a song goes up once its order is another one: at the same section, the same time it comes. */
+export function movedRises(
+  was: readonly string[],
+  now: readonly string[],
+  rises: ItemBand['rises'],
+): ItemBand['rises'] {
+  const nth = (ids: readonly string[], at: number) =>
+    ids.slice(0, at + 1).filter((x) => x === ids[at]).length;
+  const out = (rises ?? []).flatMap((r) => {
+    const id = was[r.at];
+    if (id === undefined) return [];
+    const at = now.findIndex((x, i) => x === id && nth(now, i) === nth(was, r.at));
+    return at < 0 ? [] : [{ at, by: r.by }];
+  });
+  return out.length ? out.sort((a, b) => a.at - b.at) : undefined;
+}
+
+/** "B (usually D) · 72 · 6/8 · Jo leads": a song in a plan, in one line. */
+export const songLine = (s: PlannedSong): string =>
+  [
+    s.key ? (s.usual ? `${s.key} (usually ${s.usual})` : s.key) : '',
+    s.tempo ? String(Math.round(s.tempo)) : '',
+    s.time ?? '',
+    s.leader ? `${s.leader} leads` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
 /** The key a place of the order is in. */
 export function keyOfStep(key: string | undefined, up: number): string | undefined {
   const k = parseKey(key);

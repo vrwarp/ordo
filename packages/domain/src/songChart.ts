@@ -19,8 +19,8 @@ import { bandLyricBox } from './songops.ts';
  */
 
 /** A chord of a chart as it is read. `check`: the words under it have gone, and a person should look. */
-export type ShownChord = SongChord & { check?: boolean };
-export type ShownLine = Omit<SongLine, 'chords'> & { chords: ShownChord[] };
+export type ShownChord = SongChord;
+export type ShownLine = SongLine;
 
 /** A word, or one character of a script without spaces, and where it stands in its line. */
 type Word = { t: string; line: number; at: number; end: number };
@@ -147,7 +147,7 @@ export function sectionChart(section: Pick<Section, 'slides' | 'chart'>): ShownL
       if (after) i = a.reduce((last, w, k) => (w.line === n ? k : last), -1);
       const w = a[i]!;
       let j = to[i]!;
-      let check = false;
+      let check = !!c.check;
       let off = after ? w.t.length : Math.max(0, c.at - w.at);
       if (j < 0) {
         check = true;
@@ -164,12 +164,12 @@ export function sectionChart(section: Pick<Section, 'slides' | 'chart'>): ShownL
         off > 0 &&
         b[j]!.t.slice(0, off).toLowerCase() !== w.t.slice(0, off).toLowerCase()
       ) {
-        check = off > b[j]!.t.length;
+        check ||= off > b[j]!.t.length;
         off = Math.min(off, b[j]!.t.length);
       } else if (after) off = b[j]!.t.length;
       const p = j >= 0 ? place[j] : undefined;
       if (!p) orphans.push({ at: 0, c: c.c, check: true });
-      else p.line.chords.push({ at: p.at + off, c: c.c, ...(check ? { check } : {}) });
+      else p.line.chords.push({ at: p.at + off, c: c.c, ...(check ? { check: true as const } : {}) });
     }
   });
   for (const { line } of lines) line.chords.sort((p, q) => p.at - q.at);

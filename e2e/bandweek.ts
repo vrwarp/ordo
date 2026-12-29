@@ -250,3 +250,62 @@ export async function openSong(page: Page, title: string): Promise<void> {
 export const chart = (page: Page) => page.locator('.chart');
 export const pill = (page: Page) => page.locator('.fo');
 export const nowStep = (page: Page) => page.locator('.chart').getAttribute('data-at');
+
+/** A picture of a step for the walkthrough (tools/worship/walkthrough), when one is asked for. */
+export const shot = async (page: Page, name: string): Promise<void> => {
+  if (process.env.ORDO_SHOTS) await page.screenshot({ path: `${process.env.ORDO_SHOTS}/${name}.png` });
+};
+
+/** A PDF with these lines on each of its pages, `y` from the top (0 to 1). */
+export function pdfOf(pages: { text: string; y: number; size?: number }[][]): Buffer {
+  const parts: string[] = [];
+  const kids = pages.map((_, i) => `${4 + i * 2} 0 R`).join(' ');
+  parts.push('<< /Type /Catalog /Pages 2 0 R >>');
+  parts.push(`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
+  parts.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  pages.forEach((lines, i) => {
+    const body = lines
+      .map((l) => {
+        const text = l.text.replace(/[\\()]/g, '\\$&');
+        return `BT /F1 ${l.size ?? 13} Tf 60 ${Math.round(792 * (1 - l.y))} Td (${text}) Tj ET`;
+      })
+      .join('\n');
+    parts.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${5 + i * 2} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
+    );
+    parts.push(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
+  });
+  let out = '%PDF-1.4\n';
+  const at = parts.map((p, i) => {
+    const here = out.length;
+    out += `${i + 1} 0 obj\n${p}\nendobj\n`;
+    return here;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${parts.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}`;
+  out += `trailer << /Size ${parts.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+/** "It Is Well" as a sheet somebody made of it. */
+export const wellSheet = (key: string) =>
+  pdfOf([
+    [
+      { text: 'It Is Well', y: 0.08, size: 26 },
+      { text: `Key of ${key}`, y: 0.12 },
+      { text: 'Intro', y: 0.18, size: 16 },
+      { text: `${key}  |  ${key}  |`, y: 0.21 },
+      { text: 'Verse 1', y: 0.3, size: 16 },
+      { text: 'When peace like a river attendeth my way', y: 0.35 },
+      { text: 'When sorrows like sea billows roll', y: 0.41 },
+      { text: 'Whatever my lot, thou hast taught me to say', y: 0.47 },
+      { text: 'It is well, it is well with my soul', y: 0.53 },
+      { text: 'Chorus', y: 0.65, size: 16 },
+      { text: 'It is well with my soul', y: 0.7 },
+      { text: 'It is well, it is well with my soul', y: 0.76 },
+    ],
+    [
+      { text: 'Verse 2', y: 0.1, size: 16 },
+      { text: 'Though Satan should buffet, though trials should come', y: 0.15 },
+      { text: 'Let this blest assurance control', y: 0.21 },
+    ],
+  ]);

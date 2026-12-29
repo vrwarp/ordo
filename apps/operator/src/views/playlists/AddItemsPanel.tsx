@@ -15,6 +15,7 @@ import { useSearch } from '../../services/search.ts';
 import { stateTag } from '../library/mediaShared.tsx';
 import { OwnerLine, ownerText } from '../library/OwnerTag.tsx';
 import { countdownItem } from '../countdown/item.ts';
+import { useSongChoice } from '../band/SongFacts.tsx';
 import { YourDecks } from './YourDecks.tsx';
 
 const AddCountdownDialog = lazy(() =>
@@ -80,10 +81,12 @@ export function AddItemsPanel({
   const media = useMemo(() => new Map(lib.media.map((m) => [m.id, m])), [lib.media]);
   const searchKind = tab === 'media' ? 'media' : 'presentation';
   const found = useSearch(q, { kind: searchKind, limit: 500 });
-  const results = useMemo(
+  const listed = useMemo(
     () => (lib.access && tab === 'media' ? found.filter((d) => isShared(lib, d.id)) : found),
     [found, tab, lib],
   );
+  const choice = useSongChoice(listed, pres, (p) => handleAddPresentation(p));
+  const { results } = choice;
   const pickerPres = pickerPresId ? (pres.get(pickerPresId) ?? null) : null;
 
   const addPresentation = (p: Presentation, arrangementId?: string) => {
@@ -131,6 +134,7 @@ export function AddItemsPanel({
             ]}
           />
         )}
+        {tab === 'presentation' && choice.narrow}
         {tab !== 'other' && (
           <div className="row" style={{ position: 'relative' }}>
             <input
@@ -283,8 +287,10 @@ export function AddItemsPanel({
             d.kind === 'presentation' && expandedId === d.id
               ? slidePreviewRollHeight(pres.get(d.id), true)
               : d.kind === 'presentation' && ownerText(accessTo(lib, 'presentations', d.id))
-                ? 42
-                : 32
+                ? 42 + (choice.tall(d.id) ? 14 : 0)
+                : choice.tall(d.id)
+                  ? 42
+                  : 32
           }
           rowClass={(d) => (d.kind === 'presentation' && expandedId === d.id ? 'expanded' : '')}
           keyOf={(d) => d.id}
@@ -356,7 +362,10 @@ export function AddItemsPanel({
               const isExpanded = expandedId === p.id;
               return (
                 <>
-                  <div className="row" style={{ alignItems: 'center', gap: 5, width: '100%', minHeight: 28 }}>
+                  <div
+                    className={`row${choice.under(p.id) ? ' vl-version' : ''}`}
+                    style={{ alignItems: 'center', gap: 5, width: '100%', minHeight: 28 }}
+                  >
                     <button
                       type="button"
                       className="ghost icon-btn"
@@ -378,8 +387,10 @@ export function AddItemsPanel({
                       title={`${p.title} (${itemKindLabel('presentation', p)}): double-click to add`}
                     >
                       <span className="ellipsis">{p.title}</span>
+                      {choice.facts(p.id)}
                       <OwnerLine access={accessTo(lib, 'presentations', p.id)} />
                     </span>
+                    {choice.versions(p.id)}
                     <button
                       type="button"
                       className="ghost icon-btn row-hover-actions"
@@ -475,6 +486,7 @@ export function AddItemsPanel({
 
       {tab === 'presentation' && <YourDecks query={q} onAdd={handleAddPresentation} />}
 
+      {choice.dialog}
       {counting && (
         <Suspense fallback={null}>
           <AddCountdownDialog

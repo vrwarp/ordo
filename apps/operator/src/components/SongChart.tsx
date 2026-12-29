@@ -2,6 +2,7 @@ import {
   capoShapes,
   chordsOf,
   guessKey,
+  hasWords,
   chartGroups,
   keyName,
   keysLike,
@@ -34,7 +35,7 @@ export function SongChart({
   const from = parseKey(p.meta.key);
   const [chosen, setChosen] = useState<string>();
   const [capo, setCapo] = useState(0);
-  const [as, setAs] = useState<'letters' | 'numbers'>('letters');
+  const [as, setAs] = useState<'letters' | 'numbers' | 'words'>('letters');
   const key = parseKey(chosen) ?? from;
   const charts = useMemo(
     () => new Map(steps.map((s) => [s.section.id, sectionChart(s.section)] as const)),
@@ -62,7 +63,7 @@ export function SongChart({
             {t('chart.capo')}
             <select
               value={capo}
-              disabled={as === 'numbers'}
+              disabled={as !== 'letters'}
               onChange={(e) => setCapo(Number(e.target.value))}
             >
               <option value={0}>{t('chart.noCapo')}</option>
@@ -80,6 +81,7 @@ export function SongChart({
             <select value={as} onChange={(e) => setAs(e.target.value as typeof as)}>
               <option value="letters">{t('chart.letters')}</option>
               <option value="numbers">{t('chart.numbers')}</option>
+              <option value="words">{t('chart.words')}</option>
             </select>
           </label>
         </div>
@@ -104,12 +106,16 @@ export function SongChart({
         <section key={id} data-step={id}>
           {section.label && <h2 dir="auto">{section.label}</h2>}
           <SongLines
-            lines={readChart(
-              charts.get(section.id) ?? [],
-              from,
-              { key: key ?? undefined, capo: as === 'numbers' ? 0 : capo, as },
-              began?.get(section.id),
-            )}
+            lines={
+              as === 'words'
+                ? (charts.get(section.id) ?? []).filter(hasWords).map((l) => ({ ...l, chords: [] }))
+                : readChart(
+                    charts.get(section.id) ?? [],
+                    from,
+                    { key: key ?? undefined, capo: as === 'numbers' ? 0 : capo, as },
+                    began?.get(section.id),
+                  )
+            }
           />
         </section>
       ))}

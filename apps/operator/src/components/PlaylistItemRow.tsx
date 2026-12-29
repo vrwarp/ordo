@@ -3,7 +3,10 @@ import { type MouseEvent, type ReactNode, useRef, useState } from 'react';
 import { Icon, playlistItemIconName } from './Icons.tsx';
 import { midiTriggerBadge } from './MidiTriggerPicker.tsx';
 import type { MissingDeck } from '../lib/leftOut.ts';
+import { bandUsed, lacksOfItem, lackText, matters, plannedOf } from '../lib/bandPlan.ts';
+import { songLine } from '@ordo/domain';
 import { itemSubtitle, itemTitle } from '../lib/playlistItems.ts';
+import { useLibrary } from '../state/library.ts';
 
 export type ItemLookup = {
   presentation: (id: string) => Presentation | undefined;
@@ -44,6 +47,7 @@ export function PlaylistItemRowContent({
   /** It is in a loop (design/37): it has no number of its own. */
   entry?: boolean;
 }) {
+  const band = useLibrary((s) => bandUsed(s.data.presentations));
   if (item.kind === 'header') {
     // 0.16.0 SO-1: a full-width divider (no number, no icon, no badges), its colour as a bar.
     const c = item.color;
@@ -81,6 +85,11 @@ export function PlaylistItemRowContent({
       : null;
 
   const sub = itemSubtitle(item, lookup);
+  // What the plan says of a song for the band, and what it lacks (prd/16 PLAN-1, PLAN-7).
+  const song = pres && !entry ? plannedOf(item, pres) : undefined;
+  const line = song ? songLine(song) : '';
+  const lacks = song && band ? lacksOfItem(item, pres!).filter(matters) : [];
+  const copied = item.kind === 'presentation' && item.band?.from;
 
   return (
     <>
@@ -148,6 +157,22 @@ export function PlaylistItemRowContent({
             </span>
           )}
         </span>
+        {(line || lacks.length > 0) && (
+          <span className="ellipsis" style={{ fontSize: 11, lineHeight: 1.2 }} data-band-line>
+            {copied && (
+              <span className="band-warn" title={`From “${copied}”`}>
+                Copied:{' '}
+              </span>
+            )}
+            {line}
+            {lacks.map((l) => (
+              <span key={lackText(l)} className="band-warn" data-lack={l.k}>
+                {line || l !== lacks[0] ? ' · ' : ''}
+                {lackText(l)}
+              </span>
+            ))}
+          </span>
+        )}
         {sub && !missing && (
           <span className="muted ellipsis" style={{ fontSize: 10.5, lineHeight: 1.15 }}>
             {sub}

@@ -1,0 +1,63 @@
+/* What the plan and the live page say of the band (views/band/). */
+.band-warn {
+  color: var(--amber, #fbbf24);
+}
+.band-part textarea,
+.band-part input:not([type]) {
+  inline-size: 100%;
+}
+.band-copied {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  border-inline-start: 3px solid var(--amber, #fbbf24);
+  font-size: 0.8125rem;
+}
+.band-lacks {
+  margin: 0;
+  padding-inline-start: 1rem;
+  color: var(--amber, #fbbf24);
+}
+.band-lacks button {
+  color: inherit;
+  text-align: start;
+  white-space: normal;
+}
+.band-card {
+  gap: 0.375rem;
+}
+.band-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 1rem;
+}
+.band-compare > section {
+  min-inline-size: 0;
+}
+.song-facts {
+  font-size: 0.6875rem;
+  line-height: 1.2;
+}
+.vl-version {
+  padding-inline-start: 0.75rem;
+}
+.band-pdf {
+  display: flex;
+  gap: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.band-pdf img {
+  display: block;
+  inline-size: 7rem;
+  background: #fff;
+}
+.band-clash {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

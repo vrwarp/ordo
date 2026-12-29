@@ -266,6 +266,7 @@ export class ImportService {
       linesPerSlide: this.lib.getSetting('general').defaultLinesPerSlide,
       theme: this.theme(),
       source: { kind: 'songselect' },
+      original: { name: opts.title?.trim() || parsed.title || 'Song', text: clean },
     });
     const saved = this.lib.savePresentation(p, { create: true, by: opts.by });
     this.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);

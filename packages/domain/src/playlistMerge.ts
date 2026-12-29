@@ -54,7 +54,26 @@ function merge(base: Playlist, mine: Playlist, theirs: Playlist): { merged: Play
   const t = byId(theirs);
   // One that both have and `base` has not is from an earlier save of this page: mine is the newer one.
   const item = (id: string): PlaylistItem | undefined =>
-    b.has(id) ? pick(b.get(id), m.get(id), t.get(id)) : (m.get(id) ?? t.get(id));
+    b.has(id) ? both(b.get(id)!, m.get(id), t.get(id)) : (m.get(id) ?? t.get(id));
+  /** One set the key, the other wrote a note: a song has both (prd/16 EDIT-4). */
+  const both = (was: PlaylistItem, my: PlaylistItem | undefined, their: PlaylistItem | undefined) => {
+    if (my?.kind !== 'presentation' || their?.kind !== 'presentation' || was.kind !== 'presentation')
+      return pick<PlaylistItem | undefined>(was, my, their);
+    const { band: b0, ...w } = was;
+    const { band: b1, ...m1 } = my;
+    const { band: b2, ...t2 } = their;
+    const band = fields(b0, b1, b2);
+    return { ...(pick(w, m1, t2) as typeof their), ...(band ? { band } : {}) };
+  };
+  const fields = <T extends object>(was: T | undefined, my: T | undefined, their: T | undefined) => {
+    const keys = [...new Set([was, my, their].flatMap((x) => Object.keys(x ?? {})))] as (keyof T)[];
+    const out: Partial<T> = {};
+    for (const k of keys) {
+      const v = pick(was?.[k], my?.[k], their?.[k]);
+      if (v !== undefined) out[k] = v;
+    }
+    return Object.keys(out).length ? (out as T) : undefined;
+  };
 
   const order = (p: Playlist) =>
     p.items.map((it) => it.id).filter((id) => b.has(id) && m.has(id) && t.has(id));
@@ -70,12 +89,14 @@ function merge(base: Playlist, mine: Playlist, theirs: Playlist): { merged: Play
 
   const serviceDate = pick(base.serviceDate, mine.serviceDate, theirs.serviceDate);
   const serviceTime = pick(base.serviceTime, mine.serviceTime, theirs.serviceTime);
-  const { serviceDate: _d, serviceTime: _t, ...rest } = theirs;
+  const band = fields(base.band, mine.band, theirs.band);
+  const { serviceDate: _d, serviceTime: _t, band: _b, ...rest } = theirs;
   const merged: Playlist = {
     ...rest,
     name: pick(base.name, mine.name, theirs.name),
     ...(serviceDate === undefined ? {} : { serviceDate }),
     ...(serviceTime === undefined ? {} : { serviceTime }),
+    ...(band ? { band } : {}),
     items: ids.flatMap((id) => item(id) ?? []),
   };
   return { merged, lost };
