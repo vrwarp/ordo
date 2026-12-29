@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { type APIRequestContext, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import type { HarnessFont } from '../tools/pptx-fidelity/src/fonts.ts';
-import { shownSlideCue } from './helpers.ts';
+import { liveAndCached, shownSlideCue } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
 import { decodePng, type Pixels } from './png.ts';
 import { wideRefusal } from './wide.ts';
@@ -139,20 +139,7 @@ export const telemetryOf = (p: Page) =>
 
 /** Wait until an output is live with every file of the service cached. */
 export async function cacheReady(p: Page): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        const t = await telemetryOf(p).catch(() => undefined);
-        const mode = await p
-          .evaluate(
-            () => (window as unknown as { __ordo: { state(): { mode: string } } }).__ordo.state().mode,
-          )
-          .catch(() => '');
-        return mode === 'live' && !!t?.cache && t.cache.ready >= t.cache.total;
-      },
-      { timeout: 90_000 },
-    )
-    .toBe(true);
+  await expect.poll(() => liveAndCached(p), { timeout: 90_000 }).toBe(true);
 }
 
 /** The slide cue an output draws (it draws only while in front). */
