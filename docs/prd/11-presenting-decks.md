@@ -315,6 +315,10 @@ sound in place with a click or an automatic start, and lists what it approximate
 
 **Done when.** A rehearsal runs on an iPad with the edit PIN while a service is live at the venue.
 
+**Since.** A show in Decks runs on the presenting computer and touches nothing at the venue, so a speaker can go through a deck that way, with
+notes and the next slide. Missing: the same without a window for the audience, the time on each slide, and keeping those times
+([design/31](../design/31-decks-app.md) §4.9). What follows is how it was before.
+
 **Today.** The only way to run a deck is Go live, and a hub has one live service. Go live from a desktop
 Chrome signed in with the operate PIN, wherever it is, takes the venue's live state and locks the deck; the
 edit PIN, and an iPad, Safari or Firefox with either PIN (the edit profile), cannot go live at all
@@ -340,7 +344,7 @@ reviewer who has no PIN for the library has read and commented on it.
 **Today (Decks).** Saves by itself, slide locks with Ask and Take over, both versions kept after a lost connection,
 comments with answers, a link to look or to comment ([ADR 0022](../adr/0022-links-to-one-deck.md)), and sharing with
 people and teams to view or to edit. Missing: a link that edits without an account, and names for versions. On a phone a link shows
-every slide; Decks itself opens no deck there yet ([prd/10](10-mobile.md)).
+every slide, and Decks opens a deck to change its words, photos and order ([prd/10](10-mobile.md)).
 
 ## Afterward and elsewhere
 
