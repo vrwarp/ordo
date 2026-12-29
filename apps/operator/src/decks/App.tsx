@@ -41,12 +41,15 @@ import { HereShow } from './HereShow.tsx';
 import { HubAway } from './HubAway.tsx';
 import { useImporting } from './importing.ts';
 import { keepItems, useShowPageKept } from './keep.ts';
+import { openPractice, restorePractice } from './practice.ts';
 import { presentItems, startPresenting, stillItem } from './present.ts';
-import { type DecksRoute, presentHash, useDecksRoute } from './route.ts';
+import { type DecksRoute, practiceHash, presentHash, useDecksRoute } from './route.ts';
 import { saveAllNow, useUnsavedDecks } from './unsavedDecks.ts';
 
 const EditorView = lazy(() =>
-  import('../views/editor/EditorView.tsx').then((m) => ({ default: m.EditorView })),
+  import('../views/editor/EditorView.tsx').then((m) => ({
+    default: m.EditorView,
+  })),
 );
 const PhoneEditor = lazy(() => import('./phone/PhoneEditor.tsx'));
 const ImportPage = lazy(() => import('./ImportPage.tsx').then((m) => ({ default: m.ImportPage })));
@@ -54,10 +57,13 @@ const CopyrightPage = lazy(() => import('./CopyrightPage.tsx').then((m) => ({ de
 const ImportHost = lazy(() => import('./ImportHost.tsx').then((m) => ({ default: m.ImportHost })));
 const Dialogs = lazy(() => import('./Dialogs.tsx').then((m) => ({ default: m.Dialogs })));
 const PeopleHome = lazy(() =>
-  import('../views/people/PeopleHome.tsx').then((m) => ({ default: m.PeopleHome })),
+  import('../views/people/PeopleHome.tsx').then((m) => ({
+    default: m.PeopleHome,
+  })),
 );
 const PrintPage = lazy(() => import('./PrintPage.tsx').then((m) => ({ default: m.PrintPage })));
 const PresenterView = lazy(() => import('./PresenterView.tsx').then((m) => ({ default: m.PresenterView })));
+const PracticePage = lazy(() => import('./PracticePage.tsx').then((m) => ({ default: m.PracticePage })));
 const ClaimDialog = lazy(() => import('./guest/ClaimDialog.tsx').then((m) => ({ default: m.ClaimDialog })));
 const DropoffInbox = lazy(() =>
   import('./guest/DropoffInbox.tsx').then((m) => ({ default: m.DropoffInbox })),
@@ -250,6 +256,7 @@ function Shell({
   const fonts = useLibrary((s) => s.data.fonts);
   const showing = useShow((s) => s.deckId);
   const here = useShow((s) => s.where === 'here');
+  const practicing = useShow((s) => s.where === 'practice');
   const importing = useImporting((s) => s.on);
   const asking = useAsk((s) => !!s.ask);
   const [timedOut, setTimedOut] = useState(false);
@@ -267,6 +274,7 @@ function Shell({
     const ctl = startController('edit', { guest });
     const off = guest ? undefined : installUpdateGuard(ctl.hub);
     resumeShow(ctl);
+    restorePractice();
     return off;
   }, [guest]);
   useEffect(() => {
@@ -311,7 +319,7 @@ function Shell({
       decks: true,
       present: startPresenting,
       presentItems: (id, slideId) => [
-        ...presentItems(id, slideId, guest ? undefined : (deckId) => setPairDeckId(deckId)),
+        ...presentItems(id, slideId, guest ? undefined : (deckId) => setPairDeckId(deckId), openPractice),
         ...stillItem(),
         ...(guest ? [] : keepItems(id)),
       ],
@@ -323,11 +331,22 @@ function Shell({
       archive: (id) => void archiveDeck(id),
       slidesFrom: async (file, tell) => (await import('./slidesFrom.ts')).slidesFrom(file, tell),
       file: (p) => [
-        { label: 'New deck', onSelect: () => void newDeck('blank', p.folderId) },
-        { label: 'Import a deck…', onSelect: () => void (location.hash = '#/import') },
+        {
+          label: 'New deck',
+          onSelect: () => void newDeck('blank', p.folderId),
+        },
+        {
+          label: 'Import a deck…',
+          onSelect: () => void (location.hash = '#/import'),
+        },
         { label: 'Make a copy', onSelect: () => void copyDeck(p) },
         ...(bible
-          ? [{ label: 'Bible copyright', onSelect: () => void (location.hash = '#/copyright') }]
+          ? [
+              {
+                label: 'Bible copyright',
+                onSelect: () => void (location.hash = '#/copyright'),
+              },
+            ]
           : []),
       ],
     }),
@@ -358,10 +377,12 @@ function Shell({
   else if (route.name === 'copyright') body = <CopyrightPage />;
   else if (route.name === 'print') body = <PrintPage key={route.id} id={route.id} />;
   else if (route.name === 'present') body = <PresenterView id={route.id} />;
+  else if (route.name === 'practice') body = <PracticePage key={route.id} id={route.id} />;
   else if (route.name === 'people') body = <PeopleHome tab={route.tab} />;
   else body = <Home phone={phone} q={q} onSearch={setQ} guest={guest} />;
 
-  const full = route.name === 'edit' || route.name === 'present' || route.name === 'print';
+  const full =
+    route.name === 'edit' || route.name === 'present' || route.name === 'practice' || route.name === 'print';
   return (
     <AppModeContext.Provider value={mode}>
       <div className={`app decks at-${route.name}`} data-guest-mode={guest ? '1' : undefined}>
@@ -377,7 +398,12 @@ function Shell({
           />
         )}
         {showing && here && <HereShow key={showing} id={showing} />}
-        {showing && !here && route.name !== 'present' && (
+        {showing && practicing && route.name !== 'practice' && route.name !== 'present' && (
+          <a className="decks-onair practicing" href={practiceHash(showing)} data-show-chip>
+            Practice is still running. Go back to it
+          </a>
+        )}
+        {showing && !here && !practicing && route.name !== 'present' && (
           <a className="decks-onair" href={presentHash(showing)} data-show-chip>
             ● Presenting now. Return to presenter view
           </a>
@@ -602,7 +628,12 @@ function TopBar({
           align="right"
           items={[
             ...(accounts
-              ? [{ label: 'Sign in with your account', onSelect: () => void guardedLogout() }]
+              ? [
+                  {
+                    label: 'Sign in with your account',
+                    onSelect: () => void guardedLogout(),
+                  },
+                ]
               : []),
             { label: 'Sign out', onSelect: () => void guardedLogout() },
             {

@@ -11,6 +11,7 @@ import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { selectSlide } from '../views/editor/editorStore.ts';
+import { PracticeBar } from './PracticeClock.tsx';
 import { startPresenting } from './present.ts';
 import {
   cleanPrefs,
@@ -21,11 +22,11 @@ import {
   savePresenterPrefs,
   stepNotes,
 } from './presenterPrefs.ts';
-import { editHash } from './route.ts';
+import { editHash, practiceHash } from './route.ts';
 import { gridGroups } from './songGrid.ts';
 import { useShowRun } from './useShowRun.ts';
 
-function ShownSlide({
+export function ShownSlide({
   slide,
   deck,
   media,
@@ -43,7 +44,13 @@ function ShownSlide({
   const bg = slide.backgroundMediaId ?? deck.backgroundMediaId;
   const url = useThumb(
     slide,
-    { isSong: false, presentationId: deck.id, media, bg: bg ? stillHash(media(bg)) : undefined, width },
+    {
+      isSong: false,
+      presentationId: deck.id,
+      media,
+      bg: bg ? stillHash(media(bg)) : undefined,
+      width,
+    },
     visible,
   );
   return url ? <img src={url} alt={alt} draggable={false} /> : <span className="ph" />;
@@ -107,6 +114,7 @@ function GridSlide(props: {
  */
 export function PresenterView({ id }: { id: string }) {
   const windowClosed = useShow((s) => s.windowClosed);
+  const practice = useShow((s) => s.where === 'practice');
   const every = useLive((s) => s.state.cues);
   const held = useLive((s) => s.state.held);
   // A slide the deck has no longer is up until the speaker moves on, but is no slide to go to.
@@ -116,6 +124,10 @@ export function PresenterView({ id }: { id: string }) {
   const wordsOff = useLive((s) => !!s.state.blankText);
   const black = useLive((s) => !!s.state.blackout);
   const { running, deck, slides, slideId, slide, onScreen, clicks, made, end } = useShowRun(id, (last) => {
+    if (practice) {
+      location.hash = practiceHash(id);
+      return;
+    }
     // Back in the editor, on the slide shown last.
     location.hash = editHash(id);
     if (last) setTimeout(() => selectSlide(last), 0);
@@ -190,6 +202,11 @@ export function PresenterView({ id }: { id: string }) {
     : [];
   return (
     <div className="presenter">
+      {practice && (
+        <div className="banner" data-practice>
+          <b>Practice</b> · Only you can see this.
+        </div>
+      )}
       {windowClosed && (
         <div className="banner amber row" data-window-closed>
           <span className="grow">The slide window was closed. The audience currently sees nothing.</span>
@@ -327,7 +344,7 @@ export function PresenterView({ id }: { id: string }) {
               <Icon name="grid" size={16} /> All slides
             </button>
             <button type="button" className="danger" onClick={end}>
-              End show
+              {practice ? 'End practice' : 'End show'}
             </button>
           </div>
           {!prefs.grid && (
@@ -352,10 +369,16 @@ export function PresenterView({ id }: { id: string }) {
         </section>
         <Splitter main={main} value={prefs.split} onChange={(split) => setPref({ split })} />
         <aside className="presenter-side">
-          <ShowClock>
-            <VideoLeft />
-            <ShowUpdate id={id} deck={deck} slide={slide} newer={newer} />
-          </ShowClock>
+          {practice ? (
+            <PracticeBar slideId={slideId}>
+              <VideoLeft />
+            </PracticeBar>
+          ) : (
+            <ShowClock>
+              <VideoLeft />
+              <ShowUpdate id={id} deck={deck} slide={slide} newer={newer} />
+            </ShowClock>
+          )}
           {prefs.grid && (
             <div className="presenter-previews">
               <figure>

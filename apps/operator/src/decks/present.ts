@@ -26,7 +26,12 @@ export function startPresenting(id: string, slideId?: string): void {
 }
 
 /** The places the slides can go, for the menus beside Present. */
-export function presentItems(id: string, slideId?: string, onPair?: (id: string) => void): MenuItem[] {
+export function presentItems(
+  id: string,
+  slideId?: string,
+  onPair?: (id: string) => void,
+  onPractice?: (id: string) => void,
+): MenuItem[] {
   const to =
     (where: ShowWhere, repeat = false) =>
     () =>
@@ -35,7 +40,15 @@ export function presentItems(id: string, slideId?: string, onPair?: (id: string)
     { label: 'Present on this screen', onSelect: to('here') },
     { label: 'Present on the other screen', onSelect: to('other') },
     { label: 'Present in a window for a video call', onSelect: to('window') },
-    ...(onPair ? [{ label: 'Present on another computer (code)…', onSelect: () => onPair(id) }] : []),
+    ...(onPair
+      ? [
+          {
+            label: 'Present on another computer (code)…',
+            onSelect: () => onPair(id),
+          },
+        ]
+      : []),
+    ...(onPractice ? [{ label: 'Practice', onSelect: () => onPractice(id) }] : []),
     // By itself, over and over, until it is ended: for a screen in the lobby (design/37 §5). For this one show.
     { label: 'Repeat on this screen', onSelect: to('here', true) },
     { label: 'Repeat on the other screen', onSelect: to('other', true) },
@@ -59,11 +72,11 @@ export function stillItem(): MenuItem[] {
 
 /** Where the hub is silent and not yet known to be gone, a save would wait for minutes. */
 const SAVE_MS = 4000;
-const hubAway = (): boolean => {
+export const hubAway = (): boolean => {
   const s = useLive.getState();
   return !s.hubConnected && !s.hubRefused && !DEMO && !isLocalTransport();
 };
-const savedInTime = (saving: Promise<boolean>): Promise<boolean | 'silent'> =>
+export const savedInTime = (saving: Promise<boolean>): Promise<boolean | 'silent'> =>
   Promise.race([saving, new Promise<'silent'>((r) => setTimeout(() => r('silent'), SAVE_MS))]);
 
 /** Said before anything is on the screen: what this computer does not have. */

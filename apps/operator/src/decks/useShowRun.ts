@@ -13,6 +13,7 @@ import {
   useShow,
 } from '../services/show.ts';
 import { useLive } from '../state/live.ts';
+import { endPractice } from './practice.ts';
 
 export type ShowRun = {
   running: boolean;
@@ -66,7 +67,8 @@ export function useShowRun(id: string, onEnd: (last: string | undefined) => void
     const ctl = controller();
     if (!ctl || ending.current) return;
     ending.current = true;
-    endShow(ctl);
+    if (where === 'practice') endPractice(ctl);
+    else endShow(ctl);
     onEnd(last.current);
   };
   const endRef = useRef(end);
@@ -115,5 +117,15 @@ export function useShowRun(id: string, onEnd: (last: string | undefined) => void
     };
   }, [running, here]);
 
-  return { running, deck, slides, slideId, slide, onScreen, clicks, made, end: () => endRef.current() };
+  return {
+    running,
+    deck,
+    slides,
+    slideId,
+    slide,
+    onScreen,
+    clicks,
+    made,
+    end: () => endRef.current(),
+  };
 }

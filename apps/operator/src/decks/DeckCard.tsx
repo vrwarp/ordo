@@ -34,6 +34,7 @@ import { homeListsNow, looksAtBooth } from './homeStore.ts';
 import { ask, shareDeck } from './dialogs.ts';
 import { downloadItems } from './download.ts';
 import { KeptTag } from './KeptTag.tsx';
+import { openPractice } from './practice.ts';
 import { presentItems, startPresenting } from './present.ts';
 import { editHash } from './route.ts';
 
@@ -147,7 +148,7 @@ export const DeckCard = memo(function DeckCard(props: {
               icon="moreHorizontal"
               align="right"
               items={[
-                ...presentItems(p.id),
+                ...presentItems(p.id, undefined, undefined, openPractice),
                 ...(app.keep?.(p.id) ?? []),
                 ...(props.menu
                   ? props.menu(p, locked)
@@ -163,8 +164,16 @@ export const DeckCard = memo(function DeckCard(props: {
 
 export const MARKS: Record<Mark, { icon: IconName; label: string; title: string }> = {
   private: { icon: 'lock', label: 'Private', title: 'Only you can open it' },
-  shared: { icon: 'users', label: 'Shared', title: 'Shared with people, a team or everyone' },
-  booth: { icon: 'monitor', label: 'Booth', title: 'Shared with Booth: it can be used in a service' },
+  shared: {
+    icon: 'users',
+    label: 'Shared',
+    title: 'Shared with people, a team or everyone',
+  },
+  booth: {
+    icon: 'monitor',
+    label: 'Booth',
+    title: 'Shared with Booth: it can be used in a service',
+  },
 };
 
 /** Whose it is when it is not mine, what I may only do with it, who has it, and where it is. */
@@ -223,7 +232,12 @@ export function deckItems(p: Presentation, access: ItemAccess, locked: boolean, 
         onSelect: () => void takeOut('deck', p.id),
       },
     ],
-    move: () => [{ label: 'Move…', onSelect: () => ask({ do: 'move', what: 'deck', id: p.id }) }],
+    move: () => [
+      {
+        label: 'Move…',
+        onSelect: () => ask({ do: 'move', what: 'deck', id: p.id }),
+      },
+    ],
     here: () => [
       {
         label: `Move to ${team}…`,
