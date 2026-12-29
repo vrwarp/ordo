@@ -94,6 +94,8 @@ export type BandNow = {
   live: BandLive;
   /** Somebody leads while a service runs: who followed them may stay. */
   led?: BandLive;
+  /** Without the hub: the computer that runs the service has not been heard of late, though others may be (FOLL-5). */
+  far?: true;
 };
 
 const byTime = (a: BandWord, b: BandWord) => a.c - b.c || (a.id < b.id ? -1 : 1);
@@ -236,7 +238,15 @@ export class BandRoom {
         ...(last ? { said: { by: last.by, item: last.item, what: whatOf(last.change), id: last.id } } : {}),
       },
       ...(runs && led ? { led } : {}),
+      ...(runs && this.far(at) ? { far: true as const } : {}),
     };
+  }
+
+  private far(at: number): boolean {
+    const dev = this.live?.dev;
+    // The hub says of itself whether it is there, to everyone who hears it.
+    if (!dev || dev === 'hub') return false;
+    return at - (this.crew.get(dev)?.heard ?? 0) > AWAY_MS;
   }
 
   /** The running service with what was said and is not part of it yet: everybody plays the new key at once. */

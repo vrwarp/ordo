@@ -2,7 +2,7 @@
  * The band's page on one iPad (design/44 §5): what lies on it, what was written on it and has not been sent, and what it
  * hears of the others. The page draws from here and never waits for the network.
  */
-import { ApiFailure, api, appHeaders, BandTalk, hubPath, setApiApp, setApiRoom } from '@ordo/client';
+import { ApiFailure, api, appHeaders, BandTalk, DEMO, hubPath, setApiApp, setApiRoom } from '@ordo/client';
 import {
   type BandBundle,
   type BandData,
@@ -592,7 +592,8 @@ export class Band {
       const p = this.planOf(live.plan);
       if (p) return p;
     }
-    return this.current()[0];
+    // The demo's sample service has no date: it is as old as the day it was made.
+    return this.current()[0] ?? (DEMO ? this.plans[0] : undefined);
   }
   planOf(id: string): BandPlan | undefined {
     const p = this.plans.find((x) => x.id === id);

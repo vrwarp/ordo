@@ -78,7 +78,7 @@ export function PdfPages(p: {
         if (m) {
           setTold(undefined);
           toPlace(m);
-        } else if (marks.length && id && how === 'band') setTold(id);
+        } else if (marks.length && id && (how === 'band' || i > 0)) setTold(id);
         else if (i === 0 && how === 'hand') scroll(0);
       },
       toSection: (id) => {

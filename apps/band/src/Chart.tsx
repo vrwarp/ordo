@@ -269,7 +269,7 @@ function OneSong(p: {
   const pdf: SongPdf | undefined =
     mine.open === 'chart'
       ? undefined
-      : (pdfs.find((x) => x.id === mine.open) ??
+      : (pdfs.find((x) => (x.first ?? x.id) === mine.open) ??
         (chords ? undefined : (pdfs.find((x) => sameKey(x.key, playKey)) ?? pdfs[0])));
   const [broken, setBroken] = useState(false);
   const paper = pdf && !broken ? pdf : undefined;
@@ -290,7 +290,8 @@ function OneSong(p: {
   const wasWith = useRef(withWho?.run);
   const [, redraw] = useState(0);
   const again = useCallback(() => redraw((n) => n + 1), []);
-  const heard = b.hubLive || (b.talk?.linked() ?? 0) > 0;
+  const heard =
+    b.hubLive || ((b.talk?.linked() ?? 0) > 0 && !(withWho && withWho.kind !== 'lead' && b.now.far));
   const [quiet, setQuiet] = useState(false);
   useEffect(() => {
     if (heard) return setQuiet(false);
@@ -538,7 +539,7 @@ function OneSong(p: {
       ? {
           cls: 'off',
           text: 'Not following',
-          small: b.net === 'offline' ? 'No network' : 'ordo is not in reach',
+          small: b.net === 'offline' || !navigator.onLine ? 'No network' : 'ordo is not in reach',
           act: () => setSheet('who'),
         }
       : withWho && b.shaky
@@ -989,7 +990,7 @@ function OneSong(p: {
         <Say id="earlier" acts={[['OK', () => setKnown(song!.rev)]]}>
           The service has the earlier version of this song. The chart here is the newer one.
         </Say>
-      ) : talkNow && quiet ? (
+      ) : talkNow && !b.hubLive && !quiet ? (
         <Say id="talk">The hub is away. Leave ordo open during the talk, and it goes on following.</Say>
       ) : null}
       {sheet === 'key' && (

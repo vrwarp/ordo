@@ -65,6 +65,20 @@ describe('the words of the band', () => {
     expect(r.now().live.said).toMatchObject({ by: 'leah', what: 'key' });
   });
 
+  it('say when the computer that runs the service is not heard, though others are', () => {
+    const r = new BandRoom();
+    r.hear([word('booth', 1, { k: 'here' }), word('booth', 2, { k: 'live', seq: 1, live: service() })], 1000);
+    r.hear([word('leah', 3, { k: 'here' })], 1000);
+    expect(r.now(4000).far).toBeUndefined();
+    r.hear([word('leah', 4, { k: 'here' })], 12_000);
+    expect(r.now(12_000).far).toBe(true);
+    r.hear([word('booth', 5, { k: 'here' })], 13_000);
+    expect(r.now(13_000).far).toBeUndefined();
+    // The hub says that itself.
+    r.hear([word('hub', 9, { k: 'live', seq: 9, live: service() })], 13_000);
+    expect(r.now(99_000).far).toBeUndefined();
+  });
+
   it('follow whoever counted further, and a computer that took over later', () => {
     const r = new BandRoom();
     const at = (seq: number, item: string) =>

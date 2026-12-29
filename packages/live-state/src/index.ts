@@ -392,7 +392,7 @@ function applyItemBand(s: LiveState, itemId: string, band: ItemBand | null): Liv
  */
 function playedNow(s: LiveState, at: number): LiveState {
   const cue = s.live === undefined ? undefined : s.cues[s.live];
-  if (!cue?.presentationId || s.rehearsal) return s;
+  if (!cue?.presentationId) return s;
   if (s.played?.some((p) => p.item === cue.itemId)) return s;
   return { ...s, played: [...(s.played ?? []), { item: cue.itemId, song: cue.presentationId, at }] };
 }

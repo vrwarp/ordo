@@ -909,3 +909,8 @@ label {
     animation-timing-function: steps(1);
   }
 }
+
+.checks li[data-lit] {
+  outline: 3px solid var(--hi, #f5c542);
+  outline-offset: -2px;
+}

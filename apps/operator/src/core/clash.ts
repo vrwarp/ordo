@@ -1,4 +1,8 @@
 import {
+  type BandClash,
+  chartColumns,
+  clashField,
+  clashValue,
   dressedSlide,
   type Media,
   mergePlaylists,
@@ -6,7 +10,10 @@ import {
   type PlaylistItem,
   type Presentation,
   type Section,
+  sectionChart,
+  type ShownLine,
   type Slide,
+  withMine,
 } from '@ordo/domain';
 import { mergeThreeWay } from '../views/editor/merge.ts';
 import type { SaveChange } from './waiting.ts';
@@ -32,6 +39,8 @@ export type Clash = {
   what: string;
   ours: ClashSide;
   theirs: ClashSide;
+  /** Of a plan: both set the same thing of a song for the band. */
+  band?: BandClash;
 };
 
 const ALL = '*';
@@ -48,7 +57,26 @@ export function mergeTheirs(
 ): { merged: Any; clashes: Clash[] } {
   if (what === 'media') return { merged: ours, clashes: [] };
   if (what === 'playlist') {
-    const { merged, lost } = mergePlaylists(base as Playlist, ours as Playlist, theirs as Playlist);
+    const { merged, lost, other, clashes } = mergePlaylists(
+      base as Playlist,
+      ours as Playlist,
+      theirs as Playlist,
+    );
+    if (clashes.length && !other)
+      return {
+        merged,
+        clashes: clashes.map((c) => {
+          const it = merged.items.find((x) => x.id === c.item);
+          return {
+            key: `band ${c.item} ${c.field}`,
+            level: 'presentation' as const,
+            what: `${it ? row(it) : 'A song'}: both set ${clashField(c)}`,
+            ours: { text: clashValue(c.mine) },
+            theirs: { text: clashValue(c.theirs) },
+            band: c,
+          };
+        }),
+      };
     return {
       merged,
       clashes: lost ? [allOf(ours, theirs, 'Both changed the same items, or their order', row)] : [],
@@ -83,6 +111,7 @@ export const allOf = (ours: Any, theirs: Any | undefined, what: string, row: Row
 
 /** `now`, the hub's, with ours in the place of this clash. `base`: what ours was made from. */
 export function withOurs(what: What, now: Any, ours: Any, base: Any | undefined, c: Clash): Any {
+  if (c.band) return withMine(now as Playlist, [c.band]);
   if (what === 'playlist' && base)
     return mergePlaylists(base as Playlist, now as Playlist, ours as Playlist).merged;
   if (what === 'presentation') return placed(now as Presentation, ours as Presentation, c);
@@ -102,9 +131,18 @@ function sideOf(x: Any, c: Place, row: Row): ClashSide {
 }
 const textOf = (s: Slide): string =>
   s.objects.flatMap((o) => (o.type === 'text' && o.text.trim() ? [o.text] : [])).join('\n');
+const withChords = (l: ShownLine): string =>
+  chartColumns(l)
+    .map((x) => `${x.chord ? `[${x.chord.c}]` : ''}${x.words}`)
+    .join('');
 /** What a deck has at a place that is no slide, in words; the names of its parts when it is all of it. */
 function wordsAt(p: Presentation, c: Place): string {
-  if (c.level === 'section') return p.sections.find((s) => s.id === c.key.split('.')[0])?.label ?? '';
+  if (c.level === 'section') {
+    const [id, field] = c.key.split('.');
+    const s = p.sections.find((x) => x.id === id);
+    // A chord is compared like a word (docs/prd/15 W32.i): it stands before its syllable.
+    return (field === 'chart' ? s && sectionChart(s).map(withChords).join('\n') : s?.label) ?? '';
+  }
   const at = c.key.split('.').reduce<unknown>((v, k) => (v as Record<string, unknown> | undefined)?.[k], p);
   if (typeof at === 'string' || typeof at === 'number') return String(at);
   return p.sections.map((s) => `${s.label}: ${s.slides.length}`).join('\n');

@@ -173,3 +173,8 @@
   inline-size: 8rem;
   border-color: var(--amber, #fbbf24);
 }
+
+.band-people li[data-lit] {
+  outline: 3px solid var(--accent, #f5c542);
+  outline-offset: 2px;
+}

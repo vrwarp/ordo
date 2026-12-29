@@ -1479,6 +1479,8 @@ export type PdfMark = z.infer<typeof PdfMark>;
  */
 export const SongPdf = z.object({
   id: Id,
+  /** The first one that this is a newer version of: who chose that one has this one. */
+  first: Id.optional().catch(undefined),
   name: name(),
   /** The key it is in; a PDF is shown as it is. */
   key: z.string().max(20).optional().catch(undefined),

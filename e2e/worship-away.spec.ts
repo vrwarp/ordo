@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
   BandWeek,
+  BOOTH,
   button,
   chart,
   dayOf,
@@ -18,6 +19,7 @@ import {
   setKey,
   shot,
   step,
+  strip,
   toSong,
 } from './bandweek.ts';
 import { CHROMIUM_ARGS } from './chromiumargs.ts';
@@ -167,6 +169,68 @@ test('W29 The connection goes; W15.h, W28.a, W30.g without the hub', async ({ br
       await expect(nowIn(leah)).toContainText('Verse 2', { timeout: 3000 });
     }).toPass({ timeout: 30_000 });
   });
+});
+
+test('W27.e The talk without the hub; W29.d Booth is loaded again; W29.i the spare goes on', async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const vic = w.admin;
+  const sermon = await w.ask<{ id: string }>(vic, 'POST', 'presentations', {
+    title: 'Sermon',
+    kind: 'slides',
+    meta: { tags: [] },
+    sections: [{ id: 's', label: '', short: '', slides: [{ id: 'one', objects: [], notes: '' }] }],
+    arrangements: [{ id: 'a', name: 'Default', sectionIds: ['s'] }],
+    archived: false,
+  });
+  const p = await w.plan('With a talk', ['well', { title: 'Sermon' }, 'fount']);
+  p.items[1] = { id: p.items[1]!.id, kind: 'presentation', presentationId: sermon.id };
+  await w.ask(vic, 'PUT', `playlists/${p.id}`, p);
+  const grace = await w.ipad(browser, 'Grace', 'Keys');
+  const spare = await w.signedIn(browser, 'Ruth', BOOTH, 'run');
+  await live(spare, 'With a talk');
+  await live(vic, 'With a talk');
+  await button(vic, 'Go live with this playlist').click();
+  await first(vic, 'It Is Well');
+  await openSet(grace, 'With a talk');
+  await openSong(grace, 'It Is Well');
+  await expect(pill(grace)).toContainText('With the band');
+  await linked(grace, 2);
+  w.hub.kill();
+  await step('W27.e', 'the talk, and no hub: ordo asks to be left open', async () => {
+    await expect(async () => {
+      await first(vic, 'Sermon');
+      await expect(chart(grace)).toHaveAttribute('data-song', 'Come, Thou Fount', { timeout: 3000 });
+    }).toPass({ timeout: 40_000 });
+    await expect(say(grace, 'talk')).toContainText('Leave ordo open during the talk', { timeout: 30_000 });
+    await shot(grace, 'W27.e');
+  });
+  await step(
+    'W29.d',
+    'Booth is loaded again without the hub: it comes back, and the iPad waits for it',
+    async () => {
+      await vic.reload();
+      await expect(strip(vic)).toBeVisible({ timeout: 40_000 });
+      await expect(pill(grace)).toContainText('Not following', { timeout: 30_000 });
+      await expect(chart(grace)).toHaveAttribute('data-song', 'Come, Thou Fount');
+      await shot(grace, 'W29.d');
+    },
+  );
+  await step(
+    'W29.i W32.h',
+    'the booth’s computer dies too: the spare goes on, and the iPad with it',
+    async () => {
+      await vic.goto('about:blank');
+      // It was open beside the first one, and runs the same service since the hub is gone.
+      await expect(strip(spare)).toBeVisible();
+      await first(spare, 'Come, Thou Fount');
+      await order(spare).nth(1).click();
+      await expect(pill(grace)).toContainText('With the band', { timeout: 20_000 });
+      await expect(nowIn(grace)).toContainText('Here I');
+      await shot(grace, 'W29.i');
+    },
+  );
 });
 
 test('W14.f The band alone where there is no hub; W32 a weekend without it', async ({ browser }) => {

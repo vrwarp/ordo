@@ -338,7 +338,11 @@ function CrewDialog({
         {crew.map((h) => {
           const behind = !!last && h.dev !== last.dev && (h.upTo ?? 0) < last.c;
           return (
-            <li key={h.dev} data-person={h.by}>
+            <li
+              key={h.dev}
+              data-person={h.by}
+              data-lit={(h.touchedAt && Date.now() - h.touchedAt < 8000) || undefined}
+            >
               <b>{h.by}</b>
               <span className="muted small grow">
                 {[h.instrument, h.follows ? 'follows' : 'turns alone', h.links ? '' : 'through the hub only']

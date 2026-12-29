@@ -84,6 +84,7 @@ export function SetPage(p: { plan: BandPlan; onOpen: (o: Open) => void; go: Go; 
           : 'Words only',
         song.pdfs?.length ? '' : 'bad',
       ]);
+    if (song.held) out.push(['PDF not for guests', '']);
     if (b.doc('mine', s.song)?.known) out.push(['I know this', 'me']);
     const last = b.played[s.song];
     if (!guest && !last) out.push(['New to us', '']);
@@ -136,6 +137,9 @@ export function SetPage(p: { plan: BandPlan; onOpen: (o: Open) => void; go: Go; 
       {b.net !== 'ok' && b.net !== 'start' && (
         <p className="net" role="status">
           {NET[b.net]}
+          {(b.net === 'offline' || b.net === 'nohub') &&
+            b.at &&
+            ` It is of ${when(b.at)}: there may be changes, and they come by themselves.`}
           {b.outbox.length + b.later.length > 0 &&
             ` ${b.outbox.length + b.later.length} of your changes are not sent yet.`}
         </p>
@@ -168,7 +172,8 @@ export function SetPage(p: { plan: BandPlan; onOpen: (o: Open) => void; go: Go; 
               </li>
             ) : it.kind === 'presentation' ? (
               <li key={it.id} className="bad">
-                A song that is not on this iPad yet
+                Not on this iPad: a song that was never fetched. Open ordo where there is a network, a phone’s
+                hotspot is enough
               </li>
             ) : null;
           const capo = b.doc('mine', s.song)?.capo;

@@ -84,10 +84,7 @@ export function AfterDialog({ plan, onClose }: { plan?: string; onClose: () => v
     const n = d.gone || d.who !== 'all' ? undefined : (dataOf(d, 'note') as BandNote | undefined);
     return n?.plan && plans.has(n.plan) ? [{ d, n }] : [];
   });
-  const none =
-    !wrong.length &&
-    !notes.length &&
-    !left.some((l) => openOf(l).length || (l.played.length && !l.rehearsal));
+  const none = !wrong.length && !notes.length && !left.some((l) => openOf(l).length || l.played.length);
 
   const row = (key: string, title: string, what: string, buttons: ReactNode) => (
     <li key={key} data-left={title}>
@@ -132,7 +129,7 @@ export function AfterDialog({ plan, onClose }: { plan?: string; onClose: () => v
       )}
       {left.map((l) => {
         const open = openOf(l);
-        if (!open.length && !(l.played.length && !l.rehearsal)) return null;
+        if (!open.length && !l.played.length) return null;
         return (
           <section key={l.id} className="after" data-after={l.rehearsal ? 'practice' : 'service'}>
             <div className="row wrap">

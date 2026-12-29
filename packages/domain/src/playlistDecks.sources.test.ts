@@ -14,6 +14,7 @@ const ALLOWED: Record<string, string> = {
   'packages/domain/src/playlistMerge.ts': 'looks for items that were decks and are loops now',
   // A loop has no songs in it: what the band plays are items of their own.
   'packages/domain/src/band.ts': 'wants the songs',
+  'apps/operator/src/state/playlistOutbox.ts': 'wants the songs',
   'packages/domain/src/bandDocs.ts': 'wants the songs',
   'packages/domain/src/bandLive.ts': 'wants the songs',
   'packages/live-state/src/index.ts': 'the key and note of a song (`item.band`)',

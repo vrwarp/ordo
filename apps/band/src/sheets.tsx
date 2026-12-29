@@ -655,7 +655,7 @@ export function ViewSheet(p: {
           value={mine.open ?? ''}
           of={[
             ['chart', 'Chord chart'] as const,
-            ...pdfs.map((x) => [x.id, `${x.name}${x.key ? ` (${x.key})` : ''}`] as const),
+            ...pdfs.map((x) => [x.first ?? x.id, `${x.name}${x.key ? ` (${x.key})` : ''}`] as const),
           ]}
           onPick={(open) => b.write('mine', p.s.song, { ...mine, open })}
         />

@@ -384,6 +384,7 @@ export function Sets(p: { onBack: () => void; onSet: (id: string) => void }) {
           {dayText(x.serviceDate)} · {b.songsOf(x).length} songs
         </small>
       </div>
+      {b.lacks(x) > 0 && <span className="chip bad">Not all on this iPad</span>}
       <button type="button" className="bt" onClick={() => p.onSet(x.id)}>
         Open
       </button>
@@ -496,6 +497,7 @@ export function Find(p: { onBack: () => void; onOpen: (o: Open) => void }) {
 }
 
 /** Which devices have this set (BAND-1): not when anybody practised, and not how long. */
+const lit = (at: number | undefined) => !!at && Date.now() - at < 8000;
 export function Crew(p: { plan: BandPlan; onBack: () => void }) {
   const b = useBand();
   const { got, error } = useAsk<BandDevice[]>(BAND_ROUTES.devices);
@@ -518,6 +520,12 @@ export function Crew(p: { plan: BandPlan; onBack: () => void }) {
       });
   return (
     <Page title="Who has it" sub="Devices that opened this set" onBack={p.onBack}>
+      <p className="row">
+        <button type="button" className="bt" onClick={() => b.talk?.here(true)}>
+          Which one is this?
+        </button>
+        <small>Its line lights up here, on every iPad and in Booth.</small>
+      </p>
       {error && <p>{error} These are in reach now:</p>}
       <ul className="checks">
         {[...rows.values()].map((d) => {
@@ -525,7 +533,7 @@ export function Crew(p: { plan: BandPlan; onBack: () => void }) {
           const now = here.find((h) => h.dev === d.id);
           const behind = now && last && (now.upTo ?? 0) < last.c;
           return (
-            <li key={d.id}>
+            <li key={d.id} data-lit={lit(now?.touchedAt) || undefined}>
               <div>
                 <strong>
                   {d.name}

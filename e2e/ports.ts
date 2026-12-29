@@ -595,6 +595,24 @@ export const PORT_TABLE = {
     spec: 'worship-away.spec.ts',
     what: '0 hub, 1 the pretend Google',
   },
+  'worship-late': {
+    offset: 145,
+    count: 2,
+    spec: 'worship-late.spec.ts',
+    what: '0 hub, 1 the pretend Google',
+  },
+  'worship-booth': {
+    offset: 147,
+    count: 2,
+    spec: 'worship-booth.spec.ts',
+    what: '0 hub, 1 the pretend Google',
+  },
+  'worship-rest': {
+    offset: 149,
+    count: 2,
+    spec: 'worship-rest.spec.ts',
+    what: '0 hub, 1 the pretend Google',
+  },
   'guest-decks': { offset: 767, count: 1, spec: 'guest-decks.spec.ts', what: 'hub' },
 } as const satisfies Record<string, Row>;
 

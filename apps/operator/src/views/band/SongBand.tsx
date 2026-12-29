@@ -26,6 +26,7 @@ import { NumberField, SegmentedControl, Select, TextField } from '../../componen
 import { Icon } from '../../components/Icons.tsx';
 import { SongChart } from '../../components/SongChart.tsx';
 import { errorText, toast } from '../../state/toasts.ts';
+import { refreshBand } from '../../services/band.ts';
 import { useBand } from '../../state/band.ts';
 import { ChartEditor, editSections } from './ChartEditor.tsx';
 import { BandSectionForm } from './SongForBand.tsx';
@@ -212,12 +213,15 @@ function Pdfs({
       try {
         const got = await upload<BandPaper>(BAND_ROUTES.files, form);
         const was = all.find((x) => x.id === instead.current);
+        // Somebody may have moved a mark on an iPad since this page asked.
+        if (was) await refreshBand();
         const doc =
           was && useBand.getState().docs.find((d) => !d.gone && d.kind === 'marks' && d.id === was.id);
         const marks = (doc && dataOf(doc, 'marks')?.marks) ?? was?.marks;
         onChange((list) => {
           const made: SongPdf = {
             id: newId(),
+            ...(was ? { first: was.first ?? was.id } : {}),
             name: was?.name ?? name,
             ...got,
             key: got.key ?? was?.key,

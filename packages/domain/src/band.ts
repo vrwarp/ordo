@@ -45,6 +45,8 @@ export type BandSong = {
   /** Its own orders, the first one the usual. */
   orders: { id: string; name: string; sections: string[] }[];
   pdfs?: SongPdf[];
+  /** It has PDFs, and a guest does not get them (GUEST-2). */
+  held?: true;
   links?: SongLink[];
   variants?: SongVariant[];
   /** `wordsPrint` now, where it has a PDF to be compared with. */

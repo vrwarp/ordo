@@ -5,6 +5,27 @@ import { same } from './jsonEqual.ts';
 
 /** Both set the same thing of a song for the band; `merged` has `theirs`, and either can be taken (prd/16 CO-1). */
 export type BandClash = { item: string; field: keyof ItemBand; mine: unknown; theirs: unknown };
+const FIELD: Partial<Record<BandClash['field'], string>> = {
+  key: 'the key',
+  tempo: 'the tempo',
+  note: 'the note',
+  leader: 'who leads',
+};
+/** What both set, and to what, as people say it. */
+export const clashField = (c: BandClash): string => FIELD[c.field] ?? 'something for the band';
+export const clashValue = (v: unknown): string =>
+  v === undefined ? 'nothing' : typeof v === 'string' || typeof v === 'number' ? String(v) : 'something else';
+/** The plan with `mine` where both set the same thing for the band. */
+export const withMine = (p: Playlist, clashes: readonly BandClash[]): Playlist => ({
+  ...p,
+  items: p.items.map((it) => {
+    const mine = clashes.filter((c) => c.item === it.id);
+    return mine.length && it.kind === 'presentation'
+      ? { ...it, band: { ...it.band, ...Object.fromEntries(mine.map((c) => [c.field, c.mine])) } }
+      : it;
+  }),
+});
+
 /** `other`: something was lost beside the clashes. */
 export type Merged = { merged: Playlist; lost: boolean; clashes: BandClash[]; other: boolean };
 

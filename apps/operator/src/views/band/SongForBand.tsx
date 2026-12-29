@@ -208,7 +208,7 @@ export function SongForBand({
               <button
                 type="button"
                 className="small ghost"
-                style={{ alignSelf: 'flex-start' }}
+                style={{ alignSelf: 'flex-start', whiteSpace: 'normal', textAlign: 'left', height: 'auto' }}
                 onClick={() => setAdding(true)}
               >
                 + A section only the band sees

@@ -173,9 +173,10 @@ export class BandStore {
         )
         .run(service, s?.playlist_id ?? '', s?.name ?? '', at, r.rehearsal ? 1 : 0, JSON.stringify(r));
       const add = this.db.prepare(
-        `INSERT OR IGNORE INTO band_played (service_id, item, song, title, key, at) VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT OR IGNORE INTO band_played (service_id, item, song, title, key, at, gone) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       );
-      for (const p of r.played) add.run(service, p.item, p.song, p.title, p.key ?? null, Math.round(p.at));
+      for (const p of r.played)
+        add.run(service, p.item, p.song, p.title, p.key ?? null, Math.round(p.at), r.rehearsal ? 1 : 0);
       this.bump();
     });
   }

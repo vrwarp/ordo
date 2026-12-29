@@ -155,7 +155,10 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
       // Nothing but that set (GUEST-2), and its PDFs only where whoever gave the code said so.
       all = all
         .filter((s) => named.has(s.id))
-        .map(({ links: _l, pdfs, ...s }) => ({ ...s, ...(c.code?.pdfs && pdfs ? { pdfs } : {}) }));
+        .map(({ links: _l, pdfs, ...s }) => ({
+          ...s,
+          ...(!pdfs?.length ? {} : c.code?.pdfs ? { pdfs } : { held: true as const }),
+        }));
       docs = docs.filter((d) => {
         const x = (d.data ?? {}) as { song?: string; plan?: string };
         if (d.who === 'me' || d.gone || d.kind === 'house') return true;

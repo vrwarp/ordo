@@ -254,7 +254,8 @@ export function bandRecordOf(s: LiveState, was: Pick<Playlist, 'items'> | undefi
   const old = new Map((was?.items ?? []).map((it) => [it.id, it]));
   return {
     ...(s.rehearsal ? { rehearsal: true as const } : {}),
-    played: (s.rehearsal ? [] : (s.played ?? [])).flatMap((p) => {
+    // Of a rehearsal as well: it counts if somebody says that it was the service after all (REH-4).
+    played: (s.played ?? []).flatMap((p) => {
       const it = items.get(p.item) ?? old.get(p.item);
       const own = it?.kind === 'presentation' ? it.band?.key : undefined;
       // The hub has read no deck for this: whoever keeps the record knows the song (`playedSongs`).

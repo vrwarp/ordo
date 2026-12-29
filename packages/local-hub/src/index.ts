@@ -55,6 +55,7 @@ import { sha256Blob } from '@ordo/importers/sha256.ts';
 import { clipKey } from '@ordo/pptx-scene/media.ts';
 import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import { initialState } from '@ordo/live-state';
+import { bandAnswer } from './band.ts';
 import { answersAway, AWAY_CAPABILITIES } from './away.ts';
 import { faceOfFile } from '@ordo/importers/fonts/face.ts';
 import { importAgain, NOTHING_KEPT, type Pro7Kept, withFolder, withoutFolder } from './pro7.ts';
@@ -997,6 +998,11 @@ export async function handle(req: Request): Promise<Res> {
               prerender: { state: 'off' },
             } satisfies HubCapabilities),
       );
+
+    // ---- the band's page (design/44)
+    const band = env.away ? undefined : await bandAnswer({ library, save, getDoc, putDoc }, m, seg, req);
+    if (band) return band;
+    if (seg[0] === 'band') return notInDemo('This');
 
     // ---- the reset button
 

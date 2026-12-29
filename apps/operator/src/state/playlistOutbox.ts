@@ -4,7 +4,7 @@ import { ACCOUNT_CODES } from '@ordo/protocol';
 import { create } from 'zustand';
 import { same } from '../lib/jsonEqual.ts';
 import { type LeftOutItem, leftOutItems } from '../lib/leftOut.ts';
-import { type BandClash, mergePlaylists } from '@ordo/domain';
+import { type BandClash, clashField, clashValue, mergePlaylists, withMine } from '@ordo/domain';
 import { addSent, sentToKeep } from '../lib/sent.ts';
 import { journalPut, journalRemove } from './draftJournal.ts';
 import { upsertLocal, useLibrary } from './library.ts';
@@ -181,6 +181,22 @@ function saveAsked(id: string): Promise<boolean> {
   return flushPlaylist(id);
 }
 
+const noNetwork = (e: unknown): boolean =>
+  e instanceof ApiFailure ? e.status === 0 && e.code === 'network' : e instanceof TypeError;
+/** What had no connection is sent again by itself: when the network is back, and now and then until it is. */
+const AGAIN_MS = 5000;
+function saveLater(id: string): void {
+  const go = () => {
+    clearTimeout(t);
+    globalThis.removeEventListener?.('online', go);
+    if (timers.get(id) === t) timers.delete(id);
+    if (usePlaylistOutbox.getState().entries[id]?.status === 'error') void flushPlaylist(id);
+  };
+  const t = setTimeout(go, AGAIN_MS);
+  timers.set(id, t);
+  globalThis.addEventListener?.('online', go);
+}
+
 /** A save is put together with another computer's at most this many times. */
 const MAX_MERGES = 3;
 
@@ -290,7 +306,12 @@ export async function flushPlaylist(id: string, merges = 0): Promise<boolean> {
           );
         }
       } else {
-        toast(`Could not save the playlist: ${errorText(e)}`, 'error');
+        if (noNetwork(e)) {
+          // Said once: it goes by itself (docs/prd/15 W1.f).
+          if (cur.status !== 'error')
+            toast('No connection. The playlist is saved as soon as there is one: go on.', 'warn');
+          saveLater(id);
+        } else toast(`Could not save the playlist: ${errorText(e)}`, 'error');
       }
       const after = usePlaylistOutbox.getState().entries[id];
       if (after) {
@@ -348,13 +369,6 @@ function putTogether(
   return { again: true, lost, other, clashes, ...(ours || (lost && !other) ? {} : { words }) };
 }
 
-const said = (v: unknown): string =>
-  v === undefined ? 'nothing' : typeof v === 'string' ? `“${v}”` : 'something else';
-const FIELD: Partial<Record<BandClash['field'], string>> = {
-  key: 'the key',
-  note: 'the note',
-  leader: 'who leads',
-};
 /** Both set the same thing for the band: both read it, and either can be taken with one press (prd/16 CO-1). */
 function tellClashes(saved: Playlist, clashes: readonly BandClash[]): void {
   const title = (item: string) => {
@@ -364,22 +378,13 @@ function tellClashes(saved: Playlist, clashes: readonly BandClash[]): void {
   };
   const words = clashes.map(
     (c) =>
-      `${title(c.item)}: you set ${FIELD[c.field] ?? 'something'} to ${said(c.mine)}, and somebody else to ${said(c.theirs)}.`,
+      `${title(c.item)}: you set ${clashField(c)} to “${clashValue(c.mine)}”, and somebody else to “${clashValue(c.theirs)}”.`,
   );
   toast(`${words.join(' ')} Theirs is there now.`, 'warn', 30_000, {
     label: 'Take mine',
     run: () =>
-      updatePlaylistDraft(
-        useLibrary.getState().data.playlists.find((p) => p.id === saved.id) ?? saved,
-        (p) => ({
-          ...p,
-          items: p.items.map((it) => {
-            const mine = clashes.filter((c) => c.item === it.id);
-            return mine.length && it.kind === 'presentation'
-              ? { ...it, band: { ...it.band, ...Object.fromEntries(mine.map((c) => [c.field, c.mine])) } }
-              : it;
-          }),
-        }),
+      updatePlaylistDraft(useLibrary.getState().data.playlists.find((p) => p.id === saved.id) ?? saved, (p) =>
+        withMine(p, clashes),
       ),
   });
 }
