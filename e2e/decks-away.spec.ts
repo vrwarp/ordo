@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startPretendGoogle } from '../apps/hub/test/pretend-google.ts';
 import { DEFAULT_LYRIC_STYLE } from '../packages/domain/src/defaults.ts';
+import { closeContextsAfterEach } from './contexts.ts';
 import { portOf } from './ports.ts';
 import { ffmpeg } from './pptxdecks.ts';
 import { type Laptop, pause, png, SHOTS, Venue } from './venue.ts';
@@ -15,6 +16,7 @@ import { type Laptop, pause, png, SHOTS, Venue } from './venue.ts';
  * each one shows).
  */
 test.setTimeout(240_000);
+closeContextsAfterEach(test);
 
 const MARIA = { sub: 'sub-maria', email: 'maria@example.org', name: 'Maria' };
 const TALK = 'Lake retreat: Still waters';
