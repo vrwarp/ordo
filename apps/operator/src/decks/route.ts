@@ -10,6 +10,7 @@ export type DecksRoute =
   | { name: 'import' }
   | { name: 'copyright' }
   | { name: 'present'; id: string }
+  | { name: 'practice'; id: string }
   | { name: 'print'; id: string }
   /** People, teams and the history of access, for admins (design/34 §4.1). */
   | { name: 'people'; tab: 'people' | 'teams' | 'history' };
@@ -29,9 +30,14 @@ export function parseDecksRoute(hash: string): DecksRoute {
     });
   if (head === 'edit' && a) return { name: 'edit', id: a };
   if (head === 'present' && a) return { name: 'present', id: a };
+  if (head === 'practice' && a) return { name: 'practice', id: a };
   if (head === 'print' && a) return { name: 'print', id: a };
   if (head === 'import' || (head === 'library' && a === 'import')) return { name: 'import' };
-  if (head === 'people') return { name: 'people', tab: a === 'teams' || a === 'history' ? a : 'people' };
+  if (head === 'people')
+    return {
+      name: 'people',
+      tab: a === 'teams' || a === 'history' ? a : 'people',
+    };
   if (head === 'copyright') return { name: 'copyright' };
   return { name: 'home' };
 }
@@ -57,6 +63,7 @@ export const isPairHash = (hash: string): boolean => /^#\/pair(?:$|[/?])/.test(h
 
 export const editHash = (id: string) => `#/edit/${encodeURIComponent(id)}`;
 export const printHash = (id: string) => `#/print/${encodeURIComponent(id)}`;
+export const practiceHash = (id: string) => `#/practice/${encodeURIComponent(id)}`;
 export const presentHash = (id: string) => `#/present/${encodeURIComponent(id)}`;
 
 function subscribe(fn: () => void): () => void {

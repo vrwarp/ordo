@@ -2147,3 +2147,123 @@ footer:has(> .look-note) {
   width: 100%;
   margin: 0 0 12px;
 }
+
+/* Practice (prd/11 J10) */
+.decks-onair.practicing {
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+}
+.practice-clock {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.practice-clock .row {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.practice-clock .total {
+  font-size: 32px;
+  font-weight: 600;
+}
+.practice-clock[data-paused] :is(.total, .paused) {
+  color: var(--amber-fg);
+}
+.practice-clock .left {
+  font-size: 20px;
+  font-weight: 600;
+}
+.practice-clock button,
+.practice-page :is(button, .btn) {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+.practice-page {
+  height: 100%;
+  overflow: auto;
+  padding: 32px 24px;
+}
+.practice-page h1 {
+  margin: 0;
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+.practice-page p {
+  margin: 0;
+}
+.practice-page .row {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.practice-ready,
+.practice-result {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 760px;
+  margin: 0 auto;
+  font-size: 16px;
+}
+.practice-ready {
+  max-width: 480px;
+}
+.practice-ready input {
+  width: 110px;
+  min-height: 44px;
+  font-size: 20px;
+}
+:is(.practice-page, .practice-clock) :is(.wrong, .over) {
+  color: var(--red);
+}
+.practice-total {
+  font-size: 56px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.practice-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.practice-rows li {
+  display: grid;
+  grid-template-columns: 120px 76px minmax(0, 1fr) 70px auto;
+  align-items: center;
+  gap: 14px;
+}
+.practice-rows .bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--bg2);
+}
+.practice-rows .bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--fg2);
+}
+.practice-rows .time {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.practice-rows .longest .time {
+  font-weight: 700;
+}
+.practice-rows .longest .bar i {
+  background: #d97706;
+}
+@media (max-width: 600px) {
+  .practice-rows li {
+    grid-template-columns: 90px minmax(0, 1fr) 60px auto;
+  }
+  .practice-rows .bar {
+    display: none;
+  }
+}

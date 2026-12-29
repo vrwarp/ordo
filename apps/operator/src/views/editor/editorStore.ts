@@ -555,6 +555,24 @@ export function openPresentation(p: Presentation): void {
   });
 }
 
+/** The deck is on this slide when the editor is opened on it, whether it is loaded already or not. */
+export function openAtSlide(id: string, slideId: string): void {
+  if (useEditor.getState().id === id) {
+    selectSlide(slideId);
+    return;
+  }
+  uiMemory.set(id, { ui: uiMemory.get(id)?.ui ?? { ...DEFAULT_EDITOR_UI }, slideId });
+  const parked = sessions.get(id);
+  if (parked && getSlide(parked.draft, slideId))
+    Object.assign(parked, {
+      slideId,
+      objectId: undefined,
+      objectIds: [],
+      cell: undefined,
+      cellRange: undefined,
+    });
+}
+
 export async function loadPresentation(id: string, fallback?: Presentation): Promise<void> {
   wantedPresentationId = id;
   const unsaved = () => useEditor.getState().id === id && useEditor.getState().dirty;

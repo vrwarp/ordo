@@ -73,7 +73,7 @@ of the product refuses it). None of them works from end to end.
 | J7  | A deck arrives late                        | Guest speaker, booth       | Blocked | D                                     |
 | J8  | Start a deck and build it with layouts     | Speaker                    | Partly  | A                                     |
 | J9  | My PowerPoint behaves as it did            | Speaker                    | Partly  | C                                     |
-| J10 | Rehearse without taking the screens        | Speaker                    | Blocked | C                                     |
+| J10 | Practice without taking the screens        | Speaker                    | Built   | C                                     |
 | J11 | Work on a deck together                    | Speaker, collaborator      | Partly  | A, B (comments, links)                |
 | J12 | Hand the deck out                          | Speaker, collaborator      | Blocked | A (PDF), C (handouts), B (PowerPoint) |
 | J13 | Present away from the church               | Room leader, guest speaker | Built   | A, C (offline), B (deck file)         |
@@ -302,24 +302,96 @@ sound in place with a click or an automatic start, and lists what it approximate
 - Transitions and animations play as in the file, click for click (design/36). Morph and the showy ones become a crossfade; motion paths and most emphasis effects do not move, but keep their click;
   hyperlinks are not imported as links.
 
-### J10. Rehearse without taking the screens
+### J10. Practice without taking the screens
 
-**Who and when.** The speaker, at home or in the office the day before, on a laptop or an iPad.
+In the app this is **Practice**. Booth's "Rehearse" ([prd/16](16-charts.md), REH-1) is something else: the band and the booth run a whole
+playlist in the room. Two features with one name would confuse anyone who uses both apps.
 
-**The journey.**
+**Who and when.** The speaker, alone, at home or in the office the day before, on a laptop or an iPad.
 
-1. Rehearse opens the presenter view with a timer.
-2. The speaker steps through the deck. At the end: the total time and the time on each slide, and a
-   choice to keep those as the slides' timings.
-3. No screen at the venue changes, nothing is locked, and nobody else notices.
+**In all of them.** Practice opens on this device only: no audience window, nothing sent to the venue, nothing locked. The speaker sees
+the presenter view (J2): this slide, what comes next, the notes. Slides wait for the speaker, even those with a time of their own;
+otherwise nobody could practice taking longer. Whoever can open a deck can practice it. Phones are left out for now, as for presenting.
 
-**Done when.** A rehearsal runs on an iPad with the edit PIN while a service is live at the venue.
+| #     | Journey                           | The question it answers                 |
+| ----- | --------------------------------- | --------------------------------------- |
+| J10.1 | Fit my talk into the time I have  | "I have 25 minutes. Am I over?"         |
+| J10.2 | Find where the time goes          | "Which part do I cut?"                  |
+| J10.3 | Get interrupted and carry on      | "The phone rang. Do I have to redo it?" |
+| J10.4 | Do better than last time          | "Am I faster than yesterday?"           |
+| J10.5 | Make the deck run at my pace      | "Can the slides turn by themselves?"    |
+| J10.6 | Practice while church is going on | "Will anyone see this?"                 |
 
-**Today.** The only way to run a deck is Go live, and a hub has one live service. Go live from a desktop
-Chrome signed in with the operate PIN, wherever it is, takes the venue's live state and locks the deck; the
-edit PIN, and an iPad, Safari or Firefox with either PIN (the edit profile), cannot go live at all
-(design/15 "The edit profile"). The Previews page steps through the slides under each look and has no
-notes, next slide or timer.
+#### J10.1 Fit my talk into the time I have
+
+1. The speaker picks Practice from the Present menu, in the editor or on a deck's card. A start page asks "How long do you have?" An empty
+   answer is fine. The deck's last answer is filled in.
+2. Start. The first slide and its notes are up and the clock runs from zero, not from when the page opened.
+3. They speak and step through with a clicker, the keys or a touch. With a target, the time left is beside the clock. Past the target it says
+   by how much, in red, and nothing else happens: no sound, no stop.
+4. End practice shows the total, and how far over or under the target it was.
+
+**Done when.** A speaker with 25 minutes knows, after one run, whether the talk fits and by how much it misses.
+
+#### J10.2 Find where the time goes
+
+1. The end page lists the slides that were shown, in deck order, each with its picture and its time. The longest stand out.
+2. A slide shown twice has one row with both visits added up. Slides never shown, or only passed in under a second, are counted in one line.
+3. "Edit" on a row opens the editor on that slide.
+
+**Done when.** From the end page, the slide that took the longest is one click away from being edited.
+
+#### J10.3 Get interrupted and carry on
+
+1. Pause stops the clock, and the page says so for as long as it lasts. Slides can still be looked through; that costs no time. Resume goes on.
+2. Start over sets everything to zero on the first slide.
+3. A page that is reloaded, or that an iPad threw away, comes back on the same slide with the times so far, paused. The time it was gone is not
+   counted.
+4. The screen does not go dark while practicing, where the browser allows that.
+
+**Done when.** A phone call in the middle costs no more than two touches, and the total is the time spent speaking.
+
+#### J10.4 Do better than last time
+
+1. When a deck was practiced before on this device, the end page says how the total compares: "1:20 shorter than last time".
+2. The start page shows when that was and how long it took.
+
+The last run through the whole deck stays on this device, as times only, for the person who made it. Nobody else is told that somebody practices, or how
+long they take.
+
+**Done when.** The speaker sees whether the cuts helped without having written anything down.
+
+#### J10.5 Make the deck run at my pace
+
+1. On the end page: "Use these times in the deck…". It says what that does, and asks: every slide that was shown moves on by itself after the
+   time it took, in every show from Decks and in loops.
+2. After a yes, each slide's "Moves on after" is what was measured. Slides that were not shown keep what they had. It is one version in the
+   deck's history, so it can be taken back.
+3. It is never the main button, and whoever may only view the deck does not get it: a deck that turns by itself is wrong for most talks.
+
+**Done when.** A photo sequence with a spoken text runs by itself at the speed it was practiced, and nobody gets such a deck by accident.
+
+#### J10.6 Practice while church is going on
+
+1. A service is live at the venue with this same deck in it. The speaker for the evening practices at home.
+2. The venue's slide stays where it is, no screen is added, the booth sees nothing new, and the deck can still be edited by others.
+3. A deck kept on the computer can be practiced without the internet ([design/43](../design/43-decks-without-the-internet.md)).
+
+**Done when.** With a service live, a whole practice leaves the venue's live state exactly as it was.
+
+**What goes wrong**
+
+| What goes wrong                               | How it shows                                              | The way back                                                                   |
+| --------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| The speaker thinks people can see it          | "Only you can see this", for as long as the practice runs | -                                                                              |
+| Forgot to resume after a pause                | "Paused" takes the place of the running clock, in amber   | Resume. The time in between is not made up                                     |
+| Ended by mistake on slide 3                   | The end page says how many slides were not shown          | "Practice again". Only a run through every slide is remembered as the last one |
+| Presses Present in the middle of a practice   | The show starts; the practice is over                     | The show matters more, so nothing asks                                         |
+| The deck was changed by a co-author meanwhile | The practice stays with the deck as it began              | The next practice has the new one                                              |
+
+**Built (2026-12-29)**, with one browser test for each journey (`e2e/decks-practice.spec.ts`). Not yet tried on a real iPad.
+
+**Not in it.** Recording the voice, a practice shared with somebody, a history of more than one run, practicing on a phone.
 
 ### J11. Work on a deck together
 
@@ -340,7 +412,7 @@ reviewer who has no PIN for the library has read and commented on it.
 **Today (Decks).** Saves by itself, slide locks with Ask and Take over, both versions kept after a lost connection,
 comments with answers, a link to look or to comment ([ADR 0022](../adr/0022-links-to-one-deck.md)), and sharing with
 people and teams to view or to edit. Missing: a link that edits without an account, and names for versions. On a phone a link shows
-every slide; Decks itself opens no deck there yet ([prd/10](10-mobile.md)).
+every slide, and Decks opens a deck to change its words, photos and order ([prd/10](10-mobile.md)).
 
 ## Afterward and elsewhere
 

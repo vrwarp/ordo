@@ -13,7 +13,7 @@ Packages and apps involved:
 
 Status: phases A and B are built (2026-12-24; §4.1, §4.2), without their gates: no trial with two people, no external scan,
 no check in PowerPoint itself. Phase E is built (2026-12-25; §4.8), also without its gate. Of phase C, W7
-and most of W9 are built; shows without the internet (W8) are built ([design/43](43-decks-without-the-internet.md)); so is "Download the original"; left are Rehearse and handouts (W9). Of phase D, adding a
+and most of W9 are built; shows without the internet (W8) are built ([design/43](43-decks-without-the-internet.md)); so is "Download the original file"; so is Practice; left are handouts (W9). Of phase D, adding a
 deck to a service (from Booth) and saving and importing during one ([design/39](39-rooms-and-versions.md)) and taking the result into it
 ([design/42](42-running-without-the-hub.md) step 7) are built; left is "The speaker drives" (W10). §4.9 has the order. The journeys J1 to J23 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
@@ -281,10 +281,17 @@ prevents loss, so a lock that fails never costs work.
 - **Reveal on import.** _Done in 0.30.0._ PowerPoint paragraph builds become progressive slides at import, each step
   recorded so a re-import does not double them.
 - **Timed decks.** _Done in 0.30.0._ "Use slide timings" lets a `slides` deck advance by itself and stop at the end.
-- **Rehearse.** The presenter view with a timer and no audience window: total time and time per slide. Works on
-  an iPad. It can offer to keep the times as each slide's "Moves on after", which every deck has since design/37.
+- **Practice** (called Rehearse in earlier drafts; Booth has a Rehearse of its own). _Built (2026-12-29)._ The presenter view with a clock
+  and no audience window, for the journeys J10.1 to J10.6 of [prd/11](../prd/11-presenting-decks.md).
+  - It is a show in everything but the window (`practiceShow`, `services/show.ts`): the same engine, keys, clicks, reload and sign-out.
+    Nothing goes to the hub.
+  - It runs a copy of the deck without the slides' own times, so every slide waits for the speaker.
+  - The clock is a pure module (`decks/practiceTimes.ts`). It starts with the first slide, adds up second visits, and stands while paused.
+    The run so far is in the tab's storage, so a page that is loaded again goes on, paused.
+  - The last whole run and the target of 50 decks stay on the device, as times under the person's scope and the deck's id.
+  - "Use these times in the deck" is one ordinary save, so Version history takes it back.
 - **Handouts** (three or six slides to a page).
-- **Download the original.** _Built (2026-12-29)._ An imported deck gives back its PowerPoint or PDF file byte for byte, under the deck's name
+- **Download the original file.** _Built (2026-12-29)._ An imported deck gives back its PowerPoint or PDF file byte for byte, under the deck's name
   and with the ending that kind of file needs (the hub keeps a show, a template and a macro deck as "pptx"; PowerPoint wants the right one).
   Offered to whoever may change the deck, since the file can have slides deleted before the deck was shown to others. The hub itself
   answers anyone who sees the deck, as for every file a deck names, and a copy keeps its source. A guest's browser keeps no original.
@@ -672,19 +679,33 @@ do Clear all, Logo and the end; a slide that turns by itself does not. A click w
 - **Media and fonts** the held slide needs stay in the show's copy even when the new deck has them no longer.
 - Services are not updated this way: it is a show's only, and what a service may change about itself waits while a slide is held.
 
-### 4.9 What is left, and in which order (2026-12-28, at 0.41.0)
+### 4.9 What is left, and in which order (2026-12-29)
 
-1. **What 0.40.0 opened to guests** (drop-off links, edit passes, codes for another computer) was reviewed on 2026-12-28; the rules are
-   in design/34 §6. Phase B's gate still asks for a look by somebody else. A guest's slides can be looked at before they
-   are accepted (`SubmissionReview`). Its pictures come
-   with it (2026-12-29); clips do not, nor what stands in the deck's own layouts.
-2. **Shows without the internet** (W8). _Built (2026-12-29)_: [design/43](43-decks-without-the-internet.md), with its journeys as tests.
-3. **Download the original** (W9). _Built (2026-12-29)._
-4. **Rehearse** (W9).
-5. **Handouts** (W9).
-6. **The speaker drives** (W10). The largest; after rooms have carried a real Sunday.
+**To build:**
 
-Beside these, by hand and not by code: design/42 §7 on the laptop that goes along, and the gates of phases A, B and E.
+1. **Handouts** (W9, J12). Three or six slides to a page, from the print page that is there.
+2. **The speaker drives** (W10, J5). Still the largest, and still after rooms have carried a real Sunday. Nearer than it was, since the band's
+   page ([design/44](44-the-bands-page.md)) has built parts of it:
+   - a device that comes in with a code for one plan (`band_codes`), and a stream beside the screens' socket (`/band/live`);
+   - a word that a device says and whoever runs the service makes part of it, with the hub or without (design/44 §4). That is "the booth
+     computer decides". A band's guest may say nothing to everybody, so a speaker needs a code of a kind of its own;
+   - the speaker's timer: an item's stage timer ([design/16](16-stage-display.md)) is what the presenter view should show.
+   - What stays: iPads listen and do not command (ADR 0038, point 5). This changes that for one item, and needs its decision record.
+
+**Being built elsewhere:** present on a TV with Google Cast from Decks (a draft pull request, off by default, not yet tried as a feature on a
+real Chromecast). It is not part of the phases here.
+
+**Smaller, when someone misses it:** clips and layouts of a guest's deck come along when it is accepted (its pictures do since 2026-12-29);
+editable slides in the PowerPoint export; separate pictures of the slides (J12); names for versions (J11).
+
+**By hand, and not by code.** Much was built in December that no real room has tried. These come before more of the same:
+
+- the band's page on the band's own iPads: every ⚑ of [prd/16](../prd/16-charts.md#what-the-ipads-may-change), and three real songs imported and
+  compared by eye (design/45), before the band moves its songs;
+- a kept deck on a trip with a projector ([design/43](43-decks-without-the-internet.md)), and design/42 §7 on the laptop that goes along;
+- the gates of phases A, B and E. Phase B's asks for a look at guests' access by somebody else; ours was on 2026-12-28 (design/34 §6).
+
+**Done since the last list:** shows without the internet (W8), "Download the original file" (W9), a guest's pictures, Practice (W9).
 
 ## 5. What changes for Booth
 

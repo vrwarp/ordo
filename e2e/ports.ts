@@ -619,6 +619,7 @@ export const PORT_TABLE = {
     spec: 'worship-rest.spec.ts',
     what: '0 hub, 1 the pretend Google, 2 the pretend push service',
   },
+  'decks-practice': { offset: 152, count: 1, spec: 'decks-practice.spec.ts', what: 'hub' },
   'pro7-music': { offset: 768, count: 1, spec: 'pro7-music.spec.ts', what: 'hub' },
   'guest-decks': { offset: 935, count: 2, spec: 'guest-decks.spec.ts', what: 'hub' },
   'decks-away': {

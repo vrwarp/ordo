@@ -18,11 +18,13 @@ import type { Controller } from './controller.ts';
 
 /** Where the audience's picture opens: another screen, over this page and filling its screen, or a window for a call. */
 export type ShowWhere = 'other' | 'here' | 'window';
+/** `practice`: nowhere, a run for the speaker alone (prd/11 J10). */
+type ShownWhere = ShowWhere | 'practice';
 
 export type ShowState = {
   /** The deck being presented. */
   deckId?: string;
-  where?: ShowWhere;
+  where?: ShownWhere;
   /** The audience's window was closed while the show runs. */
   windowClosed: boolean;
   /** When it began, by this computer's clock; the audience's window may have been opened again since. */
@@ -30,7 +32,10 @@ export type ShowState = {
   /** The number of a slide being typed. */
   typed: string;
 };
-export const useShow = create<ShowState>(() => ({ windowClosed: false, typed: '' }));
+export const useShow = create<ShowState>(() => ({
+  windowClosed: false,
+  typed: '',
+}));
 
 let audience: { id: string; win: Window } | undefined;
 let watch: ReturnType<typeof setInterval> | undefined;
@@ -45,7 +50,12 @@ let over: Promise<unknown> = Promise.resolve();
 export async function showScreens(): Promise<ScreenInfo[]> {
   const w = window as unknown as {
     getScreenDetails?: () => Promise<{
-      screens: (Screen & { label: string; left: number; top: number; isPrimary: boolean })[];
+      screens: (Screen & {
+        label: string;
+        left: number;
+        top: number;
+        isPrimary: boolean;
+      })[];
       currentScreen: { left: number; top: number };
     }>;
   };
@@ -94,7 +104,9 @@ function storedStill(): boolean {
   }
 }
 /** This computer shows generated backgrounds as stills (a weak laptop). */
-export const useStillBackgrounds = create<{ on: boolean }>(() => ({ on: storedStill() }));
+export const useStillBackgrounds = create<{ on: boolean }>(() => ({
+  on: storedStill(),
+}));
 export function setStillBackgrounds(on: boolean): void {
   useStillBackgrounds.setState({ on });
   try {
@@ -186,7 +198,7 @@ function attach(ctl: Controller, id: string, win: Window): void {
 /** Remembers the show for a reload, with whose it is: it goes on for them only, and ends when they sign out. */
 function mark(
   ctl: Controller,
-  v: { id: string; deckId: string; where: ShowWhere; startedAt?: number } | undefined,
+  v: { id: string; deckId: string; where: ShownWhere; startedAt?: number } | undefined,
 ): void {
   // Not who is signed in now: the window is opened again also after the sign-in ended.
   const scope = pageScope();
@@ -226,7 +238,13 @@ export function present(
   if (useShow.getState().deckId) endShow(ctl);
   const s = window.screen as Screen & { availLeft?: number; availTop?: number };
   const at = screens ?? [
-    { label: 'This screen', left: s.availLeft ?? 0, top: s.availTop ?? 0, width: s.width, height: s.height },
+    {
+      label: 'This screen',
+      left: s.availLeft ?? 0,
+      top: s.availTop ?? 0,
+      width: s.width,
+      height: s.height,
+    },
   ];
   const id = `show-${newId()}`;
   const win = openWindow(id, where, at);
@@ -239,10 +257,31 @@ export function present(
   return true;
 }
 
+/** Run a deck without anywhere for an audience to see it. It is a show in everything else: its keys, a reload, signing out. */
+export function practiceShow(ctl: Controller, deck: Presentation): boolean {
+  if (ctl.role !== 'edit') return false;
+  if (useShow.getState().deckId) endShow(ctl);
+  const startedAt = Date.now();
+  mark(ctl, {
+    id: `show-${newId()}`,
+    deckId: deck.id,
+    where: 'practice',
+    startedAt,
+  });
+  useShow.setState({
+    deckId: deck.id,
+    where: 'practice',
+    windowClosed: false,
+    startedAt,
+  });
+  ctl.startShow(deck.id, undefined, false, deck);
+  return true;
+}
+
 /** Open the audience's window again after it was closed (in a click). */
 export function reopen(ctl: Controller, screens: ScreenInfo[]): boolean {
   const { deckId, where, startedAt } = useShow.getState();
-  if (!deckId || !where) return false;
+  if (!deckId || !where || where === 'practice') return false;
   if (audience) ctl.core.detachWindow(audience.id);
   const id = `show-${newId()}`;
   const win = openWindow(id, where, screens);
@@ -293,7 +332,12 @@ export function endShow(ctl: Controller): void {
   }
   mark(ctl, undefined);
   forgetNumber();
-  useShow.setState({ deckId: undefined, where: undefined, windowClosed: false, startedAt: undefined });
+  useShow.setState({
+    deckId: undefined,
+    where: undefined,
+    windowClosed: false,
+    startedAt: undefined,
+  });
 }
 
 /**
@@ -301,7 +345,15 @@ export function endShow(ctl: Controller): void {
  * not navigate it. A window that is gone can be opened again from the presenter view.
  */
 export function resumeShow(ctl: Controller): void {
-  let m: { id?: string; deckId?: string; where?: ShowWhere; scope?: string; startedAt?: number } | undefined;
+  let m:
+    | {
+        id?: string;
+        deckId?: string;
+        where?: ShownWhere;
+        scope?: string;
+        startedAt?: number;
+      }
+    | undefined;
   try {
     m = JSON.parse(sessionStorage.getItem(SHOW_MARK) ?? 'null') ?? undefined;
   } catch {
@@ -310,7 +362,8 @@ export function resumeShow(ctl: Controller): void {
   if (!m?.id || !m.deckId || useShow.getState().deckId) return;
   const show = { id: m.id, scope: m.scope ?? '' };
   // On this screen the slides went with the page, and so did full screen: the show is over.
-  if (m.where === 'here') {
+  const practice = m.where === 'practice';
+  if (m.where === 'here' || (practice && show.scope !== pageScope())) {
     ctl.endShow();
     tellShows({ id: show.id });
     mark(ctl, undefined);
@@ -324,11 +377,12 @@ export function resumeShow(ctl: Controller): void {
     useShow.setState({
       deckId: m.deckId,
       where: m.where ?? 'here',
-      windowClosed: true,
+      windowClosed: !practice,
       startedAt: m.startedAt,
     });
     runs(ctl, show);
   }
+  if (practice) return;
   let win: Window | null = null;
   try {
     win = window.open('', `ordo-out-${m.id}`);
@@ -434,7 +488,12 @@ export function showLinks(areas: readonly LinkArea[]): void {
 export function listenToWindow(ctl: Controller, onEnd: () => void): () => void {
   const fn = (ev: MessageEvent) => {
     if (!audience || ev.source !== audience.win || ev.origin !== location.origin) return;
-    const d = ev.data as { t?: string; action?: string; link?: unknown; key?: unknown } | null;
+    const d = ev.data as {
+      t?: string;
+      action?: string;
+      link?: unknown;
+      key?: unknown;
+    } | null;
     if (d?.t !== 'ordo.show') return;
     if (typeof d.key === 'string' && typeNumber(ctl, d.key)) return;
     if (d.action === 'end') onEnd();
