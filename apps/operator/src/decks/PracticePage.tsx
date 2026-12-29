@@ -4,7 +4,7 @@ import { useMediaLookup, useVisible } from '../hooks.ts';
 import { accessTo, mayEdit } from '../lib/access.ts';
 import { useShow } from '../services/show.ts';
 import { useLibrary } from '../state/library.ts';
-import { selectSlide } from '../views/editor/editorStore.ts';
+import { openAtSlide } from '../views/editor/editorStore.ts';
 import { beginPractice, keepTimes, type PracticeResult, remembered, usePractice } from './practice.ts';
 import { readTarget, type SlideRow, summary, writeTarget } from './practiceTimes.ts';
 import { PresenterView, ShownSlide } from './PresenterView.tsx';
@@ -197,8 +197,8 @@ function Row(props: {
         type="button"
         aria-label={`${editable ? 'Edit' : 'Open'} slide ${row.n}`}
         onClick={() => {
+          openAtSlide(deck.id, slide.id);
           location.hash = editHash(deck.id);
-          setTimeout(() => selectSlide(slide.id), 0);
         }}
       >
         {editable ? 'Edit' : 'Open'}

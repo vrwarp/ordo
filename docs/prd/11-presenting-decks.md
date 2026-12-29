@@ -73,7 +73,7 @@ of the product refuses it). None of them works from end to end.
 | J7  | A deck arrives late                        | Guest speaker, booth       | Blocked | D                                     |
 | J8  | Start a deck and build it with layouts     | Speaker                    | Partly  | A                                     |
 | J9  | My PowerPoint behaves as it did            | Speaker                    | Partly  | C                                     |
-| J10 | Practice without taking the screens        | Speaker                    | Blocked | C                                     |
+| J10 | Practice without taking the screens        | Speaker                    | Built   | C                                     |
 | J11 | Work on a deck together                    | Speaker, collaborator      | Partly  | A, B (comments, links)                |
 | J12 | Hand the deck out                          | Speaker, collaborator      | Blocked | A (PDF), C (handouts), B (PowerPoint) |
 | J13 | Present away from the church               | Room leader, guest speaker | Built   | A, C (offline), B (deck file)         |
@@ -388,6 +388,8 @@ long they take.
 | Ended by mistake on slide 3                   | The end page says how many slides were not shown          | "Practice again". Only a run through every slide is remembered as the last one |
 | Presses Present in the middle of a practice   | The show starts; the practice is over                     | The show matters more, so nothing asks                                         |
 | The deck was changed by a co-author meanwhile | The practice stays with the deck as it began              | The next practice has the new one                                              |
+
+**Built (2026-12-29)**, with one browser test for each journey (`e2e/decks-practice.spec.ts`). Not yet tried on a real iPad.
 
 **Not in it.** Recording the voice, a practice shared with somebody, a history of more than one run, practicing on a phone.
 

@@ -395,7 +395,7 @@ export function SongSlideTools({ slide, readOnly }: { slide: Slide; readOnly: bo
   );
 }
 
-/** How long the slide is shown where the deck plays by itself: in a loop of a playlist, or presented on repeat. */
+/** How long the slide is shown before it moves on by itself: in a loop, and in every show from Decks (design/37 §2). */
 function SlideTime({ slide, readOnly }: { slide: Slide; readOnly: boolean }) {
   const set = (durationMs: number | undefined) =>
     change((q) =>
@@ -407,14 +407,17 @@ function SlideTime({ slide, readOnly }: { slide: Slide; readOnly: boolean }) {
   const own = slide.durationMs !== undefined;
   return (
     <div className="col" style={{ gap: 6 }} data-slide-time>
-      <label className="check" title="By hand, a slide stays until you go on">
+      <label
+        className="check"
+        title="The slide moves on after this time in loops, and when the deck is presented from Decks. Without it, a loop uses its own time and a show waits for you."
+      >
         <input
           type="checkbox"
           checked={own}
           disabled={readOnly}
           onChange={(e) => set(e.target.checked ? LOOP_DEFAULT_MS : undefined)}
         />
-        A time of its own in a loop
+        Set how long this slide stays up
       </label>
       {own && (
         <NumberField

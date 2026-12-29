@@ -10,7 +10,7 @@ import { reopen, showScreens, slideCount, useShow } from '../services/show.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
-import { selectSlide } from '../views/editor/editorStore.ts';
+import { openAtSlide } from '../views/editor/editorStore.ts';
 import { PracticeBar } from './PracticeClock.tsx';
 import { startPresenting } from './present.ts';
 import {
@@ -129,8 +129,8 @@ export function PresenterView({ id }: { id: string }) {
       return;
     }
     // Back in the editor, on the slide shown last.
+    if (last) openAtSlide(id, last);
     location.hash = editHash(id);
-    if (last) setTimeout(() => selectSlide(last), 0);
   });
   // After Update show, what that slide is in the newer deck.
   const newer = slides.find((s) => s.id === slideId);

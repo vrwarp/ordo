@@ -13,7 +13,7 @@ Packages and apps involved:
 
 Status: phases A and B are built (2026-12-24; §4.1, §4.2), without their gates: no trial with two people, no external scan,
 no check in PowerPoint itself. Phase E is built (2026-12-25; §4.8), also without its gate. Of phase C, W7
-and most of W9 are built; shows without the internet (W8) are built ([design/43](43-decks-without-the-internet.md)); so is "Download the original file"; left are Practice and handouts (W9). Of phase D, adding a
+and most of W9 are built; shows without the internet (W8) are built ([design/43](43-decks-without-the-internet.md)); so is "Download the original file"; so is Practice; left are handouts (W9). Of phase D, adding a
 deck to a service (from Booth) and saving and importing during one ([design/39](39-rooms-and-versions.md)) and taking the result into it
 ([design/42](42-running-without-the-hub.md) step 7) are built; left is "The speaker drives" (W10). §4.9 has the order. The journeys J1 to J23 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
@@ -281,8 +281,15 @@ prevents loss, so a lock that fails never costs work.
 - **Reveal on import.** _Done in 0.30.0._ PowerPoint paragraph builds become progressive slides at import, each step
   recorded so a re-import does not double them.
 - **Timed decks.** _Done in 0.30.0._ "Use slide timings" lets a `slides` deck advance by itself and stop at the end.
-- **Practice** (called Rehearse in earlier drafts; Booth has a Rehearse of its own). The presenter view with a clock and no audience
-  window. Its journeys are J10.1 to J10.6.
+- **Practice** (called Rehearse in earlier drafts; Booth has a Rehearse of its own). _Built (2026-12-29)._ The presenter view with a clock
+  and no audience window, for the journeys J10.1 to J10.6 of [prd/11](../prd/11-presenting-decks.md).
+  - It is a show in everything but the window (`practiceShow`, `services/show.ts`): the same engine, keys, clicks, reload and sign-out.
+    Nothing goes to the hub.
+  - It runs a copy of the deck without the slides' own times, so every slide waits for the speaker.
+  - The clock is a pure module (`decks/practiceTimes.ts`). It starts with the first slide, adds up second visits, and stands while paused.
+    The run so far is in the tab's storage, so a page that is loaded again goes on, paused.
+  - The last whole run and the target of 50 decks stay on the device, as times under the person's scope and the deck's id.
+  - "Use these times in the deck" is one ordinary save, so Version history takes it back.
 - **Handouts** (three or six slides to a page).
 - **Download the original file.** _Built (2026-12-29)._ An imported deck gives back its PowerPoint or PDF file byte for byte, under the deck's name
   and with the ending that kind of file needs (the hub keeps a show, a template and a macro deck as "pptx"; PowerPoint wants the right one).
@@ -676,9 +683,8 @@ do Clear all, Logo and the end; a slide that turns by itself does not. A click w
 
 **To build:**
 
-1. **Practice** (W9, J10.1 to J10.6). Being built.
-2. **Handouts** (W9, J12). Three or six slides to a page, from the print page that is there.
-3. **The speaker drives** (W10, J5). Still the largest, and still after rooms have carried a real Sunday. Nearer than it was, since the band's
+1. **Handouts** (W9, J12). Three or six slides to a page, from the print page that is there.
+2. **The speaker drives** (W10, J5). Still the largest, and still after rooms have carried a real Sunday. Nearer than it was, since the band's
    page ([design/44](44-the-bands-page.md)) has built parts of it:
    - a device that comes in with a code for one plan (`band_codes`), and a stream beside the screens' socket (`/band/live`);
    - a word that a device says and whoever runs the service makes part of it, with the hub or without (design/44 §4). That is "the booth
@@ -699,7 +705,7 @@ editable slides in the PowerPoint export; separate pictures of the slides (J12);
 - a kept deck on a trip with a projector ([design/43](43-decks-without-the-internet.md)), and design/42 §7 on the laptop that goes along;
 - the gates of phases A, B and E. Phase B's asks for a look at guests' access by somebody else; ours was on 2026-12-28 (design/34 §6).
 
-**Done since the last list:** shows without the internet (W8), "Download the original file" (W9), a guest's pictures.
+**Done since the last list:** shows without the internet (W8), "Download the original file" (W9), a guest's pictures, Practice (W9).
 
 ## 5. What changes for Booth
 

@@ -2257,7 +2257,7 @@ footer:has(> .look-note) {
   font-weight: 700;
 }
 .practice-rows .longest .bar i {
-  background: var(--amber-fg);
+  background: #d97706;
 }
 @media (max-width: 600px) {
   .practice-rows li {
