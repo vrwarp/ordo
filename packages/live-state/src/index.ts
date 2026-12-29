@@ -879,6 +879,10 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
     const { off: _o, ...rest } = place;
     out.music = { ...s.music, [cue.itemId]: rest };
   }
+  const act = cue.music ?? (prevCue?.itemId !== cue.itemId ? cue.itemMusic : undefined);
+  if (act && 'fade' in act) {
+    if (out.audio.content) out = fadeOut(out, at);
+  } else if (act) out.audio = listStarts(out, act.play, index, at);
   // The newer version of the slide on air (**Update show**) comes with the clicks already made.
   const made = s.held && index === s.live ? Math.min(s.step?.n ?? 0, cue.clicks ?? 0) : 0;
   if (cue.clicks !== undefined) out.step = { n: made, at: made ? 0 : at };
@@ -1020,6 +1024,7 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
         const empty = <T>(l: LayerState<T>): LayerState<T> => (l.content ? { content: null, at, seq } : l);
         return {
           ...countdownUp(out, cue.backgroundMediaId, at),
+          audio: cueAudio(out, cue, index, at),
           props: { ...out.props, logo: false, countdownTimerId: undefined, at, seq },
           layers: {
             ...out.layers,
@@ -1128,7 +1133,7 @@ function slideAudioLayer(
   const a = audio.content;
   if (!sound) {
     // Music carried on into this item: a video of the item had it wait.
-    return a?.waits && inSoundRange(a, index) ? { content: goesOn(a, at), at, seq } : audio;
+    return a?.waits && (a.list || inSoundRange(a, index)) ? { content: goesOn(a, at), at, seq } : audio;
   }
   if (
     a?.slideOwned &&
@@ -1170,7 +1175,35 @@ function cueAudio(out: LiveState, cue: Cue, index: number, at: number): LayerSta
   return slideAudioLayer(out.audio, cue, index, at, out.seq, music ? placed(out, cue, at) : {});
 }
 
-// ---- a loop's music (design/41) ----
+// ---- music (design/41) ----
+
+/** The music playlist a slide or an item starts as cue `index` goes live; one that plays already plays on. */
+function listStarts(s: LiveState, id: string, index: number, at: number): LayerState<AudioContent> {
+  const a = s.audio.content;
+  if (a?.list === id && a.state !== 'ended') return s.audio;
+  const list = s.resolved?.playlist.music?.find((l) => l.id === id);
+  const mediaId = list && songAt(list, 0, s.seq);
+  if (!mediaId) return s.audio;
+  const several = list.songs.length > 1;
+  return {
+    content: {
+      cueIndex: index,
+      mediaId,
+      loop: !several,
+      state: 'playing',
+      startedAt: at,
+      positionMs: 0,
+      list: id,
+      ...(several ? { song: 0, seed: s.seq } : {}),
+    },
+    at,
+    seq: s.seq,
+  };
+}
+
+/** The songs of the music that plays. */
+const songsOf = (s: LiveState, a: AudioContent) =>
+  a.list ? s.resolved?.playlist.music?.find((l) => l.id === a.list) : loopOfMusic(s, a)?.music;
 
 const isMusic = (a: AudioContent | null): a is AudioContent & { fromCue: number } => a?.fromCue !== undefined;
 
@@ -1203,7 +1236,7 @@ function placed(s: LiveState, cue: Cue, at: number): Partial<AudioContent> {
 
 /** The song after the one that plays; under a video that has the music wait, it waits at its beginning. */
 function nextSong(s: LiveState, a: AudioContent, at: number): LayerState<AudioContent> {
-  const list = loopOfMusic(s, a)?.music;
+  const list = songsOf(s, a);
   const song = (a.song ?? 0) + 1;
   const mediaId = (list && songAt(list, song, a.seed ?? 0)) ?? a.mediaId;
   const waits = a.waits && a.state === 'paused';
@@ -1286,11 +1319,22 @@ export function songDue(s: LiveState): { dueAt: number; cueIndex: number; starte
     : null;
 }
 
-/** What the pages say of the music that plays, or that somebody faded out. Undefined: the sound is not a loop's music. */
+/** What the pages say of the music that plays, or that somebody faded out of its loop. Undefined: the sound is not music. */
 export function musicNow(
   s: LiveState,
 ): { itemId: string; list?: string; mediaId: string; next?: string; faded?: true; waits?: true } | undefined {
   const a = s.audio.content;
+  if (a?.list) {
+    const list = songsOf(s, a);
+    const next = list && a.song !== undefined ? songAt(list, a.song + 1, a.seed ?? 0) : undefined;
+    return {
+      itemId: s.cues[a.cueIndex]?.itemId ?? '',
+      ...(list ? { list: list.name } : {}),
+      mediaId: a.mediaId,
+      ...(next ? { next } : {}),
+      ...(a.waits ? { waits: true as const } : {}),
+    };
+  }
   const faded = musicFaded(s);
   const item = isMusic(a)
     ? loopOfMusic(s, a)
@@ -1313,10 +1357,10 @@ export function musicNow(
 const inSoundRange = (a: AudioContent, index: number): boolean =>
   index >= (a.fromCue ?? a.cueIndex) && index <= (a.untilCue ?? a.cueIndex);
 
-/** The loop's music as a video with sound begins (`Cue.holdsMusic`): it waits, and goes on with the next entry. */
+/** Music as a video with sound begins (`Cue.holdsMusic`): it waits, and goes on with what comes next. */
 function musicWaits(audio: LayerState<AudioContent>, at: number, seq: number): LayerState<AudioContent> {
   const a = audio.content;
-  if (a?.fromCue === undefined || a.state !== 'playing') return audio;
+  if (!a || (a.fromCue === undefined && !a.list) || a.state !== 'playing') return audio;
   return {
     content: { ...a, state: 'paused', positionMs: Math.max(0, at - a.startedAt), waits: true },
     at,

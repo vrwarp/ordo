@@ -213,3 +213,78 @@ it('one song goes on by itself, and is found where it was too', () => {
   expect(run(s, go(0, 9000)).audio.content).toMatchObject({ mediaId: 'one', loop: true, startedAt: 5000 });
   expect(songDue(run(s, go(0, 9000)))).toBeNull();
 });
+
+describe('music that a slide or an item starts', () => {
+  const starts = (id: string, play = 'M', mediaId = 'pic') =>
+    ({ id, kind: 'media', mediaId, onShow: { music: { play } } }) as PlaylistItem;
+  const fades = (id: string) =>
+    ({ id, kind: 'media', mediaId: 'pic', onShow: { music: { fade: true } } }) as PlaylistItem;
+  const one = { ...list(), id: 'N', name: 'One song', songs: [{ id: 'x', mediaId: 'own' }] };
+  const service = (items: PlaylistItem[], manifestId = 'm', lists = [list(), one]) => {
+    const r = resolved(items, manifestId);
+    return { ...r, playlist: { ...r.playlist, music: lists } } as ResolvedPlaylist;
+  };
+  const on = (...items: PlaylistItem[]) =>
+    reduce(initialState(), { k: 'goLive', resolved: service(items), at: 1 } as LiveEvent);
+
+  it('goes on under what follows, one song after the other, until something fades it', () => {
+    let s = run(on(starts('a'), pic('b'), pic('c'), fades('d')), go(0, 1000), go(1, 5000));
+    expect(s.audio.content).toMatchObject({ list: 'M', mediaId: 'one', state: 'playing', startedAt: 1000 });
+    expect(songDue(s)?.dueAt).toBe(61_000 + SONG_GRACE_MS);
+    s = run(s, ended(s, 61_000), go(2, 62_000));
+    expect(playing(s)).toBe('two');
+    expect(musicNow(s)).toMatchObject({ list: 'Christmas', mediaId: 'two', next: 'three' });
+    s = run(s, go(3, 70_000));
+    expect(s.audio).toMatchObject({ content: null, at: 70_000 });
+    expect(musicNow(s)).toBeUndefined();
+  });
+  it('going to it again while it plays does not start it over', () => {
+    const s = run(on(starts('a'), starts('b')), go(0, 1000));
+    expect(run(s, go(1, 9000)).audio).toEqual(s.audio);
+    expect(run(s, go(1, 9000), go(0, 9500)).audio).toEqual(s.audio);
+  });
+  it('another playlist takes its place, and one song alone goes round', () => {
+    const s = run(on(starts('a'), starts('b', 'N')), go(0, 1000), go(1, 9000));
+    expect(s.audio.content).toMatchObject({ list: 'N', mediaId: 'own', loop: true, startedAt: 9000 });
+    expect(s.audio.content).not.toHaveProperty('song');
+    expect(songDue(s)).toBeNull();
+  });
+  it('waits for a video with sound, and goes on after it', () => {
+    let s = run(on(starts('a'), pic('v', 'film'), pic('c')), go(0, 1000), go(1, 6000));
+    expect(s.audio.content).toMatchObject({ state: 'paused', waits: true, positionMs: 5000 });
+    s = run(s, go(2, 26_000));
+    expect(s.audio.content).toMatchObject({ state: 'playing', startedAt: 21_000 });
+    // Started by the video itself, it waits from the start.
+    s = run(on(starts('v', 'M', 'film'), pic('c')), go(0, 1000));
+    expect(s.audio.content).toMatchObject({ list: 'M', state: 'paused', waits: true, positionMs: 0 });
+  });
+  it('gives way to a loop with music of its own', () => {
+    const s = run(
+      on(starts('a'), loop({ music: { ...list(), songs: [{ id: 'q', mediaId: 'four' }] } })),
+      go(0, 1),
+      go(1, 9),
+    );
+    expect(s.audio.content).toMatchObject({ mediaId: 'four', fromCue: 1 });
+  });
+  it('Clear slide leaves it, Fade out and Next song work on it', () => {
+    const s = run(on(starts('a'), pic('b')), go(0, 1000));
+    expect(playing(run(s, { k: 'clear', layer: 'slide', at: 2000 } as LiveEvent))).toBe('one');
+    expect(playing(run(s, next(2000)))).toBe('two');
+    expect(run(s, { k: 'audio.stop', at: 2000 }, go(1, 3000)).audio.content).toBeNull();
+  });
+  it('a slide that fades the music of its loop keeps it out until the loop is left', () => {
+    const r = service([loop(), pic('z')]);
+    const s0 = reduce(initialState(), { k: 'goLive', resolved: r, at: 1 } as LiveEvent);
+    s0.cues[1] = { ...s0.cues[1]!, music: { fade: true }, holdsMusic: undefined } as never;
+    const s = run(s0, go(0, 1000), go(1, 2000), go(2, 3000));
+    expect(s.audio.content).toBeNull();
+    expect(musicFaded(s)).toBeTruthy();
+  });
+  it('an update of the show does not stop it, also when the item that started it is gone', () => {
+    const s = run(on(starts('a'), pic('b'), pic('c')), go(0, 1000), go(2, 2000));
+    const at = (r: ResolvedPlaylist) =>
+      run(s, { k: 'goLive', keep: true, resolved: r, at: 5000 } as unknown as LiveEvent);
+    for (const items of [[pic('b'), pic('c')], [pic('n'), starts('a'), pic('c')], [pic('c')]])
+      expect(at(service(items, 'm2')).audio.content).toMatchObject({ mediaId: 'one', startedAt: 1000 });
+  });
+});

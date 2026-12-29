@@ -162,3 +162,95 @@ describe('what is not ready', () => {
     expect(MusicPlaylist.parse({ id: 'x', name: 'Christmas' }).songs).toEqual([]);
   });
 });
+
+describe('music that a slide or an item starts', () => {
+  const deck = (onShow: object, more = {}) => ({
+    id: 'D',
+    rev: 1,
+    title: 'Prayer',
+    kind: 'slides',
+    meta: { tags: [] },
+    sections: [
+      {
+        id: 's',
+        label: 'A',
+        slides: [
+          { id: 'one', objects: [] },
+          { id: 'two', objects: [], onShow, ...more },
+        ],
+      },
+    ],
+    arrangements: [],
+  });
+  const item = { id: 'i', kind: 'presentation', presentationId: 'D' };
+  const goDeck = (
+    d: object,
+    lists: MusicPlaylist[],
+    items: unknown[] = [item],
+    lib: Record<string, Media> = {},
+  ) =>
+    resolvePlaylist(
+      {
+        playlist: withMusic(playlist(items), lists),
+        presentation: () => d,
+        media: (id) => lib[id] ?? media(id),
+        fonts: () => [],
+        looks: [],
+        general: DEFAULT_GENERAL,
+      } satisfies GoLiveInputs,
+      'P',
+      { digest: (p) => p.join('|') },
+    );
+  const other = { ...list(1), id: 'N', name: 'Not used' };
+
+  it('takes only the playlists that are started, with their songs and the files of these', () => {
+    const resolved = goDeck(deck({ music: { play: 'M' } }), [list(2), other]);
+    const degraded = resolved.degraded ?? [];
+    expect(resolved.playlist.music).toEqual([list(2)]);
+    expect(resolved.files.map((f) => f.hash).sort()).toEqual(['song0', 'song1']);
+    expect(degraded).toEqual([]);
+    const cues = expandCues(resolved);
+    expect(cues.map((c) => c.music)).toEqual([undefined, { play: 'M' }]);
+  });
+  it('a service that starts none has none', () => {
+    expect(goDeck(deck({ music: { fade: true } }), [list(2)]).playlist).not.toHaveProperty('music');
+  });
+  it('an item starts it on whichever of its slides it is entered', () => {
+    const resolved = goDeck(deck({}), [list(1)], [{ ...item, onShow: { music: { play: 'M' } } }]);
+    expect(expandCues(resolved).map((c) => c.itemMusic)).toEqual([{ play: 'M' }, { play: 'M' }]);
+  });
+  it('one that was deleted is said at Go live, and starts nothing', () => {
+    const resolved = goDeck(deck({ music: { play: 'gone' } }), [other]);
+    const degraded = resolved.degraded ?? [];
+    expect(degraded).toEqual([
+      expect.objectContaining({ cueIndex: 1, reason: expect.stringContaining('was deleted') }),
+    ]);
+    expect(expandCues(resolved)[1]).not.toHaveProperty('music');
+  });
+  it('a song that is not ready is left out, and the others play', () => {
+    const resolved = goDeck(deck({ music: { play: 'M' } }), [list(2)], [item], {
+      song0: media('song0', { state: 'processing' }),
+    });
+    const degraded = resolved.degraded ?? [];
+    expect(resolved.playlist.music![0]!.songs.map((s) => s.mediaId)).toEqual(['song1']);
+    expect(degraded[0]!.reason).toContain('Pre & Post Christmas');
+  });
+  it('comes in place of the slide\u2019s own sound', () => {
+    const resolved = goDeck(
+      deck({ music: { play: 'M' } }, { audio: { mediaId: 'song9', start: 'auto', slides: 1 } }),
+      [list(1)],
+    );
+    expect(expandCues(resolved)[1]).not.toHaveProperty('slideAudio');
+  });
+  it('is part of what Ready? looks at', () => {
+    const at = (music: MusicPlaylist[]) =>
+      planReadiness(playlist([item]), {
+        presentation: () => deck({ music: { play: 'M' } }) as never,
+        media,
+        music,
+      });
+    expect(at([])).toEqual([{ level: 'check', itemId: 'i', what: 'music_gone' }]);
+    expect(at([list(0)])).toEqual([{ level: 'check', itemId: 'i', what: 'music_empty' }]);
+    expect(at([list(2)])).toEqual([]);
+  });
+});

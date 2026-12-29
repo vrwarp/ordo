@@ -36,6 +36,7 @@ import {
   MidiTriggerPicker,
   shouldShowMidiUi,
 } from '../../components/MidiTriggerPicker.tsx';
+import { MusicOnShowSelect, useMusicOnShow } from '../../components/MusicOnShow.tsx';
 import { authoringArrangement } from '../../lib/arrangement.ts';
 import { deckLink, isShared } from '../../lib/access.ts';
 import { COUNTDOWN_CORNERS, COUNTDOWN_PRESETS, isTimeOfDay } from '../../lib/countdownStyle.ts';
@@ -301,6 +302,9 @@ export function ItemSettings(props: {
   /** The small countdown whose full-screen ones are listed. */
   const [filling, setFilling] = useState<string>();
 
+  const starts = 'onShow' in it ? it.onShow : undefined;
+  const musicShown = useMusicOnShow(starts);
+
   if (it.id !== prevId) {
     setPrevId(it.id);
     setEditing(null);
@@ -323,6 +327,28 @@ export function ItemSettings(props: {
       </div>
     </PropertyRow>
   );
+
+  /** `it` is an item that can start music. */
+  const music = (x: Extract<PlaylistItem, { kind: 'presentation' | 'media' | 'timer' }>) =>
+    musicShown && (
+      <PropertyRow
+        label="Music"
+        hint={
+          x.onShow?.music && 'play' in x.onShow.music
+            ? 'It plays on after this item, until something fades it out.'
+            : 'As this item starts.'
+        }
+      >
+        <MusicOnShowSelect
+          value={x.onShow}
+          disabled={props.disabled}
+          onChange={(onShow) => {
+            const { onShow: _o, ...rest } = x;
+            props.onChange(onShow ? { ...rest, onShow } : rest);
+          }}
+        />
+      </PropertyRow>
+    );
 
   if (it.kind === 'presentation') {
     const p = lib.presentations.find((x) => x.id === it.presentationId);
@@ -527,6 +553,8 @@ export function ItemSettings(props: {
             </div>
           </PropertyRow>
 
+          {!props.inLoop && music(it)}
+
           {!props.inLoop &&
             shouldShowMidiUi(lib.settings.surfaces, hasAnyMidi) &&
             lighting(
@@ -607,6 +635,7 @@ export function ItemSettings(props: {
             />
           </>
         )}
+        {m?.kind !== 'audio' && music(it)}
         {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) &&
           lighting('Fires once when this item starts.')}
       </div>
@@ -655,6 +684,7 @@ export function ItemSettings(props: {
               Show it small instead
             </button>
           </div>
+          {music(it)}
           {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) &&
             lighting('Fires once when this timer is shown.')}
         </div>
@@ -750,6 +780,7 @@ export function ItemSettings(props: {
                 )}
               </>
             )}
+            {music(it)}
             {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) &&
               lighting('Fires once when this timer is shown.')}
           </div>

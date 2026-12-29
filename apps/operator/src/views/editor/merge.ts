@@ -230,6 +230,7 @@ const SLIDE_FIELDS: Record<string, string> = {
   imported: 'the PowerPoint image',
   scripture: 'the scripture',
   audio: 'the sound',
+  onShow: 'what it does to the music',
 };
 const SECTION_FIELDS: Record<string, string> = {
   label: 'its name',

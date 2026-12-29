@@ -1,15 +1,18 @@
-import type { LoopItem } from './playlistDecks.ts';
-import type { MusicPlaylist, Playlist } from './schemas.ts';
+import { decksOf, type LoopItem } from './playlistDecks.ts';
+import type { MusicPlaylist, OnShow, Playlist, Presentation } from './schemas.ts';
 
 /**
  * A stored playlist with the songs of its loops in it (design/41): what a service runs from is a copy, and a music
  * playlist changed on Sunday morning changes the next one. A music playlist that is gone leaves its loop without music.
+ * `music` has all of them: which ones the slides start is known once the decks are read (`musicStarted`).
  * Never throws: the playlist may be as it was stored, not yet validated.
  */
 export function withMusic<T>(playlist: T, lists: readonly MusicPlaylist[] | undefined): T {
   const items = (playlist as { items?: unknown } | null | undefined)?.items;
   if (!Array.isArray(items)) return playlist;
   let any = false;
+  const { music: had, ...plain } = playlist as T & { music?: unknown };
+  const own = lists?.length ? { ...plain, music: lists } : had !== undefined ? plain : playlist;
   const out = (items as unknown[]).map((it) => {
     const x = it as Partial<LoopItem> | null;
     if (typeof x !== 'object' || x?.kind !== 'loop' || !(x.musicId || x.music)) return it;
@@ -18,7 +21,27 @@ export function withMusic<T>(playlist: T, lists: readonly MusicPlaylist[] | unde
     const music = lists?.find((l) => l.id === x.musicId);
     return music ? { ...rest, music } : rest;
   });
-  return any ? { ...playlist, items: out } : playlist;
+  return (any ? { ...own, items: out } : own) as T;
+}
+
+/** What the items of a playlist and their slides do to the music, with where. */
+export function musicActs(
+  playlist: Pick<Playlist, 'items'>,
+  presentation: (id: string) => Presentation | undefined,
+): { act: NonNullable<OnShow['music']>; itemId: string; presentationId?: string; slideId?: string }[] {
+  return playlist.items.flatMap((it) => {
+    const own = 'onShow' in it ? it.onShow : undefined;
+    return [
+      ...(own?.music ? [{ act: own.music, itemId: it.id }] : []),
+      ...decksOf(it).flatMap(({ presentationId }) =>
+        (presentation(presentationId)?.sections ?? []).flatMap((sec) =>
+          sec.slides.flatMap((sl) =>
+            sl.onShow?.music ? [{ act: sl.onShow.music, itemId: it.id, presentationId, slideId: sl.id }] : [],
+          ),
+        ),
+      ),
+    ];
+  });
 }
 
 /** Numbers from 0 to 1, the same ones for the same seed (mulberry32). */
