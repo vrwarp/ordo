@@ -376,7 +376,7 @@ test('a deck gives back the file it was imported from, and a deck made here offe
       await page.getByRole('menuitem', { name: 'Download' }).click();
       await expect(page.getByRole('menuitem', { name: 'Download as PowerPoint' })).toBeVisible();
     };
-    const original = page.getByRole('menuitem', { name: 'Download the original PowerPoint file' });
+    const original = page.getByRole('menuitem', { name: 'Download the original file' });
 
     // Renamed and with a slide less, it is still the whole file, under the deck's name.
     const d = await camp();

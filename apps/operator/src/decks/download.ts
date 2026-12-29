@@ -156,7 +156,7 @@ function originalItems(id: string): MenuItem[] {
   if (!from || !mayEdit(accessTo(lib, 'presentations', id)) || !fileUrl(from.hash)) return [];
   return [
     {
-      label: from.kind === 'pdf' ? 'Download the original PDF' : 'Download the original PowerPoint file',
+      label: 'Download the original file',
       onSelect: () => void asOriginal(id),
     },
   ];
