@@ -4,8 +4,10 @@ import {
   type Playlist,
   type ResolvedPlaylist,
   screenFiles,
+  stillFile,
   withoutDecks,
 } from '@ordo/domain';
+import { fontFileName } from '../lib/fontMatches.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
 import { PICTURE_MAX_WIDTH } from '@ordo/renderer/picture-contract.ts';
 
@@ -26,6 +28,33 @@ export function ownCacheFiles(
   r: Pick<ResolvedPlaylist, 'files' | 'prerenders' | 'media' | 'fonts'>,
 ): ManifestFile[] {
   return screenFiles(r, PICTURE_MAX_WIDTH);
+}
+
+/** What a person calls each file of a resolved playlist. */
+export function fileNames(r: Pick<ResolvedPlaylist, 'media' | 'fonts'>): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const m of Object.values(r.media)) {
+    if (m.delivery) names.set(m.delivery.hash, m.name);
+    names.set(m.original.hash, m.name);
+    if (m.poster && !names.has(m.poster.hash)) names.set(m.poster.hash, m.name);
+  }
+  for (const f of r.fonts) names.set(f.file.hash, fontFileName(f));
+  return names;
+}
+
+/**
+ * What a show needs on this computer (design/43): what its screen draws, and the small pictures of the presenter's view and
+ * the slide list, which for a drawn countdown are other files.
+ */
+export function showFiles(
+  r: Pick<ResolvedPlaylist, 'files' | 'prerenders' | 'media' | 'fonts'>,
+): ManifestFile[] {
+  const out = new Map(ownCacheFiles(r).map((f) => [f.hash, f]));
+  for (const m of Object.values(r.media)) {
+    const f = stillFile(m);
+    if (f && !out.has(f.hash)) out.set(f.hash, { hash: f.hash, bytes: f.bytes, mime: f.mime });
+  }
+  return [...out.values()];
 }
 
 /**

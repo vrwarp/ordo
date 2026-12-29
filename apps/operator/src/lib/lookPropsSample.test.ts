@@ -1,5 +1,5 @@
 /** 0.16.0 SO-5: the props a look preview draws, at a sample instant. */
-import { LOOK_LOWER_THIRD, LOOK_MAIN, LOOK_STAGE } from '@ordo/domain';
+import { LOOK_LOWER_THIRD, LOOK_MAIN, LOOK_STAGE, type Look } from '@ordo/domain';
 import { LOOK_PROPS_ON } from '@ordo/domain/serviceOrder.ts';
 import { propBox } from '@ordo/renderer';
 import { describe, expect, it } from 'vitest';
@@ -20,13 +20,14 @@ describe('look preview props (SO-5)', () => {
     expect(clock?.box).toEqual(propBox('clock', look).box);
   });
   it('a countdown shows 5:00', () => {
-    const look = {
-      ...LOOK_STAGE,
-      layers: { ...LOOK_STAGE.layers, props: { ...LOOK_STAGE.layers.props, countdown: true } },
-    };
-    expect(samplePropsModel(look, sample).items.find((i) => i.id === 'countdown')?.text).toMatch(
-      /^5:00$|^05:00$/,
-    );
+    const counting = (look: Look) =>
+      samplePropsModel(
+        { ...look, layers: { ...look.layers, props: { ...look.layers.props, countdown: true } } },
+        sample,
+      ).items.find((i) => i.id === 'countdown')?.text;
+    expect(counting(LOOK_MAIN)).toMatch(/^5:00$|^05:00$/);
+    // That countdown is the audience's: the stage has a timer of its own (design/16).
+    expect(counting(LOOK_STAGE)).toBeUndefined();
   });
   it('a sample message only when the look shows messages', () => {
     const on = {

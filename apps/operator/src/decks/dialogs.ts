@@ -10,7 +10,8 @@ export type Ask =
   | { do: 'folder'; inside?: string; place?: Place }
   | { do: 'new-team' }
   | { do: 'team'; id: string }
-  | { do: 'booth' };
+  | { do: 'booth' }
+  | { do: 'keep'; id: string };
 
 export const useAsk = create<{ ask?: Ask }>(() => ({}));
 export const ask = (a: Ask | undefined): void => useAsk.setState({ ask: a });

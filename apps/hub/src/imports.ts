@@ -26,6 +26,7 @@ import type {
   Pro7MacroUse,
   Pro7Music,
   Pro7MusicUse,
+  Pro7TimerUse,
   Pro7PresRef,
 } from '@ordo/importers';
 import { type Annotation, annotatePptx, renderWithPptxPreview } from '@ordo/pptx-render';
@@ -71,6 +72,8 @@ export type Pro7Result = {
   macroUses?: Pro7MacroUse[];
   /** Slides that start or stop music without one (absent: an importer that does not say). */
   musicUses?: Pro7MusicUse[];
+  /** Slides that start a timer without one (absent: an importer that does not say). */
+  timerUses?: Pro7TimerUse[];
   /** ProPresenter's audio playlists, when the import has them. */
   music?: Pro7Music[];
   /** ProPresenter's Configuration files, when the import has them. */
@@ -608,12 +611,17 @@ export class ImportService {
           this.lib.pro7.presentation(into.id)?.arrangements ?? [],
         );
       };
+      const slideOf = (presentationId: string, slideId: string) => {
+        const from = imported.get(presentationId);
+        const into = this.lib.presentations.get(presIds.get(presentationId) ?? presentationId);
+        return from && into ? realImporters.pro7SlideRef(slideId, from, into) : undefined;
+      };
       for (const pl0 of result.playlists) {
         if (ctx.signal.aborted) throw new Error('cancelled');
         if (plIds.has(pl0.id)) continue;
         try {
           const p = remapMediaIds(pl0, map);
-          const items = p.items.map((it) => realImporters.pro7Item(it, deckOf));
+          const items = p.items.map((it) => realImporters.pro7Item(it, deckOf, slideOf));
           const saved = this.savePro7Playlist({ ...p, items }, folders);
           if (saved.lost)
             ctx.log(
@@ -1076,6 +1084,7 @@ export async function importPro7Batched(
     if (r.fonts) fonts.push(r.fonts);
     if (r.macroUses) merged.macroUses = [...(merged.macroUses ?? []), ...r.macroUses];
     if (r.musicUses) merged.musicUses = [...(merged.musicUses ?? []), ...r.musicUses];
+    if (r.timerUses) merged.timerUses = [...(merged.timerUses ?? []), ...r.timerUses];
     if (r.music) merged.music = r.music;
     if (r.config) merged.config = r.config;
   };

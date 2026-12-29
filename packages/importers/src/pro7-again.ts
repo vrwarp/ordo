@@ -424,8 +424,37 @@ export function pro7DeckRef(
   return { ...rest, presentationId: into.id, ...(there && !first ? { arrangementId: to } : {}) };
 }
 
-/** `pro7DeckRef` for each deck of an item. */
-export function pro7Item(it: PlaylistItem, deck: (d: DeckUse) => DeckUse): PlaylistItem {
+/** The slide of the library's deck that is this one of the import: the same content first, else the same place. */
+export function pro7SlideRef(
+  slideId: string,
+  imported: Presentation,
+  into: Presentation,
+): string | undefined {
+  const all = (p: Presentation) => p.sections.flatMap((s) => s.slides);
+  const [from, there] = [all(imported), all(into)];
+  if (there.some((s) => s.id === slideId)) return slideId;
+  const at = from.findIndex((s) => s.id === slideId);
+  if (at < 0) return undefined;
+  const says = slideSays(from[at]!, imported);
+  // The same words can be there more than once: the one as far along among them.
+  const nth = from.slice(0, at).filter((s) => slideSays(s, imported) === says).length;
+  const alike = there.filter((s) => slideSays(s, into) === says);
+  return (alike[nth] ?? alike.at(-1) ?? there[at])?.id;
+}
+
+/** `pro7DeckRef` for each deck of an item, and `slide` for the one that starts its stage timer. */
+export function pro7Item(
+  it: PlaylistItem,
+  deck: (d: DeckUse) => DeckUse,
+  /** The library's slide for one of the import's (`pro7SlideRef`). */
+  slide: (presentationId: string, slideId: string) => string | undefined = (_p, id) => id,
+): PlaylistItem {
+  const starts = it.kind === 'presentation' ? it.stageTimer?.startSlideId : undefined;
+  if (it.kind === 'presentation' && starts !== undefined) {
+    const { startSlideId: _s, ...timer } = it.stageTimer!;
+    const id = slide(it.presentationId, starts);
+    it = { ...it, stageTimer: { ...timer, ...(id !== undefined ? { startSlideId: id } : {}) } };
+  }
   return mapDecks(it, (d) => {
     const { arrangementId: _a, ...rest } = d;
     return { ...rest, ...deck(d) } as typeof d;

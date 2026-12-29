@@ -289,12 +289,16 @@ import { APP_VERSION } from './index.ts';
 // would strip when it saves the playlist, and the song could not be found again.
 // 0.43.0 for music that slides and items start (design/41 §7): a 0.42.0 tab would drop it from what it saves, and would not
 // know that the music goes on.
-// 0.44.0 for songs with chords (design/43): `Section.chart`, `meta.time` and `meta.capo`; and for the band (design/44):
-// `Presentation.pdf` and `pdfs`, `PlaylistItem.band` and `Playlist.band`. A 0.43.0 tab would strip them when it saves. The
+// 0.44.0 for the stage timers of playlist items (design/16): a 0.43.0 tab would drop them from what it saves, and would
+// show the audience's countdown on the stage.
+// 0.45.0 for a stage look's own colours of the stage timer (`PropsRule.timerColors`): a 0.44.0 tab would drop them from what
+// it saves.
+// 0.46.0 for songs with chords (design/45): `Section.chart`, `meta.time` and `meta.capo`; and for the band (design/44):
+// `Presentation.pdf` and `pdfs`, `PlaylistItem.band` and `Playlist.band`. A 0.45.0 tab would strip them when it saves. The
 // events `item.band`, `rehearse` and `rehearse.audience`; an order of sections for the song that is on.
 const RECORDED = {
-  version: '0.44.0',
-  digest: '18dcba4c3a9db57dec024be33200dfc8e11f16a7d1c29d556d5d73dbad304e60',
+  version: '0.46.0',
+  digest: '893e5696e4368ea7d62a4efbf87989a0d85aca790d69258218770794b46fe0f8',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
@@ -306,6 +310,7 @@ const SHARED = [
   'packages/domain/src/band.ts',
   'packages/domain/src/bandLive.ts',
   'packages/domain/src/bandRoom.ts',
+  'packages/live-state/src/stageTimers.ts',
   'packages/domain/src/chart.ts',
   'packages/domain/src/content.ts',
   'packages/domain/src/cues.ts',

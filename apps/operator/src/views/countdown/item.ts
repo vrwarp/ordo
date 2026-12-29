@@ -1,4 +1,11 @@
-import { type CountdownSpec, type Media, newId, type PlaylistItem, type TimerSpec } from '@ordo/domain';
+import {
+  type CountdownSpec,
+  type Media,
+  newId,
+  type PlaylistItem,
+  type TimerSpec,
+  withStageTimerLike,
+} from '@ordo/domain';
 import type { When } from './when.tsx';
 
 type TimerItem = Extract<PlaylistItem, { kind: 'timer' }>;
@@ -30,9 +37,10 @@ export const whenOfTimer = (t: TimerSpec): When | undefined =>
 export const countdownItem = (
   m: Pick<Media, 'id'> & { countdown?: CountdownSpec },
   label?: string,
-): TimerItem => ({
-  id: newId(),
-  kind: 'timer',
-  timer: timerFor(m.countdown ?? { lengthMs: 300_000 }, label ? { kind: 'elapsed', label } : undefined),
-  mediaId: m.id,
-});
+): TimerItem =>
+  withStageTimerLike<TimerItem>({
+    id: newId(),
+    kind: 'timer',
+    timer: timerFor(m.countdown ?? { lengthMs: 300_000 }, label ? { kind: 'elapsed', label } : undefined),
+    mediaId: m.id,
+  });

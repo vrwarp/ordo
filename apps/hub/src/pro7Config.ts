@@ -1,5 +1,21 @@
-import { decksOf, type MidiPreset, newId, type Playlist, type Presentation, type Slide } from '@ordo/domain';
-import type { Pro7Config, Pro7Macro, Pro7MacroUse, Pro7MusicRef, Pro7MusicUse } from '@ordo/importers';
+import {
+  decksOf,
+  type MidiPreset,
+  newId,
+  type Playlist,
+  type Presentation,
+  type Slide,
+  stageTimerLike,
+} from '@ordo/domain';
+import type {
+  Pro7Config,
+  Pro7Macro,
+  Pro7MacroUse,
+  Pro7MusicRef,
+  Pro7MusicUse,
+  Pro7Timer,
+  Pro7TimerUse,
+} from '@ordo/importers';
 import type { Pro7LoopOffer } from '@ordo/protocol';
 import type { Library } from './library.ts';
 import { loopOffers, musicIdOf } from './pro7Music.ts';
@@ -100,6 +116,7 @@ export class Pro7Configuration {
       playlists: Playlist[];
       macroUses?: Pro7MacroUse[];
       musicUses?: Pro7MusicUse[];
+      timerUses?: Pro7TimerUse[];
       /** The music playlists that this import brings. */
       music?: readonly { uuid: string; name: string }[];
     },
@@ -107,7 +124,8 @@ export class Pro7Configuration {
   ): Pro7LoopOffer[] {
     const uses = result.macroUses ?? [];
     const own = result.musicUses ?? [];
-    if (!uses.length && !own.length) return [];
+    const counts = result.timerUses ?? [];
+    if (!uses.length && !own.length && !counts.length) return [];
     const surfaces = this.lib.getSetting('surfaces');
     const presets = surfaces.midiPresets;
     const macros = this.lib.getInternal<Pro7Macro[]>(MACROS_KEY)?.map(withMusicOf);
@@ -152,9 +170,19 @@ export class Pro7Configuration {
         done: !!listOf(u.plays),
       });
     }
+    /** By presentation: its stage timer, from the first slide of it that starts one. */
+    const timers = new Map<string, { slideId: string; timer: Pro7Timer }>();
+    const order = new Map([...slides.keys()].map((id, i) => [id, i]));
+    const starts = (u: { presentationId: string; slideId: string }, timer: Pro7Timer) => {
+      const has = timers.get(u.presentationId);
+      if (!has || order.get(u.slideId)! < order.get(has.slideId)!)
+        timers.set(u.presentationId, { slideId: u.slideId, timer });
+    };
+    const started = counts.filter((u) => slides.has(u.slideId)).map((u) => ({ ...u, by: 'a slide' }));
     const countdowns = new Map<string, string>();
     const stops = new Set<string>();
     const unknown = new Set<string>();
+    const older = new Set<string>();
     const lost = new Map<string, string[]>();
     let lit = 0;
     for (const use of uses) {
@@ -185,6 +213,15 @@ export class Pro7Configuration {
           done: !!listOf(macro.plays),
         });
       }
+      if (macro.timer)
+        started.push({
+          presentationId: use.presentationId,
+          slideId: use.slideId,
+          timer: macro.timer,
+          by: `macro "${macro.name}"`,
+        });
+      // Kept by an ordo before 0.45.0, which did not read how long its timers are.
+      if (missing.some((l) => l.startsWith('timer "'))) older.add(macro.name);
       if (macro.countdownTo) {
         // An item's countdown starts as the item is entered, so only its first slide's macro is one.
         if (first.get(use.presentationId) === use.slideId)
@@ -194,12 +231,40 @@ export class Pro7Configuration {
       if (missing.length) lost.set(macro.name, missing);
     }
 
+    for (const u of started) starts(u, u.timer);
+    const extra = new Set<string>();
+    for (const u of started) {
+      const has = timers.get(u.presentationId)!.timer;
+      if (has.lengthMs !== u.timer.lengthMs || has.overruns !== u.timer.overruns)
+        extra.add(
+          `${u.by} starts the timer "${u.timer.name}": not imported, as "${has.name}" starts before it`,
+        );
+    }
+    // Before the countdowns, so that an item keeps the timer that is its own.
+    let timed = 0;
+    for (const pl of result.playlists)
+      for (const it of pl.items) {
+        const t = timers.get(decksOf(it)[0]?.presentationId ?? '');
+        if (!t) continue;
+        // Imported playlists have no loops of their own (design/37): this deck is the item.
+        if (it.kind !== 'presentation') continue;
+        const song = result.presentations.find((p) => p.id === it.presentationId)?.kind === 'song';
+        it.stageTimer = {
+          lengthMs: t.timer.lengthMs,
+          ...(first.get(it.presentationId) !== t.slideId ? { startSlideId: t.slideId } : {}),
+          ...(t.timer.overruns ? {} : { pastZero: false as const }),
+          ...(song ? {} : { warn: true as const }),
+        };
+        timed++;
+      }
     let counted = 0;
     for (const pl of result.playlists) counted += addCountdowns(pl, countdowns, stops);
     if (lit) log(`${lit} slide(s) send a lighting preset, as their ProPresenter macro did`);
     if (lit && !surfaces.midiEnabled)
       log('[warn] MIDI is off, so no lighting is sent. Turn it on in Settings → MIDI.');
     if (counted) log(`${counted} playlist item(s) show a countdown, as a ProPresenter macro did`);
+    if (timed) log(`${timed} playlist item(s) have a stage timer, as in ProPresenter`);
+    for (const l of extra) log(`[info] ${l}`);
     const imported = new Map(result.presentations.map((p) => [p.id, p]));
     const looped = new Set<string>();
     const offers = result.playlists.flatMap((pl) =>
@@ -215,6 +280,10 @@ export class Pro7Configuration {
         `[info] ${s.by} starts the music "${s.name}": not imported. For that, the file Audio of ProPresenter's Playlists folder is needed first`,
       );
     for (const [name, what] of lost) log(`[info] macro "${name}": not imported: ${what.join(', ')}`);
+    if (older.size)
+      log(
+        `[warn] timers not imported: ${[...older].map((n) => `"${n}"`).join(', ')}. Import a .zip of ProPresenter's Configuration folder again, then this again.`,
+      );
     if (unknown.size) {
       const names = [...unknown].slice(0, 20).map((n) => `"${n}"`);
       log(
@@ -298,6 +367,7 @@ function addCountdowns(pl: Playlist, countdowns: Map<string, string>, stops: Set
       const it = at(i);
       if (!it || it.countdownTimer) continue;
       it.countdownTimer = { kind: 'countdownTo', timeOfDay: to };
+      it.stageTimer ??= stageTimerLike(it.countdownTimer);
       n++;
     }
   });

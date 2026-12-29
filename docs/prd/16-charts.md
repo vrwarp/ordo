@@ -1,6 +1,6 @@
 # PRD 16: Charts for the band
 
-**Status: releases A to D are built (2026-12-29).** [design/43](../design/43-song-charts.md) and [design/44](../design/44-the-bands-page.md) say how. No real iPad has tried it yet: every ⚑ is still open. [prd/15](15-worship-team.md) says what the worship team does in a week and what
+**Status: releases A to D are built (2026-12-29).** [design/45](../design/45-song-charts.md) and [design/44](../design/44-the-bands-page.md) say how. No real iPad has tried it yet: every ⚑ is still open. [prd/15](15-worship-team.md) says what the worship team does in a week and what
 goes wrong. This page says what ordo must do for it, and in which order. How it is built is in the design documents.
 
 **The aim:** the band can stop using WorshipTools after the third release below, without losing anything it uses today except drawing on

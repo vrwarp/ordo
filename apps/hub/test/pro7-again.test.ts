@@ -104,6 +104,29 @@ const made = (name: string, ...items: object[]) =>
     json: { name, items: items.map((it) => ({ id: newId(), ...it })) },
   });
 
+describe('a timer that a slide starts', () => {
+  const timed: Pro7Doc = { ...SERMON, timer: { slide: 2, seconds: 2100 } };
+  const timer = () => {
+    const it = playlist('Sunday').items[0] as Extract<PlaylistItem, { kind: 'presentation' }>;
+    const slides = hub.lib.presentations.must(it.presentationId).sections.flatMap((s) => s.slides);
+    const { startSlideId, ...rest } = it.stageTimer!;
+    return { ...rest, on: textOf(slides.find((s) => s.id === startSlideId)!) };
+  };
+  it('is the stage timer of the item, and stays on its slide when it is imported again', async () => {
+    await bring([list('Sunday', timed)]);
+    expect(timer()).toEqual({ lengthMs: 2_100_000, warn: true, on: 'The Lord is my shepard' });
+    const { rev } = playlist('Sunday');
+    await bring([list('Sunday', timed)]);
+    expect(playlist('Sunday').rev).toBe(rev);
+    await bring([list('Sunday', words(timed, 'shepard', 'shepherd'))], 'overwrite');
+    expect(timer().on).toBe('The Lord is my shepherd');
+    // What changed in ProPresenter comes over: longer, and from the first slide.
+    await bring([list('Sunday', { ...timed, timer: { slide: 1, seconds: 2400 } })], 'overwrite');
+    expect(playlist('Sunday').items[0]).toMatchObject({ stageTimer: { lengthMs: 2_400_000 } });
+    expect(playlist('Sunday').items[0]).not.toHaveProperty('stageTimer.startSlideId');
+  });
+});
+
 describe('J1: an import does not change the playlist for tomorrow', () => {
   it.each(['keep', 'overwrite', undefined] as const)('with %s', async (existing) => {
     await bring([list('January', GRACE)]);

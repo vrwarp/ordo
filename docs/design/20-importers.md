@@ -23,7 +23,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
 | `arrangements`                                              | `Arrangement[]`                                                                                                                                            |
 | Playlists referencing `.pro` by UUID                        | `Playlist` items referencing imported presentations                                                                                                        |
 | Builds, transitions per slide, timers, looks, audio routing | Skipped, logged                                                                                                                                            |
-| Macros a slide fires, MIDI commands on a slide              | `Slide.midi`, `clearBackground`, the item's `countdownTimer` ("Configuration" below); the rest logged                                                      |
+| Macros a slide fires, MIDI commands on a slide              | `Slide.midi`, `clearBackground`, the item's `countdownTimer` and `stageTimer` ("Configuration" below); the rest logged                                     |
 
 - **Music** (`pro7-music.ts`, hub `pro7Music.ts`): the audio playlists, and the loops before and after a service, are in
   [design/41](41-music-playlists.md) §6.
@@ -40,8 +40,13 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     macro's UUID, else its name: the lighting preset (`Slide.midi`; two triggers become one list of commands), a cleared
     background, a countdown to a time of day (`countdownTimer`). ProPresenter leaves a countdown on until something
     clears its messages, so the items up to the one whose macro does get it too; where none does, the next item only.
-  - Logged as not imported: a macro's stage layout changes, fixed-length timers and clears of other
-    layers. A macro no Configuration explains is a warning.
+  - A timer of a length, started by a macro or an action of the slide → the item's stage timer (design/16): its length, the
+    slide that starts it, and past zero as ProPresenter's Overrun says; amber on what is no song. An item has one. Of the
+    timers of one macro it is the one that the macro's stage layout shows, else the first; of a deck's slides, the first
+    that starts one. The others are logged. A playlist imported again starts it on the library's slide (`pro7SlideRef`).
+  - The colours a stage layout gives its timer near the end → `PropsRule.timerColors`, in the place of ordo's amber and red.
+  - Logged as not imported: a macro's stage layout changes, resetting timers (each service starts with them reset), timers
+    that count up, and clears of other layers. A macro no Configuration explains is a warning.
 - RTF & Typography: RTF bytes are read as UTF-8 when valid UTF-8, else Latin-1; `\'hh` escapes decode
   in the font's `\fcharsetN` (136 Big5, 134 GBK, 128 Shift-JIS, 129 Korean, 204 Cyrillic…) or the
   document's `\ansicpgN` (default Windows-1252), grouping multi-byte runs together. Multi-run RTF
@@ -237,7 +242,7 @@ min(w, h) × 0.5`) are carried on shapes and images, and a shape and a picture w
 - ChordPro (`.cho`, `.txt`): `{title:}`, `{artist:}`, `{ccli:}`, `{copyright:}` and
   `{comment:}` directives; section labels as `{c:Verse 1}` or bare lines like `Verse 1`
   or `[Chorus]`; chords, in brackets or on a line over the words, are kept with their place
-  in `Section.chart` and never reach a slide ([design/43](43-song-charts.md)).
+  in `Section.chart` and never reach a slide ([design/45](45-song-charts.md)).
 - Lyrics text export: title on the first line, sections introduced by a label line,
   blank lines between sections, a trailing block with CCLI number and copyright.
 - Slide splitting: a section becomes slides by blank lines inside the section, else by

@@ -361,13 +361,6 @@ body:has([data-lectern-view]) .fs-prompt {
 .lectern-light .lectern-timer.elapsed {
   color: #0369a1;
 }
-.lectern-timer.countdown {
-  color: #fbbf24;
-}
-.lectern-paper .lectern-timer.countdown,
-.lectern-light .lectern-timer.countdown {
-  color: #b45309;
-}
 .lectern-timer.stage-timer.warn {
   color: #fbbf24;
 }

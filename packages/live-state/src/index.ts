@@ -32,6 +32,7 @@ import {
   withoutFitHold,
 } from '@ordo/domain';
 import { carry, follower, letGo } from './carry.ts';
+import { retimed, stageTimerAside, stageTimerAt, stageTimersOf, withoutGroup } from './stageTimers.ts';
 
 const MAX_MESSAGES = 10;
 
@@ -291,28 +292,36 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
     case 'stageTimer.start':
       return {
         ...s,
+        ...stageTimerAside(s),
         stageTimer: { lengthMs: e.lengthMs, warn: e.warn, running: true, startedAt: e.at, elapsedMs: 0 },
       };
     case 'stageTimer.stop': {
       const t = s.stageTimer;
       if (!t?.running) return s;
       const { startedAt = e.at, ...rest } = t;
-      return { ...s, stageTimer: { ...rest, running: false, elapsedMs: Math.max(0, e.at - startedAt) } };
+      const began = t.timeOfDay !== undefined ? { startedAt } : {};
+      const elapsedMs = Math.max(0, e.at - startedAt);
+      return { ...s, stageTimer: { ...rest, ...began, running: false, elapsedMs } };
     }
     case 'stageTimer.resume': {
       const t = s.stageTimer;
       if (!t || t.running) return s;
-      return { ...s, stageTimer: { ...t, running: true, startedAt: e.at - t.elapsedMs } };
+      // To a time of day it goes on with the time that is left, whenever it was stopped.
+      const startedAt = t.timeOfDay !== undefined ? (t.startedAt ?? e.at) : e.at - t.elapsedMs;
+      return { ...s, stageTimer: { ...t, running: true, startedAt } };
     }
     case 'stageTimer.reset': {
-      if (!s.stageTimer) return s;
+      // One to a time of day has no length to go back to.
+      if (!s.stageTimer || s.stageTimer.timeOfDay !== undefined) return s;
       const { startedAt: _at, ...rest } = s.stageTimer;
       return { ...s, stageTimer: { ...rest, running: false, elapsedMs: 0 } };
     }
     case 'stageTimer.warn':
       return s.stageTimer ? { ...s, stageTimer: { ...s.stageTimer, warn: e.on } } : s;
     case 'stageTimer.clear': {
-      const { stageTimer: _t, ...rest } = s;
+      const { stageTimer: t, ...cleared } = s;
+      // Nothing that counts under it comes up in its place.
+      const rest = t?.itemId === undefined ? cleared : withoutGroup(cleared, t.itemId);
       return rest;
     }
     case 'message.send': {
@@ -449,7 +458,7 @@ function takeNewer(s: LiveState, resolved: ResolvedPlaylist, at: number, aside?:
   const { back: _b, ...out } = next;
   const back = s.back && to !== undefined ? { back: { ...s.back, cueIndex: to } } : {};
   const armed = armedStill(s, next) ?? nextManualCue(next.cues, onward(next.live, next), back.back);
-  const now: LiveState = { ...out, ...back, armed };
+  const now = retimed(s, { ...out, ...back, armed }, at);
   if (!aside) return now;
   // Another one while one is up: afterwards the service goes on where it was before the first.
   const from = now.back && now.cues[next.live]?.itemId === now.back.itemId ? now.back.cueIndex : undefined;
@@ -460,7 +469,10 @@ function takeNewer(s: LiveState, resolved: ResolvedPlaylist, at: number, aside?:
 function shownForOnce(s: LiveState, aside: string, to: number | undefined, at: number): LiveState {
   const first = s.cues.find((c) => c.itemId === aside && !isHiddenCue(c));
   if (!first) return s;
-  const out = goTo(s, first.index, at);
+  const shown = goTo(s, first.index, at);
+  const own = s.resolved?.playlist.items[first.itemIndex];
+  // What is up for once leaves the speaker's timer as it is, unless it has one of its own.
+  const out = own && 'stageTimer' in own && own.stageTimer ? shown : { ...shown, ...stageTimersOf(s) };
   if (to === undefined) return out;
   const back = { itemId: aside, cueIndex: Math.min(to, out.cues.length - 1) };
   return { ...out, back, armed: nextManualCue(out.cues, first.index, back) };
@@ -939,6 +951,7 @@ function goTo(s: LiveState, index: number, at: number): LiveState {
     const { off: _o, ...rest } = place;
     out.music = { ...s.music, [cue.itemId]: rest };
   }
+  out = stageTimerAt(out, base.live, index, at);
   const act = cue.music ?? (prevCue?.itemId !== cue.itemId ? cue.itemMusic : undefined);
   if (act && 'fade' in act) {
     if (out.audio.content) out = fadeOut(out, at);
@@ -1748,6 +1761,7 @@ export function isLiveStateShape(x: unknown): x is LiveState {
       return false;
     if (t.running && !isNum(t.startedAt)) return false;
   }
+  if (x.stageTimers !== undefined && !isObj(x.stageTimers)) return false;
   if (x.step !== undefined && !(isObj(x.step) && isIndex(x.step.n) && isNum(x.step.at))) return false;
   if (!isIndex(x.countdownTurn)) return false;
   if (x.blankText !== undefined && typeof x.blankText !== 'boolean') return false;

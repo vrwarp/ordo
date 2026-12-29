@@ -3,6 +3,7 @@ import { useLibrary } from '../state/library.ts';
 import { toast } from '../state/toasts.ts';
 import { type Ask, ask, useAsk } from './dialogs.ts';
 import { MoveDialog, NewFolderDialog } from './FolderDialogs.tsx';
+import { KeepDialog } from './KeepDialog.tsx';
 import { ShareDialog } from './ShareDialog.tsx';
 import { BoothDialog } from './BoothDialog.tsx';
 import { NewTeamDialog, TeamDialog } from './TeamDialogs.tsx';
@@ -14,6 +15,7 @@ export function Dialogs() {
   if (a.do === 'folder') return <NewFolderDialog inside={a.inside} place={a.place} onClose={close} />;
   if (a.do === 'new-team') return <NewTeamDialog onClose={close} />;
   if (a.do === 'booth') return <BoothDialog onClose={close} />;
+  if (a.do === 'keep') return <KeepDialog key={a.id} id={a.id} onClose={close} />;
   if (a.do === 'team') return <TeamDialog key={a.id} id={a.id} onClose={close} />;
   return <About key={`${a.do} ${a.id}`} a={a} onClose={close} />;
 }

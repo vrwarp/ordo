@@ -13,13 +13,15 @@ export const READY_KEY = 'ordo.ready';
 export const SHOW_DECK_KEY = 'show-deck';
 export const SHOW_STATE_KEY = 'show-state';
 export const LIB_KEY = 'library';
+/** The decks of "Keep on this computer" (design/43), with the files each had. */
+export const KEPT_DECKS_KEY = 'kept-decks';
 /** What the hub has not got yet (`waiting.ts`): nobody's in particular, and never cleared by signing out. */
 export const WAITING_KEY = 'waiting';
 /** The scope of the saved copy of the running service (`saveCopy`, packages/client). */
 export const COPY_SCOPE = 'operate';
 
-/** What one person may see: their library copy and their show. One for each person in Decks (`scoped`). */
-export const PERSONAL_KEYS: readonly string[] = [LIB_KEY, SHOW_DECK_KEY, SHOW_STATE_KEY];
+/** What one person may see: their library copy, the decks they keep here, and their show. One for each person in Decks (`scoped`). */
+export const PERSONAL_KEYS: readonly string[] = [LIB_KEY, KEPT_DECKS_KEY, SHOW_DECK_KEY, SHOW_STATE_KEY];
 
 /** A personal key: one for each person in Decks, today's own for Booth and the PINs (no scope). */
 export const scoped = (key: string, scope: string | undefined): string => (scope ? `${key}:${scope}` : key);

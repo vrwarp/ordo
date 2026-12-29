@@ -5,7 +5,7 @@ import { stagesWithoutTimer } from '../src/views/live/StageTimerCard.tsx';
 const look = (id: string, elapsed: boolean): Look => ({
   ...LOOK_STAGE,
   id,
-  layers: { ...LOOK_STAGE.layers, props: { ...LOOK_STAGE.layers.props, elapsed } },
+  layers: { ...LOOK_STAGE.layers, props: { ...LOOK_STAGE.layers.props, elapsed, countdown: false } },
 });
 const out = (id: string, lookId: string, more: Partial<Output> = {}) =>
   ({ id, name: id, kind: 'stage', enabled: true, lookId, ...more }) as Output;

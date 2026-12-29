@@ -306,6 +306,7 @@ function syncRegistryForSession(sess: PresentationSession | undefined, id: strin
     save: () => (waits ? waits.done(id) : savePresentationById(id)),
     keep: () => (waits ? waits.done(id) : keepPresentation(id)),
     ...(waits ? { waits: () => waits!.safe(id) } : {}),
+    draft: () => sess.draft,
     discard: () => discardPresentationById(id),
   });
   journalPut(regKey, {

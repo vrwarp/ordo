@@ -18,6 +18,8 @@ export type AppMode = {
   present?: (id: string, slideId?: string) => void;
   /** Every place the deck can be presented, for a menu. Absent in Booth. */
   presentItems?: (id: string, slideId?: string) => MenuItem[];
+  /** "Keep on this computer" (design/43), for a menu. Absent in Booth and for guests. */
+  keep?: (id: string) => MenuItem[];
   /** The ways to hand the deck out: print, PowerPoint, a deck file. Absent in Booth. */
   downloads?: (id: string) => MenuItem[];
   /** What the File menu does with decks: a new one, a copy, an import. Absent in Booth. */

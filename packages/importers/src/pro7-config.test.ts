@@ -76,8 +76,72 @@ describe('ProPresenter Configuration', () => {
       lost: [],
     });
     expect(pre!.clearsMessages).toBeUndefined();
-    expect(worship).toMatchObject({ clearsMessages: true, lost: ['timer "T"'] });
+    expect(worship).toMatchObject({
+      clearsMessages: true,
+      timer: { name: 'T', lengthMs: 1_200_000 },
+      lost: [],
+    });
+    expect(worship!.timer!.overruns).toBeUndefined();
     expect(worship!.countdownTo).toBeUndefined();
+  });
+
+  it('takes the timer that the stage layout of the macro shows, and names the others', () => {
+    const timer = (uuid: string, duration: number, o: Msg = {}) =>
+      act('TIMER', {
+        timer: {
+          actionType: 'ACTION_RESET_AND_START',
+          timerIdentification: { parameterUuid: id(uuid), parameterName: `${duration / 60} min` },
+          timerConfiguration: { countdown: { duration }, ...o },
+        },
+      });
+    const layout = {
+      uuid: id('L1'),
+      name: 'Worship',
+      slide: {
+        elements: [
+          box(0, 0, 500, 100, {
+            timerText: {
+              timerUuid: id('T20'),
+              colorTriggers: [
+                { time: 30, color: { red: 1, green: 0.5, alpha: 1 } },
+                { color: { red: 1, alpha: 1 } },
+              ],
+            },
+          }),
+        ],
+      },
+    };
+    const stage = act('STAGE_LAYOUT', {
+      stage: { stageScreenAssignments: [{ layout: { parameterUuid: id('L1'), parameterName: 'Worship' } }] },
+    });
+    const reset = act('TIMER', {
+      timer: { actionType: 'ACTION_RESET', timerIdentification: { parameterName: '20 min' } },
+    });
+    const { config } = read({
+      Macros: macros(
+        {
+          uuid: id('A'),
+          name: 'Set',
+          actions: [stage, timer('T15', 900), timer('T20', 1200, { allowsOverrun: true })],
+        },
+        { uuid: id('B'), name: 'No layout', actions: [timer('T15', 900), timer('T20', 1200)] },
+        { uuid: id('C'), name: 'Reset', actions: [reset] },
+      ),
+      Stage: enc('rv.data.Stage.Document', { layouts: [layout] }),
+    });
+    const [set, plain, resets] = config!.macros;
+    expect(set!.timer).toEqual({ uuid: 't20', name: '20 min', lengthMs: 1_200_000, overruns: true });
+    expect(set!.lost).toEqual([
+      'stage layout "Worship"',
+      'the timer "15 min", as an item has one and "20 min" is it',
+    ]);
+    expect(plain!.timer!.uuid).toBe('t15');
+    expect(resets).toMatchObject({ lost: ['resetting the timer "20 min"'] });
+    expect(resets!.timer).toBeUndefined();
+    expect(Look.parse(config!.stageLooks[0]).layers.props.timerColors).toEqual([
+      { leftMs: 30_000, color: { r: 255, g: 128, b: 0, a: 1 } },
+      { leftMs: 0, color: { r: 255, g: 0, b: 0, a: 1 } },
+    ]);
   });
 
   it('drops a MIDI command ordo cannot send', () => {

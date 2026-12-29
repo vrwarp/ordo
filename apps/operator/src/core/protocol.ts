@@ -13,6 +13,7 @@ import type { Action, KeyFace } from '@ordo/surfaces';
 import type { AccessKind, LibraryData } from '../lib/libraryData.ts';
 import type { Authority, Reconcile } from '../lib/liveCore.ts';
 import type { SearchDoc } from '../lib/search.ts';
+import type { KeptDecks } from './keptDecks.ts';
 import type { Ready } from './ready.ts';
 import type { SavedHere, WaitingItem } from './waiting.ts';
 
@@ -40,6 +41,11 @@ export type CallName =
   | 'startShow'
   | 'updateShow'
   | 'endShow'
+  /** "Keep on this computer" (design/43), and no longer. */
+  | 'keepDeck'
+  | 'letDeckGo'
+  /** What a show of this deck would lack here: answers with a ui `showLacks` event. */
+  | 'showLacks'
   | 'sendMessage'
   | 'dismissMessage'
   | 'lowerThird'
@@ -306,6 +312,8 @@ export type ViewModelMsg = {
   stats?: CoreStats;
   /** What this computer has for the sessions to come (`ready.ts`). */
   ready?: Ready;
+  /** The decks kept on this computer (design/43). Posted when it changes. */
+  kept?: KeptDecks;
   /** What was done here and the hub has not got yet, or got lately. Posted when it changes. */
   waiting?: WaitingItem[];
   /** Playlists downloaded (or downloading) for offline use, by playlist id. */
@@ -321,7 +329,9 @@ export type UiEvent =
   | { k: 'goLiveError'; reason: string }
   /** W41's progress toast; without `p` it is closed (the goLive was sent, or given up). */
   | { k: 'goLivePrepare'; p?: GoLivePrepare }
-  | { k: 'offlineCheck'; result: OfflineCheck };
+  | { k: 'offlineCheck'; result: OfflineCheck }
+  /** The answer to `showLacks`: the names of the files that are not here. */
+  | { k: 'showLacks'; deckId: string; lacks: string[] };
 
 export type CoreToMain =
   | { t: 'ready'; generation: number }

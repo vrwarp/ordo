@@ -1,7 +1,7 @@
 # Design 44: The band's page
 
 **Status: built.** This is how releases B, C and D of [prd/16](../prd/16-charts.md) work. Release A, songs with chords, is
-[design/43](43-song-charts.md). What rests on something no real iPad has shown yet has a ⚑ in prd/16 and waits for the
+[design/45](45-song-charts.md). What rests on something no real iPad has shown yet has a ⚑ in prd/16 and waits for the
 [iPad test page](../prd/16-charts.md#what-the-ipads-may-change).
 
 ## 1. The address

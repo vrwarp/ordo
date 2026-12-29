@@ -8,6 +8,7 @@ import {
   KEY_GREEN,
   type Rgba,
   type SlideRule,
+  showsStageTimer,
   stageNotesEnabled,
 } from '@ordo/domain';
 
@@ -43,7 +44,7 @@ export const overSlidesLabel = (look: Look, part: OverSlides): string =>
 /** The parts over the slides that a screen draws: a stage screen has no logo, only it counts a video down. */
 export function overSlidesOf(look: Look): OverSlides[] {
   return look.kind === 'stage'
-    ? ['clock', 'countdown', 'elapsed', 'mediaRemaining', 'messages', 'notes']
+    ? ['clock', 'elapsed', 'mediaRemaining', 'messages', 'notes']
     : ['logo', 'countdown', 'clock', 'elapsed', 'messages', 'notes'];
 }
 
@@ -59,6 +60,7 @@ export function isStreamLook(look: Look): boolean {
 /** Whether a look shows a part, with what an unset one means. */
 export function showsPart(look: Look, part: OverSlides): boolean {
   if (part === 'notes') return stageNotesEnabled(look);
+  if (part === 'elapsed' && look.kind === 'stage') return showsStageTimer(look);
   const pr = look.layers.props;
   return part === 'mediaRemaining' ? (pr.mediaRemaining ?? pr.elapsed) : pr[part];
 }
@@ -70,7 +72,9 @@ export function withProps(look: Look, patch: Partial<PropsRule>): Look {
 export function withPart(look: Look, part: OverSlides, on: boolean): Look {
   // An unset video time follows the elapsed time: it keeps what it shows when only the other one is changed.
   const keep = part === 'elapsed' ? { mediaRemaining: showsPart(look, 'mediaRemaining') } : {};
-  return withProps(look, { ...(look.kind === 'stage' ? keep : {}), [part]: on });
+  // On a stage look its countdown is from before the stage had a timer of its own, and stands for that.
+  const former = look.kind === 'stage' && part === 'elapsed' ? { countdown: false } : {};
+  return withProps(look, { ...(look.kind === 'stage' ? keep : {}), ...former, [part]: on });
 }
 
 type Words = Extract<SlideRule, { mode: 'lyricOnly' }>;

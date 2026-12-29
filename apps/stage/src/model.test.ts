@@ -16,7 +16,6 @@ import { describe, expect, it } from 'vitest';
 import {
   activeMessages,
   clearOf,
-  countdownDisplay,
   currentText,
   cutNotes,
   defaultNotes,
@@ -96,8 +95,6 @@ describe('stageLayout', () => {
     expect(l.next?.style.fontSizePx).toBe(44);
     expect(l.clock?.box.x).toBe(60);
     expect(l.messages?.fill).toBeDefined();
-    // Countdown and elapsed share the top right: stacked.
-    expect(l.countdown!.box.y).toBeLessThan(l.elapsed!.box.y);
     expect(l.section?.fontSizePx).toBe(36);
   });
   it('respects look style boxes and disabled props', () => {
@@ -121,8 +118,13 @@ describe('stageLayout', () => {
     };
     const l = stageLayout(look);
     expect(l.clock?.box).toEqual({ x: 1, y: 2, w: 3, h: 4, rotation: 0 });
-    expect(l.elapsed).toBeNull();
-    expect(l.countdown?.box.h).toBe(110);
+    // It had the audience's countdown there: the place is the stage timer's now.
+    expect(l.elapsed?.box.h).toBe(110);
+    const props = { ...look.layers.props, countdown: false };
+    expect(stageLayout({ ...look, layers: { ...look.layers, props } }).elapsed).toBeNull();
+    const own = { ...props.style.clock!, box: { x: 9, y: 9, w: 90, h: 90, rotation: 0 } };
+    const boxed = { ...props, countdown: true, style: { countdown: own } };
+    expect(stageLayout({ ...look, layers: { ...look.layers, props: boxed } }).elapsed).toEqual(own);
   });
   it('shows video remaining time with elapsed unless the look says otherwise', () => {
     expect(stageLayout(LOOK_STAGE).mediaRemaining).not.toBeNull();
@@ -521,7 +523,7 @@ describe('slide text', () => {
 });
 
 describe('timers', () => {
-  it('counts down to service time in the venue time zone', () => {
+  it('shows nothing of the audience’s countdown, small or drawn', () => {
     const { s } = live();
     const now = Date.UTC(2026, 10, 8, 9, 50, 0);
     const t = reduce(s, {
@@ -530,31 +532,26 @@ describe('timers', () => {
       spec: { kind: 'countdownTo', timeOfDay: '10:00', label: 'Service' },
       at: now,
     });
-    expect(countdownDisplay(t, now, 'UTC')).toEqual({
-      label: 'Service',
-      value: '10:00',
-      running: true,
-      overdue: false,
-    });
-    expect(countdownDisplay(t, now + 599_500, 'UTC')?.value).toBe('00:01');
-    expect(countdownDisplay(t, now + 600_000, 'UTC')).toMatchObject({ value: '00:00', overdue: true });
-    // Europe/London in November is UTC+0; America/New_York is UTC-5 so 10:00 local is 5 h away.
-    expect(countdownDisplay(t, now, 'America/New_York')?.value).toBe('5:10:00');
-    const stopped = reduce(t, { k: 'timer.stop', timerId: SERVICE_COUNTDOWN_TIMER_ID, at: now });
-    expect(countdownDisplay(stopped, now, 'UTC')).toBeNull();
+    expect(stageTimerDisplay(t, now, 'UTC') ?? elapsedDisplay(t, now)).toBeNull();
   });
   it('shows the stage timer past zero, in its colour', () => {
     const { s } = live();
     const t = reduce(s, { k: 'stageTimer.start', lengthMs: 600_000, warn: true, at: 0 });
-    expect(stageTimerDisplay(s, 0)).toBeNull();
-    expect(stageTimerDisplay(t, 0)).toEqual({ label: '', value: '10:00', running: true, tone: 'normal' });
-    expect(stageTimerDisplay(t, 540_000)).toMatchObject({ value: '01:00', tone: 'warn' });
-    expect(stageTimerDisplay(t, 660_000)).toMatchObject({ value: '-01:00', tone: 'over' });
+    expect(stageTimerDisplay(s, 0, 'UTC')).toBeNull();
+    expect(stageTimerDisplay(t, 0, 'UTC')).toEqual({
+      label: '',
+      value: '10:00',
+      running: true,
+      waiting: false,
+      tone: 'normal',
+      leftMs: 600_000,
+    });
+    expect(stageTimerDisplay(t, 540_000, 'UTC')).toMatchObject({ value: '01:00', tone: 'warn' });
+    expect(stageTimerDisplay(t, 660_000, 'UTC')).toMatchObject({ value: '-01:00', tone: 'over' });
   });
   it('gives the stage timer the big row on default boxes, and leaves a look its own', () => {
     const plain = withStageTimer(stageLayout(LOOK_STAGE));
-    expect(plain.elapsed!.fontSizePx).toBeGreaterThan(plain.countdown!.fontSizePx * 2);
-    expect(plain.elapsed!.box.y + plain.elapsed!.box.h).toBeLessThanOrEqual(plain.countdown!.box.y);
+    expect(plain.elapsed!.fontSizePx).toBeGreaterThan(stageLayout(LOOK_STAGE).elapsed!.fontSizePx);
     const own = { ...plain.elapsed!, fontSizePx: 50 };
     const styled = stageLayout({
       ...LOOK_STAGE,

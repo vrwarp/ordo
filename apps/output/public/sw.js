@@ -79,6 +79,18 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+/** Decks keeps a deck for a place without the internet (design/43): is this page here whole, and the newest? */
+self.addEventListener('message', (event) => {
+  if (event.data !== 'keep') return;
+  event.waitUntil(
+    (async () => {
+      await refresh();
+      const whole = await (await caches.open(CACHE)).match(MANIFEST);
+      event.ports[0]?.postMessage(!!whole);
+    })(),
+  );
+});
+
 function timeout(ms) {
   return new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms));
 }

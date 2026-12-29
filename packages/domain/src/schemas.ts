@@ -1970,6 +1970,25 @@ export const TimerSpec = z.discriminatedUnion('kind', [
 ]);
 export type TimerSpec = z.infer<typeof TimerSpec>;
 
+/**
+ * The timer for the speaker and crew that comes with an item (design/16), on stage screens alone. The audience's
+ * countdown is another thing with a number of its own: neither follows the other.
+ */
+export const StageTimerSpec = z
+  .object({
+    /** For a length from its start, or else to a time of day. */
+    lengthMs: CountdownLength.optional(),
+    timeOfDay: TimeOfDay.optional(),
+    /** A length: the slide of the deck that starts it. Absent, or gone: the first one. */
+    startSlideId: Id.optional(),
+    /** Absent: it counts on past zero. */
+    pastZero: z.literal(false).optional(),
+    /** Amber near the end. */
+    warn: z.literal(true).optional(),
+  })
+  .refine((t) => (t.lengthMs === undefined) !== (t.timeOfDay === undefined), 'a length or a time of day');
+export type StageTimerSpec = z.infer<typeof StageTimerSpec>;
+
 export const ActionId = z.enum([
   'go',
   'next',
@@ -2078,6 +2097,7 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     hiddenSlides: z.array(Id).max(2000).optional(),
     /** When true, sequential navigation steps over this item until unskipped or jumped to directly (ADR 0015). */
     skipped: z.boolean().optional(),
+    stageTimer: StageTimerSpec.optional().catch(undefined),
     transition: Transition.optional(),
     /** Play the clicks and timings within its slides (design/36); absent: every slide comes up complete. */
     clicks: z.boolean().optional().catch(undefined),
@@ -2099,6 +2119,7 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     kind: z.literal('media'),
     mediaId: Id,
     skipped: z.boolean().optional(),
+    stageTimer: StageTimerSpec.optional().catch(undefined),
     loop: z.boolean().optional(),
     onEnd: MediaOnEnd.optional(),
     audio: z.object({ pairId: Id.optional(), gainDb: z.number().min(-100).max(100).optional() }).optional(),
@@ -2119,6 +2140,7 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
      */
     mediaId: Id.optional().catch(undefined),
     skipped: z.boolean().optional(),
+    stageTimer: StageTimerSpec.optional().catch(undefined),
     /** Optional MIDI trigger fired once when entering this playlist item. */
     midi: MidiTrigger.optional().catch(undefined),
     /** The same for what else it starts: once, as the item is entered. A slide's own goes before it. */
@@ -2152,6 +2174,7 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     transition: Transition.optional(),
     showMedia: z.boolean().optional().catch(undefined),
     skipped: z.boolean().optional(),
+    stageTimer: StageTimerSpec.optional().catch(undefined),
   }),
   /**
    * 0.16.0 SO-1: a header / divider row ("Worship", "Message"). Never a cue: navigation steps over it. 0.15.0
@@ -2247,6 +2270,15 @@ export const PropsRule = z.object({
   countdownPreset: CountdownPreset.catch('cornerCircle').optional(),
   /** Corner placement when `countdownPreset` is `'cornerCircle'` or `'cornerPill'`; absent means `'bottomRight'`. */
   countdownCorner: CountdownCorner.catch('bottomRight').optional(),
+  /**
+   * Stage look: the colours of the stage timer from this much time left on, as a ProPresenter layout has them, in the
+   * place of ordo's amber and red. The one with the least time that is reached counts.
+   */
+  timerColors: z
+    .array(z.object({ leftMs: z.number().int().min(-86_400_000).max(86_400_000), color: Rgba }))
+    .max(8)
+    .optional()
+    .catch(undefined),
 });
 export type PropsRule = z.infer<typeof PropsRule>;
 

@@ -361,6 +361,8 @@ export type LiveState = {
   music?: Record<Id, MusicPlace>;
   /** The speaker's timer, on stage looks alone; absent: none. Going live and End service take it away. */
   stageTimer?: StageTimer;
+  /** Those that began and are not shown, by their item: they count on, for when somebody goes back there. */
+  stageTimers?: Record<Id, StageTimer>;
   messages: StageMessage[];
   /**
    * Which drawing the drawn countdown that came up last has (design/38): one more for each, so every showing is drawn

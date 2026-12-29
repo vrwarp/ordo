@@ -1,5 +1,5 @@
 import { SHOW_MOVING, showWindowUrl } from '@ordo/client';
-import { newId, SLIDE_LINK } from '@ordo/domain';
+import { newId, type Presentation, SLIDE_LINK } from '@ordo/domain';
 import { create } from 'zustand';
 import type { LinkArea } from '../lib/linkAreas.ts';
 import { numberKey } from '../lib/slideNumber.ts';
@@ -211,7 +211,8 @@ async function endAndClose(ctl: Controller): Promise<void> {
   await over;
 }
 
-/** Present a deck, from `slideId` or its start. Must run in a click: it opens a window, or `fillScreen` came first. False: blocked. */
+/** Present a deck, from `slideId` or its start. Must run in a click: it opens a window, or `fillScreen` came first. False: blocked.
+ * `draft`: the deck with changes the hub has not got. */
 export function present(
   ctl: Controller,
   deckId: string,
@@ -219,6 +220,7 @@ export function present(
   where: ShowWhere = 'here',
   screens?: ScreenInfo[],
   repeat = false,
+  draft?: Presentation,
 ): boolean {
   if (ctl.role !== 'edit') return false;
   if (useShow.getState().deckId) endShow(ctl);
@@ -233,7 +235,7 @@ export function present(
   const startedAt = Date.now();
   mark(ctl, { id, deckId, where, startedAt });
   useShow.setState({ deckId, where, windowClosed: false, startedAt });
-  ctl.startShow(deckId, slideId, repeat);
+  ctl.startShow(deckId, slideId, repeat, draft);
   return true;
 }
 

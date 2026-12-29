@@ -158,8 +158,13 @@ describe('signing out', () => {
     s.setRunning({ scope: 'maria', stop });
     await s.logout();
     expect(stop).toHaveBeenCalled();
-    expect([...stored.keys()].sort()).toEqual(['library:maria', 'show-deck:maria', 'show-state:maria']);
-    expect([...stored.values()]).toEqual([null, null, null]);
+    expect([...stored.keys()].sort()).toEqual([
+      'kept-decks:maria',
+      'library:maria',
+      'show-deck:maria',
+      'show-state:maria',
+    ]);
+    expect([...stored.values()]).toEqual([null, null, null, null]);
     expect(dropped).toEqual(['ordo-drafts:maria']);
     expect(local.get('ordo.op.lastRole')).toBeUndefined();
     expect(local.get('ordo.op.lastPerson')).toBeUndefined();

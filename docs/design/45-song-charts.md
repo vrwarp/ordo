@@ -1,4 +1,4 @@
-# Design 43: Songs with chords
+# Design 45: Songs with chords
 
 **Status: built.** This is how release A of [prd/16](../prd/16-charts.md) is built. The band's own page is [design/44](44-the-bands-page.md).
 

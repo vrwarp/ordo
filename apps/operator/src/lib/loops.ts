@@ -16,7 +16,9 @@ import {
   type Playlist,
   type PlaylistItem,
   type Presentation,
+  type StageTimerSpec,
   withNewIds,
+  withStageTimerLike,
 } from '@ordo/domain';
 import type { Pro7LoopOffer } from '@ordo/protocol';
 
@@ -80,7 +82,7 @@ export function serviceLoop(
   of: Pick<Playlist, 'serviceTime'>,
   music: readonly Pick<MusicPlaylist, 'id'>[] = [],
 ): LoopItem {
-  return {
+  return withStageTimerLike({
     ...newLoop(),
     title: part === 'before' ? 'Pre-service' : 'Post-service',
     part,
@@ -89,7 +91,7 @@ export function serviceLoop(
     ...(part === 'before' && of.serviceTime
       ? { countdownTimer: { kind: 'countdownTo', timeOfDay: of.serviceTime, label: 'Service starts in' } }
       : {}),
-  };
+  });
 }
 
 /** The music playlist an offer means: the one that was imported, or one that somebody made with its name. */
@@ -113,7 +115,7 @@ export function withOfferedLoop(
   const entries = items.map((it) => it && asEntry(it));
   if (!entries.length || entries.some((e) => !e) || entries.length > LOOP_ENTRIES_MAX) return undefined;
   const list = offeredMusic(offer, music);
-  const loop: LoopItem = {
+  const loop = withStageTimerLike<LoopItem>({
     ...serviceLoop(offer.part, {}, list ? [list] : []),
     entries: entries as LoopEntry[],
     ...(offer.countdownTo
@@ -127,7 +129,7 @@ export function withOfferedLoop(
       : {}),
     ...(offer.carries ? { musicCarries: true } : {}),
     ...(offer.midi ? { midi: offer.midi } : {}),
-  };
+  });
   const gone = new Set([...offer.take, ...offer.drop]);
   // It stands where the first of its slides was: a header above them stays above it.
   return {
@@ -135,6 +137,9 @@ export function withOfferedLoop(
     items: playlist.items.flatMap((it) => (it.id === offer.take[0] ? [loop] : gone.has(it.id) ? [] : [it])),
   };
 }
+
+/** A loop starts its timer as it is entered. */
+const ofLoop = ({ startSlideId: _s, ...t }: StageTimerSpec): StageTimerSpec => t;
 
 /** A loop around one item. What the item had for its start is the loop's. */
 export function playAsLoop(it: PlaylistItem): LoopItem | undefined {
@@ -146,6 +151,7 @@ export function playAsLoop(it: PlaylistItem): LoopItem | undefined {
     ...(it.kind === 'presentation' && it.transition ? { transition: it.transition } : {}),
     ...(it.midi ? { midi: it.midi } : {}),
     ...(it.showMedia ? { showMedia: true } : {}),
+    ...(it.stageTimer ? { stageTimer: ofLoop(it.stageTimer) } : {}),
     ...(it.skipped ? { skipped: true } : {}),
   };
 }
@@ -162,6 +168,7 @@ export function playByHand(loop: LoopItem): PlaylistItem | undefined {
     ...(loop.showMedia ? { showMedia: true } : {}),
     ...(loop.skipped ? { skipped: true } : {}),
     ...(loop.midi ? { midi: loop.midi } : {}),
+    ...(loop.stageTimer ? { stageTimer: loop.stageTimer } : {}),
   } as PlaylistItem;
 }
 
@@ -170,6 +177,7 @@ export function lostWithLoop(loop: LoopItem): string {
   const lost = [
     (loop.musicId || loop.audioMediaId) && 'its music',
     loop.countdownTimer && 'its countdown',
+    !loop.countdownTimer && loop.stageTimer && 'its stage timer',
   ].filter(Boolean);
   return lost.join(' and ');
 }

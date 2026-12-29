@@ -354,7 +354,7 @@ export function PresenterView({ id }: { id: string }) {
         <aside className="presenter-side">
           <ShowClock>
             <VideoLeft />
-            <ShowUpdate id={id} rev={deck?.rev} slide={slide} newer={newer} />
+            <ShowUpdate id={id} deck={deck} slide={slide} newer={newer} />
           </ShowClock>
           {prefs.grid && (
             <div className="presenter-previews">
@@ -435,10 +435,19 @@ function VideoLeft() {
   );
 }
 
+/** A deck without what a save and a move to another folder change by themselves. */
+const whatItIs = (p: Presentation): string =>
+  JSON.stringify({ ...p, rev: 0, updatedAt: undefined, folderId: undefined });
+
 /** The deck was changed since the show has it: **Update show**, and then when the slide on air changes too. */
-function ShowUpdate(props: { id: string; rev?: number; slide?: Slide; newer?: Slide }) {
-  const { id, rev, slide, newer } = props;
-  const saved = useLibrary((s) => s.data.presentations.find((p) => p.id === id)?.rev);
+function ShowUpdate(props: { id: string; deck?: Presentation; slide?: Slide; newer?: Slide }) {
+  const { id, deck, slide, newer } = props;
+  const saved = useLibrary((s) => s.data.presentations.find((p) => p.id === id));
+  // A show made from a draft without the hub (design/43) has already what is saved later.
+  const changed = useMemo(
+    () => !!deck && !!saved && saved.rev !== deck.rev && whatItIs(saved) !== whatItIs(deck),
+    [deck, saved],
+  );
   const held = useLive((s) => s.state.held);
   const live = useLive((s) => s.state.live);
   const waits = useMemo(
@@ -452,7 +461,7 @@ function ShowUpdate(props: { id: string; rev?: number; slide?: Slide; newer?: Sl
   };
   return (
     <span className="show-update" role="status">
-      {rev !== undefined && saved !== undefined && saved !== rev ? (
+      {changed ? (
         <>
           <span>Deck changed</span>
           <button

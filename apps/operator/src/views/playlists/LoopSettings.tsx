@@ -4,8 +4,11 @@ import {
   LOOP_SLIDE_MAX_MS,
   LOOP_SLIDE_MIN_MS,
   type Media,
+  stageTimerLike,
+  withStageTimerLike,
 } from '@ordo/domain';
 import { ITEM_MEDIA_ON } from '@ordo/domain/serviceOrder.ts';
+import { useRef } from 'react';
 import {
   Check,
   NumberField,
@@ -15,6 +18,7 @@ import {
   TransitionEditor,
 } from '../../components/fields.tsx';
 import { MidiTriggerPicker, shouldShowMidiUi } from '../../components/MidiTriggerPicker.tsx';
+import { StageTimerSettings } from './StageTimerSettings.tsx';
 import { loopName } from '../../lib/loops.ts';
 import type { ItemWords } from '../../lib/playlistItems.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -34,6 +38,7 @@ export function LoopSettings({
   onChange: (it: LoopItem) => void;
 }) {
   const lib = useLibrary((s) => s.data);
+  const made = useRef<string | undefined>(undefined);
   const role = useSession((s) => roleOf(s.me));
   const words: ItemWords = {
     presentation: (id) => lib.presentations.find((p) => p.id === id),
@@ -125,12 +130,40 @@ export function LoopSettings({
           </PropertyRow>
         )}
         <PropertyRow label="Countdown" align="start">
-          <CountdownFields
-            value={it.countdownTimer}
-            disabled={disabled}
-            onChange={(countdownTimer) => onChange({ ...it, countdownTimer })}
-          />
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: only to see the field left */}
+          <div
+            onBlur={() => {
+              made.current = undefined;
+            }}
+          >
+            <CountdownFields
+              value={it.countdownTimer}
+              disabled={disabled}
+              onChange={(countdownTimer) => {
+                const next = { ...it, countdownTimer };
+                // A new countdown brings the stage's own timer with the same time, as it is typed; after that each
+                // has its own.
+                const typing = made.current !== undefined && made.current === it.stageTimer?.timeOfDay;
+                if (!countdownTimer || !(typing || (!it.countdownTimer && !it.stageTimer)))
+                  return onChange(next);
+                const both = withStageTimerLike<LoopItem>({ ...next, stageTimer: undefined });
+                made.current = both.stageTimer?.timeOfDay;
+                onChange(both);
+              }}
+            />
+          </div>
         </PropertyRow>
+        <StageTimerSettings
+          value={it.stageTimer}
+          first={
+            (it.countdownTimer && stageTimerLike(it.countdownTimer)) ?? {
+              lengthMs: 5 * 60_000,
+              pastZero: false,
+            }
+          }
+          disabled={disabled}
+          onChange={(stageTimer) => onChange({ ...it, stageTimer })}
+        />
         <PropertyRow label="Stage screen">
           <Select
             value={it.part === 'after' ? 'after' : 'before'}

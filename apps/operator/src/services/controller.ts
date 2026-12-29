@@ -1,3 +1,4 @@
+import type { Presentation } from '@ordo/domain';
 import { apiRoom, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
 import type { WeekendAnswer } from '../core/protocol.ts';
 import type { SavedHere } from '../core/waiting.ts';
@@ -291,6 +292,7 @@ export class Controller {
     if (m.hubUnsaved !== undefined) patch.hubUnsaved = m.hubUnsaved ?? undefined;
     if (m.rooms) patch.rooms = m.rooms;
     if (m.ready) patch.ready = m.ready;
+    if (m.kept) patch.kept = m.kept;
     if (m.waiting) patch.changes = m.waiting;
     if (m.offline) patch.offline = m.offline;
     if (m.budgets) patch.coreBudgets = m.budgets;
@@ -376,8 +378,31 @@ export class Controller {
   // ---- a show (design/31): one deck presented from this computer ----
 
   /** `repeat`: it plays by itself and starts over (design/37 §5). */
-  startShow(presentationId: string, slideId?: string, repeat = false): void {
-    if (this.role === 'edit') this.core.call('startShow', presentationId, slideId, repeat);
+  startShow(presentationId: string, slideId?: string, repeat = false, draft?: Presentation): void {
+    if (this.role === 'edit') this.core.call('startShow', presentationId, slideId, repeat, draft);
+  }
+  /** "Keep on this computer" (design/43), and no longer. */
+  keepDeck(presentationId: string): void {
+    this.core.call('keepDeck', presentationId);
+  }
+  letDeckGo(presentationId: string): void {
+    this.core.call('letDeckGo', presentationId);
+  }
+  /** What a show of this deck would lack on this computer, by name. */
+  showLacks(presentationId: string, draft?: Presentation): Promise<string[]> {
+    return new Promise((done) => {
+      // A core that restarts just now says nothing: the show is not held up for it.
+      const timer = setTimeout(() => answer([]), 3000);
+      const off = this.core.on('ui', (e) => {
+        if (e.k === 'showLacks' && e.deckId === presentationId) answer(e.lacks);
+      });
+      const answer = (lacks: string[]) => {
+        clearTimeout(timer);
+        off();
+        done(lacks);
+      };
+      this.core.call('showLacks', presentationId, draft);
+    });
   }
   updateShow(presentationId: string): void {
     if (this.role === 'edit') this.core.call('updateShow', presentationId);

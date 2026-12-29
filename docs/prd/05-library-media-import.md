@@ -86,7 +86,8 @@
   shadow, arrangements, backgrounds (media files found alongside are uploaded), and
   playlists referencing imported presentations.
 - Not imported, reported in a per-file import log: builds and animations, media bins
-  not found on disk, macros, timers, looks and stage layouts, audio routing.
+  not found on disk, looks, audio routing. Macros, timers and stage layouts come with its Configuration folder
+  (design/20).
 - Import runs on the hub from an uploaded zip or from a NAS folder path, and shows
   progress and the log in the operator app.
 - Fonts the text uses that the hub does not have are named once each on the import's card, with an upload and,

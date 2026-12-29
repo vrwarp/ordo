@@ -8,22 +8,44 @@ the operator on the stage screen (token in URL like an output). No WebGPU, no me
 | Region    | Content                                                                                                                                                                                                                                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Top left  | Clock, 24 h or 12 h per settings, updated every second                                                                                                                                                                                                                                                        |
-| Top right | Elapsed timer when running (label and `mm:ss`), countdown to service when active                                                                                                                                                                                                                              |
+| Top right | Stage timer, else the elapsed timer when running (label and `mm:ss`)                                                                                                                                                                                                                                          |
 | Center    | Current slide lyric text, large, with the section label; next slide text below at 60% size and reduced opacity (the slide Next goes to: hidden slides are skipped, design/27 §9). Non-song slides show their first text box (a picture slide its own extracted text, design/27 §11) or the presentation title |
 | Bottom    | Operator message, high contrast, with a 1 s fade in and out; multiple messages stack newest first                                                                                                                                                                                                             |
 | Notes     | When the Stage look's notes are on (`stageNotesEnabled`: on unless `PropsRule.notes` is false): the live slide's `Slide.notes` for the preacher, in `style['notes']`, else where the look's stage preset puts them (below)                                                                                    |
 
 ### Stage timer
 
-`LiveState.stageTimer` is the speaker's timer, started by hand in the Timers tab with a typed length. It is apart from
+`LiveState.stageTimer` is the timer for the speaker and crew, started by a playlist item or by hand in the Timers tab. It
+is apart from
 `LiveState.timers`, which the audience's countdown is one of, so only a stage look can show it: the stage page, its
 lectern, and a stage look on another screen (`propsModel`). It takes the place of the elapsed time (`PropsRule.elapsed`,
-`style.elapsed`), on default boxes in the big row of the top right with a countdown small under it
-(`withStageTimer`). The look decides whether it shows; when no stage screen's look has that part on, the Timers tab says
+`style.elapsed`), large on the default box in the top right (`withStageTimer`). The look decides whether it shows; when no stage screen's look has that part on, the Timers tab says
 so. `stageTimerView` gives every screen the same text and colour: the look's own colour, amber for the last five minutes
 (at most half of the length, and only with `warn`), then from `-00:01` steady red. Only the digits' colour changes;
 nothing blinks, grows or moves. Stop holds the time, Resume goes on from it, Reset puts the whole length back, stopped.
 Clear all leaves it; End service, Go live and Remove take it away.
+
+**The audience's countdown is not on the stage**, small or drawn (design/38), also while no stage timer runs (the owner's
+choice of 2026-12-29): that number is for the room, and the stage has its own, which may say something else. A stage look
+from before, with a countdown and no elapsed time, shows the stage timer in the countdown's box (`showsStageTimer`).
+
+**On a playlist item** (`PlaylistItem.stageTimer`; decks, media, timers and loops):
+
+- For a length, or to a time of day in the venue's zone. It counts on past zero unless `pastZero` is false, and turns
+  amber near the end with `warn`: on for a deck, off for a song.
+- It starts with the item, or on a later slide of the deck (`startSlideId`), before which the stage shows the whole length
+  dimmed. Going past that slide starts it too, so a hidden one does no harm.
+- It leaves the stage at the next header, or when another one starts. It counts on underneath (`LiveState.stageTimers`),
+  and going back there shows the right time: only Reset starts it over. Audience countdowns start again; this differs on
+  purpose.
+- To a time of day it leaves with its item, except where the item is only a timer. One that stops at zero goes a minute
+  after it. A service that begins up to an hour late counts from the time it should have begun.
+- One started by hand stays past headers. Update show changes the length of one that counts, with the time it has used.
+- What is shown for once over the service (design/42) leaves it as it is.
+
+A new countdown for the audience brings a stage timer with the same time (`withStageTimerLike`): Pre-service, a timer item,
+a ProPresenter macro. After that neither changes the other. The playlists from before got theirs once
+(`apps/hub/src/stagetimersmove.ts`).
 
 During an announcement loop (a loop of the playlist, typically pre-service; design/37) the center shows 'Service
 Starting Soon' with the loop's title instead of the loop's text, and the next band looks ahead to the item
@@ -129,7 +151,7 @@ relay), acceptPorts, Supervisor                 invariant checks, health and the
 ```
 
 - **View model** (`protocol.ts`, `view.ts`): the worker posts a `StageView` whenever what the stage
-  draws changes: current and next text, section label and position, clock text, countdown, elapsed and
+  draws changes: current and next text, section label and position, clock text, elapsed and
   media-remaining timers, active messages, the layout from the Stage look, the bus and the hub clock
   offset. It re-evaluates on every quarter second (aligned so the clock flips on the second) and at each
   message expiry, and posts only when the view differs. The main thread never reads the live state.
