@@ -528,7 +528,7 @@ test('presenting: the next slide, every slide to jump by, larger notes and a lin
     await page.keyboard.press('Home');
     await expect(on).toHaveAttribute('data-live-slide', ids[0]!);
     await expect(next).toHaveAttribute('data-next-slide', ids[1]!);
-    await page.getByRole('button', { name: 'Next ›' }).click();
+    await page.getByRole('button', { name: 'Next' }).click();
     // The hidden one is left out, as Next leaves it out.
     await expect(next).toHaveAttribute('data-next-slide', ids[3]!);
     await expect(page.locator('[data-count]')).toHaveText(`2 / ${ids.length}`);

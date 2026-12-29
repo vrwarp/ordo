@@ -140,7 +140,7 @@ test('a speaker makes a deck, it saves by itself, and they present it with notes
     await expect(page.getByText(/^No second screen was found/)).toBeVisible();
     await expect(page.locator('.presenter')).toHaveCount(0);
     const show = await presentInWindow();
-    await page.getByRole('button', { name: '‹ Back' }).click();
+    await page.getByRole('button', { name: 'Back' }).click();
     await expect(page.locator('[data-count]')).toHaveText(new RegExp(`^1 / ${before + 1}$`));
     await expect(page.locator('.notes-text')).toHaveText('Welcome everyone');
     // A clicker on either window.

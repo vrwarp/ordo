@@ -202,7 +202,7 @@ test('J10.3 Get interrupted and carry on', async ({ browser }) => {
   await expect(page.locator('.practice-clock .paused')).toBeVisible();
   // Looking through the slides costs nothing.
   await pass(page, 10 * MIN);
-  await button(page, 'Next ›').click();
+  await button(page, 'Next').click();
   await up(page, 'two');
   await pass(page, 10 * MIN);
   await about(total(page), 60);
@@ -334,7 +334,7 @@ test('on a tablet every control can be hit, upright and sideways', async ({ brow
   ] as const) {
     await page.setViewportSize({ width, height });
     await expect(button(page, 'Pause')).toBeInViewport();
-    await expect(button(page, 'Next ›')).toBeInViewport();
+    await expect(button(page, 'Next')).toBeInViewport();
     expect(await auditTargets(page, 'practice', '.practice-clock', [])).toEqual([]);
   }
 });
