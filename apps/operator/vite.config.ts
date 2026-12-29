@@ -111,6 +111,10 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
+    // Not esbuild, Vite's own choice: terser makes Booth's scripts about 55 kB smaller, and all of them load on the booth
+    // computer before its Shell (the owner's limit, design/24 "Bundle budget"). The build takes longer.
+    minify: 'terser',
+    terserOptions: { ecma: 2020, compress: { ecma: 2020, passes: 2, keep_infinity: true } },
     sourcemap: true,
     chunkSizeWarningLimit: 2000,
     // Fold chunks under 2,000 B that have no side effects into one loaded under the same conditions: the

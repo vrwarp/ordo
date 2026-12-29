@@ -40,11 +40,14 @@ import './plans.css';
 
 const PlanSheets = lazy(() => import('./PlanSheets.tsx'));
 const PlanHistory = lazy(() => import('../../components/PlanHistory.tsx'));
+const LoopManagerSheet = lazy(() =>
+  import('./MobileCreateSheets.tsx').then((m) => ({ default: m.LoopManagerSheet })),
+);
 
 /** What is open over the plan; an item's sheets carry its id. */
 export type PlanSheet =
   | { k: 'plan' | 'add' | 'history' | 'copy' }
-  | { k: 'item' | 'order' | 'hide' | 'background'; itemId: string };
+  | { k: 'item' | 'order' | 'hide' | 'background' | 'loop'; itemId: string };
 
 /** How long the line with Undo stays; every change is in the version history after that. */
 const UNDO_MS = 10_000;
@@ -242,40 +245,55 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
               data-plan-item={it.id}
               data-plan-header={it.kind === 'header' || undefined}
             >
-              <Row it={it} n={numbers[i]} planId={id} op={op} link={!editing} />
-              {editing && (
-                <span className="plan-tools">
+              {editing ? (
+                <div className="plan-edit-row">
                   <DragHandle label="Drag to reorder" {...sort.handle(i)} />
-                  <button
-                    type="button"
-                    className="ghost"
-                    aria-label={`Move ${title(it)} up`}
-                    disabled={i === 0}
-                    onClick={() => move(i, i - 1)}
-                  >
-                    <Icon name="arrowUp" size={18} />
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost"
-                    aria-label={`Move ${title(it)} down`}
-                    disabled={i === plan.items.length - 1}
-                    onClick={() => move(i, i + 1)}
-                  >
-                    <Icon name="arrowDown" size={18} />
-                  </button>
-                  {(it.kind === 'presentation' || it.kind === 'media') && (
+                  <Row it={it} n={numbers[i]} planId={id} op={op} link={false} />
+                  <span className="plan-tools">
                     <button
                       type="button"
                       className="ghost"
-                      aria-label={`Change ${title(it)}`}
-                      aria-haspopup="dialog"
-                      onClick={() => setSheet({ k: 'item', itemId: it.id })}
+                      aria-label={`Move ${title(it)} up`}
+                      disabled={i === 0}
+                      onClick={() => move(i, i - 1)}
                     >
-                      <Icon name="moreHorizontal" size={18} />
+                      <Icon name="arrowUp" size={18} />
                     </button>
-                  )}
-                </span>
+                    <button
+                      type="button"
+                      className="ghost"
+                      aria-label={`Move ${title(it)} down`}
+                      disabled={i === plan.items.length - 1}
+                      onClick={() => move(i, i + 1)}
+                    >
+                      <Icon name="arrowDown" size={18} />
+                    </button>
+                    {(it.kind === 'presentation' || it.kind === 'media') && (
+                      <button
+                        type="button"
+                        className="ghost"
+                        aria-label={`Change ${title(it)}`}
+                        aria-haspopup="dialog"
+                        onClick={() => setSheet({ k: 'item', itemId: it.id })}
+                      >
+                        <Icon name="moreHorizontal" size={18} />
+                      </button>
+                    )}
+                  </span>
+                </div>
+              ) : (
+                <Row
+                  it={it}
+                  n={numbers[i]}
+                  planId={id}
+                  op={op}
+                  link={true}
+                  onOpenLoop={
+                    !reads && connected && it.kind === 'loop'
+                      ? () => setSheet({ k: 'loop', itemId: it.id })
+                      : undefined
+                  }
+                />
               )}
               {it.kind === 'loop' && it.entries.length > 0 && (
                 <ol className="compact-loop" aria-label={`In “${title(it)}”`}>
@@ -283,39 +301,43 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
                     const x = entryItem(e);
                     return (
                       <li key={e.id} data-plan-entry={e.id}>
-                        <Row it={x} n={undefined} planId={id} op={op} link={!editing} />
-                        {editing && (
-                          <span className="plan-tools">
-                            <button
-                              type="button"
-                              className="ghost"
-                              aria-label={`Move ${title(x)} up in the loop`}
-                              disabled={n === 0}
-                              onClick={() => moveEntry(it, n, n - 1)}
-                            >
-                              <Icon name="arrowUp" size={18} />
-                            </button>
-                            <button
-                              type="button"
-                              className="ghost"
-                              aria-label={`Move ${title(x)} down in the loop`}
-                              disabled={n === it.entries.length - 1}
-                              onClick={() => moveEntry(it, n, n + 1)}
-                            >
-                              <Icon name="arrowDown" size={18} />
-                            </button>
-                            {e.kind === 'presentation' && (
+                        {editing ? (
+                          <div className="plan-edit-row">
+                            <Row it={x} n={undefined} planId={id} op={op} link={false} />
+                            <span className="plan-tools">
                               <button
                                 type="button"
                                 className="ghost"
-                                aria-label={`Change ${title(x)}`}
-                                aria-haspopup="dialog"
-                                onClick={() => setSheet({ k: 'item', itemId: e.id })}
+                                aria-label={`Move ${title(x)} up in the loop`}
+                                disabled={n === 0}
+                                onClick={() => moveEntry(it, n, n - 1)}
                               >
-                                <Icon name="moreHorizontal" size={18} />
+                                <Icon name="arrowUp" size={18} />
                               </button>
-                            )}
-                          </span>
+                              <button
+                                type="button"
+                                className="ghost"
+                                aria-label={`Move ${title(x)} down in the loop`}
+                                disabled={n === it.entries.length - 1}
+                                onClick={() => moveEntry(it, n, n + 1)}
+                              >
+                                <Icon name="arrowDown" size={18} />
+                              </button>
+                              {e.kind === 'presentation' && (
+                                <button
+                                  type="button"
+                                  className="ghost"
+                                  aria-label={`Change ${title(x)}`}
+                                  aria-haspopup="dialog"
+                                  onClick={() => setSheet({ k: 'item', itemId: e.id })}
+                                >
+                                  <Icon name="moreHorizontal" size={18} />
+                                </button>
+                              )}
+                            </span>
+                          </div>
+                        ) : (
+                          <Row it={x} n={undefined} planId={id} op={op} link={true} />
                         )}
                       </li>
                     );
@@ -327,9 +349,11 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
         </ol>
       )}
       {editing && (
-        <button type="button" className="plan-add" onClick={() => setSheet({ k: 'add' })}>
-          <Icon name="plus" size={18} /> Add a song or deck
-        </button>
+        <div className="plan-add-bar">
+          <button type="button" className="primary plan-add" onClick={() => setSheet({ k: 'add' })}>
+            <Icon name="plus" size={18} /> Add a song or deck
+          </button>
+        </div>
       )}
       {!editing && <KeepOffline plan={saved} />}
       {undo && !sheet && (
@@ -347,6 +371,11 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
             blocked={entry ? 'Your last change is not saved yet.' : undefined}
             onClose={() => setSheet(undefined)}
           />
+        ) : sheet?.k === 'loop' ? (
+          (() => {
+            const lp = plan.items.find((x): x is LoopItem => x.id === sheet.itemId && x.kind === 'loop');
+            return lp ? <LoopManagerSheet loop={lp} make={make} onClose={() => setSheet(undefined)} /> : null;
+          })()
         ) : (
           sheet && (
             <PlanSheets
@@ -371,12 +400,14 @@ function Row({
   planId,
   op,
   link,
+  onOpenLoop,
 }: {
   it: PlaylistItem;
   n: number | undefined;
   planId: string;
   op: Parameters<typeof itemTitle>[1];
   link: boolean;
+  onOpenLoop?: () => void;
 }) {
   if (it.kind === 'header')
     return (
@@ -411,13 +442,21 @@ function Row({
       </span>
     </>
   );
-  return p && link ? (
-    <a className="compact-row" href={routeHash({ name: 'view', id: p.id, planId, itemId: it.id })}>
-      {text}
-    </a>
-  ) : (
-    <div className="compact-row static">{text}</div>
-  );
+  if (p && link) {
+    return (
+      <a className="compact-row" href={routeHash({ name: 'view', id: p.id, planId, itemId: it.id })}>
+        {text}
+      </a>
+    );
+  }
+  if (onOpenLoop && link) {
+    return (
+      <button type="button" className="compact-row" data-open-loop={it.id} onClick={onOpenLoop}>
+        {text}
+      </button>
+    );
+  }
+  return <div className="compact-row static">{text}</div>;
 }
 
 /** The first slide of a deck or song as this service draws it, or a file's still. */

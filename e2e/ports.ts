@@ -524,6 +524,12 @@ export const PORT_TABLE = {
     spec: 'phone/playlist-folders.spec.ts',
     what: '0 webkit-iphone, 1 chromium-android (a hub each)',
   },
+  'phone-revamp-cujs': {
+    offset: 660,
+    count: 2,
+    spec: 'phone/revamp-cujs.spec.ts',
+    what: 'hub per phone project',
+  },
   history: { offset: 754, count: 1, spec: 'history.spec.ts', what: 'hub' },
   // Without the hub (design/42): a hub and the network in front of it for each test (`venue.ts`).
   'venue-services': {

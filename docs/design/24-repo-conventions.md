@@ -59,7 +59,8 @@ dev:origins` adds hosts entries for `*.ordo.test` and serves each role on its or
   regular total (every script but the workers: what the booth computer loads before its Shell mounts, since the code
   split) is recorded in the baseline (`regularTotal`, `regularTotalGzip`) and held by `--check` to a
   fixed `regularTotalLimit` of 4,000 kB (by the owner, 2026-12-26; the same 8% budget until then, and still where
-  a baseline names no limit), which `--write` keeps; a baseline without the total is not checked on it. What only Decks' page leads to (`decks.html`, design/31) is
+  a baseline names no limit), which `--write` keeps; a baseline without the total is not checked on it. Booth is minified by terser and not by esbuild for
+  that limit (about 30 kB smaller, for twice the build time). What only Decks' page leads to (`decks.html`, design/31) is
   not in that total, as the booth computer never loads it: it is printed beside it (`decksOnly`). New code
   the first paint does not need is loaded when first used: pages come from the page registry
   (`apps/operator/src/pages.ts`: one memoized load per module, rendered synchronously once loaded; not
