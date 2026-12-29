@@ -13,7 +13,7 @@ Packages and apps involved:
 
 Status: phases A and B are built (2026-12-24; §4.1, §4.2), without their gates: no trial with two people, no external scan,
 no check in PowerPoint itself. Phase E is built (2026-12-25; §4.8), also without its gate. Of phase C, W7
-and most of W9 are built; shows without the internet (W8) are built ([design/43](43-decks-without-the-internet.md)); so is "Download the original file"; left are Rehearse and handouts (W9). Of phase D, adding a
+and most of W9 are built; shows without the internet (W8) are built ([design/43](43-decks-without-the-internet.md)); so is "Download the original file"; left are Practice and handouts (W9). Of phase D, adding a
 deck to a service (from Booth) and saving and importing during one ([design/39](39-rooms-and-versions.md)) and taking the result into it
 ([design/42](42-running-without-the-hub.md) step 7) are built; left is "The speaker drives" (W10). §4.9 has the order. The journeys J1 to J23 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
@@ -281,8 +281,8 @@ prevents loss, so a lock that fails never costs work.
 - **Reveal on import.** _Done in 0.30.0._ PowerPoint paragraph builds become progressive slides at import, each step
   recorded so a re-import does not double them.
 - **Timed decks.** _Done in 0.30.0._ "Use slide timings" lets a `slides` deck advance by itself and stop at the end.
-- **Rehearse.** The presenter view with a timer and no audience window: total time and time per slide. Works on
-  an iPad. It can offer to keep the times as each slide's "Moves on after", which every deck has since design/37 (§4.9).
+- **Practice** (called Rehearse in earlier drafts; Booth has a Rehearse of its own). The presenter view with a clock and no audience
+  window. Its journeys are J10.1 to J10.6.
 - **Handouts** (three or six slides to a page).
 - **Download the original file.** _Built (2026-12-29)._ An imported deck gives back its PowerPoint or PDF file byte for byte, under the deck's name
   and with the ending that kind of file needs (the hub keeps a show, a template and a macro deck as "pptx"; PowerPoint wants the right one).
@@ -676,10 +676,7 @@ do Clear all, Logo and the end; a slide that turns by itself does not. A click w
 
 **To build:**
 
-1. **Rehearse** (W9, J10). Next: small, needs nobody else, and works beside a service.
-   - It is the presenter view on this device alone, with no window for an audience and nothing on the hub's live state. Booth's "Rehearse"
-     (prd/16, REH-1) is another thing: a whole playlist, in a room. The two share the word and no code.
-   - The times are shown at the end, and kept only when asked for: a slide with "Moves on after" turns by itself in the next show.
+1. **Practice** (W9, J10.1 to J10.6). Being built.
 2. **Handouts** (W9, J12). Three or six slides to a page, from the print page that is there.
 3. **The speaker drives** (W10, J5). Still the largest, and still after rooms have carried a real Sunday. Nearer than it was, since the band's
    page ([design/44](44-the-bands-page.md)) has built parts of it:
