@@ -61,6 +61,8 @@ const LIBRARY_API: Row[] = [
   ['POST', '/api/v1/band/open', 'public', 'view', 'link'],
   ['GET', '/api/v1/band/devices', 'public', 'view', 'link'],
   ['DELETE', '/api/v1/band/devices/:id', 'admin', 'full', 'none'],
+  ['GET', '/api/v1/band/push', 'public', 'view', 'link'],
+  ['POST', '/api/v1/band/push', 'public', 'view', 'link'],
   ['PUT', '/api/v1/auth/pins', 'operate', 'full', 'none'],
   ['GET', '/api/v1/auth/google/start', 'public', 'view', 'none'],
   ['POST', '/api/v1/auth/google/start', 'public', 'view', 'none'],

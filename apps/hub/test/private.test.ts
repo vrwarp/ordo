@@ -106,6 +106,8 @@ const ASKS: Record<string, Asks> = {
   'POST /band/codes': (t) => [{ json: { kind: 'guest', plan: t.deck } }],
   'DELETE /band/codes/:id': on((t) => `/band/codes/${t.link}`),
   'POST /band/open': () => [{ json: { code: 'AAAA-BBBBB-CCCCC' } }],
+  'GET /band/push': nothing,
+  'POST /band/push': (t) => [{ json: { device: t.deck, sub: null } }],
   'GET /band/devices': nothing,
   'DELETE /band/devices/:id': on((t) => `/band/devices/${t.deck}`),
   // ---- signing in, people, teams, booth computers ----
