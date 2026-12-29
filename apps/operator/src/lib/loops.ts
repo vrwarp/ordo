@@ -18,6 +18,7 @@ import {
   type Presentation,
   withNewIds,
 } from '@ordo/domain';
+import type { Pro7LoopOffer } from '@ordo/protocol';
 
 /*
  * What the playlist pages do with loops (design/37 §5): putting decks, videos and pictures in and out of them. Pure.
@@ -88,6 +89,50 @@ export function serviceLoop(
     ...(part === 'before' && of.serviceTime
       ? { countdownTimer: { kind: 'countdownTo', timeOfDay: of.serviceTime, label: 'Service starts in' } }
       : {}),
+  };
+}
+
+/** The music playlist an offer means: the one that was imported, or one that somebody made with its name. */
+export const offeredMusic = (
+  offer: Pro7LoopOffer,
+  music: readonly MusicPlaylist[],
+): MusicPlaylist | undefined =>
+  music.find((l) => l.id === offer.music.id) ??
+  music.find((l) => l.name.trim().toLowerCase() === offer.music.name.trim().toLowerCase());
+
+/**
+ * The playlist with the loop that an import offers (design/41 §6) in the place of its items; undefined when they are not
+ * there any more, or in a loop already.
+ */
+export function withOfferedLoop(
+  playlist: Playlist,
+  offer: Pro7LoopOffer,
+  music: readonly MusicPlaylist[],
+): Playlist | undefined {
+  const items = offer.take.map((id) => playlist.items.find((it) => it.id === id));
+  const entries = items.map((it) => it && asEntry(it));
+  if (!entries.length || entries.some((e) => !e) || entries.length > LOOP_ENTRIES_MAX) return undefined;
+  const list = offeredMusic(offer, music);
+  const loop: LoopItem = {
+    ...serviceLoop(offer.part, {}, list ? [list] : []),
+    entries: entries as LoopEntry[],
+    ...(offer.countdownTo
+      ? {
+          countdownTimer: {
+            kind: 'countdownTo',
+            timeOfDay: offer.countdownTo,
+            label: 'Service starts in',
+          },
+        }
+      : {}),
+    ...(offer.carries ? { musicCarries: true } : {}),
+    ...(offer.midi ? { midi: offer.midi } : {}),
+  };
+  const gone = new Set([...offer.take, ...offer.drop]);
+  // It stands where the first of its slides was: a header above them stays above it.
+  return {
+    ...playlist,
+    items: playlist.items.flatMap((it) => (it.id === offer.take[0] ? [loop] : gone.has(it.id) ? [] : [it])),
   };
 }
 

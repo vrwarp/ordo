@@ -436,7 +436,12 @@ export function updatedPro7Playlist(
   }
   const over = (p: Playlist): Playlist => ({ ...p, items: p.items.map((it) => both.get(it.id) ?? it) });
   const r = mergePlaylists(was, over({ ...stored, ...imported, rev: stored.rev }), over(stored));
-  const playlist = { ...r.merged, id: stored.id, rev: stored.rev };
+  // What was put in a loop here is there; one that changed in ProPresenter does not come a second time beside it.
+  const looped = new Set(
+    stored.items.flatMap((it) => (it.kind === 'loop' ? it.entries.map((e) => e.id) : [])),
+  );
+  const items = r.merged.items.filter((it) => !looped.has(it.id));
+  const playlist = { ...r.merged, items, id: stored.id, rev: stored.rev };
   return { playlist, changed: !same(playlist, stored), lost: lost || r.lost };
 }
 

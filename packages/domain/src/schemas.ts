@@ -2035,7 +2035,14 @@ export const MusicPlaylist = z.object({
   name: z.string().trim().min(1).max(200),
   /** Each place in the order has an id of its own: a song may be there twice. */
   songs: z
-    .array(z.object({ id: Id, mediaId: Id }))
+    .array(
+      z.object({
+        id: Id,
+        mediaId: Id,
+        /** The file a song waits for: an import names it, and `mediaId` is no media until the file is here. */
+        file: z.string().min(1).max(200).optional().catch(undefined),
+      }),
+    )
     .max(MUSIC_SONGS_MAX)
     .default([]),
   /** In a new order each time through. */

@@ -24,6 +24,8 @@ import type {
   Pro7Config,
   Pro7ImportOptions,
   Pro7MacroUse,
+  Pro7Music,
+  Pro7MusicUse,
   Pro7PresRef,
 } from '@ordo/importers';
 import { type Annotation, annotatePptx, renderWithPptxPreview } from '@ordo/pptx-render';
@@ -40,6 +42,7 @@ import { ToolError } from './media/tools.ts';
 import { baseName, type MediaService } from './media/service.ts';
 import { GOOGLE_FONTS } from './fonts/google.ts';
 import { Pro7Configuration } from './pro7Config.ts';
+import { applyMusic } from './pro7Music.ts';
 import { pro7FontReport } from '@ordo/local-hub/pro7Fonts.ts';
 import { cpuPool, transferables, WorkerStartError } from './pool.ts';
 import { renderCopyForDocument, sofficeToPdf } from './pptx/fallback.ts';
@@ -66,6 +69,10 @@ export type Pro7Result = {
   fonts?: Pro7FontUse[];
   /** Slides that fire a ProPresenter macro (absent: an importer that does not say). */
   macroUses?: Pro7MacroUse[];
+  /** Slides that start or stop music without one (absent: an importer that does not say). */
+  musicUses?: Pro7MusicUse[];
+  /** ProPresenter's audio playlists, when the import has them. */
+  music?: Pro7Music[];
   /** ProPresenter's Configuration files, when the import has them. */
   config?: Pro7Config;
   /** The documents decoded so far (batched imports; see `importPro7Batched`). */
@@ -500,7 +507,7 @@ export class ImportService {
       const configuration = result.config
         ? this.config7.apply(result.config, pl.maySet === true, say)
         : undefined;
-      this.config7.link(result, say);
+      const offers = this.config7.link(result, say);
       // Once per family, not per slide; nothing is downloaded here, the import card offers it.
       const matches = result.fonts ? this.lib.drawnFonts() : [];
       const fonts = result.fonts
@@ -550,6 +557,9 @@ export class ImportService {
         }
       }
 
+      const music = result.music
+        ? applyMusic(this.lib, result.music, map, pl.maySet === true, say)
+        : undefined;
       this.lib.pro7.tidy();
       const how = pl.existing ?? 'keep';
       done.again ??= { here: 0, overwritten: 0, arrangements: [], copies: [], shortened: [], playlists: [] };
@@ -618,6 +628,10 @@ export class ImportService {
       ctx.log(
         `imported ${presIds.size} presentation(s), ${plIds.size} playlist(s), ${map.size} media file(s)`,
       );
+      const loops = offers.flatMap((o) => {
+        const playlistId = plIds.get(o.playlistId);
+        return playlistId ? [{ ...o, playlistId }] : [];
+      });
       const pid = presIds.size === 1 ? [...presIds.values()][0] : undefined;
       return {
         presentations: presIds.size,
@@ -629,6 +643,8 @@ export class ImportService {
         log: result.log,
         again,
         ...(configuration ? { configuration } : {}),
+        ...(music ? { music } : {}),
+        ...(loops.length ? { loops } : {}),
         ...(fonts
           ? {
               missingFonts: fonts.missingFonts,
@@ -1056,6 +1072,8 @@ export async function importPro7Batched(
     merged.refs = r.refs;
     if (r.fonts) fonts.push(r.fonts);
     if (r.macroUses) merged.macroUses = [...(merged.macroUses ?? []), ...r.macroUses];
+    if (r.musicUses) merged.musicUses = [...(merged.musicUses ?? []), ...r.musicUses];
+    if (r.music) merged.music = r.music;
     if (r.config) merged.config = r.config;
   };
   let refs: Pro7PresRef[] = [];

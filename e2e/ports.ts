@@ -613,6 +613,7 @@ export const PORT_TABLE = {
     spec: 'worship-rest.spec.ts',
     what: '0 hub, 1 the pretend Google, 2 the pretend push service',
   },
+  'pro7-music': { offset: 768, count: 1, spec: 'pro7-music.spec.ts', what: 'hub' },
   'guest-decks': { offset: 767, count: 1, spec: 'guest-decks.spec.ts', what: 'hub' },
 } as const satisfies Record<string, Row>;
 

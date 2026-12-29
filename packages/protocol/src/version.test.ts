@@ -285,11 +285,11 @@ import { APP_VERSION } from './index.ts';
 // home (`HeldService`) and pairing an iPad (`rtc.signal`'s `pair`).
 // 0.41.1 for `used` on the fallback bus (design/17): a window left open on 0.41.0 would still take a loop that ran on at the
 // hub for a hub that has what was done at the operator, and show it for a moment.
-// 0.42.0 for songs with chords (design/43): `Section.chart`, `meta.time` and `meta.capo`, which a 0.41.0 tab would strip when
-// it saves a song.
-// 0.43.0 for the band (design/44): `Presentation.pdf` and `pdfs`, `PlaylistItem.band` and `Playlist.band`, which a 0.42.0 tab
-// would strip when it saves; the events `item.band`, `rehearse` and `rehearse.audience`; an order of sections for the song
-// that is on.
+// 0.42.0 for music out of ProPresenter (design/41 §6): a song of a music playlist may wait for its `file`, which a 0.41.1 tab
+// would strip when it saves the playlist, and the song could not be found again.
+// 0.43.0 for songs with chords (design/43): `Section.chart`, `meta.time` and `meta.capo`; and for the band (design/44):
+// `Presentation.pdf` and `pdfs`, `PlaylistItem.band` and `Playlist.band`. A 0.42.0 tab would strip them when it saves. The
+// events `item.band`, `rehearse` and `rehearse.audience`; an order of sections for the song that is on.
 const RECORDED = {
   version: '0.43.0',
   digest: '06829193b3937d2b5798f5034236fd827f3fc5a9de49981f7e75be55f61b4496',

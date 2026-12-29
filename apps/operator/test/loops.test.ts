@@ -1,5 +1,6 @@
 /** Loops on the playlist pages (lib/loops.ts, design/37 §5). */
 import { type LoopItem, Media, type Playlist, type PlaylistItem, Presentation } from '@ordo/domain';
+import type { Pro7LoopOffer } from '@ordo/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   addToLoop,
@@ -14,6 +15,7 @@ import {
   playlistRows,
   removeRow,
   takeOut,
+  withOfferedLoop,
 } from '../src/lib/loops.ts';
 import { mergePlaylists } from '@ordo/domain';
 
@@ -217,5 +219,44 @@ describe('changes made offline before the upgrade', () => {
     const byHand = playAsLoop(deck('a'))!;
     const mine = pl([{ ...deck('a'), hiddenSlides: ['a1'] } as PlaylistItem, deck('b')]);
     expect(mergePlaylists(base, mine, pl([byHand, deck('b')])).lost).toBe(true);
+  });
+});
+
+describe('the loop an import offers', () => {
+  const list = { id: 'M', name: 'Christmas', songs: [] };
+  const plan = {
+    id: 'pl',
+    rev: 1,
+    name: 'Sunday',
+    items: [{ id: 'h', kind: 'header', title: 'Before' }, deck('a'), deck('b'), deck('c')],
+  } as Playlist;
+  const offer: Pro7LoopOffer = {
+    playlistId: 'pl',
+    part: 'before',
+    take: ['i-b'],
+    drop: ['i-a'],
+    music: { id: 'pro7-music-1', name: 'christmas' },
+    countdownTo: '09:30',
+    carries: true,
+  };
+
+  it('stands where its slides were, with the music, the countdown and the carrying on', () => {
+    const made = withOfferedLoop(plan, offer, [list])!;
+    expect(made.items.map((it) => it.kind)).toEqual(['header', 'loop', 'presentation']);
+    expect(made.items[1]).toMatchObject({
+      title: 'Pre-service',
+      part: 'before',
+      musicId: 'M',
+      musicCarries: true,
+      countdownTimer: { kind: 'countdownTo', timeOfDay: '09:30' },
+      entries: [{ id: 'i-b', presentationId: 'b' }],
+    });
+    // Taken: not offered again.
+    expect(withOfferedLoop(made, offer, [list])).toBeUndefined();
+  });
+  it('takes the imported music before one of its name, and does without', () => {
+    const own = { ...list, id: 'pro7-music-1', name: 'Renamed' };
+    expect(withOfferedLoop(plan, offer, [list, own])!.items[1]).toMatchObject({ musicId: own.id });
+    expect(withOfferedLoop(plan, offer, [])!.items[1]).not.toHaveProperty('musicId');
   });
 });
