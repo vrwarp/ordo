@@ -196,6 +196,11 @@ const ASKS: Record<string, Asks> = {
   ],
   'DELETE /dropoffs/:id': on((t) => `/dropoffs/${t.link}`),
   'GET /dropoffs/submissions/:subId': on((t) => `/dropoffs/submissions/${t.link}`),
+  'GET /dropoffs/submissions/:subId/pictures/:hash': (t, c) => [
+    { path: `/dropoffs/submissions/${t.link}/pictures/${t.picture}` },
+    // One the inbox shows: it opens no picture that did not come with it.
+    { path: `/dropoffs/submissions/${c.submission}/pictures/${t.picture}` },
+  ],
   'POST /dropoffs/submissions/:subId/accept': (t, c) => [
     { path: `/dropoffs/submissions/${t.link}/accept`, json: {} },
     // One that Maria took already: only who may change what it became takes a newer version.
@@ -204,6 +209,7 @@ const ASKS: Record<string, Asks> = {
   'DELETE /dropoffs/submissions/:subId': on((t) => `/dropoffs/submissions/${t.link}`),
   'POST /dropoff/:id/open': on((t) => `/dropoff/${t.link}/open`, { json: { secret: 'x'.repeat(22) } }),
   'GET /dropoff/:id': on((t) => `/dropoff/${t.link}`),
+  'PUT /dropoff/:id/pictures/:hash': on((t) => `/dropoff/${t.link}/pictures/${t.picture}?offset=0&bytes=1`),
   'POST /dropoff/:id/submit': on((t) => `/dropoff/${t.link}/submit`, {
     json: { guestName: 'x', title: 'x', deck: {} },
   }),

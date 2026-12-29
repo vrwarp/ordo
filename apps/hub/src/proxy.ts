@@ -20,8 +20,9 @@ export const PROXY_IDLE_MS = 120_000;
 
 /** What anyone may ask without a PIN: signing in, a link to a deck, a drop-off link, or room pairing. */
 const OPEN_GROUP = /^\/api\/v1\/(?:shared|auth|dropoff|pair)\//;
-/** Guest deck submissions and scoped edit-pass slide saves may carry up to 512 KiB JSON. */
-const OPEN_SUBMIT_GROUP = /^\/api\/v1\/(?:dropoff\/[^/]+\/submit|shared\/[^/]+\/slides\/[^/]+)$/;
+/** Guest deck submissions, a piece of a picture sent with one, and scoped edit-pass slide saves may carry up to 512 KiB. */
+const OPEN_SUBMIT_GROUP =
+  /^\/api\/v1\/(?:dropoff\/[^/]+\/(?:submit|pictures\/[^/]+)|shared\/[^/]+\/slides\/[^/]+)$/;
 /** The largest body a route of that group takes (`OPEN_BODY_LIMIT`), how long it may take, and how many one address may send at once. */
 const OPEN_BODY_BYTES = 32 * 1024;
 const OPEN_SUBMIT_BODY_BYTES = 512 * 1024;

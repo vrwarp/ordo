@@ -5,9 +5,11 @@ import {
   type Media,
   type Presentation,
   type Slide,
+  slideMediaIds,
   slideWords,
 } from '@ordo/domain';
-import { useCallback, useEffect, useState } from 'react';
+import { API_PREFIX } from '@ordo/protocol';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { NoteText } from '../../components/NoteText.tsx';
 import { useMediaLookup, useVisible } from '../../hooks.ts';
@@ -15,7 +17,29 @@ import { drawSlide } from '../../services/slidePictures.ts';
 import { errorText } from '../../state/toasts.ts';
 import type { Submission } from './DropoffInbox.tsx';
 
-type Sent = Submission & { deck: Presentation };
+/** A picture that came with the deck and waits on the hub until somebody accepts it. */
+type SentPicture = {
+  id: string;
+  hash: string;
+  name: string;
+  mime: string;
+  bytes: number;
+  width: number;
+  height: number;
+};
+type Sent = Submission & { deck: Presentation; pictures?: SentPicture[] };
+
+/** The pictures as media, to draw the slides with. */
+export const picturesAsMedia = (list: readonly SentPicture[]): Map<string, Media> =>
+  new Map(
+    list.map(({ id, hash, name, mime, bytes, width, height }) => [
+      id,
+      {
+        ...{ id, rev: 1, name, tags: [], kind: 'image', state: 'ready', width, height, loop: false },
+        ...{ isBackground: false, original: { hash, mime, bytes, path: '' } },
+      } as Media,
+    ]),
+  );
 
 /** What is said of a slide beside its picture. */
 export function slideRemarks(
@@ -24,7 +48,7 @@ export function slideRemarks(
   media: (id: string) => unknown,
 ): string[] {
   const bg = s.clearBackground ? undefined : (s.backgroundMediaId ?? p.backgroundMediaId);
-  const gone = [...drawnMediaIds(s), ...(bg ? [bg] : [])].some((id) => !media(id));
+  const gone = [...drawnMediaIds(s), ...slideMediaIds(s), ...(bg ? [bg] : [])].some((id) => !media(id));
   return [
     ...(s.hidden || s.secondOf ? ['Hidden: it is skipped when the deck is presented.'] : []),
     ...(gone ? ['A picture or clip of this slide was not sent.'] : []),
@@ -58,7 +82,19 @@ export function SubmissionReview({
 }) {
   const [sent, setSent] = useState<Sent>();
   const [problem, setProblem] = useState('');
-  const media = useMediaLookup();
+  const library = useMediaLookup();
+  const pictures = useMemo(() => picturesAsMedia(sent?.pictures ?? []), [sent]);
+  const media = useCallback((m: string) => pictures.get(m) ?? library(m), [pictures, library]);
+  const urls = useMemo(
+    () =>
+      Object.fromEntries(
+        (sent?.pictures ?? []).map((p) => [
+          p.hash,
+          `${API_PREFIX}/dropoffs/submissions/${encodeURIComponent(id)}/pictures/${p.hash}`,
+        ]),
+      ),
+    [sent, id],
+  );
   const read = useCallback(async () => {
     try {
       setSent(await api<Sent>(`/dropoffs/submissions/${encodeURIComponent(id)}`));
@@ -146,7 +182,7 @@ export function SubmissionReview({
               style={{ gap: 6 }}
               data-review-slide={i + 1}
             >
-              <Picture slide={s} deck={sent.deck} media={media} n={i + 1} />
+              <Picture slide={s} deck={sent.deck} media={media} urls={urls} n={i + 1} />
               {slideRemarks(sent.deck, s, media).map((r) => (
                 <span key={r} className="small" data-review-remark>
                   {r}
@@ -168,11 +204,13 @@ function Picture({
   slide,
   deck,
   media,
+  urls,
   n,
 }: {
   slide: Slide;
   deck: Presentation;
   media: (id: string) => Media | undefined;
+  urls: Record<string, string>;
   n: number;
 }) {
   const [ref, visible] = useVisible<HTMLDivElement>();
@@ -186,7 +224,7 @@ function Picture({
     if (!visible) return;
     let made: string | undefined;
     let alive = true;
-    drawSlide(dressedSlide(deck, slide), deck, media, 1280).then(
+    drawSlide(dressedSlide(deck, slide), deck, media, 1280, { urls }).then(
       (b) => {
         if (!alive) return;
         made = URL.createObjectURL(b);

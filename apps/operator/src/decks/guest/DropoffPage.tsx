@@ -1,9 +1,10 @@
 import { api, ApiFailure } from '@ordo/client';
-import { drawnMediaIds, newId, type Presentation, slideMediaIds } from '@ordo/domain';
-import { useEffect, useState } from 'react';
+import { type Media, newId, type Presentation } from '@ordo/domain';
+import { useEffect, useMemo, useState } from 'react';
 import { Toasts } from '../../components/Toasts.tsx';
 import { errorText, toast } from '../../state/toasts.ts';
-import { listGuestDecks } from './store.ts';
+import { deckToSend, sendPictures, type ToSend } from './pictures.ts';
+import { listGuestDecks, loadGuestDoc, readGuestFile } from './store.ts';
 
 type DropoffInfo = {
   id: string;
@@ -26,12 +27,18 @@ type SubmitRes = {
 
 const receiptKey = (id: string) => `ordo.dropoff.receipt:${id}`;
 
-/** Does this deck show pictures or clips? They stay in this browser: a drop-off takes the slides only. */
-export const namesMedia = (p: Presentation): boolean =>
-  !!p.backgroundMediaId ||
-  p.sections.some((sec) =>
-    sec.slides.some((s) => !!s.backgroundMediaId || [...drawnMediaIds(s), ...slideMediaIds(s)].length > 0),
-  );
+const leftWords = (n: number) => (n === 1 ? 'One picture or clip was' : `${n} pictures and clips were`);
+
+/** What the guest is told before sending: which pictures go along, and what they have to send another way. */
+export function picturesWords(t: Pick<ToSend, 'pictures' | 'left'>, church: string): string {
+  const n = t.pictures.length;
+  const go = n
+    ? `${n === 1 ? 'The picture' : `The ${n} pictures`} of this deck ${n === 1 ? 'is' : 'are'} sent too.`
+    : '';
+  if (!t.left) return go;
+  const stay = t.left === 1 ? 'One clip or large picture stays' : `${t.left} clips or large pictures stay`;
+  return `${go} ${stay} here. Send ${t.left === 1 ? 'it' : 'them'} to ${church} another way, for example as a downloaded deck file by email.`.trim();
+}
 
 /**
  * Untrusted guest drop-off page (`#/dropoff/<id>.<secret>`, Bridges B1 & B3).
@@ -44,6 +51,7 @@ export function DropoffPage({ id, secret }: { id: string; secret: string }) {
   const [problem, setProblem] = useState('');
   const [guestName, setGuestName] = useState('');
   const [guestDecks, setGuestDecks] = useState<Presentation[]>([]);
+  const [guestMedia, setGuestMedia] = useState<Media[]>([]);
   const [chosenDeckId, setChosenDeckId] = useState<string>('custom');
   const [deckTitle, setDeckTitle] = useState('Sunday Message');
   const [slideText, setSlideText] = useState('Welcome!\n\n---\n\nMain Point\nGrace and peace to you');
@@ -55,6 +63,10 @@ export function DropoffPage({ id, secret }: { id: string; secret: string }) {
     }
   });
   const [busy, setBusy] = useState(false);
+  /** What is being sent, while pictures are. */
+  const [step, setStep] = useState('');
+  /** How many pictures and clips of what was sent stayed behind. */
+  const [behind, setBehind] = useState(0);
   const [sent, setSent] = useState<SubmitRes['submission']>();
 
   useEffect(() => {
@@ -68,8 +80,9 @@ export function DropoffPage({ id, secret }: { id: string; secret: string }) {
         if (alive) setProblem(e instanceof ApiFailure ? e.message : errorText(e));
       }
     })();
-    void listGuestDecks().then((list) => {
+    void Promise.all([listGuestDecks(), loadGuestDoc()]).then(([list, doc]) => {
       if (alive) {
+        setGuestMedia(doc.media);
         setGuestDecks(list);
         if (list.length > 0) setChosenDeckId(list[0]!.id);
       }
@@ -79,11 +92,11 @@ export function DropoffPage({ id, secret }: { id: string; secret: string }) {
     };
   }, [at, secret]);
 
-  const buildSections = (): { title: string; sections: Presentation['sections'] } => {
-    if (chosenDeckId !== 'custom') {
-      const picked = guestDecks.find((d) => d.id === chosenDeckId);
-      if (picked) return { title: picked.title, sections: picked.sections };
-    }
+  const picked = guestDecks.find((d) => d.id === chosenDeckId);
+  const chosen = useMemo(() => (picked ? deckToSend(picked, guestMedia) : undefined), [picked, guestMedia]);
+
+  const toSend = (): ToSend & { title: string } => {
+    if (picked && chosen) return { title: picked.title, ...chosen };
     const chunks = slideText
       .split(/\n---+\n/g)
       .map((s) => s.trim())
@@ -116,6 +129,8 @@ export function DropoffPage({ id, secret }: { id: string; secret: string }) {
     return {
       title: deckTitle.trim() || 'Guest Deck',
       sections: [{ id: newId(), label: 'Slides', short: 'S', slides }],
+      pictures: [],
+      left: 0,
     };
   };
 
@@ -126,13 +141,18 @@ export function DropoffPage({ id, secret }: { id: string; secret: string }) {
     }
     setBusy(true);
     try {
-      const { title, sections } = buildSections();
+      const { title, sections, pictures, left } = toSend();
+      const arrived = await sendPictures(at, pictures, readGuestFile, (n) =>
+        setStep(`Sending picture ${n} of ${pictures.length}…`),
+      );
+      setStep('');
       const res = await api<SubmitRes>(`${at}/submit`, {
         method: 'POST',
         json: {
           guestName: guestName.trim(),
           title,
           sections,
+          ...(arrived.length ? { pictures: arrived.map(({ id, hash, name }) => ({ id, hash, name })) } : {}),
           ...(asUpdate && receipt ? { receipt } : {}),
         },
       });
@@ -145,6 +165,7 @@ export function DropoffPage({ id, secret }: { id: string; secret: string }) {
         }
       }
       setSent(res.submission);
+      setBehind(left + pictures.length - arrived.length);
       toast(
         asUpdate
           ? `Sent updated version (rev ${res.submission.rev}) for review.`
@@ -155,11 +176,9 @@ export function DropoffPage({ id, secret }: { id: string; secret: string }) {
       toast(`Could not submit slides: ${errorText(e)}`, 'error', 8000);
     } finally {
       setBusy(false);
+      setStep('');
     }
   };
-
-  const picked = guestDecks.find((d) => d.id === chosenDeckId);
-  const pictures = !!picked && namesMedia(picked);
 
   if (!info)
     return (
@@ -216,10 +235,9 @@ export function DropoffPage({ id, secret }: { id: string; secret: string }) {
           </label>
         )}
 
-        {pictures && (
-          <div className="banner" role="note" data-dropoff-no-pictures>
-            Only the words and shapes of this deck are sent. Send its pictures and clips to {info.sponsorName}{' '}
-            another way, for example as a downloaded deck file by email.
+        {!!chosen && (chosen.pictures.length > 0 || chosen.left > 0) && (
+          <div className="banner" role="note" data-dropoff-pictures={chosen.pictures.length}>
+            {picturesWords(chosen, info.sponsorName)}
           </div>
         )}
 
@@ -250,6 +268,7 @@ export function DropoffPage({ id, secret }: { id: string; secret: string }) {
           <div className="banner" role="status" data-dropoff-sent>
             <b>Sent “{sent.deckTitle}”</b> ({sent.slideCount} slides · revision {sent.rev}). Waiting for{' '}
             {info.sponsorName} to accept.
+            {behind > 0 && ` ${leftWords(behind)} not sent.`}
           </div>
         )}
 
@@ -262,7 +281,7 @@ export function DropoffPage({ id, secret }: { id: string; secret: string }) {
               onClick={() => void submit(true)}
               data-dropoff-update
             >
-              {busy ? 'Sending…' : 'Send updated version'}
+              {busy ? step || 'Sending…' : 'Send updated version'}
             </button>
           )}
           <button
@@ -272,7 +291,7 @@ export function DropoffPage({ id, secret }: { id: string; secret: string }) {
             onClick={() => void submit(false)}
             data-dropoff-submit
           >
-            {busy ? 'Sending…' : receipt ? 'Send as new deck' : 'Send slides'}
+            {busy ? step || 'Sending…' : receipt ? 'Send as new deck' : 'Send slides'}
           </button>
         </div>
       </div>

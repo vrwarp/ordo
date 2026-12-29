@@ -51,6 +51,8 @@ export type ThumbJob = {
   cacheName?: string;
   /** When true, never fall back to network fetch('/api/v1/files/...') on cache miss. */
   guest?: boolean;
+  /** Where pictures are read from that are not among the library's files, by hash: those of a guest's deck nobody accepted yet. */
+  urls?: Record<string, string>;
 };
 export type ThumbFont = {
   family: string;
@@ -163,6 +165,7 @@ function bitmap(
   hash: string,
   big = false,
   opts?: { cacheName?: string; guest?: boolean },
+  url?: string,
 ): Promise<ImageBitmap | undefined> {
   const cName = opts?.cacheName ?? activeCacheName;
   const isGuest = opts?.guest ?? activeGuest;
@@ -170,7 +173,7 @@ function bitmap(
   const bitmaps = big ? bigBitmaps : smallBitmaps;
   let p = bitmaps.get(key);
   if (!p) {
-    p = fileBlob(hash, undefined, { cacheName: cName, guest: isGuest }).then(async (b) => {
+    p = fileBlob(hash, url, { cacheName: cName, guest: isGuest }).then(async (b) => {
       if (!b) {
         bitmaps.delete(key);
         return undefined;
@@ -271,12 +274,12 @@ async function paint(
   const bms = new Map<string, ImageBitmap>();
   await Promise.all(
     ids.map(async ([mediaId, hash]) => {
-      const b = await bitmap(hash, big, jobFileOpts);
+      const b = await bitmap(hash, big, jobFileOpts, job.urls?.[hash]);
       if (b) bms.set(mediaId, b);
     }),
   );
   if (job.bg) {
-    const b = await bitmap(job.bg, big, jobFileOpts);
+    const b = await bitmap(job.bg, big, jobFileOpts, job.urls?.[job.bg]);
     if (b) drawImageFit(ctx, b, { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }, scale, 'cover');
   }
   // Read before the (synchronous) draw: a painter load the prepare step stopped waiting for (PAINTER_WAIT_MS) can

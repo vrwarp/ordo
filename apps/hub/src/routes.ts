@@ -1,7 +1,7 @@
 import { appendFile, readFile, rm, stat } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 import { join } from 'node:path';
-import { type Readable, Transform } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import type { MultipartFile } from '@fastify/multipart';
 import {
   ActionId,
@@ -120,6 +120,7 @@ import {
 import { LiveRejection, type LiveService } from './live.ts';
 import type { LogRing } from './log.ts';
 import { MAX_SVG_RASTER_BYTES, type MediaService } from './media/service.ts';
+import { GuestPictures, PICTURES_MAX } from './guestpictures.ts';
 import { type Maker, makerScope, pacedScope } from './reqctx.ts';
 import { DROPOFF_DAYS_MAX, Dropoffs } from './dropoffs.ts';
 import { pairingOf } from './pairing.ts';
@@ -666,8 +667,25 @@ const DropoffSubmitBody = z
     title: z.string().trim().min(1).max(160),
     sections: Presentation.shape.sections,
     receipt: z.string().max(120).optional(),
+    pictures: z
+      .array(
+        z
+          .object({
+            id: z.string().min(1).max(200),
+            hash: z.string().regex(/^[0-9a-f]{64}$/),
+            name: z.string().max(300),
+          })
+          .strict(),
+      )
+      .max(PICTURES_MAX)
+      .optional(),
   })
   .strict();
+/** Where a piece of a guest's picture goes, and how long all of it is. */
+const PicturePieceQuery = z.object({
+  offset: z.coerce.number().int().min(0),
+  bytes: z.coerce.number().int().min(1),
+});
 const GuestSlidePatchBody = z
   .object({
     guestName: z.string().trim().max(60).optional(),
@@ -1021,7 +1039,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   drafts.prune();
   const editing = new Editing();
   const sharing = new Sharing(lib);
-  const dropoffs = new Dropoffs(lib);
+  const guestPictures = new GuestPictures(lib, hub.store);
+  const dropoffs = new Dropoffs(lib, undefined, guestPictures);
+  const sweepPictures = () =>
+    void guestPictures.sweep().catch((err) => hub.log.warn({ err }, "guests' pictures were not cleared"));
+  sweepPictures();
   const pairing = pairingOf(lib, sharing);
   const trash = new Trash(hub);
   const mediaHistory = new MediaHistory(lib.db);
@@ -1599,10 +1621,14 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   const DROPOFF_COOKIE = 'ordo_dropoff';
   const dropoffIn = (req: FastifyRequest) => dropoffs.open(params(req).id!, req.cookies[DROPOFF_COOKIE]);
 
-  route('GET', '/dropoffs', 'decks', 'full', 'filtered', async (req) => ({
-    links: dropoffs.listLinks(req.viewer),
-    submissions: dropoffs.listSubmissions(req.viewer),
-  }));
+  route('GET', '/dropoffs', 'decks', 'full', 'filtered', async (req) => {
+    const res = {
+      links: dropoffs.listLinks(req.viewer),
+      submissions: dropoffs.listSubmissions(req.viewer),
+    };
+    sweepPictures();
+    return res;
+  });
   route('POST', '/dropoffs', 'decks', 'full', 'filtered', async (req, reply) => {
     const b = validate(DropoffCreateBody, req.body);
     if (b.folderId) lib.access.needFolder(req.viewer, b.folderId);
@@ -1612,12 +1638,28 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   });
   route('DELETE', '/dropoffs/:id', 'decks', 'full', 'none', async (req, reply) => {
     dropoffs.revokeLink(params(req).id!);
+    sweepPictures();
     return reply.code(204).send();
   });
   route('GET', '/dropoffs/submissions/:subId', 'decks', 'full', 'filtered', async (req) =>
     dropoffs.getSubmission(params(req).subId!, req.viewer),
   );
+  // A picture of a deck that nobody accepted yet: never kept by the browser, and nothing but a picture.
+  route(
+    'GET',
+    '/dropoffs/submissions/:subId/pictures/:hash',
+    'decks',
+    'full',
+    'filtered',
+    async (req, reply) => {
+      const { subId, hash } = params(req);
+      const f = dropoffs.picture(subId!, hash!);
+      reply.header('X-Content-Type-Options', 'nosniff');
+      return sendFile(req, reply, f.path, { mime: f.mime, etag: `"${hash}"`, cacheControl: 'no-store' });
+    },
+  );
   route('POST', '/dropoffs/submissions/:subId/accept', 'decks', 'full', 'filtered', async (req) => {
+    await hub.disk.assertRoom(dropoffs.picturesBytes(params(req).subId!));
     const body =
       req.body && typeof req.body === 'object'
         ? validate(
@@ -1628,12 +1670,16 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
           )
         : {};
     const p = req.principal?.kind === 'session' ? req.principal.person : undefined;
-    return dropoffs.acceptSubmission(params(req).subId!, {
-      savedBy: p?.name ?? by(req),
-      shareWithBooth: body.shareWithBooth,
-      viewer: req.viewer,
-      rev: body.rev,
-    });
+    return dropoffs.accept(
+      params(req).subId!,
+      {
+        savedBy: p?.name ?? by(req),
+        shareWithBooth: body.shareWithBooth,
+        viewer: req.viewer,
+        rev: body.rev,
+      },
+      hub.media,
+    );
   });
   route('DELETE', '/dropoffs/submissions/:subId', 'decks', 'full', 'none', async (req, reply) => {
     const { rev } = validate(
@@ -1641,6 +1687,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       req.query ?? {},
     );
     dropoffs.dismissSubmission(params(req).subId!, rev);
+    sweepPictures();
     return reply.code(204).send();
   });
 
@@ -1672,6 +1719,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       targetBooth: l.targetBooth,
       expiresAt: l.expiresAt,
     };
+  });
+  route('PUT', '/dropoff/:id/pictures/:hash', 'public', 'view', 'link', async (req) => {
+    await room(req);
+    const l = dropoffIn(req);
+    const at = validate(PicturePieceQuery, req.query);
+    if (!(req.body instanceof Readable)) throw badRequest('A piece of a picture is needed.');
+    return guestPictures.add(l.id, params(req).hash!, at, req.body);
   });
   route(
     'POST',

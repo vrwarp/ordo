@@ -2,10 +2,14 @@
  * What guests, and other people, may do through the doors for guests (design/34 §6): a room computer's code, a drop-off
  * link and an edit link. `private.test.ts` asks every route as a stranger; here is what each door does for whom.
  */
+import { createHash } from 'node:crypto';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { DEFAULT_THEME, newId, type Presentation, type Slide } from '@ordo/domain';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../src/db.ts';
 import { Dropoffs } from '../src/dropoffs.ts';
+import { LINK_BYTES } from '../src/guestpictures.ts';
 import { Library } from '../src/library.ts';
 import { Pairing } from '../src/pairing.ts';
 import { Sharing } from '../src/sharing.ts';
@@ -187,6 +191,179 @@ describe('guests on a hub with accounts', () => {
       const named = await dropOff(h, link, sent('Two', { backgroundMediaId: hers.id }));
       expect((await accept(emil, named.submission.id)).status).toBe(403);
       expect(await status(emil, `/media/${hers.id}`)).toBe(404);
+    });
+
+    describe('with pictures', () => {
+      type Got = { submission: { id: string; rev: number }; receipt?: string };
+      type Seen = { rev: number; deck: Presentation; pictures: { id: string; hash: string; mime: string }[] };
+      const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
+      /** A guest at their page, with the link's cookie. */
+      const guest = async (link: { id: string; secret: string }) => {
+        const at = `${h!.url}/api/v1/dropoff/${link.id}`;
+        const headers = { 'x-ordo': '1', 'x-ordo-app': 'decks' };
+        const json = { ...headers, 'content-type': 'application/json' };
+        const opened = await fetch(`${at}/open`, {
+          method: 'POST',
+          headers: json,
+          body: JSON.stringify({ secret: link.secret }),
+        });
+        const cookie = opened.headers.getSetCookie()[0]?.split(';')[0] ?? '';
+        const piece = (hash: string, bytes: number, offset: number, body: Uint8Array) =>
+          fetch(`${at}/pictures/${hash}?offset=${offset}&bytes=${bytes}`, {
+            method: 'PUT',
+            headers: { ...headers, cookie, 'content-type': 'application/offset+octet-stream' },
+            body: new Uint8Array(body),
+          });
+        const send = (o: Record<string, unknown>) =>
+          fetch(`${at}/submit`, { method: 'POST', headers: { ...json, cookie }, body: JSON.stringify(o) });
+        return { piece, send };
+      };
+      const withPicture = (id: string, bytes: Uint8Array, receipt?: string) => ({
+        ...sent('One', { backgroundMediaId: id }, receipt),
+        pictures: [{ id, hash: sha(bytes), name: 'The hall' }],
+      });
+      const waiting = () => readdirSync(join(h!.dir, 'dropoffs'), { recursive: true }).map(String);
+      const background = (p: Presentation) => p.sections[0]!.slides[0]!.backgroundMediaId;
+
+      it('comes in pieces, waits apart from the library, and is media of whoever accepts it', async () => {
+        h = await accountsHub();
+        const [maria, emil] = [addPerson(h, { name: 'Maria' }), addPerson(h, { name: 'Emil' })];
+        const link = await newLink(maria);
+        const g = await guest(link);
+        const pic = newPicture();
+        const hash = sha(pic);
+        const half = Math.floor(pic.length / 2);
+        const first = await g.piece(hash, pic.length, 0, pic.subarray(0, half));
+        expect(await first.json()).toEqual({ have: half, done: false });
+        // One that says nothing new is told where to go on; a deck is not taken before its picture is here.
+        expect(await (await g.piece(hash, pic.length, 0, pic.subarray(0, half))).json()).toMatchObject({
+          have: half,
+        });
+        expect((await g.send(withPicture('guests-own', pic))).status).toBe(409);
+        const last = await g.piece(hash, pic.length, half, pic.subarray(half));
+        expect(await last.json()).toEqual({ have: pic.length, done: true });
+        const res = await g.send(withPicture('guests-own', pic));
+        expect(res.status).toBe(201);
+        const { submission, receipt } = (await res.json()) as Got;
+
+        const at = `/dropoffs/submissions/${submission.id}`;
+        const seen = await maria.json<Seen>(at);
+        expect(seen.pictures).toMatchObject([{ id: 'guests-own', hash, mime: 'image/png' }]);
+        const file = await maria.fetch(`${at}/pictures/${hash}`);
+        expect(file.headers.get('content-type')).toBe('image/png');
+        expect(file.headers.get('cache-control')).toBe('no-store');
+        expect(sha(new Uint8Array(await file.arrayBuffer()))).toBe(hash);
+        expect(await status(maria, `/files/${hash}`)).toBe(404);
+        expect(await maria.json<unknown[]>('/media')).toEqual([]);
+
+        const { presentation } = (await (await accept(maria, submission.id)).json()) as {
+          presentation: Presentation;
+        };
+        const [media] =
+          await maria.json<{ id: string; name: string; original: { hash: string } }[]>('/media');
+        expect(media).toMatchObject({ name: 'The hall', original: { hash } });
+        expect(background(presentation)).toBe(media!.id);
+        expect(await status(maria, `/files/${hash}`)).toBe(200);
+        expect(await status(emil, `/files/${hash}`)).toBe(404);
+
+        // The next version with the same picture needs no second copy, neither to send nor in the library.
+        expect(await (await g.piece(hash, pic.length, 0, pic.subarray(0, 1))).json()).toEqual({
+          have: pic.length,
+          done: true,
+        });
+        expect((await g.send(withPicture('another-id', pic, receipt))).status).toBe(201);
+        const again = (await (await accept(maria, submission.id)).json()) as { presentation: Presentation };
+        expect(background(again.presentation)).toBe(media!.id);
+        expect(await maria.json<unknown[]>('/media')).toHaveLength(1);
+      });
+
+      it('is seen by those the deck is shared with', async () => {
+        h = await accountsHub();
+        const maria = addPerson(h, { name: 'Maria' });
+        const booth = addPerson(h, { name: 'Lea', booth: 'view' });
+        const g = await guest(await newLink(maria, { targetBooth: true }));
+        const pic = newPicture();
+        await g.piece(sha(pic), pic.length, 0, pic);
+        const { submission } = (await (await g.send(withPicture('p', pic))).json()) as Got;
+        expect((await accept(maria, submission.id)).status).toBe(200);
+        expect(await status(booth, `/files/${sha(pic)}`)).toBe(200);
+      });
+
+      it('is a picture, of the size and the content it was said to have', async () => {
+        h = await accountsHub();
+        const g = await guest(await newLink(addPerson(h, { name: 'Maria' })));
+        const page = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>');
+        const refused = await g.piece(sha(page), page.length, 0, page);
+        expect(refused.status).toBe(400);
+        expect(await refused.json()).toMatchObject({ error: { code: 'bad_picture' } });
+        const [a, b] = [newPicture(), newPicture()];
+        expect((await g.piece(sha(a), b.length, 0, b)).status).toBe(400);
+        expect((await g.piece(sha(a), a.length - 1, 0, a)).status).toBe(413);
+        expect((await g.piece(sha(b), 21 * 1024 * 1024, 0, b)).status).toBe(413);
+        expect((await g.piece('..%2f..%2fordo.db', 1, 0, b)).status).toBe(400);
+        expect((await g.send(withPicture('p', a))).status).toBe(409);
+        expect(waiting().filter((f) => f.endsWith(sha(page)))).toEqual([]);
+      });
+
+      it('opens for the inbox only with the deck it came with, and to its own link', async () => {
+        h = await accountsHub();
+        const maria = addPerson(h, { name: 'Maria' });
+        const [one, two] = [await guest(await newLink(maria)), await guest(await newLink(maria))];
+        const pic = newPicture();
+        const hash = sha(pic);
+        await one.piece(hash, pic.length, 0, pic);
+        expect((await two.send(withPicture('p', pic))).status).toBe(409);
+        const plain = (await (await two.send(sent('One'))).json()) as Got;
+        expect(await status(maria, `/dropoffs/submissions/${plain.submission.id}/pictures/${hash}`)).toBe(
+          404,
+        );
+        const stranger = await fetch(
+          `${h.url}/api/v1/dropoffs/submissions/${plain.submission.id}/pictures/${hash}`,
+        );
+        expect(stranger.status).toBe(401);
+      });
+
+      it('goes with what was dismissed, and leaves nothing when the deck was not accepted', async () => {
+        h = await accountsHub();
+        const maria = addPerson(h, { name: 'Maria' });
+        const hers = await sendMedia(maria, newPicture(), 'x.png');
+        const emil = addPerson(h, { name: 'Emil' });
+        const g = await guest(await newLink(maria));
+        const pic = newPicture();
+        await g.piece(sha(pic), pic.length, 0, pic);
+        // Beside the picture it names one of Maria's, which Emil may not open.
+        const body = withPicture('p', pic);
+        const [slide] = body.sections[0]!.slides;
+        body.sections[0]!.slides.push({ ...slide!, id: newId(), backgroundMediaId: hers.id });
+        const { submission } = (await (await g.send(body)).json()) as Got;
+        expect((await accept(emil, submission.id)).status).toBe(403);
+        expect(await emil.json<unknown[]>('/media')).toEqual([]);
+        expect(await status(emil, `/files/${sha(pic)}`)).toBe(404);
+        expect(waiting().some((f) => f.endsWith(sha(pic)))).toBe(true);
+
+        placeOf(h).db.prepare(`UPDATE guest_pictures SET at = 1`).run();
+        expect(await status(maria, '/dropoffs')).toBe(200);
+        expect(waiting().some((f) => f.endsWith(sha(pic)))).toBe(true);
+        expect(await status(maria, `/dropoffs/submissions/${submission.id}`, 'DELETE')).toBe(204);
+        await vi.waitFor(() => expect(waiting()).toEqual([]));
+      });
+
+      it('takes no more than a link may hold', async () => {
+        h = await accountsHub();
+        const maria = addPerson(h, { name: 'Maria' });
+        const link = await newLink(maria);
+        const g = await guest(link);
+        placeOf(h)
+          .db.prepare(`INSERT INTO guest_pictures VALUES (?, 'x', ?, 'image/png', 1, 1, ?)`)
+          .run(link.id, LINK_BYTES - 10, Date.now());
+        const pic = newPicture();
+        const full = await g.piece(sha(pic), pic.length, 0, pic);
+        expect(full.status).toBe(413);
+        expect(await full.json()).toMatchObject({ error: { code: 'pictures_full' } });
+        // What nobody sent a deck with in an hour makes room.
+        placeOf(h).db.prepare(`UPDATE guest_pictures SET at = 1`).run();
+        expect((await g.piece(sha(pic), pic.length, 0, pic)).status).toBe(200);
+      });
     });
 
     it('are accepted as they were looked at: a version sent meanwhile is not', async () => {
