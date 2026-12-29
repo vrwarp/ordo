@@ -1,5 +1,6 @@
 import { shownDeck } from './dressed.ts';
 import { expandCues } from './cues.ts';
+import { musicActs } from './music.ts';
 import { newId } from './ids.ts';
 import { type ManifestFile, PRERENDERS_MAX, type PrerenderSize, type ResolvedPlaylist } from './live.ts';
 import { withSongTitleSlide } from './lyrics.ts';
@@ -445,6 +446,21 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
     const songs = it.music.songs.filter((s) => media[s.mediaId]?.kind === 'audio');
     return songs.length === it.music.songs.length ? it : { ...it, music: { ...it.music, songs } };
   });
+  const starts = musicActs(playlist, (id) => presentations[id]).flatMap(({ act, ...at }) =>
+    'play' in act ? [{ id: act.play, ...at }] : [],
+  );
+  const lists = playlist.music ?? [];
+  for (const { id, ...at } of starts)
+    if (!lists.some((l) => l.id === id))
+      problems.push({
+        ...at,
+        reason: `The music playlist that is started here was deleted; ${MUSIC_SHOWN}`,
+      });
+  const started = lists
+    .filter((l) => starts.some((x) => x.id === l.id))
+    .map((l) => ({ ...l, songs: l.songs.filter((s) => media[s.mediaId]?.kind === 'audio') }));
+  delete playlist.music;
+  if (started.length) playlist.music = started;
   // What pre-rendered slides' files draw (design/29 §1.7): their media optional, like a reference picture.
   problems.push(...usedMedia(presentations, inputs, media));
   // Family names match case-insensitively, as in CSS and the drawers' font resolver.
@@ -483,6 +499,7 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
   for (const f of files) parts.push(f.hash);
   parts.push(JSON.stringify(looks));
   const music = playlist.items.flatMap((it) => (it.kind === 'loop' && it.music ? [it.music] : []));
+  music.push(...started);
   if (music.length) parts.push(JSON.stringify(music));
   const midiPresets = inputs.midiPresets?.length ? inputs.midiPresets : undefined;
   if (midiPresets) parts.push(JSON.stringify(midiPresets));

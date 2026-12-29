@@ -36,6 +36,8 @@ export type Pro7Brought = {
   how: 'import' | 'keep';
   /** The library's arrangement for each of the import's, in the import's order. */
   arrangements: string[];
+  /** What its slides did to the music (`startsOf`). Absent: nothing, or an import before 0.43.0. */
+  starts?: string;
 };
 
 /** What an import did with a presentation. */
@@ -82,7 +84,9 @@ function says(value: unknown): string {
     for (const x of Object.values(v)) collect(x);
   };
   collect(value);
-  return JSON.stringify(value, (_k, v) => {
+  return JSON.stringify(value, (k, v) => {
+    // What a slide starts is no other slide: it is taken over beside the rest (`withStarts`).
+    if (k === 'onShow') return undefined;
     if (typeof v === 'string') return ids.get(v) ?? v;
     if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
     return Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
@@ -148,6 +152,49 @@ export function placePro7Presentation(
   how: Pro7Existing,
   day: string,
   used: (arrangementId: string) => boolean = () => true,
+): Pro7Placed {
+  const placed = placeContent(imported, ours, how, day, used);
+  const starts = startsOf(imported);
+  const { into, brought } = placed;
+  const out = { ...placed, brought: starts ? { ...brought, starts } : withoutStarts(brought) };
+  if (!into || placed.outcome === 'overwritten' || (brought.starts ?? '') === starts) return out;
+  const save = withStarts(into, imported);
+  return save === into ? out : { ...out, save, into: save };
+}
+
+const withoutStarts = ({ starts: _s, ...b }: Pro7Brought): Pro7Brought => b;
+
+/** What the slides of an import do to the music, each by its place; '' when none does anything. */
+function startsOf(p: Presentation): string {
+  const acts = p.sections.flatMap((s, i) => s.slides.flatMap((x, j) => (x.onShow ? [[i, j, x.onShow]] : [])));
+  return acts.length ? JSON.stringify(acts) : '';
+}
+
+/** `stored` with what the import's slides do to the music, on the sections that are still as imported. */
+function withStarts(stored: Presentation, imported: Presentation): Presentation {
+  const from = new Map(imported.sections.map((s) => [sectionSays(s, imported), s]));
+  let any = false;
+  const sections = stored.sections.map((s) => {
+    const was = from.get(sectionSays(s, stored));
+    if (!was || was.slides.every((x, i) => same(x.onShow, s.slides[i]?.onShow))) return s;
+    any = true;
+    return {
+      ...s,
+      slides: s.slides.map(({ onShow: _o, ...x }, i) => {
+        const onShow = was.slides[i]?.onShow;
+        return onShow ? { ...x, onShow } : x;
+      }),
+    };
+  });
+  return any ? { ...stored, sections } : stored;
+}
+
+function placeContent(
+  imported: Presentation,
+  ours: readonly { is: Presentation; brought?: Pro7Brought }[],
+  how: Pro7Existing,
+  day: string,
+  used: (arrangementId: string) => boolean,
 ): Pro7Placed {
   const hash = pro7Hash(imported);
   const next = parsed(imported);

@@ -2,7 +2,7 @@ import { decksOf, type MidiPreset, newId, type Playlist, type Presentation, type
 import type { Pro7Config, Pro7Macro, Pro7MacroUse, Pro7MusicRef, Pro7MusicUse } from '@ordo/importers';
 import type { Pro7LoopOffer } from '@ordo/protocol';
 import type { Library } from './library.ts';
-import { loopOffers } from './pro7Music.ts';
+import { loopOffers, musicIdOf } from './pro7Music.ts';
 
 /** The most the settings keep (`SurfaceSettings.midiPresets`, `messagePresets`) and a trigger's cues. */
 const MIDI_PRESETS_MAX = 64;
@@ -100,6 +100,8 @@ export class Pro7Configuration {
       playlists: Playlist[];
       macroUses?: Pro7MacroUse[];
       musicUses?: Pro7MusicUse[];
+      /** The music playlists that this import brings. */
+      music?: readonly { uuid: string; name: string }[];
     },
     log: (m: string) => void,
   ): Pro7LoopOffer[] {
@@ -120,13 +122,35 @@ export class Pro7Configuration {
 
     const plays = new Map<string, Pro7MusicRef>();
     const clears = new Set<string>();
-    /** Who starts it, for what is said when no loop does. */
-    const starters: { presentationId: string; by: string; name: string }[] = [];
+    /** The library's music playlist for one of ProPresenter's: what it is or will be under. */
+    const lists = this.lib.getSetting('music') ?? [];
+    const listOf = (ref: Pro7MusicRef): string | undefined => {
+      const coming = result.music?.find((m) => (ref.uuid ? m.uuid === ref.uuid : same(m.name, ref.name)));
+      const id = musicIdOf(ref.uuid || coming?.uuid || '');
+      if (coming?.uuid || lists.some((l) => l.id === id)) return id;
+      return lists.find((l) => same(l.name, ref.name))?.id;
+    };
+    /** A slide does to the music what it did there. Starting some goes before fading what played. */
+    const toMusic = (slideId: string, ref: Pro7MusicRef | undefined, fades: boolean): void => {
+      const slide = slides.get(slideId);
+      const play = ref && listOf(ref);
+      if (!slide) return;
+      if (play) slide.onShow = { music: { play } };
+      else if (fades && !slide.onShow?.music) slide.onShow = { music: { fade: true } };
+    };
+    /** Who starts it, for what is said when it is not known here. */
+    const starters: { presentationId: string; by: string; name: string; done: boolean }[] = [];
     for (const u of own) {
+      toMusic(u.slideId, u.plays, u.clears === true);
       if (u.clears) clears.add(u.presentationId);
       if (!u.plays) continue;
       plays.set(u.presentationId, u.plays);
-      starters.push({ presentationId: u.presentationId, by: 'a slide', name: u.plays.name });
+      starters.push({
+        presentationId: u.presentationId,
+        by: 'a slide',
+        name: u.plays.name,
+        done: !!listOf(u.plays),
+      });
     }
     const countdowns = new Map<string, string>();
     const stops = new Set<string>();
@@ -150,6 +174,7 @@ export class Pro7Configuration {
       if (macro.cues.length && !preset) missing.push('its lighting preset, which was deleted');
       if (macro.clearsBackground && !slide.backgroundMediaId) slide.clearBackground = true;
       if (macro.clearsMessages) stops.add(use.presentationId);
+      toMusic(use.slideId, macro.plays, macro.clearsMusic === true);
       if (macro.clearsMusic) clears.add(use.presentationId);
       if (macro.plays) {
         plays.set(use.presentationId, macro.plays);
@@ -157,6 +182,7 @@ export class Pro7Configuration {
           presentationId: use.presentationId,
           by: `macro "${macro.name}"`,
           name: macro.plays.name,
+          done: !!listOf(macro.plays),
         });
       }
       if (macro.countdownTo) {
@@ -183,9 +209,11 @@ export class Pro7Configuration {
       }),
     );
     for (const s of new Map(
-      starters.filter((s) => !looped.has(s.presentationId)).map((s) => [`${s.by} ${s.name}`, s]),
+      starters.filter((s) => !s.done && !looped.has(s.presentationId)).map((s) => [`${s.by} ${s.name}`, s]),
     ).values())
-      log(`[info] ${s.by} starts the music "${s.name}": not imported`);
+      log(
+        `[info] ${s.by} starts the music "${s.name}": not imported. For that, the file Audio of ProPresenter's Playlists folder is needed first`,
+      );
     for (const [name, what] of lost) log(`[info] macro "${name}": not imported: ${what.join(', ')}`);
     if (unknown.size) {
       const names = [...unknown].slice(0, 20).map((n) => `"${n}"`);

@@ -116,6 +116,42 @@ describe('ProPresenter Configuration in the settings', () => {
     expect(countdowns(pl)).toEqual(['09:30', '', '09:30', '']);
   });
 
+  it('a slide starts the music its macro started, once ordo has it, and one that cleared the audio fades it', () => {
+    const { settings, c } = fakeLib();
+    c.apply(config, true, () => {});
+    const run = (music?: { uuid: string; name: string }[]) => {
+      const presentations = [deck('trigger'), deck('song'), deck('own')];
+      const log: string[] = [];
+      c.link(
+        {
+          presentations,
+          playlists: [],
+          macroUses: [use('trigger', 'pre')],
+          musicUses: [
+            { presentationId: 'song', slideId: 'song-1', clears: true },
+            {
+              presentationId: 'own',
+              slideId: 'own-1',
+              plays: { uuid: 'U', name: 'Later' },
+              clears: true,
+            },
+          ],
+          ...(music ? { music } : {}),
+        },
+        (m) => log.push(m),
+      );
+      return { acts: presentations.map((p) => p.sections[0]!.slides[0]!.onShow?.music), log: log.join() };
+    };
+    const without = run();
+    expect(without.acts).toEqual([undefined, { fade: true }, { fade: true }]);
+    expect(without.log).toContain('starts the music "Music": not imported');
+    // Out of this import, or in the library from one before, also under its name alone.
+    settings.music = [{ id: 'mine', name: 'music', songs: [] }];
+    const now = run([{ uuid: 'U', name: 'Later' }]);
+    expect(now.acts).toEqual([{ play: 'mine' }, { fade: true }, { play: 'pro7-music-U' }]);
+    expect(now.log).not.toContain('not imported');
+  });
+
   it('uses a preset of the same name without a Configuration, and keeps both of two triggers', () => {
     const { settings, c } = fakeLib();
     settings.surfaces.midiPresets.push({ id: 'mine', name: 'next lighting scene', cues: [cue(50)] });

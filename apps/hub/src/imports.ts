@@ -506,7 +506,10 @@ export class ImportService {
       const configuration = result.config
         ? this.config7.apply(result.config, pl.maySet === true, say)
         : undefined;
-      const offers = this.config7.link(result, say);
+      const offers = this.config7.link(
+        { ...result, music: pl.maySet === true ? result.music : undefined },
+        say,
+      );
       // Once per family, not per slide; nothing is downloaded here, the import card offers it.
       const matches = result.fonts ? this.lib.drawnFonts() : [];
       const fonts = result.fonts

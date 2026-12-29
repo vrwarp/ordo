@@ -16,6 +16,7 @@ export type CapField =
   | 'midiCues'
   | 'midi'
   | 'slide.audio'
+  | 'onShow'
   | 'durationMs'
   | 'pptx'
   | 'source'
@@ -41,6 +42,7 @@ export const FIELD_MESSAGES: Record<CapField, string> = {
   midiCues: "A phone cannot change a slide's lighting (MIDI) cues.",
   midi: 'A phone cannot change the lighting (MIDI) of a section, a playlist item, or a background.',
   'slide.audio': "A phone cannot change a slide's sound.",
+  onShow: 'A phone cannot change what a slide or a playlist item does to the music.',
   durationMs: 'A phone cannot change how long a slide shows before the next one.',
   pptx: "A phone cannot change a slide's PowerPoint data.",
   source: 'A phone cannot change where a presentation was imported from.',
@@ -120,6 +122,7 @@ export function presentationRefusal(
     for (const s of list) {
       if (!same(lighting(old), lighting(s))) return { field: 'midiCues', slideId: id };
       if (!same(old?.audio, s.audio)) return { field: 'slide.audio', slideId: id };
+      if (!same(old?.onShow, s.onShow)) return { field: 'onShow', slideId: id };
       if (!same(old?.durationMs, s.durationMs)) return { field: 'durationMs', slideId: id };
       if (!same(old?.pptx, s.pptx)) return { field: 'pptx', slideId: id };
       // A slide's pre-render record and its Draw as (design/29 §1.8): a phone can neither forge nor orphan a slide
@@ -193,12 +196,14 @@ function itemRefusal(old: Item | undefined, it: Item): FieldRefusal | undefined 
     if (!same(o?.audioMediaId, it.audioMediaId)) return { field: 'audioMediaId', itemId };
     if (!same(o?.countdownTimer, it.countdownTimer)) return { field: 'countdownTimer', itemId };
     if (!same(o?.midi, it.midi)) return { field: 'midi', itemId };
+    if (!same(o?.onShow, it.onShow)) return { field: 'onShow', itemId };
     if (!same(o?.showMedia, it.showMedia)) return { field: 'showMedia', itemId };
     return undefined;
   }
   const o = old?.kind === 'media' ? old : undefined;
   if (!same(o?.midi, it.midi)) return { field: 'midi', itemId };
   if (!same(o?.showMedia, it.showMedia)) return { field: 'showMedia', itemId };
+  if (!same(o?.onShow, it.onShow)) return { field: 'onShow', itemId };
   if (!same(o?.loop, it.loop)) return { field: 'loop', itemId };
   if (!same(o?.onEnd, it.onEnd)) return { field: 'onEnd', itemId };
   if (!same(o?.audio, it.audio)) return { field: 'audio', itemId };

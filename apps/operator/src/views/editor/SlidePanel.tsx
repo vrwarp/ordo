@@ -19,6 +19,7 @@ import { SlideBackgroundSection } from './BackgroundReplace.tsx';
 import { change, replaceBase, save, useEditor } from './editorStore.ts';
 import { SlideSoundPanel } from './MediaPanels.tsx';
 import { NoteLinks } from '../../components/NoteText.tsx';
+import { MusicOnShowSelect, useMusicOnShow } from '../../components/MusicOnShow.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import {
   MidiTriggerPicker,
@@ -197,6 +198,7 @@ export function SlidePanel({
           </div>
         );
       })()}
+      {!decks && <SlideMusic slide={slide} readOnly={readOnly} />}
       {p.kind !== 'song' && <SlideTime slide={slide} readOnly={readOnly} />}
       <label
         className="check"
@@ -254,6 +256,31 @@ export function SlidePanel({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** The music this slide starts, or fades out. */
+function SlideMusic({ slide, readOnly }: { slide: Slide; readOnly: boolean }) {
+  if (!useMusicOnShow(slide.onShow)) return null;
+  const act = slide.onShow?.music;
+  return (
+    <div className="card col small" style={{ gap: 6 }} data-slide-music>
+      <b>Music</b>
+      <MusicOnShowSelect
+        value={slide.onShow}
+        disabled={readOnly}
+        onChange={(onShow) =>
+          change((p) =>
+            updateSlide(p, slide.id, ({ onShow: _o, ...s }) => (onShow ? { ...s, onShow } : (s as Slide))),
+          )
+        }
+      />
+      <span className="muted">
+        {act && 'play' in act
+          ? `It plays on until something fades it out.${slide.audio ? ' It takes the place of the slide’s own sound.' : ''} A loop with music of its own keeps to that.`
+          : 'Happens each time this slide is shown.'}
+      </span>
     </div>
   );
 }

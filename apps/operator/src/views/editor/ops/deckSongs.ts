@@ -651,6 +651,7 @@ function asDeckSlide(s: Slide, song: Presentation): Slide {
   const {
     midi: _m,
     midiCues: _c,
+    onShow: _w,
     bottomThirdText: _b,
     audio: _a,
     hotKey: _k,

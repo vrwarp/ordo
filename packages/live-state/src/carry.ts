@@ -208,7 +208,8 @@ function movedSound(
   cues: readonly Cue[],
   to: (index: number) => number | undefined,
 ): AudioContent | undefined {
-  const cueIndex = a.cueIndex === was ? live : to(a.cueIndex);
+  // Music that a slide started goes on whatever becomes of the slide.
+  const cueIndex = a.cueIndex === was ? live : (to(a.cueIndex) ?? (a.list ? live : undefined));
   if (cueIndex === undefined) return undefined;
   const moved = { ...a, cueIndex, keyCue: a.keyCue ?? a.cueIndex };
   if (!a.slideOwned) return moved;
@@ -245,7 +246,16 @@ export function letGo(s: LiveState, at: number): LiveState {
   return {
     ...rest,
     cues,
-    ...(kept ? {} : { audio: empty }),
+    ...(!kept
+      ? { audio: empty }
+      : a && a.cueIndex >= cues.length
+        ? {
+            audio: {
+              ...s.audio,
+              content: { ...a, cueIndex: cues.length - 1, keyCue: a.keyCue ?? a.cueIndex },
+            },
+          }
+        : {}),
     ...(held.gone !== undefined ? { layers: { ...s.layers, slide: empty, media: empty } } : {}),
   };
 }

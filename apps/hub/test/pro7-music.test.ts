@@ -171,7 +171,7 @@ describe('loops an import offers', () => {
       ],
     ]);
     const c = new Pro7Configuration({
-      getSetting: () => ({ midiPresets: [], midiEnabled: true }),
+      getSetting: (k: string) => (k === 'music' ? [] : { midiPresets: [], midiEnabled: true }),
       getInternal: (k: string) => rows.get(k),
     } as unknown as Library);
     const use = (p: string, uuid: string) => ({ presentationId: p, slideId: `${p}-0`, uuid, name: uuid });

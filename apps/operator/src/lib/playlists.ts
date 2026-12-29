@@ -196,9 +196,12 @@ export function computePlaylistReadiness(
       text: `${songs.size} song${songs.size === 1 ? '' : 's'} of the music can’t play: see Library → Music`,
     });
   if (silent.music_gone)
-    issues.push({ level: 'warn', text: 'A loop’s music playlist was deleted: choose another' });
+    issues.push({ level: 'warn', text: 'A music playlist that is used here was deleted: choose another' });
   if (silent.music_empty)
-    issues.push({ level: 'warn', text: 'A loop’s music playlist has no songs yet: see Library → Music' });
+    issues.push({
+      level: 'warn',
+      text: 'A music playlist that is used here has no songs yet: see Library → Music',
+    });
   if (unsavedCount > 0)
     issues.push({
       level: 'warn',

@@ -105,6 +105,13 @@ const ready = (page: Page) =>
     )
     .toBe(0);
 
+/** SHOTS=<folder> keeps pictures. */
+async function shot(page: Page, name: string): Promise<void> {
+  if (!process.env.SHOTS) return;
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+}
+
 test('make a music playlist, and change it', async ({ page }) => {
   hub = HubProcess.fresh(PORT);
   await hub.start();
@@ -415,6 +422,98 @@ test('the music through a service', async ({ page, context }) => {
   await send(page, { k: 'endService' });
   await expect.poll(playing, { timeout: 8000 }).toBe(0);
   await expect(strip).toBeHidden();
+});
+
+test('a slide starts the music, and an item fades it out', async ({ page, context }) => {
+  test.setTimeout(180_000);
+  const post = (path: string, data: object) =>
+    json<{ id: string }>(page.request.post(`${api}/${path}`, { data }));
+  await signIn(page, '#/library/music');
+  const [list] = await music(page);
+  const deck = await post('presentations', {
+    title: 'Communion',
+    kind: 'slides',
+    sections: [
+      {
+        id: 's',
+        label: 'S',
+        short: 'S',
+        slides: ['one', 'two'].map((id) => ({ id, objects: [], backgroundMediaId: media.Welcome })),
+      },
+    ],
+  });
+  const plan = await post('playlists', {
+    name: 'Communion Sunday',
+    items: [
+      { id: 'deck', kind: 'presentation', presentationId: deck.id },
+      { id: 'video', kind: 'media', mediaId: media['Camp video'], onEnd: 'hold' },
+      { id: 'after', kind: 'media', mediaId: media.Welcome },
+      { id: 'end', kind: 'media', mediaId: media['Thank you'] },
+    ],
+  });
+
+  // Chosen on the slide.
+  await page.evaluate((id) => {
+    location.hash = `#/edit/${id}`;
+  }, deck.id);
+  await page.locator('[data-slide-id="two"]').first().click({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Slide', exact: true }).click();
+  const onSlide = page.locator('[data-slide-music]');
+  await onSlide.getByLabel('Music').click();
+  await page.getByRole('option', { name: 'Play “Pre & Post Christmas”' }).click();
+  await expect(onSlide).toContainText('It plays on until something fades it out.');
+  await expect(page.locator('[data-slide-id="two"] [data-music-tag]')).toBeVisible();
+  await shot(page, 'slide');
+  await page.keyboard.press('Control+s');
+  await expect
+    .poll(async () =>
+      (
+        await get<{ sections: { slides: { onShow?: object }[] }[] }>(page, `presentations/${deck.id}`)
+      ).sections[0]!.slides.map((x) => x.onShow),
+    )
+    .toEqual([undefined, { music: { play: list!.id } }]);
+
+  // And on the item, in the plan.
+  await page.evaluate((id) => {
+    location.hash = `#/playlists/${id}`;
+  }, plan.id);
+  const row = page.locator('[data-playlist-item="end"]');
+  await row.click();
+  await page.getByRole('button', { name: 'Item options' }).click();
+  await page.locator('.prop-section').getByLabel('Music', { exact: true }).click();
+  await page.getByRole('option', { name: 'Fade out' }).click();
+  await expect(row.locator('[data-music-tag]')).toHaveText('fades music');
+  await shot(page, 'item');
+  await page.waitForTimeout(800);
+
+  const sound = await openOutput(page, context, (o) => !!o.audioMaster);
+  await page.bringToFront();
+  await page.evaluate(() => {
+    location.hash = '#/live';
+  });
+  await send(page, { k: 'goLive', playlistId: plan.id });
+  const strip = page.getByRole('region', { name: 'Music' });
+  const playing = async () => (await sounds(sound)).length;
+  await send(page, { k: 'go', cueIndex: 0 });
+  await expect(strip).toBeHidden();
+  await send(page, { k: 'go', cueIndex: 1 });
+  await expect(strip).toContainText('Pre & Post Christmas');
+  await expect(strip.locator('[data-music-song]')).toContainText('Silent Night');
+  await expect.poll(playing, { timeout: 20_000 }).toBe(1);
+  await shot(page, 'live');
+  await strip.getByRole('button', { name: 'Next song' }).click();
+  await expect.poll(playing).toBe(1);
+  // Under a video with sound it waits, and then goes on.
+  await send(page, { k: 'go', cueIndex: 2 });
+  await expect(strip).toContainText('waits for the video');
+  await expect.poll(playing).toBe(0);
+  await send(page, { k: 'go', cueIndex: 3 });
+  await expect(strip.locator('[data-music-song]')).toContainText('Joy to the World');
+  await expect.poll(playing).toBe(1);
+  await send(page, { k: 'go', cueIndex: 4 });
+  await expect(strip).toBeHidden();
+  await expect.poll(playing, { timeout: 8000 }).toBe(0);
+  await send(page, { k: 'endService' });
 });
 
 test('a song that is gone is left out, and a music playlist that is gone leaves silence', async ({

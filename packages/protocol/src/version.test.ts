@@ -287,9 +287,11 @@ import { APP_VERSION } from './index.ts';
 // hub for a hub that has what was done at the operator, and show it for a moment.
 // 0.42.0 for music out of ProPresenter (design/41 §6): a song of a music playlist may wait for its `file`, which a 0.41.1 tab
 // would strip when it saves the playlist, and the song could not be found again.
+// 0.43.0 for music that slides and items start (design/41 §7): a 0.42.0 tab would drop it from what it saves, and would not
+// know that the music goes on.
 const RECORDED = {
-  version: '0.42.0',
-  digest: '7f902ee91ae0fc73ed1910e916175ad0096c233711d2952e4ea812dcac87def3',
+  version: '0.43.0',
+  digest: 'f6e11970bacb53275719d0e976f515eb00963cdad3cf1eaeee872e3938b68d92',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
