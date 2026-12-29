@@ -1,6 +1,9 @@
+import { fileUrl } from '@ordo/client';
 import type { Media } from '@ordo/domain';
 import { confirmDialog } from '../components/Confirm.tsx';
 import type { MenuItem } from '../components/Menu.tsx';
+import { accessTo, mayEdit } from '../lib/access.ts';
+import { fetchOriginal, originalOf, pptxEnding } from '../lib/originalFile.ts';
 import { upsertLocal, useLibrary } from '../state/library.ts';
 import { dismissToast, errorText, toast } from '../state/toasts.ts';
 import { useUnsaved } from '../state/unsaved.ts';
@@ -129,6 +132,36 @@ async function asSanitizedDeckFile(id: string): Promise<void> {
   toast('Saved sanitized guest deck file (.ordo).', 'ok', 8000);
 }
 
+/** The file it was imported from, byte for byte: nothing changed here since is in it. */
+async function asOriginal(id: string): Promise<void> {
+  const p = useLibrary.getState().data.presentations.find((x) => x.id === id);
+  const from = p && originalOf(p);
+  if (!from) return;
+  const file = await withProgress('Downloading the original', (tell) =>
+    fetchOriginal(fileUrl(from.hash), tell),
+  );
+  if (!file) return;
+  giveFile(file, `${p.title}.${from.kind === 'pdf' ? 'pdf' : await pptxEnding(file)}`);
+  toast('Downloaded the file as it was imported. Changes made in ordo aren’t in it.', 'ok', 8000);
+}
+
+/**
+ * For whoever may change the deck: the file can have slides that were deleted before the deck was shown to others. A guest's
+ * browser keeps no original (`fileUrl` has nothing for it).
+ */
+function originalItems(id: string): MenuItem[] {
+  const lib = useLibrary.getState().data;
+  const p = lib.presentations.find((x) => x.id === id);
+  const from = p && originalOf(p);
+  if (!from || !mayEdit(accessTo(lib, 'presentations', id)) || !fileUrl(from.hash)) return [];
+  return [
+    {
+      label: from.kind === 'pdf' ? 'Download the original PDF' : 'Download the original PowerPoint file',
+      onSelect: () => void asOriginal(id),
+    },
+  ];
+}
+
 export const downloadItems = (id: string): MenuItem[] => [
   {
     label: 'Print or save as PDF',
@@ -138,6 +171,7 @@ export const downloadItems = (id: string): MenuItem[] => [
       }),
   },
   { label: 'Download as PowerPoint', onSelect: () => void asPowerPoint(id) },
+  ...originalItems(id),
   { label: 'Save as a deck file (.ordo)', onSelect: () => void asDeckFile(id) },
   { label: 'Save sanitized deck for guests (.ordo)', onSelect: () => void asSanitizedDeckFile(id) },
 ];

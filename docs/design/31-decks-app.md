@@ -13,7 +13,7 @@ Packages and apps involved:
 
 Status: phases A and B are built (2026-12-24; §4.1, §4.2), without their gates: no trial with two people, no external scan,
 no check in PowerPoint itself. Phase E is built (2026-12-25; §4.8), also without its gate. Of phase C, W7
-and most of W9 are built; shows without the internet (W8) are built ([design/43](43-decks-without-the-internet.md)); left are Rehearse, handouts and "Download the original" (W9). Of phase D, adding a
+and most of W9 are built; shows without the internet (W8) are built ([design/43](43-decks-without-the-internet.md)); so is "Download the original"; left are Rehearse and handouts (W9). Of phase D, adding a
 deck to a service (from Booth) and saving and importing during one ([design/39](39-rooms-and-versions.md)) and taking the result into it
 ([design/42](42-running-without-the-hub.md) step 7) are built; left is "The speaker drives" (W10). §4.9 has the order. The journeys J1 to J23 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
@@ -283,7 +283,11 @@ prevents loss, so a lock that fails never costs work.
 - **Timed decks.** _Done in 0.30.0._ "Use slide timings" lets a `slides` deck advance by itself and stop at the end.
 - **Rehearse.** The presenter view with a timer and no audience window: total time and time per slide. Works on
   an iPad. It can offer to keep the times as each slide's "Moves on after", which every deck has since design/37.
-- **Handouts** (three or six slides to a page), and "Download the original" for an imported file.
+- **Handouts** (three or six slides to a page).
+- **Download the original.** _Built (2026-12-29)._ An imported deck gives back its PowerPoint or PDF file byte for byte, under the deck's name
+  and with the ending that kind of file needs (the hub keeps a show, a template and a macro deck as "pptx"; PowerPoint wants the right one).
+  Offered to whoever may change the deck, since the file can have slides deleted before the deck was shown to others. The hub itself
+  answers anyone who sees the deck, as for every file a deck names, and a copy keeps its source. A guest's browser keeps no original.
 - **Size.** 7.
 
 ### W10. Sunday (J5, J6, J7)
@@ -675,7 +679,7 @@ do Clear all, Logo and the end; a slide that turns by itself does not. A click w
    are accepted (`SubmissionReview`). Its pictures come
    with it (2026-12-29); clips do not, nor what stands in the deck's own layouts.
 2. **Shows without the internet** (W8). _Built (2026-12-29)_: [design/43](43-decks-without-the-internet.md), with its journeys as tests.
-3. **Download the original** (W9). The hub keeps the file already (`source.fileId`).
+3. **Download the original** (W9). _Built (2026-12-29)._
 4. **Rehearse** (W9).
 5. **Handouts** (W9).
 6. **The speaker drives** (W10). The largest; after rooms have carried a real Sunday.
