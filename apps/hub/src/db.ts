@@ -644,6 +644,24 @@ CREATE TABLE IF NOT EXISTS taken_changes (
 CREATE INDEX IF NOT EXISTS taken_changes_at ON taken_changes (taken_at);
 `,
   },
+  {
+    version: 33,
+    name: 'guest-pictures',
+    // The pictures that came with guests' decks (guestpictures.ts): their files wait apart from the library's.
+    sql: `
+CREATE TABLE IF NOT EXISTS guest_pictures (
+  dropoff_id TEXT NOT NULL REFERENCES dropoff_links(id) ON DELETE CASCADE,
+  hash TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  mime TEXT,
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (dropoff_id, hash)
+) STRICT;
+ALTER TABLE guest_submissions ADD COLUMN pictures_json TEXT NOT NULL DEFAULT '[]';
+`,
+  },
 ];
 
 /**

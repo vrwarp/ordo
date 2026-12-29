@@ -15,7 +15,16 @@ import type { Viewer } from './access.ts';
 import { nowIso, writeTx } from './db.ts';
 import { checkNames } from './enforce.ts';
 import { badRequest, conflict, HttpError, notFound } from './errors.ts';
+import {
+  type GuestPictures,
+  PICTURES_MAX,
+  renameMedia,
+  type SentPicture,
+  type WaitingPicture,
+} from './guestpictures.ts';
 import type { Library } from './library.ts';
+import { mediaIdsIn } from './liveview.ts';
+import type { MediaService } from './media/service.ts';
 
 export const DROPOFF_DAYS_MAX = 30;
 const DROPOFFS_MAX = 30;
@@ -52,6 +61,8 @@ export type GuestSubmissionSummary = {
 
 export type GuestSubmissionDetail = GuestSubmissionSummary & {
   deck: PresType;
+  /** The pictures that came with it, by the ids its slides name. */
+  pictures: WaitingPicture[];
 };
 
 type LinkRow = {
@@ -74,6 +85,7 @@ type SubRow = {
   deck_title: string;
   deck_json: string;
   slide_count: number;
+  pictures_json: string;
   rev: number;
   status: 'pending' | 'accepted' | 'dismissed';
   accepted_presentation_id: string | null;
@@ -113,10 +125,34 @@ export class Dropoffs {
   private submits = new Map<string, number[]>();
   private lib: Library;
   private now: () => number;
+  private pictures: GuestPictures | undefined;
+  /** Submissions whose pictures are being put into the library. */
+  private accepting = new Set<string>();
 
-  constructor(lib: Library, now: () => number = () => Date.now()) {
+  constructor(lib: Library, now: () => number = () => Date.now(), pictures?: GuestPictures) {
     this.lib = lib;
     this.now = now;
+    this.pictures = pictures;
+  }
+
+  private sub(id: string): SubRow {
+    const row = this.lib.db.prepare(`SELECT * FROM guest_submissions WHERE id = ?`).get(id) as
+      | SubRow
+      | undefined;
+    if (!row) throw notFound('Submission not found.');
+    return row;
+  }
+
+  private picturesOf(row: SubRow): WaitingPicture[] {
+    return this.pictures?.of(row.dropoff_id, JSON.parse(row.pictures_json) as SentPicture[]) ?? [];
+  }
+
+  /** A picture that waits with a submission, for whoever looks at it. */
+  picture(subId: string, hash: string): { path: string; mime: string } {
+    const row = this.sub(subId);
+    const p = this.picturesOf(row).find((x) => x.hash === hash);
+    if (!p || !this.pictures) throw notFound();
+    return this.pictures.fileOf(row.dropoff_id, p);
   }
 
   private pruneExpired(): void {
@@ -242,7 +278,13 @@ export class Dropoffs {
 
   submit(
     link: DropoffLink,
-    input: { guestName: string; title: string; sections: PresType['sections']; receipt?: string },
+    input: {
+      guestName: string;
+      title: string;
+      sections: PresType['sections'];
+      receipt?: string;
+      pictures?: SentPicture[];
+    },
   ): { submission: GuestSubmissionSummary; receipt?: string } {
     const now = this.now();
     const hits = (this.submits.get(link.id) ?? []).filter((t) => now - t < SUBMIT_WINDOW_MS);
@@ -272,6 +314,13 @@ export class Dropoffs {
       source: { kind: 'manual' },
     });
     const ts = nowIso();
+    const named = mediaIdsIn(validated.sections);
+    const pictures = (input.pictures ?? [])
+      .filter((p) => named.has(p.id))
+      .map((p) => ({ id: p.id, hash: p.hash, name: cleanText(p.name, 120, 'Picture') }));
+    if (pictures.length > PICTURES_MAX) throw badRequest(`At most ${PICTURES_MAX} pictures can be sent.`);
+    if (pictures.length) this.pictures?.need(link.id, pictures);
+    const picturesJson = JSON.stringify(this.pictures ? pictures : []);
 
     // Bridge B3: if a valid receipt is supplied for an existing submission on this link, create a proposed revision.
     if (input.receipt) {
@@ -287,10 +336,19 @@ export class Dropoffs {
       this.lib.db
         .prepare(
           `UPDATE guest_submissions
-           SET guest_name = ?, deck_title = ?, deck_json = ?, slide_count = ?, rev = ?, status = 'pending', updated_at = ?
+           SET guest_name = ?, deck_title = ?, deck_json = ?, slide_count = ?, pictures_json = ?, rev = ?, status = 'pending', updated_at = ?
            WHERE id = ?`,
         )
-        .run(guestName, deckTitle, JSON.stringify(validated), slideCount, nextRev, ts, match.id);
+        .run(
+          guestName,
+          deckTitle,
+          JSON.stringify(validated),
+          slideCount,
+          picturesJson,
+          nextRev,
+          ts,
+          match.id,
+        );
       const updated = this.lib.db
         .prepare(`SELECT * FROM guest_submissions WHERE id = ?`)
         .get(match.id) as SubRow;
@@ -315,10 +373,21 @@ export class Dropoffs {
     this.lib.db
       .prepare(
         `INSERT INTO guest_submissions
-          (id, dropoff_id, receipt_hash, guest_name, deck_title, deck_json, slide_count, rev, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'pending', ?, ?)`,
+          (id, dropoff_id, receipt_hash, guest_name, deck_title, deck_json, slide_count, pictures_json, rev, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'pending', ?, ?)`,
       )
-      .run(id, link.id, sha256(receipt), guestName, deckTitle, JSON.stringify(validated), slideCount, ts, ts);
+      .run(
+        id,
+        link.id,
+        sha256(receipt),
+        guestName,
+        deckTitle,
+        JSON.stringify(validated),
+        slideCount,
+        picturesJson,
+        ts,
+        ts,
+      );
     const created = this.lib.db.prepare(`SELECT * FROM guest_submissions WHERE id = ?`).get(id) as SubRow;
     return { submission: this.rowToSummary(created), receipt };
   }
@@ -334,32 +403,90 @@ export class Dropoffs {
   }
 
   getSubmission(subId: string, v?: Viewer): GuestSubmissionDetail {
-    const row = this.lib.db.prepare(`SELECT * FROM guest_submissions WHERE id = ?`).get(subId) as
-      | SubRow
-      | undefined;
-    if (!row) throw notFound('Submission not found.');
+    const row = this.sub(subId);
     const deck = Presentation.parse(JSON.parse(row.deck_json));
     // As it would be accepted.
-    return { ...this.rowToSummary(row, v), deck: { ...deck, sections: withoutHubs(deck.sections) } };
+    return {
+      ...this.rowToSummary(row, v),
+      deck: { ...deck, sections: withoutHubs(deck.sections) },
+      pictures: this.picturesOf(row),
+    };
+  }
+
+  /** How much accepting it would add to the library. */
+  picturesBytes(subId: string): number {
+    return this.picturesOf(this.sub(subId)).reduce((n, p) => n + p.bytes, 0);
+  }
+
+  /** `acceptSubmission` with its pictures, which become media of whoever accepts it. */
+  async accept(
+    subId: string,
+    opts: { savedBy?: string; shareWithBooth?: boolean; viewer?: Viewer; rev?: number },
+    media: MediaService,
+  ): Promise<{ presentation: PresType; updatedExisting: boolean }> {
+    const row = this.sub(subId);
+    const pictures = this.picturesOf(row);
+    if (!this.pictures || !pictures.length) return this.acceptSubmission(subId, opts);
+    this.refuse(row, opts);
+    if (this.accepting.has(subId)) throw conflict('Someone is accepting this deck already.');
+    this.accepting.add(subId);
+    try {
+      const taken = await this.pictures.take(row.dropoff_id, pictures, media);
+      try {
+        // The guest may have sent another version while the pictures were copied: these are not its pictures.
+        const res = this.acceptSubmission(subId, { ...opts, rev: row.rev, pictures: taken.ids });
+        taken.keep();
+        return res;
+      } catch (e) {
+        await taken.undo();
+        throw e;
+      }
+    } finally {
+      this.accepting.delete(subId);
+    }
+  }
+
+  /** Why this version cannot be accepted, or not by this person. */
+  private refuse(row: SubRow, opts: { viewer?: Viewer; rev?: number }): void {
+    asSeen(row, opts.rev);
+    // Once more would put the guest's slides over what was done to the deck since.
+    if (row.status === 'accepted') throw conflict('Someone accepted this deck already.');
+    const into = row.accepted_presentation_id;
+    // Someone else may have taken the first version, and the deck may be theirs alone.
+    if (
+      into &&
+      this.lib.presentations.get(into) &&
+      !this.lib.access.may(opts.viewer ?? { kind: 'all' }, 'presentation', into, 'edit')
+    )
+      throw new HttpError(
+        403,
+        'taken_by_other',
+        'Someone else accepted the first version of this deck. Ask them to accept the new one.',
+      );
   }
 
   acceptSubmission(
     subId: string,
-    opts: { savedBy?: string; shareWithBooth?: boolean; viewer?: Viewer; rev?: number },
+    opts: {
+      savedBy?: string;
+      shareWithBooth?: boolean;
+      viewer?: Viewer;
+      rev?: number;
+      /** The media that its pictures became. */
+      pictures?: ReadonlyMap<string, string>;
+    },
   ): { presentation: PresType; updatedExisting: boolean } {
     return writeTx(this.lib.db, () => {
-      const row = this.lib.db.prepare(`SELECT * FROM guest_submissions WHERE id = ?`).get(subId) as
-        | SubRow
-        | undefined;
-      if (!row) throw notFound('Submission not found.');
-      asSeen(row, opts.rev);
-      // Once more would put the guest's slides over what was done to the deck since.
-      if (row.status === 'accepted') throw conflict('Someone accepted this deck already.');
+      const row = this.sub(subId);
+      this.refuse(row, opts);
       const link = this.lib.db.prepare(`SELECT * FROM dropoff_links WHERE id = ?`).get(row.dropoff_id) as
         | LinkRow
         | undefined;
       const sent = Presentation.parse(JSON.parse(row.deck_json));
-      const incoming = { ...sent, sections: withoutHubs(sent.sections) };
+      const incoming = {
+        ...sent,
+        sections: renameMedia(withoutHubs(sent.sections), opts.pictures ?? new Map()),
+      };
       const { access } = this.lib;
       const viewer: Viewer = opts.viewer ?? { kind: 'all' };
 
@@ -367,13 +494,6 @@ export class Dropoffs {
       if (row.accepted_presentation_id) {
         const cur = this.lib.presentations.get(row.accepted_presentation_id);
         if (cur) {
-          // Someone else may have taken the first version, and the deck may be theirs alone.
-          if (!access.may(viewer, 'presentation', cur.id, 'edit'))
-            throw new HttpError(
-              403,
-              'taken_by_other',
-              'Someone else accepted the first version of this deck. Ask them to accept the new one.',
-            );
           checkNames(this.lib, viewer, incoming, cur.id);
           const updated = this.lib.savePresentation(
             {
