@@ -1,0 +1,289 @@
+import { type Browser, expect, type Page, test } from '@playwright/test';
+import { portOf } from '../ports.ts';
+import { layoutChecks, phoneSlot, signInPhone, startPhoneHub, watchRefusals } from './phonehelpers.ts';
+
+/**
+ * Mobile UX Revamp CUJs (everyday + rare/load-bearing "don't open a laptop" flows):
+ * - M1/M6: Plans search, + New plan creation, single-row inline Plan Edit
+ * - M2/M4: Rehearsal Viewer (Aa text size, Prev/Next item in plan) + Thumb-Zone Look Preview
+ * - R1/R2: Library visual filters + "+ New song" quick-paste → Focused Words Editor + 2-line wrap meter
+ * - R3: Sermon Presenter View (16:9 + speaker notes) → zero-canvas Light Deck Editor (text, notes, hide, + text slide)
+ * - R4: Pre-service Loop & Announcements Manager (44px toggle switch + cadence) + 3-col Media Grid upload
+ * - R5: More & Offline Hub (Pending drafts queue + Rehearsal & Display switches)
+ */
+
+const songText = (title: string, author: string) => `${title}
+${author}
+
+Chorus
+Bless the Lord, O my soul
+O my soul
+Worship His holy name
+
+Verse 1
+The sun comes up, it's a new day dawning
+It's time to sing Your song again
+`;
+
+const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
+// Minimal valid 1x1 PNG buffer for Camera Roll upload E2E verification.
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+async function phone(browser: Browser): Promise<Page> {
+  const page = await (await browser.newContext(test.info().project.use)).newPage();
+  page.setDefaultTimeout(12_000);
+  return page;
+}
+
+test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager, Library Paste, Media Grid & More Hub', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const { hub, api, url } = await startPhoneHub(portOf('phone-revamp-cujs', phoneSlot()));
+  const p = await phone(browser);
+  const refusals = watchRefusals(p);
+
+  try {
+    // Seed songs, Sermon deck with speaker notes, Welcome & Announcements deck, and a service plan with Pre-service Loop.
+    const s1 = await (
+      await api.post('import/songselect', { data: { text: songText('10,000 Reasons', 'Matt Redman') } })
+    ).json();
+    const s2 = await (
+      await api.post('import/songselect', { data: { text: songText('Amazing Grace', 'John Newton') } })
+    ).json();
+
+    const white = { r: 255, g: 255, b: 255, a: 1 };
+    const sermon = await (
+      await api.post('presentations', {
+        data: {
+          title: 'Sermon: Walking in Grace',
+          kind: 'slides',
+          sections: [
+            {
+              id: 'sec-s',
+              label: 'Sermon',
+              short: 'S',
+              slides: [
+                {
+                  id: 'sm-1',
+                  notes: 'Open with the story from Tuesday night prayer.',
+                  objects: [
+                    {
+                      id: 'o1',
+                      type: 'text',
+                      box: { x: 0.08, y: 0.24, w: 0.84, h: 0.24, rotation: 0 },
+                      text: 'Walking in Grace',
+                      style: { fontFamily: 'Inter', fontSizePx: 88, color: white, align: 'center' },
+                    },
+                  ],
+                },
+                {
+                  id: 'sm-2',
+                  notes: 'Pause before reading verse 10.',
+                  objects: [
+                    {
+                      id: 'o2',
+                      type: 'text',
+                      box: { x: 0.1, y: 0.24, w: 0.8, h: 0.4, rotation: 0 },
+                      text: 'For it is by grace you have been saved.',
+                      style: { fontFamily: 'Inter', fontSizePx: 64, color: white, align: 'center' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      })
+    ).json();
+
+    const welcome = await (
+      await api.post('presentations', {
+        data: {
+          title: 'Welcome & Announcements',
+          kind: 'slides',
+          sections: [
+            {
+              id: 'sec-w',
+              label: 'Announcements',
+              short: 'A',
+              slides: [
+                {
+                  id: 'w-1',
+                  objects: [
+                    {
+                      id: 'ow1',
+                      type: 'text',
+                      box: { x: 0.08, y: 0.3, w: 0.84, h: 0.24, rotation: 0 },
+                      text: 'Welcome! Glad you are here',
+                      style: { fontFamily: 'Inter', fontSizePx: 72, color: white, align: 'center' },
+                    },
+                  ],
+                },
+                {
+                  id: 'w-2',
+                  objects: [
+                    {
+                      id: 'ow2',
+                      type: 'text',
+                      box: { x: 0.08, y: 0.3, w: 0.84, h: 0.24, rotation: 0 },
+                      text: 'Youth Camp Registration Closes Friday',
+                      style: { fontFamily: 'Inter', fontSizePx: 64, color: white, align: 'center' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      })
+    ).json();
+
+    const plan = await (
+      await api.post('playlists', {
+        data: {
+          name: 'Sunday Morning 10:00',
+          serviceDate: day(2),
+          serviceTime: '10:00',
+          items: [
+            {
+              id: 'it-loop',
+              kind: 'loop',
+              title: 'Pre-service',
+              defaultSlideMs: 8000,
+              entries: [{ id: 'le-1', kind: 'presentation', presentationId: welcome.id }],
+            },
+            { id: 'h-w', kind: 'header', title: 'Worship' },
+            { id: 'it-s1', kind: 'presentation', presentationId: s1.id },
+            { id: 'it-s2', kind: 'presentation', presentationId: s2.id },
+            { id: 'h-m', kind: 'header', title: 'Message' },
+            { id: 'it-sermon', kind: 'presentation', presentationId: sermon.id },
+          ],
+        },
+      })
+    ).json();
+
+    // Sign in on phone
+    await signInPhone(p, url);
+    await p.goto(`${url}#/playlists`);
+    await expect(p.locator('[data-compact-plans]')).toBeVisible();
+
+    // --- CUJ M6: Plans search + layout checks ---
+    await p.getByRole('searchbox', { name: 'Search plans, songs, dates' }).fill('Sunday Morning');
+    await expect(p.locator('.compact-plan-card', { hasText: 'Sunday Morning 10:00' })).toBeVisible();
+    await p.getByRole('searchbox', { name: 'Search plans, songs, dates' }).fill('');
+
+    // --- CUJ M1: + New plan from phone ---
+    await p.locator('[data-new-plan]').tap();
+    const newPlanSheet = p.locator('[data-new-plan-sheet]');
+    await expect(newPlanSheet).toBeVisible();
+    await newPlanSheet.getByLabel('Name').fill('Midweek Prayer Night');
+    await p.getByRole('button', { name: 'Create plan', exact: true }).tap();
+    await expect(p.locator('[data-compact-header] h1')).toHaveText('Midweek Prayer Night');
+
+    // Return to Plans and open Sunday Morning 10:00
+    await p.locator('[data-back]').tap();
+    await p.locator('.compact-plan-card', { hasText: 'Sunday Morning 10:00' }).tap();
+    await expect(p.locator('[data-compact-plan]')).toBeVisible();
+
+    // --- CUJ M1: Single-row inline Plan Edit ---
+    await p.getByRole('button', { name: 'Edit', exact: true }).tap();
+    await expect(p.locator('.plan-edit-row').first()).toBeVisible();
+    await expect(p.locator('.plan-add-bar')).toBeVisible();
+    await p.getByRole('button', { name: 'Done', exact: true }).tap();
+
+    // --- CUJ R4: Pre-service Loop & Announcements Manager ---
+    await p.locator('[data-open-loop="it-loop"]').tap();
+    const loopMgr = p.locator('[data-loop-manager]');
+    await expect(loopMgr).toBeVisible();
+    // Toggle off Youth Camp announcement slide via 44px accessible switch
+    const youthSwitch = loopMgr.getByRole('switch', { name: /Youth Camp/ });
+    await expect(youthSwitch).toHaveAttribute('aria-checked', 'true');
+    await youthSwitch.tap();
+    await expect(youthSwitch).toHaveAttribute('aria-checked', 'false');
+    // Verify read-only cadence updates round duration as slide is toggled
+    await expect(loopMgr).toContainText('8s (8s round)');
+    await p.getByRole('dialog').getByRole('button', { name: 'Close' }).tap();
+
+    // --- CUJ M2 & M4: Rehearsal Viewer (Aa, Prev/Next in plan) + Thumb-Zone Look Preview ---
+    await p.locator('.compact-row', { hasText: '10,000 Reasons' }).first().tap();
+    await expect(p.locator('[data-compact-view="words"]')).toBeVisible();
+    // Toggle Aa large text
+    const aaBtn = p.locator('[data-text-size-toggle]');
+    await aaBtn.tap();
+    await expect(aaBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(p.locator('.compact-words.is-large')).toBeVisible();
+    // Step to next item in plan via bottom thumb bar without bouncing back
+    await p.locator('[data-plan-next]').tap();
+    await expect(p.locator('[data-compact-header] h1')).toHaveText('Amazing Grace');
+    // Switch to Slides and open Look Preview -> verify bottom thumb stepper
+    await p.getByRole('button', { name: 'Slides', exact: true }).tap();
+    await p.locator('.compact-slide').first().tap();
+    await expect(p.locator('[data-preview-thumbbar]')).toBeVisible();
+    await expect(p.locator('[data-slide-position]')).toContainText('Slide 1 of');
+
+    // --- CUJ R3: Sermon Presenter View + Zero-Canvas Light Deck Editor ---
+    await p.goto(
+      `${url}#/view/${encodeURIComponent(sermon.id)}?plan=${encodeURIComponent(plan.id)}&item=it-sermon`,
+    );
+    await expect(p.locator('[data-compact-view="presenter"]')).toBeVisible();
+    await expect(p.locator('[data-presenter-view]')).toContainText(
+      'Open with the story from Tuesday night prayer.',
+    );
+    await p.locator('[data-edit-deck]').tap();
+    await expect(p.locator('[data-deck-editor]')).toBeVisible();
+    // Edit primary text and add a new text slide, then Save
+    const primaryField = p.locator('[data-deck-editor] textarea').first();
+    await primaryField.fill('Walking in Amazing Grace');
+    await p.getByRole('button', { name: 'Text slide' }).tap();
+    await expect(p.locator('[data-deck-slide]')).toHaveCount(3);
+    await p.getByRole('button', { name: 'Save', exact: true }).tap();
+    await expect(p.getByText('Your changes are in the deck.')).toBeVisible();
+
+    // --- CUJ R1 & R2: Library Filters + "+ New song" Quick-Paste + Focused Words Editor Wrap Meter ---
+    await p.goto(`${url}#/library`);
+    await expect(p.locator('[data-compact-library]')).toBeVisible();
+    await p.locator('[data-library-filters]').getByRole('button', { name: 'Decks' }).tap();
+    await expect(p.locator('.compact-row', { hasText: 'Sermon: Walking in Grace' })).toBeVisible();
+    await p.locator('[data-new-song]').tap();
+    const songSheet = p.locator('[data-new-song-sheet]');
+    await expect(songSheet).toBeVisible();
+    await songSheet
+      .getByLabel('Song lyrics')
+      .fill('Great Is Thy Faithfulness\nThomas Chisholm\n\nVerse 1\nLine one\nLine two\nLine three\n');
+    await p.getByRole('button', { name: 'Create & edit words', exact: true }).tap();
+    await expect(p.locator('[data-words-page]')).toBeVisible();
+    await expect(p.locator('[data-wrap-meter]')).toBeVisible();
+
+    // --- CUJ M5 / R4: Visual 3-Col Media Grid + Camera Roll Upload ---
+    await p.goto(`${url}#/library/media`);
+    await expect(p.locator('[data-compact-media]')).toBeVisible();
+    await p.locator('[data-media-upload-input]').setInputFiles({
+      name: 'youth-camp-flyer.png',
+      mimeType: 'image/png',
+      buffer: TINY_PNG,
+    });
+    await expect(
+      p.locator('[data-media-grid] [data-media-row]', { hasText: 'youth-camp-flyer' }),
+    ).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // --- CUJ R5: More & Offline Hub ---
+    await p.getByRole('button', { name: 'More', exact: true }).tap();
+    await expect(p.locator('[data-more-drafts]')).toBeVisible();
+    const awakeSwitch = p.locator('[data-more-prefs]').getByRole('switch', { name: /Keep screen awake/ });
+    await awakeSwitch.tap();
+    await expect(awakeSwitch).toHaveAttribute('aria-checked', 'true');
+    await layoutChecks(p);
+
+    expect(await refusals()).toEqual([]);
+  } finally {
+    await p.context().close();
+    hub.kill();
+  }
+});

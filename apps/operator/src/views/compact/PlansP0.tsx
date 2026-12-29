@@ -13,7 +13,12 @@ import { KEPT_KEY } from '../../state/copies.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 
+import { looksOnly, useSession } from '../../state/session.ts';
+
 const PlanPage = lazy(() => import('../plans/PlanPage.tsx'));
+const NewPlanSheet = lazy(() =>
+  import('../plans/MobileCreateSheets.tsx').then((m) => ({ default: m.NewPlanSheet })),
+);
 
 /** "Sun 22 Nov · 10:00 · 6 items" (just the count for a plan without a date). */
 function planMeta(p: Playlist): string {
@@ -162,9 +167,13 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
   const presentations = useLibrary((s) => s.data.presentations);
   const mediaList = useLibrary((s) => s.data.media);
   const zone = useLibrary((s) => s.data.settings.general.timeZone);
+  const reads = useSession(looksOnly);
+  const connected = useLive((s) => s.hubConnected);
   const today = venueToday(zone);
   const presMap = useMemo(() => new Map(presentations.map((p) => [p.id, p])), [presentations]);
   const mediaMap = useMemo(() => new Map(mediaList.map((m) => [m.id, m])), [mediaList]);
+  const [q, setQ] = useState('');
+  const [creating, setCreating] = useState(false);
   // Not with the shell: it reads every slide of the coming plans.
   const [find, setFind] = useState<Find>();
   useEffect(() => {
@@ -173,7 +182,6 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
       () => undefined,
     );
   }, []);
-  const connected = useLive((s) => s.hubConnected);
   useEffect(() => {
     if (!connected || !localStorage.getItem(KEPT_KEY)) return;
     // Not at once: what the page itself needs comes first.
@@ -181,15 +189,45 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
     return () => clearTimeout(t);
   }, [connected]);
   const sorted = useMemo(() => sortPlaylistsUpcoming(playlists, today), [playlists, today]);
+  const query = q.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    if (!query) return sorted;
+    return sorted.filter((p) => {
+      if (p.name.toLowerCase().includes(query)) return true;
+      if (p.serviceDate?.includes(query)) return true;
+      for (const it of p.items) {
+        if (it.kind === 'presentation') {
+          const pr = presMap.get(it.presentationId);
+          if (pr?.title.toLowerCase().includes(query)) return true;
+        }
+      }
+      return false;
+    });
+  }, [sorted, query, presMap]);
+
+  const canCreate = !reads && connected;
   if (!sorted.length)
     return (
       <div className="compact-body" data-compact-plans>
+        {canCreate && (
+          <div className="compact-toolbar">
+            <button
+              type="button"
+              className="primary compact-wide"
+              data-new-plan
+              onClick={() => setCreating(true)}
+            >
+              + {t('plans.new')}
+            </button>
+          </div>
+        )}
         <p className="compact-empty">{t('plans.empty')}</p>
+        <Suspense>{creating && <NewPlanSheet onClose={() => setCreating(false)} />}</Suspense>
       </div>
     );
   const over = (p: Playlist) => p.id !== liveId && isPastServiceDate(p.serviceDate, today);
-  const now = sorted.filter((p) => !over(p));
-  const past = sorted.filter(over);
+  const now = filtered.filter((p) => !over(p));
+  const past = filtered.filter(over);
   const rows = (list: Playlist[], inFolder = false) => (
     <ul className="compact-list compact-plan-list">
       {list.map((p) => (
@@ -223,20 +261,37 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
   );
   return (
     <div className="compact-body" data-compact-plans>
-      {rows(now)}
+      <div className="compact-toolbar">
+        <input
+          type="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          placeholder={t('plans.search')}
+          aria-label={t('plans.search')}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        {canCreate && (
+          <button type="button" className="primary" data-new-plan onClick={() => setCreating(true)}>
+            + {t('plans.new')}
+          </button>
+        )}
+      </div>
+      {now.length > 0 && rows(now)}
       {past.length > 0 && (
         // With nothing to come, what was is what one looks for.
-        <details className="compact-past" open={!now.length}>
+        <details className="compact-past" open={!now.length || !!query}>
           <summary>{t('plans.earlier', { n: past.length })}</summary>
           {rows(past)}
         </details>
       )}
-      {folders.length > 0 && (
+      {!query && folders.length > 0 && (
         <details className="compact-past" data-plan-folders>
           <summary>{t('plans.folders')}</summary>
           <ul className="compact-list">{playlistTree(playlists, folders, today).folders.map(folder)}</ul>
         </details>
       )}
+      <Suspense>{creating && <NewPlanSheet onClose={() => setCreating(false)} />}</Suspense>
     </div>
   );
 }
