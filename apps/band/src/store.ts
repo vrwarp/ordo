@@ -331,7 +331,14 @@ export class Band {
     });
     return this.syncing;
   }
+  /** The sets that are on this device, for "Who has it" (BAND-1). */
+  private onDevice() {
+    return this.current()
+      .slice(0, 3)
+      .map((p) => ({ plan: p.id, rev: p.rev, ready: this.lacks(p) === 0 }));
+  }
   private async syncOnce(): Promise<void> {
+    const has = this.onDevice();
     const sent = [...this.outbox];
     const changes = [...this.later];
     try {
@@ -350,13 +357,15 @@ export class Band {
           songs: Object.fromEntries([...this.songs.values()].map((s) => [s.id, s.rev])),
           put: sent,
           device: this.device,
-          has: this.current()
-            .slice(0, 3)
-            .map((p) => ({ plan: p.id, rev: p.rev, ready: this.lacks(p) === 0 })),
+          has,
           ...(this.mine().instrument ? { instrument: this.mine().instrument } : {}),
         },
       });
       await this.take(b, sent);
+      // What came with this is said at once: an iPad that is closed now has the set all the same.
+      void this.fetchFiles().then(() => {
+        if (this.net === 'ok' && JSON.stringify(this.onDevice()) !== JSON.stringify(has)) void this.sync();
+      });
     } catch (e) {
       this.refused(e);
     }
@@ -396,7 +405,6 @@ export class Band {
         'bad',
       );
     }
-    void this.fetchFiles();
   }
   /** Songs that are on the screen now. */
   readonly open = new Set<string>();

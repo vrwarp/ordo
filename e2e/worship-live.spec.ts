@@ -80,6 +80,9 @@ test('W14 Practise with nobody in the booth', async ({ browser }) => {
     await grace.locator('nav button', { hasText: 'C' }).first().click();
     await expect(nowIn(leah)).toContainText('Chorus');
     await expect(nowIn(ivy)).toContainText('Chorus');
+    // A number is not a chord that nobody knows.
+    await expect(chart(ivy).locator('sup').first()).toHaveText('7');
+    await expect(chart(ivy).locator('b.odd')).toHaveCount(0);
     await shot(ivy, 'W14.3');
   });
   await step(

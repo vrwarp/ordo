@@ -13,6 +13,23 @@ import {
 } from '@ordo/domain';
 import { Fragment, memo } from 'react';
 
+/** A chord as a number (VIEW-1): its step of the scale, and what kind of chord it is. */
+const NUMBER = /^(\(?[b#]*[1-7])(\d*)(.*)$/;
+const known = (c: string, read: Reading) => movesWithKey(c) || (read.as === 'numbers' && NUMBER.test(c));
+/** "57" is not a number of anything: the 7 of a five-seven stands higher. */
+const Chord = ({ c }: { c: string }) => {
+  const m = NUMBER.exec(c);
+  return m?.[2] ? (
+    <>
+      {m[1]}
+      <sup>{m[2]}</sup>
+      {m[3]}
+    </>
+  ) : (
+    c
+  );
+};
+
 const Bars = ({ l }: { l: ShownLine }) => {
   let last = 0;
   const out: { t: string; chord: boolean }[] = [];
@@ -25,7 +42,15 @@ const Bars = ({ l }: { l: ShownLine }) => {
     <div className="bars">
       {out.map((x, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one line, which is drawn anew as a whole
-        <Fragment key={i}>{x.chord ? <b>{x.t}</b> : <i>{x.t}</i>}</Fragment>
+        <Fragment key={i}>
+          {x.chord ? (
+            <b>
+              <Chord c={x.t} />
+            </b>
+          ) : (
+            <i>{x.t}</i>
+          )}
+        </Fragment>
       ))}
     </div>
   );
@@ -66,9 +91,9 @@ export const Lines = memo(function Lines(p: {
                         <span key={k}>
                           {!!l.chords.length && (
                             <b
-                              className={c.chord && (c.chord.check || !movesWithKey(c.chord.c)) ? 'odd' : ''}
+                              className={c.chord && (c.chord.check || !known(c.chord.c, p.read)) ? 'odd' : ''}
                             >
-                              {c.chord?.c ?? ''}
+                              {c.chord && <Chord c={c.chord.c} />}
                             </b>
                           )}
                           {c.words}

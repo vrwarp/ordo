@@ -341,9 +341,6 @@ test('W10 A late service; W35 somebody leaves the band', async ({ browser }) => 
   const grace = await w.ipad(browser, 'Grace', 'Keys');
   await openSet(grace, 'Evening');
   const leah = await w.ipad(browser, 'Leah');
-  // Once it has it, it says so with the next request.
-  await leah.reload();
-  await openSet(leah, 'Evening');
   await leah.waitForTimeout(1500);
   await leah.context().close();
   await more(grace, 'Give this set to a guest');

@@ -551,6 +551,10 @@ section.now .h {
   padding-right: 0.35em;
   white-space: pre;
 }
+b > sup {
+  font-size: 0.7em;
+  line-height: 0;
+}
 .ln b.odd {
   text-decoration: underline wavy var(--rose);
 }

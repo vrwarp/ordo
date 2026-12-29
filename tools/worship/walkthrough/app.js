@@ -36,7 +36,7 @@
     $('ipad').className = `ipad ${p ? p.on : 'none'}`;
     $('ipad').style.aspectRatio = p ? '' : '1180 / 820';
     $('ipad').innerHTML = p
-      ? `<img src="shots/${p.file}" alt="${esc(i.says)}">`
+      ? `<button type="button" data-large="${p.file}" title="Larger"><img src="shots/${p.file}" alt="${esc(i.says)}"></button>`
       : `<strong>${esc(i.why)}</strong><span>There is no picture of this one.</span>`;
     $('on').textContent = p ? ON[p.on] : '';
     $('alt').textContent = p ? i.says : '';
@@ -82,10 +82,14 @@
     now = Math.min(flat.length - 1, Math.max(0, n));
     show(true);
   };
+  $('large').addEventListener('click', () => $('large').close());
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.go) to(flat.findIndex((i) => i.id.startsWith(`${b.dataset.go}.`)));
+    if (b.dataset.large) {
+      $('large').innerHTML = `<img src="shots/${b.dataset.large}" alt="">`;
+      $('large').showModal();
+    } else if (b.dataset.go) to(flat.findIndex((i) => i.id.startsWith(`${b.dataset.go}.`)));
     else if (b.dataset.i) to(Number(b.dataset.i));
     else to(now + (b.id === 'next' ? 1 : -1));
   });
