@@ -240,7 +240,14 @@ export function textPiece<T extends TextObject>(o: T, start: number, end: number
  * its own sound (it would start again). Those stay on the first piece only.
  */
 function splitCopy(s: Slide): Slide {
-  const { midiCues: _cues, midi: _midi, bottomThirdText: _strap, audio: _sound, ...copy } = cloneSlide(s);
+  const {
+    midiCues: _cues,
+    midi: _midi,
+    onShow: _starts,
+    bottomThirdText: _strap,
+    audio: _sound,
+    ...copy
+  } = cloneSlide(s);
   return copy;
 }
 
@@ -311,6 +318,7 @@ export function mergeDrops(a: Slide, b: Slide): string[] {
   if (b.backgroundMediaId && b.backgroundMediaId !== a.backgroundMediaId) out.push('background');
   if (b.audio) out.push('sound');
   if (b.midi || b.midiCues?.length) out.push('lighting');
+  if (b.onShow?.music) out.push('music');
   return out;
 }
 

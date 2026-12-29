@@ -35,6 +35,7 @@ export function revealCopy(s: Slide): Slide {
   const {
     midiCues: _cues,
     midi: _midi,
+    onShow: _starts,
     bottomThirdText: _strap,
     audio: _sound,
     prerender: _record,
@@ -183,6 +184,7 @@ function ownSettings(s: Slide): boolean {
   return !!(
     s.notes?.trim() ||
     s.midi ||
+    s.onShow ||
     s.midiCues?.length ||
     s.secondOf ||
     s.layout ||

@@ -22,7 +22,17 @@ export const sectionStays = (sec: Section): string | undefined =>
 
 /** A copy as a phone may make it: its words, pictures and look; what plays or runs by itself stays with the first. */
 export function plainCopy(s: Slide): Slide {
-  const { midi: _m, midiCues: _c, audio: _a, durationMs: _d, pptx: _p, prerender: _r, draw: _w, ...rest } = s;
+  const {
+    midi: _m,
+    midiCues: _c,
+    onShow: _o,
+    audio: _a,
+    durationMs: _d,
+    pptx: _p,
+    prerender: _r,
+    draw: _w,
+    ...rest
+  } = s;
   return rest;
 }
 

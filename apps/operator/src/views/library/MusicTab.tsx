@@ -1,4 +1,11 @@
-import { formatDuration, type Media, MUSIC_PLAYLISTS_MAX, MUSIC_SONGS_MAX, newId } from '@ordo/domain';
+import {
+  formatDuration,
+  type Media,
+  musicActs,
+  MUSIC_PLAYLISTS_MAX,
+  MUSIC_SONGS_MAX,
+  newId,
+} from '@ordo/domain';
 import type { MusicPlaylist } from '@ordo/domain';
 import { useMemo, useRef, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
@@ -44,8 +51,14 @@ export function MusicTab() {
     const ms = l.songs.reduce((t, s) => t + (media.get(s.mediaId)?.durationMs ?? 0), 0);
     return `${songCount(l.songs.length)}${ms ? ` · ${formatDuration(ms)}` : ''}${l.shuffle ? ' · shuffled' : ''}`;
   };
+  const decks = useMemo(() => new Map(lib.presentations.map((p) => [p.id, p])), [lib.presentations]);
+  /** The playlists with a loop, an item or a slide that plays it. */
   const usedBy = (l: MusicPlaylist) =>
-    lib.playlists.filter((p) => p.items.some((it) => it.kind === 'loop' && it.musicId === l.id));
+    lib.playlists.filter(
+      (p) =>
+        p.items.some((it) => it.kind === 'loop' && it.musicId === l.id) ||
+        musicActs(p, (id) => decks.get(id)).some(({ act }) => 'play' in act && act.play === l.id),
+    );
 
   const remove = async (l: MusicPlaylist) => {
     const users = usedBy(l);

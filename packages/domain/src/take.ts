@@ -114,9 +114,10 @@ export function withTaken(
     part.prerenders,
   ).slice(-PRERENDERS_MAX);
   const prerenderKeys = byKey((k) => k, running.prerenderKeys, part.prerenderKeys).slice(-PRERENDERS_MAX);
+  const music = byKey((l) => l.id, running.playlist.music, part.playlist.music);
   const next: ResolvedPlaylist = {
     ...running,
-    playlist: { ...running.playlist, items },
+    playlist: { ...running.playlist, items, ...(music.length ? { music } : {}) },
     presentations,
     media,
     fonts: byKey((f) => f.id, running.fonts, part.fonts),

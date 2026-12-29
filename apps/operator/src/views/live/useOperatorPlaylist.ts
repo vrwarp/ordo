@@ -1,6 +1,7 @@
 import {
   type Cue,
   expandCues,
+  withMusic,
   type Media,
   type Playlist,
   type Presentation,
@@ -65,7 +66,7 @@ export function useOperatorPlaylist(): OperatorPlaylist {
     for (const m of lib.media) mediaMap[m.id] = m;
     const cues = playlist
       ? expandCues({
-          playlist,
+          playlist: withMusic(playlist, lib.settings.music),
           presentations: presMap,
           media: mediaMap,
           midiPresets: lib.settings.surfaces.midiPresets,
@@ -89,6 +90,7 @@ export function useOperatorPlaylist(): OperatorPlaylist {
     lib.media,
     lib.settings.general.ccliLicense,
     lib.settings.surfaces.midiPresets,
+    lib.settings.music,
     selectedId,
     outbox,
     missing,

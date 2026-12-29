@@ -268,6 +268,7 @@ function another(s: Slide): Slide {
     audio: _a,
     midi: _m,
     midiCues: _mc,
+    onShow: _w,
     label: _l,
     hotKey: _k,
     durationMs: _d,
