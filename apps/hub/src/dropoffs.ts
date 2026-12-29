@@ -85,7 +85,6 @@ type SubRow = {
   deck_title: string;
   deck_json: string;
   slide_count: number;
-  pictures_json: string;
   rev: number;
   status: 'pending' | 'accepted' | 'dismissed';
   accepted_presentation_id: string | null;
@@ -144,7 +143,10 @@ export class Dropoffs {
   }
 
   private picturesOf(row: SubRow): WaitingPicture[] {
-    return this.pictures?.of(row.dropoff_id, JSON.parse(row.pictures_json) as SentPicture[]) ?? [];
+    const r = this.lib.db
+      .prepare(`SELECT json FROM guest_submission_pictures WHERE submission_id = ?`)
+      .get(row.id) as { json: string } | undefined;
+    return (r && this.pictures?.of(row.dropoff_id, JSON.parse(r.json) as SentPicture[])) ?? [];
   }
 
   /** A picture that waits with a submission, for whoever looks at it. */
@@ -320,7 +322,10 @@ export class Dropoffs {
       .map((p) => ({ id: p.id, hash: p.hash, name: cleanText(p.name, 120, 'Picture') }));
     if (pictures.length > PICTURES_MAX) throw badRequest(`At most ${PICTURES_MAX} pictures can be sent.`);
     if (pictures.length) this.pictures?.need(link.id, pictures);
-    const picturesJson = JSON.stringify(this.pictures ? pictures : []);
+    const keepPictures = (subId: string) =>
+      this.lib.db
+        .prepare(`INSERT OR REPLACE INTO guest_submission_pictures (submission_id, json) VALUES (?, ?)`)
+        .run(subId, JSON.stringify(this.pictures ? pictures : []));
 
     // Bridge B3: if a valid receipt is supplied for an existing submission on this link, create a proposed revision.
     if (input.receipt) {
@@ -336,19 +341,11 @@ export class Dropoffs {
       this.lib.db
         .prepare(
           `UPDATE guest_submissions
-           SET guest_name = ?, deck_title = ?, deck_json = ?, slide_count = ?, pictures_json = ?, rev = ?, status = 'pending', updated_at = ?
+           SET guest_name = ?, deck_title = ?, deck_json = ?, slide_count = ?, rev = ?, status = 'pending', updated_at = ?
            WHERE id = ?`,
         )
-        .run(
-          guestName,
-          deckTitle,
-          JSON.stringify(validated),
-          slideCount,
-          picturesJson,
-          nextRev,
-          ts,
-          match.id,
-        );
+        .run(guestName, deckTitle, JSON.stringify(validated), slideCount, nextRev, ts, match.id);
+      keepPictures(match.id);
       const updated = this.lib.db
         .prepare(`SELECT * FROM guest_submissions WHERE id = ?`)
         .get(match.id) as SubRow;
@@ -373,21 +370,11 @@ export class Dropoffs {
     this.lib.db
       .prepare(
         `INSERT INTO guest_submissions
-          (id, dropoff_id, receipt_hash, guest_name, deck_title, deck_json, slide_count, pictures_json, rev, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'pending', ?, ?)`,
+          (id, dropoff_id, receipt_hash, guest_name, deck_title, deck_json, slide_count, rev, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'pending', ?, ?)`,
       )
-      .run(
-        id,
-        link.id,
-        sha256(receipt),
-        guestName,
-        deckTitle,
-        JSON.stringify(validated),
-        slideCount,
-        picturesJson,
-        ts,
-        ts,
-      );
+      .run(id, link.id, sha256(receipt), guestName, deckTitle, JSON.stringify(validated), slideCount, ts, ts);
+    keepPictures(id);
     const created = this.lib.db.prepare(`SELECT * FROM guest_submissions WHERE id = ?`).get(id) as SubRow;
     return { submission: this.rowToSummary(created), receipt };
   }

@@ -659,7 +659,11 @@ CREATE TABLE IF NOT EXISTS guest_pictures (
   at INTEGER NOT NULL,
   PRIMARY KEY (dropoff_id, hash)
 ) STRICT;
-ALTER TABLE guest_submissions ADD COLUMN pictures_json TEXT NOT NULL DEFAULT '[]';
+-- Which of them a submission's slides name, and as what (a list of id, hash and name).
+CREATE TABLE IF NOT EXISTS guest_submission_pictures (
+  submission_id TEXT PRIMARY KEY REFERENCES guest_submissions(id) ON DELETE CASCADE,
+  json TEXT NOT NULL
+) STRICT;
 `,
   },
 ];

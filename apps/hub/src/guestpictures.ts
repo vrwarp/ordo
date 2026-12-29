@@ -250,7 +250,7 @@ export class GuestPictures {
     const old = this.lib.db
       .prepare(
         `SELECT p.dropoff_id, p.hash FROM guest_pictures p WHERE p.at <= ? AND NOT EXISTS
-           (SELECT 1 FROM guest_submissions s, json_each(s.pictures_json) j
+           (SELECT 1 FROM guest_submissions s JOIN guest_submission_pictures sp ON sp.submission_id = s.id, json_each(sp.json) j
               WHERE s.dropoff_id = p.dropoff_id AND s.status != 'dismissed' AND json_extract(j.value, '$.hash') = p.hash)`,
       )
       .all(this.now() - UNCLAIMED_MS) as Pick<Row, 'dropoff_id' | 'hash'>[];
