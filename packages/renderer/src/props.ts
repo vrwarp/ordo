@@ -15,6 +15,7 @@ import {
   formatDuration,
   liveCountdown,
   STAGE_TIMER_COLORS,
+  showsStageTimer,
   stageTimerView,
   timerRun,
 } from '@ordo/domain';
@@ -222,15 +223,11 @@ export function elapsedMsOf(t: Timer, now: number): number {
 }
 
 /**
- * A drawn countdown (design/38) in words: on a stage look always, since that shows no backgrounds; on any other only
- * where this screen could not draw it (`countdownPlain`), large in the middle of its picture without numerals.
+ * A drawn countdown (design/38) in words, where this screen could not draw it (`countdownPlain`): large in the middle of
+ * its picture without numerals.
  */
-function drawnCountdownText(
-  state: LiveState,
-  ctx: PropsContext,
-  look: Look | undefined,
-): ReturnType<typeof countdownText> {
-  if (look?.kind !== 'stage' && !ctx.countdownPlain) return null;
+function drawnCountdownText(state: LiveState, ctx: PropsContext): ReturnType<typeof countdownText> {
+  if (!ctx.countdownPlain) return null;
   const c = liveCountdown(state, ctx.timeZone);
   if (!c) return null;
   const remainingMs = Math.max(0, c.targetMs - ctx.now);
@@ -258,11 +255,11 @@ export function countdownText(
 } | null {
   const id = state.props.countdownTimerId;
   const t = id ? state.timers[id] : undefined;
-  if (!t?.running || t.spec.kind === 'elapsed') return drawnCountdownText(state, ctx, look);
+  if (!t?.running || t.spec.kind === 'elapsed') return drawnCountdownText(state, ctx);
   const { targetMs, totalMs: runMs } = timerRun(t.spec, t.startedAt ?? ctx.now, ctx.timeZone)!;
   const diff = targetMs - ctx.now;
   // Audience displays auto-hide countdown after holding 00:00 for 3.5 seconds
-  if (look && look.kind !== 'stage' && diff < -3500) return null;
+  if (look && diff < -3500) return null;
   const remainingMs = Math.max(0, diff);
   // Round up so the display reaches 00:00 exactly at the target second.
   const roundedMs = Math.ceil(remainingMs / 1000) * 1000;
@@ -312,11 +309,12 @@ export function propsModel(state: LiveState, look: Look, ctx: PropsContext): Pro
   if (state.mode === 'live' && !state.black) {
     if (rule.logo && state.props.logo && ctx.logoMediaId)
       logo = { mediaId: ctx.logoMediaId, box: propBox('logo', look).box };
-    if (rule.countdown || ctx.countdownPlain) {
+    // The audience's countdown is not the stage's: that has a timer of its own.
+    if (look.kind !== 'stage' && (rule.countdown || ctx.countdownPlain)) {
       const cd = countdownText(state, ctx, look);
       if (cd) {
         const effectiveLook =
-          look.kind !== 'stage' && (cd.preset || cd.corner)
+          cd.preset || cd.corner
             ? {
                 ...look,
                 layers: {
@@ -334,7 +332,7 @@ export function propsModel(state: LiveState, look: Look, ctx: PropsContext): Pro
         const corner = effectiveCountdownCorner(effectiveLook);
         if (cd.preset || cd.corner) cdSig = `${preset}:${corner}`;
         let cdBox = propBox('countdown', effectiveLook);
-        if (look.kind !== 'stage' && !customCountdown) {
+        if (!customCountdown) {
           if (preset === 'cornerCircle') {
             const { x, y } = cornerOrigin(corner, CIRCLE_SIZE, CIRCLE_SIZE);
             ring = {
@@ -361,12 +359,17 @@ export function propsModel(state: LiveState, look: Look, ctx: PropsContext): Pro
           });
       }
     }
-    if (rule.elapsed) {
+    if (look.kind === 'stage' ? showsStageTimer(look) : rule.elapsed) {
       const speaker =
-        look.kind === 'stage' && state.stageTimer ? stageTimerView(state.stageTimer, ctx.now) : undefined;
+        look.kind === 'stage' && state.stageTimer
+          ? stageTimerView(state.stageTimer, ctx.now, ctx.timeZone)
+          : undefined;
       const t = speaker ? undefined : elapsedTimer(state);
+      // A look from when a stage had the audience's countdown may have a box for that alone.
+      const place =
+        look.kind === 'stage' && !rule.style.elapsed && rule.style.countdown ? 'countdown' : 'elapsed';
       if (speaker) {
-        const { style, box: at } = split(propBox('elapsed', look));
+        const { style, box: at } = split(propBox(place, look));
         items.push({
           id: 'elapsed',
           text: speaker.text,
@@ -378,7 +381,7 @@ export function propsModel(state: LiveState, look: Look, ctx: PropsContext): Pro
         items.push({
           id: 'elapsed',
           text: formatDuration(elapsedMsOf(t, ctx.now)),
-          ...split(propBox('elapsed', look)),
+          ...split(propBox(place, look)),
         });
     }
     if (rule.messages) {

@@ -3,20 +3,25 @@ import { api } from '@ordo/client';
 import {
   type ActionId,
   type Arrangement,
+  arrangedSections,
   buildOf,
   buildTimeline,
   type CountdownCorner,
   type CountdownPreset,
+  firstText,
   type LiveState,
   type LoopItem,
   LOOK_MAIN,
   type Look,
   newId,
   type PlaylistItem,
+  type Presentation,
   type Section,
+  stageTimerLike,
   type TimerSpec,
   type Media,
 } from '@ordo/domain';
+import { type StartSlides, StageTimerSettings } from './StageTimerSettings.tsx';
 import { effectiveCountdownPreset, propsModel, rasterProps } from '@ordo/renderer';
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrangementEditor } from '../../components/ArrangementEditor.tsx';
@@ -286,6 +291,23 @@ export function CountdownFields(props: {
   );
 }
 
+/** The slides of the item in its order, each once, for the one that starts its stage timer. */
+function startSlides(p: Presentation, it: PlaylistItem): StartSlides {
+  if (it.kind !== 'presentation') return [];
+  const hidden = new Set(it.hiddenSlides);
+  const slides = new Map(
+    arrangedSections(p, it.arrangementId, it.sections).flatMap((x) =>
+      x.slides.map((s) => [s.id, s] as const),
+    ),
+  );
+  return [...slides.values()]
+    .filter((s) => !s.hidden && !hidden.has(s.id))
+    .map((s, i) => {
+      const words = (s.label || firstText(s)).replace(/\s+/g, ' ').trim();
+      return { id: s.id, label: `slide ${i + 1}${words ? `: ${words.slice(0, 40)}` : ''}` };
+    });
+}
+
 /** Compact 2-column desktop inspector for one playlist item, by kind (design/30 §5.2). */
 export function ItemSettings(props: {
   item: PlaylistItem;
@@ -327,6 +349,27 @@ export function ItemSettings(props: {
       </div>
     </PropertyRow>
   );
+
+  /** The stage's own timer. */
+  const stage = (x: Extract<PlaylistItem, { kind: 'presentation' | 'media' | 'timer' }>) => {
+    const p =
+      x.kind === 'presentation' ? lib.presentations.find((d) => d.id === x.presentationId) : undefined;
+    return (
+      <StageTimerSettings
+        value={x.stageTimer}
+        first={
+          (x.kind === 'timer' && stageTimerLike(x.timer)) ||
+          (p && p.kind !== 'song' ? { lengthMs: 35 * 60_000, warn: true } : { lengthMs: 5 * 60_000 })
+        }
+        {...(p ? { slides: startSlides(p, x) } : {})}
+        disabled={props.disabled}
+        onChange={(stageTimer) => {
+          const { stageTimer: _s, ...rest } = x;
+          props.onChange(stageTimer ? { ...rest, stageTimer } : rest);
+        }}
+      />
+    );
+  };
 
   /** `it` is an item that can start music. */
   const music = (x: Extract<PlaylistItem, { kind: 'presentation' | 'media' | 'timer' }>) =>
@@ -554,6 +597,7 @@ export function ItemSettings(props: {
           </PropertyRow>
 
           {!props.inLoop && music(it)}
+          {!props.inLoop && stage(it)}
 
           {!props.inLoop &&
             shouldShowMidiUi(lib.settings.surfaces, hasAnyMidi) &&
@@ -636,6 +680,7 @@ export function ItemSettings(props: {
           </>
         )}
         {m?.kind !== 'audio' && music(it)}
+        {m?.kind !== 'audio' && stage(it)}
         {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) &&
           lighting('Fires once when this item starts.')}
       </div>
@@ -685,6 +730,7 @@ export function ItemSettings(props: {
             </button>
           </div>
           {music(it)}
+          {stage(it)}
           {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) &&
             lighting('Fires once when this timer is shown.')}
         </div>
@@ -781,6 +827,7 @@ export function ItemSettings(props: {
               </>
             )}
             {music(it)}
+            {stage(it)}
             {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) &&
               lighting('Fires once when this timer is shown.')}
           </div>

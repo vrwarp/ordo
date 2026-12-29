@@ -218,7 +218,7 @@ export function StageTools() {
     (t) => t.id !== SERVICE_COUNTDOWN_TIMER_ID && t.id !== MANUAL_ELAPSED_TIMER_ID,
   );
   const drawn = liveCountdown(state, general.timeZone);
-  const stageLeft = state.stageTimer && stageTimerView(state.stageTimer, now);
+  const stageLeft = state.stageTimer && stageTimerView(state.stageTimer, now, general.timeZone);
   const anyTimerRunning = Boolean(
     drawn || countdown?.running || elapsed?.running || others.some((t) => t.running),
   );

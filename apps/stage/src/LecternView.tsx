@@ -228,11 +228,6 @@ export default function LecternView(props: {
               {v.elapsed.label ? <small>{v.elapsed.label}</small> : null} {v.elapsed.value}
             </span>
           ) : null}
-          {v.countdown ? (
-            <span className={`lectern-timer countdown${v.countdown.overdue ? ' overdue' : ''}`}>
-              <small>{v.countdown.label}</small> {v.countdown.value}
-            </span>
-          ) : null}
           {(v.bus === 'none' || linkDown) && (
             <span className="lectern-offline" title="Not connected to the hub">
               Offline

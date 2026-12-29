@@ -12,7 +12,6 @@ import {
 import {
   activeMessages,
   buildLecternSlides,
-  countdownDisplay,
   currentText,
   elapsedDisplay,
   stageTimerDisplay,
@@ -139,11 +138,8 @@ export function buildView(i: ViewInput): StageView {
           safe(() => formatClock(now, 'UTC', i.general.clock24h), ''),
         )
       : '',
-    countdown: activeLayout.countdown
-      ? safe(() => countdownDisplay(state, now, i.general.timeZone), null)
-      : null,
     elapsed: activeLayout.elapsed
-      ? safe(() => stageTimerDisplay(state, now) ?? elapsedDisplay(state, now), null)
+      ? safe(() => stageTimerDisplay(state, now, i.general.timeZone) ?? elapsedDisplay(state, now), null)
       : null,
     remaining: activeLayout.mediaRemaining ? safe(() => mediaRemainingDisplay(state, now), null) : null,
     messages,

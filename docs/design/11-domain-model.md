@@ -298,6 +298,7 @@ type PlaylistItem =
       keepBackground?: boolean; // entering the item keeps the running background (no clear on entry)
       audioMediaId?: Id; // item music (the pre-service loop's): plays on every slide without a sound of its own
       countdownTimer?: TimerSpec; // started when the item is entered; a countdownTo also shows as the countdown prop
+      stageTimer?: StageTimerSpec; // the speaker's and crew's, on the stage only; media, timers and loops have it too (design/16)
     }
   | {
       id: Id;

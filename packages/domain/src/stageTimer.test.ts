@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type StageTimer, stageTimerView } from './stageTimer.ts';
+import type { PlaylistItem } from './schemas.ts';
+import { type StageTimer, stageTimerView, withStageTimerLike } from './stageTimer.ts';
 
 const MIN = 60_000;
 const timer = (lengthMs: number, more: Partial<StageTimer> = {}): StageTimer => ({
@@ -11,7 +12,7 @@ const timer = (lengthMs: number, more: Partial<StageTimer> = {}): StageTimer => 
   ...more,
 });
 const at = (t: StageTimer, usedMs: number) => {
-  const { text, tone } = stageTimerView(t, 1000 + usedMs);
+  const { text, tone } = stageTimerView(t, 1000 + usedMs, 'UTC')!;
   return [text, tone];
 };
 
@@ -40,7 +41,47 @@ describe('stageTimerView', () => {
 
   it('stands still when stopped, and never shows more than its length', () => {
     const t = timer(10 * MIN, { running: false, startedAt: undefined, elapsedMs: 11 * MIN });
-    expect(stageTimerView(t, 9e9)).toEqual({ text: '-01:00', tone: 'over', running: false });
-    expect(stageTimerView(timer(10 * MIN), 0).text).toBe('10:00');
+    expect(stageTimerView(t, 9e9, 'UTC')).toEqual({
+      text: '-01:00',
+      tone: 'over',
+      running: false,
+      waiting: false,
+    });
+    expect(stageTimerView(timer(10 * MIN), 0, 'UTC')!.text).toBe('10:00');
+  });
+
+  it('stops at zero where that is chosen', () => {
+    expect(at(timer(10 * MIN, { pastZero: false }), 12 * MIN)).toEqual(['00:00', 'warn']);
+  });
+
+  it('counts to a time of day in the venue’s zone, also when it began late, and goes a minute after it', () => {
+    const ten = Date.UTC(2026, 10, 8, 10);
+    const t = (startedAt: number, more = {}): StageTimer => ({
+      lengthMs: 0,
+      timeOfDay: '10:00',
+      warn: false,
+      running: true,
+      startedAt,
+      elapsedMs: 0,
+      ...more,
+    });
+    const text = (x: StageTimer, now: number, zone = 'UTC') => stageTimerView(x, now, zone)?.text;
+    expect(text(t(ten - 20 * MIN), ten - 5 * MIN)).toBe('05:00');
+    expect(text(t(ten - 20 * MIN), ten - 5 * MIN, 'America/New_York')).toBe('5:05:00');
+    expect(text(t(ten - 20 * MIN), ten + 2 * MIN)).toBe('-02:00');
+    expect(text(t(ten + MIN), ten + 2 * MIN)).toBe('-02:00');
+    const stops = t(ten - 20 * MIN, { pastZero: false });
+    expect(text(stops, ten + 30_000)).toBe('00:00');
+    expect(text(stops, ten + 2 * MIN)).toBeUndefined();
+  });
+
+  it('a new countdown of the audience’s brings one with the same time, and never changes one that is there', () => {
+    const it = { id: 'x', kind: 'timer', timer: { kind: 'countdownTo', timeOfDay: '10:00' } } as const;
+    const first = withStageTimerLike<PlaylistItem>(it);
+    expect(first).toEqual({ ...it, stageTimer: { timeOfDay: '10:00', pastZero: false } });
+    const later = { ...first, timer: { kind: 'countdownTo', timeOfDay: '10:05' } } as PlaylistItem;
+    expect(withStageTimerLike(later)).toBe(later);
+    const up = { id: 'x', kind: 'timer', timer: { kind: 'elapsed' } } as const;
+    expect(withStageTimerLike<PlaylistItem>(up)).toBe(up);
   });
 });

@@ -111,8 +111,8 @@ with each layer is in [prd/04](04-outputs-and-looks.md).
   or an optional timeout (30 s, 1 min, 5 min). The same words sent again replace the message that is up. Last five messages are reusable with one click.
 - Timers: a countdown to a time of day (service start), and an elapsed timer started by
   the operator or automatically by a playlist timer item (for example when the sermon
-  presentation goes live). Timers appear on the stage screen and, for the countdown to
-  service start, on the audience and lobby looks when a countdown cue is live.
+  presentation goes live). The countdown to service start is for the audience and lobby looks, when a
+  countdown cue is live; the stage screen has a stage timer of its own, for the speaker and crew.
 - Clock: always on the stage screen.
 
 ## Health and recovery

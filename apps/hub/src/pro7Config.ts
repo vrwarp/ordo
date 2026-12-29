@@ -1,4 +1,12 @@
-import { decksOf, type MidiPreset, newId, type Playlist, type Presentation, type Slide } from '@ordo/domain';
+import {
+  decksOf,
+  type MidiPreset,
+  newId,
+  type Playlist,
+  type Presentation,
+  type Slide,
+  stageTimerLike,
+} from '@ordo/domain';
 import type { Pro7Config, Pro7Macro, Pro7MacroUse, Pro7MusicRef, Pro7MusicUse } from '@ordo/importers';
 import type { Pro7LoopOffer } from '@ordo/protocol';
 import type { Library } from './library.ts';
@@ -298,6 +306,7 @@ function addCountdowns(pl: Playlist, countdowns: Map<string, string>, stops: Set
       const it = at(i);
       if (!it || it.countdownTimer) continue;
       it.countdownTimer = { kind: 'countdownTo', timeOfDay: to };
+      it.stageTimer ??= stageTimerLike(it.countdownTimer);
       n++;
     }
   });

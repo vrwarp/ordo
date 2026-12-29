@@ -1,4 +1,10 @@
-import type { Media, MidiPreset, PlaylistItem, Presentation } from '@ordo/domain';
+import {
+  countdownLabel,
+  type Media,
+  type MidiPreset,
+  type PlaylistItem,
+  type Presentation,
+} from '@ordo/domain';
 import { type MouseEvent, type ReactNode, useRef, useState } from 'react';
 import { Icon, playlistItemIconName } from './Icons.tsx';
 import { MusicTag } from './MusicOnShow.tsx';
@@ -149,6 +155,16 @@ export function PlaylistItemRowContent({
             </span>
           )}
           {'onShow' in item && <MusicTag value={item.onShow} />}
+          {'stageTimer' in item && item.stageTimer && (
+            <span
+              className="tag xs"
+              style={{ gap: 3 }}
+              title="Stage timer, for the speaker and crew"
+              data-stage-timer-tag
+            >
+              <Icon name="timer" size={9} /> {countdownLabel(item.stageTimer)}
+            </span>
+          )}
         </span>
         {sub && !missing && (
           <span className="muted ellipsis" style={{ fontSize: 10.5, lineHeight: 1.15 }}>
