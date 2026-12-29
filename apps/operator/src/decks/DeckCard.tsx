@@ -2,6 +2,7 @@ import { ago } from '../lib/ago.ts';
 import { dressedSlide, type Media, type Presentation } from '@ordo/domain';
 import type { ItemAccess } from '@ordo/protocol';
 import { memo } from 'react';
+import { useAppMode } from '../components/appMode.ts';
 import { Icon, type IconName } from '../components/Icons.tsx';
 import { Menu, type MenuItem } from '../components/Menu.tsx';
 import { useVisible } from '../hooks.ts';
@@ -32,6 +33,7 @@ import {
 import { homeListsNow, looksAtBooth } from './homeStore.ts';
 import { ask, shareDeck } from './dialogs.ts';
 import { downloadItems } from './download.ts';
+import { KeptTag } from './KeptTag.tsx';
 import { presentItems, startPresenting } from './present.ts';
 import { editHash } from './route.ts';
 
@@ -69,6 +71,7 @@ export const DeckCard = memo(function DeckCard(props: {
     },
     visible,
   );
+  const app = useAppMode();
   const n = slideCount(p);
   // Archived, on a hub without accounts: its two buttons in place of the menu.
   const away = p.archived && !access;
@@ -92,6 +95,7 @@ export const DeckCard = memo(function DeckCard(props: {
           <div className="deck-meta">
             {n} slide{n === 1 ? '' : 's'} · {ago(p.updatedAt)}
             {locked && <span className="tag amber">in the live service</span>}
+            <KeptTag id={p.id} />
             {waits && (
               <span
                 className="tag blue"
@@ -144,6 +148,7 @@ export const DeckCard = memo(function DeckCard(props: {
               align="right"
               items={[
                 ...presentItems(p.id),
+                ...(app.keep?.(p.id) ?? []),
                 ...(props.menu
                   ? props.menu(p, locked)
                   : deckItems(p, access!, locked, props.lent ? props.team : undefined)),

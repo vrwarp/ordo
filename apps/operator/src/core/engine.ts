@@ -57,7 +57,6 @@ import { type Action, renderKeyPixels, renderStripPixels } from '@ordo/surfaces'
 import { CORE_BUDGETS } from '../lib/budgets.ts';
 import { DoublePressGuard } from '../lib/confirm.ts';
 import { SharedDownloads } from '../lib/downloads.ts';
-import { fontFileName } from '../lib/fontMatches.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
 import { itemTitle } from '../lib/playlistItems.ts';
 import {
@@ -77,13 +76,15 @@ import { DualEndpoint } from './dualEndpoint.ts';
 import { applyLibOp, diffLibrary, LibraryStore } from './libraryStore.ts';
 import { Readiness, type Ready, sessionsToCome } from './ready.ts';
 import { sendWaiting } from './sendHome.ts';
-import { localPlaylist, localResolveCaps, ownCacheFiles } from './localResolve.ts';
+import { getFile, KeptDeckFiles, type KeptDecks } from './keptDecks.ts';
+import { fileNames, localPlaylist, localResolveCaps, ownCacheFiles, showFiles } from './localResolve.ts';
 import {
   COPY_SCOPE,
   CORE_KEY,
   inRoom,
   LEGACY_LIVE_KEY,
   LIB_KEY,
+  KEPT_DECKS_KEY,
   OFFLINE_KEY,
   READY_KEY,
   scoped,
@@ -230,6 +231,7 @@ export class CoreEngine {
   readonly lib: LibraryStore;
   readonly waiting: WaitingList;
   private readiness?: Readiness;
+  private keptDecks?: KeptDeckFiles;
   readonly search = new SearchIndex();
   readonly budgets = new ErrorBudget(CORE_BUDGETS);
   private commands = new Map<string, LiveCommand>();
@@ -296,6 +298,7 @@ export class CoreEngine {
     rooms?: RoomLive[];
     waiting?: readonly Waiting[];
     ready?: Ready;
+    kept?: KeptDecks;
     budgets?: string;
     stats?: string;
     lib?: LibraryData;
@@ -443,6 +446,7 @@ export class CoreEngine {
       if (snap.began) this.core.began = snap.began;
     }
     if (this.role === 'operate') this.startReadiness();
+    if (this.decks && !this.guest) this.startKeptDecks();
     void withTimeout(this.store.get<Record<string, OfflineEntry>>(inRoom(OFFLINE_KEY, this.room)), 1500)
       .then((o) => {
         if (o && typeof o === 'object') {
@@ -505,6 +509,7 @@ export class CoreEngine {
     this.fallback.dispose();
     this.waiting.dispose();
     this.readiness?.dispose();
+    this.keptDecks?.dispose();
   }
 
   /**
@@ -606,7 +611,10 @@ export class CoreEngine {
       this.core.onWelcome();
       this.post({ t: 'hub', e: 'welcome', appVersion: w.appVersion });
       // Deltas may have been missed while away.
-      void Promise.resolve(this.lib.load()).finally(() => this.readiness?.again());
+      void Promise.resolve(this.lib.load()).finally(() => {
+        this.readiness?.again();
+        this.keptDecks?.lookSoon();
+      });
       this.told = undefined;
       this.tellAlone();
       // A service that went live while the hub was away still needs its files on this PC.
@@ -915,7 +923,24 @@ export class CoreEngine {
 
   private call(name: CallName, args: unknown[], aid: string): void {
     if (name === 'startShow') {
-      this.startShow(String(args[0]), args[1] as string | undefined, args[2] === true);
+      this.startShow(
+        String(args[0]),
+        args[1] as string | undefined,
+        args[2] === true,
+        args[3] as Presentation | undefined,
+      );
+      return;
+    }
+    if (name === 'keepDeck') {
+      void this.keptDecks?.keep(String(args[0]));
+      return;
+    }
+    if (name === 'letDeckGo') {
+      void this.keptDecks?.letGo(String(args[0]));
+      return;
+    }
+    if (name === 'showLacks') {
+      void this.showLacks(String(args[0]), args[1] as Presentation | undefined);
       return;
     }
     if (name === 'updateShow') {
@@ -1183,11 +1208,11 @@ export class CoreEngine {
   /**
    * Present one deck from this computer (design/31): a service of one item, resolved from this computer's copy of
    * the library. Nothing about it is sent to the hub. Only an editor core does it: an operator's core follows the
-   * venue's service.
+   * venue's service. `draft`: the deck with changes the hub has not got, while it is away.
    */
-  private startShow(presentationId: string, slideId?: string, repeat = false): void {
+  private startShow(presentationId: string, slideId?: string, repeat = false, draft?: Presentation): void {
     if (this.role !== 'edit') return;
-    const deck = this.data.presentations.find((p) => p.id === presentationId);
+    const deck = draft ?? this.data.presentations.find((p) => p.id === presentationId);
     if (!deck) {
       this.toast('This presentation is not on this computer yet. Try again in a moment.', 'warn');
       return;
@@ -1214,6 +1239,59 @@ export class CoreEngine {
     } catch (e) {
       this.toast(`The show could not be updated, and goes on as it was: ${(e as Error).message}`, 'error');
     }
+  }
+
+  private startKeptDecks(): void {
+    this.keptDecks = new KeptDeckFiles({
+      store: this.store,
+      key: () => this.key(KEPT_DECKS_KEY),
+      needs: (id) => {
+        const deck = this.data.presentations.find((p) => p.id === id);
+        if (!deck) return undefined;
+        const resolved = this.resolveShow(deck, false);
+        const names = fileNames(resolved);
+        return { files: showFiles(resolved), name: (h) => names.get(h) ?? h.slice(0, 12) };
+      },
+      has: (hash) => this.files.has(hash),
+      get: async (f, tell) => {
+        const blob = await getFile(fileUrl(f.hash), tell);
+        await this.files.put(f.hash, blob);
+      },
+      // Under one address with Booth the files may be a service's: they are kept by their hash alone, without a name.
+      drop: async (hash) => {
+        if (!self.location?.hostname.startsWith('decks.')) return;
+        await this.files.remove(hash);
+      },
+      inUse: () => {
+        const r = this.core.show ? this.core.view.resolved : undefined;
+        return new Set(r ? showFiles(r).map((f) => f.hash) : []);
+      },
+      writeLibrary: async () => this.keep && (await this.lib.write()),
+      connected: () => this.hub.connected,
+      sure: () => this.lib.source === 'hub',
+      free: async () => {
+        const e = await navigator.storage?.estimate?.();
+        return e?.quota === undefined ? undefined : Math.max(0, e.quota - (e.usage ?? 0));
+      },
+      onChange: () => this.scheduleVm(),
+    });
+    void this.keptDecks.load();
+  }
+
+  /** What a show of this deck would lack on this computer, by name: asked before it starts without the hub. */
+  private async showLacks(deckId: string, draft?: Presentation): Promise<void> {
+    const lacks = new Set<string>();
+    try {
+      const deck = draft ?? this.data.presentations.find((p) => p.id === deckId);
+      const resolved = deck && this.resolveShow(deck, false);
+      const names = resolved && fileNames(resolved);
+      for (const f of resolved ? ownCacheFiles(resolved) : [])
+        if (!(await this.files.has(f.hash).catch(() => false)))
+          lacks.add(names!.get(f.hash) ?? f.hash.slice(0, 12));
+    } catch {
+      /* the show itself says why it cannot start */
+    }
+    this.post({ t: 'ui', e: { k: 'showLacks', deckId, lacks: [...lacks] } });
   }
 
   /** One deck as a service of one item: the deck, or with `repeat` a loop around it. */
@@ -1275,13 +1353,7 @@ export class CoreEngine {
     const kept = ownCacheFiles(resolved);
     const present = new Set<string>();
     for (const f of kept) if (await this.files.has(f.hash).catch(() => false)) present.add(f.hash);
-    const names = new Map<string, string>();
-    for (const m of Object.values(resolved.media)) {
-      if (m.delivery) names.set(m.delivery.hash, m.name);
-      names.set(m.original.hash, m.name);
-      if (m.poster) names.set(m.poster.hash, `${m.name} (poster)`);
-    }
-    for (const f of resolved.fonts) names.set(f.file.hash, fontFileName(f));
+    const names = fileNames(resolved);
     const missing = [
       ...new Set(
         kept.filter((f) => !present.has(f.hash)).map((f) => names.get(f.hash) ?? f.hash.slice(0, 12)),
@@ -2274,6 +2346,7 @@ export class CoreEngine {
       } else if (patch) this.post({ t: 'lib', rev: this.lib.rev, patch, error: this.lib.error });
       this.posted.lib = data;
       this.readiness?.lookSoon();
+      this.keptDecks?.lookSoon();
       this.posted.libRev = this.lib.rev;
     }
     if (!this.core) return;
@@ -2333,6 +2406,11 @@ export class CoreEngine {
     if (this.readiness?.value !== this.posted.ready) {
       this.posted.ready = this.readiness?.value;
       vm.ready = this.readiness?.value;
+      any = true;
+    }
+    if (this.keptDecks && this.keptDecks.value !== this.posted.kept) {
+      this.posted.kept = this.keptDecks.value;
+      vm.kept = this.keptDecks.value;
       any = true;
     }
     if (this.waiting.list !== this.posted.waiting) {

@@ -2132,3 +2132,18 @@ footer:has(> .look-note) {
     min-width: 104px;
   }
 }
+.keep-line {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.keep-line.ready {
+  color: var(--green-fg);
+}
+.keep-line.not {
+  color: var(--amber-fg);
+}
+.keep-bar {
+  display: block;
+  width: 100%;
+  margin: 0 0 12px;
+}

@@ -1,3 +1,4 @@
+import type { Presentation } from '@ordo/domain';
 import { create } from 'zustand';
 import type { Route } from '../lib/route.ts';
 
@@ -30,6 +31,8 @@ export type UnsavedItem = {
    * one of their own, since it is in no list to be opened from. Absent: `save`.
    */
   keep?: () => Promise<boolean>;
+  /** The deck with these changes, for a show without the hub (design/43). */
+  draft?: () => Presentation;
   discard: () => void | Promise<void>;
   /**
    * A draft of a phone (design/28 §17.4), which waits on purpose: true once the hub has all of it, so that signing out has

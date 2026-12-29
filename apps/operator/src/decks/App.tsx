@@ -20,6 +20,7 @@ import { endShow, resumeShow, useShow, useStillBackgrounds, venueMoves } from '.
 import { thumbs } from '../services/thumbs.ts';
 import { installUpdateGuard, useUpdate } from '../services/update.ts';
 import { journalLeaving, setDraftScope, shouldBypassBeforeUnload } from '../state/draftJournal.ts';
+import { useLive } from '../state/live.ts';
 import { useLibrary } from '../state/library.ts';
 import { offerDraftRecovery, resetDraftRecovery } from '../state/recoveryGate.ts';
 import { capOf, GUEST_SCOPE, refreshSession, roleNow, useSession, watchOtherTabs } from '../state/session.ts';
@@ -39,6 +40,7 @@ import { Home } from './Home.tsx';
 import { HereShow } from './HereShow.tsx';
 import { HubAway } from './HubAway.tsx';
 import { useImporting } from './importing.ts';
+import { keepItems, useShowPageKept } from './keep.ts';
 import { presentItems, startPresenting, stillItem } from './present.ts';
 import { type DecksRoute, presentHash, useDecksRoute } from './route.ts';
 import { saveAllNow, useUnsavedDecks } from './unsavedDecks.ts';
@@ -301,7 +303,9 @@ function Shell({
   const pairDeck = useLibrary((s) =>
     pairDeckId ? s.data.presentations.find((p) => p.id === pairDeckId) : undefined,
   );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `still` and `moves` are read inside `stillItem`
+  const kept = useLive((s) => Object.keys(s.kept).join());
+  useShowPageKept(!guest && !signedOut && !!kept);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `still`, `moves` and `kept` are read inside `stillItem` and `keepItems`
   const mode = useMemo<AppMode>(
     () => ({
       decks: true,
@@ -309,7 +313,9 @@ function Shell({
       presentItems: (id, slideId) => [
         ...presentItems(id, slideId, guest ? undefined : (deckId) => setPairDeckId(deckId)),
         ...stillItem(),
+        ...(guest ? [] : keepItems(id)),
       ],
+      ...(guest ? {} : { keep: keepItems }),
       downloads: downloadItems,
       ...(guest ? {} : { share: shareDeck }),
       copy: copyDeck,
@@ -325,7 +331,7 @@ function Shell({
           : []),
       ],
     }),
-    [bible, still, moves, guest],
+    [bible, still, moves, kept, guest],
   );
 
   let body: ReactNode;
@@ -376,7 +382,9 @@ function Shell({
             ● Presenting now. Return to presenter view
           </a>
         )}
-        {!signedOut && !guest && route.name !== 'present' && route.name !== 'print' && <HubAway />}
+        {!signedOut && !guest && route.name !== 'present' && route.name !== 'print' && (
+          <HubAway home={route.name === 'home'} />
+        )}
         <div className="page">
           <ErrorBoundary
             key={route.name}

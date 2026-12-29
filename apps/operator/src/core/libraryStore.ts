@@ -380,6 +380,13 @@ export class LibraryStore {
     this.persist();
   }
 
+  /** Write the copy now. False: it is not the hub's, or it could not be written. */
+  async write(): Promise<boolean> {
+    if (this.source !== 'hub') return false;
+    await this.deps.cacheSet({ ...this.data, jobs: {} });
+    return true;
+  }
+
   private persist(): void {
     const clear = this.deps.clearTimer ?? ((t: unknown) => clearTimeout(t as ReturnType<typeof setTimeout>));
     const set = this.deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));

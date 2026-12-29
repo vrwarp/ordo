@@ -5,6 +5,7 @@ import type { OutputHealthEntry, RoomLive } from '@ordo/protocol';
 import type { CoreStats, GoLivePrepare, OfflineCheck, OfflineEntry } from '../core/protocol.ts';
 import { create } from 'zustand';
 import type { CacheIntegrity } from '../lib/health.ts';
+import type { KeptDecks } from '../core/keptDecks.ts';
 import type { Ready } from '../core/ready.ts';
 import type { WaitingItem } from '../core/waiting.ts';
 import type { Authority, Reconcile } from '../lib/liveCore.ts';
@@ -40,6 +41,8 @@ export type LiveStore = {
   changes: WaitingItem[];
   /** What this computer has for the sessions to come; undefined: nobody asked. */
   ready?: Ready;
+  /** The decks kept on this computer (design/43), by id. */
+  kept: KeptDecks;
   /** The screens whose page this computer has saved, by output id: they open here without the hub. */
   screensSaved: Record<string, true>;
   /** Why the hub refused the last goLive, shown in a dialog. */
@@ -114,6 +117,7 @@ export const useLive = create<LiveStore>(() => ({
   everConnected: false,
   pending: 0,
   health: {},
+  kept: {},
   ownCache: { ready: 0, total: 0, failed: 0 },
   held: false,
   alone: false,

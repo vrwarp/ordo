@@ -111,6 +111,10 @@ export class CacheApiStore implements FileStore {
       new Response(blob, { headers: { 'content-type': blob.type || 'application/octet-stream' } }),
     );
   }
+  async remove(hash: string): Promise<void> {
+    const c = await caches.open(this.name);
+    await c.delete(this.key(hash));
+  }
   async prune(keep: Set<string>): Promise<number> {
     const c = await caches.open(this.name);
     let n = 0;
