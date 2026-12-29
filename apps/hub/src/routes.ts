@@ -58,6 +58,7 @@ import {
   type OutputConfigRes,
   type OutputHealthEntry,
   RoomBody,
+  type RoomLive,
   SessionCap,
   SETTINGS_BODY,
   type Settings,
@@ -466,6 +467,8 @@ export type LiveApiCtx = {
   seenOf(v: Viewer, decks: readonly string[]): Promise<readonly string[]>;
   /** A computer runs a service of this room by itself, or does no longer (design/39 §8). */
   setAlone?(what: { playlistId?: string; name: string; at?: number } | undefined): void;
+  /** The room this process is of, and what runs in every room, on a hub that may have several. */
+  roomsNow?(): { here: string; live: readonly RoomLive[] };
   /** Extra fields for GET /health (process supervision state). */
   healthExtra?(): Record<string, unknown>;
 };

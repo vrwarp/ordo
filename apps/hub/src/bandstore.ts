@@ -5,8 +5,9 @@
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { BandDoc, BandPut, BandRecord, LastPlayed } from '@ordo/domain';
-import { putDoc } from '@ordo/domain';
+import { putDoc, Room } from '@ordo/domain';
 import type { BandCode, BandCodeBody, BandDevice, BandHas, BandLeft, BandPlayedRow } from '@ordo/protocol';
+import { z } from 'zod';
 import { type DB, writeTx } from './db.ts';
 import { gone, HttpError } from './errors.ts';
 
@@ -332,6 +333,15 @@ export class BandStore {
     this.db.prepare(`DELETE FROM band_codes WHERE id = ?`).run(id);
     if (this.db.prepare(`UPDATE band_devices SET gone = 1 WHERE code = ?`).run(id).changes) this.newKey();
     this.bump();
+  }
+
+  /** The church's rooms, when there is more than one. */
+  rooms(): Room[] {
+    const r = this.db.prepare(`SELECT json FROM settings WHERE key = 'rooms'`).get() as
+      | { json: string }
+      | undefined;
+    const rooms = z.array(Room).safeParse(r ? JSON.parse(r.json) : []);
+    return rooms.success && rooms.data.length > 1 ? rooms.data : [];
   }
 
   /** The key the band's devices know each other by without the hub; another one once somebody may no longer be among them. */

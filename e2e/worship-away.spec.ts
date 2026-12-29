@@ -10,6 +10,7 @@ import {
   keyOn,
   live,
   nowIn,
+  openSet,
   openSong,
   order,
   pill,
@@ -174,6 +175,7 @@ test('W14.f The band alone where there is no hub; W32 a weekend without it', asy
   await w.plan('Saturday', ['grace'], { serviceDate: dayOf(2) });
   const grace = await w.ipad(browser, 'Grace', 'Keys');
   const leah = await w.ipad(browser, 'Leah');
+  for (const p of [grace, leah]) await openSet(p, 'Friday');
   await step('W32.1', 'before leaving: every set is on the iPad', async () => {
     await leah.getByRole('button', { name: /Am I ready/ }).click();
     await expect(leah.locator('[data-check="Charts and PDFs"]')).toHaveAttribute('data-ok', 'true');

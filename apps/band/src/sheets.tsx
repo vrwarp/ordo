@@ -846,6 +846,15 @@ export function WhoSheet(p: {
           <small>Whoever leads turns the charts of everyone who follows. The screens do not move.</small>
         </div>
       )}
+      {b.rooms.length > 1 && (
+        <Pick
+          label="Room"
+          hint="For today. It never changes by itself."
+          value={b.here}
+          of={b.rooms.map((r) => [r.id, r.runs ? `${r.name}: ${r.runs.name}` : r.name] as const)}
+          onPick={(id) => b.goToRoom(id)}
+        />
+      )}
       <p className="soft">
         {b.hubLive ? 'The hub is in reach. ' : 'The hub is not in reach. '}
         {n ? `Linked to ${n} other ${n === 1 ? 'device' : 'devices'}: it goes on without the hub.` : ''}

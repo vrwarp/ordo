@@ -246,7 +246,8 @@ export function SetPage(p: { plan: BandPlan; onOpen: (o: Open) => void; go: Go; 
           Other sets
         </button>
       </footer>
-      {service && (
+      {b.askRoom().length > 0 && <WhichRoom />}
+      {service && !b.askRoom().length && (
         <Say
           id="booth"
           tone="ok"
@@ -298,6 +299,17 @@ export function SetPage(p: { plan: BandPlan; onOpen: (o: Open) => void; go: Go; 
         </Say>
       )}
     </div>
+  );
+}
+/** Two services run: which one is ours? One touch, for the day (W31.b). */
+export function WhichRoom() {
+  const b = useBand();
+  const run = b.askRoom();
+  return (
+    <Say id="rooms" tone="loud" acts={run.map((r) => [r.name, () => b.goToRoom(r.id)] as const)}>
+      {run.length > 1 ? 'Two services run now. ' : 'A service runs in another room. '}
+      {run.map((r) => `${r.name}: ${r.runs!.name}`).join('. ')}. Which one do you play in?
+    </Say>
   );
 }
 export const NET = {

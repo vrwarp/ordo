@@ -2,7 +2,7 @@
  * The band's page on one iPad (design/44 §5): what lies on it, what was written on it and has not been sent, and what it
  * hears of the others. The page draws from here and never waits for the network.
  */
-import { ApiFailure, api, appHeaders, BandTalk, hubPath, setApiApp } from '@ordo/client';
+import { ApiFailure, api, appHeaders, BandTalk, hubPath, setApiApp, setApiRoom } from '@ordo/client';
 import {
   type BandBundle,
   type BandData,
@@ -35,7 +35,7 @@ import {
   wasOf,
   withSaid,
 } from '@ordo/domain';
-import { API_PREFIX, BAND_ROUTES } from '@ordo/protocol';
+import { API_PREFIX, BAND_ROUTES, type BandRoomInfo, NO_ROOM } from '@ordo/protocol';
 import { useSyncExternalStore } from 'react';
 import * as db from './db.ts';
 import { demoPath } from './demo.ts';
@@ -46,6 +46,8 @@ type PlanChange = { plan: string; id: string; change: BandSaid & { item: string 
 /** What was tried while somebody led on this iPad, or is being said now. */
 export type Notice = { id: string; text: string; undo?: { label: string; run: () => void }; tone?: 'bad' };
 
+/** The room that was chosen, for the day. */
+const ROOM = 'ordo.band.room';
 /** A copy that nobody renewed ends after so long (ACC-2). */
 const COPY_DAYS = 120;
 const DAY = 86_400_000;
@@ -152,6 +154,16 @@ export class Band {
       // No room for a copy here, a private window perhaps: the page works as long as it is open.
     }
     this.ready = true;
+    try {
+      const r = JSON.parse(localStorage.getItem(ROOM) ?? 'null') as { id: string; day: string } | null;
+      if (r?.day === today()) {
+        setApiRoom(r.id);
+        this.here = r.id;
+        this.chosen = true;
+      }
+    } catch {
+      // The first room.
+    }
     void navigator.storage?.persist?.();
     this.listen(await db.get<string>('kv', 'key').catch(() => undefined));
     this.bump();
@@ -170,13 +182,51 @@ export class Band {
     void this.sync();
   }
 
+  // ---- which room (FOLL-9) ----
+  /** The church's rooms, when there are several, and what runs in each. */
+  rooms: BandRoomInfo[] = [];
+  /** The room this iPad goes with. */
+  here: string | undefined;
+  /** Somebody said so today; else it is the first one. */
+  chosen = false;
+  /** Two services run, and nobody has said which one is ours: it is asked, and never decided by itself. */
+  askRoom(): BandRoomInfo[] {
+    const run = this.rooms.filter((r) => r.runs);
+    const other = run.some((r) => r.id !== this.here);
+    return !this.chosen && other ? run : [];
+  }
+  goToRoom(id: string): void {
+    localStorage.setItem(ROOM, JSON.stringify({ id, day: today() }));
+    this.chosen = true;
+    if (id === this.here) {
+      this.bump();
+      return;
+    }
+    this.here = id;
+    setApiRoom(id);
+    // The band of the other room is another one: nothing of this one is taken along.
+    this.talk?.close();
+    this.now = { live: { items: [] } };
+    this.listen(this.key);
+    this.bump();
+  }
+  private key?: string;
   private listen(key?: string): void {
+    this.key = key;
     const talk = new BandTalk({
       me: this.device,
       by: () => this.name(),
       hub: demoPath(this.device) ?? ((h) => hubPath(h, this.device)),
       ...(key ? { key } : {}),
-      onKey: (k) => void db.put('kv', [['key', k]]).catch(() => {}),
+      onKey: (k) => {
+        this.key = k;
+        void db.put('kv', [['key', k]]).catch(() => {});
+      },
+      onRooms: (m) => {
+        this.rooms = m.rooms;
+        this.here = m.here;
+        this.bump();
+      },
       here: () => ({
         ...(this.mine().instrument ? { instrument: this.mine().instrument } : {}),
         turns: this.mine().turns ?? 'band',
@@ -204,7 +254,7 @@ export class Band {
       onChange: () => this.look(),
     });
     this.talk = talk;
-    addEventListener('pagehide', () => talk.say({ k: 'here', bye: true }));
+    addEventListener('pagehide', () => this.talk === talk && talk.say({ k: 'here', bye: true }));
   }
   /** Whether the open chart goes with the band; the page says it. */
   follows = false;
@@ -352,6 +402,14 @@ export class Band {
   private refused(e: unknown): void {
     const s = e instanceof ApiFailure ? e.status : 0;
     const code = e instanceof ApiFailure ? e.code : '';
+    if (code === NO_ROOM) {
+      // The room is no longer there: it is asked again.
+      localStorage.removeItem(ROOM);
+      setApiRoom(undefined);
+      this.chosen = false;
+      this.here = undefined;
+      return;
+    }
     // Said once, it stays said: the copy is gone by then, and with it who this was.
     if (s === 401)
       this.net = this.net === 'gone' || this.me?.guest || code === 'band_ended' ? 'gone' : 'signin';

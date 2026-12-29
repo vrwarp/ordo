@@ -29,6 +29,7 @@ export type HubHears = {
   onWords(words: unknown[]): void;
   onPoke(): void;
   onUp(up: boolean, why?: ApiFailure): void;
+  onRooms?(m: Extract<BandMsg, { t: 'rooms' }>): void;
 };
 
 export type TalkOptions = {
@@ -42,6 +43,7 @@ export type TalkOptions = {
   /** Words heard here for the first time. */
   onHeard?: (words: BandWord[]) => void;
   onPoke?: () => void;
+  onRooms?: HubHears['onRooms'];
   onHub?: (up: boolean, why?: ApiFailure) => void;
   /** The band's key: kept, so that a page that is opened anew without the hub still has it. */
   key?: string;
@@ -87,6 +89,7 @@ export class BandTalk {
       onWords: (words) => this.heard(words),
       onPoke: () => o.onPoke?.(),
       onUp: (up, why) => this.set(up, why),
+      onRooms: (m) => o.onRooms?.(m),
     });
     this.beat = setInterval(() => this.tick(), HERE_MS);
     this.here();
@@ -324,6 +327,7 @@ export function hubPath(h: HubHears, device: string): HubPath {
           if (msg.t === 'hello') h.onHello(msg);
           else if (msg.t === 'words') h.onWords(msg.words);
           else if (msg.t === 'poke') h.onPoke();
+          else if (msg.t === 'rooms') h.onRooms?.(msg);
           else h.onUp(true);
         }
       }

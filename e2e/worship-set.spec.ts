@@ -530,13 +530,16 @@ test('W13 Practise where there is no internet; W17 write down what we decided', 
     await expect(chart(leah)).not.toContainText('Cello alone');
   });
   await step('W17.c', 'notes never cover a chord, and fold away', async () => {
-    const over = await chart(leah).evaluate((c) => {
-      const hit = (a: DOMRect, b: DOMRect) =>
-        a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-      const notes = [...c.querySelectorAll('.note')].map((n) => n.getBoundingClientRect());
-      return [...c.querySelectorAll('.ln')].some((l) => notes.some((n) => hit(l.getBoundingClientRect(), n)));
-    });
-    expect(over).toBe(false);
+    // By its boxes, not by what lies around them: a line may go on in the next column.
+    const over = () =>
+      chart(leah).evaluate((c) => {
+        const hit = (a: DOMRect, b: DOMRect) =>
+          a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        const boxes = (sel: string) => [...c.querySelectorAll(sel)].flatMap((n) => [...n.getClientRects()]);
+        const notes = boxes('.note');
+        return boxes('.ln').filter((l) => notes.some((n) => hit(l, n))).length;
+      });
+    await expect.poll(over).toBe(0);
     await mine(leah, 'Notes', 'Folded away');
     await expect(chart(leah).locator('.note')).toHaveCount(0);
     await expect(chart(leah).locator('.dot').first()).toBeVisible();

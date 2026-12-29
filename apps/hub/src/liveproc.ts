@@ -452,6 +452,7 @@ export async function createLiveProcess(
   live.aside.onJobs((job) => link.tellLibrary(job));
   link.onUp(() => void live.aside.flush());
 
+  let runs: readonly RoomLive[] = [];
   const liveCtx: LiveApiCtx = {
     cfg,
     auth,
@@ -473,6 +474,7 @@ export async function createLiveProcess(
       }
       reportLocks();
     },
+    roomsNow: () => ({ here: room, live: runs }),
     healthExtra: () => ({
       library: link.state,
       processes: status.map((p) => ({ name: p.name, state: p.state, restarts: p.restarts })),
@@ -601,7 +603,10 @@ export async function createLiveProcess(
     setLibraryStats(s) {
       libraryStats = s;
     },
-    setLives: (l) => sockets.setLives(l),
+    setLives: (l) => {
+      runs = l;
+      sockets.setLives(l);
+    },
     applyHubEvent: (raw) => void applyHubEventTo(live, raw, log),
     setStatus(p) {
       status = p;

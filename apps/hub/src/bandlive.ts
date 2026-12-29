@@ -4,7 +4,15 @@
  * where the service is, and makes the changes that somebody said for everyone part of it.
  */
 import type { ServerResponse } from 'node:http';
-import { type BandLive, BandRoom, type BandWord, bandLiveOf, changedBand, newId } from '@ordo/domain';
+import {
+  type BandLive,
+  BandRoom,
+  type BandWord,
+  bandLiveOf,
+  changedBand,
+  newId,
+  type Room,
+} from '@ordo/domain';
 import { BAND_ROUTES, type BandMsg, BandSayBody } from '@ordo/protocol';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { type BandCaller, bandCaller, member } from './bandcaller.ts';
@@ -21,7 +29,7 @@ const BEHIND_BYTES = 1024 * 1024;
 const MOST_STREAMS = 100;
 const HUB = 'hub';
 
-type Stream = { res: ServerResponse; who: BandCaller; device?: string; req: FastifyRequest };
+type Stream = { res: ServerResponse; who: BandCaller; device?: string; req: FastifyRequest; rooms?: string };
 
 export function registerBandLive(app: FastifyInstance, ctx: LiveApiCtx): void {
   const { live, auth, log } = ctx;
@@ -48,6 +56,38 @@ export function registerBandLive(app: FastifyInstance, ctx: LiveApiCtx): void {
       const plan = s.who.code?.plan;
       return w.k === 'live' ? !w.live.plan || w.live.plan === plan : w.k === 'change' && w.run === plan;
     });
+  /** What a stream hears of the rooms: a guest only of those where their set runs. */
+  const roomsFor = (who: BandCaller, all: readonly Room[]): BandMsg | undefined => {
+    const now = ctx.roomsNow?.();
+    if (!now || !all.length) return undefined;
+    const rooms = all.map((r) => {
+      const l = now.live.find((x) => x.room === r.id);
+      return {
+        id: r.id,
+        name: r.name,
+        ...(l ? { runs: { name: l.name, ...(l.playlistId ? { plan: l.playlistId } : {}) } } : {}),
+      };
+    });
+    return {
+      t: 'rooms',
+      here: now.here,
+      rooms: who.guest ? rooms.filter((r) => r.runs?.plan === who.code?.plan) : rooms,
+    };
+  };
+  const roomsNow = (): readonly Room[] => {
+    try {
+      return band.rooms();
+    } catch {
+      return [];
+    }
+  };
+  const tellRooms = (s: Stream, all: readonly Room[]) => {
+    const m = roomsFor(s.who, all);
+    const text = m && JSON.stringify(m);
+    if (!m || text === s.rooms) return;
+    s.rooms = text;
+    write(s, m);
+  };
   const pass = (words: readonly BandWord[]) => {
     for (const s of streams) {
       const mine = forWho(s, words);
@@ -105,6 +145,7 @@ export function registerBandLive(app: FastifyInstance, ctx: LiveApiCtx): void {
 
   const eachBeat = () => {
     room.tidy();
+    const all = ctx.roomsNow ? roomsNow() : [];
     for (const s of [...streams]) {
       // Whoever may no longer be here hears no more; it asks anew, and is told why.
       try {
@@ -117,6 +158,7 @@ export function registerBandLive(app: FastifyInstance, ctx: LiveApiCtx): void {
         }
       }
       write(s, { t: 'beat', hub: Date.now() });
+      tellRooms(s, all);
     }
     look();
     try {
@@ -165,6 +207,7 @@ export function registerBandLive(app: FastifyInstance, ctx: LiveApiCtx): void {
     res.on('error', () => res.destroy());
     res.write('retry: 1000\n');
     write(s, hello);
+    tellRooms(s, roomsNow());
   });
   const keyOr = (): string | undefined => {
     try {

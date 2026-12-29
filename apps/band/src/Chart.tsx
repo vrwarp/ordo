@@ -1,3 +1,4 @@
+import { WhichRoom } from './SetPage.tsx';
 import {
   type BandPlan,
   type BandSection,
@@ -561,7 +562,9 @@ function OneSong(p: {
                       ? 'Rehearsal'
                       : turns === 'song'
                         ? 'By the song'
-                        : '',
+                        : withWho.by
+                          ? ''
+                          : (b.rooms.find((r) => r.id === b.here)?.name ?? ''),
                   act: () => setSheet('who'),
                 }
               : lead && !b.leading()
@@ -859,6 +862,8 @@ function OneSong(p: {
         <Say id="key" tone="loud" acts={[['Show it', showIt]]}>
           Now in {p.s.key} for everyone{b.now.live.said ? ` (${b.now.live.said.by})` : ''}
         </Say>
+      ) : b.askRoom().length ? (
+        <WhichRoom />
       ) : askBooth ? (
         <Say
           id="booth"

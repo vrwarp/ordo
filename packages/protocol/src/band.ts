@@ -113,7 +113,15 @@ export type BandMsg =
   /** Something in the library or among the notes is new: ask for it. */
   | { t: 'poke' }
   /** Every two seconds: an iPad that hears nothing for five says so (CONN-3). */
-  | { t: 'beat'; hub: number };
+  | { t: 'beat'; hub: number }
+  /** A church with several rooms: which this stream is of, and what runs in each. An iPad goes with one of them (FOLL-9). */
+  | { t: 'rooms'; here: string; rooms: BandRoomInfo[] };
+export type BandRoomInfo = {
+  id: string;
+  name: string;
+  /** What runs there now. */
+  runs?: { plan?: string; name: string };
+};
 export const BandSayBody = z.object({ words: z.array(BandWord).max(1000) }).strict();
 export type BandSayBody = z.infer<typeof BandSayBody>;
 

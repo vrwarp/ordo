@@ -4,7 +4,7 @@ import { ACCOUNT_CODES } from '@ordo/protocol';
 import { create } from 'zustand';
 import { same } from '../lib/jsonEqual.ts';
 import { type LeftOutItem, leftOutItems } from '../lib/leftOut.ts';
-import { mergePlaylists } from '@ordo/domain';
+import { type BandClash, mergePlaylists } from '@ordo/domain';
 import { addSent, sentToKeep } from '../lib/sent.ts';
 import { journalPut, journalRemove } from './draftJournal.ts';
 import { upsertLocal, useLibrary } from './library.ts';
@@ -266,9 +266,15 @@ export async function flushPlaylist(id: string, merges = 0): Promise<boolean> {
             inFlight.delete(id);
             const ok = await flushPlaylist(id, merges + 1);
             if (ok && r.words) toast(r.words, r.lost ? 'warn' : 'ok', 8000);
+            if (ok && r.clashes.length) tellClashes(fresh, r.clashes);
             return ok;
           }
           if (r && !r.lost) return true;
+          if (r && !r.other) {
+            discardPlaylistDraft(id);
+            tellClashes(fresh, r.clashes);
+            return true;
+          }
           toast(
             'Someone else changed this playlist. The latest version is loaded: make your last change again.',
             'warn',
@@ -315,16 +321,16 @@ export async function flushPlaylist(id: string, merges = 0): Promise<boolean> {
 function putTogether(
   id: string,
   fresh: Playlist,
-): { again: boolean; lost: boolean; words?: string } | undefined {
+): { again: boolean; lost: boolean; other: boolean; clashes: BandClash[]; words?: string } | undefined {
   const entry = usePlaylistOutbox.getState().entries[id];
   if (!entry?.base) return undefined;
   const ours = !!entry.sent?.some((x) => same(playlistContent(x), playlistContent(fresh)));
-  const { merged, lost } = ours
-    ? { merged: { ...entry.draft, rev: fresh.rev }, lost: false }
+  const { merged, lost, other, clashes } = ours
+    ? { merged: { ...entry.draft, rev: fresh.rev }, lost: false, other: false, clashes: [] }
     : mergePlaylists(entry.base, entry.draft, fresh);
   if (same(playlistContent(merged), playlistContent(fresh))) {
     if (!lost) discardPlaylistDraft(id);
-    return { again: false, lost };
+    return { again: false, lost, other, clashes };
   }
   const { refused: _r, error: _e, sent: _s, ...kept } = entry;
   const next: PlaylistOutboxEntry = {
@@ -336,10 +342,46 @@ function putTogether(
   };
   usePlaylistOutbox.setState((s) => ({ entries: { ...s.entries, [id]: next } }));
   syncOutboxRegistry(next, id);
-  const words = lost
+  const words = other
     ? 'The playlist was also changed on another device. Your other changes were kept, but where both versions changed the same item, the other version was kept.'
     : 'Saved and merged with changes made on another device.';
-  return { again: true, lost, ...(ours ? {} : { words }) };
+  return { again: true, lost, other, clashes, ...(ours || (lost && !other) ? {} : { words }) };
+}
+
+const said = (v: unknown): string =>
+  v === undefined ? 'nothing' : typeof v === 'string' ? `“${v}”` : 'something else';
+const FIELD: Partial<Record<BandClash['field'], string>> = {
+  key: 'the key',
+  note: 'the note',
+  leader: 'who leads',
+};
+/** Both set the same thing for the band: both read it, and either can be taken with one press (prd/16 CO-1). */
+function tellClashes(saved: Playlist, clashes: readonly BandClash[]): void {
+  const title = (item: string) => {
+    const it = saved.items.find((x) => x.id === item);
+    const deck = it?.kind === 'presentation' ? it.presentationId : undefined;
+    return useLibrary.getState().data.presentations.find((p) => p.id === deck)?.title ?? 'A song';
+  };
+  const words = clashes.map(
+    (c) =>
+      `${title(c.item)}: you set ${FIELD[c.field] ?? 'something'} to ${said(c.mine)}, and somebody else to ${said(c.theirs)}.`,
+  );
+  toast(`${words.join(' ')} Theirs is there now.`, 'warn', 30_000, {
+    label: 'Take mine',
+    run: () =>
+      updatePlaylistDraft(
+        useLibrary.getState().data.playlists.find((p) => p.id === saved.id) ?? saved,
+        (p) => ({
+          ...p,
+          items: p.items.map((it) => {
+            const mine = clashes.filter((c) => c.item === it.id);
+            return mine.length && it.kind === 'presentation'
+              ? { ...it, band: { ...it.band, ...Object.fromEntries(mine.map((c) => [c.field, c.mine])) } }
+              : it;
+          }),
+        }),
+      ),
+  });
 }
 
 /** The decks a refused save names and no saved playlist does: the hub refused one of them, what is saved may stay. */
