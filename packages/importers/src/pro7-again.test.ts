@@ -8,6 +8,8 @@ import {
 import { describe, expect, it } from 'vitest';
 import { importPro7 } from './pro7.ts';
 import {
+  pro7Item,
+  pro7SlideRef,
   placePro7Presentation,
   type Pro7Brought,
   type Pro7Existing,
@@ -247,6 +249,40 @@ describe('a presentation imported again', () => {
     expect(l.has).toHaveLength(2);
     expect(l.put(next, 'overwrite')).toMatchObject({ outcome: 'overwritten', into: { id: was.id } });
   });
+});
+
+it('a stage timer starts on the library’s slide for the one of the import', () => {
+  const slide = (id: string, notes: string): Slide => ({ id, objects: [], notes });
+  const deck = (id: string, ...slides: Slide[]) =>
+    ({ id, title: id, sections: [{ id: `${id}s`, slides }] }) as unknown as Presentation;
+  const from = deck('new', slide('n1', 'a'), slide('n2', 'b'), slide('n3', 'b'), slide('n4', 'gone'));
+  const into = deck('old', slide('o0', 'added'), slide('o1', 'a'), slide('o2', 'b'), slide('o3', 'b'));
+  expect(['n1', 'n2', 'n3', 'n4', 'o2', 'x'].map((id) => pro7SlideRef(id, from, into))).toEqual([
+    'o1',
+    'o2',
+    'o3',
+    'o3',
+    'o2',
+    undefined,
+  ]);
+  const it_ = {
+    id: 'i',
+    kind: 'presentation' as const,
+    presentationId: 'new',
+    stageTimer: { lengthMs: 60_000, startSlideId: 'n3' },
+  };
+  const at = (slideId: string | undefined) =>
+    pro7Item(
+      it_,
+      (d) => ({ ...d, presentationId: 'old' }),
+      () => slideId,
+    );
+  expect(at('o3')).toEqual({
+    ...it_,
+    presentationId: 'old',
+    stageTimer: { lengthMs: 60_000, startSlideId: 'o3' },
+  });
+  expect(at(undefined)).toEqual({ ...it_, presentationId: 'old', stageTimer: { lengthMs: 60_000 } });
 });
 
 describe('a playlist imported again', () => {

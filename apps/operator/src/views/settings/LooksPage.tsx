@@ -274,6 +274,20 @@ export function LooksPage() {
                 />
               ))}
             </div>
+            {stage && !!look.layers.props.timerColors?.length && showsPart(look, 'elapsed') && (
+              <div className="row" style={{ gap: 8 }} data-timer-colors>
+                <span className="muted small grow">
+                  The stage timer changes color as this layout did in ProPresenter.
+                </span>
+                <button
+                  type="button"
+                  className="sm"
+                  onClick={() => change(withProps(look, { timerColors: undefined }))}
+                >
+                  Use ordo’s colors
+                </button>
+              </div>
+            )}
             {look.layers.props.countdown && !stage && (
               <>
                 <Field group label="Countdown style">

@@ -105,6 +105,63 @@ describe('ProPresenter Configuration in the settings', () => {
     expect(log.find((l) => l.startsWith('[warn]'))).toContain('"gone"');
   });
 
+  it('gives an item the timer of its macro or slide, from the slide that starts it', () => {
+    const { c } = fakeLib();
+    const twenty = { uuid: 't20', name: '20 min', lengthMs: 1_200_000, overruns: true as const };
+    const ten = { uuid: 't10', name: '10 min', lengthMs: 600_000 };
+    c.apply(
+      {
+        ...config,
+        macros: [
+          ...config.macros,
+          { uuid: 'set', name: 'Set', cues: [], timer: twenty, lost: [] },
+          { uuid: 'old', name: 'Old', cues: [], lost: ['timer "35 min"'] },
+        ],
+      },
+      true,
+      () => {},
+    );
+    const two = (p: Presentation) => {
+      p.sections[0]!.slides.push({ id: `${p.id}-2`, objects: [] });
+      return p;
+    };
+    const presentations = [
+      deck('pre'),
+      two({ ...deck('song'), kind: 'song' }),
+      two(deck('talk')),
+      deck('old'),
+    ];
+    const pl = playlist('pre', 'song', '-', 'talk', 'song', 'old');
+    const log: string[] = [];
+    c.link(
+      {
+        presentations,
+        playlists: [pl],
+        macroUses: [use('pre', 'pre'), use('song', 'set'), use('old', 'old')],
+        timerUses: [
+          { presentationId: 'talk', slideId: 'talk-2', timer: ten },
+          { presentationId: 'song', slideId: 'song-2', timer: ten },
+        ],
+      },
+      (m) => log.push(m),
+    );
+    const song = { lengthMs: 1_200_000 };
+    expect(
+      pl.items.map((it) => (it.kind === 'header' || it.kind === 'action' ? '-' : it.stageTimer)),
+    ).toEqual([
+      { timeOfDay: '09:30', pastZero: false },
+      song,
+      '-',
+      { lengthMs: 600_000, startSlideId: 'talk-2', pastZero: false, warn: true },
+      song,
+      undefined,
+    ]);
+    const said = log.join('\n');
+    expect(said).toContain('3 playlist item(s) have a stage timer');
+    expect(said).toContain('a slide starts the timer "10 min": not imported, as "20 min" starts before it');
+    expect(said).toContain('timers not imported: "Old"');
+  });
+
   it('a countdown nothing clears goes no further than the next item', () => {
     const { c } = fakeLib();
     c.apply(config, true, () => {});

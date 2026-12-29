@@ -61,6 +61,8 @@ export type StageLayout = {
   /** The elapsed time and stage timer have no box of their own in the look. */
   timerOnDefault: boolean;
   clearColor: Rgba;
+  /** The colours of the stage timer as its time runs out, where the look has its own. */
+  timerColors?: Look['layers']['props']['timerColors'];
   nonSong: 'text' | 'none';
 };
 
@@ -255,6 +257,7 @@ export function stageLayout(look: Look | undefined): StageLayout {
     notesScale: props.notesScale,
     hasCustomNotesStyle: Boolean(props.style.notes),
     clearColor: l.clearColor,
+    ...(l.layers.props.timerColors ? { timerColors: l.layers.props.timerColors } : {}),
     nonSong,
   };
 }
@@ -533,12 +536,16 @@ export type TimerDisplay = {
   /** A stage timer before its start. */
   waiting?: boolean;
   tone?: StageTimerTone;
+  /** Of a stage timer. */
+  leftMs?: number;
 };
 
 /** The speaker's timer. It takes the place of the elapsed time while there is one. */
 export function stageTimerDisplay(s: LiveState, now: number, timeZone: string): TimerDisplay | null {
   const v = s.stageTimer && stageTimerView(s.stageTimer, now, timeZone);
-  return v ? { label: '', value: v.text, running: v.running, waiting: v.waiting, tone: v.tone } : null;
+  return v
+    ? { label: '', value: v.text, running: v.running, waiting: v.waiting, tone: v.tone, leftMs: v.leftMs }
+    : null;
 }
 
 /** The elapsed timer to show: the most recently started running one, else a stopped one with time on it. */

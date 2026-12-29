@@ -14,8 +14,8 @@ import {
   formatClock,
   formatDuration,
   liveCountdown,
-  STAGE_TIMER_COLORS,
   showsStageTimer,
+  stageTimerColor,
   stageTimerView,
   timerRun,
 } from '@ordo/domain';
@@ -370,13 +370,14 @@ export function propsModel(state: LiveState, look: Look, ctx: PropsContext): Pro
         look.kind === 'stage' && !rule.style.elapsed && rule.style.countdown ? 'countdown' : 'elapsed';
       if (speaker) {
         const { style, box: at } = split(propBox(place, look));
+        const color = stageTimerColor(speaker, rule.timerColors);
         items.push({
           id: 'elapsed',
           text: speaker.text,
-          style: { ...style, color: STAGE_TIMER_COLORS[speaker.tone] ?? style.color },
+          style: { ...style, color: color ?? style.color },
           box: at,
         });
-        toneSig = speaker.tone;
+        toneSig = color ? `${speaker.tone} ${color.r},${color.g},${color.b},${color.a}` : speaker.tone;
       } else if (t && (t.running || (t.elapsedMs ?? 0) > 0))
         items.push({
           id: 'elapsed',

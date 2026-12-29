@@ -544,6 +544,7 @@ describe('timers', () => {
       running: true,
       waiting: false,
       tone: 'normal',
+      leftMs: 600_000,
     });
     expect(stageTimerDisplay(t, 540_000, 'UTC')).toMatchObject({ value: '01:00', tone: 'warn' });
     expect(stageTimerDisplay(t, 660_000, 'UTC')).toMatchObject({ value: '-01:00', tone: 'over' });

@@ -1,4 +1,12 @@
-import { DEFAULT_LYRIC_STYLE, LOOK_STAGE, type Look, type MidiCue, newId, type PropBox } from '@ordo/domain';
+import {
+  CountdownLength,
+  DEFAULT_LYRIC_STYLE,
+  LOOK_STAGE,
+  type Look,
+  type MidiCue,
+  newId,
+  type PropBox,
+} from '@ordo/domain';
 import type { ImportLogEntry } from './pro7-context.ts';
 import { clearsMusic, musicOf, type Pro7MusicRef } from './pro7-music.ts';
 import { scaleBox } from './pro7-geometry.ts';
@@ -29,9 +37,15 @@ export type Pro7Macro = {
   /** The music playlist it starts. */
   plays?: Pro7MusicRef;
   clearsMusic?: boolean;
+  /** The timer of a length that it starts: with several, the one on the stage layout it puts up, else the first. */
+  timer?: Pro7Timer;
   /** What else it does, in words: ordo has nothing for it. */
   lost: string[];
 };
+/** A timer that counts a length down. `overruns`: past zero too. */
+export type Pro7Timer = { uuid: string; name: string; lengthMs: number; overruns?: true };
+/** A slide that starts one by itself, without a macro. */
+export type Pro7TimerUse = { presentationId: string; slideId: string; timer: Pro7Timer };
 /** A slide that fires a macro. An export names the macro only; what it does is in the Configuration. */
 export type Pro7MacroUse = { presentationId: string; slideId: string; uuid: string; name: string };
 
@@ -82,7 +96,26 @@ function countdownToOf(configuration: Msg | undefined): string | undefined {
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
-function readMacro(m: Msg): Pro7Macro | undefined {
+/** The timer of a length that an action starts; undefined for another kind, and for one that only stops or resets it. */
+export function timerOf(action: Msg): Pro7Timer | undefined {
+  const t = (action.timer ?? {}) as Msg;
+  const c = t.timerConfiguration as Msg | undefined;
+  const starts = [undefined, 'ACTION_START', 'ACTION_RESET_AND_START'].includes(t.actionType as string);
+  const seconds = (c?.countdown as Msg | undefined)?.duration;
+  if (!starts || typeof seconds !== 'number') return undefined;
+  const length = CountdownLength.safeParse(Math.round(seconds * 1000));
+  const id = t.timerIdentification as Msg | undefined;
+  if (!length.success) return undefined;
+  return {
+    uuid: uuidOf(id?.parameterUuid),
+    name: textOf(id?.parameterName, 200),
+    lengthMs: length.data,
+    ...(c?.allowsOverrun === true ? { overruns: true as const } : {}),
+  };
+}
+
+/** `shown`: the timers that each stage layout shows. */
+function readMacro(m: Msg, shown: ReadonlyMap<string, ReadonlySet<string>>): Pro7Macro | undefined {
   const uuid = uuidOf(m.uuid);
   const name = textOf(m.name, 200);
   if (!uuid || !name) return undefined;
@@ -90,6 +123,8 @@ function readMacro(m: Msg): Pro7Macro | undefined {
   const lose = (what: string) => {
     if (!out.lost.includes(what)) out.lost.push(what);
   };
+  const timers: Pro7Timer[] = [];
+  const onStage = new Set<string>();
   for (const a of (m.actions ?? []) as Msg[]) {
     // A switched-off action has no `isEnabled` (proto3 writes no false).
     if (a.isEnabled !== true) continue;
@@ -104,7 +139,13 @@ function readMacro(m: Msg): Pro7Macro | undefined {
       const to = countdownToOf(t.timerConfiguration as Msg | undefined);
       const starts = t.actionType === 'ACTION_START' || t.actionType === 'ACTION_RESET_AND_START';
       if (to && (starts || t.actionType === undefined)) out.countdownTo = to;
-      else lose(`timer "${textOf((t.timerIdentification as Msg | undefined)?.parameterName, 200)}"`);
+      else {
+        const timer = timerOf(a);
+        const name = textOf((t.timerIdentification as Msg | undefined)?.parameterName, 200);
+        if (timer) timers.push(timer);
+        else if (t.actionType === 'ACTION_RESET') lose(`resetting the timer "${name}"`);
+        else lose(`the timer "${name}"`);
+      }
     } else if (kind === 'ACTION_TYPE_MESSAGE') {
       // A message that shows a countdown is that countdown; any other one is words.
       const msg = (a.message ?? {}) as Msg;
@@ -125,13 +166,20 @@ function readMacro(m: Msg): Pro7Macro | undefined {
       if (!['BACKGROUND', 'MESSAGES', 'AUDIO'].includes(layer)) lose(`clearing ${layer.toLowerCase()}`);
     } else if (kind === 'ACTION_TYPE_STAGE_LAYOUT') {
       const to = ((a.stage as Msg | undefined)?.stageScreenAssignments ?? []) as Msg[];
-      for (const s of to) lose(`stage layout "${textOf(s.layout?.parameterName, 200)}"`);
+      for (const s of to) {
+        lose(`stage layout "${textOf(s.layout?.parameterName, 200)}"`);
+        for (const uuid of shown.get(uuidOf(s.layout?.parameterUuid)) ?? []) onStage.add(uuid);
+      }
     } else if (kind === 'ACTION_TYPE_AUDIO_BIN_PLAYLIST') {
       const plays = musicOf(a);
       if (plays) out.plays = plays;
       else lose('an audio playlist');
     } else lose(kind.replace('ACTION_TYPE_', '').toLowerCase().replaceAll('_', ' ') || 'an unknown action');
   }
+  const timer = timers.find((t) => onStage.has(t.uuid)) ?? timers[0];
+  if (timer) out.timer = timer;
+  for (const t of timers)
+    if (t !== timer) lose(`the timer "${t.name}", as an item has one and "${timer!.name}" is it`);
   return out;
 }
 
@@ -165,6 +213,19 @@ function fontSizeFor(key: string, box: { w: number; h: number }, font: number, s
  * A stage layout as a stage look: its boxes for the slide's words, notes, clock, timers and messages, with
  * their size and colour. ordo's stage shows words, so a picture of a slide becomes its words in that box.
  */
+/** The colours that a timer's box changes to as its time runs out. */
+function timerColorsOf(link: Msg): Look['layers']['props']['timerColors'] {
+  const out = ((link.colorTriggers ?? []) as Msg[]).flatMap((c) => {
+    const color = colorOf(c.color as Msg | undefined);
+    // Zero is left out of the file.
+    const seconds = c.time ?? 0;
+    return color && typeof seconds === 'number' && Math.abs(seconds) < 86_400
+      ? { leftMs: Math.round(seconds * 1000), color }
+      : [];
+  });
+  return out.length ? out.slice(0, 8) : undefined;
+}
+
 function readLayout(l: Msg, timers: Map<string, boolean>, log: ImportLogEntry[]): Look | undefined {
   const uuid = uuidOf(l.uuid);
   const name = textOf(l.name, 200);
@@ -173,6 +234,7 @@ function readLayout(l: Msg, timers: Map<string, boolean>, log: ImportLogEntry[])
   const size = { width: slide.size?.width || 1920, height: slide.size?.height || 1080 };
   const lost = new Set<string>();
   const boxes = new Map<string, PropBox>();
+  const colors = new Map<string, ReturnType<typeof timerColorsOf>>();
   const put = (key: string, el: Msg, picture = false) => {
     if (boxes.has(key)) return void lost.add(`a second ${key} box`);
     const box = { ...scaleBox(el.bounds as Msg | undefined, size, 0), rotation: 0 };
@@ -209,9 +271,11 @@ function readLayout(l: Msg, timers: Map<string, boolean>, log: ImportLogEntry[])
           else put('notes', el);
         } else if (link.slideImage) put(link.slideImage.sourceSlide === NEXT ? 'next' : 'current', el, true);
         else if (link.clockText) put('clock', el);
-        else if (link.timerText)
-          put(timers.get(uuidOf(link.timerText.timerUuid)) ? 'countdown' : 'elapsed', el);
-        else if (link.videoCountdown) put('mediaRemaining', el);
+        else if (link.timerText) {
+          const key = timers.get(uuidOf(link.timerText.timerUuid)) ? 'countdown' : 'elapsed';
+          if (!boxes.has(key)) colors.set(key, timerColorsOf(link.timerText));
+          put(key, el);
+        } else if (link.videoCountdown) put('mediaRemaining', el);
         else if (link.stageMessage) put('messages', el);
         else if (link.outputScreen) lost.add('the picture of a screen');
         else if (!link.ticker && !link.visibilityLink && !link.alternateText) lost.add('a live box');
@@ -236,6 +300,8 @@ function readLayout(l: Msg, timers: Map<string, boolean>, log: ImportLogEntry[])
     const b = boxes.get(k);
     if (b) style[k] = b;
   }
+  // The stage timer takes the elapsed time's box, and a countdown's where there is none.
+  const timerColors = colors.get(boxes.has('elapsed') ? 'elapsed' : 'countdown');
   return {
     ...LOOK_STAGE,
     id: `pro7-stage-${uuid}`,
@@ -254,6 +320,7 @@ function readLayout(l: Msg, timers: Map<string, boolean>, log: ImportLogEntry[])
         // ProPresenter's stage messages show over any layout.
         messages: true,
         notes: boxes.has('notes'),
+        ...(timerColors ? { timerColors } : {}),
         style,
       },
     },
@@ -291,7 +358,18 @@ export function readPro7Config(
   if (!found.size) return undefined;
   const list = (key: string, field: string) => (found.get(key)?.[field] ?? []) as Msg[];
 
-  const macros = list('macros', 'macros').flatMap((m) => readMacro(m) ?? []);
+  const shown = new Map(
+    list('stage', 'layouts').map((l) => [
+      uuidOf(l.uuid),
+      new Set(
+        (((l.slide as Msg | undefined)?.elements ?? []) as Msg[])
+          .flatMap((e) => (e.dataLinks ?? []) as Msg[])
+          .map((d) => uuidOf((d.timerText as Msg | undefined)?.timerUuid))
+          .filter(Boolean),
+      ),
+    ]),
+  );
+  const macros = list('macros', 'macros').flatMap((m) => readMacro(m, shown) ?? []);
   const timers = new Map(
     list('timers', 'timers').map((t) => [
       uuidOf(t.uuid),

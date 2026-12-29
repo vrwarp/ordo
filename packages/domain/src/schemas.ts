@@ -2102,6 +2102,15 @@ export const PropsRule = z.object({
   countdownPreset: CountdownPreset.catch('cornerCircle').optional(),
   /** Corner placement when `countdownPreset` is `'cornerCircle'` or `'cornerPill'`; absent means `'bottomRight'`. */
   countdownCorner: CountdownCorner.catch('bottomRight').optional(),
+  /**
+   * Stage look: the colours of the stage timer from this much time left on, as a ProPresenter layout has them, in the
+   * place of ordo's amber and red. The one with the least time that is reached counts.
+   */
+  timerColors: z
+    .array(z.object({ leftMs: z.number().int().min(-86_400_000).max(86_400_000), color: Rgba }))
+    .max(8)
+    .optional()
+    .catch(undefined),
 });
 export type PropsRule = z.infer<typeof PropsRule>;
 

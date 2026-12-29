@@ -289,11 +289,13 @@ import { APP_VERSION } from './index.ts';
 // would strip when it saves the playlist, and the song could not be found again.
 // 0.44.0 for the stage timers of playlist items (design/16): a 0.43.0 tab would drop them from what it saves, and would
 // show the audience's countdown on the stage.
+// 0.45.0 for a stage look's own colours of the stage timer (`PropsRule.timerColors`): a 0.44.0 tab would drop them from what
+// it saves.
 // 0.43.0 for music that slides and items start (design/41 §7): a 0.42.0 tab would drop it from what it saves, and would not
 // know that the music goes on.
 const RECORDED = {
-  version: '0.44.0',
-  digest: '4ce6e52b8f1fa6197110b2164588b448fa8eed35f0e15e39e78fe40f54aca0bc',
+  version: '0.45.0',
+  digest: '65717ea938a409d7fb2c39a2adbefe04a15181af8219ef51f3ca65590d7ff130',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

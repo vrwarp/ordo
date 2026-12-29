@@ -14,6 +14,8 @@ export type Pro7Doc = {
   arrangements?: Record<string, string[]>;
   /** Its first slide fires this macro. */
   macro?: string;
+  /** This slide (from 1) starts a timer of so many seconds. */
+  timer?: { slide: number; seconds: number };
 };
 export type Pro7List = {
   id: string;
@@ -39,7 +41,7 @@ const rtf = (text: string): Uint8Array =>
 
 const cueId = (d: Pro7Doc, label: string, i: number) => `${d.id}-${label}-${i}`;
 const macroId = (name: string) => uuid(`MACRO-${name}`);
-const slide = (id: string, text: string, macro?: string) => ({
+const slide = (id: string, text: string, macro?: string, seconds?: number) => ({
   uuid: uuid(id),
   isEnabled: true,
   actions: [
@@ -78,6 +80,19 @@ const slide = (id: string, text: string, macro?: string) => ({
           },
         ]
       : []),
+    ...(seconds
+      ? [
+          {
+            type: 'ACTION_TYPE_TIMER',
+            isEnabled: true,
+            timer: {
+              actionType: 'ACTION_RESET_AND_START',
+              timerIdentification: { parameterName: `${seconds / 60} min` },
+              timerConfiguration: { countdown: { duration: seconds }, allowsOverrun: true },
+            },
+          },
+        ]
+      : []),
   ],
 });
 
@@ -87,9 +102,16 @@ export function pro7Document(d: Pro7Doc): Uint8Array {
     applicationInfo: { platform: 'PLATFORM_MACOS', application: 'APPLICATION_PROPRESENTER' },
     uuid: uuid(d.id),
     name: d.title,
-    cues: labels.flatMap((l, n) =>
-      d.sections[l]!.map((t, i) => slide(cueId(d, l, i), t, n + i === 0 ? d.macro : undefined)),
-    ),
+    cues: labels
+      .flatMap((l) => d.sections[l]!.map((text, i) => ({ id: cueId(d, l, i), text })))
+      .map(({ id, text }, n) =>
+        slide(
+          id,
+          text,
+          n === 0 ? d.macro : undefined,
+          d.timer?.slide === n + 1 ? d.timer.seconds : undefined,
+        ),
+      ),
     cueGroups: labels.map((l) => ({
       group: { uuid: uuid(`${d.id}-${l}`), name: l },
       cueIdentifiers: d.sections[l]!.map((_, i) => uuid(cueId(d, l, i))),
