@@ -59,7 +59,27 @@ The readiness strip says so before the service.
   (`songDue`). The fallback computer does the same.
 - **Only the audio master downloads the songs**, and it has the next one ready before it is needed.
 
-## 6. Left for later
+## 6. Out of ProPresenter
 
-- Music playlists out of a ProPresenter file.
+**The audio playlists** are in the file `Audio` of ProPresenter's `Playlists` folder. In the import they become music playlists, with the
+songs in their order. A playlist in a folder has the folder in its name.
+
+- **A song whose file is not in the import** is looked for among the library's sound files by its name. Is it not there either, it keeps its
+  place and waits: `songs[].file` is the file's name, and `mediaId` is no media. A service skips it, as any song that is missing. The import
+  card and Library > Music list these files and take them; which song a file is for is known by its name.
+- **Imported again**, what was changed here stays and what is new there comes (`mergeById`, with the last import as the base).
+- It needs somebody who runs services, as the rest of the Configuration does: the music is in the settings.
+
+**What plays it** is a slide's macro, or an action of the slide. The hub looks for music that starts before the first song or after the last
+(`loopOffers`), and the import card offers the loop that does the same: the decks, videos and pictures after the start up to the first
+song, header or empty slide, with the macro's countdown. **Nothing is changed until somebody takes the offer**: the import cannot know that
+the slides may turn by themselves.
+
+- A slide that shows nothing and only starts the music is left out; the lighting it sends is the loop's.
+- Is something between the loop and what clears the audio, such as a slide for the lights, the music carries on through it.
+- An offer that was taken, or whose items are gone, is not made again.
+- A macro that starts music anywhere else is in the log as not imported.
+
+## 7. Left for later
+
 - Starting and fading music from any item or slide.

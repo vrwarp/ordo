@@ -286,4 +286,19 @@ describe('a playlist imported again', () => {
     expect(r.playlist.items).toEqual([stored.items[0], item('b')]);
     expect(r.lost).toBe(false);
   });
+
+  it('what was put in a loop here does not come back beside it', () => {
+    const loop = {
+      id: 'loop',
+      kind: 'loop',
+      defaultSlideMs: 8000,
+      entries: [{ id: 'a', kind: 'presentation', presentationId: 'P' }],
+    } as unknown as Playlist['items'][number];
+    const r = updatedPro7Playlist(
+      list([loop, item('b')]),
+      list([item('a', { arrangementId: 'changed' }), item('b')]),
+      list([item('a'), item('b')]),
+    );
+    expect(r.playlist.items.map((i) => i.id)).toEqual(['loop', 'b']);
+  });
 });

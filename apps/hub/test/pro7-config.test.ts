@@ -101,7 +101,7 @@ describe('ProPresenter Configuration in the settings', () => {
     expect(presentations[2]!.sections[0]!.slides[0]!.clearBackground).toBe(true);
     // Up to the item whose macro clears the messages.
     expect(countdowns(pl)).toEqual(['09:30', '', '09:30', '', '', '']);
-    expect(log.join('\n')).toContain('macro "Pre-Service": not imported: audio playlist "Music"');
+    expect(log.join('\n')).toContain('macro "Pre-Service" starts the music "Music": not imported');
     expect(log.find((l) => l.startsWith('[warn]'))).toContain('"gone"');
   });
 

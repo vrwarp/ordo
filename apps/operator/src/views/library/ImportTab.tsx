@@ -21,6 +21,8 @@ import {
   type Pro7Existing,
   pro7Added,
   pro7AgainLines,
+  pro7Loops,
+  pro7Music,
   pro7Problems,
   readImportChoice,
   readPro7Existing,
@@ -37,6 +39,7 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { navigate } from '../../useRoute.ts';
 import { DropZone } from './mediaShared.tsx';
 import { JobLog, PptxImportCard } from './PptxImportCard.tsx';
+import { Pro7LoopOffers, Pro7MusicLines } from './Pro7Loops.tsx';
 import { Pro7MissingFonts } from './Pro7MissingFonts.tsx';
 
 export function JobCard({ id, title }: { id: string; title: string }) {
@@ -70,6 +73,8 @@ export function JobCard({ id, title }: { id: string; title: string }) {
           </ul>
         </div>
       )}
+      <Pro7MusicLines music={pro7Music(job)} />
+      <Pro7LoopOffers offers={pro7Loops(job)} />
       {again.length > 0 && (
         <ul className="small" style={{ margin: 0, paddingInlineStart: 18 }} data-import-again>
           {again.map((l) => (
@@ -453,6 +458,10 @@ export function ImportTab() {
                     To bring in ProPresenter’s settings, first drop a .zip of its Configuration folder:
                     lighting macros, stage layouts, plain messages and the CCLI license number. Presentations
                     and playlists imported after that use its macros.
+                  </span>
+                  <span className="muted small">
+                    For its music playlists, put the file Audio from the Playlists folder in that .zip too.
+                    The songs themselves can be in it, or be added afterwards.
                   </span>
                   <Pro7ExistingChoice
                     value={existing}

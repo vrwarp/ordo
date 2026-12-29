@@ -30,6 +30,15 @@ import {
   type Pro7MacroUse,
   readPro7Config,
 } from './pro7-config.ts';
+import {
+  clearsMusic,
+  isPro7AudioFile,
+  musicOf,
+  type Pro7Music,
+  type Pro7MusicRef,
+  type Pro7MusicUse,
+  readPro7Music,
+} from './pro7-music.ts';
 import { PLAYLIST_HEADERS_ON, PRO7_KEEP_ON } from '@ordo/domain/serviceOrder.ts';
 import { FontUsage, type Pro7FontUse } from './font-usage.ts';
 import { approx, type Ctx, type ImportLogEntry, note, skip } from './pro7-context.ts';
@@ -73,6 +82,10 @@ export type Pro7ImportResult = {
   fonts: Pro7FontUse[];
   /** The slides of this call's documents that fire a macro. */
   macroUses: Pro7MacroUse[];
+  /** Those that start or stop music without one. */
+  musicUses: Pro7MusicUse[];
+  /** The playlists of the audio bin, when the import has it. */
+  music?: Pro7Music[];
   /** The Configuration files of the import, when it has any. */
   config?: Pro7Config;
 };
@@ -636,6 +649,8 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
   let foreground: { id: string; media: Msg } | undefined;
   let hasTransition = false;
   const macros: { uuid: string; name: string }[] = [];
+  let plays: Pro7MusicRef | undefined;
+  let silences = false;
   const midi: MidiCue[] = [];
   let clears = false;
   for (const a of (cue.actions ?? []) as Msg[]) {
@@ -646,6 +661,7 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
       const target =
         ((a.clear as Msg | undefined)?.targetLayer as string | undefined) ?? 'CLEAR_TARGET_LAYER_ALL';
       if (target === 'CLEAR_TARGET_LAYER_ALL' || target === 'CLEAR_TARGET_LAYER_BACKGROUND') clears = true;
+      if (clearsMusic(a)) silences = true;
     } else if (kind === 'ACTION_TYPE_CLEAR_GROUP') {
       // What a clear group clears is defined outside the document; its name is all there is to go by.
       const name = String(
@@ -709,6 +725,11 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
     if (kind === 'ACTION_TYPE_MACRO') {
       const macro = macroOf(a);
       if (macro) macros.push(macro);
+    }
+    if (kind === 'ACTION_TYPE_AUDIO_BIN_PLAYLIST') {
+      plays = musicOf(a) ?? plays;
+      // Whether ordo starts it is known only with the playlist: the hub says so.
+      if (plays) continue;
     }
     // A MIDI command on the slide itself is the slide's own trigger.
     const cueOut = kind === 'ACTION_TYPE_COMMUNICATION' ? midiCueOf(a) : undefined;
@@ -866,6 +887,12 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
   if (clears && !backgroundMediaId) ctx.clearsBackground.add(slide);
   if (midi.length) slide.midi = { kind: 'cues', cues: midi };
   for (const m of macros) ctx.macros.push({ slideId: slide.id, ...m });
+  if (plays || silences)
+    ctx.music.push({
+      slideId: slide.id,
+      ...(plays ? { plays } : {}),
+      ...(silences ? { clears: true as const } : {}),
+    });
   if (lyricObjectId) slide.lyricObjectId = lyricObjectId;
   if (backgroundMediaId) slide.backgroundMediaId = backgroundMediaId;
   if (notes) slide.notes = notes;
@@ -897,6 +924,7 @@ export type Pro7PresentationResult = {
   /** The font families of its text. */
   fonts: Pro7FontUse[];
   macroUses: Pro7MacroUse[];
+  musicUses: Pro7MusicUse[];
 };
 
 /** Map a decoded rv.data.Presentation to an ordo presentation. */
@@ -925,6 +953,7 @@ export function mapPresentation(
     byProPresenter: (doc.applicationInfo as Msg | undefined)?.application === 'APPLICATION_PROPRESENTER',
     clearsBackground: new WeakSet(),
     macros: [],
+    music: [],
   };
   const cuesById = new Map<string, Msg>();
   for (const c of (doc.cues ?? []) as Msg[]) {
@@ -1092,6 +1121,7 @@ export function mapPresentation(
     arrangementNames,
     fonts: ctx.fonts.list(),
     macroUses: ctx.macros.map((m) => ({ presentationId: presentation.id, ...m })),
+    musicUses: ctx.music.map((m) => ({ presentationId: presentation.id, ...m })),
   };
 }
 
@@ -1150,6 +1180,7 @@ export function isPlaylistCandidate(path: string): boolean {
   const base = basename(lower);
   if (lower.endsWith('.pro') || MEDIA_EXT.test(lower)) return false;
   if (base === 'data' || lower.endsWith('.proplaylist')) return true;
+  if (isPro7AudioFile(lower)) return true;
   // Library playlist documents live in ProPresenter/Playlists/<name> without an extension.
   return /(^|\/)playlists\/[^/]+$/.test(lower) && !base.includes('.');
 }
@@ -1169,6 +1200,8 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
   const refs: PresRef[] = [...(opts.refs ?? [])];
   const fonts = new FontUsage();
   const macroUses: Pro7MacroUse[] = [];
+  const musicUses: Pro7MusicUse[] = [];
+  const music: Pro7Music[] = [];
   const paths = [...files.keys()].sort();
 
   for (const path of paths) {
@@ -1222,6 +1255,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
       presentations.push(result.presentation);
       fonts.merge(result.fonts);
       macroUses.push(...result.macroUses);
+      musicUses.push(...result.musicUses);
       refs.push({
         path,
         id: result.presentation.id,
@@ -1254,8 +1288,20 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
       log.push({ level: 'warn', item, message: 'not a playlist document' });
       continue;
     }
-    if (doc.type === 'TYPE_AUDIO' || doc.type === 'TYPE_MEDIA') {
-      log.push({ level: 'info', item, message: 'skipped media/audio bin document' });
+    if (doc.type === 'TYPE_AUDIO' || isPro7AudioFile(path)) {
+      music.push(
+        ...readPro7Music(doc.rootNode as Msg, {
+          paths: (url) => pro7UrlPaths(url as Msg | undefined),
+          // The hub names the songs that are missing, all of them in one line.
+          resolve: (paths) => media.resolve(paths, () => {}, path),
+          item,
+          log,
+        }),
+      );
+      continue;
+    }
+    if (doc.type === 'TYPE_MEDIA') {
+      log.push({ level: 'info', item, message: 'skipped media bin document' });
       continue;
     }
     const before = playlists.length;
@@ -1300,6 +1346,8 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
     refs,
     fonts: fonts.list(),
     macroUses,
+    musicUses,
+    ...(music.length ? { music } : {}),
     ...(config ? { config } : {}),
   };
 }
