@@ -21,6 +21,8 @@ export const BAND_ROUTES = {
   files: '/band/files',
   /** A change of the plan by the band: a key, an order, a note (ALL-13). */
   plan: '/band/plan',
+  /** Notifications, for whoever wants them (NEWS-5). */
+  push: '/band/push',
   // The live process answers these itself.
   live: '/band/live',
   say: '/band/live/say',
@@ -35,6 +37,18 @@ export const BandSyncBody = BandSync.extend({
   instrument: z.enum(INSTRUMENTS).optional(),
 }).strict();
 export type BandSyncBody = z.input<typeof BandSyncBody>;
+
+/** Where a browser wants its notifications sent, as `pushManager.subscribe` gives it. */
+export const PushSub = z.object({
+  endpoint: z.string().url().max(2000),
+  keys: z.object({
+    p256dh: z.string().regex(/^[\w-]{87}=?$/),
+    auth: z.string().regex(/^[\w-]{22}(==)?$/),
+  }),
+});
+export type PushSub = z.infer<typeof PushSub>;
+/** `sub: null`: not any more. */
+export const BandPushBody = z.object({ device: Short, sub: PushSub.nullable() }).strict();
 
 export const BandCodeBody = z
   .object({

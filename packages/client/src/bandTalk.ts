@@ -198,6 +198,8 @@ export class BandTalk {
     if (this.over) return;
     this.room.tidy();
     this.here();
+    const again = this.room.recent();
+    if (again.length) this.out(again);
     if (!this.mayLink()) return;
     const now = Date.now();
     for (const [other, l] of this.links)

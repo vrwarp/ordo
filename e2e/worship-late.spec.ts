@@ -125,7 +125,7 @@ test('The link, an old copy, and what was never fetched', async ({ browser }) =>
   await kept(leah);
   await leah.context().setOffline(true);
   await w.plan('Added later', ['fount', 'well'], { serviceDate: dayOf(1) });
-  await step('W9.b', 'she is offline: the copy opens, and there may be changes', async () => {
+  await step('W9.b W32.e', 'she is offline: the copy opens, and there may be changes', async () => {
     await leah.reload();
     await expect(leah.locator('.net')).toContainText('there may be changes');
     await expect(leah.locator('.songs li')).toHaveCount(2);
@@ -199,7 +199,7 @@ test('A PDF: missing pages, not for guests, marks, another order', async ({ brow
   });
   const grace = await w.ipad(browser, 'Grace', 'Keys');
   await openSet(grace, 'With a PDF');
-  await step('W10.e W35.b', 'the PDF is not for guests, unless Grace says so', async () => {
+  await step('W10.e W10.b W35.b', 'the PDF is not for guests, unless Grace says so', async () => {
     await more(grace, 'Give this set to a guest');
     const code = (await grace.locator('[data-code]').textContent())!;
     const nia = await anon(browser, PHONE);
@@ -349,7 +349,9 @@ test('W21 Before the doors open: does every iPad follow?', async ({ browser }) =
   await step('W21.f W32.a', 'one that hears the hub only is named, and says it itself', async () => {
     await strip(vic).locator('[data-crew]').click();
     const list = vic.getByRole('dialog', { name: 'The band’s iPads' });
-    await expect(list.locator('[data-person="Tom"]')).toContainText('through the hub only');
+    await expect(list.locator('[data-person="Tom"]', { hasText: 'follows' })).toContainText(
+      'through the hub only',
+    );
     await expect(list.locator('[data-person="Leah"]')).toContainText('Guitar', { ignoreCase: true });
     await expect(list.getByRole('button', { name: 'An iPad hears nobody…' })).toBeVisible();
     await shot(vic, 'W21.f');
@@ -537,7 +539,7 @@ test('W17.a the place of a note is gone; W32.g no chords; W29.e no Wi-Fi', async
     await ben.context().setOffline(true);
     await expect(pill(ben)).toContainText('Not following', { timeout: 20_000 });
     await ben.locator('nav[aria-label=Order]').getByRole('button', { name: 'Verse 2' }).click();
-    await expect(nowIn(ben)).toContainText('Though Satan');
+    await expect(nowIn(ben)).toContainText('Verse 2');
     await shot(ben, 'W29.e');
     await ben.context().setOffline(false);
   });

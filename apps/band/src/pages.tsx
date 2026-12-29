@@ -22,6 +22,7 @@ import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } fr
 import type { Go } from './App.tsx';
 import { labelOf, notesAt, type Open } from './Chart.tsx';
 import { keyOf, Lines } from './Lines.tsx';
+import { type Notes, notesNow, notesOff, notesOn } from './notify.ts';
 import { Qr, Scan } from './qr.tsx';
 import { NET } from './SetPage.tsx';
 import { Instruments, LinkByCode, MyChart, NAMES } from './sheets.tsx';
@@ -501,6 +502,12 @@ const lit = (at: number | undefined) => !!at && Date.now() - at < 8000;
 export function Crew(p: { plan: BandPlan; onBack: () => void }) {
   const b = useBand();
   const { got, error } = useAsk<BandDevice[]>(BAND_ROUTES.devices);
+  const [, redraw] = useState(0);
+  // Nobody says that a device is silent.
+  useEffect(() => {
+    const t = setInterval(() => redraw((n) => n + 1), 2000);
+    return () => clearInterval(t);
+  }, []);
   const here = [...(b.talk?.room.crew.values() ?? [])].filter((h) => Date.now() - h.heard < 10_000);
   const run = b.runOf(p.plan.id);
   const last = run && b.talk?.room.changesOf(run.run ?? p.plan.id).at(-1);
@@ -944,6 +951,7 @@ export function More(p: { plan: BandPlan | undefined; go: Go; onBack: () => void
           item('An iPad of the church', 'The next set, without a person’s sign-in', () => p.go('shared'))}
         {!guest &&
           item('What was tried', 'Keys and orders of practice: keep them, or not', () => p.go('tried'))}
+        {!guest && <Notify />}
         {!guest && p.plan && item('Print', 'The set or one song, for any instrument', () => p.go('paper'))}
         {(guest || !!localStorage.getItem(LENT) || b.me?.shared) &&
           item('Give it back', 'Removes everything from this device', () => {
@@ -959,6 +967,42 @@ export function More(p: { plan: BandPlan | undefined; go: Go; onBack: () => void
           })}
       </ul>
     </Page>
+  );
+}
+/** One for "ready" and one for "Tell the band"; the band's own chat says the same (NEWS-5). */
+function Notify() {
+  const [is, setIs] = useState<Notes>();
+  const [error, setError] = useState('');
+  useEffect(() => void notesNow().then(setIs), []);
+  const turn = (f: () => Promise<Notes>) => {
+    setError('');
+    f().then(setIs, (e) => setError(failText(e)));
+  };
+  if (!is || (is === 'no' && !isIpad())) return null;
+  return (
+    <li data-notify={is}>
+      <div>
+        <strong>Notifications</strong>
+        <small>
+          {error ||
+            (is === 'no'
+              ? 'An iPad has them only for ordo from the Home Screen'
+              : is === 'refused'
+                ? 'Not allowed here. The settings of this device can allow them again'
+                : 'When a set is ready, and when something in it changed')}
+        </small>
+      </div>
+      {(is === 'on' || is === 'off') && (
+        <button
+          type="button"
+          className="bt"
+          aria-label={is === 'on' ? 'No notifications' : 'Allow notifications'}
+          onClick={() => turn(is === 'on' ? notesOff : notesOn)}
+        >
+          {is === 'on' ? 'Turn off' : 'Allow'}
+        </button>
+      )}
+    </li>
   );
 }
 export const Mine = (p: { onBack: () => void }) => (

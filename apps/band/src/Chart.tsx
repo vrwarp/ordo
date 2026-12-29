@@ -320,7 +320,9 @@ function OneSong(p: {
   });
   const [last, setLast] = useState<number>();
   const pos = withWho?.pos;
-  const hereNow = pos?.item === s.item;
+  // Where the band was when it was last heard is not where it is: adrift, the own place is the only one there is.
+  const hereNow = !adrift && pos?.item === s.item;
+  const own = !withWho || adrift;
   const bandAt = hereNow && pos ? placeFor(pos, s) : undefined;
   const outside =
     hereNow && pos?.section && !s.steps.some((x) => x.section === pos.section) ? pos.section : undefined;
@@ -674,9 +676,9 @@ function OneSong(p: {
             // biome-ignore lint/suspicious/noArrayIndexKey: a place of the order is known by its number
             key={i}
             className={[
-              i === at && !withWho && 'on',
+              i === at && own && 'on',
               i === bandAt && 'on',
-              i === at && withWho && i !== bandAt && 'mine',
+              i === at && !own && i !== bandAt && 'mine',
               newSteps.has(i) && 'new',
             ]
               .filter(Boolean)
@@ -790,7 +792,7 @@ function OneSong(p: {
                   key={i}
                   data-step={i}
                   data-section={sec.id}
-                  className={nowHere ? 'now' : !withWho && i === at ? 'now' : ''}
+                  className={nowHere || (own && i === at) ? 'now' : ''}
                 >
                   <button type="button" className="h" onClick={() => setSheet({ note: i })}>
                     {sec.label}

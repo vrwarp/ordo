@@ -83,6 +83,7 @@ export type BandSay = BandWord extends infer W
 const KEPT_MS = 12 * 3600_000;
 const CHANGES_MOST = 500;
 const GOS_MOST = 40;
+const AGAIN_MS = 60_000;
 const SEEN_MOST = 4000;
 /** A computer that runs the same service and is this much later counts, though it has counted fewer steps. */
 const LATER_MS = 5000;
@@ -146,7 +147,9 @@ export class BandRoom {
 
   private keep(w: BandWord, now: number): void {
     const was = this.crew.get(w.dev);
-    if (was) was.heard = now;
+    // One that comes late, with all that was said before, does not make its device be there.
+    const heard = now - Math.max(0, this.clock - w.c);
+    if (was) was.heard = Math.max(was.heard, heard);
     switch (w.k) {
       case 'lead':
       case 'stop':
@@ -179,7 +182,11 @@ export class BandRoom {
           return;
         }
         const touchedAt = w.touched ? now : was?.touchedAt;
-        this.crew.set(w.dev, { ...w, heard: now, ...(touchedAt ? { touchedAt } : {}) });
+        this.crew.set(w.dev, {
+          ...w,
+          heard: Math.max(heard, was?.heard ?? heard),
+          ...(touchedAt ? { touchedAt } : {}),
+        });
         return;
       }
       default:
@@ -196,6 +203,18 @@ export class BandRoom {
       ...this.took.values(),
       ...[...this.crew.values()].map(({ heard: _h, touchedAt: _t, ...w }) => w),
     ];
+  }
+
+  /**
+   * What matters of the last minute, to be said again: a word that was under way as a link broke is lost otherwise, and
+   * whoever has it knows it by its id.
+   */
+  recent(): BandWord[] {
+    const since = this.clock - AGAIN_MS;
+    const go = this.lead?.k === 'lead' ? this.placeOf(this.lead) : undefined;
+    return [this.lead, go, this.next, ...this.changes.values(), ...this.took.values()].filter(
+      (w) => w !== undefined && w.c >= since,
+    ) as BandWord[];
   }
 
   tidy(now = Date.now()): void {
@@ -256,13 +275,17 @@ export class BandRoom {
     return { ...s, changed: merged(open) };
   }
 
-  private ledNow(at: number): BandLive | undefined {
-    const l = this.lead;
-    if (l?.k !== 'lead') return undefined;
+  private placeOf(l: Of<'lead'>): Of<'go'> | undefined {
     let pos: Of<'go'> | undefined;
     // What somebody still said who had been relieved does not count.
     for (const g of this.gos.values())
       if (g.run === l.run && (g.dev === l.dev || g.c < l.c)) pos = newest(pos, g);
+    return pos;
+  }
+  private ledNow(at: number): BandLive | undefined {
+    const l = this.lead;
+    if (l?.k !== 'lead') return undefined;
+    const pos = this.placeOf(l);
     const heard = this.crew.get(l.dev)?.heard;
     return {
       from: 'lead',

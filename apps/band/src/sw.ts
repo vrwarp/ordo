@@ -35,11 +35,16 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let m = {};
   try { m = e.data.json(); } catch {}
-  e.waitUntil(self.registration.showNotification(m.title || 'ordo', { body: m.body || '', data: m.url || scope, tag: m.tag }));
+  e.waitUntil(self.registration.showNotification(m.title || 'ordo', { body: m.body || '', data: new URL(m.url || '', scope).href, tag: m.tag }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((ws) => ws[0] ? ws[0].focus() : self.clients.openWindow(e.notification.data || scope)));
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((ws) => {
+    const w = ws.find((x) => x.url.startsWith(scope));
+    if (!w) return self.clients.openWindow(e.notification.data);
+    w.postMessage({ open: e.notification.data });
+    return w.focus();
+  }));
 });
 `;
 }

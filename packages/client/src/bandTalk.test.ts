@@ -172,6 +172,23 @@ describe('the band talks over the hub and from device to device', () => {
     expect(hub.words.filter((w) => w.k === 'lead')).toHaveLength(1);
   });
 
+  it('says the last minute again: a word that a link lost comes all the same', async () => {
+    const [ben, grace] = [talk('ben_'), talk('grace')];
+    await wait(4000);
+    await wait(4000);
+    hub.down();
+    grace.say({ k: 'lead', plan: 'p', run: 'r' });
+    await wait();
+    const was = FakeChannel.prototype.send;
+    FakeChannel.prototype.send = () => {};
+    grace.say({ k: 'go', run: 'r', item: 'i2', at: 0 });
+    await wait();
+    FakeChannel.prototype.send = was;
+    expect(said(ben).pos).toBeUndefined();
+    await wait(4000);
+    expect(said(ben).pos?.item).toBe('i2');
+  });
+
   it('lets one without the hub hear through another, and hears each word once', async () => {
     const heard: BandWord[] = [];
     const [ben, grace] = [talk('ben_'), talk('grace', { onHeard: (w) => heard.push(...w) })];

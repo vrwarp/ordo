@@ -34,6 +34,7 @@ export type HubConfig = {
   appsDir: string;
   /** Optional `operate[:edit]` PINs for unattended dev/test setup. */
   devPin?: string;
+  pushTest?: string;
   /** People's accounts (design/34); off: PINs only. */
   accounts: AccountsConfig;
   /** Roots a `POST /import/pro7 { path }` may read from. */
@@ -427,6 +428,9 @@ export function loadConfig(
     allowedHosts: parseCidrList(env.ORDO_ALLOWED_HOSTS).map((h) => h.toLowerCase()),
     appsDir: resolve(env.ORDO_APPS_DIR ?? defaultAppsDir()),
     devPin: env.ORDO_DEV_PIN || undefined,
+    // Where the tests' pretend push service is, on a hub for this computer alone.
+    pushTest:
+      (env.ORDO_DOMAIN ?? 'localhost').toLowerCase() === 'localhost' ? env.ORDO_PUSH_TEST_URL : undefined,
     accounts: accountsConfig(env),
     importRoots: (env.ORDO_IMPORT_ROOTS
       ? env.ORDO_IMPORT_ROOTS.split(':')

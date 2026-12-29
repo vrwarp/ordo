@@ -127,10 +127,15 @@ export class BandWeek {
     this.url = `http://op.localhost:${hub.port}`;
   }
 
-  static async start(browser: Browser, port: number, googlePort: number): Promise<BandWeek> {
+  static async start(
+    browser: Browser,
+    port: number,
+    googlePort: number,
+    env: Record<string, string> = {},
+  ): Promise<BandWeek> {
     const google = await startPretendGoogle(googlePort);
     const hub = HubProcess.fresh(port);
-    Object.assign(hub.env, google.env, { ORDO_ADMIN_EMAILS: 'vic@example.org' });
+    Object.assign(hub.env, google.env, env, { ORDO_ADMIN_EMAILS: 'vic@example.org' });
     await hub.start();
     const w = new BandWeek(hub, google as never);
     w.admin = await w.signedIn(browser, 'Vic', BOOTH);

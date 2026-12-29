@@ -26,6 +26,7 @@ import {
   API_PREFIX,
   BAND_ROUTES,
   BandCodeBody,
+  BandPushBody,
   type BandCodeMade,
   BandLeftPut,
   type BandPaper,
@@ -37,6 +38,7 @@ import {
 } from '@ordo/protocol';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { mayPushTo, sendPush } from './push.ts';
 import { BAND_COOKIE, type BandCaller, bandCaller, member } from './bandcaller.ts';
 import { cookieOpts, OPEN_BODY_LIMIT } from './booth.ts';
 import { cookieName } from './cookies.ts';
@@ -57,6 +59,8 @@ const OLD_PLANS_MS = 45 * DAY;
 const TURN_MS = 8;
 const SPARE_MS = 10 * 60_000;
 const SPARE_DAY_MS = 12 * 3600_000;
+/** What was told longer ago is no news: a hub that was off, a plan from a backup. */
+const TOLD_NEWS_MS = 10 * 60_000;
 const SHARED_MS = 400 * DAY;
 const PDF_MAX_BYTES = 100 * 1024 * 1024;
 
@@ -419,6 +423,53 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
     },
     { bodyLimit: OPEN_BODY_LIMIT },
   );
+
+  // ---- notifications, for whoever wants them (NEWS-5) ----
+  const mustPush = (endpoint: string) => {
+    if (!mayPushTo(endpoint, ctx.cfg.pushTest))
+      throw badRequest('Not the address of a push service', 'invalid');
+  };
+  route('GET', BAND_ROUTES.push, 'public', 'view', 'link', async (req) => {
+    member(caller(req));
+    return { key: band.pushKeys().publicKey };
+  });
+  route('POST', BAND_ROUTES.push, 'public', 'view', 'link', async (req, reply) => {
+    const c = member(caller(req));
+    const b = validate(BandPushBody, req.body);
+    if (b.sub) mustPush(b.sub.endpoint);
+    band.setPush(b.device, c.person, b.sub);
+    return reply.code(204).send();
+  });
+  /** The last word to the band of each plan that was passed on, by its time. */
+  const passed = new Map<string, string>();
+  const tellAll = async (p: Playlist) => {
+    const at = p.band?.told?.at;
+    // One that was told before this hub began, or was copied along with a plan, is no news.
+    if (!p.band?.ready || !at || passed.get(p.id) === at || Date.now() - Date.parse(at) > TOLD_NEWS_MS)
+      return;
+    passed.set(p.id, at);
+    const to = band.pushes();
+    if (!to.length) return;
+    const first = p.band.ready.at === at;
+    const n = p.band.told!.songs.length;
+    const message = {
+      title: first ? `${p.name} is ready` : `${p.name} has changed`,
+      body: first ? `${n} ${n === 1 ? 'song' : 'songs'}` : 'What is new stands at the top of the set',
+      url: `#set=${p.id}`,
+      tag: p.id,
+    };
+    const o = {
+      keys: band.pushKeys(),
+      contact: `https://${ctx.cfg.domain}`,
+      ...(ctx.cfg.pushTest ? { also: ctx.cfg.pushTest } : {}),
+    };
+    for (const { device, sub } of to)
+      if ((await sendPush(o, sub, message)) === 'gone') band.setPush(device, undefined, null);
+  };
+  lib.onChange((changes) => {
+    for (const c of changes)
+      if (c.kind === 'playlist' && !c.deleted && c.entity) void tellAll(c.entity as Playlist).catch(() => {});
+  });
 
   // ---- devices ----
   route('GET', BAND_ROUTES.devices, 'public', 'view', 'link', async (req) => {

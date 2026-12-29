@@ -6,10 +6,19 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { BandDoc, BandPut, BandRecord, LastPlayed } from '@ordo/domain';
 import { putDoc, Room } from '@ordo/domain';
-import type { BandCode, BandCodeBody, BandDevice, BandHas, BandLeft, BandPlayedRow } from '@ordo/protocol';
+import type {
+  BandCode,
+  BandCodeBody,
+  BandDevice,
+  BandHas,
+  BandLeft,
+  BandPlayedRow,
+  PushSub,
+} from '@ordo/protocol';
 import { z } from 'zod';
 import { type DB, writeTx } from './db.ts';
 import { gone, HttpError } from './errors.ts';
+import { newPushKeys, type PushKeys } from './push.ts';
 
 const DAY = 86_400_000;
 /** A document that was taken back is told to every device for so long. */
@@ -21,6 +30,7 @@ const RECORD_KEPT_MS = 365 * DAY;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const SEQ = 'band_seq';
 const KEY = 'band_key';
+const PUSH = 'band_push';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const letters = (n: number) => [...randomBytes(n)].map((b) => LETTERS[b & 31]).join('');
@@ -155,6 +165,7 @@ export class BandStore {
   personGone(id: string): void {
     this.db.prepare(`DELETE FROM band_docs WHERE owner = ?`).run(id);
     this.db.prepare(`UPDATE band_devices SET gone = 1 WHERE person = ?`).run(id);
+    this.db.prepare(`DELETE FROM band_push WHERE person = ?`).run(id);
     this.newKey();
   }
 
@@ -402,7 +413,34 @@ export class BandStore {
       has: JSON.parse(r.state) as BandHas[],
     }));
   }
+  // ---- notifications (NEWS-5) ----
+  pushKeys(): PushKeys {
+    const r = this.db.prepare(`SELECT value FROM meta WHERE key = '${PUSH}'`).get() as
+      | { value: string }
+      | undefined;
+    if (r) return JSON.parse(r.value) as PushKeys;
+    this.db
+      .prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('${PUSH}', ?)`)
+      .run(JSON.stringify(newPushKeys()));
+    return this.pushKeys();
+  }
+  setPush(device: string, person: string | undefined, sub: PushSub | null): void {
+    if (sub)
+      this.db
+        .prepare(`INSERT OR REPLACE INTO band_push (device, person, json) VALUES (?, ?, ?)`)
+        .run(device, person ?? null, JSON.stringify(sub));
+    else this.db.prepare(`DELETE FROM band_push WHERE device = ?`).run(device);
+  }
+  pushes(): { device: string; sub: PushSub }[] {
+    const rows = this.db.prepare(`SELECT device, json FROM band_push`).all() as {
+      device: string;
+      json: string;
+    }[];
+    return rows.map((r) => ({ device: r.device, sub: JSON.parse(r.json) as PushSub }));
+  }
+
   endDevice(id: string): void {
+    this.setPush(id, undefined, null);
     if (!this.db.prepare(`UPDATE band_devices SET gone = 1 WHERE id = ?`).run(id).changes)
       throw gone('device');
     this.newKey();
@@ -412,6 +450,7 @@ export class BandStore {
     this.db.prepare(`DELETE FROM band_docs WHERE gone = 1 AND at < ?`).run(now - GONE_KEPT_MS);
     this.db.prepare(`DELETE FROM band_records WHERE at < ?`).run(now - RECORD_KEPT_MS);
     this.db.prepare(`DELETE FROM band_devices WHERE last < ?`).run(now - RECORD_KEPT_MS);
+    this.db.prepare(`DELETE FROM band_push WHERE device NOT IN (SELECT id FROM band_devices)`).run();
   }
 }
 

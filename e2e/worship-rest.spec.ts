@@ -23,14 +23,22 @@ import {
 } from './bandweek.ts';
 import { closeContextsAfterEach } from './contexts.ts';
 import { portOf } from './ports.ts';
+import { startPretendPush } from './pushservice.ts';
 
 /** What is left of docs/prd/15: two languages, one chart in two hands, paper that is old, a newer PDF, a practice nobody ended. */
 closeContextsAfterEach(test);
 let w: BandWeek;
+let service: Awaited<ReturnType<typeof startPretendPush>>;
 test.beforeAll(async ({ browser }) => {
-  w = await BandWeek.start(browser, portOf('worship-rest', 0), portOf('worship-rest', 1));
+  service = await startPretendPush(portOf('worship-rest', 2));
+  w = await BandWeek.start(browser, portOf('worship-rest', 0), portOf('worship-rest', 1), {
+    ORDO_PUSH_TEST_URL: service.url,
+  });
 });
-test.afterAll(() => w?.stop());
+test.afterAll(async () => {
+  await w?.stop();
+  await service?.close();
+});
 test.afterEach(() => w.quiet());
 
 const more = async (page: Page, what: string) => {
@@ -141,6 +149,9 @@ test('W5 Who may do what; W9 a mistake that nobody saw', async ({ browser }) => 
     async () => {
       const leah = await w.ipad(browser, 'Leah');
       await openSet(leah, 'Sunday');
+      // What earlier tests changed.
+      const seen = leah.getByRole('button', { name: 'I have seen it' });
+      if (await seen.isVisible()) await seen.click();
       await leah.context().setOffline(true);
       const now = async () => w.ask<{ items: { id: string }[] }>(w.admin, 'GET', `playlists/${plan.id}`);
       const item = (await now()).items[0]!.id;
@@ -329,6 +340,10 @@ test('W10 A late service; W35 somebody leaves the band', async ({ browser }) => 
   const plan = await w.plan('Evening', ['well', 'fount']);
   const grace = await w.ipad(browser, 'Grace', 'Keys');
   await openSet(grace, 'Evening');
+  const leah = await w.ipad(browser, 'Leah');
+  await openSet(leah, 'Evening');
+  await leah.waitForTimeout(1500);
+  await leah.context().close();
   await more(grace, 'Give this set to a guest');
   const code = (await grace.locator('[data-code]').textContent())!;
   const nia = await (await w.context(browser)).newPage();
@@ -349,6 +364,27 @@ test('W10 A late service; W35 somebody leaves the band', async ({ browser }) => 
     await nia.reload();
     await expect(nia.locator('.songs li')).toHaveCount(0, { timeout: 20_000 });
   });
+  await step(
+    'W35.a W6.b',
+    'an iPad that is not seen any more: since when, and nothing of who read what',
+    async () => {
+      const db = new DatabaseSync(join(w.hub.dataDir, 'ordo.db'));
+      db.exec(`PRAGMA busy_timeout = 5000; UPDATE band_devices SET last = ${Date.now() - 9 * 86_400_000} WHERE person IS NOT NULL
+      AND person IN (SELECT id FROM users WHERE name = 'Leah')`);
+      db.close();
+      await grace.getByRole('button', { name: '‹ Back' }).click();
+      if (!(await grace.locator('.set').isVisible()))
+        await grace.getByRole('button', { name: '‹ Back' }).click();
+      await more(grace, 'Who has it');
+      const lost = grace.locator('.checks li', { hasText: 'Leah' });
+      await expect(lost).toHaveCount(1);
+      await expect(lost).not.toContainText('Here now');
+      // Whoever never opened the set is not on the list.
+      await expect(grace.locator('.checks li', { hasText: 'Grace' }).first()).toContainText('Here now');
+      await expect(grace.locator('.checks li', { hasText: 'Ruth' })).toHaveCount(0);
+      await shot(grace, 'W6.b');
+    },
+  );
   await step('W35.d', 'she leaves: her plans stay with the church', async () => {
     const ruth = await w.signedIn(browser, 'Leaver', BOOTH, 'prepare');
     const hers = await w.ask<{ id: string }>(ruth, 'POST', 'playlists', {
@@ -370,5 +406,102 @@ test('W10 A late service; W35 somebody leaves the band', async ({ browser }) => 
     await expect(grace.locator('.songs li')).toHaveCount(2);
     await shot(grace, 'W35.d');
     expect(hers.id).toBeTruthy();
+  });
+});
+
+test('W6 A notification for whoever wants one', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const plan = await w.plan('Sunday', ['well', 'grace'], { serviceDate: dayOf(4) });
+  const ctx = await w.context(browser);
+  // This browser has no service of its own to ask: it answers as Safari would after "Allow".
+  await ctx.addInitScript((sub) => {
+    let now: object | null = null;
+    Object.defineProperty(Notification, 'permission', { get: () => (now ? 'granted' : 'default') });
+    Notification.requestPermission = async () => 'granted';
+    const made = { toJSON: () => sub, unsubscribe: async () => ((now = null), true) };
+    PushManager.prototype.getSubscription = async () => now as never;
+    PushManager.prototype.subscribe = async () => (now = made) as never;
+  }, service.sub);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(15_000);
+  w.google.person = { sub: 'sub-Leah', email: 'leah@example.org', name: 'Leah' };
+  await page.goto(`${w.url}/band/`);
+  await page.getByRole('link', { name: 'Sign in' }).click();
+  await page.locator('[data-google]').click();
+  await expect(page.locator('.set')).toBeVisible({ timeout: 30_000 });
+  const vic = w.admin;
+  await step('W6.4', 'she allows it, and hears that the set is ready', async () => {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('button', { name: 'Allow notifications' }).click();
+    await expect(page.locator('[data-notify]')).toHaveAttribute('data-notify', 'on');
+    await shot(page, 'W6.4');
+    await vic.goto(`${w.url}/#/playlists/${plan.id}`);
+    await button(vic, 'Ready for the band').click();
+    await expect.poll(() => service.got.map((m) => m.title)).toEqual(['Sunday is ready']);
+    expect(service.got[0]).toMatchObject({ body: '2 songs', url: `#set=${plan.id}` });
+  });
+  await step('W6.d', 'without them the message for the chat is the same as ever', async () => {
+    await expect(vic.locator('[data-chat-message]')).toContainText('ordo sends nothing by itself');
+    await shot(vic, 'W6.d');
+    await page.getByRole('button', { name: 'No notifications' }).click();
+    await expect(page.locator('[data-notify]')).toHaveAttribute('data-notify', 'off');
+  });
+});
+
+test('W7.h No room; W17.d no keyboard; W19.k a new version; W24.f a message', async ({ browser }) => {
+  test.setTimeout(150_000);
+  await w.plan('Today', ['well', 'grace']);
+  const leah = await w.ipad(browser, 'Leah');
+  await openSet(leah, 'Today');
+  await step('W24.f', 'a web app cannot prevent it: "Do Not Disturb" is on the morning’s list', async () => {
+    await leah.getByRole('button', { name: /Am I ready/ }).click();
+    await leah.getByLabel('Do Not Disturb').check();
+    await shot(leah, 'W24.f');
+    await leah.getByRole('button', { name: '‹ Back' }).click();
+  });
+  await step('W17.d', 'a pedal hides the keyboard: the usual words need none, and it says so', async () => {
+    await openSong(leah, 'It Is Well');
+    await chart(leah)
+      .locator('section')
+      .getByRole('button', { name: /^Verse 1/ })
+      .first()
+      .click();
+    const sheet = leah.locator('dialog.sheet');
+    await sheet.getByRole('button', { name: 'Type …' }).click();
+    await expect(sheet).toContainText('A pedal counts as one, and the iPad hides its own');
+    await shot(leah, 'W17.d');
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+    await leah.getByRole('button', { name: '☰ Set' }).click();
+  });
+  await step('W19.k', 'a new version overnight waits until she wants it', async () => {
+    await leah.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    await leah.reload();
+    await expect(leah.locator('.set')).toBeVisible();
+    // Another address is another worker to the browser, as one with other contents is.
+    await leah.evaluate(() =>
+      navigator.serviceWorker.register('./sw.js?newer', { scope: './' }).then(() => undefined),
+    );
+    await leah.getByRole('button', { name: /Am I ready/ }).click();
+    await expect(leah.locator('.checks')).toContainText('A new version of');
+    await expect(leah.locator('.checks')).toContainText('It waits until you want it');
+    await shot(leah, 'W19.k');
+    await Promise.all([leah.waitForEvent('load'), leah.getByRole('button', { name: 'Load it' }).click()]);
+    await expect(leah.locator('.set')).toBeVisible();
+  });
+  await step('W7.h', 'no room on the iPad: it says so, and what is open goes on', async () => {
+    await leah.addInitScript(() => {
+      IDBObjectStore.prototype.put = () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      };
+    });
+    await leah.reload();
+    await w.plan('One more', ['fount'], { serviceDate: dayOf(1) });
+    await expect(leah.locator('body')).toContainText('This iPad has no room for the charts', {
+      timeout: 20_000,
+    });
+    await openSet(leah, 'One more');
+    await openSong(leah, 'Come, Thou Fount');
+    await expect(chart(leah)).toContainText('Verse 1');
+    await shot(leah, 'W7.h');
   });
 });

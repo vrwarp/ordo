@@ -385,7 +385,7 @@ test('W31 The second service; W33 keep what we learned; W34 report the songs', a
     expect(song.meta.variants).toEqual([{ name: 'Jo', key: 'A' }]);
     await list.getByRole('button', { name: 'Close' }).first().click();
   });
-  await step('W34.0 W34.a', 'the songs of a time, those without a number first', async () => {
+  await step('W34.0 W34.a W34.c', 'the songs of a time, those without a number first', async () => {
     await vic
       .getByRole('button', { name: /Past services/ })
       .first()

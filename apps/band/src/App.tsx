@@ -64,7 +64,16 @@ export function App() {
     };
     read();
     addEventListener('hashchange', read);
-    return () => removeEventListener('hashchange', read);
+    // A notification was touched while ordo is open (NEWS-5).
+    const told = (e: MessageEvent) => {
+      const to = (e.data as { open?: string } | null)?.open;
+      if (to) location.hash = new URL(to).hash;
+    };
+    navigator.serviceWorker?.addEventListener('message', told);
+    return () => {
+      removeEventListener('hashchange', read);
+      navigator.serviceWorker?.removeEventListener('message', told);
+    };
   }, []);
   // Where one was, after a crash or a look at something else (TURN-6).
   const ready = b.ready;

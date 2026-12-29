@@ -609,9 +609,9 @@ export const PORT_TABLE = {
   },
   'worship-rest': {
     offset: 149,
-    count: 2,
+    count: 3,
     spec: 'worship-rest.spec.ts',
-    what: '0 hub, 1 the pretend Google',
+    what: '0 hub, 1 the pretend Google, 2 the pretend push service',
   },
   'guest-decks': { offset: 767, count: 1, spec: 'guest-decks.spec.ts', what: 'hub' },
 } as const satisfies Record<string, Row>;
