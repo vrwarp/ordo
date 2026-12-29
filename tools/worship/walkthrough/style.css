@@ -131,7 +131,7 @@ button {
 .ipad.pc {
   /* As much room as an iPad, so that nothing below moves. */
   aspect-ratio: 1280 / 800;
-  margin-block: calc(12px + 3.5%);
+  margin-block: calc(18px + 3.5%);
   border-radius: 8px;
   box-shadow:
     0 0 0 7px #2b2b30,
