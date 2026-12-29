@@ -1,11 +1,12 @@
-import type { Presentation } from '@ordo/domain';
+import { fileUrl } from '@ordo/client';
+import { firstText, type Presentation } from '@ordo/domain';
 import { lazy, memo, Suspense, useMemo, useState } from 'react';
 import { useLiveIds, useMediaLookup } from '../../hooks.ts';
 import { type MessageKey, t } from '../../i18n/index.ts';
 import { accessTo } from '../../lib/access.ts';
 import { foundLine } from '../../lib/search.ts';
 import { useSearch } from '../../services/search.ts';
-import { stillHash, useThumb } from '../../services/thumbs.ts';
+import { tileHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { looksOnly, useSession } from '../../state/session.ts';
@@ -40,27 +41,21 @@ function rowMeta(p: Presentation, owner: string | undefined): string {
   return [kind, p.meta.author, owner && t('library.owner', { name: owner })].filter(Boolean).join(' · ');
 }
 
+/** Lightweight 16:9 preview thumbnail (never spawns thumb.worker on first load). */
 const LibThumb = memo(function LibThumb({ p }: { p: Presentation }) {
   const media = useMediaLookup();
   const slide = p.sections.flatMap((s) => s.slides)[0];
   const bg = slide?.backgroundMediaId ?? p.backgroundMediaId;
-  const url = useThumb(
-    slide,
-    {
-      isSong: p.kind === 'song',
-      presentationId: p.id,
-      media,
-      bg: bg ? stillHash(media(bg)) : undefined,
-      width: 160,
-    },
-    Boolean(slide),
-  );
+  const still = bg ? tileHash(media(bg)) : undefined;
+  const label = (slide ? firstText(slide) : undefined)?.split('\n')[0]?.trim() || p.title;
   return (
     <span
-      className="compact-tile"
+      className={`compact-tile compact-plan-tile band-${p.kind === 'song' ? 'song' : 'deck'}`}
       aria-hidden="true"
-      style={url ? { backgroundImage: `url("${url}")` } : undefined}
-    />
+      style={still ? { backgroundImage: `url("${fileUrl(still)}")` } : undefined}
+    >
+      {!still && <span className="compact-plan-tile-fallback">{label}</span>}
+    </span>
   );
 });
 

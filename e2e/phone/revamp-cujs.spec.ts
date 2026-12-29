@@ -279,7 +279,7 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
     const awakeSwitch = p.locator('[data-more-prefs]').getByRole('switch', { name: /Keep screen awake/ });
     await awakeSwitch.tap();
     await expect(awakeSwitch).toHaveAttribute('aria-checked', 'true');
-    await layoutChecks(p);
+    expect(await layoutChecks(p, 'More Hub')).toEqual([]);
 
     expect(await refusals()).toEqual([]);
   } finally {
