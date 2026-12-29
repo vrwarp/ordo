@@ -536,13 +536,16 @@ test_(
       });
     await expect.poll(shownWords).toContain('Quiet waters');
     await shot(info, page, 'The show has the new word.');
-    await endsShow(page);
     await t.v.internet.restore();
     await expect
       .poll(async () => JSON.stringify(await ask(page, 'GET', `presentations/${id}`).catch(() => '')), {
         timeout: 60_000,
       })
       .toContain('Quiet waters');
+    // What was saved is what the show has: there is nothing to update.
+    await pause(2000);
+    await expect(page.getByText('Deck changed')).toHaveCount(0);
+    await endsShow(page);
     await expect(page.locator('[data-hub-away]')).toHaveCount(0, { timeout: 40_000 });
   },
 );
