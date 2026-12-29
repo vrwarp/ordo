@@ -103,7 +103,9 @@ the limit is one that is never passed, not one that is tidied up after.
 **What the browser keeps besides.** Where the graphics chip draws, Chrome 90 keeps a copy of every decoded picture that was drawn in graphics
 memory, and closing the picture does not end it. Measured in a desktop Chrome 90: the endless deck took graphics memory from some 135 to 436 MB, slides
 without photos added next to nothing. So a decoded picture goes through WebGL once (`apps/cast/src/photo.ts`), which leaves one that is gone when it is
-closed: the same deck then stayed at some 240 MB, with the same colours. On the Ultra the deck then went on for 30 minutes where it had ended after 3 to 14 (§3), so this is likely what ended it so early. It was not all of it: a second run, without the look for room, ended by itself after 24 minutes. Graphics memory was one cause and not the only one, or it is not wholly dealt with. The TV did not hold 100 MB of new
+closed: the same deck then stayed at some 240 MB, with the same colours. On the Ultra the deck then went on for 30 minutes where it had ended after 3 to 14 (§3), so this is likely what ended it so early. It was not all of it: a second run, without the look for room, ended by itself after 24 minutes. Graphics memory was one cause and not the only one, or it is not wholly dealt with.
+Both runs were with the photo taken from the WebGL canvas itself. In the desktop Chrome 90 that kept four more buffers the size of a photo, so the photo
+now leaves over a plain canvas: the deck's pictures took 126 MB of graphics memory before and 65 to 86 after. The Ultra has not run that yet. The TV did not hold 100 MB of new
 pictures after those 30 minutes, though it had held 133 just started: the 96 MB may be more than there is late in a show.
 
 The budget is a class of its own without a browser in it, so that its rules are tested as such: never over the limit, in any order of asking.
