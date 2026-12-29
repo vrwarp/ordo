@@ -25,9 +25,12 @@ import { DEFAULT_KEYMAP } from '@ordo/domain/defaults.ts';
 import {
   MIDI_CUES_MAX,
   macroOf,
+  timerOf,
   midiCueOf,
   type Pro7Config,
   type Pro7MacroUse,
+  type Pro7Timer,
+  type Pro7TimerUse,
   readPro7Config,
 } from './pro7-config.ts';
 import {
@@ -84,6 +87,8 @@ export type Pro7ImportResult = {
   macroUses: Pro7MacroUse[];
   /** Those that start or stop music without one. */
   musicUses: Pro7MusicUse[];
+  /** Those that start a timer without one. */
+  timerUses: Pro7TimerUse[];
   /** The playlists of the audio bin, when the import has it. */
   music?: Pro7Music[];
   /** The Configuration files of the import, when it has any. */
@@ -653,6 +658,7 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
   let silences = false;
   const midi: MidiCue[] = [];
   let clears = false;
+  let timer: Pro7Timer | undefined;
   for (const a of (cue.actions ?? []) as Msg[]) {
     if (a.isEnabled === false) continue;
     const kind = actionKind(a);
@@ -730,6 +736,11 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
       plays = musicOf(a) ?? plays;
       // Whether ordo starts it is known only with the playlist: the hub says so.
       if (plays) continue;
+    }
+    const counts = kind === 'ACTION_TYPE_TIMER' ? timerOf(a) : undefined;
+    if (counts && !timer) {
+      timer = counts;
+      continue;
     }
     // A MIDI command on the slide itself is the slide's own trigger.
     const cueOut = kind === 'ACTION_TYPE_COMMUNICATION' ? midiCueOf(a) : undefined;
@@ -886,6 +897,7 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
   const slide: Slide = { id: newId(), objects };
   if (clears && !backgroundMediaId) ctx.clearsBackground.add(slide);
   if (midi.length) slide.midi = { kind: 'cues', cues: midi };
+  if (timer) ctx.timers.push({ slideId: slide.id, timer });
   for (const m of macros) ctx.macros.push({ slideId: slide.id, ...m });
   if (plays || silences)
     ctx.music.push({
@@ -925,6 +937,7 @@ export type Pro7PresentationResult = {
   fonts: Pro7FontUse[];
   macroUses: Pro7MacroUse[];
   musicUses: Pro7MusicUse[];
+  timerUses: Pro7TimerUse[];
 };
 
 /** Map a decoded rv.data.Presentation to an ordo presentation. */
@@ -954,6 +967,7 @@ export function mapPresentation(
     clearsBackground: new WeakSet(),
     macros: [],
     music: [],
+    timers: [],
   };
   const cuesById = new Map<string, Msg>();
   for (const c of (doc.cues ?? []) as Msg[]) {
@@ -1122,6 +1136,7 @@ export function mapPresentation(
     fonts: ctx.fonts.list(),
     macroUses: ctx.macros.map((m) => ({ presentationId: presentation.id, ...m })),
     musicUses: ctx.music.map((m) => ({ presentationId: presentation.id, ...m })),
+    timerUses: ctx.timers.map((t) => ({ presentationId: presentation.id, ...t })),
   };
 }
 
@@ -1201,6 +1216,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
   const fonts = new FontUsage();
   const macroUses: Pro7MacroUse[] = [];
   const musicUses: Pro7MusicUse[] = [];
+  const timerUses: Pro7TimerUse[] = [];
   const music: Pro7Music[] = [];
   const paths = [...files.keys()].sort();
 
@@ -1256,6 +1272,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
       fonts.merge(result.fonts);
       macroUses.push(...result.macroUses);
       musicUses.push(...result.musicUses);
+      timerUses.push(...result.timerUses);
       refs.push({
         path,
         id: result.presentation.id,
@@ -1347,6 +1364,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
     fonts: fonts.list(),
     macroUses,
     musicUses,
+    timerUses,
     ...(music.length ? { music } : {}),
     ...(config ? { config } : {}),
   };

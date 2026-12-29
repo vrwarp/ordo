@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { PlaylistItem } from './schemas.ts';
-import { type StageTimer, stageTimerView, withStageTimerLike } from './stageTimer.ts';
+import {
+  STAGE_TIMER_COLORS,
+  type StageTimer,
+  stageTimerColor,
+  stageTimerView,
+  withStageTimerLike,
+} from './stageTimer.ts';
 
 const MIN = 60_000;
 const timer = (lengthMs: number, more: Partial<StageTimer> = {}): StageTimer => ({
@@ -44,6 +50,7 @@ describe('stageTimerView', () => {
     expect(stageTimerView(t, 9e9, 'UTC')).toEqual({
       text: '-01:00',
       tone: 'over',
+      leftMs: -60_000,
       running: false,
       waiting: false,
     });
@@ -84,4 +91,29 @@ describe('stageTimerView', () => {
     const up = { id: 'x', kind: 'timer', timer: { kind: 'elapsed' } } as const;
     expect(withStageTimerLike<PlaylistItem>(up)).toBe(up);
   });
+});
+
+it('takes the colours of the look for the time left, and red past zero where it has none', () => {
+  const [orange, red] = [
+    { r: 255, g: 128, b: 0, a: 1 },
+    { r: 200, g: 0, b: 0, a: 1 },
+  ];
+  const at = (leftMs: number, tone: 'normal' | 'warn' | 'over' = 'normal', waiting = false) => ({
+    leftMs,
+    tone,
+    waiting,
+  });
+  const own = [
+    { leftMs: 0, color: red },
+    { leftMs: 5000, color: orange },
+  ];
+  expect(stageTimerColor(at(6000, 'warn'), own)).toBeUndefined();
+  expect(stageTimerColor(at(5000), own)).toEqual(orange);
+  expect(stageTimerColor(at(0), own)).toEqual(red);
+  expect(stageTimerColor(at(-9000, 'over'), own)).toEqual(red);
+  expect(stageTimerColor(at(3000, 'normal', true), own)).toBeUndefined();
+  expect(stageTimerColor(at(6000, 'warn'), undefined)).toEqual(STAGE_TIMER_COLORS.warn);
+  expect(stageTimerColor(at(-1000, 'over'), [{ leftMs: -60_000, color: orange }])).toEqual(
+    STAGE_TIMER_COLORS.over,
+  );
 });

@@ -1,5 +1,6 @@
 import type { Slide } from '@ordo/domain';
 import type { FontUsage } from './font-usage.ts';
+import type { Pro7Timer } from './pro7-config.ts';
 import type { Pro7MusicRef } from './pro7-music.ts';
 
 export type ImportLogLevel = 'info' | 'warn' | 'error';
@@ -26,6 +27,8 @@ export interface Ctx {
   /** The macros this document's slides fire. */
   macros: { slideId: string; uuid: string; name: string }[];
   /** The slides of it that start or stop music. */
+  /** The slides of it that start a timer without a macro. */
+  timers: { slideId: string; timer: Pro7Timer }[];
   music: { slideId: string; plays?: Pro7MusicRef; clears?: true }[];
   /** 0.16.0 SO-3: keep labels, hot keys and group colours (`Pro7ImportOptions.keep`). */
   keep?: boolean;

@@ -1,4 +1,4 @@
-import type { Id, Look, PlaylistItem, StageTimerSpec, TimerSpec } from './schemas.ts';
+import type { Id, Look, PlaylistItem, Rgba, StageTimerSpec, TimerSpec } from './schemas.ts';
 import { formatDuration, nextTimeOfDay } from './time.ts';
 
 /** What a key, Stream Deck button or MIDI cue names the stage timer by (the `arg` of `timerStart|Stop|Reset`). */
@@ -36,7 +36,14 @@ export type StageTimer = {
 export type StageTimerTone = 'normal' | 'warn' | 'over';
 
 /** `waiting`: its whole length, before something starts it. */
-export type StageTimerView = { text: string; tone: StageTimerTone; running: boolean; waiting: boolean };
+export type StageTimerView = {
+  text: string;
+  tone: StageTimerTone;
+  /** What is left, in whole seconds; below zero past it. */
+  leftMs: number;
+  running: boolean;
+  waiting: boolean;
+};
 
 /** Whether it has not begun, or was set back to its whole length. */
 export const stageTimerWaits = (t: StageTimer): boolean => !t.running && t.elapsedMs === 0;
@@ -59,6 +66,7 @@ export function stageTimerView(t: StageTimer, now: number, timeZone: string): St
   return {
     text: left < 0 ? `-${formatDuration(-left * 1000)}` : formatDuration(left * 1000),
     tone: left < 0 ? 'over' : t.warn && left * 1000 <= warnFrom ? 'warn' : 'normal',
+    leftMs: left * 1000,
     running: t.running,
     waiting: stageTimerWaits(t),
   };
@@ -105,3 +113,14 @@ export const STAGE_TIMER_COLORS: Record<
   warn: { r: 255, g: 176, b: 32, a: 1 },
   over: { r: 255, g: 82, b: 82, a: 1 },
 };
+
+/** The colour of its digits: what the stage look says for the time left (`own`), else ordo's. Undefined: its box's. */
+export function stageTimerColor(
+  v: Pick<StageTimerView, 'tone' | 'leftMs' | 'waiting'>,
+  own: Look['layers']['props']['timerColors'],
+): Rgba | undefined {
+  if (!own?.length) return STAGE_TIMER_COLORS[v.tone];
+  if (v.waiting) return undefined;
+  const [now] = own.filter((c) => v.leftMs <= c.leftMs).sort((a, b) => a.leftMs - b.leftMs);
+  return now?.color ?? (v.tone === 'over' ? STAGE_TIMER_COLORS.over : undefined);
+}

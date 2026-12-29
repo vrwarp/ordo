@@ -1,12 +1,5 @@
 import { hubNow } from '@ordo/client';
-import {
-  parseStageNoteLine,
-  type PropBox,
-  rgbaCss,
-  STAGE_TIMER_COLORS,
-  type StageTimerTone,
-  type TextStyle,
-} from '@ordo/domain';
+import { parseStageNoteLine, type PropBox, rgbaCss, stageTimerColor, type TextStyle } from '@ordo/domain';
 import {
   type CSSProperties,
   Fragment,
@@ -25,7 +18,9 @@ import {
   MESSAGE_FADE_MS,
   reconcileMessages,
   type ShownMessage,
+  type StageLayout,
   type StageText,
+  type TimerDisplay,
   paragraphDirs,
   stageParagraphs,
   textCss,
@@ -240,9 +235,9 @@ export function NotesRegion(props: {
   );
 }
 
-/** The box in the colour of the speaker's timer: nothing else about it changes. */
-function toned(prop: PropBox, tone: StageTimerTone | undefined): PropBox {
-  const color = tone && STAGE_TIMER_COLORS[tone];
+/** The box in the colour of the stage timer: nothing else about it changes. */
+function toned(prop: PropBox, t: TimerDisplay, own: StageLayout['timerColors']): PropBox {
+  const color = t.tone && stageTimerColor({ tone: t.tone, leftMs: t.leftMs ?? 0, waiting: !!t.waiting }, own);
   return color ? { ...prop, color } : prop;
 }
 
@@ -420,7 +415,7 @@ export function App(props: { host: StageHost }) {
         ) : null}
         {layout.elapsed && elapsed ? (
           <PropText
-            prop={toned(layout.elapsed, elapsed.tone)}
+            prop={toned(layout.elapsed, elapsed, layout.timerColors)}
             className={
               elapsed.tone ? `stage-timer ${elapsed.tone}${elapsed.waiting ? ' waiting' : ''}` : 'elapsed'
             }
