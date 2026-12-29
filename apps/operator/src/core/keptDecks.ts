@@ -202,6 +202,7 @@ export class KeptDeckFiles {
       const had = this.saved[id]!;
       this.saved[id] = [...new Set([...had, ...files.map((f) => f.hash)])];
       await this.save();
+      let full = false;
       for (const f of [...lacks]) {
         if (off()) break;
         const came = (n: number) => {
@@ -210,11 +211,15 @@ export class KeptDeckFiles {
         };
         const ok = await this.d.get(f, came).then(
           () => true,
-          () => false,
+          (e: { name?: string } | undefined) => {
+            // What the browser said it has is a guess: here it says that there is no more.
+            full ||= e?.name === 'QuotaExceededError';
+            return false;
+          },
         );
         part = 0;
         if (ok) lacks.delete(f);
-        else if (!this.d.connected()) break;
+        else if (full || !this.d.connected()) break;
         if (!off()) tell('getting');
       }
       if (off()) {
@@ -222,10 +227,10 @@ export class KeptDeckFiles {
         if (!this.gone) await this.drop(files.map((f) => f.hash));
         return;
       }
-    }
-    if (lacks.size) {
-      this.lookSoon(AGAIN_MS);
-      return tell('missing');
+      if (lacks.size) {
+        this.lookSoon(AGAIN_MS);
+        return tell(full ? 'short' : 'missing');
+      }
     }
     // Its words too, or it would not open tomorrow.
     if (!this.wrote && this.value[id]?.state !== 'ready' && this.d.connected() && this.d.sure()) {

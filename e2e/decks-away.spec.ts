@@ -80,6 +80,12 @@ class Trip {
     this.l.context.setDefaultTimeout(20_000);
     await this.l.context.addInitScript(() => localStorage.setItem('ordo.test', '1'));
   }
+  /** What the browser happens to remember of pages it showed: nobody can count on it, and it would hide what is missing. */
+  async forgetPages(): Promise<void> {
+    const c = await this.l.context.newCDPSession(this.page);
+    await c.send('Network.clearBrowserCache');
+    await c.detach();
+  }
   async end(): Promise<void> {
     await this.v?.close();
     await this.google?.close();
@@ -105,6 +111,7 @@ class Trip {
     await this.l.signInKept('decks');
     await this.l.powerOff();
     await this.l.on();
+    this.l.strangers.length = 0;
     await this.ready();
     await this.page.goto(this.decks);
   }
@@ -113,11 +120,14 @@ const test_ = (name: string, k: number, run: (t: Trip, info: TestInfo) => Promis
   // biome-ignore lint/correctness/noEmptyPattern: Playwright wants the fixtures first
   test(name, async ({}, info) => {
     nth = 0;
-    const t = await new Trip(k).begin().catch((e) => {
-      throw e;
-    });
+    const t = await new Trip(k).begin();
     try {
       await run(t, info);
+    } catch (e) {
+      await t.page
+        .screenshot({ path: info.outputPath('where-it-stopped.png'), timeout: 5000 })
+        .catch(() => {});
+      throw e;
     } finally {
       await t.end();
     }
@@ -517,10 +527,8 @@ test_(
     await isPicture(page, DAWN);
     const shownWords = () =>
       page.evaluate(() => {
-        const s = (
-          window as unknown as { __ordo?: { live?(): { state: { resolved?: unknown } } } }
-        ).__ordo?.live?.();
-        return JSON.stringify(s?.state.resolved ?? null);
+        const o = (window as unknown as { __ordo: { state(): { resolved?: unknown } } }).__ordo;
+        return JSON.stringify(o.state().resolved ?? null);
       });
     await expect.poll(shownWords).toContain('Quiet waters');
     await shot(info, page, 'The show has the new word.');
@@ -570,6 +578,7 @@ test_(
     await t.v.internet.restore();
     await expect(t.page.locator('[data-hub-away]')).toHaveCount(0, { timeout: 40_000 });
     await keep(t.page, 'Welcome');
+    await t.forgetPages();
     await t.v.internet.cut();
     await t.arrive();
     const { page } = t;
@@ -589,7 +598,9 @@ test_(
     await expect(page.locator('.show-here')).toHaveCount(0);
     await card(page).getByRole('button', { name: 'Present', exact: true }).click();
     await dialog.getByRole('button', { name: 'Present anyway' }).click();
-    await slides(page);
+    const shown = await slides(page);
+    await expect.poll(() => shown.evaluate(() => '__ordo' in window)).toBe(true);
+    await pause(1500);
     await next(page);
     await isBlue(page);
   },
@@ -612,6 +623,7 @@ test_(
     await page.getByRole('button', { name: 'Stop keeping it' }).click();
     await expect.poll(async () => (await files(page)).length).toBe(0);
 
+    await t.forgetPages();
     t.v.internet.nowhere();
     await openMenu(page, TALK, /^Keep on this computer/);
     await expect(says(page)).toHaveAttribute('data-keep-says', 'busy');

@@ -1297,26 +1297,30 @@ export class CoreEngine {
   /** One deck as a service of one item: the deck, or with `repeat` a loop around it. */
   private resolveShow(deck: Presentation, repeat: boolean): ResolvedPlaylist {
     const id = `${SHOW_PLAYLIST_PREFIX}${deck.id}`;
-    return this.resolveLocal(id, {
+    return this.resolveLocal(
       id,
-      rev: 1,
-      name: deck.title,
-      // A show plays the clicks within its slides (design/36).
-      items: [
-        repeat
-          ? {
-              id: 'deck',
-              kind: 'loop',
-              defaultSlideMs: LOOP_DEFAULT_MS,
-              entries: [{ id: 'deck-1', kind: 'presentation', presentationId: deck.id }],
-            }
-          : { id: 'deck', kind: 'presentation', presentationId: deck.id, clicks: true },
-      ],
-    });
+      {
+        id,
+        rev: 1,
+        name: deck.title,
+        // A show plays the clicks within its slides (design/36).
+        items: [
+          repeat
+            ? {
+                id: 'deck',
+                kind: 'loop',
+                defaultSlideMs: LOOP_DEFAULT_MS,
+                entries: [{ id: 'deck-1', kind: 'presentation', presentationId: deck.id }],
+              }
+            : { id: 'deck', kind: 'presentation', presentationId: deck.id, clicks: true },
+        ],
+      },
+      deck,
+    );
   }
 
   /** The cached library as goLive inputs (the same validation the hub applies). */
-  private resolveLocal(playlistId: string, given?: Playlist): ResolvedPlaylist {
+  private resolveLocal(playlistId: string, given?: Playlist, shown?: Presentation): ResolvedPlaylist {
     const d = this.data;
     const playlist = given ?? d.playlists.find((p) => p.id === playlistId);
     const byId = <T extends { id: string }>(list: T[]) => new Map(list.map((x) => [x.id, x]));
@@ -1326,7 +1330,8 @@ export class CoreEngine {
       playlist
         ? {
             ...localPlaylist(withMusic(playlist, d.settings.music), d),
-            presentation: (id) => pres.get(id),
+            // A show's own deck may have changes that the library has not (design/43).
+            presentation: (id) => (id === shown?.id ? shown : pres.get(id)),
             media: (id) => media.get(id),
             fonts: () => d.fonts,
             looks: d.settings.looks,
