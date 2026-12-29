@@ -415,7 +415,7 @@ export class Laptop {
  * A camera of the test's: `getUserMedia` answers with what `looksAt` puts before it, so that a code is really read off
  * another screen. Two browsers on one computer see each other by address: no local name service is running here.
  */
-async function withCamera(context: BrowserContext): Promise<void> {
+export async function withCamera(context: BrowserContext): Promise<void> {
   await context.addInitScript(() => {
     if (!navigator.mediaDevices) return;
     const canvas = document.createElement('canvas');
@@ -509,7 +509,7 @@ export async function looksAt(eye: Page, other: Page): Promise<void> {
 }
 
 /** What a browser needs so that two of them on this computer find each other (`withCamera`). */
-const PEER_ARGS = ['--disable-features=WebRtcHideLocalIpsWithMdns'];
+export const PEER_ARGS = ['--disable-features=WebRtcHideLocalIpsWithMdns'];
 
 type StageHook = {
   __ordo: {

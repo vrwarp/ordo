@@ -161,3 +161,45 @@ describe('a playlist', () => {
     });
   });
 });
+
+describe('what is for the band', () => {
+  const chart =
+    (c: string): Change =>
+    (p) => ({
+      ...p,
+      sections: p.sections.map((s) =>
+        s.id === 'v1' ? { ...s, chart: [{ text: 'one', chords: [{ at: 0, c }] }] } : s,
+      ),
+    });
+  it('a chord that both changed is compared like a word, and ours can be taken', () => {
+    const was = chart('G')(base);
+    const ours = chart('Em')(was);
+    const { merged, clashes } = mergeTheirs('presentation', was, ours, chart('C')(was));
+    expect(clashes.map((c) => [c.ours.text, c.theirs.text])).toEqual([['[Em]one\ntwo', '[C]one\ntwo']]);
+    const taken = withOurs('presentation', merged, ours, was, clashes[0]!) as Presentation;
+    expect(taken.sections[0]!.chart![0]!.chords[0]!.c).toBe('Em');
+  });
+  it('a key that both set is one line, and nothing else of the plan is lost', () => {
+    const plan = (key?: string, note?: string): Playlist => ({
+      id: 'l',
+      rev: 1,
+      name: 'Sunday',
+      items: [
+        {
+          id: 'i',
+          kind: 'presentation',
+          presentationId: 'p',
+          ...(key || note ? { band: { ...(key ? { key } : {}), ...(note ? { note } : {}) } } : {}),
+        } as Playlist['items'][number],
+      ],
+    });
+    const ours = plan('A');
+    const { merged, clashes } = mergeTheirs('playlist', plan(), ours, plan('B', 'Soft'), () => 'Song');
+    expect(clashes).toMatchObject([
+      { what: 'Song: both set the key', ours: { text: 'A' }, theirs: { text: 'B' } },
+    ]);
+    expect((withOurs('playlist', merged, ours, plan(), clashes[0]!) as Playlist).items[0]).toMatchObject({
+      band: { key: 'A', note: 'Soft' },
+    });
+  });
+});

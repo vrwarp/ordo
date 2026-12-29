@@ -13,6 +13,7 @@ export function InlineArrangementStrip({
   presentation,
   arrangementId,
   sectionsOverride,
+  extra = [],
   locked,
   onChangeSections,
   onPromoteToSong,
@@ -20,6 +21,7 @@ export function InlineArrangementStrip({
   presentation: Presentation;
   arrangementId?: string;
   sectionsOverride?: readonly string[];
+  extra?: readonly { id: string; label: string; short: string }[];
   /** The order only shows: the item is on air, or its playlist is. */
   locked?: boolean;
   onChangeSections: (sections: string[] | null) => void;
@@ -27,7 +29,9 @@ export function InlineArrangementStrip({
 }) {
   const baseArr = arrangementFor(presentation, arrangementId);
   const activeIds = sectionsOverride ?? baseArr.sectionIds;
-  const byId = new Map(presentation.sections.map((s) => [s.id, s]));
+  // What only this plan has for the band is moved and taken out like the others (prd/16 PLAN-6).
+  const all = [...presentation.sections, ...extra];
+  const byId = new Map(all.map((s) => [s.id, s]));
   const validIds = activeIds.filter((id) => byId.has(id));
   const isCustom = sectionsOverride !== undefined;
   const canEdit = !locked;
@@ -107,7 +111,7 @@ export function InlineArrangementStrip({
         {validIds.length === 0 && <span className="muted small">Empty</span>}
         {canEdit && (
           <span className="row wrap" style={{ gap: 3, marginLeft: 4 }}>
-            {presentation.sections.map((s) => (
+            {all.map((s) => (
               <button
                 key={s.id}
                 type="button"

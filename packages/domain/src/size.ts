@@ -694,7 +694,7 @@ function gridPath(d: unknown, kx: number, ky: number): string | undefined {
  * section order, hidden slides skipped as Next skips them): in its own section when it is in a later one. Without `slideId` the first slide is previewed, as
  * `planPreview` does; an unknown `slideId` leaves no slides (the output shows its idle frame).
  *
- * Arrangements, chords and the import log are left out (an output never reads them). A section over `max`
+ * Arrangements, chords, charts and the import log are left out (an output never reads them). A section over `max`
  * is cut to the previewed slide and the one after it, and that pair to the slide alone; a single slide over
  * `max` is still sent (the caller checks the socket cap).
  */
@@ -721,7 +721,7 @@ export function previewSlice(
   }
   if (si < 0) return head;
   const bare = (s: Section): Section => {
-    const { chords: _chords, ...rest } = s;
+    const { chords: _chords, chart: _chart, ...rest } = s;
     return { ...rest, slides: [] };
   };
   const sec = sections[si]!;

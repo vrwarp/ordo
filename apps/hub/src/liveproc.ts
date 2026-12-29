@@ -51,8 +51,9 @@ import { LIBRARY_APPLIED_WAIT_MS, localUrl, proxied, waitForPort } from './livep
 import { type FileEntry, liveFiles, type WhyLeftOut, whyLeftOut } from './liveview.ts';
 import { createLogger, LogRing } from './log.ts';
 import { createProxy, type Proxy as HubProxy } from './proxy.ts';
-import { registerLiveApi } from './routes.ts';
+import { type LiveApiCtx, registerLiveApi } from './routes.ts';
 import { isActiveMime, sendFile } from './send.ts';
+import { registerBandLive } from './bandlive.ts';
 import { BENCH_PAGE_ON, registerBenchPage } from './benchPage.ts';
 import { StaticApps } from './static.ts';
 import { parseCookies, SocketHub } from './ws.ts';
@@ -451,7 +452,8 @@ export async function createLiveProcess(
   live.aside.onJobs((job) => link.tellLibrary(job));
   link.onUp(() => void live.aside.flush());
 
-  registerLiveApi(app, {
+  let runs: readonly RoomLive[] = [];
+  const liveCtx: LiveApiCtx = {
     cfg,
     auth,
     live,
@@ -472,6 +474,7 @@ export async function createLiveProcess(
       }
       reportLocks();
     },
+    roomsNow: () => ({ here: room, live: runs }),
     healthExtra: () => ({
       library: link.state,
       processes: status.map((p) => ({ name: p.name, state: p.state, restarts: p.restarts })),
@@ -484,7 +487,9 @@ export async function createLiveProcess(
       budgetLimitBytes: libraryStats?.budgetLimitBytes,
       budgetUsedBytes: libraryStats?.budgetUsedBytes,
     }),
-  });
+  };
+  registerLiveApi(app, liveCtx);
+  registerBandLive(app, liveCtx);
   app.route({
     method: 'GET',
     url: '/api/v1/files/:hash',
@@ -598,7 +603,10 @@ export async function createLiveProcess(
     setLibraryStats(s) {
       libraryStats = s;
     },
-    setLives: (l) => sockets.setLives(l),
+    setLives: (l) => {
+      runs = l;
+      sockets.setLives(l);
+    },
     applyHubEvent: (raw) => void applyHubEventTo(live, raw, log),
     setStatus(p) {
       status = p;

@@ -9,7 +9,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
-import type { ResolvedPlaylist } from '@ordo/domain';
+import { BandRecord, type ResolvedPlaylist } from '@ordo/domain';
 import type Database from 'better-sqlite3';
 import type { Logger } from 'pino';
 import { z } from 'zod';
@@ -52,7 +52,14 @@ export const ServiceMore = z
   .strict();
 export type ServiceMore = z.infer<typeof ServiceMore>;
 export const ServiceEnd = z
-  .object({ t: z.literal('end'), id: Id, at: z.number(), by: Text.optional() })
+  .object({
+    t: z.literal('end'),
+    id: Id,
+    at: z.number(),
+    by: Text.optional(),
+    /** For the band: the songs it had on the screens, and what was tried (bandstore.ts). */
+    band: BandRecord.optional(),
+  })
   .strict();
 export type ServiceEnd = z.infer<typeof ServiceEnd>;
 

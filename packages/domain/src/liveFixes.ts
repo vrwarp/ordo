@@ -202,6 +202,8 @@ export function liveFixesOf(
     deck: (id: string) => Presentation | undefined;
     /** Whether the deck is certainly as it was then, asked first: such a one is not read. */
     untouched?: (id: string) => boolean;
+    /** It is a rehearsal: what was tried is offered to be kept (prd/16 REH-3), and not kept unasked. */
+    rehearsal?: boolean;
   },
 ): LiveFixes | undefined {
   const { playlist } = now;
@@ -217,7 +219,9 @@ export function liveFixesOf(
   });
   const items = playlist.items.map(itemStateOf);
   const adjusted =
-    was.playlist !== playlist && (!was.playlist || !!adjustedPlaylist(was.playlist, items, was.playlist));
+    !was.rehearsal &&
+    was.playlist !== playlist &&
+    (!was.playlist || !!adjustedPlaylist(was.playlist, items, was.playlist));
   if (!decks.length && !adjusted) return undefined;
   return { ...(adjusted ? { playlist: { id: playlist.id, rev: playlist.rev, items } } : {}), decks };
 }

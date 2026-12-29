@@ -70,10 +70,11 @@ import {
   saveOrderToSong,
   skippedHere,
   slideMenu,
-  withSections,
   withSkipped,
   withSkippedSlides,
 } from './itemActions.ts';
+import { BandCard } from '../band/BandCard.tsx';
+import { reordered } from '../band/SongForBand.tsx';
 import { CopyLoopDialog } from './CopyLoopDialog.tsx';
 import { ItemSettings } from './ItemSettings.tsx';
 import { loopMenu, sayRefused } from './loopActions.ts';
@@ -878,6 +879,16 @@ export function PlaylistEditor(props: {
           </span>
         </div>
       )}
+      <BandCard
+        plan={draft}
+        saved={saving === 'idle'}
+        deck={op.presentation}
+        onChange={update}
+        onPick={(id) => {
+          setSel(id);
+          setInspectorOpen(true);
+        }}
+      />
       <PlaylistReadinessStrip
         playlist={draft}
         presentations={lib.presentations}
@@ -956,7 +967,7 @@ export function PlaylistEditor(props: {
       viewOnly={viewOnly}
       op={op}
       overrideStrip={overrideStrip}
-      onChangeSections={(sections) => setItem(selected.id, (it) => withSections(it, sections))}
+      onChangeSections={(sections) => setItem(selected.id, (it) => reordered(it, sections, selectedPres))}
       onSkipSlides={(id, ids) => setItem(id, (it) => withSkippedSlides(it, ids))}
       onPromoteToSong={(ids) =>
         selectedPres && void saveOrderToSong(selectedPres, ids, (fn) => setItem(selected.id, fn))
@@ -1082,6 +1093,12 @@ export function PlaylistEditor(props: {
       forLoop={Boolean(addLoopId)}
       inPlaylistIds={inPlaylistIds}
       onAdd={(items) => addItems(items, addLoopId)}
+      onMaybe={(song) =>
+        update((p) => ({
+          ...p,
+          band: { ...p.band, maybe: [...new Set([...(p.band?.maybe ?? []), song])] },
+        }))
+      }
       onAddLoop={(part) => {
         const loop = part ? serviceLoop(part, draft, music) : newLoop();
         // What comes before the service comes first.
@@ -1102,7 +1119,7 @@ export function PlaylistEditor(props: {
   if (coarse) {
     return (
       <div className="pl-editor alone" style={{ display: 'grid', height: '100%', minHeight: 0 }}>
-        <div className="col" style={{ minHeight: 0, overflow: 'auto', padding: 10, gap: 10 }}>
+        <div className="col pl-touch" style={{ minHeight: 0, overflow: 'auto', padding: 10, gap: 10 }}>
           {rundownPane}
           {selected && isVisualDeckOrMedia && (
             <div style={{ border: '1px solid var(--line)', borderRadius: 4, overflow: 'hidden' }}>

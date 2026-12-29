@@ -193,9 +193,9 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
           {clock}
           <span className="bezel-sep" aria-hidden="true" />
           <span className={`bezel-tally ${isLive ? 'live' : 'idle'}`}>
-            <span className={`dot sm ${isLive ? 'red' : 'grey'}`} />
+            <span className={`dot sm ${isLive ? (s.rehearsal ? 'amber' : 'red') : 'grey'}`} />
             {room && <b data-live-room>{room}: </b>}
-            {isLive ? 'ON AIR' : 'Not live'}
+            {isLive ? (s.rehearsal ? 'REHEARSAL' : 'ON AIR') : 'Not live'}
           </span>
         </div>
 
@@ -260,9 +260,9 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
           className={`live-status-pill ${isLive ? 'live' : 'idle'}`}
           data-live-status={isLive ? 'live' : 'idle'}
         >
-          <span className={`dot sm ${isLive ? 'red' : 'grey'}`} />
+          <span className={`dot sm ${isLive ? (s.rehearsal ? 'amber' : 'red') : 'grey'}`} />
           {room && <b data-live-room>{room}: </b>}
-          {isLive ? 'ON AIR' : 'Not live'}
+          {isLive ? (s.rehearsal ? 'REHEARSAL' : 'ON AIR') : 'Not live'}
         </span>
         {s.resolved?.playlist.name && (
           <b className="ellipsis" style={{ maxWidth: 200, fontSize: 12 }}>

@@ -11,6 +11,7 @@ import { currentRole } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { navigate } from '../../useRoute.ts';
 import { KEPT_30, saidTrashed } from '../../services/trash.ts';
+import { BandHome } from '../band/BandHome.tsx';
 import { PastServices } from './PastServices.tsx';
 import { PlaylistEditor } from './PlaylistEditor.tsx';
 import { PlaylistsBrowser } from './PlaylistsBrowser.tsx';
@@ -99,6 +100,7 @@ export function PlaylistsView({ id }: { id?: string }) {
           onCreate={(name) => void make.create(name)}
           onDuplicate={(p) => void make.duplicate(p)}
           onDelete={(p) => void del(p)}
+          top={demoWithoutHub() ? undefined : <BandHome playlists={playlists} />}
           onPast={demoWithoutHub() ? undefined : () => setPast(true)}
           onReady={runsHere ? () => setReady(true) : undefined}
         />

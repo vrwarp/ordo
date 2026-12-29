@@ -1,3 +1,4 @@
+import { BandStore } from './bandstore.ts';
 import { pinnedRevs, Services } from './services.ts';
 import { Places } from './places.ts';
 import { randomBytes } from 'node:crypto';
@@ -409,12 +410,15 @@ export class Library {
   readonly access: AccessStore;
   /** The services this hub ran, and what they pin (design/39 §6). */
   readonly services: Services;
+  /** What the band keeps beside songs and plans (design/44). */
+  readonly band: BandStore;
   constructor(db: DB, opts: { timeZone: string; embeddedFonts?: boolean; accounts?: boolean }) {
     this.db = db;
     this.timeZone = opts.timeZone;
     this.access = new AccessStore(db, opts.accounts === true);
     const access = this.access;
     this.services = new Services(db);
+    this.band = new BandStore(db);
     this.embeddedFonts = opts.embeddedFonts ?? EMBEDDED_FONTS_ON;
     this.presentations = new EntityTable(
       db,

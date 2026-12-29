@@ -2,7 +2,7 @@ import type { Presentation } from '@ordo/domain';
 import { apiRoom, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
 import type { WeekendAnswer } from '../core/protocol.ts';
 import type { SavedHere } from '../core/waiting.ts';
-import type { LiveEvent, LiveState, ResolvedPlaylist, Take, TimerSpec } from '@ordo/domain';
+import type { ItemBand, LiveEvent, LiveState, ResolvedPlaylist, Take, TimerSpec } from '@ordo/domain';
 import { settleTextEdits } from '@ordo/live-state';
 import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
@@ -479,6 +479,15 @@ export class Controller {
   arrangeItem(itemId: string, sections: string[] | null): void {
     this.call('arrangeItem', itemId, sections);
   }
+  bandItem(itemId: string, band: ItemBand | null): void {
+    this.call('bandItem', itemId, band);
+  }
+  rehearse(on: boolean): void {
+    this.call('rehearse', on);
+  }
+  rehearseAudience(on: boolean): void {
+    this.call('rehearseAudience', on);
+  }
   hideItemSlides(itemId: string, hiddenSlides: string[]): void {
     this.call('hideItemSlides', itemId, hiddenSlides);
   }
@@ -513,9 +522,10 @@ export class Controller {
   }
   endService(): void {
     // Text fixes still waiting for their slide to leave the screens (it was on air to the end) are saved too.
-    const snap = settleTextEdits(useLive.getState().state, true).resolved;
+    const { state } = useLive.getState();
+    const snap = settleTextEdits(state, true).resolved;
     this.call('endService');
-    if (snap) serviceEnded(snap);
+    if (snap) serviceEnded(snap, !!state.rehearsal);
   }
   sendMessage(text: string, ttlMs?: number): void {
     const t = text.trim();

@@ -116,7 +116,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
   - Non-rectangular `Path.shape` presets (`TYPE_ELLIPSE`, `TYPE_ROUNDED_RECTANGLE`, isosceles and right
     triangles, rhombus, single and double arrows, polygons, stars) and `TYPE_CUSTOM` cubic bezier paths
     become `ShapeObject` or element `ShapeGeom`. Element drop `shadow` and `feather` (`softEdge = radius ×
-    min(w, h) × 0.5`) are carried on shapes and images, and a shape and a picture with the same fields look
+min(w, h) × 0.5`) are carried on shapes and images, and a shape and a picture with the same fields look
     the same: both are drawn by the renderer's effects path (design/27 §7.1 "Picture effects": the shadow
     blurred by σ = blur/√6, the soft edge eroding the element's own outline, its round corners included,
     on every engine, WebKit too).
@@ -241,8 +241,8 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
 
 - ChordPro (`.cho`, `.txt`): `{title:}`, `{artist:}`, `{ccli:}`, `{copyright:}` and
   `{comment:}` directives; section labels as `{c:Verse 1}` or bare lines like `Verse 1`
-  or `[Chorus]`; chord brackets `[G]` are stripped from slide text and stored per line in
-  `Section.chords` for a future chord view.
+  or `[Chorus]`; chords, in brackets or on a line over the words, are kept with their place
+  in `Section.chart` and never reach a slide ([design/45](45-song-charts.md)).
 - Lyrics text export: title on the first line, sections introduced by a label line,
   blank lines between sections, a trailing block with CCLI number and copyright.
 - Slide splitting: a section becomes slides by blank lines inside the section, else by

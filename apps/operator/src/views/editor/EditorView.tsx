@@ -1,6 +1,8 @@
 import { isLocalTransport } from '@ordo/client';
 import {
+  arrangedSections,
   type Box,
+  hasSongChart,
   type Media,
   dressing,
   isPictureFrame,
@@ -164,6 +166,7 @@ import { layoutArtOf, LayoutsPanel } from './LayoutsPanel.tsx';
 import { openLayout } from './ops/layouts.ts';
 import { deleteSlides, duplicateSlides, pickAllSlides, pickedSlides, useSlidePicks } from './slidePicks.ts';
 import { insertCharacters, putCaret, stopPaint, usePaint } from './textCommands.ts';
+import { SongBandDialog } from '../band/SongBand.tsx';
 import { SongReflowEditor } from './SongReflowEditor.tsx';
 import { TableInsertPicker } from './TableInsertPicker.tsx';
 import { commandRegistry } from '../../commands/commandRegistry.ts';
@@ -603,6 +606,7 @@ export function EditorView({
   const lockState = useLocks();
   const slideHeld = ed.id === id && (!!heldBy(ed.slideId, lockState) || lockState.settling);
   const readOnly = deckLocked || slideHeld;
+  const [chords, setChords] = useState(false);
   useDeckLocks(id, ed.id === id && !deckLocked);
   useDeckSaving(id, app.decks, deckLocked);
   const [comments, setComments] = useState(false);
@@ -1501,13 +1505,37 @@ export function EditorView({
     />
   );
   const modeSwitch = (
-    <ModeSwitch
-      song={song}
-      script={scriptStudio}
-      onPick={(script) =>
-        song ? setSongMode(script ? 'reflow' : 'canvas') : setDeckMode(script ? 'notes' : 'canvas')
-      }
-    />
+    <>
+      <ModeSwitch
+        song={song}
+        script={scriptStudio}
+        onPick={(script) =>
+          song ? setSongMode(script ? 'reflow' : 'canvas') : setDeckMode(script ? 'notes' : 'canvas')
+        }
+      />
+      {song && !reflow && (
+        <button
+          type="button"
+          className="ghost small"
+          onClick={() => setChords(true)}
+          data-song-chart-open
+          title="Chords, PDFs, recordings and keys"
+        >
+          <Icon name="notes" size={13} />
+          Chords
+        </button>
+      )}
+      {chords && song && (
+        <SongBandDialog
+          p={p}
+          readOnly={readOnly}
+          change={(fn, tag) => change(fn, tag)}
+          first={hasSongChart(p) || readOnly ? 'read' : 'edit'}
+          onClose={() => setChords(false)}
+          steps={arrangedSections(p).map((section, i) => ({ key: `${section.id}-${i}`, section }))}
+        />
+      )}
+    </>
   );
   const showProps = coarse || drawerOpen;
   const chosenCountdown = countdown && !obj && countdownSlide === slide?.id ? countdownSlide : undefined;

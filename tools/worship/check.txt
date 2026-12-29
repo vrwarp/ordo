@@ -1,0 +1,306 @@
+# prd/15 against prd/16, read by hand: id | result | requirements | what was missing, or a remark
+# c covered, n a gap that was closed, x works today, l later, o nothing to build
+W1.1|x|PLAN-3|
+W1.2|c|PLAN-4|
+W1.3|n|PLAN-1|The time signature was not on the row
+W1.4|c|MAYBE-1|
+W1.a|n|PLAN-8|
+W1.b|c|PLAN-4|
+W1.c|c|PLAN-5|
+W1.d|c|PLAN-7, IN-6|
+W1.e|n|PLAN-9, ALL-9|
+W1.f|n|PLAN-9, CO-2|
+W2.1|c|IN-1|
+W2.2|c|IN-2, SONG-5|
+W2.3|c|IN-2, SONG-1|
+W2.4|c|PDF-1|
+W2.a|c|IN-3|
+W2.b|c|IN-3|
+W2.c|n|IN-9|
+W2.d|c|IN-2|
+W2.e|c|IN-4, IN-6|
+W2.f|c|IN-4|
+W2.g|c|IN-2, SONG-9|
+W2.h|c|IN-2|
+W2.i|c|IN-8|
+W2.j|n|PDF-3|It did not say that a PDF has no key change and no capo
+W2.k|n|IN-9|Only said for several files at once
+W3.1|c|EDIT-1|
+W3.2|n|SONG-4, EDIT-5|A song could have band-only sections, but nothing said that she can write them
+W3.3|n|SONG-5, EDIT-5|As above
+W3.4|c|EDIT-2|
+W3.a|c|SONG-2, EDIT-1|
+W3.b|c|SONG-3|
+W3.c|c|SONG-4|
+W3.d|c|SONG-6|
+W3.e|c|EDIT-4|
+W3.f|c|ALL-9, IN-7|
+W3.g|c|EDIT-3|
+W36.1|c|MARK-1|
+W36.2|n|MARK-3|
+W36.3|c|FOLL-3|
+W36.a|n|MARK-3, FOLL-3|
+W36.b|n|MARK-1, FOLL-8|Moving a mark was not said
+W36.c|n|MARK-3|
+W36.d|c|MARK-2|
+W36.e|n|MARK-3|
+W36.f|c|TURN-4|
+W36.g|c|PDF-2, READY-1|
+W4.1|c|PLAN-1|
+W4.2|c|PLAN-2|
+W4.3|c|PLAN-1|
+W4.4|n|PLAN-1|Who leads the song was not on the row
+W4.a|c|PDF-4, PLAN-7, LIVE-7|
+W4.b|c|SONG-8|
+W4.c|c|PLAN-7|
+W4.d|c|PLAN-3|
+W4.e|c|SONG-7|
+W4.f|c|PLAN-2|
+W5.0|c|CO-1, ALL-9|
+W5.a|c|CO-1|
+W5.b|n|CO-2|
+W5.c|n|CO-2|
+W5.d|n|ACC-4|
+W6.1|n|NEWS-1, PLAN-7, PRAC-4|ordo cannot find a dead link by itself. It lists the ones somebody reported
+W6.2|c|NEWS-1, SET-2|
+W6.3|c|NEWS-2|
+W6.4|c|NEWS-5|
+W6.a|n|NEWS-6|
+W6.b|c|BAND-1|Only from release D on. Until then she asks in the chat
+W6.c|n|SET-9|
+W6.d|c|NEWS-5, BAND-1|
+W6.e|n|ACC-5|
+W6.f|n|NEWS-1|Taking "Ready" back was not said
+W7.1|c|SET-1|
+W7.2|c|SET-1|
+W7.3|c|SET-1, VIEW-1|
+W7.4|c|SET-2, READY-1|
+W7.a|n|SET-9|
+W7.b|c|SET-1|
+W7.c|n|SET-9|
+W7.d|n|ACC-5|Said today, except who can send another
+W7.e|x|ACC-5|"This address is not invited yet"
+W7.f|c|ALL-11|
+W7.g|c|SET-8|
+W7.h|n|SET-6|The sizes were not said
+W8.1|c|VIEW-1|
+W8.2|c|VIEW-1, FOLL-2|
+W8.3|c|VIEW-2|
+W8.a|c|ACC-1, ALL-6|
+W8.b|c|VIEW-3|
+W8.c|n|VIEW-3|"No capo" with one press was not said
+W8.d|n|VIEW-4, TURN-4|Two fingers on a PDF were not said
+W8.e|c|VIEW-6|
+W8.f|c|VIEW-6|
+W9.1|c|NEWS-2, NEWS-5|
+W9.2|c|NEWS-3|
+W9.a|c|ALL-4, BAND-1|The leader's side of it only from release D on
+W9.b|c|ALL-4|
+W9.c|c|NEWS-3|
+W9.d|c|NEWS-4|
+W9.e|c|ALL-9, NEWS-3|
+W10.1|c|GUEST-1|
+W10.2|c|GUEST-2|
+W10.3|n|GUEST-3|
+W10.a|c|GUEST-1|
+W10.b|c|SET-8, SPARE-1, SPARE-2|
+W10.c|n|GUEST-3|**The journey was wrong.** A page that was never loaded cannot say anything
+W10.d|c|GUEST-2|
+W10.e|c|GUEST-2|
+W10.f|c|GUEST-1|
+W10.g|c|VIEW-7|
+W11.1|n|PRAC-3|
+W11.2|c|PRAC-1|
+W11.3|n|PRAC-5|
+W11.4|c|PRAC-2|
+W11.a|c|PRAC-1|
+W11.b|n|PRAC-1|The song's own order for practice was not said
+W11.c|n|PRAC-4|
+W11.d|c|TURN-6|
+W11.e|n|PRAC-1|The colour was not said
+W12.*|l||Practice tools
+W13.0|c|SET-2, NOTE-4|
+W13.a|c|SET-3|
+W13.b|n|SET-3, SET-2|Going on where it stopped was not said
+W13.c|n|SET-10|
+W13.d|c|SET-4|
+W13.e|c|READY-3, SET-4|
+W13.f|n|NOTE-4|Keeping both was not said
+W14.1|c|LEAD-1|
+W14.2|c|LEAD-1|
+W14.3|c|LEAD-1|
+W14.a|c|LEAD-2|
+W14.b|n|LEAD-1|Taking over, and taking it back, was not said
+W14.c|c|LEAD-2|
+W14.d|c|LEAD-1, FOLL-7|
+W14.e|c|FOLL-2, FOLL-7|
+W14.f|n|LEAD-2|
+W15.1|n|LIVE-1, LEAD-3|Only possible while a service runs, and most practices have none
+W15.2|c|LIVE-1, VIEW-3|
+W15.3|n|LIVE-1, REH-3, LEAD-3|As above
+W15.a|c|CONN-3, LIVE-5|
+W15.b|c|ALL-5|
+W15.c|c|LIVE-7|
+W15.d|n|VIEW-3|A capo below zero was not said
+W15.e|n|REH-3, LEAD-3|
+W15.f|n|REH-3, LEAD-3|
+W15.g|c|ACC-1, VIEW-2|
+W15.h|c|LIVE-4|
+W16.0|n|LIVE-2, REH-3, LEAD-3|Keeping it as the song's own order was not said
+W16.a|c|LIVE-3|
+W16.b|c|LIVE-2|
+W16.c|n|VIEW-5|Marking what is new was not said
+W16.d|n|EDIT-5|
+W16.e|c|REH-3|
+W17.0|c|NOTE-1, NOTE-2|
+W17.a|c|NOTE-2|
+W17.b|n|NOTE-7|
+W17.c|n|NOTE-2|Folding was not said
+W17.d|n|NOTE-6|
+W17.e|c|NOTE-3, PLAN-3|
+W17.f|c|NOTE-4|
+W18.0|c|REH-1, REH-5, FOLL-1|
+W18.a|n|LIVE-8|
+W18.b|x|REH-3|Go live names the running service today
+W18.c|c|REH-4|
+W18.d|c|REH-2|
+W18.e|c|REH-1|
+W19.0|c|READY-1, SET-2|
+W19.a|c|READY-1|
+W19.b|c|READY-1, ALL-4|
+W19.c|c|READY-1, READY-3|
+W19.d|c|CONN-8|
+W19.e|c|READY-1|
+W19.f|c|READY-1, READY-2|
+W19.g|c|READY-1|
+W19.h|c|READY-2|
+W19.i|c|SET-3|
+W19.j|c|NET-2|
+W19.k|c|SET-7|
+W19.l|n|READY-1|Again after an update of the iPad was not said
+W19.m|n|READY-4|
+W19.n|c|READY-1, NEWS-3|
+W20.0|c|BAND-1|
+W20.a|c|BAND-1|
+W20.b|c|BAND-1|
+W20.c|c|BAND-1|
+W21.0|c|CONN-2, FOLL-9, FOLL-1|
+W21.a|n|CONN-9|
+W21.b|c|CONN-3|
+W21.c|c|FOLL-9|
+W21.d|c|FOLL-9|
+W21.e|c|FOLL-1|
+W21.f|n|CONN-10|
+W21.g|n|CONN-10|
+W21.h|n|FOLL-7, TURN-2|The setting for the pedal was not said
+W22.0|c|LIVE-1, LIVE-2, LIVE-6|
+W22.a|c|LIVE-6|
+W22.b|n|LIVE-5, LIVE-9|The leader's list was in release D (BAND-1), and this journey needs it in C
+W22.c|c|SPARE-2, SPARE-3|
+W22.d|c|LIVE-2|
+W22.e|c|LIVE-1, ALL-9|
+W23.0|c|SPARE-1, SPARE-2, VIEW-6|
+W23.a|c|SPARE-1, SET-8|
+W23.b|c|SPARE-1|
+W23.c|c|SPARE-2|
+W23.d|n|VIEW-1|A view for two people was not said
+W23.e|n|SPARE-2|The line on the checklist was not said
+W24.1|c|TURN-3|
+W24.2|c|FOLL-1, FOLL-3|
+W24.3|c|VIEW-3, VIEW-5|
+W24.4|n|VIEW-9|It was among the practice tools for later, but the drummer needs it on Sunday
+W24.a|c|FOLL-3, FOLL-7|
+W24.b|c|FOLL-8|
+W24.c|c|TURN-1, FOLL-7|
+W24.d|c|TURN-5|
+W24.e|c|TURN-6|
+W24.f|c|READY-2|
+W24.g|c|TURN-3, READY-2|
+W24.h|n|VIEW-1|One touch, always in one place, was not said
+W24.i|c|NOTE-5|
+W25.1|c|FOLL-1, FOLL-6|
+W25.2|n|FOLL-6|Showing the place in the order was not said
+W25.3|n|FOLL-6, LIVE-10|
+W25.a|c|VIEW-5|
+W25.b|c|FOLL-6|
+W25.c|l||Wishes to the booth
+W25.d|c|FOLL-10|
+W25.e|c|FOLL-1|
+W25.f|c|ALL-4, FOLL-7|
+W26.0|c|FOLL-7|
+W26.a|n|FOLL-7|Asking louder at the next song was not said
+W26.b|n|VIEW-10|
+W27.1|c|FOLL-5|
+W27.2|c|FOLL-5|
+W27.3|n|FOLL-11|FOLL-5 would have left the chart on the last song
+W27.4|c|TURN-6|
+W27.a|c|FOLL-3|
+W27.b|c|FOLL-3, FOLL-5|
+W27.c|c|LIVE-6|
+W27.d|c|CONN-3|
+W27.e|n|CONN-3, CONN-11|
+W28.1|c|ADHOC-1, SET-5|
+W28.2|c|ADHOC-1|
+W28.3|c|PLAN-5|
+W28.a|c|ADHOC-2|
+W28.b|o||
+W28.c|c|VIEW-8|
+W28.d|c|ADHOC-1|
+W28.e|n|ADHOC-1|Replacing it was not said
+W29.1|c|ALL-1|
+W29.2|c|CONN-1|
+W29.3|c|CONN-3|
+W29.4|c|CONN-4|
+W29.a|c|NET-1|
+W29.b|c|CONN-1, ALL-2|
+W29.c|c|CONN-7|
+W29.d|c|CONN-7|
+W29.e|c|ALL-2, CONN-3|
+W29.f|c|CONN-1, CONN-8|
+W29.g|c|CONN-5|
+W29.h|n|CONN-4|The booth's computer changing within one service was not said
+W29.i|c|CONN-1, CONN-8|
+W29.j|c|CONN-3|
+W29.k|c|ALL-2|
+W30.0|c|TURN-6, SPARE-1|
+W30.a|n|TURN-7|How long it stays plain was not said
+W30.b|c|TURN-7|
+W30.c|c|TURN-7, TURN-8|
+W30.d|o||
+W30.e|c|SPARE-1|
+W30.f|c|SET-4, READY-3|
+W30.g|c|TURN-6, CONN-3|
+W30.h|c|TURN-1, FOLL-1|
+W31.0|c|ROOM-1, FOLL-9|
+W31.a|c|ROOM-1|
+W31.b|c|FOLL-9|
+W31.c|c|READY-1|
+W31.d|n|ROOM-1|"Next service" on the iPad was not said
+W32.1|l|SET-2, CONN-2|Five sets at once
+W32.2|c|CONN-1|
+W32.3|c|LIVE-4, CONN-6|
+W32.4|c|NOTE-4|
+W32.a|c|ALL-2, CONN-2|
+W32.b|c|SET-3|
+W32.c|c|CONN-7|
+W32.d|n|NET-3|
+W32.e|c|ALL-4, LIVE-5|
+W32.f|c|LIVE-4|
+W32.g|n|IN-10|
+W32.h|c|CONN-1, CONN-8|
+W32.i|n|EDIT-4|Would have lost chords silently
+W32.j|c|NOTE-4|
+W33.0|n|AFTER-1|The order of the list was not said
+W33.a|n|AFTER-1|Offering it again was not said
+W33.b|c|AFTER-2|
+W33.c|c|ALL-9|
+W34.0|c|AFTER-3|
+W34.a|n|AFTER-3|Correcting earlier services was not said
+W34.b|c|REH-4, AFTER-3|
+W34.c|n|AFTER-3|Correcting by hand was not said
+W34.d|c|PLAN-6|
+W35.0|c|ACC-2|
+W35.a|n|ACC-2|"Not seen since" and the end of an old copy were not said
+W35.b|c|ACC-3|
+W35.c|c|ACC-2, ACC-4|
+W35.d|n|ACC-6|

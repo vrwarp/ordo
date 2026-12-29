@@ -12,8 +12,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { itemTitle } from '../../lib/playlistItems.ts';
-import { upsertLocal } from '../../state/library.ts';
+import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
+import { AfterDialog, PlayedDialog } from '../band/After.tsx';
 import { SlideThumb } from '../live/SlideThumb.tsx';
 
 const NOT_LIVE = { live: false, armed: false };
@@ -39,13 +40,33 @@ export function PastServices({ onClose, onMade }: { onClose(): void; onMade(p: P
   const [list, setList] = useState<PastService[]>();
   const [failed, setFailed] = useState<string>();
   const [open, setOpen] = useState<PastService>();
+  const [more, setMore] = useState<'different' | 'played'>();
+  const band = useLibrary((s) => s.data.presentations.some((p) => p.kind === 'song'));
   useEffect(() => {
     api<PastService[]>('/services').then(setList, (e) => setFailed(errorText(e)));
   }, []);
+  if (more === 'different') return <AfterDialog onClose={() => setMore(undefined)} />;
+  if (more === 'played') return <PlayedDialog onClose={() => setMore(undefined)} />;
   if (open)
     return <OneService of={open} onBack={() => setOpen(undefined)} onClose={onClose} onMade={onMade} />;
   return (
-    <Dialog title="Past services" onClose={onClose} width={560}>
+    <Dialog
+      title="Past services"
+      onClose={onClose}
+      width={560}
+      footer={
+        band && (
+          <>
+            <button type="button" onClick={() => setMore('different')}>
+              What was different…
+            </button>
+            <button type="button" onClick={() => setMore('played')}>
+              Songs played, for CCLI…
+            </button>
+          </>
+        )
+      }
+    >
       {failed && <div className="banner red">{failed}</div>}
       {!list && !failed && <span className="muted">Loading…</span>}
       {list?.length === 0 && (

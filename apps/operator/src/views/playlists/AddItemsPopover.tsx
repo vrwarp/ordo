@@ -18,6 +18,7 @@ import { countdownItem } from '../countdown/item.ts';
 import { stateTag } from '../library/mediaShared.tsx';
 import { OwnerLine, ownerText } from '../library/OwnerTag.tsx';
 import { ACTIONS } from './AddItemsPanel.tsx';
+import { useSongChoice } from '../band/SongFacts.tsx';
 import { YourDecks } from './YourDecks.tsx';
 
 const AddCountdownDialog = lazy(() =>
@@ -44,6 +45,7 @@ export function AddItemsPopover({
   onAdd,
   onAddLoop,
   onCopyLoop,
+  onMaybe,
   onClose,
 }: {
   open: boolean;
@@ -54,6 +56,8 @@ export function AddItemsPopover({
   onAdd: (items: PlaylistItem[]) => void;
   onAddLoop?: (part?: 'before' | 'after') => void;
   onCopyLoop?: () => void;
+  /** Puts a song under "Maybe" (prd/16 MAYBE-1). */
+  onMaybe?: (song: string) => void;
   onClose: () => void;
 }) {
   const lib = useLibrary((s) => s.data);
@@ -68,12 +72,10 @@ export function AddItemsPopover({
   const [showActionBar, setShowActionBar] = useState(false);
   const [action, setAction] = useState<ActionId>('clearAll');
 
-  usePopupOf(popRef, anchorRef, open && !counting && !pickerPresId, onClose);
-
   const pres = useMemo(() => new Map(lib.presentations.map((p) => [p.id, p])), [lib.presentations]);
   const media = useMemo(() => new Map(lib.media.map((m) => [m.id, m])), [lib.media]);
   const found = useSearch(q, { kind: tab, limit: 500 });
-  const results = useMemo(() => {
+  const listed = useMemo(() => {
     let list = lib.access && tab === 'media' ? found.filter((d) => isShared(lib, d.id)) : found;
     if (forLoop) {
       list = list.filter((d) => {
@@ -84,6 +86,10 @@ export function AddItemsPopover({
     }
     return list;
   }, [found, tab, lib, forLoop, pres, media]);
+
+  const choice = useSongChoice(listed, pres, (p) => handleAddPresentation(p));
+  const { results } = choice;
+  usePopupOf(popRef, anchorRef, open && !counting && !pickerPresId && !choice.open, onClose);
 
   const pickerPres = pickerPresId ? (pres.get(pickerPresId) ?? null) : null;
 
@@ -108,15 +114,16 @@ export function AddItemsPopover({
     if (!open) return;
     requestAnimationFrame(() => searchRef.current?.focus());
     const onOutside = (e: Event) => {
-      if (counting || pickerPresId) return;
+      if (counting || pickerPresId || choice.open) return;
       const target = e.target as Node | null;
       if (!target) return;
       if (popRef.current?.contains(target) || anchorRef.current?.contains(target)) return;
-      if ((target as HTMLElement).closest?.('[data-popup-portal], .ctx-menu, .dialog, .select-pop')) return;
+      if ((target as HTMLElement).closest?.('[data-popup-portal], .ctx-menu, .dialog, .select-popover'))
+        return;
       onClose();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || counting || pickerPresId) return;
+      if (e.key !== 'Escape' || counting || pickerPresId || choice.open) return;
       e.stopPropagation();
       onClose();
       anchorRef.current?.focus();
@@ -127,7 +134,7 @@ export function AddItemsPopover({
       document.removeEventListener('pointerdown', onOutside, true);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open, onClose, anchorRef, counting, pickerPresId]);
+  }, [open, onClose, anchorRef, counting, pickerPresId, choice.open]);
 
   const addPresentation = (p: Presentation, arrangementId?: string) => {
     onAdd([
@@ -154,7 +161,7 @@ export function AddItemsPopover({
     onAdd([{ id: newId(), kind: 'media', mediaId: m.id, loop: m.loop, onEnd: 'hold' }]);
   };
 
-  if (!open && !counting && !pickerPres) return null;
+  if (!open && !counting && !pickerPres && !choice.open) return null;
 
   return (
     <>
@@ -215,6 +222,9 @@ export function AddItemsPopover({
               </div>
             </div>
 
+            {!forLoop && tab === 'presentation' && choice.narrow && (
+              <div className="add-pop-struct">{choice.narrow}</div>
+            )}
             {!forLoop && (
               <div className="add-pop-struct">
                 <span className="muted xs">Insert:</span>
@@ -339,8 +349,10 @@ export function AddItemsPopover({
                   d.kind === 'presentation' && expandedId === d.id
                     ? slidePreviewRollHeight(pres.get(d.id), true)
                     : d.kind === 'presentation' && ownerText(accessTo(lib, 'presentations', d.id))
-                      ? 44
-                      : 34
+                      ? 44 + (choice.tall(d.id) ? 14 : 0)
+                      : choice.tall(d.id)
+                        ? 44
+                        : 34
                 }
                 rowClass={(d) => (d.kind === 'presentation' && expandedId === d.id ? 'expanded' : '')}
                 keyOf={(d) => d.id}
@@ -414,7 +426,7 @@ export function AddItemsPopover({
                     return (
                       <>
                         <div
-                          className="row"
+                          className={`row${choice.under(p.id) ? ' vl-version' : ''}`}
                           style={{ alignItems: 'center', gap: 6, width: '100%', minHeight: 30 }}
                         >
                           <button
@@ -442,8 +454,24 @@ export function AddItemsPopover({
                             title={`${p.title} (${itemKindLabel('presentation', p)}): click + or double-click to add`}
                           >
                             <span className="ellipsis">{p.title}</span>
+                            {choice.facts(p.id)}
                             <OwnerLine access={accessTo(lib, 'presentations', p.id)} />
                           </span>
+                          {choice.versions(p.id)}
+                          {onMaybe && p.kind === 'song' && !alreadyIn && (
+                            <button
+                              type="button"
+                              className="ghost small row-hover-actions"
+                              title="Keep it in mind for this plan; the band does not see it"
+                              {...ownClicks}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onMaybe(p.id);
+                              }}
+                            >
+                              Maybe
+                            </button>
+                          )}
                           {alreadyIn && (
                             <span className="tag green xs">
                               <Icon name="check" size={10} /> In service
@@ -560,6 +588,7 @@ export function AddItemsPopover({
           document.body,
         )}
 
+      {choice.dialog}
       {counting && (
         <Suspense fallback={null}>
           <AddCountdownDialog

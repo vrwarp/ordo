@@ -1,5 +1,6 @@
 import { en } from './en.ts';
 import type { enAccounts } from './enAccounts.ts';
+import type { enChart } from './enChart.ts';
 import type { enCompact } from './enCompact.ts';
 
 /**
@@ -11,7 +12,11 @@ import type { enCompact } from './enCompact.ts';
  */
 export type Plural = { readonly one: string; readonly other: string };
 /** Every key: the entry's (en.ts), and those of the chunks that bring their own (type imports: not bundled here). */
-export type MessageKey = keyof typeof en | keyof typeof enCompact | keyof typeof enAccounts;
+export type MessageKey =
+  | keyof typeof en
+  | keyof typeof enCompact
+  | keyof typeof enAccounts
+  | keyof typeof enChart;
 export type UiLanguage = 'en';
 export type Params = Readonly<Record<string, string | number>>;
 type Entry = string | Plural;

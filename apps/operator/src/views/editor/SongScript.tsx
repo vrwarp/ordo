@@ -1,4 +1,4 @@
-import { formatSongCredits, type Presentation, type Section, type Slide } from '@ordo/domain';
+import { formatSongCredits, isBandOnly, type Presentation, type Section, type Slide } from '@ordo/domain';
 import { type ReactNode, useRef } from 'react';
 import { type ContextMenuEntry, isMac, openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -254,7 +254,9 @@ export function SongScript(props: {
                   }}
                 />
                 <span className="muted small">
-                  {sec.slides.length} slide{sec.slides.length === 1 ? '' : 's'}
+                  {isBandOnly(sec)
+                    ? 'Band only: on no screen'
+                    : `${sec.slides.length} slide${sec.slides.length === 1 ? '' : 's'}`}
                 </span>
               </div>
               <div className="row" style={{ gap: 6, alignItems: 'center' }}>

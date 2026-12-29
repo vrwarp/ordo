@@ -4,6 +4,8 @@ import { PageHost } from './components/PageHost.tsx';
 import { PageError } from './components/ErrorBoundary.tsx';
 import { UpdateFailedScreen } from './components/UpdatingScreen.tsx';
 import { t, uiLanguage } from './i18n/index.ts';
+import { forBand } from './lib/route.ts';
+import { toBand } from './lib/toBand.ts';
 import { deviceProfile, requestPersistentStorage, useProfile } from './lib/capabilities.ts';
 import { type Layout, thisIsPhone, useLayout } from './lib/layout.ts';
 import { useRestricted } from './hooks.ts';
@@ -128,6 +130,12 @@ function AppPage() {
         </div>
       </div>
     );
+  // Somebody of the band signed in here (whatever they may do in Booth), for the band's page.
+  const person = session.me?.person;
+  if (forBand() && (person ? person.booth !== 'none' : roleNow(session))) {
+    toBand();
+    return connecting;
+  }
   // The first-run setup comes from the registry (B2 Q99.a); while it loads, the session wait's words stay.
   if (session.me?.setupRequired)
     return <PageHost name="hubSetup" chunk={PAGES.hubSetup} props={{}} loading={connecting} />;
@@ -314,6 +322,22 @@ function Shell({
     import('./services/bakeBoot.ts').then(
       (m) => {
         if (!gone && layout === 'regular' && !signedOut) off = m.installBake();
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, [layout, signedOut]);
+  // Booth among the band's devices (services/band.ts), once the page is up.
+  useEffect(() => {
+    if (layout !== 'regular' || signedOut || thisApp() !== 'booth') return;
+    let gone = false;
+    let off: (() => void) | undefined;
+    import('./services/band.ts').then(
+      (m) => {
+        if (!gone) off = m.startBand();
       },
       () => undefined,
     );

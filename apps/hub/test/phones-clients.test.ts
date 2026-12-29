@@ -48,8 +48,8 @@ const NAMES_HEADER = /HEADER_CLIENT|['"]x-ordo['"]/;
 /** `@ordo/client`'s headers put into a request: spread, or set one by one. Its import and its definition are no use of it. */
 const USES_APP_HEADERS = /\.\.\.appHeaders\(\)|Object\.entries\(appHeaders\(\)\)/;
 const API_FILE = 'packages/client/src/api.ts';
-const HAS_APP_HEADERS = /import\s*\{[^}]*\bappHeaders\b[^}]*\}\s*from\s*'@ordo\/client'/;
-const VIA_CLIENT = /import\s*\{[^}]*\b(api|upload)\b[^}]*\}\s*from\s*'@ordo\/client'/;
+const HAS_APP_HEADERS = /import\s*\{[^}]*\bappHeaders\b[^}]*\}\s*from\s*'(@ordo\/client|\.\/api\.ts)'/;
+const VIA_CLIENT = /import\s*\{[^}]*\b(api|upload)\b[^}]*\}\s*from\s*'(@ordo\/client|\.\/api\.ts)'/;
 
 type Finding = { file: string; line: number; what: string };
 

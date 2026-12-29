@@ -51,6 +51,7 @@ import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
 import { timerFor, whenOfTimer } from '../countdown/item.ts';
 import { FIVE_MINUTES, WhenField } from '../countdown/when.tsx';
 import { ACTIONS } from './AddItemsPanel.tsx';
+import { SongForBand } from '../band/SongForBand.tsx';
 import { LoopSettings } from './LoopSettings.tsx';
 import { withArrangement } from './itemActions.ts';
 
@@ -526,6 +527,10 @@ export function ItemSettings(props: {
                 </div>
               )}
             </>
+          )}
+
+          {p.kind === 'song' && !props.inLoop && (
+            <SongForBand item={it} p={p} disabled={props.disabled} onChange={props.onChange} />
           )}
 
           {!props.inLoop && (

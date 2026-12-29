@@ -187,6 +187,12 @@ export const PORT_TABLE = {
     spec: 'pages-demo-vm.spec.ts',
     what: 'static server of the Pages build (with range requests)',
   },
+  'pages-demo-ipad-test': {
+    offset: 89,
+    count: 1,
+    spec: 'pages-demo-ipad-test.spec.ts',
+    what: 'static server of the iPad test page',
+  },
   'editor-m4': { offset: 100, count: 1, spec: 'editor-m4.spec.ts', what: 'hub' },
   'editor-text': { offset: 101, count: 1, spec: 'editor-text.spec.ts', what: 'hub' },
   'editor-group': { offset: 102, count: 1, spec: 'editor-group.spec.ts', what: 'hub' },
@@ -455,6 +461,7 @@ export const PORT_TABLE = {
     spec: 'song-tools.spec.ts',
     what: 'hub without LibreOffice (Split reveal, Convert to song, the bilingual band)',
   },
+  'song-charts': { offset: 26, count: 1, spec: 'song-charts.spec.ts', what: 'hub' },
   // The Electron shell (apps/shell), project electron-shell.
   'electron-shell': {
     offset: 700,
@@ -557,6 +564,61 @@ export const PORT_TABLE = {
   'venue-files': { offset: 897, count: 6, spec: 'venue-files.spec.ts', what: '2k the network, 2k+1 hub' },
   journeys: { offset: 865, count: 32, spec: 'journeys.spec.ts', what: '2k the network, 2k+1 hub' },
   'music-playlists': { offset: 766, count: 1, spec: 'music-playlists.spec.ts', what: 'hub' },
+  worship: { offset: 27, count: 2, spec: 'worship.spec.ts', what: '0 the demo as Pages serves it, 1 hub' },
+  'worship-live': {
+    offset: 133,
+    count: 2,
+    spec: 'worship-live.spec.ts',
+    what: '0 hub, 1 the pretend Google (e2e/bandweek.ts)',
+  },
+  'worship-plan': {
+    offset: 135,
+    count: 2,
+    spec: 'worship-plan.spec.ts',
+    what: '0 hub, 1 the pretend Google',
+  },
+  'worship-songs': {
+    offset: 137,
+    count: 2,
+    spec: 'worship-songs.spec.ts',
+    what: '0 hub, 1 the pretend Google',
+  },
+  'worship-stage': {
+    offset: 141,
+    count: 2,
+    spec: 'worship-stage.spec.ts',
+    what: '0 hub, 1 the pretend Google',
+  },
+  'worship-set': {
+    offset: 139,
+    count: 2,
+    spec: 'worship-set.spec.ts',
+    what: '0 hub, 1 the pretend Google',
+  },
+  'worship-away': {
+    offset: 143,
+    count: 2,
+    spec: 'worship-away.spec.ts',
+    what: '0 hub, 1 the pretend Google',
+  },
+  'worship-late': {
+    offset: 145,
+    count: 2,
+    spec: 'worship-late.spec.ts',
+    what: '0 hub, 1 the pretend Google',
+  },
+  'worship-booth': {
+    offset: 147,
+    count: 2,
+    spec: 'worship-booth.spec.ts',
+    what: '0 hub, 1 the pretend Google',
+  },
+  'worship-rest': {
+    offset: 149,
+    count: 3,
+    spec: 'worship-rest.spec.ts',
+    what: '0 hub, 1 the pretend Google, 2 the pretend push service',
+  },
   'pro7-music': { offset: 768, count: 1, spec: 'pro7-music.spec.ts', what: 'hub' },
   'guest-decks': { offset: 935, count: 2, spec: 'guest-decks.spec.ts', what: 'hub' },
   'decks-away': {

@@ -100,7 +100,7 @@ export type Began = {
   at?: number;
 };
 /** A service that ended here: what it showed at the end, with every fix made. */
-export type EndedHere = { snap: ResolvedPlaylist; began: Began; taken?: Taken };
+export type EndedHere = { snap: ResolvedPlaylist; rehearsal?: boolean; began: Began; taken?: Taken };
 
 export type LiveCoreDeps = {
   sendHub(m: HubOut): boolean;
@@ -719,7 +719,13 @@ export class LiveCore {
     const snap = settleTextEdits(last, true).resolved;
     // While the hub is taking it over the End service goes there with the rest (`replay`), and ends it there.
     const taken = this.reconcile === 'adopting' ? undefined : this.taken;
-    if (snap) this.deps.onEnded?.({ snap, began: this.began, ...(taken ? { taken } : {}) });
+    if (snap)
+      this.deps.onEnded?.({
+        snap,
+        rehearsal: !!last.rehearsal,
+        began: this.began,
+        ...(taken ? { taken } : {}),
+      });
     this.taken = undefined;
     this.began = { was: {} };
     if (!taken) return;

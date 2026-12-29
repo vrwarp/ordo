@@ -17,6 +17,7 @@ import {
   editText,
   expandCues,
   findDeck,
+  type ItemBand,
   isHiddenCue,
   isSkippedCue,
   isTitleSlideId,
@@ -72,7 +73,8 @@ export function initialState(): LiveState {
  * off air applies it.
  */
 export function reduce(prev: LiveState, e: LiveEvent): LiveState {
-  const s = musicLeft(prev, reduceEvent(prev, e));
+  let s = musicLeft(prev, reduceEvent(prev, e));
+  if ('at' in e && e.at !== undefined && s.live !== undefined && s.live !== prev.live) s = playedNow(s, e.at);
   return s.pendingTextEdits?.length ? settleTextEdits(s) : s;
 }
 
@@ -363,11 +365,45 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       return s.held ? s : musicReach(applyItemArrange(s, e.itemId, e.sections));
     case 'item.hideSlides':
       return s.held ? s : applyItemHideSlides(s, e.itemId, e.hiddenSlides);
+    case 'item.band':
+      return applyItemBand(s, e.itemId, e.band);
+    case 'rehearse': {
+      if (s.mode !== 'live') return s;
+      const { rehearsal: _r, ...rest } = s;
+      // From here on it is the service: what is up now is played, and what was before is not.
+      if (!e.on) return s.rehearsal ? playedNow({ ...rest, played: undefined }, e.at) : s;
+      return { ...rest, rehearsal: {}, played: undefined };
+    }
+    case 'rehearse.audience':
+      return s.rehearsal ? { ...s, rehearsal: e.on ? { audience: true } : {} } : s;
     case 'looks.show':
       return showLooks(s, e);
     case 'slide.editText':
       return s.held ? s : applySlideEditText(s, e);
   }
+}
+
+/** What the plan says of a song for the band; the screens and their cues have nothing to do with it. */
+function applyItemBand(s: LiveState, itemId: string, band: ItemBand | null): LiveState {
+  const r = s.resolved;
+  if (s.mode !== 'live' || !r) return s;
+  const items = r.playlist.items.map((it) => {
+    if (it.id !== itemId || it.kind !== 'presentation') return it;
+    const { band: _b, ...rest } = it;
+    return band ? { ...rest, band } : rest;
+  });
+  return { ...s, resolved: { ...r, playlist: { ...r.playlist, items } } };
+}
+
+/**
+ * What is up counts as played (prd/16 PLAN-5), once for each time the plan has it. Whether it is a song is asked at the
+ * end (`bandRecordOf`): a GO reads no deck.
+ */
+function playedNow(s: LiveState, at: number): LiveState {
+  const cue = s.live === undefined ? undefined : s.cues[s.live];
+  if (!cue?.presentationId) return s;
+  if (s.played?.some((p) => p.item === cue.itemId)) return s;
+  return { ...s, played: [...(s.played ?? []), { item: cue.itemId, song: cue.presentationId, at }] };
 }
 
 /** The running service takes newer looks; the slides and their cues stay as they are. */
@@ -523,6 +559,15 @@ function rearm(
 }
 
 /** Whether any active layer or live cursor currently points into playlist item `itemIndex`. */
+/** The cues that are up in one layer or another. */
+const shownCues = (s: LiveState): number[] =>
+  [
+    s.live,
+    s.layers.slide.content?.cueIndex,
+    s.layers.media.content?.cueIndex,
+    s.audio.content?.cueIndex,
+  ].filter((i) => i !== undefined);
+
 function isItemActive(s: LiveState, itemIndex: number): boolean {
   if (s.live !== undefined && s.cues[s.live]?.itemIndex === itemIndex) return true;
   if (s.layers.slide.content && s.cues[s.layers.slide.content.cueIndex]?.itemIndex === itemIndex) return true;
@@ -617,7 +662,6 @@ function applyItemArrange(s: LiveState, itemId: string, sections: string[] | nul
   const found = findDeck(items, itemId);
   if (!found || !s.resolved.presentations[found.deck.presentationId]) return s;
   const itemIndex = found.index;
-  if (isItemActive(s, itemIndex)) return s;
   const nextResolved: ResolvedPlaylist = {
     ...s.resolved,
     playlist: {
@@ -632,8 +676,24 @@ function applyItemArrange(s: LiveState, itemId: string, sections: string[] | nul
   const oldCount = s.cues.filter((c) => c.itemIndex === itemIndex).length;
   const newCount = newCues.filter((c) => c.itemIndex === itemIndex).length;
   const delta = newCount - oldCount;
+  // The song that is on (LIVE-3): what is up stays up, at its place in the new order, and what comes next is the new
+  // order's. One that leaves out what is up is refused.
+  const active = isItemActive(s, itemIndex);
+  const place = (idx: number): number | undefined => {
+    const cue = s.cues[idx]!;
+    let best: number | undefined;
+    const off = (i: number) => Math.abs((newCues[i]!.arrangementPos ?? 0) - (cue.arrangementPos ?? 0));
+    newCues.forEach((c, i) => {
+      if (c.itemIndex !== itemIndex || c.sectionId !== cue.sectionId || c.slideId !== cue.slideId) return;
+      if (best === undefined || off(i) < off(best)) best = i;
+    });
+    return best;
+  };
+  if (active && shownCues(s).some((i) => s.cues[i]?.itemIndex === itemIndex && place(i) === undefined))
+    return s;
   const remap = (idx: number): number => {
     const oldItem = s.cues[idx]?.itemIndex;
+    if (active && oldItem === itemIndex) return place(idx) ?? idx;
     if (oldItem === undefined || oldItem < itemIndex) return idx;
     return idx + delta;
   };
@@ -1733,6 +1793,7 @@ export function isLiveEventShape(x: unknown): x is LiveEvent {
     x.k !== 'prerender.add' &&
     x.k !== 'prerender.use' &&
     x.k !== 'item.skip' &&
+    x.k !== 'item.band' &&
     x.k !== 'looks.show' &&
     x.k !== 'item.arrange' &&
     x.k !== 'item.hideSlides' &&
@@ -1802,6 +1863,11 @@ export function isLiveEventShape(x: unknown): x is LiveEvent {
       );
     case 'item.arrange':
       return typeof x.itemId === 'string' && (x.sections === null || Array.isArray(x.sections));
+    case 'item.band':
+      return typeof x.itemId === 'string' && (x.band === null || isObj(x.band));
+    case 'rehearse':
+    case 'rehearse.audience':
+      return typeof x.on === 'boolean';
     case 'item.hideSlides':
       return typeof x.itemId === 'string' && Array.isArray(x.hiddenSlides);
     case 'slide.editText':

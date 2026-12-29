@@ -114,23 +114,35 @@ That saved a wretch
     expect(s.author).toBe('Someone');
     expect(s.ccli).toBe('555');
     expect(s.sections[0]!.stanzas[0]).toEqual(['Amazing grace how sweet', 'That saved a wretch']);
-    expect(s.sections[0]!.chords?.[0]).toBe('G C G');
+    expect(s.sections[0]!.chart?.[0]?.chords.map((c) => c.c)).toEqual(['G', 'C', 'G']);
     expect(s.sections[1]!.label).toBe('Chorus');
   });
 
   it('drops chord-only lines', () => {
     const s = parseLyrics('Verse 1\nG   C   D\nHello world');
     expect(s.sections[0]!.stanzas).toEqual([['Hello world']]);
-    expect(s.sections[0]!.chords).toEqual(['G   C   D'.trim()]);
+    expect(s.sections[0]!.chart).toEqual([
+      {
+        text: 'Hello world',
+        chords: [
+          { at: 0, c: 'G' },
+          { at: 4, c: 'C' },
+          { at: 8, c: 'D' },
+        ],
+      },
+    ]);
   });
 
   it('keeps single-letter lyric lines unless the file has bracket chords (item 36)', () => {
     const plain = parseLyrics('Verse 1\nA\nmighty fortress is our God');
     expect(plain.sections[0]!.stanzas).toEqual([['A', 'mighty fortress is our God']]);
-    expect(plain.sections[0]!.chords).toBeUndefined();
+    expect(plain.sections[0]!.chart).toBeUndefined();
     const chart = parseLyrics('Verse 1\nA\n[D]mighty fortress is our God');
     expect(chart.sections[0]!.stanzas).toEqual([['mighty fortress is our God']]);
-    expect(chart.sections[0]!.chords).toEqual(['A', 'D']);
+    expect(chart.sections[0]!.chart).toEqual([
+      { text: '', chords: [{ at: 0, c: 'A' }], bars: true },
+      { text: 'mighty fortress is our God', chords: [{ at: 0, c: 'D' }] },
+    ]);
   });
 
   it('understands ChordPro short section directives (item 36)', () => {
@@ -193,7 +205,7 @@ new`);
   it('promotes a repeated numbered label and keeps its chords', () => {
     const s = parseLyrics('Verse 1\n[G]alpha\n\nVerse 2\nbeta\n\nVerse 1\n[C]gamma');
     expect(s.sections.map((x) => x.label)).toEqual(['Verse 1', 'Verse 2', 'Verse 3']);
-    expect(s.sections[2]!.chords).toEqual(['C']);
+    expect(s.sections[2]!.chart?.[0]?.chords).toEqual([{ at: 0, c: 'C' }]);
     expect(s.order).toEqual(['Verse 1', 'Verse 2', 'Verse 3']);
   });
 

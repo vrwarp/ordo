@@ -1850,6 +1850,17 @@
   min-height: 0;
   background: var(--well);
 }
+/* On a touch screen the whole editor scrolls as one: the list keeps its height, or what stands below it squeezes it away. */
+.pl-touch > * {
+  flex: none;
+}
+.pl-touch > .pl-pane {
+  height: auto;
+}
+.pl-touch > .pl-pane > .pl-list {
+  flex: none;
+  overflow: visible;
+}
 .pl-pane-alt {
   background: var(--panel);
 }

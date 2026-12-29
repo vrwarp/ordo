@@ -141,6 +141,23 @@ describe('ADR 0015 closed-manifest live adjustments', () => {
     expect(s.armed).toBe(2);
   });
 
+  it('item.arrange of the song that is on keeps what is up and changes what comes next (LIVE-3)', () => {
+    let s = reduceAll(initialState(), [
+      { k: 'goLive', resolved: makeFixture() },
+      { k: 'go', cueIndex: 3, at: 100 }, // the chorus of i1
+    ]);
+    s = reduce(s, { k: 'item.arrange', itemId: 'i1', sections: ['s1-v1', 's1-c', 's1-c', 's1-v2'] });
+    expect(checkInvariants(s)).toEqual([]);
+    expect(s.live).toBe(3);
+    expect(s.layers.slide.content).toMatchObject({ cueIndex: 3, slideId: 's1-3' });
+    expect(s.cues[s.armed!]?.slideId).toBe('s1-3');
+    expect(s.cues[5]?.slideId).toBe('s1-4');
+    // One without the section that is up is refused.
+    s = reduce(s, { k: 'item.arrange', itemId: 'i1', sections: ['s1-v1'] });
+    expect(s.cues).toHaveLength(9);
+    expect(checkInvariants(s)).toEqual([]);
+  });
+
   it('item.arrange re-expands off-air song cues and remaps live/armed/layer indices cleanly', () => {
     // Go live on i2 (Song 2, cue 5), then rearrange i1 (Song 1, BEFORE i2) to repeat Chorus twice
     let s = reduceAll(initialState(), [

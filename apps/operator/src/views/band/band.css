@@ -1,0 +1,180 @@
+/* What the plan and the live page say of the band (views/band/). */
+.band-warn {
+  color: var(--amber, #fbbf24);
+}
+.band-part textarea,
+.band-part input:not([type]) {
+  inline-size: 100%;
+}
+.band-copied {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  border-inline-start: 3px solid var(--amber, #fbbf24);
+  font-size: 0.8125rem;
+}
+.band-lacks {
+  margin: 0;
+  padding-inline-start: 1rem;
+  color: var(--amber, #fbbf24);
+}
+.band-lacks button {
+  color: inherit;
+  text-align: start;
+  white-space: normal;
+}
+.band-card {
+  gap: 0.375rem;
+}
+.band-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 1rem;
+}
+.band-compare > section {
+  min-inline-size: 0;
+}
+.song-facts {
+  font-size: 0.6875rem;
+  line-height: 1.2;
+}
+.vl-version {
+  padding-inline-start: 0.75rem;
+}
+.band-pdf {
+  display: flex;
+  gap: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.band-pdf img {
+  display: block;
+  inline-size: 7rem;
+  background: #fff;
+}
+.band-clash {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+/* The Live page. Both rows keep their height, whatever they say: nothing below them moves. */
+.rehearsal {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--amber, #fbbf24);
+  color: #1c1300;
+  font-size: 0.9375rem;
+}
+.rehearsal button:not(.primary) {
+  background: transparent;
+  border-color: currentColor;
+  color: inherit;
+}
+.band-strip {
+  padding: 0.25rem 0.75rem;
+  border-block-end: 1px solid var(--line);
+  background: var(--bg2);
+}
+.band-strip-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  block-size: 1.875rem;
+  min-inline-size: 0;
+}
+.band-strip-title {
+  max-inline-size: 14rem;
+}
+.band-strip-tempo {
+  inline-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.band-order {
+  display: flex;
+  gap: 0.1875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.band-order button {
+  min-inline-size: 1.875rem;
+}
+.band-order .without {
+  border-style: dashed;
+  opacity: 0.8;
+}
+.band-unplanned {
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+.band-said {
+  gap: 0.375rem;
+  min-inline-size: 0;
+}
+.band-crew {
+  min-inline-size: 11rem;
+}
+.band-crew.lacks {
+  border-color: var(--amber, #fbbf24);
+  color: var(--amber, #fbbf24);
+}
+.band-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.band-people li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.375rem;
+  border-block-end: 1px solid var(--line);
+}
+
+/* After a service, and the list for the licence. */
+.after h3 {
+  margin-block: 0.75rem 0.25rem;
+  font-size: 0.875rem;
+}
+.after li {
+  flex-wrap: wrap;
+}
+.after-buttons {
+  gap: 0.25rem;
+}
+.band-home {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 0.375rem;
+}
+.played {
+  inline-size: 100%;
+  border-collapse: collapse;
+  margin-block-start: 0.75rem;
+}
+.played :is(th, td) {
+  padding: 0.25rem 0.5rem;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+}
+.played .no-number {
+  inline-size: 8rem;
+  border-color: var(--amber, #fbbf24);
+}
+
+.band-people li[data-lit] {
+  outline: 3px solid var(--accent, #f5c542);
+  outline-offset: 2px;
+}

@@ -381,14 +381,14 @@ describe('bundle report: the compact first load', () => {
     expect(over.stderr).toContain('against 600,000 B');
   });
 
-  it('the repository baseline holds the owner’s caps: budget 0.08, compact.firstLoadGzip 600,000 and regularTotalLimit 4,000,000', () => {
+  it('the repository baseline holds the owner’s caps: budget 0.08, compact.firstLoadGzip 600,000 and regularTotalLimit 4,500,000', () => {
     // The owner doubled both on 2026-11-20 (from 0.04 and 300,000; the budget was 0.02 until wave r2b), so a later
     // change of either must be deliberate: it edits this test with it. The owner set the operator's regular total to
-    // 4,000 kB on 2026-12-26 (the 8 % over 0.21.0's 3,069 kB were used up).
+    // 4,000 kB on 2026-12-26 (the 8 % over 0.21.0's 3,069 kB were used up); 4,500 kB on 2026-12-29.
     const real = JSON.parse(readFileSync(join(dirname(SCRIPT), 'bundle-baseline.json'), 'utf8'));
     expect(real.budget).toBe(0.08);
     expect(real.compact.firstLoadGzip).toBe(600_000);
-    expect(real.regularTotalLimit).toBe(4_000_000);
+    expect(real.regularTotalLimit).toBe(4_500_000);
   });
 
   it('--write records the sizes and keeps the compact budget', () => {

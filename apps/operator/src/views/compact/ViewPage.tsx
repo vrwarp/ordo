@@ -7,9 +7,12 @@ import {
   type Section,
   type Slide,
   withSongTitleSlide,
+  hasSongChart,
+  isBandOnly,
 } from '@ordo/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NoteText } from '../../components/NoteText.tsx';
+import { SongChart } from '../../components/SongChart.tsx';
 import { useMediaLookup } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { accessTo, mayEdit } from '../../lib/access.ts';
@@ -19,7 +22,7 @@ import { useLibrary } from '../../state/library.ts';
 import { looksOnly, useSession } from '../../state/session.ts';
 import { useWaiting } from './waiting.ts';
 
-type Mode = 'words' | 'slides' | 'presenter';
+type Mode = 'words' | 'chords' | 'slides' | 'presenter';
 type Step = { key: string; section: Section };
 
 const LARGE_TEXT_KEY = 'ordo.compact.largeText';
@@ -143,8 +146,10 @@ export function ViewPage({ id, planId, itemId }: { id: string; planId?: string; 
       </div>
     );
   const song = p.kind === 'song';
+  const chords = song && hasSongChart(p);
   const defaultMode: Mode = song ? 'words' : hasNotes ? 'presenter' : 'slides';
-  const mode = chosen ?? defaultMode;
+  // Chords chosen on one song are not there on the next.
+  const mode = chosen && (chosen !== 'chords' || chords) ? chosen : defaultMode;
   const about = [
     p.meta.author,
     p.meta.key && t('view.key', { key: p.meta.key }),
@@ -167,7 +172,9 @@ export function ViewPage({ id, planId, itemId }: { id: string; planId?: string; 
 
   // Graphic-only non-song decks (no text and no notes) skip the mode switcher cleanly.
   const modeTabs: Mode[] = song
-    ? ['words', 'slides']
+    ? chords
+      ? ['words', 'chords', 'slides']
+      : ['words', 'slides']
     : hasNotes
       ? ['presenter', 'slides']
       : hasText
@@ -242,12 +249,14 @@ export function ViewPage({ id, planId, itemId }: { id: string; planId?: string; 
           ))}
         </div>
       )}
-      {!allSlides.length ? (
+      {!allSlides.length && !steps.some((s) => isBandOnly(s.section)) ? (
         <p className="compact-empty">{t('preview.noSlides')}</p>
       ) : mode === 'presenter' ? (
         <Presenter p={p} steps={steps} hidden={hidden} large={largeText} />
       ) : mode === 'words' ? (
         <Words steps={steps} hidden={hidden} large={largeText} showNotes={showNotes} />
+      ) : mode === 'chords' ? (
+        <SongChart p={p} steps={steps} />
       ) : (
         <Slides p={p} steps={steps} hidden={hidden} />
       )}
@@ -305,6 +314,7 @@ function Words({
       {steps.map(({ key, section }) => (
         <section key={key} data-step={key}>
           {section.label && <h2 dir="auto">{section.label}</h2>}
+          {isBandOnly(section) && <p className="muted">{t('view.bandOnly')}</p>}
           {section.slides.map((s) => {
             const lines = paragraphs(s);
             const notes = s.notes?.trim();

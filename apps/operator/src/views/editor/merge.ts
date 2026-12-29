@@ -236,6 +236,7 @@ const SECTION_FIELDS: Record<string, string> = {
   label: 'its name',
   short: 'its short name',
   chords: 'its chords',
+  chart: 'its chart',
 };
 
 type Pick<T> = { ok: true; value: T } | { ok: false };

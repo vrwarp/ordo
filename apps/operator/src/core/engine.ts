@@ -16,6 +16,7 @@ import {
 } from '@ordo/client';
 import { joinSaved, loadCopy, saveCopy, slimState } from '@ordo/client/savedLive.ts';
 import {
+  type ItemBand,
   type Cue,
   formatBytes,
   GOLIVE_ENDED_REASON,
@@ -163,6 +164,7 @@ const TAKE_SHOW_MS = 15_000;
 const WAITS_WHILE_HELD: ReadonlySet<string> = new Set([
   'item.skip',
   'item.arrange',
+  'item.band',
   'item.hideSlides',
   'slide.editText',
 ]);
@@ -1075,6 +1077,15 @@ export class CoreEngine {
           aid,
         );
         return;
+      case 'bandItem':
+        this.submit({ k: 'item.band', itemId: String(args[0]), band: (args[1] as ItemBand) ?? null }, aid);
+        return;
+      case 'rehearse':
+        this.submit({ k: 'rehearse', on: args[0] === true, at: this.at() }, aid);
+        return;
+      case 'rehearseAudience':
+        this.submit({ k: 'rehearse.audience', on: args[0] === true, at: this.at() }, aid);
+        return;
       case 'hideItemSlides':
         this.submit(
           { k: 'item.hideSlides', itemId: String(args[0]), hiddenSlides: args[1] as string[] },
@@ -1613,6 +1624,7 @@ export class CoreEngine {
     if (!s?.state.resolved || this.core.authority !== 'hub') return;
     this.onEndedHere({
       snap: settleTextEdits(s.state, true).resolved ?? s.state.resolved,
+      rehearsal: !!s.state.rehearsal,
       began: s.began ?? { was: {} },
       ...(s.taken ? { taken: s.taken } : {}),
     });
@@ -1734,7 +1746,7 @@ export class CoreEngine {
   }
 
   /** A service ended here: what was fixed in it counts at once, and waits for the hub with the end of it. */
-  private onEndedHere({ snap, began, taken }: EndedHere): void {
+  private onEndedHere({ snap, rehearsal, began, taken }: EndedHere): void {
     if (this.role !== 'operate') return;
     const { data } = this;
     const at = <T extends { id: string; rev: number }>(list: readonly T[], id: string, rev: number) =>
@@ -1743,6 +1755,7 @@ export class CoreEngine {
     const fixes = liveFixesOf(snap, {
       playlist: at(data.playlists, snap.playlist.id, snap.playlist.rev),
       deck: (id) => at(data.presentations, id, snap.presentations[id]?.rev ?? -1),
+      rehearsal: !!rehearsal,
     });
     const full = fixes && {
       ...fixes,

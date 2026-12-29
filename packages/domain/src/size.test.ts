@@ -169,6 +169,7 @@ function deck(slides: Slide[], sections = 1): Presentation {
       short: '',
       slides: slides.slice(k * per, (k + 1) * per),
       chords: ['G D Em C'],
+      chart: [{ text: 'la', chords: [{ at: 0, c: 'G' }] }],
     })),
     arrangements: [
       { id: 'arr', name: 'Default', sectionIds: Array.from({ length: sections }, (_, k) => `sec${k}`) },
@@ -396,7 +397,7 @@ describe('previewSlice', () => {
       if (i < 1999) expect(ids[1]).toBe(slides[i + 1]!.id);
     }
     const s = previewSlice(p, slides[largest]!.id);
-    // Presentation-level fields travel; arrangements, chords and the import log do not.
+    // Presentation-level fields travel; arrangements, chords, charts and the import log do not.
     expect(s).toMatchObject({
       id: 'deck',
       title: 'A large deck',
@@ -406,6 +407,7 @@ describe('previewSlice', () => {
     expect(s.source?.log).toBeUndefined();
     expect(s.arrangements).toEqual([]);
     expect(s.sections[0]!.chords).toBeUndefined();
+    expect(s.sections[0]!.chart).toBeUndefined();
     expect(PresentationSchema.safeParse(s).success).toBe(true);
   });
 

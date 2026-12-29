@@ -547,6 +547,11 @@ export function startTrash(ctx: LibraryApiCtx): () => void {
       if (ctx.lib.getFile(h)?.mime !== 'application/json') await ctx.store.release(h);
   };
   const run = () => {
+    try {
+      ctx.lib.band.tidy();
+    } catch (e) {
+      ctx.log.warn({ err: errorMessage(e) }, 'old things of the band could not be removed');
+    }
     void services().catch((e) =>
       ctx.log.warn({ err: errorMessage(e) }, 'old service records could not be removed'),
     );

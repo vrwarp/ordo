@@ -1,5 +1,7 @@
 import {
+  arrangedSections,
   type Arrangement,
+  hasSongChart,
   type MidiTrigger,
   newId,
   type Presentation,
@@ -19,6 +21,7 @@ import {
   shouldShowMidiUi,
   slideMidiTrigger,
 } from '../../components/MidiTriggerPicker.tsx';
+import { SongBandDialog } from '../band/SongBand.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import {
   authoringArrangement,
@@ -58,6 +61,7 @@ export function SongReflowEditor(props: {
   const [openMidiKey, setOpenMidiKey] = useState<string | null>(null);
   const [showSongInfo, setShowSongInfo] = useState(false);
   const [previewingTitle, setPreviewingTitle] = useState(false);
+  const [showChart, setShowChart] = useState(false);
 
   const hasAnyMidi = useMemo(
     () =>
@@ -321,6 +325,17 @@ export function SongReflowEditor(props: {
 
         <button
           type="button"
+          className="small ghost"
+          onClick={() => setShowChart(true)}
+          data-song-chart-open
+          title="Chords, PDFs, recordings and keys"
+        >
+          <Icon name="notes" size={13} />
+          Chords
+        </button>
+
+        <button
+          type="button"
           className={`small ${p.meta.titleSlide ? 'on' : 'ghost'}`}
           disabled={readOnly}
           aria-pressed={Boolean(p.meta.titleSlide)}
@@ -482,6 +497,20 @@ export function SongReflowEditor(props: {
           )}
         </div>
       </div>
+
+      {showChart && (
+        <SongBandDialog
+          p={p}
+          readOnly={readOnly}
+          change={(fn, tag) => change(fn, tag)}
+          first={hasSongChart(p) || readOnly ? 'read' : 'edit'}
+          onClose={() => setShowChart(false)}
+          steps={arrangedSections(p, activeArrangement.id).map((section, i) => ({
+            key: `${section.id}-${i}`,
+            section,
+          }))}
+        />
+      )}
 
       {showSongInfo && (
         <div

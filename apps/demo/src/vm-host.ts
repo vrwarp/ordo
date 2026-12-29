@@ -949,6 +949,14 @@ export async function startVmHost(opts: VmHostOptions): Promise<VmHost | null> {
     return { status: 200, json: { ...people.who(app), people: choicesFor(app), pin: VM_GUEST.pin } };
   };
 
+  /**
+   * What the band's devices say to one another is kept in the hub's memory: "I am here" every three seconds is no change,
+   * and a hub that hears it would never be quiet. Only a change for everyone is written (design/44 §4).
+   */
+  const onlyTalk = (path: string, body: Uint8Array | null) =>
+    /^\/api\/v1\/band\/live\/say\/?$/.test(path) &&
+    !new TextDecoder().decode(body ?? undefined).includes('"change"');
+
   const answer = async (req: RelayRequest, port: MessagePort) => {
     const post = (m: RelayReply, transfer: Transferable[] = []) => port.postMessage(m, transfer);
     post({ t: 'accept' });
@@ -993,7 +1001,7 @@ export async function startVmHost(opts: VmHostOptions): Promise<VmHost | null> {
         const data = chunk.buffer.byteLength === chunk.byteLength ? chunk.buffer : chunk.slice().buffer;
         post({ t: 'chunk', data: data as ArrayBuffer }, [data as ArrayBuffer]);
       };
-      if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || r.status >= 400) {
+      if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || r.status >= 400 || onlyTalk(guestPath, body)) {
         post(head);
         for await (const chunk of r.body) send(chunk);
       } else {

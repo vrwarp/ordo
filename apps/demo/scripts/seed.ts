@@ -263,10 +263,66 @@ async function auroraBackground(): Promise<{ name: string; data: Buffer; mime: s
 
 // ---------------------------------------------------------------- content
 
+// With chords over the words, a key, a tempo and a time: the band's page reads them (docs/design/44).
 const HYMNS = [
-  `Amazing Grace\n\nVerse 1\nAmazing grace! How sweet the sound\nThat saved a wretch like me\n\nChorus\nI once was lost, but now am found\nWas blind, but now I see\n\nVerse 2\n'Twas grace that taught my heart to fear\nAnd grace my fears relieved\n\nVerse 3\nThrough many dangers, toils and snares\nI have already come\n`,
-  `Holy, Holy, Holy\n\nVerse 1\nHoly, holy, holy! Lord God Almighty!\nEarly in the morning our song shall rise to Thee\n\nVerse 2\nHoly, holy, holy! All the saints adore Thee\nCasting down their golden crowns around the glassy sea\n\nVerse 3\nHoly, holy, holy! Merciful and mighty\nGod in three Persons, blessed Trinity\n`,
-  `Come Thou Fount\n\nVerse 1\nCome, Thou Fount of every blessing\nTune my heart to sing Thy grace\n\nChorus\nStreams of mercy, never ceasing\nCall for songs of loudest praise\n\nVerse 2\nHere I raise my Ebenezer\nHither by Thy help I'm come\n`,
+  `{title: Amazing Grace}
+{artist: John Newton}
+{key: G}
+{tempo: 72}
+{time: 3/4}
+
+{comment: Verse 1}
+A[G]mazing [G7]grace! How [C]sweet the [G]sound
+That saved a wretch like [D]me
+
+{comment: Chorus}
+I [G]once was [G7]lost, but [C]now am [G]found
+Was [Em]blind, but [D]now I [G]see
+
+{comment: Verse 2}
+'Twas [G]grace that [G7]taught my [C]heart to [G]fear
+And grace my fears re[D]lieved
+
+{comment: Verse 3}
+Through [G]many [G7]dangers, [C]toils and [G]snares
+I [Em]have al[D]ready [G]come
+`,
+  `{title: Holy, Holy, Holy}
+{artist: Reginald Heber}
+{key: D}
+{tempo: 88}
+{time: 4/4}
+
+{comment: Verse 1}
+[D]Holy, [Bm]holy, [A]holy! [D]Lord God Al[G]mighty![D]
+[A]Early in the [D]morning our [Em]song shall [A]rise to Thee
+
+{comment: Verse 2}
+[D]Holy, [Bm]holy, [A]holy! [D]All the saints a[G]dore Thee[D]
+[A]Casting down their [D]golden crowns a[Em]round the [A]glassy sea
+
+{comment: Verse 3}
+[D]Holy, [Bm]holy, [A]holy! [D]Merciful and [G]mighty[D]
+[Bm]God in three [D]Persons, [G]blessed [A]Trini[D]ty
+`,
+  `{title: Come Thou Fount}
+{artist: Robert Robinson}
+{key: E}
+{tempo: 84}
+{time: 3/4}
+
+{comment: Verse 1}
+[E]Come, Thou Fount of [B]every [A]blessing
+[E]Tune my heart to [B]sing Thy [E]grace
+
+{comment: Chorus}
+[A]Streams of [E]mercy, [A]never [E]ceasing
+[A]Call for [E]songs of [B]loudest praise
+
+{comment: Verse 2}
+[E]Here I raise my [B]Eben[A]ezer
+[E]Hither by Thy [B]help I'm [E]come
+`,
 ];
 
 const white = { r: 255, g: 255, b: 255, a: 1 };

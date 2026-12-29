@@ -1,0 +1,9 @@
+# The steps and failures of prd/15 that no browser test does: id | why
+W12.g|Later: a web app's microphone and sound are not reliable enough
+W12.h|Later: it needs a licence for the recordings
+W12.i|Not in ordo: another service has the mixes
+W25.c|Later: a wish on the booth's screen
+W29.a|The router's work: whether it knows the hub's name without the internet (deploy/README.md, chapter 7)
+W29.k|People solve it: the iPads go on by battery
+W30.e|People solve it: the spare iPad of W23
+W32.d|The iPad's own settings: on the list for packing

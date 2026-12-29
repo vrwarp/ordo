@@ -10,7 +10,7 @@
  *                                                   grew more than the baseline's budget (8 %) over
  *                                                   tools/bundle-baseline.json (the regular total is held to
  *                                                   the file's fixed regularTotalLimit instead, where it
- *                                                   names one: 4,000 kB), or the operator's compact first
+ *                                                   names one: 4,500 kB), or the operator's compact first
  *                                                   load is over its budget (600 KB gzip) or holds code a phone
  *                                                   must never load, or the WordArt warp code is built more
  *                                                   than once or its core chunk imports another chunk,
@@ -426,7 +426,7 @@ if (args.includes('--check')) {
     } else console.log(`bundle-report: within budget: ${line}`);
     // The regular total, where the baseline records one (an older baseline has none: not checked).
     if (typeof b.regularTotal === 'number' && r.regularTotal) {
-      // The owner's fixed limit (4,000 kB since 2026-12-26), else the growth budget.
+      // The owner's fixed limit (4,500 kB since 2026-12-29), else the growth budget.
       const fixed = typeof base.regularTotalLimit === 'number' ? base.regularTotalLimit : undefined;
       const rlimit = fixed ?? Math.floor(b.regularTotal * (1 + budget));
       const rgrowth = ((r.regularTotal.raw - b.regularTotal) / b.regularTotal) * 100;

@@ -220,3 +220,8 @@ export function pageFor(
       return { page: 'previews', props: { id: r.id, slideId: r.slideId } };
   }
 }
+
+/** Where somebody goes once signed in, when it is not here (`toBand.ts`). */
+export const THEN = 'ordo.then';
+/** Kept apart from `toBand.ts`: the sign-in page asks it too, and a chunk for the two brought the command palette along. */
+export const forBand = (): boolean => globalThis.sessionStorage?.getItem(THEN) === 'band';

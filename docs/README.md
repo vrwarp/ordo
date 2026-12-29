@@ -43,6 +43,8 @@ an ADR.
 | [prd/12-teams.md](prd/12-teams.md)                                       | Teams: who makes and manages them, and what they do for Decks and Booth                         |
 | [prd/13-sharing.md](prd/13-sharing.md)                                   | Sharing: who may share, move and take out a deck, and what its owner is told                    |
 | [prd/14-team-decks.md](prd/14-team-decks.md)                             | Decks that belong to a team, Booth as a team, the trash (CUJs)                                  |
+| [prd/15-worship-team.md](prd/15-worship-team.md)                         | The worship team's week, from choosing songs to the service, and what goes wrong (CUJs)         |
+| [prd/16-charts.md](prd/16-charts.md)                                     | Charts for the band: requirements by release, and what the iPads may change                     |
 
 ### Technical design
 
@@ -93,6 +95,8 @@ an ADR.
 | [design/41-music-playlists.md](design/41-music-playlists.md)                                           | Built. Songs in an order for the loops before and after a service: Library > Music, Pre-service and Post-service, Next song and Fade out music in Live                                                                                                    |
 | [design/42-running-without-the-hub.md](design/42-running-without-the-hub.md)                           | Built. Booth as a mini-hub for a weekend without the hub: one live core shared with the hub, changes that wait for it, PowerPoint with videos, a spare laptop, iPads that follow, and every journey as a test                                             |
 | [design/43-decks-without-the-internet.md](design/43-decks-without-the-internet.md)                     | Built. "Keep on this computer" for a deck in Decks: its files, the page that shows the slides, a start without the hub, and every journey as a test                                                                                                       |
+| [design/44-the-bands-page.md](design/44-the-bands-page.md)                                             | Built. The musicians' page: its address, who may do what, what it keeps, and how the band stays together with and without the hub                                                                                                                         |
+| [design/45-song-charts.md](design/45-song-charts.md)                                                   | Built. Songs with chords: where they are kept, how they follow the words, keys, PDFs, and the files ordo reads                                                                                                                                            |
 
 ## Glossary
 

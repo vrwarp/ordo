@@ -1,5 +1,5 @@
 import { type Box, LOGICAL_HEIGHT, LOGICAL_WIDTH, type SlideObject } from '@ordo/domain';
-import { Group, Rect } from 'react-konva';
+import { Group, Rect } from './konva.ts';
 import { deckArea, FULL_TOLERANCE, type SlideRect } from './deckArea.ts';
 import { type FitProbe, overflowingText } from './textFit.ts';
 

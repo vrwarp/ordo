@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { en } from '../src/i18n/en.ts';
+import { enChart } from '../src/i18n/enChart.ts';
 import { enCompact } from '../src/i18n/enCompact.ts';
 import { formatDate, formatDayTime, formatTime, t, uiLanguage } from '../src/i18n/index.ts';
 
@@ -33,7 +34,8 @@ describe('t', () => {
 
   it('every entry is a string or a plural with one and other; the two catalogs share no key', () => {
     for (const k of Object.keys(en)) expect(Object.hasOwn(enCompact, k), k).toBe(false);
-    for (const [k, v] of Object.entries({ ...en, ...enCompact })) {
+    for (const k of Object.keys(enChart)) expect(Object.hasOwn({ ...en, ...enCompact }, k), k).toBe(false);
+    for (const [k, v] of Object.entries({ ...en, ...enCompact, ...enChart })) {
       if (typeof v === 'string') continue;
       expect(Object.keys(v).sort(), k).toEqual(['one', 'other']);
     }

@@ -6,7 +6,7 @@ import type { ItemAccess } from './accounts.ts';
 export const PROTOCOL_VERSION = 1;
 
 /** Version of the hub and the browser apps, deployed together from one image. A mismatch on hello means a stale tab. */
-export const APP_VERSION = '0.45.0';
+export const APP_VERSION = '0.46.0';
 
 export const Role = z.enum(['operate', 'edit', 'output', 'stage']);
 export type Role = z.infer<typeof Role>;
@@ -505,3 +505,4 @@ export const COOKIE_SESSION = 'ordo_session';
 export * from './accounts.ts';
 export * from './api.ts';
 export * from './drafts.ts';
+export * from './band.ts';

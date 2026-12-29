@@ -72,6 +72,8 @@ export const enCompact = {
   // ---- a presentation ----
   'view.words': 'Words',
   'view.slides': 'Slides',
+  'view.chords': 'Chords',
+  'view.bandOnly': 'Band only',
   'view.show': 'Show',
   'view.edit': 'Edit words',
   'view.order': 'Order',

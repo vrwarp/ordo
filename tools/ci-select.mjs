@@ -38,12 +38,12 @@ const AREAS = [
   ['editor', /^e2e\/(editor-|list-swipe|touch-holds)/],
   ['decks', /^e2e\/(decks|team-decks|show\.)/],
   ['accounts', /^e2e\/accounts/],
-  ['demo', /^e2e\/pages-demo/],
+  ['demo', /^e2e\/(pages-demo|worship)/],
   // Booth without its hub (design/42)
   ['away', /^e2e\/(venue-|journeys|retreat-)/],
   ['import', /^e2e\/(pptx-|pro7-|svg-media|prerender-moving|bottom-third|sw2-seams)/],
   ['backgrounds', /^e2e\/(generated-backgrounds|bake)/],
-  ['playlists', /^e2e\/(playlist-|loop-|countdown-|item-media|song-tools)/],
+  ['playlists', /^e2e\/(playlist-|loop-|countdown-|item-media|song-)/],
   ['live', /^e2e\//],
 ];
 export const areaOf = (spec) => AREAS.find(([, re]) => re.test(spec))?.[0];
@@ -73,6 +73,7 @@ const RULES = [
   [/^e2e\/venue\.ts$/, 'away'],
   [/^e2e\//, 'core'],
   [TEST_ONLY, ''],
+  [/^tools\/ipad-test\//, 'demo'],
   [/^packages\/renderer\/golden\/|^(tools|third_party)\/|^biome\.json$|^vitest\.config\.ts$/, ''],
   [/^apps\/shell\//, ''],
   // the operator app

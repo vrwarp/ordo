@@ -199,6 +199,35 @@ The booth computer must reach the hub when the WAN is down. Add one line to
 Check it with `ping op.<venue>.synology.me`, which must answer from the LAN address. DSM's reverse proxy
 listens on the LAN too, and the wildcard certificate still matches.
 
+### iPads, when the internet is gone
+
+An iPad has no hosts file. It asks the church's router for the hub's name, and the router asks the internet. So the router has to know the
+answer itself.
+
+1. In the router, find where it keeps names of its own. It is called "Local DNS", "DNS records", "Static DNS" or "Host names".
+2. Add each name of the line above with the NAS's LAN address. If the router takes a wildcard, `*.<venue>.synology.me` does it in one line.
+3. Give the NAS a fixed address, so that the line stays true.
+4. See that iPads get the router as their DNS server, and nothing else beside it. An iPad that also has `8.8.8.8` may ask there.
+5. A router that cannot do this: DSM can (package **DNS Server**), and the router then names the NAS as the DNS server for everybody.
+
+**Test it.** Unplug the internet from the router and leave the Wi-Fi on. Wait a minute, open ordo on an iPad's Safari and load a stage page
+and the band's page again. Both must come. If they do not, the band still plays: the page opens from what is on the iPad, and the devices hear
+each other. But signing in, a guest's code and a stage page will not work until the internet is back.
+
+A private relay or a VPN on an iPad asks for names elsewhere. Turn off **Settings → Wi-Fi → (i) → Limit IP Address Tracking** for the church's
+Wi-Fi.
+
+### A weekend away, without the hub
+
+Before you leave, with the internet:
+
+1. On each iPad open the band's page and touch **Am I ready?**. "Charts and PDFs" and "Goes on without the hub" must have their marks.
+2. On the booth's computer open Booth and leave it open for a minute, so that it meets the iPads.
+3. Take a router. It needs no internet, only its Wi-Fi.
+
+There, on each iPad: **flight mode on**, then **Wi-Fi on**, and choose the router's Wi-Fi. When the iPad says that this Wi-Fi has no internet, choose
+**Use Without Internet**. Otherwise it goes to mobile data by itself, and hears nobody.
+
 Chrome policies, the PWA install, and the rest of the booth computer setup are in design/22, "Booth computer setup".
 
 ## 8. Backups and restore

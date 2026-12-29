@@ -16,6 +16,7 @@ ordo/
     domain/  protocol/  live-state/  renderer/  cache/  audio/  surfaces/  importers/  ui/
   tools/
     soak/           soak runner
+    ipad-test/      a page that tries the band's iPads (prd/15), published with the demo
     fixtures/       generated test media and documents
     pptx-fidelity/  PowerPoint fidelity harness, census and the golden-pptx census ratchet
     pro7-fidelity/  ProPresenter 7 fidelity harness and ratchet
@@ -57,8 +58,9 @@ dev:origins` adds hosts entries for `*.ordo.test` and serves each role on its or
   worker) or a worker other than the core and thumbnail workers; `--check` fails on either. The operator's
   regular total (every script but the workers: what the booth computer loads before its Shell mounts, since the code
   split) is recorded in the baseline (`regularTotal`, `regularTotalGzip`) and held by `--check` to a
-  fixed `regularTotalLimit` of 4,000 kB (by the owner, 2026-12-26; the same 8% budget until then, and still where
-  a baseline names no limit), which `--write` keeps; a baseline without the total is not checked on it. What only Decks' page leads to (`decks.html`, design/31) is
+  fixed `regularTotalLimit` of 4,500 kB (by the owner, 2026-12-29; 4,000 kB from 2026-12-26, the same 8% budget until then, and still where
+  a baseline names no limit), which `--write` keeps; a baseline without the total is not checked on it. Booth is minified by terser and not by esbuild for
+  that limit (about 30 kB smaller, for twice the build time). What only Decks' page leads to (`decks.html`, design/31) is
   not in that total, as the booth computer never loads it: it is printed beside it (`decksOnly`). New code
   the first paint does not need is loaded when first used: pages come from the page registry
   (`apps/operator/src/pages.ts`: one memoized load per module, rendered synchronously once loaded; not

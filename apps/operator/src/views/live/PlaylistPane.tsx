@@ -1,3 +1,4 @@
+import { bandUsed } from '../../lib/bandPlan.ts';
 import { demoWithoutHub } from '@ordo/client';
 import type { Playlist, PlaylistItem, Room } from '@ordo/domain';
 import { changeRow } from '../../lib/loops.ts';
@@ -41,6 +42,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
   const lib = useLibrary((s) => s.data);
   const waiting = useWaitingDrafts(op.live ? undefined : op.playlist);
   const playlists = lib.playlists;
+  const band = bandUsed(lib.presentations);
   const live = useLive((s) => s.state);
   const selectedId = useUi((s) => s.selectedPlaylistId);
   const unsavedItems = useUnsaved((s) => s.items);
@@ -98,10 +100,10 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
     requestScrollToPlaylistItem(items.length === 0 ? 0 : at);
   };
 
-  const handleGoLive = async (by?: Room['usual']) => {
+  const handleGoLive = async (by?: Room['usual'], rehearse = false) => {
     if (!op.playlist) return;
     await flushPlaylist(op.playlist.id);
-    await startService(op.playlist.id, by);
+    await startService(op.playlist.id, by, rehearse);
   };
   // In a church with rooms, who runs the service this time (design/39 §4); the click takes what is usual here.
   const room = useThisRoom();
@@ -320,8 +322,8 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
         <div className="pl-golive">
           {op.live ? (
             <span className="row pl-golive-live">
-              <span className="dot sm red" />
-              This playlist is live
+              <span className={`dot sm ${live.rehearsal ? 'amber' : 'red'}`} />
+              {live.rehearsal ? 'This playlist is being rehearsed' : 'This playlist is live'}
             </span>
           ) : (
             <button
@@ -340,6 +342,18 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
             >
               <Icon name="live" size={13} />
               {room ? `Go live in ${room.name}` : 'Go live with this playlist'}
+            </button>
+          )}
+          {!op.live && band && (
+            <button
+              type="button"
+              className="tactical-btn"
+              disabled={items.length === 0}
+              title="The charts and the stage follow. The audience’s screens stay as they are, and it does not count as played."
+              onClick={() => void handleGoLive(undefined, true)}
+              data-rehearse
+            >
+              Rehearse
             </button>
           )}
         </div>

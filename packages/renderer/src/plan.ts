@@ -314,8 +314,23 @@ const drawnOf = (m: Media): Pick<BackgroundDesc, 'generated' | 'countdown'> =>
  * Plan every layer of `state` under `look`. Slides and looks are clamped on the way in (design/25): the
  * descriptors carry clamped copies, so nothing unbounded reaches the rasterizer. Never throws.
  */
-export function planFrame(state: LiveState, rawLook: Look, opts: PlanOptions = {}): FramePlan {
+/**
+ * A rehearsal as the audience's screens have it (prd/16 REH-1): the service has begun and nothing was put on yet. The logo,
+ * the black and the band's music are the booth's own doing.
+ */
+function untouched(s: LiveState): LiveState {
+  const none = { content: null, at: 0, seq: 0 };
+  return {
+    ...s,
+    live: undefined,
+    layers: { background: none, slide: none, lowerThird: none, media: none },
+  };
+}
+
+export function planFrame(service: LiveState, rawLook: Look, opts: PlanOptions = {}): FramePlan {
   const look = clampLook(rawLook);
+  const hides = service.rehearsal && !service.rehearsal.audience && look.kind !== 'stage';
+  const state = hides ? untouched(service) : service;
   const sig = opts.lookSig ?? look.id;
   const resolved = state.resolved;
   const mediaById = (id: string | undefined): Media | undefined =>

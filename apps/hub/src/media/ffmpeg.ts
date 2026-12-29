@@ -119,7 +119,7 @@ type TOpts = {
 };
 
 /** `run`, with ffmpeg's `-threads` from the options (design/28 §5.3: one thread for light jobs while live). */
-function runTool(cmd: string, args: string[], o: Parameters<typeof run>[2] & { threads?: number }) {
+export function runTool(cmd: string, args: string[], o: Parameters<typeof run>[2] & { threads?: number }) {
   return run(cmd, cmd === 'ffmpeg' ? withThreads(args, o.threads) : args, o);
 }
 
