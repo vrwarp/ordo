@@ -3,7 +3,7 @@
  * band has of it on an iPad.
  */
 import { expect, type Page, test } from '@playwright/test';
-import { BandWeek, BOOTH, openSong, shot, WELL, wellSheet } from './bandweek.ts';
+import { BandWeek, BOOTH, openSong, shot, WELL, wellSheet, step } from './bandweek.ts';
 import { closeContextsAfterEach } from './contexts.ts';
 import { portOf } from './ports.ts';
 
@@ -87,20 +87,20 @@ test('W2 Many songs at once, and what became of each', async ({ browser }) => {
   ]);
   const list = grace.locator('[data-song-imports]');
   const one = (title: string) => list.locator(`[data-song-import="${title}"]`);
-  await test.step('W2.k one list: added, with a question, not read and why', async () => {
+  await step('W2.k', 'one list: added, with a question, not read and why', async () => {
     await expect(list).toContainText('2 songs added, 2 have a question, 1 not read');
     await expect(one('broken')).toContainText('no words or chords');
     await expect(one('Psalm 23')).toContainText('Words only');
     expect(await named('broken')).toHaveLength(0);
     await shot(grace, 'W2.k');
   });
-  await test.step('W2.i the key is proposed and asked', async () => {
+  await step('W2.i', 'the key is proposed and asked', async () => {
     await expect(one('Doxology').locator('[data-key-question]')).toContainText('looks like');
     await one('Doxology').getByRole('button', { name: 'Yes, it is in G' }).click();
     await expect(one('Doxology').locator('[data-key-question]')).toHaveCount(0);
     expect((await named('Doxology'))[0]!.meta.key).toBe('G');
   });
-  await test.step('W2.a W2.b W2.e W2.f found by its number; the words that differ are chosen', async () => {
+  await step('W2.a W2.b W2.e W2.f', 'found by its number; the words that differ are chosen', async () => {
     await expect(one('Holy Holy Holy (Nicaea)')).toContainText(
       '“Holy, Holy, Holy” is in the library already, with the same CCLI number (1156)',
     );
@@ -121,7 +121,7 @@ test('W2 Many songs at once, and what became of each', async ({ browser }) => {
     );
     expect(now!.sections[0]!.chart![0]!.chords.map((c) => c.c)).toEqual(['D', 'Bm', 'A', 'D', 'G']);
   });
-  await test.step('W2.e the library lists the songs without a chart', async () => {
+  await step('W2.e', 'the library lists the songs without a chart', async () => {
     await grace.goto(`${w.url}/#/library`);
     await grace.locator('[data-without-chart] button').click();
     const rows = grace.locator('.vrow');
@@ -133,7 +133,7 @@ test('W2 Many songs at once, and what became of each', async ({ browser }) => {
 
 test('W2 One song, looked at before it is saved', async ({ browser }) => {
   const grace = await w.signedIn(browser, 'Grace', BOOTH, 'prepare');
-  await test.step('W2.d chords that slipped into a syllable', async () => {
+  await step('W2.d', 'chords that slipped into a syllable', async () => {
     const box = await paste(grace, 'Verse 1\nWhen s[D]orrows like s[G]ea billows roll\nWhen [A]peace');
     await expect(box.locator('[data-slips]')).toContainText('2 chords stand inside a syllable');
     await shot(grace, 'W2.d');
@@ -141,7 +141,7 @@ test('W2 One song, looked at before it is saved', async ({ browser }) => {
     const line = box.locator('.song-line').first();
     await expect(line.locator('.song-piece', { hasText: 'rows' }).locator('.song-chord')).toHaveText('D');
   });
-  await test.step('W2.g W2.h a line that is not what it looks like', async () => {
+  await step('W2.g W2.h', 'a line that is not what it looks like', async () => {
     const box = await paste(grace, 'Verse 1\nG H D\nHow sweet the sound\n[C]That saved');
     await expect(box.locator('[data-doubt]')).toContainText('“G H D” was read as words');
     await shot(grace, 'W2.h');
@@ -149,7 +149,7 @@ test('W2 One song, looked at before it is saved', async ({ browser }) => {
     await expect(box.locator('[data-doubt]')).toHaveCount(0);
     await expect(box.locator('.song-chord')).toHaveText(['G', 'H', 'D', 'C']);
   });
-  await test.step('W2.3 saved, and slides and chart have the same words', async () => {
+  await step('W2.3', 'saved, and slides and chart have the same words', async () => {
     const box = await paste(grace, 'My Hope Is Built\nVerse 1\n[G]My hope is built on [C]nothing [G]less');
     await box.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(box).toHaveCount(0);
@@ -157,7 +157,7 @@ test('W2 One song, looked at before it is saved', async ({ browser }) => {
     expect(s!.sections[0]!.chart![0]!.text).toBe('My hope is built on nothing less');
     expect(JSON.stringify(s!.sections[0]!.slides)).toContain('My hope is built on nothing less');
   });
-  await test.step('W2.a "You have this song", before it is saved', async () => {
+  await step('W2.a', '"You have this song", before it is saved', async () => {
     const box = await paste(grace, WELL);
     await expect(box.locator('[data-same-song]')).toContainText('“It Is Well” is in the library already');
     await expect(box.getByRole('button', { name: 'Add the chart to it' })).toBeVisible();
@@ -168,7 +168,7 @@ test('W2 One song, looked at before it is saved', async ({ browser }) => {
 test('W2 A PDF of a song', async ({ browser }) => {
   const grace = await w.signedIn(browser, 'Grace', BOOTH, 'prepare');
   const box = await chords(grace, 'It Is Well', 'PDFs');
-  await test.step('W2.4 W2.j attached with its key, and made small for iPads', async () => {
+  await step('W2.4 W2.j', 'attached with its key, and made small for iPads', async () => {
     await grace
       .locator('[data-pdf-input]')
       .setInputFiles({ name: 'It Is Well in D.pdf', mimeType: 'application/pdf', buffer: wellSheet('D') });
@@ -178,7 +178,7 @@ test('W2 A PDF of a song', async ({ browser }) => {
     await expect(pdf.locator('img')).toHaveJSProperty('complete', true);
     await shot(grace, 'W2.4');
   });
-  await test.step('W2.k one that does not open is refused with the reason', async () => {
+  await step('W2.k', 'one that does not open is refused with the reason', async () => {
     await grace.locator('[data-pdf-input]').setInputFiles({
       name: 'half.pdf',
       mimeType: 'application/pdf',
@@ -196,7 +196,7 @@ test('W3 A chart is corrected by touch', async ({ browser }) => {
   const verse = () => box.locator('[data-section="Verse 1"]');
   const line = () => verse().locator('[data-row="0"]');
   const over = (words: string) => line().locator('.ce-piece').filter({ hasText: words }).locator('.ce-chord');
-  await test.step('W3.1 a chord over a syllable, moved a letter at a time, and dragged', async () => {
+  await step('W3.1', 'a chord over a syllable, moved a letter at a time, and dragged', async () => {
     await line().getByRole('button', { name: 'Chord over ten', exact: true }).tap();
     await grace.locator('[data-chord-tools]').getByRole('button', { name: 'Em', exact: true }).tap();
     await expect(over('ten')).toHaveText('Em');
@@ -217,7 +217,7 @@ test('W3 A chart is corrected by touch', async ({ browser }) => {
     await expect(over('like')).toHaveText('F#m7');
     await expect(over('deth')).toHaveCount(0);
   });
-  await test.step('W3.2 a section for the band only, with bars', async () => {
+  await step('W3.2', 'a section for the band only, with bars', async () => {
     await box.getByRole('button', { name: '+ A section only the band sees' }).tap();
     await box.getByLabel('Name of the section').last().fill('Turnaround');
     await box.getByLabel('Its bars').fill('D | A/C# | Bm7 | G');
@@ -227,7 +227,7 @@ test('W3 A chart is corrected by touch', async ({ browser }) => {
     );
     await shot(grace, 'W3.2');
   });
-  await test.step('W3.3 a direction', async () => {
+  await step('W3.3', 'a direction', async () => {
     await verse().getByRole('button', { name: '+ Direction' }).tap();
     const said = verse().getByLabel('Direction');
     await said.fill('Drums in on beat 3');
@@ -235,7 +235,7 @@ test('W3 A chart is corrected by touch', async ({ browser }) => {
     await expect(said).toHaveValue('Drums in on beat 3');
     await shot(grace, 'W3.3');
   });
-  await test.step('W3.4 as everyone will see it', async () => {
+  await step('W3.4', 'as everyone will see it', async () => {
     await box.getByRole('tab', { name: 'Read' }).tap();
     await box.getByLabel('Chords as').selectOption({ label: 'Words only' });
     await expect(box.locator('.song-chord')).toHaveCount(0);
@@ -257,7 +257,7 @@ test('W3 A chart is corrected by touch', async ({ browser }) => {
     await expect(leah.locator('.chart')).toContainText('Drums in on beat 3');
     await expect(leah.locator('.chart')).toContainText('Turnaround');
   });
-  await test.step('W3.f the file is read again', async () => {
+  await step('W3.f', 'the file is read again', async () => {
     box = await chords(grace, 'It Is Well', 'Edit chords');
     await box.getByRole('button', { name: 'Read the file again' }).tap();
     await expect(over('like')).toHaveCount(0);
@@ -283,14 +283,14 @@ test('W3 A chart changed for one Sunday', async ({ browser }) => {
     await grace.getByLabel('Chord', { exact: true }).press('Enter');
   };
   const own = async () => (await named('Come, Thou Fount'))[0]!.sections[0]!.chart![0]!.chords[0]!.c;
-  await test.step('W3.g "For this service" leaves the song as it is', async () => {
+  await step('W3.g', '"For this service" leaves the song as it is', async () => {
     await change('C#m');
     await shot(grace, 'W3.g');
     await grace.getByRole('button', { name: 'For this service' }).click();
     await expect(part.locator('[data-own-chart]')).toContainText('different for this service');
     expect(await own()).toBe('E');
   });
-  await test.step('W3.g and it can still go into the song', async () => {
+  await step('W3.g', 'and it can still go into the song', async () => {
     await part.getByRole('button', { name: 'Put them in the song' }).click();
     await expect(part.locator('[data-own-chart]')).toHaveCount(0);
     await expect.poll(own).toBe('C#m');

@@ -1,7 +1,6 @@
 # Design 43: Songs with chords
 
-**Status: in progress.** This is how release A of [prd/16](../prd/16-charts.md) is built. [What is there](#what-is-there) says which
-requirements are done. PDFs, editing chords, and the key of a plan are not.
+**Status: built.** This is how release A of [prd/16](../prd/16-charts.md) is built. The band's own page is [design/44](44-the-bands-page.md).
 
 ## One set of words
 
@@ -70,12 +69,17 @@ Sources: [ChordPro directives](https://www.chordpro.org/chordpro/chordpro-direct
 
 `apps/operator/src/components/SongChart.tsx`, with its own styles and strings. It is on a song's page on a phone (**Chords**), in the song
 script on a computer or an iPad (**Chords**), and `SongLines` alone is in the New song window. Key, capo and numbers there are for looking and
-are not kept: a person's own settings come with release B.
+are not kept. A person's own settings are on the band's page.
 
-## What is there
+## Editing and PDFs
 
-| Done                                           | Partly                                                                                                                                                                                                                                                                                                                               | Not yet               |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
-| SONG-1, SONG-2, SONG-3, SONG-4, SONG-7, SONG-9 | SONG-5 (directions come from a file, and cannot be written yet). SONG-6 (Chinese characters, not two languages). SONG-8 (moves together; the second key cannot be set). IN-1 (no real file tried). IN-2 (side by side; no press to change a line). IN-8 (a pasted song asks; a file takes the proposal). EDIT-2 (no words-only view) | The rest of release A |
+A song's **Chart** window in Booth has three parts: the chart as each will see it, **Edit chords**, and **PDFs**. A chord is put over a syllable, moved a
+letter at a time or dragged, and typed. Bars, directions, a section for the band only and a change of key are made there too. The file a song came
+in with is kept, so its chart can be read again. A PDF has its key, its crop and which sections are on which part of a page, so that it turns with
+the band. A newer version of a PDF takes the place of the old one for whoever had chosen it (`SongPdf.first`).
 
-Tests: `songChart.test.ts`, `lyrics.test.ts`, `lyrics.fuzz.test.ts`, and `e2e/song-charts.spec.ts`.
+The key, tempo, order, leader and notes of a song in one plan are `band` on the item of the plan. The song keeps its own.
+
+## Tests
+
+`songChart.test.ts`, `lyrics.test.ts`, `lyrics.fuzz.test.ts`, `e2e/song-charts.spec.ts` and `e2e/worship-songs.spec.ts`.

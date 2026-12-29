@@ -1,5 +1,5 @@
 import { DEMO } from '@ordo/client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChartPage, forgetPlace, picked, lastPlace, type Open } from './Chart.tsx';
 import {
   Codes,
@@ -41,13 +41,18 @@ export function App() {
   const [set, setSet] = useState<string>();
   const [open, setOpen] = useState<Open>();
   const [said, setSaid] = useState<string>();
+  const opened = useRef(open);
+  opened.current = open;
   const onOpen = useCallback((o: Open) => setOpen(o), []);
   const toSet = useCallback(() => {
     forgetPlace();
-    setOpen(undefined);
     setPlace('set');
+    setOpen(undefined);
+    const { live, led } = band.now;
+    // Somebody leads this set beside what the booth runs: it stays the one to go on with.
+    if (led?.plan && opened.current?.plan === led.plan) setSet(led.plan);
     // The set of whoever plays now, also after somebody looked at another one.
-    if (band.now.live.from === 'service') setSet(undefined);
+    else if (live.from === 'service') setSet(undefined);
   }, []);
 
   useEffect(() => {

@@ -2,17 +2,15 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { journeys, short } from '../tools/worship/journeys.ts';
 import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi, login } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 
 /**
- * The worship team's week (docs/prd/15), journey by journey, on the Pages demo at the size of an iPad. Each step and
- * each failure has its number there (`W24.2`, `W24.b`). What works today is driven here; what another spec holds is
- * named in tools/worship/tests.txt; all the rest waits as `test.fixme` at the end, so that the list is whole and a
- * build that delivers one has its test waiting. tools/worship/journeys.test.ts holds the three together.
+ * The worship team's week (docs/prd/15) as far as Booth goes by itself, and the band's page beside it, on the Pages demo
+ * at the size of an iPad. Each step and each failure has its number there (`W24.2`, `W24.b`). The other worship-*.spec.ts
+ * do the rest on a hub; tools/worship/journeys.test.ts holds that none is forgotten.
  *
  * Needs `pnpm build && pnpm build:pages`; skipped without site/. `ORDO_SHOTS=<folder>` takes the pictures of the
  * walkthrough (tools/worship/walkthrough).
@@ -77,7 +75,7 @@ const step = (ids: string, what: string, run: () => Promise<void>) => test.step(
 const shot = async (page: Page, id: string) => {
   if (!SHOTS) return;
   await page.waitForTimeout(700);
-  await page.screenshot({ path: `${SHOTS}/${id}.jpg`, type: 'jpeg', quality: 82 });
+  await page.screenshot({ path: `${SHOTS}/worship/${id}.jpg`, type: 'jpeg', quality: 82 });
 };
 
 /** The demo as someone finds it: the sample service, in a browser of its own. */
@@ -177,10 +175,11 @@ test.describe('the worship team on the demo', () => {
       expect(await songs(page)).toEqual(['Holy, Holy, Holy', 'Amazing Grace', 'Come Thou Fount']);
       // On an iPad the list is there to touch, and not squeezed away by what stands below it.
       await expect(page.locator('.pl-item', { hasText: 'Amazing Grace' })).toBeInViewport({ ratio: 1 });
+      await shot(page, 'W1.1');
     });
     await step('W1.e', 'the date stands at the top of the plan', async () => {
       await expect(page.locator('.pl-editor input[type=date]')).toBeInViewport();
-      await shot(page, 'W1.1');
+      await shot(page, 'W1.e');
     });
     await step('W1.2', 'a song is found by a word of its title, and added', async () => {
       await page.getByRole('button', { name: 'Add to playlist' }).first().click();
@@ -217,6 +216,7 @@ test.describe('the worship team on the demo', () => {
     await step('W2.3', 'what was read wrong is corrected in the text, and the preview follows', async () => {
       await page.getByRole('textbox', { name: 'Lyrics' }).fill(WELL.replace('[Bm]', '[Bm7]'));
       await expect(preview.locator('.song-chord', { hasText: 'Bm7' })).toBeVisible();
+      await shot(page, 'W2.3');
     });
     await step('W2.g', 'a chord that cannot be read stays in its place, and is named', async () => {
       await page.getByRole('textbox', { name: 'Lyrics' }).fill(WELL.replace('[Bm]', '[Hx7]'));
@@ -236,6 +236,7 @@ test.describe('the worship team on the demo', () => {
     await step('W2.k', 'what is no song cannot be saved', async () => {
       await page.getByRole('textbox', { name: 'Lyrics' }).fill('');
       await expect(page.getByRole('button', { name: 'Save and edit' })).toBeDisabled();
+      await shot(page, 'W2.k');
       await page.keyboard.press('Escape');
       await expect(page.getByText('It Is Well', { exact: true })).toHaveCount(0);
     });
@@ -249,9 +250,11 @@ test.describe('the worship team on the demo', () => {
     const chart = page.getByRole('dialog');
     await step('W3.2', 'the intro is for the band: bars, and no words', async () => {
       expect(await chords(page, 'Intro')).toEqual(['D', 'A/C#', 'G', 'D']);
+      await shot(page, 'W3.2');
     });
     await step('W3.b', 'the chart has whole lines, whatever the slides do', async () => {
       await expect(page.locator('[data-song-chart] .song-line', { hasText: 'sorrows' })).toHaveCount(1);
+      await shot(page, 'W3.b');
     });
     await step('W3.4', 'she sees it as each will: capo, numbers', async () => {
       await chart.getByLabel('Capo').selectOption('2');
@@ -388,6 +391,42 @@ test.describe('the worship team on the demo', () => {
       await says('Come, Thou Fount of every blessing');
     });
   });
+
+  test('The band’s page on the demo: Booth goes on, and an iPad with it', async ({ browser }) => {
+    const booth = await demo(browser, 'booth');
+    const ipad = async (plays: string) => {
+      const page = await booth.context().newPage();
+      await page.setViewportSize(IPAD);
+      page.setDefaultTimeout(10_000);
+      await page.goto(`${BASE}band/?hub=legacy`);
+      await page.getByRole('button', { name: plays, exact: true }).click();
+      await expect(page.locator('.songs li', { hasText: 'Come Thou Fount' })).toBeVisible();
+      return page;
+    };
+    const leah = await ipad('Guitar');
+    await step('W7.1', 'the set, with the keys and the chords', async () => {
+      await expect(leah.locator('.songs li', { hasText: 'Amazing Grace' }).locator('.k')).toContainText('G');
+      await shot(leah, 'W7.1');
+      await leah.locator('.songs button', { hasText: 'Amazing Grace' }).click();
+      await expect(leah.locator('.chart')).toHaveAttribute('data-song', 'Amazing Grace');
+    });
+    await booth.bringToFront();
+    await goLive(booth);
+    await booth
+      .getByRole('button', { name: /^V1 1 Amazing grace/ })
+      .first()
+      .dblclick();
+    await step('W24.1', 'the booth goes on, and the chart with it', async () => {
+      await expect(leah.locator('.fo')).toContainText('With the band', { timeout: 20_000 });
+      await expect(leah.locator('.chart section.now')).toContainText('Verse 1');
+      await booth
+        .getByRole('button', { name: /^C 1 I once was lost/ })
+        .first()
+        .dblclick();
+      await expect(leah.locator('.chart section.now')).toContainText('Chorus');
+      await shot(leah, 'W24.1');
+    });
+  });
 });
 
 test('W5 and W9 Two people have the plan open', async ({ browser }) => {
@@ -436,19 +475,3 @@ test('W5 and W9 Two people have the plan open', async ({ browser }) => {
     await hub.kill();
   }
 });
-
-// What is not there yet, or only in part: a test that waits, for each. Whoever builds one writes it above and changes
-// its line in tools/worship/tests.txt.
-for (const j of journeys())
-  test.describe(`${j.id} ${j.title}`, () => {
-    for (const i of j.items) {
-      if (i.result === 'o' || (i.spec && !i.missing)) continue;
-      const want = i.missing
-        ? `still to come: ${i.missing}`
-        : i.shows
-          ? `${short(i.text)} → ${short(i.shows)}`
-          : short(i.text);
-      const by = i.requirements.length ? ` (${i.requirements.join(', ')})` : '';
-      test.fixme(`${i.id} ${want}${by}`, () => {});
-    }
-  });

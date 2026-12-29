@@ -405,12 +405,14 @@ function OneSong(p: {
       }
       const r = turner.current?.turn(by, within);
       if (within) return;
-      if (r === 'end') return neighbour(by);
+      // Past the end is the next song, where the band is not yet.
+      if (r === 'end' && !songsNow[index + by]) return;
       left();
+      if (r === 'end') return neighbour(by);
       const seen = turner.current?.at();
       if (seen !== undefined) setAt(seen);
     },
-    [iLead, s.steps, s.item, go, neighbour, left],
+    [iLead, s.steps, s.item, go, neighbour, left, songsNow, index],
   );
   const jump = (to: number) => {
     go(to, 'hand');

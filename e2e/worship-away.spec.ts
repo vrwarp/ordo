@@ -168,6 +168,7 @@ test('W29 The connection goes; W15.h, W28.a, W30.g without the hub', async ({ br
       await order(vic).nth(3).click({ timeout: 1000 });
       await expect(nowIn(leah)).toContainText('Verse 2', { timeout: 3000 });
     }).toPass({ timeout: 30_000 });
+    await shot(leah, 'W29.h');
   });
 });
 
@@ -245,6 +246,7 @@ test('W14.f The band alone where there is no hub; W32 a weekend without it', asy
     await expect(leah.locator('[data-check="Charts and PDFs"]')).toHaveAttribute('data-ok', 'true');
     await leah.getByRole('button', { name: '‹ Back' }).click();
     await linked(grace, 1);
+    await shot(grace, 'W32.1');
   });
   w.hub.kill();
   await step('W14.f W32.2', 'Grace leads without a hub', async () => {
@@ -281,6 +283,7 @@ test('W14.f The band alone where there is no hub; W32 a weekend without it', asy
       timeout: 70_000,
     });
     const tom = await w.ipad(browser, 'Tom', 'Bass');
+    await openSet(tom, 'Friday');
     await openSong(tom, 'Come, Thou Fount');
     await expect(chart(tom).locator('.note', { hasText: 'Hold' })).toBeVisible();
   });

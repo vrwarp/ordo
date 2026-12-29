@@ -1,5 +1,5 @@
 {
-  // DATA (data.js, made by build.ts): journeys with their items, and the text of each requirement.
+  // DATA (data.js, made by build.ts): journeys with their items and pictures, and the text of each requirement.
   const $ = (id) => document.getElementById(id);
   const PARTS = [
     ['Choose the songs', [1, 2, 3, 36, 4, 5]],
@@ -12,39 +12,44 @@
   ];
   const J = new Map(DATA.journeys.map((j) => [j.id, j]));
   const flat = PARTS.flatMap(([, n]) => n.flatMap((x) => J.get(`W${x}`).items));
-  const STATE = { yes: 'Works today', partly: 'Works in part', no: 'Not built yet' };
+  const ON = { ipad: 'On an iPad', pc: 'On the booth’s computer', phone: 'On a phone' };
+  const esc = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   const slug = (i) => i.id.toLowerCase().replace('.', '-');
-  const pictures = flat.filter((i) => frame(i).shot).length;
+  const pictures = flat.filter((i) => i.picture).length;
   let now = Math.max(
     0,
     flat.findIndex((i) => `#${slug(i)}` === location.hash),
   );
 
   $('sum').textContent =
-    `36 journeys, ${flat.length} steps and failures. ${pictures} of the screens are pictures of ordo’s demo. The others are drawings of what the requirements ask for: not built yet, or only in part.`;
+    `36 journeys, ${flat.length} steps and failures. ${pictures} are shown on ordo as it runs: each picture was taken by the test that does it. The other ${flat.length - pictures} are for later, or not ordo’s to solve.`;
   $('parts').innerHTML = PARTS.map(([t, n]) => `<button type="button" data-go="W${n[0]}">${t}</button>`).join(
     '',
   );
 
-  const resize = () => $('fit').style.setProperty('--s', $('ipad').clientWidth / 1180);
   const rule = (r) => `<li><b>${r}</b> ${esc(DATA.requirements[r] ?? '')}</li>`;
   function show(scroll) {
     const i = flat[now];
     const j = J.get(i.id.split('.')[0]);
     const part = PARTS.find(([, n]) => n.includes(Number(j.id.slice(1))));
-    const f = frame(i);
-    $('ipad').className = `ipad ${f.k ?? ''}`;
-    $('fit').innerHTML = f.shot ? `<img src="shots/${f.shot}.jpg" alt="${esc(f.alt)}">` : f;
-    $('real').className = f.shot ? 'real' : 'drawn';
-    $('real').textContent = f.shot ? 'ordo’s demo' : 'Drawing';
-    $('alt').textContent = f.shot ? f.alt.replace(/^The demo( on a phone)?: /, '') : '';
+    const p = i.picture;
+    $('ipad').className = `ipad ${p ? p.on : 'none'}`;
+    $('ipad').style.aspectRatio = p ? '' : '1180 / 820';
+    $('ipad').innerHTML = p
+      ? `<img src="shots/${p.file}" alt="${esc(i.says)}">`
+      : `<strong>${esc(i.why)}</strong><span>There is no picture of this one.</span>`;
+    $('on').textContent = p ? ON[p.on] : '';
+    $('alt').textContent = p ? i.says : '';
+    // The next one is there when it is asked for.
+    const next = flat[now + 1]?.picture;
+    if (next) new Image().src = `shots/${next.file}`;
     $('title').textContent = j.title;
     $('cap').innerHTML =
       `<p class="${i.kind}">${esc(i.text)}</p>${i.kind === 'fail' ? `<dl>${i.shows && i.shows !== '—' ? `<dt>How it shows</dt><dd>${esc(i.shows)}</dd>` : ''}${i.back && i.back !== '—' ? `<dt>The way back</dt><dd>${esc(i.back)}</dd>` : ''}</dl>` : ''}
-      <p class="st ${i.state}"><b>${i.result === 'l' ? 'For later' : i.result === 'o' ? 'Nothing to build' : STATE[i.state]}</b>${i.missing ? ` Still to come: ${esc(i.missing)}.` : ''}${i.release ? ` Planned in release ${i.release}.` : ''}</p>
+      ${i.spec ? `<p class="st yes"><b>Built</b> Tested in ${esc(i.spec)}.</p>` : `<p class="st"><b>${i.result === 'l' ? 'For later' : 'Nothing to build'}</b></p>`}
       ${i.requirements.length ? `<details><summary>What the requirements say (${i.requirements.join(', ')})</summary><ul>${i.requirements.map(rule).join('')}</ul></details>` : ''}`;
     const row = (x) =>
-      `<button type="button" data-i="${flat.indexOf(x)}" class="${x.kind}" ${x === i ? 'aria-current="true"' : ''}><i class="${x.state}" title="${STATE[x.state]}"></i>${esc(x.brief)}</button>`;
+      `<button type="button" data-i="${flat.indexOf(x)}" class="${x.kind}" ${x === i ? 'aria-current="true"' : ''}><i class="${x.picture ? 'yes' : ''}"></i>${esc(x.brief)}</button>`;
     const steps = j.items.filter((x) => x.kind === 'step');
     const fails = j.items.filter((x) => x.kind === 'fail');
     const second =
@@ -71,7 +76,6 @@
     }
     $('prev').disabled = now === 0;
     $('next').disabled = now === flat.length - 1;
-    resize();
     if (scroll) history.replaceState(null, '', `#${slug(i)}`);
   }
   const to = (n) => {
@@ -96,7 +100,5 @@
       show();
     }
   });
-  const ro = new ResizeObserver(resize);
-  ro.observe($('ipad'));
   show();
 }

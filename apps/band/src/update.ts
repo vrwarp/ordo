@@ -1,4 +1,5 @@
 /** The page's own service worker: a new version waits for a quiet moment (SET-7). */
+import { DEMO } from '@ordo/client';
 import { band, today } from './store.ts';
 
 let waiting: ServiceWorker | undefined;
@@ -9,7 +10,8 @@ export function takeNewVersion(): void {
   waiting.postMessage('take');
 }
 export async function register(): Promise<void> {
-  if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return;
+  // The demo's worker is its hub: one of this page alone would stand before it.
+  if (!('serviceWorker' in navigator) || !import.meta.env.PROD || DEMO) return;
   try {
     const r = await navigator.serviceWorker.register('./sw.js', { scope: './' });
     const seen = (w: ServiceWorker | null) => {

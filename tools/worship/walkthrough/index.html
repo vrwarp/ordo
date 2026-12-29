@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Worship team's week</title>
-<meta name="claude:search" content="An illustrated walkthrough of a church worship team's week with charts on iPads: 36 user journeys from choosing songs to the week after, with every step and every failure shown as an iPad screen. People page through with buttons or arrow keys. Also known as a CUJ storyboard, prototype tour or journey map.">
+<meta name="claude:search" content="An illustrated walkthrough of a church worship team's week with charts on iPads: 36 user journeys from choosing songs to the week after, with every step and every failure shown as a picture of the running app. People page through with buttons or arrow keys. Also known as a CUJ storyboard, prototype tour or journey map.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;800&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -17,8 +17,8 @@
 <nav class="scroll jo" id="jo" aria-label="Journeys"></nav>
 <main class="page">
   <div class="left">
-    <div class="ipad" id="ipad"><div class="fit" id="fit"></div></div>
-    <div class="under"><span id="real"></span><p id="alt"></p></div>
+    <div class="ipad" id="ipad"></div>
+    <div class="under"><b id="on"></b><p id="alt"></p></div>
     <div class="move"><button id="prev" type="button">Back</button><button id="next" type="button">Next</button></div>
   </div>
   <div class="right">
@@ -27,8 +27,6 @@
     <div id="items"></div>
   </div>
 </main>
-<script src="screens.js"></script>
-<script src="frames.js"></script>
 <script src="data.js"></script>
 <script src="app.js"></script>
 </body>

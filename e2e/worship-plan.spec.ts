@@ -3,7 +3,7 @@
  * W9 a change on Thursday. A leader at a computer, the band on iPads, on one hub.
  */
 import { expect, type Page, test } from '@playwright/test';
-import { BandWeek, BOOTH, dayOf, HOLY, openSong, type Plan, shot } from './bandweek.ts';
+import { BandWeek, BOOTH, dayOf, HOLY, openSong, type Plan, shot, step } from './bandweek.ts';
 import { closeContextsAfterEach } from './contexts.ts';
 import { portOf } from './ports.ts';
 
@@ -56,7 +56,7 @@ test('W1 Choose Sunday’s songs: facts, versions, "Maybe", and what was played 
   const add = grace.locator('[data-add-popover]');
   const song = (title: string) => add.locator('.vrow', { hasText: title }).first();
 
-  await test.step('W1.2 W1.b key, tempo, time and when it was last played', async () => {
+  await step('W1.2 W1.b', 'key, tempo, time and when it was last played', async () => {
     await expect(add.locator('[data-song-facts]').filter({ hasText: 'Played last' })).toHaveText(
       /^D · 68 · 4\/4 · Played last \w+ in B$/,
     );
@@ -66,17 +66,18 @@ test('W1 Choose Sunday’s songs: facts, versions, "Maybe", and what was played 
     await expect(song('It Is Well')).toHaveCount(0);
     await choose(grace, 'Only songs in this key', 'Any key');
   });
-  await test.step('W1.d no chart is said in the search', async () => {
+  await step('W1.d', 'no chart is said in the search', async () => {
     await expect(add.locator('[data-song-facts]').filter({ hasText: 'No chart' }).first()).toBeVisible();
+    await shot(grace, 'W1.d');
   });
-  await test.step('W1.a versions stand together and open side by side', async () => {
+  await step('W1.a', 'versions stand together and open side by side', async () => {
     await add.getByRole('button', { name: '2 versions' }).click();
     const two = grace.locator('[data-compare]');
     await expect(two.locator(':scope > section')).toHaveCount(2);
     await shot(grace, 'W1.a');
     await grace.keyboard.press('Escape');
   });
-  await test.step('W1.4 "Maybe" is not in the set', async () => {
+  await step('W1.4', '"Maybe" is not in the set', async () => {
     if (!(await add.isVisible())) await grace.locator('[data-add-to-playlist]').click();
     await add.getByPlaceholder(/Search title/).fill('Fount');
     await song('Come, Thou Fount').hover();
@@ -97,7 +98,7 @@ test('W1 Choose Sunday’s songs: facts, versions, "Maybe", and what was played 
     await grace.getByRole('button', { name: 'Into the set' }).click();
     await expect(leah.locator('.songs')).toContainText('Come, Thou Fount');
   });
-  await test.step('W1.3 key, tempo and time side by side', async () => {
+  await step('W1.3', 'key, tempo and time side by side', async () => {
     await expect(row(grace, 'Come, Thou Fount').locator('[data-band-line]')).toHaveText('E · 84 · 3/4');
     await shot(grace, 'W1.3');
   });
@@ -116,7 +117,7 @@ test('W4 The key, order and note of a song for Sunday', async ({ browser }) => {
   await set();
   const well = await forBand(grace, 'It Is Well');
 
-  await test.step('W4.1 W4.4 the key for this Sunday, tempo, who leads: the row says it all', async () => {
+  await step('W4.1 W4.4', 'the key for this Sunday, tempo, who leads: the row says it all', async () => {
     await choose(grace, 'Key for this service', 'B');
     await well.getByLabel('Who leads the song').fill('Jo');
     await well.getByLabel('Who leads the song').press('Enter');
@@ -127,8 +128,9 @@ test('W4 The key, order and note of a song for Sunday', async ({ browser }) => {
     // The song itself stays in D.
     const songs = await w.ask<{ id: string; meta: { key: string } }[]>(w.admin, 'GET', 'presentations');
     expect(songs.find((s) => s.id === w.songs.well.id)?.meta.key).toBe('D');
+    await shot(leah, 'W4.1');
   });
-  await test.step('W4.2 W4.f the order drives slides and charts, and the last chorus goes up', async () => {
+  await step('W4.2 W4.f', 'the order drives slides and charts, and the last chorus goes up', async () => {
     const order = well.getByLabel('Order for this service');
     await order.fill('v1 c x');
     await expect(well.getByRole('alert')).toContainText('Not in this song: x');
@@ -142,16 +144,17 @@ test('W4 The key, order and note of a song for Sunday', async ({ browser }) => {
     await expect(leah.locator('.chart section[data-step="2"]')).toContainText('Db');
     await shot(leah, 'W4.2');
   });
-  await test.step('W4.c what the order leaves out is said', async () => {
+  await step('W4.c', 'what the order leaves out is said', async () => {
     await expect(well.locator('.band-lacks')).toContainText('Not in the order: Intro, Verse 2');
+    await shot(grace, 'W4.c');
   });
-  await test.step('W4.3 a note for the band', async () => {
+  await step('W4.3', 'a note for the band', async () => {
     await well.locator('textarea').last().fill('Soft pad under the prayer');
     await well.locator('textarea').last().blur();
     await expect(leah.locator('.chart')).toContainText('Soft pad under the prayer');
-    await shot(grace, 'W4.4');
+    await shot(grace, 'W4.3');
   });
-  await test.step('W4.d a copied plan says which keys it brought along', async () => {
+  await step('W4.d', 'a copied plan says which keys it brought along', async () => {
     await grace.getByRole('button', { name: 'Playlist actions' }).click();
     await grace.getByRole('menuitem', { name: 'Duplicate' }).click();
     await expect(grace.getByLabel('Playlist name')).not.toHaveValue('Keys');
@@ -176,14 +179,14 @@ test('W6 and W9 The set is ready, and changes on Thursday', async ({ browser }) 
   await open(grace, plan);
   const card = grace.locator('[data-band-card]');
 
-  await test.step('W6.1 what is missing is listed first', async () => {
+  await step('W6.1', 'what is missing is listed first', async () => {
     await expect(card).toContainText('Being planned');
     await expect(card.locator('[data-lacks]')).toContainText('Holy, Holy, Holy: No chart');
     await expect(leah.locator('.set')).toContainText('Being planned');
     await shot(grace, 'W6.1');
   });
   const message = grace.locator('[data-chat-message] textarea');
-  await test.step('W6.2 W6.3 ready, and a message for the chat', async () => {
+  await step('W6.2 W6.3', 'ready, and a message for the chat', async () => {
     await card.getByRole('button', { name: 'Ready for the band' }).click();
     await expect(message).toHaveValue(
       /Easter, .+ is ready\n1\. It Is Well \(D\)\n2\. Holy, Holy, Holy\n3\. /,
@@ -195,7 +198,7 @@ test('W6 and W9 The set is ready, and changes on Thursday', async ({ browser }) 
     await expect(leah.locator('.set')).not.toContainText('Being planned');
     await shot(leah, 'W6.2');
   });
-  await test.step('W9.d changes nobody was told of; W9.1 one press tells them all', async () => {
+  await step('W9.d W9.1', 'changes nobody was told of; one press tells them all', async () => {
     await forBand(grace, 'Amazing Grace');
     await choose(grace, 'Key for this service', 'A');
     await row(grace, 'It Is Well').hover();
@@ -209,19 +212,24 @@ test('W6 and W9 The set is ready, and changes on Thursday', async ({ browser }) 
     await grace.getByRole('button', { name: 'Done' }).click();
     await expect(card.locator('[data-untold]')).toHaveCount(0);
   });
-  await test.step('W9.2 W9.c Leah sees what is new since she looked, and the song taken out still opens', async () => {
-    await expect(leah.locator('.set')).toContainText('now in A (was G)');
-    await expect(leah.locator('.set')).toContainText('Taken out');
-    await shot(leah, 'W9.2');
-    await leah
-      .getByRole('button', { name: /It Is Well/ })
-      .last()
-      .click();
-    await expect(leah.locator('.chart')).toHaveAttribute('data-song', 'It Is Well');
-  });
-  await test.step('W6.f it was ready too early', async () => {
+  await step(
+    'W9.2 W9.c',
+    'Leah sees what is new since she looked, and the song taken out still opens',
+    async () => {
+      await expect(leah.locator('.set')).toContainText('now in A (was G)');
+      await expect(leah.locator('.set')).toContainText('Taken out');
+      await shot(leah, 'W9.2');
+      await leah
+        .getByRole('button', { name: /It Is Well/ })
+        .last()
+        .click();
+      await expect(leah.locator('.chart')).toHaveAttribute('data-song', 'It Is Well');
+    },
+  );
+  await step('W6.f', 'it was ready too early', async () => {
     await card.getByRole('button', { name: 'Not ready yet' }).click();
     await expect(card).toContainText('Being changed');
+    await shot(grace, 'W6.f');
   });
 });
 
@@ -231,12 +239,12 @@ test('W5 Two people plan one set', async ({ browser }) => {
   const plan = await w.plan('Together', ['well', 'grace']);
   await open(grace, plan);
   await open(dan, plan);
-  await test.step('W5.0 each sees the other’s change', async () => {
+  await step('W5.0', 'each sees the other’s change', async () => {
     await forBand(dan, 'Amazing Grace');
     await choose(dan, 'Key for this service', 'A');
     await expect(row(grace, 'Amazing Grace').locator('[data-band-line]')).toContainText('A (usually G)');
   });
-  await test.step('W5.b one reorders while the other takes a song out', async () => {
+  await step('W5.b', 'one reorders while the other takes a song out', async () => {
     await row(grace, 'It Is Well').hover();
     await Promise.all([
       row(grace, 'It Is Well').getByRole('button', { name: 'Move down' }).click(),
@@ -246,5 +254,6 @@ test('W5 Two people plan one set', async ({ browser }) => {
       await expect(row(p, 'It Is Well')).toHaveCount(1);
       await expect(row(p, 'Amazing Grace')).toHaveCount(0);
     }
+    await shot(dan, 'W5.b');
   });
 });

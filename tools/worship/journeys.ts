@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
- * The worship team's journeys (docs/prd/15), item by item: each step, and each thing that goes wrong. What a person
- * judged about them stands beside this file: check.txt (which requirement of prd/16 delivers it) and tests.txt (which
- * end-to-end test holds it today). prd/17, e2e/worship.spec.ts and the walkthrough are made from these, and
- * journeys.test.ts fails when an item has no line, or a line no item.
+ * The worship team's journeys (docs/prd/15), item by item: each step, and each thing that goes wrong. check.txt says
+ * which requirement of prd/16 delivers it, judged by hand. Which end-to-end test holds it is read from the tests: a step
+ * of e2e/worship*.spec.ts begins with the numbers it is about. prd/17 and the walkthrough are made from these, and
+ * journeys.test.ts fails when an item has neither a test nor a reason in untested.txt.
  */
 export type Item = {
   /** `W24.2` a step, `W24.b` a failure, `W26.0` a journey told in one paragraph. */
@@ -18,12 +18,12 @@ export type Item = {
   result: 'c' | 'n' | 'x' | 'l' | 'o';
   requirements: string[];
   remark: string;
-  /** The spec that holds it, '-' when pieces are there and no browser test, undefined when nothing is. */
-  spec?: string;
-  test?: string;
-  /** What of it is not there yet; undefined when it is all there. */
-  missing?: string;
+  held?: Held;
+  /** Why no test holds it. */
+  why?: string;
 };
+/** Where a step or a failure is done in a browser, and the picture that is taken there. */
+export type Held = { spec: string; says: string; picture?: string };
 export type Journey = { id: string; title: string; items: Item[] };
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -91,26 +91,54 @@ export function parseJourneys(md: string): { id: string; title: string; items: R
 }
 
 export const checked = () => lines('tools/worship/check.txt');
-export const tested = () => lines('tools/worship/tests.txt');
+export const untested = () => lines('tools/worship/untested.txt');
+
+/** The steps of a spec, by the numbers they begin with: `step('W24.2 W24.b', 'the stage has the slide', …)`. */
+export function stepsOf(spec: string, source: string): Map<string, Held> {
+  const out = new Map<string, Held>();
+  const file = spec.replace('.spec.ts', '');
+  const starts = [...source.matchAll(/\bstep\(\s*'([^']*)',\s*(?:'((?:[^'\\]|\\.)*)'|"([^"]*)")/g)];
+  for (const [n, m] of starts.entries()) {
+    const body = source.slice(m.index, starts[n + 1]?.index).split(/^}\);$/m)[0]!;
+    const taken = [...body.matchAll(/\bshot\(\s*[^;]*?,\s*'(W[\w.-]+)'\s*,?\s*\)/g)].map((x) => x[1]!);
+    for (const id of m[1]!.split(' ')) {
+      const picture = taken.includes(id) ? id : taken[0];
+      const says = (m[2] ?? m[3]!).replaceAll("\\'", "'");
+      const was = out.get(id);
+      if (!was || (!was.picture && picture))
+        out.set(id, { spec, says, ...(picture ? { picture: `${file}/${picture}` } : {}) });
+    }
+  }
+  return out;
+}
+export function held(): Map<string, Held> {
+  const out = new Map<string, Held>();
+  for (const f of readdirSync(`${root}e2e`).sort())
+    if (/^worship.*\.spec\.ts$/.test(f))
+      for (const [id, h] of stepsOf(f, text(`e2e/${f}`))) {
+        const was = out.get(id);
+        // Where the band's own page does it, that is the picture to show; worship.spec.ts is Booth alone, on the demo.
+        if (!was || (!was.picture && h.picture) || was.spec === 'worship.spec.ts') out.set(id, h);
+      }
+  return out;
+}
 
 export function journeys(): Journey[] {
   const check = new Map(checked().map((c) => [c[0]!, c]));
-  const tests = new Map(tested().map((c) => [c[0]!, c]));
+  const tests = held();
+  const why = new Map(untested().map((c) => [c[0]!, c[1]!]));
   return parseJourneys(text('docs/prd/15-worship-team.md')).map((j) => ({
     ...j,
     items: j.items.map((i) => {
       const c = check.get(i.id) ?? check.get(`${j.id}.*`);
       if (!c) throw new Error(`${i.id} "${i.text}" has no line in tools/worship/check.txt`);
-      const t = tests.get(i.id);
-      const [spec, ...test] = (t?.[1] ?? '').split(': ');
       return {
         ...i,
         result: c[1] as Item['result'],
         requirements: c[2] ? c[2].split(', ') : [],
         remark: c[3] ?? '',
-        spec: spec || undefined,
-        test: test.join(': ') || undefined,
-        missing: t && t[2] !== 'all' ? t[2] : undefined,
+        held: tests.get(i.id),
+        why: why.get(i.id),
       };
     }),
   }));
@@ -126,5 +154,3 @@ export const short = (t: string, n = 150) => {
   const p = plain(t);
   return p.length > n ? `${p.slice(0, n).replace(/[\s,;:]*\S*$/, '')} …` : p;
 };
-/** Whether it is there: all of it, a part, or nothing. */
-export const state = (i: Item) => (!i.spec ? 'no' : i.missing ? 'partly' : 'yes');

@@ -121,6 +121,7 @@ test('The link, an old copy, and what was never fetched', async ({ browser }) =>
   await step('W7.c', 'another browser is empty at first, and fetches by itself', async () => {
     const again = await w.ipad(browser, 'Leah');
     await expect(again.locator('.songs li')).toHaveCount(2);
+    await shot(again, 'W7.c');
   });
   await kept(leah);
   await leah.context().setOffline(true);
@@ -144,6 +145,7 @@ test('The link, an old copy, and what was never fetched', async ({ browser }) =>
     await leah.getByRole('button', { name: 'Other sets' }).click();
     await expect(leah.locator('.page')).toContainText('Added later');
     await back(leah);
+    await shot(leah, 'W9.a');
   });
   await step('W13.e', 'her sign-in has ended: the set stays open', async () => {
     await leah.context().clearCookies();
@@ -352,7 +354,9 @@ test('W21 Before the doors open: does every iPad follow?', async ({ browser }) =
     await expect(list.locator('[data-person="Tom"]', { hasText: 'follows' })).toContainText(
       'through the hub only',
     );
-    await expect(list.locator('[data-person="Leah"]')).toContainText('Guitar', { ignoreCase: true });
+    await expect(list.locator('[data-person="Leah"]', { hasText: 'follows' })).toContainText('Guitar', {
+      ignoreCase: true,
+    });
     await expect(list.getByRole('button', { name: 'An iPad hears nobody…' })).toBeVisible();
     await shot(vic, 'W21.f');
   });

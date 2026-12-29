@@ -149,18 +149,18 @@ test('W5 Who may do what; W9 a mistake that nobody saw', async ({ browser }) => 
     async () => {
       const leah = await w.ipad(browser, 'Leah');
       await openSet(leah, 'Sunday');
-      // What earlier tests changed.
-      const seen = leah.getByRole('button', { name: 'I have seen it' });
-      if (await seen.isVisible()) await seen.click();
       await leah.context().setOffline(true);
       const now = async () => w.ask<{ items: { id: string }[] }>(w.admin, 'GET', `playlists/${plan.id}`);
-      const item = (await now()).items[0]!.id;
+      const item = (await now()).items[1]!.id;
       for (const key of ['B', null])
         await w.ask(w.admin, 'POST', 'band/plan', { plan: plan.id, changes: [{ item, key }] });
       await leah.context().setOffline(false);
       await leah.reload();
-      await expect(leah.locator('.songs li').first().locator('.k')).toContainText('D');
-      await expect(leah.locator('.set')).not.toContainText('Changed');
+      await openSet(leah, 'Sunday');
+      const row = leah.locator('.songs li', { hasText: 'Amazing Grace' });
+      await expect(row.locator('.k')).toContainText('G');
+      await expect(row).not.toContainText('Changed');
+      await expect(leah.locator('.set')).not.toContainText('Amazing Grace: ');
       await shot(leah, 'W9.e');
     },
   );
@@ -341,6 +341,8 @@ test('W10 A late service; W35 somebody leaves the band', async ({ browser }) => 
   const grace = await w.ipad(browser, 'Grace', 'Keys');
   await openSet(grace, 'Evening');
   const leah = await w.ipad(browser, 'Leah');
+  // Once it has it, it says so with the next request.
+  await leah.reload();
   await openSet(leah, 'Evening');
   await leah.waitForTimeout(1500);
   await leah.context().close();
@@ -412,6 +414,8 @@ test('W10 A late service; W35 somebody leaves the band', async ({ browser }) => 
 test('W6 A notification for whoever wants one', async ({ browser }) => {
   test.setTimeout(120_000);
   const plan = await w.plan('Sunday', ['well', 'grace'], { serviceDate: dayOf(4) });
+  // She was here before: invited, and with her instrument.
+  await (await w.ipad(browser, 'Leah')).context().close();
   const ctx = await w.context(browser);
   // This browser has no service of its own to ask: it answers as Safari would after "Allow".
   await ctx.addInitScript((sub) => {

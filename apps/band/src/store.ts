@@ -62,12 +62,14 @@ export const today = (at = Date.now()): string => {
 /** This iPad's own name in the talk of the band; ids of an introduction hold sixteen characters at most. */
 function device(): string {
   try {
-    let id = localStorage.getItem('ordo.band.device');
-    if (!id) {
+    // In the demo each tab is an iPad of its own.
+    const kept = DEMO ? sessionStorage : localStorage;
+    let id = kept.getItem('ordo.band.device');
+    if (!id || id.startsWith('booth')) {
       id = newId()
         .replace(/[^A-Za-z0-9_-]/g, '')
         .slice(0, 14);
-      localStorage.setItem('ordo.band.device', id);
+      kept.setItem('ordo.band.device', id);
     }
     return id;
   } catch {

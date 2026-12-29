@@ -2,6 +2,7 @@
  * The band's page against a real hub: a church with accounts, four songs, a set for today, and people who sign in as on an
  * iPad (through the pretend Google of the hub's tests). Shared by the worship-*.spec.ts files.
  */
+import { basename } from 'node:path';
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { type PretendGoogle, startPretendGoogle } from '../apps/hub/test/pretend-google.ts';
 import { HubProcess } from './hubproc.ts';
@@ -281,7 +282,14 @@ export const nowStep = (page: Page) => page.locator('.chart').getAttribute('data
 
 /** A picture of a step for the walkthrough (tools/worship/walkthrough), when one is asked for. */
 export const shot = async (page: Page, name: string): Promise<void> => {
-  if (process.env.ORDO_SHOTS) await page.screenshot({ path: `${process.env.ORDO_SHOTS}/${name}.png` });
+  if (!process.env.ORDO_SHOTS) return;
+  // What slides in has arrived.
+  await page.waitForTimeout(250);
+  await page.screenshot({
+    path: `${process.env.ORDO_SHOTS}/${basename(test.info().file, '.spec.ts')}/${name}.jpg`,
+    type: 'jpeg',
+    quality: 82,
+  });
 };
 
 /** A PDF with these lines on each of its pages, `y` from the top (0 to 1). */

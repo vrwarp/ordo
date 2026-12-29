@@ -1,8 +1,8 @@
-// Writes docs/prd/17-journey-check.md from prd/15, prd/16, check.txt and tests.txt:  node tools/worship/write-check.ts
+// Writes docs/prd/17-journey-check.md from prd/15, prd/16, check.txt, untested.txt and the tests:  node tools/worship/write-check.ts
 // Then: npx prettier --write docs/prd/17-journey-check.md
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { type Item, journeys, short, state } from './journeys.ts';
+import { type Item, journeys, short } from './journeys.ts';
 
 const path = (p: string) => fileURLToPath(new URL(`../../docs/prd/${p}`, import.meta.url));
 const release = new Map<string, string>();
@@ -21,18 +21,17 @@ const cell = (t: string) => t.replaceAll('|', '\\|');
 const what = (i: Item, n?: number) => `${i.kind === 'fail' ? '✗ ' : ''}${cell(short(i.text, n))}`;
 const releases = (i: Item) =>
   ['Before', 'A', 'B', 'C', 'D'].filter((x) => i.requirements.some((r) => release.get(r) === x)).join(', ');
-const now = items.filter((i) => i.spec);
-const spec = (i: Item) =>
-  i.spec === '-' ? 'None in a browser' : i.spec === 'worship' ? '`worship.spec.ts`' : `\`${i.spec}\``;
+const done = items.filter((i) => i.held);
+const not = items.filter((i) => !i.held);
 
 const out = `# PRD 17: The journeys against the requirements
 
 **Status: done on 2026-12-28.** [prd/15](15-worship-team.md) has 36 journeys. This page goes through each of their steps and each thing that goes
 wrong, ${items.length} in all, and asks whether a requirement of [prd/16](16-charts.md) would deliver it. It was read through by hand, against the
-texts. What already runs is in [What works today](#what-works-today), with the test that holds it.
+texts. Since then it was built. The column "Test" names the browser test that does each of them.
 
-This page is made from \`tools/worship/check.txt\` and \`tools/worship/tests.txt\` by \`tools/worship/write-check.ts\`. The same files make the tests
-(\`e2e/worship.spec.ts\`) and the walkthrough (\`tools/worship/walkthrough\`).
+This page is made from \`tools/worship/check.txt\` and the tests themselves by \`tools/worship/write-check.ts\`. The walkthrough
+(\`tools/worship/walkthrough\`) is made from the same, with a picture that each test takes.
 
 ## What came out
 
@@ -53,14 +52,13 @@ The gaps that would have hurt most:
 - **After a change in a hurry** nobody could see which iPads did not have it before release D (LIVE-9).
 - **Two mistakes in the journeys themselves:** a page that cannot be reached cannot say so (W10), and ordo cannot find a dead link by itself (W6).
 
-## What works today
+## What no browser test does
 
-${items.filter((i) => state(i) === 'yes').length} are there, ${items.filter((i) => state(i) === 'partly').length} in part, ${items.filter((i) => state(i) === 'no').length} not yet. A test that is in \`e2e/worship.spec.ts\` drives the demo at the size of an iPad; the rest of
-the journeys are listed there as tests that wait (\`test.fixme\`).
+${done.length} of the ${items.length} are done in a browser: \`e2e/worship.spec.ts\` on the demo, \`e2e/worship-*.spec.ts\` on a hub with several people. ${not.length} are not:
 
-| No. | Step, or what goes wrong | Not there yet | Test |
-| - | - | - | - |
-${now.map((i) => `| ${i.id} | ${what(i, 90)} | ${cell(i.missing ?? '')} | ${spec(i)} |`).join('\n')}
+| No. | Step, or what goes wrong | Why |
+| - | - | - |
+${not.map((i) => `| ${i.id} | ${what(i, 90)} | ${cell(i.why ?? '')} |`).join('\n')}
 
 ## Every step and every failure
 
@@ -70,16 +68,16 @@ ${all
     (j) => `
 ### ${j.id}. ${j.title}
 
-| No. | Step, or what goes wrong | Requirement | Release | Result | What was missing, or a remark |
-| - | - | - | - | - | - |
+| No. | Step, or what goes wrong | Requirement | Release | Result | What was missing, or a remark | Test |
+| - | - | - | - | - | - | - |
 ${j.items
   .map(
     (i) =>
-      `| ${i.id} | ${what(i)} | ${i.requirements.join(', ') || '—'} | ${releases(i) || '—'} | ${RESULT[i.result]} | ${cell(i.remark || (i.result === 'n' ? 'No requirement said it' : ''))} |`,
+      `| ${i.id} | ${what(i)} | ${i.requirements.join(', ') || '—'} | ${releases(i) || '—'} | ${RESULT[i.result]} | ${cell(i.remark || (i.result === 'n' ? 'No requirement said it' : ''))} | ${i.held ? `\`${i.held.spec}\`` : '—'} |`,
   )
   .join('\n')}`,
   )
   .join('\n')}
 `;
 writeFileSync(path('17-journey-check.md'), out);
-console.log(`${items.length} items: ${now.length} with something there today`);
+console.log(`${items.length} items: ${done.length} done in a browser`);

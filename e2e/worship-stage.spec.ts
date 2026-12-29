@@ -110,12 +110,14 @@ test('W18 Practise with the slides; W15 try it lower; W16 another order', async 
     await expect(say(leah, 'capo')).toContainText('Take the capo off');
     await say(leah, 'capo').getByRole('button').first().click();
     await expect(keyOn(leah)).not.toContainText('Capo');
+    await shot(leah, 'W15.d');
   });
   await step('W15.3', '"Back to D", by anybody', async () => {
     await vic.locator('[data-said]').getByRole('button', { name: 'Back to D' }).click();
     await expect(keyOn(ivy)).toHaveAttribute('data-key', 'D', { timeout: 2000 });
     await setKey(grace, 'A');
     await expect(keyOn(ivy)).toHaveAttribute('data-key', 'A');
+    await shot(ivy, 'W15.3');
   });
 
   await step('W16.0 W16.a W16.c', 'another order while the song is on: what is up stays up', async () => {
@@ -141,6 +143,7 @@ test('W18 Practise with the slides; W15 try it lower; W16 another order', async 
     await row.getByRole('button', { name: '+C', exact: true }).click();
     await expect(order(vic)).toHaveText(['I', 'V1', 'C', 'V2', 'C']);
     await expect(say(grace, 'notice')).toContainText('Vic: It Is Well in a new order');
+    await shot(grace, 'W16.b');
   });
   await step('W16.d', 'a section only the band has, at once', async () => {
     await grace.getByRole('button', { name: 'Order for everyone' }).click();
@@ -151,6 +154,7 @@ test('W18 Practise with the slides; W15 try it lower; W16 another order', async 
     await expect(chart(leah)).toContainText('Instrumental');
     await order(vic).nth(4).click();
     await expect(vic.locator('[data-band-notes]')).toContainText('Next, without slides: Instrumental');
+    await shot(vic, 'W16.d');
   });
 
   await step('W18.a', 'a chart that was corrected in the library joins the service', async () => {
@@ -175,6 +179,7 @@ test('W18 Practise with the slides; W15 try it lower; W16 another order', async 
     await expect(vic.locator('[data-rehearsal]')).toHaveCount(0);
     for (const o of outs) await expect.poll(() => shownSlideCue(o)).not.toBeNull();
     await expect(pill(grace)).not.toContainText('Rehearsal');
+    await shot(grace, 'W18.d');
   });
   await step('W18.c', 'it was a practice after all', async () => {
     await end(vic);
@@ -210,6 +215,7 @@ test('W18 Practise with the slides; W15 try it lower; W16 another order', async 
         return all.find((p) => p.name === 'Sunday')?.items[0]?.band?.key;
       })
       .toBe('A');
+    await shot(vic, 'W15.e');
   });
 });
 
@@ -289,6 +295,7 @@ test('W22 A change before the doors open; W25 the band leaves the plan', async (
     await row.getByRole('button', { name: 'Don’t skip' }).click();
     await expect(sam.locator('.songs li', { hasText: 'Amazing Grace' })).not.toContainText('Left out');
     await expect(sam.locator('.songs li', { hasText: 'Come, Thou Fount' }).locator('.k')).toContainText('D');
+    await shot(sam, 'W22.d');
   });
   await step('W22.e', 'it was wrong: undone on the iPad', async () => {
     await toSong(grace, 'Come, Thou Fount');
@@ -296,6 +303,7 @@ test('W22 A change before the doors open; W25 the band leaves the plan', async (
     await expect(sam.locator('.songs li', { hasText: 'Come, Thou Fount' }).locator('.k')).toContainText('F');
     await say(grace, 'notice').getByRole('button', { name: 'Back to D' }).click();
     await expect(sam.locator('.songs li', { hasText: 'Come, Thou Fount' }).locator('.k')).toContainText('D');
+    await shot(sam, 'W22.e');
   });
   await step(
     'W22.b W15.a',
@@ -378,6 +386,7 @@ test('W22 A change before the doors open; W25 the band leaves the plan', async (
     await expect(chart(leah)).toHaveAttribute('data-song', 'Come, Thou Fount');
     // The lift was only for that song.
     await expect(keyOn(leah)).toHaveAttribute('data-key', 'D');
+    await shot(leah, 'W25.e');
   });
   await end(vic);
 });

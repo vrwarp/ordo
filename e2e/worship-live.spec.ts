@@ -80,6 +80,7 @@ test('W14 Practise with nobody in the booth', async ({ browser }) => {
     await grace.locator('nav button', { hasText: 'C' }).first().click();
     await expect(nowIn(leah)).toContainText('Chorus');
     await expect(nowIn(ivy)).toContainText('Chorus');
+    await shot(ivy, 'W14.3');
   });
   await step(
     'W14.d',
@@ -222,6 +223,7 @@ test('W24 Play the set; W26 look ahead; W27 prayer and the talk', async ({ brows
     await dan.getByRole('button', { name: /^Tempo 68/ }).click();
     await expect(dan.locator('.bpm')).toHaveClass(/beat/);
     expect(await dan.locator('audio, video').count()).toBe(0);
+    await shot(dan, 'W24.4');
   });
   await step(
     'W24.d W24.a W24.c',
@@ -279,9 +281,11 @@ test('W24 Play the set; W26 look ahead; W27 prayer and the talk', async ({ brows
     await expect(chart(jo)).toHaveAttribute('data-song', 'It Is Well');
     await expect(nowIn(jo)).toContainText('Chorus');
     expect(Date.now() - t).toBeLessThan(2000);
+    await shot(jo, 'W24.e');
   });
   await step('W27.a', 'the instrumental is in view below the chorus while the words stay', async () => {
     await expect.poll(() => heightOf(leah, 'Instrumental')).toBeLessThan(1);
+    await shot(leah, 'W27.a');
   });
   await step('W27.1 W27.b', 'the words go, and the charts go to the instrumental', async () => {
     await vic.locator('[data-blank-slide]').click();
@@ -320,6 +324,7 @@ test('W24 Play the set; W26 look ahead; W27 prayer and the talk', async ({ brows
     const was = await at();
     await toSong(leah, 'It Is Well');
     expect(await at()).toEqual(was);
+    await shot(leah, 'W26.b');
   });
   await step('W27.3', 'the talk: the next song is there, and says when', async () => {
     await first(vic, 'Sermon');
@@ -385,13 +390,14 @@ test('W28 A song nobody planned', async ({ browser }) => {
     await send('wretch like me', 'Amazing Grace');
     await expect(say(leah, 'next')).toContainText('Next: Amazing Grace, in G. From Grace.');
     await expect(chart(leah)).toHaveAttribute('data-song', 'It Is Well');
-    await shot(grace, 'W28.1');
+    await shot(grace, 'W28.1-send');
     await shot(leah, 'W28.e');
   });
   await step('W28.1', 'everyone has it as the next one, and may look at it', async () => {
     await say(leah, 'next').getByRole('button', { name: 'Have a look' }).click();
     await expect(chart(leah)).toHaveAttribute('data-song', 'Amazing Grace');
     await expect(keyOn(leah)).toHaveAttribute('data-key', 'G');
+    await shot(leah, 'W28.1');
   });
   await step('W28.d W28.2', 'Vic sees which one Grace has, and takes it with one press', async () => {
     await expect(vic.locator('[data-next-song]')).toContainText('Grace: next is Amazing Grace, in G');
@@ -426,6 +432,7 @@ test('W28 A song nobody planned', async ({ browser }) => {
         return all.find((r) => r.name === 'Evening')?.played.map((x) => x.title);
       })
       .toEqual(['It Is Well', 'Amazing Grace']);
+    await shot(vic, 'W28.3');
   });
 });
 
@@ -458,6 +465,7 @@ test('W30 My iPad fails in the middle of a song', async ({ browser }) => {
     now = await killed(now);
     await expect(chart(now)).toHaveAttribute('data-song', 'It Is Well');
     await expect(nowIn(now)).toContainText('Chorus', { timeout: 3000 });
+    await shot(now, 'W30.0');
   });
   await step('W30.a W30.c', 'after two starts that did not last it starts plainly', async () => {
     now = await killed(now);
@@ -474,6 +482,7 @@ test('W30 My iPad fails in the middle of a song', async ({ browser }) => {
     await expect(nowIn(now)).toContainText('Verse 1');
     await order(vic).nth(2).click();
     await expect(nowIn(now)).toContainText('Chorus');
+    await shot(now, 'W30.h');
   });
   await step(
     'W30.b',

@@ -300,6 +300,7 @@ test('W33 It is offered again; W34 what counts as played', async ({ browser }) =
     await saved(grace);
     await restore(grace);
     await expect(line(grace, 'It Is Well')).toContainText(/^D/);
+    await shot(grace, 'W33.c');
   });
   await step('W34.d', 'older than a year is there as well, and it says how far back it goes', async () => {
     await grace.goto(`${w.url}/#/playlists`);

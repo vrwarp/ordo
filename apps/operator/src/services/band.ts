@@ -33,7 +33,8 @@ import { log } from './log.ts';
  * everyone.
  */
 
-const DEVICE = 'ordo.band.device';
+/** Not the band page's own name: both may be open in one browser, and one is not the other. */
+const DEVICE = 'ordo.band.booth';
 const KEY = 'ordo.band.key';
 const LOOK_AGAIN_MS = 60_000;
 
@@ -154,7 +155,7 @@ export function startBand(): () => void {
     due = false;
     if (over || !talk || !decides()) return;
     const { state, stateKnown } = useLive.getState();
-    if (!stateKnown) return;
+    if (!stateKnown && !demoWithoutHub()) return;
     const live = bandLiveOf(state);
     const text = JSON.stringify(live);
     if (text === last) return;

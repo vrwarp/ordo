@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { checked, journeys, tested } from './journeys.ts';
+import { checked, held, journeys, stepsOf, untested } from './journeys.ts';
 
 const read = (p: string) => readFileSync(fileURLToPath(new URL(`../../${p}`, import.meta.url)), 'utf8');
 const all = journeys();
@@ -12,7 +12,7 @@ it('every step and failure of prd/15 has a judgement, and every judgement an ite
   expect(all).toHaveLength(36);
   for (const j of all) expect(j.items.some((i) => i.kind === 'step') || j.id === 'W12', j.id).toBe(true);
   expect(
-    [...checked(), ...tested()].map((c) => c[0]!).filter((x) => !ids.has(x) && !x.endsWith('.*')),
+    [...checked(), ...untested()].map((c) => c[0]!).filter((x) => !ids.has(x) && !x.endsWith('.*')),
   ).toEqual([]);
 });
 
@@ -24,16 +24,28 @@ it('the requirements it names are in prd/16', () => {
   expect(missing).toEqual([]);
 });
 
-it('what is said to be tested is', () => {
-  const worship = read('e2e/worship.spec.ts');
-  for (const i of items) {
-    if (!i.spec || i.spec === '-') continue;
-    if (i.spec === 'worship')
-      expect(worship, `${i.id} is in no test of worship.spec.ts`).toMatch(
-        new RegExp(`['" ]${i.id.replace('.', '\\.')}['" ,]`),
-      );
-    else expect(read(`e2e/${i.spec}`), i.id).toContain(i.test!);
-  }
+it('every step and failure is done in a browser test with a picture, or says why not', () => {
+  expect(items.filter((i) => !i.held === !i.why).map((i) => i.id)).toEqual([]);
+  expect(items.filter((i) => i.held && !i.held.picture).map((i) => i.id)).toEqual([]);
+  expect([...held().keys()].filter((id) => !ids.has(id))).toEqual([]);
+});
+
+it('reads the steps of a test, and the picture each takes', () => {
+  const steps = stepsOf(
+    'a.spec.ts',
+    `await step('W1.1 W1.a', 'she looks', async () => {
+      await shot(page, 'W1.a');
+    });
+    await step(
+      'W1.2',
+      "Leah's own",
+      async () => {});`,
+  );
+  expect([...steps]).toEqual([
+    ['W1.1', { spec: 'a.spec.ts', says: 'she looks', picture: 'a/W1.a' }],
+    ['W1.a', { spec: 'a.spec.ts', says: 'she looks', picture: 'a/W1.a' }],
+    ['W1.2', { spec: 'a.spec.ts', says: "Leah's own" }],
+  ]);
 });
 
 it('prd/17 has every item', () => {

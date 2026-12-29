@@ -235,6 +235,7 @@ test('W8 Make the chart mine', async ({ browser }) => {
     await mine(second, 'Columns', 'Two');
     await leah.reload();
     await expect(chart(leah).locator('.flow')).toHaveAttribute('style', /--cols: 2/);
+    await shot(leah, 'W8.e');
   });
 });
 
@@ -278,7 +279,7 @@ test('W10 Somebody stands in; W23 an iPad is flat; W35 somebody leaves', async (
     await expect(row).toHaveCount(0);
     await nia.reload();
     await expect(nia.locator('body')).toContainText('Your access has ended');
-    await shot(nia, 'W35.0');
+    await shot(nia, 'W35.0-guest');
   });
   await step('W10.g', 'nobody stands in: anyone reads what the bass would play', async () => {
     await back(grace);
@@ -287,6 +288,7 @@ test('W10 Somebody stands in; W23 an iPad is flat; W35 somebody leaves', async (
     await expect(chart(grace).locator('section b:not(:empty)').first()).toHaveText('1');
     await mine(grace, 'Show', 'Chords');
     await grace.getByRole('button', { name: '☰ Set' }).click();
+    await shot(grace, 'W10.g');
   });
   await step('W23.0 W23.a W23.b', 'Sam reads the set from a borrowed iPad, and gives it back', async () => {
     await more(grace, 'My set on another iPad');
@@ -347,6 +349,7 @@ test('W10 Somebody stands in; W23 an iPad is flat; W35 somebody leaves', async (
       await dan.reload();
       await expect(dan.locator('.set')).toHaveAttribute('data-set', 'Sunday');
       await expect(dan.getByRole('heading', { name: 'Hello Dan' })).toHaveCount(0);
+      await shot(dan, 'W35.0');
     },
   );
 });
@@ -389,6 +392,7 @@ test('W11 Learn the songs; W12 the hard part', async ({ browser }) => {
     await sam.locator('dialog.sheet').getByRole('button', { name: 'It does not open' }).click();
     await expect(say(sam, 'notice')).toContainText('Whoever prepares the songs sees it');
     await say(sam, 'notice').getByRole('button', { name: 'Take it back' }).click();
+    await shot(sam, 'W11.c');
   });
   await step('W11.a W11.e', 'he reads in the recording’s key, and it ends with the song', async () => {
     await keyOn(sam).click();
@@ -405,6 +409,7 @@ test('W11 Learn the songs; W12 the hard part', async ({ browser }) => {
     await mine(sam, 'Order', 'The song’s own, until I close it');
     await expect(sam.locator('nav[aria-label=Order] button')).toHaveCount(4);
     await mine(sam, 'Order', 'As we play it');
+    await shot(sam, 'W11.b');
   });
   await step('W11.4', 'he knows it, and only he sees that', async () => {
     await mine(sam, 'Only you see this', 'I know this');
@@ -505,6 +510,7 @@ test('W13 Practise where there is no internet; W17 write down what we decided', 
       timeout: 70_000,
     });
     await expect(chart(leah).locator('.note', { hasText: 'Drums out' })).toContainText('Grace');
+    await shot(leah, 'W13.f');
   });
   await step('W17.0', 'one touch for a usual word, or type; for everyone or for oneself', async () => {
     await note(grace, 'Verse 1', async (s) => {
@@ -517,7 +523,7 @@ test('W13 Practise where there is no internet; W17 write down what we decided', 
     });
     await expect(chart(leah).locator('.note', { hasText: 'Cello alone' })).toBeVisible();
     await expect(chart(grace)).not.toContainText('Build');
-    await shot(leah, 'W17.b');
+    await shot(leah, 'W17.b-before');
   });
   await step('W17.b', 'sent to all by mistake: taken back everywhere', async () => {
     await note(grace, 'Verse 1', async (s) => {
@@ -528,6 +534,7 @@ test('W13 Practise where there is no internet; W17 write down what we decided', 
       await s.getByRole('button', { name: 'Close', exact: true }).click();
     });
     await expect(chart(leah)).not.toContainText('Cello alone');
+    await shot(leah, 'W17.b');
   });
   await step('W17.c', 'notes never cover a chord, and fold away', async () => {
     // By its boxes, not by what lies around them: a line may go on in the next column.
@@ -544,6 +551,7 @@ test('W13 Practise where there is no internet; W17 write down what we decided', 
     await expect(chart(leah).locator('.note')).toHaveCount(0);
     await expect(chart(leah).locator('.dot').first()).toBeVisible();
     await mine(leah, 'Notes', 'Shown');
+    await shot(leah, 'W17.c');
   });
   await step('W17.e', 'kept for the song, it holds in the next plan too', async () => {
     await note(grace, 'Chorus', async (s) => {
@@ -559,6 +567,7 @@ test('W13 Practise where there is no internet; W17 write down what we decided', 
     await openSet(grace, 'Next week');
     await openSong(grace, 'It Is Well');
     await expect(chart(grace).locator('.note', { hasText: 'Drums out' })).toBeVisible();
+    await shot(grace, 'W17.e');
   });
   await step('W13.c', 'the iPad has thrown the copy away, and says so', async () => {
     await leah.getByRole('button', { name: '☰ Set' }).click();
@@ -597,6 +606,7 @@ test('W19 Am I ready? W20 Is the band ready?', async ({ browser }) => {
     await expect(check('Goes on without the hub')).toContainText(/Linked to \d device/, { timeout: 30_000 });
     await expect(check('The screen stays on')).toHaveAttribute('data-ok', 'true');
     await expect(leah.locator('.checks')).toContainText('Do Not Disturb');
+    await shot(leah, 'W19.0');
   });
   await step('W19.g W19.m', 'the pedal: it arrives, or what to look at', async () => {
     await check('Your pedal').getByRole('button', { name: 'Nothing happens' }).click();
@@ -605,7 +615,7 @@ test('W19 Am I ready? W20 Is the band ready?', async ({ browser }) => {
     await leah.keyboard.press('PageDown');
     await expect(check('Your pedal')).toContainText('It works: PageDown');
     await expect(leah.locator('header .ans')).toContainText('Ready');
-    await shot(leah, 'W19.0');
+    await shot(leah, 'W19.g');
     await back(leah);
   });
   await step('W20.0 W20.a W20.b W20.c', 'who has it, and nothing about when anybody practised', async () => {
@@ -691,6 +701,7 @@ test('W36 Make a PDF follow the band; W15.c a PDF in another key', async ({ brow
       .toBeLessThan(62);
     if (await say(grace, 'marking').isVisible())
       await say(grace, 'marking').getByRole('button', { name: 'Done' }).click();
+    await shot(grace, 'W36.b');
   });
   await step('W36.3 W36.2', 'the page turns to the marked place, and back again', async () => {
     await grace.getByRole('button', { name: '☰ Set' }).click();
