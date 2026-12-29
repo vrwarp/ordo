@@ -355,8 +355,8 @@ file, or as pictures; or get back the PowerPoint file that was imported.
 it, and its notes are readable text.
 
 **Today (Decks).** Print or PDF, slides or slides with notes; a PowerPoint file whose slides are pictures and whose
-notes are text, with its links to click. Missing: handouts, separate pictures, editable PowerPoint slides, and the file that was imported
-(it is kept on the hub, `Slide.pptx.fileId`, but the app offers no download of it).
+notes are text, with its links to click; and the PowerPoint or PDF file that was imported, as it was. Missing: handouts, separate pictures,
+and editable PowerPoint slides.
 
 ### J13. Present away from the church
 

@@ -357,3 +357,53 @@ test('editor: an imported file’s own layouts, colours and themes are there for
     }
   });
 });
+
+test('a deck gives back the file it was imported from, and a deck made here offers none', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  await onHub(async (a, deck) => {
+    const page = await maria(browser);
+    // The search box is there before the home page that takes the file.
+    await expect(page.getByRole('button', { name: /^Sermon/ })).toBeVisible();
+    await drag(page, '.decks-top', [{ name: 'Camp.pptx', type: PPTX, data: deck }]);
+    await page.getByRole('link', { name: 'Open deck' }).click({ timeout: 60_000 });
+    await expect(page.getByLabel('Deck title')).toHaveValue('Camp');
+    const camp = async () =>
+      ((await (await a.get('presentations')).json()) as Deck[]).find((d) => d.title.startsWith('Camp'))!;
+    const downloads = async () => {
+      await page.getByRole('button', { name: 'File', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Download' }).click();
+      await expect(page.getByRole('menuitem', { name: 'Download as PowerPoint' })).toBeVisible();
+    };
+    const original = page.getByRole('menuitem', { name: 'Download the original file' });
+
+    // Renamed and with a slide less, it is still the whole file, under the deck's name.
+    const d = await camp();
+    const less = { ...d, title: 'Camp 2027' };
+    less.sections = [{ ...d.sections[0]!, slides: d.sections[0]!.slides.slice(1) }, ...d.sections.slice(1)];
+    expect((await a.put(`presentations/${d.id}`, { data: less })).ok()).toBe(true);
+    await expect(page.getByLabel('Deck title')).toHaveValue('Camp 2027');
+    await downloads();
+    await shot(page, 'original-menu');
+    const got = page.waitForEvent('download');
+    await original.click();
+    const file = await got;
+    expect(file.suggestedFilename()).toBe('Camp 2027.pptx');
+    expect(readFileSync((await file.path())!).equals(deck)).toBe(true);
+    await expect(page.getByText(/Changes made in ordo aren’t in it/)).toBeVisible();
+
+    // The hub does not answer: it says so, and nothing is downloaded.
+    // On the context: the page's service worker is who asks.
+    await page.context().route('**/api/v1/files/**', (r) => r.abort());
+    await downloads();
+    await original.click();
+    await expect(page.getByText(/Downloading the original did not work: .*hub doesn’t answer/)).toBeVisible();
+
+    await page.goto(`${DECKS}/#/`);
+    await page.getByRole('button', { name: /^Sermon/ }).click();
+    await expect(page.getByLabel('Deck title')).not.toHaveValue('Camp 2027');
+    await downloads();
+    await expect(original).toHaveCount(0);
+  });
+});
