@@ -364,9 +364,11 @@ test('a deck gives back the file it was imported from, and a deck made here offe
   test.setTimeout(90_000);
   await onHub(async (a, deck) => {
     const page = await maria(browser);
+    // The search box is there before the home page that takes the file.
+    await expect(page.getByRole('button', { name: /^Sermon/ })).toBeVisible();
     await drag(page, '.decks-top', [{ name: 'Camp.pptx', type: PPTX, data: deck }]);
-    await expect(page.locator('[data-import-corner]')).toContainText('Imported', { timeout: 60_000 });
-    await page.locator('[data-import-corner]').getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('link', { name: 'Open deck' }).click({ timeout: 60_000 });
+    await expect(page.getByLabel('Deck title')).toHaveValue('Camp');
     const camp = async () =>
       ((await (await a.get('presentations')).json()) as Deck[]).find((d) => d.title.startsWith('Camp'))!;
     const downloads = async () => {
@@ -381,7 +383,6 @@ test('a deck gives back the file it was imported from, and a deck made here offe
     const less = { ...d, title: 'Camp 2027' };
     less.sections = [{ ...d.sections[0]!, slides: d.sections[0]!.slides.slice(1) }, ...d.sections.slice(1)];
     expect((await a.put(`presentations/${d.id}`, { data: less })).ok()).toBe(true);
-    await page.goto(`${DECKS}/#/edit/${d.id}`);
     await expect(page.getByLabel('Deck title')).toHaveValue('Camp 2027');
     await downloads();
     await shot(page, 'original-menu');
@@ -393,7 +394,8 @@ test('a deck gives back the file it was imported from, and a deck made here offe
     await expect(page.getByText(/Changes made in ordo aren’t in it/)).toBeVisible();
 
     // The hub does not answer: it says so, and nothing is downloaded.
-    await page.route('**/api/v1/files/**', (r) => r.abort());
+    // On the context: the page's service worker is who asks.
+    await page.context().route('**/api/v1/files/**', (r) => r.abort());
     await downloads();
     await original.click();
     await expect(page.getByText(/Downloading the original did not work: .*hub doesn’t answer/)).toBeVisible();
