@@ -20,6 +20,7 @@ import {
   updatePlaylistDraft,
   usePlaylistOutbox,
 } from '../state/playlistOutbox.ts';
+import { useSession } from '../state/session.ts';
 import { type UnsavedItem, useUnsaved } from '../state/unsaved.ts';
 import { endIn, liveIn, rooms, thisRoom } from '../state/room.ts';
 import { errorText, toast } from '../state/toasts.ts';
@@ -225,6 +226,35 @@ export function stillLive(
   };
 }
 
+/** How long Go live waits for a page that was just opened to reach the hub. */
+const CONNECT_WAIT_MS = 5000;
+
+/**
+ * A page that was just opened has no connection yet, which does not say that the hub is away: Go live waits for it, and
+ * does not ask about going live without the hub. Nothing is waited for once it is known, by a lost connection or by the
+ * sign-in, that the hub is not there.
+ */
+async function firstConnection(): Promise<void> {
+  const connecting = () => {
+    const { hubConnected, everConnected, hubRefused } = useLive.getState();
+    const { status } = useSession.getState();
+    return !hubConnected && !everConnected && !hubRefused && status !== 'offline' && status !== 'error';
+  };
+  if (demoWithoutHub() || !connecting()) return;
+  toast('Connecting to the hub…', 'info', CONNECT_WAIT_MS);
+  await new Promise<void>((done) => {
+    const over = () => {
+      clearTimeout(t);
+      off();
+      done();
+    };
+    const off = useLive.subscribe(() => {
+      if (!connecting()) over();
+    });
+    const t = setTimeout(over, CONNECT_WAIT_MS);
+  });
+}
+
 /**
  * Every Go live button goes through here. Flushes any pending save for `playlistId` and prompts if
  * presentations/themes in `playlistId` or Screens/Looks/Audio settings have unsaved edits (going live uses
@@ -264,6 +294,7 @@ export async function startService(
     }
   }
 
+  await firstConnection();
   const asksHub = useLive.getState().hubConnected && !demoWithoutHub();
   // Asked while the question before it is answered: a silent hub holds Go live up once, not twice.
   const drafts = asksHub ? soon(askPlaylistDrafts(playlistId), undefined) : undefined;
