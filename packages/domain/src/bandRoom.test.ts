@@ -125,6 +125,13 @@ describe('the words of the band', () => {
     expect(r.crew.get('leah')?.heard).toBe(100_100);
   });
 
+  it('do not make somebody be there who left before this device came in', () => {
+    const r = new BandRoom();
+    r.hear([word('leah', 40_000, { k: 'here' }), word('ben', 100_000, { k: 'here' })], 100_000);
+    expect(r.crew.get('leah')?.heard).toBe(40_000);
+    expect(r.crew.get('ben')?.heard).toBe(100_000);
+  });
+
   it('keeps the next song to the service it was sent in', () => {
     const r = new BandRoom();
     const next = { song: 's9', title: 'Doxology' };

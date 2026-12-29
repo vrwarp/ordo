@@ -148,6 +148,13 @@ describe('the band talks over the hub and from device to device', () => {
   });
   const said = (t: BandTalk) => t.room.now(Date.now()).live;
 
+  it('does not take somebody for here who left before it came in', async () => {
+    const c = Date.now() - 60_000;
+    hub.words = [{ id: 'old', dev: 'leah', by: 'Leah', c, k: 'here', links: 0 } as BandWord];
+    const grace = talk('grace');
+    await vi.waitFor(() => expect(grace.room.crew.has('leah')).toBe(true));
+    expect(Date.now() - grace.room.crew.get('leah')!.heard).toBeGreaterThan(50_000);
+  });
   it('links every two, and goes on without the hub: leading, a new key, somebody taking over', async () => {
     const [ben, grace, leah] = [talk('ben_'), talk('grace'), talk('leah')];
     await wait(4000);

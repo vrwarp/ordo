@@ -334,7 +334,7 @@ export class Band {
   /** The sets that are on this device, for "Who has it" (BAND-1). */
   private onDevice() {
     return this.current()
-      .slice(0, 3)
+      .slice(0, 50)
       .map((p) => ({ plan: p.id, rev: p.rev, ready: this.lacks(p) === 0 }));
   }
   private async syncOnce(): Promise<void> {

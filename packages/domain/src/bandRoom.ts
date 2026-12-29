@@ -124,10 +124,11 @@ export class BandRoom {
   /** The words that are new here: to be passed on. */
   hear(words: readonly BandWord[], now = Date.now()): BandWord[] {
     const fresh: BandWord[] = [];
+    // Before any of them is kept: how old one is shows by the newest.
+    for (const w of words) this.clock = Math.max(this.clock, w.c);
     for (const w of words) {
       if (this.seen.has(w.id)) continue;
       this.seen.add(w.id);
-      this.clock = Math.max(this.clock, w.c);
       this.keep(w, now);
       fresh.push(w);
     }

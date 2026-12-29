@@ -79,6 +79,8 @@ export class BandTalk {
           o.onKey?.(m.key);
         }
         this.set(true);
+        // Whoever left long ago is not here because this device has just come in.
+        this.room.clock = Math.max(this.room.clock, m.hub);
         this.heard(m.words);
         // What was said while the hub was away.
         const known = new Set(m.words.map((w) => (w as BandWord).id));
