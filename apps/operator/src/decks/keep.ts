@@ -21,6 +21,7 @@ export const keepItems = (id: string): MenuItem[] => [
   {
     label: 'Keep on this computer…',
     checked: !!useLive.getState().kept[id],
+    toggle: true,
     onSelect: () => keepDeck(id),
   },
 ];

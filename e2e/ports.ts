@@ -553,6 +553,12 @@ export const PORT_TABLE = {
   'music-playlists': { offset: 766, count: 1, spec: 'music-playlists.spec.ts', what: 'hub' },
   'pro7-music': { offset: 768, count: 1, spec: 'pro7-music.spec.ts', what: 'hub' },
   'guest-decks': { offset: 935, count: 2, spec: 'guest-decks.spec.ts', what: 'hub' },
+  'decks-away': {
+    offset: 937,
+    count: 30,
+    spec: 'decks-away.spec.ts',
+    what: '3k the network, 3k+1 hub, 3k+2 the pretend Google',
+  },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;
