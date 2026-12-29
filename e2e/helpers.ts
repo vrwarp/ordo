@@ -176,21 +176,28 @@ export async function telemetry(page: Page): Promise<Telemetry> {
   );
 }
 
+/**
+ * Whether an output is live with every file of the service cached. The mode and the cache are read in ONE evaluate, so
+ * they are of one view of the link: read one after the other, the cache could be the idle view's (0 of 0 files, before
+ * the service came) and the mode the next view's, which says "ready" before the first file is fetched. A live view
+ * whose service has no file is 0 of 0 too, and is ready.
+ */
+export async function liveAndCached(page: Page): Promise<boolean> {
+  return page
+    .evaluate(() => {
+      const o = (
+        window as unknown as {
+          __ordo: { state(): { mode: string }; telemetry(): { cache?: { ready: number; total: number } } };
+        }
+      ).__ordo;
+      const cache = o.telemetry().cache;
+      return o.state().mode === 'live' && !!cache && cache.ready >= cache.total;
+    })
+    .catch(() => false);
+}
+
 export async function waitCacheReady(page: Page): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        const t = await telemetry(page).catch(() => undefined);
-        const mode = await page
-          .evaluate(
-            () => (window as unknown as { __ordo: { state(): { mode: string } } }).__ordo.state().mode,
-          )
-          .catch(() => '');
-        return mode === 'live' && !!t?.cache && t.cache.ready >= t.cache.total;
-      },
-      { timeout: 60_000 },
-    )
-    .toBe(true);
+  await expect.poll(() => liveAndCached(page), { timeout: 60_000 }).toBe(true);
 }
 
 /** Read the test pixel the output writes at (0,0): r = cue & 255, g = cue >> 8, b = 255; black = none. */

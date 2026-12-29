@@ -428,8 +428,17 @@ export function pictureArms(o: ArmsOptions): void {
 
     test.afterAll(() => hub?.kill());
 
-    /** Go live (a fresh service), open the output, wait for its cache, show cue `start` and let it settle. */
-    async function liveOn(context: BrowserContext, start = 0, filesMissing = 0, q = Q): Promise<Page> {
+    /**
+     * Go live (a fresh service), open the output, wait for its cache, show cue `start` and let it settle. `beforeGo`:
+     * what else the arm waits for before that first GO.
+     */
+    async function liveOn(
+      context: BrowserContext,
+      start = 0,
+      filesMissing = 0,
+      q = Q,
+      beforeGo?: (p: Page) => Promise<void>,
+    ): Promise<Page> {
       await event({ k: 'goLive', playlistId });
       const p = await roleWindow(context, PORT, out, { width: 1920, height: 1080 }, q);
       if (filesMissing === 0) await cacheReady(p);
@@ -445,6 +454,7 @@ export function pictureArms(o: ArmsOptions): void {
           )
           .toBe(true);
       await p.bringToFront();
+      await beforeGo?.(p);
       await goTo(start);
       await p.waitForTimeout(1500);
       return p;
@@ -514,6 +524,25 @@ export function pictureArms(o: ArmsOptions): void {
       return p.evaluate(() =>
         (window as unknown as { __ordo: { trace: () => Promise<LinkTraceSnapshot> } }).__ordo.trace(),
       );
+    }
+
+    /**
+     * Waits until the render worker holds the picture of `cue`, the armed one: the cue is prepared. A cached file is
+     * not that yet: the picture is still to be decoded and handed over.
+     */
+    async function pictureHeld(p: Page, cue: number): Promise<void> {
+      await expect
+        .poll(
+          async () => {
+            const { records } = await linkTrace(p);
+            const i = records.findLastIndex(
+              (r) => r.kind === 'held' && r.what === 'picture' && r.cue === cue,
+            );
+            return i >= 0 && !records.slice(i).some((r) => r.kind === 'gone' && r.key === records[i]!.key);
+          },
+          { message: `the picture of cue ${cue} is held before its GO`, timeout: 15_000 },
+        )
+        .toBe(true);
     }
 
     async function heldCue(p: Page): Promise<number | null> {
@@ -653,7 +682,8 @@ export function pictureArms(o: ArmsOptions): void {
       'stand-in: prepared cues never show a stand-in; every first flip is the picture or the fallback within the bound',
       async ({ context }) => {
         test.setTimeout(180_000);
-        const p = await liveOn(context, 0);
+        // The checks at the end take in the first GO too, so its cue is prepared like the ten after it.
+        const p = await liveOn(context, 0, 0, Q, (w) => pictureHeld(w, 0));
         try {
           for (let c = 1; c <= 10; c++) {
             await goTo(c);
