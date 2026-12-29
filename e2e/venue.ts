@@ -310,13 +310,18 @@ export class Laptop {
     return (await card.textContent()) ?? '';
   }
 
-  /** Adds this deck or song to the end of the playlist, from the list beside it. */
+  /** Adds this deck or song to the end of the playlist, from what "Add to playlist" opens. */
   async addToPlaylist(id: string, title: string): Promise<void> {
     await this.openPlaylist(id);
-    const row = this.page.locator('.add-items .vrow', { hasText: title }).first();
+    await this.page.getByRole('button', { name: 'Add to playlist' }).click();
+    const list = this.page.locator('[data-add-popover]');
+    const row = list.locator('.vrow', { hasText: title }).first();
     await expect(row).toBeVisible({ timeout: 15_000 });
-    await row.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(this.page.getByText(title, { exact: true }).nth(1)).toBeVisible();
+    await row.getByRole('button', { name: /^Add / }).click();
+    // It stays open for more.
+    await list.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(list).toHaveCount(0);
+    await expect(this.page.getByText(title, { exact: true }).first()).toBeVisible();
   }
 
   /** Into the service that runs, after the item named `after`. */
