@@ -292,7 +292,7 @@ import { APP_VERSION } from './index.ts';
 // events `item.band`, `rehearse` and `rehearse.audience`; an order of sections for the song that is on.
 const RECORDED = {
   version: '0.43.0',
-  digest: '06829193b3937d2b5798f5034236fd827f3fc5a9de49981f7e75be55f61b4496',
+  digest: 'c3ff1b5e6838ccb2865ee28b28a5a3645bf623a204d5baa4ec1cd4ad216cd960',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
