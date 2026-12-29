@@ -17,11 +17,13 @@ import {
   changeMusic,
   changeMusicPlaylist,
   duplicateMusicPlaylist,
+  fillSongs,
   newMusicPlaylist,
 } from '../../state/music.ts';
 import { toast } from '../../state/toasts.ts';
 import { SettingsHistory } from '../settings/SettingsHistory.tsx';
 import { DropZone, stateTag, UploadProgress, uploadFiles } from './mediaShared.tsx';
+import { SongFiles } from './SongFiles.tsx';
 import { useListen } from './useListen.ts';
 
 const NONE: MusicPlaylist[] = [];
@@ -161,6 +163,13 @@ export function MusicTab() {
                     has={new Set(sel.songs.map((s) => s.mediaId))}
                     playing={playing}
                     {...(may ? { listen: (m: Media) => void listen(m) } : {})}
+                    onUploaded={(added) => {
+                      const was = new Set(sel.songs.map((s) => s.mediaId));
+                      const [now] = fillSongs([sel], added);
+                      const filled = new Set(now!.songs.map((s) => s.mediaId).filter((id) => !was.has(id)));
+                      void changeMusic((all) => fillSongs(all, added));
+                      return added.map((m) => m.id).filter((id) => !filled.has(id));
+                    }}
                     onAdd={(ids) => {
                       const add = ids.slice(0, MUSIC_SONGS_MAX - sel.songs.length);
                       if (add.length < ids.length)
@@ -263,10 +272,15 @@ function Songs(props: {
         </div>
       )}
       <div className="pl-pane-scroll">
+        {list.songs.some((s) => s.file) && (
+          <div style={{ padding: 8 }}>
+            <SongFiles lists={[list]} />
+          </div>
+        )}
         <ol ref={sort.ref} aria-label="Songs" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {list.songs.map((s, i) => {
             const m = media.get(s.mediaId);
-            const name = m?.name ?? 'Deleted song';
+            const name = m?.name ?? s.file ?? 'Deleted song';
             return (
               <li
                 key={s.id}
@@ -293,7 +307,12 @@ function Songs(props: {
                 <span className="grow ellipsis" style={{ minWidth: 0 }}>
                   {name}
                 </span>
-                {!m && (
+                {!m && s.file && (
+                  <span className="tag amber" title="An import named it, and its file is not here yet.">
+                    waits for its file
+                  </span>
+                )}
+                {!m && !s.file && (
                   <span className="tag red" title="It is not in Media any more. The other songs play.">
                     missing
                   </span>
@@ -333,11 +352,14 @@ function Files(props: {
   playing: string | undefined;
   listen?: (m: Media) => void;
   onAdd: (mediaIds: string[]) => void;
+  /** Gives new files to the songs that wait for them. The rest is to be added. */
+  onUploaded: (added: Media[]) => string[];
 }) {
   const lib = useLibrary((s) => s.data);
   const [q, setQ] = useState('');
   // The playlist that is open when the upload ends is the one that was open when it began: this pane is its own.
   const add = useRef(props.onAdd);
+  const uploaded = useRef(props.onUploaded);
   const files = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return lib.media
@@ -346,6 +368,7 @@ function Files(props: {
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [lib, q]);
   add.current = props.onAdd;
+  uploaded.current = props.onUploaded;
   return (
     <div className="pl-pane pl-pane-alt" data-music-files>
       <div className="col" style={{ padding: 8, gap: 8, borderBottom: '1px solid var(--line)' }}>
@@ -366,9 +389,11 @@ function Files(props: {
           off={props.full}
           onFiles={(picked) => {
             const to = add.current;
+            const give = uploaded.current;
             void uploadFiles(picked).then((added) => {
-              const songs = added.filter((m) => m.kind === 'audio').map((m) => m.id);
-              if (songs.length < added.length) toast('Only sound files can be songs.', 'warn');
+              const sounds = added.filter((m) => m.kind === 'audio');
+              if (sounds.length < added.length) toast('Only sound files can be songs.', 'warn');
+              const songs = give(sounds);
               if (songs.length) to(songs);
             });
           }}

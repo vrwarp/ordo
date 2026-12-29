@@ -15,7 +15,7 @@ import {
   type Slide,
   type SlideObject,
 } from '@ordo/domain';
-import type { HubCapabilities, Job, Pro7Again } from '@ordo/protocol';
+import type { HubCapabilities, Job, Pro7Again, Pro7LoopOffer, Pro7MusicResult } from '@ordo/protocol';
 import { metricCompatible } from '@ordo/renderer/text/metricFamilies.ts';
 import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import { readRasterCounts, type RasterResult, rasterTotals } from './pptxRaster.ts';
@@ -887,6 +887,20 @@ export function hiddenCount(p: Pick<Presentation, 'sections'>): number {
   let n = 0;
   for (const sec of p.sections) for (const sl of sec.slides) if (sl.hidden) n++;
   return n;
+}
+
+/** The music playlists a ProPresenter import made or changed; undefined when it had none. */
+export function pro7Music(job: Job | undefined): Pro7MusicResult | undefined {
+  const m = job?.kind === PRO7_JOB && isObj(job.result) ? job.result.music : undefined;
+  return isObj(m)
+    ? { playlists: texts(m.playlists, 200, 200), missing: texts(m.missing, 5000, 200) }
+    : undefined;
+}
+
+/** The loops a ProPresenter import offers to make (design/41 §6). */
+export function pro7Loops(job: Job | undefined): Pro7LoopOffer[] {
+  const l = job?.kind === PRO7_JOB && isObj(job.result) ? job.result.loops : undefined;
+  return Array.isArray(l) ? (l as Pro7LoopOffer[]) : [];
 }
 
 /** What a ProPresenter Configuration added to the settings, a line for each kind. */

@@ -88,3 +88,9 @@ export {
   type Pro7Macro,
   type Pro7MacroUse,
 } from './pro7-config.ts';
+export {
+  isPro7AudioFile,
+  type Pro7Music,
+  type Pro7MusicRef,
+  type Pro7MusicUse,
+} from './pro7-music.ts';

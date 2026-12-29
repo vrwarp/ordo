@@ -1,6 +1,8 @@
-import { type MidiPreset, newId, type Playlist, type Presentation, type Slide } from '@ordo/domain';
-import type { Pro7Config, Pro7Macro, Pro7MacroUse } from '@ordo/importers';
+import { decksOf, type MidiPreset, newId, type Playlist, type Presentation, type Slide } from '@ordo/domain';
+import type { Pro7Config, Pro7Macro, Pro7MacroUse, Pro7MusicRef, Pro7MusicUse } from '@ordo/importers';
+import type { Pro7LoopOffer } from '@ordo/protocol';
 import type { Library } from './library.ts';
+import { loopOffers } from './pro7Music.ts';
 
 /** The most the settings keep (`SurfaceSettings.midiPresets`, `messagePresets`) and a trigger's cues. */
 const MIDI_PRESETS_MAX = 64;
@@ -88,16 +90,25 @@ export class Pro7Configuration {
     return added;
   }
 
-  /** Give the slides and playlist items of an import what their macros did in ProPresenter. */
+  /**
+   * Give the slides and playlist items of an import what their macros did in ProPresenter. What plays music around the
+   * service can become a loop, which is somebody's to say: those are the offers.
+   */
   link(
-    result: { presentations: Presentation[]; playlists: Playlist[]; macroUses?: Pro7MacroUse[] },
+    result: {
+      presentations: Presentation[];
+      playlists: Playlist[];
+      macroUses?: Pro7MacroUse[];
+      musicUses?: Pro7MusicUse[];
+    },
     log: (m: string) => void,
-  ): void {
+  ): Pro7LoopOffer[] {
     const uses = result.macroUses ?? [];
-    if (!uses.length) return;
+    const own = result.musicUses ?? [];
+    if (!uses.length && !own.length) return [];
     const surfaces = this.lib.getSetting('surfaces');
     const presets = surfaces.midiPresets;
-    const macros = this.lib.getInternal<Pro7Macro[]>(MACROS_KEY);
+    const macros = this.lib.getInternal<Pro7Macro[]>(MACROS_KEY)?.map(withMusicOf);
     const slides = new Map<string, Slide>();
     const first = new Map<string, string>();
     for (const p of result.presentations)
@@ -107,6 +118,16 @@ export class Pro7Configuration {
           if (!first.has(p.id)) first.set(p.id, slide.id);
         }
 
+    const plays = new Map<string, Pro7MusicRef>();
+    const clears = new Set<string>();
+    /** Who starts it, for what is said when no loop does. */
+    const starters: { presentationId: string; by: string; name: string }[] = [];
+    for (const u of own) {
+      if (u.clears) clears.add(u.presentationId);
+      if (!u.plays) continue;
+      plays.set(u.presentationId, u.plays);
+      starters.push({ presentationId: u.presentationId, by: 'a slide', name: u.plays.name });
+    }
     const countdowns = new Map<string, string>();
     const stops = new Set<string>();
     const unknown = new Set<string>();
@@ -129,6 +150,15 @@ export class Pro7Configuration {
       if (macro.cues.length && !preset) missing.push('its lighting preset, which was deleted');
       if (macro.clearsBackground && !slide.backgroundMediaId) slide.clearBackground = true;
       if (macro.clearsMessages) stops.add(use.presentationId);
+      if (macro.clearsMusic) clears.add(use.presentationId);
+      if (macro.plays) {
+        plays.set(use.presentationId, macro.plays);
+        starters.push({
+          presentationId: use.presentationId,
+          by: `macro "${macro.name}"`,
+          name: macro.plays.name,
+        });
+      }
       if (macro.countdownTo) {
         // An item's countdown starts as the item is entered, so only its first slide's macro is one.
         if (first.get(use.presentationId) === use.slideId)
@@ -144,6 +174,18 @@ export class Pro7Configuration {
     if (lit && !surfaces.midiEnabled)
       log('[warn] MIDI is off, so no lighting is sent. Turn it on in Settings → MIDI.');
     if (counted) log(`${counted} playlist item(s) show a countdown, as a ProPresenter macro did`);
+    const imported = new Map(result.presentations.map((p) => [p.id, p]));
+    const looped = new Set<string>();
+    const offers = result.playlists.flatMap((pl) =>
+      loopOffers(pl, (id) => imported.get(id), { plays, clears, countdowns }).map((o) => {
+        for (const id of [...o.take, ...o.drop]) looped.add(at(pl, id));
+        return { playlistId: pl.id, ...o };
+      }),
+    );
+    for (const s of new Map(
+      starters.filter((s) => !looped.has(s.presentationId)).map((s) => [`${s.by} ${s.name}`, s]),
+    ).values())
+      log(`[info] ${s.by} starts the music "${s.name}": not imported`);
     for (const [name, what] of lost) log(`[info] macro "${name}": not imported: ${what.join(', ')}`);
     if (unknown.size) {
       const names = [...unknown].slice(0, 20).map((n) => `"${n}"`);
@@ -153,7 +195,27 @@ export class Pro7Configuration {
         } a .zip of ProPresenter's${macros ? ' current' : ''} Configuration folder, then this again.`,
       );
     }
+    return offers;
   }
+}
+
+/** The presentation an item shows; '' for one that shows none. */
+function at(pl: Playlist, itemId: string): string {
+  const it = pl.items.find((x) => x.id === itemId);
+  return (it && decksOf(it)[0]?.presentationId) ?? '';
+}
+
+/** A macro kept by an ordo before 0.42.0 has what it does to the music in words only. */
+function withMusicOf(m: Pro7Macro): Pro7Macro {
+  const played = m.lost.map((l) => /^audio playlist "(.+)"$/.exec(l)?.[1]).find((n) => n !== undefined);
+  const cleared = m.lost.some((l) => l === 'clearing audio' || l === 'clearing all');
+  if (!played && !cleared) return m;
+  return {
+    ...m,
+    ...(played && !m.plays ? { plays: { uuid: '', name: played } } : {}),
+    ...(cleared ? { clearsMusic: true } : {}),
+    lost: m.lost.filter((l) => l !== 'clearing audio' && !l.startsWith('audio playlist "')),
+  };
 }
 
 /** The lighting preset of a macro: the one made from it, else one the venue gave its name. */

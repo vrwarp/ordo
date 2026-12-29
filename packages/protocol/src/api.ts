@@ -13,6 +13,7 @@ import {
   KeyMap,
   Look,
   type Media,
+  type MidiTrigger,
   Output,
   MotionSettings,
   MUSIC_PLAYLISTS_MAX,
@@ -133,6 +134,33 @@ export type Pro7Again = {
   shortened: string[];
   /** Playlists where something was changed on both sides, and stayed as it is in ordo. */
   playlists: string[];
+};
+
+/** `Job.result.music` of a ProPresenter import (design/41 §6): the music playlists it made or changed. */
+export type Pro7MusicResult = {
+  playlists: string[];
+  /** The files of the songs that it did not have. */
+  missing: string[];
+};
+
+/**
+ * `Job.result.loops` of a ProPresenter import (design/41 §6): items that play music before or after the service there,
+ * and can become the loop that does it here. An offer: nothing changes until somebody takes it.
+ */
+export type Pro7LoopOffer = {
+  playlistId: string;
+  part: 'before' | 'after';
+  /** The items to put in the loop, in order. */
+  take: string[];
+  /** Items with nothing to show, there only to start the music: the loop does that. */
+  drop: string[];
+  /** ProPresenter's name for the music, and the id the playlist has when it was imported. */
+  music: { id?: string; name: string };
+  /** HH:MM */
+  countdownTo?: string;
+  /** The music lasts through the item after it. */
+  carries?: true;
+  midi?: MidiTrigger;
 };
 
 /** Folders of playlists are at most this deep, as the ProPresenter importer reads them. */

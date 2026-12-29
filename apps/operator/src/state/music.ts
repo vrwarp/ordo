@@ -1,4 +1,4 @@
-import { type MusicPlaylist, newId } from '@ordo/domain';
+import { type Media, type MusicPlaylist, newId } from '@ordo/domain';
 import { freeName } from '../lib/copyName.ts';
 import { loadLibrary, saveSettings, settings, takeSettings } from './library.ts';
 import { errorText, toast } from './toasts.ts';
@@ -40,6 +40,38 @@ export function changeMusic(change: (lists: MusicPlaylist[]) => MusicPlaylist[])
 
 export const changeMusicPlaylist = (id: string, change: (l: MusicPlaylist) => MusicPlaylist): Promise<void> =>
   changeMusic((lists) => lists.map((l) => (l.id === id ? change(l) : l)));
+
+/** Names of files as people have them: without the ending, whatever the case. */
+const fileKey = (name: string): string =>
+  name
+    .normalize('NFC')
+    .replace(/\.[A-Za-z0-9]{1,8}$/, '')
+    .trim()
+    .toLowerCase();
+
+/** The songs that wait for a file which is one of `media` by its name, with that file. */
+export function fillSongs(
+  lists: MusicPlaylist[],
+  media: readonly Pick<Media, 'id' | 'name' | 'kind'>[],
+): MusicPlaylist[] {
+  const files = new Map(media.filter((m) => m.kind === 'audio').map((m) => [fileKey(m.name), m.id]));
+  let any = false;
+  const out = lists.map((l) => ({
+    ...l,
+    songs: l.songs.map((s) => {
+      const mediaId = s.file && files.get(fileKey(s.file));
+      if (!mediaId) return s;
+      any = true;
+      return { id: s.id, mediaId };
+    }),
+  }));
+  return any ? out : lists;
+}
+
+/** The files the songs of these lists wait for, each once. */
+export const awaitedFiles = (lists: readonly MusicPlaylist[]): string[] => [
+  ...new Set(lists.flatMap((l) => l.songs.flatMap((s) => s.file ?? []))),
+];
 
 const named = (name: string, lists: readonly MusicPlaylist[]) =>
   freeName(
