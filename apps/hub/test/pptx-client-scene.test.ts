@@ -209,7 +209,7 @@ describe('checkClientScene', () => {
     const ok = checkClientScene(structuredClone(decorated), { libreoffice: true });
     expect('scene' in ok && ok.scene.geomFiles.map((f) => f.hash)).toContain(refs[0]);
     // Tampered (a paint index past the palette, a number changed, parts that are no parts): refused, and the
-    // job's renaming over the files kept (`nativeJob.ts`) takes the ref off the decoration.
+    // job's renaming over the files kept (`nativeImport.ts`) takes the ref off the decoration.
     for (const json of [
       file.json.replace('"p":0', '"p":64'),
       file.json.replace(/\d/, (d) => String((Number(d) + 1) % 10)),
@@ -526,7 +526,7 @@ describe('a dense table slide (M9: every table is the table object, on every hub
     const taken = checkClientScene(older, { libreoffice: true });
     if (!('scene' in taken)) throw new Error(`refused: ${taken.refused}`);
     const slide = taken.scene.slides[0]!;
-    // The import core's steps 3-4 as the hub's job runs them on a checked scene (`nativeJob.ts`).
+    // The import core's steps 3-4 as the hub's job runs them on a checked scene (`nativeImport.ts`).
     const core = new ImportCore({ lo: true, log: new ImportLog(), warn: () => {}, geomFileBytes: 1 << 20 });
     const converted = new Map<number, Converted>([[slide.index, { s: slide, media: new Map() }]]);
     const drafts = core.drafts(taken.scene.listed, converted, taken.scene.scan);
@@ -545,7 +545,7 @@ describe('a dense table slide (M9: every table is the table object, on every hub
     expect(own).not.toHaveProperty('tableGroupBytes');
   });
 
-  /** The import core's steps 3-5 on a checked scene, as the hub's job runs them (`nativeJob.ts`). */
+  /** The import core's steps 3-5 on a checked scene, as the hub's job runs them (`nativeImport.ts`). */
   async function storedOn(scene: PptxClientScene, lo: boolean) {
     const taken = checkClientScene(scene, { libreoffice: lo });
     if (!('scene' in taken)) throw new Error(`refused: ${taken.refused}`);

@@ -68,7 +68,15 @@ index with the uniform contain mapping, `textAligned`). Nothing writes a live-lo
 | `shared.ts`         | Job kinds, payloads, results, classes; pool task types; `PPTX_LIMITS`; `PptxDeps`; version | shared |
 | `deckParts.ts`      | `readDeckXml`, `spillDeckParts`: every bounded read of a stored deck                       | review |
 | `index.ts`          | `PptxImports`: registers the jobs, `queueNative`, `queueReference` (`imports.pptx`)        | shared |
-| `nativeJob.ts`      | The light `pptx-native` job, steps 1-6                                                     | B      |
+| `nativeJob.ts`      | The light `pptx-native` job: run, resume, fail; `buildNative` (steps 1-5 without the save) | B      |
+| `nativeImport.ts`   | `NativeImport`: one run conducted, the order of steps 1-6, and the save of version 1       | B      |
+| `importRun.ts`      | What the parts of a run share: context, limits, import core, job log, pool time            | B      |
+| `importSlides.ts`   | Slides through the pool: structure read, batches, retry, text rescue, layouts              | B      |
+| `importFiles.ts`    | Media files of the deck: pictures, clips and metafiles spilled; clips stored               | B      |
+| `importPictures.ts` | Pictures and baked pictures the slides and layouts use, stored                             | B      |
+| `importRasters.ts`  | Pictures of many-point shapes: who draws them, their recipes, the picture step             | B      |
+| `importFaces.ts`    | The deck's embedded faces, decoded before the slides are parsed                            | B      |
+| `importPart.ts`     | Which slides a run imports: all, those asked for, or a part of a deck over 2,000           | B      |
 | `sceneTask.ts`      | Worker side of `pptx-scene`: one batch through `convertDeck` (working pass-through)        | B      |
 | `faces.ts`          | The library's faces for `pptx-scene`: table cells measured and spaced, scripts' faces      | M6     |
 | `report.ts`         | `PptxNativeResult` for the import card, `source.log`, `logSafe`                            | B      |
@@ -171,7 +179,7 @@ minors where cheap.
 
 ### B: pipeline
 
-Files: `nativeJob.ts`, `sceneTask.ts`, `report.ts`; `packages/importers/src/zip-stream.ts` (skip filter,
+Files: `nativeJob.ts`, `nativeImport.ts` and its parts (`import*.ts`), `sceneTask.ts`, `report.ts`; `packages/importers/src/zip-stream.ts` (skip filter,
 part caps, spill budget, `nested: false`), `packages/importers/src/remap.ts` (placeholder prefix generalised:
 `pptxmedia:` next to `pro7media:`); new `packages/pptx-scene/src/notes.ts` (notesSlide body → `Slide.notes`)
 and `transition.ts` (not `timing.ts`, which M5 owns). The route is H's: B reads the options from the
@@ -713,7 +721,7 @@ lo-dependencies §4.2-4.4, §4.6-4.11).
   `pptx.{pictures, reference, referencePdf, art}` and `prerender.{state, setting}` (the hub's switch for pictures of heavy
   slides, `ORDO_PRERENDER`: the hub's own answer, composed by the route from its config, not a tool). Not in the public
   `/health`, which carries only `prerender: 'on' | 'off'`.
-- **The native import** (`nativeJob.ts`) awaits the tools (a broken LibreOffice probed again first; while it
+- **The native import** (`nativeImport.ts`) awaits the tools (a broken LibreOffice probed again first; while it
   does not answer the art is still planned and waits for it), tells the converter (`SceneTaskInput.libreoffice:
   false` → `EmitOptions.libreoffice`) and, without LibreOffice, sets no slide `pending` and queues no
   `pptx-lo`: what the art or a metafile conversion would have drawn is listed in `Slide.pptx.missing`
@@ -810,7 +818,7 @@ instead) and, on a hub with LibreOffice, for a slide over 64 KB that the ladder 
   compact picture).
 - **Step 5**: a slide the schema refuses is stored minimal, else with its text objects rebuilt from their text
   and box (`rescuedTexts`), with a note and a warning (was: a compact picture).
-- **Step 2c, failures** (`convert`, `batch`, `oneByOne`, `rescue`): a batch's slide parts are sent as copies,
+- **Step 2c, failures** (`importSlides.ts`: `convert`, `batch`, `oneByOne`, `rescue`): a batch's slide parts are sent as copies,
   so a failed batch is converted again slide by slide (`RETRY_SLIDE_MS`, 30 s each, within the pool-time
   budget); a slide that still fails, one the converter read as `unreadable`, and the slides past
   `PPTX_LIMITS.importPoolMs` go to the text rescue: pool task `pptx-scene` with `SceneTaskInput.rescue`
@@ -908,7 +916,7 @@ Korean bulletin's slides 18-20: 0.593 / 0.538 / 0.439 on both kinds of hub). Rul
   starts the imports (`ImportService`: the library process in production, never the live process): one read and
   one parse per distinct face on its event loop at start (the collection's parse took 2.6-13 ms in review). `SystemFaces.ready` settles within 10 s whatever happens
   (then: none, logged); the start log says what was found (`system faces: Hangul wqy-zenhei.ttc, ...`, or none).
-- **Awaited by every job that measures a table** (`nativeJob.ts` `batchCall`: imports, re-imports, Reset slide):
+- **Awaited by every job that measures a table** (`importSlides.ts` `batchCall`: imports, re-imports, Reset slide):
   the faces ride in the `pptx-scene` input (`systemScriptFaces`), so a deck imported during the hub's start is
   stored as one imported later. In the worker `faces.ts` answers `script(code)` with the library's face, else the
   system face (read once per worker, counted in the task's `FACE_LIMITS`, used only when it maps the script's
@@ -1009,7 +1017,7 @@ with no Chromium that answers plans no pictures of shapes. Nothing here stores a
 `rasterStore.ts` stores each recipe the converter returns (`storeRasters`): resume pairs under the key prefix `\u0000raster:` +
 the recipe hash, dedupe by that hash (the item's `source`), at most `RASTER_LIMITS_HUB.perImport` pictures, `importBytes`
 of PNG, the import's megapixel budget and, before each picture, `deps.disk.assertRoom` (a 507 fails the import); the maker's
-loop (`drawRasters`) draws one picture at a time and this file supplies its `accept`. `nativeJob.ts` decides the maker once
+loop (`drawRasters`) draws one picture at a time and this file supplies its `accept`. `importRasters.ts` decides the maker once
 (`rastersFor`), defers the whole job while any service is live (`deferForService`, `PptxNativePayload.deferrals`), asks the pool
 for `rasters: 'plan'` (the recipes come back in the task output, at most 32 MiB a call and 128 MiB an import) and runs
 `rasterStep` right after the conversion: a slide any of whose pictures was not made is converted again with the picture step

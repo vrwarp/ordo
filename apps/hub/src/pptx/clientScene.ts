@@ -1,7 +1,7 @@
 /**
  * The check of a scene parsed in the uploading browser (design/27 §2, §12; the regroup's import core): an
  * edit-role client controls every byte of `clientScene`, so the hub uses it only after this module accepted
- * it, and builds version 1 from it with the import core's steps (`nativeJob.ts`, `pptx-core.ts`) as for its
+ * it, and builds version 1 from it with the import core's steps (`nativeImport.ts`, `pptx-core.ts`) as for its
  * own parse. Any doubt means the hub parses the deck itself: a refusal is never an error of the import.
  *
  * - **Where**: the stored scene file is read, parsed and checked in the CPU pool (`pptx-client-scene`,
@@ -71,7 +71,7 @@ export type CheckedScene = Omit<PptxClientScene, 'geomFiles'> & { geomFiles: Nam
 export type ClientSceneTaskInput = {
   /** The stored scene file (absolute path). */
   file: string;
-  /** Whether the hub has LibreOffice for this import (`nativeJob.ts` decides it first). */
+  /** Whether the hub has LibreOffice for this import (`nativeImport.ts` decides it first). */
   libreoffice: boolean;
   /** Q24.b: whether this hub keeps heavy slides whole (`wholeSlidesFor`, decided once by the job); absent: no. */
   wholeSlides?: boolean;
@@ -323,7 +323,7 @@ export const PptxClientSceneSchema = z.object({
     )
     .max(MAX_SLIDES),
   geomFiles: z.array(z.object({ hash: z.string().regex(/^[0-9a-f]{64}$/), json: z.string() })).max(100_000),
-  // Metafiles the browser drew: compared with the hub's own (`nativeJob.ts`).
+  // Metafiles the browser drew: compared with the hub's own (`nativeImport.ts`).
   metafiles: z.array(part).max(METAFILE_DECK_LIMITS.files).optional(),
   geomOver: z.array(int(MAX_SLIDES)).max(MAX_SLIDES).optional(),
   // Checked entry by entry (`layoutsOf`): what is wrong with a layout never refuses the slides.

@@ -7,7 +7,7 @@
  * `missing: ['slide']`: what it shows is only its text.
  *
  * The hub's pool task `pptx-scene` runs it (`SceneTaskInput.rescue`) for the slides whose conversion failed or
- * were past the import's pool time, under a short timeout of its own (`nativeJob.ts`).
+ * were past the import's pool time, under a short timeout of its own (`importSlides.ts`).
  *
  * Bounds: `MAX_SHAPES_PER_SLIDE` elements and `MAX_OBJECTS` text objects per slide, `MAX_TEXT` characters per
  * object, `RESCUE_DEPTH` levels of groups. Never throws for one slide (an unreadable one is empty); throws only

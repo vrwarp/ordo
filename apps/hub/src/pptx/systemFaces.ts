@@ -11,7 +11,7 @@
  * - **Once, at start, awaited** (`SystemFaces`): the resolution starts when the hub starts (`ImportService`),
  *   one `fc-match` per script, in parallel, never on a request and never for a deck; `ready` settles within
  *   `SYSTEM_FACES_MS` (10 s) whatever happens (then: no system face, logged), and every job that builds a
- *   `pptx-scene` input (imports, re-imports, Reset slide: `nativeJob.ts` `batchCall`) and the client-scene
+ *   `pptx-scene` input (imports, re-imports, Reset slide: `importSlides.ts` `batchCall`) and the client-scene
  *   check (`clientScene.ts`) awaits it, so a deck imported during start-up is stored as one imported later.
  * - **fc-match by absolute path** (`FC_MATCH_PATHS`), never through PATH (a hub without LibreOffice may have only
  *   the lite tools there); `execFile`, 10 s, the letter's code point the only argument that varies.
