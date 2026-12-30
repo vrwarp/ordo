@@ -3,6 +3,8 @@ import type { Hub } from './hub.ts';
 
 /** A clip that is further than this from where it should be is moved; less is not worth the break. */
 const OFF_BY_S = 0.4;
+/** What the laptop names a moving background: nobody can tell where in it the TV is. */
+const BACKGROUND = 'background:';
 
 /**
  * The TV's one player. A Chromecast has the memory for one video, so the last one is let go of entirely before the next
@@ -14,6 +16,8 @@ export class Player {
   private hub: Hub;
   private clip?: CastClip;
   private broken = false;
+  /** When the clip was at its beginning, by this page's clock, as the laptop last said. */
+  private from = 0;
 
   constructor(
     box: HTMLElement,
@@ -93,6 +97,17 @@ export class Player {
     video.volume = c.volume;
     video.muted = c.volume === 0;
     const heard = Date.now();
+    /*
+     * One that goes on as before is left alone, even where the TV is behind: on a Chromecast a jump takes so long that it
+     * is behind again after it, so there would be one, and a break in the movement, with every slide.
+     */
+    const from = heard - c.at;
+    const goesOn =
+      !fresh &&
+      c.playing &&
+      !video.paused &&
+      (c.key.startsWith(BACKGROUND) || Math.abs(from - this.from) < OFF_BY_S * 1000);
+    this.from = from;
     /** Where it is now, from where it was as this was heard. */
     const place = () => (c.at + (c.playing ? Date.now() - heard : 0)) / 1000;
     const go = () => {
@@ -106,7 +121,7 @@ export class Player {
     if (fresh) video.src = this.hub.url(`files/${encodeURIComponent(c.hash)}`);
     // The newest word is the one that counts when the clip has loaded.
     video.onloadedmetadata = go;
-    if (!fresh && video.readyState >= 1) go();
+    if (!fresh && !goesOn && video.readyState >= 1) go();
     if (!fresh && video.readyState >= 2) this.appear();
   }
 }

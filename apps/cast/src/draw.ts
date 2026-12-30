@@ -65,6 +65,8 @@ export type Read = { text: string; slide: Slide };
 export type Made = {
   key: string;
   shot: CastShot;
+  /** What is under a moving background: the same on every slide that has it, so the screen keeps it. */
+  ground?: string;
   /** All of the slide, or what is below a video on it; what of a build never moves. */
   under?: Pic;
   /** What is above the video. */
@@ -163,6 +165,9 @@ export class Drawer {
     const made: Made = {
       key: keyOf(shot, text, this.round),
       shot,
+      ...(plain(shot) && !shot.clipOf && !shot.drawn
+        ? { ground: JSON.stringify([shot.bg, shot.bg && shot.photos[shot.bg]]) }
+        : {}),
       parts: { list: [], holds },
       keep: () => {
         for (const h of [made.under?.hold, made.over?.hold, ...holds]) h?.keep();

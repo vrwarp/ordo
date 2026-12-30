@@ -38,10 +38,14 @@ const CANNOT_MAX = 200;
 const SILENT_MS = 15_000;
 /** One that was just chosen has its page to load first. */
 const LOADING_MS = 45_000;
+/** How long a TV gets to close the last show before another begins: the click that chose it counts for 5 s. */
+const CLOSING_MS = 4000;
 /** After this many answers that something is missing in a row the TV is left as it is. */
 const TRIES = 4;
 
 let session: CastSession | undefined;
+/** The session of a show that was ended: Google's library calls it the present one until the TV has closed its page. */
+let closing: CastSession | undefined;
 let pass: { deckId: string; got: Promise<CastPass> } | undefined;
 const sent = new Map<string, Promise<CastPicture>>();
 const cannot = new Map<string, string>();
@@ -72,7 +76,10 @@ async function context(id: string) {
     c.addEventListener('sessionstatechanged', (e) => {
       if (e.sessionState === 'SESSION_STARTED' || e.sessionState === 'SESSION_RESUMED')
         take(c.getCurrentSession());
-      else if (e.sessionState === 'SESSION_ENDED') take(null);
+      else if (e.sessionState === 'SESSION_ENDED') {
+        const which = c.getCurrentSession();
+        if (!which || which === session) take(null);
+      }
     });
     take(c.getCurrentSession());
   }
@@ -80,6 +87,7 @@ async function context(id: string) {
 }
 
 function take(s: CastSession | null): void {
+  if (s && s === closing) return;
   if (s && s !== session) {
     heardUntil = Date.now() + LOADING_MS;
     s.addMessageListener(CAST_NAMESPACE, (_ns, m) => {
@@ -96,7 +104,11 @@ export async function chooseTv(): Promise<boolean> {
   const id = appId();
   if (!id) return false;
   const c = await context(id);
-  if (!c.getCurrentSession())
+  // A show begun right after another: the TV that is closing the last one is no TV yet.
+  for (const by = Date.now() + CLOSING_MS; closing && c.getCurrentSession() === closing && Date.now() < by; )
+    await new Promise((r) => setTimeout(r, 50));
+  const now = c.getCurrentSession();
+  if (!now || now === closing)
     try {
       await c.requestSession();
     } catch (e) {
@@ -164,6 +176,7 @@ function endTv(): void {
   cannot.clear();
   const s = session;
   session = undefined;
+  if (s) closing = s;
   // The page on the TV goes with its session, and the pictures with the pass.
   s?.endSession(true);
   void p

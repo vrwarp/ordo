@@ -29,7 +29,8 @@ const SENDER = `
     sendMessage: (ns, m) => window.toTv(JSON.stringify([ns, m])),
     addMessageListener: (ns, fn) => { listener = fn; },
     getCastDevice: () => ({ friendlyName: 'Hall TV' }),
-    endSession: () => { session = null; window.tvOff(); on('SESSION_ENDED'); },
+    // As the library does it: the session is still the present one until the TV has closed its page, and while that is said.
+    endSession: () => setTimeout(async () => { await window.tvOff(); on('SESSION_ENDED'); session = null; }, 1500),
   });
   window.fromTv = (ns, m) => listener && listener(ns, m);
   window.tvLost = () => { session = null; on('SESSION_ENDED'); };
@@ -262,7 +263,21 @@ test('a deck with a video on a TV, from the list of TVs to End show', async ({ b
     await page.getByRole('button', { name: 'End show' }).click();
     const sure = page.getByRole('dialog').getByRole('button', { name: /End/ });
     if (await sure.isVisible().catch(() => false)) await sure.click();
-    await expect.poll(() => second.isClosed()).toBe(true);
+    // Another show at once, while the TV is still closing the last one: it is asked for a TV again, and gets it.
+    await page.evaluate(() => {
+      location.hash = '#/';
+    });
+    await card.hover();
+    await card.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Present on a TV (Google Cast)…' }).click();
+    await expect.poll(() => tv.page !== second && tv.page?.url()).toBe(`${DECKS}/cast/`);
+    expect(second.isClosed()).toBe(true);
+    const third = tv.page!;
+    await isColour(third, 0.5, 0.5, RED);
+    await expect(page.getByText('The TV is not connected.')).toBeHidden();
+    await page.getByRole('button', { name: 'End show' }).click();
+    if (await sure.isVisible().catch(() => false)) await sure.click();
+    await expect.poll(() => third.isClosed()).toBe(true);
 
     // Without the hub there is nothing for a TV: it is said, and no TV is asked for.
     await page.evaluate(() => {
@@ -275,8 +290,8 @@ test('a deck with a video on a TV, from the list of TVs to End show', async ({ b
     await card.getByRole('button', { name: 'More' }).click();
     await page.getByRole('menuitem', { name: 'Present on a TV (Google Cast)…' }).click();
     await expect(page.getByText('a TV over Google Cast needs it')).toBeVisible();
-    expect(second.isClosed()).toBe(true);
-    expect(tv.page).toBe(second);
+    expect(third.isClosed()).toBe(true);
+    expect(tv.page).toBe(third);
     expect(refused).toEqual([]);
     expect(tv.broken.filter((x) => /Content Security|TypeError|ReferenceError/.test(x))).toEqual([]);
   } finally {
@@ -545,6 +560,77 @@ test('the TV draws the slides itself: ahead, moving, step by step, and within it
     const originals = (await (await api.get('media')).json()) as { original: { hash: string } }[];
     for (const m of originals) expect(asked.filter((p) => p.includes(m.original.hash))).toEqual([]);
     expect(tv.broken.filter((x) => !/404/.test(x))).toEqual([]);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a moving background goes on from slide to slide, and nothing under it is drawn again', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const hub = HubProcess.fresh(PORT);
+  hub.env.ORDO_CAST_APP_ID = APP_ID;
+  await hub.start();
+  try {
+    const api = await hubApi(PORT);
+    const { id: clip } = await uploadMedia(api, fixtures().mp4, 'video/mp4');
+    const colours = [RED, GREEN, BLUE, YELLOW];
+    await deckOf(
+      api,
+      colours.map((c, i) => ({
+        id: `s${i}`,
+        backgroundMediaId: clip,
+        transition: { kind: 'crossfade', ms: 600 },
+        objects: [box(`b${i}`, 860, 440, 200, 200, c)],
+      })),
+    );
+    const mine = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await mine.newPage();
+    await page.addInitScript(() => {
+      (window as unknown as { chrome?: object }).chrome ??= {};
+    });
+    const room = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const tv = await withTv(page, room);
+    await page.goto(`${DECKS}/`);
+    await page.locator('input.pin').fill(EDIT_PIN);
+    await page.getByRole('button', { name: 'OK' }).click();
+    const card = page.locator('.deck-card').first();
+    await card.hover();
+    await card.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Present on a TV (Google Cast)…' }).click();
+    await expect.poll(() => tv.page?.url()).toBe(`${DECKS}/cast/`);
+    const screen = tv.page!;
+    await isColour(screen, 0.5, 0.5, RED);
+    await expect.poll(() => screen.evaluate(() => document.querySelector('video')!.readyState)).toBe(4);
+    await expect
+      .poll(() => screen.locator('#under').evaluate((c) => (c as HTMLCanvasElement).width))
+      .toBe(1920);
+    // A TV on which the video is behind, as it is after any jump on a Chromecast; and what is done to it is noted.
+    await screen.evaluate(() => {
+      const w = window as unknown as { did: string[] };
+      w.did = [];
+      const v = document.querySelector('video')!;
+      v.playbackRate = 0.0625;
+      v.addEventListener('seeking', () => w.did.push('jump'));
+      v.addEventListener('emptied', () => w.did.push('loaded anew'));
+      new MutationObserver(() => w.did.push('drawn below')).observe(document.getElementById('under')!, {
+        attributes: true,
+        attributeFilter: ['width'],
+      });
+    });
+    for (const c of [GREEN, BLUE, YELLOW]) {
+      await page.waitForTimeout(700);
+      await page.keyboard.press('ArrowRight');
+      await isColour(screen, 0.5, 0.5, c);
+    }
+    expect(await screen.evaluate(() => (window as unknown as { did: string[] }).did)).toEqual([]);
+    expect(await screen.evaluate(() => document.querySelector('video')!.paused)).toBe(false);
+    // One that was paused elsewhere is no reason to leave it so: the next slide has it going.
+    await screen.evaluate(() => document.querySelector('video')!.pause());
+    await page.keyboard.press('ArrowLeft');
+    await isColour(screen, 0.5, 0.5, BLUE);
+    await expect.poll(() => screen.evaluate(() => document.querySelector('video')!.paused)).toBe(false);
   } finally {
     hub.kill();
   }
