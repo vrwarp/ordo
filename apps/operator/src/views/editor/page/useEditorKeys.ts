@@ -70,7 +70,7 @@ import { insertBox, svgDeclared } from '../insertBox.ts';
 import { deckKey } from '../deckKeys.ts';
 import { deckTheme } from '../deckTheme.ts';
 import type { DeckTool } from '../DecksHeader.tsx';
-import { deleteSlides, duplicateSlides, pickAllSlides, pickedSlides } from '../slidePicks.ts';
+import { deleteSlides, duplicateSlides, pickAllSlides, pickedSlides, pickSlide } from '../slidePicks.ts';
 import { stopPaint, usePaint } from '../textCommands.ts';
 import type { EditorTools } from '../editorTools.ts';
 import { chartGridOpen, closeChartGrid } from '../chartGrid.tsx';
@@ -331,7 +331,7 @@ export function useEditorKeys({
       }
       if (!o && (hidden || !st.inlineEditingId) && st.draft) {
         const delta =
-          mine?.grid && !ctrl && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+          mine?.grid && !ctrl && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
             ? e.key === 'ArrowLeft'
               ? -1
               : 1
@@ -344,8 +344,13 @@ export function useEditorKeys({
             delta,
           );
           e.preventDefault();
-          if (nextId && nextId !== st.slideId) {
-            selectSlide(nextId);
+          if (e.shiftKey && mine && !mine.layouts && !hidden) {
+            if (nextId && nextId !== st.slideId) {
+              inSlides.current = true;
+              pickSlide(nextId, { range: true });
+            }
+          } else if (nextId && (nextId !== st.slideId || (mine && pickedSlides().length > 1))) {
+            pickSlide(nextId);
           }
           return;
         }

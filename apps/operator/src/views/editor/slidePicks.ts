@@ -13,7 +13,7 @@ import { hideSlide } from './ops/slides.ts';
  * object goes with its slide, which is no edit of it.
  */
 
-export const useSlidePicks = create<{ ids: readonly string[] }>(() => ({ ids: [] }));
+export const useSlidePicks = create<{ ids: readonly string[]; anchor?: string }>(() => ({ ids: [] }));
 
 const order = (p: Presentation) => p.sections.flatMap((s) => s.slides.map((x) => x.id));
 
@@ -32,16 +32,23 @@ export function pickedWith(id: string): string[] {
   return all.includes(id) ? all : [id];
 }
 
-/** A click on slide `id` in the list. */
+/** A click or keyboard step on slide `id` in the list. */
 export function pickSlide(id: string, mods: { toggle?: boolean; range?: boolean } = {}): void {
   const { draft, slideId } = useEditor.getState();
   if (!draft) return;
   const now = pickedSlides();
   if (mods.range && slideId) {
     const all = order(draft);
-    const [a, b] = [all.indexOf(slideId), all.indexOf(id)];
+    const cur = useSlidePicks.getState();
+    const anchor = cur.anchor && cur.ids.includes(slideId) && all.includes(cur.anchor) ? cur.anchor : slideId;
+    const [a, b] = [all.indexOf(anchor), all.indexOf(id)];
     if (a >= 0 && b >= 0) {
-      useSlidePicks.setState({ ids: all.slice(Math.min(a, b), Math.max(a, b) + 1) });
+      const ids = all.slice(Math.min(a, b), Math.max(a, b) + 1);
+      useSlidePicks.setState({
+        ids: ids.length > 1 ? ids : [],
+        anchor: ids.length > 1 ? anchor : undefined,
+      });
+      if (id !== slideId) selectSlide(id);
       return;
     }
   }
@@ -51,16 +58,16 @@ export function pickSlide(id: string, mods: { toggle?: boolean; range?: boolean 
     // The open slide left out: another of them opens.
     if (!ids.includes(slideId)) selectSlide(ids[0]);
     else if (!now.includes(id)) selectSlide(id);
-    useSlidePicks.setState({ ids });
+    useSlidePicks.setState({ ids, anchor: useEditor.getState().slideId });
     return;
   }
-  useSlidePicks.setState({ ids: [] });
+  useSlidePicks.setState({ ids: [], anchor: undefined });
   selectSlide(id);
 }
 
 export function pickAllSlides(): void {
   const { draft } = useEditor.getState();
-  if (draft) useSlidePicks.setState({ ids: order(draft) });
+  if (draft) useSlidePicks.setState({ ids: order(draft), anchor: undefined });
 }
 
 export const KEEP_ONE_SLIDE = 'A presentation keeps at least one slide.';
@@ -82,7 +89,7 @@ export function deleteSlides(
   change((p) => ids.reduce(deleteSlide, p), { lockExempt: 'slide', tools });
   // Refused (someone else has one of them): the choice stays as it was.
   if (useEditor.getState().draft === draft) return false;
-  useSlidePicks.setState({ ids: [] });
+  useSlidePicks.setState({ ids: [], anchor: undefined });
   if (!slideId || ids.includes(slideId))
     selectSlide(all.slice(at).find((id) => left.includes(id)) ?? left.at(-1));
   return true;
@@ -115,7 +122,7 @@ export function duplicateSlides(ids: readonly string[], dress = (s: Slide): Slid
   );
   if (!copies.length) return;
   selectSlide(copies[0]);
-  useSlidePicks.setState({ ids: copies.length > 1 ? copies : [] });
+  useSlidePicks.setState({ ids: copies.length > 1 ? copies : [], anchor: undefined });
 }
 
 export function skipSlides(ids: readonly string[], hidden: boolean): void {
