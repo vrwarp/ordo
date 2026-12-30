@@ -7,7 +7,7 @@ import {
   type Slide,
   type SlideObject,
 } from '@ordo/domain';
-import { moveSlide } from '../../views/editor/ops.ts';
+import { shiftSlide } from '../../views/editor/slidePicks.ts';
 import { userLockOf } from '../../views/editor/ops/userLock.ts';
 
 /* What the phone's deck editor works on (design/28 §17.3), apart from its pages. */
@@ -62,15 +62,7 @@ export function partsOf(slide: Slide): Part[] {
 
 export const slidesOf = (p: Presentation): Slide[] => p.sections.flatMap((s) => s.slides);
 
-/** Slide `id` one place earlier (-1) or later (1), over the end of its section too; `p` itself at either end. */
-export function shiftSlide(p: Presentation, id: string, dir: -1 | 1): Presentation {
-  const si = p.sections.findIndex((s) => s.slides.some((x) => x.id === id));
-  if (si < 0) return p;
-  const at = p.sections[si]!.slides.findIndex((x) => x.id === id);
-  if (p.sections[si]!.slides[at + dir]) return moveSlide(p, id, p.sections[si]!.id, at + dir);
-  const beside = p.sections[si + dir];
-  return beside ? moveSlide(p, id, beside.id, dir > 0 ? 0 : beside.slides.length) : p;
-}
+export { shiftSlide };
 
 // ---- a photo in its frame ----
 

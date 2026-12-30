@@ -21,6 +21,44 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Multi-slide song stanza: locked together so its slides move as one unit. */
+.ed-stanza {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 4px 4px 2px;
+  border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+}
+.ed-stanza-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 6px 3px 6px;
+  color: var(--fg2);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: grab;
+  user-select: none;
+}
+.ed-stanza-head svg {
+  flex: none;
+  opacity: 0.7;
+}
+.ed-stanza-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ed-stanza.hidden-stanza .ed-stanza-head {
+  opacity: 0.5;
+}
+.ed-stanza-slides {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 
 /* Slide locks (design/31 W4), in both apps' editor. */
 .lockbar {

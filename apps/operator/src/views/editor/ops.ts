@@ -171,6 +171,9 @@ export function deleteSlide(p: Presentation, slideId: string): Presentation {
   return mapSection(p, pos.si, (sec) => ({ ...sec, slides: sec.slides.filter((s) => s.id !== slideId) }));
 }
 
+const isTaggedSong = (s: Slide | undefined): s is Slide & { song: NonNullable<Slide['song']> } =>
+  !!s?.song && !s.secondOf;
+
 export function moveSlide(
   p: Presentation,
   slideId: string,
@@ -181,15 +184,63 @@ export function moveSlide(
   const ti = p.sections.findIndex((s) => s.id === toSectionId);
   if (!pos || ti < 0) return p;
   const slide = p.sections[pos.si]!.slides[pos.i]!;
-  if (pos.si === ti)
-    return mapSection(p, ti, (sec) => ({ ...sec, slides: moveItem(sec.slides, pos.i, toIndex) }));
-  let out = deleteSlide(p, slideId);
-  out = mapSection(out, ti, (sec) => {
-    const slides = [...sec.slides];
-    slides.splice(Math.max(0, Math.min(toIndex, slides.length)), 0, slide);
+  const hasSongSlides = p.sections.some((sec) => sec.slides.some(isTaggedSong));
+  if (!hasSongSlides) {
+    if (pos.si === ti)
+      return mapSection(p, ti, (sec) => ({ ...sec, slides: moveItem(sec.slides, pos.i, toIndex) }));
+    let out = deleteSlide(p, slideId);
+    out = mapSection(out, ti, (sec) => {
+      const slides = [...sec.slides];
+      slides.splice(Math.max(0, Math.min(toIndex, slides.length)), 0, slide);
+      return { ...sec, slides };
+    });
+    return out;
+  }
+  // Song stanzas (slides sharing `song.part`) are locked together: moving any slide of a stanza moves the whole
+  // stanza, and nothing can land between two slides of another stanza.
+  const part = isTaggedSong(slide) ? slide.song.part : undefined;
+  const all = p.sections.flatMap((s) => s.slides);
+  const block = part ? all.filter((s) => isTaggedSong(s) && s.song.part === part) : [slide];
+  const moving = new Set(block.map((s) => s.id));
+  const targetSec = p.sections[ti]!;
+  const restOf = (slides: readonly Slide[]) => slides.filter((s) => !moving.has(s.id));
+  const inPart = (s: Slide | undefined, targetPart: string) => isTaggedSong(s) && s.song.part === targetPart;
+  let insertAt: number;
+  if (pos.si === ti) {
+    const clamped = Math.max(0, Math.min(toIndex, targetSec.slides.length - 1));
+    const atSlide = targetSec.slides[clamped];
+    if (!atSlide || moving.has(atSlide.id)) return p;
+    const rest = restOf(targetSec.slides);
+    const down = toIndex > pos.i;
+    if (isTaggedSong(atSlide)) {
+      const targetPart = atSlide.song.part;
+      const first = rest.findIndex((s) => inPart(s, targetPart));
+      let last = first;
+      while (last + 1 < rest.length && inPart(rest[last + 1], targetPart)) last++;
+      insertAt = down ? last + 1 : first;
+    } else {
+      const idx = rest.findIndex((s) => s.id === atSlide.id);
+      insertAt = down ? idx + 1 : idx;
+    }
+  } else {
+    const rest = restOf(targetSec.slides);
+    let idx = Math.max(0, Math.min(toIndex, rest.length));
+    const prev = rest[idx - 1];
+    const next = rest[idx];
+    if (isTaggedSong(prev) && isTaggedSong(next) && prev.song.part === next.song.part) {
+      const targetPart = prev.song.part;
+      while (idx < rest.length && inPart(rest[idx], targetPart)) idx++;
+    }
+    insertAt = idx;
+  }
+  const sections = p.sections.map((sec, si) => {
+    const rest = restOf(sec.slides);
+    if (si !== ti) return rest.length === sec.slides.length ? sec : { ...sec, slides: rest };
+    const slides = [...rest.slice(0, insertAt), ...block, ...rest.slice(insertAt)];
+    if (slides.length === sec.slides.length && slides.every((s, i) => s === sec.slides[i])) return sec;
     return { ...sec, slides };
   });
-  return out;
+  return sections.every((sec, i) => sec === p.sections[i]) ? p : { ...p, sections };
 }
 
 export function lyricObject(s: Slide): TextObject | undefined {

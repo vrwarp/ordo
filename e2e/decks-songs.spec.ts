@@ -181,3 +181,55 @@ test('the background finder has the booth’s layout: a large picture, the five 
     hub.kill();
   }
 });
+
+test('multi-slide song stanzas stay locked together after setting lines per slide', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const a = await hubApi(PORT);
+    const made = songFromParsed(parseLyrics(LYRICS), { title: 'Morning Song', theme: DEFAULT_THEME });
+    const by = (code: string) => made.sections.find((s) => s.short === code)!.id;
+    const song = {
+      ...made,
+      arrangements: [{ id: 'arr', name: 'Sunday', sectionIds: ['V1', 'C', 'V2'].map(by) }],
+    };
+    expect((await a.post('presentations', { data: song })).ok()).toBe(true);
+    const page = await person(browser, 'Maria');
+    await page.getByRole('button', { name: /^Sermon/ }).click();
+    await expect(page.getByLabel('Deck title')).toBeVisible();
+    const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
+    const deck = async () => (await (await a.get(`presentations/${id}`)).json()) as Presentation;
+    const songCodes = async () =>
+      (await deck()).sections
+        .flatMap((s) => s.slides)
+        .filter((s) => !!s.song)
+        .map((s) => `${s.song!.code}${s.hidden ? '-' : ''}`)
+        .join(' ');
+
+    await page.getByRole('button', { name: 'Song', exact: true }).click();
+    await page
+      .locator('.song-list')
+      .getByRole('button', { name: /^Morning Song/ })
+      .click();
+    await page.locator('[data-song-look="deck"]').click();
+    await expect.poll(songCodes).toBe('V1 C B- V2');
+
+    // Change Lines per slide to 1 so every 2-line stanza splits into 2 slides.
+    await page.locator('[data-song-bar]').getByLabel('Lines per slide').selectOption('1');
+    await expect.poll(songCodes).toBe('V1 V1 C C B- B- V2 V2');
+
+    // Each multi-slide stanza is visually locked in one .ed-stanza group.
+    await expect(page.locator('.ed-stanza')).toHaveCount(4);
+    const chorusStanza = page.locator('.ed-stanza', { hasText: 'Chorus' });
+    await expect(chorusStanza.locator('.ed-slide-card')).toHaveCount(2);
+
+    // Right-clicking the 2nd slide of Chorus offers "Move stanza up" and moves both Chorus slides above Verse 1.
+    await chorusStanza.locator('.ed-slide-card').nth(1).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Move stanza up' }).click();
+    await expect.poll(songCodes).toBe('C C V1 V1 B- B- V2 V2');
+    await expect(page.getByLabel('Order')).toHaveValue('C V1 V2');
+  } finally {
+    hub.kill();
+  }
+});
