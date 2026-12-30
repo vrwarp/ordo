@@ -63,6 +63,7 @@ type Entry = ContextMenuEntry | false | undefined;
 const LINE: Entry = { kind: 'separator' };
 const fromItem = (it: MenuItem): Entry => ({
   label: it.name ?? String(it.label),
+  checked: it.checked,
   disabled: it.disabled,
   danger: it.danger,
   onSelect: it.onSelect,
@@ -237,6 +238,7 @@ export function DecksHeader(h: DecksHeaderProps) {
           label: 'Download',
           items: (app.downloads?.(p.id) ?? []).map(fromItem) as ContextMenuEntry[],
         },
+        ...(app.keep?.(p.id) ?? []).map(fromItem),
         LINE,
         { label: 'Rename', disabled: deckLocked, onSelect: () => title.current?.select() },
         { label: 'Version history', disabled: !!h.closed, onSelect: h.onHistory },
