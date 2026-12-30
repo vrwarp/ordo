@@ -82,3 +82,31 @@ export function backTarget(route: Route, previous: Route | undefined): 'history'
   if (previous && sameScreen(previous, parent)) return 'history';
   return parent;
 }
+
+/** A stable key for a screen (matching `sameScreen`), used to remember scroll position per screen. */
+export function screenKey(r: Route): string {
+  switch (r.name) {
+    case 'library':
+      return `library:${r.tab}`;
+    case 'playlists':
+    case 'previews':
+    case 'edit':
+    case 'view':
+      return `${r.name}:${r.id ?? ''}`;
+    case 'settings':
+      return `settings:${r.page}`;
+    default:
+      return r.name;
+  }
+}
+
+/**
+ * Whether moving from `from` to `to` returns from a child detail screen to its parent
+ * (e.g. slide previews or editor back to the deck, deck back to its plan or the library).
+ * Returning restores the parent's scroll position; every other navigation (including stepping
+ * between preview slides) starts at the top.
+ */
+export function isBackToParent(from: Route | undefined, to: Route): boolean {
+  if (!from || to.name === 'previews' || sameScreen(from, to)) return false;
+  return sameScreen(parentOf(from), to);
+}

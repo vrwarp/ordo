@@ -1,6 +1,6 @@
 import { hubNow } from '@ordo/client';
 import { type Media, type Presentation, deckIdsOf } from '@ordo/domain';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLibrary } from './state/library.ts';
 import { thisIsPhone } from './lib/layout.ts';
 import { mediaUsedIn } from './lib/mediaUse.ts';
@@ -66,6 +66,25 @@ export function useVisible<T extends Element>(): [React.RefObject<T | null>, boo
     return () => io.disconnect();
   }, [vis]);
   return [ref, vis];
+}
+
+/**
+ * Ref for a persistent scroll container whose content switches when `key` changes (a route,
+ * selected slide, settings page, or detail item): snaps scroll back to the top before paint.
+ */
+export function useResetScroll<T extends HTMLElement = HTMLDivElement>(
+  key: unknown,
+): React.RefObject<T | null> {
+  const ref = useRef<T>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is the caller's reset trigger
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el) {
+      el.scrollTop = 0;
+      el.scrollLeft = 0;
+    }
+  }, [key]);
+  return ref;
 }
 
 /** Media lookup preferring the live resolved copy, then the library. */
