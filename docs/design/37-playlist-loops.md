@@ -180,7 +180,7 @@ section. Lower-third text can be edited in every deck, with the note that it doe
 **Presenting from Decks.** The Present menu gets **"Repeat on this screen"**, and the same for the other screen and for a window: the deck plays by time and starts over, for a screen in the lobby
 for instance. It is for that one show and is not stored, so a loop still exists only in a playlist. Loops can be presented from
 Decks today; without this they would stop at the last slide once they are decks. A show already is a playlist of one item made
-on the spot (`resolveShow`, `apps/operator/src/core/engine.ts`), so with Repeat that item is a loop holding the deck, with 8 s
+on the spot (`resolveShow`, `apps/operator/src/core/deckShows.ts`), so with Repeat that item is a loop holding the deck, with 8 s
 for slides without a time of their own. As in every loop, clicks on slides are ignored.
 
 **Phones and view level.** Everybody sees the loop with its entries. A phone may order the entries and hide slides. It may not
