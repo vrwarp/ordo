@@ -9,13 +9,14 @@ import { DEFAULT_THEME, newId, type Presentation, type Slide } from '@ordo/domai
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../src/db.ts';
 import { Dropoffs } from '../src/dropoffs.ts';
+import { guestDoorsOf } from '../src/guestdoors.ts';
 import { LINK_BYTES } from '../src/guestpictures.ts';
 import { Library } from '../src/library.ts';
 import { Pairing } from '../src/pairing.ts';
 import { Sharing } from '../src/sharing.ts';
 import { accountsHub, addPerson, pinIn, placeOf } from './accounts-helpers.ts';
 import type { Client, TestHub } from './helpers.ts';
-import { deckOf, dropOff, newPicture, sendMedia } from './private-world.ts';
+import { deckOf, dropOff, libraryOf, newPicture, sendMedia } from './private-world.ts';
 import { textObject } from './prerender-helpers.ts';
 
 const status = async (c: Client, path: string, method = 'GET', json?: unknown) =>
@@ -117,6 +118,105 @@ describe('guests on a hub with accounts', () => {
     expect(await status(admin, '/auth/pins', 'PUT', { editPin: '777123' })).toBeLessThan(300);
     expect((await booths.ask()).status).toBe(404);
     expect((await hers.ask()).status).toBe(200);
+  });
+
+  describe('every door ends with whoever opened it', () => {
+    /** One of each kind, opened by a guest; `open`: which of them still are. */
+    const doorsOf = async (c: Client) => {
+      const deck = await newDeck(c);
+      const post = <T>(path: string, json: unknown = {}) => c.json<T>(path, { method: 'POST', json });
+      type Door = { id: string; secret: string };
+      const link = await post<Door>(`/presentations/${deck.id}/links`, {
+        can: 'view',
+        notes: false,
+        days: 7,
+      });
+      const cast = await post<Door & { key: string }>(`/presentations/${deck.id}/cast`);
+      const drop = await post<Door>('/dropoffs', { title: 'x' });
+      const there = await room((await pair(c, deck.id)).code);
+      const opens = async (path: string, secret: string) =>
+        (
+          await fetch(`${h!.url}/api/v1${path}/open`, {
+            method: 'POST',
+            headers: { 'x-ordo': '1', 'x-ordo-app': 'decks', 'content-type': 'application/json' },
+            body: JSON.stringify({ secret }),
+          })
+        ).status === 204;
+      const open = async () => ({
+        link: await opens(`/shared/${link.id}`, link.secret),
+        cast: await opens(`/cast/${cast.id}`, cast.secret),
+        drop: await opens(`/dropoff/${drop.id}`, drop.secret),
+        room: (await there.ask()).status === 200,
+      });
+      return { deck, drop, open };
+    };
+    const ALL = { link: true, cast: true, drop: true, room: true };
+    const NONE = { link: false, cast: false, drop: false, room: false };
+
+    it('a new edit PIN ends those of a PIN, not those of a person', async () => {
+      h = await accountsHub({ castAppId: 'A1B2C3D4' });
+      const maria = addPerson(h, { name: 'Maria' });
+      const admin = addPerson(h, { name: 'Dora', booth: 'run', admin: true });
+      const [booths, hers] = [await doorsOf(await pinIn(h, 'decks')), await doorsOf(maria)];
+      expect([await booths.open(), await hers.open()]).toEqual([ALL, ALL]);
+      expect(await status(admin, '/auth/pins', 'PUT', { editPin: '777123' })).toBeLessThan(300);
+      expect([await booths.open(), await hers.open()]).toEqual([NONE, ALL]);
+    });
+
+    it('signing out everywhere ends one’s own, and nobody else’s; what a guest sent stays', async () => {
+      h = await accountsHub({ castAppId: 'A1B2C3D4' });
+      const [maria, emil] = [addPerson(h, { name: 'Maria' }), addPerson(h, { name: 'Emil' })];
+      const [hers, his] = [await doorsOf(maria), await doorsOf(emil)];
+      const { submission } = await dropOff(h, hers.drop, {
+        guestName: 'Kim',
+        title: 'Sent',
+        sections: deckOf('x').sections,
+      });
+      expect(await status(maria, '/sessions?others=1', 'DELETE')).toBe(204);
+      expect(await hers.open()).toEqual(ALL);
+      expect(await status(maria, '/sessions', 'DELETE')).toBe(204);
+      expect([await hers.open(), await his.open()]).toEqual([NONE, ALL]);
+      expect((await emil.json<{ submissions: { id: string }[] }>('/dropoffs')).submissions).toMatchObject([
+        { id: submission.id },
+      ]);
+    });
+
+    it('an admin who signs somebody out everywhere, or suspends them, ends theirs', async () => {
+      h = await accountsHub({ castAppId: 'A1B2C3D4' });
+      const admin = addPerson(h, { name: 'Dora', booth: 'run', admin: true });
+      const [maria, emil] = [addPerson(h, { name: 'Maria' }), addPerson(h, { name: 'Emil' })];
+      const [hers, his] = [await doorsOf(maria), await doorsOf(emil)];
+      expect(await status(admin, `/people/${maria.id}/sessions`, 'DELETE')).toBe(204);
+      expect([await hers.open(), await his.open()]).toEqual([NONE, ALL]);
+      expect(await status(admin, `/people/${emil.id}`, 'PUT', { state: 'suspended' })).toBe(200);
+      expect(await his.open()).toEqual(NONE);
+    });
+
+    it('a TV shows the deck, and a drop-off link takes decks, only while their maker may open those', async () => {
+      h = await accountsHub({ castAppId: 'A1B2C3D4' });
+      const [maria, emil] = [
+        addPerson(h, { name: 'Maria' }),
+        addPerson(h, { name: 'Emil', booth: 'prepare' }),
+      ];
+      const deck = await newDeck(maria);
+      await share(maria, deck.id, { kind: 'user', id: emil.id }, 'view');
+      const p = await emil.json<{ id: string; secret: string }>(`/presentations/${deck.id}/cast`, {
+        method: 'POST',
+        json: {},
+      });
+      const { casting } = guestDoorsOf(libraryOf(h).lib);
+      expect(casting.check(p.id, p.secret)).toBeGreaterThan(0);
+      await share(maria, deck.id, { kind: 'user', id: emil.id }, null);
+      expect(() => casting.check(p.id, p.secret)).toThrow('ended');
+
+      const his = await doorsOf(emil);
+      const { db } = placeOf(h);
+      db.prepare(`UPDATE users SET decks = 0 WHERE id = ?`).run(emil.id);
+      expect((await his.open()).drop).toBe(true); // who prepares Booth may make them too
+      db.prepare(`UPDATE users SET booth = 'view' WHERE id = ?`).run(emil.id);
+      expect((await his.open()).drop).toBe(false);
+      expect((await maria.json<{ links: unknown[] }>('/dropoffs')).links).toEqual([]);
+    });
   });
 
   describe('drop-offs', () => {

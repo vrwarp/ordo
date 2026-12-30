@@ -56,13 +56,6 @@ type PairEntry = {
 };
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest();
-/** One for a library: signing someone out everywhere (routes-accounts.ts) ends their room computers too. */
-const pairings = new WeakMap<Library, Pairing>();
-export function pairingOf(lib: Library, sharing: Sharing): Pairing {
-  let p = pairings.get(lib);
-  if (!p) pairings.set(lib, (p = new Pairing(lib, sharing)));
-  return p;
-}
 const gone = () => new HttpError(404, 'pair_ended', 'This presentation session has ended.');
 
 export class Pairing {
