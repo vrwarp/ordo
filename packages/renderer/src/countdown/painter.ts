@@ -26,6 +26,8 @@ export type DrawOpts = {
   still?: boolean;
   /** Leave the numerals out: the picture under a screen's moving one, which must not show a time that is not true. */
   blank?: boolean;
+  /** It is drawn about once a second: a numeral is there at once, no change of it half done. */
+  coarse?: boolean;
   /** Wait for the graphics driver (one picture in a worker of its own) in place of a plain ground. */
   wait?: boolean;
 };
@@ -131,7 +133,7 @@ export class CountdownPainter {
     const p = 1 - left / total;
     const t = (still ? 0 : total - left + since / 1000) + 60;
     // A screen that was away for a while, or draws one picture a second, shows the numeral as it is.
-    const jumped = still || Math.abs(sec - this.lastSec) > 1;
+    const jumped = still || opts.coarse || Math.abs(sec - this.lastSec) > 1;
     this.lastSec = still ? -1 : sec;
 
     g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
@@ -246,7 +248,7 @@ export class CountdownPainter {
     if (kept?.tag === tag) return kept.c;
     const w = Math.ceil((s.w + 0.16) * px);
     const h = Math.ceil(0.92 * px);
-    const c = kept?.c.width === w && kept.c.height === h ? kept.c : new OffscreenCanvas(w, h);
+    const c = kept?.c.width === w && kept.c.height === h ? kept.c : sheet(w, h);
     const k = ctx(c);
     k.reset();
     const gl = (S.glyphs ?? faceOf(S.face!))[ch]!;

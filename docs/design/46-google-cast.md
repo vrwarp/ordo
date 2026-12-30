@@ -63,12 +63,28 @@ then loads the renderer, with what Chrome 90 lacks filled in (`shim.ts`). A TV t
 - **One slide ahead.** The next slide is drawn while the present one is up. A jump to a heavy slide leaves the present one up until the other is ready.
 - **Drawing gives way.** The next slide is not drawn while something moves, and is dropped halfway when another one is asked for.
 
+**Drawn countdowns** ([design/38](38-drawn-countdowns.md)) the TV draws itself (`apps/cast/src/timer.ts`), with the outputs' painter, on a canvas
+between the background and the words. The laptop says once which it is and what is left.
+
+- **As often as the TV keeps up**: 15 times a second, else 4, else once a second at full size. Drawing on a canvas only asks the graphics chip,
+  which can fall behind unseen, so after every four pictures the page waits for it, and that time counts.
+- **Memory.** Some of the timers keep pictures of their own, up to 45 MB (Full bloom). While a countdown is up the next slide is therefore not made
+  ahead; the first slide after it takes the time it takes. What the timer kept is given back at once.
+- **Two of them** (First light, the stars) have a generated sky under them, which needs WebGL 2. The TV shows them on their plain dark ground.
+- **Where a video plays on the slide** the countdown is not shown: only its picture without numerals is.
+
+All 20 draw in a desktop Chrome 90. How often the Ultra draws them is not measured.
+
 ## 6. Movement
 
 | On the slide                                    | A change of slide          | A step of a build   |
 | ----------------------------------------------- | -------------------------- | ------------------- |
 | No video on either slide                        | As the deck says           | As the deck says    |
 | A video on either slide, or a moving background | A cut, or a fade of 150 ms | It is there at once |
+
+**A video that goes on is left alone.** A TV that jumps in a video is behind again by the time it has jumped, so it did with every
+slide. Now one that goes on from slide to slide is not moved, unless it was moved on the laptop, and a moving background never is. What lies
+under a moving background is the same on every slide that has it, so only what is over it is drawn.
 
 The presenter view says so where the deck asks for more. If lighter copies of videos (720p, 30 frames) prove to leave room for
 movement, the hub makes them for decks shown on a TV; that is not decided.
@@ -114,7 +130,6 @@ The budget is a class of its own without a browser in it, so that its rules are 
 ## 8. What the TV does not draw
 
 - **Generated backgrounds** need WebGL 2. The laptop sends a still, as in the first version.
-- **Drawn countdowns** too, until the TV's drawing of them is measured.
 - **A slide the renderer fails on**, or takes longer than 3 s for: the TV says so, and the laptop sends a picture of it, for each step
   of a build one, until the slide is changed. The 3 s are looked at between two pieces of work and do not count what the network takes.
 - **Some slides it does not try**, which go the same way: with letters set apart or together in a script whose letters join or that
@@ -144,7 +159,7 @@ pass makes the laptop ask for a new one and send its pictures again: this is how
 
 ## 10. Ends and losses
 
-- **End show** ends the Cast session and the pass. The TV goes back to its own screen.
+- **End show** ends the Cast session and the pass. The TV goes back to its own screen. Another show can begin at once: it waits up to 4 s for the TV to be done with the last.
 - **The TV goes** (unplugged, or someone else casts): the show goes on in the presenter view, which says so and offers **Connect to a TV**.
 - **The TV says nothing for 15 s**: the presenter view says that it may have frozen and has to be unplugged. It then takes up the show at the same slide. The TV says every 5 s that it is there; one just chosen has
   45 s to load its page.

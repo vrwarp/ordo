@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { DEFAULT_LYRIC_STYLE } from '../packages/domain/src/index.ts';
 import { type APIRequestContext, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { closeContextsAfterEach } from './contexts.ts';
@@ -20,6 +20,7 @@ const PORT = portOf('cast', 0);
 const DECKS = `http://decks.localhost:${PORT}`;
 const EDIT_PIN = '018642';
 const APP_ID = 'A1B2C3D4';
+const MB = 1024 * 1024;
 
 const SENDER = `
 (() => {
@@ -518,7 +519,6 @@ test('the TV draws the slides itself: ahead, moving, step by step, and within it
       await page.keyboard.press(i % 2 ? 'End' : 'Home');
       await expect.poll(shown, { timeout: 15_000 }).toBeGreaterThan(before);
     }
-    const MB = 1024 * 1024;
     await expect.poll(async () => (await heldPictures(screen)).now).toBeLessThan(20 * MB);
     const { most, bitmaps, decoded } = await heldPictures(screen);
     // Nothing it takes apart is larger than the screen.
@@ -631,6 +631,142 @@ test('a moving background goes on from slide to slide, and nothing under it is d
     await page.keyboard.press('ArrowLeft');
     await isColour(screen, 0.5, 0.5, BLUE);
     await expect.poll(() => screen.evaluate(() => document.querySelector('video')!.paused)).toBe(false);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a drawn countdown counts on the TV, under the words, and leaves nothing behind', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const hub = HubProcess.fresh(PORT);
+  hub.env.ORDO_CAST_APP_ID = APP_ID;
+  await hub.start();
+  try {
+    const api = await hubApi(PORT);
+    // Its stills, as Decks leaves them: one with the time it starts at, one without numerals.
+    mkdirSync('test-results/fixtures', { recursive: true });
+    const still = (name: string, c: string) => {
+      const to = `test-results/fixtures/cast-${name}.png`;
+      execFileSync('ffmpeg', [
+        ...['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=${c}:s=1920x1080`, '-frames:v', '1'],
+        to,
+      ]);
+      return { name: `${name}.png`, mimeType: 'image/png', buffer: readFileSync(to) };
+    };
+    const count = async (scene: string, lengthMs: number) => {
+      const r = await api.post('media', {
+        multipart: {
+          countdown: JSON.stringify({ v: 1, scene, seed: 1, lengthMs }),
+          raster: still('blank', '0x0000dc'),
+          file: still('still', '0xdc0000'),
+        },
+      });
+      expect(r.ok(), await r.text()).toBe(true);
+      const m = [await r.json()].flat()[0] as { id: string; countdown?: object; delivery?: object };
+      expect(m).toMatchObject({ countdown: { scene }, delivery: {} });
+      return m.id;
+    };
+    // The plainest, and the one that takes the most memory.
+    const [plain, heavy] = [await count('tide', 300_000), await count('bloom', 5_000)];
+    await deckOf(api, [
+      { id: 's0', backgroundMediaId: plain, objects: [box('g', 60, 60, 200, 200, GREEN)] },
+      { id: 's1', backgroundMediaId: plain, objects: [box('b', 60, 60, 200, 200, RED)] },
+      { id: 's2', backgroundMediaId: heavy, objects: [] },
+      { id: 's3', objects: [box('y', 0, 0, 1920, 1080, YELLOW)] },
+    ]);
+    const mine = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await mine.newPage();
+    await page.addInitScript(() => {
+      (window as unknown as { chrome?: object }).chrome ??= {};
+    });
+    const room = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    // The TV has no WebGL 2.
+    await room.addInitScript(() => {
+      for (const C of [HTMLCanvasElement, OffscreenCanvas]) {
+        const own = C.prototype.getContext as (...a: unknown[]) => unknown;
+        (C.prototype as { getContext: unknown }).getContext = function (this: unknown, ...a: unknown[]) {
+          return a[0] === 'webgl2' ? null : own.apply(this, a);
+        };
+      }
+    });
+    const tv = await withTv(page, room);
+    await page.goto(`${DECKS}/`);
+    await page.locator('input.pin').fill(EDIT_PIN);
+    await page.getByRole('button', { name: 'OK' }).click();
+    const card = page.locator('.deck-card').first();
+    await card.hover();
+    await card.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Present on a TV (Google Cast)…' }).click();
+    await expect.poll(() => tv.page?.url()).toBe(`${DECKS}/cast/`);
+    const screen = tv.page!;
+    const timer = screen.locator('#timer');
+    await isColour(screen, 0.08, 0.14, GREEN);
+    await expect(timer).toBeVisible();
+    const shoot = async (name: string) => {
+      const dir = process.env.ORDO_E2E_SHOTS;
+      if (dir) await screen.screenshot({ path: `${dir}/cast-count-${name}.png` });
+    };
+    /** Where the numerals are. */
+    const numerals = async () =>
+      (await screen.screenshot({ clip: { x: 100, y: 180, width: 1080, height: 360 } })).toString('base64');
+    const said = () => tv.heard.filter((m) => m.t === 'shown').length;
+    const [first, before] = [await numerals(), said()];
+    await shoot('1');
+    await screen.waitForTimeout(2200);
+    // By itself: nobody told it.
+    expect(await numerals()).not.toBe(first);
+    expect(said()).toBe(before);
+    // The same countdown on the next slide goes on as it is.
+    await timer.evaluate((c) => {
+      const w = window as unknown as { again: number };
+      w.again = 0;
+      new MutationObserver(() => w.again++).observe(c, { attributes: true, attributeFilter: ['width'] });
+    });
+    await page.keyboard.press('ArrowRight');
+    await isColour(screen, 0.08, 0.14, RED);
+    expect(await screen.evaluate(() => (window as unknown as { again: number }).again)).toBe(0);
+    await shoot('2');
+    // On a TV whose graphics cannot keep up it is drawn once a second, at full size and never empty in between.
+    await screen.evaluate(() => {
+      const w = window as unknown as { empty: number };
+      w.empty = 0;
+      const c = document.getElementById('timer') as HTMLCanvasElement;
+      const P = CanvasRenderingContext2D.prototype;
+      const own = P.getImageData;
+      new MutationObserver(() => {
+        if (own.call(c.getContext('2d')!, 9, 9, 1, 1).data[3] !== 255) w.empty++;
+      }).observe(c, { attributes: true, attributeFilter: ['width'] });
+      P.getImageData = function (this: CanvasRenderingContext2D, ...a: Parameters<typeof own>) {
+        if (c.width === 1280) for (const until = performance.now() + 1500; performance.now() < until; );
+        return own.apply(this, a);
+      } as typeof own;
+    });
+    await expect
+      .poll(() => timer.evaluate((c) => (c as HTMLCanvasElement).width), { timeout: 40_000 })
+      .toBe(1920);
+    const then = await numerals();
+    await screen.waitForTimeout(1500);
+    expect(await numerals()).not.toBe(then);
+    expect(await screen.evaluate(() => (window as unknown as { empty: number }).empty)).toBe(0);
+    await shoot('slow');
+    // Another, through its end.
+    await page.keyboard.press('ArrowRight');
+    await expect
+      .poll(async () => (await heldPictures(screen)).now, { timeout: 15_000 })
+      .toBeGreaterThan(40 * MB);
+    await screen.waitForTimeout(7000);
+    await shoot('3');
+    await expect(timer).toBeVisible();
+    // A slide without one: all it had is given back.
+    await page.keyboard.press('ArrowRight');
+    await isColour(screen, 0.5, 0.5, YELLOW);
+    await expect(timer).toBeHidden();
+    await expect.poll(async () => (await heldPictures(screen)).now).toBeLessThan(20 * MB);
+    expect((await heldPictures(screen)).most).toBeLessThan(96 * MB);
+    expect(tv.heard.filter((m) => m.t === 'failed' || m.t === 'cannot')).toEqual([]);
+    expect(tv.broken.filter((x) => !/404/.test(x))).toEqual([]);
   } finally {
     hub.kill();
   }

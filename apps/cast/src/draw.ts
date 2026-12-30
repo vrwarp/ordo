@@ -77,8 +77,8 @@ export type Made = {
   close(): void;
 };
 
-/** A video or a moving background shows: nothing else moves then (design/46 §6). */
-export const plain = (s: CastShot): boolean => !!s.clip?.box;
+/** A video, a moving background or a countdown shows: nothing else moves then (design/46 §6). */
+export const plain = (s: CastShot): boolean => !!s.clip?.box || !!s.timer;
 
 /** The same key: the same pictures. */
 export function keyOf(shot: CastShot, text: string, round: number): string {

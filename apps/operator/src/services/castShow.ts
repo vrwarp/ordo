@@ -192,10 +192,17 @@ function media(id: string): Media | undefined {
   );
 }
 
+const zone = () => useLibrary.getState().data.settings.general.timeZone;
+/** The picture under all of a slide. Under a countdown the one without numerals: they would show a time that is not true. */
+function groundHash(id: string): string | undefined {
+  const m = media(id);
+  return (m?.countdown && m.delivery?.hash) || stillHash(m);
+}
+
 function push(again = false): void {
   if (!session || !stop || useShow.getState().where !== 'tv') return;
   const { state } = useLive.getState();
-  const plan = castPlan(state, media, hubNow());
+  const plan = castPlan(state, media, hubNow(), zone());
   if (!plan || (!again && plan.key === shownKey)) return;
   shownKey = plan.key;
   setTvPlainer(plan.plainer);
@@ -208,8 +215,9 @@ function push(again = false): void {
       const shot = await shotOf(p, plan);
       if (mine !== n || !session) return;
       // The clip's place as it is now: the photos took their time.
-      const now = castPlan(useLive.getState().state, media, hubNow());
+      const now = castPlan(useLive.getState().state, media, hubNow(), zone());
       if (now?.key === plan.key && now.clip) shot.clip = now.clip;
+      if (now?.key === plan.key && now.timer) shot.timer = now.timer;
       await say({ t: 'show', n: mine, pass: { id: p.id, secret: p.secret }, shot });
     } catch (e) {
       if (mine !== n) return;
@@ -233,11 +241,12 @@ async function shotOf(p: CastPass, plan: CastPlan): Promise<CastShot> {
     photos: {},
     ...(plan.clip ? { clip: plan.clip } : {}),
     ...(plan.clipOf ? { clipOf: plan.clipOf } : {}),
+    ...(plan.timer ? { timer: plan.timer } : {}),
     black: plan.black,
     move: plan.move,
   };
   const photos = plan.bare ? {} : slideImages(plan.slide, media);
-  const still = plan.bg && stillHash(media(plan.bg));
+  const still = plan.bg && groundHash(plan.bg);
   if (plan.bg && still) photos[plan.bg] = still;
   if (
     // A slide so heavy that it is kept in a file of its own is too heavy for a TV.
@@ -303,7 +312,7 @@ function hear(m: FromTv): void {
     return;
   }
   if (m.t === 'ended') {
-    const plan = castPlan(useLive.getState().state, media, hubNow());
+    const plan = castPlan(useLive.getState().state, media, hubNow(), zone());
     if (plan?.ends && plan.clip?.key === m.key) ctl?.core.call('reportEnded', plan.ends);
     return;
   }
@@ -313,6 +322,8 @@ function hear(m: FromTv): void {
   }
   if (m.n !== n) return;
   if (m.why === 'clip') toast('This TV cannot play this video. It shows its picture instead.', 'warn', 8000);
+  else if (m.why === 'timer')
+    toast('This TV cannot draw this countdown. It shows its picture without the time.', 'warn', 8000);
   else if (m.why === 'browser')
     toast('This TV is too old to show slides from ordo. Nothing is shown on it.', 'error', 15_000);
   else lost(m.why);
@@ -334,7 +345,8 @@ function nextPlan(): Promise<CastPlan | undefined> {
     // A core that restarts just now says nothing: the slide is made when it is shown.
     const timer = setTimeout(answer, 3000);
     const off = core.on('ui', (e) => {
-      if (e.k === 'afterNext' && e.ask === ask) answer(castPlan({ ...state, ...e.changed }, media, hubNow()));
+      if (e.k === 'afterNext' && e.ask === ask)
+        answer(castPlan({ ...state, ...e.changed }, media, hubNow(), zone()));
     });
     core.call('afterNext', ask);
   });
@@ -343,7 +355,7 @@ function nextPlan(): Promise<CastPlan | undefined> {
 /** The TV cannot draw a slide: it gets pictures of it, from now on and until the slide is changed. */
 async function drawFor(m: { slide: string; rev: number }): Promise<void> {
   const is = (x?: CastPlan) => x?.slide.id === m.slide && x.rev === m.rev;
-  const current = () => castPlan(useLive.getState().state, media, hubNow());
+  const current = () => castPlan(useLive.getState().state, media, hubNow(), zone());
   let now = current();
   let of = is(now) ? now : undefined;
   if (!of) {
@@ -441,7 +453,7 @@ const photo = (p: CastPass, hash: string, { w, h }: { w: number; h: number }): P
 
 /** A slide as this page draws it, for a TV that cannot. */
 function drawing(p: CastPass, deckId: string, of: CastDrawing): Promise<CastPicture> {
-  const bg = of.bg ? stillHash(media(of.bg)) : undefined;
+  const bg = of.bg ? groundHash(of.bg) : undefined;
   const fontScope = thumbs.scopeOf(deckId);
   const [width, height] = [1920, 1080];
   const slide: Slide = of.slide;
