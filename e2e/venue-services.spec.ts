@@ -311,8 +311,15 @@ test('T1.11 a loop goes round at its own pace while the hub goes away and comes 
     const waits = gaps.filter((g) => g > 2500);
     expect(waits.length).toBeLessThanOrEqual(1);
     expect(Math.max(...gaps)).toBeLessThan(8000);
-    expect(gaps.filter((g) => g < 1500)).toEqual([]);
-    const from = gaps.indexOf(waits[0] ?? -1) + 2;
+    // It takes over in the middle of a slide, which has only the rest of its time: the wait and that rest are whole slides.
+    const waited = gaps.indexOf(waits[0] ?? -1);
+    const rest = waited < 0 ? -1 : waited + 1;
+    expect(gaps.filter((g, i) => g < 1500 && i !== rest)).toEqual([]);
+    if (rest > 0 && rest < gaps.length) {
+      const both = gaps[waited]! + gaps[rest]!;
+      expect(Math.abs(both - Math.round(both / 2000) * 2000)).toBeLessThan(400);
+    }
+    const from = waited + 2;
     for (const [i, c] of cues.entries()) if (i > 0 && i !== from) expect(c).toBe((cues[i - 1]! + 1) % 4);
   } finally {
     await v.close();
