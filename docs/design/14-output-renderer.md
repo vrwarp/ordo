@@ -553,7 +553,7 @@ drawn this time, and the parts fade in when they are made (`apps/output/src/late
   of the slide meanwhile replaces it; it takes the layer's hold of its role only while no other job took that hold
   since the message: taken on the live chain, the slide left the screen and nothing is made or kept, on the armed
   chain it keeps a hold of its own (repair 4: at 36f06d2 it took the live hold of the slide shown meanwhile).
-- **Fade in, coalesced** (link-core): `unitsReady` for a key the renderer holds draws the slide again in place
+- **Fade in, coalesced** (link-core, link/late-units.ts): `unitsReady` for a key the renderer holds draws the slide again in place
   (`refresh`, as for a late image or font) as late work (`role: 'late'`, `RANK.late`), with `refreshFadeMs` 300
   while it is on screen (it fades in over the old copy, "Layer stacks" below) and none while it is only armed (a
   silent swap). A key is drawn again at most once per `REFRESH_FADE_MS` and never while a GO's live job is in

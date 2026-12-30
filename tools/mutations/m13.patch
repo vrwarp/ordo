@@ -3,10 +3,9 @@ Run: pnpm mutate m13 -- npx vitest run apps/output/src/link-core.test.ts
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > a plain GO in a pictured service is the base path: no race, no picture message of its own \(m13, review test-honesty-2\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index 8c37b61..f6b46b5 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -793,11 +793,11 @@ export class LinkCore {
+@@ -661,11 +661,11 @@
      // The stored slide (the plan's copy is clamped for drawing): its pre-render record says whether it has a live set.
      const stored = findSlide(shownPresentations(state, d.cueIndex), d.presentationId, d.slideId)?.slide;
      const pre = (stored as { prerender?: { live?: unknown } } | undefined)?.prerender;
@@ -21,7 +20,7 @@ index 8c37b61..f6b46b5 100644
      if (d.video && !live.includes(d.video.objectId)) return undefined;
      // Q152: a row whose key a live text fix made stale never fits (the slide is drawn live with its fixed words).
      const fits = (r: {
-@@ -813,7 +813,9 @@ export class LinkCore {
+@@ -681,7 +681,9 @@
        !r.standby &&
        !isStale(state, r);
      const row =

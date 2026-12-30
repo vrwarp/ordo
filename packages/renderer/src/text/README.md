@@ -352,7 +352,7 @@ Paint passes and the dispatch of §6. **Done** (wave 1):
 - Installed in `apps/output/src/asset.worker.ts`, `apps/operator/src/workers/thumb.worker.ts` and on the
   operator page (`apps/operator/src/services/fonts.ts`: the editor canvas and look previews, which redraw on
   `onFontsChanged` / `useFontGeneration`). When faces become available the asset worker posts their families
-  as `ready`; the link (`link-core.ts`) draws again in place the held slides that fell back for them and,
+  as `ready`; the link (`link-core.ts`, `link/link-fonts.ts`) draws again in place the held slides that fell back for them and,
   after a complete cache fill, asks for a retry of fonts that failed. The thumbnail worker posts late loads
   and its client drops cached thumbnails.
 - `'inter'` is no longer in `FALLBACK_FAMILIES`: an output without a shipped Inter reports it.

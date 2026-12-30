@@ -117,7 +117,7 @@ composed at full alpha before a fade weights them. Pixels: `npx tsx packages/ren
 
 **(D) link-arming.** `packages/renderer/src/plan.ts` (`MediaDesc.inSlide` when the media content has
 `objectId`, its cue is the slide layer's cue and the look's slide mode is `authored`: media key '' with the
-desc kept; `SlideDesc.video`), `apps/output/src/link-core.ts` (arm `inSlide` clips on every output, muted
+desc kept; `SlideDesc.video`), `apps/output/src/link/media-transport.ts` (arm `inSlide` clips on every output, muted
 unless the audio master, with `render: false` so `armVideo` posts no `SRC_VIDEO`; the `slideVideo` stub: a
 synchronous `pair.pick` and the slot's `gen`, job posted at once, re-posted with `refresh` once a slot is
 armed; `vclear` sender when the media layer clears; `showWhenStopped: false` sends `vclear` while not
