@@ -1,4 +1,3 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
 import type { Output } from '@ordo/domain';
@@ -8,6 +7,7 @@ import { HOST_ONLY } from './cookies.ts';
 import type { DB } from './db.ts';
 import { badRequest, HttpError } from './errors.ts';
 import { isPrivateAddress, networkOf } from './net.ts';
+import { digest, isSecret, newSecret, sha256 } from './secrets.ts';
 
 /** What Auth reads besides the sessions table: the PIN hashes and the output tokens. The Library fits. */
 export type AuthStore = {
@@ -155,10 +155,6 @@ type PersonSessionRow = {
 /** A stored Booth level; an unknown one is none. */
 export const readBooth = (v: unknown): BoothLevel =>
   v === 'run' || v === 'prepare' || v === 'view' ? v : 'none';
-
-export function sha256(s: string): string {
-  return createHash('sha256').update(s).digest('hex');
-}
 
 export function validPin(pin: unknown): pin is string {
   return typeof pin === 'string' && /^\d{6,12}$/.test(pin);
@@ -425,7 +421,7 @@ export class Auth {
     now = Date.now(),
     capped?: { cap: LowerCap; pin: SessionRole },
   ): string {
-    const token = randomBytes(32).toString('base64url');
+    const token = newSecret();
     if (capped) {
       this.db
         .prepare(
@@ -525,7 +521,7 @@ export class Auth {
     o: { app: OrdoApp; cap: SessionCap; keep: boolean; device: string; https?: boolean },
     now = Date.now(),
   ): { token: string; until: number } {
-    const token = (o.https ? HOST_ONLY : '') + randomBytes(32).toString('base64url');
+    const token = (o.https ? HOST_ONLY : '') + newSecret();
     const until = now + (o.keep ? KEPT_PERSON_MS : PERSON_MS);
     this.db
       .prepare(
@@ -742,7 +738,7 @@ export class Auth {
 
   // ---- remembered devices ----
   createDevice(ua: string, now = Date.now()): string {
-    const token = randomBytes(32).toString('base64url');
+    const token = newSecret();
     this.db
       .prepare(`INSERT INTO devices (id, ua_hash, created_at, last_seen) VALUES (?, ?, ?, ?)`)
       .run(sha256(token), sha256(ua), now, now);
@@ -767,11 +763,9 @@ export class Auth {
   // ---- output tokens ----
   outputForToken(token: string | undefined): Output | undefined {
     if (!token || token.length > 200) return undefined;
-    const want = createHash('sha256').update(token).digest();
     for (const o of this.lib.allOutputs?.() ?? this.lib.getSetting('outputs')) {
       if (!o.token) continue;
-      const have = createHash('sha256').update(o.token).digest();
-      if (timingSafeEqual(want, have)) return o;
+      if (isSecret(token, digest(o.token))) return o;
     }
     return undefined;
   }

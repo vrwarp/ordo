@@ -1181,10 +1181,8 @@
     color: var(--fg);
   }
   .menu-list > button:hover:not(:disabled),
-  .menu-list > button:focus:not(:disabled),
   .menu-list > button:focus-visible:not(:disabled),
   .ctx-menu > button.ctx-item:hover:not(:disabled),
-  .ctx-menu > button.ctx-item:focus:not(:disabled),
   .ctx-menu > button.ctx-item:focus-visible:not(:disabled),
   .ctx-menu > button.ctx-item.ctx-sub-open:not(:disabled) {
     background: var(--surface-active);
@@ -1198,9 +1196,9 @@
     color: #fca5a5;
   }
   .menu-list > button.danger-text:hover:not(:disabled),
-  .menu-list > button.danger-text:focus:not(:disabled),
+  .menu-list > button.danger-text:focus-visible:not(:disabled),
   .ctx-menu > button.ctx-item.danger-text:hover:not(:disabled),
-  .ctx-menu > button.ctx-item.danger-text:focus:not(:disabled) {
+  .ctx-menu > button.ctx-item.danger-text:focus-visible:not(:disabled) {
     background: rgba(239, 68, 68, 0.18);
     color: #fecaca;
   }

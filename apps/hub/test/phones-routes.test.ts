@@ -149,6 +149,7 @@ const LIBRARY_API: Row[] = [
   ['POST', '/api/v1/cast/:id/open', 'public', 'view', 'link'],
   ['GET', '/api/v1/cast/:id/pictures/:name', 'public', 'view', 'link'],
   ['GET', '/api/v1/cast/:id/loops/:name', 'public', 'view', 'link'],
+  ['GET', '/api/v1/cast/:id/emoji', 'public', 'view', 'link'],
   ['GET', '/api/v1/cast/:id/slides/:slide', 'public', 'view', 'link'],
   ['GET', '/api/v1/cast/:id/fonts', 'public', 'view', 'link'],
   ['GET', '/api/v1/cast/:id/files/:hash', 'public', 'view', 'link'],

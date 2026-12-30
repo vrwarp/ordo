@@ -3,7 +3,7 @@
  * played, what was tried in a rehearsal, the codes a guest or a borrowed iPad comes in with, and the devices that were here.
  * Nobody but its owner is ever given a document with an owner, admins included.
  */
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { BandDoc, BandPut, BandRecord, LastPlayed } from '@ordo/domain';
 import { putDoc, Room } from '@ordo/domain';
 import type {
@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { type DB, writeTx } from './db.ts';
 import { gone, HttpError } from './errors.ts';
 import { newPushKeys, type PushKeys } from './push.ts';
+import { isSecret, newSecret, sha256 } from './secrets.ts';
 
 const DAY = 86_400_000;
 /** A document that was taken back is told to every device for so long. */
@@ -32,7 +33,6 @@ const SEQ = 'band_seq';
 const KEY = 'band_key';
 const PUSH = 'band_push';
 
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const letters = (n: number) => [...randomBytes(n)].map((b) => LETTERS[b & 31]).join('');
 /** Whoever holds a code in a request: `XXXX-XXXXX-XXXXX` or a cookie, in any case, with or without the lines. */
 const codeParts = (code: string): [string, string] => {
@@ -315,7 +315,7 @@ export class BandStore {
     if (!code) return undefined;
     const [id, secret] = codeParts(code);
     const r = this.db.prepare(`SELECT * FROM band_codes WHERE id = ?`).get(id) as CodeRow | undefined;
-    if (!r || !timingSafeEqual(Buffer.from(sha256(secret)), Buffer.from(r.secret_hash))) return undefined;
+    if (!r || !isSecret(secret, Buffer.from(r.secret_hash, 'hex'))) return undefined;
     if (r.expires_at < now && !(r.plan && this.runs(r.plan, now))) return undefined;
     return codeOf(r);
   }
@@ -362,9 +362,7 @@ export class BandStore {
       | { value: string }
       | undefined;
     if (r) return r.value;
-    this.db
-      .prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('${KEY}', ?)`)
-      .run(randomBytes(32).toString('base64url'));
+    this.db.prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('${KEY}', ?)`).run(newSecret());
     return this.key();
   }
   private newKey(): void {

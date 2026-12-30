@@ -2,16 +2,14 @@
  * Who may open what (design/34 §4 and §6): the one rule, and the records it reads.
  *
  * - `levelOf(viewer, grants)` is the whole rule: what a viewer may do with an item, from the item's grants. Pure, so the
- *   live process applies it to the grants the library process put on a change, without a rule of its own.
+ *   live process applies it to the grants the library process put on a change, without a rule of its own (`accessrule.ts`).
  * - `AccessStore` reads and writes the records (owners, shares, teams, what each deck names) and answers for one item, for a
  *   list, and for a file.
  *
  * Closed unless opened: an item without records is nobody's, a file nothing visible names is not there, and a viewer who
  * may not see an item gets the same 404 as for one that never was. A hub without accounts has the viewer `all`.
  */
-import type { Presentation } from '@ordo/domain';
-import type { BoothLevel, ItemAccess, ItemLevel, OrdoApp, ShareCan, ShareWith } from '@ordo/protocol';
-import type Database from 'better-sqlite3';
+import type { ItemAccess, ItemLevel, OrdoApp, ShareCan, ShareWith } from '@ordo/protocol';
 import type { DB } from './db.ts';
 import { NEEDS_FORMAT, NOT_PRIVATE, PLACES_FORMAT, PRIVATE_FORMAT, writeTx } from './db.ts';
 import { logAccess } from './accesslog.ts';
@@ -20,265 +18,60 @@ import type { Logger } from 'pino';
 import type { Principal } from './auth.ts';
 import type { AccountsConfig } from './config.ts';
 import { type Maker, makerScope } from './reqctx.ts';
+import {
+  type OwnedKind,
+  type Viewer,
+  teamOwner,
+  teamOf,
+  BOOTH_HELD,
+  isPersons,
+  type Grants,
+  atLeast,
+  higher,
+  type Need,
+  mayBooth,
+  worksInBooth,
+  levelOf,
+  sharesBy,
+  viewerOf,
+  accessOf,
+  coversGrants,
+} from './accessrule.ts';
+import { type Statement, stringsIn, HEX64, AccessNames } from './accessnames.ts';
 
-/** The kinds of item that have an owner. A `job` belongs to whoever started it; it cannot be shared. */
-export type OwnedKind = 'presentation' | 'folder' | 'media' | 'job';
-
-export type Viewer =
-  /** No accounts on this hub, or the hub itself: everything. */
-  | { kind: 'all' }
-  /** Nobody signed in, or an output's token: nothing. */
-  | { kind: 'none' }
-  /** A PIN session, whichever PIN: what is shared with Booth or with everyone. */
-  | { kind: 'pin' }
-  | {
-      kind: 'person';
-      id: string;
-      decks: boolean;
-      booth: BoothLevel;
-      admin: boolean;
-      teams: string[];
-      /** Those of `teams` this person manages. */
-      manages?: string[];
-    };
-
-/**
- * Whose an item is, in `owners.user_id` and in `Grants.owner` (design/35): a person's id, `team:<id>`, or nothing: Booth's.
- * Pictures kept with a deck of Booth's are `team:booth`: media of nobody is the shared list. Told apart from a person's id by
- * its prefix, so that code that only knows people finds nobody by it.
- */
-const TEAM = 'team:';
-export const teamOwner = (team: string): string => `${TEAM}${team}`;
-/** The team an owner is; undefined: a person, or Booth. */
-export const teamOf = (owner: string | null | undefined): string | undefined =>
-  owner?.startsWith(TEAM) ? owner.slice(TEAM.length) : undefined;
-export const BOOTH_HELD = teamOwner('booth');
-/** Is it a person's own (My decks)? */
-export const isPersons = (owner: string | null | undefined): owner is string => !!owner && !teamOf(owner);
-
-/**
- * An item's own shares and those of every folder above it, added up. Sent between the hub's processes with each change,
- * never to a client (`accessOf` is what a client gets).
- */
-export type Grants = {
-  /** Whose it is: a person, or a team (`teamOf`); absent: Booth's. */
-  owner?: string;
-  ownerName?: string;
-  booth?: ShareCan;
-  everyone?: ShareCan;
-  users?: Record<string, ShareCan>;
-  teams?: Record<string, ShareCan>;
-  /** A song: Booth's to change; whoever has Decks may look at it, to copy it into a deck. */
-  song?: true;
-  /**
-   * Media that stays with the decks that name it; `for` holds what each of those decks grants. A job has a `for` too: the
-   * deck it works on, so that whoever has the deck can follow what is done to it, whoever asked.
-   */
-  held?: true;
-  for?: Grants[];
-};
-
-const RANK: Record<ItemLevel, number> = { view: 1, edit: 2, team: 3, own: 4 };
-export const atLeast = (have: ItemLevel | undefined, need: ItemLevel): boolean =>
-  !!have && RANK[have] >= RANK[need];
-const higher = <T extends ItemLevel>(a: T | undefined, b: T | undefined): T | undefined =>
-  !a ? b : !b ? a : RANK[a] >= RANK[b] ? a : b;
-
-/**
- * What a route needs of an item. `manage`: archive it, delete it into the trash and restore it: its owner, and the people of
- * the team it lives in (level `team`). `share`: say who has it, with links too: whoever may edit it in Decks (`sharesBy`).
- */
-export type Need = ItemLevel | 'manage' | 'share';
-
-/** May this viewer open Booth at all? */
-export const mayBooth = (v: Viewer): boolean =>
-  v.kind === 'all' || v.kind === 'pin' || (v.kind === 'person' && v.booth !== 'none');
-/** May this viewer change what Booth has? Someone who only looks (`view`) may not, in either app. */
-export const worksInBooth = (v: Viewer): boolean =>
-  mayBooth(v) && !(v.kind === 'person' && v.booth === 'view');
-/** May this viewer open Decks at all? */
-export const mayDecks = (v: Viewer): boolean =>
-  v.kind === 'all' || v.kind === 'pin' || (v.kind === 'person' && v.decks);
-
-/**
- * What a viewer may do with an item. `app` narrows it to what that app lists: Booth only what is shared with Booth,
- * whoever is signed in (§4.4), Decks a song only to look at. Without it, everything the viewer may open anywhere.
- */
-export function levelOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemLevel | undefined {
-  if (v.kind === 'all') return 'own';
-  if (v.kind === 'none' || !g) return undefined;
-  // Songs are Booth's: only there are they changed, whatever folder shared with somebody one lies in. Whoever has Decks may
-  // look at those Booth has, to copy them into a deck (design/31 §4.8). A person's song that Booth does not have (from
-  // before that was refused) is theirs in Decks, and nobody else's.
-  if (g.song) {
-    const mine = v.kind === 'person' && g.owner === v.id;
-    if (app === 'decks' ? !mine || !!g.booth : !mine && !mayBooth(v))
-      return app !== 'booth' && g.booth && mayDecks(v) ? 'view' : undefined;
-  }
-  let best: ItemLevel | undefined;
-  const admin = v.kind === 'person' && v.admin;
-  const team = teamOf(g.owner);
-  // What lives in Booth is for everybody who works there to keep, and for admins to give away; what is lent to it is only
-  // lent. Whoever only looks at Booth sees both.
-  if (mayBooth(v)) {
-    if (!worksInBooth(v)) best = g.booth || g.owner === BOOTH_HELD ? 'view' : undefined;
-    else if (g.owner === BOOTH_HELD) best = admin ? 'own' : 'team';
-    else if (g.booth) best = !g.owner && !g.held && g.booth === 'edit' ? (admin ? 'own' : 'team') : g.booth;
-  }
-  if (app !== 'booth' && mayDecks(v)) {
-    if (v.kind === 'person') {
-      if (g.owner === v.id) return 'own';
-      if (team && v.teams.includes(team))
-        best = higher<ItemLevel>(best, admin || v.manages?.includes(team) ? 'own' : 'team');
-      best = higher<ItemLevel>(best, g.users?.[v.id]);
-      if (g.teams) for (const t of v.teams) best = higher<ItemLevel>(best, g.teams[t]);
-    }
-    best = higher<ItemLevel>(best, g.everyone);
-  }
-  // Admins are Booth's managers: one who may see a thing of Booth's looks after it.
-  if (best && admin && !g.owner && !g.held) best = 'own';
-  // Held media, and a job: whoever may open the deck may look at it.
-  if (!best && g.for?.some((d) => levelOf(v, d.song && mayBooth(v) ? { ...d, song: undefined } : d, app)))
-    best = 'view';
-  return best;
-}
-
-/**
- * What a viewer may do about whom an item is shared with: `share` everything; `unbooth` only take what is lent to Booth out
- * of it, which whoever is in Booth may, with a PIN too (§4.4); undefined: nothing. Whoever may edit it shares it, as long as
- * it is theirs to edit in Decks: what a person only lends to Booth is not Booth's to pass on. What lives in Booth is also an
- * admin's and a person's with Booth, and so is a song.
- */
-export function sharesBy(v: Viewer, g: Grants | undefined): 'share' | 'unbooth' | undefined {
-  if (v.kind === 'all') return 'share';
-  const can = levelOf(v, g);
-  if (!g || !can) return undefined;
-  if (v.kind === 'person') {
-    if (g.owner ? atLeast(can, 'team') : v.admin || worksInBooth(v)) return 'share';
-    if (!g.song && atLeast(levelOf(v, { ...g, booth: undefined }), 'edit')) return 'share';
-  }
-  return g.owner && g.booth && worksInBooth(v) ? 'unbooth' : undefined;
-}
-
-/**
- * Is this deck in sight only because Booth has it, for someone who only looks at Booth? Its notes and comments are then
- * between those who made it: a musician reads the words, not what the pastor wrote beside them. A song's notes are for
- * whoever plays it.
- */
-export const onlyLooks = (v: Viewer, g: Grants | undefined): boolean =>
-  v.kind === 'person' &&
-  v.booth === 'view' &&
-  !g?.song &&
-  levelOf(v, g) === 'view' &&
-  !levelOf({ ...v, booth: 'none' }, g);
-/** A deck as such a person gets it. */
-export const withoutNotes = (p: Presentation): Presentation =>
-  p.sections.some((s) => s.slides.some((x) => x.notes !== undefined))
-    ? {
-        ...p,
-        sections: p.sections.map((s) => ({
-          ...s,
-          slides: s.slides.map(({ notes: _, ...x }) => x),
-        })),
-      }
-    : p;
-
-/** Who a principal is to the rule, on a hub that checks access. */
-export function viewerOf(p: Principal | null): Viewer {
-  if (p?.kind !== 'session') return { kind: 'none' };
-  if (!p.person) return { kind: 'pin' };
-  const { id, decks, booth, admin, teams } = p.person;
-  return {
-    kind: 'person',
-    id,
-    decks,
-    booth,
-    admin,
-    teams: teams.map((t) => t.id),
-    manages: teams.filter((t) => t.manager).map((t) => t.id),
-  };
-}
-
-/**
- * Whose the things a session makes are (`Maker`): a person's in Decks are their own and private, whatever is made in
- * Booth is Booth's, and what a PIN makes in Decks is Booth's and everyone's, as before accounts. What goes into a folder is
- * whose the folder is (`AccessStore.made`).
- */
-export function makerOf(p: Principal | null, app: OrdoApp | undefined): Maker {
-  const person = p?.kind === 'session' ? p.person : undefined;
-  if (person?.decks && !(app === 'booth' && (person.booth === 'prepare' || person.booth === 'run')))
-    return { owner: person.id, booth: false, everyone: false };
-  return { owner: null, booth: true, everyone: !person && app === 'decks' };
-}
-
-/** What the item is to a viewer, as it goes to their browser; undefined: they may not know it is there. */
-export function accessOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemAccess | undefined {
-  const can = levelOf(v, g, app);
-  if (!can || !g) return can ? { can } : undefined;
-  const mine = v.kind === 'person' && g.owner === v.id;
-  const teams = v.kind === 'person' && g.teams ? v.teams.filter((t) => g.teams![t]) : [];
-  const ours = atLeast(can, 'team');
-  return {
-    can,
-    ...(g.owner ? { owner: { id: g.owner, name: g.ownerName ?? '' } } : {}),
-    ...(mine ? { mine: true as const } : {}),
-    ...((can === 'edit' || can === 'team') && sharesBy(v, g) === 'share' ? { share: true as const } : {}),
-    ...(g.booth ? { booth: g.booth } : {}),
-    ...(g.everyone ? { everyone: g.everyone } : {}),
-    ...(teams.length ? { teams } : {}),
-    ...((mine || ours) && (g.users || g.teams) ? { shared: true as const } : {}),
-    ...(g.held ? { held: true as const } : {}),
-  };
-}
-
-/** Does `now` give everyone at least what `was` gave? (Then nobody has to be told that they lost something.) */
-export function coversGrants(now: Grants, was: Grants): boolean {
-  const at = (a?: ShareCan, b?: ShareCan) => !b || atLeast(a, b);
-  // In Decks a song is only looked at, by everyone: whoever had more loses it, or, once it is slides again, all of it.
-  if (now.song && !was.song) return false;
-  if (was.song && was.booth && !now.song && !now.everyone) return false;
-  if (was.owner !== now.owner && was.owner && !now.users?.[was.owner]) return false;
-  if (!at(now.booth, was.booth) || !at(now.everyone, was.everyone)) return false;
-  for (const k of ['users', 'teams'] as const)
-    for (const [id, can] of Object.entries(was[k] ?? {})) if (!at(now[k]?.[id], can)) return false;
-  const seen = new Set((now.for ?? []).map((g) => JSON.stringify(g)));
-  return (was.for ?? []).every((g) => seen.has(JSON.stringify(g)));
-}
+export {
+  type OwnedKind,
+  type Viewer,
+  teamOwner,
+  teamOf,
+  BOOTH_HELD,
+  isPersons,
+  type Grants,
+  atLeast,
+  type Need,
+  mayBooth,
+  worksInBooth,
+  mayDecks,
+  levelOf,
+  sharesBy,
+  onlyLooks,
+  withoutNotes,
+  viewerOf,
+  makerOf,
+  accessOf,
+  coversGrants,
+} from './accessrule.ts';
+export { stringsIn } from './accessnames.ts';
 
 /** Media of the shared list: Booth's to manage, everyone's to use. */
 const SHARED_MEDIA: Grants = { booth: 'edit', everyone: 'view' };
-/**
- * Every string of a JSON text short enough to be an id or a file's name, as it is written: keys and words come along and
- * match nothing. Not by field name, so a field that names media in a way nobody thought of is found too; and scanned, not
- * parsed (a deck is up to some 12 MiB).
- */
-export function stringsIn(json: string, out = new Set<string>()): Set<string> {
-  for (let i = json.indexOf('"'); i !== -1; ) {
-    let end = i;
-    let slashes: number;
-    do {
-      end = json.indexOf('"', end + 1);
-      if (end === -1) return out;
-      slashes = 0;
-      while (json.charCodeAt(end - 1 - slashes) === 92) slashes++;
-    } while (slashes % 2 === 1);
-    if (end - i > 1 && end - i <= 201) out.add(json.slice(i + 1, end));
-    i = json.indexOf('"', end + 1);
-  }
-  return out;
-}
 /** The deck a job works on. */
 const deckIn = (payload: unknown): string | undefined => {
   const deck = (payload as { presentationId?: unknown } | null)?.presentationId;
   return typeof deck === 'string' ? deck : undefined;
 };
-const HEX64 = /^[0-9a-f]{64}$/;
-/** How long a file someone uploaded counts as theirs to name in a deck. */
-const UPLOAD_MS = 24 * 3600_000;
-const UPLOADS_MAX = 20_000;
 const GONE_KEPT = 5000;
 
-type Statement = Database.Statement<unknown[], unknown>;
 type OwnerRow = { user_id: string | null; name: string | null };
 type ShareRowDb = { with_kind: string; with_id: string; can: ShareCan };
 export type Share = { with: ShareWith; can: ShareCan };
@@ -320,15 +113,12 @@ export class AccessStore {
   private db: DB;
   /** What items granted before a change that is not announced yet (`remember`, `drain`). */
   private before = new Map<string, Grants>();
-  /** Files each person just sent: proof that they have them, before a deck names them. */
-  private uploads = new Map<string, number>();
-  private mediaFiles?: { of: Map<string, Set<string>>; by: Map<string, string[]> };
-  /** Media whose files are read again before `mediaFiles` is used. */
-  private mediaChanged = new Set<string>();
-  private fontFiles?: { all: Set<string>; decks: Map<string, Set<string>> };
+
+  private names: AccessNames;
 
   constructor(db: DB, accounts: boolean) {
     this.db = db;
+    this.names = new AccessNames(db, (sql) => this.q(sql));
     this.on = accounts || this.marked();
   }
 
@@ -374,7 +164,7 @@ export class AccessStore {
     song: (deck) =>
       (this.q(`SELECT kind FROM presentations WHERE id = ?`).get(deck) as { kind: string } | undefined)
         ?.kind === 'song',
-    decksNaming: (media) => this.decksNaming(media),
+    decksNaming: (media) => this.names.decksNaming(media),
     deckOf: (job) =>
       (
         this.q(`SELECT json_extract(payload, '$.presentationId') AS d FROM jobs WHERE id = ?`).get(job) as
@@ -915,7 +705,7 @@ export class AccessStore {
       const has = this.ownerOf('media', m)!;
       if (has === to || (from !== undefined && has !== from)) continue;
       if (
-        this.decksNaming(m, false).some((d) => {
+        this.names.decksNaming(m, false).some((d) => {
           const other = d === deck ? undefined : this.rows.owner('presentation', d);
           return other && other.user_id !== o.user_id;
         })
@@ -1278,40 +1068,10 @@ export class AccessStore {
   }
 
   // ---- what decks name: media and files ----
-  /**
-   * Media and files a presentation's JSON names, with what its slide files (heads) draw. A file's name counts whether the
-   * hub has the file or not: that it has one is not for a save to tell, and a name written down before the file comes
-   * would open it later.
-   */
-  namesIn(json: string): Set<string> {
-    const known = (list: Iterable<string>) => {
-      const all = [...list];
-      const media = this.q(
-        `SELECT value AS v FROM json_each(?) WHERE EXISTS (SELECT 1 FROM media WHERE id = value)`,
-      ).all(JSON.stringify(all.filter((x) => !HEX64.test(x)))) as { v: string }[];
-      return [...all.filter((x) => HEX64.test(x)), ...media.map((r) => r.v)];
-    };
-    const out = new Set(known(stringsIn(json)));
-    for (const h of [...out]) {
-      if (!HEX64.test(h)) continue;
-      const head = this.q(`SELECT uses FROM slide_heads WHERE hash = ?`).get(h) as
-        | { uses: string }
-        | undefined;
-      if (!head) continue;
-      const inside = stringsIn(head.uses);
-      for (const p of this.q(`SELECT page FROM slide_head_pages WHERE head = ?`).all(h) as {
-        page: string;
-      }[])
-        inside.add(p.page);
-      for (const x of known(inside)) out.add(x);
-    }
-    return out;
-  }
-
   /** A saved deck: what it names now, and that it once named what it no longer does (its history still shows it). */
   recordNames(deck: string, rev: number, json: string): void {
     if (!this.on) return;
-    const names = JSON.stringify([...this.namesIn(json)]);
+    const names = JSON.stringify([...this.names.namesIn(json)]);
     // Media kept with this deck, before and after: who may see them follows who may see the decks that name them.
     for (const r of this.q(
       `SELECT id FROM owners WHERE kind = 'media' AND user_id IS NOT NULL AND id IN
@@ -1324,14 +1084,6 @@ export class AccessStore {
          ON CONFLICT (deck, what) DO UPDATE SET now = 1`,
     ).run(deck, names);
     this.q(`INSERT OR REPLACE INTO deck_names_done (deck, rev) VALUES (?, ?)`).run(deck, rev);
-  }
-
-  private decksNaming(what: string, now = true): string[] {
-    return (
-      this.q(`SELECT deck FROM deck_names WHERE what = ?${now ? ' AND now = 1' : ''}`).all(what) as {
-        deck: string;
-      }[]
-    ).map((r) => r.deck);
   }
 
   /** Media kept with their decks (not in the shared list) that this deck names now; `once`: or named in an older version. */
@@ -1350,34 +1102,27 @@ export class AccessStore {
    */
   mayNotName(v: Viewer, json: string, deck?: string): string[] {
     if (v.kind === 'all') return [];
-    const had = this.namedBy(deck);
+    const had = this.names.namedBy(deck);
     const gone = this.q(
       `SELECT value AS v FROM json_each(?) WHERE EXISTS (SELECT 1 FROM gone_items WHERE kind = 'media' AND id = value)`,
     ).all(JSON.stringify([...stringsIn(json)])) as { v: string }[];
-    return [...new Set([...this.namesIn(json), ...gone.map((r) => r.v)])].filter(
+    return [...new Set([...this.names.namesIn(json), ...gone.map((r) => r.v)])].filter(
       (n) => !had.has(n) && !(HEX64.test(n) ? this.mayOpenFile(v, n) : this.mayNameMedia(v, n)),
     );
-  }
-
-  /** Everything a deck names or once named. */
-  private namedBy(deck: string | undefined): Set<string> {
-    if (!deck) return new Set();
-    const rows = this.q(`SELECT what FROM deck_names WHERE deck = ?`).all(deck) as { what: string }[];
-    return new Set(rows.map((r) => r.what));
   }
 
   /** Media in sight, itself or in an older version of a deck in sight. Deleted media counts as what it was. */
   private mayNameMedia(v: Viewer, id: string): boolean {
     return (
       !!levelOf(v, this.grants('media', id) ?? this.goneGrants('media', id)) ||
-      this.decksNaming(id, false).some((d) => this.level(v, 'presentation', d))
+      this.names.decksNaming(id, false).some((d) => this.level(v, 'presentation', d))
     );
   }
 
   /** Those of these files that this viewer may not name in this deck (`mayNotName`, for a save's slide files). */
   mayNotOpen(v: Viewer, files: readonly string[], deck?: string): string[] {
     if (v.kind === 'all' || !files.length) return [];
-    const had = this.namedBy(deck);
+    const had = this.names.namedBy(deck);
     return [...new Set(files)].filter((h) => !had.has(h) && !this.mayOpenFile(v, h));
   }
 
@@ -1405,28 +1150,22 @@ export class AccessStore {
 
   /** Someone sent this file: they have it, so they may name and open it. */
   uploaded(v: Viewer, hash: string, now = Date.now()): void {
-    if (v.kind !== 'person' && v.kind !== 'pin') return;
-    if (this.uploads.size >= UPLOADS_MAX) {
-      for (const [k, at] of this.uploads) if (now - at > UPLOAD_MS) this.uploads.delete(k);
-      if (this.uploads.size >= UPLOADS_MAX) this.uploads.delete(this.uploads.keys().next().value!);
-    }
-    this.uploads.set(`${v.kind === 'person' ? v.id : ''}:${hash}`, now);
+    this.names.uploaded(v, hash, now);
   }
 
   /** May this viewer open a content file? Only when something they may see names it, or they sent it themselves. */
   mayOpenFile(v: Viewer, hash: string, now = Date.now()): boolean {
     if (v.kind === 'all') return true;
     if (v.kind === 'none') return false;
-    const sent = this.uploads.get(`${v.kind === 'person' ? v.id : ''}:${hash}`);
-    if (sent !== undefined && now - sent < UPLOAD_MS) return true;
-    const fonts = this.fonts();
+    if (this.names.sent(v, hash, now)) return true;
+    const fonts = this.names.fonts();
     if (fonts.all.has(hash)) return true;
-    for (const m of this.filesOfMedia().get(hash) ?? []) {
+    for (const m of this.names.filesOfMedia().get(hash) ?? []) {
       if (this.level(v, 'media', m)) return true;
       // An older version of a deck shows media it no longer names.
-      for (const d of this.decksNaming(m, false)) if (this.level(v, 'presentation', d)) return true;
+      for (const d of this.names.decksNaming(m, false)) if (this.level(v, 'presentation', d)) return true;
     }
-    const decks = new Set([...(fonts.decks.get(hash) ?? []), ...this.decksNaming(hash, false)]);
+    const decks = new Set([...(fonts.decks.get(hash) ?? []), ...this.names.decksNaming(hash, false)]);
     // Older versions too, also those saved before names were recorded: `file_refs` has every version's slide files, but
     // not the pages of their heads.
     for (const r of this.q(
@@ -1439,56 +1178,9 @@ export class AccessStore {
     return false;
   }
 
-  /** Media or fonts changed: what files they have is read again, when it is next asked (the change may be undone). */
+  /** Media or fonts changed (`AccessNames.forget`). */
   forgetFiles(kind: 'media' | 'font', id?: string): void {
-    if (kind === 'font') this.fontFiles = undefined;
-    else if (id === undefined) this.mediaFiles = undefined;
-    else if (this.on) this.mediaChanged.add(id);
-  }
-
-  private filesOfMedia(): Map<string, Set<string>> {
-    const known = (this.mediaFiles ??= { of: new Map(), by: new Map() });
-    const { of, by } = known;
-    const read = (id: string, json: string | undefined) => {
-      for (const h of by.get(id) ?? []) of.get(h)?.delete(id);
-      const files = json === undefined ? [] : [...stringsIn(json)].filter((x) => HEX64.test(x));
-      if (files.length) by.set(id, files);
-      else by.delete(id);
-      for (const h of files) {
-        const s = of.get(h);
-        if (s) s.add(id);
-        else of.set(h, new Set([id]));
-      }
-    };
-    if (!by.size)
-      for (const r of this.q(`SELECT id, json FROM media`).all() as { id: string; json: string }[])
-        read(r.id, r.json);
-    else
-      for (const id of this.mediaChanged)
-        read(
-          id,
-          (this.q(`SELECT json FROM media WHERE id = ?`).get(id) as { json: string } | undefined)?.json,
-        );
-    // Inside a transaction what was read may still be undone: it is read once more after it.
-    if (!this.db.inTransaction) this.mediaChanged.clear();
-    return of;
-  }
-
-  private fonts(): { all: Set<string>; decks: Map<string, Set<string>> } {
-    if (this.fontFiles) return this.fontFiles;
-    const all = new Set<string>();
-    const decks = new Map<string, Set<string>>();
-    const hashes = (json: string) => [...stringsIn(json)].filter((x) => HEX64.test(x));
-    for (const t of ['fonts', 'stand_in_fonts'])
-      for (const r of this.q(`SELECT json FROM ${t}`).all() as { json: string }[])
-        for (const h of hashes(r.json)) all.add(h);
-    for (const r of this.q(`SELECT presentation_id AS d, json FROM deck_fonts`).all() as {
-      d: string;
-      json: string;
-    }[])
-      for (const h of hashes(r.json)) decks.set(h, (decks.get(h) ?? new Set()).add(r.d));
-    this.fontFiles = { all, decks };
-    return this.fontFiles;
+    this.names.forget(kind, id, this.on);
   }
 
   // ---- the start of the library ----

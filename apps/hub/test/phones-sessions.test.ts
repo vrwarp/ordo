@@ -7,10 +7,11 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import pino from 'pino';
-import { Auth, capAtLeast, readCap, SESSION_MS, sha256 } from '../src/auth.ts';
+import { Auth, capAtLeast, readCap, SESSION_MS } from '../src/auth.ts';
 import { MIGRATIONS, migrate, openDb } from '../src/db.ts';
 import { client, EDIT_PIN, login, OPERATE_PIN, startHub, type TestHub, tempDir } from './helpers.ts';
 import { refusal } from './phones-helpers.ts';
+import { sha256 } from '../src/secrets.ts';
 
 const pinPost = (base: string, body: unknown, headers: Record<string, string> = {}) =>
   fetch(`${base}/api/v1/auth/pin`, {

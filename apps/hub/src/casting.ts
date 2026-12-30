@@ -5,7 +5,6 @@
  * show, which the laptop hands it over the Cast connection and which ends with the show. Everything is in memory: a hub
  * that restarts forgets the passes, and the laptop asks for a new one.
  */
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   type FileRef,
   type Font,
@@ -19,6 +18,7 @@ import type { Viewer } from './access.ts';
 import { HttpError, notFound } from './errors.ts';
 import type { Library } from './library.ts';
 import { type CleanDeck, cleanDeck } from './sharing.ts';
+import { digest, isSecret, newSecret } from './secrets.ts';
 
 /** A pass that nobody sends pictures for ends after this long: a show may stay on one slide through a long sermon. */
 const TTL_MS = 12 * 60 * 60_000;
@@ -53,7 +53,6 @@ type Pass = {
   pictures: Map<string, Picture>;
 };
 
-const sha256 = (s: string) => createHash('sha256').update(s).digest();
 const ended = () => new HttpError(404, 'cast_ended', 'This show has ended.');
 
 /** What the bytes are, whatever the request says. */
@@ -86,19 +85,15 @@ export class Casting {
   create(deckId: string, from: number, who = ''): CastPass {
     this.prune();
     while (this.passes.size >= PASSES_MAX) this.passes.delete(this.passes.keys().next().value!);
-    const [id, secret, key] = [16, 32, 32].map((n) => randomBytes(n).toString('base64url')) as [
-      string,
-      string,
-      string,
-    ];
+    const [id, secret, key] = [16, 32, 32].map((n) => newSecret(n)) as [string, string, string];
     this.passes.set(id, {
       deckId,
       who,
       loops: new Set(),
       from,
       decks: new Map(),
-      secret: sha256(secret),
-      key: sha256(key),
+      secret: digest(secret),
+      key: digest(key),
       until: this.now() + TTL_MS,
       pictures: new Map(),
     });
@@ -127,7 +122,7 @@ export class Casting {
   private open(id: string, given: string | undefined, as: 'secret' | 'key'): Pass {
     this.prune();
     const p = this.passes.get(id);
-    if (!p || !given || given.length > 200 || !timingSafeEqual(sha256(given), p[as])) throw ended();
+    if (!p || !given || given.length > 200 || !isSecret(given, p[as])) throw ended();
     if (!this.stands(p)) {
       this.passes.delete(id);
       throw ended();

@@ -1,6 +1,7 @@
 // Bundle the hub into dist/main.js (Node 22 ESM). Native modules stay external and are installed
 // next to the bundle in the Docker image.
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -85,6 +86,12 @@ for (const part of ['slides', 'gpu-venue'])
     logLevel: 'info',
   });
 // The font files that come with the hub and their licences (src/fonts/included.ts reads them next to the bundle).
+// The emoji for TVs, and what cuts them (src/fonts/emoji.ts).
+cpSync(join(here, 'assets/emoji'), join(here, 'dist/emoji'), { recursive: true });
+cpSync(
+  createRequire(import.meta.url).resolve('harfbuzzjs/hb-subset.wasm'),
+  join(here, 'dist/emoji/hb-subset.wasm'),
+);
 cpSync(join(here, 'assets/match-fonts'), join(here, 'dist/match-fonts'), { recursive: true });
 // The Bible that comes with ordo (design/33 §6; src/webProtestant.ts).
 cpSync(join(here, 'assets/bible'), join(here, 'dist/bible'), { recursive: true });

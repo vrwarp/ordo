@@ -314,5 +314,10 @@ describe('over the network', () => {
 
     const fonts = (await (await tv(`/fonts?rev=${three.rev}`)).json()) as { file: { hash: string } }[];
     for (const f of fonts.slice(0, 2)) expect((await tv(`/files/${f.file.hash}`)).status).toBe(200);
+
+    const emoji = await tv(`/emoji?of=${encodeURIComponent('🥳')}`);
+    expect([emoji.status, emoji.headers.get('content-type')]).toEqual([200, 'font/ttf']);
+    expect((await tv('/emoji')).status).toBe(400);
+    expect((await fetch(`${hub.url}/api/v1/cast/none/emoji?of=x`)).status).toBe(404);
   });
 });

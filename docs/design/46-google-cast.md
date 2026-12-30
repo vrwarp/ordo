@@ -153,6 +153,10 @@ The budget is a class of its own without a browser in it, so that its rules are 
   that the deck keeps it in a file of its own the laptop draws without asking.
   Other letters set apart the TV draws: Chrome 90 has no `letterSpacing`, so `apps/cast/src/spacing.ts` places them one by one. In a
   desktop Chrome 90 the space added is that of today's Chrome, with the same kerning. It is also how imported PowerPoint text keeps "fi" two letters.
+- **Emoji.** The Ultra showed 🥳 as a box. The TV asks the hub for a font of the emoji on the slide (`apps/hub/src/fonts/emoji.ts`), a kilobyte or
+  two for each, cut from Twemoji: its colours are in a form that Chrome 90 draws. It holds those of the slides so far, up to 300 characters. They look
+  different from the laptop's, whose emoji are its system's. A sign that is text by itself (✝, ©) stays with the deck's fonts, and an emoji newer than Unicode 15 shows as nothing or a box.
+  Where one of the deck's fonts has a sign itself, Chrome 90 takes that also for the emoji: with Inter ❤️ is a heart in the colour of the words.
 - **What a video on a slide has besides its place**: crop, mask and mirroring. One thing plays at a time: the slide's own video, else its sound, else the moving background.
 
 ## 9. The pass
@@ -165,7 +169,7 @@ The TV has no sign-in. `POST /presentations/:id/cast` asks for a pass for one de
   scripts cannot read, for that pass's addresses only. With it the TV reads this deck's slides without notes, its fonts, the
   pictures left for it, and the videos and sounds it plays; no other file, and no original.
 
-What the TV reads: `GET /cast/:id/slides/:slide?rev=`, `/fonts?rev=`, `/pictures/:name`, `/loops/:name` and `/files/:hash`. The laptop names the version
+What the TV reads: `GET /cast/:id/slides/:slide?rev=`, `/fonts?rev=`, `/emoji?of=`, `/pictures/:name`, `/loops/:name` and `/files/:hash`. The laptop names the version
 of the deck its show has when it asks for the pass; the TV reads that one and newer ones, no older. The slides are cleaned by the
 code that cleans a shared deck.
 

@@ -502,7 +502,9 @@ describe('what arrives behind the front door', () => {
         { method: 'POST', headers: { cookie: c.cookie, 'x-ordo': '1' } },
         (res) => {
           res.resume();
-          resolve(res.statusCode!);
+          // The answer comes before the body is through. The hub closed under the rest of it is, in Node, a write error
+          // with no listener for a moment (`responseKeepAlive` in _http_client): so not before the request has ended.
+          r.on('close', () => resolve(res.statusCode!));
         },
       );
       r.on('error', reject);

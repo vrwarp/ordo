@@ -5,11 +5,11 @@
  * Nothing here knows people: `finish` ends with the Google account (`GoogleAccount`), and `People.enter` decides whether it
  * gets in.
  */
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { API_PREFIX, OrdoApp, SessionCap, type SigninError } from '@ordo/protocol';
 import { z } from 'zod';
 import type { FetchLike, GoogleConfig } from './config.ts';
 import { googleReturnAddress, hostnameOf, networkOf, ROLE_HOST } from './net.ts';
+import { digest, isSecret, newSecret } from './secrets.ts';
 
 /** How long a sign-in may take, from the button to coming back. */
 export const FLOW_MS = 10 * 60_000;
@@ -126,11 +126,7 @@ export function readFlow(cookie: string | undefined, now = Date.now()): Flow | u
   }
 }
 
-const random = () => randomBytes(32).toString('base64url');
-const sameText = (a: string, b: string) => {
-  const h = (s: string) => createHash('sha256').update(s).digest();
-  return timingSafeEqual(h(a), h(b));
-};
+const sameText = (a: string, b: string) => isSecret(a, digest(b));
 
 /** Is an address Google sent the browser back to the end of this sign-in? */
 export const fitsFlow = (f: Flow, state: unknown): boolean =>
@@ -269,8 +265,8 @@ export class GoogleSignin {
     host: string,
     now = Date.now(),
   ): { flow: Flow; url: string } {
-    const state = `${random()}${o.app === 'decks' ? DECKS_STATE : ''}`;
-    const flow: Flow = { state, nonce: random(), verifier: random(), at: now, ...o };
+    const state = `${newSecret()}${o.app === 'decks' ? DECKS_STATE : ''}`;
+    const flow: Flow = { state, nonce: newSecret(), verifier: newSecret(), at: now, ...o };
     const url = new URL(this.google.authorize);
     for (const [k, v] of Object.entries({
       client_id: this.google.clientId,
@@ -279,7 +275,7 @@ export class GoogleSignin {
       scope: 'openid email profile',
       state: flow.state,
       nonce: flow.nonce,
-      code_challenge: createHash('sha256').update(flow.verifier).digest('base64url'),
+      code_challenge: digest(flow.verifier).toString('base64url'),
       code_challenge_method: 'S256',
       // The wrong Google account is the commonest failure, so it always asks which one.
       prompt: 'select_account',

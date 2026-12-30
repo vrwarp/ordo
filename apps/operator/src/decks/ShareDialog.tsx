@@ -496,6 +496,7 @@ export function Finder(props: {
               aria-selected={i === at}
               className={i === at ? 'at' : ''}
               tabIndex={-1}
+              onMouseEnter={() => setAt(i)}
               onClick={() => pick(t)}
             >
               <Icon name={t.with.kind === 'team' ? 'users' : 'user'} size={18} />
