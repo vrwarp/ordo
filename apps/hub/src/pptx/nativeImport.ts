@@ -357,14 +357,14 @@ export class NativeImport {
     embedded?: string[],
   ): Promise<NativeBuild | undefined> {
     const { ctx } = this.run;
-    const sf = this.run.deps.lib.getFile(sceneHash);
+    const sf = this.run.deps.lib.files.getFile(sceneHash);
     if (!sf) return undefined;
     // Rule H: the scripts this hub measures table cells in with a face only its computer has (the faces it
     // resolved at start, awaited, and the library's list; no deck read): the pool task refuses a scene with a
     // table cell in one of them.
     const only = systemOnlyScripts(
       (await this.run.deps.systemFaces?.ready) ?? [],
-      this.run.deps.lib.libraryFonts(),
+      this.run.deps.lib.fonts.libraryFonts(),
     );
     this.run.checkCancelled();
     let checked: ClientSceneTaskOutput;
@@ -610,7 +610,7 @@ export class NativeImport {
       scan,
       hasAlpha: (id) => !!deps.lib.media.get(id)?.hasAlpha,
       clipIds: this.files.clipIds,
-      libraryFamilies: [...deps.lib.libraryFonts(), ...this.faces.scoped].map((f) => f.family),
+      libraryFamilies: [...deps.lib.fonts.libraryFonts(), ...this.faces.scoped].map((f) => f.family),
     });
     return {
       ...built,

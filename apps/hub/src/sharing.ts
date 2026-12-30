@@ -197,9 +197,11 @@ export function cleanDeck(lib: Library, p: Presentation, o: { notes: boolean; bu
     if (head) for (const r of pages.all(head) as { page: string }[]) files.set(r.page, undefined);
   }
   const lower = json.toLowerCase();
-  const fonts = visibleFonts([...lib.libraryFonts(), ...lib.scopedFonts(p.id), ...lib.standInFonts()]).filter(
-    (f) => f.source === 'bundled' || lower.includes(JSON.stringify(f.family.toLowerCase())),
-  );
+  const fonts = visibleFonts([
+    ...lib.fonts.libraryFonts(),
+    ...lib.fonts.scopedFonts(p.id),
+    ...lib.fonts.standInFonts(),
+  ]).filter((f) => f.source === 'bundled' || lower.includes(JSON.stringify(f.family.toLowerCase())));
   for (const f of fonts) files.set(f.file.hash, f.file);
   return { slides, json, fonts, files };
 }
@@ -479,7 +481,7 @@ export class Sharing {
   file(l: DeckLink & { deck: string }, name: string): FileRef | undefined {
     this.paceRead(l.id, 'file');
     const v = this.viewOf(l);
-    return v.files.has(name) ? this.lib.getFile(name) : undefined;
+    return v.files.has(name) ? this.lib.files.getFile(name) : undefined;
   }
 
   private viewOf(l: DeckLink & { deck: string }): View {

@@ -51,7 +51,7 @@ import {
   type LiveSettings,
   type LiveSource,
   type RawBundle,
-} from './live.ts';
+} from './livesource.ts';
 
 export type { GoLiveBundle };
 

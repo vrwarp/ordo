@@ -186,7 +186,7 @@ maybe("the native import draws pictures of many-point shapes with the hub's own 
   }, 240_000);
 
   it('M-SR8 words arm: the words of six text-bearing shapes drawn into a picture reach artText, the cue label, the Stage and search (Q68)', async () => {
-    const family = hub.lib.listFonts().find((f) => f.family === 'Inter')?.family;
+    const family = hub.lib.fonts.listFonts().find((f) => f.family === 'Inter')?.family;
     expect(family, 'the hub library holds Inter (the bundled default)').toBeDefined();
     const WORDS = ['Mercy', 'Grace', 'Peace', 'Hope', 'Faith', 'Love'];
     const six = WORDS.map((w, k) =>

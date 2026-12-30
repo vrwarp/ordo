@@ -14,7 +14,8 @@ import {
 import { liveState, media, slideLive } from '../../../packages/renderer/src/fixtures.test-util.ts';
 import type { LinkToMain, MediaCommand } from './host-protocol.ts';
 import { REFRESH_FADE_MS } from './late.ts';
-import { LinkCore, type SlotMirror } from './link-core.ts';
+import { LinkCore } from './link-core.ts';
+import type { SlotMirror } from './link/media-transport.ts';
 import { MemoryStreamStore } from './opfs.ts';
 
 /**
@@ -94,7 +95,7 @@ function setup(o: { pictures?: boolean } = {}) {
         ? [m.job as Extract<AssetJob, { kind: 'slide' }>]
         : [],
     );
-  const slots = (core as unknown as { slots: SlotMirror[] }).slots;
+  const slots = (core as unknown as { media: { slots: SlotMirror[] } }).media.slots;
   const state = async (s: LiveState) => {
     hub.emit('state', { t: 'live.state', v: 1, seq: s.seq, state: s });
     await tick();
@@ -306,7 +307,7 @@ describe('link worker: a clip playing inside its slide', () => {
     await tick();
     expect(t.cmds('load').filter((c) => c.key === first.key)).toHaveLength(1);
     expect(t.slideJobs(cueOf('c1'))).toHaveLength(1);
-    (t.core as unknown as { errors: Map<string, unknown> }).errors.delete(first.key);
+    (t.core as unknown as { failures: { errors: Map<string, unknown> } }).failures.errors.delete(first.key);
     t.core.sync();
     await tick();
     const again = t.cmds('load').filter((c) => c.key === first.key);

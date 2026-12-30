@@ -17,7 +17,7 @@ afterEach(async () => {
 
 function font(h: TestHub, family: string, weight: number, mark: string, scope?: string): Font {
   const hash = mark.repeat(64);
-  const f = h.lib.upsertFont({
+  const f = h.lib.fonts.upsertFont({
     family,
     weight,
     style: 'normal',
@@ -77,8 +77,8 @@ describe('ORDO_EMBEDDED_FONTS hides deck-embedded faces everywhere when off (B3 
       expect(files.has(own700.file.hash)).toBe(on);
       expect(files.has(foreign.file.hash)).toBe(false);
       // The rows stay either way.
-      expect(hub.lib.scopedFonts(p.id)).toHaveLength(1);
-      expect(hub.lib.scopedFonts(other.id)).toHaveLength(1);
+      expect(hub.lib.fonts.scopedFonts(p.id)).toHaveLength(1);
+      expect(hub.lib.fonts.scopedFonts(other.id)).toHaveLength(1);
     });
   }
 });

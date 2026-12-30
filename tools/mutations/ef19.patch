@@ -5,12 +5,12 @@ Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -715,7 +715,7 @@
+@@ -610,7 +610,7 @@
          // Q143: the warm SILENT limit scales with this window's pixels (400 ms at 3840x2160).
          silentMs: silentLimitMs(this.width, this.height),
          // Q145: so does the fresh grace (1600 ms at 3840x2160).
 -        freshMs: freshSilentLimitMs(this.width, this.height),
 +        freshMs: freshSilentLimitMs(1920, 1080),
        });
-       if (this.assetPort) this.pictures.onAssetGen(this.gens.asset);
+       if (this.ports.asset) this.pictures.onAssetGen(this.ports.gens.asset);
      }

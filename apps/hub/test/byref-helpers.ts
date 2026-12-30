@@ -7,7 +7,7 @@ import { lyricSlide, newId } from '@ordo/domain';
 import { APP_VERSION } from '@ordo/protocol';
 import { vi } from 'vitest';
 import WebSocket from 'ws';
-import type { LiveSource, RawBundle } from '../src/live.ts';
+import type { LiveSource, RawBundle } from '../src/livesource.ts';
 import { login, OPERATE_PIN, sleep, startHub, type TestHub } from './helpers.ts';
 
 const enc = new TextEncoder();

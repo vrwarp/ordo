@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { liveState, slideLive } from '../../../packages/renderer/src/fixtures.test-util.ts';
 import type { OutputConfigRes } from '@ordo/protocol';
 import type { HostStatus, LinkToMain, SlotStatus } from './host-protocol.ts';
-import { FLIP_QUIET_MS, LinkCore } from './link-core.ts';
+import { LinkCore } from './link-core.ts';
+import { FLIP_QUIET_MS } from './link/late-units.ts';
 import { LATE_HOLD_MS } from './late.ts';
 import { monoNow } from './picture-contract.ts';
 import { MemoryStreamStore } from './opfs.ts';
@@ -397,8 +398,10 @@ describe('link worker core', () => {
     await t.core.start();
     t.hub.emit('state', stateMsg(slideLive(0)));
     const c = t.core as unknown as {
-      renderStartedAt: number;
-      presentedSeen: { at: number; rafAt: number; count: number };
+      renderer: {
+        renderStartedAt: number;
+        presentedSeen: { at: number; rafAt: number; count: number };
+      };
       compositor: string;
       checkRenderer(): void;
       onRender(m: unknown): void;
@@ -407,10 +410,10 @@ describe('link worker core', () => {
     c.host = hostStatus();
     c.compositor = '2d';
     const stuck = () => {
-      c.renderStartedAt = Date.now() - 20_000;
-      c.presentedSeen.at = Date.now() - 5000;
-      c.presentedSeen.rafAt = Date.now();
-      c.presentedSeen.count = 0;
+      c.renderer.renderStartedAt = Date.now() - 20_000;
+      c.renderer.presentedSeen.at = Date.now() - 5000;
+      c.renderer.presentedSeen.rafAt = Date.now();
+      c.renderer.presentedSeen.count = 0;
     };
     c.onRender({ t: 'lost', reason: 'test' });
     stuck();
@@ -436,8 +439,10 @@ describe('link worker core', () => {
     await t.core.start();
     t.hub.emit('state', stateMsg(slideLive(0)));
     const c = t.core as unknown as {
-      renderStartedAt: number;
-      presentedSeen: { at: number; rafAt: number; count: number };
+      renderer: {
+        renderStartedAt: number;
+        presentedSeen: { at: number; rafAt: number; count: number };
+      };
       compositor: string;
       checkRenderer(): void;
       onRender(m: unknown): void;
@@ -449,14 +454,14 @@ describe('link worker core', () => {
     const clock = vi.spyOn(Date, 'now');
     const at = (ms: number) => {
       clock.mockReturnValue(t0 + ms);
-      c.presentedSeen.rafAt = t0 + ms; // the page keeps painting (the hold, the last frame)
+      c.renderer.presentedSeen.rafAt = t0 + ms; // the page keeps painting (the hold, the last frame)
     };
     const telemetry = (presented: number) =>
       c.onRender({ t: 'telemetry', tel: { ...EMPTY_TELEMETRY, presented, compositor: '2d' } });
     const acted = () => t.posts.filter((p) => p.t === 'restartWorker' || p.t === 'reload');
     try {
       // Started long ago, presenting and talking until t0, then killed: nothing more from it.
-      c.renderStartedAt = t0 - 60_000;
+      c.renderer.renderStartedAt = t0 - 60_000;
       at(0);
       telemetry(500);
       c.checkRenderer();
@@ -468,7 +473,7 @@ describe('link worker core', () => {
       // Killed again within two minutes after the supervisor's restart (a new renderer, its grace over).
       t.core.onPorts(new MessageChannel().port1, t.asset.port1, { link: 0, render: 1, asset: 0 });
       at(30_000);
-      c.renderStartedAt = t0 + 15_000;
+      c.renderer.renderStartedAt = t0 + 15_000;
       telemetry(80);
       c.checkRenderer();
       for (const ms of [31_000, 32_000, 33_000, 33_500, 34_000, 35_000]) {
@@ -489,10 +494,10 @@ describe('link worker core', () => {
       const d = u.core as unknown as typeof c;
       d.host = hostStatus();
       d.compositor = '2d';
-      d.renderStartedAt = t0 - 60_000;
+      d.renderer.renderStartedAt = t0 - 60_000;
       const atU = (ms: number) => {
         clock.mockReturnValue(t0 + ms);
-        d.presentedSeen.rafAt = t0 + ms;
+        d.renderer.presentedSeen.rafAt = t0 + ms;
       };
       atU(0);
       d.onRender({ t: 'telemetry', tel: { ...EMPTY_TELEMETRY, presented: 7, compositor: '2d' } });
@@ -521,8 +526,10 @@ describe('link worker core', () => {
     await t.core.start();
     t.hub.emit('state', stateMsg(slideLive(0)));
     const c = t.core as unknown as {
-      renderStartedAt: number;
-      presentedSeen: { at: number; rafAt: number; count: number };
+      renderer: {
+        renderStartedAt: number;
+        presentedSeen: { at: number; rafAt: number; count: number };
+      };
       compositor: string;
       checkRenderer(): void;
       onRender(m: unknown): void;
@@ -534,7 +541,7 @@ describe('link worker core', () => {
     const clock = vi.spyOn(Date, 'now');
     const at = (ms: number) => {
       clock.mockReturnValue(t0 + ms);
-      c.presentedSeen.rafAt = t0 + ms; // the page paints (after the resume: its first rAF ticks)
+      c.renderer.presentedSeen.rafAt = t0 + ms; // the page paints (after the resume: its first rAF ticks)
     };
     let presented = 500;
     const telemetry = (more = true) =>
@@ -544,7 +551,7 @@ describe('link worker core', () => {
       });
     const acted = () => t.posts.filter((p) => p.t === 'restartWorker' || p.t === 'reload');
     try {
-      c.renderStartedAt = t0 - 60_000;
+      c.renderer.renderStartedAt = t0 - 60_000;
       for (const ms of [0, 1000, 2000]) {
         at(ms);
         telemetry();
@@ -614,8 +621,10 @@ describe('link worker core', () => {
     await t.core.start();
     t.hub.emit('state', stateMsg(slideLive(0)));
     const c = t.core as unknown as {
-      renderStartedAt: number;
-      presentedSeen: { at: number; rafAt: number; count: number };
+      renderer: {
+        renderStartedAt: number;
+        presentedSeen: { at: number; rafAt: number; count: number };
+      };
       compositor: string;
       checkRenderer(): void;
       onRender(m: unknown): void;
@@ -628,7 +637,7 @@ describe('link worker core', () => {
     const now = (ms: number) => clock.mockReturnValue(t0 + ms);
     const paints = (ms: number) => {
       now(ms);
-      c.presentedSeen.rafAt = t0 + ms;
+      c.renderer.presentedSeen.rafAt = t0 + ms;
     };
     let presented = 500;
     const telemetry = (more: boolean) =>
@@ -638,7 +647,7 @@ describe('link worker core', () => {
       });
     const acted = () => t.posts.filter((p) => p.t === 'restartWorker' || p.t === 'reload');
     try {
-      c.renderStartedAt = t0 - 60_000;
+      c.renderer.renderStartedAt = t0 - 60_000;
       for (const ms of [0, 1000, 2000]) {
         paints(ms);
         telemetry(true);
@@ -720,27 +729,26 @@ describe('link worker core', () => {
     const files = [{ hash: 'big', bytes: 10, mime: 'video/mp4' }];
     t.hub.emit('state', stateMsg(liveState({ seq: 3, resolved: { ...liveState().resolved!, files } })));
     const c = t.core as unknown as {
-      manifestSig: string;
+      cache: { manifestSig: string; fileFail: Map<string, { n: number; next: number; gaveUp: boolean }> };
       ensureFiles(): void;
-      fileFail: Map<string, { n: number; next: number; gaveUp: boolean }>;
     };
     await tick(30);
     expect(fetches).toBe(1);
     expect(t.core.buildHealth().error).toMatch(/storage full/);
     // A refill before the backoff is due fetches nothing.
-    c.manifestSig = '';
+    c.cache.manifestSig = '';
     c.ensureFiles();
     await tick(30);
     expect(fetches).toBe(1);
     // Due each time: after FILE_ATTEMPTS fills the file is given up on.
     for (let i = 0; i < 6; i++) {
-      for (const f of c.fileFail.values()) f.next = 0;
-      c.manifestSig = '';
+      for (const f of c.cache.fileFail.values()) f.next = 0;
+      c.cache.manifestSig = '';
       c.ensureFiles();
       await tick(30);
     }
     expect(fetches).toBe(4);
-    expect(c.fileFail.get('big')?.gaveUp).toBe(true);
+    expect(c.cache.fileFail.get('big')?.gaveUp).toBe(true);
     expect(t.core.buildHealth().error).toMatch(/storage full: 1 file not saved on this computer \(gave up\)/);
     t.close();
   });
@@ -821,12 +829,11 @@ describe('link worker core', () => {
     // The file arrives with the next fill: the same key is planned again as a refresh (no flip).
     online = true;
     const c = t.core as unknown as {
-      manifestSig: string;
+      cache: { manifestSig: string; fileFail: Map<string, { next: number }> };
       ensureFiles(): void;
-      fileFail: Map<string, { next: number }>;
     };
-    for (const f of c.fileFail.values()) f.next = 0;
-    c.manifestSig = '';
+    for (const f of c.cache.fileFail.values()) f.next = 0;
+    c.cache.manifestSig = '';
     c.ensureFiles();
     await tick(60);
     const again = t.toAsset.find((m) => m.t === 'job' && m.job.kind === 'slide' && m.job.key === key);
@@ -969,8 +976,8 @@ describe('link worker core', () => {
       failed: ['Open Sans 400: file unavailable'],
     } satisfies FromAsset);
     await tick(20);
-    const c = t.core as unknown as { manifestSig: string; ensureFiles(): void };
-    c.manifestSig = '';
+    const c = t.core as unknown as { cache: { manifestSig: string }; ensureFiles(): void };
+    c.cache.manifestSig = '';
     c.ensureFiles();
     await tick(60);
     expect(fontsMsgs()).toBe(2);
@@ -991,24 +998,26 @@ describe('link worker core', () => {
     await tick(30);
     expect(fetches).toBe(1);
     const c = t.core as unknown as {
-      manifestSig: string;
+      cache: {
+        manifestSig: string;
+        fileFail: Map<string, { n: number; next: number; reason: string; gaveUp: boolean }>;
+      };
       ensureFiles(): void;
-      fileFail: Map<string, { n: number; next: number; reason: string; gaveUp: boolean }>;
     };
-    expect(c.fileFail.get('gone')).toMatchObject({ reason: 'missing', gaveUp: false });
-    expect(c.fileFail.get('gone')!.next - Date.now()).toBeGreaterThan(50_000);
+    expect(c.cache.fileFail.get('gone')).toMatchObject({ reason: 'missing', gaveUp: false });
+    expect(c.cache.fileFail.get('gone')!.next - Date.now()).toBeGreaterThan(50_000);
     expect(t.core.buildHealth().error).toMatch(/1 file missing on the hub/);
     // Not fetched again before the backoff; once due, fetched again with a doubled backoff; one log line.
-    c.manifestSig = '';
+    c.cache.manifestSig = '';
     c.ensureFiles();
     await tick(30);
     expect(fetches).toBe(1);
-    for (const f of c.fileFail.values()) f.next = 0;
-    c.manifestSig = '';
+    for (const f of c.cache.fileFail.values()) f.next = 0;
+    c.cache.manifestSig = '';
     c.ensureFiles();
     await tick(30);
     expect(fetches).toBe(2);
-    expect(c.fileFail.get('gone')!.next - Date.now()).toBeGreaterThan(100_000);
+    expect(c.cache.fileFail.get('gone')!.next - Date.now()).toBeGreaterThan(100_000);
     expect(t.core.buildHealth().recentLog!.filter((l) => /missing on the hub/.test(l))).toHaveLength(1);
     t.close();
   });
@@ -1030,23 +1039,23 @@ describe('link worker core', () => {
       } satisfies FromAsset);
       await tick(5);
     }
-    const c = t.core as unknown as { errors: Map<string, { until: number }> };
-    expect(c.errors.get(key)!.until - Date.now()).toBeGreaterThan(59_000);
+    const c = t.core as unknown as { failures: { errors: Map<string, { until: number }> } };
+    expect(c.failures.errors.get(key)!.until - Date.now()).toBeGreaterThan(59_000);
     expect((t.core.introspect() as { quarantined: string[] }).quarantined).toEqual([]);
     expect(t.core.buildHealth().recentLog!.filter((l) => /missing on the hub/.test(l))).toHaveLength(1);
     // A video the fill found missing is not loaded into a media element (no format-error flood).
     const u = setup();
     await u.core.start();
     const cu = u.core as unknown as {
-      errors: Map<string, { error: string }>;
-      fileFail: Map<string, { n: number; next: number; reason: string; gaveUp: boolean }>;
+      failures: { errors: Map<string, { error: string }> };
+      cache: { fileFail: Map<string, { n: number; next: number; reason: string; gaveUp: boolean }> };
     };
-    cu.fileFail.set('d2', { n: 1, next: Date.now() + 60_000, reason: 'missing', gaveUp: false });
+    cu.cache.fileFail.set('d2', { n: 1, next: Date.now() + 60_000, reason: 'missing', gaveUp: false });
     u.hub.emit('state', stateMsg(videoLive(Date.now())));
     await tick(20);
     expect(u.posts.some((p) => p.t === 'media' && p.cmd.k === 'load')).toBe(false);
     const mdKey = (u.core.introspect() as { keys: { live: { media: string } } }).keys.live.media;
-    expect(cu.errors.get(mdKey)?.error).toMatch(/missing on the hub/);
+    expect(cu.failures.errors.get(mdKey)?.error).toMatch(/missing on the hub/);
     t.close();
     u.close();
   });
@@ -1058,19 +1067,21 @@ describe('link worker core', () => {
     t.hub.emit('state', stateMsg(liveState({ seq: 3, resolved: { ...liveState().resolved!, files } })));
     await tick(30);
     const c = t.core as unknown as {
-      noteFillOutcome(
-        tried: unknown[],
-        failures: Record<string, string>,
-        mismatched: Record<string, number>,
-      ): void;
-      fileFail: Map<string, { n: number; next: number; reason: string; gaveUp: boolean }>;
+      cache: {
+        noteFillOutcome(
+          tried: unknown[],
+          failures: Record<string, string>,
+          mismatched: Record<string, number>,
+        ): void;
+        fileFail: Map<string, { n: number; next: number; reason: string; gaveUp: boolean }>;
+      };
     };
-    c.noteFillOutcome(files, { empty: 'size' }, {});
-    expect(c.fileFail.get('empty')).toMatchObject({ reason: 'size', n: 1, gaveUp: false });
-    expect(c.fileFail.get('empty')!.next - Date.now()).toBeGreaterThan(5000);
+    c.cache.noteFillOutcome(files, { empty: 'size' }, {});
+    expect(c.cache.fileFail.get('empty')).toMatchObject({ reason: 'size', n: 1, gaveUp: false });
+    expect(c.cache.fileFail.get('empty')!.next - Date.now()).toBeGreaterThan(5000);
     expect(t.core.buildHealth().error).toMatch(/1 file empty on the hub/);
-    for (let i = 0; i < 3; i++) c.noteFillOutcome(files, { empty: 'size' }, {});
-    expect(c.fileFail.get('empty')!.gaveUp).toBe(true);
+    for (let i = 0; i < 3; i++) c.cache.noteFillOutcome(files, { empty: 'size' }, {});
+    expect(c.cache.fileFail.get('empty')!.gaveUp).toBe(true);
     expect(t.core.buildHealth().error).toMatch(/empty on the hub/);
     t.close();
   });

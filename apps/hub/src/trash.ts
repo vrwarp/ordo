@@ -545,7 +545,7 @@ export function startTrash(ctx: LibraryApiCtx): () => void {
   const services = async () => {
     // JSON files wait for the nightly collection, as ever (collect.ts).
     for (const h of await ctx.lib.services.expire(ctx.cfg.dataDir))
-      if (ctx.lib.getFile(h)?.mime !== 'application/json') await ctx.store.release(h);
+      if (ctx.lib.files.getFile(h)?.mime !== 'application/json') await ctx.store.release(h);
   };
   const run = () => {
     try {

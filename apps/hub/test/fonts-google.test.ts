@@ -106,7 +106,7 @@ describe('Google Fonts subsets', () => {
     hub = await startHub({ fetch: fakeFetch });
     const ed = await login(hub.url, EDIT_PIN);
     // A face from a download made before subsets were kept: the latin part only, without a range.
-    const legacy = hub.lib.upsertFont({
+    const legacy = hub.lib.fonts.upsertFont({
       family: 'Noto Sans KR',
       weight: 400,
       style: 'normal',
@@ -131,6 +131,6 @@ describe('Google Fonts subsets', () => {
     const kept = first.find((f) => f.unicodeRange === 'U+4E00-4EFF')!;
     expect(second.find((f) => f.unicodeRange === 'U+4E00-4EFF')?.id).toBe(kept.id);
     const dropped = first.find((f) => f.unicodeRange === 'U+4F00-4FFF')!;
-    expect(hub.lib.getFile(dropped.file.hash)).toBeUndefined();
+    expect(hub.lib.files.getFile(dropped.file.hash)).toBeUndefined();
   });
 });

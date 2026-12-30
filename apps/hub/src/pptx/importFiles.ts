@@ -134,7 +134,7 @@ export class ImportFiles {
       this.run.ctx.log(`the deck's metafiles could not be read (${logSafe(errorMessage(e), 200)})`);
       return;
     }
-    const fonts = sceneFontFiles(this.run.deps.lib.libraryFonts(), (p) => this.run.deps.store.abs(p));
+    const fonts = sceneFontFiles(this.run.deps.lib.fonts.libraryFonts(), (p) => this.run.deps.store.abs(p));
     const left = new Map<string, number>();
     const start = performance.now();
     for (const [part, file] of files) {

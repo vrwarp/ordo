@@ -31,6 +31,7 @@ on:
       - "e2e/ranktest.ts"
       - "e2e/prerender-seed.ts"
       - "apps/output/src/link-core.ts"
+      - "apps/output/src/link/*.ts"
       - "apps/output/src/link-trace.ts"
       - "apps/output/src/asset.worker.ts"
       - "apps/output/src/asset/*.ts"

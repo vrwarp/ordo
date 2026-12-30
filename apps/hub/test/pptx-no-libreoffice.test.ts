@@ -293,7 +293,7 @@ describe('a hub without LibreOffice (design/27 M9)', () => {
     expect(e.error.code).toBe('libreoffice_unavailable');
     expect(e.error.message).toMatch(/no LibreOffice, so PowerPoint files are imported as editable slides/);
     expect(uploadsLeft()).toEqual([]);
-    expect(hub.lib.getFile(createHash('sha256').update(bytes).digest('hex'))).toBeUndefined();
+    expect(hub.lib.files.getFile(createHash('sha256').update(bytes).digest('hex'))).toBeUndefined();
     // A picture import queued before LibreOffice went away fails in words, never with a tool's output.
     const stored = await hub.store.putBytes(bytes, { ext: 'pptx', mime: 'application/zip' });
     const job = await waitJob(
@@ -358,7 +358,7 @@ describe('a hub without LibreOffice (design/27 M9)', () => {
       expect(m.name).toMatch(/– 1 \(PowerPoint PDF\)$/);
       expect(hub.lib.media.get(refs[3]!)!.name).toMatch(/– 3 \(PowerPoint PDF\)$/);
       // The PDF itself is not kept.
-      expect(hub.lib.getFile(createHash('sha256').update(shownPdf).digest('hex'))).toBeUndefined();
+      expect(hub.lib.files.getFile(createHash('sha256').update(shownPdf).digest('hex'))).toBeUndefined();
       expect(uploadsLeft()).toEqual([]);
 
       // 'Print hidden slides': one page per listed slide, so the hidden slide gets its picture too, and every
@@ -383,7 +383,7 @@ describe('a hub without LibreOffice (design/27 M9)', () => {
       expect(job.error).toBe(
         'The PDF has 5 pages; the presentation shows 3 slides (4 with hidden ones). Export it from PowerPoint again.',
       );
-      expect(hub.lib.getFile(createHash('sha256').update(five).digest('hex'))).toBeUndefined();
+      expect(hub.lib.files.getFile(createHash('sha256').update(five).digest('hex'))).toBeUndefined();
       // Pages not shaped like the slides (4:3 pages for a 16:9 deck: notes pages, handouts) fail too. The
       // MediaBox has the same length, so the PDF's offsets stay right.
       const narrow = Buffer.from(minimalPdf(3).toString('latin1').replaceAll('960 540', '720 540'), 'latin1');
@@ -417,7 +417,7 @@ describe('a hub without LibreOffice (design/27 M9)', () => {
       for (const p of [a, b])
         expect(slidesOf(hub.lib.presentations.must(p.id)).filter((s) => s.pptx?.refMediaId)).toHaveLength(3);
       // Released once the last job that names it is done.
-      expect(hub.lib.getFile(hash)).toBeUndefined();
+      expect(hub.lib.files.getFile(hash)).toBeUndefined();
       expect(uploadsLeft()).toEqual([]);
       neverRan();
     },
@@ -427,7 +427,7 @@ describe('a hub without LibreOffice (design/27 M9)', () => {
   it('a reference PDF is released by a job given up after repeated crashes, never while another job names it', async () => {
     const pdf = minimalPdf(2);
     const ref = await hub.store.putBytes(pdf, { ext: 'pdf', mime: 'application/pdf' });
-    expect(hub.lib.getFile(ref.hash)).toBeDefined();
+    expect(hub.lib.files.getFile(ref.hash)).toBeDefined();
     const now = new Date().toISOString();
     const row = (id: string, state: string) =>
       hub.lib.db
@@ -445,7 +445,7 @@ describe('a hub without LibreOffice (design/27 M9)', () => {
     const other = `other-${Math.random().toString(36).slice(2)}`;
     row(other, 'queued');
     await releaseReferencePdf(hub.imports.pptx.deps, ref.hash, 'self');
-    expect(hub.lib.getFile(ref.hash)).toBeDefined();
+    expect(hub.lib.files.getFile(ref.hash)).toBeDefined();
     hub.lib.db.prepare(`UPDATE jobs SET state = 'failed' WHERE id = ?`).run(other);
     // A job left running by repeated crashes is given up at the next start: its PDF goes with it.
     const crashed = `crashed-${Math.random().toString(36).slice(2)}`;
@@ -456,7 +456,7 @@ describe('a hub without LibreOffice (design/27 M9)', () => {
     await hub.jobs.idle();
     hub.jobs.start(); // the sweep a restart runs
     expect(hub.jobs.get(crashed).state).toBe('failed');
-    await expect.poll(() => hub.lib.getFile(ref.hash), { timeout: 5_000 }).toBeUndefined();
+    await expect.poll(() => hub.lib.files.getFile(ref.hash), { timeout: 5_000 }).toBeUndefined();
   }, 60_000);
 
   it("an upload past a route's own limit is refused in that limit's words", async () => {

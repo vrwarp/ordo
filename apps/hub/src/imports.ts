@@ -515,12 +515,12 @@ export class ImportService {
         say,
       );
       // Once per family, not per slide; nothing is downloaded here, the import card offers it.
-      const matches = result.fonts ? this.lib.drawnFonts() : [];
+      const matches = result.fonts ? this.lib.fonts.drawnFonts() : [];
       const fonts = result.fonts
         ? pro7FontReport({
             fonts: result.fonts,
             presentations: result.presentations,
-            library: this.lib.libraryFonts().map((f) => f.family),
+            library: this.lib.fonts.libraryFonts().map((f) => f.family),
             google: GOOGLE_FONTS.map((f) => f.family),
             matched: (family) => standInNames(matches, family)[0],
           })
@@ -823,7 +823,7 @@ export class ImportService {
     // Page images already stored by an earlier attempt of this job (crash or restart) are reused.
     const done: Record<number, string> = { ...(ctx.payload.done ?? {}) };
     if (Object.keys(done).length) ctx.log(`resuming: ${Object.keys(done).length} page(s) already stored`);
-    const file = this.lib.getFile(hash);
+    const file = this.lib.files.getFile(hash);
     if (!file) throw new Error('The uploaded document is missing');
     const t = this.cfg.timeouts;
     const dir = await this.store.tmpDir();
@@ -994,7 +994,7 @@ export class ImportService {
   makeEditableNative(presentationId: string, slideId: string, by?: string): Job | undefined {
     const p = this.lib.presentations.must(presentationId);
     const fileId = p.source?.kind === 'pptx' ? p.source.fileId : undefined;
-    if (!fileId || !this.lib.getFile(fileId)) return undefined;
+    if (!fileId || !this.lib.files.getFile(fileId)) return undefined;
     const slide = p.sections.flatMap((s) => s.slides).find((sl) => sl.id === slideId);
     if (!slide || !rebuildsFromDeck(slide, fileId)) return undefined;
     return this.pptx.queueReimport(presentationId, fileId, { slideIds: [slideId] }, by, true);

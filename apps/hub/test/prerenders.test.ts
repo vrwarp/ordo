@@ -256,13 +256,13 @@ describe('failures, listing, sharing (PP6-PP8)', () => {
     });
     expect(bad.status).toBe(400);
     const hash = picRows(p.id)[0]!.hash as string;
-    const file = hub!.lib.getFile(hash)!;
+    const file = hub!.lib.files.getFile(hash)!;
     expect(existsSync(join(hub!.dir, file.path))).toBe(true);
     expect((await ed.fetch(`/presentations/${p.id}/prerenders/${key}`, { method: 'DELETE' })).status).toBe(
       204,
     );
     expect(picRows(p.id)).toEqual([]);
-    expect(hub!.lib.getFile(hash)).toBeUndefined();
+    expect(hub!.lib.files.getFile(hash)).toBeUndefined();
     expect(existsSync(join(hub!.dir, file.path))).toBe(false);
     expect((await ed.json<{ failures: unknown[] }>(`/presentations/${p.id}/prerenders`)).failures).toEqual(
       [],
@@ -391,10 +391,10 @@ describe('failures, listing, sharing (PP6-PP8)', () => {
       (hub!.db.prepare(`SELECT COUNT(*) AS n FROM files WHERE hash = ?`).get(hash) as { n: number }).n,
     ).toBe(1);
     await ed.fetch(`/presentations/${p.id}/prerenders/${key}`, { method: 'DELETE' });
-    expect(hub!.lib.getFile(hash)).toBeDefined();
+    expect(hub!.lib.files.getFile(hash)).toBeDefined();
     expect((await ed.fetch(`/files/${hash}`)).status).toBe(200);
     await ed.fetch(`/presentations/${p.id}/prerenders/${key2}`, { method: 'DELETE' });
-    expect(hub!.lib.getFile(hash)).toBeUndefined();
+    expect(hub!.lib.files.getFile(hash)).toBeUndefined();
   });
 
   it("releases a deleted presentation's pictures, failures and key rows at once", async () => {
@@ -408,7 +408,7 @@ describe('failures, listing, sharing (PP6-PP8)', () => {
     await deleteForGood(ed, `/presentations/${p.id}`);
     expect(picRows(p.id)).toEqual([]);
     expect(keysOf(p.id)).toEqual([]);
-    expect(hub!.lib.getFile(hash)).toBeUndefined();
+    expect(hub!.lib.files.getFile(hash)).toBeUndefined();
     expect((hub!.db.prepare(`SELECT COUNT(*) AS n FROM prerender_failures`).get() as { n: number }).n).toBe(
       0,
     );
@@ -456,7 +456,7 @@ describe('while a service is live (PP4)', () => {
     // idle: the 3840 PUT is still accepted and stored
     expect((await put(ed, p.id, key, makePng(3840, 2160), 3840)).status).toBe(201);
     expect(picRows(p.id).map((r) => r.size)).toEqual([3840]);
-    const g = hub!.lib.prerenderIndex.goLive(p.id, (h) => hub!.lib.getFile(h));
+    const g = hub!.lib.prerenderIndex.goLive(p.id, (h) => hub!.lib.files.getFile(h));
     expect(g.rows).toEqual([]);
     expect(g.keys).toEqual([key]);
     const pl = await ed.json<{ id: string }>('/playlists', {
@@ -721,7 +721,7 @@ describe('the budget (BU2-BU4)', () => {
         `${a3.key.slice(0, 4)}:3840`,
       ].sort(),
     );
-    for (const h of dropped) expect(hub.lib.getFile(h), h).toBeUndefined();
+    for (const h of dropped) expect(hub.lib.files.getFile(h), h).toBeUndefined();
     // not enough: the limit under what is used by more than the one droppable picture frees
     const before = (await listing(ed, p.id)).budget.usedBytes;
     hub.prerenders.budgetBytes = before - S3840 + 1000;
@@ -778,7 +778,7 @@ describe('the budget (BU2-BU4)', () => {
     expect(r.status).toBe(507);
     expect(await refusal(r)).toMatchObject({ reason: 'budget', usedBytes: stored, limitBytes: 1000 });
     expect(picRows(p.id)).toEqual([]);
-    for (const h of names) expect(hub.lib.getFile(h), h).toBeDefined();
+    for (const h of names) expect(hub.lib.files.getFile(h), h).toBeDefined();
   });
 
   it('leaves both of two presentations with the same pictures under the limit, and frees pictures at once and files after the days (BU4)', async () => {
@@ -811,8 +811,8 @@ describe('the budget (BU2-BU4)', () => {
       hub.db.prepare(`SELECT hash FROM prerenders WHERE presentation_id = ?`).get(a.id) as { hash: string }
     ).hash;
     await deleteForGood(ed, `/presentations/${a.id}`);
-    expect(hub.lib.getFile(pictureHash)).toBeUndefined();
-    for (const h of [f.name, ...f.pages.head.pages]) expect(hub.lib.getFile(h), h).toBeDefined();
+    expect(hub.lib.files.getFile(pictureHash)).toBeUndefined();
+    for (const h of [f.name, ...f.pages.head.pages]) expect(hub.lib.files.getFile(h), h).toBeDefined();
     const t = { now: Date.UTC(2031, 0, 1) };
     const c = new Collector(hub.lib, hub.store, {
       mode: 'on',
@@ -825,7 +825,7 @@ describe('the budget (BU2-BU4)', () => {
     await c.run();
     t.now += COLLECT_DELAY_DAYS * 86_400_000;
     await c.run();
-    for (const h of [f.name, ...f.pages.head.pages]) expect(hub.lib.getFile(h), h).toBeUndefined();
+    for (const h of [f.name, ...f.pages.head.pages]) expect(hub.lib.files.getFile(h), h).toBeUndefined();
   });
 });
 
@@ -900,7 +900,7 @@ describe('a picture against Go live', () => {
     expect(picRows(p.id).map((row) => row.hash)).toEqual([xHash]);
     expect((await ed.fetch(`/files/${xHash}`)).status).toBe(200);
     const yHash = createHash('sha256').update(y).digest('hex');
-    expect(hub!.lib.getFile(yHash)).toBeUndefined();
+    expect(hub!.lib.files.getFile(yHash)).toBeUndefined();
   });
 
   it("refuses 503 when the service that started during the upload is another playlist's", async () => {

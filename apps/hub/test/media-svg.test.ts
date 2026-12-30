@@ -87,7 +87,7 @@ describe('SVG media', () => {
     // Deleting the item removes both files.
     const files = [m.original.hash, m.delivery!.hash];
     await deleteForGood(ed, `/media/${m.id}`);
-    for (const h of files) expect(hub.lib.getFile(h)).toBeUndefined();
+    for (const h of files) expect(hub.lib.files.getFile(h)).toBeUndefined();
   });
 
   it('refuses a still that is not a PNG of the SVG’s shape within the caps, or not with an SVG', async () => {

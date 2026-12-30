@@ -2,7 +2,7 @@
 import { APP_VERSION } from '@ordo/protocol';
 import type { FastifyInstance } from 'fastify';
 import JSZip from 'jszip';
-import { stripTokens } from './library.ts';
+import { stripTokens } from './librarysettings.ts';
 import { redactor } from './enforce.ts';
 import type { LibraryKit } from './libraryKit.ts';
 import { routeFn, type LibraryApiCtx } from './routeKit.ts';

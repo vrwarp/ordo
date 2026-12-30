@@ -6,7 +6,7 @@ import { crossfadeWeight, flipDue, isLateFlip } from './timing.ts';
  * Track G (C1, ADR 0018 addendum G): the GO path holds its bound under CPU load. On, a cold armed slide's stand-in is drawn and
  * sent at the arm (asset worker), an armed newcomer that comes while the GO's content waits for its flip is queued
  * instead of let go (`LayerStack.armQueue`), and the link draws nothing of the GOed slide again before its flip time
- * plus FLIP_QUIET_MS (link-core `unitRefreshDue`). Off, or a window with `?arm=wait`, each part takes 0.14.0's path.
+ * plus FLIP_QUIET_MS (link/late-units.ts `unitRefreshDue`). Off, or a window with `?arm=wait`, each part takes 0.14.0's path.
  */
 export const GO_ARM_STANDIN: boolean = true;
 
