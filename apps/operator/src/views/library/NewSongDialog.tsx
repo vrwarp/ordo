@@ -42,14 +42,14 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
   const [chosenKey, setKey] = useState<string>();
   const [lps, setLps] = useState(general.defaultLinesPerSlide || 2);
   const [busy, setBusy] = useState(false);
-  const parsed = useMemo(() => parseLyrics(text), [text]);
+  const parsed = useMemo(() => parseLyrics(text, chosenKey), [text, chosenKey]);
   const theme = defaultTheme(themes, general);
   const effTitle = title.trim() || parsed.title || 'Untitled song';
   const effMeta = {
     author: author.trim() || parsed.author,
     ccli: ccli.trim() || parsed.ccli,
     copyright: copyright.trim() || parsed.copyright,
-    key: chosenKey ?? parsed.key,
+    key: parsed.numbers ? parsed.key : (chosenKey ?? parsed.key),
     tempo: parsed.tempo,
     tags: [] as string[],
   };
@@ -253,9 +253,18 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
               Words only: there are no chords in this text.
             </span>
           )}
-          {charted && parsed.keyGuessed && guess && (
+          {charted && parsed.flat && (
+            <div className="banner small" role="note" data-flat-chords>
+              The spaces between the chords are missing, as in text copied out of a PDF, so ordo cannot tell
+              which words they belong to. Use SongSelect's ChordPro file, or move the chords in the song's
+              Chart window.
+            </div>
+          )}
+          {charted && (parsed.keyGuessed || parsed.numbers === 'noKey') && guess && (
             <label className="row small" data-key-guess>
-              No key is named. Its chords look like
+              {parsed.numbers
+                ? 'Its chords are numbers, and no key is named. The key is'
+                : 'No key is named. Its chords look like'}
               <select
                 aria-label="Key"
                 value={effMeta.key}

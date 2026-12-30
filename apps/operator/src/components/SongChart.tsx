@@ -6,6 +6,7 @@ import {
   chartGroups,
   keyName,
   keysLike,
+  isChordNumber,
   movesWithKey,
   parseKey,
   type Presentation,
@@ -106,6 +107,7 @@ export function SongChart({
         <section key={id} data-step={id}>
           {section.label && <h2 dir="auto">{section.label}</h2>}
           <SongLines
+            numbers={as === 'numbers'}
             lines={
               as === 'words'
                 ? (charts.get(section.id) ?? []).filter(hasWords).map((l) => ({ ...l, chords: [] }))
@@ -123,9 +125,13 @@ export function SongChart({
   );
 }
 
-function ChordName({ chord }: { chord: ShownChord }) {
+function ChordName({ chord, numbers }: { chord: ShownChord; numbers?: boolean }) {
   const said = chord.c.startsWith('*');
-  const why = chord.check ? 'check' : said || movesWithKey(chord.c) ? undefined : 'unknown';
+  const why = chord.check
+    ? 'check'
+    : said || movesWithKey(chord.c) || (numbers && isChordNumber(chord.c))
+      ? undefined
+      : 'unknown';
   return (
     <span
       className="song-chord"
@@ -139,18 +145,18 @@ function ChordName({ chord }: { chord: ShownChord }) {
 }
 
 /** Chart lines as they are, in the key they are in. */
-export function SongLines({ lines }: { lines: readonly ShownLine[] }) {
+export function SongLines({ lines, numbers }: { lines: readonly ShownLine[]; numbers?: boolean }) {
   return (
     <div className="song-lines">
       {lines.map((l, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: lines have no name, and may repeat
-        <Line key={i} l={l} />
+        <Line key={i} l={l} numbers={numbers} />
       ))}
     </div>
   );
 }
 
-function Line({ l }: { l: ShownLine }) {
+function Line({ l, numbers }: { l: ShownLine; numbers?: boolean }) {
   if (l.note) return <p className="song-line-note">{l.note}</p>;
   if (l.key) return <p className="song-line-key">{t('chart.newKey', { key: l.key })}</p>;
   const groups = chartGroups(l);
@@ -162,7 +168,7 @@ function Line({ l }: { l: ShownLine }) {
           {g.map((x, k) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: as above
             <span key={k} className="song-piece">
-              {x.chord && <ChordName chord={x.chord} />}
+              {x.chord && <ChordName numbers={numbers} chord={x.chord} />}
               <span className="song-text">{x.words}</span>
             </span>
           ))}

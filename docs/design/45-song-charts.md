@@ -55,6 +55,14 @@ Numbers count from the major key; in a minor key from its relative major, so Em 
   `{capo}`, a second `{key}`, comments with `#`. Tabs are left out.
 - What WorshipTools documents beyond it: `{comment: Verse 1}` for headings, `{flow: V1 C V2}`, `{keychange: D}`, `{direction: …}`.
 - Chords on a line over the words, by column, with spaces or tabs. A chord over a gap belongs to the next word.
+- SongSelect's printed sheet: `Key - A | Tempo - 81 | Time - 4/4`, with "original key" left out; a direction behind the chords, `(To Br.)`;
+  `(REPEAT)`; a heading with two names, `TURNAROUND / OUTRO`; and words it pulls apart to make room, `de - clare`.
+- Chords as numbers (`1`, `6m`, `5/7`), over the words, in bars or in brackets. They are kept as letters in the key of the file, so that
+  everything else works as with letters, and whoever wants numbers chooses them. `hasNumbers` says when numbers are chords: verses are numbered
+  too. With no key in the file, the New song window asks for it.
+
+Text copied out of a PDF has lost its spaces, and with them where the chords stand. The New song window says so. SongSelect's ChordPro file of the
+same song has them.
 
 If the file names no key, `guessKey` proposes one, and the New song window asks. A file with no chords gives the same song as before.
 

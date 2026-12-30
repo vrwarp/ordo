@@ -164,6 +164,31 @@ export function chordNumber(s: string, key: SongKey): string {
 }
 
 const EASY = { major: ['G', 'C', 'D', 'A', 'E'], minor: ['Em', 'Am', 'Dm'] };
+const NUMBER_RE = new RegExp(`^([#b♯♭]?)([1-7])(?:(?=7|9|11|13|\\D|$)(${QUALITY}))(?:/([#b♯♭]?)([1-7]))?$`);
+/** A chord written as a number of the scale, as `1`, `6m`, `b7`, `5/7` or `(1)`. A count such as 12 or 4/4 is none. */
+export function isChordNumber(s: string): boolean {
+  if (s.length > CHORD_MAX) return false;
+  const m = NUMBER_RE.exec(inside(s)[1]);
+  return !!m && !(m[5] && m[1] + m[2]! === m[4]! + m[5]);
+}
+
+/** The other way from `chordNumber`: in A, 6m is F#m and 5/7 is E/G#. What is no number comes back as it is. */
+export function chordFromNumber(s: string, key: SongKey): string {
+  const [a, core, b] = inside(s);
+  const m = isChordNumber(s) ? NUMBER_RE.exec(core) : null;
+  if (!m) return s;
+  const letter = key.tonic.letter + (key.minor ? 2 : 0);
+  const base = pitch(key.tonic) + (key.minor ? 3 : 0);
+  const note = (acc: string, degree: string) => {
+    const d = Number(degree) - 1;
+    const l = mod(letter + d, 7);
+    let sharps = mod(base + NATURAL[d]! + (acc ? (/[b♭]/.test(acc) ? -1 : 1) : 0) - NATURAL[l]!, 12);
+    if (sharps > 6) sharps -= 12;
+    return nameOf({ letter: l, acc: sharps });
+  };
+  return `${a}${note(m[1]!, m[2]!)}${m[3]}${m[5] ? `/${note(m[4]!, m[5])}` : ''}${b}`;
+}
+
 export type CapoShape = { capo: number; reads: string; easy: boolean };
 /** What a guitar reads with each capo, the easy shapes first and the lower capo before the higher. */
 export function capoShapes(key: SongKey, most = 9): CapoShape[] {

@@ -298,8 +298,8 @@ import { APP_VERSION } from './index.ts';
 // events `item.band`, `rehearse` and `rehearse.audience`; an order of sections for the song that is on.
 // 0.46.0 again with schemas.ts split into schemas/ (moved, not changed): each of its files is read here now.
 const RECORDED = {
-  version: '0.46.0',
-  digest: '14e8565db922abdf1b8ae785138ec531bf387b36a3f798521d09450752645887',
+  version: '0.47.0',
+  digest: 'f4d7e196dc45e3b0accf79bf854408e7ae8c3c5c7350d4973f316117d039e10b',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
