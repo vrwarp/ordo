@@ -1026,7 +1026,7 @@ cells, '1년차' and '２년차', 24 pt in a 46.6 pt column, each over 4 rows, a
 | `text.ts`       | Text bodies: paragraphs, runs, run styles through the chain                                                                                          | C             |
 | `picture.ts`    | `p:pic` and every `a:blipFill`                                                                                                                       | C             |
 | `background.ts` | Slide → layout → master background                                                                                                                   | C             |
-| `emit.ts`       | IR → ordo objects, media placeholders, digest                                                                                                        | C             |
+| `emit.ts`       | IR → ordo objects, media placeholders, digest; in `emit/`                                                                                            | C             |
 | `richtext.ts`   | A text body as rich ordo text: runs, paragraph styles, office box fields (M2)                                                                        | C (M2)        |
 | `fontmap.ts`    | Script class of each character (Latin, East Asian, complex), substitutes and fallback families (M2)                                                  | C (M2)        |
 | `asian-gaps.ts` | LibreOffice's 1/4 em at East Asian/other boundaries, in the converter's model of LibreOffice's cell layout only (1c rule G)                          | 1c ko-cells   |
@@ -1036,7 +1036,7 @@ cells, '1년차' and '２년차', 24 pt in a 46.6 pt column, each over 4 rows, a
 | `transition.ts` | `readTransition`, `readSlideTransition` (a slide's tail only), `showLoops` (`p:showPr loop`)                                                         | M3 B          |
 | `timing.ts`     | `readSlideTiming`: the `p:timing` mapping of clips, transition and animation sounds; `gainDbOf`                                                      | M3b A         |
 | `media.ts`      | `readMediaRef` (a poster's clip, trim, kind), `emitMedia` (play, slide sound, motion background), `EmittedClip`                                      | M3b A         |
-| `tables.ts`     | `readTable`, `emitTable`, `Measure`: tables (M6; M9 reads into the table object); `tablestyles.ts`: built-in styles (MPL 2.0)                        | M6b C         |
+| `tables.ts`     | `readTable`, `emitTable`, `Measure`: tables (M6; M9 reads into the table object), in `tables/`; `tablestyles.ts`: built-in styles (MPL 2.0)          | M6b C         |
 | `metrics.ts`    | `sfntMetrics`, `metricsOfTables`, `FaceSource`: advances, pair kerning, line heights from font files, bounded                                        | M6b C         |
 | `smartart.ts`   | SmartArt from its drawing cache: `readSmartArt` (the drawing's shapes through the walk), `lockDiagram`                                               | M6b D         |
 | `bake.ts`       | Baked pictures: `PictureBake` recipes (`bakeOf`, `tileBakeOf`), `applyBake` (recolor and tile pixels); M9 `SheetBake`, `applySheet`                  | M6b D         |
