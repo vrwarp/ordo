@@ -53,6 +53,7 @@ import { useOriginalOver } from './original.ts';
 import { isBackdrop as isDeckBackdrop } from './ops/deckLook.ts';
 import { edgeFrame, LINE, SeenRect } from './seenLines.tsx';
 import { type Guides, snapBox } from './snapping.ts';
+import { picturesSettled, usePictureHold } from './canvasPictures.ts';
 import { spellingEntries } from './spellingMenu.ts';
 import { paintOn, usePaint } from './textCommands.ts';
 import { useAppMode } from '../../components/appMode.ts';
@@ -672,6 +673,11 @@ export function SlideCanvas(props: {
       : undefined;
   const bg = imageFor(stillHash(props.backgroundMediaId ? props.media(props.backgroundMediaId) : undefined));
   const picture = imageFor(drawn.pictureHash);
+  // A slide whose pictures are still to come: the slide before stays over the stage (canvasPictures.ts).
+  const hold = useRef<HTMLCanvasElement>(null);
+  usePictureHold(hold, slide.id, picturesSettled(asShown, props.backgroundMediaId, props.media), () =>
+    (objectsLayer.current?.getStage()?.getLayers() ?? []).map((l) => l.getNativeCanvasElement()),
+  );
   // The background layer's drawing, the same function while its pictures are (§4.10, d2-UX): a new function each
   // render made react-konva redraw that layer on every edit (a slider step, a keystroke), a whole canvas of work
   // whose pixels had not changed.
@@ -1153,6 +1159,22 @@ export function SlideCanvas(props: {
             </Layer>
           )}
         </Stage>
+        <canvas
+          ref={hold}
+          data-picture-hold=""
+          aria-hidden="true"
+          width={0}
+          height={0}
+          style={{
+            display: 'none',
+            position: 'absolute',
+            left: -around.x,
+            top: -around.y,
+            width: size.w + 2 * around.x,
+            height: size.h + 2 * around.y,
+            pointerEvents: 'none',
+          }}
+        />
         {props.over?.(size)}
         {slide.objects.filter(isPictureFrame).map((o) => (
           <div

@@ -214,3 +214,98 @@ test('crop the church photo numerically and with the handles, mask, flip and rep
     hub.kill();
   }
 });
+
+test.describe('going through the slides', () => {
+  // The delay below is on the page's own requests.
+  test.use({ serviceWorkers: 'block' });
+
+  test('a slide whose picture is still to come never shows a hole; the next slides are read ahead', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    mkdirSync(OUT, { recursive: true });
+    const colours = ['red', 'lime', 'blue', 'yellow', 'magenta', 'cyan'];
+    const hub = await editorHub(PORT);
+    try {
+      const a = await hubApi(PORT);
+      const slides = [];
+      for (const [i, c] of colours.entries()) {
+        const file = join(OUT, `${c}.png`);
+        ffmpeg(['-f', 'lavfi', '-i', `color=c=${c}:s=1600x900`, '-frames:v', '1', file]);
+        const m = await uploadMedia(a, file, 'image/png');
+        const box = { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 };
+        const o = { id: `o${i}`, type: 'image', box, mediaId: m.id, fit: 'cover', opacity: 1, radius: 0 };
+        slides.push({ id: `s${i}`, label: '', notes: '', objects: [o] });
+      }
+      const made = await a.post('presentations', {
+        data: {
+          title: 'Pictures',
+          kind: 'slides',
+          meta: { tags: [] },
+          sections: [{ id: 'sec', label: '', short: '', slides }],
+          arrangements: [],
+          archived: false,
+        },
+      });
+      expect(made.ok(), await made.text()).toBe(true);
+      // Pictures of the canvas (`<img>` loads; the thumbnails' worker fetches) take a moment, as over a network.
+      let asked = 0;
+      await page.route('**/files/**', async (route) => {
+        if (route.request().resourceType() === 'image') {
+          asked++;
+          await new Promise((r) => setTimeout(r, 150));
+        }
+        await route.continue();
+      });
+      await openEditor(page, PORT, ((await made.json()) as { id: string }).id);
+
+      /** What the middle of the stage shows, in each frame from a click on slide `n` until it has rested. */
+      const shown = (n: number) =>
+        page.evaluate(async (at) => {
+          const seen: string[] = [];
+          const probe = document.createElement('canvas');
+          probe.width = probe.height = 1;
+          const ctx = probe.getContext('2d', { willReadFrequently: true })!;
+          const look = () => {
+            ctx.clearRect(0, 0, 1, 1);
+            for (const c of document.querySelectorAll<HTMLCanvasElement>('[data-stage-box] canvas')) {
+              if (!c.width || getComputedStyle(c).display === 'none') continue;
+              ctx.drawImage(c, c.width / 2, c.height / 2, 1, 1, 0, 0, 1, 1);
+            }
+            const now = [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+              .map((v) => (v > 200 ? 'f' : v < 40 ? '0' : '3'))
+              .join('');
+            if (seen.at(-1) !== now) seen.push(now);
+          };
+          const frame = () =>
+            new Promise<void>((r) => {
+              requestAnimationFrame(() => {
+                // After every callback of the frame: what is painted.
+                const c = new MessageChannel();
+                c.port1.onmessage = () => {
+                  look();
+                  r();
+                };
+                c.port2.postMessage(0);
+              });
+            });
+          await frame();
+          if (at) document.querySelectorAll<HTMLElement>('.ed-slide')[at - 1]!.click();
+          const end = performance.now() + 900;
+          while (performance.now() < end) await frame();
+          return seen;
+        }, n);
+      await expect.poll(async () => (await shown(0)).at(-1)).toBe('f00');
+
+      // Far from the open slide, so not read ahead: the slide before stays until the picture is there.
+      expect(await shown(5)).toEqual(['f00', 'f0f']);
+      // The one after it was read ahead: nothing more is asked for it.
+      await expect.poll(() => asked).toBe(6);
+      expect(await shown(6)).toEqual(['f0f', '0ff']);
+      expect(await shown(1)).toEqual(['0ff', 'f00']);
+      expect(asked, 'every picture is read once').toBe(6);
+    } finally {
+      hub.kill();
+    }
+  });
+});
