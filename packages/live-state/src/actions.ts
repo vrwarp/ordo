@@ -8,7 +8,7 @@ import {
   STAGE_TIMER_ID,
   usableHotKey,
 } from '@ordo/domain';
-import { goIsStep } from './index.ts';
+import { goIsStep } from './cues.ts';
 
 export type ActionContext = {
   messagePresets?: string[];
