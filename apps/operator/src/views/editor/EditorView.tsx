@@ -1324,6 +1324,7 @@ export function EditorView({
         imagePick={imagePick}
         media={media}
         openCountdown={openCountdown}
+        p={p}
         readOnly={readOnly}
         readOnlyNow={readOnlyNow}
         replacePicId={replacePicId}

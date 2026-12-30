@@ -1,13 +1,38 @@
-import { type CountdownSpec, type Slide, type Media, isPictureFrame, type SlideObject } from '@ordo/domain';
-import type { Dispatch, RefObject, SetStateAction } from 'react';
+import {
+  type CountdownSpec,
+  type Presentation,
+  type Slide,
+  type Media,
+  isPictureFrame,
+  type SlideObject,
+} from '@ordo/domain';
+import { type Dispatch, type RefObject, type SetStateAction, useState } from 'react';
+import { Dialog } from '../../../components/Dialog.tsx';
 import { toast } from '../../../state/toasts.ts';
 import { mayAdd, replaceBackgroundWith, fillPictureFrame, replacePictureWith } from '../actions.ts';
 import { MediaPickerDialog } from '../BackgroundPicker.tsx';
 import { addVideo, newVideo, replaceVideo } from '../mediaOps.ts';
 import { change, selectObject } from '../editorStore.ts';
 import { newImage, updateObject } from '../ops.ts';
+import {
+  setSongBackground,
+  setStandaloneSongBackground,
+  songBackgroundTarget,
+  type SongBackgroundTarget,
+} from '../ops/deckSongs.ts';
 import { CountdownNote } from '../BackgroundReplace.tsx';
 import { insertBox, svgDeclared } from '../insertBox.ts';
+
+function songBackgroundPrompt(target: SongBackgroundTarget): string {
+  const title = target.title.trim();
+  if (target.kind === 'deck-song')
+    return title
+      ? `This slide is part of “${title}” (${target.slides} slides). Change the background for just this slide, or for all slides of the song?`
+      : `This slide is part of a song (${target.slides} slides). Change the background for just this slide, or for all slides of the song?`;
+  return title
+    ? `“${title}” has ${target.slides} slides. Change the background for just this slide, or for all slides of the song?`
+    : `This song has ${target.slides} slides. Change the background for just this slide, or for all slides of the song?`;
+}
 
 /** The pictures and videos to choose from, for the background, a new object or one there already. */
 export function MediaPickers({
@@ -17,6 +42,7 @@ export function MediaPickers({
   imagePick,
   media,
   openCountdown,
+  p,
   readOnly,
   readOnlyNow,
   replacePicId,
@@ -35,6 +61,7 @@ export function MediaPickers({
   imagePick: boolean;
   media: (id: string) => Media | undefined;
   openCountdown: () => void;
+  p: Presentation;
   readOnly: boolean;
   readOnlyNow: RefObject<boolean>;
   replacePicId: string | null;
@@ -47,18 +74,55 @@ export function MediaPickers({
   slide: Slide | undefined;
   videoPick: boolean;
 }) {
+  const [bgScope, setBgScope] = useState<{ slideId: string; scope: 'slide' | 'song' }>();
+  const closeBgPick = () => {
+    setBgScope(undefined);
+    setBgPick(false);
+  };
+  const activeScope = bgPick && slide && bgScope?.slideId === slide.id ? bgScope.scope : undefined;
+  const songTarget = bgPick && slide && !readOnly ? songBackgroundTarget(p, slide.id) : undefined;
+  const askingBgScope = !!songTarget && !activeScope;
+  const wholeSong = !!songTarget && activeScope === 'song';
   return (
     <>
-      {bgPick && slide && !readOnly && (
-        <MediaPickerDialog
+      {bgPick && slide && !readOnly && askingBgScope && songTarget && (
+        <Dialog
           title="Slide background"
+          onClose={closeBgPick}
+          width={460}
+          footer={
+            <>
+              <button type="button" onClick={closeBgPick}>
+                Cancel
+              </button>
+              <button type="button" onClick={() => setBgScope({ slideId: slide.id, scope: 'slide' })}>
+                Just this slide
+              </button>
+              <button
+                type="button"
+                className="primary"
+                autoFocus
+                onClick={() => setBgScope({ slideId: slide.id, scope: 'song' })}
+              >
+                All slides of the song
+              </button>
+            </>
+          }
+        >
+          <p style={{ margin: 0 }}>{songBackgroundPrompt(songTarget)}</p>
+        </Dialog>
+      )}
+      {bgPick && slide && !readOnly && !askingBgScope && (
+        <MediaPickerDialog
+          title={wholeSong ? 'Background for the whole song' : 'Slide background'}
           note={
+            !wholeSong &&
             countdown && (
               <CountdownNote
                 slideId={slide.id}
                 inPicker
                 onOpen={() => {
-                  setBgPick(false);
+                  closeBgPick();
                   openCountdown();
                 }}
               />
@@ -66,14 +130,20 @@ export function MediaPickers({
           }
           kinds={['image', 'video']}
           backgroundsFirst
-          needsSize
-          onClose={() => setBgPick(false)}
+          needsSize={!wholeSong}
+          onClose={closeBgPick}
           onPick={(m) => {
-            // The Slide panel's Replace… for this slide (one undo step): an imported slide's bottom
-            // background shapes go, its background picture is re-cropped to the new one, a video becomes
-            // the slide's motion background (writing backgroundMediaId alone left them drawn over it).
-            replaceBackgroundWith(slide.id, m, 'slide');
-            setBgPick(false);
+            if (wholeSong && songTarget) {
+              if (songTarget.kind === 'deck-song')
+                change((d) => setSongBackground(d, songTarget.use, m.id), { lockExempt: 'background' });
+              else change((d) => setStandaloneSongBackground(d, m.id), { lockExempt: 'background' });
+            } else {
+              // The Slide panel's Replace… for this slide (one undo step): an imported slide's bottom
+              // background shapes go, its background picture is re-cropped to the new one, a video becomes
+              // the slide's motion background (writing backgroundMediaId alone left them drawn over it).
+              replaceBackgroundWith(slide.id, m, 'slide');
+            }
+            closeBgPick();
           }}
         />
       )}
