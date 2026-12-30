@@ -1,5 +1,6 @@
 import {
   buildTimeline,
+  countdownRun,
   drawnMediaIds,
   type ImageObject,
   type LiveState,
@@ -12,7 +13,7 @@ import {
   type Transition,
 } from '@ordo/domain';
 import { castPlanes } from '@ordo/domain/castPlanes.ts';
-import { CAST_PHOTOS_BYTES, CAST_PLAIN_MS, type CastClip } from '@ordo/protocol/cast.ts';
+import { CAST_PHOTOS_BYTES, CAST_PLAIN_MS, type CastClip, type CastTimer } from '@ordo/protocol/cast.ts';
 
 /**
  * What a TV shows of a show's live state (design/46): which slide and which step of it, and what plays. The TV draws the
@@ -33,6 +34,8 @@ export type CastPlan = {
   /** The object the clip plays in. Absent, with a clip that has a place: it lies under all of the slide. */
   clipOf?: string;
   clip?: CastClip;
+  /** A drawn countdown as the background; not where a video plays, which is what the TV shows then. */
+  timer?: CastTimer;
   black: boolean;
   move: Transition;
   /** The TV shows less movement than the deck asks for, because of what plays (design/46 §6). */
@@ -54,6 +57,7 @@ export function castPlan(
   s: LiveState,
   media: (id: string) => Media | undefined,
   now: number,
+  timeZone = 'UTC',
 ): CastPlan | undefined {
   const cue = s.live === undefined ? undefined : s.cues[s.live];
   if (s.mode !== 'live' || !cue?.presentationId) return undefined;
@@ -123,6 +127,22 @@ export function castPlan(
     };
   }
 
+  const count = bg && !clip?.box ? media(bg)?.countdown : undefined;
+  let timer: CastTimer | undefined;
+  if (count) {
+    const { at } = s.layers.background;
+    const { targetMs, totalMs } = countdownRun(count, at, timeZone);
+    // Each showing has a drawing of its own, as on the venue's screens.
+    const seed = s.countdownTurn ?? count.seed;
+    timer = {
+      key: `${bg}:${at}:${count.scene}:${seed}:${targetMs}`,
+      scene: count.scene,
+      seed,
+      total: totalMs,
+      left: targetMs - now,
+    };
+  }
+
   const move = s.layers.slide.transition ?? FADE;
   const timed = m?.mediaKind === 'video' ? m : sound;
   const black = s.black || s.blackout === true;
@@ -135,6 +155,7 @@ export function castPlan(
     ...(bg ? { bg } : {}),
     ...(clipOf ? { clipOf } : {}),
     ...(clip ? { clip } : {}),
+    ...(timer ? { timer } : {}),
     black,
     move,
     plainer:
@@ -150,6 +171,7 @@ export function castPlan(
       words,
       bg,
       black,
+      timer?.key,
       clip && { ...clip, at: 0 },
       clip && timed ? [timed.state, timed.startedAt, timed.positionMs] : 0,
       // Something that was not ready is now.
@@ -170,7 +192,10 @@ export function castDrawings(
   slide: Slide = p.slide,
 ): { under: CastDrawing; over?: CastDrawing } {
   const now: Slide = p.bare ? { id: slide.id, objects: [] } : p.step ? slideAtStep(slide, p.step.n) : slide;
-  const { under, over } = castPlanes(now, p.clip?.box && (p.clipOf ? { of: p.clipOf } : {}));
+  const { under, over } = castPlanes(
+    now,
+    p.clip?.box || p.timer ? (p.clipOf ? { of: p.clipOf } : {}) : undefined,
+  );
   return {
     under: { slide: under, ...(p.bg ? { bg: p.bg } : {}) },
     ...(over ? { over: { slide: over, clear: true } } : {}),

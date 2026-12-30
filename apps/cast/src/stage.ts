@@ -116,6 +116,8 @@ export class Stage {
   private at: BuildAt = { n: 0, at: 0 };
   private move?: Move;
   private frame = 0;
+  /** The lower canvas has what it needs from the slide before (`Made.ground`), and is not touched. */
+  private kept = false;
   private idle: (() => void)[] = [];
 
   constructor(under: HTMLCanvasElement, over: HTMLCanvasElement, budget: Budget) {
@@ -157,6 +159,7 @@ export class Stage {
     const now = performance.now();
     const same = was?.shot.slide === made.shot.slide && this.at.n === n;
     this.at = same ? this.at : { n, at: begins ?? now + ms };
+    this.kept = made.ground !== undefined && was?.ground === made.ground && this.under.w === FULL.w;
     made.keep();
     this.up = made;
     if (!ms) {
@@ -167,10 +170,10 @@ export class Stage {
     }
     const inDepth = code > 0 || made.parts.list.length > 0;
     // The old slide is what the screen shows, so its pictures go before there is anything new.
-    this.under.aside('work');
+    if (!this.kept) this.under.aside('work');
     this.over.aside('pieces');
     was?.close();
-    this.under.size(MOVING);
+    if (!this.kept) this.under.size(MOVING);
     this.over.size(this.over.w || made.over ? MOVING : undefined);
     let scratch: Move['scratch'];
     const hold = inDepth ? this.budget.ask('work', bytesOf(MOVING.w, MOVING.h)) : undefined;
@@ -210,7 +213,7 @@ export class Stage {
       const m = this.move;
       if (m && now - m.from >= m.ms) this.finish();
       if (this.move || this.building(now)) {
-        if (this.under.w !== MOVING.w) this.under.size(MOVING);
+        if (!this.kept && this.under.w !== MOVING.w) this.under.size(MOVING);
         this.draw(now);
         this.frame = requestAnimationFrame(tick);
         return;
@@ -226,7 +229,7 @@ export class Stage {
     const up = this.up;
     // Its picture is on the screen already.
     if (!up?.under) return;
-    this.full(this.under, (c) => this.slide(c, performance.now(), 1));
+    if (!this.kept) this.full(this.under, (c) => this.slide(c, performance.now(), 1));
     const { over } = up;
     if (over) this.full(this.over, (c) => c.drawImage(over.bitmap, 0, 0, this.over.w, this.over.h));
     else this.over.size(undefined);
@@ -268,14 +271,15 @@ export class Stage {
       });
       return;
     }
-    this.under.fade(p, (c) => {
-      const s = m.scratch?.ctx;
-      if (!s) return this.slide(c, now, p);
-      // The pieces lie on the slide: they fade as one picture with it.
-      s.clearRect(0, 0, w, h);
-      this.slide(s, now, 1);
-      c.drawImage(s.canvas, 0, 0);
-    });
+    if (!this.kept)
+      this.under.fade(p, (c) => {
+        const s = m.scratch?.ctx;
+        if (!s) return this.slide(c, now, p);
+        // The pieces lie on the slide: they fade as one picture with it.
+        s.clearRect(0, 0, w, h);
+        this.slide(s, now, 1);
+        c.drawImage(s.canvas, 0, 0);
+      });
     const over = this.up?.over;
     this.over.fade(p, (c) => {
       if (over) c.drawImage(over.bitmap, 0, 0, this.over.w, this.over.h);

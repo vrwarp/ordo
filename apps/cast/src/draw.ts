@@ -65,6 +65,8 @@ export type Read = { text: string; slide: Slide };
 export type Made = {
   key: string;
   shot: CastShot;
+  /** What is under a moving background: the same on every slide that has it, so the screen keeps it. */
+  ground?: string;
   /** All of the slide, or what is below a video on it; what of a build never moves. */
   under?: Pic;
   /** What is above the video. */
@@ -75,8 +77,8 @@ export type Made = {
   close(): void;
 };
 
-/** A video or a moving background shows: nothing else moves then (design/46 §6). */
-export const plain = (s: CastShot): boolean => !!s.clip?.box;
+/** A video, a moving background or a countdown shows: nothing else moves then (design/46 §6). */
+export const plain = (s: CastShot): boolean => !!s.clip?.box || !!s.timer;
 
 /** The same key: the same pictures. */
 export function keyOf(shot: CastShot, text: string, round: number): string {
@@ -163,6 +165,9 @@ export class Drawer {
     const made: Made = {
       key: keyOf(shot, text, this.round),
       shot,
+      ...(plain(shot) && !shot.clipOf && !shot.drawn
+        ? { ground: JSON.stringify([shot.bg, shot.bg && shot.photos[shot.bg]]) }
+        : {}),
       parts: { list: [], holds },
       keep: () => {
         for (const h of [made.under?.hold, made.over?.hold, ...holds]) h?.keep();

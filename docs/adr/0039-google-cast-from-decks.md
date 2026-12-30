@@ -1,6 +1,6 @@
 # ADR 0039: Decks shows a deck on a TV over Google Cast, with a page of our own that draws the slides
 
-Status: accepted, built 2026-12-29; not yet tried on a real Chromecast as a feature. Date: 2026-12-28, changed 2026-12-29 after the trial with a Chromecast Ultra. The design is
+Status: accepted, built 2026-12-29; a first deck was shown on a Chromecast Ultra on 2026-12-30. Date: 2026-12-28, changed 2026-12-29 after the trial with a Chromecast Ultra. The design is
 [design/46](../design/46-google-cast.md).
 
 ## Context

@@ -70,6 +70,26 @@ describe('what an old browser lacks', () => {
     expect(Array.prototype.at).toBe(at);
   });
 
+  it('empties a canvas', async () => {
+    const set: number[] = [];
+    vi.stubGlobal(
+      'OffscreenCanvasRenderingContext2D',
+      class {
+        canvas = {
+          get width() {
+            return 7;
+          },
+          set width(n: number) {
+            set.push(n);
+          },
+        };
+      },
+    );
+    await import('../src/shim.ts');
+    new OffscreenCanvasRenderingContext2D().reset();
+    expect(set).toEqual([7]);
+  });
+
   it('draws rounded rectangles, no rounder than they are large', async () => {
     vi.stubGlobal('Path2D', class extends Paper {});
     await import('../src/shim.ts');
