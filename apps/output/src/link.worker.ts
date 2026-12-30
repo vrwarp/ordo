@@ -5,10 +5,11 @@ import {
   isControl,
   portEndpoint,
   reportFatal,
+  setFilesBase,
   startHeartbeat,
   demoHubMode,
 } from '@ordo/client';
-import { APP_VERSION } from '@ordo/protocol';
+import { API_PREFIX, APP_VERSION } from '@ordo/protocol';
 import { MuxEndpoint } from './bus.ts';
 import type { LinkToMain, MainToLink } from './host-protocol.ts';
 import { LinkCore } from './link-core.ts';
@@ -46,6 +47,7 @@ scope.addEventListener('unhandledrejection', (e) => {
 });
 
 function init(m: Extract<MainToLink, { t: 'init' }>): void {
+  if (m.pairId) setFilesBase(`${API_PREFIX}/pair/${encodeURIComponent(m.pairId)}/files/`);
   mux = new MuxEndpoint(portEndpoint(m.bridge));
   if (m.busPort) mux.setPort(portEndpoint(m.busPort));
   const fallback = new FallbackClient({ endpoint: mux, outputId: m.outputId });
@@ -59,13 +61,18 @@ function init(m: Extract<MainToLink, { t: 'init' }>): void {
     ...(m.show ? { hubless: true } : {}),
   });
   let store: StreamStore;
-  try {
-    store =
-      typeof navigator.storage?.getDirectory === 'function'
-        ? new OpfsStreamStore()
-        : new MemoryStreamStore(true);
-  } catch {
+  if (m.pairId) {
+    // Ephemeral paired room computer: never write deck files to disk.
     store = new MemoryStreamStore(true);
+  } else {
+    try {
+      store =
+        typeof navigator.storage?.getDirectory === 'function'
+          ? new OpfsStreamStore()
+          : new MemoryStreamStore(true);
+    } catch {
+      store = new MemoryStreamStore(true);
+    }
   }
   const json = new JsonStore('ordo-output');
   core = new LinkCore({

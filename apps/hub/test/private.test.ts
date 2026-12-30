@@ -241,6 +241,12 @@ const ASKS: Record<string, Asks> = {
   'DELETE /pair/:id': on((t) => `/pair/${t.pair}`),
   'POST /pair/claim': () => [{ json: { code: '000000' } }],
   'POST /pair/:id/end': on((t) => `/pair/${t.pair}/end`),
+  'POST /presentations/pair/:id/send': on((t) => `/presentations/pair/${t.pair}/send`, {
+    json: { t: 'ping' },
+  }),
+  'GET /presentations/pair/:id/inbox': on((t) => `/presentations/pair/${t.pair}/inbox?wait=0`),
+  'GET /pair/:id/events': on((t) => `/pair/${t.pair}/events?wait=0`),
+  'POST /pair/:id/reply': on((t) => `/pair/${t.pair}/reply`, { json: { t: 'ping' } }),
   'GET /pair/:id': on((t) => `/pair/${t.pair}`),
   'GET /pair/:id/files/:hash': on((t) => `/pair/${t.pair}/files/${t.picture}`),
   'POST /presentations/:id/cast': on(deck('/cast'), { json: {} }),

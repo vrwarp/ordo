@@ -451,6 +451,17 @@ export class CoreClient extends Emitter<CoreClientEvents> {
     this.post({ t: 'bus.drop', outputId });
   }
 
+  /** Attach an arbitrary MessagePort directly to the core fallback bus (e.g. a paired room computer). */
+  attachPort(outputId: string, port: MessagePort): void {
+    this.detachWindow(outputId);
+    if (!this.post({ t: 'bus.port', outputId, port }, [port])) port.close();
+  }
+
+  /** Detach a port attached via `attachPort`. */
+  detachPort(outputId: string): void {
+    this.post({ t: 'bus.drop', outputId });
+  }
+
   /** An iPad's connection (design/42 step 12): its pieces go straight to the core. */
   peer(device: string, port: MessagePort): void {
     if (!this.post({ t: 'bus.peer', device, port }, [port])) port.close();

@@ -119,6 +119,8 @@ export type MainToLink =
       moving?: true;
       /** For a show's window: its presenter wants no movement (`showConfig`). */
       still?: true;
+      /** Paired room computer session id: fetches deck files via `/api/v1/pair/<id>/files/` and stores nothing on disk. */
+      pairId?: string;
     }
   /** Fresh channel ends to the render and asset workers, after any worker (re)start. */
   | { t: 'ports'; render?: MessagePort; asset?: MessagePort; gens: Record<WorkerName, number> }
