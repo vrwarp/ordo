@@ -8,7 +8,8 @@ import { goBack } from '../compact/trail.ts';
 import { ClosedBar, NotYoursBar } from '../editor/ClosedBar.tsx';
 import { SlidePic } from '../editor/DeckTools.tsx';
 import { change, useEditor } from '../editor/editorStore.ts';
-import { moveSlide, updateSlide } from '../editor/ops.ts';
+import { updateSlide } from '../editor/ops.ts';
+import { shiftSlide } from '../editor/slidePicks.ts';
 import { useDraftEditing, WaitsBar } from '../editor/phone/PhoneParts.tsx';
 import { done } from '../editor/phoneDraft.ts';
 import { useClosed } from '../editor/useDeckEditing.ts';
@@ -87,9 +88,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
   };
 
   const nudge = (from: FlatEntry, delta: -1 | 1) => {
-    const target = flat[from.flatIdx + delta];
-    if (!target) return;
-    change((q) => moveSlide(q, from.slide.id, q.sections[target.sectionIdx]!.id, target.slideIdx));
+    change((q) => shiftSlide(q, from.slide.id, delta), { lockExempt: 'slide' });
   };
 
   const addTextSlide = () => {

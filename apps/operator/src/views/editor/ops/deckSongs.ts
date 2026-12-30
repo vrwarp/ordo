@@ -59,6 +59,46 @@ function partsIn(slides: readonly Slide[], use?: string): SongPart[] {
   return [...byId.values()];
 }
 
+/** A contiguous run of slides that move as one: a single slide, or every slide of one stanza (`song.part`). */
+export type SlideUnit = {
+  /** Leading slide id (the first slide in the unit). */
+  id: string;
+  /** The stanza id when this unit is a tagged song stanza. */
+  part?: string;
+  slides: Slide[];
+};
+
+/** Partition a section's slides into movable units, locking adjacent slides of the same stanza together. */
+export function slideUnits(slides: readonly Slide[]): SlideUnit[] {
+  const out: SlideUnit[] = [];
+  for (const s of slides) {
+    const part = isTagged(s) ? s.song.part : undefined;
+    const prev = out.at(-1);
+    if (part && prev?.part === part) prev.slides.push(s);
+    else out.push({ id: s.id, ...(part ? { part } : {}), slides: [s] });
+  }
+  return out;
+}
+
+/** All tagged slides of `slideId`'s stanza in deck order, or empty when `slideId` is not a tagged song slide. */
+export function stanzaSlides(p: Pick<Presentation, 'sections'>, slideId: string): Slide[] {
+  const all = allSlides(p);
+  const own = all.find((s) => s.id === slideId);
+  if (!isTagged(own)) return [];
+  return all.filter((s) => isTagged(s) && s.song.part === own.song.part);
+}
+
+/** `ids` expanded with every other slide of each stanza they touch, in the deck's order. */
+export function expandStanzas(p: Pick<Presentation, 'sections'>, ids: readonly string[]): string[] {
+  if (!ids.length || !hasSongs(p)) return [...ids];
+  const wanted = new Set(ids);
+  const parts = new Set<string>();
+  const all = allSlides(p);
+  for (const s of all) if (wanted.has(s.id) && isTagged(s)) parts.add(s.song.part);
+  if (!parts.size) return [...ids];
+  return all.filter((s) => wanted.has(s.id) || (isTagged(s) && parts.has(s.song.part))).map((s) => s.id);
+}
+
 /** The song slide `slideId` belongs to, as it stands in the deck. */
 export function songAt(
   p: Pick<Presentation, 'sections'>,

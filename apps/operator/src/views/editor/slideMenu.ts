@@ -1,6 +1,5 @@
 import type { Presentation, Slide } from '@ordo/domain';
 import type { ContextMenuEntry } from '../../components/ContextMenu.tsx';
-import { flatSlideMove } from '../../components/sortableMath.ts';
 import { toast } from '../../state/toasts.ts';
 import {
   addSlideLike,
@@ -11,11 +10,18 @@ import {
 } from './actions.ts';
 import { buildSlideCardContextMenu } from './editorContextMenu.ts';
 import { change } from './editorStore.ts';
-import { canSplitLyrics, mergePair, moveSlide, resetSlideToTheme, splitSlide, updateSlide } from './ops.ts';
+import { canSplitLyrics, mergePair, resetSlideToTheme, splitSlide, updateSlide } from './ops.ts';
+import { stanzaSlides } from './ops/deckSongs.ts';
 import { canSplitReveal } from './ops/song.ts';
 import { mergeSlidesAction, themeNow } from './slideActions.ts';
-import { flatSlides } from './slideList.ts';
-import { deleteSlides, duplicateSlides, pickedWith, skipSlides } from './slidePicks.ts';
+import {
+  canShiftSlide,
+  deleteSlides,
+  duplicateSlides,
+  pickedWith,
+  shiftSlide,
+  skipSlides,
+} from './slidePicks.ts';
 import { splitRevealAction } from './songActions.ts';
 
 async function pasteAfter(slideId: string): Promise<void> {
@@ -37,17 +43,17 @@ export function slideMenu(
   const { id } = slide;
   const ids = pickedWith(id);
   const song = p.kind === 'song';
-  const flat = flatSlides(p);
-  const at = flat.findIndex((e) => e.kind === 'slide' && e.id === id);
-  const move = (by: number) => {
-    const to = flatSlideMove(flat, at, at + by);
-    return to ? () => change((q) => moveSlide(q, id, to.sectionId, to.index)) : undefined;
-  };
+  const stanza = stanzaSlides(p, id).length > 1;
+  const move = (by: -1 | 1) =>
+    canShiftSlide(p, id, by)
+      ? () => change((q) => shiftSlide(q, id, by), { lockExempt: 'slide' })
+      : undefined;
   return buildSlideCardContextMenu({
     slide,
     p,
     readOnly,
     count: ids.length,
+    stanza,
     onCopy: () => {
       if (copySlideSelection(undefined, id))
         toast(ids.length > 1 ? `${ids.length} slides copied.` : 'Slide copied.', 'ok');

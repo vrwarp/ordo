@@ -2,7 +2,6 @@ import { firstText, type Presentation, type Slide, type TextObject, showsDeck } 
 import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
-import { flatSlideMove } from '../../components/sortableMath.ts';
 import { useLiveIds } from '../../hooks.ts';
 import { thumbs } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -15,15 +14,14 @@ import { LockBar } from '../editor/DeckTools.tsx';
 import { change, useEditor } from '../editor/editorStore.ts';
 import { FindReplaceDialog, NO_QUERY } from '../editor/FindReplaceDialog.tsx';
 import { LookPreviews } from '../editor/LookPreviews.tsx';
-import { mergePair, moveSlide, resetSlideToTheme, setTitleSlide, updateSlide } from '../editor/ops.ts';
+import { mergePair, resetSlideToTheme, setTitleSlide, updateSlide } from '../editor/ops.ts';
 import { Steps, useDraftEditing, WaitsBar } from '../editor/phone/PhoneParts.tsx';
 import { duplicateOnPhone, sectionStays, slideStays } from '../editor/phone/phoneSlides.ts';
 import { useKeyboardUp, useViewportHeight } from '../../components/viewport.ts';
 import { done } from '../editor/phoneDraft.ts';
 import { ReflowLines } from '../editor/ReflowLines.tsx';
-import { flatSlides } from '../editor/slideList.ts';
 import { deleteSlideAction, mergeSlidesAction, themeNow } from '../editor/slideActions.ts';
-import { skipSlides } from '../editor/slidePicks.ts';
+import { canShiftSlide, shiftSlide, skipSlides } from '../editor/slidePicks.ts';
 import { SongInfoFields, TitleField } from '../editor/SongInfoFields.tsx';
 import { scriptEdits, SongScript } from '../editor/SongScript.tsx';
 import { scriptLines, scriptText, twoLinePieces } from '../editor/songScript.ts';
@@ -417,12 +415,10 @@ function SlideSheet({
   onClose: () => void;
 }) {
   const { id } = slide;
-  const flat = flatSlides(p);
-  const at = flat.findIndex((e) => e.kind === 'slide' && e.id === id);
-  const step = (by: -1 | 1) => {
-    const to = flatSlideMove(flat, at, at + by);
-    return to ? () => change((q) => moveSlide(q, id, to.sectionId, to.index)) : undefined;
-  };
+  const step = (by: -1 | 1) =>
+    canShiftSlide(p, id, by)
+      ? () => change((q) => shiftSlide(q, id, by), { lockExempt: 'slide' })
+      : undefined;
   const pair = mergePair(p, id);
   // Its lighting is the computer's: no copy that sends it twice, and nothing that takes it away.
   const stays = slideStays(slide);

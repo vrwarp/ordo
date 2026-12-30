@@ -32,17 +32,19 @@ import { useEditorTools } from './editorTools.ts';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
 import type { InsertKind, InsertKindId } from './insertKinds.ts';
 import { editLayouts } from './LayoutsPanel.tsx';
-import { moveSlide } from './ops.ts';
 import { hasGroup } from './ops/group.ts';
 import { isBackdrop } from './ops/deckLook.ts';
+import { stanzaSlides } from './ops/deckSongs.ts';
 import { deckLayouts, hasNumbers, layoutGroupOf, setNumbers } from './ops/layouts.ts';
 import { lockRefusals, userLockOf } from './ops/userLock.ts';
 import { FORMATS } from './formatMenu.ts';
 import {
+  canShiftSlide,
   deleteSlides,
   duplicateSlides,
   pickAllSlides,
   pickedSlides,
+  shiftSlide,
   skipSlides,
   useSlidePicks,
 } from './slidePicks.ts';
@@ -207,18 +209,12 @@ export function DecksHeader(h: DecksHeaderProps) {
     items: layouts.map((l) => ({ label: l.name, onSelect: () => newSlideOf(l.id, group) })),
   };
   const slides = p.sections.flatMap((sec) => sec.slides.map((s) => ({ s, sec })));
-  const at = slides.findIndex((x) => x.s.id === slide?.id);
+  const canMoveUp = !!slide && canShiftSlide(p, slide.id, -1);
+  const canMoveDown = !!slide && canShiftSlide(p, slide.id, 1);
+  const moveUnit = slide && stanzaSlides(p, slide.id).length > 1 ? 'stanza' : 'slide';
   const move = (by: -1 | 1) => {
-    const to = slides[at + by];
-    if (!slide || !to) return;
-    change((q) =>
-      moveSlide(
-        q,
-        slide.id,
-        to.sec.id,
-        to.sec.slides.findIndex((x) => x.id === to.s.id),
-      ),
-    );
+    if (!slide) return;
+    change((q) => shiftSlide(q, slide.id, by), { lockExempt: 'slide' });
   };
   const present = () => app.present?.(p.id, slide?.id);
   // With accounts somebody else's editor neither archives nor deletes it.
@@ -458,10 +454,10 @@ export function DecksHeader(h: DecksHeaderProps) {
           disabled: readOnly || noSlides || !slide,
           onSelect: () => slide && skipSlides(several, !slide.hidden),
         },
-        { label: 'Move slide up', disabled: deckLocked || at < 1, onSelect: () => move(-1) },
+        { label: `Move ${moveUnit} up`, disabled: deckLocked || !canMoveUp, onSelect: () => move(-1) },
         {
-          label: 'Move slide down',
-          disabled: deckLocked || at < 0 || at === slides.length - 1,
+          label: `Move ${moveUnit} down`,
+          disabled: deckLocked || !canMoveDown,
           onSelect: () => move(1),
         },
         LINE,

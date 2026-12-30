@@ -1626,6 +1626,15 @@ footer:has(> .look-note) {
 .ed-slides.plain.grid .ed-sec-head {
   grid-column: 1 / -1;
 }
+.ed-slides.plain.grid .ed-stanza {
+  grid-column: 1 / -1;
+  padding: 8px 10px 10px;
+}
+.ed-slides.plain.grid .ed-stanza-slides {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px 10px;
+}
 
 /* The deck's layouts in place of its slides */
 .deck-layouts {

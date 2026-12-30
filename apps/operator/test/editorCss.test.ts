@@ -39,6 +39,7 @@ describe("a deck's songs in the editor", () => {
     const styles = stylesCss();
     for (const sel of [
       '.ed-song-tag',
+      '.ed-stanza',
       '.ed-slide-card.changing .ed-slide-thumb-wrap',
       '.stagewrap.song-repeats',
     ])

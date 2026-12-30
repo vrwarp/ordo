@@ -36,7 +36,7 @@ import { type DraftSlides, showDraft, useVerses } from './verseTools.ts';
 import { buildSectionHeaderContextMenu } from './editorContextMenu.ts';
 import { change, useEditor } from './editorStore.ts';
 import { moveSection, renameSection } from './ops.ts';
-import { type SongTag, songTags } from './ops/deckSongs.ts';
+import { type SongTag, slideUnits, songTags } from './ops/deckSongs.ts';
 import { canSplitReveal } from './ops/song.ts';
 import { useClosed } from './useDeckEditing.ts';
 import {
@@ -46,9 +46,9 @@ import {
   duplicateSectionAction,
   SECTION_PRESETS,
 } from './slideActions.ts';
-import { flatSlides } from './slideList.ts';
+import { flatSlideUnits } from './slideList.ts';
 import { slideMenu } from './slideMenu.ts';
-import { moveSlides, pickedSlides, pickedWith, pickSlide, useSlidePicks } from './slidePicks.ts';
+import { moveSlideUnits, pickedSlides, pickedWith, pickSlide, useSlidePicks } from './slidePicks.ts';
 
 /** How a hidden slide's number and picture are dimmed in the slide list (design/27 §11 item 9). */
 export const HIDDEN_DIM = { opacity: 0.4 } as const;
@@ -75,9 +75,11 @@ function SlideItem(props: {
   songTools: boolean;
   /** A slide of a song in a deck. */
   song?: SongTag;
+  /** Inside a multi-slide locked stanza container that owns drag sorting and the stanza label. */
+  inStanza?: boolean;
   /** It changes along with the slide being edited. */
   changing: boolean;
-  sort: {
+  sort?: {
     item: Record<string, unknown>;
     handle: Record<string, unknown>;
     mouseArea: { onPointerDown: (e: ReactPointerEvent) => void };
@@ -136,12 +138,12 @@ function SlideItem(props: {
   return (
     <div
       ref={ref}
-      {...props.sort.item}
-      {...props.sort.mouseArea}
+      {...(props.sort?.item ?? {})}
+      {...(props.sort?.mouseArea ?? {})}
       tabIndex={0}
       data-slide-id={props.slide.id}
       data-split-reveal={props.songTools && canSplitReveal(props.slide) ? '' : undefined}
-      className={`ed-slide-card ${props.selected ? 'sel' : ''} ${props.picked ? 'picked' : ''} ${hidden ? 'hidden-slide' : ''} ${props.changing ? 'changing' : ''} ${props.sort.cls}`}
+      className={`ed-slide-card ${props.selected ? 'sel' : ''} ${props.picked ? 'picked' : ''} ${hidden ? 'hidden-slide' : ''} ${props.changing ? 'changing' : ''} ${props.sort?.cls ?? ''}`}
       aria-current={props.selected}
       onClick={(e) =>
         pickSlide(props.slide.id, props.several ? { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey } : {})
@@ -158,7 +160,9 @@ function SlideItem(props: {
       <div
         className={`ed-slide ${props.selected ? 'sel' : ''} ${props.picked ? 'picked' : ''} ${hidden ? 'hidden-slide' : ''}`}
       >
-        <DragHandle label="Drag to reorder" disabled={props.readOnly} {...props.sort.handle} />
+        {props.sort && (
+          <DragHandle label="Drag to reorder" disabled={props.readOnly} {...props.sort.handle} />
+        )}
         <span className="muted small" style={{ minWidth: 16, ...dim }}>
           {props.number}
         </span>
@@ -170,7 +174,7 @@ function SlideItem(props: {
               <span className={props.slide.secondOf ? undefined : 'sr-only'}>{hiddenAs}</span>
             </span>
           )}
-          {props.song && !holder && (
+          {props.song && !props.inStanza && !holder && (
             <span className="ed-song-tag" data-song-tag>
               {props.song.text}
             </span>
@@ -380,14 +384,23 @@ export function SlidesPanel({
     setAddingSection(false);
   };
 
-  const flat = flatSlides(p);
+  const flat = flatSlideUnits(p);
   const flatIndex = new Map(flat.map((e, i) => [e.id, i]));
   const all = p.sections.flatMap((s) => s.slides);
   const numbers = new Map(all.map((s, i) => [s.id, i + 1]));
   const withNotes = all.filter((s) => s.notes?.trim()).length;
   const moveFlat = (from: number, to: number) => {
     const m = flatSlideMove(flat, from, to);
-    if (m) editSlides((q) => moveSlides(q, pickedWith(m.slideId), m.slideId, m.sectionId, m.index));
+    if (!m) return;
+    const unit = flat[from];
+    const pickedNow = pickedSlides();
+    const ids =
+      unit?.kind === 'slide' && unit.slideIds.some((id) => pickedNow.includes(id))
+        ? pickedNow
+        : unit?.kind === 'slide'
+          ? unit.slideIds
+          : [m.slideId];
+    editSlides((q) => moveSlideUnits(q, ids, m.slideId, m.sectionId, m.index));
   };
   const slides = useSortable({
     group: 'slides',
@@ -521,36 +534,90 @@ export function SlidesPanel({
                 }
               />
             </div>
-            {sec.slides.map((sl) => {
-              const fi = flatIndex.get(sl.id)!;
-              const item = (
-                <SlideItem
-                  key={sl.id}
-                  slide={sl}
-                  shown={shown.get(sl.id) ?? sl}
-                  several={plain}
-                  picked={sl.id !== slideId && picked.includes(sl.id)}
-                  onOpen={onOpen}
-                  p={p}
-                  number={numbers.get(sl.id)!}
-                  selected={sl.id === slideId}
-                  readOnly={readOnly}
-                  songTools={songTools}
-                  song={tags.get(sl.id)}
-                  changing={isChanging(tags.get(sl.id))}
-                  sort={{
-                    item: slides.item(fi),
-                    handle: slides.handle(fi),
-                    mouseArea: slides.mouseArea(fi),
-                    cls: slides.cls(fi),
-                  }}
-                />
+            {slideUnits(sec.slides).map((unit) => {
+              const fi = flatIndex.get(unit.id)!;
+              const sortProps = {
+                item: slides.item(fi),
+                handle: slides.handle(fi),
+                mouseArea: slides.mouseArea(fi),
+                cls: slides.cls(fi),
+              };
+              const lastSlide = unit.slides.at(-1)!;
+              const hasDraft = !!draft && unit.slides.some((s) => s.id === draft.after);
+              if (unit.slides.length === 1) {
+                const sl = unit.slides[0]!;
+                const item = (
+                  <SlideItem
+                    key={sl.id}
+                    slide={sl}
+                    shown={shown.get(sl.id) ?? sl}
+                    several={plain}
+                    picked={sl.id !== slideId && picked.includes(sl.id)}
+                    onOpen={onOpen}
+                    p={p}
+                    number={numbers.get(sl.id)!}
+                    selected={sl.id === slideId}
+                    readOnly={readOnly}
+                    songTools={songTools}
+                    song={tags.get(sl.id)}
+                    changing={isChanging(tags.get(sl.id))}
+                    sort={sortProps}
+                  />
+                );
+                if (!hasDraft) return item;
+                return (
+                  <Fragment key={sl.id}>
+                    {item}
+                    <DraftCards p={p} draft={draft} from={numbers.get(sl.id)! + 1} />
+                  </Fragment>
+                );
+              }
+              const tag = tags.get(unit.id);
+              const stanzaHidden = unit.slides.every((s) => !!s.hidden);
+              const group = (
+                <div
+                  key={unit.part ?? unit.id}
+                  {...sortProps.item}
+                  {...sortProps.mouseArea}
+                  data-song-part={unit.part}
+                  className={`ed-stanza${stanzaHidden ? ' hidden-stanza' : ''}${sortProps.cls ? ` ${sortProps.cls}` : ''}`}
+                >
+                  <div className="ed-stanza-head" title="These slides belong to one stanza and move together">
+                    <DragHandle label="Drag stanza to reorder" disabled={readOnly} {...sortProps.handle} />
+                    <Icon name="lock" size={11} />
+                    {tag && (
+                      <span className="ed-stanza-label" data-song-tag>
+                        {tag.text}
+                      </span>
+                    )}
+                  </div>
+                  <div className="ed-stanza-slides">
+                    {unit.slides.map((sl) => (
+                      <SlideItem
+                        key={sl.id}
+                        slide={sl}
+                        shown={shown.get(sl.id) ?? sl}
+                        several={plain}
+                        picked={sl.id !== slideId && picked.includes(sl.id)}
+                        onOpen={onOpen}
+                        p={p}
+                        number={numbers.get(sl.id)!}
+                        selected={sl.id === slideId}
+                        readOnly={readOnly}
+                        songTools={songTools}
+                        song={tags.get(sl.id)}
+                        inStanza
+                        changing={isChanging(tags.get(sl.id))}
+                      />
+                    ))}
+                  </div>
+                </div>
               );
-              if (draft?.after !== sl.id) return item;
+              if (!hasDraft) return group;
               return (
-                <Fragment key={sl.id}>
-                  {item}
-                  <DraftCards p={p} draft={draft} from={numbers.get(sl.id)! + 1} />
+                <Fragment key={unit.part ?? unit.id}>
+                  {group}
+                  <DraftCards p={p} draft={draft} from={numbers.get(lastSlide.id)! + 1} />
                 </Fragment>
               );
             })}
