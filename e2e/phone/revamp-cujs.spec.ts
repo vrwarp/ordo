@@ -242,17 +242,17 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
     await expect(p.locator('[data-deck-stepper] [data-slide-position]')).toHaveText('Slide 2 of 2');
     await p.locator('[data-deck-stepper]').getByRole('button', { name: 'Previous' }).tap();
     await expect(p.locator('[data-deck-stepper] [data-slide-position]')).toHaveText('Slide 1 of 2');
-    // Slide preview renders above the text fields, and textareas expand to fit content.
+    // Slide preview renders above the auto-expanding Speaker notes field.
     const preview = p.locator('[data-deck-editor] [data-deck-preview]').first();
     await expect(preview).toBeVisible();
-    const primaryField = p.locator('[data-deck-editor] textarea').first();
-    const [previewBox, fieldBox] = await Promise.all([preview.boundingBox(), primaryField.boundingBox()]);
-    expect(previewBox!.y + previewBox!.height).toBeLessThanOrEqual(fieldBox!.y);
-    const shortHeight = fieldBox!.height;
-    await primaryField.fill(
-      'Walking in Amazing Grace\nLine two of the sermon quote\nLine three\nLine four\nLine five',
+    const notesField = p.locator('[data-deck-editor] .ph-deck-notes-field textarea');
+    const [previewBox, notesBox] = await Promise.all([preview.boundingBox(), notesField.boundingBox()]);
+    expect(previewBox!.y + previewBox!.height).toBeLessThanOrEqual(notesBox!.y);
+    const shortHeight = notesBox!.height;
+    await notesField.fill(
+      'Open with the story from Tuesday night prayer.\nLine two\nLine three\nLine four\nLine five',
     );
-    const tallMetrics = await primaryField.evaluate((el: HTMLTextAreaElement) => ({
+    const tallMetrics = await notesField.evaluate((el: HTMLTextAreaElement) => ({
       height: el.getBoundingClientRect().height,
       clientHeight: el.clientHeight,
       scrollHeight: el.scrollHeight,
@@ -265,7 +265,6 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
     const dockInput = p.locator('[data-deck-dock-input]');
     await expect(dockInput).toBeVisible();
     await dockInput.fill('Walking in Amazing Grace');
-    await expect(primaryField).toHaveValue('Walking in Amazing Grace');
     await p.locator('[data-deck-dock]').getByRole('button', { name: 'Done' }).tap();
     await expect(p.locator('[data-deck-stepper]')).toBeVisible();
     await p.getByRole('button', { name: 'Text slide' }).tap();

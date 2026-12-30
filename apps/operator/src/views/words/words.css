@@ -180,6 +180,18 @@
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
+.ph-deck-hit.is-empty {
+  border: 1.5px dashed rgba(148, 163, 184, 0.45);
+  background: rgba(15, 23, 42, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ph-deck-hit-empty {
+  font-size: 12px;
+  color: var(--fg2);
+  padding: 2px 6px;
+}
 .ph-deck-inline-edit {
   position: absolute;
   z-index: 3;
@@ -196,15 +208,16 @@
   overflow-y: auto;
   resize: none;
 }
+.ph-deck-hint {
+  margin: -4px 0 0;
+  font-size: 12px;
+  color: var(--fg2);
+  text-align: center;
+}
 .ph-deck-fields {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-.ph-deck-image-hint {
-  margin: 0;
-  font-size: 13px;
-  color: var(--fg2);
 }
 .ph-deck-field {
   display: flex;

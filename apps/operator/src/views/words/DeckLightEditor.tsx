@@ -340,49 +340,29 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
                     <button
                       key={obj.id}
                       type="button"
-                      className={`ph-deck-hit${activeObjId === obj.id ? ' is-active' : ''}`}
+                      className={`ph-deck-hit${activeObjId === obj.id ? ' is-active' : ''}${obj.text.trim() ? '' : ' is-empty'}`}
                       data-deck-hit={obj.id}
                       aria-label={`Edit ${fieldLabel(ti, texts.length)}`}
                       style={boxStyle}
                       onClick={() => startInlineEdit(obj.id)}
-                    />
+                    >
+                      {!obj.text.trim() && (
+                        <span className="ph-deck-hit-empty">
+                          Tap to add {fieldLabel(ti, texts.length).toLowerCase()}
+                        </span>
+                      )}
+                    </button>
                   );
                 })}
             </div>
 
-            <div className="ph-deck-fields">
-              {texts.length === 0 ? (
-                <p className="ph-deck-image-hint">Image slide</p>
-              ) : (
-                texts.map((obj, ti) => (
-                  <label
-                    key={obj.id}
-                    className={`ph-deck-field${activeObjId === obj.id ? ' is-active' : ''}`}
-                  >
-                    <span>{fieldLabel(ti, texts.length)}</span>
-                    <textarea
-                      rows={2}
-                      dir="auto"
-                      disabled={off}
-                      value={obj.text}
-                      onFocus={() => {
-                        setActiveObjId(obj.id);
-                        setInlineEditing(false);
-                      }}
-                      onBlur={(e) => {
-                        if (
-                          e.relatedTarget instanceof HTMLElement &&
-                          e.relatedTarget.closest('[data-deck-dock], [data-deck-preview]')
-                        )
-                          return;
-                        setActiveObjId((cur) => (cur === obj.id ? undefined : cur));
-                      }}
-                      onChange={(e) => updateText(slide.id, obj.id, e.target.value)}
-                    />
-                  </label>
-                ))
-              )}
+            {texts.length === 0 ? (
+              <p className="ph-deck-hint">Image slide</p>
+            ) : (
+              !off && <p className="ph-deck-hint">Tap text on the slide to edit</p>
+            )}
 
+            <div className="ph-deck-fields">
               <label className="ph-deck-field ph-deck-notes-field">
                 <span>Speaker notes</span>
                 <textarea
@@ -391,6 +371,10 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
                   disabled={off}
                   placeholder="Notes for this slide…"
                   value={slide.notes ?? ''}
+                  onFocus={() => {
+                    setActiveObjId(undefined);
+                    setInlineEditing(false);
+                  }}
                   onChange={(e) => updateNotes(slide.id, e.target.value)}
                 />
               </label>
