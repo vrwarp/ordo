@@ -82,6 +82,7 @@ export function SlidePanel({
   readOnly,
   notes = true,
   songTools = SONG_TOOLS_ON,
+  onOpenCountdown,
 }: {
   slide: Slide;
   p: Presentation;
@@ -89,6 +90,7 @@ export function SlidePanel({
   notes?: boolean;
   /** B4 song tools (default `SONG_TOOLS_ON`): injected so both ways are tested. */
   songTools?: boolean;
+  onOpenCountdown?: () => void;
 }) {
   const { decks } = useAppMode();
   const media = useLibrary((s) => s.data.media);
@@ -180,7 +182,7 @@ export function SlidePanel({
           </button>
         </div>
       )}
-      <SlideBackgroundSection slide={slide} p={p} readOnly={readOnly} />
+      <SlideBackgroundSection slide={slide} p={p} readOnly={readOnly} onOpenCountdown={onOpenCountdown} />
       <SlideSoundPanel slide={slide} media={(id) => media.find((m) => m.id === id)} readOnly={readOnly} />
       {(() => {
         const surfaces = useLibrary.getState().data.settings.surfaces;
