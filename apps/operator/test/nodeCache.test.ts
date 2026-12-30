@@ -9,11 +9,11 @@ import { recordingCtx } from '@ordo/renderer/text/test-util.ts';
 import { describe, expect, it } from 'vitest';
 import {
   CACHE_SETTLE_MS,
-  canvasFit,
   NODE_CACHE_MAX_PX,
   nodeCacheRect,
   nodeInBurst,
-} from '../src/views/editor/SlideCanvas.tsx';
+} from '../src/views/editor/canvas/ObjectNode.tsx';
+import { canvasFit } from '../src/views/editor/canvas/fit.ts';
 
 const ctx = recordingCtx();
 const box = { x: 700, y: 400, w: 300, h: 100, rotation: 30 };

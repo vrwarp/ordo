@@ -37,7 +37,7 @@ import {
 } from '../src/views/editor/editorStore.ts';
 import { FloatingContextBar } from '../src/views/editor/FloatingContextBar.tsx';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
-import { liveNodeBox } from '../src/views/editor/SlideCanvas.tsx';
+import { liveNodeBox } from '../src/views/editor/canvas/ObjectNode.tsx';
 import { TableCanvasOverlay } from '../src/views/editor/TableCanvasOverlay.tsx';
 import {
   canMergeCells,

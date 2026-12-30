@@ -30,7 +30,7 @@ import {
   SOFT_EDGE_TILES,
   softEdgePx,
 } from '../src/views/editor/effects.ts';
-import { nodeCacheRect } from '../src/views/editor/SlideCanvas.tsx';
+import { nodeCacheRect } from '../src/views/editor/canvas/ObjectNode.tsx';
 import { planWhole, WHOLE_BOUND, WholeState, type WholeEnv } from '../src/views/editor/wholeDraw.ts';
 import { resetWholeStatus } from '../src/views/editor/wholeState.ts';
 

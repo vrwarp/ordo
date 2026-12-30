@@ -1,0 +1,163 @@
+/* What both apps show: songs in decks, slide locks, motion, rooms and the trash. */
+/* A deck's songs in the slide list and on the canvas, in both apps' editor. */
+/* What an edit changes: the slide and its repeats. Amber, as red is live or wrong and blue is the selection. */
+.stagewrap.song-repeats .canvasbox [data-stage-box] {
+  outline: 5px solid #f59e0b;
+}
+.ed-slide-card.changing .ed-slide-thumb-wrap {
+  outline: 4px solid #f59e0b;
+}
+.ed-song-tag {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  max-width: calc(100% - 8px);
+  padding: 1px 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgb(0 0 0 / 0.75);
+  color: #fff;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Slide locks (design/31 W4), in both apps' editor. */
+.lockbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: #3b2a0a;
+  color: #fde68a;
+  border-bottom: 1px solid var(--line);
+}
+.people {
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: #3b2a0a;
+  color: #fde68a;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.ed-lock-tag {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #d97706;
+  color: #111;
+  font-size: 11px;
+  font-weight: 700;
+}
+.ed-prompt.picture {
+  align-items: center;
+  justify-content: center;
+}
+.ed-prompt.picture button {
+  pointer-events: auto;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+.ed-prompt {
+  position: absolute;
+  display: flex;
+  pointer-events: none;
+  overflow: hidden;
+  border: 1px dashed rgba(127, 140, 160, 0.8);
+  color: rgba(127, 140, 160, 0.95);
+  line-height: 1.2;
+}
+
+/* The Motion panel (design/36): one row a thing, with when it plays before its name. */
+.ed-motion-row {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.ed-motion-row.open {
+  border-color: var(--accent);
+}
+.ed-motion-head {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.ed-motion-head > b {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rooms (design/39 §4): only a church with more than one has any of it. */
+.room-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 170px;
+  cursor: pointer;
+}
+.room-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  text-align: left;
+}
+.room-row.active {
+  border-color: var(--accent);
+}
+.nav-launch-lbl {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The trash (design/35 §5, design/39 step 3): in Decks and in Booth's library. */
+.trash-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trash-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.trash-list li > svg {
+  flex: none;
+  color: var(--fg2);
+}
+.trash-list .grow {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.trash-tab {
+  height: 100%;
+  max-width: 860px;
+  padding: 16px 20px;
+  overflow: auto;
+}
+
+.sb-button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sb-button:hover {
+  text-decoration: underline;
+}

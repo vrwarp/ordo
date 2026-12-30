@@ -56,6 +56,7 @@ export const WARP_CODE: readonly string[] = [
 export const COMPACT_FORBIDDEN: readonly string[] = [
   'views/editor/EditorView.tsx',
   'views/editor/SlideCanvas.tsx',
+  'views/editor/canvas/',
   'views/editor/FloatingContextBar.tsx',
   'konva',
   'react-konva',

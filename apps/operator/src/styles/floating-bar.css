@@ -1,0 +1,237 @@
+/* The bar that floats over what is selected. */
+/* 3. Floating Contextual Formatting & Action Bar (Proposal B Core) */
+/* The bar fits its pane (design/15 "Floating bar", e2e/editor-fit.spec.ts): its width is its one-row width, at most the pane's
+   less 8 px a side whatever its left offset (so SlideCanvas measures one size and floatingBarSpot clamps it
+   inside the pane), and a row wider than that wraps instead of running under the slide list or the drawer. */
+.ed-floating-bar {
+  position: absolute;
+  z-index: 30;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  pointer-events: none;
+}
+.ed-floating-inner {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  max-width: 100%;
+  background: rgba(20, 22, 28, 0.96);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 4px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  /* Cuts off the line before a row's first group (below); the bar's pop-ups are not inside it. */
+  overflow: clip;
+}
+.ed-fbar-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+/* A slot whose action has nothing to offer here. */
+.ed-fbar-group:empty {
+  display: none;
+}
+.ed-fbar-group::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 5px;
+  bottom: 5px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.16);
+}
+/* While the slide is pressed, the bar lets the pointer through: it can come (or follow a drag) under the pointer, and
+   a release over a disabled button sends no mouseup, so the object would stay stuck to the pointer. */
+.canvasbox:has(canvas:active) .ed-floating-inner {
+  pointer-events: none;
+}
+/* One button in every bar: flat, of one height, its words as bright as the next one's. */
+.ed-floating-inner button:not([role="combobox"]) {
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  gap: 5px;
+  padding: 0 7px;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ed-floating-inner button:not([role="combobox"]):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+.ed-floating-inner button:is(.on, [aria-expanded="true"]):not([role="combobox"], :disabled):is(*, :hover) {
+  background: rgba(59, 130, 246, 0.32);
+}
+.ed-floating-inner button:disabled {
+  opacity: 0.4;
+}
+.ed-floating-inner button > svg {
+  flex-shrink: 0;
+}
+/* The arrow of a menu is part of its word. */
+.ed-floating-inner button[aria-haspopup] > svg:last-child {
+  margin: 0 -2px 0 -1px;
+  opacity: 0.6;
+}
+/* What is typed or picked in place has a box: the font, the size. */
+.ed-floating-inner .ed-fbar-font button,
+.ed-fbar-select,
+.ed-floating-inner .stepper-box {
+  height: 28px;
+  min-height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 12.5px;
+}
+.ed-floating-inner .ed-fbar-font button {
+  width: 128px;
+  padding: 0 6px 0 8px;
+}
+.ed-floating-inner .stepper-box {
+  margin-left: 2px;
+}
+.ed-floating-inner .stepper-box button {
+  height: 26px;
+  min-width: 22px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 0;
+}
+.ed-floating-inner .stepper-box input {
+  min-height: 0;
+  height: 26px;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+/* The warning of a font that is not here is in the font's box, before its arrow: the bar is as long with it as without. */
+.ed-fbar-font .font-pick {
+  position: relative;
+}
+.ed-fbar-font .font-pick > .tag {
+  position: absolute;
+  right: 22px;
+}
+.ed-fbar-font .font-pick:has(> .tag) .select-trigger > span {
+  padding-right: 18px;
+}
+.ed-fbar-select {
+  padding: 0 6px;
+}
+/* Arrange is a word wherever there is room for it. */
+.ico.ed-arrange-sign,
+.ed-floating-bar.narrow .ed-arrange-word {
+  display: none;
+}
+.ed-floating-bar.narrow .ico.ed-arrange-sign {
+  display: block;
+}
+.ed-floating-bar.narrow .ed-floating-inner {
+  column-gap: 7px;
+  padding: 4px 3px;
+}
+.ed-floating-bar.narrow .ed-fbar-group::before {
+  left: -4px;
+}
+.ed-floating-bar.narrow .ed-fbar-group button:not([role="combobox"]) {
+  padding: 0 5px;
+}
+.ed-floating-bar.narrow .ed-fbar-font button {
+  width: 104px;
+}
+/* What the object is, where its buttons do not say so. */
+.ed-fbar-name {
+  padding: 0 7px;
+  color: var(--fg2);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ed-fbar-note {
+  padding-right: 7px;
+  white-space: nowrap;
+}
+/* The bar's paint buttons (ColorPicker.tsx `PaintFace`): a word and its colour, or a sign over its colour. */
+.paint-face-chip {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+.paint-face-chip .color-pill-fill {
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+/* No colour: an empty box, struck through. */
+.paint-face-chip.none {
+  background: linear-gradient(to top left, transparent 46%, #ef4444 46%, #ef4444 54%, transparent 54%);
+}
+.ed-floating-inner button.paint-face.sign:not([role="combobox"]) {
+  flex-direction: column;
+  gap: 1px;
+  font-weight: 700;
+  line-height: 15px;
+}
+.paint-face.sign .paint-face-chip {
+  width: 16px;
+  height: 5px;
+  border-radius: 1px;
+}
+.paint-face.sign .paint-face-chip.none {
+  background: none;
+}
+/* A small button of the Table section's cell format row. */
+button.ed-fbar-icon {
+  min-width: 28px;
+  min-height: 26px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  justify-content: center;
+}
+.ed-cell-format .ed-fbar-font button {
+  min-height: 26px;
+  width: 132px;
+  font-size: 12px;
+  padding: 2px 6px;
+}
+.stepper-box.compact button {
+  padding: 2px 7px;
+  font-size: 13px;
+  min-height: 26px;
+}
+.ed-scope-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg3);
+  border: 1px solid var(--line);
+  color: var(--fg2);
+  white-space: nowrap;
+}
+.ed-scope-pill.selection {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #93c5fd;
+}
+.ed-scope-pill.text-scope {
+  justify-content: center;
+}

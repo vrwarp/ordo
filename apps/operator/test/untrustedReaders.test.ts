@@ -18,7 +18,7 @@ import { useEditor } from '../src/views/editor/editorStore.ts';
 import { FloatingContextBar } from '../src/views/editor/FloatingContextBar.tsx';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
 import { pastedObject } from '../src/views/editor/ops/clipboard.ts';
-import { CanvasBackingTextEditor } from '../src/views/editor/SlideCanvas.tsx';
+import { CanvasBackingTextEditor } from '../src/views/editor/canvas/InlineText.tsx';
 
 const box = { x: 100, y: 100, w: 800, h: 300, rotation: 0 };
 const red = { r: 200, g: 0, b: 0, a: 1 };

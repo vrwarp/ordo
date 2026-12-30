@@ -3,6 +3,7 @@ import { expandCues, type Playlist, Presentation } from '@ordo/domain';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { stylesCss } from './stylesCss.test-util.ts';
 
 /** Hidden PowerPoint slides in the live slide grid (design/27 §9): dimmed, tagged, still clickable. */
 
@@ -48,7 +49,7 @@ describe('SlideGrid: hidden slides', () => {
   });
 
   it('dims only the picture, never the caption, and keeps the thumbnail clickable', () => {
-    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+    const css = stylesCss();
     const rules = [...css.matchAll(/([^{}]*hidden-slide[^{}]*)\{([^}]*)\}/g)].map((m) => [
       m[1]!.trim(),
       m[2]!,
