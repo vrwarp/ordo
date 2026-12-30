@@ -1370,13 +1370,6 @@ footer:has(> .look-note) {
   align-items: center;
   gap: 6px;
 }
-.song-bar .order {
-  flex: 1 1 200px;
-}
-.song-bar .order input {
-  flex: 1;
-  min-width: 80px;
-}
 .song-note {
   display: flex;
   align-items: center;

@@ -404,38 +404,146 @@ tr.rev-row-selected td {
   border-radius: 5px;
 }
 
-/* 10. Song Script Studio Interactive Arrangement Pills */
-.song-arr-pill {
+/* 10. Shared Song Order Strip (Booth Live, Playlists, Song Script, Decks) */
+.order-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  min-width: 0;
+}
+.order-strip-bar {
+  padding: 4px 8px;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--line);
+}
+.order-strip-inline {
+  flex: 1 1 260px;
+}
+.order-strip-label {
+  font-size: 10.5px;
+  flex-shrink: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.order-strip-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.order-chip {
   display: inline-flex;
   align-items: center;
-  background: var(--bg);
+  gap: 3px;
+  padding: 1px 6px;
+  min-height: 24px;
+  border-radius: 4px;
+  background: var(--bg3);
+  color: var(--fg);
   border: 1px solid var(--line);
-  border-radius: 999px;
-  overflow: hidden;
+  border-left-width: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  user-select: none;
 }
-.song-arr-jump {
+.order-chip.active {
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+  border-bottom-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.order-chip-btn {
   border: 0;
   background: transparent;
-  color: var(--fg);
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  min-height: 22px;
+  color: inherit;
+  font: inherit;
+  padding: 0 2px;
+  min-height: 20px;
+  height: auto;
   cursor: pointer;
 }
-.song-arr-rm {
+.order-chip-btn:hover {
+  text-decoration: underline;
+}
+.order-chip-rm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
-  border-left: 1px solid var(--line);
   background: transparent;
   color: var(--fg3);
-  font-size: 11px;
-  padding: 2px 6px;
-  min-height: 22px;
+  padding: 0;
+  min-height: 18px;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 3px;
   cursor: pointer;
 }
-.song-arr-rm:hover {
+.order-chip-rm:hover {
   color: var(--red);
-  background: rgba(239, 68, 68, 0.12);
+  background: rgba(239, 68, 68, 0.14);
+}
+.order-strip-adds {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+.order-add-btn {
+  padding: 0 6px;
+  font-size: 10.5px;
+  font-weight: 500;
+  min-height: 22px;
+  height: 22px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg2);
+  cursor: pointer;
+}
+.order-add-btn:hover {
+  color: var(--fg);
+  border-color: var(--fg3);
+  background: var(--bg3);
+}
+.order-type-btn {
+  padding: 0 5px;
+  min-height: 22px;
+  min-width: 24px;
+  height: 22px;
+  color: var(--fg3);
+}
+.order-type-btn:hover {
+  color: var(--fg);
+}
+.order-strip-typing {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.order-strip-typing input {
+  flex: 1;
+  min-width: 100px;
+}
+.order-strip-done {
+  flex-shrink: 0;
+}
+.order-strip-trailing {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.order-strip-error {
+  flex-basis: 100%;
+  color: var(--red);
 }
 
 .ed-floating-stack {
