@@ -1,9 +1,8 @@
 /** Comments on a deck, and links to it for people without an account. Library process. */
 import { Slide } from '@ordo/domain';
-import { API_PREFIX } from '@ordo/protocol';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { cookieOpts, OPEN_BODY_LIMIT } from './booth.ts';
+import { OPEN_BODY_LIMIT, setGuestCookie } from './booth.ts';
 import { writeTx } from './db.ts';
 import { HttpError, notFound } from './errors.ts';
 import { onlyLooks } from './access.ts';
@@ -12,7 +11,7 @@ import { noteChange } from './filenews.ts';
 import { LINK_DAYS_MAX } from './sharing.ts';
 import { mediaMotion, movingOn } from './pptx/shared.ts';
 import { replanOnSave } from './prerenderplan.ts';
-import { isActiveMime, sendFile } from './send.ts';
+import { sendStored } from './send.ts';
 import { validate } from './validate.ts';
 import type { LibraryKit } from './libraryKit.ts';
 import { EditingId, GUEST_SUBMIT_BODY_LIMIT, params, routeFn, type LibraryApiCtx } from './routeKit.ts';
@@ -167,10 +166,9 @@ export function registerLinkRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     async (req, reply) => {
       const { secret } = validate(z.object({ secret: z.string().max(100) }).strict(), req.body);
       const l = sharing.open(params(req).link!, secret);
-      reply.setCookie(LINK_COOKIE, secret, {
-        ...cookieOpts(req, Math.max(1, Math.floor((l.expires - Date.now()) / 1000))),
-        sameSite: 'strict',
-        path: `${API_PREFIX}/shared/${l.id}`,
+      setGuestCookie(req, reply, LINK_COOKIE, secret, {
+        path: `/shared/${l.id}`,
+        leftMs: l.expires - Date.now(),
       });
       return reply.code(204).send();
     },
@@ -187,12 +185,7 @@ export function registerLinkRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     const hash = params(req).hash!;
     const f = sharing.file(linkIn(req), hash);
     if (!f) throw notFound();
-    return sendFile(req, reply, hub.store.abs(f.path), {
-      mime: f.mime,
-      etag: `"${hash}"`,
-      cacheControl: 'private, max-age=3600',
-      download: isActiveMime(f.mime),
-    });
+    return sendStored(req, reply, hub.store.abs(f.path), f, 'private, max-age=3600');
   });
   const commentLink = (req: FastifyRequest) => {
     const l = linkIn(req);

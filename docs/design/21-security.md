@@ -142,7 +142,8 @@ sandbox` and `X-Content-Type-Options: nosniff` instead: opened as a page, any of
   `GET /files/:hash` also sends an active type (SVG, the only one the hub stores) as
   `Content-Disposition: attachment`, so opening it downloads it (review 2026-11-13 R4: an edit-PIN holder
   could upload an SVG with a `<script>` that ran on the operator origin with the viewer's session when an
-  operator opened its link; `e2e/svg-media.spec.ts`). The Pages demo's service-worker hub sends the same
+  operator opened its link; `e2e/svg-media.spec.ts`). So do the addresses that give a file to someone without a sign-in
+  (a shared link, a room computer, a TV) and to the band: one function sends them all (`sendStored`, `send.ts`). The Pages demo's service-worker hub sends the same
   headers for its files (design/26).
 - `Permissions-Policy`: operator origin `hid=(self), midi=(self), window-management=(self), fullscreen=(self), microphone=(self), camera=(self)`; output origins `fullscreen=(self), screen-wake-lock=(self), window-management=(self)`; stage `screen-wake-lock=(self), fullscreen=(self), camera=(self), microphone=(self)`. The camera reads the code that introduces an iPad and Booth without the hub, and the microphone hears it when it is said by sound.
 - An iPad that follows Booth directly ([ADR 0038](../adr/0038-ipads-follow-booth.md)): both prove a shared key over the certificates of the connection (HMAC-SHA-256 over

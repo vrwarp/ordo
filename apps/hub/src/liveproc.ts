@@ -53,7 +53,7 @@ import { createLogger, LogRing } from './log.ts';
 import { createProxy, type Proxy as HubProxy } from './proxy.ts';
 import type { LiveApiCtx } from './routeKit.ts';
 import { registerLiveApi } from './routes-live.ts';
-import { isActiveMime, sendFile } from './send.ts';
+import { sendStored } from './send.ts';
 import { registerBandLive } from './bandlive.ts';
 import { BENCH_PAGE_ON, registerBenchPage } from './benchPage.ts';
 import { StaticApps } from './static.ts';
@@ -503,12 +503,7 @@ export async function createLiveProcess(
       const root = resolve(cfg.dataDir);
       const abs = resolve(root, f.path);
       if (!abs.startsWith(root + sep)) throw notFound();
-      return sendFile(req, reply, abs, {
-        mime: f.mime,
-        etag: `"${hash}"`,
-        cacheControl: 'private, max-age=31536000, immutable',
-        download: isActiveMime(f.mime),
-      });
+      return sendStored(req, reply, abs, { hash, mime: f.mime }, 'private, max-age=31536000, immutable');
     },
   });
   app.route({
