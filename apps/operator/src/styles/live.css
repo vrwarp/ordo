@@ -1,0 +1,437 @@
+/* Live. */
+/* ---- operator view ---- */
+.op {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100%;
+  min-height: 0;
+}
+/* Everything pressed during a service is at least 36 px high (prd/02 usability), small buttons included. */
+.op button,
+.op .btn,
+.op select,
+.op input[type="text"],
+.op input[type="range"] {
+  min-height: 36px;
+}
+.op button.small,
+.op .btn.small {
+  padding: 0 10px;
+}
+.op label.check {
+  min-height: 36px;
+}
+.op input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 12px;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--line);
+  min-height: 52px;
+}
+.topbar.amber {
+  background: #3b2a0a;
+}
+.topbar.red {
+  background: #3b0d0d;
+}
+.topbar .clock {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.topbar .stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--fg2);
+}
+.topbar-actions-group {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.topbar-danger-zone {
+  display: inline-flex;
+  align-items: center;
+}
+.pane {
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+.pane:last-child {
+  border-right: 0;
+}
+.pane-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg2);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.pl-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  height: 52px;
+  border-bottom: 1px solid #1f242b;
+  cursor: pointer;
+}
+/* Takes no room of its own, so that the numbers stay in line. */
+.pl-item .loop-toggle {
+  width: 16px;
+  height: 24px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0 -18px 0 -6px;
+  flex: none;
+  z-index: 1;
+}
+.pl-item.pl-in-loop {
+  height: 40px;
+  padding-left: 30px;
+  background: rgba(249, 115, 22, 0.05);
+  box-shadow: inset 3px 0 0 rgba(249, 115, 22, 0.45);
+}
+.pl-item.pl-in-loop.sel {
+  background: #1b2a44;
+}
+.pl-item.pl-loop-end {
+  height: 26px;
+  padding-left: 62px;
+  background: rgba(249, 115, 22, 0.05);
+  box-shadow: inset 3px 0 0 rgba(249, 115, 22, 0.45);
+}
+.loop-entry-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg2);
+}
+button.loop-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  padding: 8px;
+  text-align: left;
+}
+.pl-item:hover {
+  background: var(--bg3);
+}
+.pl-item.sel {
+  background: #1b2a44;
+}
+.pl-item.live {
+  background: rgba(220, 38, 38, 0.12);
+  box-shadow: inset 4px 0 0 var(--live);
+}
+.pl-item.live.sel {
+  background: rgba(220, 38, 38, 0.22);
+}
+.pl-item .kind.live {
+  background: var(--live);
+  color: #fff;
+  font-size: 10px;
+}
+.live-pill-mini {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--live);
+  color: #fff;
+  line-height: 1.2;
+}
+.loop-pill-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(249, 115, 22, 0.16);
+  color: #fb923c;
+  border: 1px solid rgba(249, 115, 22, 0.38);
+  line-height: 1.2;
+}
+.pl-item .kind {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--bg4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--fg2);
+  flex: none;
+}
+.ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.slides {
+  padding: 10px 12px 40px;
+}
+.playlist-item-section {
+  margin-bottom: 24px;
+}
+.playlist-item-section:last-child {
+  margin-bottom: 0;
+}
+.playlist-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin: 8px 0 6px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.playlist-item-head.live-item {
+  border-color: rgba(220, 38, 38, 0.4);
+  background: rgba(220, 38, 38, 0.08);
+}
+.playlist-item-head .kind-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--bg4);
+  font-size: 11px;
+  color: var(--fg2);
+  flex-shrink: 0;
+}
+.slide-grid {
+  display: grid;
+  gap: 10px;
+}
+.thumb {
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #000;
+  border: 2px solid #2a3039;
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: 200px 140px;
+}
+.thumb:hover {
+  border-color: #4b5563;
+}
+.thumb .img {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  display: block;
+  background: #000 center / cover no-repeat;
+}
+.thumb .cap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  font-size: 11px;
+  color: var(--fg2);
+  background: var(--bg3);
+}
+.thumb.live {
+  border-color: var(--live);
+  box-shadow: 0 0 0 2px var(--live);
+}
+.thumb.selected {
+  border-color: var(--accent);
+}
+.thumb .dots {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 6px;
+  background: #000a;
+}
+/* What Next shows. A badge, not an outline: only the slide on air has one. */
+.thumb .next-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border: 1px solid #ffffff40;
+  border-radius: 4px;
+  background: #2c2c30e6;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+}
+.thumb .num {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  font-size: 11px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #000a;
+}
+.thumb-lights {
+  max-width: 96px;
+  gap: 3px;
+}
+.thumb-lights .dot {
+  width: 6px;
+  height: 6px;
+}
+.cap-band .thumb-lights {
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+}
+.thumb .wait {
+  position: absolute;
+  inset: 0;
+  border: 3px dashed var(--amber);
+  pointer-events: none;
+}
+.thumb-loop-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  z-index: 2;
+}
+.thumb-loop-progress-fill {
+  height: 100%;
+  width: 100%;
+  background: #f97316;
+  transform-origin: left center;
+  animation: loop-advance-fill linear forwards;
+}
+@keyframes loop-advance-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.loop-wrap-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  color: inherit;
+  opacity: 0.9;
+  flex-shrink: 0;
+}
+.fallback-text {
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8px;
+  font-size: 11px;
+  white-space: pre-line;
+  color: #ddd;
+  overflow: hidden;
+}
+/* A hidden slide (design/27 §9): Next skips it, a click shows it. Its picture is dimmed, its caption not. */
+.thumb.hidden-slide {
+  border-style: dashed;
+}
+.thumb.hidden-slide .img,
+.thumb.hidden-slide .fallback-text {
+  opacity: 0.4;
+}
+.program {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  padding: 10px;
+}
+/* One screen: its picture, and under it its name (never over the picture: the bottom-third words are there). */
+.program .pv-screen {
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #000;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+}
+.program .pv video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.program .pv .ov {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 3px 2px 0;
+  font-size: 11px;
+}
+.meter {
+  width: 10px;
+  height: 52px;
+  background: #111;
+  border-radius: 3px;
+  position: relative;
+  overflow: hidden;
+}
+.meter > i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(to top, #22c55e 60%, #f59e0b 85%, #ef4444);
+}
+.clear-all.pending {
+  animation: pulse 0.5s infinite alternate;
+  background: #b91c1c;
+}
+@keyframes pulse {
+  from {
+    filter: brightness(1);
+  }
+  to {
+    filter: brightness(1.5);
+  }
+}

@@ -1,6 +1,6 @@
 /**
  * Store.appendPart, one PATCH of a resumable upload (apps/hub/src/store.ts; PATCH /media/uploads/:id in
- * routes.ts). The .part holds the upload's acknowledged bytes, and the upload's row counts them (its offset).
+ * routes-media.ts). The .part holds the upload's acknowledged bytes, and the upload's row counts them (its offset).
  * When a PATCH fails (a chunk past the declared size, or a client that drops its connection), pipeline rejects
  * at once, while a chunk the write stream already took can still be being written on the thread pool. If the
  * .part is cut back to the offset before that write returns, the write lands after the cut: the .part then holds

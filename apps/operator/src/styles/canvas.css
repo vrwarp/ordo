@@ -1,0 +1,151 @@
+/* The editor with the slide in the middle: its top bar and side panel. */
+/* ============================================================================
+ * Proposal B: "Canvas-First" Workspace & Deep-Dive UX System
+ * ============================================================================ */
+
+/* 1. 2-Column Canvas-First Grid + Side Panel */
+.editor {
+  position: relative;
+}
+.editor.canvas-first {
+  grid-template-columns: 224px minmax(0, 1fr);
+}
+.editor.drawer-open {
+  grid-template-columns: 224px minmax(0, 1fr) 316px;
+}
+/* canvas-first and drawer-open are set for a fine pointer only (EditorView): a touch device keeps the docked
+   panel, so there are no coarse rules for them. */
+
+.ed-slideover-drawer {
+  background: var(--bg2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ed-drawer-hdr {
+  position: sticky;
+  top: -10px;
+  z-index: 5;
+  margin: -10px -10px 4px;
+  padding: 8px 10px;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--line);
+  gap: 6px;
+  align-items: center;
+}
+
+/* 2. Calm 3-Zone Top Bar */
+.ed-inline-title {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 3px 8px;
+  min-height: 28px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--fg);
+  /* 190 px when there is room; on a narrow window it gives way (down to 64 px) before anything wraps. */
+  flex: 100 1 64px;
+  width: auto;
+  min-width: 64px;
+  max-width: 190px;
+  text-overflow: ellipsis;
+}
+.ed-inline-title:hover:not(:disabled) {
+  border-color: var(--line);
+  background: var(--bg);
+}
+.ed-inline-title:focus {
+  border-color: var(--accent);
+  background: var(--bg);
+  outline: none;
+}
+.ed-save-rev-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px;
+}
+.ed-save-rev-group button.ed-saved-pill {
+  border: 0;
+  min-height: 24px;
+  padding: 2px 9px;
+}
+.ed-save-rev-group button.ed-rev-btn {
+  border: 0;
+  border-radius: 999px;
+  min-height: 24px;
+  padding: 2px 8px;
+  color: var(--fg2);
+  font-size: 11.5px;
+}
+.ed-mode-switch,
+.ed-insert-island,
+.ed-drawer-triggers {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 2px;
+}
+.ed-insert-island > button.small,
+.ed-drawer-triggers > button.small,
+.ed-mode-switch > button.small {
+  min-height: 26px;
+  border: 0;
+  border-radius: 6px;
+  padding: 2px 9px;
+}
+.ed-mode-switch > button.small {
+  font-weight: 600;
+}
+
+/* The calm bar fits any window (design/15 "Top bar", e2e/editor-fit.spec.ts): below ~1,250 px Object, Slide and
+   Presentation are one Panels menu and the title gives way; if it still does not fit (1024 px, wider system fonts), the
+   right zone wraps to a second row as one unit, at the right. Nothing is ever cut off. */
+.editor > .toolbar.ed-toolbar-calm {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.ed-zone-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
+}
+.ed-panels-menu {
+  display: none;
+}
+/* The top bar's tabs are the drawer's tabs: while they show, the drawer only names its panel; when they fold
+   into the Panels menu, the drawer shows the tabs itself (same order). */
+.ed-slideover-drawer .ed-drawer-tabs {
+  display: none;
+}
+.ed-drawer-title {
+  font-size: 13px;
+  padding-left: 2px;
+}
+.props:not(.ed-slideover-drawer) .ed-drawer-title {
+  display: none;
+}
+@media (max-width: 1249px) {
+  .editor > .toolbar.ed-toolbar-calm {
+    gap: 4px;
+  }
+  .ed-toolbar-calm .ed-panels-wide {
+    display: none;
+  }
+  .ed-toolbar-calm .ed-panels-menu,
+  .ed-slideover-drawer .ed-drawer-tabs {
+    display: inline-flex;
+  }
+  .ed-slideover-drawer .ed-drawer-title {
+    display: none;
+  }
+}

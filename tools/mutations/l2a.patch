@@ -3,10 +3,9 @@ Run: pnpm mutate l2a -- npx vitest run apps/output/src/picture.workers.browser.t
 Expect: apps/output/src/picture\.workers\.browser\.test\.ts > B1 pictures on the real asset worker in headless Chromium \(C1-int L2\) > conformance subset, cold decodes without a stall verdict, a real hang seen once
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
-index fb210e5..f8ccc9d 100644
 --- a/apps/output/src/asset.worker.ts
 +++ b/apps/output/src/asset.worker.ts
-@@ -2020,7 +2020,6 @@ function onJobMessage(m: ToAsset): void {
+@@ -182,7 +182,6 @@ function onJobMessage(m: ToAsset): void {
        return;
      }
      case 'cancel':

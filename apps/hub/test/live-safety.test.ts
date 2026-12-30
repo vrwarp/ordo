@@ -5,7 +5,7 @@
  */
 import { type LiveState, type Media, newId, type Presentation } from '@ordo/domain';
 import { afterEach, describe, expect, it } from 'vitest';
-import { playlistsUsingMedia } from '../src/routes.ts';
+import { playlistsUsingMedia } from '../src/mediaUsers.ts';
 import { EDIT_PIN, login, OPERATE_PIN, song, startHub, type TestHub } from './helpers.ts';
 
 let hub: TestHub | undefined;

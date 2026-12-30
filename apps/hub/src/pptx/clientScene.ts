@@ -6,7 +6,7 @@
  *
  * - **Where**: the stored scene file is read, parsed and checked in the CPU pool (`pptx-client-scene`,
  *   `clientSceneTask`), never on the library's event loop, within `CLIENT_SCENE_LIMITS.bytes` (the route drops a
- *   larger `clientScene` part before it is stored, `routes.ts`) and the pool's heap and timeout.
+ *   larger `clientScene` part before it is stored, `routes-imports.ts`) and the pool's heap and timeout.
  * - **What**: a zod schema with a bound on every list and string (`PptxClientSceneSchema`): the converter's
  *   version and stored M9 fields must be the hub's (`CONVERTER_VERSION`, `M9_WRITES`), and its LibreOffice
  *   state what the hub has; part names are at most `PPTX_LIMITS.partName` characters before any reaches the

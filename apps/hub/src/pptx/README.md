@@ -120,7 +120,7 @@ Contracts already in place (the scaffold):
   A different contract is a new function or an optional field next to the old one.
 - **Shared files** (`shared.ts`, `index.ts`, `@ordo/pptx-scene` `ir.ts`/`index.ts`/`emit.ts`,
   `packages/domain/src/schemas.ts`, `cues.ts`, `resolve.ts`, `goLive.ts`, `packages/renderer/src/clamp.ts`,
-  `packages/importers/src/sanitize.ts`, `apps/hub/src/routes.ts`, `imports.ts`, `db.ts`, `jobs.ts`): small
+  `packages/importers/src/sanitize.ts`, `apps/hub/src/routes*.ts`, `imports.ts`, `db.ts`, `jobs.ts`): small
   additive changes only, at the end of their block, so the merges of M3's items with M2 (merged) and M5
   (in flight: `ImageObject.play`, `Slide.audio`, the reducer slide branch, `media/service.ts`,
   `pptx-scene` `media.ts`/`timing.ts`) stay mechanical.
@@ -373,7 +373,7 @@ library snapshot size in hub health.
 Files: `textRepair.ts`; `packages/domain/src/cues.ts` (`firstText`'s fallback only), `apps/stage/src/model.ts`
 (`slideText`), `apps/operator/src/lib/search.ts`,
 `views/library/MediaTab.tsx`, `views/editor/SlideCanvas.tsx` and `ObjectPanel.tsx` (the M1 crop wiring),
-`apps/hub/src/imports.ts` (the LibreOffice path's text boxes), media delete in `routes.ts`.
+`apps/hub/src/imports.ts` (the LibreOffice path's text boxes), media delete in `routes-media.ts`.
 
 - The legacy repair job (`pagesOf` rule, uniform contain mapping, `textAligned`, one revision, locked ones
   retried after End service, decks gone skipped) and its one-shot trigger (`queueTextRepair` added to
@@ -414,7 +414,7 @@ Done (`apps/hub/test/pptx-repair.test.ts`, `cues.imported.test.ts`, `model.impor
 
 ### H: import UI and route
 
-Files: `routes.ts` (`POST /import/document`: `renderer=native` the default; `extendBackgrounds`;
+Files: `routes-imports.ts` (`POST /import/document`: `renderer=native` the default; `extendBackgrounds`;
 'libreoffice' keeps the picture path; 'pptx-preview' accepted until M8 retires it),
 `apps/operator/src/views/library/ImportTab.tsx`, `packages/client` if the API helper changes.
 
@@ -423,7 +423,7 @@ Files: `routes.ts` (`POST /import/document`: `renderer=native` the default; `ext
 - The import card shows `PptxNativeResult`: per-class counts, compact slides, pending LibreOffice work, notes
   and the missing fonts ("Upload Century Gothic for exact line breaks").
 - Done (m3/import-ui). Contracts for the integration with B and D:
-  - The route parses its form with `documentImportForm` (`routes.ts`): `renderer` `native` (default) →
+  - The route parses its form with `documentImportForm` (`documentImport.ts`): `renderer` `native` (default) →
     `imports.pptx.queueNative(hash, name, options)`; `libreoffice` / `pptx-preview` → the `document` job; a PDF
     is always `document`. `extendBackgrounds` and `transitionSounds` take `1`/`0` (also `true`/`false`,
     `on`/`off`); anything else is a 400 and the upload is removed.
@@ -750,7 +750,7 @@ lo-dependencies §4.2-4.4, §4.6-4.11).
   given the same PDF: `releaseReferencePdf`); a job given up after repeated crashes releases it in its give-up.
   A job is aborted only by a shutdown (the queue has no cancel), after which it runs again with the PDF. A JSON request (LibreOffice draws them) without LibreOffice is 501
   `libreoffice_unavailable`: "This hub has no LibreOffice. Add a PDF exported from PowerPoint instead."
-- **Formats** (`routes.ts` `documentKind`): .pptx, .ppsx, .potx and .pptm import natively (`vbaProject.bin`
+- **Formats** (`documentImport.ts` `documentKind`): .pptx, .ppsx, .potx and .pptm import natively (`vbaProject.bin`
   is never read: `deckParts.ts` `SKIPPED_PART`); .ppt/.pps/.pot (compound file), .odp (by name or its
   `mimetype`) and .key are refused with 415 `unsupported` and "Open it in PowerPoint, Keynote or LibreOffice
   Impress and save it as .pptx, then import that file."

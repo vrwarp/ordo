@@ -2,10 +2,10 @@ ab42: a picture's hub read has no timeout (a slow hub holds the picture slot). R
 Run: pnpm mutate ab42 -- npx vitest run apps/output/src/asset.worker.test.ts
 Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2\) > a hub read longer than the read timeout reports unavailable once and frees the picture slot
 
-diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
---- a/apps/output/src/asset.worker.ts
-+++ b/apps/output/src/asset.worker.ts
-@@ -286,7 +286,7 @@
+diff --git a/apps/output/src/asset/pictures.ts b/apps/output/src/asset/pictures.ts
+--- a/apps/output/src/asset/pictures.ts
++++ b/apps/output/src/asset/pictures.ts
+@@ -84,7 +84,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
        if (!go) return;
        let decodeStartAt: number | undefined;
        const timer = setTimeout(

@@ -9,12 +9,8 @@ import { recordingCtx } from '@ordo/renderer/text/test-util.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openPresentation, selectObject, useEditor } from '../src/views/editor/editorStore.ts';
 import { inspectEditor } from '../src/views/editor/inspect.ts';
-import {
-  isTable,
-  nodeCacheRect,
-  pressTable,
-  tableBoxAfterTransform,
-} from '../src/views/editor/SlideCanvas.tsx';
+import { isTable, pressTable, tableBoxAfterTransform } from '../src/views/editor/canvas/tables.ts';
+import { nodeCacheRect } from '../src/views/editor/canvas/ObjectNode.tsx';
 import { tableKitLoaded } from '../src/views/editor/tableKitState.ts';
 
 const box = { x: 100, y: 200, w: 800, h: 300, rotation: 0 };

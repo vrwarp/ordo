@@ -11,7 +11,7 @@
 import type { SlideObject } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { inNodeFrame } from '../src/views/editor/effects.ts';
-import { turnedContext } from '../src/views/editor/SlideCanvas.tsx';
+import { turnedContext } from '../src/views/editor/canvas/turn.ts';
 
 const shadow = { dx: 8, dy: 8, blur: 18, color: { r: 0, g: 0, b: 0, a: 0.7 } };
 const pic = (rotation: number, over: object = {}) =>

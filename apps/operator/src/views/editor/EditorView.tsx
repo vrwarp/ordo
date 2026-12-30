@@ -5,29 +5,17 @@ import {
   hasSongChart,
   type Media,
   dressing,
-  isPictureFrame,
   SVG_HEAD_BYTES,
   slideNumber,
   type SlideObject,
 } from '@ordo/domain';
-import {
-  lazy,
-  type MouseEvent,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type FindQuery, FindReplaceDialog, NO_QUERY } from './FindReplaceDialog.tsx';
-import { fmtShortcut, openContextMenu } from '../../components/ContextMenu.tsx';
+import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { ErrorBoundary, PaneError } from '../../components/ErrorBoundary.tsx';
 import { DeckSwatchesSource, deckColorCounts, type SwatchSource } from '../../components/deckSwatches.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { installKeepVisible } from '../../components/keepVisible.ts';
-import { Menu } from '../../components/Menu.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import { DeckSongBar, SongDialog } from './DeckSongs.tsx';
 import { PassageRow, SplitBar } from './Verses.tsx';
@@ -35,7 +23,7 @@ import { useVerses } from './verseTools.ts';
 import { DecksHeader } from './DecksHeader.tsx';
 import { insertSlides } from './fileSlides.ts';
 import { sortFiles, useFileDrop } from '../../lib/fileDrop.ts';
-import { LockBar, NameDialog, PeopleHere, SlideFinder } from './DeckTools.tsx';
+import { LockBar, NameDialog, SlideFinder } from './DeckTools.tsx';
 import { useClosed, useDeckLocks, useDeckSaving, useStillThere } from './useDeckEditing.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { useLive } from '../../state/live.ts';
@@ -48,77 +36,32 @@ import { toast } from '../../state/toasts.ts';
 import {
   addToSlide,
   insertOnSlide,
-  armPlainPaste,
-  type ClipboardReadable,
-  consumePlainPaste,
-  copySelection,
-  copySlideSelection,
-  copyTableCellSelection,
-  copyTextSelection,
-  inlineText,
-  markExternalClipboard,
-  tableKey,
-  cutSelection,
-  cutSlideSelection,
-  cutTableCellSelection,
-  cutTextSelection,
   deleteSelection,
   putCountdownOn,
   removeCountdownFrom,
   duplicateSelection,
-  handleTextPaste,
-  mayAdd,
-  moveSelection,
-  pasteIntoSelectedTableCell,
-  pasteTableFromClipboard,
-  readSystemClipboard,
-  replaceBackgroundWith,
   fillPictureFrame,
-  replacePictureWith,
   reorderSelection,
-  tryPasteObjectsFromClipboard,
-  tryPasteSlidesFromClipboard,
-  ungroupSelection,
-  lockSelection,
-  selectAllOnSlide,
-  groupSelection,
   groupCommandFor,
-  writeLastObjectClip,
-  writeLastSlideClip,
-  writeLastTableCellClip,
 } from './actions.ts';
-import { lockShortcut, selectionShortcut } from './selectionKeys.ts';
-import { escapeSelection } from './ops/group.ts';
 import { previewLooks } from '../../lib/lookPreviews.ts';
 import { uploadFiles } from '../library/mediaShared.tsx';
-import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { ConflictDialog } from './ConflictDialog.tsx';
 import { buildCanvasContextMenu } from './editorContextMenu.ts';
-import { choiceDialog, confirmDialog } from '../../components/Confirm.tsx';
-import { canEditorClipboard, historyKey, keyLetter, keyPlace, slideNavKey, stepSlide } from './editorKeys.ts';
-import { MotionPanel } from './MotionPanel.tsx';
 import { SlidePlay, useSlidePlay } from './SlidePlay.tsx';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
 import { LookPreviews, SingleLookStagePreview } from './LookPreviews.tsx';
-import { addVideo, newVideo, replaceVideo } from './mediaOps.ts';
 import {
   adoptJobSaves,
   change,
   closedNow,
-  currentObject,
-  discardPresentationById,
   type EditorUiState,
   enterPresentation,
   panelForSelection,
   parkActivePresentation,
-  redo,
-  reloadLatest,
   save,
   selectObject,
-  selectObjects,
   selectSlide,
-  setEditorUi,
-  setTextRange,
   currentSlide,
   startInlineEditing,
   stopInlineEditing,
@@ -127,48 +70,30 @@ import {
 } from './editorStore.ts';
 // `window.__ordo.editor`, read by the end-to-end specs (e2e/editorhelpers.ts).
 import './inspect.ts';
-import { navigate } from '../../useRoute.ts';
-import { ObjectPanel } from './ObjectPanel.tsx';
-import { getSlide, newImage, newShape, newText, themeOf, updateObject, type ZOrder } from './ops.ts';
-import { themeNow } from './slideActions.ts';
-import {
-  hasGroup,
-  htmlToRichText,
-  newTable,
-  parseTableClipboard,
-  pasteRichText,
-  sizeWords,
-} from './ops/index.ts';
-import { CountdownPanel } from './CountdownPanel.tsx';
-import { CountdownNote } from './BackgroundReplace.tsx';
+import { getSlide, newImage, newText, themeOf, type ZOrder } from './ops.ts';
+import { hasGroup } from './ops/index.ts';
 import { pickCountdown, useCountdownPick } from './countdownPick.ts';
-import { CommentsButton, CommentsPanel } from './CommentsPanel.tsx';
+import { CommentsPanel } from './CommentsPanel.tsx';
 import { SpeakerNotesDock } from './SpeakerNotesDock.tsx';
-
-const DeckNotesEditor = lazy(() => import('./DeckNotesEditor.tsx'));
-import { PresentationPanel } from './PresentationPanel.tsx';
 import { insertBox, svgDeclared } from './insertBox.ts';
 import { RevisionsDialog } from './RevisionsDialog.tsx';
 import { SlideCanvas } from './SlideCanvas.tsx';
-import { makeSlideEditable, SlidePanel } from './SlidePanel.tsx';
+import { makeSlideEditable } from './SlidePanel.tsx';
 import { SlidesPanel } from './SlidesPanel.tsx';
 import { AltDialog, CharactersDialog, LinkDialog, ShortcutsDialog } from './DeckDialogs.tsx';
 import { ClosedBar, NotYoursBar } from './ClosedBar.tsx';
 import { DraftBanner } from './DraftBanner.tsx';
-import { closedToast, closedWords } from './deckAccess.ts';
-import { copyAndOpen } from './deckCopy.ts';
-import { deckKey } from './deckKeys.ts';
+import { closedToast } from './deckAccess.ts';
 import { deckTheme } from './deckTheme.ts';
 import { themeColors } from './ops/deckLook.ts';
 import { ThemeDialog } from './ThemeDialog.tsx';
 import type { DeckTool } from './DecksHeader.tsx';
 import { layoutArtOf, LayoutsPanel } from './LayoutsPanel.tsx';
 import { openLayout } from './ops/layouts.ts';
-import { deleteSlides, duplicateSlides, pickAllSlides, pickedSlides, useSlidePicks } from './slidePicks.ts';
-import { insertCharacters, putCaret, stopPaint, usePaint } from './textCommands.ts';
+import { useSlidePicks } from './slidePicks.ts';
+import { insertCharacters, putCaret, stopPaint } from './textCommands.ts';
 import { SongBandDialog } from '../band/SongBand.tsx';
 import { SongReflowEditor } from './SongReflowEditor.tsx';
-import { TableInsertPicker } from './TableInsertPicker.tsx';
 import { commandRegistry } from '../../commands/commandRegistry.ts';
 import { EditorToolsContext, type EditorTools, toolsOf } from './editorTools.ts';
 import type { EditorOptions } from './editorOptions.ts';
@@ -176,7 +101,7 @@ import { afterTextEffectsInsert } from './effectsMenuState.ts';
 import { newWordArt } from './ops/insert.ts';
 import { DEFAULT_LOOK } from './textLooks.ts';
 import { PaintTabsContext } from '../../components/ColorPicker.tsx';
-import { InsertIsland, InsertReason } from './InsertIsland.tsx';
+import { InsertIsland } from './InsertIsland.tsx';
 import { InsertPanel } from './InsertPanel.tsx';
 import { InsertPopover } from './InsertPopover.tsx';
 import {
@@ -189,27 +114,41 @@ import {
   paletteKeywords,
   wantsTextEffects,
 } from './insertKinds.ts';
-import {
-  ChartDataDockHost,
-  ChartDataHost,
-  chartGridOpen,
-  closeChartGrid,
-  openChartGrid,
-} from './chartGrid.tsx';
-import { placeAtCentre, visibleCentre } from './insertPlace.ts';
+import { ChartDataDockHost, ChartDataHost, openChartGrid } from './chartGrid.tsx';
+import { placeAtCentre } from './insertPlace.ts';
 import { insertBackground, insertColours } from './shapeInsert.ts';
 import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
 import { setEditorFontScope } from '../../services/fonts.ts';
 import './groupSelectionAction.tsx';
 import { openPanelSection } from './panelFolds.ts';
+import { BoothBar } from './page/BoothBar.tsx';
+import { MediaPickers } from './page/MediaPickers.tsx';
+import { ModeSwitch } from './page/ModeSwitch.tsx';
+import { ScreensDock } from './page/ScreensDock.tsx';
+import { SidePanel } from './page/SidePanel.tsx';
+import { TouchBar } from './page/TouchBar.tsx';
+import { BANNER_MARGIN, EditorBanners } from './page/banners.tsx';
+import {
+  NOT_ON_LAYOUTS,
+  OPEN_CANVAS,
+  PANEL_TABS,
+  setDeckMode,
+  setDrawerOpen,
+  setNotesDockOpen,
+  setSongMode,
+  setStageLens,
+  setTab,
+  setZoom,
+  storedLooksOpen,
+} from './page/editorUi.ts';
+import { focusSectionSoon, visibleInsertAt } from './page/insertFocus.ts';
+import { leaveUnsaved } from './page/leaveUnsaved.ts';
+import { nudge, useEditorKeys } from './page/useEditorKeys.ts';
+
+const DeckNotesEditor = lazy(() => import('./DeckNotesEditor.tsx'));
 
 /** Nudge steps (px in slide units) offered by the touch toolbar; the keyboard uses 1 and Shift 10. */
 const STEPS = [1, 10, 50] as const;
-
-/** Move the selection (a group as one) by (dx, dy); consecutive nudges coalesce into one undo step. */
-function nudge(dx: number, dy: number): void {
-  if (currentObject()) moveSelection(dx, dy);
-}
 
 /** Focus the selected text box's text field (Enter, double-tap, or the Edit text button). */
 function focusTextEditor(): void {
@@ -224,44 +163,6 @@ function focusTextEditor(): void {
 /** What Decks' toolbar inserts; the rest is in its Insert menu. */
 const DECKS_ISLAND: readonly InsertKindId[] = ['text', 'image', 'shape', 'line'];
 
-const LOOKS_OPEN_KEY = 'ordo.editor.looksOpen';
-function storedLooksOpen(): boolean | null {
-  try {
-    const v = localStorage.getItem(LOOKS_OPEN_KEY);
-    return v === null ? null : v === '1';
-  } catch {
-    return null;
-  }
-}
-
-const setTab = (next: EditorUiState['tab']) => setEditorUi({ tab: next });
-const setDrawerOpen = (next: boolean) => setEditorUi({ drawerOpen: next });
-/** The drawer's panels, in the one order the top bar's tabs, its Panels menu and the drawer's own tabs use. */
-/** A countdown is one slide's, never all those of a layout. */
-const NOT_ON_LAYOUTS: readonly InsertKindId[] = ['countdown'];
-
-const PANEL_TABS = [
-  {
-    id: 'object',
-    label: 'Object',
-    title: 'Fine-tune the selected object',
-    offTitle: 'Select an object on the slide first',
-  },
-  {
-    id: 'slide',
-    label: 'Slide',
-    title: 'Slide background, sound and lighting',
-    offTitle: 'Choose a slide first',
-  },
-  {
-    id: 'motion',
-    label: 'Motion',
-    title: 'How the slide comes in and what moves on it',
-    offTitle: 'Choose a slide first',
-  },
-  { id: 'presentation', label: 'Presentation', title: 'Presentation settings', offTitle: '' },
-] as const;
-
 /** The touch bar's nudge buttons: the name, the way it moves, and the arrow's turn. */
 const NUDGES = [
   ['Left', -1, 0, -90],
@@ -269,161 +170,6 @@ const NUDGES = [
   ['Down', 0, 1, 180],
   ['Right', 1, 0, 90],
 ] as const;
-
-/** Why the canvas's tools are off in the Lyric Script and the Speaker Notes view. */
-const OPEN_CANVAS = 'Open the slide canvas first';
-
-/**
- * The views of a presentation, the same two buttons in the same place on every bar: a song's Lyric Script or a
- * deck's Speaker Notes (every slide in one list), and the slide canvas.
- */
-function ModeSwitch({
-  song,
-  script,
-  onPick,
-}: {
-  song: boolean;
-  script: boolean;
-  onPick(script: boolean): void;
-}) {
-  const list = song
-    ? { label: 'Script', name: 'Lyric script', title: 'Lyric script: every slide’s lyrics in one list' }
-    : { label: 'Notes', name: 'Speaker notes', title: 'Speaker notes: every slide’s notes in one list' };
-  // After a click the keys are the view's again (Tab, Delete and the arrows on the canvas), not the button's.
-  const pick = (script: boolean) => (e: MouseEvent<HTMLButtonElement>) => {
-    if (e.detail > 0) e.currentTarget.blur();
-    onPick(script);
-  };
-  return (
-    <div className="ed-mode-switch" role="group" aria-label="View">
-      <button
-        type="button"
-        className={`small ${script ? 'on' : 'ghost'}`}
-        aria-label={list.name}
-        aria-pressed={script}
-        title={list.title}
-        onClick={pick(true)}
-      >
-        {list.label}
-      </button>
-      <button
-        type="button"
-        className={`small ${script ? 'ghost' : 'on'}`}
-        aria-label="Slide canvas"
-        aria-pressed={!script}
-        title="Slide canvas: one slide at a time"
-        onClick={pick(false)}
-      >
-        Canvas
-      </button>
-    </div>
-  );
-}
-
-/** Take the version someone else saved; unsaved edits are lost with it, so that asks first. */
-async function reloadTheirs(): Promise<void> {
-  if (
-    useEditor.getState().dirty &&
-    !(await confirmDialog(
-      'Discard your unsaved changes?',
-      'The version someone else saved takes their place.',
-      'Reload theirs',
-      true,
-    ))
-  )
-    return;
-  await reloadLatest();
-}
-
-/** The lines above the editor's work area: the live lock, and a version someone else saved meanwhile. */
-const BANNER_MARGIN = '8px 12px 0';
-function EditorBanners(props: {
-  /** The service that runs shows a version of this deck. */
-  live: boolean;
-  /** What this person's own access says over the deck, in place of the service's words (design/34 §4.2). */
-  own?: React.ReactNode;
-  /** Where the words of the running service are fixed. */
-  toLive: boolean;
-  /** The version someone else saved, or undefined. */
-  theirs: number | undefined;
-  dirty: boolean;
-  onKeepEditing: () => void;
-}) {
-  const style = { margin: BANNER_MARGIN };
-  return (
-    <>
-      {props.own}
-      {props.live && !props.own && (
-        <div className="banner" style={style} role="status" data-live-banner>
-          The service that is live keeps an earlier version of this. What you change here is for next time.
-          {props.toLive && (
-            <>
-              {' '}
-              <a href="#/live">Fix words on Live</a>
-            </>
-          )}
-        </div>
-      )}
-      {props.theirs !== undefined && (
-        <div className="banner blue row" style={style}>
-          <span className="grow">
-            Someone else saved this presentation (version {props.theirs}) since you opened it. Saving combines
-            your changes with theirs.
-          </span>
-          <button type="button" className="small" onClick={() => void reloadTheirs()}>
-            {props.dirty ? 'Reload theirs (discard mine)' : 'Reload theirs'}
-          </button>
-          <button type="button" className="small" onClick={props.onKeepEditing}>
-            Keep editing
-          </button>
-        </div>
-      )}
-    </>
-  );
-}
-const setStageLens = (next: 'canvas' | string) => setEditorUi({ stageLens: next });
-
-/** Track I: the centre of the part of the slide in view on the canvas (zoom and scroll aware, §2.5). */
-function visibleInsertAt(): { cx: number; cy: number } {
-  const box = typeof document === 'undefined' ? null : document.querySelector('.canvasbox');
-  const stage = box?.firstElementChild;
-  if (!box || !stage) return { cx: 960, cy: 540 };
-  return visibleCentre(stage.getBoundingClientRect(), box.getBoundingClientRect());
-}
-
-/**
- * Track I (§2.5, P4): after an insert on a coarse pointer the docked Object panel shows the new object; scroll it
- * to the kind's first section and put the focus on its first tile or button (never a field: no keyboard pops up).
- */
-function focusSectionSoon(section: string, triesLeft = FOCUS_TRIES): void {
-  if (typeof requestAnimationFrame !== 'function') return;
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>(`[data-ed-section="${section}"]`);
-      const f =
-        el?.querySelector<HTMLElement>('.preset-tile:not([disabled])') ??
-        el?.querySelector<HTMLElement>('button:not([disabled])');
-      // ed1: a section drawn by a part that loads on first use (editorParts.tsx), or in a group just opened, has
-      // nothing to focus for a few frames: try again (a bounded number of times).
-      if (!el || !f) {
-        if (triesLeft > 0) focusSectionSoon(section, triesLeft - 1);
-        else el?.firstElementChild?.scrollIntoView({ block: 'start' });
-        return;
-      }
-      (el.firstElementChild ?? el).scrollIntoView({ block: 'start' });
-      f.focus({ preventScroll: true });
-    }),
-  );
-}
-/** How many times (two frames each) the post-insert focus looks for its section's first control: about 2 s. */
-const FOCUS_TRIES = 60;
-const setSongMode = (next: 'reflow' | 'canvas' | null) => setEditorUi({ songMode: next });
-const setDeckMode = (next: 'canvas' | 'notes') => setEditorUi({ deckMode: next });
-const setNotesDockOpen = (next: boolean | null | ((prev: boolean | null) => boolean | null)) =>
-  setEditorUi((prev) => ({
-    notesDockOpen: typeof next === 'function' ? next(prev.notesDockOpen) : next,
-  }));
-const setZoom = (next: 'fit' | 0.5 | 0.75 | 1) => setEditorUi({ zoom: next });
 
 /** The full slide editor (prd/03, design/15). */
 export function EditorView({
@@ -714,484 +460,24 @@ export function EditorView({
     return layout ? layoutArtOf(p, layout) : dressing(p, slide, slideNumber(p, slide.id));
   }, [app.decks, p, slide, layout, draftSlide]);
 
-  const pasteClipboardPayload = useCallback(
-    (
-      data: ClipboardReadable | null,
-      rawFile: File | null,
-      plainOnly: boolean,
-      syncInline?: (caret: number) => void,
-    ): boolean => {
-      const st = useEditor.getState();
-      if (!st.draft || !st.slideId) return false;
-
-      // 1. Inline text box or table cell editing.
-      const inline = st.inlineEditingId ? inlineText() : undefined;
-      if (inline) {
-        const { view, target } = inline;
-        if (!plainOnly && target.cell !== undefined) {
-          const html = data?.getData('text/html') ?? '';
-          const plain = data?.getData('text/plain') ?? '';
-          if (pasteTableFromClipboard(target.objectId, target.cell, html, plain)) {
-            stopInlineEditing();
-            return true;
-          }
-        }
-        const caret = handleTextPaste(
-          view,
-          st.textRange.start,
-          st.textRange.end,
-          data as DataTransfer | null,
-          target,
-          plainOnly,
-        );
-        if (caret !== null) {
-          setTextRange({ start: caret, end: caret, caret });
-          syncInline?.(caret);
-          return true;
-        }
-        return false;
-      }
-
-      // 1b. Selected table on the canvas: paste spreadsheet matrix or single-cell text directly into selected cell(s).
-      const selObj = currentObject();
-      if (selObj?.type === 'shape' && selObj.table && !selObj.locked) {
-        if (pasteIntoSelectedTableCell(selObj.id, st.cell, st.cellRange, data, plainOnly)) {
-          return true;
-        }
-      }
-
-      // 2. Copied Ordo slides (`data-ordo-slides` or in-memory slide clipboard).
-      const pastingSlides = tryPasteSlidesFromClipboard(data);
-      if (pastingSlides) return true;
-
-      // 3. Image file/blob in the clipboard (e.g. screenshot or copied image).
-      if (rawFile) {
-        const ext = rawFile.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
-        const named =
-          !rawFile.name || rawFile.name === 'image.png'
-            ? new File([rawFile], `pasted-${Date.now()}.${ext}`, { type: rawFile.type })
-            : rawFile;
-        const targetSlideId = st.slideId;
-        void uploadFiles([named]).then(async (uploaded) => {
-          const m = uploaded[0];
-          if (!m) return;
-          const declared = await svgDeclared(m, () => named.slice(0, SVG_HEAD_BYTES).text());
-          const imgObj = newImage(m.id, insertBox(m, declared));
-          if (readOnlyNow.current) return;
-          if (!fillPictureFrame(targetSlideId, m)) addToSlide(targetSlideId, imgObj);
-        });
-        return true;
-      }
-
-      // 4. Copied Ordo slide objects (`data-ordo-objects` or in-memory object clipboard).
-      const pastingObjs = tryPasteObjectsFromClipboard(data);
-      if (pastingObjs) return true;
-
-      // 5. Tabular spreadsheet data pasted onto the slide -> create a new Table.
-      const html = data?.getData('text/html') ?? '';
-      const plain = data?.getData('text/plain') ?? '';
-      const booth = themeNow(st.draft);
-      const curTheme = deckKeys.current ? deckTheme(booth, st.draft, currentSlide()) : booth;
-      if (!plainOnly) {
-        const pastedMatrix = parseTableClipboard(html, plain);
-        if (pastedMatrix) {
-          addToSlide(st.slideId, newTable(curTheme, { cells: pastedMatrix }));
-          toast(
-            `Inserted a table (${sizeWords(pastedMatrix.length, Math.max(...pastedMatrix.map((r) => r.length)))}).`,
-            'ok',
-          );
-          return true;
-        }
-      }
-
-      // 6. Rich or plain text pasted directly onto the slide canvas -> create a new TextObject.
-      const richSlice = plainOnly
-        ? plain
-          ? { text: plain }
-          : null
-        : (html && htmlToRichText(html, curTheme.textBoxDefaults)) || (plain ? { text: plain } : null);
-      if (richSlice?.text.trim()) {
-        const baseObj = newText(curTheme, '');
-        const { object } = pasteRichText(baseObj, 0, 0, richSlice);
-        addToSlide(st.slideId, object);
-        return true;
-      }
-      return false;
-    },
-    [],
-  );
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // A control that handled the key itself (a radio group's arrows, a menu's Escape) keeps it.
-      if (e.defaultPrevented) return;
-      const ctrl = e.ctrlKey || e.metaKey;
-      // Where the focus is decides which shortcuts apply (editorKeys.ts): a dialog keeps every key, a field
-      // its own keys, a button Enter, Space, the arrows and Delete; the slide canvas gets them all.
-      const place = keyPlace(e.target);
-      // F5 presents, Shift+F5 from this slide (design/31 W5).
-      if (e.key === 'F5' && !ctrl && presentRef.current && place !== 'dialog') {
-        e.preventDefault();
-        presentRef.current(e.shiftKey);
-        return;
-      }
-      if (ctrl && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        if (!readOnly && place !== 'dialog') void save();
-        return;
-      }
-      if (e.altKey && !ctrl && keyLetter(e) === 'n' && place !== 'dialog') {
-        e.preventDefault();
-        // The dock is on the canvas's page only.
-        if (!studioRef.current)
-          setNotesDockOpen((prev) => (prev === null ? !notesDockShownRef.current : !prev));
-        return;
-      }
-      if (ctrl && !e.altKey && e.key.toLowerCase() === 'f' && place !== 'dialog') {
-        e.preventDefault();
-        setFinding(true);
-        return;
-      }
-      const mine = deckKeys.current;
-      const typing = (e.target as Element | null)?.id === 'ordo-text-editor';
-      if (mine && place !== 'dialog' && (place !== 'field' || typing) && !studioRef.current) {
-        const tool = deckKey(e, mine.layouts, readOnly);
-        if (tool) {
-          e.preventDefault();
-          if (tool !== 'done') setDeckTool(tool);
-          return;
-        }
-      }
-      if (place === 'field' || place === 'dialog') return;
-      // Escape closes an open Find & replace card first (one Escape, one thing), even when the focus left it.
-      if (e.key === 'Escape' && !ctrl && findingRef.current) {
-        e.preventDefault();
-        setFinding(false);
-        return;
-      }
-      // The same for the chart data dock (non-modal, ux-1): Escape on the canvas closes it before anything else.
-      if (e.key === 'Escape' && !ctrl && chartGridOpen()) {
-        e.preventDefault();
-        closeChartGrid();
-        return;
-      }
-      const step = historyKey(e);
-      if (step) {
-        e.preventDefault();
-        if (!readOnly) (step === 'undo' ? undo : redo)();
-        return;
-      }
-      const st = useEditor.getState();
-      // In the all-slides Speaker Notes view, the Lyric Script or a screen's preview the canvas is not shown, and the
-      // focus is often on the page, which reads as the canvas (`keyPlace`): a click outside the Lyric Script's text
-      // leaves the focus there. What the canvas had selected (an object, a table's cell, or a text box or cell being
-      // typed in) is hidden there: no key acts on it (no nudge, Delete, Enter, Tab, Escape, table key, duplicate,
-      // copy or cut), and Up and Down move between slides, which those views show.
-      const hidden = hiddenRef.current;
-      const o = hidden ? undefined : currentObject();
-
-      // When nothing has focus (no object is selected on the canvas, and focus is not in a field or dialog),
-      // Up/Down arrows and PageUp/PageDown navigate to the previous / next slide.
-      if (mine && !o && !st.inlineEditingId && !hidden) {
-        const all = ctrl && !e.altKey && !e.shiftKey ? e.key.toLowerCase() : '';
-        if (all === 'a' && (inSlides.current || mine.grid) && !mine.layouts) {
-          e.preventDefault();
-          pickAllSlides();
-          return;
-        }
-        if (!readOnly && !mine.layouts && (inSlides.current || mine.grid)) {
-          const del = !ctrl && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace');
-          if (del || all === 'd') {
-            e.preventDefault();
-            (del ? deleteSlides : duplicateSlides)(pickedSlides());
-            return;
-          }
-        }
-        if (mine.grid && (e.key === 'Enter' || e.key === 'Escape') && place === 'canvas') {
-          e.preventDefault();
-          setGrid(false);
-          return;
-        }
-        // The layouts are a list of their own.
-        const by = slideNavKey(e);
-        if (mine.layouts && by !== 0 && st.draft?.meta.layouts) {
-          e.preventDefault();
-          const ids = st.draft.meta.layouts.map((l) => l.slide.id);
-          const next = stepSlide(ids, st.slideId, by);
-          if (next) selectSlide(next);
-          return;
-        }
-      }
-      if (!o && (hidden || !st.inlineEditingId) && st.draft) {
-        const delta =
-          mine?.grid && !ctrl && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
-            ? e.key === 'ArrowLeft'
-              ? -1
-              : 1
-            : slideNavKey(e);
-        if (delta !== 0) {
-          const allSlides = st.draft.sections.flatMap((sec) => sec.slides);
-          const nextId = stepSlide(
-            allSlides.map((s) => s.id),
-            st.slideId,
-            delta,
-          );
-          e.preventDefault();
-          if (nextId && nextId !== st.slideId) {
-            selectSlide(nextId);
-          }
-          return;
-        }
-      }
-
-      // Copy/Cut/Plain-paste shortcuts apply on both canvas and UI controls (like Ctrl+D/Z/Y/F),
-      // unless the user highlighted text in UI chrome. Ctrl+C also works in read-only presentations.
-      if (!hidden && !st.inlineEditingId && ctrl && !e.altKey) {
-        const k = e.key.toLowerCase();
-        if (k === 'v' && e.shiftKey && canEditorClipboard(place, 'paste')) {
-          armPlainPaste();
-          return;
-        }
-        if (k === 'c' && !e.shiftKey && canEditorClipboard(place, 'copy')) {
-          if (o?.type === 'shape' && o.table && (st.cell !== undefined || st.cellRange)) {
-            copyTableCellSelection();
-          } else if (o) {
-            copySelection();
-          } else if (st.slideId && !mine?.layouts) {
-            copySlideSelection();
-          }
-          return;
-        }
-        if (k === 'x' && !e.shiftKey && !readOnly && canEditorClipboard(place, 'cut')) {
-          if (o?.type === 'shape' && o.table && (st.cell !== undefined || st.cellRange)) {
-            cutTableCellSelection();
-          } else if (o) {
-            cutSelection();
-          } else if (st.slideId && !mine?.layouts) {
-            cutSlideSelection();
-          }
-          return;
-        }
-      }
-
-      // 0.18 selection shortcuts (selectionKeys.ts): Ctrl/Cmd+A, and Ctrl/Cmd+G / Ctrl/Cmd+Shift+G.
-      const shortcut = selectionShortcut(e, {
-        tools,
-        place,
-        inlineEditing: !!st.inlineEditingId,
-        studio: !!studioRef.current,
-        readOnly,
-      });
-      if (shortcut === 'selectAll') {
-        e.preventDefault();
-        selectAllOnSlide();
-        return;
-      }
-      if (shortcut === 'group' || shortcut === 'ungroup') {
-        // Browsers bind Ctrl+G to "find next"; on the canvas it is the editor's.
-        e.preventDefault();
-        const cur = currentSlide();
-        const cmd = cur ? groupCommandFor(cur.objects, st.objectIds) : undefined;
-        if (shortcut === 'group' && cmd === 'group') groupSelection();
-        else if (shortcut === 'ungroup' && (cmd === 'ungroup' || cmd === 'takeOut')) ungroupSelection();
-        return;
-      }
-      // Follow-up 0.17.0 item 2 (`OBJECT_LOCK_ON`): Alt+Shift+L toggles Lock on the selection (selectionKeys.ts).
-      if (
-        lockShortcut(e, {
-          tools,
-          place,
-          inlineEditing: !!st.inlineEditingId,
-          studio: !!studioRef.current,
-          readOnly,
-        })
-      ) {
-        e.preventDefault();
-        if (st.objectIds.length) lockSelection('toggle');
-        return;
-      }
-
-      const picked = useCountdownPick.getState().slideId;
-      if (!o && picked && picked === st.slideId && place === 'canvas' && !hidden && !ctrl && !e.altKey) {
-        const del = e.key === 'Delete' || e.key === 'Backspace';
-        if (!(del && !readOnly) && e.key !== 'Escape') return;
-        e.preventDefault();
-        if (del) removeCountdownFrom(picked);
-        pickCountdown(undefined);
-        return;
-      }
-      if (!o || !st.slideId || readOnly) return;
-      // The selection acts as one block: a group, or what Shift-click gathered (design/27 §11 item 5).
-      if (ctrl && e.key.toLowerCase() === 'd') {
-        e.preventDefault();
-        duplicateSelection();
-        return;
-      }
-      if (place !== 'canvas' || ctrl || e.altKey) return;
-      // A selected table's cells: Enter, Tab, Escape and Delete (design/15 "Table editing").
-      if (tableKey(e, o, readOnly, { tabRow: tools.tableTabRow })) {
-        e.preventDefault();
-        return;
-      }
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault();
-        deleteSelection();
-        return;
-      }
-      const by = e.shiftKey ? 10 : 1;
-      const d = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] }[e.key];
-      if (d) {
-        e.preventDefault();
-        nudge(d[0]!, d[1]!);
-        return;
-      }
-      if (e.key === 'Enter' && o.type === 'text') {
-        e.preventDefault();
-        startInlineEditing(o.id);
-      }
-      if (e.key === 'Escape') {
-        if (usePaint.getState().paint) {
-          stopPaint();
-          return;
-        }
-        stopInlineEditing();
-        // 0.18 ES3 (`GROUP_INSIDE_ON`): a member selected alone goes up to its group first.
-        const cur = currentSlide();
-        const up = tools.groupInside && cur ? escapeSelection(cur, st.objectIds) : undefined;
-        if (up) selectObjects(up.ids, up.primary);
-        else selectObject(undefined);
-      }
-    };
-
-    const syncInlineTextarea = (caret: number) => {
-      requestAnimationFrame(() => {
-        const f = document.getElementById('ordo-text-editor');
-        if (f instanceof HTMLTextAreaElement) f.setSelectionRange(caret, caret);
-      });
-    };
-
-    const onCopy = (e: ClipboardEvent) => {
-      if (e.defaultPrevented) return;
-      const place = keyPlace(e.target);
-      if (!canEditorClipboard(place, 'copy')) return;
-      // The script views' own fields copy as fields do; the hidden canvas's selection is not copied (onKey).
-      if (hiddenRef.current) return;
-      const st = useEditor.getState();
-      // A text box or a table's cell edited on the canvas (`inlineText`).
-      const inline = st.inlineEditingId && st.draft && st.slideId ? inlineText() : undefined;
-      if (inline) {
-        if (copyTextSelection(inline.view, st.textRange.start, st.textRange.end, e.clipboardData)) {
-          e.preventDefault();
-        }
-        return;
-      }
-      const selObj = currentObject();
-      if (selObj?.type === 'shape' && selObj.table && (st.cell !== undefined || st.cellRange)) {
-        if (copyTableCellSelection(e.clipboardData) || writeLastTableCellClip(e.clipboardData)) {
-          e.preventDefault();
-        }
-        return;
-      }
-      if (selObj) {
-        if (copySelection(e.clipboardData) || writeLastObjectClip(e.clipboardData)) {
-          e.preventDefault();
-        }
-        return;
-      }
-      if (copySlideSelection(e.clipboardData) || writeLastSlideClip(e.clipboardData)) {
-        e.preventDefault();
-      }
-    };
-
-    const onCut = (e: ClipboardEvent) => {
-      if (e.defaultPrevented || readOnly) return;
-      const place = keyPlace(e.target);
-      if (!canEditorClipboard(place, 'cut')) return;
-      if (hiddenRef.current) return;
-      const st = useEditor.getState();
-      const inline = st.inlineEditingId && st.draft && st.slideId ? inlineText() : undefined;
-      if (inline) {
-        const { view, target } = inline;
-        const caret = cutTextSelection(view, st.textRange.start, st.textRange.end, e.clipboardData, target);
-        if (caret !== null) {
-          e.preventDefault();
-          setTextRange({ start: caret, end: caret, caret });
-          syncInlineTextarea(caret);
-        }
-        return;
-      }
-      const selObj = currentObject();
-      if (selObj?.type === 'shape' && selObj.table && (st.cell !== undefined || st.cellRange)) {
-        if (cutTableCellSelection(e.clipboardData) || writeLastTableCellClip(e.clipboardData)) {
-          e.preventDefault();
-        }
-        return;
-      }
-      if (selObj) {
-        if (cutSelection(e.clipboardData) || writeLastObjectClip(e.clipboardData)) {
-          e.preventDefault();
-        }
-        return;
-      }
-      // If `onKey` already cut the selection or slide, write the pending clip into `clipboardData`.
-      if (
-        writeLastObjectClip(e.clipboardData) ||
-        writeLastTableCellClip(e.clipboardData) ||
-        writeLastSlideClip(e.clipboardData) ||
-        cutSlideSelection(e.clipboardData)
-      ) {
-        e.preventDefault();
-      }
-    };
-
-    const onPaste = (e: ClipboardEvent) => {
-      if (e.defaultPrevented || readOnly) return;
-      const place = keyPlace(e.target);
-      if (!canEditorClipboard(place, 'paste')) return;
-      // Nothing is pasted onto the hidden canvas (a picture, objects or a new text box) or into its box or cell.
-      if (hiddenRef.current) return;
-      const plainOnly = consumePlainPaste();
-      const items = [...(e.clipboardData?.items ?? [])];
-      const imgItem = items.find((it) => it.kind === 'file' && it.type.startsWith('image/'));
-      const rawFile =
-        imgItem?.getAsFile() ??
-        [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/')) ??
-        null;
-      if (pasteClipboardPayload(e.clipboardData ?? null, rawFile, plainOnly, syncInlineTextarea)) {
-        e.preventDefault();
-      }
-    };
-
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('copy', onCopy);
-    window.addEventListener('cut', onCut);
-    window.addEventListener('paste', onPaste);
-    window.addEventListener('blur', markExternalClipboard);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('copy', onCopy);
-      window.removeEventListener('cut', onCut);
-      window.removeEventListener('paste', onPaste);
-      window.removeEventListener('blur', markExternalClipboard);
-    };
-  }, [readOnly, pasteClipboardPayload, tools]);
+  const { pasteFromUi } = useEditorKeys({
+    readOnly,
+    readOnlyNow,
+    tools,
+    present: presentRef,
+    deckKeys,
+    inSlides,
+    finding: findingRef,
+    hidden: hiddenRef,
+    studio: studioRef,
+    notesDockShown: notesDockShownRef,
+    setFinding,
+    setDeckTool,
+    setGrid,
+  });
 
   const [replacePicId, setReplacePicId] = useState<string | null>(null);
   const [replaceVidId, setReplaceVidId] = useState<string | null>(null);
-
-  const pasteFromUi = async (plainOnly = false) => {
-    if (readOnly) return;
-    const sys = await readSystemClipboard();
-    const readable: ClipboardReadable | null = sys
-      ? {
-          getData: (type: string) =>
-            type === 'text/html' ? sys.html : type === 'text/plain' ? sys.plain : '',
-        }
-      : null;
-    if (!pasteClipboardPayload(readable, sys?.imageFile ?? null, plainOnly) && !sys) {
-      toast('Use Ctrl+V (⌘V on Mac) to paste from another app.', 'warn');
-    }
-  };
 
   /**
    * Files dropped on the editor (Decks): pictures go on the open slide, around the place they were dropped at; the
@@ -1254,55 +540,7 @@ export function EditorView({
     // Decks saves by itself: leaving saves what is left (useDeckSaving), unless this person may not save any more.
     if (app.decks && !closed) return;
     e.preventDefault();
-    void (async () => {
-      const choice = await choiceDialog<'save' | 'discard' | 'keep' | 'cancel' | 'copy'>({
-        title: 'Unsaved changes',
-        text: closed
-          ? closedWords(closed, true, app.decks)
-          : readOnly
-            ? `“${p.title}” is in the live playlist and can’t be saved until the service ends. Keep your draft or discard changes?`
-            : `Save changes to “${p.title}” before returning to the library?`,
-        cancelValue: 'cancel',
-        choices: closed
-          ? [
-              { value: 'cancel', label: 'Cancel' },
-              { value: 'discard', label: 'Discard', tone: 'danger' },
-              {
-                value: 'copy',
-                label: app.decks ? 'Save as your own copy' : 'Save as a copy',
-                tone: 'primary',
-                autoFocus: true,
-              },
-            ]
-          : readOnly
-            ? [
-                { value: 'cancel', label: 'Cancel' },
-                { value: 'discard', label: 'Discard', tone: 'danger' },
-                { value: 'keep', label: 'Keep draft', tone: 'primary', autoFocus: true },
-              ]
-            : [
-                { value: 'cancel', label: 'Cancel' },
-                { value: 'discard', label: 'Discard', tone: 'danger' },
-                { value: 'keep', label: 'Keep draft' },
-                { value: 'save', label: 'Save', tone: 'primary', autoFocus: true },
-              ],
-      });
-      if (choice === 'cancel') return;
-      if (choice === 'copy') {
-        await copyAndOpen(p, true);
-        return;
-      }
-      if (choice === 'save') {
-        if (await save()) navigate({ name: 'library', tab: 'presentations' });
-        return;
-      }
-      if (choice === 'discard') {
-        await discardPresentationById(p.id);
-        navigate({ name: 'library', tab: 'presentations' });
-        return;
-      }
-      navigate({ name: 'library', tab: 'presentations' });
-    })();
+    void leaveUnsaved(p, { closed, readOnly, decks: app.decks });
   };
 
   if (ed.loadError && ed.id !== id)
@@ -1636,157 +874,39 @@ export function EditorView({
         </div>
       )}
       {coarse ? (
-        <div className="toolbar ed-toolbar-touch">
-          <a className="btn small ghost" href="#/library" onClick={onBackToLibraryClick}>
-            <Icon name="chevronLeft" size={13} /> {app.decks ? 'Decks' : 'Library'}
-          </a>
-          {app.decks ? (
-            <input
-              aria-label="Deck title"
-              className="ed-title"
-              value={p.title}
-              disabled={deckLocked}
-              onChange={(e) => change((q) => ({ ...q, title: e.target.value }), 'pres:title')}
-            />
-          ) : (
-            <b className="ellipsis ed-title">{p.title}</b>
-          )}
-          {app.decks && <PeopleHere />}
-          {(!app.decks || scriptStudio) && modeSwitch}
-          <button
-            type="button"
-            className={!app.decks && (ed.dirty || ed.saving) ? 'primary' : 'ed-saved-pill'}
-            aria-label={saveWord}
-            disabled={deckLocked || !ed.dirty || ed.saving}
-            onClick={() => void save()}
-            title={fmtShortcut('S')}
-          >
-            {saveWord}
-          </button>
-          <button
-            type="button"
-            aria-label="Undo"
-            disabled={readOnly || !ed.canUndo}
-            onClick={() => undo()}
-            title={`Undo (${fmtShortcut('Z')})`}
-          >
-            <Icon name="undo" size={16} />
-          </button>
-          <button
-            type="button"
-            aria-label="Redo"
-            disabled={readOnly || !ed.canRedo}
-            onClick={() => redo()}
-            title={`Redo (${fmtShortcut('Y')})`}
-          >
-            <Icon name="redo" size={16} />
-          </button>
-          {tools.insert ? (
-            <>
-              <button
-                ref={addBtn}
-                type="button"
-                aria-haspopup="dialog"
-                aria-expanded={!!insertPanel}
-                className={insertPanel ? 'on' : ''}
-                disabled={!!insertWhy}
-                title={insertWhy}
-                onClick={() => setInsertPanel((v) => (v ? undefined : {}))}
-              >
-                Add
-                <Icon name="chevronDown" size={12} />
-              </button>
-              <InsertReason why={insertWhy} />
-            </>
-          ) : (
-            <Menu
-              label="Add"
-              disabled={!!insertWhy}
-              title={insertWhy}
-              items={[
-                { label: 'Text', onSelect: () => add(newText(theme)) },
-                { label: 'Image…', name: 'Image', onSelect: () => setImagePick(true) },
-                { label: 'Video…', name: 'Video', onSelect: () => setVideoPick(true) },
-                { label: 'Rectangle', onSelect: () => add(newShape('rect')) },
-                { label: 'Oval', onSelect: () => add(newShape('ellipse')) },
-                { label: 'Line', onSelect: () => add(newShape('line')) },
-              ]}
-            />
-          )}
-          <Menu
-            label="Edit"
-            disabled={readOnly || !slide || scriptStudio}
-            title={scriptStudio ? OPEN_CANVAS : undefined}
-            items={[
-              ...(obj
-                ? [
-                    { label: 'Cut', onSelect: () => void cutSelection() },
-                    { label: 'Copy', onSelect: () => void copySelection() },
-                  ]
-                : []),
-              { label: 'Paste', onSelect: () => void pasteFromUi(false) },
-              ...(obj
-                ? [
-                    { label: 'Bring to front', onSelect: () => z('front') },
-                    { label: 'Bring forward', onSelect: () => z('forward') },
-                    { label: 'Send backward', onSelect: () => z('backward') },
-                    { label: 'Send to back', onSelect: () => z('back') },
-                    { label: 'Duplicate', onSelect: duplicate },
-                    { label: 'Delete', danger: true, onSelect: remove },
-                    ...(tools.groupCmd && canGroup ? [{ label: 'Group', onSelect: groupSelection }] : []),
-                    ...(grouped ? [{ label: 'Ungroup', onSelect: ungroupSelection }] : []),
-                  ]
-                : []),
-            ]}
-          />
-          <span className="spacer" />
-          {app.decks ? (
-            <>
-              <CommentsButton deckId={p.id} open={comments} onClick={() => setComments((v) => !v)} />
-              <Menu
-                label="More"
-                align="right"
-                items={(() => {
-                  const pres = app.presentItems?.(p.id, slide?.id) ?? [];
-                  if (pres[0]) pres[0] = { ...pres[0], heading: 'Present' };
-                  const deck = [
-                    ...(app.keep?.(p.id) ?? []),
-                    { label: 'Share a link…', onSelect: () => app.share?.(p.id) },
-                    ...(app.downloads?.(p.id) ?? []),
-                    { label: 'Find and replace…', onSelect: () => setFinding((v) => !v) },
-                    ...(closed ? [] : [{ label: 'Version history', onSelect: () => setRevisions(true) }]),
-                  ];
-                  if (deck[0]) deck[0] = { ...deck[0], heading: 'Deck' };
-                  return [...pres, ...deck];
-                })()}
-              />
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => setFinding((v) => !v)}
-                title={`Find and replace (${fmtShortcut('F')})`}
-              >
-                Find…
-              </button>
-              <button
-                type="button"
-                aria-label={`Version ${ed.base?.rev ?? p.rev}, version history`}
-                title="Version history"
-                disabled={!!closed}
-                onClick={() => setRevisions(true)}
-              >
-                Version {ed.base?.rev ?? p.rev}
-              </button>
-            </>
-          )}
-          {app.present && (
-            <button type="button" className="primary" onClick={() => app.present?.(p.id, slide?.id)}>
-              Present
-            </button>
-          )}
-        </div>
+        <TouchBar
+          add={add}
+          addBtn={addBtn}
+          app={app}
+          canGroup={canGroup}
+          closed={closed}
+          comments={comments}
+          deckLocked={deckLocked}
+          duplicate={duplicate}
+          ed={ed}
+          grouped={grouped}
+          insertPanel={insertPanel}
+          insertWhy={insertWhy}
+          modeSwitch={modeSwitch}
+          obj={obj}
+          onBackToLibraryClick={onBackToLibraryClick}
+          p={p}
+          pasteFromUi={pasteFromUi}
+          readOnly={readOnly}
+          remove={remove}
+          saveWord={saveWord}
+          scriptStudio={scriptStudio}
+          setComments={setComments}
+          setFinding={setFinding}
+          setImagePick={setImagePick}
+          setInsertPanel={setInsertPanel}
+          setRevisions={setRevisions}
+          setVideoPick={setVideoPick}
+          slide={slide}
+          theme={theme}
+          tools={tools}
+          z={z}
+        />
       ) : app.decks ? (
         <DecksHeader
           p={p}
@@ -1853,248 +973,37 @@ export function EditorView({
           onFullScreen={() => void toggleFullScreen()}
         />
       ) : (
-        <div className="toolbar ed-toolbar-calm">
-          {/* Left: the way back, the title, Save with the version, the views, Undo and Redo. */}
-          <a className="btn small ghost" href="#/library" onClick={onBackToLibraryClick}>
-            <Icon name="chevronLeft" size={13} /> Library
-          </a>
-          <input
-            aria-label="Presentation title"
-            className="ed-inline-title"
-            value={p.title}
-            disabled={deckLocked}
-            onChange={(e) => change((q) => ({ ...q, title: e.target.value }), 'pres:title')}
-          />
-          <div className="ed-save-rev-group">
-            <button
-              type="button"
-              className={ed.dirty || ed.saving ? 'primary small' : 'ed-saved-pill small'}
-              aria-label={saveWord}
-              disabled={deckLocked || !ed.dirty || ed.saving}
-              onClick={() => void save()}
-              title={`Save presentation (${fmtShortcut('S')})`}
-            >
-              {saveWord}
-            </button>
-            <button
-              type="button"
-              className="small ghost ed-rev-btn"
-              aria-label={`Version ${ed.base?.rev ?? p.rev}, version history`}
-              title="Version history"
-              disabled={!!closed}
-              onClick={() => setRevisions(true)}
-            >
-              {`Version ${ed.base?.rev ?? p.rev}`}
-            </button>
-          </div>
-
-          {modeSwitch}
-
-          <button
-            type="button"
-            className="small ghost"
-            disabled={readOnly || !ed.canUndo}
-            onClick={() => undo()}
-            title={`Undo (${fmtShortcut('Z')})`}
-            aria-label="Undo"
-          >
-            <Icon name="undo" size={14} />
-          </button>
-          <button
-            type="button"
-            className="small ghost"
-            disabled={readOnly || !ed.canRedo}
-            onClick={() => redo()}
-            title={`Redo (${fmtShortcut('Y')})`}
-            aria-label="Redo"
-          >
-            <Icon name="redo" size={14} />
-          </button>
-
-          <span className="spacer" />
-
-          {/* Centre: what can be put on the slide. */}
-          {!scriptStudio && tools.insert && (
-            <InsertIsland
-              tools={tools}
-              theme={theme}
-              blocked={insertWhy}
-              backgroundDisabled={readOnly || !slide}
-              onAction={insertAction}
-              colours={() =>
-                (tools.shapes || tools.charts) && slide
-                  ? insertColours(deckColorCounts(p), insertBackground(p, slide))
-                  : undefined
-              }
-              onInsert={(objs, _kind, opts) => insertObjects(objs, opts)}
-              onBackground={() => setBgPick(true)}
-            />
-          )}
-          {!scriptStudio && !tools.insert && (
-            <div className="ed-insert-island" role="group" aria-label="Insert onto slide">
-              <button
-                type="button"
-                className="small ghost"
-                disabled={readOnly || !slide}
-                onClick={() => {
-                  setStageLens('canvas');
-                  add(newText(theme));
-                }}
-                title="Add text box"
-              >
-                + Text
-              </button>
-              <button
-                type="button"
-                className="small ghost"
-                disabled={readOnly || !slide}
-                onClick={() => {
-                  setStageLens('canvas');
-                  setImagePick(true);
-                }}
-              >
-                + Image
-              </button>
-              <button
-                type="button"
-                className="small ghost"
-                disabled={readOnly || !slide}
-                onClick={() => {
-                  setStageLens('canvas');
-                  setVideoPick(true);
-                }}
-                title="Add a video that plays in the slide"
-              >
-                + Video
-              </button>
-              <Menu
-                label="Shapes"
-                disabled={readOnly || !slide}
-                items={[
-                  {
-                    label: 'Rectangle',
-                    onSelect: () => {
-                      setStageLens('canvas');
-                      add(newShape('rect'));
-                    },
-                  },
-                  {
-                    label: 'Oval',
-                    onSelect: () => {
-                      setStageLens('canvas');
-                      add(newShape('ellipse'));
-                    },
-                  },
-                  {
-                    label: 'Line',
-                    onSelect: () => {
-                      setStageLens('canvas');
-                      add(newShape('line'));
-                    },
-                  },
-                ]}
-              />
-              <TableInsertPicker
-                theme={theme}
-                disabled={readOnly || !slide}
-                onInsert={(t) => {
-                  setStageLens('canvas');
-                  add(t);
-                }}
-              />
-              <button
-                type="button"
-                className="small ghost"
-                disabled={readOnly || !slide}
-                onClick={() => setBgPick(true)}
-                title="Choose slide background media"
-              >
-                Background
-              </button>
-            </div>
-          )}
-
-          <span className="spacer" />
-
-          {/* Right: the canvas's zoom and panel tabs (folded into one Panels menu on a narrow window), then Find and
-              Full screen, which every view has, at the same place. One unit: when the bar does not fit it wraps to a
-              second row, kept at the right. */}
-          <div className="ed-zone-right">
-            {/* The same three tabs, in the panel's order, whether it is open or closed: the open panel's tab is
-                pressed (pressing it again closes the panel) and nothing on the bar moves. */}
-            {!scriptStudio && (
-              <>
-                <select
-                  aria-label="Canvas zoom"
-                  className="ed-zoom-select"
-                  value={String(zoom)}
-                  disabled={!!activeLensLook}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setZoom(v === 'fit' ? 'fit' : (Number(v) as 0.5 | 0.75 | 1));
-                  }}
-                  title={activeLensLook ? 'Go back to editing to zoom the canvas' : 'Canvas zoom'}
-                >
-                  <option value="fit">Fit</option>
-                  <option value="0.5">50%</option>
-                  <option value="0.75">75%</option>
-                  <option value="1">100%</option>
-                </select>
-                <div className="ed-drawer-triggers ed-panels-wide" role="group" aria-label="Panels">
-                  {panelTabs.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      className={`small ${t.on ? 'on' : 'ghost'}`}
-                      aria-pressed={t.on}
-                      disabled={t.off}
-                      onClick={() => openDrawerTab(t.id)}
-                      title={t.on ? `Close the ${t.label} panel` : t.off ? t.offTitle : t.title}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-                {/* Below ~1,250 px the three tabs are one menu (styles.css), so the bar keeps one calm row on a
-                    1024 px booth PC (e2e/editor-fit.spec.ts); the panel then shows the tabs itself. */}
-                <div className="ed-drawer-triggers ed-panels-menu">
-                  <Menu
-                    label="Panels"
-                    align="right"
-                    items={[
-                      ...panelTabs.map((t) => ({
-                        label: t.label,
-                        disabled: t.off,
-                        onSelect: () => {
-                          setTab(t.id);
-                          setDrawerOpen(true);
-                        },
-                      })),
-                      ...(drawerOpen ? [{ label: 'Close panel', onSelect: () => setDrawerOpen(false) }] : []),
-                    ]}
-                  />
-                </div>
-              </>
-            )}
-            <button
-              type="button"
-              className={`small ghost ${finding ? 'on' : ''}`}
-              onClick={() => setFinding((v) => !v)}
-              title={`Find and replace (${fmtShortcut('F')})`}
-            >
-              Find…
-            </button>
-            <button
-              type="button"
-              className={`small ghost ${focusMode ? 'on' : ''}`}
-              onClick={() => void toggleFullScreen()}
-              title={focusMode ? 'Exit full screen' : 'Full screen'}
-              aria-label={focusMode ? 'Exit full screen' : 'Full screen'}
-            >
-              <Icon name={focusMode ? 'minimize' : 'maximize'} size={14} />
-            </button>
-          </div>
-        </div>
+        <BoothBar
+          activeLensLook={activeLensLook}
+          add={add}
+          closed={closed}
+          deckLocked={deckLocked}
+          drawerOpen={drawerOpen}
+          ed={ed}
+          finding={finding}
+          focusMode={focusMode}
+          insertAction={insertAction}
+          insertObjects={insertObjects}
+          insertWhy={insertWhy}
+          modeSwitch={modeSwitch}
+          onBackToLibraryClick={onBackToLibraryClick}
+          openDrawerTab={openDrawerTab}
+          p={p}
+          panelTabs={panelTabs}
+          readOnly={readOnly}
+          saveWord={saveWord}
+          scriptStudio={scriptStudio}
+          setBgPick={setBgPick}
+          setFinding={setFinding}
+          setImagePick={setImagePick}
+          setRevisions={setRevisions}
+          setVideoPick={setVideoPick}
+          slide={slide}
+          theme={theme}
+          toggleFullScreen={toggleFullScreen}
+          tools={tools}
+          zoom={zoom}
+        />
       )}
       {reflow ? (
         <ErrorBoundary
@@ -2319,48 +1228,12 @@ export function EditorView({
 
             {/* What the pane above shows (the canvas, or the slide on one screen), and every screen in a tray. */}
             {slide && !app.decks && (
-              <div className="ed-lens-dock">
-                <div className="ed-lens-pills" role="tablist" aria-label="Stage view lens">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={stageLens === 'canvas'}
-                    className={`ed-lens-pill${stageLens === 'canvas' ? ' on' : ''}`}
-                    onClick={() => setStageLens('canvas')}
-                  >
-                    Editing
-                  </button>
-                  {shownLooks.map((look) => (
-                    <button
-                      key={look.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={stageLens === look.id}
-                      className={`ed-lens-pill${stageLens === look.id ? ' on' : ''}`}
-                      onClick={() => setStageLens(stageLens === look.id ? 'canvas' : look.id)}
-                    >
-                      {look.name}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className={`small ghost ed-all-looks-btn${looksShown ? ' on' : ''}`}
-                  aria-expanded={looksShown}
-                  onClick={() => {
-                    const next = !looksShown;
-                    setLooksOpen(next);
-                    try {
-                      localStorage.setItem(LOOKS_OPEN_KEY, next ? '1' : '0');
-                    } catch {
-                      /* private mode */
-                    }
-                  }}
-                >
-                  All {shownLooks.length} screens
-                  <Icon name={looksShown ? 'chevronDown' : 'chevronRight'} size={12} />
-                </button>
-              </div>
+              <ScreensDock
+                looksShown={looksShown}
+                setLooksOpen={setLooksOpen}
+                shownLooks={shownLooks}
+                stageLens={stageLens}
+              />
             )}
 
             {looksShown && !app.decks && (
@@ -2381,63 +1254,18 @@ export function EditorView({
             )}
           </div>
           {showProps && (
-            <aside className={coarse ? 'props' : 'props ed-slideover-drawer'} aria-label="Side panel">
-              <div className="row ed-drawer-hdr">
-                {/* With the top bar's tabs showing (a wide window) it names its panel; else its own tabs. */}
-                {!coarse && (
-                  <strong className="ed-drawer-title grow">
-                    {panelTabs.find((t) => t.id === tab)?.label}
-                  </strong>
-                )}
-                <div className="ed-seg-bar ed-drawer-tabs" style={{ flex: 1 }}>
-                  {panelTabs.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      className={`small ${t.on ? 'on' : ''}`}
-                      aria-pressed={t.on}
-                      disabled={t.off}
-                      title={t.off ? t.offTitle : t.title}
-                      onClick={() => setTab(t.id)}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-                {!coarse && (
-                  <button
-                    type="button"
-                    className="small ghost icon-btn"
-                    aria-label="Close panel"
-                    title="Close panel"
-                    onClick={() => setDrawerOpen(false)}
-                  >
-                    <Icon name="close" size={13} />
-                  </button>
-                )}
-              </div>
-              <ErrorBoundary
-                key={`${tab}:${ed.objectId ?? ''}`}
-                name={`editor ${tab} panel`}
-                resetKey={slide}
-                fallback={(retry) => <PaneError what="This panel" retry={retry} undo={() => undo()} />}
-              >
-                {tab === 'object' && obj && <ObjectPanel o={obj} readOnly={readOnly} />}
-                {tab === 'object' && !obj && slide && countdown && chosenCountdown && (
-                  <CountdownPanel slide={slide} spec={countdown} readOnly={readOnly} />
-                )}
-                {tab === 'object' && !obj && !chosenCountdown && (
-                  <span className="muted">Select an object on the slide.</span>
-                )}
-                {tab === 'slide' && slide && (
-                  <SlidePanel slide={slide} p={p} readOnly={readOnly} notes={coarse} />
-                )}
-                {tab === 'motion' && slide && (
-                  <MotionPanel key={slide.id} slide={slide} p={p} readOnly={readOnly} />
-                )}
-                {tab === 'presentation' && <PresentationPanel p={p} readOnly={readOnly} title={coarse} />}
-              </ErrorBoundary>
-            </aside>
+            <SidePanel
+              chosenCountdown={chosenCountdown}
+              coarse={coarse}
+              countdown={countdown}
+              ed={ed}
+              obj={obj}
+              p={p}
+              panelTabs={panelTabs}
+              readOnly={readOnly}
+              slide={slide}
+              tab={tab}
+            />
           )}
         </>
       )}
@@ -2486,100 +1314,25 @@ export function EditorView({
         <RevisionsDialog id={p.id} readOnly={deckLocked} onClose={() => setRevisions(false)} />
       )}
       {scriptStudio && find}
-      {bgPick && slide && !readOnly && (
-        <MediaPickerDialog
-          title="Slide background"
-          note={
-            countdown && (
-              <CountdownNote
-                slideId={slide.id}
-                onOpen={() => {
-                  setBgPick(false);
-                  openCountdown();
-                }}
-              />
-            )
-          }
-          kinds={['image', 'video']}
-          backgroundsFirst
-          needsSize
-          onClose={() => setBgPick(false)}
-          onPick={(m) => {
-            // The Slide panel's Replace… for this slide (one undo step): an imported slide's bottom
-            // background shapes go, its background picture is re-cropped to the new one, a video becomes
-            // the slide's motion background (writing backgroundMediaId alone left them drawn over it).
-            replaceBackgroundWith(slide.id, m, 'slide');
-            setBgPick(false);
-          }}
-        />
-      )}
-      {imagePick && !readOnly && (
-        <MediaPickerDialog
-          title="Insert image"
-          kinds={['image']}
-          onClose={() => setImagePick(false)}
-          onPick={(m) => {
-            setImagePick(false);
-            // An SVG starts at the size it declares (its media size is its still's, `insertBox`).
-            void svgDeclared(m).then((declared) => {
-              if (readOnlyNow.current) return;
-              if (slide && fillPictureFrame(slide.id, m)) return;
-              add(newImage(m.id, insertBox(m, declared)));
-            });
-          }}
-        />
-      )}
-      {videoPick && !readOnly && (
-        <MediaPickerDialog
-          title="Insert video"
-          kinds={['video']}
-          onClose={() => setVideoPick(false)}
-          onPick={(m) => {
-            setVideoPick(false);
-            if (!slide || readOnly || !mayAdd(slide.id, newVideo(m))) return;
-            let added: ReturnType<typeof addVideo> | undefined;
-            change((q) => {
-              added = addVideo(q, slide.id, m);
-              return added.p;
-            });
-            if (!added?.id) return;
-            selectObject(added.id);
-            if (added.playing)
-              toast(
-                `This slide already plays “${media(added.playing.play.mediaId)?.name ?? 'a video'}”. A slide can play only one video, so the new one shows its poster image. Choose “Play this one instead” in its Video options to switch.`,
-                'warn',
-                10000,
-              );
-          }}
-        />
-      )}
-      {replacePicId && !readOnly && (
-        <MediaPickerDialog
-          title={
-            slide?.objects.some((o) => o.id === replacePicId && isPictureFrame(o))
-              ? 'Add an image'
-              : 'Replace image'
-          }
-          kinds={['image']}
-          needsSize
-          onClose={() => setReplacePicId(null)}
-          onPick={(m) => {
-            replacePictureWith(replacePicId, m);
-            setReplacePicId(null);
-          }}
-        />
-      )}
-      {replaceVidId && slide && !readOnly && (
-        <MediaPickerDialog
-          title="Replace video"
-          kinds={['video']}
-          onClose={() => setReplaceVidId(null)}
-          onPick={(m) => {
-            change((q) => updateObject(q, slide.id, replaceVidId, (x) => replaceVideo(x, m)));
-            setReplaceVidId(null);
-          }}
-        />
-      )}
+      <MediaPickers
+        add={add}
+        bgPick={bgPick}
+        countdown={countdown}
+        imagePick={imagePick}
+        media={media}
+        openCountdown={openCountdown}
+        readOnly={readOnly}
+        readOnlyNow={readOnlyNow}
+        replacePicId={replacePicId}
+        replaceVidId={replaceVidId}
+        setBgPick={setBgPick}
+        setImagePick={setImagePick}
+        setReplacePicId={setReplacePicId}
+        setReplaceVidId={setReplaceVidId}
+        setVideoPick={setVideoPick}
+        slide={slide}
+        videoPick={videoPick}
+      />
       {/* A 409 the three-way merge could not resolve (M4 item H): what overlaps, Reload theirs, Save mine. */}
       {ed.conflict && <ConflictDialog />}
     </div>

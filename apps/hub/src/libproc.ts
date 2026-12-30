@@ -44,18 +44,19 @@ import { cpuPool } from './pool.ts';
 import { RevisionTitleBackfill } from './revisions.ts';
 import { PrerenderKeys } from './prerenderkeys.ts';
 import { Collector, RefBackfill } from './collect.ts';
-import { boothRows, mediaIdsIn, playlistPresentationIds, servicePlaylist } from './liveview.ts';
+import {
+  boothRows,
+  type LiveView,
+  mediaIdsIn,
+  playlistPresentationIds,
+  servicePlaylist,
+} from './liveview.ts';
 import { goLiveExtras, PrerenderStore } from './prerenders.ts';
 import { SlideFiles } from './slidefiles.ts';
-import {
-  cleanupStaleUploads,
-  type LibraryApiCtx,
-  type LiveDiag,
-  type LiveView,
-  registerApiNotFound,
-  registerLibraryApi,
-  roomIds,
-} from './routes.ts';
+import { cleanupStaleUploads } from './uploadCleanup.ts';
+import { type LibraryApiCtx, roomIds } from './routeKit.ts';
+import type { LiveDiag } from './routes-live.ts';
+import { registerApiNotFound, registerLibraryApi } from './routes.ts';
 import { registerAccountRoutes } from './routes-accounts.ts';
 import { registerBandRoutes } from './routes-band.ts';
 import { registerBoothRoutes } from './routes-booth.ts';

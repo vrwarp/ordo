@@ -2,11 +2,10 @@ ab36: a picture file is decoded without its header check. Red: apps/output/src/a
 Run: pnpm mutate ab36 -- npx vitest run apps/output/src/asset.worker.test.ts
 Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > a file that is not a PNG or WebP, or not of the window aspect, is never handed to createImageBitmap
 
-diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
-index 7677a83..32c0f15 100644
---- a/apps/output/src/asset.worker.ts
-+++ b/apps/output/src/asset.worker.ts
-@@ -332,7 +332,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
+diff --git a/apps/output/src/asset/pictures.ts b/apps/output/src/asset/pictures.ts
+--- a/apps/output/src/asset/pictures.ts
++++ b/apps/output/src/asset/pictures.ts
+@@ -97,7 +97,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
          const why =
            refusePicture(blob.size, ph) ??
            (ph && !pictureAspectOk(ph.width, ph.height, w, h) ? 'not the window aspect' : null);

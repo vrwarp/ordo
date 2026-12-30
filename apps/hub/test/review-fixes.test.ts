@@ -18,7 +18,7 @@ import { venueTimeZone } from '../src/hub.ts';
 import { importPro7InWorker, type Importers, type Pro7Result } from '../src/imports.ts';
 import { AT_FUTURE_MS, AT_PAST_MS, AT_REPLACE_MS } from '../src/live.ts';
 import { hostAllowed, hostnameOf } from '../src/net.ts';
-import { assertOneAudioMaster } from '../src/routes.ts';
+import { assertOneAudioMaster } from '../src/routes-settings.ts';
 import { fixtures } from './fixtures.ts';
 import {
   byType,

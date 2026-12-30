@@ -120,7 +120,7 @@ export const SETTINGS_KEYS = Object.keys(SETTINGS_SCHEMAS) as SettingsKey[];
 
 /**
  * Settings invariants (design/25), checked on every write of `key`. Returns the problems, empty when sound.
- * Exactly-one-audio-master is checked by the API (routes.ts) with its own messages.
+ * Exactly-one-audio-master is checked by the API (routes-settings.ts) with its own messages.
  */
 export function settingsProblems(
   key: SettingsKey,

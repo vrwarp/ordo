@@ -33,15 +33,10 @@ import { createLogger, LogRing } from './log.ts';
 import { MediaService } from './media/service.ts';
 import { LoopsMove } from './loopsmove.ts';
 import { RevisionTitleBackfill } from './revisions.ts';
-import {
-  cleanupStaleUploads,
-  type LibraryApiCtx,
-  type LiveDiag,
-  registerApiNotFound,
-  registerLibraryApi,
-  type LiveApiCtx,
-  registerLiveApi,
-} from './routes.ts';
+import { cleanupStaleUploads } from './uploadCleanup.ts';
+import type { LibraryApiCtx, LiveApiCtx } from './routeKit.ts';
+import { type LiveDiag, registerLiveApi } from './routes-live.ts';
+import { registerApiNotFound, registerLibraryApi } from './routes.ts';
 import { registerBandLive } from './bandlive.ts';
 import { BENCH_PAGE_ON, registerBenchPage } from './benchPage.ts';
 import { registerAccountRoutes } from './routes-accounts.ts';

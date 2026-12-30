@@ -21,7 +21,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { editCell, findAndReplace, rowCol, typeText } from '../src/views/editor/actions.ts';
 import { change, openPresentation, undo, useEditor } from '../src/views/editor/editorStore.ts';
 import { updateObject } from '../src/views/editor/ops.ts';
-import { tableBoxAfterTransform } from '../src/views/editor/SlideCanvas.tsx';
+import { tableBoxAfterTransform } from '../src/views/editor/canvas/tables.ts';
 import { transformGroup } from '../src/views/editor/ops/group.ts';
 import { editText } from '../src/views/editor/ops/index.ts';
 import { findInCells } from '../src/views/editor/ops/slides.ts';

@@ -2,10 +2,10 @@ q151c: (Q151) a cancelled picture decode keeps the picture chain and the decode 
 Run: pnpm mutate q151c -- npx vitest run apps/output/src/asset.worker.test.ts
 Expect: asset\.worker\.test\.ts > .* > a live picture is decoded and shown while a cancelled decode before it still runs
 
-diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
---- a/apps/output/src/asset.worker.ts
-+++ b/apps/output/src/asset.worker.ts
-@@ -385,7 +385,6 @@
+diff --git a/apps/output/src/asset/pictures.ts b/apps/output/src/asset/pictures.ts
+--- a/apps/output/src/asset/pictures.ts
++++ b/apps/output/src/asset/pictures.ts
+@@ -72,7 +72,6 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
      rank: isLiveRank(job.rank) ? RANK.live : RANK.armed,
      decodePool: decodePoolOf(job),
      // Q151: cancelled, its read or decode runs on, but holds neither the picture chain nor the pool's permit.

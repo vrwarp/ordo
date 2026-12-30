@@ -1,4 +1,4 @@
-import { DEFAULT_LYRIC_STYLE, newId, type Presentation, type Slide, type TextObject } from '@ordo/domain';
+import { lyricSlide, newId, type Presentation, type Slide, type TextObject } from '@ordo/domain';
 import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/Icons.tsx';
 import { useKeyboardUp } from '../../components/viewport.ts';
@@ -93,21 +93,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
   };
 
   const addTextSlide = () => {
-    const slideId = newId();
-    const newSlide: Slide = {
-      id: slideId,
-      notes: '',
-      objects: [
-        {
-          id: newId(),
-          type: 'text',
-          box: { x: 0.08, y: 0.28, w: 0.84, h: 0.28, rotation: 0 },
-          text: 'New slide',
-          style: { ...DEFAULT_LYRIC_STYLE },
-          opacity: 1,
-        },
-      ],
-    };
+    const newSlide: Slide = lyricSlide('New slide');
     change((q) => {
       if (!q.sections.length) {
         return {
@@ -123,7 +109,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
         ),
       };
     });
-    setExpandedId(slideId);
+    setExpandedId(newSlide.id);
   };
 
   const onPhotoPicked = async (file: File | undefined) => {

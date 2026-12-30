@@ -30,7 +30,7 @@ import {
 import { writeTx } from './db.ts';
 import { forbidden, HttpError, locked, notFound } from './errors.ts';
 import { googleReturnAddress, ROLE_HOST } from './net.ts';
-import { type LibraryApiCtx, routeFn } from './routes.ts';
+import { type LibraryApiCtx, routeFn } from './routeKit.ts';
 import { appFor } from './static.ts';
 import { validate } from './validate.ts';
 

@@ -16,7 +16,8 @@ import { errorMessage, HttpError, notFound } from './errors.ts';
 import type { Change, Library } from './library.ts';
 import { rowUnlooped } from './loopsmove.ts';
 import { mayInPlace, placeId } from './places.ts';
-import { type LibraryApiCtx, playlistsUsingMedia, presentationsUsingMedia } from './routes.ts';
+import type { LibraryApiCtx } from './routeKit.ts';
+import { playlistsUsingMedia, presentationsUsingMedia } from './mediaUsers.ts';
 import type { Asker, Shared } from './shares.ts';
 import { Sharing } from './sharing.ts';
 

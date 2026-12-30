@@ -24,7 +24,7 @@ type Row = readonly [
 ];
 const guardOf = (g: Guard) => (typeof g === 'object' ? `${g.of}:${g.need}` : g);
 
-/** The live process's API (routes.ts registerLiveApi), in both process models. */
+/** The live process's API (routes-live.ts registerLiveApi), in both process models. */
 const LIVE_API: Row[] = [
   ['GET', '/api/v1/auth/me', 'public', 'view', 'none'],
   ['POST', '/api/v1/auth/pin', 'public', 'view', 'none'],

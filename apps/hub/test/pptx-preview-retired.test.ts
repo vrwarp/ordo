@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { Presentation, PptxRenderer } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { loadConfig, pptxPreviewRetiredConfig } from '../src/config.ts';
-import { documentImportForm, PPTX_PREVIEW_RETIRED } from '../src/routes.ts';
+import { documentImportForm, PPTX_PREVIEW_RETIRED } from '../src/documentImport.ts';
 
 describe('pptx-preview retirement (HD-6)', () => {
   it('as the switch is (on in 0.16.0): retired; off (injected) keeps pptx-preview', () => {
