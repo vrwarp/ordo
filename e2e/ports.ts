@@ -538,6 +538,7 @@ export const PORT_TABLE = {
     spec: 'venue-services.spec.ts',
     what: '2k the network, 2k+1 hub',
   },
+  'venue-golive': { offset: 845, count: 4, spec: 'venue-golive.spec.ts', what: '2k the network, 2k+1 hub' },
   'venue-laptop': { offset: 775, count: 16, spec: 'venue-laptop.spec.ts', what: '2k the network, 2k+1 hub' },
   'venue-ready': { offset: 791, count: 8, spec: 'venue-ready.spec.ts', what: '2k the network, 2k+1 hub' },
   'venue-content': {

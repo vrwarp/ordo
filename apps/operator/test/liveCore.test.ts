@@ -10,7 +10,13 @@ import {
 } from '@ordo/domain';
 import { initialState, reduce } from '@ordo/live-state';
 import type { LiveDeltaMsg } from '@ordo/protocol';
-import { type HubOut, LiveCore, type LiveCoreDeps, type LiveNotice } from '../src/lib/liveCore.ts';
+import {
+  GO_LIVE_LOST_MS,
+  type HubOut,
+  LiveCore,
+  type LiveCoreDeps,
+  type LiveNotice,
+} from '../src/lib/liveCore.ts';
 import { midiCuesOnChange } from '../src/lib/midiOut.ts';
 
 function resolved(id = 'pl', name = 'Sunday'): ResolvedPlaylist {
@@ -217,6 +223,79 @@ describe('LiveCore hub mode', () => {
     h.core.submit({ k: 'goLive', playlistId: 'pl' });
     expect(h.core.view.mode).toBe('idle');
     expect(h.sent[0]).toMatchObject({ t: 'live.event', event: { k: 'goLive' } });
+  });
+
+  describe('a Go live whose connection is lost before the hub answers', () => {
+    const sentGoLives = (h: ReturnType<typeof harness>) =>
+      h.sent.flatMap((m) => (m.t === 'live.event' && m.event.k === 'goLive' ? [m.id] : []));
+    const pressed = () => {
+      const h = harness();
+      h.core.onStatus(true);
+      h.core.onState(initialState());
+      h.core.submit({ k: 'goLive', playlistId: 'pl' });
+      return h;
+    };
+    const drop = (h: ReturnType<typeof harness>) => {
+      h.setHub(false);
+      h.core.onStatus(false);
+    };
+    const back = (h: ReturnType<typeof harness>, s: LiveState) => {
+      h.setHub(true);
+      h.core.onStatus(true);
+      h.core.onWelcome();
+      h.core.onState(s);
+    };
+
+    it('is sent once more with its id when the connection is back', () => {
+      const h = pressed();
+      drop(h);
+      back(h, initialState());
+      expect(sentGoLives(h)).toEqual(['id1', 'id1']);
+      h.fire(GO_LIVE_LOST_MS);
+      h.core.onState(liveHub());
+      expect(sentGoLives(h)).toHaveLength(2);
+      expect(h.notices).toEqual([]);
+    });
+
+    it('is refused, and not sent later, when the connection stays away', () => {
+      const h = pressed();
+      drop(h);
+      h.fire(GO_LIVE_LOST_MS);
+      expect(h.notices).toMatchObject([{ kind: 'unavailable', command: { k: 'goLive', playlistId: 'pl' } }]);
+      back(h, initialState());
+      expect(sentGoLives(h)).toHaveLength(1);
+    });
+
+    it('is not sent again once End service was pressed', () => {
+      const h = pressed();
+      drop(h);
+      h.core.submit({ k: 'endService', at: 1 });
+      back(h, initialState());
+      expect(sentGoLives(h)).toHaveLength(1);
+      h.fire(GO_LIVE_LOST_MS);
+      expect(h.notices).toEqual([]);
+    });
+
+    it.each([
+      ['answered', (h: ReturnType<typeof harness>) => h.core.onAck({ id: 'id1', seq: 1 })],
+      ['refused', (h: ReturnType<typeof harness>) => h.core.onAck({ id: 'id1', rejected: 'no' })],
+    ])('is not sent again when the hub had %s it', (_what, answer) => {
+      const h = pressed();
+      answer(h);
+      drop(h);
+      back(h, initialState());
+      expect(sentGoLives(h)).toHaveLength(1);
+    });
+
+    it('is refused when this computer takes over a service that was running', () => {
+      const h = harness();
+      h.core.onStatus(true);
+      h.core.onState(liveHub());
+      h.core.submit({ k: 'goLive', playlistId: 'other', replaces: 'pl' });
+      drop(h);
+      h.core.activateFallback();
+      expect(h.notices.map((n) => n.kind)).toEqual(['unavailable', 'fallback-on']);
+    });
   });
 
   it('re-submits a command whose ack was lost in a socket blip with its original id (item 13)', () => {

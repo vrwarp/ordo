@@ -62,6 +62,7 @@ import { SharedDownloads } from '../lib/downloads.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
 import { itemTitle } from '../lib/playlistItems.ts';
 import {
+  GO_LIVE_LOST_MS,
   type Authority,
   type Began,
   type EndedHere,
@@ -1144,6 +1145,13 @@ export class CoreEngine {
       this.endGoLivePrep();
       this.submit({ k: 'goLive', playlistId, ...(replaces ? { replaces } : {}) }, aid);
     };
+    // The connection may go while the hub prepares: sent then it would be refused, and most losses last half a second.
+    const sendOnceBack = async () => {
+      const until = Date.now() + GO_LIVE_LOST_MS;
+      while (!this.hub.connected && token === this.goLiveToken && Date.now() < until)
+        await new Promise((r) => setTimeout(r, 100));
+      send();
+    };
     if (!this.hub.connected) return send();
     // The hub runs what it has: what was changed here goes there first.
     if (this.waiting.list.some((w) => isSave(w) && w.state === 'waiting')) await this.sendHome();
@@ -1172,10 +1180,10 @@ export class CoreEngine {
       } catch (e) {
         if (token === this.goLiveToken)
           this.log('warn', `Go live: the hub did not prepare it (${String(e)})`);
-        return send();
+        return sendOnceBack();
       }
       if (token !== this.goLiveToken) return;
-      if (r.state !== 'preparing' || Date.now() - prep.since > PREPARE_GIVE_UP_MS) return send();
+      if (r.state !== 'preparing' || Date.now() - prep.since > PREPARE_GIVE_UP_MS) return sendOnceBack();
       seen = r.pct;
       const live = this.core.view.mode === 'live';
       const offer =

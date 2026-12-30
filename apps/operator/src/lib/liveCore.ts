@@ -135,6 +135,11 @@ export type LiveCoreDeps = {
 /** Unconfirmed commands older than this are not re-submitted after a reconnect. */
 export const PENDING_TTL_MS = 60_000;
 const PENDING_MAX = 100;
+/**
+ * A Go live whose connection was lost before the hub answered is sent again when the connection is back within this
+ * time. Later than that it is refused: a service must not start by itself long after somebody pressed for it.
+ */
+export const GO_LIVE_LOST_MS = 4000;
 
 /** Why the hub's parse would refuse `command` (`LiveCommand`, the schema both sides share), or undefined. */
 export function invalidCommand(command: unknown): string | undefined {
@@ -217,6 +222,12 @@ export class LiveCore {
    * applying them twice, so a command caught in a short blip is neither lost nor duplicated (item 13).
    */
   private pending: { id: string; event: LocalEvent; sent: boolean; at: number }[] = [];
+  /**
+   * The Go live the hub was sent and has not answered. It cannot be proposed as the others are (the hub resolves the
+   * playlist), so it is kept apart from them. `lost`: the connection went meanwhile, so nobody knows whether it arrived;
+   * sent again under its id, the hub applies it once.
+   */
+  private asked?: { id: string; command: LiveCommand; lost?: Timer };
   /** Commands applied locally while reconciling; replayed to the hub after adoption. */
   private replay: LocalEvent[] = [];
 
@@ -287,10 +298,15 @@ export class LiveCore {
     }
     if (command.k === 'goLive') {
       // Cannot be applied optimistically: the hub resolves the playlist.
-      if (!this.deps.sendHub({ t: 'live.event', id, event: command }))
-        this.deps.onNotice({ kind: 'unavailable', reason: 'Not connected to the hub', command });
+      this.forgetAsked();
+      // Not sent while the connection counts as there: its loss is told next, and it is sent again after that.
+      if (this.deps.sendHub({ t: 'live.event', id, event: command }) || this.hubConnected)
+        this.asked = { id, command };
+      else this.deps.onNotice({ kind: 'unavailable', reason: 'Not connected to the hub', command });
       return id;
     }
+    // Ended after Go live was pressed: that one must not be sent again after this.
+    if (command.k === 'endService') this.forgetAsked();
     this.opt.propose(id, command);
     const sent = this.hubConnected && this.deps.sendHub({ t: 'live.event', id, event: command });
     this.pending.push({ id, event: command, sent, at: this.now() });
@@ -343,8 +359,26 @@ export class LiveCore {
         this.deps.onNotice({ kind: 'unavailable', reason: 'The hub isn’t reachable.', command });
       }
       if (this.authority === 'hub' && this.view.mode === 'live' && !this.hubRefused) this.armGrace();
+      if (this.asked) this.asked.lost ??= this.deps.setTimer(() => this.refuseAsked(), GO_LIVE_LOST_MS);
     }
     this.deps.onChange();
+  }
+
+  private forgetAsked(): void {
+    if (this.asked?.lost !== undefined) this.deps.clearTimer(this.asked.lost);
+    this.asked = undefined;
+  }
+
+  /** The hub did not come back in time to say whether it has the Go live. */
+  private refuseAsked(): void {
+    const command = this.asked?.command;
+    this.forgetAsked();
+    if (command)
+      this.deps.onNotice({
+        kind: 'unavailable',
+        reason: 'The connection to the hub was lost before it answered.',
+        command,
+      });
   }
 
   /**
@@ -439,6 +473,12 @@ export class LiveCore {
       this.deps.sendHub({ t: 'live.resync' });
       return;
     }
+    if (this.asked?.lost !== undefined) {
+      const { id, command } = this.asked;
+      this.forgetAsked();
+      // Before the others: they were pressed after it.
+      if (this.deps.sendHub({ t: 'live.event', id, event: command })) this.asked = { id, command };
+    }
     const now = this.now();
     this.pending = this.pending.filter((p) => now - p.at < PENDING_TTL_MS);
     for (const p of this.pending) {
@@ -451,6 +491,7 @@ export class LiveCore {
   onDelta(m: Pick<LiveDeltaMsg, 'seq' | 'fromSeq' | 'event' | 'id' | 'service'>): void {
     if (m.event.k === 'goLive') this.service = m.service;
     else if (m.event.k === 'endService') this.service = undefined;
+    if (m.id && m.id === this.asked?.id) this.forgetAsked();
     if (this.authority === 'fallback' || this.awaitingResync) return;
     if (m.seq <= this.opt.confirmed.seq) return; // duplicate
     if (!this.opt.applyDelta(m.fromSeq, m.event, m.id)) {
@@ -468,6 +509,7 @@ export class LiveCore {
       this.refusedAdopt = !!m.rejected;
       return;
     }
+    if (m.id === this.asked?.id) this.forgetAsked();
     this.pending = this.pending.filter((p) => p.id !== m.id);
     if (m.rejected) {
       this.opt.reject(m.id);
@@ -507,6 +549,7 @@ export class LiveCore {
   activateFallback(opts: { hold?: boolean; quiet?: boolean } = {}): void {
     if (this.authority === 'fallback') return;
     this.clearGrace();
+    this.refuseAsked();
     this.local = this.opt.view;
     if (!opts.hold && this.local.mode === 'live' && !this.taken) {
       // What was pressed while the hub was not missed yet never got there: it is of this computer.

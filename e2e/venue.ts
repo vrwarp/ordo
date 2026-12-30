@@ -657,6 +657,8 @@ export class Venue {
     cut: (): Promise<void> => this.proxy.cut(),
     /** Connected, and nothing arrives: the worst kind. */
     stall: (): void => this.proxy.freeze(),
+    /** Every connection is cut once; new ones are taken at once. */
+    drop: (): void => this.proxy.dropAll(),
     /** Connected, new connections too, and nothing ever answers: a Wi-Fi that leads nowhere. */
     nowhere: (): void => this.proxy.blackhole(),
     restore: async (): Promise<void> => {

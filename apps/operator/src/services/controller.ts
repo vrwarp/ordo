@@ -275,6 +275,7 @@ export class Controller {
       patch.authority = l.authority;
       patch.reconcile = l.reconcile;
       patch.pending = l.pending;
+      if (useLive.getState().hubConnected && !l.hubConnected) patch.hubLostAt = Date.now();
       patch.hubConnected = l.hubConnected;
       patch.everConnected = l.everConnected;
       patch.stateKnown = l.stateKnown;
