@@ -545,6 +545,24 @@ tr.rev-row-selected td {
   flex-basis: 100%;
   color: var(--red);
 }
+@media (pointer: coarse) {
+  .order-chip {
+    min-height: 44px;
+    padding: 0 4px;
+    gap: 2px;
+  }
+  .order-chip-btn,
+  .order-chip-rm,
+  .order-add-btn,
+  .order-type-btn,
+  .order-strip-done {
+    min-width: 44px;
+    min-height: 44px;
+    height: 44px;
+    padding: 0 10px;
+    font-size: 14px;
+  }
+}
 
 .ed-floating-stack {
   display: flex;
