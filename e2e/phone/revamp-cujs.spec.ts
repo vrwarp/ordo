@@ -236,11 +236,39 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
     );
     await p.locator('[data-edit-deck]').tap();
     await expect(p.locator('[data-deck-editor]')).toBeVisible();
-    // Edit primary text and add a new text slide, then Save
-    const primaryField = p.locator('[data-deck-editor] textarea').first();
-    await primaryField.fill('Walking in Amazing Grace');
+    await expect(p.locator('[data-deck-stepper] [data-slide-position]')).toHaveText('Slide 1 of 2');
+    // Step to Slide 2 and back via the bottom thumbbar stepper.
+    await p.locator('[data-deck-stepper]').getByRole('button', { name: 'Next' }).tap();
+    await expect(p.locator('[data-deck-stepper] [data-slide-position]')).toHaveText('Slide 2 of 2');
+    await p.locator('[data-deck-stepper]').getByRole('button', { name: 'Previous' }).tap();
+    await expect(p.locator('[data-deck-stepper] [data-slide-position]')).toHaveText('Slide 1 of 2');
+    // Slide preview renders above the auto-expanding Speaker notes field.
+    const preview = p.locator('[data-deck-editor] [data-deck-preview]').first();
+    await expect(preview).toBeVisible();
+    const notesField = p.locator('[data-deck-editor] .ph-deck-notes-field textarea');
+    const [previewBox, notesBox] = await Promise.all([preview.boundingBox(), notesField.boundingBox()]);
+    expect(previewBox!.y + previewBox!.height).toBeLessThanOrEqual(notesBox!.y);
+    const shortHeight = notesBox!.height;
+    await notesField.fill(
+      'Open with the story from Tuesday night prayer.\nLine two\nLine three\nLine four\nLine five',
+    );
+    const tallMetrics = await notesField.evaluate((el: HTMLTextAreaElement) => ({
+      height: el.getBoundingClientRect().height,
+      clientHeight: el.clientHeight,
+      scrollHeight: el.scrollHeight,
+    }));
+    expect(tallMetrics.height).toBeGreaterThan(shortHeight);
+    expect(tallMetrics.scrollHeight).toBeLessThanOrEqual(tallMetrics.clientHeight + 2);
+    // Tap text directly on the preview to open both the in-place editor and the 1.5-line fine-tuning dock.
+    await p.locator('[data-deck-hit]').first().tap();
+    await expect(p.locator('[data-deck-inline-edit]')).toBeVisible();
+    const dockInput = p.locator('[data-deck-dock-input]');
+    await expect(dockInput).toBeVisible();
+    await dockInput.fill('Walking in Amazing Grace');
+    await p.locator('[data-deck-dock]').getByRole('button', { name: 'Done' }).tap();
+    await expect(p.locator('[data-deck-stepper]')).toBeVisible();
     await p.getByRole('button', { name: 'Text slide' }).tap();
-    await expect(p.locator('[data-deck-slide]')).toHaveCount(3);
+    await expect(p.locator('[data-deck-stepper] [data-slide-position]')).toHaveText('Slide 3 of 3');
     await p.getByRole('button', { name: 'Save', exact: true }).tap();
     await expect(p.getByText('Your changes are in the deck.')).toBeVisible();
     // The new slide's words have a box of the slide's size (1920×1080), not a fraction of one.
