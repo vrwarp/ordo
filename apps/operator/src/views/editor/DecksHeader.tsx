@@ -92,9 +92,9 @@ function MenuBar({ menus }: { menus: readonly { name: string; items: () => Entry
   const open = useOpenMenu();
   // The press that opens a menu again is the one that just closed it: it stays closed.
   const wasOpen = useRef<string | undefined>(undefined);
-  const show = (el: HTMLElement, name: string, items: () => Entry[]) => {
+  const show = (el: HTMLElement, name: string, items: () => Entry[], focusFirst = false) => {
     const r = el.getBoundingClientRect();
-    openContextMenuAt(r.left, r.bottom + 2, items(), name);
+    openContextMenuAt(r.left, r.bottom + 2, items(), name, { focusFirst });
   };
   const names = menus.map((m) => m.name);
   return (
@@ -116,7 +116,7 @@ function MenuBar({ menus }: { menus: readonly { name: string; items: () => Entry
             const again = wasOpen.current === m.name;
             wasOpen.current = undefined;
             if (again) closeContextMenu();
-            else show(e.currentTarget, m.name, m.items);
+            else show(e.currentTarget, m.name, m.items, e.detail === 0);
           }}
         >
           {m.name}

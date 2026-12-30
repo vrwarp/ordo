@@ -223,6 +223,9 @@ export function Menu({
             aria-label={it.name}
             className={it.danger ? 'danger-text' : undefined}
             disabled={it.disabled}
+            onMouseEnter={(e) => {
+              if (!it.disabled) e.currentTarget.focus({ preventScroll: true });
+            }}
             onClick={() => {
               closeToTrigger();
               it.onSelect();
