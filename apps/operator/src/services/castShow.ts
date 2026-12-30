@@ -16,6 +16,7 @@ import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { useSession } from '../state/session.ts';
 import { toast } from '../state/toasts.ts';
+import { dropLoops, keepLoops, loopFailed, loopOf } from './castLoops.ts';
 import type { Controller } from './controller.ts';
 import { onFontsChanged } from './fonts.ts';
 import { presentOn, setTvConnected, setTvPlainer, setTvSilent, useShow } from './show.ts';
@@ -174,6 +175,7 @@ function endTv(): void {
   pass = undefined;
   sent.clear();
   cannot.clear();
+  dropLoops();
   const s = session;
   session = undefined;
   if (s) closing = s;
@@ -199,10 +201,19 @@ function groundHash(id: string): string | undefined {
   return (m?.countdown && m.delivery?.hash) || stillHash(m);
 }
 
+/** What the TV is to show, as far as this page knows it now. */
+const planOf = (state = useLive.getState().state) => castPlan(state, media, hubNow(), zone(), loopOf);
+
+/** The generated backgrounds of the show, those that come next first. */
+function backgrounds(): Media[] {
+  const { cues, live = 0 } = useLive.getState().state;
+  const ids = new Set([...cues.slice(live), ...cues.slice(0, live)].map((c) => c.backgroundMediaId));
+  return [...ids].flatMap((id) => (id && media(id)?.generated ? [media(id)!] : []));
+}
+
 function push(again = false): void {
   if (!session || !stop || useShow.getState().where !== 'tv') return;
-  const { state } = useLive.getState();
-  const plan = castPlan(state, media, hubNow(), zone());
+  const plan = planOf();
   if (!plan || (!again && plan.key === shownKey)) return;
   shownKey = plan.key;
   setTvPlainer(plan.plainer);
@@ -212,10 +223,18 @@ function push(again = false): void {
   void (async () => {
     try {
       const p = await passFor(plan);
+      keepLoops(
+        p,
+        backgrounds(),
+        () => push(),
+        () => lost('pass'),
+      );
+      // A new pass has none of the videos yet: this slide is sent without its own.
+      if (mine === n && plan.clip?.made && planOf()?.key !== plan.key) return push();
       const shot = await shotOf(p, plan);
       if (mine !== n || !session) return;
       // The clip's place as it is now: the photos took their time.
-      const now = castPlan(useLive.getState().state, media, hubNow(), zone());
+      const now = planOf();
       if (now?.key === plan.key && now.clip) shot.clip = now.clip;
       if (now?.key === plan.key && now.timer) shot.timer = now.timer;
       await say({ t: 'show', n: mine, pass: { id: p.id, secret: p.secret }, shot });
@@ -312,7 +331,7 @@ function hear(m: FromTv): void {
     return;
   }
   if (m.t === 'ended') {
-    const plan = castPlan(useLive.getState().state, media, hubNow(), zone());
+    const plan = planOf();
     if (plan?.ends && plan.clip?.key === m.key) ctl?.core.call('reportEnded', plan.ends);
     return;
   }
@@ -321,7 +340,13 @@ function hear(m: FromTv): void {
     return;
   }
   if (m.n !== n) return;
-  if (m.why === 'clip') toast('This TV cannot play this video. It shows its picture instead.', 'warn', 8000);
+  const made = m.why === 'clip' && planOf()?.clip;
+  if (made && made.made) {
+    // Its still is under it.
+    loopFailed(made.hash);
+    push();
+  } else if (m.why === 'clip')
+    toast('This TV cannot play this video. It shows its picture instead.', 'warn', 8000);
   else if (m.why === 'timer')
     toast('This TV cannot draw this countdown. It shows its picture without the time.', 'warn', 8000);
   else if (m.why === 'browser')
@@ -345,8 +370,7 @@ function nextPlan(): Promise<CastPlan | undefined> {
     // A core that restarts just now says nothing: the slide is made when it is shown.
     const timer = setTimeout(answer, 3000);
     const off = core.on('ui', (e) => {
-      if (e.k === 'afterNext' && e.ask === ask)
-        answer(castPlan({ ...state, ...e.changed }, media, hubNow(), zone()));
+      if (e.k === 'afterNext' && e.ask === ask) answer(planOf({ ...state, ...e.changed }));
     });
     core.call('afterNext', ask);
   });
@@ -355,13 +379,12 @@ function nextPlan(): Promise<CastPlan | undefined> {
 /** The TV cannot draw a slide: it gets pictures of it, from now on and until the slide is changed. */
 async function drawFor(m: { slide: string; rev: number }): Promise<void> {
   const is = (x?: CastPlan) => x?.slide.id === m.slide && x.rev === m.rev;
-  const current = () => castPlan(useLive.getState().state, media, hubNow(), zone());
-  let now = current();
+  let now = planOf();
   let of = is(now) ? now : undefined;
   if (!of) {
     const next = await nextPlan();
     // It may have come up meanwhile.
-    now = current();
+    now = planOf();
     of = is(now) ? now : is(next) ? next : undefined;
   }
   if (!of) return;

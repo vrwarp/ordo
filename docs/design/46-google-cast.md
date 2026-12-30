@@ -80,7 +80,12 @@ All 20 draw in a desktop Chrome 90. How often the Ultra draws them is not measur
 | On the slide                                    | A change of slide          | A step of a build   |
 | ----------------------------------------------- | -------------------------- | ------------------- |
 | No video on either slide                        | As the deck says           | As the deck says    |
-| A video on either slide, or a moving background | A cut, or a fade of 150 ms | It is there at once |
+| A video on either slide, or a moving background | At once                    | It is there at once |
+| A drawn countdown on either slide               | A cut, or a fade of 150 ms | It is there at once |
+
+**Beside a video nothing moves.** A fade of 150 ms was tried on the Ultra and stuttered. A new video comes over its still once the player says
+that a picture of it has been on the screen: having loaded is not enough on an Ultra, which was filmed showing white in its place for about 0.1 s. Whether this
+cures it there is not known yet; a desktop Chrome shows no white either way.
 
 **A video that goes on is left alone.** A TV that jumps in a video is behind again by the time it has jumped, so it did with every
 slide. Now one that goes on from slide to slide is not moved, unless it was moved on the laptop, and a moving background never is. What lies
@@ -129,7 +134,18 @@ The budget is a class of its own without a browser in it, so that its rules are 
 
 ## 8. What the TV does not draw
 
-- **Generated backgrounds** need WebGL 2. The laptop sends a still, as in the first version.
+- **Generated backgrounds** need WebGL 2. The TV shows the still, and once the laptop has made a video of it, that:
+  - **Made while the show runs**, one after the other, those of the next slides first (`services/castLoops.ts`, `workers/loop.worker.ts`):
+    two minutes at 640×360 and 30 pictures a second, H.264 at 0.5 Mbit/s, some 7 MB. A laptop with a graphics card took about half a
+    minute for one, with nothing else to do. A cast is rare, so none is made before one, and none is kept with the library.
+  - **It goes round without a seam** and begins as the still (`loop` of `createMotionEngine`): everything in it makes whole rounds. What only
+    passes now and then (a falling star) is left out.
+  - **The hub holds it in memory for a day**, at most 96 MB of them, for whoever left it: a rehearsal and the service make it once. A hub that
+    restarts forgets them; the laptop still has those of its show.
+  - **The TV takes it up as soon as it is there**, also under the slide that is up. From then on a slide on it is one with a video under it (§6):
+    it changes at once, and its build has no movement.
+  - **The still stays** where the venue's generated backgrounds do not move, with **Still backgrounds** on, on a phone, in a browser without H.264, beside the
+    computer's own outputs, on a computer that would need more than two and a half minutes for one, and where the TV cannot play it.
 - **A slide the renderer fails on**, or takes longer than 3 s for: the TV says so, and the laptop sends a picture of it, for each step
   of a build one, until the slide is changed. The 3 s are looked at between two pieces of work and do not count what the network takes.
 - **Some slides it does not try**, which go the same way: with letters set apart or together in a script whose letters join or that
@@ -143,12 +159,13 @@ The budget is a class of its own without a browser in it, so that its rules are 
 
 The TV has no sign-in. `POST /presentations/:id/cast` asks for a pass for one deck, from whoever may see it. It has two halves:
 
-- **The key** stays with the laptop, which leaves pictures (`PUT /casting/:id/pictures/:name`) and ends the pass (`DELETE /casting/:id`).
+- **The key** stays with the laptop, which leaves pictures (`PUT /casting/:id/pictures/:name`) and videos of generated
+  backgrounds (`/casting/:id/loops/:name`: GET asks whether this person left it before, PUT leaves it), and ends the pass (`DELETE /casting/:id`).
 - **The secret** goes to the TV over the Cast connection. `POST /cast/:id/open` takes it once and answers with a cookie that
   scripts cannot read, for that pass's addresses only. With it the TV reads this deck's slides without notes, its fonts, the
   pictures left for it, and the videos and sounds it plays; no other file, and no original.
 
-What the TV reads: `GET /cast/:id/slides/:slide?rev=`, `/fonts?rev=`, `/pictures/:name` and `/files/:hash`. The laptop names the version
+What the TV reads: `GET /cast/:id/slides/:slide?rev=`, `/fonts?rev=`, `/pictures/:name`, `/loops/:name` and `/files/:hash`. The laptop names the version
 of the deck its show has when it asks for the pass; the TV reads that one and newer ones, no older. The slides are cleaned by the
 code that cleans a shared deck.
 
@@ -184,4 +201,6 @@ and its addresses, the player, and what plays when.
 2. **How a deck's own fonts weigh** on 0.5 GB, and how long they take to load. They are not in the budget (§7).
 3. **Lighter videos** (§6).
 4. **Booth** has no TV; it has outputs.
-5. **A real deck from Decks on the Ultra**, for as long as a service and with long waits on one slide. The endless deck ran for two hours (§3), but it never waits, and it does not go by way of Decks. Whether 96 MB is still there late in a show is not known either. Until a real deck went well, a TV is not for a service.
+5. **Videos of generated backgrounds** (§8) on the Ultra: how they look on a large screen, whether it stops where they go round, and how much a laptop
+   has left for the show while it makes them. Their picture was chosen from samples on a laptop.
+6. **A real deck from Decks on the Ultra**, for as long as a service and with long waits on one slide. The endless deck ran for two hours (§3), but it never waits, and it does not go by way of Decks. Whether 96 MB is still there late in a show is not known either. Until a real deck went well, a TV is not for a service.

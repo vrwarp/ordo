@@ -16,6 +16,8 @@ export function moveFor(was: Made | undefined, now: Made): { ms: number; code: n
   if (!was || (was.shot.slide === now.shot.slide && !!was.shot.bare === !!now.shot.bare))
     return { ms: 0, code: 0 };
   if (t.kind === 'cut' || !(t.ms > 0)) return { ms: 0, code: 0 };
+  // Even a short fade stutters beside a video.
+  if (was.shot.clip?.box || now.shot.clip?.box) return { ms: 0, code: 0 };
   if (plain(was.shot) || plain(now.shot)) return { ms: Math.min(CAST_PLAIN_MS, t.ms), code: 0 };
   return { ms: t.ms, code: fxCode(t) };
 }

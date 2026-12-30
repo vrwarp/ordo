@@ -22,3 +22,9 @@ export const MOTION_HEIGHT = 1080;
 
 /** Medium quality: the layers are drawn at a third of the picture's height and width, only the last pass in full. */
 export const MOTION_DIVIDE = 3;
+
+/**
+ * A generated background as a video that goes round, for a TV that cannot draw it (design/46 §8): small, but with its
+ * layers as large as on every screen (`divide` 1). `v`: another one when the same recipe would give another video.
+ */
+export const MOTION_LOOP = { v: 1, ms: 120_000, fps: 30, width: 640, height: 360, divide: 1 } as const;

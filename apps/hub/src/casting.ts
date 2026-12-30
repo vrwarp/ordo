@@ -14,7 +14,7 @@ import {
   type Slide,
   slideMediaIds,
 } from '@ordo/domain';
-import { CAST_PICTURE_MAX, type CastPass } from '@ordo/protocol/cast.ts';
+import { CAST_LOOP_MAX, CAST_PICTURE_MAX, type CastPass } from '@ordo/protocol/cast.ts';
 import { HttpError, notFound } from './errors.ts';
 import type { Library } from './library.ts';
 import { type CleanDeck, cleanDeck } from './sharing.ts';
@@ -29,10 +29,20 @@ const BYTES_ALL = 256 * 1024 * 1024;
 /** The versions of its deck a pass keeps ready: the one that is shown, and the one before it. */
 const DECKS_KEPT = 2;
 const NAME = /^[0-9a-z]{8,64}$/;
+/**
+ * The generated backgrounds that laptops made into videos (design/46 §8). They outlive the show, so that a rehearsal and
+ * the service make them once; a hub that restarts forgets them, and they are made again.
+ */
+const LOOP_TTL_MS = 24 * 60 * 60_000;
+const LOOPS_BYTES = 96 * 1024 * 1024;
 
 type Picture = { bytes: Buffer; mime: 'image/png' | 'image/jpeg' };
 type Pass = {
   deckId: string;
+  /** Who began the show: the loops they left are theirs alone. */
+  who: string;
+  /** The loops this TV may ask for. */
+  loops: Set<string>;
   /** The TV reads this version of the deck and newer ones: what was taken out of it before is not for the TV. */
   from: number;
   decks: Map<number, CleanDeck>;
@@ -57,6 +67,8 @@ const sizeOf = (p: Pass) => [...p.pictures.values()].reduce((n, x) => n + x.byte
 
 export class Casting {
   private passes = new Map<string, Pass>();
+  /** By who left it and its name; the one used longest ago first. */
+  private loops = new Map<string, { bytes: Buffer; until: number }>();
   private lib: Library;
   private now: () => number;
   constructor(lib: Library, now: () => number = () => Date.now()) {
@@ -66,10 +78,11 @@ export class Casting {
 
   private prune(): void {
     for (const [id, p] of this.passes) if (p.until <= this.now()) this.passes.delete(id);
+    for (const [k, l] of this.loops) if (l.until <= this.now()) this.loops.delete(k);
   }
 
   /** `from`: the oldest version of the deck the TV may read. */
-  create(deckId: string, from: number): CastPass {
+  create(deckId: string, from: number, who = ''): CastPass {
     this.prune();
     while (this.passes.size >= PASSES_MAX) this.passes.delete(this.passes.keys().next().value!);
     const [id, secret, key] = [16, 32, 32].map((n) => randomBytes(n).toString('base64url')) as [
@@ -79,6 +92,8 @@ export class Casting {
     ];
     this.passes.set(id, {
       deckId,
+      who,
+      loops: new Set(),
       from,
       decks: new Map(),
       secret: sha256(secret),
@@ -125,6 +140,47 @@ export class Casting {
       all -= sizeOf(other);
       other.pictures.clear();
     }
+  }
+
+  private loop(p: Pass, name: string): Buffer | undefined {
+    const k = `${p.who}|${name}`;
+    const l = this.loops.get(k);
+    if (!l) return undefined;
+    this.loops.delete(k);
+    this.loops.set(k, l);
+    return l.bytes;
+  }
+
+  /** Whether the one who shows this deck left this loop before; the TV may have it then. */
+  hasLoop(id: string, key: string | undefined, name: string): boolean {
+    this.mayPut(id, key, name);
+    const p = this.open(id, key, 'key');
+    if (!this.loop(p, name)) return false;
+    p.loops.add(name);
+    return true;
+  }
+
+  putLoop(id: string, key: string | undefined, name: string, bytes: Buffer): void {
+    this.mayPut(id, key, name);
+    const p = this.open(id, key, 'key');
+    if (bytes.length > CAST_LOOP_MAX || bytes.length < 12 || bytes.toString('latin1', 4, 8) !== 'ftyp')
+      throw new HttpError(400, 'invalid', 'That is not a video of a background.');
+    const k = `${p.who}|${name}`;
+    this.loops.delete(k);
+    this.loops.set(k, { bytes, until: this.now() + LOOP_TTL_MS });
+    p.loops.add(name);
+    let all = [...this.loops.values()].reduce((n, x) => n + x.bytes.length, 0);
+    for (const [old, x] of this.loops) {
+      if (all <= LOOPS_BYTES) break;
+      all -= x.bytes.length;
+      this.loops.delete(old);
+    }
+  }
+
+  /** For the TV. */
+  loopFor(id: string, secret: string | undefined, name: string): Buffer | undefined {
+    const p = this.open(id, secret, 'secret');
+    return p.loops.has(name) ? this.loop(p, name) : undefined;
   }
 
   end(id: string, key: string | undefined): void {

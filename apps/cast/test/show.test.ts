@@ -42,12 +42,16 @@ describe('how a slide comes in on a TV (design/46 §6)', () => {
     expect(moveFor(made(shot('a')), made(shot('b', { move: { kind: 'cut' } }))).ms).toBe(0);
   });
 
-  it('with a short fade to and from a video, or as short as the deck says', () => {
+  it('at once to and from a video, with a short fade to and from a countdown', () => {
     const plays = made(shot('v', { clip }));
-    expect(moveFor(made(shot('a')), plays)).toEqual({ ms: 150, code: 0 });
-    expect(moveFor(plays, made(shot('b')))).toEqual({ ms: 150, code: 0 });
-    expect(moveFor(plays, made(shot('b', { move: { ...push, ms: 80 } as Transition }))).ms).toBe(80);
-    expect(moveFor(plays, made(shot('b', { move: { kind: 'cut' } }))).ms).toBe(0);
+    expect(moveFor(made(shot('a')), plays)).toEqual({ ms: 0, code: 0 });
+    expect(moveFor(plays, made(shot('b')))).toEqual({ ms: 0, code: 0 });
+    expect(moveFor(plays, made(shot('w', { clip })))).toEqual({ ms: 0, code: 0 });
+    const counts = made(shot('t', { timer: {} as CastShot['timer'] }));
+    expect(moveFor(made(shot('a')), counts)).toEqual({ ms: 150, code: 0 });
+    expect(moveFor(counts, made(shot('b')))).toEqual({ ms: 150, code: 0 });
+    expect(moveFor(counts, made(shot('b', { move: { ...push, ms: 80 } as Transition }))).ms).toBe(80);
+    expect(moveFor(counts, plays).ms).toBe(0);
     // A sound is nothing to see.
     const { box: _, ...sound } = clip;
     expect(moveFor(made(shot('a')), made(shot('s', { clip: sound }))).ms).toBe(700);

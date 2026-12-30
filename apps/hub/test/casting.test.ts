@@ -106,6 +106,47 @@ describe('the pass of a TV', () => {
   });
 });
 
+const MP4 = (bytes = 40) => Buffer.concat([Buffer.from('0000001866747970', 'hex'), Buffer.alloc(bytes)]);
+
+describe('generated backgrounds as videos', () => {
+  it('stay a day for whoever left them, and are for no other TV', () => {
+    let now = 0;
+    const c = new Casting(lib(), () => now);
+    const p = c.create('d', 1, 'ann');
+    expect(c.hasLoop(p.id, p.key, 'loop1234')).toBe(false);
+    c.putLoop(p.id, p.key, 'loop1234', MP4());
+    expect(c.loopFor(p.id, p.secret, 'loop1234')).toHaveLength(48);
+    c.end(p.id, p.key);
+
+    now += 20 * 3_600_000;
+    const again = c.create('d', 1, 'ann');
+    // Its laptop has to name it first.
+    expect(c.loopFor(again.id, again.secret, 'loop1234')).toBeUndefined();
+    expect(c.hasLoop(again.id, again.key, 'loop1234')).toBe(true);
+    expect(c.loopFor(again.id, again.secret, 'loop1234')).toHaveLength(48);
+    const other = c.create('d', 1, 'ben');
+    expect(c.hasLoop(other.id, other.key, 'loop1234')).toBe(false);
+
+    now += 5 * 3_600_000;
+    expect(c.hasLoop(again.id, again.key, 'loop1234')).toBe(false);
+  });
+
+  it('are videos, left by the laptop, and take no more room than there is for them', () => {
+    const c = new Casting(lib());
+    const p = c.create('d', 1);
+    expect(() => c.putLoop(p.id, p.key, 'loop1234', PNG)).toThrow('not a video');
+    expect(() => c.putLoop(p.id, p.key, '../loop12', MP4())).toThrow();
+    expect(() => c.putLoop(p.id, p.secret, 'loop1234', MP4())).toThrow('ended');
+    expect(() => c.hasLoop(p.id, p.secret, 'loop1234')).toThrow('ended');
+    for (let i = 0; i < 6; i++) c.putLoop(p.id, p.key, `loop000${i}`, MP4(15 * 1024 * 1024));
+    // Used again, it stays; the one used longest ago goes.
+    expect(c.hasLoop(p.id, p.key, 'loop0000')).toBe(true);
+    c.putLoop(p.id, p.key, 'loop0006', MP4(15 * 1024 * 1024));
+    expect(c.hasLoop(p.id, p.key, 'loop0000')).toBe(true);
+    expect(c.hasLoop(p.id, p.key, 'loop0001')).toBe(false);
+  });
+});
+
 describe('over the network', () => {
   let hub: TestHub;
   let edit: Client;
@@ -165,6 +206,33 @@ describe('over the network', () => {
     expect((await got.arrayBuffer()).byteLength).toBe(big.length);
     // The pass is for the TV's own addresses.
     expect((await fetch(`${hub.url}/api/v1/presentations`, { headers: { cookie } })).status).toBe(401);
+
+    // A generated background as a video, whole and in parts, as a player asks for it.
+    const film = MP4(400_000);
+    const loop = `/casting/${p.id}/loops/loop1234`;
+    const headers = { [HEADER_CAST]: p.key };
+    expect(await edit.json(loop, { headers })).toEqual({ have: false });
+    const left = await edit.fetch(loop, {
+      method: 'PUT',
+      headers: { ...headers, 'content-type': 'video/mp4' },
+      body: new Uint8Array(film),
+    });
+    expect(left.status).toBe(204);
+    expect(await edit.json(loop, { headers })).toEqual({ have: true });
+    const whole = await tv('/loops/loop1234', { headers: { cookie } });
+    expect([whole.status, whole.headers.get('content-type'), whole.headers.get('cache-control')]).toEqual([
+      200,
+      'video/mp4',
+      'no-store',
+    ]);
+    expect((await whole.arrayBuffer()).byteLength).toBe(film.length);
+    const part = await tv('/loops/loop1234', { headers: { cookie, range: 'bytes=4-7' } });
+    expect([part.status, part.headers.get('content-range')]).toEqual([206, `bytes 4-7/${film.length}`]);
+    expect(await part.text()).toBe('ftyp');
+    expect(
+      (await tv('/loops/loop1234', { headers: { cookie, range: `bytes=${film.length}-` } })).status,
+    ).toBe(416);
+    expect((await tv('/loops/loop1234')).status).toBe(404);
 
     await edit.fetch(`/casting/${p.id}`, { method: 'DELETE', headers: { [HEADER_CAST]: p.key } });
     expect((await tv('/pictures/abcdefgh', { headers: { cookie } })).status).toBe(404);

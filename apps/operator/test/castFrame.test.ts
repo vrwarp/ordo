@@ -39,6 +39,7 @@ const all: Record<string, Media> = {
   five: media('five', 'image', {
     countdown: { v: 1, scene: 'tide', seed: 3, lengthMs: 300_000 },
   } as Partial<Media>),
+  drawn: media('drawn', 'image', { generated: { v: 3 } } as unknown as Partial<Media>),
   ten: media('ten', 'image', {
     countdown: { v: 1, scene: 'moon', seed: 3, timeOfDay: '10:00' },
   } as Partial<Media>),
@@ -161,6 +162,30 @@ describe('castPlan', () => {
     expect(inOslo.timer).toMatchObject({ total: 3_600_000, left: 3_540_000 });
   });
 
+  it('plays a generated background as the video made of it, once there is one', () => {
+    const show = at(showOf([words('a'), words('b')], { backgroundMediaId: 'drawn' }), {
+      k: 'go',
+      cueIndex: 0,
+      at: 1000,
+    });
+    const still = plan(show, 5000)!;
+    expect(still.clip).toBeUndefined();
+    const of = (s: LiveState) =>
+      castPlan(
+        s,
+        (id) => all[id],
+        5000,
+        'UTC',
+        (m) => (m.id === 'drawn' ? 'made1234' : undefined),
+      )!;
+    const moving = of(show);
+    expect(moving.key).not.toBe(still.key);
+    // From its first picture on, which is the still.
+    expect(moving.clip).toMatchObject({ hash: 'made1234', made: true, loop: true, volume: 0, at: 0 });
+    // It goes on on the next slide.
+    expect(of(at(show, { k: 'next', at: 3000 })).clip!.key).toBe(moving.clip!.key);
+  });
+
   it('leaves the countdown out where a video plays: a TV has one thing under the words', () => {
     const slide = { id: 'a', objects: [video] } as unknown as Slide;
     const p = plan(at(showOf([slide], { backgroundMediaId: 'five' }), { k: 'go', cueIndex: 0, at: 1000 }))!;
@@ -208,7 +233,7 @@ describe('castPlan', () => {
         layers: { ...s.layers, slide: { ...s.layers.slide, transition } },
       } as unknown as LiveState)!.plainer;
     expect(how({ kind: 'cut' })).toBe(false);
-    expect(how({ kind: 'crossfade', ms: 150 })).toBe(false);
+    expect(how({ kind: 'crossfade', ms: 150 })).toBe(true);
     expect(how({ kind: 'crossfade', ms: 600 })).toBe(true);
     expect(how({ kind: 'crossfade', ms: 100, style: { name: 'push' } })).toBe(true);
     const still = at(showOf([words('a')]), { k: 'go', cueIndex: 0, at: 1000 });

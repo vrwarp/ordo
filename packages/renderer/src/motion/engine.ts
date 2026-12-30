@@ -4,7 +4,7 @@ import { LIGHTS } from './lights.ts';
 import { programKeys, programSource } from './program.ts';
 import { SHADE_FADE, SHADES } from './shades.ts';
 import { SYMBOL_STYLES } from './shapes.ts';
-import { MOTION_DIVIDE, MOTION_HEIGHT, MOTION_WIDTH } from './size.ts';
+import { MOTION_DIVIDE, MOTION_HEIGHT, MOTION_START, MOTION_WIDTH } from './size.ts';
 import type { MotionScene } from './spec.ts';
 
 import { SWELL_DEFAULT } from './swell.ts';
@@ -71,6 +71,11 @@ export type MotionEngineOpts = {
   software?: boolean;
   /** How many programs to keep, `PROGRAMS_KEPT` without it. One picture can need 15 of them, so never fewer. */
   keep?: number;
+  /**
+   * The picture comes round again after this long, ms, without a seam: it begins as the still, at `MOTION_START`, and
+   * everything makes whole rounds. Nothing passes: it would do so at the same place every time.
+   */
+  loop?: number;
   onError?: (message: string) => void;
   /** The GPU time of a frame of `scene`, ms, some frames after it was drawn, where the browser tells it. */
   onTime?: (scene: MotionScene, ms: number) => void;
@@ -379,11 +384,27 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     resH = h;
   }
 
+  const loop = opts.loop;
+  /** How much of the loop is over at `time`, 0 to 1. */
+  const gone = (time: number) => (time - MOTION_START) / loop!;
+  /** How far a view that pans on and on has gone at `time`, and it comes round again after `round`. */
+  function panned(time: number, slow: number, round: number): number {
+    const a = PAN_ON / slow / 1000;
+    if (!loop) return (time * a) % round;
+    // A wall is too long to go round in time: the view goes there and back.
+    const rounds = Math.round((loop * a) / round);
+    const on = rounds ? rounds * round * gone(time) : PAN * Math.sin(2 * Math.PI * gone(time));
+    return (((MOTION_START * a) % round) + on + round) % round;
+  }
+
   /** The phases at `time`. Look 2 never lets one be quite 0, by which its noise knows what stands still (common.ts `vn`). */
   function turn(to: Float32Array, time: number, speed: number, least = 0): void {
     for (let i = 0; i < PERIODS.length; i++) {
       const period = PERIODS[i]! * 1000 * speed;
-      to[i] = Math.max((time % period) / period, least);
+      let at = (time % period) / period;
+      if (loop)
+        at = ((MOTION_START % period) / period + Math.max(1, Math.round(loop / period)) * gone(time)) % 1;
+      to[i] = Math.max(at, least);
     }
   }
 
@@ -418,7 +439,7 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
       sway[0] = WANDER * (0.7 * wave(5, 9) + 0.3 * wave(6, 14));
       sway[1] = WANDER * wave(7, 8);
       sway[3] = s.pan ? roundOf(s.shade!) * Math.max(s.place[2], 1) : 0;
-      sway[2] = s.pan ? s.pan * ((((time / 1000) * PAN_ON) / slow) % sway[3]!) : PAN * wave(5, 3);
+      sway[2] = s.pan ? s.pan * panned(time, slow, sway[3]!) : PAN * wave(5, 3);
     }
     depth = s.shade ? (1 - (SHADES[s.shade]!.fade ?? SHADE_FADE) * level) * s.shadeAmt : 1;
     // On the plain the symbol stands on the low hill, as high as the ground's own distance makes it.
@@ -429,7 +450,7 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
     }
     // A grace note belongs to a slot of time that only counts up, so its order never comes back.
     grace[3] = 0;
-    if (s.grace) {
+    if (s.grace && !loop) {
       const slot = Math.floor(time / GRACE_SLOT_MS);
       const v = (time / GRACE_SLOT_MS - slot - 0.3) / 0.4;
       if (v > 0 && v < 1 && hash(slot, s.seed) < GRACE_ODDS)

@@ -15,6 +15,8 @@ export const CAST_PLAIN_MS = 150;
 export const CAST_ALIVE_MS = 5000;
 /** The largest picture the hub takes for a TV. */
 export const CAST_PICTURE_MAX = 12 * 1024 * 1024;
+/** The largest generated background as a video that it takes. */
+export const CAST_LOOP_MAX = 16 * 1024 * 1024;
 
 /** The hub's answer to a deck being shown on a TV: `secret` is for the TV, `key` stays with the laptop. */
 export type CastPass = { id: string; secret: string; key: string };
@@ -24,6 +26,8 @@ export type CastClip = {
   /** The same clip goes on while this stays the same. */
   key: string;
   hash: string;
+  /** A generated background that the laptop made a video of: `hash` is its name among those left at the hub. */
+  made?: true;
   /** Where it lies on the slide, as shares of it; absent: it is only heard. `turn`: degrees. */
   box?: { x: number; y: number; w: number; h: number; turn: number };
   fit: 'contain' | 'cover' | 'fill';

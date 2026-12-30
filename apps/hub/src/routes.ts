@@ -66,7 +66,7 @@ import {
   type PlaylistRestoreRes,
   type ServiceFixesRes,
 } from '@ordo/protocol';
-import { CAST_PICTURE_MAX, HEADER_CAST } from '@ordo/protocol/cast.ts';
+import { CAST_LOOP_MAX, CAST_PICTURE_MAX, HEADER_CAST } from '@ordo/protocol/cast.ts';
 import { noRoom, roomOf } from './roomof.ts';
 import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods, RouteHandlerMethod } from 'fastify';
 import JSZip from 'jszip';
@@ -182,7 +182,7 @@ import { planReimport } from './pptx/reimport.ts';
 import { type ImportInto, mediaMotion, movingOn, type PptxImportOptions } from './pptx/shared.ts';
 import { unpictureRefusal } from './pptx/unpicture.ts';
 import { replanOnSave } from './prerenderplan.ts';
-import { isActiveMime, sendFile } from './send.ts';
+import { isActiveMime, sendBytes, sendFile } from './send.ts';
 import { extOf, MAX_UPLOAD_BYTES, readHead, sniff, tooLarge } from './store.ts';
 import type { HubTools } from './tools.ts';
 import { validate } from './validate.ts';
@@ -1848,7 +1848,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       const now = lib.presentations.must(id).rev;
       // A show may be of an older version; those are for who may edit the deck, as in its history.
       const older = rev !== undefined && rev < now && lib.access.may(req.viewer, 'presentation', id, 'edit');
-      return reply.code(201).send(casting.create(id, older ? rev : now));
+      return reply
+        .code(201)
+        .send(casting.create(id, older ? rev : now, req.viewer.kind === 'person' ? req.viewer.id : ''));
     },
   );
   route(
@@ -1865,6 +1867,25 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       return reply.code(204).send();
     },
     { bodyLimit: CAST_PICTURE_MAX },
+  );
+  route('GET', '/casting/:id/loops/:name', 'decks', 'full', 'none', async (req) => {
+    const { id, name } = params(req) as { id: string; name: string };
+    return { have: casting.hasLoop(id, castKey(req), name) };
+  });
+  route(
+    'PUT',
+    '/casting/:id/loops/:name',
+    'decks',
+    'full',
+    'none',
+    async (req, reply) => {
+      const { id, name } = params(req) as { id: string; name: string };
+      casting.mayPut(id, castKey(req), name);
+      if (!(req.body instanceof Readable)) throw badRequest('Send the background as an MP4.');
+      casting.putLoop(id, castKey(req), name, await readAll(req.body, CAST_LOOP_MAX));
+      return reply.code(204).send();
+    },
+    { bodyLimit: CAST_LOOP_MAX },
   );
   route('DELETE', '/casting/:id', 'decks', 'full', 'none', async (req, reply) => {
     casting.end(params(req).id!, castKey(req));
@@ -1896,6 +1917,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // The TV's page holds what it needs; nothing of a show is left on the TV.
     reply.header('Cache-Control', 'no-store');
     return reply.type(p.mime).send(p.bytes);
+  });
+  route('GET', '/cast/:id/loops/:name', 'public', 'view', 'link', async (req, reply) => {
+    const { id, name } = params(req) as { id: string; name: string };
+    const l = casting.loopFor(id, req.cookies[CAST_COOKIE], name);
+    if (!l) throw notFound();
+    reply.header('Cache-Control', 'no-store');
+    return sendBytes(req, reply, l, 'video/mp4');
   });
   const castRev = (req: FastifyRequest) =>
     validate(z.object({ rev: z.coerce.number().int() }), req.query).rev;
