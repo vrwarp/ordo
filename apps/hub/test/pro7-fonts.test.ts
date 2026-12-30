@@ -218,7 +218,7 @@ describe('the pro7-import job', () => {
   };
   const fetched: string[] = [];
   const add = (family: string) =>
-    hub.lib.upsertFont({
+    hub.lib.fonts.upsertFont({
       family,
       weight: 400,
       style: 'normal',
@@ -265,7 +265,7 @@ describe('the pro7-import job', () => {
     expect(hub.jobs.list().some((j) => j.kind === 'font-google')).toBe(false);
 
     // its match draws Avenir: still missing, and the log says so
-    hub.lib.replaceStandIns('Avenir', [
+    hub.lib.fonts.replaceStandIns('Avenir', [
       {
         family: 'Avenir',
         weight: 400,

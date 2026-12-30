@@ -352,7 +352,7 @@ Done (`apps/hub/test/fonts-bundled.test.ts`, `fonts-google.test.ts`, domain `res
 - `@ordo/domain`: `SCRIPT_FALLBACK_FONTS` (identical to M2's, so the merge is clean), `fallbackFontScripts`,
   `scriptFontFamilies` (added to `referencedFontFamilies`), `ON_DEMAND_FONT_SCRIPTS`, `isOnDemandFontFamily`.
   After M2 merges, `fallbackFontScripts` can become `textScripts`.
-- `library.upsertFont` keys faces by family, weight, style and `unicodeRange`; `FontLoad.unicodeRange`
+- `library.fonts.upsertFont` keys faces by family, weight, style and `unicodeRange`; `FontLoad.unicodeRange`
   (renderer `messages.ts`) carries it to the asset worker. The operator's resolver and thumbnail worker
   still map `Font` without it (M2's files: one field each).
 - Licences: `fonts/LICENSES.md`, `fonts/OFL-1.1.txt`; the image keeps the font packages' copyright files.

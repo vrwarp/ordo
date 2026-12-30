@@ -720,7 +720,7 @@ export class Collector {
     for (const source of sources) {
       let after = 0;
       for (;;) {
-        const page = this.lib.sourcePage(source, after, 20);
+        const page = this.lib.files.sourcePage(source, after, 20);
         if (!page.length) break;
         if (!(await this.step('mark'))) return undefined;
         for (const r of page) {
@@ -796,7 +796,7 @@ export class Collector {
     } else {
       for (const f of due) {
         if (!(await this.step('sweep'))) return aborted;
-        const row = this.lib.sweepFile(f.hash, named, 'application/json', at - DELAY_MS);
+        const row = this.lib.files.sweepFile(f.hash, named, 'application/json', at - DELAY_MS);
         if (!row) continue;
         files++;
         bytes += row.bytes;
@@ -822,7 +822,7 @@ export class Collector {
         if (
           !counted.has(r.hash) &&
           this.lib.prerenderIndex.rowsNaming(r.hash) === perHash.get(r.hash) &&
-          !this.lib.namedBesidePictures(r.hash)
+          !this.lib.files.namedBesidePictures(r.hash)
         ) {
           counted.add(r.hash);
           pictureBytes += r.bytes;
@@ -832,7 +832,7 @@ export class Collector {
       if (!this.lib.prerenderIndex.dropUnclaimed(r)) continue;
       pictures++;
       // its file goes with it when no other row names it: the same check, in the one transaction that deletes the row
-      const file = this.lib.sweepFile(r.hash, named, '*');
+      const file = this.lib.files.sweepFile(r.hash, named, '*');
       if (file) {
         pictureBytes += file.bytes;
         try {

@@ -34,7 +34,7 @@ async function setup() {
 /** A 1920 picture row for a key, with a file the library knows. */
 function picture(presentationId: string, key: string, slideId: string, standbyId: string, n: string) {
   const hash = n.repeat(64);
-  hub!.lib.addFile({ hash, bytes: 9, mime: 'image/png', path: `media/${n}${n}/${hash}.png` });
+  hub!.lib.files.addFile({ hash, bytes: 9, mime: 'image/png', path: `media/${n}${n}/${hash}.png` });
   hub!.db
     .prepare(
       `INSERT INTO prerenders (presentation_id, key, size, slide_id, standby_id, version, kind, hash, mime, bytes, w, h, opaque, made_by, made_role, last_rev, created_at)
@@ -64,7 +64,7 @@ describe('the key rows of a slide', () => {
     expect(idx.keySet(p.id)).toEqual([A]);
     const fa = picture(p.id, A, slideId, standbyId, 'c');
     picture(p.id, B, slideId, standbyId, 'd');
-    const g = idx.goLive(p.id, (h) => hub!.lib.getFile(h));
+    const g = idx.goLive(p.id, (h) => hub!.lib.files.getFile(h));
     expect(g.rows.map((r) => [r.key, r.size, r.file.hash, r.standby])).toEqual([[A, 1920, fa, undefined]]);
   });
 

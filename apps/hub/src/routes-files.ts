@@ -46,13 +46,13 @@ export function registerFileRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
       req.body,
     );
     // One that they may not open is as good as none: they send theirs, which shows that they have it.
-    return { have: hashes.filter((h) => !!lib.getFile(h) && lib.access.mayOpenFile(req.viewer, h)) };
+    return { have: hashes.filter((h) => !!lib.files.getFile(h) && lib.access.mayOpenFile(req.viewer, h)) };
   });
   const pastFiles = new PastFiles(lib, cfg.dataDir);
   route('GET', '/files/:hash', 'any', 'view', 'filtered', async (req, reply) => {
     const hash = params(req).hash!;
     if (!/^[0-9a-f]{64}$/.test(hash)) throw notFound();
-    const f = lib.getFile(hash);
+    const f = lib.files.getFile(hash);
     // An output draws what the service shows it, whatever that is, and Booth sees what it draws, whatever was unshared
     // since. Anyone else opens what something in their sight names.
     const may =

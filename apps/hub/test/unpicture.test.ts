@@ -358,9 +358,11 @@ describe('the geometry files of a put-back, read bounded by GEOM_FILE_MAX_BYTES'
     let gets = 0;
     const deps = {
       lib: {
-        getFile: (ref: string) => {
-          gets++;
-          return ref === 'gone' ? undefined : { path: ref };
+        files: {
+          getFile: (ref: string) => {
+            gets++;
+            return ref === 'gone' ? undefined : { path: ref };
+          },
         },
       },
       store: { abs: (p: string) => join(dir, p) },

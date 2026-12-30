@@ -57,7 +57,7 @@ function fakeMedia(h: TestHub, state: Media['state'] = 'ready', name = 'bg'): Me
 
 function fakeFont(h: TestHub, family: string, weight: number): Font {
   const hash = `f${weight}`.padEnd(64, 'a');
-  return h.lib.upsertFont({
+  return h.lib.fonts.upsertFont({
     family,
     weight,
     style: 'normal',

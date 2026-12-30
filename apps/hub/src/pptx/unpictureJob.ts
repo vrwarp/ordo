@@ -88,7 +88,7 @@ export function geomPointsReader(deps: Pick<PptxDeps, 'lib' | 'store'>): (ref: s
     if (seen.has(ref)) return seen.get(ref);
     let n: number | undefined;
     try {
-      const f = deps.lib.getFile(ref);
+      const f = deps.lib.files.getFile(ref);
       const text = f ? readBounded(deps.store.abs(f.path), GEOM_FILE_MAX_BYTES) : undefined;
       const g = text === undefined ? undefined : GeomFile.safeParse(JSON.parse(text));
       if (g?.success) {

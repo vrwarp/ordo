@@ -185,7 +185,7 @@ booth as well.
 page was visited.
 
 **Today.** Launch opens every enabled output, and a fresh hub has five (Audience 1, Audience 2, Lobby,
-Stream, Stage: `defaultOutputs` in `apps/hub/src/library.ts`). With one screen they all open on it
+Stream, Stage: `defaultOutputs` in `apps/hub/src/librarysettings.ts`). With one screen they all open on it
 (`planLaunch`, `apps/operator/src/lib/screens.ts`), full screen above the operator, and they take no keys.
 Setup has "Windowed Preview Mode" (960x540 floating windows, `ordo.simulatedWindows`), which a call can
 share today; it is a switch per device, it opens every output, and each window shows "Enter full screen"

@@ -132,7 +132,7 @@ describe('adding a match', () => {
     expect(changes).toHaveLength(1);
     expect(changes[0]!.map((c) => c.entity)).toEqual(rows);
     // the library still has no Avenir of its own
-    expect(hub.lib.libraryFonts()).toEqual([]);
+    expect(hub.lib.fonts.libraryFonts()).toEqual([]);
     expect((await op.json<HubCapabilities>('/capabilities')).fontMatches).toBe(true);
     // health's size of the snapshot counts the match
     const exact = () => Buffer.byteLength(JSON.stringify(hub.lib.snapshot({ withTokens: true })));
@@ -151,7 +151,7 @@ describe('adding a match', () => {
     expect(google.asked.filter((u) => u.includes('googleapis')).sort()).toEqual(
       faces.map((f) => cssUrl(f.family, f.faceWeight, f.style)).sort(),
     );
-    expect(hub.lib.standInFonts()).toHaveLength(faces.length * 2 + (all.length - faces.length));
+    expect(hub.lib.fonts.standInFonts()).toHaveLength(faces.length * 2 + (all.length - faces.length));
   });
 
   it("stores a match's italics and the size it is drawn at, and is then ready", async () => {
@@ -290,7 +290,7 @@ describe('a match whose files come with ordo', () => {
     expect((await named('Century Gothic')).every(onDisk)).toBe(true);
     for (const f of ['Century Gothic', 'Yu Gothic UI', 'Bebas Neue Book'])
       expect((await drop(f)).status).toBe(204);
-    expect(hub.lib.allFiles()).toEqual([]);
+    expect(hub.lib.files.allFiles()).toEqual([]);
   });
 
   it('is never added by itself, and the registration of the bundled fonts leaves it alone', async () => {
@@ -313,8 +313,8 @@ describe('a match whose files come with ordo', () => {
     const fails = async (message: string) => {
       const job = await add('Yu Gothic UI');
       expect(job).toMatchObject({ state: 'failed', error: message });
-      expect(hub.lib.standInRows()).toEqual([]);
-      expect(hub.lib.allFiles()).toEqual([]);
+      expect(hub.lib.fonts.standInRows()).toEqual([]);
+      expect(hub.lib.files.allFiles()).toEqual([]);
     };
     mkdirSync(join(matchFontsDir, 'selawik'));
     writeFileSync(join(matchFontsDir, 'selawik/selawk.ttf'), woff2('regular'));
@@ -346,8 +346,8 @@ describe('a download that goes wrong leaves nothing', () => {
     const job = await add('Avenir');
     expect(job.state).toBe('failed');
     expect(job.error).toMatch(message);
-    expect(hub.lib.standInRows()).toEqual([]);
-    expect(hub.lib.allFiles()).toEqual([]);
+    expect(hub.lib.fonts.standInRows()).toEqual([]);
+    expect(hub.lib.files.allFiles()).toEqual([]);
     return job.error!;
   }
 
@@ -467,7 +467,7 @@ describe('a real face and a match of one family', () => {
     await hub.jobs.idle();
     expect(hub.jobs.get(a!.job!.id).state).toBe('done');
     expect(await fonts()).toEqual([real]);
-    expect(hub.lib.standInFonts()).toHaveLength(4);
+    expect(hub.lib.fonts.standInFonts()).toHaveLength(4);
     // nothing a client draws with changed
     expect(
       hub.lib.changesSince(seq, { withTokens: false })!.changes.filter((c) => c.kind === 'font'),
@@ -491,9 +491,9 @@ describe('a real face and a match of one family', () => {
     const again = await upload('Poppins', url, 800);
     expect((await drop('Futura')).status).toBe(204);
     expect(onDisk(again)).toBe(true);
-    expect(hub.lib.allFiles().map((f) => f.hash)).toEqual([again.file.hash]);
+    expect(hub.lib.files.allFiles().map((f) => f.hash)).toEqual([again.file.hash]);
     await op.fetch(`/fonts/${again.id}`, { method: 'DELETE' });
-    expect(hub.lib.allFiles()).toEqual([]);
+    expect(hub.lib.files.allFiles()).toEqual([]);
   });
 
   it('a delete of the shared file at the moment the match is stored never leaves a row without its file', async () => {
@@ -510,9 +510,11 @@ describe('a real face and a match of one family', () => {
       expect((await add('Futura')).state).toBe('done');
       hub.store.putBytes = put;
       expect((await gone!).status).toBe(204);
-      expect((await named('Futura')).every((f) => onDisk(f) && hub.lib.getFile(f.file.hash))).toBe(true);
+      expect((await named('Futura')).every((f) => onDisk(f) && hub.lib.files.getFile(f.file.hash))).toBe(
+        true,
+      );
       expect((await drop('Futura')).status).toBe(204);
-      expect(hub.lib.allFiles()).toEqual([]);
+      expect(hub.lib.files.allFiles()).toEqual([]);
     }
   });
 });
@@ -530,7 +532,7 @@ describe('removing a match', () => {
     expect((await drop('comic sans ms')).status).toBe(204);
     expect(batches).toEqual([rows.map((f) => ({ kind: 'font', id: f.id, deleted: true }))]);
     expect(await fonts()).toEqual([]);
-    expect(hub.lib.allFiles()).toEqual([]);
+    expect(hub.lib.files.allFiles()).toEqual([]);
     expect(rows.some(onDisk)).toBe(false);
     const seq = hub.lib.seq();
     expect((await drop('Comic Sans MS')).status).toBe(404);
@@ -547,8 +549,8 @@ describe('removing a match', () => {
     hub.db
       .prepare(`UPDATE presentations SET json = json_set(json, '$.notes', json_object('f', ?)) WHERE id = ?`)
       .run(kept.file.hash, p.id);
-    const pages = vi.spyOn(hub.lib, 'sourcePage');
-    const asked = vi.spyOn(hub.lib, 'fileReferenced');
+    const pages = vi.spyOn(hub.lib.files, 'sourcePage');
+    const asked = vi.spyOn(hub.lib.files, 'fileReferenced');
     expect((await drop('Avenir')).status).toBe(204);
     // the one page there is, then the empty one
     expect(pages.mock.calls.map(([source]) => source)).toEqual(['presentations', 'presentations']);
@@ -580,8 +582,8 @@ describe('a match removed while its job is under way', () => {
     open();
     await hub.jobs.idle();
     expect(hub.jobs.get(a!.job!.id)).toMatchObject(removed);
-    expect(hub.lib.standInRows()).toEqual([]);
-    expect(hub.lib.allFiles()).toEqual([]);
+    expect(hub.lib.fonts.standInRows()).toEqual([]);
+    expect(hub.lib.files.allFiles()).toEqual([]);
 
     const again = held();
     const [b] = await ask('Avenir');
@@ -673,7 +675,7 @@ describe('two processes: a Go live prepared before the match was removed', () =>
     expect(there()).toEqual(all(true));
     await forget();
     await expect.poll(there, { timeout: 5000 }).toEqual(all(false));
-    expect(two!.lib.lib.allFiles().filter((f) => f.mime === 'font/woff2')).toEqual([]);
+    expect(two!.lib.lib.files.allFiles().filter((f) => f.mime === 'font/woff2')).toEqual([]);
   });
 
   it('a service from the saved copy leaves out a match whose files are gone since, and keeps one that is there', async () => {
@@ -755,7 +757,7 @@ describe('two processes: a Go live prepared before the match was removed', () =>
     expect(there()[1]).toBe(true);
     await expect.poll(there, { timeout: 5000 }).toEqual(all(false));
     spy.mockRestore();
-    expect(two!.lib.lib.allFiles().filter((f) => f.mime === 'font/woff2')).toEqual([]);
+    expect(two!.lib.lib.files.allFiles().filter((f) => f.mime === 'font/woff2')).toEqual([]);
   });
 
   it('a restart in between leaves no file behind', async () => {
@@ -848,8 +850,8 @@ describe('during a service', () => {
         expect.stringContaining('a service is running'),
       ],
     });
-    expect(hub.lib.standInRows()).toEqual([]);
-    expect(hub.lib.allFiles().filter((f) => f.mime === 'font/woff2')).toEqual([]);
+    expect(hub.lib.fonts.standInRows()).toEqual([]);
+    expect(hub.lib.files.allFiles().filter((f) => f.mime === 'font/woff2')).toEqual([]);
     // tried again during the service: no download
     const asked = google.asked.length;
     hub.jobs.undefer();
@@ -931,7 +933,7 @@ describe('what a match reaches', () => {
     const batches: Change[][] = [];
     two.lib.lib.onChange((c) => batches.push(c));
     const fontChanges = () => batches.map((b) => b.filter((c) => c.kind === 'font'));
-    const scans = vi.spyOn(two.lib.lib, 'namesFontFamily');
+    const scans = vi.spyOn(two.lib.lib.fonts, 'namesFontFamily');
     // a save that names neither changes nothing for the outputs and scans nothing
     await plan('Inter');
     expect(scans).not.toHaveBeenCalled();
@@ -989,9 +991,9 @@ describe('what a match reaches', () => {
     await start();
     await add('Avenir');
     const real = await upload('Zeta');
-    expect(hub.lib.drawnFonts().map((f) => f.family)).toEqual(['Zeta', ...Array(4).fill('Avenir')]);
-    expect(hub.lib.listFonts()).toEqual(hub.lib.drawnFonts());
-    expect(hub.lib.libraryFonts()).toEqual([real]);
+    expect(hub.lib.fonts.drawnFonts().map((f) => f.family)).toEqual(['Zeta', ...Array(4).fill('Avenir')]);
+    expect(hub.lib.fonts.listFonts()).toEqual(hub.lib.fonts.drawnFonts());
+    expect(hub.lib.fonts.libraryFonts()).toEqual([real]);
     // the import's own list: the faces, then the match, as the operator's browser reads them from the library
     const run = vi.spyOn(cpuPool(), 'run');
     try {
@@ -1008,7 +1010,7 @@ describe('what a match reaches', () => {
       expect(lists.length).toBeGreaterThan(0);
       for (const list of lists)
         expect(list).toEqual(
-          hub.lib
+          hub.lib.fonts
             .listFonts()
             .map((f) => [
               f.family,
@@ -1034,7 +1036,7 @@ describe('a damaged or orphaned match', () => {
     const { standIn: _s, ...bare } = first!;
     hub.db.prepare(`UPDATE stand_in_fonts SET json = ? WHERE id = ?`).run(JSON.stringify(bare), first!.id);
     expect(await named('Avenir')).toHaveLength(3);
-    expect(hub.lib.getFont(first!.id)).toBeUndefined();
+    expect(hub.lib.fonts.getFont(first!.id)).toBeUndefined();
     // asked for again, it is made whole
     expect((await ask('Avenir'))[0]!.state).toBe('ready');
     await hub.cleanup();
@@ -1048,7 +1050,7 @@ describe('a damaged or orphaned match', () => {
     await start();
     await add('Avenir');
     const [f] = await named('Avenir');
-    expect(() => hub.lib.upsertFont(f!)).toThrow(/replaceStandIns/);
+    expect(() => hub.lib.fonts.upsertFont(f!)).toThrow(/replaceStandIns/);
   });
 });
 

@@ -239,7 +239,7 @@ describe('the keys job on an off hub (PS3, PS4)', () => {
     return { pool, calls: () => n };
   };
   const font = (h: TestHub, family: string, hash: string) => {
-    const f = h.lib.upsertFont({
+    const f = h.lib.fonts.upsertFont({
       family,
       weight: 400,
       style: 'normal',

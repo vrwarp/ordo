@@ -83,8 +83,10 @@ describe('a rollback to 0.13.0 leaves deck-embedded faces alone (D2-2)', () => {
   it('0.13.0 neither lists, replaces nor deletes a scoped face; 0.14.0 finds it as it was', () => {
     const file = join(tempDir(), 'l.db');
     const l = new Library(openDb(file), { timeZone: 'UTC', embeddedFonts: true });
-    const library = l.upsertFont(face('Calibri', 'a'));
-    const scoped = l.upsertFont(face('Calibri', 'b', { scope: 'p1', embed: { fsType: 8, subset: true } }));
+    const library = l.fonts.upsertFont(face('Calibri', 'a'));
+    const scoped = l.fonts.upsertFont(
+      face('Calibri', 'b', { scope: 'p1', embed: { fsType: 8, subset: true } }),
+    );
     const db = l.db;
 
     // 0.13.0 lists only the library face: the Fonts tab cannot offer the deck's face, no other deck draws with it
@@ -99,14 +101,14 @@ describe('a rollback to 0.13.0 leaves deck-embedded faces alone (D2-2)', () => {
 
     // back on 0.14.0: the deck's row is untouched
     const again = new Library(db, { timeZone: 'UTC', embeddedFonts: true });
-    expect(again.scopedFonts('p1')).toEqual([scoped]);
-    expect(again.libraryFonts().map((f) => f.file.hash[0])).toEqual(['d']);
+    expect(again.fonts.scopedFonts('p1')).toEqual([scoped]);
+    expect(again.fonts.libraryFonts().map((f) => f.file.hash[0])).toEqual(['d']);
   });
 
   it('a 0.13.0 build opens the folder after the migration and runs its own statements without error', () => {
     const file = join(tempDir(), 'm.db');
     const l = new Library(openDb(file), { timeZone: 'UTC', embeddedFonts: true });
-    l.upsertFont(face('Montserrat', 'b', { scope: 'p1' }));
+    l.fonts.upsertFont(face('Montserrat', 'b', { scope: 'p1' }));
     const db = l.db;
     // a 0.13.0 build applies its own list (all already applied) and starts
     expect(
@@ -133,8 +135,8 @@ describe('a rollback to 0.13.0 leaves deck-embedded faces alone (D2-2)', () => {
     for (const m of MIGRATIONS) db.exec(m.sql);
     expect(v013.listFonts(db)).toEqual([]);
     const l = new Library(db, { timeZone: 'UTC', embeddedFonts: true });
-    expect(l.scopedFonts('p1')).toEqual([draft]);
-    expect(l.getFont('draft-1')).toEqual(draft);
+    expect(l.fonts.scopedFonts('p1')).toEqual([draft]);
+    expect(l.fonts.getFont('draft-1')).toEqual(draft);
   });
 });
 
@@ -148,15 +150,15 @@ describe.skipIf(!existsSync(DEJAVU))('the face file after a rollback (D2-2)', ()
       mime: 'font/ttf',
       dir: 'fonts',
     });
-    const row = hub.lib.upsertFont({ ...face('Ordo Embedded Test', 'x'), file, scope: p.id });
+    const row = hub.lib.fonts.upsertFont({ ...face('Ordo Embedded Test', 'x'), file, scope: p.id });
     // 0.14.0 names the file for the deck's face: a library delete of the same bytes keeps it
-    expect(hub.lib.fileReferenced(file.hash)).toBe(true);
+    expect(hub.lib.files.fileReferenced(file.hash)).toBe(true);
     // what 0.13.0's release would do to the file if it found it unnamed
-    hub.lib.deleteFileRow(file.hash);
+    hub.lib.files.deleteFileRow(file.hash);
     await hub.cleanup();
     hub = await startHub({ dataDir, embeddedFonts: embeddedFontsConfig('on') });
     expect(await hub.fonts.orphansDropped).toBe(1);
-    expect(hub.lib.getFont(row.id)).toBeUndefined();
+    expect(hub.lib.fonts.getFont(row.id)).toBeUndefined();
   });
 });
 
@@ -172,7 +174,7 @@ describe('a rollback to 0.13.0 leaves the font matches alone (migration 18)', ()
   it('0.13.0 neither lists, replaces nor deletes a match; this build finds it as it was', () => {
     const file = join(tempDir(), 's.db');
     const l = new Library(openDb(file), { timeZone: 'UTC', embeddedFonts: true });
-    const { fonts } = l.replaceStandIns('Avenir', matchRows('Avenir', ['a', 'b']));
+    const { fonts } = l.fonts.replaceStandIns('Avenir', matchRows('Avenir', ['a', 'b']));
     const db = l.db;
     expect(
       migrate(
@@ -185,13 +187,13 @@ describe('a rollback to 0.13.0 leaves the font matches alone (migration 18)', ()
     // its upload of the real font is a row of its own, which hides the match here
     const real = v013.upsertFont(db, face('Avenir', 'c'), 'real-1');
     const again = new Library(db, { timeZone: 'UTC', embeddedFonts: true });
-    expect(again.standInFonts()).toEqual(fonts);
-    expect(again.listFonts()).toEqual([real]);
+    expect(again.fonts.standInFonts()).toEqual(fonts);
+    expect(again.fonts.listFonts()).toEqual([real]);
     v013.remove(db, real.id);
-    expect(again.listFonts()).toEqual(fonts);
+    expect(again.fonts.listFonts()).toEqual(fonts);
     // re-running every migration keeps them (they are idempotent)
     for (const m of MIGRATIONS) db.exec(m.sql);
-    expect(again.standInFonts()).toEqual(fonts);
+    expect(again.fonts.standInFonts()).toEqual(fonts);
   });
 
   it('a match whose shared file 0.13.0 released is dropped whole at the next start, the others stay', async () => {
@@ -200,9 +202,9 @@ describe('a rollback to 0.13.0 leaves the font matches alone (migration 18)', ()
     const put = (text: string) =>
       hub!.store.putBytes(new TextEncoder().encode(text), { ext: 'woff2', mime: 'font/woff2', dir: 'fonts' });
     const [jost, poppins, geom] = [await put('jost'), await put('poppins'), await put('geom')];
-    const real = hub.lib.upsertFont({ ...face('Poppins', 'x', { source: 'google' }), file: poppins });
+    const real = hub.lib.fonts.upsertFont({ ...face('Poppins', 'x', { source: 'google' }), file: poppins });
     const on = (family: string, files: Font['file'][]) =>
-      hub!.lib.replaceStandIns(
+      hub!.lib.fonts.replaceStandIns(
         family,
         matchRows(family, ['x', 'y'].slice(0, files.length)).map((r, i) => ({ ...r, file: files[i]! })),
       ).fonts;
@@ -211,13 +213,13 @@ describe('a rollback to 0.13.0 leaves the font matches alone (migration 18)', ()
     // 0.13.0 deletes the real Poppins: its own check finds the file unnamed and releases it; this build's does not
     v013.remove(hub.db, real.id);
     expect(v013.fileReferenced(hub.db, poppins.hash)).toBe(false);
-    expect(hub.lib.fileReferenced(poppins.hash)).toBe(true);
-    expect(hub.lib.namedBesidePictures(poppins.hash)).toBe(true);
-    hub.lib.deleteFileRow(poppins.hash);
+    expect(hub.lib.files.fileReferenced(poppins.hash)).toBe(true);
+    expect(hub.lib.files.namedBesidePictures(poppins.hash)).toBe(true);
+    hub.lib.files.deleteFileRow(poppins.hash);
     await hub.cleanup();
     hub = await startHub({ dataDir });
     expect(hub.fonts.matchesDropped).toBe(1);
-    expect(hub.lib.standInRows().map((r) => r.id)).toEqual(avenir.map((f) => f.id));
-    expect(hub.lib.listFonts()).toEqual(avenir);
+    expect(hub.lib.fonts.standInRows().map((r) => r.id)).toEqual(avenir.map((f) => f.id));
+    expect(hub.lib.fonts.listFonts()).toEqual(avenir);
   });
 });

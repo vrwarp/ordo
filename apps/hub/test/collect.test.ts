@@ -140,7 +140,7 @@ describe('the references index (RC1)', () => {
       uses: { media: [], files: [hash(901), hash(902)], fonts: [] },
       pages: [],
     });
-    hub.lib.addFile({ hash: head, bytes: 1, mime: 'application/json', path: 'media/x.json' });
+    hub.lib.files.addFile({ hash: head, bytes: 1, mime: 'application/json', path: 'media/x.json' });
     const base = song('P');
     const p = { ...base, id: 'pp', sections: [{ ...base.sections[0]!, slides: [slide] }] };
     hub.lib.savePresentation({ ...p, rev: 1 }, { create: true });
@@ -301,10 +301,10 @@ describe('pruning and deleting (RC3, RC5)', () => {
     hub = await startHub();
     const g = hash(77);
     hub.lib.savePresentation({ ...naming('gone', [g]), rev: 1 }, { create: true });
-    expect(hub.lib.fileReferenced(g)).toBe(true);
+    expect(hub.lib.files.fileReferenced(g)).toBe(true);
     hub.lib.presentations.delete('gone'); // the library's own delete, not the route
     expect(intervals('gone')).toEqual([]);
-    expect(hub.lib.fileReferenced(g)).toBe(false);
+    expect(hub.lib.files.fileReferenced(g)).toBe(false);
   });
 
   it("forgets a deleted presentation's failure rows whichever way it is deleted (RC3)", async () => {
@@ -328,19 +328,19 @@ describe('pruning and deleting (RC3, RC5)', () => {
     hub = await startHub();
     const [old, page, shape] = [hash(20), hash(21), hash(22)];
     for (const h of [old, page, shape])
-      hub.lib.addFile({ hash: h, bytes: 1, mime: 'application/json', path: `media/${h}.json` });
-    expect(hub.lib.fileReferenced(old)).toBe(false);
+      hub.lib.files.addFile({ hash: h, bytes: 1, mime: 'application/json', path: `media/${h}.json` });
+    expect(hub.lib.files.fileReferenced(old)).toBe(false);
     // an old version draws `old`; the current one no longer does
     const p1 = hub.lib.savePresentation({ ...naming('rc5', [old]), rev: 1 }, { create: true });
     hub.lib.savePresentation({ ...naming('rc5', []), rev: p1.rev }, { expectedRev: p1.rev });
-    expect(hub.lib.fileReferenced(old)).toBe(true);
+    expect(hub.lib.files.fileReferenced(old)).toBe(true);
     await hub.store.release(old);
-    expect(hub.lib.getFile(old)).toBeDefined();
+    expect(hub.lib.files.getFile(old)).toBeDefined();
     hub.lib.pruneRevisions('rc5', Date.now() + 31 * 86_400_000);
-    expect(hub.lib.fileReferenced(old)).toBe(true); // both revisions are still the newest 50
+    expect(hub.lib.files.fileReferenced(old)).toBe(true); // both revisions are still the newest 50
     // a head named by the current presentation names its pages and its shape files
     const head = hash(30);
-    hub.lib.addFile({ hash: head, bytes: 1, mime: 'application/json', path: `media/${head}.json` });
+    hub.lib.files.addFile({ hash: head, bytes: 1, mime: 'application/json', path: `media/${head}.json` });
     hub.lib.slideFiles.record({
       hash: head,
       bytes: 2,
@@ -355,11 +355,11 @@ describe('pruning and deleting (RC3, RC5)', () => {
       { ...base, id: 'withhead', sections: [{ ...base.sections[0]!, slides: [slide] }], rev: 1 },
       { create: true },
     );
-    expect(hub.lib.fileReferenced(page)).toBe(true);
-    expect(hub.lib.fileReferenced(shape)).toBe(true);
-    expect(hub.lib.fileReferenced(hash(23))).toBe(false);
+    expect(hub.lib.files.fileReferenced(page)).toBe(true);
+    expect(hub.lib.files.fileReferenced(shape)).toBe(true);
+    expect(hub.lib.files.fileReferenced(hash(23))).toBe(false);
     // media and fonts answer as before
-    expect(hub.lib.fileReferenced(hash(24))).toBe(false);
+    expect(hub.lib.files.fileReferenced(hash(24))).toBe(false);
   });
 });
 
@@ -642,12 +642,12 @@ function recorder() {
 /** The paths of the files this test stored, so a blob can be checked after its row is gone. */
 const paths = new Map<string, string>();
 const onDisk = (h: string) => existsSync(join(hub!.dir, paths.get(h) ?? 'missing'));
-const has = (h: string) => !!hub!.lib.getFile(h);
+const has = (h: string) => !!hub!.lib.files.getFile(h);
 const marks = () =>
   (hub!.db.prepare(`SELECT hash FROM collect_marks ORDER BY hash`).all() as { hash: string }[]).map(
     (r) => r.hash,
   );
-const sizeOf = (h: string) => hub!.lib.getFile(h)!.bytes;
+const sizeOf = (h: string) => hub!.lib.files.getFile(h)!.bytes;
 
 async function store(name: string, mime: string, ext: string, dir?: 'media' | 'fonts'): Promise<string> {
   const f = await hub!.store.putBytes(enc.encode(`collect ${name}`), { ext, mime, dir });
@@ -896,7 +896,7 @@ describe('collection: the cost of a sweep (CO4)', () => {
     t.now = T0 + COLLECT_DELAY_DAYS * DAY;
     // fileReferenced reads the JSON of every presentation, media row and font: once a file, a library of 500 decks
     // of 24 KB is 20 ms a file
-    const asked = vi.spyOn(hub.lib, 'fileReferenced');
+    const asked = vi.spyOn(hub.lib.files, 'fileReferenced');
     expect(await c.run()).toMatchObject({ ran: true, files: 29 });
     expect(asked).not.toHaveBeenCalled();
     expect(has(names[0]!)).toBe(true);
@@ -1098,7 +1098,7 @@ describe('collection: pictures (CO8)', () => {
     expect(onDisk(own)).toBe(false);
     expect(has(shared)).toBe(true);
     expect(onDisk(shared)).toBe(true);
-    expect(lib.fileReferenced(shared)).toBe(true);
+    expect(lib.files.fileReferenced(shared)).toBe(true);
     for (const h of [mine, standby]) expect(has(h) && onDisk(h)).toBe(true);
     // report mode deletes none of it and says what would go
     const again = rig({ mode: 'report' });
@@ -1113,7 +1113,7 @@ describe('collection: slices and timers (CO9)', () => {
     hub = await startHub();
     ready();
     for (let i = 0; i < 1500; i++)
-      hub.lib.addFile({
+      hub.lib.files.addFile({
         hash: hash(10_000 + i),
         bytes: 10,
         mime: 'application/json',
@@ -1134,7 +1134,7 @@ describe('collection: slices and timers (CO9)', () => {
 
     // with the real clock and yields, a save in the middle of a run is answered
     for (let i = 0; i < 1500; i++)
-      hub.lib.addFile({
+      hub.lib.files.addFile({
         hash: hash(20_000 + i),
         bytes: 10,
         mime: 'application/json',
@@ -1273,7 +1273,7 @@ describe('the budget: unique bytes (BU1)', () => {
     hub = await startHub();
     const lib = hub.lib;
     const file = (n: number, bytes: number) => {
-      lib.addFile({ hash: hash(n), bytes, mime: 'application/json', path: `media/zz/${n}.json` });
+      lib.files.addFile({ hash: hash(n), bytes, mime: 'application/json', path: `media/zz/${n}.json` });
       return hash(n);
     };
     const [x, y, z, hA, pA, w1, w2, unnamed] = [
@@ -1301,7 +1301,7 @@ describe('the budget: unique bytes (BU1)', () => {
     row('A', '1'.repeat(64), w1, 300);
     row('A', '2'.repeat(64), w2, 700);
     row('B', '3'.repeat(64), w2, 700);
-    lib.addFile({ hash: w1, bytes: 300, mime: 'image/png', path: 'media/zz/w1.png' });
+    lib.files.addFile({ hash: w1, bytes: 300, mime: 'image/png', path: 'media/zz/w1.png' });
     // x, z, the head, its page and w1 are only A's; y (also B's) and w2 (also B's picture) count for neither
     expect(lib.refs.uniqueBytes('A')).toBe(100 + 200 + 50 + 500 + 300);
     expect(lib.refs.uniqueBytes('B')).toBe(0);

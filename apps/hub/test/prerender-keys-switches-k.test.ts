@@ -78,7 +78,10 @@ const keyOf = (s: Slide, o: Sw = {}) => {
     .list()
     .flatMap((p) => (p.sections ?? []).flatMap((sec) => sec.slides))
     .find((x) => x.id === s.id);
-  const fonts = (hub?.lib.listFonts() ?? []).map((f) => ({ family: f.family, file: { hash: f.file.hash } }));
+  const fonts = (hub?.lib.fonts.listFonts() ?? []).map((f) => ({
+    family: f.family,
+    file: { hash: f.file.hash },
+  }));
   return prerenderKey(pictureSource(stored ?? s, ['lyric'], { mediaFile: () => undefined, fonts, ...o }));
 };
 const keys = (pk: PrerenderKeys, p: Presentation) =>

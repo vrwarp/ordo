@@ -224,7 +224,7 @@ describe('copies', () => {
       mime: 'font/ttf',
       dir: 'fonts',
     });
-    hub.lib.upsertFont({
+    hub.lib.fonts.upsertFont({
       family: 'Brought',
       weight: 400,
       style: 'normal',

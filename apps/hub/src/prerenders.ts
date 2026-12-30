@@ -706,7 +706,7 @@ export class PrerenderStore {
   }
 
   private announceStored(presentationId: string, key: string, size: number, hash: string): void {
-    const f = this.lib.getFile(hash);
+    const f = this.lib.files.getFile(hash);
     if (f) this.announce(presentationId, key, size, f);
   }
 
@@ -931,7 +931,7 @@ export function goLiveExtras(
   const prerenders: Record<string, PrerenderRow[]> = {};
   const prerenderKeys: Record<string, string[]> = {};
   const add = (hash: string) => {
-    const f = lib.getFile(hash);
+    const f = lib.files.getFile(hash);
     if (f) files[hash] = f;
   };
   const sha = /^[0-9a-f]{64}$/;
@@ -952,7 +952,7 @@ export function goLiveExtras(
       }
     }
     if (opts.skipRows?.(id)) continue;
-    const g = lib.prerenderIndex.goLive(id, (h) => lib.getFile(h));
+    const g = lib.prerenderIndex.goLive(id, (h) => lib.files.getFile(h));
     if (g.keys.length) prerenderKeys[id] = g.keys;
     if (g.rows.length) {
       prerenders[id] = g.rows;

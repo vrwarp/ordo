@@ -24,7 +24,8 @@ import { cpuPool } from './pool.ts';
 import { PrerenderKeys } from './prerenderkeys.ts';
 import { PrerenderStore } from './prerenders.ts';
 import { SlideFiles } from './slidefiles.ts';
-import { changesIn, Library, phonesSwitch } from './library.ts';
+import { changesIn, Library } from './library.ts';
+import { phonesSwitch } from './librarysettings.ts';
 import { LiveService, librarySource } from './live.ts';
 import { liveFiles, type LiveView } from './liveview.ts';
 import { contextMediaIds, forOutputs } from './librarylink.ts';
@@ -389,7 +390,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
         general: s.general,
         logo,
         motion: s.motion,
-        fonts: outputFonts(lib.drawnFonts(), s.looks, (f) => lib.namesFontFamily(f)),
+        fonts: outputFonts(lib.fonts.drawnFonts(), s.looks, (f) => lib.fonts.namesFontFamily(f)),
       };
     },
   };

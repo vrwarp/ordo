@@ -132,7 +132,7 @@ export class SlideFiles {
     const out = await this.pool().run('slide-file', { kind: 'page', name, body });
     if (!out.ok) this.refuse(out);
     if (out.kind !== 'page') throw new Error('unexpected slide-file answer');
-    const had = this.lib.getFile(name);
+    const had = this.lib.files.getFile(name);
     if (had) {
       // uploaded again: its collection clock stops, as it does when the bytes are stored (the save that names it follows)
       this.lib.refs.unmark([name]);
@@ -154,7 +154,9 @@ export class SlideFiles {
       throw new HttpError(400, 'bad_head', 'Not a slide file head (pages must be a list of names).');
     if (pageNames.length > SLIDE_FILE_LIMITS.pages)
       throw new HttpError(400, 'bad_head', `A slide file can have at most ${SLIDE_FILE_LIMITS.pages} pages.`);
-    const rows = pageNames.map((p) => (this.lib.access.mayOpenFile(v, p) ? this.lib.getFile(p) : undefined));
+    const rows = pageNames.map((p) =>
+      this.lib.access.mayOpenFile(v, p) ? this.lib.files.getFile(p) : undefined,
+    );
     const missing = [...new Set(pageNames.filter((_, i) => !rows[i] || rows[i]!.mime !== JSON_MIME))];
     if (missing.length)
       throw new HttpError(409, 'pages_missing', "Upload the slide's pages before its head.", {
@@ -172,7 +174,7 @@ export class SlideFiles {
     );
     if (!out.ok) this.refuse(out);
     if (out.kind !== 'head') throw new Error('unexpected slide-file answer');
-    const had = this.lib.getFile(name);
+    const had = this.lib.files.getFile(name);
     const known = !!had && !!this.lib.slideFiles.head(name);
     if (!had) await this.store.putBytes(out.bytes, { ext: 'json', mime: JSON_MIME });
     if (!known)
@@ -203,12 +205,12 @@ export class SlideFiles {
     const many = usesTooMany(uses);
     if (many) throw new HttpError(413, 'slide_uses_too_many', many);
     for (const p of file.pages)
-      if (!this.lib.getFile(p.name))
+      if (!this.lib.files.getFile(p.name))
         await this.store.putBytes(Buffer.from(canonicalJson(p.page), 'utf8'), {
           ext: 'json',
           mime: JSON_MIME,
         });
-    if (!this.lib.getFile(file.name))
+    if (!this.lib.files.getFile(file.name))
       await this.store.putBytes(Buffer.from(canonicalJson(file.head), 'utf8'), {
         ext: 'json',
         mime: JSON_MIME,

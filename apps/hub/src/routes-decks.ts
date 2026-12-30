@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { presentationRefusal } from './capfields.ts';
 import { writeTx } from './db.ts';
 import { badRequest, conflict, HttpError } from './errors.ts';
-import { changedSince } from './library.ts';
+import { changedSince } from './entitytable.ts';
 import type { Viewer } from './access.ts';
 import { asBooth, checkDeckChange, checkNames, checkNewId, checkSong, savedByName } from './enforce.ts';
 import { noteMove } from './filenews.ts';
@@ -202,7 +202,7 @@ export function registerDeckRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
   /** A PowerPoint imported without the hub: what ordo could not draw there, the hub's tools draw on slides nobody edited. */
   const improve = (p: Presentation, who: string) => {
     const fileId = p.source?.kind === 'pptx' ? p.source.fileId : undefined;
-    if (!fileId || !lib.getFile(fileId)) return;
+    if (!fileId || !lib.files.getFile(fileId)) return;
     hub.fonts.queueDeckFonts(p.id, fileId);
     const slideIds = p.sections
       .flatMap((s) => s.slides)

@@ -292,8 +292,8 @@ export async function registerBundledFonts(
 ): Promise<BundledResult> {
   const { lib, store, log } = deps;
   const result: BundledResult = { registered: 0, unchanged: 0, kept: 0, removed: 0, missing: [] };
-  const rows = new Map(lib.libraryFonts().map((f) => [keyOf(f), f]));
-  const matches = lib.visibleStandIns();
+  const rows = new Map(lib.fonts.libraryFonts().map((f) => [keyOf(f), f]));
+  const matches = lib.fonts.visibleStandIns();
   const changes: Change[] = [];
   const release: string[] = [];
   const paths = await locate(dir, list);
@@ -324,7 +324,7 @@ export async function registerBundledFonts(
       bytes: buf.length,
       copy: true,
     });
-    const font = lib.upsertFont({
+    const font = lib.fonts.upsertFont({
       family: face.family,
       weight: face.weight,
       style: face.style,
@@ -339,12 +339,12 @@ export async function registerBundledFonts(
   const listed = new Set(list.map(keyOf));
   for (const row of rows.values()) {
     if (row.source !== 'bundled' || listed.has(keyOf(row))) continue;
-    lib.deleteFont(row.id);
+    lib.fonts.deleteFont(row.id);
     changes.push({ kind: 'font', id: row.id, deleted: true });
     release.push(row.file.hash);
     result.removed++;
   }
-  if (changes.length) lib.emit([...changes, ...lib.standInChanges(matches)]);
+  if (changes.length) lib.emit([...changes, ...lib.fonts.standInChanges(matches)]);
   for (const h of release) await store.release(h);
   log.info(
     {

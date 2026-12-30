@@ -6,7 +6,7 @@ import WebSocket from 'ws';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openDb, openLiveDb } from '../src/db.ts';
 import { MAX_JOB_ATTEMPTS, JobQueue } from '../src/jobs.ts';
-import { settingsProblems } from '../src/library.ts';
+import { settingsProblems } from '../src/librarysettings.ts';
 import { LiveService, quarantinePresentation, SNAPSHOTS_PREV_KEEP } from '../src/live.ts';
 import { checkDecodeLimits } from '../src/media/service.ts';
 import { MAX_MESSAGE_BYTES, RATE_BURST } from '../src/ws.ts';

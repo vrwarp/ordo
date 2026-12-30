@@ -337,7 +337,7 @@ for (const mode of ['one process', 'two processes'] as const)
     it('a folder shared with one more team says nothing to windows that had it already', async () => {
       const f = await ben.json<{ id: string }>('/folders', { method: 'POST', json: { name: 'Sundays' } });
       const d = await make(ben, 'Announcements', { folderId: f.id });
-      const face = lib().upsertFont({
+      const face = lib().fonts.upsertFont({
         family: 'Sunday Sans',
         weight: 400,
         style: 'normal',
@@ -416,14 +416,14 @@ for (const mode of ['one process', 'two processes'] as const)
     it('a face that came with a deck goes, and ends, where the deck goes; the library’s go to everyone', async () => {
       const d = await make(maria);
       const face = (family: string, scope?: string) =>
-        lib().upsertFont({
+        lib().fonts.upsertFont({
           family,
           weight: 400,
           style: 'normal',
           source: 'upload',
           ...(scope ? { scope } : {}),
           file: { hash: hash(scope ? 'a' : 'b'), path: `files/${family}`, bytes: 1, mime: 'font/woff2' },
-        } as Parameters<Library['upsertFont']>[0]);
+        } as Parameters<Library['fonts']['upsertFont']>[0]);
       let own = '';
       let shared = '';
       let heard = await during(() => {
@@ -435,7 +435,7 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(names(heard, own)).toEqual(['maria']);
       expect(names(heard, shared)).toEqual(Object.keys(raw).sort());
       heard = await during(() => {
-        for (const id of [own, shared]) lib().deleteFont(id);
+        for (const id of [own, shared]) lib().fonts.deleteFont(id);
         lib().emit([own, shared].map((id) => ({ kind: 'font' as const, id, deleted: true })));
       });
       expect(gone(heard, own)).toEqual(['maria']);
@@ -602,14 +602,14 @@ for (const mode of ['one process', 'two processes'] as const)
       const got: string[] = [];
       ws.ws.on('message', (d) => got.push(d.toString()));
       const d = await make(maria);
-      const face = lib().upsertFont({
+      const face = lib().fonts.upsertFont({
         family: 'Deck Sans',
         weight: 400,
         style: 'normal',
         source: 'upload',
         scope: d.id,
         file: { hash: hash('c'), path: 'files/deck', bytes: 1, mime: 'font/woff2' },
-      } as Parameters<Library['upsertFont']>[0]);
+      } as Parameters<Library['fonts']['upsertFont']>[0]);
       lib().emit([{ kind: 'font', id: face.id, entity: face }]);
       await share(maria, d.id, { kind: 'booth' }, 'view');
       lib().accessChanged({ reload: [maria.id], end: { people: [newId()] } });

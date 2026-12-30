@@ -242,16 +242,16 @@ export function librarySource(lib: Library, keys?: () => KeysState | undefined):
       ...(service.leftOut.length ? { leftOut: service.leftOut } : {}),
       presentation: (id) => lib.presentations.get(id),
       media: (id) => lib.media.get(id),
-      file: (hash) => lib.getFile(hash),
+      file: (hash) => lib.files.getFile(hash),
       // Pre-rendered slides, from the library's DB-only indexes, as the bundle route sends them to the live process.
       slideHead: (ref) => {
         const h = lib.slideFiles.head(ref);
         return h ? { pages: h.pages } : undefined;
       },
       // a presentation whose key rows may be stale lists none: an old picture never serves as its own (W33)
-      prerenders: (id) => (dirty(id) ? [] : lib.prerenderIndex.goLive(id, (h) => lib.getFile(h)).rows),
+      prerenders: (id) => (dirty(id) ? [] : lib.prerenderIndex.goLive(id, (h) => lib.files.getFile(h)).rows),
       prerenderKeys: (id) => (dirty(id) ? [] : lib.prerenderIndex.keySet(id)),
-      fonts: () => lib.listFonts(),
+      fonts: () => lib.fonts.listFonts(),
       looks: s.looks,
       general: s.general,
       themes: lib.themes.list(),

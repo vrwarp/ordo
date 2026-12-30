@@ -1142,7 +1142,7 @@ export function reimportJob(deps: PptxDeps, env: UnpictureEnv = {}): JobHandler<
       throw new Error(
         'The presentation no longer comes from the PowerPoint file this re-import was asked for',
       );
-    if (!deps.lib.getFile(pl.hash)) throw new Error('The PowerPoint file is no longer stored');
+    if (!deps.lib.files.getFile(pl.hash)) throw new Error('The PowerPoint file is no longer stored');
     // B5 Part A: "Make shapes editable" of one picture (`unpictureJob.ts`).
     if (pl.unpicture)
       return unpictureJob(deps, ctx, env, p0, lo, {
