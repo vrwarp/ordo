@@ -7,7 +7,7 @@
  * by field, and `file` answers only for the files that copy names. What the copy leaves out on purpose: hidden
  * slides, kept second versions, the speaker's notes unless the link says so, and the imported file (it holds both).
  */
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import {
   dressedDeck,
   dressedSlide,
@@ -30,6 +30,7 @@ import { refsIn } from './collect.ts';
 import { nowIso } from './db.ts';
 import { badRequest, HttpError, notFound } from './errors.ts';
 import type { Library } from './library.ts';
+import { isSecret, newSecret, sha256 } from './secrets.ts';
 
 export const LINK_DAYS_MAX = 90;
 const LINKS_PER_DECK = 20;
@@ -117,7 +118,6 @@ type View = {
   files: Map<string, FileRef | undefined>;
 };
 
-const hash = (s: string) => createHash('sha256').update(s).digest();
 /** One answer for a link that never was, ended, or was given the wrong secret. */
 const ended = () => new HttpError(404, 'link_ended', 'This link has ended. Ask for a new one.');
 
@@ -371,12 +371,12 @@ export class Sharing {
     if (this.links(deck).length >= LINKS_PER_DECK)
       throw new HttpError(409, 'links_full', `A deck has at most ${LINKS_PER_DECK} links. End one first.`);
     const id = randomBytes(9).toString('base64url');
-    const secret = randomBytes(32).toString('base64url');
+    const secret = newSecret();
     const expires = this.now() + Math.min(Math.max(1, o.days), LINK_DAYS_MAX) * 86_400_000;
     const row: LinkRow = {
       id,
       presentation_id: deck,
-      secret_hash: hash(secret).toString('hex'),
+      secret_hash: sha256(secret),
       can: o.can,
       notes: o.notes ? 1 : 0,
       created_at: nowIso(),
@@ -449,9 +449,7 @@ export class Sharing {
     if (!secret || secret.length > 100) throw ended();
     const r = this.lib.db.prepare(`SELECT * FROM deck_links WHERE id = ?`).get(id) as LinkRow | undefined;
     if (!r || r.expires_at <= this.now()) throw ended();
-    // A damaged row (another length would throw) opens nothing.
-    const kept = Buffer.from(r.secret_hash, 'hex');
-    if (kept.length !== 32 || !timingSafeEqual(hash(secret), kept)) throw ended();
+    if (!isSecret(secret, Buffer.from(r.secret_hash, 'hex'))) throw ended();
     if (!this.stands(r)) throw ended();
     return { ...this.linkOf(r), deck: r.presentation_id, expires: r.expires_at };
   }

@@ -18,7 +18,7 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { type AccessLogEntry, logAccess } from './accesslog.ts';
-import { type Auth, DEVICE_COOKIE, type LowerCap, type SetCookie, sha256 } from './auth.ts';
+import { type Auth, DEVICE_COOKIE, type LowerCap, type SetCookie } from './auth.ts';
 import type { HubConfig } from './config.ts';
 import { cookieName, sessionNames } from './cookies.ts';
 import type { DB } from './db.ts';
@@ -26,6 +26,7 @@ import { HttpError } from './errors.ts';
 import { fromChurchNetwork } from './net.ts';
 import type { routeFn } from './routeKit.ts';
 import { validate } from './validate.ts';
+import { sha256 } from './secrets.ts';
 
 /** The body of a request anyone may send without a PIN: read before the hub knows who asks. */
 export const OPEN_BODY_LIMIT = 32 * 1024;

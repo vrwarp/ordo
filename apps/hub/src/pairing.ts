@@ -9,7 +9,7 @@
  * A pairing is its maker's (design/34 §6): only they see it, its code and the deck's title, and end it. It stands as a
  * link does (`Sharing.stands`): only while they may open the deck, asked at each use.
  */
-import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import type { FileRef } from '@ordo/domain';
 import { newId } from '@ordo/domain';
 import { onlyLooks, type Viewer } from './access.ts';
@@ -17,6 +17,7 @@ import { conflict, HttpError, notFound } from './errors.ts';
 import type { Library } from './library.ts';
 import { isPrivateAddress, networkOf } from './net.ts';
 import type { DeckLink, SharedDeck, Sharing } from './sharing.ts';
+import { digest, isSecret, newSecret } from './secrets.ts';
 
 const PAIR_TTL_MS = 15 * 60_000;
 const SESSION_TTL_MS = 4 * 60 * 60_000;
@@ -55,7 +56,6 @@ type PairEntry = {
   sessionExpiresAt: number;
 };
 
-const sha256 = (s: string) => createHash('sha256').update(s).digest();
 const gone = () => new HttpError(404, 'pair_ended', 'This presentation session has ended.');
 
 export class Pairing {
@@ -207,9 +207,9 @@ export class Pairing {
       if (outside) this.wrong.push(now);
       throw new HttpError(404, 'invalid_code', 'That code is invalid or has expired.');
     }
-    const secret = randomBytes(32).toString('base64url');
+    const secret = newSecret();
     match.claimed = true;
-    match.secretHash = sha256(secret);
+    match.secretHash = digest(secret);
     match.sessionExpiresAt = now + SESSION_TTL_MS;
     return { id: match.id, secret, expiresAt: match.sessionExpiresAt };
   }
@@ -219,8 +219,7 @@ export class Pairing {
     if (!secret) throw gone();
     const e = this.entries.get(id);
     if (!e || !e.claimed || e.sessionExpiresAt <= this.now()) throw gone();
-    const got = sha256(secret);
-    if (got.length !== e.secretHash.length || !timingSafeEqual(got, e.secretHash)) throw gone();
+    if (!isSecret(secret, e.secretHash)) throw gone();
     return e;
   }
 

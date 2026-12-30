@@ -29,12 +29,13 @@ import {
 } from '@ordo/protocol';
 import type { z } from 'zod';
 import type { AccessStore } from './access.ts';
-import { IN_USE_MS, readBooth, readCap, sha256 } from './auth.ts';
+import { IN_USE_MS, readBooth, readCap } from './auth.ts';
 import type { AccountsConfig } from './config.ts';
 import type { DB } from './db.ts';
 import { badRequest, HttpError, notFound } from './errors.ts';
 import { type GoogleAccount, plainName, SigninFailure } from './google.ts';
 import { ACTS, teamMembers, teamRows } from './teams.ts';
+import { sha256 } from './secrets.ts';
 
 const DAY = 86400_000;
 /** How long an invitation can be used: whoever opens a link gets in, an address only its owner can use. */

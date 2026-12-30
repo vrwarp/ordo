@@ -1,6 +1,5 @@
 import { APP_VERSION } from '@ordo/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
-import { sha256 } from '../src/auth.ts';
 import { checkRouteAccess } from '../src/hub.ts';
 import { ipInCidr } from '../src/net.ts';
 import {
@@ -13,6 +12,7 @@ import {
   startHub,
   type TestHub,
 } from './helpers.ts';
+import { sha256 } from '../src/secrets.ts';
 
 let hub: TestHub | undefined;
 afterEach(async () => {
