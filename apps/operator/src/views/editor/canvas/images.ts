@@ -7,6 +7,9 @@ import { onFontsChanged, onOutlinesRead } from '../../../services/fonts.ts';
 
 // ---- image cache (HTMLImageElement per file hash) ----
 const images = new Map<string, HTMLImageElement>();
+/** The files that have arrived, or that cannot be read: nothing more to wait for. */
+const settled = new Set<string>();
+export const pictureSettled = (hash: string): boolean => settled.has(hash);
 export const imageListeners = new Set<() => void>();
 export function imageFor(hash: string | undefined): HTMLImageElement | undefined {
   if (!hash) return undefined;
@@ -14,9 +17,12 @@ export function imageFor(hash: string | undefined): HTMLImageElement | undefined
   if (!img) {
     img = new Image();
     img.decoding = 'async';
-    img.onload = () => {
+    const done = () => {
+      settled.add(hash);
       for (const l of imageListeners) l();
     };
+    img.onload = done;
+    img.onerror = done;
     img.src = fileUrl(hash);
     images.set(hash, img);
   }
