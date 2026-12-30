@@ -17,7 +17,7 @@ video, and memory. Out of memory, the device froze until it was unplugged.
 1. **A receiver page of our own, served by the hub** on the address of Decks. The church registers its address in its own Cast account.
 2. **The TV draws the slides**, with ordo's renderer on a plain canvas. The laptop says which slide and step; a video is its file, played by the TV.
 3. **One budget of 96 MB for all pictures on the TV**, asked before a picture is made. What does not fit is drawn smaller.
-4. **Plainer over a video**: a cut or a very short fade, and steps of a build at once.
+4. **Plainer over a video**: slides and steps of a build change at once.
 5. **A pass for one show.** The TV has no sign-in; it reads one deck's slides without notes, its fonts, pictures and played files until the show ends.
 6. **Off unless set up.** Without `ORDO_CAST_APP_ID` no page asks Google for anything and the policy lets nothing of it in.
 

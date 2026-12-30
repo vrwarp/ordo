@@ -119,6 +119,7 @@ export function PresenterView({ id }: { id: string }) {
   const onTv = useShow((s) => s.where === 'tv');
   const tvSilent = useShow((s) => s.where === 'tv' && !s.windowClosed && !!s.tvSilent);
   const tvPlainer = useShow((s) => s.where === 'tv' && !s.windowClosed && !!s.tvPlainer);
+  const tvLoops = useShow((s) => (s.where === 'tv' && !s.windowClosed ? (s.tvLoops ?? 0) : 0));
   const every = useLive((s) => s.state.cues);
   const held = useLive((s) => s.state.held);
   // A slide the deck has no longer is up until the speaker moves on, but is no slide to go to.
@@ -244,7 +245,16 @@ export function PresenterView({ id }: { id: string }) {
       {tvPlainer && !tvSilent && (
         <div className="banner row" data-tv-plainer>
           <span className="grow">
-            Because of the video, the TV shows this slide with a short fade, and what is on it all at once.
+            Because a video plays behind or on it, the TV shows this slide without its animations.
+          </span>
+        </div>
+      )}
+      {tvLoops > 0 && !tvSilent && (
+        <div className="banner row" data-tv-loops role="status">
+          <span className="grow">
+            {tvLoops === 1
+              ? 'A moving background is being made ready for the TV. Until then it stands still there.'
+              : `${tvLoops} moving backgrounds are being made ready for the TV. Until then they stand still there.`}
           </span>
         </div>
       )}

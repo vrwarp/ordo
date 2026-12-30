@@ -5,6 +5,12 @@ import type { Hub } from './hub.ts';
 const OFF_BY_S = 0.4;
 /** What the laptop names a moving background: nobody can tell where in it the TV is. */
 const BACKGROUND = 'background:';
+/** A player that has loaded a video and says nothing of a picture for this long will not. */
+const NO_WORD_MS = 1000;
+/** From the player's word that a picture is on the screen until it surely is. */
+const SURE_MS = 100;
+/** So little that nobody sees it, but not nothing: what is not shown at all gets no picture either. */
+const HARDLY = '0.01';
 
 /**
  * The TV's one player. A Chromecast has the memory for one video, so the last one is let go of entirely before the next
@@ -16,6 +22,10 @@ export class Player {
   private hub: Hub;
   private clip?: CastClip;
   private broken = false;
+  /** The screen has a picture of it. */
+  private pictured = false;
+  /** Which loading this is: what is heard of an earlier one means nothing. */
+  private nth = 0;
   /** When the clip was at its beginning, by this page's clock, as the laptop last said. */
   private from = 0;
 
@@ -39,31 +49,40 @@ export class Player {
       box.style.opacity = '0';
       say({ t: 'failed', n: newest(), why: 'clip' });
     });
-    // Not before it has a picture: its still is under it.
-    video.addEventListener('loadeddata', () => this.appear());
+    video.addEventListener('loadeddata', () => this.appearSoon());
   }
 
   get key(): string | undefined {
     return this.clip?.key;
   }
-  /** It has a place on the screen, not only a sound. */
-  get seen(): boolean {
-    return !!this.clip?.box;
-  }
 
   private appear(): void {
-    if (this.clip?.box && !this.broken) this.box.style.opacity = String(this.clip.opacity);
+    if (this.clip?.box && this.pictured && !this.broken) this.box.style.opacity = String(this.clip.opacity);
   }
 
-  /** Out of sight, in `ms`; the next `set` lets go of it. */
-  fade(ms: number): void {
-    this.box.style.transition = `opacity ${ms}ms linear`;
-    this.box.style.opacity = '0';
+  /**
+   * Not before it has a picture: its still is under it. That it has loaded is not enough on a Chromecast, which shows white
+   * for some 100 ms until the picture is there (filmed on an Ultra). One that never says so is shown all the same.
+   */
+  private appearSoon(): void {
+    const { video, nth } = this;
+    const now = () => {
+      if (this.pictured || this.nth !== nth) return;
+      this.pictured = true;
+      this.appear();
+    };
+    if (!('requestVideoFrameCallback' in video)) {
+      now();
+      return;
+    }
+    video.requestVideoFrameCallback(() => setTimeout(now, SURE_MS));
+    setTimeout(now, NO_WORD_MS);
   }
 
   private letGo(): void {
     this.clip = undefined;
-    this.broken = false;
+    this.broken = this.pictured = false;
+    this.nth++;
     this.box.style.display = 'none';
     if (!this.video.hasAttribute('src')) return;
     this.video.onloadedmetadata = null;
@@ -72,10 +91,11 @@ export class Player {
     this.video.load();
   }
 
-  /** What plays now. A video comes in within `ms`, once it has a picture. */
-  set(c: CastClip | undefined, ms = 0): void {
+  /** What plays now. A video comes in once it has a picture. */
+  set(c: CastClip | undefined): void {
     const { video, box } = this;
-    const fresh = this.clip?.key !== c?.key;
+    // The laptop knows when one that it made has failed: sent again, it is to be tried again.
+    const fresh = this.clip?.key !== c?.key || (this.broken && !!c?.made);
     if (fresh) this.letGo();
     if (!c) return;
     this.clip = c;
@@ -88,8 +108,9 @@ export class Player {
       box.style.transform = turn ? `rotate(${turn}deg)` : '';
       video.style.objectFit = c.fit;
       if (fresh) {
-        box.style.transition = ms ? `opacity ${ms}ms linear` : '';
-        box.style.opacity = '0';
+        // Beside a video nothing fades (stage.ts `moveFor`).
+        box.style.transition = '';
+        box.style.opacity = HARDLY;
       }
       box.style.display = 'block';
     }
@@ -111,6 +132,8 @@ export class Player {
     /** Where it is now, from where it was as this was heard. */
     const place = () => (c.at + (c.playing ? Date.now() - heard : 0)) / 1000;
     const go = () => {
+      // Made from its first picture on, which is the still under it: there is no other place it should be.
+      if (c.made) return void video.play().catch(() => undefined);
       const long = video.duration;
       const to = c.loop && long > 0 && Number.isFinite(long) ? place() % long : place();
       if (Math.abs(video.currentTime - to) > OFF_BY_S && !(video.ended && to >= long - OFF_BY_S))
@@ -118,10 +141,10 @@ export class Player {
       if (c.playing) video.play().catch(() => undefined);
       else video.pause();
     };
-    if (fresh) video.src = this.hub.url(`files/${encodeURIComponent(c.hash)}`);
+    if (fresh) video.src = this.hub.url(`${c.made ? 'loops' : 'files'}/${encodeURIComponent(c.hash)}`);
     // The newest word is the one that counts when the clip has loaded.
     video.onloadedmetadata = go;
     if (!fresh && !goesOn && video.readyState >= 1) go();
-    if (!fresh && video.readyState >= 2) this.appear();
+    if (!fresh) this.appear();
   }
 }

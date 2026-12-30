@@ -63,6 +63,25 @@ export function parseRange(
   return { start, end };
 }
 
+/** Send what is in memory as a video wants it: whole, or the part it asks for. */
+export function sendBytes(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  bytes: Buffer,
+  mime: string,
+): FastifyReply {
+  reply.header('Accept-Ranges', 'bytes');
+  reply.type(mime);
+  const range = parseRange(req.headers.range, bytes.length);
+  if (range === null) {
+    reply.header('Content-Range', `bytes */${bytes.length}`);
+    return reply.code(416).send();
+  }
+  if (!range) return reply.send(bytes);
+  reply.header('Content-Range', `bytes ${range.start}-${range.end}/${bytes.length}`);
+  return reply.code(206).send(bytes.subarray(range.start, range.end + 1));
+}
+
 /**
  * Whether a stored file of this mime would be an active document if opened as a page (it can hold script):
  * such a file is served as a download (`Content-Disposition: attachment`) from the files route. SVG is the

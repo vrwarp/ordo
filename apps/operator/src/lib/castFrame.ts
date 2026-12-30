@@ -13,7 +13,7 @@ import {
   type Transition,
 } from '@ordo/domain';
 import { castPlanes } from '@ordo/domain/castPlanes.ts';
-import { CAST_PHOTOS_BYTES, CAST_PLAIN_MS, type CastClip, type CastTimer } from '@ordo/protocol/cast.ts';
+import { CAST_PHOTOS_BYTES, type CastClip, type CastTimer } from '@ordo/protocol/cast.ts';
 
 /**
  * What a TV shows of a show's live state (design/46): which slide and which step of it, and what plays. The TV draws the
@@ -58,6 +58,8 @@ export function castPlan(
   media: (id: string) => Media | undefined,
   now: number,
   timeZone = 'UTC',
+  /** The video at the hub that stands for a generated background, once there is one. */
+  loop: (m: Media) => string | undefined = () => undefined,
 ): CastPlan | undefined {
   const cue = s.live === undefined ? undefined : s.cues[s.live];
   if (s.mode !== 'live' || !cue?.presentationId) return undefined;
@@ -127,6 +129,22 @@ export function castPlan(
     };
   }
 
+  const drawn = bg && !clip ? media(bg) : undefined;
+  const made = drawn?.generated && loop(drawn);
+  if (bg && made)
+    clip = {
+      key: `background:${bg}:${made}`,
+      hash: made,
+      made: true,
+      box: { x: 0, y: 0, w: 1, h: 1, turn: 0 },
+      fit: 'cover',
+      opacity: 1,
+      loop: true,
+      volume: 0,
+      playing: true,
+      at: 0,
+    };
+
   const count = bg && !clip?.box ? media(bg)?.countdown : undefined;
   let timer: CastTimer | undefined;
   if (count) {
@@ -160,8 +178,7 @@ export function castPlan(
     move,
     plainer:
       !!clip?.box &&
-      ((move.kind === 'crossfade' && (!!move.style || move.ms > CAST_PLAIN_MS)) ||
-        (!!step && buildTimeline(slide).effects.length > 0)),
+      ((move.kind === 'crossfade' && move.ms > 0) || (!!step && buildTimeline(slide).effects.length > 0)),
     ...(ends ? { ends } : {}),
     key: JSON.stringify([
       deck.id,

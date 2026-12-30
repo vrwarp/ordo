@@ -34,6 +34,8 @@ export type ShowState = {
   tvSilent?: boolean;
   /** The TV moves less than the deck asks for on this slide, because of the video. */
   tvPlainer?: boolean;
+  /** How many generated backgrounds are still to be made into videos for the TV. */
+  tvLoops?: number;
   /** When it began, by this computer's clock; the audience's window may have been opened again since. */
   startedAt?: number;
   /** The number of a slide being typed. */
@@ -326,6 +328,10 @@ export function setTvPlainer(on: boolean): void {
   if (!!useShow.getState().tvPlainer !== on) useShow.setState({ tvPlainer: on });
 }
 
+export function setTvLoops(n: number): void {
+  if ((useShow.getState().tvLoops ?? 0) !== n) useShow.setState({ tvLoops: n });
+}
+
 /** Open the audience's window again after it was closed (in a click). */
 export function reopen(ctl: Controller, screens: ScreenInfo[]): boolean {
   const { deckId, where, startedAt } = useShow.getState();
@@ -389,6 +395,7 @@ export function endShow(ctl: Controller): void {
     startedAt: undefined,
     tvSilent: false,
     tvPlainer: false,
+    tvLoops: 0,
   });
 }
 

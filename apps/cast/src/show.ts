@@ -153,14 +153,11 @@ export class Show {
     const { player, stage } = this;
     const { clip, timer } = made.shot;
     const { ms } = moveFor(stage.shown, made);
-    const goes = player.seen && player.key !== clip?.key && ms > 0;
-    if (goes) player.fade(ms);
     const over = this.timer.key !== undefined && this.timer.key !== timer?.key && ms > 0;
     if (over) this.timer.fade(ms);
     const there = stage.put(made, n, began);
-    // A video that leaves does so with its slide, and before the next one is asked for.
-    if (goes || over) await there;
-    player.set(clip, ms);
+    if (over) await there;
+    player.set(clip);
     this.countdown(made.shot, ms);
   }
 

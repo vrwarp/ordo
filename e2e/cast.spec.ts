@@ -134,6 +134,15 @@ const GREEN: [number, number, number] = [0, 200, 0];
 /** Of the slide after the video, and of the photo: the slide before has it nowhere, so neither is seen too early. */
 const YELLOW: [number, number, number] = [220, 220, 0];
 const BLUE: [number, number, number] = [0, 0, 220];
+/** Of a generated background. */
+const RECIPE = {
+  v: 3,
+  field: 'limb',
+  colors: ['#05070f', '#1b2a4a', '#8aa4d6'],
+  energy: 0.15,
+  sun: 0.22,
+  x: 0,
+};
 
 test('a deck with a video on a TV, from the list of TVs to End show', async ({ browser }) => {
   test.setTimeout(150_000);
@@ -602,17 +611,21 @@ test('a moving background goes on from slide to slide, and nothing under it is d
     await expect.poll(() => tv.page?.url()).toBe(`${DECKS}/cast/`);
     const screen = tv.page!;
     await isColour(screen, 0.5, 0.5, RED);
+    // It is out of sight until the player says that a picture is there, and then it is all there.
+    await expect(screen.locator('#clip')).toHaveCSS('opacity', '1');
     await expect.poll(() => screen.evaluate(() => document.querySelector('video')!.readyState)).toBe(4);
     await expect
       .poll(() => screen.locator('#under').evaluate((c) => (c as HTMLCanvasElement).width))
       .toBe(1920);
+    // Not near its end: beginning again is a jump too.
+    await screen.waitForFunction(() => document.querySelector('video')!.currentTime < 1);
     // A TV on which the video is behind, as it is after any jump on a Chromecast; and what is done to it is noted.
     await screen.evaluate(() => {
       const w = window as unknown as { did: string[] };
       w.did = [];
       const v = document.querySelector('video')!;
       v.playbackRate = 0.0625;
-      v.addEventListener('seeking', () => w.did.push('jump'));
+      v.addEventListener('seeking', () => w.did.push(`jump to ${v.currentTime}`));
       v.addEventListener('emptied', () => w.did.push('loaded anew'));
       new MutationObserver(() => w.did.push('drawn below')).observe(document.getElementById('under')!, {
         attributes: true,
@@ -631,6 +644,156 @@ test('a moving background goes on from slide to slide, and nothing under it is d
     await page.keyboard.press('ArrowLeft');
     await isColour(screen, 0.5, 0.5, BLUE);
     await expect.poll(() => screen.evaluate(() => document.querySelector('video')!.paused)).toBe(false);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a generated background moves on the TV once the laptop has made a video of it', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(PORT);
+  hub.env.ORDO_CAST_APP_ID = APP_ID;
+  await hub.start();
+  try {
+    const api = await hubApi(PORT);
+    await api.put('settings/motion', { data: { enabled: true, moving: true } });
+    const backgrounds: string[] = [];
+    for (const seed of [1, 2]) {
+      const made = await api.post('media', {
+        multipart: {
+          file: { name: `${seed}.png`, mimeType: 'image/png', buffer: readFileSync(fixtures().png) },
+          isBackground: 'true',
+          generated: JSON.stringify({ ...RECIPE, seed }),
+        },
+      });
+      expect(made.ok(), await made.text()).toBe(true);
+      const { id } = (await made.json()) as { id: string };
+      await expect
+        .poll(async () => ((await (await api.get(`media/${id}`)).json()) as { state: string }).state)
+        .toBe('ready');
+      backgrounds.push(id);
+    }
+    await deckOf(
+      api,
+      [RED, GREEN, BLUE].map((c, i) => ({
+        id: `s${i}`,
+        backgroundMediaId: backgrounds[i === 2 ? 1 : 0],
+        objects: [box(`b${i}`, 860, 440, 200, 200, c)],
+      })),
+    );
+    const mine = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await mine.newPage();
+    // This browser has no H.264: the videos come from here, when they are let go. The worker is tried by hand.
+    await page.addInitScript((mp4) => {
+      const w = window as unknown as {
+        chrome?: object;
+        asked: number[];
+        letGo: (() => void)[];
+        Worker: typeof Worker;
+      };
+      w.chrome ??= {};
+      w.asked = [];
+      w.letGo = [];
+      const Real = Worker;
+      const Loop = class extends EventTarget {
+        postMessage(m: { spec: { seed: number } }) {
+          w.asked.push(m.spec.seed);
+          w.letGo.push(() => {
+            const data = { t: 'done', mp4: Uint8Array.from(atob(mp4), (c) => c.charCodeAt(0)).buffer };
+            this.dispatchEvent(new MessageEvent('message', { data }));
+          });
+        }
+        terminate() {}
+      };
+      w.Worker = function (url: string | URL, o?: WorkerOptions) {
+        return o?.name === 'ordo-loop' ? new Loop() : new Real(url, o);
+      } as unknown as typeof Worker;
+    }, readFileSync(fixtures().mp4).toString('base64'));
+    const asked = () => page.evaluate(() => (window as unknown as { asked: number[] }).asked);
+    const letGo = () =>
+      page.evaluate(() => (window as unknown as { letGo: (() => void)[] }).letGo.shift()!());
+    const room = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const tv = await withTv(page, room);
+    await page.goto(`${DECKS}/`);
+    await page.locator('input.pin').fill(EDIT_PIN);
+    await page.getByRole('button', { name: 'OK' }).click();
+    const present = async () => {
+      const card = page.locator('.deck-card').first();
+      await card.hover();
+      await card.getByRole('button', { name: 'More' }).click();
+      await page.getByRole('menuitem', { name: 'Present on a TV (Google Cast)…' }).click();
+      await expect.poll(() => !tv.page?.isClosed() && tv.page?.url()).toBe(`${DECKS}/cast/`);
+      return tv.page!;
+    };
+    const playing = (screen: Page) =>
+      screen.evaluate(() => {
+        const v = document.querySelector('video');
+        const seen = Number(v?.parentElement?.style.opacity) > 0.5;
+        return v?.getAttribute('src') && seen && !v.paused && v.readyState >= 2 ? v.src : '';
+      });
+
+    let screen = await present();
+    await isColour(screen, 0.5, 0.5, RED);
+    // The still, until there is a video.
+    await expect.poll(asked).toEqual([1]);
+    expect(await playing(screen)).toBe('');
+    const says = page.locator('[data-tv-loops]');
+    await expect(says).toContainText('2 moving backgrounds');
+    await letGo();
+    await expect.poll(() => playing(screen)).toMatch(/\/loops\/[0-9a-f]{64}$/);
+    const first = await playing(screen);
+    await isColour(screen, 0.5, 0.5, RED);
+    // It goes on under the next slide; the next background is made meanwhile, and does not hold up the show.
+    await page.keyboard.press('ArrowRight');
+    await isColour(screen, 0.5, 0.5, GREEN);
+    expect(await playing(screen)).toBe(first);
+    await expect.poll(asked).toEqual([1, 2]);
+    await page.keyboard.press('ArrowRight');
+    await isColour(screen, 0.5, 0.5, BLUE);
+    expect(await playing(screen)).toBe('');
+    await letGo();
+    await expect.poll(() => playing(screen)).toMatch(/\/loops\//);
+    expect(await playing(screen)).not.toBe(first);
+    await expect(says).toHaveCount(0);
+
+    expect(tv.broken).toEqual([]);
+    // The hub starts again and has none of them: it gets those of this show from the laptop, which makes none again.
+    hub.kill();
+    await hub.start();
+    await page.keyboard.press('ArrowLeft');
+    await isColour(screen, 0.5, 0.5, GREEN);
+    await expect.poll(() => playing(screen), { timeout: 20_000 }).toContain(first.split('/').pop());
+    expect(await asked()).toEqual([1, 2]);
+
+    // Nothing but the hub that did not know the TV any more.
+    for (const b of tv.broken.splice(0)) expect(b).toContain('404');
+
+    // One that the TV fails on: seen to at the hub, played once more, and then the still stays.
+    await screen.evaluate(() => {
+      const w = window as unknown as { anew: number };
+      w.anew = 0;
+      document.querySelector('video')!.addEventListener('loadstart', () => w.anew++);
+    });
+    const fail = () =>
+      screen.evaluate(() => document.querySelector('video')!.dispatchEvent(new Event('error')));
+    await fail();
+    await expect.poll(() => screen.evaluate(() => (window as unknown as { anew: number }).anew)).toBe(1);
+    await expect.poll(() => playing(screen)).toMatch(/\/loops\//);
+    await fail();
+    await page.waitForTimeout(1500);
+    expect(await playing(screen)).toBe('');
+    await isColour(screen, 0.5, 0.5, GREEN);
+
+    // Another show the same day has them at once.
+    await page.getByRole('button', { name: /^End show/ }).click();
+    await expect.poll(() => tv.page!.isClosed(), { timeout: 15_000 }).toBe(true);
+    await page.evaluate(() => {
+      location.hash = '#/';
+    });
+    screen = await present();
+    await expect.poll(() => playing(screen), { timeout: 15_000 }).toMatch(/\/loops\//);
+    expect(await asked()).toEqual([1, 2]);
+    expect(tv.broken).toEqual([]);
   } finally {
     hub.kill();
   }
