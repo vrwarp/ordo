@@ -102,9 +102,22 @@ test('a song from the library: added in a look, its order typed, a chorus change
     await page.getByRole('button', { name: 'Only this one' }).click();
     await expect.poll(codes).toBe('V1 C V2 B- C2');
     await expect.poll(choruses).toEqual(['we will sing\nall day long', 'we will shout']);
-    await expect(page.getByLabel('Order')).toHaveValue('V1 C V2 C2');
+    await expect
+      .poll(async () =>
+        page.locator('[data-song-bar] [data-arr-strip-chip] .order-chip-btn').allTextContents(),
+      )
+      .toEqual(['V1', 'C', 'V2', 'C2']);
 
-    // The order is typed; a code the song does not have changes nothing.
+    // Add a chorus with one click, then remove it, then use the Type order toggle; unknown codes change nothing.
+    await page.locator('[data-song-bar]').getByRole('button', { name: '+C', exact: true }).click();
+    await expect.poll(codes).toBe('V1 C V2 B- C2 C');
+    await page
+      .locator('[data-song-bar] [data-arr-strip-chip="4"]')
+      .getByRole('button', { name: /^Remove/ })
+      .click();
+    await expect.poll(codes).toBe('V1 C V2 B- C2');
+
+    await page.locator('[data-song-bar]').getByRole('button', { name: 'Type order' }).click();
     await page.getByLabel('Order').fill('v1 c x9');
     await page.getByLabel('Order').press('Enter');
     await expect(page.locator('[data-song-bar] [role="alert"]')).toContainText('x9');

@@ -24,6 +24,7 @@ import {
   removeAt,
   sectionCode,
 } from '../lib/arrangement.ts';
+import { sectionColorTone, sectionTone } from '../lib/sectionColors.ts';
 
 function getSectionSlidesLyrics(s: Section): { id: string; text: string }[] {
   return (s.slides ?? []).map((sl) => {
@@ -302,6 +303,7 @@ export function ArrangementEditor(props: {
           const chipKey = `${id}#${occurrence}`;
           const slidesLyrics = s ? getSectionSlidesLyrics(s) : [];
           const slideCount = slidesLyrics.length;
+          const tone = s ? (sectionColorTone(s.color) ?? sectionTone(s.label, s.short)) : undefined;
           return (
             <div
               key={chipKey}
@@ -313,6 +315,7 @@ export function ArrangementEditor(props: {
                 padding: '8px 10px',
                 background: sel === i ? 'var(--bg3)' : 'var(--bg2)',
                 border: sel === i ? '1px solid var(--accent)' : '1px solid var(--line)',
+                borderLeft: tone ? `3px solid ${tone.border}` : undefined,
                 borderRadius: 6,
                 gap: 6,
                 cursor: props.disabled ? undefined : 'grab',
