@@ -5,6 +5,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { OPEN_BODY_LIMIT, setGuestCookie } from './booth.ts';
 import { badRequest, notFound } from './errors.ts';
+import { emojiFont } from './fonts/emoji.ts';
 import { sendBytes, sendStored } from './send.ts';
 import { validate } from './validate.ts';
 import type { LibraryKit } from './libraryKit.ts';
@@ -125,6 +126,12 @@ export function registerCastRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     if (!fonts) throw notFound();
     reply.header('Cache-Control', 'no-store');
     return fonts;
+  });
+  route('GET', '/cast/:id/emoji', 'public', 'view', 'link', async (req, reply) => {
+    casting.check(params(req).id!, req.cookies[CAST_COOKIE]);
+    const { of } = validate(z.object({ of: z.string().min(1).max(2000) }), req.query);
+    reply.header('Cache-Control', 'no-store');
+    return reply.type('font/ttf').send(await emojiFont(of));
   });
   route('GET', '/cast/:id/files/:hash', 'public', 'view', 'link', async (req, reply) => {
     const hash = params(req).hash!;

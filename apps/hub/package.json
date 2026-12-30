@@ -40,6 +40,7 @@
     "@types/better-sqlite3": "^7.6.13",
     "@types/ws": "^8.18.2",
     "esbuild": "^0.25.0",
+    "harfbuzzjs": "0.4.8",
     "tsx": "^4.23.15"
   }
 }

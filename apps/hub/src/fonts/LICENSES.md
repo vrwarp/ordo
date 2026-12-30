@@ -54,6 +54,12 @@ screen. The rows are registered under the missing family's name; the file itself
   file unmodified with its licence, add it to `INCLUDED_FILES` (`included.ts`), the NOTICE and the table above.
   `apps/hub/test/fonts-licences.test.ts` holds each file's SHA-256 and checks these records.
 
+## The emoji a TV draws
+
+`apps/hub/assets/emoji/Twemoji.ttf` (`twemoji-colr-font` 15.0.3: the font SIL OFL 1.1, its pictures Twemoji, CC BY 4.0) is
+sent to a TV in cuts with the emoji of its slides. `NOTICE.md` and `LICENSE.md` beside it have both licences; `build.mjs`
+copies them to `dist/emoji`. What cuts it is HarfBuzz (npm `harfbuzzjs`, MIT).
+
 ## Installed for LibreOffice and the hub's measuring, not served
 
 The image also installs these packages. `bundled.ts` never registers them: it registers only the faces listed in
