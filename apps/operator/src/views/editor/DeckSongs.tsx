@@ -2,7 +2,9 @@ import type { Presentation, Slide } from '@ordo/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Menu } from '../../components/Menu.tsx';
+import { type OrderStep, OrderStrip } from '../../components/OrderStrip.tsx';
 import { useMediaLookup } from '../../hooks.ts';
+import { moveItem } from '../../lib/arrangement.ts';
 import { compareVersions, findSongs, versionsOf } from '../../lib/songVersions.ts';
 import { useLibrary } from '../../state/library.ts';
 import { toast } from '../../state/toasts.ts';
@@ -197,7 +199,7 @@ function ChosenSong({
               onChange={(e) => setOrder(songOrder(song, song.arrangements[Number(e.target.value)]?.id))}
             >
               <option value={-1} disabled>
-                As typed
+                Custom
               </option>
               {song.arrangements.map((a, i) => (
                 <option key={a.id} value={i}>
@@ -207,12 +209,46 @@ function ChosenSong({
             </select>
           </label>
         )}
-        <label className="field grow">
-          <span>Order</span>
-          <input value={order} spellCheck={false} onChange={(e) => setOrder(e.target.value)} />
-        </label>
         <LinesSelect value={lines} own onChange={setLines} />
       </div>
+      {(() => {
+        const byCode = new Map(sections.map((s) => [s.code, s]));
+        const seen = new Map<string, number>();
+        const steps: OrderStep[] = codes.map((code) => {
+          const occ = seen.get(code) ?? 0;
+          seen.set(code, occ + 1);
+          const sec = byCode.get(code);
+          return {
+            key: `${code}#${occ}`,
+            id: code,
+            short: code,
+            label: sec?.label ?? code,
+            removable: codes.length > 1,
+          };
+        });
+        const available = sections.map((s) => ({ id: s.code, short: s.code, label: s.label }));
+        return (
+          <OrderStrip
+            surface="inline"
+            group={`deck-song-dialog-${song.id}`}
+            steps={steps}
+            available={available}
+            onMove={(from, to) => setOrder(moveItem(codes, from, to).join(' '))}
+            onRemove={(idx) => setOrder(codes.filter((_, i) => i !== idx).join(' '))}
+            onAdd={(code) => setOrder([...codes, code].join(' '))}
+            textEditor={{
+              value: order,
+              ariaLabel: 'Order',
+              title: `Sections: ${sections.map((s) => s.code).join(', ')}`,
+              onCommit: (text) => {
+                setOrder(text);
+                const parsed = readOrder(text, sections);
+                return !parsed.unknown.length && parsed.codes.length > 0;
+              },
+            }}
+          />
+        );
+      })()}
       <span className={`small ${bad ? '' : 'muted'}`} role={bad ? 'alert' : undefined} data-song-left>
         {unknown.length
           ? `This song has no ${unknown.join(', ')}. It has ${sections.map((s) => s.code).join(', ')}.`
@@ -302,32 +338,39 @@ export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Sl
   const at = useMemo(() => songAt(p, slide.id), [p, slide.id]);
   const library = useLibrary((s) => s.data.presentations.find((x) => x.id === slide.song?.of));
   const current = at ? orderText(at.song) : '';
-  const [typed, setTyped] = useState(current);
-  const [wrong, setWrong] = useState('');
+  const [wrongState, setWrongState] = useState<{ at: string; msg: string }>({ at: '', msg: '' });
+  const wrong = wrongState.at === current ? wrongState.msg : '';
+  const setWrong = (msg: string) => setWrongState({ at: current, msg });
   const [picking, setPicking] = useState(false);
-  useEffect(() => {
-    setTyped(current);
-    setWrong('');
-  }, [current]);
   if (!at) return null;
   const { song, part } = at;
   const use = song.use;
-  const codes = [...new Set([...song.parts].sort((a, b) => a.n - b.n).map((x) => x.code))];
+  const shown = song.parts.filter((x) => !x.hidden);
+  const available = [...song.parts]
+    .sort((a, b) => a.n - b.n)
+    .filter((x, i, arr) => arr.findIndex((y) => y.code === x.code) === i)
+    .map((x) => ({ id: x.code, short: x.code, label: x.label }));
+  const codes = available.map((x) => x.short);
 
-  const order = () => {
-    if (typed === current) return setWrong('');
+  const applyOrder = (nextText: string): boolean => {
+    if (nextText.trim() === current) {
+      setWrong('');
+      return true;
+    }
     let unknown: string[] = [];
     // The song's own commands rewrite its slides whole (follow-up 0.17.0 item 2): whole-slide writes, as Duplicate.
     change(
       (d) => {
-        const r = setSongOrder(d, use, typed);
+        const r = setSongOrder(d, use, nextText);
         unknown = r.unknown;
         return r.p;
       },
       { lockExempt: 'slide' },
     );
-    if (unknown.length)
-      return setWrong(`This song has no ${unknown.join(', ')}. It has ${codes.join(', ')}.`);
+    if (unknown.length) {
+      setWrong(`This song has no ${unknown.join(', ')}. It has ${codes.join(', ')}.`);
+      return false;
+    }
     setWrong('');
     const now = useEditor.getState().draft;
     const then =
@@ -336,9 +379,12 @@ export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Sl
         now,
         song.parts.flatMap((x) => x.slides.map((s) => s.id)).find((x) => getSlide(now, x)),
       );
-    setTyped(then ? orderText(then.song) : current);
     // The open slide may have gone with its repeat.
-    if (then && !getSlide(now, slide.id)) selectSlide(then.song.parts[0]!.slides[0]!.id);
+    if (then && !getSlide(now, slide.id)) {
+      const first = then.song.parts.find((x) => !x.hidden)?.slides[0] ?? then.song.parts[0]!.slides[0]!;
+      selectSlide(first.id);
+    }
+    return true;
   };
   const lines = (n: number) => {
     let skipped = 0;
@@ -361,30 +407,59 @@ export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Sl
         'warn',
       );
   };
+  const steps: OrderStep[] = shown.map((x) => ({
+    key: x.part,
+    id: x.code,
+    short: x.code,
+    label: x.label,
+    active: x.part === part.part,
+    removable: shown.length > 1,
+  }));
   return (
     <>
       <div className="song-bar" data-song-bar>
         <b className="small">{song.title}</b>
-        <label className="small order">
-          <span>Order</span>
-          <input
-            value={typed}
-            disabled={readOnly}
-            spellCheck={false}
-            aria-invalid={!!wrong}
-            title={`Sections: ${codes.join(', ')}`}
-            onChange={(e) => setTyped(e.target.value)}
-            onBlur={order}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') order();
-              if (e.key === 'Escape') {
-                e.stopPropagation();
-                setTyped(current);
-                setWrong('');
-              }
-            }}
-          />
-        </label>
+        <OrderStrip
+          surface="inline"
+          group={`deck-song-${use}`}
+          steps={steps}
+          available={available}
+          disabled={readOnly}
+          onMove={(from, to) =>
+            applyOrder(
+              moveItem(
+                shown.map((x) => x.code),
+                from,
+                to,
+              ).join(' '),
+            )
+          }
+          onRemove={(idx) =>
+            applyOrder(
+              shown
+                .filter((_, i) => i !== idx)
+                .map((x) => x.code)
+                .join(' '),
+            )
+          }
+          onAdd={(code) => applyOrder([...shown.map((x) => x.code), code].join(' '))}
+          onSelectStep={(idx) => {
+            const first = shown[idx]?.slides[0];
+            if (first) selectSlide(first.id);
+          }}
+          textEditor={
+            !readOnly
+              ? {
+                  value: current,
+                  error: wrong,
+                  ariaLabel: 'Order',
+                  title: `Sections: ${codes.join(', ')}`,
+                  onCommit: applyOrder,
+                  onCancel: () => setWrong(''),
+                }
+              : undefined
+          }
+        />
         <LinesSelect
           value={linesOf(song.parts.flatMap((x) => x.slides))}
           disabled={readOnly}
@@ -408,11 +483,6 @@ export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Sl
             { label: 'Background for the whole song…', onSelect: () => setPicking(true) },
           ]}
         />
-        {wrong && (
-          <span className="small" role="alert" style={{ flexBasis: '100%' }}>
-            {wrong}
-          </span>
-        )}
       </div>
       <SongRepeatNote p={p} slide={slide} readOnly={readOnly} />
       {picking && (

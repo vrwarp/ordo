@@ -1,10 +1,13 @@
 import type { Presentation, Slide } from '@ordo/domain';
 import { create } from 'zustand';
+import { flatSlideMove } from '../../components/sortableMath.ts';
 import { toast } from '../../state/toasts.ts';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import { type EditorTools018, tools018Of } from './editorTools018.ts';
 import { cloneSlide, deleteSlide, moveSlide } from './ops.ts';
+import { expandStanzas, slideUnits } from './ops/deckSongs.ts';
 import { hideSlide } from './ops/slides.ts';
+import { flatSlideUnits } from './slideList.ts';
 
 /*
  * Several slides picked in the slide list (Ctrl-click adds one, Shift-click takes all up to one): moved, copied,
@@ -129,7 +132,7 @@ export function skipSlides(ids: readonly string[], hidden: boolean): void {
   change((p) => ids.reduce((q, id) => hideSlide(q, id, hidden), p), { lockExempt: 'slide' });
 }
 
-/** Slide `lead` moved to `index` of a section, the other `ids` with it, in the deck's order. */
+/** Slide `lead` moved to `index` of a section, the other `ids` (and any touched song stanzas) with it, in deck order. */
 export function moveSlides(
   p: Presentation,
   ids: readonly string[],
@@ -138,17 +141,81 @@ export function moveSlides(
   index: number,
 ): Presentation {
   const q = moveSlide(p, lead, sectionId, index);
-  if (ids.length < 2 || !ids.includes(lead)) return q;
-  const block = p.sections.flatMap((s) => s.slides).filter((s) => ids.includes(s.id));
+  const expanded = expandStanzas(p, ids);
+  const full = expanded.includes(lead) ? expanded : expandStanzas(p, [lead]);
+  if (full.length < 2) return q;
+  const moving = new Set(full);
+  const block = p.sections.flatMap((s) => s.slides).filter((s) => moving.has(s.id));
   return {
     ...q,
     sections: q.sections.map((sec) => {
       const at = sec.slides.findIndex((s) => s.id === lead);
-      const rest = sec.slides.filter((s) => !ids.includes(s.id));
+      const rest = sec.slides.filter((s) => !moving.has(s.id));
       if (at < 0) return rest.length === sec.slides.length ? sec : { ...sec, slides: rest };
-      const next = sec.slides.slice(at).find((s) => !ids.includes(s.id));
+      const next = sec.slides.slice(at).find((s) => !moving.has(s.id));
       const to = next ? rest.indexOf(next) : rest.length;
       return { ...sec, slides: [...rest.slice(0, to), ...block, ...rest.slice(to)] };
     }),
   };
+}
+
+/**
+ * Move the unit containing `lead` (plus any other picked `ids` and their full song stanzas) to `unitIndex`
+ * among `sectionId`'s movable units (`slideUnits`). Stanzas never split.
+ */
+export function moveSlideUnits(
+  p: Presentation,
+  ids: readonly string[],
+  lead: string,
+  sectionId: string,
+  unitIndex: number,
+): Presentation {
+  const ti = p.sections.findIndex((s) => s.id === sectionId);
+  if (ti < 0) return p;
+  const expanded = expandStanzas(p, ids);
+  const full = expanded.includes(lead) ? expanded : expandStanzas(p, [lead]);
+  if (!full.length) return p;
+  const moving = new Set(full);
+  const block = p.sections.flatMap((s) => s.slides).filter((s) => moving.has(s.id));
+  const targetSec = p.sections[ti]!;
+  const units = slideUnits(targetSec.slides);
+  const withoutLead = units.filter((u) => !u.slides.some((s) => s.id === lead));
+  const clamped = Math.max(0, Math.min(unitIndex, withoutLead.length));
+  const nextSlide = withoutLead
+    .slice(clamped)
+    .flatMap((u) => u.slides)
+    .find((s) => !moving.has(s.id));
+  const sections = p.sections.map((sec, si) => {
+    const rest = sec.slides.filter((s) => !moving.has(s.id));
+    if (si !== ti) return rest.length === sec.slides.length ? sec : { ...sec, slides: rest };
+    const to = nextSlide ? rest.indexOf(nextSlide) : rest.length;
+    const slides = [...rest.slice(0, to), ...block, ...rest.slice(to)];
+    if (slides.length === sec.slides.length && slides.every((s, i) => s === sec.slides[i])) return sec;
+    return { ...sec, slides };
+  });
+  return sections.every((sec, i) => sec === p.sections[i]) ? p : { ...p, sections };
+}
+
+function shiftTarget(p: Presentation, slideId: string, dir: -1 | 1) {
+  const flat = flatSlideUnits(p);
+  const at = flat.findIndex((e) => e.kind === 'slide' && e.slideIds.includes(slideId));
+  if (at < 0) return null;
+  const to = at + dir;
+  if (to < 0 || to >= flat.length) return null;
+  return flatSlideMove(flat, at, to);
+}
+
+/** Whether `slideId` (with its stanza, if part of one) can move one unit earlier (-1) or later (1). */
+export function canShiftSlide(p: Presentation, slideId: string, dir: -1 | 1): boolean {
+  return !!shiftTarget(p, slideId, dir);
+}
+
+/**
+ * Slide `slideId` (and its full song stanza, if part of one) moved one unit earlier (-1) or later (1),
+ * over the end of its section too; `p` itself at either end.
+ */
+export function shiftSlide(p: Presentation, slideId: string, dir: -1 | 1): Presentation {
+  const m = shiftTarget(p, slideId, dir);
+  if (!m) return p;
+  return moveSlideUnits(p, [m.slideId], m.slideId, m.sectionId, m.index);
 }

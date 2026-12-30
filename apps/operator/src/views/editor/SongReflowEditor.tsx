@@ -21,6 +21,7 @@ import {
   shouldShowMidiUi,
   slideMidiTrigger,
 } from '../../components/MidiTriggerPicker.tsx';
+import { type OrderStep, OrderStrip } from '../../components/OrderStrip.tsx';
 import { SongBandDialog } from '../band/SongBand.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import {
@@ -28,9 +29,10 @@ import {
   blankSection,
   freeCode,
   insertSection,
+  moveItem,
+  parseArrangement,
   upsertArrangement,
 } from '../../lib/arrangement.ts';
-import { sectionTone } from '../../lib/sectionColors.ts';
 import { useLibrary } from '../../state/library.ts';
 import { BackgroundPicker } from './BackgroundPicker.tsx';
 import { change, useEditor } from './editorStore.ts';
@@ -270,7 +272,7 @@ export function SongReflowEditor(props: {
   ]
     .filter(Boolean)
     .join(' · ');
-  const titleTone = sectionTone('Title', 'TTL');
+  const [orderError, setOrderError] = useState('');
   const showStep = (id: string) => {
     if (id === titleSecId) setPreviewingTitle(true);
     document
@@ -351,151 +353,180 @@ export function SongReflowEditor(props: {
         <span className="spacer" />
 
         {/* The order the song is sung in, a chip a step. */}
-        <div className="row small wrap" style={{ alignItems: 'center', gap: 4 }} data-arrangement-strip>
-          {p.arrangements.length > 1 ? (
-            <select
-              aria-label="Arrangement"
-              value={activeArrangement.id}
-              onChange={(e) => setShownId(e.target.value)}
-            >
-              {p.arrangements.map((a, i) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                  {i === 0 ? ' (default)' : ''}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="muted" title={activeArrangement.name}>
-              Order:
-            </span>
-          )}
-          {(() => {
-            const seen = new Map<string, number>();
-            return arrangementIds.map((secId, arrIdx) => {
-              const occ = (seen.get(secId) ?? 0) + 1;
-              seen.set(secId, occ);
-              const isTitle = secId === titleSecId;
-              const sec = isTitle ? undefined : p.sections.find((s) => s.id === secId);
-              if (!isTitle && !sec) return null;
-              const label = isTitle ? 'Title' : sec!.label;
-              const short = isTitle ? 'Title' : sec!.short || sec!.label;
-              const removable = !isTitle && arrangementIds.length > 1;
-              const removeStep = () => setArrangementSections(arrangementIds.filter((_, j) => j !== arrIdx));
-              return (
-                <span
-                  key={`${secId}#${occ}`}
-                  className="song-arr-pill"
-                  style={isTitle ? { borderLeft: `3px solid ${titleTone.border}` } : undefined}
-                  onContextMenu={(e) => {
-                    openContextMenu(
-                      e,
-                      [
-                        {
-                          label: isTitle ? 'Show the title slide' : `Jump to ${label}`,
-                          onSelect: () => showStep(secId),
-                        },
-                        ...(isTitle
-                          ? [
-                              {
-                                label: 'Song info…',
-                                onSelect: () => setShowSongInfo(true),
-                              },
-                            ]
-                          : [
-                              {
-                                label: 'Duplicate step in arrangement',
-                                disabled: readOnly,
-                                onSelect: () => {
-                                  const next = [...arrangementIds];
-                                  next.splice(arrIdx + 1, 0, secId);
-                                  setArrangementSections(next);
-                                },
-                              },
-                            ]),
-                        ...(arrIdx > 0
-                          ? [
-                              {
-                                label: 'Move step left',
-                                disabled: readOnly,
-                                onSelect: () => {
-                                  const next = [...arrangementIds];
-                                  [next[arrIdx - 1], next[arrIdx]] = [next[arrIdx]!, next[arrIdx - 1]!];
-                                  setArrangementSections(next);
-                                },
-                              },
-                            ]
-                          : []),
-                        ...(arrIdx < arrangementIds.length - 1
-                          ? [
-                              {
-                                label: 'Move step right',
-                                disabled: readOnly,
-                                onSelect: () => {
-                                  const next = [...arrangementIds];
-                                  [next[arrIdx], next[arrIdx + 1]] = [next[arrIdx + 1]!, next[arrIdx]!];
-                                  setArrangementSections(next);
-                                },
-                              },
-                            ]
-                          : []),
-                        ...(removable
-                          ? [
-                              { kind: 'separator' as const },
-                              {
-                                label: 'Remove step from arrangement',
-                                danger: true,
-                                disabled: readOnly,
-                                onSelect: removeStep,
-                              },
-                            ]
-                          : []),
-                      ],
-                      { ariaLabel: `${label} arrangement step actions` },
-                    );
-                  }}
-                >
-                  <button type="button" className="song-arr-jump" onClick={() => showStep(secId)}>
-                    {short}
-                  </button>
-                  {removable && (
-                    <button
-                      type="button"
-                      className="song-arr-rm"
-                      disabled={readOnly}
-                      aria-label={`Remove ${label} from arrangement`}
-                      title="Remove step from arrangement"
-                      onClick={removeStep}
-                    >
-                      <Icon name="close" size={10} />
-                    </button>
-                  )}
-                </span>
-              );
+        {(() => {
+          const seen = new Map<string, number>();
+          const steps: OrderStep[] = [];
+          const stepIds: string[] = [];
+          for (const secId of arrangementIds) {
+            const occ = (seen.get(secId) ?? 0) + 1;
+            seen.set(secId, occ);
+            const isTitle = secId === titleSecId;
+            const sec = isTitle ? undefined : p.sections.find((s) => s.id === secId);
+            if (!isTitle && !sec) continue;
+            stepIds.push(secId);
+            steps.push({
+              key: `${secId}#${occ}`,
+              id: secId,
+              short: isTitle ? 'Title' : sec!.short || sec!.label,
+              label: isTitle ? 'Title' : sec!.label,
+              color: sec?.color,
+              removable: !isTitle && arrangementIds.length > 1,
             });
-          })()}
-          {p.sections.length > 0 && (
-            <Menu
-              label="Add step"
-              title="Add a step to the order the song is sung in"
+          }
+          const available = p.sections.map((sec) => ({
+            id: sec.id,
+            short: sec.short || sec.label,
+            label: sec.label,
+          }));
+          const currentText = steps.map((s) => s.short).join(' ');
+          return (
+            <OrderStrip
+              surface="inline"
+              group={`reflow-arr-${p.id}`}
+              steps={steps}
+              available={available}
               disabled={readOnly}
-              items={[
-                ...p.sections.map((sec) => ({
-                  label: sec.label,
-                  onSelect: () => setArrangementSections([...arrangementIds, sec.id]),
-                })),
-                {
-                  label: 'Blank at start',
-                  onSelect: () => insertBlankStep('start'),
-                },
-                {
-                  label: 'Blank at end',
-                  onSelect: () => insertBlankStep('end'),
-                },
-              ]}
+              chipButtonClassName="song-arr-jump"
+              label={
+                p.arrangements.length > 1 ? (
+                  <select
+                    aria-label="Arrangement"
+                    value={activeArrangement.id}
+                    onChange={(e) => setShownId(e.target.value)}
+                  >
+                    {p.arrangements.map((a, i) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                        {i === 0 ? ' (default)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="order-strip-label muted small" title={activeArrangement.name}>
+                    Order
+                  </span>
+                )
+              }
+              onMove={(from, to) => setArrangementSections(moveItem(stepIds, from, to))}
+              onRemove={(idx) => setArrangementSections(stepIds.filter((_, j) => j !== idx))}
+              onAdd={(id) => setArrangementSections([...stepIds, id])}
+              onSelectStep={(idx) => showStep(stepIds[idx]!)}
+              onContextMenuStep={(arrIdx, e) => {
+                const secId = stepIds[arrIdx]!;
+                const isTitle = secId === titleSecId;
+                const label = steps[arrIdx]!.label;
+                const removable = !isTitle && stepIds.length > 1;
+                const removeStep = () => setArrangementSections(stepIds.filter((_, j) => j !== arrIdx));
+                openContextMenu(
+                  e,
+                  [
+                    {
+                      label: isTitle ? 'Show the title slide' : `Jump to ${label}`,
+                      onSelect: () => showStep(secId),
+                    },
+                    ...(isTitle
+                      ? [
+                          {
+                            label: 'Song info…',
+                            onSelect: () => setShowSongInfo(true),
+                          },
+                        ]
+                      : [
+                          {
+                            label: 'Duplicate step in arrangement',
+                            disabled: readOnly,
+                            onSelect: () => {
+                              const next = [...stepIds];
+                              next.splice(arrIdx + 1, 0, secId);
+                              setArrangementSections(next);
+                            },
+                          },
+                        ]),
+                    ...(arrIdx > 0
+                      ? [
+                          {
+                            label: 'Move step left',
+                            disabled: readOnly,
+                            onSelect: () => setArrangementSections(moveItem(stepIds, arrIdx, arrIdx - 1)),
+                          },
+                        ]
+                      : []),
+                    ...(arrIdx < stepIds.length - 1
+                      ? [
+                          {
+                            label: 'Move step right',
+                            disabled: readOnly,
+                            onSelect: () => setArrangementSections(moveItem(stepIds, arrIdx, arrIdx + 1)),
+                          },
+                        ]
+                      : []),
+                    ...(removable
+                      ? [
+                          { kind: 'separator' as const },
+                          {
+                            label: 'Remove step from arrangement',
+                            danger: true,
+                            disabled: readOnly,
+                            onSelect: removeStep,
+                          },
+                        ]
+                      : []),
+                  ],
+                  { ariaLabel: `${label} arrangement step actions` },
+                );
+              }}
+              afterAdd={
+                p.sections.length > 0 ? (
+                  <Menu
+                    label="Add step"
+                    title="Add a step to the order the song is sung in"
+                    disabled={readOnly}
+                    items={[
+                      ...p.sections.map((sec) => ({
+                        label: sec.label,
+                        onSelect: () => setArrangementSections([...stepIds, sec.id]),
+                      })),
+                      {
+                        label: 'Blank at start',
+                        onSelect: () => insertBlankStep('start'),
+                      },
+                      {
+                        label: 'Blank at end',
+                        onSelect: () => insertBlankStep('end'),
+                      },
+                    ]}
+                  />
+                ) : undefined
+              }
+              textEditor={
+                !readOnly
+                  ? {
+                      value: currentText,
+                      error: orderError,
+                      ariaLabel: 'Order',
+                      title: `Sections: ${available.map((s) => s.short).join(', ')}`,
+                      onCommit: (text) => {
+                        const extraTitle = p.meta.titleSlide
+                          ? [{ id: titleSecId, label: 'Title', short: 'Title', slides: [] }]
+                          : [];
+                        const parsed = parseArrangement(text, { sections: [...extraTitle, ...p.sections] });
+                        if (parsed.unknown.length) {
+                          setOrderError(
+                            `This song has no ${parsed.unknown.join(', ')}. It has ${available.map((s) => s.short).join(', ')}.`,
+                          );
+                          return false;
+                        }
+                        setOrderError('');
+                        if (parsed.sectionIds.length) setArrangementSections(parsed.sectionIds);
+                        return true;
+                      },
+                      onCancel: () => setOrderError(''),
+                    }
+                  : undefined
+              }
             />
-          )}
-        </div>
+          );
+        })()}
       </div>
 
       {showChart && (

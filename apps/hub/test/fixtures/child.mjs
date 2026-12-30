@@ -4,8 +4,8 @@
 // when told FIXTURE_LOCKS=1. FIXTURE_SLOW_START=<name>:<ms> keeps that child silent (no heartbeat, no
 // ready) for <ms> first, like a cold boot on a slow disk. With FIXTURE_STATS=1 the library child reports its
 // size once ready, and the live child logs the size it is given. FIXTURE_PREADD=<marker file> makes the library
-// child announce one picture (`prerender.add`) the first time it is ready (it creates the marker; a restarted library
-// finds it and announces nothing), and the live child logs each one it is given. A live child behind the front door has its id
+// child announce one picture (`prerender.add`) the first time it is started, once `<marker file>.go` is there (it creates
+// the marker; a restarted library finds it and announces nothing), and the live child logs each one it is given. A live child behind the front door has its id
 // as a third argument: FIXTURE_CRASH=live:<id> names that one.
 import { existsSync, writeFileSync } from 'node:fs';
 const name = process.argv[3];
@@ -33,14 +33,14 @@ setTimeout(() => {
     send({ t: 'stats', library: { snapshotBytes: 4242, presentations: 1, seq: 1, at: Date.now() } });
   if (process.env.FIXTURE_PREADD && name === 'library' && !existsSync(process.env.FIXTURE_PREADD)) {
     writeFileSync(process.env.FIXTURE_PREADD, '1');
-    setTimeout(
-      () =>
-        send({
-          t: 'prerender.add',
-          event: { k: 'prerender.add', presentationId: 'p', slideId: 's', key: 'k1', size: 1920, file: 'f' },
-        }),
-      200,
-    );
+    const wait = setInterval(() => {
+      if (!existsSync(`${process.env.FIXTURE_PREADD}.go`)) return;
+      clearInterval(wait);
+      send({
+        t: 'prerender.add',
+        event: { k: 'prerender.add', presentationId: 'p', slideId: 's', key: 'k1', size: 1920, file: 'f' },
+      });
+    }, 20);
   }
   if ([name, `${name}:${process.argv[4]}`].includes(process.env.FIXTURE_CRASH))
     setTimeout(() => process.exit(1), 50);

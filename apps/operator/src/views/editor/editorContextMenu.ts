@@ -1273,6 +1273,8 @@ export function buildSlideCardContextMenu(args: {
   readOnly: boolean;
   /** How many slides are selected with this one, itself counted; what is for one slide only is left out for several. */
   count?: number;
+  /** Part of a multi-slide song stanza whose slides move together. */
+  stanza?: boolean;
   onCopy: () => void;
   onCut: () => void;
   onPaste: () => void;
@@ -1292,6 +1294,7 @@ export function buildSlideCardContextMenu(args: {
   const hidden = !!slide.hidden;
   const several = (args.count ?? 1) > 1;
   const what = several ? `${args.count} slides` : 'slide';
+  const moveUnit = args.stanza ? 'stanza' : 'slide';
   const hasOverrides = !!p.themeId && (slide.overrides?.length ?? 0) > 0;
   return normalizeContextMenuEntries([
     { label: `Copy ${what}`, shortcut: fmtShortcut('C'), onSelect: args.onCopy },
@@ -1313,9 +1316,10 @@ export function buildSlideCardContextMenu(args: {
         onSelect: args.onResetToTheme,
       },
     { kind: 'separator' },
-    !several && args.onMoveUp && { label: 'Move slide up', disabled: readOnly, onSelect: args.onMoveUp },
     !several &&
-      args.onMoveDown && { label: 'Move slide down', disabled: readOnly, onSelect: args.onMoveDown },
+      args.onMoveUp && { label: `Move ${moveUnit} up`, disabled: readOnly, onSelect: args.onMoveUp },
+    !several &&
+      args.onMoveDown && { label: `Move ${moveUnit} down`, disabled: readOnly, onSelect: args.onMoveDown },
     !several && (args.onSplit || args.onMerge || args.onSplitReveal) && { kind: 'separator' as const },
     !several && args.onSplit && { label: 'Split lyrics', disabled: readOnly, onSelect: args.onSplit },
     !several && args.onMerge && { label: 'Merge with next', disabled: readOnly, onSelect: args.onMerge },

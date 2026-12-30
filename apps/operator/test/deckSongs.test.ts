@@ -11,9 +11,10 @@ import {
 } from '@ordo/domain';
 import { initialState, reduce } from '@ordo/live-state';
 import { describe, expect, it } from 'vitest';
-import { cloneSlide, duplicateSlide } from '../src/views/editor/ops.ts';
+import { cloneSlide, duplicateSlide, moveSlide } from '../src/views/editor/ops.ts';
 import {
   CREDITS_ROLE,
+  expandStanzas,
   followSongs,
   freeSongCode,
   makeDifferent,
@@ -25,15 +26,18 @@ import {
   setSongLook,
   setSongOrder,
   setStandaloneSongBackground,
+  slideUnits,
   songAt,
   songBackgroundTarget,
   songOrder,
   songSlides,
   songWords,
+  stanzaSlides,
 } from '../src/views/editor/ops/deckSongs.ts';
 import { pasteSlides } from '../src/views/editor/ops/clipboard.ts';
 import { DEFAULT_LOOK, plainBackdrop } from '../src/views/editor/ops/deckLook.ts';
 import { layoutSlide } from '../src/views/editor/ops/layouts.ts';
+import { canShiftSlide, moveSlideUnits, moveSlides, shiftSlide } from '../src/views/editor/slidePicks.ts';
 
 const LYRICS = `Verse 1
 v1 a
@@ -398,5 +402,91 @@ describe('a show', () => {
     expect(started.content).toMatchObject({ mediaId: 'waves' });
     for (const code of ['C', 'B', 'V2', 'V1']) expect(go(code)).toBe(started);
     expect(go(undefined, 'game').content).toBeNull();
+  });
+});
+
+describe('stanza slides locked together', () => {
+  const unitLabels = (p: Presentation) =>
+    slideUnits(all(p)).map((u) => {
+      const s = u.slides[0]!;
+      return s.song ? `${s.song.code}x${u.slides.length}` : s.id;
+    });
+
+  it('groups contiguous slides of each stanza into one movable unit', () => {
+    const p = made();
+    // V1 has 2 slides, C has 2 slides, V2 has 1, B has 1 (hidden), C has 2 slides
+    expect(unitLabels(p)).toEqual(['welcome', 'V1x2', 'Cx2', 'V2x1', 'Bx1', 'Cx2', 'game']);
+    const c1 = partNo(p, 'C', 0);
+    expect(stanzaSlides(p, c1.slides[1]!.id).map((s) => s.id)).toEqual(c1.slides.map((s) => s.id));
+    expect(stanzaSlides(p, 'welcome')).toEqual([]);
+    expect(expandStanzas(p, ['welcome', c1.slides[1]!.id])).toEqual([
+      'welcome',
+      ...c1.slides.map((s) => s.id),
+    ]);
+  });
+
+  it('refuses to reorder slides within a stanza and moves the whole stanza together via moveSlide', () => {
+    const p = made();
+    const c1 = partNo(p, 'C', 0);
+    const v1 = partNo(p, 'V1', 0);
+    // Intra-stanza move is a no-op
+    const c1Idx0 = all(p).findIndex((s) => s.id === c1.slides[0]!.id);
+    const c1Idx1 = all(p).findIndex((s) => s.id === c1.slides[1]!.id);
+    expect(moveSlide(p, c1.slides[1]!.id, 'sec', c1Idx0)).toBe(p);
+    expect(moveSlide(p, c1.slides[0]!.id, 'sec', c1Idx1)).toBe(p);
+
+    // Moving the 2nd slide of C above V1 moves the whole C stanza before V1
+    const v1Idx1 = all(p).findIndex((s) => s.id === v1.slides[1]!.id);
+    const moved = moveSlide(p, c1.slides[1]!.id, 'sec', v1Idx1);
+    expect(unitLabels(moved)).toEqual(['welcome', 'Cx2', 'V1x2', 'V2x1', 'Bx1', 'Cx2', 'game']);
+    expect(orderText(songAt(moved, c1.slides[0]!.id)!.song)).toBe('C V1 V2 C');
+    // Words inside the moved stanza keep their exact order
+    expect(words(moved, 'C')).toEqual(['c a\nc b|c c\nc d', 'c a\nc b|c c\nc d']);
+  });
+
+  it('prevents non-song slides from landing inside a multi-slide stanza', () => {
+    const p = made();
+    const v1 = partNo(p, 'V1', 0);
+    const v1Idx0 = all(p).findIndex((s) => s.id === v1.slides[0]!.id);
+    // Moving welcome down onto V1's 1st slide snaps it past all of V1
+    const afterV1 = moveSlide(p, 'welcome', 'sec', v1Idx0);
+    expect(unitLabels(afterV1)).toEqual(['V1x2', 'welcome', 'Cx2', 'V2x1', 'Bx1', 'Cx2', 'game']);
+    // Moving game up onto the 2nd slide of the last C snaps it before all of that C
+    const c2 = partNo(p, 'C', 1);
+    const c2Idx1 = all(p).findIndex((s) => s.id === c2.slides[1]!.id);
+    const beforeC2 = moveSlide(p, 'game', 'sec', c2Idx1);
+    expect(unitLabels(beforeC2)).toEqual(['welcome', 'V1x2', 'Cx2', 'V2x1', 'Bx1', 'game', 'Cx2']);
+  });
+
+  it('shifts stanzas and surrounding slides by whole units, and disables shift at deck ends', () => {
+    const p = made();
+    const c1 = partNo(p, 'C', 0);
+    // Shift C1 up (from its 2nd slide) -> jumps over V1 (2 slides)
+    const up = shiftSlide(p, c1.slides[1]!.id, -1);
+    expect(unitLabels(up)).toEqual(['welcome', 'Cx2', 'V1x2', 'V2x1', 'Bx1', 'Cx2', 'game']);
+    // Shift welcome down -> jumps over all of V1
+    const down = shiftSlide(p, 'welcome', 1);
+    expect(unitLabels(down)).toEqual(['V1x2', 'welcome', 'Cx2', 'V2x1', 'Bx1', 'Cx2', 'game']);
+    // When V1 is at the very top, neither slide of V1 can shift up
+    expect(canShiftSlide(down, partNo(down, 'V1', 0).slides[0]!.id, -1)).toBe(false);
+    expect(canShiftSlide(down, partNo(down, 'V1', 0).slides[1]!.id, -1)).toBe(false);
+    expect(shiftSlide(down, partNo(down, 'V1', 0).slides[1]!.id, -1)).toBe(down);
+  });
+
+  it('keeps reflowed lines-per-slide stanzas locked during unit and multi-slide moves', () => {
+    const base = made();
+    const p = setSongLines(base, use(base), 1).p;
+    // Every 4-line section now has 4 slides; 2-line sections have 2 slides
+    expect(unitLabels(p)).toEqual(['welcome', 'V1x4', 'Cx4', 'V2x2', 'Bx2', 'Cx4', 'game']);
+    const c1 = partNo(p, 'C', 0);
+    const moved = moveSlideUnits(p, ['welcome', c1.slides[2]!.id], c1.slides[0]!.id, 'sec', 6);
+    expect(unitLabels(moved)).toEqual(['V1x4', 'V2x2', 'Bx2', 'Cx4', 'game', 'welcome', 'Cx4']);
+    // Multi-slide moveSlides also expands touched stanzas
+    const moved2 = moveSlides(p, ['welcome', c1.slides[2]!.id], 'welcome', 'sec', all(p).length - 1);
+    expect(unitLabels(moved2)).toEqual(['V1x4', 'V2x2', 'Bx2', 'Cx4', 'game', 'welcome', 'Cx4']);
+    // followSongs leaves the moved stanza and repeats intact
+    const followed = followSongs(p, moved, c1.slides[0]!.id);
+    expect(followed.synced).toBeUndefined();
+    expect(words(followed.p, 'C')).toEqual(['c a|c b|c c|c d', 'c a|c b|c c|c d']);
   });
 });

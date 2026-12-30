@@ -1370,13 +1370,6 @@ footer:has(> .look-note) {
   align-items: center;
   gap: 6px;
 }
-.song-bar .order {
-  flex: 1 1 200px;
-}
-.song-bar .order input {
-  flex: 1;
-  min-width: 80px;
-}
 .song-note {
   display: flex;
   align-items: center;
@@ -1632,6 +1625,15 @@ footer:has(> .look-note) {
 }
 .ed-slides.plain.grid .ed-sec-head {
   grid-column: 1 / -1;
+}
+.ed-slides.plain.grid .ed-stanza {
+  grid-column: 1 / -1;
+  padding: 8px 10px 10px;
+}
+.ed-slides.plain.grid .ed-stanza-slides {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px 10px;
 }
 
 /* The deck's layouts in place of its slides */
