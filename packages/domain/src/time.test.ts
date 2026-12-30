@@ -43,8 +43,28 @@ describe('time helpers', () => {
     );
   });
 
+  it('goes on to tomorrow, not the day after, for every hour of the day', () => {
+    const now = Date.UTC(2026, 11, 29, 23, 33, 18);
+    expect(nextTimeOfDay('19:30', 'UTC', now)).toBe(Date.UTC(2026, 11, 30, 19, 30));
+    for (let h = 0; h < 22; h++) {
+      const hhmm = `${String(h).padStart(2, '0')}:00`;
+      expect(nextTimeOfDay(hhmm, 'UTC', now), hhmm).toBe(Date.UTC(2026, 11, 30, h));
+    }
+    expect(nextTimeOfDay('23:33', 'UTC', now, { strictlyAfter: true })).toBe(Date.UTC(2026, 11, 30, 23, 33));
+  });
+
+  it('goes on to tomorrow evening across DST changes', () => {
+    // The night Berlin springs forward is an hour short, the one New York falls back an hour long.
+    const sat = zonedToMs('Europe/Berlin', 2026, 3, 28, 23, 30);
+    expect(nextTimeOfDay('19:30', 'Europe/Berlin', sat) - sat).toBe(19 * 3600_000);
+    const ny = zonedToMs('America/New_York', 2026, 10, 31, 23, 30);
+    expect(nextTimeOfDay('19:30', 'America/New_York', ny) - ny).toBe(21 * 3600_000);
+  });
+
   it('handles month boundaries', () => {
     const now = zonedToMs('UTC', 2026, 1, 31, 23, 0);
     expect(nextTimeOfDay('01:00', 'UTC', now) - now).toBe(2 * 3600_000);
+    const newYearsEve = Date.UTC(2026, 11, 31, 23, 0);
+    expect(nextTimeOfDay('19:30', 'UTC', newYearsEve)).toBe(Date.UTC(2027, 0, 1, 19, 30));
   });
 });

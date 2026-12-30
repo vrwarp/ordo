@@ -94,9 +94,9 @@ export function nextTimeOfDay(
   let at = zonedToMs(timeZone, p.year, p.month, p.day, hh, mm);
   const lead = opts.strictlyAfter ? (opts.minLeadMs ?? 60_000) : -60 * 60_000;
   if (at - nowMs < lead) {
-    // Tomorrow's civil date, computed via the zone so month and DST boundaries are respected.
-    const t = zonedParts(at + 36 * 3600_000, timeZone);
-    at = zonedToMs(timeZone, t.year, t.month, t.day, hh, mm);
+    // Tomorrow's civil date, never hours added to the instant: those can land two days on. Date.UTC inside
+    // zonedToMs carries a day past the end of the month.
+    at = zonedToMs(timeZone, p.year, p.month, p.day + 1, hh, mm);
   }
   return at;
 }
