@@ -89,6 +89,9 @@ export class MediaTransport {
   private musicOn = '';
   /** The music that a video made wait and that fades or has faded: no transport until it goes on. */
   private musicFaded = '';
+  /** The one sync that waits for a fade to end (`syncWhenFree`), and when it comes. */
+  private freeTimer?: ReturnType<typeof setTimeout>;
+  private freeAt = 0;
   private readonly d: MediaTransportDeps;
 
   constructor(deps: MediaTransportDeps) {
@@ -291,6 +294,27 @@ export class MediaTransport {
   }
 
   /**
+   * Sync again when a slot that is only fading out is free. Every sync that finds none asks for this, so there is one
+   * timer, the earliest: a timer for each would sync, find none and set more, twice as many each time. Slots the plans
+   * hold are not waited for: a change of plan syncs by itself.
+   */
+  private syncWhenFree(pair: SlotPair<SlotMirror>, protect: string[], now: number): void {
+    const fading = pair.slots.filter((s) => !protect.includes(s.key));
+    if (!fading.length) return;
+    const wait = Math.max(20, Math.min(...fading.map((s) => s.busyUntil)) - now + 10);
+    const at = performance.now() + wait;
+    if (this.freeTimer !== undefined) {
+      if (this.freeAt <= at) return;
+      clearTimeout(this.freeTimer);
+    }
+    this.freeAt = at;
+    this.freeTimer = setTimeout(() => {
+      this.freeTimer = undefined;
+      this.d.requestSync();
+    }, wait);
+  }
+
+  /**
    * Load a video into a slot of `pair` and, once its first frame is there, offer it to the renderer as
    * SRC_VIDEO content of `layer`. `render: false` (a clip playing inside its slide) never offers it: the
    * slide's scene draws the slot.
@@ -310,8 +334,7 @@ export class MediaTransport {
     const slot = pair.pick(key, protect, now);
     if (!slot) {
       // Both slots busy (one fading out): retry when the fade ends.
-      const wait = Math.min(...pair.slots.map((s) => s.busyUntil)) - now;
-      setTimeout(() => this.d.requestSync(), Math.max(20, wait + 10));
+      this.syncWhenFree(pair, protect, now);
       return;
     }
     const muted = !(pair === this.mdPair && this.d.config()?.output.audioMaster);
@@ -548,13 +571,12 @@ export class MediaTransport {
         continue;
       let slot = this.auPair.pick(d.key, protect, clock.now());
       if (!slot) {
-        const free = this.auPair.slots.filter((x) => !protect.includes(x.key));
         // What is live does not wait for the end of a fade; what is only armed does.
-        if (d === a) slot = free.sort((x, y) => x.busyUntil - y.busyUntil)[0];
-        else if (free.length) {
-          const wait = Math.min(...free.map((x) => x.busyUntil)) - clock.now();
-          setTimeout(() => this.d.requestSync(), Math.max(20, wait + 10));
-        }
+        if (d === a)
+          slot = this.auPair.slots
+            .filter((x) => !protect.includes(x.key))
+            .sort((x, y) => x.busyUntil - y.busyUntil)[0];
+        else this.syncWhenFree(this.auPair, protect, clock.now());
       }
       if (!slot) continue;
       this.d.arming.inflight.add(d.key);
