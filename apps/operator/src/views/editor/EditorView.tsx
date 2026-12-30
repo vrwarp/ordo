@@ -372,7 +372,7 @@ export function EditorView({
     return () => {
       window.removeEventListener('pointerdown', press, true);
       stopPaint();
-      useSlidePicks.setState({ ids: [] });
+      useSlidePicks.setState({ ids: [], anchor: undefined });
     };
   }, [app.decks]);
   const [deckTool, setDeckTool] = useState<DeckTool | undefined>();

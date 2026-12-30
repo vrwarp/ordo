@@ -124,8 +124,12 @@ function SlideItem(props: {
       : undefined;
 
   useEffect(() => {
-    if (props.selected && ref.current?.scrollIntoView) {
-      ref.current.scrollIntoView({ block: 'nearest' });
+    if (props.selected && ref.current) {
+      ref.current.scrollIntoView?.({ block: 'nearest' });
+      const active = document.activeElement;
+      if (active && active !== ref.current && active.closest?.('.ed-slide-card')) {
+        ref.current.focus({ preventScroll: true });
+      }
     }
   }, [props.selected, ref]);
 

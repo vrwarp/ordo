@@ -221,6 +221,14 @@ test('slides: several at once, side by side, and the deck’s own layouts', asyn
     const was = await ids();
     expect(was.length).toBeGreaterThan(4);
     await cards(page).nth(1).click();
+    await page.keyboard.press('Shift+ArrowDown');
+    await page.keyboard.press('Shift+ArrowDown');
+    await expect(page.locator('.ed-slide.picked, .ed-slide.sel')).toHaveCount(3);
+    await page.keyboard.press('Shift+ArrowUp');
+    await expect(page.locator('.ed-slide.picked, .ed-slide.sel')).toHaveCount(2);
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('.ed-slide.picked, .ed-slide.sel')).toHaveCount(1);
+    await cards(page).nth(1).click();
     await cards(page)
       .nth(2)
       .click({ modifiers: ['Shift'] });
