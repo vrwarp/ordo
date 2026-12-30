@@ -3,15 +3,19 @@ Run: pnpm mutate q148b -- npx vitest run apps/output/src/link-core.test.ts
 Expect: link-core\.test\.ts > .* > Q148: the next cue's live-drawn slide is armed until its picture is held, then released
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index c35b89b..04e9c7a 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -1415,8 +1415,6 @@ export class LinkCore {
+@@ -1200,13 +1200,6 @@
        // the picture if held, else this slide at once); once the picture is held it is released.
        if (ap && ap.key !== lp.key && !(name === 'slide' && armedPicHeld))
          this.ensureContent(name, ap, armed!, state, 'armed');
--      else if (ap && ap.key !== lp.key && name === 'slide' && this.inflightRole.get(ap.key) === 'armed')
+-      else if (
+-        ap &&
+-        ap.key !== lp.key &&
+-        name === 'slide' &&
+-        this.arming.inflightRole.get(ap.key) === 'armed'
+-      )
 -        this.releaseJob(ap.key);
      }
-     this.syncVideos(live, armed);
-     this.syncAudio(live, armed, state);
+     this.media.syncVideos(live, armed);
+     this.media.syncAudio(live, armed, state);

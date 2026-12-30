@@ -5,7 +5,7 @@ Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -2923,7 +2923,6 @@ export class LinkCore {
+@@ -1623,7 +1623,6 @@
          this.pictures?.onSlice(m);
          return;
        case 'pong':

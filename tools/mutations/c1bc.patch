@@ -2,13 +2,13 @@ c1bc: far picture downloads never wait for live work. Red: apps/output/src/link-
 Run: pnpm mutate c1bc -- npx vitest run apps/output/src/link-core.test.ts
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > a far picture download waits while a live job draws; media do not
 
-diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
---- a/apps/output/src/link-core.ts
-+++ b/apps/output/src/link-core.ts
-@@ -2226,7 +2226,7 @@
-     const waitingSince = monoNow();
-     const q = () =>
-       quietWait({ now: monoNow(), waitingSince, lastGoAt: this.lastGoAt, liveBusy: this.liveBusy() });
+diff --git a/apps/output/src/link/file-cache.ts b/apps/output/src/link/file-cache.ts
+--- a/apps/output/src/link/file-cache.ts
++++ b/apps/output/src/link/file-cache.ts
+@@ -165,7 +165,7 @@
+         lastGoAt: this.lastGoAt,
+         liveBusy: this.d.arming.liveBusy(),
+       });
 -    if (q() <= 0) return undefined;
 +    if (q() <= 0 || q() > 0) return undefined;
      this.fillYields++;

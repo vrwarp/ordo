@@ -2,11 +2,10 @@ pz1: the link's no-frame check judges across a pause of the page (no gap guard):
 Run: pnpm mutate pz1 -- npx vitest run apps/output/src/link-core.test.ts
 Expect: apps/output/src/link-core\.test\.ts > link worker core > Answers13 \(arm M reload, never flipped\): a pause of the whole page is not a stuck renderer; the check judges again from the resume
 
-diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index bac6a8c..ae58c92 100644
---- a/apps/output/src/link-core.ts
-+++ b/apps/output/src/link-core.ts
-@@ -3168,7 +3168,7 @@ export class LinkCore {
+diff --git a/apps/output/src/link/render-watch.ts b/apps/output/src/link/render-watch.ts
+--- a/apps/output/src/link/render-watch.ts
++++ b/apps/output/src/link/render-watch.ts
+@@ -75,7 +75,7 @@
      const now = Date.now();
      const gap = this.renderCheckAt < 0 ? 0 : now - this.renderCheckAt;
      this.renderCheckAt = now;

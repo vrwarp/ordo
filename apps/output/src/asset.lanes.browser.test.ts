@@ -26,7 +26,7 @@ import { findChromium } from '../../../tools/find-chromium.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../..');
-/** The link sends each props job this long before its second (link-core.ts PROPS_LEAD_MS). */
+/** The link sends each props job this long before its second (link/props-layer.ts PROPS_LEAD_MS). */
 const PROPS_LEAD_MS = 150;
 const FRAME_MS = 1000 / 60;
 

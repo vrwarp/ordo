@@ -5,12 +5,12 @@ Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 test-mode pro
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -846,8 +846,6 @@
-     for (const s of this.slots) if (s.waiter) this.inflight.add(s.waiter.key);
+@@ -863,8 +863,6 @@
+     for (const s of this.media.slots) if (s.waiter) this.arming.inflight.add(s.waiter.key);
      if (renderChanged) {
        // The new render worker's ring is empty: it never answers an ask the old one had.
 -      for (const id of this.ringAsks.splice(0))
 -        this.post({ t: 'probe', id, error: 'render worker restarted' });
-       this.held = [];
-       this.heldSet.clear();
-       this.delivered.clear();
+       this.arming.renderReplaced();
+       this.flips.renderReplaced();
+       this.clearSent = '';

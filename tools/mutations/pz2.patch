@@ -2,11 +2,10 @@ pz2: after a pause the no-frame check counts a silent render worker's silence fr
 Run: pnpm mutate pz2 -- npx vitest run apps/output/src/link-core.test.ts
 Expect: apps/output/src/link-core\.test\.ts > link worker core > Answers13 \(arm M reload, never flipped\): a pause of the whole page is not a stuck renderer; the check judges again from the resume
 
-diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index bac6a8c..66c9c64 100644
---- a/apps/output/src/link-core.ts
-+++ b/apps/output/src/link-core.ts
-@@ -3195,7 +3195,7 @@ export class LinkCore {
+diff --git a/apps/output/src/link/render-watch.ts b/apps/output/src/link/render-watch.ts
+--- a/apps/output/src/link/render-watch.ts
++++ b/apps/output/src/link/render-watch.ts
+@@ -107,7 +107,7 @@
      // its last heartbeat, about when this check would. A restart from here raced that one and counted a crash
      // as a stall, so a second crash within STALL_RELOAD_WINDOW_MS reloaded the window (chaos-output e2e under
      // load). Wait for the supervisor; act only once its restart is overdue.
