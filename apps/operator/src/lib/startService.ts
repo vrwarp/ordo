@@ -228,20 +228,32 @@ export function stillLive(
 
 /** How long Go live waits for a page that was just opened to reach the hub. */
 const CONNECT_WAIT_MS = 5000;
+/**
+ * How long after a connection was lost Go live still waits for it. The first try to connect again is half a second after
+ * the loss, so most losses are over within this time.
+ */
+const RECONNECT_WAIT_MS = 2000;
 
 /**
  * A page that was just opened has no connection yet, which does not say that the hub is away: Go live waits for it, and
- * does not ask about going live without the hub. Nothing is waited for once it is known, by a lost connection or by the
- * sign-in, that the hub is not there.
+ * does not ask about going live without the hub. A connection lost a moment ago is waited for as well: it is usually
+ * back before the question could be read. Nothing is waited for once it is known, by a connection that stays away or by
+ * the sign-in, that the hub is not there.
  */
-async function firstConnection(): Promise<void> {
+async function connection(): Promise<void> {
+  const { everConnected, hubLostAt } = useLive.getState();
+  const wait = !everConnected
+    ? CONNECT_WAIT_MS
+    : hubLostAt === undefined
+      ? 0
+      : Math.min(RECONNECT_WAIT_MS, hubLostAt + RECONNECT_WAIT_MS - Date.now());
   const connecting = () => {
-    const { hubConnected, everConnected, hubRefused } = useLive.getState();
+    const { hubConnected, hubRefused } = useLive.getState();
     const { status } = useSession.getState();
-    return !hubConnected && !everConnected && !hubRefused && status !== 'offline' && status !== 'error';
+    return !hubConnected && !hubRefused && status !== 'offline' && status !== 'error';
   };
-  if (demoWithoutHub() || !connecting()) return;
-  toast('Connecting to the hub…', 'info', CONNECT_WAIT_MS);
+  if (demoWithoutHub() || wait <= 0 || !connecting()) return;
+  toast('Connecting to the hub…', 'info', wait);
   await new Promise<void>((done) => {
     const over = () => {
       clearTimeout(t);
@@ -251,7 +263,7 @@ async function firstConnection(): Promise<void> {
     const off = useLive.subscribe(() => {
       if (!connecting()) over();
     });
-    const t = setTimeout(over, CONNECT_WAIT_MS);
+    const t = setTimeout(over, wait);
   });
 }
 
@@ -294,7 +306,7 @@ export async function startService(
     }
   }
 
-  await firstConnection();
+  await connection();
   const asksHub = useLive.getState().hubConnected && !demoWithoutHub();
   // Asked while the question before it is answered: a silent hub holds Go live up once, not twice.
   const drafts = asksHub ? soon(askPlaylistDrafts(playlistId), undefined) : undefined;
@@ -304,6 +316,8 @@ export async function startService(
 
   if (!(await agreeToShare())) return false;
 
+  // It may have gone while the questions were asked.
+  if (asksHub) await connection();
   const s = useLive.getState();
   // The GitHub Pages demo without its VM hub: every service runs in the browser, without asking.
   if (demoWithoutHub()) {

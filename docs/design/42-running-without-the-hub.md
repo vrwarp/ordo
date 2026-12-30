@@ -141,6 +141,7 @@ devices join at the retreat, more than two iPads, or decks that only LibreOffice
 | J1          | `venue-ready` T3.1 to T3.4                                                  |
 | J2, J9, J10 | `venue-laptop` T2.1 to T2.7                                                 |
 | J3, J11     | `venue-services` T1.5 to T1.12                                              |
+| J3          | `venue-golive`: the connection goes for a moment as Go live is pressed      |
 | J4, J5      | `venue-content` T5.1 to T5.8, `venue-files` T10.1, T10.2, `pages-demo` T4.3 |
 | J6          | `venue-spare` T6.1, T6.2                                                    |
 | J7, J8      | `venue-running` T7.1 to T8.2                                                |

@@ -19,6 +19,7 @@ describe('Go live while Booth still connects', () => {
       hubConnected: false,
       everConnected: false,
       hubRefused: undefined,
+      hubLostAt: undefined,
       localGoLive: undefined,
     });
   });
@@ -43,9 +44,36 @@ describe('Go live while Booth still connects', () => {
     expect(goLive).not.toHaveBeenCalled();
   });
 
+  it('waits for a connection lost a moment ago, and asks nothing when it is back', async () => {
+    useLive.setState({ everConnected: true, hubLostAt: Date.now() - 100 });
+    const started = startService('p1');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(useLive.getState().localGoLive).toBeUndefined();
+    useLive.setState({ hubConnected: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await started).toBe(true);
+    expect(goLive).toHaveBeenCalledExactlyOnceWith('p1');
+    expect(useLive.getState().localGoLive).toBeUndefined();
+  });
+
+  it('asks two seconds after the loss when it stays away', async () => {
+    useLive.setState({ everConnected: true, hubLostAt: Date.now() - 500 });
+    const started = startService('p1');
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(useLive.getState().localGoLive).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await started).toBe(true);
+    expect(useLive.getState().localGoLive).toBe('p1');
+    expect(goLive).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['the sign-in found no hub', () => useSession.setState({ status: 'offline' })],
     ['the hub was there and is gone', () => useLive.setState({ everConnected: true })],
+    [
+      'the hub has been gone for a while',
+      () => useLive.setState({ everConnected: true, hubLostAt: Date.now() - 3000 }),
+    ],
   ])('asks at once when %s', async (_why, set) => {
     set();
     await startService('p1');

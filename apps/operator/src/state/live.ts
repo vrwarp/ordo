@@ -22,6 +22,8 @@ export type LiveStore = {
   stateKnown: boolean;
   /** Ever connected since load (distinguishes "connecting" from "lost"). */
   everConnected: boolean;
+  /** When the connection to the hub was last lost (this computer's clock); undefined: never since the page loaded. */
+  hubLostAt?: number;
   /** The hub refused this operator's session (review item 5): the outputs stay on the hub; sign in. */
   hubRefused?: 'unauthorized' | 'forbidden';
   pending: number;

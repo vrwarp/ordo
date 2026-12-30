@@ -713,6 +713,18 @@ describe('Go live prepared beside the running service (design/29 M8, W41)', () =
     expect(goLives).toEqual(['pl2']);
   });
 
+  it('waits for a connection that went while the hub prepared, and sends the goLive when it is back', async () => {
+    hubPrepare([404]);
+    const { e, goLives } = await connected(initialState());
+    const hub = e.hub as unknown as { connected: boolean };
+    e.handle({ t: 'call', aid: 'g1', name: 'goLive', args: ['pl2'] });
+    hub.connected = false;
+    await new Promise((r) => setTimeout(r, 300));
+    expect(goLives).toEqual([]);
+    hub.connected = true;
+    await vi.waitFor(() => expect(goLives).toEqual(['pl2']), { timeout: 2000 });
+  });
+
   it('End service while preparing sends no goLive', async () => {
     hubPrepare([
       { state: 'preparing', pct: 5 },
