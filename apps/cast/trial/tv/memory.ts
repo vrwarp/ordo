@@ -127,9 +127,9 @@ const clock = (minutes: number) =>
  * until it is stopped, with a line every ten minutes. `slides`: without the videos; `videos`: nothing else, to tell which
  * of them a TV dies of. A Chromecast Ultra ended twice within the five slides that have a photo of twelve megapixels:
  * `small` has none of those, as in ordo itself, and `large` has one every four slides.
- * `freed` is `small` with photos that the browser keeps no copy of, as ordo itself has them.
+ * `freed` is `small` with photos that the browser keeps no copy of, as ordo itself has them; `words` has no photos.
  */
-export type Endless = 'all' | 'slides' | 'videos' | 'small' | 'large' | 'freed';
+export type Endless = 'all' | 'slides' | 'videos' | 'small' | 'large' | 'freed' | 'words';
 export async function longDeck(t: Tools, endless?: Endless): Promise<void> {
   limit(unitCache, LIMITS.units);
   limit(spriteCache, LIMITS.sprites);
@@ -189,7 +189,9 @@ export async function longDeck(t: Tools, endless?: Endless): Promise<void> {
   const minutes = () => (performance.now() - started) / t.minute;
   const make = async (i: number): Promise<ImageBitmap> => {
     // Of twelve: six photos, three songs, two tables, a heavy one. Words differ from slide to slide.
-    const kind = [1, 0, 1, 2, 1, 0, 1, 3, 1, 0, 1, 2][i % 12]!;
+    const kind = (endless === 'words' ? [0, 2, 0, 3] : [1, 0, 1, 2, 1, 0, 1, 3, 1, 0, 1, 2])[
+      i % (endless === 'words' ? 4 : 12)
+    ]!;
     const s = JSON.parse(JSON.stringify(SLIDES[kind]!.slide)) as Slide;
     for (const o of s.objects) if (o.type === 'text' && !o.runs) o.text = `${i + 1}. ${o.text}`;
     // The camera's own twelve megapixels, now and then.

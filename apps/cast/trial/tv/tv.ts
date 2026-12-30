@@ -220,6 +220,7 @@ async function memory(what: string): Promise<void> {
       small: 'small',
       large: 'large',
       freed: 'freed',
+      words: 'words',
     } as const
   )[what];
   if (endless) return step(`An endless deck (${endless})`, () => longDeck(tools, endless));

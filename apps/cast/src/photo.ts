@@ -2,7 +2,8 @@
  * A decoded photo, taken out of the browser's own keeping (design/46 §7). Where the graphics chip draws, Chrome 90 keeps
  * a copy of every decoded picture that was drawn in graphics memory, after `close` too: with forty photos 260 MB in a
  * desktop Chrome, which a Chromecast has not. What WebGL draws is not kept, so a photo goes through it once and is from
- * then on like a slide drawn here: closed is gone.
+ * then on like a slide drawn here: closed is gone. It leaves over a plain canvas: a picture taken from the WebGL canvas
+ * itself keeps that canvas's own buffers alive, as large as the photo, four of them beside three photos.
  */
 type Through = (photo: ImageBitmap) => ImageBitmap;
 
@@ -10,6 +11,17 @@ const POINTS =
   'attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x,1.-a.y);gl_Position=vec4(a*2.-1.,0,1);}';
 const COLOURS =
   'precision highp float;varying vec2 v;uniform sampler2D t;void main(){gl_FragColor=texture2D(t,v);}';
+
+function copied(c: OffscreenCanvas): ImageBitmap {
+  const to = new OffscreenCanvas(c.width, c.height);
+  const g = to.getContext('2d');
+  if (!g) throw new Error('no canvas for a photo');
+  g.drawImage(c, 0, 0);
+  const b = to.transferToImageBitmap();
+  // Let go at once, not when the browser gets to it.
+  to.width = 0;
+  return b;
+}
 
 function make(): Through | undefined {
   const c = new OffscreenCanvas(1, 1);
@@ -57,9 +69,11 @@ function make(): Through | undefined {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.deleteTexture(texture);
     // A chip that could not: the photo as it is.
-    const out = gl.getError() === gl.NO_ERROR && !gl.isContextLost() ? c.transferToImageBitmap() : undefined;
+    const out = gl.getError() === gl.NO_ERROR && !gl.isContextLost() ? copied(c) : undefined;
     c.width = c.height = 1;
     if (!out) return photo;
+    // What was deleted goes when the commands do.
+    gl.flush();
     photo.close();
     return out;
   };
