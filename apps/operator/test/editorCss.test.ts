@@ -6,6 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { stylesCss } from './stylesCss.test-util.ts';
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
@@ -20,7 +21,7 @@ describe('the editor tools CSS (EP-3)', () => {
     expect(read('../src/views/editor/EditorView.tsx')).not.toContain('editorTools.css');
   });
   it('the tools’ rules moved out of styles.css', () => {
-    const styles = read('../src/styles.css');
+    const styles = stylesCss();
     const tools = read('../src/views/editor/editorTools.css');
     for (const sel of ['.ins-pop', '.look-tile', '.chart-section', '.fold-group', '.bend-note'])
       expect(styles.includes(`${sel} {`) || styles.includes(`${sel},`), sel).toBe(false);
@@ -35,7 +36,7 @@ describe('the editor tools CSS (EP-3)', () => {
 
 describe("a deck's songs in the editor", () => {
   it('are styled in the sheet Booth loads too, not only in Decks’', () => {
-    const styles = read('../src/styles.css');
+    const styles = stylesCss();
     for (const sel of [
       '.ed-song-tag',
       '.ed-slide-card.changing .ed-slide-thumb-wrap',

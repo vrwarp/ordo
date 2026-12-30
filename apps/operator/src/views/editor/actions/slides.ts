@@ -1,0 +1,137 @@
+/** Slides and the deck: find and replace, backgrounds, countdowns, similar boxes. */
+import { change, selectObjects, selectSlide, useEditor } from '../editorStore.ts';
+import { useLibrary } from '../../../state/library.ts';
+import {
+  applyStyleToSimilar,
+  type BackgroundMedia,
+  type BackgroundScope,
+  clearSlideBackground,
+  type FindOptions,
+  findReplace,
+  hideSlide,
+  MAX_SECTION_SLIDES,
+  newSlideLike,
+  replaceBackground,
+  putCountdown,
+  removeCountdown,
+  replaceBackgroundOf,
+  useAsBackground,
+  withSlide,
+} from '../ops/index.ts';
+import { tools018Of } from '../editorTools018.ts';
+import { showObjects, showPicture } from '../../../lib/pptxImport.ts';
+import { toast } from '../../../state/toasts.ts';
+import type { LockTools } from './locks.ts';
+import { openSlide } from './target.ts';
+
+// ---- F: the PowerPoint card ---------------------------------------------------------------------------
+
+/**
+ * 'Show the PowerPoint picture' / 'Show the objects instead' (`Slide.pptx.show`; the picture
+ * must exist, `refMediaId`). The re-import and the reference pictures are hub jobs (`pptxJobs.ts`).
+ */
+export function setSlideShows(slideId: string, what: 'picture' | 'objects'): void {
+  change((p) => withSlide(p, slideId, what === 'picture' ? showPicture : showObjects));
+}
+
+// ---- E: slide and presentation ops -------------------------------------------------------------------
+
+/** Find and replace across the presentation; how many matches were replaced. */
+export function findAndReplace(
+  find: string,
+  repl: string,
+  opts: FindOptions = {},
+  tools: LockTools = tools018Of(),
+): number {
+  let replaced = 0;
+  change(
+    (p) => {
+      const r = findReplace(p, find, repl, opts, tools);
+      replaced = r.replaced;
+      return r.p;
+    },
+    { tools },
+  );
+  return replaced;
+}
+
+export function setSlideHidden(slideId: string, hidden: boolean): void {
+  change((p) => hideSlide(p, slideId, hidden));
+}
+
+/** 'Replace background…' on a slide, on it alone or on every slide using the same picture. */
+export function replaceBackgroundWith(
+  slideId: string,
+  media: BackgroundMedia,
+  scope: BackgroundScope,
+  tools: LockTools = tools018Of(),
+): void {
+  change((p) => replaceBackground(p, slideId, media, scope), { lockExempt: 'background', tools });
+}
+
+/** The slide's own background removed ('None', or 'Use the default' when the presentation has one). */
+export function removeSlideBackground(slideId: string, tools: LockTools = tools018Of()): void {
+  change((p) => clearSlideBackground(p, slideId), { lockExempt: 'background', tools });
+}
+
+const mediaOf = (id: string) => useLibrary.getState().data.media.find((m) => m.id === id);
+
+/** A drawn countdown on the slide (design/38), in one undo step. */
+export function putCountdownOn(slideId: string, mediaId: string, tools: LockTools = tools018Of()): void {
+  change((p) => putCountdown(p, slideId, mediaId, (id) => !!mediaOf(id)?.countdown), {
+    lockExempt: 'background',
+    tools,
+  });
+}
+
+/** The countdown off the slide again; the background from before it returns. */
+export function removeCountdownFrom(slideId: string, tools: LockTools = tools018Of()): void {
+  change((p) => removeCountdown(p, slideId, (id) => !!mediaOf(id)), { lockExempt: 'background', tools });
+}
+
+/** The Presentation panel's 'Replace on all slides…': picture `old` (or no picture) replaced everywhere. */
+export function replaceDeckBackground(
+  old: string | undefined,
+  media: BackgroundMedia,
+  tools: LockTools = tools018Of(),
+): void {
+  change((p) => replaceBackgroundOf(p, old, media), { lockExempt: 'background', tools });
+}
+
+/** 'Apply to similar boxes'; how many boxes changed. */
+export function applyToSimilar(objectId: string): number {
+  const slideId = openSlide();
+  if (!slideId) return 0;
+  let changed = 0;
+  change((p) => {
+    const r = applyStyleToSimilar(p, slideId, objectId);
+    changed = r.changed;
+    return r.p;
+  });
+  return changed;
+}
+
+/** 'New slide like this'; the new slide is opened. */
+export function addSlideLike(slideId: string): void {
+  let id: string | undefined;
+  let full = false;
+  change((p) => {
+    const r = newSlideLike(p, slideId);
+    id = r.id;
+    full = !!r.full;
+    return r.p;
+  });
+  if (id) selectSlide(id);
+  else if (full)
+    toast(`A section holds at most ${MAX_SECTION_SLIDES} slides: the new slide was not added.`, 'warn');
+}
+
+/** 'Use as background' for a full-slide picture of the open slide; the picture, now gone, is deselected. */
+export function pictureToBackground(objectId: string, tools: LockTools = tools018Of()): void {
+  const slideId = openSlide();
+  if (!slideId) return;
+  const before = useEditor.getState().draft;
+  change((p) => useAsBackground(p, slideId, objectId), { lockExempt: 'background', tools });
+  const s = useEditor.getState();
+  if (s.draft !== before) selectObjects(s.objectIds.filter((id) => id !== objectId));
+}

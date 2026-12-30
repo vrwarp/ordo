@@ -1,0 +1,112 @@
+/* Touch sizes of the canvas-first editor. */
+/* Touch sizes for the canvas-first editor's controls (design/15 "Touch", e2e/ipad/touch-targets.spec.ts): these class rules come after
+   the 44 px rule of the touch block above and beat it on specificity, so a touch device gets them back here.
+   The mouse layout keeps its compact sizes. */
+@media (pointer: coarse) {
+  .paint-mode-tab,
+  .ed-lens-pill,
+  .song-arr-jump,
+  .song-arr-rm {
+    min-height: 44px;
+  }
+  .ed-lens-pill {
+    padding: 2px 14px;
+  }
+  .song-arr-jump {
+    padding: 2px 12px;
+  }
+  .song-arr-rm {
+    min-width: 44px;
+  }
+  /* The selected slide card's actions: full-size buttons, wrapping in the narrow slide list. */
+  /* The compact desktop controls the docked panel and the picker share, 44 px tall here. */
+  .editor button.ed-saved-pill,
+  .ed-save-rev-group button,
+  .ed-mode-switch > button.small,
+  .ed-seg-bar button.small,
+  .ed-align-bar button.small,
+  .paint-angle-chip,
+  button.paint-icon-btn,
+  button.prop-toggle-btn,
+  .ed-notes-dock.collapsed,
+  .ed-notes-collapsed-trigger,
+  .ed-ms-canvas-btn {
+    min-height: 44px;
+  }
+  /* No hover on a touch screen: the section's move and delete buttons are always shown. */
+  /* And 44 px wide: the icon buttons (B, I, U, the aligns, the steppers, ✕) and the narrow number fields.
+     The named exceptions of e2e/ipad/touch-targets.spec.ts keep their size. The paint picker's fields sit
+     in boxed labels (a tap anywhere on the box focuses the field): the box is the 44 px target there. */
+  .editor
+    :is(
+      button,
+      select,
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"])
+    ):not(.color-pill-chip):not(.color-swatch-btn):not(.grad-ramp-pin),
+  .color-popover button:not(.color-swatch-btn):not(.grad-ramp-pin),
+  .color-popover .color-pct-box,
+  .color-popover .paint-angle-input {
+    min-width: 44px;
+  }
+  .color-popover .color-pct-box,
+  .color-popover .paint-angle-input {
+    min-height: 44px;
+  }
+  /* The angle chips and field go under 'Gradient' when they do not fit beside it; the stop bar's
+     + and × go to a second line, at the right, so its hex and % fields keep room for 16 px text. */
+  .paint-grad-section > .row:first-child,
+  .paint-stop-bar {
+    flex-wrap: wrap;
+  }
+  .paint-stop-hex-wrap {
+    flex: 1 1 110px;
+  }
+  .paint-stop-pct {
+    width: auto;
+  }
+  .paint-stop-bar > button.paint-icon-btn:first-of-type {
+    margin-left: auto;
+  }
+  /* A section's name field keeps room to read; its move and delete buttons go to a second line. */
+  .ed-sec-head {
+    flex-wrap: wrap;
+  }
+  .ed-sec-head input {
+    flex: 1 1 64px;
+    min-width: 64px;
+  }
+  .ed-sec-head > .row {
+    margin-left: auto;
+  }
+}
+
+/* The top bar's Panels menu button looks like the drawer triggers it stands for (after every button rule). */
+.ed-panels-menu .menu > button {
+  min-height: 26px;
+  border: 0;
+  border-radius: 6px;
+  padding: 2px 9px;
+  font-size: 12px;
+  background: transparent;
+}
+.ed-panels-menu .menu > button.on {
+  background: #1e3a8a;
+}
+
+/* A dialog takes the focus when it opens (components/Dialog.tsx): no ring around the whole box. */
+.dialog:focus {
+  outline: none;
+}
+
+/*
+ * The Table section's cell format row (views/editor/TableTools.tsx: the floating bar's text controls in the
+ * Object panel): 44 px targets under a finger, over the bar's compact sizes (so last in the file).
+ */
+@media (pointer: coarse) {
+  .ed-cell-format .row button,
+  .ed-cell-format .row select,
+  .ed-cell-format .stepper-box button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

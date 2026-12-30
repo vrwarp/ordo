@@ -1,0 +1,554 @@
+/* The demo, the theme designer, and colors. */
+/* The GitHub Pages demo (apps/demo). */
+
+/* Lyric Theme Designer (Canva/Figma inspired modern typography workspace) */
+.segmented-bar {
+  display: flex;
+  background: var(--bg3);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 2px;
+}
+.segmented-bar button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg2);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.segmented-bar button:hover:not(.active) {
+  background: var(--bg4);
+  color: var(--fg);
+}
+.segmented-bar button.active {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+/* Two bars of three 44 px buttons side by side: exactly the panel's width. */
+@media (pointer: coarse) {
+  .props .segmented-bar.grow {
+    padding: 1px;
+    gap: 0;
+  }
+}
+.stepper-box {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg3);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.stepper-box button {
+  background: transparent;
+  border: 0;
+  color: var(--fg);
+  padding: 6px 12px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.stepper-box button:hover {
+  background: var(--bg4);
+}
+.stepper-box input {
+  width: 56px;
+  text-align: center;
+  background: transparent;
+  border: 0;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+}
+.contrast-card-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 6px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg3);
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: center;
+}
+.contrast-card-btn:hover {
+  background: var(--bg4);
+  border-color: var(--fg3);
+}
+.contrast-card-btn.active {
+  background: rgba(59, 130, 246, 0.12);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* Unified Color Pill & Popover (Proposal A) */
+.color-checkerboard {
+  background-color: #1e2430;
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.14) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.14) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.14) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.14) 75%);
+  background-size: 8px 8px;
+  background-position:
+    0 0,
+    0 4px,
+    4px -4px,
+    -4px 0;
+}
+.color-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 3px 6px 3px 3px;
+  min-width: 0;
+  max-width: 100%;
+}
+.color-pill:focus-within {
+  border-color: var(--accent);
+}
+.color-pill.disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.color-pill-chip {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.color-pill-fill {
+  position: absolute;
+  inset: 0;
+}
+input.color-pill-hex {
+  width: 66px;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+  outline: none;
+}
+input.color-pill-hex:focus {
+  outline: none;
+}
+.color-pill-alpha {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-left: 1px solid var(--line);
+  padding-left: 6px;
+  flex-shrink: 0;
+}
+.color-pill-alpha input {
+  width: 34px;
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+  text-align: right;
+  outline: none;
+  -moz-appearance: textfield;
+}
+.color-pill-alpha input:focus {
+  outline: none;
+}
+.color-pill-alpha input::-webkit-outer-spin-button,
+.color-pill-alpha input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.color-popover {
+  position: fixed;
+  z-index: 2000;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.color-sv {
+  position: relative;
+  height: 132px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
+  cursor: crosshair;
+  overflow: hidden;
+  touch-action: none;
+}
+.color-sv-thumb {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+.color-slider-track {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+.color-hue-track {
+  background: linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%);
+}
+.color-alpha-grad {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+input[type="range"].color-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+  z-index: 2;
+  border: 0;
+}
+input[type="range"].color-range:focus {
+  outline: none;
+}
+/* The picker's bare sliders and fields: the ring every other field has, on the box that is drawn. */
+.color-slider-track:has(input:focus-visible),
+.color-pct-box:focus-within,
+.paint-angle-input:focus-within,
+.paint-stop-hex-wrap:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+input[type="range"].color-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #0f172a;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+input.color-hex-box {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+}
+.color-pct-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 12px;
+}
+.color-pct-box input {
+  width: 46px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+  text-align: right;
+  outline: none;
+}
+.color-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 5px;
+}
+.color-swatch-btn {
+  position: relative;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+  cursor: pointer;
+}
+.color-swatch-fill {
+  position: absolute;
+  inset: 0;
+}
+
+/* The gradient's ramp */
+.grad-ramp-wrap {
+  position: relative;
+  padding: 2px 0 4px;
+}
+.grad-ramp-bar {
+  position: relative;
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  cursor: copy;
+}
+.grad-ramp-fill {
+  position: absolute;
+  inset: 0;
+}
+.grad-ramp-pins {
+  position: relative;
+  height: 16px;
+  margin-top: 4px;
+}
+.grad-ramp-pin {
+  position: absolute;
+  top: 0;
+  margin-left: -8px;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #e2e8f0;
+  cursor: grab;
+  touch-action: none;
+}
+.grad-ramp-pin.active {
+  border-color: var(--accent);
+  transform: scale(1.15);
+  z-index: 2;
+}
+
+@media (pointer: coarse) {
+  .color-pill-chip {
+    width: 32px;
+    height: 32px;
+    overflow: visible;
+  }
+  .color-pill-fill {
+    border-radius: inherit;
+  }
+  /* The chip stays small; the finger gets 44 px. */
+  .color-pill-chip::after {
+    content: "";
+    position: absolute;
+    inset: -7px;
+  }
+  .color-swatch-grid {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  }
+  .color-swatch-btn {
+    height: 44px;
+  }
+}
+
+button.ed-saved-pill {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--fg3);
+  border-radius: 4px;
+  padding: 4px 8px;
+  min-height: 28px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: default;
+}
+.ed-zoom-select {
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+.look-preview-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--line);
+}
+.look-key-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(34, 197, 94, 0.16);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  color: #86efac;
+}
+/* In the tray of screens the names stand in one line, and so do the pictures: the switch lies on its picture. */
+.ed-looks .look-preview {
+  position: relative;
+}
+.ed-looks .look-key-badge {
+  position: absolute;
+  top: 34px;
+  right: 6px;
+  min-height: 20px;
+}
+@media (pointer: coarse) {
+  .ed-looks .look-key-badge {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+.look-key-badge[aria-pressed="true"] {
+  background: rgb(34, 197, 94);
+  color: #052e16;
+}
+.ed-align-bar {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 2px;
+  margin-bottom: 8px;
+}
+.ed-align-bar button.small {
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  justify-content: center;
+}
+.ed-align-bar button.small:hover:not(:disabled) {
+  background: var(--bg3);
+}
+.ed-box-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 8px;
+}
+.theme-placement .ed-box-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ed-box-grid input {
+  width: 100%;
+  min-width: 0;
+}
+.ed-seg-bar {
+  display: inline-flex;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+.ed-seg-bar button.small {
+  flex: 1;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--fg3);
+  justify-content: center;
+}
+.ed-seg-bar button.small.on {
+  background: var(--accent);
+  color: #ffffff;
+}
+.generated-scenes {
+  gap: 18px;
+  max-height: min(560px, 62vh);
+  padding-right: 4px;
+  overflow: auto;
+}
+.generated-scenes h4 {
+  margin: 0;
+}
+.generated-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+.generated-grid button.thumb {
+  display: block;
+  width: 100%;
+  padding: 0;
+  min-height: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.generated-grid .img {
+  position: relative;
+  background-repeat: no-repeat;
+}
+.generated-grid .img.plus::after {
+  content: "+";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  font-size: 34px;
+  font-weight: 300;
+  color: #fff;
+}
+.generated-grid.small {
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+/* Laid out in full, so that the option in use can be scrolled into sight. */
+.generated-grid.small .thumb {
+  content-visibility: visible;
+}
+.generated-grid.small .thumb.selected {
+  outline: 2px solid var(--accent);
+}
+.generated-grid.small .img:not([style]) {
+  background: linear-gradient(to top right, transparent 49.4%, var(--grey) 49.6% 50.4%, transparent 50.6%)
+    var(--bg);
+}

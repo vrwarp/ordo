@@ -1,0 +1,126 @@
+/* The editor: its parts common to a mouse and a finger. */
+/* ---- editor ---- */
+.app-route-edit .page {
+  overflow: hidden;
+}
+.editor {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 320px;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  /* clip, not hidden: focusing a control near an edge must never scroll the whole editor sideways. */
+  overflow: clip;
+}
+.editor > .toolbar {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg2);
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.editor > .ed-reflow,
+.editor > .ed-ms-studio {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.editor > .toolbar > .ellipsis {
+  flex: 0 1 auto;
+  min-width: 40px;
+  max-width: 260px;
+}
+.editor > .toolbar > .spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.editor .stagewrap {
+  /* The docked Find card is placed in it. */
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #0a0b0d;
+}
+.editor .canvasbox {
+  position: relative;
+  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+.editor .props {
+  overflow: auto;
+  border-left: 1px solid var(--line);
+  padding: 10px;
+}
+.props section:where(:not(.card)) {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0 12px;
+}
+.ed-slide {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 2px solid transparent;
+}
+.ed-slide.sel {
+  border-color: var(--accent);
+}
+.ed-sec-head {
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+.ed-sec-head input {
+  min-width: 0;
+  width: 0;
+  flex: 1 1 0;
+  font-size: 12px;
+}
+/* A song's Title slide at the top of the list: it stands where a slide does, and is not one to select. */
+button.ed-title-card {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-start;
+  height: auto;
+  padding: 6px;
+}
+.ed-title-card img,
+.ed-title-card .ph,
+.ed-slide img,
+.ed-slide .ph {
+  width: 120px;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.override-mark {
+  color: var(--amber);
+  font-size: 11px;
+}
+.override-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--amber);
+  vertical-align: middle;
+}

@@ -5,7 +5,7 @@ Expect: apps/output/src/messages\.types\.test\.ts > worker message unions \(cont
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 --- a/apps/output/src/asset.worker.ts
 +++ b/apps/output/src/asset.worker.ts
-@@ -1725,9 +1725,6 @@
+@@ -207,9 +207,6 @@ function onJobMessage(m: ToAsset): void {
      case 'standIn':
        pictures.standIn(m.job, m.meta);
        return;

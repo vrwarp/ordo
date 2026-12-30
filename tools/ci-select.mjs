@@ -50,7 +50,7 @@ export const areaOf = (spec) => AREAS.find(([, re]) => re.test(spec))?.[0];
 
 /** The picture chain: its arms (ci.yml "picture-arms") run for these. nightly.yml's `paths` name the same files. */
 const PICTURES =
-  /^(e2e\/(prerender|flipring|causalcheck|memsample|reportonly|ranktest|armhelpers|armh-classify)|tools\/arms-ran\.mjs|\.github\/workflows\/nightly\.yml|apps\/hub\/src\/prerender|packages\/domain\/src\/prerender|apps\/output\/src\/(link-(core|trace|init)|link\.worker|asset\.worker|render\.worker|lanes|picture|watchdog|giveup-clock|host|fill-order|wire-plan|bitmap-count|opfs|switches)|packages\/renderer\/src\/(stacks|ring|picture|canvas2d|cue-flip|gpu|engine|compositor|bake)\b)/;
+  /^(e2e\/(prerender|flipring|causalcheck|memsample|reportonly|ranktest|armhelpers|armh-classify)|tools\/arms-ran\.mjs|\.github\/workflows\/nightly\.yml|apps\/hub\/src\/prerender|packages\/domain\/src\/prerender|apps\/output\/src\/(link-(core|trace|init)|link\.worker|asset(\.worker|\/)|render\.worker|lanes|picture|watchdog|giveup-clock|host|fill-order|wire-plan|bitmap-count|opfs|switches)|packages\/renderer\/src\/(stacks|ring|picture|canvas2d|cue-flip|gpu|engine|compositor|bake)\b)/;
 
 const TEST_ONLY = /(\.test\.tsx?$|\.test-util\.|\/test\/)/;
 

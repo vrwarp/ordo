@@ -3,11 +3,10 @@ Build: pnpm -s build
 Run: pnpm mutate m14e -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm I:" --reporter=list,json
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm I: no live job waits behind picture work \(real decodes, jumps in pairs\)
 
-diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
-index c04ccbf..d22e892 100644
---- a/apps/output/src/asset.worker.ts
-+++ b/apps/output/src/asset.worker.ts
-@@ -316,6 +316,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
+diff --git a/apps/output/src/asset/pictures.ts b/apps/output/src/asset/pictures.ts
+--- a/apps/output/src/asset/pictures.ts
++++ b/apps/output/src/asset/pictures.ts
+@@ -91,6 +91,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
          const { blob } = await readFile(job.hash, { signal: abort.signal, maxBytes: PICTURE_MAX_BYTES });
          clearTimeout(timer);
          pictures.progress(job.key); // a read settle is a work event

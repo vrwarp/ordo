@@ -7,7 +7,7 @@ import type { LeftOutFix } from './services.ts';
 import { mediaMotion, movingOn } from './pptx/shared.ts';
 import type { LeftOutTexts } from '@ordo/protocol';
 import { replanOnSave } from './prerenderplan.ts';
-import type { LibraryApiCtx } from './routes.ts';
+import type { LibraryApiCtx } from './routeKit.ts';
 
 const TRIES = 5;
 
@@ -67,7 +67,7 @@ export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<Sa
         told[at] = { deckId: deck.id, title: now.title, why: 'view', texts: [] };
         break;
       }
-      // A slide kept as a file is drawn from the file: its words here are only a copy (routes.ts, refuseStaleStandIns).
+      // A slide kept as a file is drawn from the file: its words here are only a copy (routes-decks.ts, refuseStaleStandIns).
       const next = { ...now, sections };
       const stale = new Set(staleStandIns(now, next).map((s) => s.slideId));
       if (stale.size) {

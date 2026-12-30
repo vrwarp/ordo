@@ -11,7 +11,7 @@ import { EFFECT_COST } from '@ordo/renderer/geom/cost.ts';
 import { recordingCtx } from '@ordo/renderer/text/test-util.ts';
 import { effectsSlide, PANEL_SHADOW, softFrame } from '@ordo/renderer/units.effects.test-util.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nodeCacheRect } from '../src/views/editor/SlideCanvas.tsx';
+import { nodeCacheRect } from '../src/views/editor/canvas/ObjectNode.tsx';
 import {
   alignCacheRect,
   drawWhole,

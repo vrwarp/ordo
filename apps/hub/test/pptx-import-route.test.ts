@@ -36,7 +36,7 @@ import {
   type LayoutsTaskInput,
   type SceneTaskInput,
 } from '../src/pptx/shared.ts';
-import { documentImportForm } from '../src/routes.ts';
+import { documentImportForm } from '../src/documentImport.ts';
 import { pictureGuardDeck } from '@ordo/importers/pptx-guard.test-util.ts';
 import { comparable, diffJson } from '../../../tools/pptx-fidelity/src/equivalence.ts';
 import { fixtures } from './fixtures.ts';

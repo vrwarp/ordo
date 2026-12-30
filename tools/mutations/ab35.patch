@@ -2,10 +2,10 @@ ab35: a stand-in of a slide with no text is drawn and sent (Q131: it would be fl
 Run: pnpm mutate ab35 -- npx vitest run apps/output/src/asset.worker.test.ts
 Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2\) > a slide with no visible text sends nothing and reports empty
 
-diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
---- a/apps/output/src/asset.worker.ts
-+++ b/apps/output/src/asset.worker.ts
-@@ -362,7 +362,7 @@
+diff --git a/apps/output/src/asset/pictures.ts b/apps/output/src/asset/pictures.ts
+--- a/apps/output/src/asset/pictures.ts
++++ b/apps/output/src/asset/pictures.ts
+@@ -156,7 +156,7 @@ async function runStandIn(
    return steps.slice(() => {
      const drawStartAt = monoNow();
      const { slide, empty } = standInSlide(job.slide);

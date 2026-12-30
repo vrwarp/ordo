@@ -336,7 +336,7 @@ export async function createHttpApp(opts: {
   // The checks above ran when the headers came. The body may have come minutes later, and access ended meanwhile, so
   // they run again once it is there. In two processes the library's does this for what the front door passes on: it has
   // the caller's own cookie, and reads their session and the records itself. A route that streams its body (uploads,
-  // pictures) starts before the last byte and asks again after it (routes.ts).
+  // pictures) starts before the last byte and asks again after it (routes-files.ts).
   app.addHook('preHandler', async (req) => {
     if (!SAFE_METHODS.has(req.method)) req.askAgain();
   });

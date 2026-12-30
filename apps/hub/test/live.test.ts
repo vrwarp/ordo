@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { openLiveDb } from '../src/db.ts';
 import { LibraryLink } from '../src/librarylink.ts';
 import { LiveService } from '../src/live.ts';
-import { liveSummary } from '../src/routes.ts';
+import { liveSummary } from '../src/routes-live.ts';
 import {
   byType,
   client,

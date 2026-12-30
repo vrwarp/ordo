@@ -1,0 +1,59 @@
+/* The editor under a finger, and its look previews. */
+/* ---- editor: the stage never scrolls or zooms the page under a finger; look previews below it ---- */
+.editor .canvasbox {
+  touch-action: none;
+}
+.ed-looks {
+  flex: none;
+  max-height: 145px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  background: var(--bg2);
+}
+.ed-looks .look-previews.compact {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 12px;
+  padding: 0 12px 8px;
+  overflow-x: auto;
+}
+.ed-looks .look-previews.compact .look-preview {
+  flex: 0 0 135px;
+  margin: 0;
+}
+.ed-looks .look-previews.compact .look-preview-frame {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+}
+.ed-looks .look-previews.compact .look-preview figcaption {
+  font-size: 11px;
+  gap: 4px;
+}
+
+.ed-slides {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+/* Full screen (EditorView): the whole page is, so the app's bars and the slide list go; the side panel and the tray of
+   screens open and close as they do in a window. */
+.app:has(.editor.focus-mode) > :is(.nav, .studio-statusbar),
+.editor.focus-mode > .ed-slides {
+  display: none;
+}
+.editor.focus-mode:not(.drawer-open) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.editor.focus-mode.drawer-open {
+  grid-template-columns: minmax(0, 1fr) 316px;
+}
+.editor.focus-mode .canvasbox {
+  padding: 0;
+}

@@ -8,7 +8,7 @@
 import type { SlideObject } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { BurstTracker, splitEditLayer } from '../src/views/editor/editLayer.ts';
-import { CACHE_SETTLE_MS } from '../src/views/editor/SlideCanvas.tsx';
+import { CACHE_SETTLE_MS } from '../src/views/editor/canvas/ObjectNode.tsx';
 
 const o = (id: string, over: object = {}): SlideObject =>
   ({

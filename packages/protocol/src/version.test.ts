@@ -296,9 +296,10 @@ import { APP_VERSION } from './index.ts';
 // 0.46.0 for songs with chords (design/45): `Section.chart`, `meta.time` and `meta.capo`; and for the band (design/44):
 // `Presentation.pdf` and `pdfs`, `PlaylistItem.band` and `Playlist.band`. A 0.45.0 tab would strip them when it saves. The
 // events `item.band`, `rehearse` and `rehearse.audience`; an order of sections for the song that is on.
+// 0.46.0 again with schemas.ts split into schemas/ (moved, not changed): each of its files is read here now.
 const RECORDED = {
   version: '0.46.0',
-  digest: '893e5696e4368ea7d62a4efbf87989a0d85aca790d69258218770794b46fe0f8',
+  digest: '14e8565db922abdf1b8ae785138ec531bf387b36a3f798521d09450752645887',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
@@ -317,6 +318,25 @@ const SHARED = [
   'packages/domain/src/live.ts',
   'packages/domain/src/music.ts',
   'packages/domain/src/schemas.ts',
+  'packages/domain/src/schemas/actions.ts',
+  'packages/domain/src/schemas/charts.ts',
+  'packages/domain/src/schemas/decor.ts',
+  'packages/domain/src/schemas/media.ts',
+  'packages/domain/src/schemas/midi.ts',
+  'packages/domain/src/schemas/motion.ts',
+  'packages/domain/src/schemas/objects.ts',
+  'packages/domain/src/schemas/outputs.ts',
+  'packages/domain/src/schemas/playlists.ts',
+  'packages/domain/src/schemas/prerender.ts',
+  'packages/domain/src/schemas/presentations.ts',
+  'packages/domain/src/schemas/primitives.ts',
+  'packages/domain/src/schemas/settings.ts',
+  'packages/domain/src/schemas/slides.ts',
+  'packages/domain/src/schemas/songs.ts',
+  'packages/domain/src/schemas/sources.ts',
+  'packages/domain/src/schemas/tables.ts',
+  'packages/domain/src/schemas/text.ts',
+  'packages/domain/src/schemas/timers.ts',
   'packages/domain/src/stageTimer.ts',
   'packages/domain/src/three-names.ts',
   'packages/protocol/src/index.ts',
@@ -351,11 +371,10 @@ describe('APP_VERSION', () => {
     ).toEqual(RECORDED);
   });
 
-  it('fingerprints every live-state source, not only its index (actions, invariants)', () => {
-    const dir = new URL('../../live-state/src/', import.meta.url);
-    for (const name of readdirSync(dir))
-      if (name.endsWith('.ts') && !name.endsWith('.test.ts'))
-        expect(SHARED).toContain(`packages/live-state/src/${name}`);
+  it('fingerprints every live-state source and every schema, not only their indexes', () => {
+    for (const rel of ['packages/live-state/src/', 'packages/domain/src/schemas/'])
+      for (const name of readdirSync(new URL(`../../../${rel}`, import.meta.url)))
+        if (name.endsWith('.ts') && !name.endsWith('.test.ts')) expect(SHARED).toContain(`${rel}${name}`);
   });
 
   it('ignores comments and layout', () => {

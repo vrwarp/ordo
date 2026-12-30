@@ -4,12 +4,12 @@ Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job 
 Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2\) > a hub read longer than the read timeout reports unavailable once and frees the picture slot
 Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2\) > an edit replaces a held stand-in: two sends for one key inside the admit window give one content, of the edited text
 
-diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
---- a/apps/output/src/asset.worker.ts
-+++ b/apps/output/src/asset.worker.ts
-@@ -537,7 +537,7 @@
+diff --git a/apps/output/src/asset/files.ts b/apps/output/src/asset/files.ts
+--- a/apps/output/src/asset/files.ts
++++ b/apps/output/src/asset/files.ts
+@@ -55,7 +55,7 @@ export async function readFile(
      const res = await fetch(
-       `${apiPrefix}/files/${hash}${token ? `?token=${encodeURIComponent(token)}` : ''}`,
+       `${state.apiPrefix}/files/${hash}${state.token ? `?token=${encodeURIComponent(state.token)}` : ''}`,
        {
 -        ...(o.signal ? { signal: o.signal } : {}),
 +        ...(o.signal && false ? { signal: o.signal } : {}),

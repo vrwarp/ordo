@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { describe, expect, it } from 'vitest';
 import { findChromium } from '../../../tools/find-chromium.ts';
+import { stylesCss } from './stylesCss.test-util.ts';
 
 /**
  * A Menu inside a Dialog, in headless Chromium (review of #26 against r2a's focus trap): since #26 the Menu's
@@ -287,7 +288,7 @@ describe.skipIf(!executablePath)('a Menu inside a Dialog, in headless Chromium',
       page.setDefaultTimeout(5_000);
       page.on('pageerror', (e) => errors.push(e.message));
       await page.setContent('<!doctype html><html><body><div id="app"></div></body></html>');
-      await page.addStyleTag({ content: readFileSync(join(here, '../src/styles.css'), 'utf8') });
+      await page.addStyleTag({ content: stylesCss() });
       await page.addScriptTag({ content: built.outputFiles[0]!.text });
       for (const sc of SCENARIOS) {
         await page.evaluate((v) => window.__mount(v), sc.variant);
