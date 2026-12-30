@@ -731,6 +731,52 @@ export function setSongBackground(p: Presentation, use: string, mediaId: string)
   );
 }
 
+/**
+ * The multi-slide song that `slideId` belongs to, when changing its background could apply to either
+ * this slide alone or every slide of the song: an embedded song in a deck (`deck-song`) or a standalone
+ * song presentation (`song`). Undefined for non-song slides or single-slide songs.
+ */
+export type SongBackgroundTarget =
+  | { kind: 'deck-song'; use: string; title: string; slides: number }
+  | { kind: 'song'; title: string; slides: number };
+
+export function songBackgroundTarget(
+  p: Pick<Presentation, 'kind' | 'title' | 'sections'>,
+  slideId: string | undefined,
+): SongBackgroundTarget | undefined {
+  if (!slideId) return undefined;
+  const at = songAt(p, slideId);
+  if (at) {
+    const slides = at.song.parts.reduce((n, part) => n + part.slides.length, 0);
+    if (slides > 1) return { kind: 'deck-song', use: at.song.use, title: at.song.title, slides };
+    return undefined;
+  }
+  if (p.kind === 'song') {
+    const slides = allSlides(p);
+    if (slides.length > 1 && slides.some((s) => s.id === slideId))
+      return { kind: 'song', title: p.title, slides: slides.length };
+  }
+  return undefined;
+}
+
+/**
+ * One background for every slide of a standalone song: sets the song's default background and clears
+ * per-slide overrides and bottom background shapes so every slide shows it.
+ */
+export function setStandaloneSongBackground(p: Presentation, mediaId: string): Presentation {
+  return {
+    ...p,
+    backgroundMediaId: mediaId,
+    sections: p.sections.map((sec) => ({
+      ...sec,
+      slides: sec.slides.map((s) => {
+        const { backgroundMediaId: _bg, backgroundBefore: _before, clearBackground: _c, ...rest } = s;
+        return { ...rest, objects: s.objects.slice(backgroundOf(s).length) };
+      }),
+    })),
+  };
+}
+
 // ---- putting a song in ----
 
 export type SongSection = { code: string; label: string; n: number };

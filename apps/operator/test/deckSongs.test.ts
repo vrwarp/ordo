@@ -24,7 +24,9 @@ import {
   setSongLines,
   setSongLook,
   setSongOrder,
+  setStandaloneSongBackground,
   songAt,
+  songBackgroundTarget,
   songOrder,
   songSlides,
   songWords,
@@ -326,6 +328,50 @@ describe('the whole song', () => {
     const q = made('deck');
     const r = setSongBackground(q, use(q), 'fire');
     expect(tagged(r).every((s) => s.backgroundMediaId === 'fire' && !plainBackdrop(s))).toBe(true);
+  });
+
+  it('identifies multi-slide song targets for background scope prompting', () => {
+    const deck = made();
+    const songSlide = tagged(deck)[0]!;
+    expect(songBackgroundTarget(deck, 'welcome')).toBeUndefined();
+    expect(songBackgroundTarget(deck, songSlide.id)).toEqual({
+      kind: 'deck-song',
+      use: use(deck),
+      title: 'Grace',
+      slides: tagged(deck).length,
+    });
+    const oneSlideDeck = deckWith([songSlide]);
+    expect(songBackgroundTarget(oneSlideDeck, songSlide.id)).toBeUndefined();
+
+    const standalone = library();
+    const standaloneSlides = all(standalone);
+    expect(songBackgroundTarget(standalone, standaloneSlides[0]!.id)).toEqual({
+      kind: 'song',
+      title: 'Grace',
+      slides: standaloneSlides.length,
+    });
+    const oneSlideStandalone = Presentation.parse({
+      ...standalone,
+      sections: [{ ...standalone.sections[0]!, slides: [standaloneSlides[0]!] }],
+    });
+    expect(songBackgroundTarget(oneSlideStandalone, standaloneSlides[0]!.id)).toBeUndefined();
+  });
+
+  it('applies one background to every slide of a standalone song and clears per-slide overrides', () => {
+    const base = library();
+    const first = all(base)[0]!;
+    const withOverrides: Presentation = {
+      ...base,
+      sections: base.sections.map((sec) => ({
+        ...sec,
+        slides: sec.slides.map((s) =>
+          s.id === first.id ? { ...s, backgroundMediaId: 'other', clearBackground: true } : s,
+        ),
+      })),
+    };
+    const updated = setStandaloneSongBackground(withOverrides, 'sunset');
+    expect(updated.backgroundMediaId).toBe('sunset');
+    expect(all(updated).every((s) => s.backgroundMediaId === undefined && !s.clearBackground)).toBe(true);
   });
 });
 
