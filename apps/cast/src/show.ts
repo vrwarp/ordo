@@ -4,6 +4,7 @@ import { Drawer, keyOf, type Made, Stale } from './draw.ts';
 import { type Hub, NotThere } from './hub.ts';
 import { Player } from './player.ts';
 import { moveFor, Stage } from './stage.ts';
+import { Timer } from './timer.ts';
 
 type Wanted = { n: number; shot: CastShot };
 /** A step that was made before this page knew of it is over. */
@@ -20,6 +21,7 @@ export class Show {
   private stage: Stage;
   private drawer: Drawer;
   private player: Player;
+  private timer: Timer;
   private black = byId('black');
   private newest = 0;
   private want?: Wanted;
@@ -37,6 +39,9 @@ export class Show {
       void this.run();
     });
     this.player = new Player(byId('clip'), byId<HTMLVideoElement>('player'), hub, say, () => this.newest);
+    this.timer = new Timer(byId<HTMLCanvasElement>('timer'), budget, () =>
+      say({ t: 'failed', n: this.newest, why: 'timer' }),
+    );
   }
 
   hear(m: ToTv): void {
@@ -58,6 +63,8 @@ export class Show {
     try {
       while (this.want || this.soon) {
         if (this.want) await this.show(this.want);
+        // A countdown has the memory and the time that the next slide would take; that is drawn when it is asked for.
+        else if (this.shown?.timer) this.soon = undefined;
         else if (this.stage.moving) await this.still();
         else await this.ahead(this.soon!);
       }
@@ -130,6 +137,7 @@ export class Show {
         up!.shot = shot;
         this.stage.step(n, began);
         this.player.set(shot.clip);
+        this.countdown(shot);
       }
       byId('wait').style.display = 'none';
       this.shown = shot;
@@ -143,14 +151,22 @@ export class Show {
 
   private async change(made: Made, n: number, began: number | undefined): Promise<void> {
     const { player, stage } = this;
-    const { clip } = made.shot;
+    const { clip, timer } = made.shot;
     const { ms } = moveFor(stage.shown, made);
     const goes = player.seen && player.key !== clip?.key && ms > 0;
     if (goes) player.fade(ms);
+    const over = this.timer.key !== undefined && this.timer.key !== timer?.key && ms > 0;
+    if (over) this.timer.fade(ms);
     const there = stage.put(made, n, began);
     // A video that leaves does so with its slide, and before the next one is asked for.
-    if (goes) await there;
+    if (goes || over) await there;
     player.set(clip, ms);
+    this.countdown(made.shot, ms);
+  }
+
+  private countdown({ timer }: CastShot, ms = 0): void {
+    if (timer && this.timer.key !== timer.key) this.dropNext();
+    this.timer.set(timer, ms);
   }
 
   private async ahead(shot: CastShot): Promise<void> {

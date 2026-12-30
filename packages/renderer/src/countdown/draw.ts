@@ -60,7 +60,16 @@ export const blend = (a: string, b: string, t: number, al = 1): string => {
   return `rgba(${rgb(a).map((v, i) => Math.round(lerp(v, B[i]!, clamp(t))))},${al})`;
 };
 
-export const sheet = (w = W, h = H): OffscreenCanvas => new OffscreenCanvas(w, h);
+let onSheet: ((c: OffscreenCanvas) => void) | undefined;
+/** Hears of every picture a scene makes for itself, for a host that has to give their memory back at once (design/46). */
+export const watchSheets = (fn: typeof onSheet): void => {
+  onSheet = fn;
+};
+export const sheet = (w = W, h = H): OffscreenCanvas => {
+  const c = new OffscreenCanvas(w, h);
+  onSheet?.(c);
+  return c;
+};
 export const ctx = (c: OffscreenCanvas): Ctx => {
   const g = c.getContext('2d');
   if (!g) throw new Error('no 2D canvas');

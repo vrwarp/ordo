@@ -36,6 +36,17 @@ export type CastClip = {
   at: number;
 };
 
+/** A drawn countdown (design/38), which the TV draws itself, under all of the slide. */
+export type CastTimer = {
+  /** The same countdown goes on while this stays the same. */
+  key: string;
+  scene: string;
+  seed: number;
+  /** All it counts, and what was left as this was sent, in ms; below 0: how long it is over. */
+  total: number;
+  left: number;
+};
+
 /** A picture left at the hub: its name there and its size. */
 export type CastPicture = readonly [name: string, w: number, h: number];
 
@@ -59,6 +70,7 @@ export type CastShot = {
   clip?: CastClip;
   /** The object of the slide that the clip plays in; absent: a clip with a box lies under all of the slide. */
   clipOf?: string;
+  timer?: CastTimer;
   black: boolean;
   /** How this slide comes in. */
   move: Transition;
@@ -79,8 +91,8 @@ export type FromTv =
   | { t: 'ended'; key: string }
   /**
    * `pass`: the hub does not know the pass any more. `file`: something of shot `n` could not be had. `browser`: this TV
-   * cannot run the renderer.
+   * cannot run the renderer. `timer`: it cannot draw this countdown.
    */
-  | { t: 'failed'; n: number; why: 'pass' | 'file' | 'clip' | 'browser' }
+  | { t: 'failed'; n: number; why: 'pass' | 'file' | 'clip' | 'timer' | 'browser' }
   /** The TV cannot draw this slide, or not in time: the laptop is to send a picture of it. */
   | { t: 'cannot'; slide: string; rev: number };

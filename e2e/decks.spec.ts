@@ -204,7 +204,15 @@ test('a show can repeat, for that one time (design/37)', async ({ browser }) => 
       await page.bringToFront();
     };
     const count = page.locator('[data-count]');
-    await show('Repeat in a window');
+    {
+      const opened = page.context().waitForEvent('page');
+      await page.getByRole('button', { name: 'Where to present' }).click();
+      await page.getByRole('menuitem', { name: 'Repeat…' }).click();
+      await page.getByRole('radio', { name: /A window/ }).click();
+      await page.getByRole('button', { name: 'Start repeating' }).click();
+      await opened;
+      await page.bringToFront();
+    }
     for (const n of [1, 2, 1, 2]) await expect(count).toHaveText(new RegExp(`^${n} / 2$`));
     await page.getByRole('button', { name: 'End show' }).click();
     await expect(page.getByLabel('Deck title')).toHaveValue('Lobby');

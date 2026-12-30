@@ -11,7 +11,8 @@ export type Ask =
   | { do: 'new-team' }
   | { do: 'team'; id: string }
   | { do: 'booth' }
-  | { do: 'keep'; id: string };
+  | { do: 'keep'; id: string }
+  | { do: 'repeat'; id: string; slideId?: string };
 
 export const useAsk = create<{ ask?: Ask }>(() => ({}));
 export const ask = (a: Ask | undefined): void => useAsk.setState({ ask: a });

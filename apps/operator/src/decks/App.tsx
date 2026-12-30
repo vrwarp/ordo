@@ -327,7 +327,6 @@ function Shell({
       presentItems: (id, slideId) => [
         ...presentItems(id, slideId, guest ? undefined : (deckId) => setPairDeckId(deckId), openPractice),
         ...stillItem(),
-        ...(guest ? [] : keepItems(id)),
       ],
       ...(guest ? {} : { keep: keepItems }),
       downloads: downloadItems,

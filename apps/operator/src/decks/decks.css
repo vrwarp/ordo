@@ -2323,6 +2323,36 @@ footer:has(> .look-note) {
   width: 100%;
   margin: 0 0 12px;
 }
+.repeat-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.repeat-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.repeat-choice:hover {
+  background: var(--hover);
+}
+.repeat-choice:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.repeat-choice input {
+  margin: 3px 0 0;
+  flex: none;
+}
+.repeat-choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 
 /* Practice (prd/11 J10) */
 .decks-onair.practicing {

@@ -44,7 +44,14 @@ function roundRect(this: Paths, x: number, y: number, w: number, h: number, r: n
   this.arcTo(x, y, x + w, y, a * k);
   this.closePath();
 }
+/** As far as ordo asks for it: the canvas empty, and everything set anew. */
+function reset(this: { canvas: { width: number } }): void {
+  // Also where it is the same number.
+  const { canvas } = this;
+  canvas.width = Number(canvas.width);
+}
 for (const c of ['CanvasRenderingContext2D', 'OffscreenCanvasRenderingContext2D', 'Path2D']) {
   const it = (globalThis as Record<string, unknown>)[c] as { prototype: object } | undefined;
   if (it) add(it.prototype, 'roundRect', roundRect);
+  if (it && c !== 'Path2D') add(it.prototype, 'reset', reset);
 }

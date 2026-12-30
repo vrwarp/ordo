@@ -36,6 +36,12 @@ const all: Record<string, Media> = {
   moving: media('moving', 'video'),
   photo: media('photo', 'image'),
   song: media('song', 'audio'),
+  five: media('five', 'image', {
+    countdown: { v: 1, scene: 'tide', seed: 3, lengthMs: 300_000 },
+  } as Partial<Media>),
+  ten: media('ten', 'image', {
+    countdown: { v: 1, scene: 'moon', seed: 3, timeOfDay: '10:00' },
+  } as Partial<Media>),
 };
 const words = (id: string): Slide => ({ ...lyricSlide(id, DEFAULT_THEME), id });
 const text = (id: string) => ({ ...words(id).objects[0]!, id });
@@ -125,6 +131,41 @@ describe('castPlan', () => {
     // Back: what was made is there, without playing again.
     const back = plan(at(up, { k: 'next', at: 3000 }, { k: 'next', at: 4000 }, { k: 'prev', at: 5000 }))!;
     expect(back.step).toEqual({ n: 1 });
+  });
+
+  it('has the TV count down itself, from when the countdown came up, under the words', () => {
+    const show = at(showOf([words('a'), words('b')], { backgroundMediaId: 'five' }), {
+      k: 'go',
+      cueIndex: 0,
+      at: 1000,
+    });
+    const p = plan(show, 61_000)!;
+    expect(p.timer).toMatchObject({ scene: 'tide', seed: show.countdownTurn, total: 300_000, left: 240_000 });
+    expect(p.clip).toBeUndefined();
+    // Not a new thing to say each second; after zero it says how long ago that was.
+    const later = plan(show, 311_000)!;
+    expect(later.key).toBe(p.key);
+    expect(later.timer!.left).toBe(-10_000);
+    // The words are a picture of their own over it.
+    const { under, over } = castDrawings(p);
+    expect(ids(under.slide)).toEqual([]);
+    expect(ids(over?.slide)).toEqual(ids(p.slide));
+    // It goes on on the next slide.
+    expect(plan(at(show, { k: 'next', at: 70_000 }), 71_000)!.timer!.key).toBe(p.timer!.key);
+  });
+
+  it('counts to a time of day where the venue is', () => {
+    const nine = Date.UTC(2026, 0, 5, 8, 0);
+    const show = at(showOf([words('a')], { backgroundMediaId: 'ten' }), { k: 'go', cueIndex: 0, at: nine });
+    const inOslo = castPlan(show, (id) => all[id], nine + 60_000, 'Europe/Oslo')!;
+    expect(inOslo.timer).toMatchObject({ total: 3_600_000, left: 3_540_000 });
+  });
+
+  it('leaves the countdown out where a video plays: a TV has one thing under the words', () => {
+    const slide = { id: 'a', objects: [video] } as unknown as Slide;
+    const p = plan(at(showOf([slide], { backgroundMediaId: 'five' }), { k: 'go', cueIndex: 0, at: 1000 }))!;
+    expect(p.clip?.key).toMatch(/^video/);
+    expect(p.timer).toBeUndefined();
   });
 
   it('names the object a video plays in, and draws the slide in two around it where it has to', () => {
