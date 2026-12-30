@@ -5,7 +5,7 @@ import type {
   ParaStyle,
   PictureClip,
   RunStyle,
-} from './annotate.ts';
+} from './annotate/types.ts';
 
 /** What the page needs to render one deck. Plain data: it is sent into the browser as JSON. */
 export type PageArgs = {

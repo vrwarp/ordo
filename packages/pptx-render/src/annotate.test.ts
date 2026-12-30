@@ -1,21 +1,17 @@
 import { crc32, deflateSync } from 'node:zlib';
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
+import { annotatePptx } from './annotate.ts';
 import {
-  annotatePptx,
   completeGroupTransforms,
-  pictureSize,
   placeOrphanPlaceholders,
-  withPlaceholderColor,
-  autoNumber,
   moveGroupOrigins,
-  placeSlides,
-  previewOrder,
   strictToTransitional,
-  stripColorProfiles,
-  withoutIccp,
-  withoutJpegIcc,
-} from './annotate.ts';
+} from './annotate/repair.ts';
+import { pictureSize, stripColorProfiles, withoutIccp, withoutJpegIcc } from './annotate/pictures.ts';
+import { withPlaceholderColor } from './annotate/backgrounds.ts';
+import { autoNumber } from './annotate/text.ts';
+import { placeSlides, previewOrder } from './annotate/order.ts';
 import { decodeMarker, encodeMarker, MARK_START, MAX_MARKED_RUNS } from './markers.ts';
 import { parseXml, rootOf } from '@ordo/pptx-scene/xml.ts';
 import { budgetMs } from './timing.test-util.ts';

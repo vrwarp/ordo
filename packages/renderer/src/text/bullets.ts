@@ -10,7 +10,7 @@ import type { BulletSpec, Itemized } from './types.ts';
  *
  * The labels come from `paraLabels` (packages/domain/src/bullets.ts), the counter code that `readableText`
  * uses too, so the stage, bands, cue labels and search show what the outputs draw:
- * - automatic numbers keep a counter per level keyed by type:startAt (port of annotate.ts `bulletOf` and
+ * - automatic numbers keep a counter per level keyed by type:startAt (port of annotate/text.ts `bulletOf` and
  *   `autoNumber`): arabic, roman, alpha and circled ①-⑳ in Period, ParenR, ParenBoth, Plain and Minus
  *   forms, `(17)` for verse numbers; a shallower paragraph, or one of the same level without a number,
  *   ends a sequence;
