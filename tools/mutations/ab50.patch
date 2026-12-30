@@ -6,7 +6,15 @@ Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job 
 diff --git a/apps/output/src/asset/pictures.ts b/apps/output/src/asset/pictures.ts
 --- a/apps/output/src/asset/pictures.ts
 +++ b/apps/output/src/asset/pictures.ts
-@@ -157,21 +157,12 @@ async function runStandIn(
+@@ -35,6 +35,7 @@ import {
+ import { block, decodePoolOf, lanes } from './lanes.ts';
+ import { postError, run } from './run.ts';
+ import { post, state } from './state.ts';
++import { surface, take } from './surface.ts';
+ import { rankOf } from './waits.ts';
+ 
+ /**
+@@ -157,21 +158,12 @@ async function runStandIn(
      const drawStartAt = monoNow();
      const { slide, empty } = standInSlide(job.slide);
      if (empty) return { ok: true as const, empty: true as const, drawStartAt, drawEndAt: monoNow() };
