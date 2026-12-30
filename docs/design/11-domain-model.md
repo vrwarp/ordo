@@ -559,7 +559,7 @@ default the table's box: no text op reads it), and `cellBodyOf(view)` is an edit
 Every text op of the editor (`editText`, `formatRange`, `resizeRange`, `setParas`, a paste) then edits a cell
 unchanged, and its result goes back through `setCell` (which refuses past the cell's and the table's bounds, so
 an edit past them changes nothing). The operator names what an edit goes to with a text target
-`{ objectId, cell? }` (`apps/operator/src/views/editor/editorStore.ts` `TextTarget`): a text object, or one cell
+`{ objectId, cell? }` (`apps/operator/src/views/editor/store/state.ts` `TextTarget`): a text object, or one cell
 of a table. Fields of a cell's style that a cell style cannot hold (`cellStyleOf`'s keys: font family, weight,
 size, italics, color, insets, language, fallback fonts, alignment, vertical alignment, direction) are not
 offered for a cell (no uppercase, outline, shadow or shrink-to-fit), so nothing typed or set on a cell is lost.
