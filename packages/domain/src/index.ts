@@ -2,6 +2,7 @@ export * from './schemas.ts';
 export * from './live.ts';
 export * from './size.ts';
 export * from './cues.ts';
+export * from './runningBackground.ts';
 export * from './ids.ts';
 export * from './lyrics.ts';
 export * from './chords.ts';

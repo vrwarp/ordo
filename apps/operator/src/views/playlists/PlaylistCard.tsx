@@ -7,6 +7,7 @@ import {
   estimatePlaylistCardHeight,
   extractPlaylistTiles,
   type PreviewTile,
+  tilesOverRunning,
 } from '../../lib/playlistTiles.ts';
 import {
   computePlaylistReadiness,
@@ -58,7 +59,7 @@ export const PlaylistCard = memo(function PlaylistCard({
   const mediaLookup = (id: string) => mediaMap.get(id);
 
   const tiles = useMemo(
-    () => extractPlaylistTiles(playlist, presMap, mediaMap),
+    () => tilesOverRunning(extractPlaylistTiles(playlist, presMap, mediaMap), playlist, presMap, mediaMap),
     [playlist, presMap, mediaMap],
   );
 

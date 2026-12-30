@@ -8,6 +8,7 @@ import {
   type Slide,
   type TextObject,
   isHiddenCue,
+  runningBackgrounds,
   slideAtStep,
   withoutBackdrops,
   entriesOf,
@@ -207,6 +208,7 @@ function PlaylistItemSection({
   number,
   op,
   cues,
+  behind,
   liveHere,
   clickToGo,
   thumbSize,
@@ -228,6 +230,8 @@ function PlaylistItemSection({
   number?: number;
   op: OperatorPlaylist;
   cues: Cue[];
+  /** The background media behind each cue of the playlist, by its index. */
+  behind: readonly (string | undefined)[];
   liveHere: boolean;
   clickToGo: boolean;
   thumbSize: number;
@@ -530,7 +534,7 @@ function PlaylistItemSection({
                   slide={slide}
                   {...(c.presentationId ? { presentationId: c.presentationId } : {})}
                   isSong={isSong}
-                  bgMediaId={c.backgroundMediaId}
+                  bgMediaId={behind[c.index]}
                   media={op.media}
                   label={own?.label ? `${own.label} · ${c.label}` : c.label}
                   number={(c.slideIndexInSection ?? 0) + 1}
@@ -757,6 +761,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
     }
     return map;
   }, [op.cues]);
+  const behind = useMemo(() => runningBackgrounds(op.cues, op.media), [op.cues, op.media]);
 
   const scrollToItem = useUi((s) => s.scrollToItem);
   const lastHandledReq = useRef<number | null>(null);
@@ -1000,6 +1005,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
               number={numbers[itemIdx]}
               op={op}
               cues={cuesByItem.get(itemIdx) ?? []}
+              behind={behind}
               liveHere={liveHere}
               clickToGo={clickToGo}
               thumbSize={thumbSize}

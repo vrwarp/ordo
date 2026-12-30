@@ -787,6 +787,10 @@ started part-way all behave like entering on the first slide. Moving within the 
 loop that wraps to its first slide keeps its countdown's start, and a background started within the item
 keeps running.
 
+What a preview shows behind a slide is `runningBackgrounds(cues, media)`: the background layer after a GO to each
+cue in order, in one pass. A hidden slide and a skipped item get what a jump to them would show and leave nothing for
+what follows. The live grid, the playlist editor's preview and the playlist cards use it.
+
 A slide cue can carry its own media (design/27 §8): the playing ImageObject's clip
 (`mediaObjectId`, `mediaStart`, `mediaShowWhenStopped` with the cue's media fields) goes on
 the media layer with `objectId`, and `Slide.audio` (`slideAudio` with `untilCue`) goes in

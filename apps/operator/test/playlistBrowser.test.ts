@@ -1,5 +1,6 @@
 import type { Media, Playlist, Presentation, Slide } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
+import { tilesOverRunning } from '../src/lib/playlistTiles.ts';
 import { estimatePlaylistCardHeight, extractPlaylistTiles } from '../src/views/playlists/PlaylistCard.tsx';
 
 function slide(id: string, hidden = false): Slide {
@@ -18,9 +19,10 @@ function pres(
     title,
     kind,
     meta: {},
+    arrangements: [],
     sections: [{ id: 's1', label: 'Section', short: 'S', slides }],
     ...(backgroundMediaId ? { backgroundMediaId } : {}),
-  } as Presentation;
+  } as unknown as Presentation;
 }
 
 function mediaItem(id: string, name: string, kind: 'image' | 'video' | 'audio'): Media {
@@ -145,6 +147,25 @@ describe('extractPlaylistTiles', () => {
     const tiles = extractPlaylistTiles(playlist, new Map([[hiddenOnly.id, hiddenOnly]]), new Map());
     expect(tiles).toHaveLength(1);
     expect(tiles[0]?.slide?.id).toBe('h-1');
+  });
+});
+
+describe('tilesOverRunning', () => {
+  it('shows what ran before a deck that keeps it, and leaves other playlists as they are', () => {
+    const song = pres('song', 'Song', 'song', [slide('s-1')], 'sea');
+    const lights = pres('lights', 'Lights', 'slides', [slide('l-1')]);
+    const presMap = new Map([song, lights].map((p) => [p.id, p]));
+    const items = (keepBackground?: true) => [
+      { id: 'a', kind: 'presentation', presentationId: 'song' },
+      { id: 'b', kind: 'presentation', presentationId: 'lights', keepBackground },
+    ];
+    const over = (p: unknown) => {
+      const tiles = extractPlaylistTiles(p as Playlist, presMap, new Map());
+      return { tiles, now: tilesOverRunning(tiles, p as Playlist, presMap, new Map()) };
+    };
+    expect(over({ id: 'p', items: items(true) }).now.map((t) => t.bgMediaId)).toEqual(['sea', 'sea']);
+    const plain = over({ id: 'p', items: items() });
+    expect(plain.now).toBe(plain.tiles);
   });
 });
 

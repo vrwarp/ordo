@@ -8,6 +8,7 @@ import {
   type Playlist,
   type PlaylistItem,
   type Presentation,
+  runningBackgrounds,
   type Slide,
   shownDeck,
   withoutBackdrops,
@@ -85,6 +86,8 @@ import { OfflineControl } from './OfflineControl.tsx';
 
 const PlanHistory = lazy(() => import('../../components/PlanHistory.tsx'));
 
+const NONE_BEFORE: readonly PlaylistItem[] = [];
+
 /**
  * Flush slide preview pane for the selected playlist item.
  * Renders continuous multi-column color-banded SlideThumbs with collapsible Arrange strip
@@ -92,6 +95,7 @@ const PlanHistory = lazy(() => import('../../components/PlanHistory.tsx'));
  */
 export function SelectedItemSlidePreview({
   item,
+  before = NONE_BEFORE,
   playlistName,
   presentation,
   viewOnly,
@@ -102,6 +106,8 @@ export function SelectedItemSlidePreview({
   onPromoteToSong,
 }: {
   item: PlaylistItem;
+  /** What is played before it: the background it leaves shows behind slides that keep it. */
+  before?: readonly PlaylistItem[];
   playlistName: string;
   presentation?: Presentation;
   /** Booth may use this deck and not change it (design/34 §4.2). */
@@ -124,14 +130,21 @@ export function SelectedItemSlidePreview({
   const [arrange, setArrange] = useState<boolean>();
   const showArrange = arrange ?? hasCustomOrder;
   const previewScrollRef = useResetScroll<HTMLDivElement>(item.id);
-  const cues: Cue[] = useMemo(() => {
-    const mini: Playlist = { id: '__preview', rev: 1, name: playlistName, items: [item] };
-    return expandCues({
+  const { cues, first, behind } = useMemo(() => {
+    const items = [...before, item];
+    const mini: Playlist = { id: '__preview', rev: 1, name: playlistName, items };
+    const all = expandCues({
       playlist: mini,
       presentations: op.presentationsMap,
       media: op.mediaMap,
     });
-  }, [item, playlistName, op.presentationsMap, op.mediaMap]);
+    const cues: Cue[] = all.filter((c) => c.itemIndex === before.length);
+    return {
+      cues,
+      first: cues[0]?.index ?? 0,
+      behind: runningBackgrounds(all, (id) => op.mediaMap[id]),
+    };
+  }, [item, before, playlistName, op.presentationsMap, op.mediaMap]);
 
   const groups = useMemo(() => groupCues(cues), [cues]);
   const isSong = presentation?.kind === 'song';
@@ -217,11 +230,11 @@ export function SelectedItemSlidePreview({
                 const hidden = isHiddenCue(c);
                 return (
                   <SlideThumb
-                    key={c.index}
+                    key={c.index - first}
                     slide={slide}
                     {...(c.presentationId ? { presentationId: c.presentationId } : {})}
                     isSong={Boolean(isSong)}
-                    bgMediaId={c.backgroundMediaId}
+                    bgMediaId={behind[c.index]}
                     media={op.media}
                     label={c.label}
                     number={(c.slideIndexInSection ?? 0) + 1}
@@ -248,7 +261,7 @@ export function SelectedItemSlidePreview({
               }
               return (
                 <SlideThumb
-                  key={c.index}
+                  key={c.index - first}
                   bgMediaId={c.mediaId ?? c.backgroundMediaId}
                   media={op.media}
                   isSong={false}
@@ -395,6 +408,12 @@ export function PlaylistEditor(props: {
     chosen?.k === 'entry' ? entryItem(chosen.entry) : chosen?.k === 'item' ? chosen.item : undefined;
   const selectedPres =
     selected?.kind === 'presentation' ? op.presentation(selected.presentationId) : undefined;
+  const before = useMemo(() => {
+    if (!chosen) return NONE_BEFORE;
+    const items = draft.items.slice(0, chosen.index);
+    if (chosen.k !== 'entry') return items;
+    return [...items, { ...chosen.loop, entries: chosen.loop.entries.slice(0, chosen.at) }];
+  }, [draft.items, chosen]);
   const viewOnly = !!selectedPres && deckLink(lib, selectedPres.id) === 'view';
   const why =
     selected?.kind === 'presentation' && !selectedPres ? missing?.(selected.presentationId) : undefined;
@@ -964,6 +983,7 @@ export function PlaylistEditor(props: {
     <SelectedItemSlidePreview
       key={selected.id}
       item={selected}
+      before={before}
       playlistName={draft.name}
       presentation={selectedPres}
       viewOnly={viewOnly}

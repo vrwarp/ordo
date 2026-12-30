@@ -1,4 +1,14 @@
-import { type Media, type Playlist, type Presentation, type Slide, entriesOf, shownDeck } from '@ordo/domain';
+import {
+  decksOf,
+  entriesOf,
+  expandCues,
+  type Media,
+  type Playlist,
+  type Presentation,
+  runningBackgrounds,
+  type Slide,
+  shownDeck,
+} from '@ordo/domain';
 
 export type PreviewTile = {
   key: string;
@@ -112,6 +122,42 @@ export function extractPlaylistTiles(
   mediaMap: ReadonlyMap<string, Media>,
 ): PreviewTile[] {
   return playlist.items.flatMap((it) => tilesForItem(it, presMap, mediaMap));
+}
+
+/** The library's media as `expandCues` reads them: made once for all cards. */
+const records = new WeakMap<ReadonlyMap<string, Media>, Record<string, Media>>();
+
+/**
+ * The tiles with what really is behind each slide, where a deck of the playlist keeps the background that runs before it.
+ * Such a playlist is laid out as for a service; for any other the tiles are right as they are.
+ */
+export function tilesOverRunning(
+  tiles: PreviewTile[],
+  playlist: Playlist,
+  presMap: ReadonlyMap<string, Presentation>,
+  mediaMap: ReadonlyMap<string, Media>,
+): PreviewTile[] {
+  const decks = playlist.items.flatMap(decksOf);
+  if (!decks.some((d) => d.keepBackground)) return tiles;
+  const presentations: Record<string, Presentation> = {};
+  for (const { presentationId: id } of decks) {
+    const p = presMap.get(id);
+    if (p) presentations[id] = shownDeck(p);
+  }
+  let media = records.get(mediaMap);
+  if (!media) records.set(mediaMap, (media = Object.fromEntries(mediaMap)));
+  const cues = expandCues({ playlist, presentations, media });
+  const behind = runningBackgrounds(cues, (id) => mediaMap.get(id));
+  /** By item (or entry of a loop) and slide, the first time it is shown. */
+  const at = new Map<string, number>();
+  for (const c of cues) {
+    const key = `${c.entryId ?? c.itemId} ${c.slideId}`;
+    if (c.kind === 'slide' && !at.has(key)) at.set(key, c.index);
+  }
+  return tiles.map((t) => {
+    const i = t.slide && at.get(`${t.key} ${t.slide.id}`);
+    return i === undefined ? t : { ...t, bgMediaId: behind[i] };
+  });
 }
 
 /** Estimate relative height in mini-row units for shortest-column L->R Masonry packing. */
