@@ -2,11 +2,10 @@ ab56: no header check before a picture's decode (a 4000x3000 PNG is decoded). Re
 Run: pnpm mutate ab56 -- npx vitest run apps/output/src/asset.lanes.browser.test.ts -t 'B1 pictures'
 Expect: apps/output/src/asset\.lanes\.browser\.test\.ts > asset worker raster lanes in headless Chromium \(design/27 §7\.5\) > B1 pictures: a 1920 PNG at 3840 arrives 1920 wide with scale 2, opaque; at 1280 it arrives 1280x720, whole; a 4000x3000 PNG is refused undecoded
 
-diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
-index 7677a83..90c3e54 100644
---- a/apps/output/src/asset.worker.ts
-+++ b/apps/output/src/asset.worker.ts
-@@ -330,8 +330,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
+diff --git a/apps/output/src/asset/pictures.ts b/apps/output/src/asset/pictures.ts
+--- a/apps/output/src/asset/pictures.ts
++++ b/apps/output/src/asset/pictures.ts
+@@ -95,8 +95,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
          const head = new Uint8Array(await blob.slice(0, OPAQUE_HEAD_BYTES).arrayBuffer());
          const ph = pictureHead(head);
          const why =

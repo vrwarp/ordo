@@ -33,6 +33,7 @@ on:
       - "apps/output/src/link-core.ts"
       - "apps/output/src/link-trace.ts"
       - "apps/output/src/asset.worker.ts"
+      - "apps/output/src/asset/*.ts"
       - "apps/output/src/render.worker.ts"
       - "apps/output/src/lanes.ts"
       - "apps/output/src/picture-*.ts"
