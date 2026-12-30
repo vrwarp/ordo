@@ -201,6 +201,9 @@ importers:
       esbuild:
         specifier: ^0.25.0
         version: 0.25.12
+      harfbuzzjs:
+        specifier: 0.4.8
+        version: 0.4.8
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -2296,6 +2299,9 @@ packages:
 
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
+
+  harfbuzzjs@0.4.8:
+    resolution: {integrity: sha512-eo2DEe+xMev6szwGZETogFQ1Kx4G8vK4OSFSmbqEYKXrN89xN7LpxI9a9GI5G1rzPTBhM+iBUPZwhJ32wU/e1g==}
 
   has-flag@4.0.0:
     resolution: {integrity: sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==}
@@ -5024,6 +5030,8 @@ snapshots:
       responselike: 2.0.1
 
   graceful-fs@4.2.12: {}
+
+  harfbuzzjs@0.4.8: {}
 
   has-flag@4.0.0: {}
 

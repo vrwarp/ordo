@@ -63,6 +63,9 @@ export class Hub {
   file(hash: string): Promise<Blob> {
     return this.ask(`files/${encodeURIComponent(hash)}`);
   }
+  emoji(chars: string): Promise<Blob> {
+    return this.ask(`emoji?of=${encodeURIComponent(chars)}`);
+  }
   async text(path: string): Promise<string> {
     // Not `Blob.text`, which came with Chrome 76.
     return new Response(await this.ask(path)).text();

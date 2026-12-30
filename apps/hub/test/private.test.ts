@@ -253,6 +253,7 @@ const ASKS: Record<string, Asks> = {
   'GET /cast/:id/loops/:name': on((t) => `/cast/${t.link}/loops/abcdefgh`),
   'GET /cast/:id/slides/:slide': on((t) => `/cast/${t.link}/slides/s1?rev=1`),
   'GET /cast/:id/fonts': on((t) => `/cast/${t.link}/fonts?rev=1`),
+  'GET /cast/:id/emoji': on((t) => `/cast/${t.link}/emoji?of=x`),
   'GET /cast/:id/files/:hash': on((t) => `/cast/${t.link}/files/${t.picture}`),
   'DELETE /presentations/:id': on(deck()),
   'GET /presentations/:id/revisions': on(deck('/revisions')),

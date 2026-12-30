@@ -381,7 +381,10 @@ test('the TV draws the slides itself: ahead, moving, step by step, and within it
         notes: 'for the speaker alone',
         objects: [box('r4', 0, 0, 1920, 1080, RED), words('w4', 'Far apart שלום', { letterSpacing: 12 })],
       },
-      { id: 'five', objects: [box('g5', 0, 0, 1920, 1080, GREEN)] },
+      {
+        id: 'five',
+        objects: [box('g5', 0, 0, 1920, 1080, GREEN), words('w5', '🥳 Birthdays!!! 1️⃣ 12')],
+      },
     ]);
 
     const mine = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -520,6 +523,17 @@ test('the TV draws the slides itself: ahead, moving, step by step, and within it
     await page.getByRole('button', { name: 'Update show' }).click();
     await page.keyboard.press('ArrowRight');
     await isColour(screen, 0.5, 0.5, BLUE);
+    // The TV has no emoji: this one is the hub's, by a yellow of its own.
+    await look('6-emoji');
+    expect(asked.filter((p) => p.endsWith('/emoji'))).toHaveLength(1);
+    const yellow = await screen.evaluate(() => {
+      const c = document.getElementById('under') as HTMLCanvasElement;
+      const px = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i] === 255 && px[i + 1] === 204 && px[i + 2] === 77) n++;
+      return n;
+    });
+    expect(yellow).toBeGreaterThan(200);
 
     // Over and over, it holds no more than at first, and never more than it may.
     const shown = () => tv.heard.filter((m) => m.t === 'shown').length;
