@@ -140,9 +140,6 @@ const LIMITS = { LOGICAL_WIDTH, LOGICAL_HEIGHT, TABLE_LIMITS, DECOR_LIMITS };
  * branch and says so in its notes.
  */
 const RECORDED = {
-  // Overflowing text whole in the editor (same pixels, PRERENDER_VERSION unchanged): sprite.ts `richTextReach` takes
-  // `clip: false`, which bounds a clipped box's text whole. Only the editor's raster passes it (textRaster.ts), so what
-  // the outputs, the bake and the sprites bound and draw is as before.
   version: 2,
   // shape-raster-2 (same pixels, PRERENDER_VERSION unchanged): clamp.ts `clampOrigin` copies the optional provenance field `raster` of
   // an object's origin; an origin is never drawn, so no pixel moves (the renderer, text and clamp tests pass unchanged). The
@@ -689,6 +686,9 @@ const RECORDED = {
   // Limits a host sets (design/46 §7; same pixels, PRERENDER_VERSION unchanged): units.ts, effects.ts and text/fonts.ts read
   // the size of their caches where they had it as a constant. Only the Cast page sets one; for every other host the
   // figures are the constants, which spritecache.test.ts and fonts.outline.test.ts hold.
+  // Overflowing text whole in the editor (same pixels, PRERENDER_VERSION unchanged): sprite.ts `richTextReach` takes
+  // `clip: false`, which bounds a clipped box's text whole. Only the editor's raster passes it (textRaster.ts), so what
+  // the outputs, the bake and the sprites bound and draw is as before.
   digest: '7da987b96f44f90e2f25554f608362b9b9db2d35d3593be7f290e89fcb7dca77',
 };
 
