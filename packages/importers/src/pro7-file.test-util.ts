@@ -16,6 +16,8 @@ export type Pro7Doc = {
   macro?: string;
   /** This slide (from 1) starts a timer of so many seconds. */
   timer?: { slide: number; seconds: number };
+  /** By slide (from 1): the picture it starts as the background, the colour of its page, whether it clears the background. */
+  pages?: Record<number, { background?: string; color?: object; clears?: true }>;
 };
 export type Pro7List = {
   id: string;
@@ -41,7 +43,8 @@ const rtf = (text: string): Uint8Array =>
 
 const cueId = (d: Pro7Doc, label: string, i: number) => `${d.id}-${label}-${i}`;
 const macroId = (name: string) => uuid(`MACRO-${name}`);
-const slide = (id: string, text: string, macro?: string, seconds?: number) => ({
+type Page = NonNullable<Pro7Doc['pages']>[number];
+const slide = (id: string, text: string, macro?: string, seconds?: number, page: Page = {}) => ({
   uuid: uuid(id),
   isEnabled: true,
   actions: [
@@ -54,6 +57,7 @@ const slide = (id: string, text: string, macro?: string, seconds?: number) => ({
           baseSlide: {
             uuid: uuid(`${id}-S`),
             size: { width: 1920, height: 1080 },
+            ...(page.color ? { drawsBackgroundColor: true, backgroundColor: page.color } : {}),
             elements: !text
               ? []
               : [
@@ -71,6 +75,34 @@ const slide = (id: string, text: string, macro?: string, seconds?: number) => ({
         },
       },
     },
+    ...(page.background
+      ? [
+          {
+            type: 'ACTION_TYPE_MEDIA',
+            isEnabled: true,
+            media: {
+              layerType: 'LAYER_TYPE_BACKGROUND',
+              element: {
+                url: {
+                  absoluteString: `file:///Users/booth/Documents/ProPresenter/Media/${encodeURIComponent(page.background)}`,
+                  platform: 'PLATFORM_MACOS',
+                },
+                image: {},
+              },
+              audio: {},
+            },
+          },
+        ]
+      : []),
+    ...(page.clears
+      ? [
+          {
+            type: 'ACTION_TYPE_CLEAR',
+            isEnabled: true,
+            clear: { targetLayer: 'CLEAR_TARGET_LAYER_BACKGROUND' },
+          },
+        ]
+      : []),
     ...(macro
       ? [
           {
@@ -110,6 +142,7 @@ export function pro7Document(d: Pro7Doc): Uint8Array {
           text,
           n === 0 ? d.macro : undefined,
           d.timer?.slide === n + 1 ? d.timer.seconds : undefined,
+          d.pages?.[n + 1],
         ),
       ),
     cueGroups: labels.map((l) => ({
@@ -124,8 +157,14 @@ export function pro7Document(d: Pro7Doc): Uint8Array {
   });
 }
 
-/** A `.proPlaylist`, as ProPresenter exports it: these playlists and the presentations they use. */
-export async function proPlaylist(root: (Pro7List | Pro7Folder)[]): Promise<Uint8Array> {
+/**
+ * A `.proPlaylist`, as ProPresenter exports it: these playlists, the presentations they use and the media `files` of its
+ * Media folder, by name.
+ */
+export async function proPlaylist(
+  root: (Pro7List | Pro7Folder)[],
+  files: Record<string, Uint8Array> = {},
+): Promise<Uint8Array> {
   const docs = new Map<string, Pro7Doc>();
   const fileOf = (d: Pro7Doc) => `${d.title}.pro`;
   const node = (x: Pro7List | Pro7Folder): object => {
@@ -163,12 +202,14 @@ export async function proPlaylist(root: (Pro7List | Pro7Folder)[]): Promise<Uint
     encode('rv.data.PlaylistDocument', { type: 'TYPE_PRESENTATION', rootNode }),
   );
   for (const d of docs.values()) zip.file(fileOf(d), pro7Document(d));
+  for (const [name, bytes] of Object.entries(files))
+    zip.file(`Users/booth/Documents/ProPresenter/Media/${name}`, bytes);
   return zip.generateAsync({ type: 'uint8array' });
 }
 
 export type Pro7Settings = {
   /** What each macro does: `plays` a music playlist by name, `counts` down to a time of day in seconds. */
-  macros: Record<string, { plays?: string; counts?: number; stopsMusic?: true }>;
+  macros: Record<string, { plays?: string; counts?: number; stopsMusic?: true; clearsBackground?: true }>;
   /** The files of each music playlist, in order. */
   music: Record<string, string[]>;
   /** The sound files that are in the .zip. */
@@ -198,6 +239,9 @@ export async function pro7Settings(s: Pro7Settings): Promise<Uint8Array> {
               playlistItem: { playlistUuid: uuid(`MUSIC-${m.plays}`), playlistName: m.plays },
             }),
           ]
+        : []),
+      ...(m.clearsBackground
+        ? [on('CLEAR', { clear: { targetLayer: 'CLEAR_TARGET_LAYER_BACKGROUND' } })]
         : []),
       ...(m.stopsMusic
         ? [

@@ -183,9 +183,12 @@ min(w, h) × 0.5`) are carried on shapes and images, and a shape and a picture w
     action on the background or every layer, or a clear group named "Clear All", for
     background or media) or starts another, in the document's slide order. Each slide gets
     the background it would show; one background on every slide becomes the presentation's.
-    A slide that stops a running background gets `clearBackground`, which clears the
-    output's background layer when it is shown. The `exportCompat` option isolates each cue's
+    A slide that clears it gets `clearBackground`, which clears the output's background layer when it is
+    shown, whichever item left something running there. The `exportCompat` option isolates each cue's
     background for slide-for-slide export comparison without changing live background continuation.
+  - Between the items of a playlist the background runs on too: a slide with none of its own shows the one before it,
+    behind a see-through or an empty slide. ordo clears it as an item is entered, so the imported items have
+    `keepBackground`, but for those where every slide has a background or clears it.
   - A slide's own color (`drawsBackgroundColor`), else the presentation's background color or
     gradient (`Presentation.background`, as #20 intended), is part of the slide above the background
     media, as in ProPresenter: a full-slide shape at the bottom of its objects, so a running picture or

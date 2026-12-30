@@ -209,8 +209,8 @@ export function mapPresentation(
     for (const sl of allSlides) {
       if (sl.backgroundMediaId) running = sl.backgroundMediaId;
       else if (ctx.clearsBackground.has(sl)) {
-        // Only a clear that stops something matters (a "Clear All" on the first slide clears nothing).
-        if (running) sl.clearBackground = true;
+        // Also where nothing of this document runs: the item before it may have left a background running.
+        sl.clearBackground = true;
         running = undefined;
       } else if (running) sl.backgroundMediaId = running;
     }

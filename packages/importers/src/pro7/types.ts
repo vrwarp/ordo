@@ -59,6 +59,8 @@ export type Pro7PresRef = {
   arrangementNames: Map<string, string>;
   /** ProPresenter arrangement UUID to ordo arrangement id. */
   arrangementIds: Map<string, string>;
+  /** Each of its slides has a background or clears it, so none ever shows the one that was running. */
+  coversRunning?: true;
 };
 
 /**

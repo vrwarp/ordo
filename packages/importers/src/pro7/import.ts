@@ -12,6 +12,10 @@ import { pro7PresentationId, uuidOf } from './ids.ts';
 import { mapPresentation } from './presentation.ts';
 import { PLAYLIST_HEADERS_ON, PRO7_KEEP_ON } from '@ordo/domain/serviceOrder.ts';
 
+const coversRunning = (p: Presentation): boolean =>
+  !!p.backgroundMediaId ||
+  p.sections.every((s) => s.slides.every((x) => !!x.backgroundMediaId || !!x.clearBackground));
+
 function looksLikePresentation(doc: Msg): boolean {
   return Array.isArray(doc.cues) || Array.isArray(doc.cueGroups) || typeof doc.name === 'string';
 }
@@ -107,6 +111,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
         cueCount: result.cueCount,
         arrangementIds: result.arrangementIds,
         arrangementNames: result.arrangementNames,
+        ...(coversRunning(result.presentation) ? { coversRunning: true as const } : {}),
       });
     } catch (e) {
       log.push({ level: 'error', item, message: `could not decode: ${(e as Error).message}` });
