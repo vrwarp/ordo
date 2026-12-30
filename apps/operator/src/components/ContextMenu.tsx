@@ -48,6 +48,8 @@ export type OpenContextMenuOptions = {
   ariaLabel?: string;
   /** Allow opening even when the event target is an input/textarea/contenteditable. */
   allowInField?: boolean;
+  /** Focus the first enabled item on open (keyboard opens); pointer opens focus the panel so no item is highlighted. */
+  focusFirst?: boolean;
 };
 
 type ContextMenuState = {
@@ -55,11 +57,13 @@ type ContextMenuState = {
   y: number;
   entries: ContextMenuEntry[];
   ariaLabel: string;
+  focusFirst: boolean;
 } | null;
 
 const VIEWPORT_PAD = 8;
 
 let currentState: ContextMenuState = null;
+let pendingKeyboardMenu = false;
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -148,13 +152,14 @@ export function openContextMenuAt(
   y: number,
   rawEntries: readonly (ContextMenuEntry | false | null | undefined)[],
   ariaLabel = 'Context menu',
+  opts?: { focusFirst?: boolean },
 ): boolean {
   const entries = normalizeContextMenuEntries(rawEntries);
   if (!entries.length || covered()) {
     closeContextMenu();
     return false;
   }
-  currentState = { x, y, entries, ariaLabel };
+  currentState = { x, y, entries, ariaLabel, focusFirst: opts?.focusFirst ?? false };
   notify();
   return true;
 }
@@ -181,6 +186,7 @@ export function openContextMenu(
     y: e.clientY,
     entries,
     ariaLabel: opts?.ariaLabel ?? 'Context menu',
+    focusFirst: opts?.focusFirst ?? pendingKeyboardMenu,
   };
   notify();
   return true;
@@ -237,7 +243,7 @@ function ContextMenuPanel({
   anchorRect?: DOMRect;
   onClose: () => void;
   onCloseSubmenu?: () => void;
-  autoFocus?: boolean;
+  autoFocus?: 'first' | 'panel';
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: -9999, top: -9999 });
@@ -259,9 +265,14 @@ function ContextMenuPanel({
 
   useEffect(() => {
     if (!autoFocus) return;
-    const first = panelRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)');
-    if (first) first.focus();
-    else panelRef.current?.focus();
+    if (autoFocus === 'first') {
+      const first = panelRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)');
+      if (first) {
+        first.focus({ preventScroll: true });
+        return;
+      }
+    }
+    panelRef.current?.focus({ preventScroll: true });
   }, [autoFocus]);
 
   const enabledButtons = () =>
@@ -288,10 +299,10 @@ function ContextMenuPanel({
     const cur = btns.indexOf(e.target as HTMLButtonElement);
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      btns[(cur + 1 + btns.length) % btns.length]?.focus();
+      btns[cur < 0 ? 0 : (cur + 1) % btns.length]?.focus();
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      btns[(cur - 1 + btns.length) % btns.length]?.focus();
+      btns[cur < 0 ? btns.length - 1 : (cur - 1 + btns.length) % btns.length]?.focus();
     } else if (e.key === 'Home') {
       e.preventDefault();
       btns[0]?.focus();
@@ -358,6 +369,7 @@ function ContextMenuPanel({
               disabled={entry.disabled}
               onMouseEnter={(e) => {
                 if (!entry.disabled) {
+                  e.currentTarget.focus({ preventScroll: true });
                   setOpenSub({
                     index: idx,
                     rect: e.currentTarget.getBoundingClientRect(),
@@ -367,7 +379,11 @@ function ContextMenuPanel({
               }}
               onClick={(e) => {
                 if (!entry.disabled) {
-                  setOpenSub({ index: idx, rect: e.currentTarget.getBoundingClientRect(), focusFirst: true });
+                  setOpenSub({
+                    index: idx,
+                    rect: e.currentTarget.getBoundingClientRect(),
+                    focusFirst: e.detail === 0,
+                  });
                 }
               }}
             >
@@ -388,7 +404,8 @@ function ContextMenuPanel({
             data-ctx-index={idx}
             className={`ctx-item${entry.danger ? ' danger-text' : ''}`}
             disabled={entry.disabled}
-            onMouseEnter={() => {
+            onMouseEnter={(e) => {
+              if (!entry.disabled) e.currentTarget.focus({ preventScroll: true });
               if (openSub) setOpenSub(null);
             }}
             onClick={() => {
@@ -417,7 +434,7 @@ function ContextMenuPanel({
             setOpenSub(null);
             panelRef.current?.querySelector<HTMLButtonElement>(`[data-ctx-index="${idx}"]`)?.focus();
           }}
-          autoFocus={openSub.focusFirst}
+          autoFocus={openSub.focusFirst ? 'first' : undefined}
         />
       )}
     </div>
@@ -570,7 +587,12 @@ export function installTouchLongPress(doc: Document = document): () => void {
       clientY: rect.top + Math.min(rect.height / 2, 24),
       view: win ?? undefined,
     });
-    active.dispatchEvent(ev);
+    pendingKeyboardMenu = true;
+    try {
+      active.dispatchEvent(ev);
+    } finally {
+      pendingKeyboardMenu = false;
+    }
     if (ev.defaultPrevented) {
       e.preventDefault();
       e.stopPropagation();
@@ -654,7 +676,7 @@ export function ContextMenuHost() {
       x={state.x}
       y={state.y}
       onClose={closeContextMenu}
-      autoFocus
+      autoFocus={state.focusFirst ? 'first' : 'panel'}
     />
   );
   return typeof document !== 'undefined' ? createPortal(panel, document.body) : panel;
