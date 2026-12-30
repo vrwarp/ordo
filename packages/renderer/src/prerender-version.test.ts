@@ -686,7 +686,10 @@ const RECORDED = {
   // Limits a host sets (design/46 §7; same pixels, PRERENDER_VERSION unchanged): units.ts, effects.ts and text/fonts.ts read
   // the size of their caches where they had it as a constant. Only the Cast page sets one; for every other host the
   // figures are the constants, which spritecache.test.ts and fonts.outline.test.ts hold.
-  digest: '2926e24b20dd0fabd489d0548c7123110abff199384ad111d52cbed130e799ae',
+  // Overflowing text whole in the editor (same pixels, PRERENDER_VERSION unchanged): sprite.ts `richTextReach` takes
+  // `clip: false`, which bounds a clipped box's text whole. Only the editor's raster passes it (textRaster.ts), so what
+  // the outputs, the bake and the sprites bound and draw is as before.
+  digest: '7da987b96f44f90e2f25554f608362b9b9db2d35d3593be7f290e89fcb7dca77',
 };
 
 /** The source without comments and layout. */

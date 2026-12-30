@@ -5,6 +5,7 @@ import {
   drawTextObject,
   glyphPaintersGeneration,
   isRichText,
+  legacyTextReach,
   type Reach,
   richTextReach,
 } from '@ordo/renderer';
@@ -14,12 +15,12 @@ import {
  * the outputs' own functions, so the editor is WYSIWYG with them.
  */
 
-/** Logical px the cached text canvas extends past the box on every side (outlines, shadows, overflow). */
+/** Logical px the cached text canvas extends past the box on every side, at least (`textMargins` grows it). */
 export const TEXT_MARGIN = 80;
 /** Largest side of a cached text canvas, device px. */
 export const MAX_TEXT_CANVAS = 8192;
 /**
- * Largest logical px a bent text's raster extends past its box on a side (`textMargins`): a slide's width, past which
+ * Largest logical px a text's raster extends past its box on a side (`textMargins`): a slide's width, past which
  * nothing of a slide is in view.
  */
 export const MAX_TEXT_MARGIN = 1920;
@@ -64,7 +65,7 @@ export function textRasterKey(
 /** Logical px the cached text canvas extends past the box on each side. */
 export type TextMargins = { readonly l: number; readonly t: number; readonly r: number; readonly b: number };
 
-/** The margins of every text raster: `TEXT_MARGIN` on each side. */
+/** The least margins of a text raster: `TEXT_MARGIN` on each side. */
 export const TEXT_MARGINS: TextMargins = { l: TEXT_MARGIN, t: TEXT_MARGIN, r: TEXT_MARGIN, b: TEXT_MARGIN };
 
 /** A text object's cached raster: its density (device px per logical px), margins and canvas size (device px). */
@@ -91,11 +92,11 @@ function measure(): Measure | undefined {
 }
 
 /**
- * The margins a text object's raster takes (0.16.0 BT2, deepen round 1): `TEXT_MARGINS`, but for a bent text each side
- * grown to what its painter reaches past the box (`reach`, slide px of the object unturned: `richTextReach`, the
- * renderer's own bound of what it paints, a Boxed look's box grown to the warped ink included), plus 2 px for
- * antialiasing, at most `MAX_TEXT_MARGIN`. Before, the raster reached only `TEXT_MARGIN` past the box, so such a box
- * (or a circle's letters) was cut in the editor while the outputs drew it whole. An unknown reach keeps `TEXT_MARGINS`.
+ * The margins a text object's raster takes: `TEXT_MARGINS`, each side grown to what is painted past the box (`reach`,
+ * slide px of the object unturned: `richTextReach` or `legacyTextReach`, the renderer's own bounds of what it paints: text
+ * that overflows, and a bent text's Boxed look grown to the warped ink), plus 2 px for antialiasing, at most
+ * `MAX_TEXT_MARGIN`. With `TEXT_MARGIN` alone such text was cut in the editor while the outputs drew it whole. An
+ * unknown reach (vertical writing, 3-D letters) keeps `TEXT_MARGINS`.
  */
 export function textMargins(o: TextObject, reach: Reach | undefined): TextMargins {
   if (!reach || ![reach.x, reach.y, reach.w, reach.h].every(Number.isFinite) || !(reach.w > 0 && reach.h > 0))
@@ -111,37 +112,49 @@ export function textMargins(o: TextObject, reach: Reach | undefined): TextMargin
   };
 }
 
-/** A bent text's margins, by object, for the font and painter generations they were bounded in. */
-const marginsOf = new WeakMap<TextObject, { gen: string; m: TextMargins }>();
+/** A text's margins, by object, for the font and painter generations (and edit state) they were bounded in. */
+const marginsOf = new WeakMap<TextObject, { key: string; m: TextMargins }>();
 
 /**
- * `textMargins` of `o`: bounded only for a bent rich text (`o.warp`) while `grow` (0.16.0 BT2, `WARP_BOX_ON`), memoised
- * per object. With it off every raster keeps `TEXT_MARGINS`, as in 0.15.0.
+ * `textMargins` of `o`, memoised per object. A bent text (`o.warp`) grows only while `growBent` (0.16.0 BT2,
+ * `WARP_BOX_ON`): with it off it keeps `TEXT_MARGINS`, as in 0.15.0. A box that clips its text is bounded whole while
+ * `editing`, as it is painted.
  */
-function rasterMargins(o: TextObject, grow: boolean): TextMargins {
-  if (!grow || o.warp === undefined || !isRichText(o)) return TEXT_MARGINS;
-  const gen = `${currentFontEnv().generation}:${glyphPaintersGeneration()}`;
+function rasterMargins(o: TextObject, growBent: boolean, editing: boolean): TextMargins {
+  if (!growBent && o.warp !== undefined) return TEXT_MARGINS;
+  const whole = editing && o.style.overflow === 'clip';
+  const key = `${currentFontEnv().generation}:${glyphPaintersGeneration()}:${whole}`;
   const hit = marginsOf.get(o);
-  if (hit && hit.gen === gen) return hit.m;
+  if (hit && hit.key === key) return hit.m;
   let m = TEXT_MARGINS;
   const ctx = measure();
   if (ctx)
     try {
-      m = textMargins(o, richTextReach(ctx, o));
+      m = textMargins(
+        o,
+        isRichText(o)
+          ? richTextReach(ctx, o, { clip: !whole })
+          : legacyTextReach(ctx, o.text, o.style, { ...o.box, rotation: 0 }, 1, false),
+      );
     } catch {
       m = TEXT_MARGINS;
     }
-  marginsOf.set(o, { gen, m });
+  marginsOf.set(o, { key, m });
   return m;
 }
 
 /**
  * The raster frame of `o` (the object as the raster paints it: unturned) drawn at `screen` density: its margins
- * (`textMargins` while `grow`, default `WARP_BOX_ON`; tests and the fx-combos harness inject it both ways), the density
- * (`textDensity` with them) and the canvas size.
+ * (`textMargins`; a bent text's only while `growBent`, default `WARP_BOX_ON`; tests and the fx-combos harness inject it
+ * both ways), the density (`textDensity` with them) and the canvas size. `editing` as `paintTextRaster` takes it.
  */
-export function textRasterFrame(o: TextObject, screen: number, grow: boolean = WARP_BOX_ON): TextRasterFrame {
-  const m = rasterMargins(o, grow);
+export function textRasterFrame(
+  o: TextObject,
+  screen: number,
+  editing = false,
+  growBent: boolean = WARP_BOX_ON,
+): TextRasterFrame {
+  const m = rasterMargins(o, growBent, editing);
   const density = textDensity(o, screen, m);
   return {
     density,
