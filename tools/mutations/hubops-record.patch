@@ -17,10 +17,10 @@ index cfd2e6e..1e6970d 100644
        if (pre === undefined) return slide;
        const { prerender: _, ...rest } = slide;
        return rest;
-diff --git a/packages/importers/src/pptx-core.ts b/packages/importers/src/pptx-core.ts
+diff --git a/packages/importers/src/pptx-core/core.ts b/packages/importers/src/pptx-core/core.ts
 index e05dc17..86401a3 100644
---- a/packages/importers/src/pptx-core.ts
-+++ b/packages/importers/src/pptx-core.ts
+--- a/packages/importers/src/pptx-core/core.ts
++++ b/packages/importers/src/pptx-core/core.ts
 @@ -889,7 +889,7 @@ export class ImportCore {
      for (const sec of p.sections)
        sec.slides = sec.slides.map((sl) => {
