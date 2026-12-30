@@ -354,8 +354,7 @@ export class MediaTransport {
       .then(() => {
         this.d.arming.inflight.delete(key);
         if (slot.key !== key) return;
-        this.d.failures.errors.delete(key);
-        this.d.failures.unavailable.delete(key);
+        this.d.failures.armed(key);
         if (render) {
           this.d.arming.delivered.set(key, Date.now());
           // A media video hidden by this look still plays (for audio) but is not offered to the renderer.
@@ -583,7 +582,7 @@ export class MediaTransport {
       this.loadSlot(slot, d.key, d.hash, d.loop, false)
         .then(() => {
           this.d.arming.inflight.delete(d.key);
-          this.d.failures.unavailable.delete(d.key);
+          this.d.failures.armed(d.key);
           this.d.requestSync();
         })
         .catch((err: Error) => {

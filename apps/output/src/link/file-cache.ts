@@ -280,6 +280,8 @@ export class FileCache {
       const n = await this.d.store.prune?.(keep).catch(() => 0);
       if (n)
         this.d.diagLog(`cache: pruned ${n} files unused by the last ${this.recentManifests.length} services`);
+      // Another fill began meanwhile: whether the cache is complete is for that one to say.
+      if (ac.signal.aborted) return;
     }
     // Keys that failed for want of a file get a fresh chance at once (quarantined ones stay quarantined):
     // all of them when the fill completed, else those whose file is now cached (review item 3).
