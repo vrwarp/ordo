@@ -259,6 +259,10 @@ The doors for guests, added in 0.40.0, follow the same rule (`apps/hub/test/gues
   link does, only while they may open the deck, and gives the notes only of someone who may read them. A new edit PIN ends those
   a PIN made; signing a person out everywhere ends theirs. "End" on the room computer ends it on the hub, and its browser keeps no
   picture. A code that nobody used makes room for a new one; a computer that is showing the deck never does.
+- **Every door ends with whoever opened it** (`apps/hub/src/guestdoors.ts`): links to a deck, codes, drop-off links and the
+  passes of TVs. A new edit PIN ends those a PIN made; signing a person out everywhere (not "everywhere else"), suspending or
+  removing them ends theirs. A drop-off link stands while its maker could make one, and a TV shows a deck while whoever began the
+  show may see it. What was sent by a link that ended stays in the inbox.
 - **Drop-offs** have one inbox for everyone in Decks. What a submission became is not everyone's: that deck and the link's folder
   are told only to who may see them, and a newer version goes into the deck only by someone who may change it. A guest's deck
   brings words, shapes and its own pictures: no cues, no clips, and no picture of the library that its taker may not open.

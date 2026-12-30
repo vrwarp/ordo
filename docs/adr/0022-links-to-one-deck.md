@@ -28,6 +28,7 @@ service.
    guests never fill it for the team. A guest's comment is marked as such, and ending a link can delete them.
 6. **Changing the edit PIN ends every link**, as it ends every phone. Archiving or deleting the deck closes its links (an
    archived deck brought back has them again until they expire). Restoring a backup ends every link in it.
+   The same goes for the other doors for guests: codes for room computers, drop-off links and the passes of TVs (`guestdoors.ts`).
 7. **Strangers get little of the hub.** A request without a PIN has a body of 32 KB at most, each link is rate-limited per minute, and the live process forwards such requests over connections of their own (`proxy.ts`).
 8. **A link that may edit** (0.40.0) changes the words of one slide, or adds one text box, and nothing else (`guestSaveSlide`). The page
    has the copy of point 4, so what it sends back is never stored as the slide: only the words are taken from it.

@@ -15,6 +15,7 @@ import {
   slideMediaIds,
 } from '@ordo/domain';
 import { CAST_LOOP_MAX, CAST_PICTURE_MAX, type CastPass } from '@ordo/protocol/cast.ts';
+import type { Viewer } from './access.ts';
 import { HttpError, notFound } from './errors.ts';
 import type { Library } from './library.ts';
 import { type CleanDeck, cleanDeck } from './sharing.ts';
@@ -39,7 +40,7 @@ const LOOPS_BYTES = 96 * 1024 * 1024;
 type Picture = { bytes: Buffer; mime: 'image/png' | 'image/jpeg' };
 type Pass = {
   deckId: string;
-  /** Who began the show: the loops they left are theirs alone. */
+  /** Who began the show ('': a PIN, or a hub without accounts): the loops they left are theirs alone. */
   who: string;
   /** The loops this TV may ask for. */
   loops: Set<string>;
@@ -104,11 +105,33 @@ export class Casting {
     return { id, secret, key };
   }
 
+  /** Whoever began the show may still see its deck, as it was when they asked for the pass (design/34 §6). */
+  private stands(p: Pass): boolean {
+    const { access } = this.lib;
+    if (!access?.on) return true;
+    const v: Viewer | undefined = p.who ? access.person(p.who) : { kind: 'pin' };
+    return !!v && access.may(v, 'presentation', p.deckId, 'view');
+  }
+
+  /** The edit PIN changed: the shows a PIN began end, as its links do. A laptop that may go on asks for a new pass. */
+  endOfPins(): void {
+    this.endOf('');
+  }
+
+  /** Someone was signed out everywhere, suspended or removed. */
+  endOf(who: string): void {
+    for (const [id, p] of this.passes) if (p.who === who) this.passes.delete(id);
+  }
+
   /** One answer whether it never was, has ended or the secret is wrong. */
   private open(id: string, given: string | undefined, as: 'secret' | 'key'): Pass {
     this.prune();
     const p = this.passes.get(id);
     if (!p || !given || given.length > 200 || !timingSafeEqual(sha256(given), p[as])) throw ended();
+    if (!this.stands(p)) {
+      this.passes.delete(id);
+      throw ended();
+    }
     return p;
   }
 
