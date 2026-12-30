@@ -2479,7 +2479,7 @@ Items marked **∥** can be done in parallel by separate agents. M4 and M5 can a
 - `packages/importers/src/zip-stream.ts`, `remap.ts`, `pptx.ts`.
 - `packages/pptx-scene/src/media.ts`, `notes.ts`, `timing.ts`, `classify.ts`, `rendercopy.ts`.
 - `packages/domain/src/schemas.ts`, `cues.ts`, `resolve.ts`, `goLive.ts`, `size.ts`.
-- `packages/live-state/src/index.ts` (hidden-cue navigation).
+- `packages/live-state/src/cues.ts` (hidden-cue navigation).
 - `packages/renderer/src/content.ts`, `text2d.ts`, `plan.ts`.
 - `apps/output/src/link-core.ts`.
 - `apps/operator/src/services/thumbs.ts`, `lib/search.ts`, `views/editor/SlideCanvas.tsx`, `views/live/SlideGrid.tsx`, `views/library/ImportTab.tsx`, `views/library/MediaTab.tsx`, `core/engine.ts` (adopt size check).
@@ -2744,7 +2744,7 @@ Also:
 
 **Files.**
 - `packages/domain/src/schemas.ts`, `live.ts`, `cues.ts`, `resolve.ts`, `goLive.ts`.
-- `packages/live-state/src/index.ts`, `invariants.ts`.
+- `packages/live-state/src/`, `invariants.ts`.
 - `packages/renderer/src/stacks.ts`, `gpu.ts`, `canvas2d.ts`, `engine.ts`, `compositor.ts`, `messages.ts`, `plan.ts`, `scene.ts`, `clamp.ts`.
 - `apps/output/src/link-core.ts`, `asset.worker.ts`, `render.worker.ts`, `media.ts`, `host.ts`, `host-protocol.ts`.
 - `apps/hub/src/store.ts`, `media/service.ts`, `media/ffmpeg.ts`.

@@ -17,7 +17,7 @@ const ALLOWED: Record<string, string> = {
   'apps/operator/src/state/playlistOutbox.ts': 'wants the songs',
   'packages/domain/src/bandDocs.ts': 'wants the songs',
   'packages/domain/src/bandLive.ts': 'wants the songs',
-  'packages/live-state/src/index.ts': 'the key and note of a song (`item.band`)',
+  'packages/live-state/src/items.ts': 'the key and note of a song (`item.band`)',
   'apps/band/src/sheets.tsx': 'wants the songs',
   'apps/band/src/store.ts': 'wants the songs',
   'apps/hub/src/bandlive.ts': 'wants the songs',
