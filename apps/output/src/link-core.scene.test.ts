@@ -555,6 +555,42 @@ describe('link worker: a clip playing inside its slide', () => {
     expect(again[1]).toMatchObject({ refresh: true, video: { objectId: 'v4', slot: x.slot, gen: zl!.gen } });
     t.close();
   });
+
+  it('GO from a video to a clip slide with a clip next: one retry waits for the fade, then both clips are loaded', async () => {
+    const t = setup();
+    await t.core.start();
+    t.core.applyConfig(config(true));
+    const loaded = new Set<unknown>();
+    const answer = async () => {
+      for (const c of t.cmds('load'))
+        if (!loaded.has(c)) {
+          loaded.add(c);
+          t.core.onMediaEvent({ k: 'loaded', slot: c.slot, key: c.key });
+        }
+      await tick();
+    };
+    let s = reduce(initialState(), { k: 'goLive', resolved: withClips });
+    s = reduce(s, { k: 'go', cueIndex: clipCues.findIndex((c) => c.mediaId === 'vid'), at: Date.now() });
+    await t.state(s);
+    await answer();
+    let syncs = 0;
+    const sync = t.core.sync.bind(t.core);
+    t.core.sync = () => {
+      syncs++;
+      sync();
+    };
+    // GO to c1: its clip and the armed c2's want the media pair, and the video holds a slot until its fade is over.
+    s = reduce(s, { k: 'go', cueIndex: cueOf('c1'), at: Date.now() });
+    await t.state(s);
+    const wanted = [key('c1'), key('c2', 'vid2', 'd3')];
+    const has = (k: string) => t.cmds('load').some((c) => c.key === k);
+    expect(wanted.every(has)).toBe(false);
+    for (const end = Date.now() + 3000; Date.now() < end && !wanted.every(has); ) await answer();
+    expect(wanted.filter((k) => !has(k))).toEqual([]);
+    // Every sync that found no slot set a timer of its own, and each of those synced again: thousands within the fade.
+    expect(syncs).toBeLessThan(20);
+    t.close();
+  });
 });
 
 describe('reducer, planner and link: a clip playing inside its slide', () => {

@@ -84,7 +84,7 @@ export class ArmFailures {
     }
   }
 
-  /** `key` was armed after all: its error and its backoff are forgotten. */
+  /** `key` was armed after all, or its file is another now: its error and its backoff are forgotten. */
   armed(key: string): void {
     this.errors.delete(key);
     this.unavailable.delete(key);
@@ -98,16 +98,12 @@ export class ArmFailures {
 
   /** These files are in the cache now: the keys that name them get a fresh chance at once. */
   retryFiles(cached: string[]): void {
-    for (const k of [...this.errors.keys()])
-      if (cached.some((h) => k.includes(h))) {
-        this.errors.delete(k);
-        this.unavailable.delete(k);
-      }
+    for (const k of [...this.errors.keys()]) if (cached.some((h) => k.includes(h))) this.armed(k);
   }
 
   /** The cached copies of these files were corrupt: what failed because of them is prepared again. */
   forgetFiles(bad: string[]): void {
-    for (const [k] of this.errors) if (bad.some((h) => k.includes(h))) this.errors.delete(k);
+    for (const k of [...this.errors.keys()]) if (bad.some((h) => k.includes(h))) this.armed(k);
   }
 
   /** A new service (or End service) lifts the quarantine: the operator may have fixed the slide. */
