@@ -1746,13 +1746,19 @@ export function EditorView({
               <Menu
                 label="More"
                 align="right"
-                items={[
-                  ...(app.presentItems?.(p.id, slide?.id) ?? []),
-                  { label: 'Share a link…', onSelect: () => app.share?.(p.id) },
-                  ...(app.downloads?.(p.id) ?? []),
-                  { label: 'Find and replace…', onSelect: () => setFinding((v) => !v) },
-                  ...(closed ? [] : [{ label: 'Version history', onSelect: () => setRevisions(true) }]),
-                ]}
+                items={(() => {
+                  const pres = app.presentItems?.(p.id, slide?.id) ?? [];
+                  if (pres[0]) pres[0] = { ...pres[0], heading: 'Present' };
+                  const deck = [
+                    ...(app.keep?.(p.id) ?? []),
+                    { label: 'Share a link…', onSelect: () => app.share?.(p.id) },
+                    ...(app.downloads?.(p.id) ?? []),
+                    { label: 'Find and replace…', onSelect: () => setFinding((v) => !v) },
+                    ...(closed ? [] : [{ label: 'Version history', onSelect: () => setRevisions(true) }]),
+                  ];
+                  if (deck[0]) deck[0] = { ...deck[0], heading: 'Deck' };
+                  return [...pres, ...deck];
+                })()}
               />
             </>
           ) : (

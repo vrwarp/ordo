@@ -356,10 +356,10 @@ test_(
     await shot(info, page, 'The deck now has a mark: it can be taken along.');
     // The picture, the film and the film's still, at least.
     expect((await files(page)).length).toBeGreaterThanOrEqual(3);
-    // From the editor too, beside Present.
+    // From the editor too, under File.
     await card(page).locator('.deck-cover').click();
-    await page.getByRole('button', { name: 'Where to present' }).click();
-    await expect(page.getByRole('menuitemcheckbox', { name: /^Keep on this computer/ })).toBeVisible();
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await expect(page.getByRole('menuitem', { name: /^Keep on this computer/ })).toBeVisible();
   },
 );
 
@@ -407,7 +407,8 @@ test_(
     await expect.poll(() => wall.isClosed()).toBe(true);
     // And over and over by itself, as in a lobby.
     await page.goto(`${t.decks}/#/`);
-    await openMenu(page, TALK, 'Repeat on this screen');
+    await openMenu(page, TALK, 'Repeat…');
+    await page.getByRole('button', { name: 'Start repeating' }).click();
     await slides(page);
     await isPicture(page, DAWN);
     expect(t.l.strangers).toEqual([]);

@@ -147,13 +147,18 @@ export const DeckCard = memo(function DeckCard(props: {
               label="More"
               icon="moreHorizontal"
               align="right"
-              items={[
-                ...presentItems(p.id, undefined, undefined, openPractice),
-                ...(app.keep?.(p.id) ?? []),
-                ...(props.menu
-                  ? props.menu(p, locked)
-                  : deckItems(p, access!, locked, props.lent ? props.team : undefined)),
-              ]}
+              items={(() => {
+                const pres = presentItems(p.id, undefined, undefined, openPractice);
+                if (pres[0]) pres[0] = { ...pres[0], heading: 'Present' };
+                const deck = [
+                  ...(app.keep?.(p.id) ?? []),
+                  ...(props.menu
+                    ? props.menu(p, locked)
+                    : deckItems(p, access!, locked, props.lent ? props.team : undefined)),
+                ];
+                if (deck[0]) deck[0] = { ...deck[0], heading: 'Deck' };
+                return [...pres, ...deck];
+              })()}
             />
           </>
         )}

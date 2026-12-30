@@ -20,14 +20,25 @@ import { showPageHere } from '../services/showPage.ts';
 import { useLive } from '../state/live.ts';
 import { toast } from '../state/toasts.ts';
 import { useUnsaved } from '../state/unsaved.ts';
+import { ask } from './dialogs.ts';
 import { presentHash } from './route.ts';
 
 /** A deck of Guest Decks is not on the hub, where the TV gets it. */
-const onTv = () => tvOffered() && !useGuestMode.getState().active;
+export const castOffered = (): boolean => tvOffered() && !useGuestMode.getState().active;
 
 /** Present a deck on this screen (design/31 W5), always: another place is chosen each time (`presentItems`). */
 export function startPresenting(id: string, slideId?: string): void {
   void begin(id, slideId, 'here', false);
+}
+
+/** Present or repeat a deck on a chosen destination. */
+export function startPresentingWhere(
+  id: string,
+  slideId: string | undefined,
+  where: ShowWhere,
+  repeat = false,
+): void {
+  void begin(id, slideId, where, repeat);
 }
 
 /** The places the slides can go, for the menus beside Present. */
@@ -41,11 +52,17 @@ export function presentItems(
     (where: ShowWhere, repeat = false) =>
     () =>
       void begin(id, slideId, where, repeat);
+  const otherWays: MenuItem[] = [
+    ...(onPractice ? [{ label: 'Practice', onSelect: () => onPractice(id) }] : []),
+    // By itself, over and over, until it is ended: for a screen in the lobby (design/37 §5). For this one show.
+    { label: 'Repeat…', onSelect: () => ask({ do: 'repeat', id, slideId }) },
+  ];
+  if (otherWays[0]) otherWays[0] = { ...otherWays[0], heading: 'Other ways' };
   return [
     { label: 'Present on this screen', onSelect: to('here') },
     { label: 'Present on the other screen', onSelect: to('other') },
     { label: 'Present in a window for a video call', onSelect: to('window') },
-    ...(onTv() ? [{ label: 'Present on a TV (Google Cast)…', onSelect: to('tv') }] : []),
+    ...(castOffered() ? [{ label: 'Present on a TV (Google Cast)…', onSelect: to('tv') }] : []),
     ...(onPair
       ? [
           {
@@ -54,12 +71,7 @@ export function presentItems(
           },
         ]
       : []),
-    ...(onPractice ? [{ label: 'Practice', onSelect: () => onPractice(id) }] : []),
-    // By itself, over and over, until it is ended: for a screen in the lobby (design/37 §5). For this one show.
-    { label: 'Repeat on this screen', onSelect: to('here', true) },
-    { label: 'Repeat on the other screen', onSelect: to('other', true) },
-    { label: 'Repeat in a window', onSelect: to('window', true) },
-    ...(onTv() ? [{ label: 'Repeat on a TV (Google Cast)…', onSelect: to('tv', true) }] : []),
+    ...otherWays,
   ];
 }
 
@@ -69,6 +81,7 @@ export function stillItem(): MenuItem[] {
   const { on } = useStillBackgrounds.getState();
   return [
     {
+      heading: 'This computer',
       label: 'Still backgrounds (for a slow computer)',
       checked: on,
       toggle: true,
