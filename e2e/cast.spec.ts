@@ -705,9 +705,8 @@ test('a generated background moves on the TV once the laptop has made a video of
         }
         terminate() {}
       };
-      w.Worker = function (url: string | URL, o?: WorkerOptions) {
-        return o?.name === 'ordo-loop' ? new Loop() : new Real(url, o);
-      } as unknown as typeof Worker;
+      w.Worker = ((url: string | URL, o?: WorkerOptions) =>
+        o?.name === 'ordo-loop' ? new Loop() : new Real(url, o)) as unknown as typeof Worker;
     }, readFileSync(fixtures().mp4).toString('base64'));
     const asked = () => page.evaluate(() => (window as unknown as { asked: number[] }).asked);
     const letGo = () =>
