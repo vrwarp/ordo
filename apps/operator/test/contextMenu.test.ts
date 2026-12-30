@@ -23,6 +23,7 @@ import {
   buildTableRailContextMenu,
   type CanvasContextMenuArgs,
 } from '../src/views/editor/editorContextMenu.ts';
+import { pickCountdown, useCountdownPick } from '../src/views/editor/countdownPick.ts';
 import { duplicateSection, newShape, newText } from '../src/views/editor/ops.ts';
 import { newTable } from '../src/views/editor/ops/index.ts';
 
@@ -280,6 +281,38 @@ describe('Editor context menu builders', () => {
     expect(at(undefined, 'bg')).not.toContain('No background');
     expect(at('own', 'bg')).toContain('Use the default background');
     expect(at('own', undefined)).toContain('No background');
+  });
+
+  it('opens the Object inspector when Countdown settings is chosen from the empty-canvas menu', () => {
+    const { p, slide } = makeDeck();
+    const onOpenInspector = vi.fn();
+    pickCountdown(undefined);
+    const entries = buildCanvasContextMenu(
+      makeCanvasArgs({
+        p,
+        slide: { ...slide, backgroundMediaId: 'med-cd' },
+        objectIds: [],
+        mediaLookup: (id) =>
+          id === 'med-cd'
+            ? ({
+                id,
+                kind: 'video',
+                name: 'Countdown',
+                state: 'ready',
+                size: 0,
+                countdown: { v: 1, scene: 'line', seed: 1, lengthMs: 60_000 },
+              } as never)
+            : undefined,
+        onOpenInspector,
+      }),
+    );
+    const item = entries.find((e) => !e.kind && e.label === 'Countdown settings');
+    expect(item).toBeTruthy();
+    if (!item || item.kind) throw new Error('Countdown settings missing');
+    item.onSelect();
+    expect(useCountdownPick.getState().slideId).toBe(slide.id);
+    expect(onOpenInspector).toHaveBeenCalledWith('object');
+    pickCountdown(undefined);
   });
 
   it('with the Insert surface on, the empty-canvas Insert submenu is the registry, through the shared insert path', () => {

@@ -1260,6 +1260,7 @@ export function EditorView({
               countdown={countdown}
               ed={ed}
               obj={obj}
+              openCountdown={openCountdown}
               p={p}
               panelTabs={panelTabs}
               readOnly={readOnly}
