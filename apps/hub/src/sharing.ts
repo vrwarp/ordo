@@ -447,7 +447,9 @@ export class Sharing {
     if (!secret || secret.length > 100) throw ended();
     const r = this.lib.db.prepare(`SELECT * FROM deck_links WHERE id = ?`).get(id) as LinkRow | undefined;
     if (!r || r.expires_at <= this.now()) throw ended();
-    if (!timingSafeEqual(hash(secret), Buffer.from(r.secret_hash, 'hex'))) throw ended();
+    // A damaged row (another length would throw) opens nothing.
+    const kept = Buffer.from(r.secret_hash, 'hex');
+    if (kept.length !== 32 || !timingSafeEqual(hash(secret), kept)) throw ended();
     if (!this.stands(r)) throw ended();
     return { ...this.linkOf(r), deck: r.presentation_id, expires: r.expires_at };
   }

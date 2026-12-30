@@ -22,6 +22,9 @@ export type OwnCacheDeps = {
   onChange(): void;
 };
 
+/** Of the shared downloads, those of the running service. */
+const USER = 'service';
+
 export class OwnCache {
   value: LiveSlice['ownCache'] = { ready: 0, total: 0, failed: 0 };
   private fillingManifest?: string;
@@ -57,16 +60,16 @@ export class OwnCache {
 
   /**
    * Fill the operator's Cache API store from the manifest so it can serve files in fallback. The previous
-   * fill's queue stops; of its downloads only those whose file left the manifest are cancelled, the rest
+   * fill's queue stops; of its own downloads only those whose file left the manifest are cancelled, the rest
    * keep going and this fill joins them (the output's rule, review 2026-11-04 item 11).
    */
   async fillOwnCache(files: { hash: string; bytes: number; mime: string }[], manifestId: string) {
     this.abort?.abort();
-    const cancelled = this.d.downloads.retain(new Set(files.map((f) => f.hash)));
+    const cancelled = this.d.downloads.retain(USER, new Set(files.map((f) => f.hash)));
     if (cancelled)
       this.d.log('info', `operator cache: ${cancelled} download(s) canceled (no longer in the manifest)`);
     if (this.d.budgets.exceeded('cacheFill')) {
-      this.d.downloads.abortAll();
+      this.d.downloads.retain(USER, new Set());
       this.d.log('warn', 'operator cache: fill budget exceeded; not retrying until the operator asks');
       // The numbers describe this manifest, not the previous service's finished fill (review item 27).
       this.value = { ready: 0, total: files.length, failed: files.length, manifestId };
@@ -82,7 +85,7 @@ export class OwnCache {
         this.d.files(),
         files,
         (hash) =>
-          this.d.downloads.run(hash, async (signal) => {
+          this.d.downloads.run(hash, USER, async (signal) => {
             const r = await fetch(fileUrl(hash), { credentials: 'same-origin', signal });
             if (!r.ok) throw new Error(`HTTP ${r.status}`);
             return r.blob();

@@ -271,7 +271,7 @@ describe('time and pace', () => {
     let now = Date.parse('2026-12-24T10:00:00Z');
     const db = openDb(':memory:');
     const s = new Sharing({ db } as unknown as Library, () => now);
-    return { s, pass: (ms: number) => (now += ms) };
+    return { s, db, pass: (ms: number) => (now += ms) };
   }
   it('a link ends on its day', () => {
     const { s, pass } = shop();
@@ -281,6 +281,12 @@ describe('time and pace', () => {
     pass(1);
     expect(() => s.open(l.id, l.secret)).toThrow(/has ended/);
     expect(s.links('d')).toEqual([]);
+  });
+  it('a link whose record is damaged opens nothing', () => {
+    const { s, db } = shop();
+    const l = s.createLink('d', { can: 'view', notes: false, days: 2 });
+    db.prepare(`UPDATE deck_links SET secret_hash = 'abc'`).run();
+    expect(() => s.open(l.id, l.secret)).toThrow(/has ended/);
   });
   it('guests cannot fill a deck for the people who work on it; ending a link can take its comments', () => {
     const { s, pass } = shop();

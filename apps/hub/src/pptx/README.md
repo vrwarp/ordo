@@ -570,7 +570,7 @@ Every drawer reads a slide through `slideContent` (`@ordo/domain` `content.ts`, 
 `@ordo/renderer`; design/27 §5 "One rule for every drawer"): a slide set to show its PowerPoint picture
 (`pptx.show === 'picture'` with `refMediaId`) draws that picture and only the objects without `origin`;
 any other slide draws its page picture (`imported`) when it has one, and every object. The native job
-therefore marks every object it writes with `origin` (`imported()` in `nativeJob.ts`: converted objects
+therefore marks every object it writes with `origin` (`imported()` in `@ordo/importers` `pptx-core.ts`: converted objects
 and the metafile objects version 2 puts back get `{ src: 'pptx' }` unless the converter set one; the job's
 own background on white gets `role: 'bg'`; `artObject` already had `role: 'art'`), before the size budgets
 and the digest. goLive ships the pictures each slide draws (`referencedMediaIds`), the reference picture
@@ -781,7 +781,7 @@ is left for a slide the converter classes picture (since `decor-conv` only behin
 instead) and, on a hub with LibreOffice, for a slide over 64 KB that the ladder would store plain or minimal
 (below).
 
-- **Step 3** (`nativeJob.ts` `budget`, pure parts in `ladder.ts`, which the harness's census also runs):
+- **Step 3** (`ImportCore.budget` in `@ordo/importers` `pptx-core.ts`, pure parts in `ladder.ts`, which the harness's census also runs):
   - outline files are admitted one by one in slide order within `PPTX_LIMITS.geomFileBytes`; an object that
     names one past it (or one dropped as its batch arrived, or one its batch's bound left out, `geomOver`) is
     left out, a picture keeps its box without the mask (`withoutFiles`);

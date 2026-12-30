@@ -415,8 +415,7 @@ export class NativeImport {
     ctx.log('the deck was parsed in the browser: the hub checked its scene and builds from it');
     if (embedded?.length) ctx.log(`${embedded.length} embedded face(s) matched`);
 
-    for (const path of raw.oversized ?? [])
-      this.run.warn('part', `${logSafe(path)} is over ${PPTX_LIMITS.xmlPartBytes / 1024 ** 2} MB: not read`);
+    this.slides.takeOversized(raw.oversized ?? []);
     if (raw.fonts && !this.faces.on)
       this.run.log.add('info', `${raw.fonts} embedded font part(s) not used (embedded fonts come later)`);
 
@@ -481,8 +480,7 @@ export class NativeImport {
       const reasons = c?.s.classification?.reasons;
       if (c && !(Array.isArray(reasons) && reasons.includes('unreadable'))) return;
       // A slide past the reader's bounds keeps that reason through the text rescue (W9: its missing entry is `slide:detail`).
-      if ((Array.isArray(reasons) && reasons.includes('detail')) || this.slides.oversized.has(r.part))
-        this.run.core.pastBounds.add(r.index);
+      if (this.slides.pastBounds(reasons, r.part)) this.run.core.pastBounds.add(r.index);
       converted.delete(r.index);
       failed.push(i);
     });
@@ -531,6 +529,7 @@ export class NativeImport {
         : undefined;
     if (extra) this.slides.takeLayouts(raw.layouts!);
     await this.storeLayoutGeoms();
+    this.run.checkCancelled();
 
     const stored = await this.pictures.store(
       drafts,

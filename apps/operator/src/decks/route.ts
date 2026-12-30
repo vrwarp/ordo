@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { decodePart } from '../lib/route.ts';
 
 /**
  * Decks' routes (design/31 W1). `#/edit/<id>` and `#/library` are Booth's own hashes: the shared editor links to
@@ -16,18 +17,7 @@ export type DecksRoute =
   | { name: 'people'; tab: 'people' | 'teams' | 'history' };
 
 export function parseDecksRoute(hash: string): DecksRoute {
-  const [head, a] = hash
-    .replace(/^#\/?/, '')
-    .split('?')[0]!
-    .split('/')
-    .filter(Boolean)
-    .map((p) => {
-      try {
-        return decodeURIComponent(p);
-      } catch {
-        return p;
-      }
-    });
+  const [head, a] = hash.replace(/^#\/?/, '').split('?')[0]!.split('/').filter(Boolean).map(decodePart);
   if (head === 'edit' && a) return { name: 'edit', id: a };
   if (head === 'present' && a) return { name: 'present', id: a };
   if (head === 'practice' && a) return { name: 'practice', id: a };
