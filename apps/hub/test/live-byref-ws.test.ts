@@ -47,13 +47,13 @@ describe('one encoded live state a seq (step 2)', () => {
     const { hub, cookie } = svc;
     const s = hub.live.state;
     // The worker's bytes (CUES_IN_WORKER_ON) are the cue list's cache: the frame takes them as they are.
-    expect(hub.live.cuesBytes(s.cues)?.toString('utf8')).toBe(JSON.stringify(s.cues));
+    expect(hub.live.rows.cuesBytes(s.cues)?.toString('utf8')).toBe(JSON.stringify(s.cues));
     const fresh = await rawSocket(hub, cookie);
     await waitFor(() => fresh.of('live.state').length >= 1, 20_000, 'the state');
     const text = fresh.frames.find((f) => f.text.includes('"t":"live.state"'))!.text;
     const { resolved: _r, cues, ...rest } = s;
     const head = JSON.stringify(rest);
-    const copy = hub.live.resolvedCopy()!;
+    const copy = hub.live.rows.resolvedCopy()!;
     expect(text).toBe(
       `{"t":"live.state","v":1,"seq":${s.seq},"state":${head.slice(0, -1)},"cues":${JSON.stringify(cues)},"resolved":${Buffer.from(copy.json).toString('utf8')}},"resolvedId":"${copy.id}","service":"${hub.live.service}"}`,
     );
@@ -147,7 +147,7 @@ const lastState = (s: { frames: { text: string }[] }): { msg: StateMsg; bytes: n
   const f = stateFrames(s).at(-1)!;
   return { msg: JSON.parse(f.text), bytes: Buffer.byteLength(f.text) };
 };
-const liveId = (h: ServiceHub) => h.hub.live.resolvedCopy()!.id;
+const liveId = (h: ServiceHub) => h.hub.live.rows.resolvedCopy()!.id;
 
 describe('the state by name (step 5)', () => {
   it('a hello holding the live id gets the state without its copy, under a quarter of the whole frame', async () => {
@@ -250,7 +250,7 @@ describe('the state by name (step 5)', () => {
     const m = lastState(s).msg;
     expect(m.resolvedId).toBe(r2);
     expect(m.state.resolved).toBeTruthy();
-    expect(JSON.stringify(m.state.resolved)).toBe(Buffer.from(hub.live.resolvedCopy()!.json).toString());
+    expect(JSON.stringify(m.state.resolved)).toBe(Buffer.from(hub.live.rows.resolvedCopy()!.json).toString());
     s.close();
   });
 

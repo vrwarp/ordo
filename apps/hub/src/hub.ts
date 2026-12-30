@@ -26,7 +26,8 @@ import { PrerenderStore } from './prerenders.ts';
 import { SlideFiles } from './slidefiles.ts';
 import { changesIn, Library } from './library.ts';
 import { phonesSwitch } from './librarysettings.ts';
-import { LiveService, librarySource } from './live.ts';
+import { LiveService } from './live.ts';
+import { librarySource } from './livesource.ts';
 import { liveFiles, type LiveView } from './liveview.ts';
 import { contextMediaIds, forOutputs } from './librarylink.ts';
 import { LibraryStatsCache, roughSizes } from './libstats.ts';
@@ -104,7 +105,7 @@ export function venueTimeZone(fromSettings: string | undefined, fallback: string
 /** The live side's diagnostics, read in-process. */
 export function liveDiagOf(live: LiveService, sockets: SocketHub): LiveDiag {
   return {
-    journal: live.journalTail(500),
+    journal: live.rows.journalTail(500),
     health: sockets.healthTable(),
     sockets: sockets.size,
     seq: live.state.seq,

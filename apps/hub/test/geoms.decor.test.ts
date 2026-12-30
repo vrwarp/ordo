@@ -20,7 +20,7 @@ import {
 import { m9Decor } from '@ordo/domain/m9.test-util.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { geomRefsIn } from '../src/libproc.ts';
-import { librarySource } from '../src/live.ts';
+import { librarySource } from '../src/livesource.ts';
 import { liveFiles } from '../src/liveproc.ts';
 import { decorFileOf, type NamedGeomFile, nameGeoms, storeGeomFiles } from '../src/pptx/geoms.ts';
 import { startHub, type TestHub } from './helpers.ts';

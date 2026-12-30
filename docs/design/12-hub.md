@@ -788,7 +788,7 @@ Design/25's table, as implemented in the hub:
 ## Decks unread
 
 The live process sends a service on as bytes and needs a deck's slides only when its words are fixed, or its slides hidden or
-arranged. So a take-over does not parse the decks (`DECKS_UNREAD_ON`, `live.ts`; domain `unreadDecks.ts`; `src/copybytes.ts`):
+arranged. So a take-over does not parse the decks (`DECKS_UNREAD_ON`, `goliveprep.ts`; domain `unreadDecks.ts`; `src/copybytes.ts`):
 
 - The worker says where each deck is in the prepared bytes. `state.resolved.presentations` has every deck's id as a key, and
   reads a deck the first time that key is, once. `isUnread`, `sameDeck`, `deckJson` and `withDeck` ask about or change

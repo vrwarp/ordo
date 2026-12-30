@@ -22,7 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLiveDb } from '../src/db.ts';
 import { geomRefsIn } from '../src/libproc.ts';
 import { LibraryLink } from '../src/librarylink.ts';
-import { librarySource } from '../src/live.ts';
+import { librarySource } from '../src/livesource.ts';
 import { liveFiles } from '../src/liveproc.ts';
 import { geomFileOf, nameGeoms, storeGeomFiles } from '../src/pptx/geoms.ts';
 import { nativeJob } from '../src/pptx/nativeJob.ts';

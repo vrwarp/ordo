@@ -386,7 +386,7 @@ describe('WebSocket live flow', () => {
     hub.live.submit({ k: 'next', at: Date.now() }, { role: 'operate' });
     hub.live.restore();
     expect(hub.live.state.seq).toBe(4);
-    expect(hub.live.journalTail(10).map((j) => j.seq)).toEqual([1, 2, 3, 4]);
+    expect(hub.live.rows.journalTail(10).map((j) => j.seq)).toEqual([1, 2, 3, 4]);
   });
 });
 

@@ -28,7 +28,9 @@ import { type AccessNotice, mayBooth, viewerOf } from './access.ts';
 import { type Audience, AudienceFrames, audienceOf } from './audience.ts';
 import type { Change } from './library.ts';
 import { HELLO_PACING_ON, StatePacer } from './hello-pacing.ts';
-import { keepsJson, LiveRejection, type LiveService } from './live.ts';
+import { keepsJson } from './liverows.ts';
+import { LiveRejection } from './livesource.ts';
+import type { LiveService } from './live.ts';
 import { originAllowed } from './net.ts';
 
 export const QUEUE_LIMIT = 100;
@@ -213,7 +215,7 @@ export class SocketHub {
     });
     // Command ids journalled before a restart still count: a command journalled just before a crash and
     // re-sent after the reconnect is acknowledged with its seq, not applied twice.
-    for (const r of live.recentCommandIds(RECENT_CMD_IDS)) this.recentCmds.set(r.id, r.seq);
+    for (const r of live.rows.recentCommandIds(RECENT_CMD_IDS)) this.recentCmds.set(r.id, r.seq);
     live.onDelta((d) => this.broadcastDelta(d));
     live.onState((s) => this.broadcastState(s));
     auth.whenSignedOut((sessions) => this.accessChanged({ end: { sessions } }));
@@ -507,13 +509,13 @@ export class SocketHub {
     if (cached) return cached;
     const { resolved: _r, cues: _c, ...rest } = s;
     const head = JSON.stringify(rest);
-    const copy = s.mode === 'live' && s.resolved ? this.live.resolvedCopy() : undefined;
+    const copy = s.mode === 'live' && s.resolved ? this.live.rows.resolvedCopy() : undefined;
     const open = head.length > 2 ? `${head.slice(0, -1)},` : '{';
     const start = `{"t":"live.state","v":${PROTOCOL_VERSION},"seq":${s.seq},"state":${open}"cues":`;
     // d/svc deepen 2 (hello storm): the cue list's bytes spliced in when made (the same bytes as its JSON), so a long
     // service's few MB are neither decoded nor encoded again on the live loop when the first hello asks for a state.
-    const cuesBytes = this.live.cuesBytes(s.cues);
-    const cues = cuesBytes ?? Buffer.from(this.live.cuesJson(s.cues));
+    const cuesBytes = this.live.rows.cuesBytes(s.cues);
+    const cues = cuesBytes ?? Buffer.from(this.live.rows.cuesJson(s.cues));
     const service = this.live.service;
     const idPart =
       (copy && this.byRef ? `,"resolvedId":"${copy.id}"` : '') +
@@ -540,7 +542,7 @@ export class SocketHub {
   private frameFor(c: Client): Buffer {
     const s = this.live.state;
     if (!this.byRef || s.mode !== 'live' || !s.resolved) return this.stateFrame(false);
-    const id = this.live.resolvedCopy()!.id;
+    const id = this.live.rows.resolvedCopy()!.id;
     if (c.holds === id) return this.stateFrame(true);
     c.holds = id;
     return this.stateFrame(false);

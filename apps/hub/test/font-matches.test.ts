@@ -31,7 +31,7 @@ import { MATCH_RELEASE_MS } from '../src/fonts/service.ts';
 import { isVariableFont } from '../src/fonts/sfnt.ts';
 import type { Change } from '../src/library.ts';
 import { Store } from '../src/store.ts';
-import { PREPARED_TTL_MS } from '../src/live.ts';
+import { PREPARED_TTL_MS } from '../src/goliveprep.ts';
 import { RECORD_KEPT_MS } from '../src/services.ts';
 import { cpuPool } from '../src/pool.ts';
 import type { SceneFontFile } from '../src/pptx/faces.ts';
