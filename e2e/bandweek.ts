@@ -395,7 +395,12 @@ export async function setKey(page: Page, k: string) {
 export async function openSet(page: Page, name: string): Promise<void> {
   if ((await page.locator('.set').getAttribute('data-set')) === name) return;
   await page.getByRole('button', { name: 'Other sets' }).click();
-  await page.locator('.checks li', { hasText: name }).getByRole('button', { name: 'Open' }).click();
+  // By its whole name: the day of another set may hold it ("Saturday", on "Friday, January 1").
+  await page
+    .locator('.checks li')
+    .filter({ has: page.getByText(name, { exact: true }) })
+    .getByRole('button', { name: 'Open' })
+    .click();
   await expect(page.locator('.set')).toHaveAttribute('data-set', name);
 }
 export const nowIn = (page: Page) => chart(page).locator('section.now');

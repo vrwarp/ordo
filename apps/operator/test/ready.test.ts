@@ -62,6 +62,12 @@ describe('the sessions to come', () => {
     ];
     expect(sessionsToCome(l, NOW, DAY).map((p) => p.id)).toEqual(['today', 'mon', 'lately']);
   });
+
+  it('are listed when some have no name', () => {
+    const nameless = { updatedAt: '2026-12-20T00:00:00Z', name: undefined as never };
+    const l = [pl('x', undefined, nameless), pl('y', undefined, nameless), pl('today', DAY)];
+    expect(sessionsToCome(l, NOW, DAY).map((p) => p.id)).toEqual(['today', 'x', 'y']);
+  });
 });
 
 describe('getting ready', () => {

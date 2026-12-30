@@ -68,7 +68,7 @@ export class ImportSlides {
   private readonly rasters: ImportRasters;
   private readonly pictures: ImportPictures;
   /** The XML parts the read left out for their size (`readDeckXml`): a slide on one is past the reader's bounds (W9). */
-  oversized = new Set<string>();
+  private oversized = new Set<string>();
   /** 0.16.0 HD-5: whether some slide kept only its text because the import's pool time ran out. */
   timedOut = false;
   /** HD-5 (W8): the first and last listed positions the pool time ran out for (-1: none). */
@@ -90,6 +90,18 @@ export class ImportSlides {
     this.files = files;
     this.rasters = rasters;
     this.pictures = pictures;
+  }
+
+  /** The parts left out for their size, by this read or the browser's: a slide that needs one is quarantined, never dropped. */
+  takeOversized(paths: readonly string[]): void {
+    this.oversized = new Set(paths);
+    for (const path of paths)
+      this.run.warn('part', `${logSafe(path)} is over ${PPTX_LIMITS.xmlPartBytes / 1024 ** 2} MB: not read`);
+  }
+
+  /** This slide is past what the reader reads: it says so, or its part was left out. */
+  pastBounds(reasons: unknown, slide: string): boolean {
+    return (Array.isArray(reasons) && reasons.includes('detail')) || this.oversized.has(slide);
   }
 
   private markLate(i: number): void {
@@ -121,10 +133,7 @@ export class ImportSlides {
       throw new Error(`The file is not a readable PowerPoint deck: ${logSafe(msg)}`);
     }
     this.deferred = xml.deferred ?? new Map();
-    // Kept as empty parts: a slide that needs one is quarantined (picture class), never dropped.
-    this.oversized = new Set(xml.oversized);
-    for (const path of xml.oversized)
-      this.run.warn('part', `${logSafe(path)} is over ${PPTX_LIMITS.xmlPartBytes / 1024 ** 2} MB: not read`);
+    this.takeOversized(xml.oversized);
     if (xml.fonts && !this.faces.on)
       this.run.log.add('info', `${xml.fonts} embedded font part(s) not used (embedded fonts come later)`);
     // The steps that read a deck whole (the LibreOffice follow-up's render copy, the slide list of PowerPoint's own PDF, the text
@@ -252,7 +261,7 @@ export class ImportSlides {
       for (const i of wanted) {
         const c = out.get(i);
         if (c?.s.classification.reasons.includes('unreadable')) {
-          if (c.s.classification.reasons.includes('detail') || this.oversized.has(listed[i]!.part))
+          if (this.pastBounds(c.s.classification.reasons, listed[i]!.part))
             this.run.core.pastBounds.add(listed[i]!.index);
           out.delete(i);
           failed.add(i);
