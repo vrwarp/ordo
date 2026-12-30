@@ -241,6 +241,7 @@ test('multi-slide song stanzas stay locked together after setting lines per slid
     await chorusStanza.locator('.ed-slide-card').nth(1).click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Move stanza up' }).click();
     await expect.poll(songCodes).toBe('C C V1 V1 B- B- V2 V2');
+    await page.locator('[data-song-bar]').getByRole('button', { name: 'Type order' }).click();
     await expect(page.getByLabel('Order')).toHaveValue('C V1 V2');
   } finally {
     hub.kill();
