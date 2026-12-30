@@ -17,7 +17,8 @@ import { join } from 'node:path';
 import { lyricSlide, newId } from '@ordo/domain';
 import pino from 'pino';
 import { openLiveDb } from '../src/db.ts';
-import { type LiveSource, LiveService } from '../src/live.ts';
+import type { LiveSource } from '../src/livesource.ts';
+import { LiveService } from '../src/live.ts';
 
 const arg = (name: string, d: string) => {
   const i = process.argv.indexOf(`--${name}`);

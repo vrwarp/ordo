@@ -22,7 +22,7 @@ import { lyricSlide, newId } from '@ordo/domain';
 import { APP_VERSION } from '@ordo/protocol';
 import { prerenderConfig, prerenderMovingConfig } from '../src/config.ts';
 import { createHub } from '../src/hub.ts';
-import type { LiveSource } from '../src/live.ts';
+import type { LiveSource } from '../src/livesource.ts';
 import { noSystemFaces } from '../src/pptx/systemFaces.ts';
 
 const arg = (name: string, d: string) => {

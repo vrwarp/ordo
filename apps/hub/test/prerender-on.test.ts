@@ -143,7 +143,7 @@ describe('the pictures of a service on an on hub (ON2-ON4)', () => {
 
   /** A new face of the slide's family (no save): the keys job adds the new key beside the old one at the same revision. */
   async function fontUpload(h: TestHub, id: string, old: string): Promise<string> {
-    const f = h.lib.upsertFont({
+    const f = h.lib.fonts.upsertFont({
       family: 'Inter',
       weight: 700,
       style: 'normal',

@@ -453,10 +453,10 @@ describe('CJK faces a congregation picked reach its outputs', () => {
       text: { ...DEFAULT_THEME.text, fontFamily: 'Noto Sans KR' },
     };
     hub.lib.themes.insert(theme);
-    expect(hub.lib.namesFontFamily('Noto Sans KR')).toBe(true);
-    expect(hub.lib.namesFontFamily('noto sans kr')).toBe(true);
-    expect(hub.lib.namesFontFamily('Noto Sans JP')).toBe(false);
-    expect(outputFonts(fonts, [], (f) => hub.lib.namesFontFamily(f)).map((f) => f.family)).toEqual([
+    expect(hub.lib.fonts.namesFontFamily('Noto Sans KR')).toBe(true);
+    expect(hub.lib.fonts.namesFontFamily('noto sans kr')).toBe(true);
+    expect(hub.lib.fonts.namesFontFamily('Noto Sans JP')).toBe(false);
+    expect(outputFonts(fonts, [], (f) => hub.lib.fonts.namesFontFamily(f)).map((f) => f.family)).toEqual([
       'Noto Sans KR',
       'Inter',
     ]);

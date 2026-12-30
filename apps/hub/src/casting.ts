@@ -265,7 +265,7 @@ export class Casting {
   file(id: string, secret: string | undefined, hash: string): FileRef | undefined {
     const p = this.open(id, secret, 'secret');
     const deck = this.deck(p);
-    for (const d of p.decks.values()) if (d.files.has(hash)) return this.lib.getFile(hash);
+    for (const d of p.decks.values()) if (d.files.has(hash)) return this.lib.files.getFile(hash);
     for (const m of clipIds(deck)) {
       const media = this.lib.media.get(m);
       if (!media || media.kind === 'image') continue;

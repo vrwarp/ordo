@@ -559,7 +559,7 @@ export class PrerenderKeys {
 
   private faces(): PrerenderKeysTaskInput['fonts'] {
     // Deck-embedded faces only while ORDO_EMBEDDED_FONTS is on (`listFonts`): off, every key is the library's.
-    this.faceCache ??= this.lib.listFonts().map((f) => ({
+    this.faceCache ??= this.lib.fonts.listFonts().map((f) => ({
       family: f.family,
       hash: f.file.hash,
       ...(f.scope ? { scope: f.scope } : {}),
@@ -595,8 +595,8 @@ export class PrerenderKeys {
         batchWorks.push(w);
         continue;
       }
-      const headFile = this.lib.getFile(w.slide.prerender!.file!.ref);
-      const files = w.head.pages.map((h) => this.lib.getFile(h));
+      const headFile = this.lib.files.getFile(w.slide.prerender!.file!.ref);
+      const files = w.head.pages.map((h) => this.lib.files.getFile(h));
       if (!headFile || files.some((f) => !f)) continue;
       // The size the files are known to have: the pages are read only for a slide that is next in its batch.
       const size = headFile.bytes + files.reduce((n, f) => n + f!.bytes, 0);

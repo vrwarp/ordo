@@ -607,7 +607,7 @@ for (const [mode, start] of MODES)
           deck: d,
           folder: lib.folders.must(w.things.folder),
           media: lib.media.must(w.things.media),
-          font: lib.getFont(w.things.font),
+          font: lib.fonts.getFont(w.things.font),
           notes: lib.db.prepare(`SELECT * FROM deck_comments`).all(),
           links: lib.db.prepare(`SELECT id, presentation_id FROM deck_links`).all(),
           owners: lib.db.prepare(`SELECT * FROM owners WHERE user_id = ? ORDER BY id`).all(w.maria.id),

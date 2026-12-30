@@ -491,7 +491,7 @@ async function printCopy(
   texts: number[],
   each: (pdf: string | undefined, copy: RenderCopyTaskOutput, dir: string) => Promise<void>,
 ): Promise<void> {
-  const file = deps.lib.getFile(hash);
+  const file = deps.lib.files.getFile(hash);
   if (!file) throw new Error('The PowerPoint file is no longer stored.');
   const dir = await deps.store.tmpDir();
   try {
@@ -948,7 +948,7 @@ export async function withoutLibreOffice(
     return { presentationId: p.id, rev: p.rev, withoutLibreOffice: true, cleared: 0 };
   }
   const deck =
-    p.source?.kind === 'pptx' && p.source.fileId === pl.hash && deps.lib.getFile(pl.hash)
+    p.source?.kind === 'pptx' && p.source.fileId === pl.hash && deps.lib.files.getFile(pl.hash)
       ? pl.hash
       : undefined;
   let reimportJobId: string | undefined;
@@ -990,7 +990,7 @@ export function queueFollowUp(deps: PptxDeps, p: Presentation): Job | undefined 
   const pending = p.sections.flatMap((s) =>
     s.slides.filter((sl) => sl.pptx?.pending && sl.pptx.fileId === hash),
   );
-  if (!pending.length || !deps.lib.getFile(hash)) return undefined;
+  if (!pending.length || !deps.lib.files.getFile(hash)) return undefined;
   const rows = deps.lib.db
     .prepare(
       `SELECT state, payload FROM jobs WHERE kind = ? AND json_extract(payload, '$.presentationId') = ?
@@ -1268,9 +1268,9 @@ async function pdfReference(
     if (deps.locked(p0.id)) deferWhileLocked(ctx, 'the PowerPoint images are drawn');
     await deps.tools.ready;
     if (!deps.tools.has('pdfinfo')) throw new Error(NO_PDF_TOOLS);
-    const pdfRow = deps.lib.getFile(pdfHash);
+    const pdfRow = deps.lib.files.getFile(pdfHash);
     if (!pdfRow) throw new Error('The PDF is no longer stored: add it again.');
-    const deckRow = deps.lib.getFile(pl.hash);
+    const deckRow = deps.lib.files.getFile(pl.hash);
     if (!deckRow) throw new Error('The PowerPoint file is no longer stored.');
     const want = referenceSlides(p0, pl.hash);
     const todo = [...want.keys()].filter((i) => !done.has(i)).sort((a, b) => a - b);

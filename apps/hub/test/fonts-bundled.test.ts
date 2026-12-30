@@ -66,7 +66,7 @@ function fontsDir(opts: { skip?: (f: BundledFace) => boolean; flat?: (f: Bundled
   return dir;
 }
 
-const bundledRows = (h: TestHub) => h.lib.listFonts().filter((f) => f.source === 'bundled');
+const bundledRows = (h: TestHub) => h.lib.fonts.listFonts().filter((f) => f.source === 'bundled');
 const key = (f: Pick<Font, 'family' | 'weight' | 'style'>) => `${f.family} ${f.weight} ${f.style}`;
 
 describe('bundled fonts (design/27 §10)', () => {
@@ -121,7 +121,7 @@ describe('bundled fonts (design/27 §10)', () => {
     const rows = bundledRows(hub);
     expect(rows.map(key).sort()).toEqual(BUNDLED_FACES.map(key).sort());
     const sans = rows.find((f) => key(f) === 'Liberation Sans 400 normal')!;
-    expect(hub.lib.getFile(sans.file.hash)?.bytes).toBe(fakeFont('LiberationSans-Regular.ttf').length);
+    expect(hub.lib.files.getFile(sans.file.hash)?.bytes).toBe(fakeFont('LiberationSans-Regular.ttf').length);
     expect(rows.find((f) => key(f) === 'Caladea 700 italic')).toBeTruthy();
     expect(rows.find((f) => key(f) === 'Inter 400 normal')?.file.mime).toBe('font/otf');
     expect(rows.find((f) => key(f) === 'Noto Naskh Arabic 700 normal')?.unicodeRange).toBe(
@@ -150,23 +150,23 @@ describe('bundled fonts (design/27 §10)', () => {
     const before = bundledRows(hub).find((f) => key(f) === 'Carlito 400 normal')!;
     writeFileSync(join(dir, 'truetype/crosextra/Carlito-Regular.ttf'), fakeFont('Carlito-Regular.ttf', 'v2'));
     // The venue uploaded its own Inter bold; a face retired from the list is still in the library.
-    hub.lib.upsertFont({
+    hub.lib.fonts.upsertFont({
       family: 'Inter',
       weight: 700,
       style: 'normal',
       file: { hash: 'e'.repeat(64), bytes: 3, mime: 'font/ttf', path: `fonts/${'e'.repeat(64)}.ttf` },
       source: 'upload',
     });
-    const retired = hub.lib.upsertFont({ ...before, id: undefined, family: 'Retired Sans' });
+    const retired = hub.lib.fonts.upsertFont({ ...before, id: undefined, family: 'Retired Sans' });
     const r = await hub.fonts.registerBundled(dir);
     expect(r).toMatchObject({ registered: 1, kept: 1, removed: 1 });
     const after = bundledRows(hub).find((f) => key(f) === 'Carlito 400 normal')!;
     expect(after.id).toBe(before.id);
     expect(after.file.hash).not.toBe(before.file.hash);
     // The old file is released once nothing refers to it (the retired row shared it).
-    expect(hub.lib.getFile(before.file.hash)).toBeUndefined();
-    expect(hub.lib.getFont(retired.id)).toBeUndefined();
-    expect(hub.lib.listFonts().find((f) => key(f) === 'Inter 700 normal')?.source).toBe('upload');
+    expect(hub.lib.files.getFile(before.file.hash)).toBeUndefined();
+    expect(hub.lib.fonts.getFont(retired.id)).toBeUndefined();
+    expect(hub.lib.fonts.listFonts().find((f) => key(f) === 'Inter 700 normal')?.source).toBe('upload');
   });
 
   it('reports faces that are not installed and registers the rest', async () => {
@@ -195,14 +195,14 @@ describe('bundled fonts (design/27 §10)', () => {
     const f = bundledRows(hub)[0]!;
     const res = await ed.fetch(`/fonts/${f.id}`, { method: 'DELETE' });
     expect(res.status).toBe(409);
-    expect(hub.lib.getFont(f.id)).toBeTruthy();
+    expect(hub.lib.fonts.getFont(f.id)).toBeTruthy();
   });
 });
 
 /** A Google subset row of a CJK family, as the font-google job stores it. */
 function cjkSubset(h: TestHub, family: string, range: string): Font {
   const hash = newId().toLowerCase().padEnd(64, '0').slice(0, 64);
-  return h.lib.upsertFont({
+  return h.lib.fonts.upsertFont({
     family,
     weight: 400,
     style: 'normal',
@@ -379,7 +379,7 @@ describe('the hub listens once its bundled fonts are registered (design/27 §10)
     expect(await settledIn(p, 300), 'ready before the bundled fonts are registered').toBe(false);
     open();
     lib = await p;
-    expect(lib.lib.listFonts().filter(isBundled).map(key).sort()).toEqual(every);
+    expect(lib.lib.fonts.listFonts().filter(isBundled).map(key).sort()).toEqual(every);
   });
 
   it('ORDO_FONTS_WAIT_MS is a whole number of milliseconds from 0 to 30,000, else 2,000', () => {

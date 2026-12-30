@@ -905,7 +905,13 @@ describe('pptx-native: clips beside the pictures, and resumed attempts (re-revie
     const cases: { file: string; resumed: Partial<typeof deps>; error: RegExp }[] = [
       {
         file: 'no-deck.wav',
-        resumed: { lib: proxy(deps.lib, 'getFile', () => undefined) },
+        resumed: {
+          lib: proxy(
+            deps.lib,
+            'files',
+            proxy(deps.lib.files, 'getFile', () => undefined),
+          ),
+        },
         error: /deck is missing/,
       },
       {

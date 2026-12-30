@@ -956,7 +956,7 @@ describe('the pictures of a deck that is given away', () => {
     const { access } = h.lib;
     const picture = (c: string) => {
       const hash = c.repeat(64);
-      h.lib.addFile({ hash, bytes: 1, mime: 'image/png', path: `media/${hash}` });
+      h.lib.files.addFile({ hash, bytes: 1, mime: 'image/png', path: `media/${hash}` });
       const id = newId();
       h.db
         .prepare(

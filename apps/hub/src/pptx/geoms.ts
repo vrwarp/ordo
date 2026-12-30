@@ -17,7 +17,7 @@
  *   manifest lists them, `resolvePlaylist`); the store keeps a file while a stored presentation names it.
  */
 import { errorMessage } from '../errors.ts';
-import type { Library } from '../library.ts';
+import type { FileRows } from '../filerows.ts';
 import type { Store } from '../store.ts';
 import type { NamedGeomFile } from '@ordo/importers/pptx-geoms.ts';
 
@@ -39,7 +39,7 @@ export {
  */
 export async function storeGeomFiles(
   store: Pick<Store, 'putBytes'>,
-  lib: Pick<Library, 'getFile'>,
+  lib: { files: Pick<FileRows, 'getFile'> },
   files: ReadonlyMap<string, NamedGeomFile>,
   names: Iterable<string>,
   warn: (msg: string) => void,
@@ -49,7 +49,7 @@ export async function storeGeomFiles(
   let reason: string | undefined;
   for (const name of new Set(names)) {
     const f = files.get(name);
-    if (!f || lib.getFile(name)) continue;
+    if (!f || lib.files.getFile(name)) continue;
     try {
       const ref = await store.putBytes(f.bytes, { ext: 'json', mime: 'application/json' });
       if (ref.hash !== name) throw new Error('the stored file has another hash');

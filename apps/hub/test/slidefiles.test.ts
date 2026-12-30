@@ -72,7 +72,7 @@ describe('PUT /files/slide/:hash, a page (S1, S2, S5)', () => {
     const first = await ed.fetch(`/files/slide/${page.name}`, { method: 'PUT', json: page.page });
     expect(first.status).toBe(201);
     expect(await first.json()).toEqual({ hash: page.name, bytes: page.bytes });
-    const row = hub.lib.getFile(page.name)!;
+    const row = hub.lib.files.getFile(page.name)!;
     expect(row).toMatchObject({ hash: page.name, mime: 'application/json', bytes: page.bytes });
     expect(row.path).toBe(`media/${page.name.slice(0, 2)}/${page.name}.json`);
     const abs = join(hub.dir, row.path);
@@ -142,7 +142,7 @@ describe('PUT /files/slide/:hash, a head (S3, S4)', () => {
     // 16 MiB: sixty files rows of 300,000 bytes (never read: the check sums their sizes first)
     const names = Array.from({ length: 60 }, (_, i) => `${(i + 1).toString(16).padStart(2, '0')}`.repeat(32));
     for (const h of names)
-      hub.lib.addFile({
+      hub.lib.files.addFile({
         hash: h,
         bytes: 300_000,
         mime: 'application/json',
@@ -189,7 +189,7 @@ describe('PUT /files/slide/:hash, a head (S3, S4)', () => {
       .prepare(`SELECT page FROM slide_head_pages WHERE head = ? ORDER BY pos`)
       .all(f.name) as { page: string }[];
     expect(pages.map((p) => p.page)).toEqual(f.pages.head.pages);
-    expect(hub.lib.getFile(f.name)).toMatchObject({ mime: 'application/json' });
+    expect(hub.lib.files.getFile(f.name)).toMatchObject({ mime: 'application/json' });
     expect((await ed.fetch(`/files/slide/${f.name}`, { method: 'PUT', json: f.pages.head })).status).toBe(
       200,
     );
@@ -289,7 +289,7 @@ describe('the save check (S7, S8, S9, S10)', () => {
     expect(((await refusal(r25)).refs as string[]).length).toBe(20);
     // the head row without its files row does not count either
     await uploadSlideFile(ed, f.pages);
-    hub!.lib.deleteFileRow(f.name);
+    hub!.lib.files.deleteFileRow(f.name);
     expect((await ed.fetch('/presentations', { method: 'POST', json: p })).status).toBe(409);
     await uploadSlideFile(ed, f.pages);
     const ok = await ed.fetch('/presentations', { method: 'POST', json: p });
@@ -326,7 +326,7 @@ describe('the save check (S7, S8, S9, S10)', () => {
     });
     expect(restored.sections[0]!.slides[0]!.prerender?.uses).toEqual(slideUses(f.full));
     // and a restore of a revision whose head is gone refuses
-    hub!.lib.deleteFileRow(f.name);
+    hub!.lib.files.deleteFileRow(f.name);
     const gone = await ed.fetch(`/presentations/${created.id}/restore/${created.rev}`, { method: 'POST' });
     expect(gone.status).toBe(409);
   });

@@ -12,7 +12,8 @@
 import type { Font, Output, Presentation } from '@ordo/domain';
 import { type OrdoApp, PROTOCOL_VERSION } from '@ordo/protocol';
 import { accessOf, levelOf, mayBooth, mayDecks, onlyLooks, type Viewer, withoutNotes } from './access.ts';
-import { type Change, settingFor } from './library.ts';
+import type { Change } from './library.ts';
+import { settingFor } from './librarysettings.ts';
 
 /** What one session socket hears of: whose it is, in which app, and with the outputs' links or without. */
 export type Audience = {

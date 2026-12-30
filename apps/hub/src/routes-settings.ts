@@ -5,7 +5,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { writeTx } from './db.ts';
 import { badRequest, conflict, forbidden, gone, notFound } from './errors.ts';
-import { newToken, SETTINGS_KEYS, settingsFor, stripTokens } from './library.ts';
+import { newToken, SETTINGS_KEYS, settingsFor, stripTokens } from './librarysettings.ts';
 import { mayBooth } from './access.ts';
 import { checkSharedMedia, savedByName } from './enforce.ts';
 import { validate } from './validate.ts';

@@ -11,7 +11,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { prerenderConfig, prerenderMovingConfig } from '../src/config.ts';
 import { prepareGoLive } from '../src/golive-worker.ts';
 import { HEADER_INTERNAL } from '../src/http.ts';
-import { librarySource, LiveService } from '../src/live.ts';
+import { librarySource } from '../src/livesource.ts';
+import { LiveService } from '../src/live.ts';
 import { cpuPool, type CpuPool } from '../src/pool.ts';
 import { PrerenderKeys } from '../src/prerenderkeys.ts';
 import { EDIT_PIN, login, sleep, startHub, tempDir, type TestHub } from './helpers.ts';
@@ -239,7 +240,7 @@ describe('the keys job on an off hub (PS3, PS4)', () => {
     return { pool, calls: () => n };
   };
   const font = (h: TestHub, family: string, hash: string) => {
-    const f = h.lib.upsertFont({
+    const f = h.lib.fonts.upsertFont({
       family,
       weight: 400,
       style: 'normal',

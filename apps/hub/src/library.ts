@@ -1,81 +1,83 @@
-import { BandStore } from './bandstore.ts';
-import { pinnedRevs, Services } from './services.ts';
-import { Places } from './places.ts';
-import { randomBytes } from 'node:crypto';
 import {
-  AudioSettings,
-  DEFAULT_AUDIO,
-  DEFAULT_GENERAL,
-  DEFAULT_GUESTS,
-  DEFAULT_KEYMAP,
-  DEFAULT_LOOKS,
-  DEFAULT_MOTION,
-  DEFAULT_PHONES,
-  DEFAULT_SURFACES,
-  DEFAULT_THEME,
-  Font,
-  FontStandIn,
-  forRoom,
-  fromRoom,
-  GeneralSettings,
-  GuestSettings,
-  isRoomSetting,
-  KeyMap,
-  Look,
-  MAIN_ROOM,
-  Media,
-  newId,
-  Output,
-  MotionSettings,
-  MusicPlaylists,
-  PhoneSettings,
-  Playlist,
-  PRERENDER_LIMITS,
   Presentation,
-  Room,
-  settingId,
-  settingIn,
-  SurfaceSettings,
+  Playlist,
+  Media,
   Theme,
+  type Font,
+  DEFAULT_GENERAL,
+  DEFAULT_THEME,
+  DEFAULT_LOOKS,
+  DEFAULT_AUDIO,
+  DEFAULT_KEYMAP,
+  DEFAULT_SURFACES,
+  DEFAULT_PHONES,
+  DEFAULT_MOTION,
+  DEFAULT_GUESTS,
   upgradeStoredSurfaces,
-  visibleFonts,
+  Look,
+  Output,
+  MAIN_ROOM,
+  settingId,
+  isRoomSetting,
+  forRoom,
+  Room,
+  newId,
+  fromRoom,
   unlooped,
+  PRERENDER_LIMITS,
+  settingIn,
 } from '@ordo/domain';
+import { EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
 import type {
-  Folder,
-  ItemAccess,
   LibraryKind,
-  LibrarySnapshot,
-  LibrarySnapshotDelta,
-  OrdoApp,
-  RevisionInfo,
+  Folder,
   Settings,
   SettingsKey,
+  RevisionInfo,
+  LibrarySnapshotDelta,
+  ItemAccess,
+  LibrarySnapshot,
+  OrdoApp,
 } from '@ordo/protocol';
 import { z } from 'zod';
-import { EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
-import { ACCESS_UNTOLD_SQL, type DB, markRooms, nowIso, writeTx } from './db.ts';
-import { loopsMoved } from './loopsmove.ts';
-import { badRequest, conflict, gone, HttpError, notFound } from './errors.ts';
 import {
+  type Grants,
   type AccessNotice,
   AccessStore,
   accessOf,
-  type Grants,
-  levelOf,
   mayBooth,
+  levelOf,
+  type Viewer,
   onlyLooks,
   withoutNotes,
-  type Viewer,
 } from './access.ts';
-import { HEX64, RefIndex } from './collect.ts';
-import { PrerenderIndex } from './prerenders.ts';
-import { NAMED_MAX, SlideFileIndex } from './slidefiles.ts';
+import { BandStore } from './bandstore.ts';
+import { RefIndex } from './collect.ts';
+import { type DB, ACCESS_UNTOLD_SQL, nowIso, writeTx, markRooms } from './db.ts';
+import { EntityTable } from './entitytable.ts';
+import { HttpError, notFound, badRequest, gone } from './errors.ts';
+import { FileRows } from './filerows.ts';
+import { FontRows } from './fontrows.ts';
+import {
+  defaultOutputs,
+  SETTINGS_KEYS,
+  SETTINGS_SCHEMAS,
+  newToken,
+  settingsProblems,
+  settingFor,
+  stripTokens,
+  settingsFor,
+} from './librarysettings.ts';
+import { loopsMoved } from './loopsmove.ts';
+import { Places } from './places.ts';
 import { PlaylistFolders } from './playlistfolders.ts';
 import { PlaylistHistory } from './playlisthistory.ts';
+import { PrerenderIndex } from './prerenders.ts';
 import { Pro7Memory } from './pro7Brought.ts';
-import { SettingsHistory } from './settingshistory.ts';
 import { RevisionSummaries } from './revisions.ts';
+import { Services, pinnedRevs } from './services.ts';
+import { SettingsHistory } from './settingshistory.ts';
+import { NAMED_MAX, SlideFileIndex } from './slidefiles.ts';
 import { validate } from './validate.ts';
 
 export type Change = {
@@ -104,253 +106,8 @@ export const FolderSchema = z.object({
   parentId: z.string().max(200).optional(),
 });
 
-export const SETTINGS_SCHEMAS: Record<SettingsKey, z.ZodType> = {
-  general: GeneralSettings,
-  looks: z.array(Look),
-  outputs: z.array(Output),
-  audio: AudioSettings,
-  keymap: KeyMap,
-  surfaces: SurfaceSettings,
-  phones: PhoneSettings,
-  motion: MotionSettings,
-  music: MusicPlaylists,
-  guests: GuestSettings,
-};
-export const SETTINGS_KEYS = Object.keys(SETTINGS_SCHEMAS) as SettingsKey[];
-
-/**
- * Settings invariants (design/25), checked on every write of `key`. Returns the problems, empty when sound.
- * Exactly-one-audio-master is checked by the API (routes-settings.ts) with its own messages.
- */
-export function settingsProblems(
-  key: SettingsKey,
-  next: Settings[SettingsKey],
-  current: Pick<Settings, 'looks' | 'outputs'>,
-): string[] {
-  const out: string[] = [];
-  const outputs = key === 'outputs' ? (next as Output[]) : current.outputs;
-  const looks = key === 'looks' ? (next as Look[]) : current.looks;
-  if (key === 'outputs') {
-    const hosts = new Map<number, string>();
-    for (const o of outputs) {
-      if (o.kind === 'stage') continue;
-      const other = hosts.get(o.hostIndex);
-      if (other !== undefined) out.push(`"${o.name}" and "${other}" both use out${o.hostIndex}`);
-      hosts.set(o.hostIndex, o.name);
-    }
-  }
-  if (key === 'looks') {
-    const ids = new Set<string>();
-    for (const l of looks) {
-      if (ids.has(l.id)) out.push(`look id ${l.id} is used twice`);
-      ids.add(l.id);
-    }
-  }
-  if (key === 'outputs' || key === 'looks') {
-    const ids = new Set(looks.map((l) => l.id));
-    for (const o of outputs)
-      if (!ids.has(o.lookId)) out.push(`"${o.name}" uses look ${o.lookId}, which does not exist`);
-  }
-  return out;
-}
-
-/**
- * `settings.phones.enabled`, cached for a process (design/24 "Feature flags are settings"): read once, then
- * followed on the library's own settings change, so nothing reads it from the database per request or job.
- */
-export function phonesSwitch(lib: Pick<Library, 'getSetting' | 'onChange'>): {
-  enabled(): boolean;
-  onChange(fn: (on: boolean) => void): void;
-} {
-  let on = lib.getSetting('phones')?.enabled === true;
-  const listeners: ((on: boolean) => void)[] = [];
-  lib.onChange((changes) => {
-    if (!changes.some((c) => c.kind === 'settings' && c.id === 'phones')) return;
-    const next = lib.getSetting('phones')?.enabled === true;
-    if (next === on) return;
-    on = next;
-    for (const l of listeners) l(on);
-  });
-  return { enabled: () => on, onChange: (fn) => listeners.push(fn) };
-}
-
-export function newToken(): string {
-  return randomBytes(32).toString('base64url');
-}
-
 /** Automatic saves of one person within this long are one revision in the history. */
 const AUTO_FOLD_MS = 10 * 60_000;
-
-export function defaultOutputs(): Output[] {
-  const o = (name: string, hostIndex: number, lookId: string, extra: Partial<Output> = {}): Output => ({
-    id: newId(),
-    name,
-    kind: 'output',
-    hostIndex,
-    lookId,
-    enabled: true,
-    audioMaster: false,
-    token: newToken(),
-    ...extra,
-  });
-  return [
-    o('Audience 1', 1, 'look-main', { audioMaster: true }),
-    o('Audience 2', 2, 'look-main'),
-    o('Lobby', 3, 'look-lower-third'),
-    o('Stream', 4, 'look-stream'),
-    o('Stage', 0, 'look-stage', { kind: 'stage' }),
-  ];
-}
-
-type Row = { id: string; rev: number; json: string; created_at: string; updated_at: string };
-
-/** What else happens when an entity is stored or goes, however it was: in the caller's transaction, if there is one. */
-type EntityHooks<T> = {
-  inserted?: (e: T) => void;
-  /** Before the row changes; `next` is what it becomes. */
-  updating?: (cur: T, next: T) => void;
-  /** After the row is stored; `was`: the version before, `by`: who saved, if the caller said. */
-  saved?: (e: T, was: T | undefined, by: string | undefined) => void;
-  /** What is kept beside the row: `take` stores it and returns the rest, `give` puts it back. */
-  aside?: { take: (e: T) => T; give: (e: T) => T };
-  /** Before the row goes. */
-  deleting?: (id: string) => void;
-  deleted?: (id: string) => void;
-};
-
-/** The 409 for a save of another version than the stored one: whoever sent it merges and saves again. */
-export const changedSince = (cur: { rev?: number }): HttpError =>
-  conflict('Someone else changed this after you opened it', { rev: cur.rev, current: cur });
-
-/** A JSON entity table with id/rev/json/created_at/updated_at plus optional indexed columns. */
-class EntityTable<T extends { id: string; rev?: number }> {
-  private db: DB;
-  private table: string;
-  private schema: z.ZodType<T>;
-  private columns: (e: T) => Record<string, string | number | null>;
-  private hooks: EntityHooks<T>;
-  constructor(
-    db: DB,
-    table: string,
-    schema: z.ZodType<T>,
-    columns: (e: T) => Record<string, string | number | null> = () => ({}),
-    hooks: EntityHooks<T> = {},
-  ) {
-    this.db = db;
-    this.table = table;
-    this.schema = schema;
-    this.columns = columns;
-    this.hooks = hooks;
-  }
-
-  private parse(r: Row): T {
-    const e = JSON.parse(r.json) as T;
-    const all = { ...e, rev: r.rev, createdAt: r.created_at, updatedAt: r.updated_at } as T;
-    return this.given(all);
-  }
-  /** With what is kept beside it as it is now, whatever a save said. */
-  private given(e: T): T {
-    return this.hooks.aside?.give(e) ?? e;
-  }
-  /** The row's JSON, without what is kept beside it. */
-  private toJson(stored: T): string {
-    return JSON.stringify(this.hooks.aside?.take(stored) ?? stored);
-  }
-
-  list(): T[] {
-    return (this.db.prepare(`SELECT * FROM ${this.table} ORDER BY created_at, id`).all() as Row[]).map((r) =>
-      this.parse(r),
-    );
-  }
-  get(id: string): T | undefined {
-    const r = this.db.prepare(`SELECT * FROM ${this.table} WHERE id = ?`).get(id) as Row | undefined;
-    return r ? this.parse(r) : undefined;
-  }
-  must(id: string): T {
-    const e = this.get(id);
-    if (!e) throw this.gone();
-    return e;
-  }
-  private gone(): Error {
-    if (this.table === 'media') return gone('media item');
-    return gone(this.table === 'playlist_folders' ? 'folder' : this.table.replace(/s$/, ''));
-  }
-  /** Whether the row is there: one lookup, nothing parsed (a presentation's JSON is up to 8 MiB). `must` without the entity. */
-  mustExist(id: string): void {
-    if (!this.has(id)) throw this.gone();
-  }
-  /** Whether the row is there (one lookup, nothing parsed). */
-  has(id: string): boolean {
-    return !!this.db.prepare(`SELECT 1 FROM ${this.table} WHERE id = ?`).get(id);
-  }
-  /** The stored version's number (one lookup, nothing parsed); undefined: no such row. */
-  rev(id: string): number | undefined {
-    const r = this.db.prepare(`SELECT rev FROM ${this.table} WHERE id = ?`).get(id) as
-      | { rev: number }
-      | undefined;
-    return r?.rev;
-  }
-
-  /** The row and what `hooks` store beside it are one step: an item never exists without its owner (design/34). */
-  /** `atLeast`: the version it is to have, for one a computer already has as a later one (design/42 §5). */
-  insert(input: T, by?: string, atLeast = 1): T {
-    return this.db.transaction(() => this.insertRow(input, by, atLeast))();
-  }
-
-  private insertRow(input: T, by: string | undefined, rev: number): T {
-    const now = nowIso();
-    const e = validate(this.schema, { ...input, id: input.id || newId(), rev }) as T;
-    const cols = this.columns(e);
-    const names = ['id', 'rev', 'json', 'created_at', 'updated_at', ...Object.keys(cols)];
-    const stored = { ...e, createdAt: now, updatedAt: now };
-    this.db
-      .prepare(`INSERT INTO ${this.table} (${names.join(',')}) VALUES (${names.map(() => '?').join(',')})`)
-      .run(e.id, rev, this.toJson(stored as T), now, now, ...Object.values(cols));
-    this.hooks.inserted?.(stored as T);
-    this.hooks.saved?.(stored as T, undefined, by);
-    return this.given({ ...stored, rev } as T);
-  }
-
-  /** Replace with rev check. `expectedRev` undefined skips the check (server-side updates). */
-  update(id: string, input: T, expectedRev?: number, by?: string, atLeast = 0): T {
-    const run = () => this.updateRow(id, input, expectedRev, by, atLeast);
-    return this.hooks.saved ? writeTx(this.db, run) : run();
-  }
-
-  private updateRow(
-    id: string,
-    input: T,
-    expectedRev: number | undefined,
-    by: string | undefined,
-    atLeast: number,
-  ): T {
-    const cur = this.must(id);
-    if (expectedRev !== undefined && cur.rev !== expectedRev) throw changedSince(cur);
-    const rev = Math.max((cur.rev ?? 0) + 1, atLeast);
-    const now = nowIso();
-    const createdAt = (cur as { createdAt?: string }).createdAt ?? now;
-    const e = validate(this.schema, { ...input, id, rev }) as T;
-    const stored = { ...e, rev, createdAt, updatedAt: now };
-    const cols = this.columns(e);
-    this.hooks.updating?.(cur, stored as T);
-    const sets = ['rev = ?', 'json = ?', 'updated_at = ?', ...Object.keys(cols).map((c) => `${c} = ?`)];
-    this.db
-      .prepare(`UPDATE ${this.table} SET ${sets.join(', ')} WHERE id = ?`)
-      .run(rev, this.toJson(stored as T), now, ...Object.values(cols), id);
-    this.hooks.saved?.(stored as T, cur, by);
-    return this.given(stored as T);
-  }
-
-  delete(id: string): boolean {
-    return writeTx(this.db, () => {
-      if (!this.has(id)) return false;
-      this.hooks.deleting?.(id);
-      this.db.prepare(`DELETE FROM ${this.table} WHERE id = ?`).run(id);
-      this.hooks.deleted?.(id);
-      return true;
-    });
-  }
-}
 
 /** A save names slide files the hub does not have: the client sends them, then saves again. */
 export function slideFilesMissing(refs: readonly string[]): HttpError {
@@ -358,8 +115,6 @@ export function slideFilesMissing(refs: readonly string[]): HttpError {
     refs: [...new Set(refs)].slice(0, NAMED_MAX),
   });
 }
-
-export type FileRow = { hash: string; bytes: number; mime: string; path: string };
 
 /** One row of `prerender_keys` as a save writes it (design/29 §1.3): the slide, its key and stand-by id, and `sig`. */
 export type PrerenderKeyRow = { slideId: string; key: string; standbyId: string; sig: string };
@@ -408,6 +163,10 @@ export class Library {
   readonly embeddedFonts: boolean;
   /** Whose everything is and who may open it (design/34). */
   readonly access: AccessStore;
+  /** The fonts: its own, those of decks, and the matches. */
+  readonly fonts: FontRows;
+  /** The rows of its files (store.ts keeps the blobs). */
+  readonly files: FileRows;
   /** The services this hub ran, and what they pin (design/39 §6). */
   readonly services: Services;
   /** What the band keeps beside songs and plans (design/44). */
@@ -496,6 +255,8 @@ export class Library {
     this.slideFiles = new SlideFileIndex(db);
     this.prerenderIndex = new PrerenderIndex(db);
     this.refs = new RefIndex(db);
+    this.fonts = new FontRows(db, access, this.embeddedFonts);
+    this.files = new FileRows(db, this.refs, this.slideFiles);
     this.seed(opts.timeZone);
     // A folder that this version's first builds opened already has no such table.
     db.exec(ACCESS_UNTOLD_SQL);
@@ -519,7 +280,7 @@ export class Library {
   /** Bump the library sequence and notify listeners (WebSocket broadcast). */
   emit(batch: Change[], notice?: AccessNotice): number {
     if (batch.some((c) => c.kind === 'font')) this.access.forgetFiles('font');
-    const changes = this.withGrants([...batch, ...this.matchesNamedBy(batch)]);
+    const changes = this.withGrants([...batch, ...this.fonts.matchesNamedBy(batch)]);
     const seq = this.seq() + 1;
     this.db.transaction(() => {
       this.db.prepare(`INSERT OR REPLACE INTO meta (key, value) VALUES ('library_seq', ?)`).run(String(seq));
@@ -576,7 +337,7 @@ export class Library {
     // The faces a deck brought along go where the deck goes.
     for (const c of out.filter((c) => c.kind === 'font')) {
       const deck =
-        (c.entity as Font | undefined)?.scope ?? (c.deleted ? this.goneFaces.get(c.id) : undefined);
+        (c.entity as Font | undefined)?.scope ?? (c.deleted ? this.fonts.deckOfGone(c.id) : undefined);
       if (deck)
         c.grants = access.grants('presentation', deck) ?? access.goneGrants('presentation', deck) ?? {};
     }
@@ -584,7 +345,7 @@ export class Library {
       // A new deck's faces are stored before the deck is, when nobody had it yet: they are told again with it.
       for (const c of [...out])
         if (c.kind === 'presentation' && !c.deleted && (c.was || c.rev === 1))
-          for (const f of this.scopedFonts(c.id))
+          for (const f of this.fonts.scopedFonts(c.id))
             out.push({
               kind: 'font',
               id: f.id,
@@ -1118,348 +879,6 @@ export class Library {
   }
 
   /**
-   * Whether a theme or a stored presentation names this font family in a text style (`"fontFamily":"…"` in
-   * its JSON, case-insensitive): one indexed-free scan per table, for the few CJK fallback families only.
-   */
-  namesFontFamily(family: string): boolean {
-    const like = `%"fontFamily":${JSON.stringify(family).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    const named = ['themes', 'presentations'].some(
-      (table) =>
-        this.db.prepare(`SELECT 1 FROM ${table} WHERE json LIKE ? ESCAPE '\\' LIMIT 1`).get(like) !==
-        undefined,
-    );
-    if (named) this.toldNamed.add(family.trim().toLowerCase());
-    else this.toldNamed.delete(family.trim().toLowerCase());
-    return named;
-  }
-
-  /** The families `namesFontFamily` last answered yes for: the outputs' font lists have them (lower case). */
-  private toldNamed = new Set<string>();
-
-  /**
-   * A running output has the match of a family only once something stored names it (`outputFonts`), and refetches its
-   * list on a font change only. So the change that stores the first presentation or theme naming a visible match's family
-   * brings one of the match's rows along. Reads nothing stored but the match's families, and the saved entity's own text
-   * only while a match is there that no output has been told of.
-   */
-  private matchesNamedBy(changes: readonly Change[]): Change[] {
-    const saved = changes.filter((c) => (c.kind === 'presentation' || c.kind === 'theme') && c.entity);
-    if (!saved.length) return [];
-    const families = (
-      this.db.prepare(`SELECT DISTINCT family FROM stand_in_fonts`).all() as { family: string }[]
-    ).filter((r) => !this.toldNamed.has(r.family.trim().toLowerCase()));
-    if (!families.length) return [];
-    const text = saved.map((c) => JSON.stringify(c.entity).toLowerCase()).join('\n');
-    const out: Change[] = [];
-    let visible: Set<string> | undefined;
-    for (const { family } of families) {
-      if (!text.includes(`"fontfamily":${JSON.stringify(family.trim()).toLowerCase()}`)) continue;
-      visible ??= this.visibleStandIns();
-      const rows = this.db.prepare(`SELECT id FROM stand_in_fonts WHERE family = ?`).all(family) as {
-        id: string;
-      }[];
-      const id = rows.find((r) => visible!.has(r.id))?.id;
-      const entity = id === undefined ? undefined : this.getFont(id);
-      if (!entity) continue;
-      this.toldNamed.add(family.trim().toLowerCase());
-      out.push({ kind: 'font', id: entity.id, entity });
-    }
-    return out;
-  }
-
-  // ---- files (content store index) ----
-  addFile(f: FileRow): void {
-    this.db
-      .prepare(`INSERT OR IGNORE INTO files (hash, bytes, mime, path, created_at) VALUES (?, ?, ?, ?, ?)`)
-      .run(f.hash, f.bytes, f.mime, f.path, nowIso());
-    this.refs.unmark([f.hash]);
-  }
-  getFile(hash: string): FileRow | undefined {
-    return this.db.prepare(`SELECT hash, bytes, mime, path FROM files WHERE hash = ?`).get(hash) as
-      | FileRow
-      | undefined;
-  }
-  allFiles(): FileRow[] {
-    return this.db.prepare(`SELECT hash, bytes, mime, path FROM files ORDER BY hash`).all() as FileRow[];
-  }
-  /**
-   * Hashes still referenced by any media or font row (a deck's faces and the matches included, hidden ones too).
-   * `presentations: false`: the caller has read their JSON (`Store.releaseAll`); the references index still answers for
-   * a save made since.
-   */
-  fileReferenced(hash: string, opts: { presentations?: boolean } = {}): boolean {
-    const like = `%"${hash}"%`;
-    const m = this.db.prepare(`SELECT 1 FROM media WHERE json LIKE ? LIMIT 1`).get(like);
-    const f =
-      this.db.prepare(`SELECT 1 FROM fonts WHERE json LIKE ? LIMIT 1`).get(like) ??
-      this.db.prepare(`SELECT 1 FROM deck_fonts WHERE json LIKE ? LIMIT 1`).get(like) ??
-      this.db.prepare(`SELECT 1 FROM stand_in_fonts WHERE json LIKE ? LIMIT 1`).get(like);
-    const p =
-      opts.presentations !== false &&
-      this.db.prepare(`SELECT 1 FROM presentations WHERE json LIKE ? LIMIT 1`).get(like);
-    // A kept revision or a head a presentation names, a picture row: the references index.
-    return !!(m || f || p) || this.refs.referenced(hash);
-  }
-  /** Whether anything but a picture row names this file (collection asks it of a picture it is about to drop). */
-  namedBesidePictures(hash: string): boolean {
-    const like = `%"${hash}"%`;
-    for (const table of ['media', 'fonts', 'deck_fonts', 'stand_in_fonts', 'presentations'])
-      if (this.db.prepare(`SELECT 1 FROM ${table} WHERE json LIKE ? LIMIT 1`).get(like)) return true;
-    return this.refs.referenced(hash, { pictures: false });
-  }
-  /**
-   * A page of what the current rows name, as text, for collection's one read per run (it matches the content names in
-   * it): the JSON of media, fonts and presentations and the payloads of unfinished jobs, `limit` rows after `after`.
-   */
-  sourcePage(
-    source: 'media' | 'fonts' | 'presentations' | 'jobs',
-    after: number,
-    limit: number,
-  ): { rowid: number; text: string }[] {
-    const col = source === 'jobs' ? 'payload' : 'json';
-    const where = source === 'jobs' ? `AND state IN ('queued','running')` : '';
-    return this.db
-      .prepare(
-        `SELECT rowid AS rowid, ${col} AS text FROM ${source} WHERE rowid > ? ${where} ORDER BY rowid LIMIT ?`,
-      )
-      .all(after, limit) as { rowid: number; text: string }[];
-  }
-  /** Those of `hashes` no presentation names: one read of them all, a page at a time (the hub answers in between). */
-  async unnamedByPresentations(hashes: Iterable<string>): Promise<Set<string>> {
-    const left = new Set(hashes);
-    for (let after = 0; left.size; ) {
-      const page = this.sourcePage('presentations', after, 10);
-      if (!page.length) break;
-      for (const r of page) {
-        for (const m of r.text.matchAll(HEX64)) left.delete(m[1]!);
-        after = r.rowid;
-      }
-      await new Promise<void>((r) => setImmediate(r));
-    }
-    return left;
-  }
-  /**
-   * Collection's one step on a file, in one synchronous transaction: `named` is asked a last time and a file that is
-   * named now keeps its row and loses its mark (a save between the scan and this call wins); otherwise its row goes,
-   * with a head's index rows. With `dueBefore` the file also needs its mark, as old as that: a file stored again since
-   * the scan lost its mark (its clock stopped, nothing names it yet) and is kept. Returns the row when it went: the
-   * caller removes the blob after.
-   */
-  sweepFile(
-    hash: string,
-    named: (hash: string) => boolean,
-    mime = 'application/json',
-    dueBefore?: number,
-  ): FileRow | undefined {
-    return writeTx(this.db, () => {
-      let row: FileRow | undefined;
-      const due =
-        dueBefore === undefined ||
-        !!this.db.prepare(`SELECT 1 FROM collect_marks WHERE hash = ? AND since <= ?`).get(hash, dueBefore);
-      if (named(hash)) {
-        // kept
-      } else if (!due) {
-        return undefined;
-      } else if ((row = this.getFile(hash)) && (mime === '*' || row.mime === mime)) {
-        this.slideFiles.remove(hash);
-        this.deleteFileRow(hash);
-      } else row = undefined;
-      this.db.prepare(`DELETE FROM collect_marks WHERE hash = ?`).run(hash);
-      return row;
-    });
-  }
-  deleteFileRow(hash: string): void {
-    this.db.prepare(`DELETE FROM files WHERE hash = ?`).run(hash);
-  }
-
-  // ---- fonts ----
-  /**
-   * The faces clients see: the library's, the deck-embedded ones (`Font.scope`) while ORDO_EMBEDDED_FONTS is on, then
-   * the matches (`Font.standIn`) of the families the library has no face of its own for.
-   */
-  listFonts(): Font[] {
-    return this.withStandIns(this.embeddedFonts ? this.allFonts() : this.libraryFonts());
-  }
-  /**
-   * The faces library text is drawn and measured with whatever the deck: the library's own, then the visible matches.
-   * Never the answer to "has the library this font": that is `libraryFonts`.
-   */
-  drawnFonts(): Font[] {
-    return this.withStandIns(this.libraryFonts());
-  }
-  private withStandIns(rows: Font[]): Font[] {
-    const standIns = this.standInFonts();
-    return standIns.length ? visibleFonts([...rows, ...standIns]) : rows;
-  }
-  /**
-   * Every library and deck-embedded font row, the latter whatever the switch (their lifecycle); the matches are read by
-   * `standInFonts`. A deck's faces live in `deck_fonts` (migration 17), out of the reach of a hub rolled back to 0.13.0.
-   */
-  allFonts(): Font[] {
-    return (
-      this.db
-        .prepare(
-          `SELECT json, family, weight, style FROM fonts UNION ALL
-           SELECT json, family, weight, style FROM deck_fonts ORDER BY family, weight, style`,
-        )
-        .all() as { json: string }[]
-    ).map((r) => JSON.parse(r.json) as Font);
-  }
-  /** The library's own faces (no deck-embedded one): bundled sync, Google maintenance, looks, the picture page. */
-  libraryFonts(): Font[] {
-    return (
-      this.db.prepare(`SELECT json FROM fonts ORDER BY family, weight, style`).all() as { json: string }[]
-    ).map((r) => JSON.parse(r.json) as Font);
-  }
-  /** A presentation's deck-embedded faces, whatever the switch (by index: no other deck's row is read). */
-  scopedFonts(presentationId: string): Font[] {
-    return (
-      this.db
-        .prepare(`SELECT json FROM deck_fonts WHERE presentation_id = ? ORDER BY family, weight, style`)
-        .all(presentationId) as { json: string }[]
-    ).map((r) => JSON.parse(r.json) as Font);
-  }
-  /**
-   * Every row of a font match (`Font.standIn`, table `stand_in_fonts`), those hidden behind a real face too. A row whose
-   * `standIn` does not parse is left out: without it the row would read as a real face of the missing family.
-   */
-  standInFonts(): Font[] {
-    return this.standInRows().flatMap((r) => (r.font ? [r.font] : []));
-  }
-  /** The rows of `stand_in_fonts` as stored, `font` absent for a damaged one (the start-up sweep drops its family). */
-  standInRows(): { id: string; family: string; font?: Font }[] {
-    return (
-      this.db
-        .prepare(`SELECT id, family, json FROM stand_in_fonts ORDER BY family, weight, style, rowid`)
-        .all() as { id: string; family: string; json: string }[]
-    ).map(({ id, family, json }) => ({ id, family, font: standInOf(json) }));
-  }
-  /**
-   * The ids of the matches that draw: those of the families without a real library face (`visibleFonts`). Read without
-   * the rows' JSON, which holds a unicode-range per slice (a Korean match has 186 rows).
-   */
-  visibleStandIns(): Set<string> {
-    const rows = this.db.prepare(`SELECT id, family FROM stand_in_fonts`).all() as {
-      id: string;
-      family: string;
-    }[];
-    if (!rows.length) return new Set();
-    const real = this.db.prepare(`SELECT DISTINCT family FROM fonts`).all() as { family: string }[];
-    const shown = visibleFonts([...real, ...rows.map((r) => ({ ...r, standIn: { family: '', weight: 0 } }))]);
-    return new Set(shown.flatMap((r) => ('id' in r ? [r.id as string] : [])));
-  }
-  /**
-   * What clients must hear besides a change of real faces or matches: the matches it hid (deleted) or brought back
-   * (entities), `before` being `visibleStandIns()` ahead of the change. They go out in the change's own emit.
-   */
-  standInChanges(before: ReadonlySet<string>): Change[] {
-    const after = this.visibleStandIns();
-    const out: Change[] = [];
-    for (const id of before) if (!after.has(id)) out.push({ kind: 'font', id, deleted: true });
-    for (const id of after) {
-      const font = before.has(id) ? undefined : this.getFont(id);
-      if (font) out.push({ kind: 'font', id, entity: font });
-    }
-    return out;
-  }
-  /**
-   * Store a match whole: `rows` become every row of `family` (case-insensitive), in one transaction, so a family is
-   * never half there. A row of the same weight, style and unicode-range keeps its id. Returns the rows written and the
-   * file hashes only the replaced rows named (the caller releases them).
-   */
-  replaceStandIns(
-    family: string,
-    rows: readonly (Omit<Font, 'id' | 'scope'> & { standIn: FontStandIn })[],
-  ): { fonts: Font[]; dropped: string[] } {
-    return writeTx(this.db, () => {
-      const slot = (f: Pick<Font, 'weight' | 'style' | 'unicodeRange'>) =>
-        `${f.weight}|${f.style}|${f.unicodeRange ?? ''}`;
-      const old = this.removeStandIns(family);
-      const ids = new Map(old.map((f) => [slot(f), f.id]));
-      const ins = this.db.prepare(
-        `INSERT INTO stand_in_fonts (id, family, weight, style, json, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-      );
-      const fonts = rows.map((f) => {
-        const font = validate(Font, { ...f, family, id: ids.get(slot(f)) ?? newId() });
-        ins.run(font.id, font.family, font.weight, font.style, JSON.stringify(font), nowIso());
-        return font;
-      });
-      const kept = new Set(fonts.map((f) => f.file.hash));
-      return { fonts, dropped: [...new Set(old.map((f) => f.file.hash))].filter((h) => !kept.has(h)) };
-    });
-  }
-  /** Delete the match of `family` (case-insensitive), damaged rows too; the rows that were readable. */
-  removeStandIns(family: string): Font[] {
-    return writeTx(this.db, () => {
-      const k = family.trim().toLowerCase();
-      const gone = this.standInRows().filter((r) => r.family.trim().toLowerCase() === k);
-      const del = this.db.prepare(`DELETE FROM stand_in_fonts WHERE id = ?`);
-      for (const r of gone) del.run(r.id);
-      return gone.flatMap((r) => (r.font ? [r.font] : []));
-    });
-  }
-  getFont(id: string): Font | undefined {
-    const r = (this.db.prepare(`SELECT json FROM fonts WHERE id = ?`).get(id) ??
-      this.db.prepare(`SELECT json FROM deck_fonts WHERE id = ?`).get(id)) as { json: string } | undefined;
-    if (r) return JSON.parse(r.json) as Font;
-    const s = this.db.prepare(`SELECT json FROM stand_in_fonts WHERE id = ?`).get(id) as
-      | { json: string }
-      | undefined;
-    return s && standInOf(s.json);
-  }
-  /**
-   * Insert or replace the face with the same family/weight/style, unicode-range and scope: the subsets of one
-   * Google family, weight and style are separate faces (design/27 §10), and a deck-embedded face (`scope`) never
-   * replaces a library face or another deck's, nor the reverse (B3 fonts): a deck's faces are rows of `deck_fonts`,
-   * the library's of `fonts`. A match's rows are written whole (`replaceStandIns`), never here.
-   */
-  upsertFont(f: Omit<Font, 'id'> & { id?: string }): Font {
-    if (f.standIn) throw new Error('a match is stored with replaceStandIns');
-    const range = f.unicodeRange ?? '';
-    const existing = (
-      f.scope
-        ? this.db
-            .prepare(
-              `SELECT id, json FROM deck_fonts WHERE presentation_id = ? AND family = ? AND weight = ? AND style = ?`,
-            )
-            .all(f.scope, f.family, f.weight, f.style)
-        : this.db
-            .prepare(`SELECT id, json FROM fonts WHERE family = ? AND weight = ? AND style = ?`)
-            .all(f.family, f.weight, f.style)
-    ).find((r) => ((JSON.parse((r as { json: string }).json) as Font).unicodeRange ?? '') === range) as
-      | { id: string }
-      | undefined;
-    const font = validate(Font, { ...f, id: existing?.id ?? f.id ?? newId() });
-    if (font.scope)
-      this.db
-        .prepare(
-          `INSERT INTO deck_fonts (id, presentation_id, family, weight, style, json, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json`,
-        )
-        .run(font.id, font.scope, font.family, font.weight, font.style, JSON.stringify(font), nowIso());
-    else
-      this.db
-        .prepare(
-          `INSERT INTO fonts (id, family, weight, style, json, created_at) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET json = excluded.json`,
-        )
-        .run(font.id, font.family, font.weight, font.style, JSON.stringify(font), nowIso());
-    return font;
-  }
-  /** The deck of each face that came with one and was deleted since this start: its end is told where the deck goes. */
-  private goneFaces = new Map<string, string>();
-  deleteFont(id: string): Font | undefined {
-    const f = this.getFont(id);
-    if (f?.scope && this.access.on) {
-      if (this.goneFaces.size >= GONE_FACES_KEPT) this.goneFaces.delete(this.goneFaces.keys().next().value!);
-      this.goneFaces.set(id, f.scope);
-    }
-    const table = f?.standIn ? 'stand_in_fonts' : f?.scope ? 'deck_fonts' : 'fonts';
-    if (f) this.db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
-    return f;
-  }
-
-  /**
    * The library since `since` as deltas, or undefined when the hub cannot answer with deltas (unknown or
    * pruned seq, or a seq ahead of the hub): callers then fall back to the full snapshot.
    */
@@ -1562,8 +981,8 @@ export class Library {
       case 'folder':
         return this.folders.get(id);
       case 'font': {
-        const f = this.getFont(id);
-        if (f?.standIn && !this.visibleStandIns().has(id)) return undefined;
+        const f = this.fonts.getFont(id);
+        if (f?.standIn && !this.fonts.visibleStandIns().has(id)) return undefined;
         return f?.scope && !this.embeddedFonts ? undefined : f;
       }
       case 'settings': {
@@ -1586,7 +1005,7 @@ export class Library {
       presentations: this.presentations.list(),
       playlists: this.playlists.list(),
       media: this.media.list(),
-      fonts: this.listFonts(),
+      fonts: this.fonts.listFonts(),
       themes: this.themes.list(),
       folders: this.folders.list(),
       playlistFolders: this.playlistFolders.list(),
@@ -1641,7 +1060,7 @@ export class Library {
         const size = this.db.prepare(
           `SELECT LENGTH(CAST(json AS BLOB)) AS b FROM stand_in_fonts WHERE id = ?`,
         );
-        for (const id of this.visibleStandIns()) {
+        for (const id of this.fonts.visibleStandIns()) {
           r.n++;
           r.b += (size.get(id) as { b: number }).b;
         }
@@ -1660,18 +1079,6 @@ export class Library {
   }
 }
 
-/** A stored row of a match, or undefined when its JSON or its `standIn` is damaged. */
-function standInOf(json: string): Font | undefined {
-  try {
-    const f = JSON.parse(json) as Font;
-    return FontStandIn.safeParse(f.standIn).success ? f : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-const GONE_FACES_KEPT = 5000;
-
 /** The entity tables a library snapshot lists in full. */
 const SNAPSHOT_TABLES = [
   'presentations',
@@ -1683,7 +1090,6 @@ const SNAPSHOT_TABLES = [
   'playlist_folders',
 ] as const;
 
-/** Who reads the library, and in which app; no viewer: the hub itself, everything. */
 /** Changes of the library as `room` hears them: of the settings, its own and the church's. */
 export function changesIn(room: string, changes: Change[]): Change[] {
   if (!changes.some((c) => c.kind === 'settings')) return changes;
@@ -1694,34 +1100,8 @@ export function changesIn(room: string, changes: Change[]): Change[] {
   });
 }
 
-/** `room`: whose screens, sound and lights (default the first room's). */
-export type ReadAs = { withTokens: boolean; viewer?: Viewer; app?: OrdoApp; room?: string };
-
 /**
- * The settings a reader gets. Someone who may not open Booth gets what drawing and editing a deck needs (the venue's
- * general settings and looks) and Booth's own settings as they are out of the box: the outputs, the stage's surfaces and
- * the shortcuts say how the booth is set up.
+ * Who reads the library, and in which app; no viewer: the hub itself, everything. `room`: whose screens, sound and
+ * lights (default the first room's).
  */
-export function settingsFor(s: Settings, v: Viewer): Settings {
-  if (mayBooth(v)) return s;
-  const out = {} as Record<SettingsKey, unknown>;
-  for (const k of SETTINGS_KEYS) out[k] = settingFor(k, s[k], v) ?? BOOTH_SETTINGS[k];
-  return { ...out, ...(s.rooms ? { rooms: s.rooms } : {}) } as Settings;
-}
-/** One of them; undefined: this reader is not told of it. */
-export function settingFor(key: SettingsKey, value: unknown, v: Viewer): unknown {
-  return mayBooth(v) || !(key in BOOTH_SETTINGS) ? value : undefined;
-}
-const BOOTH_SETTINGS: Partial<Settings> = {
-  outputs: [],
-  audio: DEFAULT_AUDIO,
-  keymap: DEFAULT_KEYMAP,
-  surfaces: DEFAULT_SURFACES,
-  phones: DEFAULT_PHONES,
-  music: [],
-  guests: DEFAULT_GUESTS,
-};
-
-export function stripTokens(s: Settings): Settings {
-  return { ...s, outputs: s.outputs.map(({ token: _t, ...o }) => o) };
-}
+export type ReadAs = { withTokens: boolean; viewer?: Viewer; app?: OrdoApp; room?: string };

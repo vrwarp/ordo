@@ -5,7 +5,8 @@ import Database from 'better-sqlite3';
 import type { Logger } from 'pino';
 import type { DB } from './db.ts';
 import { notFound } from './errors.ts';
-import type { FileRow, Library } from './library.ts';
+import type { FileRow } from './filerows.ts';
+import type { Library } from './library.ts';
 import { hashFile } from './store.ts';
 
 export const RETENTION_DAYS = 30;
@@ -156,7 +157,7 @@ export class Backups {
     const manifest: MediaManifest = {
       createdAt: new Date(now).toISOString(),
       db: basename(file),
-      files: this.lib.allFiles(),
+      files: this.lib.files.allFiles(),
     };
     const manifestFile = join(this.dir, `media-manifest-${stamp}.json`);
     await writeFile(`${manifestFile}${PARTIAL_SUFFIX}`, JSON.stringify(manifest, null, 1));

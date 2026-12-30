@@ -18,7 +18,7 @@ export function registerFontRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
   route('GET', '/fonts', 'decks', 'view', 'filtered', async (req) => {
     const decks = lib.access.visible(req.viewer, 'presentation', appOf(req));
     // A face a deck brought along is the deck's.
-    return lib.listFonts().filter((f) => !decks || !f.scope || decks.has(f.scope));
+    return lib.fonts.listFonts().filter((f) => !decks || !f.scope || decks.has(f.scope));
   });
   route('POST', '/fonts/upload', 'decks', 'full', 'none', async (req, reply) => {
     await room(req);
@@ -37,7 +37,7 @@ export function registerFontRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     return reply.code(201).send(out);
   });
   route('DELETE', '/fonts/:id', 'edit', 'full', 'none', async (req, reply) => {
-    const deck = lib.getFont(params(req).id!)?.scope;
+    const deck = lib.fonts.getFont(params(req).id!)?.scope;
     if (deck && !lib.access.may(req.viewer, 'presentation', deck, 'view')) throw gone('font');
     if (!(await hub.fonts.remove(params(req).id!))) throw gone('font');
     return reply.code(204).send();

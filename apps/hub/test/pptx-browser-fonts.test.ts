@@ -71,7 +71,7 @@ describe.skipIf(!existsSync(MONO))('a browser scene for a deck with embedded fac
     const { log, result } = await importWithScene(hub, dir, parts, scene);
     expect(log).toContain('the scene parsed in the browser was not used (embedded fonts): parsed here');
     expect(log).not.toMatch(/the hub checked its scene/);
-    expect(hub.lib.scopedFonts(result.presentationId)).toHaveLength(1);
+    expect(hub.lib.fonts.scopedFonts(result.presentationId)).toHaveLength(1);
   });
 
   it('B off: a stale tab whose scene names faces is refused, never trusted', async () => {
@@ -158,7 +158,7 @@ describe.skipIf(!existsSync(MONO))(
       expect(own.log).not.toMatch(/the hub checked its scene/);
       expect(stored(hub, viaScene.result.presentationId)).toBe(stored(hub, own.result.presentationId));
       // The rows are the hub's own decode, scoped to each presentation.
-      const rows = hub.lib.scopedFonts(viaScene.result.presentationId);
+      const rows = hub.lib.fonts.scopedFonts(viaScene.result.presentationId);
       expect(rows).toHaveLength(1);
       expect(rows[0]!.file.hash).toBe(scene.embeddedFaces![0]!.hash);
     });
@@ -196,7 +196,7 @@ describe.skipIf(!existsSync(MONO))(
         const { log, result } = await importWithScene(hub, dir, parts, scene);
         expect(log).toMatch(/not used: timeout/);
         expect(log).toContain('its embedded faces are not the ones this hub decoded');
-        expect(hub.lib.scopedFonts(result.presentationId)).toEqual([]);
+        expect(hub.lib.fonts.scopedFonts(result.presentationId)).toEqual([]);
       } finally {
         spy.mockRestore();
       }
@@ -232,7 +232,7 @@ describe.skipIf(!existsSync(MONO))('B3 off (ORDO_EMBEDDED_FONTS off), B on: stal
     expect(log).toContain(
       'the scene parsed in the browser was not used (its embedded faces are not the ones this hub decoded): parsed here',
     );
-    expect(hub.lib.scopedFonts(result.presentationId)).toEqual([]);
+    expect(hub.lib.fonts.scopedFonts(result.presentationId)).toEqual([]);
   });
 
   it('a tab that measured without the faces is kept, as 0.14.0 with B3 off', async () => {

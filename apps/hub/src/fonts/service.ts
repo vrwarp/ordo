@@ -191,9 +191,9 @@ export class FontService {
    * real face now) or brings back (its last real face went).
    */
   private change(apply: () => Change[]): void {
-    const before = this.lib.visibleStandIns();
+    const before = this.lib.fonts.visibleStandIns();
     const changes = apply();
-    this.emit([...changes, ...this.lib.standInChanges(before)]);
+    this.emit([...changes, ...this.lib.fonts.standInChanges(before)]);
   }
 
   private emit(changes: Change[]): void {
@@ -213,11 +213,13 @@ export class FontService {
    * synchronously; the files are released after. Whatever ORDO_EMBEDDED_FONTS says: the rows are the presentations'.
    */
   private async dropOrphanScoped(): Promise<number> {
-    const gone = this.lib
+    const gone = this.lib.fonts
       .allFonts()
-      .filter((f) => f.scope && (!this.lib.presentations.has(f.scope) || !this.lib.getFile(f.file.hash)));
+      .filter(
+        (f) => f.scope && (!this.lib.presentations.has(f.scope) || !this.lib.files.getFile(f.file.hash)),
+      );
     if (!gone.length) return 0;
-    for (const f of gone) this.lib.deleteFont(f.id);
+    for (const f of gone) this.lib.fonts.deleteFont(f.id);
     this.lib.emit(gone.map((f) => ({ kind: 'font' as const, id: f.id, deleted: true })));
     this.log.info({ faces: gone.length }, 'deck-embedded faces of deleted presentations dropped');
     try {
@@ -234,7 +236,7 @@ export class FontService {
    * face by its weight. One stays as it is where the library has that weight from elsewhere, such as an uploaded Bold.
    */
   private relabelGoogle(): void {
-    const rows = this.lib.libraryFonts();
+    const rows = this.lib.fonts.libraryFonts();
     const old = rows.filter((f) => {
       const weight = f.source === 'google' ? storedWeight(f.family, f.weight) : f.weight;
       return (
@@ -247,8 +249,8 @@ export class FontService {
     if (!old.length) return;
     this.change(() =>
       old.map((f): Change => {
-        this.lib.deleteFont(f.id);
-        const font = this.lib.upsertFont({ ...f, weight: storedWeight(f.family, f.weight) });
+        this.lib.fonts.deleteFont(f.id);
+        const font = this.lib.fonts.upsertFont({ ...f, weight: storedWeight(f.family, f.weight) });
         return { kind: 'font', id: font.id, entity: font };
       }),
     );
@@ -266,14 +268,14 @@ export class FontService {
    */
   private dropBrokenMatches(): number {
     const broken = new Set(
-      this.lib
+      this.lib.fonts
         .standInRows()
-        .filter((r) => !r.font || !this.lib.getFile(r.font.file.hash))
+        .filter((r) => !r.font || !this.lib.files.getFile(r.font.file.hash))
         .map((r) => r.family),
     );
     if (!broken.size) return 0;
     this.change(() => {
-      for (const family of broken) this.leave(this.lib.removeStandIns(family).map((f) => f.file.hash));
+      for (const family of broken) this.leave(this.lib.fonts.removeStandIns(family).map((f) => f.file.hash));
       return [];
     });
     this.log.warn({ families: [...broken] }, 'font matches with a missing file dropped');
@@ -353,14 +355,14 @@ export class FontService {
   private upsert(f: Omit<Font, 'id'>): Font {
     let font!: Font;
     this.change(() => {
-      font = this.lib.upsertFont(f);
+      font = this.lib.fonts.upsertFont(f);
       return [{ kind: 'font', id: font.id, entity: font }];
     });
     return font;
   }
 
   async remove(id: string): Promise<Font | undefined> {
-    const row = this.lib.getFont(id);
+    const row = this.lib.fonts.getFont(id);
     // One face of a match says nothing: the family goes whole (`removeMatch`), also one whose files come with ordo.
     if (row?.standIn)
       throw new HttpError(
@@ -380,7 +382,7 @@ export class FontService {
       );
     if (!row) return undefined;
     this.change(() => {
-      this.lib.deleteFont(id);
+      this.lib.fonts.deleteFont(id);
       return [{ kind: 'font', id, deleted: true }];
     });
     await this.release([row.file.hash]);
@@ -403,11 +405,11 @@ export class FontService {
   copyScoped(from: string, to: string, keepOwn = false): number {
     const made: Font[] = [];
     // `keepOwn`: `to` is a deck that slides of `from` joined; a family it brought itself stays as it is.
-    const own = new Set(keepOwn ? this.lib.scopedFonts(to).map((f) => f.family.toLowerCase()) : []);
-    for (const f of this.lib.scopedFonts(from)) {
+    const own = new Set(keepOwn ? this.lib.fonts.scopedFonts(to).map((f) => f.family.toLowerCase()) : []);
+    for (const f of this.lib.fonts.scopedFonts(from)) {
       if (own.has(f.family.toLowerCase())) continue;
       const { id: _id, ...rest } = f;
-      made.push(this.lib.upsertFont({ ...rest, scope: to }));
+      made.push(this.lib.fonts.upsertFont({ ...rest, scope: to }));
     }
     if (made.length) this.lib.emit(made.map((f) => ({ kind: 'font' as const, id: f.id, entity: f })));
     return made.length;
@@ -415,13 +417,13 @@ export class FontService {
 
   /** The fonts in the PowerPoint of a deck that was imported while the hub was away (design/42 step 10). */
   queueDeckFonts(deck: string, fileId: string): void {
-    if (this.cfg.embeddedFonts?.on && !this.lib.scopedFonts(deck).length)
+    if (this.cfg.embeddedFonts?.on && !this.lib.fonts.scopedFonts(deck).length)
       this.jobs.enqueue('font-deck', { deck, fileId }, 'light');
   }
 
   private async deckJob(ctx: JobCtx<{ deck: string; fileId: string }>): Promise<{ fonts: number }> {
     const { deck, fileId } = ctx.payload;
-    const file = this.lib.getFile(fileId);
+    const file = this.lib.files.getFile(fileId);
     if (!file || !this.lib.presentations.has(deck)) return { fonts: 0 };
     const scratch = await this.store.tmpDir();
     try {
@@ -499,12 +501,12 @@ export class FontService {
    * before subsets were kept, and subsets Google no longer serves (design/27 §10).
    */
   private async dropStaleGoogle(family: string, keep: Set<string>): Promise<number> {
-    const stale = this.lib
+    const stale = this.lib.fonts
       .libraryFonts()
       .filter((f) => f.source === 'google' && f.family === family && !keep.has(f.id));
     if (!stale.length) return 0;
     this.change(() => {
-      for (const f of stale) this.lib.deleteFont(f.id);
+      for (const f of stale) this.lib.fonts.deleteFont(f.id);
       return stale.map((f) => ({ kind: 'font' as const, id: f.id, deleted: true }));
     });
     await this.release(stale.map((f) => f.file.hash));
@@ -516,7 +518,7 @@ export class FontService {
    * it; nothing for a match that is whole. The faces come from the table (`FONT_MATCHES`), never from the caller.
    */
   queueMatches(families: readonly string[]): FontMatchesRes {
-    const rows = this.lib.standInFonts();
+    const rows = this.lib.fonts.standInFonts();
     return families.map((family) => {
       const match = matchFor(family);
       if (!match) return { family, state: 'unknown' };
@@ -540,7 +542,7 @@ export class FontService {
       if (job) this.jobs.withdraw(job.id, { family: missing, faces: 0, removed: true });
       let gone: Font[] = [];
       this.change(() => {
-        gone = this.lib.removeStandIns(family);
+        gone = this.lib.fonts.removeStandIns(family);
         return [];
       });
       await this.letGo(gone.map((f) => f.file.hash));
@@ -566,7 +568,7 @@ export class FontService {
     const match = matchFor(ctx.payload.family);
     if (!match) throw new Error(`There is no match for ${ctx.payload.family}`);
     const family = match.missing;
-    const have = this.lib.standInFonts();
+    const have = this.lib.fonts.standInFonts();
     if (matchComplete(have, family)) return { family, faces: have.filter((f) => f.family === family).length };
     this.waitForServiceEnd();
     const got = await matchFiles(match, {
@@ -592,9 +594,9 @@ export class FontService {
         if (ctx.signal.aborted) throw new Error('cancelled');
         this.waitForServiceEnd();
         for (const h of stored)
-          if (!this.lib.getFile(h)) throw new Error('A font file was removed. Try again.');
-        const before = this.lib.visibleStandIns();
-        const { fonts, dropped } = this.lib.replaceStandIns(
+          if (!this.lib.files.getFile(h)) throw new Error('A font file was removed. Try again.');
+        const before = this.lib.fonts.visibleStandIns();
+        const { fonts, dropped } = this.lib.fonts.replaceStandIns(
           family,
           got.map((f) => ({
             family,
@@ -607,11 +609,11 @@ export class FontService {
           })),
         );
         // Rows that kept their id draw with another file now; new and gone ones are `standInChanges`'.
-        const after = this.lib.visibleStandIns();
+        const after = this.lib.fonts.visibleStandIns();
         const kept = fonts.filter((f) => before.has(f.id) && after.has(f.id));
         this.emit([
           ...kept.map((f): Change => ({ kind: 'font', id: f.id, entity: f })),
-          ...this.lib.standInChanges(before),
+          ...this.lib.fonts.standInChanges(before),
         ]);
         await this.letGo(dropped);
         ctx.log(`stored ${fonts.length} face(s), ${stored.size} file(s)`);

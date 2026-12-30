@@ -25,7 +25,7 @@ const keyRow = (id: string): string =>
 
 function inputs(scope?: string): PictureInputs {
   return {
-    fonts: hub!.lib.listFonts().map((f) => ({
+    fonts: hub!.lib.fonts.listFonts().map((f) => ({
       family: f.family,
       file: { hash: f.file.hash },
       ...(f.scope ? { scope: f.scope } : {}),
@@ -46,7 +46,7 @@ const libraryOnly = (full: Slide, live: readonly string[]) =>
   );
 
 const face = (family: string, hash: string, scope?: string) => {
-  const f = hub!.lib.upsertFont({
+  const f = hub!.lib.fonts.upsertFont({
     family,
     weight: 400,
     style: 'normal',
@@ -137,6 +137,6 @@ describe('keys at save with deck-embedded faces (B3)', () => {
     expect(rows().map((r) => r.key)).toEqual([want]);
     await hub.prerenderKeys.idle();
     expect(rows().map((r) => r.key)).toEqual([want]);
-    expect(hub.lib.scopedFonts(copy.id)).toHaveLength(1);
+    expect(hub.lib.fonts.scopedFonts(copy.id)).toHaveLength(1);
   });
 });

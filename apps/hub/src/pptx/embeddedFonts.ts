@@ -112,13 +112,13 @@ export async function importEmbeddedFonts(a: EmbeddedFontsArgs): Promise<Font[]>
 export async function stageEmbeddedFonts(a: EmbeddedFontsArgs): Promise<StagedFaces> {
   const unchanged = (faces: Font[]): StagedFaces => ({
     faces,
-    commit: async () => a.lib.scopedFonts(a.presentationId),
+    commit: async () => a.lib.fonts.scopedFonts(a.presentationId),
     discard: async () => {},
   });
   // A live presentation's faces are on the outputs' manifest: nothing replaces or drops them during the service.
   if (a.locked?.(a.presentationId)) {
     a.log('info', 'embedded faces left as they are: the presentation is in the live session');
-    return unchanged(a.lib.scopedFonts(a.presentationId));
+    return unchanged(a.lib.fonts.scopedFonts(a.presentationId));
   }
   let refs: EmbeddedFontRef[];
   try {
@@ -158,7 +158,7 @@ export async function stageEmbeddedFonts(a: EmbeddedFontsArgs): Promise<StagedFa
     a.log('info', `embedded face ${logSafe(r.typeface, 100)} (${r.slot}) not used: ${why}`);
   };
   // The rows an earlier import stored, and those of them a passing failure of this run keeps.
-  const before = a.lib.scopedFonts(a.presentationId);
+  const before = a.lib.fonts.scopedFonts(a.presentationId);
   const kept: Font[] = [];
   const keepEarlier = (r: EmbeddedFontRef) => {
     const face = SLOT_FACE[r.slot];
@@ -277,21 +277,21 @@ function commitLater(
   return {
     faces: [...staged, ...still],
     async commit() {
-      if (settled) return a.lib.scopedFonts(a.presentationId);
+      if (settled) return a.lib.fonts.scopedFonts(a.presentationId);
       settled = true;
       if (a.locked?.(a.presentationId)) {
         a.log('info', 'embedded faces left as they are: the presentation is in the live session');
         await releaseUnnamed(a, staged);
-        return a.lib.scopedFonts(a.presentationId);
+        return a.lib.fonts.scopedFonts(a.presentationId);
       }
       const written: Font[] = [];
       for (const { id: _id, ...face } of staged) {
-        const font = a.lib.upsertFont(face);
+        const font = a.lib.fonts.upsertFont(face);
         a.lib.emit([{ kind: 'font', id: font.id, entity: font }]);
         written.push(font);
       }
       const keep = new Set([...written, ...still].map((f) => f.id));
-      const stillThere = still.filter((f) => a.lib.getFont(f.id));
+      const stillThere = still.filter((f) => a.lib.fonts.getFont(f.id));
       await dropScopedFaces(a, a.presentationId, keep);
       const said = line(written.length);
       if (said) a.log(said.level, said.line);
@@ -314,9 +314,9 @@ export async function dropScopedFaces(
   presentationId: string,
   keep: ReadonlySet<string>,
 ): Promise<number> {
-  const gone = deps.lib.scopedFonts(presentationId).filter((f) => !keep.has(f.id));
+  const gone = deps.lib.fonts.scopedFonts(presentationId).filter((f) => !keep.has(f.id));
   if (!gone.length) return 0;
-  for (const f of gone) deps.lib.deleteFont(f.id);
+  for (const f of gone) deps.lib.fonts.deleteFont(f.id);
   deps.lib.emit(gone.map((f) => ({ kind: 'font' as const, id: f.id, deleted: true })));
   for (const h of new Set(gone.map((f) => f.file.hash))) await deps.store.release(h);
   return gone.length;

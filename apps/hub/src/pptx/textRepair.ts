@@ -191,7 +191,7 @@ function legacyPages(p: Pick<Presentation, 'sections'>): NonNullable<Slide['impo
 /** The stored deck's file, or undefined when it is gone (its row or the file itself). */
 function deckPath(deps: Pick<PptxDeps, 'lib' | 'store'>, hash: string): string | undefined {
   try {
-    const f = deps.lib.getFile(hash);
+    const f = deps.lib.files.getFile(hash);
     if (!f) return undefined;
     const abs = deps.store.abs(f.path);
     return existsSync(abs) ? abs : undefined;

@@ -99,7 +99,7 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
   it('lists the head, its pages, the shape file and the pictures, and the keys and rows of each presentation (GL1)', async () => {
     tp = await twoProcesses();
     const s = await seed(tp.base, (h) =>
-      tp!.lib.lib.addFile({
+      tp!.lib.lib.files.addFile({
         hash: h,
         bytes: 40,
         mime: 'application/json',
@@ -139,7 +139,7 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
   it('prepares into a copy whose geoms list the head, pages and pictures, and says a missing page (GL2)', async () => {
     tp = await twoProcesses();
     const s = await seed(tp.base, (h) =>
-      tp!.lib.lib.addFile({
+      tp!.lib.lib.files.addFile({
         hash: h,
         bytes: 40,
         mime: 'application/json',
@@ -182,7 +182,7 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
   it('marks a stand-by picture standby, lists none of an unrelated key, and keeps the newest per slide and size (GL3)', async () => {
     tp = await twoProcesses();
     const s = await seed(tp.base, (h) =>
-      tp!.lib.lib.addFile({
+      tp!.lib.lib.files.addFile({
         hash: h,
         bytes: 40,
         mime: 'application/json',
@@ -197,7 +197,7 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
     db.prepare(`DELETE FROM prerenders WHERE presentation_id = ?`).run(s.p.id);
     const file = (n: string) => {
       const hash = n.repeat(64);
-      tp!.lib.lib.addFile({ hash, bytes: 9, mime: 'image/png', path: `media/${n}${n}/${hash}.png` });
+      tp!.lib.lib.files.addFile({ hash, bytes: 9, mime: 'image/png', path: `media/${n}${n}/${hash}.png` });
       return hash;
     };
     const ins = db.prepare(
@@ -223,7 +223,7 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
 
 describe('the bundle route and the picture keys (two processes)', () => {
   const inter = (t: TwoProcesses) => {
-    const f = t.lib.lib.upsertFont({
+    const f = t.lib.lib.fonts.upsertFont({
       family: 'Inter',
       weight: 400,
       style: 'normal',
@@ -233,7 +233,7 @@ describe('the bundle route and the picture keys (two processes)', () => {
     t.lib.lib.emit([{ kind: 'font', id: f.id, entity: f }]);
   };
   const addFile = (h: string) =>
-    tp!.lib.lib.addFile({
+    tp!.lib.lib.files.addFile({
       hash: h,
       bytes: 40,
       mime: 'application/json',
@@ -267,7 +267,7 @@ describe('the in-process source (GL5)', () => {
   it('supplies the same three inputs from the library, so a test hub and the live process agree', async () => {
     hub = await startHub();
     const s = await seed(hub.url, (h) =>
-      hub!.lib.addFile({
+      hub!.lib.files.addFile({
         hash: h,
         bytes: 40,
         mime: 'application/json',

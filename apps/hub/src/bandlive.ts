@@ -18,7 +18,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { type BandCaller, bandCaller, member } from './bandcaller.ts';
 import { BandStore, bandSeq } from './bandstore.ts';
 import { HttpError } from './errors.ts';
-import { LiveRejection } from './live.ts';
+import { LiveRejection } from './livesource.ts';
 import { whoOf } from './liveaside.ts';
 import { type LiveApiCtx, routeFn } from './routeKit.ts';
 import { validate } from './validate.ts';

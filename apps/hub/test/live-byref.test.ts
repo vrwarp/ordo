@@ -12,7 +12,8 @@ import { budgetMs } from '@ordo/domain/timing.test-util.ts';
 import pino from 'pino';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type DB, openLiveDb } from '../src/db.ts';
-import { LiveService, SNAPSHOTS_PREV_KEEP } from '../src/live.ts';
+import { LiveService } from '../src/live.ts';
+import { SNAPSHOTS_PREV_KEEP } from '../src/liverows.ts';
 import { bigBundle, bundleBytes, bundleSource, field, stringifySpy } from './byref-helpers.ts';
 import { song, startHub, tempDir } from './helpers.ts';
 
@@ -105,7 +106,7 @@ describe('rows (step 4)', () => {
       expect(x.bytes).toBe(x.json.byteLength);
     }
     const id = r[0]!.resolved_id;
-    expect(s.live.resolvedCopy()?.id).toBe(id);
+    expect(s.live.rows.resolvedCopy()?.id).toBe(id);
     const snap = snapshotText(s.db);
     expect(snap).toContain(`"resolvedId":"${id}"`);
     expect(snap).not.toContain('"resolved":');
@@ -171,7 +172,7 @@ describe('collection (step 4)', () => {
     expect(rows(s.db).some((x) => x.resolved_id === idA)).toBe(false);
     await goLive(s.live, 'b');
     await goLive(s.live, 'c');
-    const live = s.live.resolvedCopy()!.id;
+    const live = s.live.rows.resolvedCopy()!.id;
     for (let i = 0; i < 4; i++) {
       next(s.live);
       s.live.snapshot(true);
@@ -186,14 +187,14 @@ describe('collection (step 4)', () => {
     await goLive(s.live, 'a');
     const idA = rows(s.db)[0]!.resolved_id;
     await goLive(s.live, 'b');
-    const idB = s.live.resolvedCopy()!.id;
+    const idB = s.live.rows.resolvedCopy()!.id;
     // the snapshot that named B is lost: only the one that names A (seq 1) is left, the journal names both
     s.db.exec(`DELETE FROM live_snapshot`);
     const fresh = restarted(s);
     void fresh;
     const idle = new LiveService(s.db, bundleSource(bundles), quiet, { snapshotIntervalMs: 60_000 });
     open.push(idle);
-    expect([...idle.resolvedIdsInUse()].sort()).toEqual([idA, idB].sort());
+    expect([...idle.rows.resolvedIdsInUse()].sort()).toEqual([idA, idB].sort());
   });
 });
 
@@ -328,10 +329,10 @@ describe('naming (steps 4 and 5)', () => {
     const bundles: Record<string, Uint8Array> = { pl: make() };
     const s = service({ bundles });
     await goLive(s.live);
-    const first = s.live.resolvedCopy()!.id;
+    const first = s.live.rows.resolvedCopy()!.id;
     bundles.pl = make({ startMs: 1000, endMs: 5000 });
     await goLive(s.live);
-    expect(s.live.resolvedCopy()!.id).not.toBe(first);
+    expect(s.live.rows.resolvedCopy()!.id).not.toBe(first);
   });
 
   it('a goLive resolved in this process names its copy once, and a hello after it serialises nothing', async () => {
@@ -350,8 +351,8 @@ describe('naming (steps 4 and 5)', () => {
       const spy = stringifySpy(
         (a) => !!field(a, 'presentations') && !!field(a, 'playlist') && !!field(a, 'manifestId'),
       );
-      const first = hub.live.resolvedCopy();
-      const second = hub.live.resolvedCopy();
+      const first = hub.live.rows.resolvedCopy();
+      const second = hub.live.rows.resolvedCopy();
       hub.live.snapshot(true);
       spy.restore();
       expect(first?.id).toMatch(/^[0-9a-f]{64}$/);
@@ -567,7 +568,7 @@ describe('the cue list beside the copy (follow-up 1: the periodic snapshot stops
     const s = service();
     await goLive(s.live);
     const idCopy = rows(s.db)[0]!.resolved_id;
-    expect([...s.live.resolvedIdsInUse()]).toEqual([idCopy]);
+    expect([...s.live.rows.resolvedIdsInUse()]).toEqual([idCopy]);
   });
 });
 

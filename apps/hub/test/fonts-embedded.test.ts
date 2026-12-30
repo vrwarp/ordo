@@ -38,47 +38,49 @@ function lib(embeddedFonts: boolean): Library {
 describe('the library and deck-embedded faces (B3 fonts)', () => {
   it('a scoped face never replaces the library face of that family, weight and style, nor the reverse', () => {
     const l = lib(true);
-    const library = l.upsertFont(face('Calibri', 'a'));
-    const embedded = l.upsertFont(face('Calibri', 'b', { scope: 'p1', embed: { fsType: 8, subset: true } }));
+    const library = l.fonts.upsertFont(face('Calibri', 'a'));
+    const embedded = l.fonts.upsertFont(
+      face('Calibri', 'b', { scope: 'p1', embed: { fsType: 8, subset: true } }),
+    );
     expect(embedded.id).not.toBe(library.id);
-    const other = l.upsertFont(face('Calibri', 'c', { scope: 'p2' }));
+    const other = l.fonts.upsertFont(face('Calibri', 'c', { scope: 'p2' }));
     expect(new Set([library.id, embedded.id, other.id]).size).toBe(3);
     // The same deck again replaces its own face only; a library upload replaces the library face only.
-    expect(l.upsertFont(face('Calibri', 'd', { scope: 'p1' })).id).toBe(embedded.id);
-    expect(l.upsertFont(face('Calibri', 'e')).id).toBe(library.id);
-    expect(l.listFonts()).toHaveLength(3);
-    expect(l.libraryFonts().map((f) => f.id)).toEqual([library.id]);
-    expect(l.scopedFonts('p1').map((f) => f.file.hash[0])).toEqual(['d']);
+    expect(l.fonts.upsertFont(face('Calibri', 'd', { scope: 'p1' })).id).toBe(embedded.id);
+    expect(l.fonts.upsertFont(face('Calibri', 'e')).id).toBe(library.id);
+    expect(l.fonts.listFonts()).toHaveLength(3);
+    expect(l.fonts.libraryFonts().map((f) => f.id)).toEqual([library.id]);
+    expect(l.fonts.scopedFonts('p1').map((f) => f.file.hash[0])).toEqual(['d']);
   });
 
   it('with the switch off, clients see no scoped face (list, snapshot, deltas); the rows stay', () => {
     for (const on of [true, false]) {
       const l = lib(on);
       const seq = l.seq();
-      l.upsertFont(face('Montserrat', 'a'));
-      const s = l.upsertFont(face('Montserrat', 'b', { scope: 'p1' }));
+      l.fonts.upsertFont(face('Montserrat', 'a'));
+      const s = l.fonts.upsertFont(face('Montserrat', 'b', { scope: 'p1' }));
       l.emit([{ kind: 'font', id: s.id, entity: s }]);
-      expect(l.listFonts().length).toBe(on ? 2 : 1);
+      expect(l.fonts.listFonts().length).toBe(on ? 2 : 1);
       expect(l.snapshot({ withTokens: false }).fonts.length).toBe(on ? 2 : 1);
       const d = l.changesSince(seq, { withTokens: false })!;
       expect(d.changes.find((c) => c.id === s.id)).toMatchObject(on ? { entity: s } : { deleted: true });
-      expect(l.scopedFonts('p1')).toHaveLength(1);
+      expect(l.fonts.scopedFonts('p1')).toHaveLength(1);
     }
   });
 
   it('a deck’s faces and the library’s are read without reading every deck’s rows (deepen round 2, counted)', () => {
     const l = lib(false);
-    for (let i = 0; i < 10; i++) l.upsertFont(face(`Lib ${i}`, `l${i}`));
+    for (let i = 0; i < 10; i++) l.fonts.upsertFont(face(`Lib ${i}`, `l${i}`));
     for (let d = 0; d < 100; d++)
-      for (let i = 0; i < 4; i++) l.upsertFont(face(`Deck ${i}`, `d${d}x${i}`, { scope: `p${d}` }));
+      for (let i = 0; i < 4; i++) l.fonts.upsertFont(face(`Deck ${i}`, `d${d}x${i}`, { scope: `p${d}` }));
     const parse = vi.spyOn(JSON, 'parse');
     try {
       // before (one table, filtered after parsing): 410 rows parsed for each of these calls
-      expect(l.scopedFonts('p42')).toHaveLength(4);
+      expect(l.fonts.scopedFonts('p42')).toHaveLength(4);
       expect(parse).toHaveBeenCalledTimes(4);
       parse.mockClear();
-      expect(l.libraryFonts()).toHaveLength(10);
-      expect(l.listFonts()).toHaveLength(10);
+      expect(l.fonts.libraryFonts()).toHaveLength(10);
+      expect(l.fonts.listFonts()).toHaveLength(10);
       expect(parse).toHaveBeenCalledTimes(20);
     } finally {
       parse.mockRestore();
@@ -101,7 +103,7 @@ describe.skipIf(!existsSync(DEJAVU))('lifecycle of deck-embedded faces on the hu
       mime: 'font/ttf',
       dir: 'fonts',
     });
-    const f = h.lib.upsertFont({
+    const f = h.lib.fonts.upsertFont({
       family: 'Ordo Embedded Test',
       weight: 400,
       style: 'normal',
@@ -119,7 +121,7 @@ describe.skipIf(!existsSync(DEJAVU))('lifecycle of deck-embedded faces on the hu
     const c = await login(hub.url, EDIT_PIN);
     const r = await c.fetch(`/fonts/${f.id}`, { method: 'DELETE' });
     expect(r.status).toBe(409);
-    expect(hub.lib.getFont(f.id)).toBeDefined();
+    expect(hub.lib.fonts.getFont(f.id)).toBeDefined();
   });
 
   it('deleting the presentation deletes its scoped faces and releases a file nothing else names', async () => {
@@ -129,14 +131,14 @@ describe.skipIf(!existsSync(DEJAVU))('lifecycle of deck-embedded faces on the hu
     expect(existsSync(abs)).toBe(true);
     const c = await login(hub.url, EDIT_PIN);
     await deleteForGood(c, `/presentations/${p.id}`);
-    expect(hub.lib.getFont(f.id)).toBeUndefined();
+    expect(hub.lib.fonts.getFont(f.id)).toBeUndefined();
     expect(existsSync(abs)).toBe(false);
   });
 
   it('a file shared with a library upload survives the deck’s deletion', async () => {
     hub = await startHub({ embeddedFonts: embeddedFontsConfig('on') });
     const { p, f } = await withScopedFace(hub);
-    hub.lib.upsertFont({
+    hub.lib.fonts.upsertFont({
       family: 'DejaVu Sans',
       weight: 400,
       style: 'normal',
@@ -145,7 +147,7 @@ describe.skipIf(!existsSync(DEJAVU))('lifecycle of deck-embedded faces on the hu
     });
     const c = await login(hub.url, EDIT_PIN);
     await deleteForGood(c, `/presentations/${p.id}`);
-    expect(hub.lib.getFont(f.id)).toBeUndefined();
+    expect(hub.lib.fonts.getFont(f.id)).toBeUndefined();
     expect(existsSync(hub.store.abs(f.file.path))).toBe(true);
   });
 });
@@ -159,7 +161,7 @@ describe.skipIf(!existsSync(DEJAVU))('a copy of a presentation with embedded fac
       mime: 'font/ttf',
       dir: 'fonts',
     });
-    hub.lib.upsertFont({
+    hub.lib.fonts.upsertFont({
       family: 'Ordo Embedded Test',
       weight: 400,
       style: 'normal',
@@ -173,7 +175,7 @@ describe.skipIf(!existsSync(DEJAVU))('a copy of a presentation with embedded fac
       method: 'POST',
       json: { ...p, id: 'copy-1', rev: 1, title: 'Copy' },
     });
-    const rows = hub.lib.scopedFonts(copy.id);
+    const rows = hub.lib.fonts.scopedFonts(copy.id);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       family: 'Ordo Embedded Test',
@@ -182,14 +184,14 @@ describe.skipIf(!existsSync(DEJAVU))('a copy of a presentation with embedded fac
     });
     // Deleting the original keeps the copy's face and its file.
     await deleteForGood(c, `/presentations/${p.id}`);
-    expect(hub.lib.scopedFonts(copy.id)).toHaveLength(1);
+    expect(hub.lib.fonts.scopedFonts(copy.id)).toHaveLength(1);
     expect(existsSync(hub.store.abs(file.path))).toBe(true);
     // A copy of nothing, or of a presentation without faces: nothing copied.
     const plain = await c.json<{ id: string }>('/presentations?copyOf=missing', {
       method: 'POST',
       json: { ...p, id: 'copy-2', rev: 1, title: 'Copy 2' },
     });
-    expect(hub.lib.scopedFonts(plain.id)).toEqual([]);
+    expect(hub.lib.fonts.scopedFonts(plain.id)).toEqual([]);
   });
 });
 
@@ -201,7 +203,7 @@ describe.skipIf(!existsSync(DEJAVU))('refcounts of deck-embedded files (B3 deepe
       mime: 'font/ttf',
       dir: 'fonts',
     });
-    h.lib.upsertFont({
+    h.lib.fonts.upsertFont({
       family: 'Ordo Embedded Test',
       weight: 400,
       style: 'normal',
@@ -213,7 +215,7 @@ describe.skipIf(!existsSync(DEJAVU))('refcounts of deck-embedded files (B3 deepe
     return { p, file };
   }
   const rowsNaming = (h: TestHub, hash: string) =>
-    h.lib.allFonts().filter((f) => f.file.hash === hash).length;
+    h.lib.fonts.allFonts().filter((f) => f.file.hash === hash).length;
 
   it('original, copy and a copy of the copy: the file stays until the last of them is deleted, in any order', async () => {
     for (const order of [
@@ -235,14 +237,14 @@ describe.skipIf(!existsSync(DEJAVU))('refcounts of deck-embedded files (B3 deepe
       const ids = [p.id, copy.id, copy2.id];
       expect(rowsNaming(hub, file.hash)).toBe(3);
       // One file for the three rows: copying writes no bytes.
-      expect(hub.lib.getFile(file.hash)).toBeDefined();
+      expect(hub.lib.files.getFile(file.hash)).toBeDefined();
       for (const [k, i] of order.entries()) {
         await deleteForGood(c, `/presentations/${ids[i]}`);
-        expect(hub.lib.scopedFonts(ids[i]!)).toEqual([]);
+        expect(hub.lib.fonts.scopedFonts(ids[i]!)).toEqual([]);
         const left = 2 - k;
         expect(rowsNaming(hub, file.hash), `order ${order} after ${k + 1}`).toBe(left);
         expect(existsSync(hub.store.abs(file.path)), `order ${order} after ${k + 1}`).toBe(left > 0);
-        expect(!!hub.lib.getFile(file.hash)).toBe(left > 0);
+        expect(!!hub.lib.files.getFile(file.hash)).toBe(left > 0);
       }
       await hub.cleanup();
       hub = undefined;
@@ -256,7 +258,7 @@ describe.skipIf(!existsSync(DEJAVU))('refcounts of deck-embedded files (B3 deepe
     expect(b.file.hash).toBe(a.file.hash);
     const c = await login(hub.url, EDIT_PIN);
     await deleteForGood(c, `/presentations/${a.p.id}`);
-    expect(hub.lib.scopedFonts(b.p.id)).toHaveLength(1);
+    expect(hub.lib.fonts.scopedFonts(b.p.id)).toHaveLength(1);
     expect(existsSync(hub.store.abs(b.file.path))).toBe(true);
     await deleteForGood(c, `/presentations/${b.p.id}`);
     expect(existsSync(hub.store.abs(b.file.path))).toBe(false);
@@ -269,7 +271,7 @@ describe.skipIf(!existsSync(DEJAVU))('refcounts of deck-embedded files (B3 deepe
     expect(hub.fonts.copyScoped(p.id, 'x')).toBe(1);
     // Slides joining a deck that has the family already leave its own face alone.
     expect(hub.fonts.copyScoped(p.id, 'x', true)).toBe(0);
-    expect(hub.lib.scopedFonts('x')).toHaveLength(1);
+    expect(hub.lib.fonts.scopedFonts('x')).toHaveLength(1);
   });
 
   it('a duplicate whose save fails leaves no rows of its own behind', async () => {
@@ -287,7 +289,7 @@ describe.skipIf(!existsSync(DEJAVU))('refcounts of deck-embedded files (B3 deepe
     expect(r.status).toBe(500);
     hub.prerenderKeys.keysFor = keysFor;
     expect(hub.lib.presentations.get('copy-fails')).toBeUndefined();
-    expect(hub.lib.scopedFonts('copy-fails')).toEqual([]);
+    expect(hub.lib.fonts.scopedFonts('copy-fails')).toEqual([]);
     expect(rowsNaming(hub, file.hash)).toBe(1);
   });
 
@@ -299,7 +301,7 @@ describe.skipIf(!existsSync(DEJAVU))('refcounts of deck-embedded files (B3 deepe
       method: 'POST',
       json: { ...p, id: 'copy-off', rev: 1, title: 'Copy' },
     });
-    expect(hub.lib.scopedFonts(copy.id)).toHaveLength(1);
+    expect(hub.lib.fonts.scopedFonts(copy.id)).toHaveLength(1);
     for (const id of [p.id, copy.id]) await deleteForGood(c, `/presentations/${id}`);
     expect(rowsNaming(hub, file.hash)).toBe(0);
     expect(existsSync(hub.store.abs(file.path))).toBe(false);
@@ -319,7 +321,7 @@ describe.skipIf(!existsSync(DEJAVU))('a rollback to 0.13.0 and back (B3 downgrad
       new Uint8Array(readFileSync('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf')),
     );
     const row = (scope: string, file: typeof shared, family: string) =>
-      hub!.lib.upsertFont({ family, weight: 400, style: 'normal', file, source: 'upload', scope });
+      hub!.lib.fonts.upsertFont({ family, weight: 400, style: 'normal', file, source: 'upload', scope });
     const keptRow = row(kept.id, shared, 'Ordo Embedded Test');
     const goneShared = row(gone.id, shared, 'Ordo Embedded Test');
     const goneOwn = row(gone.id, own, 'Ordo Embedded Mono');
@@ -328,15 +330,15 @@ describe.skipIf(!existsSync(DEJAVU))('a rollback to 0.13.0 and back (B3 downgrad
     await hub.cleanup();
     hub = await startHub({ dataDir, embeddedFonts: embeddedFontsConfig('on') });
     expect(await hub.fonts.orphansDropped).toBe(2);
-    expect(hub.lib.getFont(goneShared.id)).toBeUndefined();
-    expect(hub.lib.getFont(goneOwn.id)).toBeUndefined();
-    expect(hub.lib.getFont(keptRow.id)).toBeDefined();
+    expect(hub.lib.fonts.getFont(goneShared.id)).toBeUndefined();
+    expect(hub.lib.fonts.getFont(goneOwn.id)).toBeUndefined();
+    expect(hub.lib.fonts.getFont(keptRow.id)).toBeDefined();
     expect(existsSync(hub.store.abs(shared.path))).toBe(true);
     expect(existsSync(hub.store.abs(own.path))).toBe(false);
     // Nothing more at the next start.
     await hub.cleanup();
     hub = await startHub({ dataDir, embeddedFonts: embeddedFontsConfig('off') });
     expect(await hub.fonts.orphansDropped).toBe(0);
-    expect(hub.lib.scopedFonts(kept.id)).toHaveLength(1);
+    expect(hub.lib.fonts.scopedFonts(kept.id)).toHaveLength(1);
   });
 });

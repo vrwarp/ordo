@@ -338,7 +338,7 @@ export class Store {
     const rel =
       dir === 'media' ? `media/${hash.slice(0, 2)}/${hash}.${opts.ext}` : `fonts/${hash}.${opts.ext}`;
     const dest = this.abs(rel);
-    const existing = this.lib.getFile(hash);
+    const existing = this.lib.files.getFile(hash);
     const exists = await stat(existing ? this.abs(existing.path) : dest).then(
       () => true,
       () => false,
@@ -359,7 +359,7 @@ export class Store {
           await rm(src, { force: true });
         });
     }
-    this.lib.addFile({ hash, bytes, mime: opts.mime, path: rel });
+    this.lib.files.addFile({ hash, bytes, mime: opts.mime, path: rel });
     return { hash, bytes, mime: opts.mime, path: rel };
   }
 
@@ -379,15 +379,15 @@ export class Store {
   /** Remove a stored file when nothing references it any more. */
   async release(hash: string | undefined, opts: { presentations?: boolean } = {}): Promise<void> {
     if (!hash) return;
-    if (this.lib.fileReferenced(hash, opts)) return;
-    const f = this.lib.getFile(hash);
+    if (this.lib.files.fileReferenced(hash, opts)) return;
+    const f = this.lib.files.getFile(hash);
     if (!f) return;
-    this.lib.deleteFileRow(hash);
+    this.lib.files.deleteFileRow(hash);
     try {
       await rm(this.abs(f.path), { force: true });
     } catch (e) {
       // Still there: its row comes back, so another release finds it.
-      this.lib.addFile(f);
+      this.lib.files.addFile(f);
       throw e;
     }
   }
@@ -397,7 +397,7 @@ export class Store {
    * not once per file.
    */
   async releaseAll(hashes: Iterable<string>): Promise<void> {
-    for (const h of await this.lib.unnamedByPresentations(hashes))
+    for (const h of await this.lib.files.unnamedByPresentations(hashes))
       await this.release(h, { presentations: false });
   }
 

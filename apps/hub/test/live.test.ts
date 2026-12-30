@@ -57,7 +57,7 @@ function fakeMedia(h: TestHub, state: Media['state'] = 'ready', name = 'bg'): Me
 
 function fakeFont(h: TestHub, family: string, weight: number): Font {
   const hash = `f${weight}`.padEnd(64, 'a');
-  return h.lib.upsertFont({
+  return h.lib.fonts.upsertFont({
     family,
     weight,
     style: 'normal',
@@ -386,7 +386,7 @@ describe('WebSocket live flow', () => {
     hub.live.submit({ k: 'next', at: Date.now() }, { role: 'operate' });
     hub.live.restore();
     expect(hub.live.state.seq).toBe(4);
-    expect(hub.live.journalTail(10).map((j) => j.seq)).toEqual([1, 2, 3, 4]);
+    expect(hub.live.rows.journalTail(10).map((j) => j.seq)).toEqual([1, 2, 3, 4]);
   });
 });
 
