@@ -3,7 +3,7 @@
  * real two-process hub started from source (kill the library, kill the live process).
  */
 import { type ChildProcess, spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
@@ -123,8 +123,11 @@ describe('supervisor', () => {
 
   it('relays an announced picture to the live process once, and replays it to no restarted child (PA3)', async () => {
     const marker = join(tempDir(), 'announced');
-    const { cap, sup: s } = make({ FIXTURE_PREADD: marker });
+    // A live process that is not up yet is given nothing, so the picture waits for it, however slow it starts.
+    const { cap, sup: s } = make({ FIXTURE_PREADD: marker, FIXTURE_SLOW_START: 'live:600' });
     await s.start();
+    await until(() => s.status().every((p) => p.state === 'up'), 15_000, 'both up');
+    writeFileSync(`${marker}.go`, '1');
     const seen = () => cap.lines.filter((l) => /"child":"live".*"msg":"prerender.add k1"/.test(l)).length;
     await until(() => seen() === 1, 15_000, 'the announcement relayed to live');
     // an event, unlike stats: a restarted live process is not given the old one
