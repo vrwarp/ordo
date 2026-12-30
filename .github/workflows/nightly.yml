@@ -122,7 +122,7 @@ jobs:
           cache: pnpm
       - name: System tools for the media pipeline and bundled fonts
         run: |
-          sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          sudo sh .github/apt-mirror.sh
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils libreoffice-impress fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter
       - run: pnpm install --frozen-lockfile
       - run: pnpm build

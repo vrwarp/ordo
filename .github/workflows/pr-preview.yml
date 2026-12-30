@@ -32,7 +32,7 @@ jobs:
       # The sample service is made by the real hub, which processes media with ffmpeg.
       - name: System tools for the media pipeline
         run: |
-          sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          sudo sh .github/apt-mirror.sh
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
