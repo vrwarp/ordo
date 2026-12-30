@@ -1402,9 +1402,15 @@ footer:has(> .look-note) {
   display: flex;
   align-items: center;
   gap: 16px;
+  flex-wrap: wrap;
   padding: 10px 24px;
   background: var(--bg2);
   color: var(--fg);
+}
+.print-layouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
 }
 .print-page {
   margin: 20px auto;
@@ -1425,6 +1431,61 @@ footer:has(> .look-note) {
 .print-notes p {
   margin: 6px 0 0;
   white-space: pre-wrap;
+}
+/* A handout's sheet: Letter at 96 px to the inch, so the sheet on screen is the sheet on paper. A4 is narrower and
+   longer, and has the room too. */
+.handout {
+  box-sizing: border-box;
+  width: min(816px, 92%);
+  min-height: 1056px;
+  padding: 48px;
+  border: 1px solid #ccc;
+  font-size: 13px;
+}
+.handout header {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 28px;
+}
+.handout header b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.handout header span {
+  flex: none;
+}
+.handout-slides {
+  display: grid;
+  gap: 44px 5%;
+}
+.per-6 .handout-slides {
+  grid-template-columns: 1fr 1fr;
+}
+.handout-slide {
+  break-inside: avoid;
+}
+.per-3 .handout-slide {
+  display: grid;
+  grid-template-columns: 52% 1fr;
+  gap: 5%;
+}
+.handout figure {
+  margin: 0;
+}
+.handout figcaption {
+  margin-top: 4px;
+}
+.handout-lines {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 20px;
+}
+.handout-lines i {
+  flex: 1;
+  border-bottom: 1px solid #999;
 }
 @media print {
   html,
@@ -1458,8 +1519,14 @@ footer:has(> .look-note) {
     padding: 16mm;
     break-inside: auto;
   }
-  .with-notes .print-page img {
+  .with-notes .print-page img,
+  .handout img {
     border: 1px solid #ccc;
+  }
+  .handout {
+    width: 100%;
+    min-height: 0;
+    border: 0;
   }
 }
 
