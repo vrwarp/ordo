@@ -1026,7 +1026,7 @@ cells, '1년차' and '２년차', 24 pt in a 46.6 pt column, each over 4 rows, a
 | `text.ts`       | Text bodies: paragraphs, runs, run styles through the chain                                                                                          | C             |
 | `picture.ts`    | `p:pic` and every `a:blipFill`                                                                                                                       | C             |
 | `background.ts` | Slide → layout → master background                                                                                                                   | C             |
-| `emit.ts`       | IR → ordo objects, media placeholders, digest                                                                                                        | C             |
+| `emit.ts`       | IR → ordo objects, media placeholders, digest; in `emit/`                                                                                             | C             |
 | `richtext.ts`   | A text body as rich ordo text: runs, paragraph styles, office box fields (M2)                                                                        | C (M2)        |
 | `fontmap.ts`    | Script class of each character (Latin, East Asian, complex), substitutes and fallback families (M2)                                                  | C (M2)        |
 | `asian-gaps.ts` | LibreOffice's 1/4 em at East Asian/other boundaries, in the converter's model of LibreOffice's cell layout only (1c rule G)                          | 1c ko-cells   |
