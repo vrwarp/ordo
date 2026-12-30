@@ -366,14 +366,16 @@ describe('CoreEngine (operator core worker)', () => {
 
   it('an exceeded cache-fill budget resets the own-cache numbers to the new manifest (item 27)', async () => {
     const { posts, e } = await start();
-    const eng = e as unknown as {
-      ownCache: { ready: number; total: number; failed: number; manifestId?: string };
-      fillOwnCache(files: { hash: string; bytes: number; mime: string }[], id: string): Promise<void>;
+    const { ownCache } = e as unknown as {
+      ownCache: {
+        value: { ready: number; total: number; failed: number; manifestId?: string };
+        fillOwnCache(files: { hash: string; bytes: number; mime: string }[], id: string): Promise<void>;
+      };
     };
-    eng.ownCache = { ready: 4, total: 4, failed: 0, manifestId: 'previous' };
+    ownCache.value = { ready: 4, total: 4, failed: 0, manifestId: 'previous' };
     for (let i = 0; i < 3; i++) e.budgets.record('cacheFill', 'quota');
     expect(e.budgets.exceeded('cacheFill')).toBe(true);
-    await eng.fillOwnCache(
+    await ownCache.fillOwnCache(
       [
         { hash: 'h1', bytes: 1, mime: 'image/png' },
         { hash: 'h2', bytes: 1, mime: 'image/png' },
@@ -388,7 +390,9 @@ describe('CoreEngine (operator core worker)', () => {
     const { posts, e } = await start();
     const eng = e as unknown as {
       files: FileStore;
-      fillOwnCache(files: { hash: string; bytes: number; mime: string }[], id: string): Promise<void>;
+      ownCache: {
+        fillOwnCache(files: { hash: string; bytes: number; mime: string }[], id: string): Promise<void>;
+      };
     };
     eng.files = new MemoryStore();
     // A fetch that completes only when the test says so, recording the signal it was given.
@@ -410,12 +414,12 @@ describe('CoreEngine (operator core worker)', () => {
     }) as unknown as typeof fetch;
     try {
       const f = (h: string) => ({ hash: h, bytes: 1, mime: 'video/mp4' });
-      const first = eng.fillOwnCache([f('h1'), f('h2')], 'm1');
+      const first = eng.ownCache.fillOwnCache([f('h1'), f('h2')], 'm1');
       await flush();
       expect([...inflight.keys()].sort()).toEqual(['h1', 'h2']);
       // The manifest grows (goLive adds a file) and loses one: h2's download is cancelled, h1's goes on
       // and is not restarted, h3 starts.
-      const second = eng.fillOwnCache([f('h1'), f('h3')], 'm2');
+      const second = eng.ownCache.fillOwnCache([f('h1'), f('h3')], 'm2');
       await flush();
       expect(inflight.get('h2')!.signal.aborted).toBe(true);
       expect(inflight.get('h1')!.signal.aborted).toBe(false);
@@ -464,7 +468,7 @@ describe('CoreEngine (operator core worker)', () => {
     const settle = () => new Promise((r) => setTimeout(r, 20));
     await settle();
     const before = hellos.length;
-    const watchBus = () => (e as unknown as { watchBus(): void }).watchBus();
+    const watchBus = () => (e as unknown as { ports: { watchBus(): void } }).ports.watchBus();
     // Quiet windows are left alone while the hub merely has not answered yet (no refusal).
     now += 4000;
     watchBus();
@@ -561,7 +565,7 @@ describe('CoreEngine (operator core worker)', () => {
     for (let i = 0; i < 100 && e.stats().endpoints.o1?.sinceRxMs === -1; i++)
       await new Promise((r) => setTimeout(r, 10));
     expect(e.stats().endpoints.o1?.ready).toBe(true);
-    const watchBus = () => (e as unknown as { watchBus(): void }).watchBus();
+    const watchBus = () => (e as unknown as { ports: { watchBus(): void } }).ports.watchBus();
     posts.length = 0;
     for (let t = 0; t < 60_000; t += 2000) {
       now += 2000;

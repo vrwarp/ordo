@@ -336,7 +336,7 @@ const locked = <T>(fn: () => Promise<T>): Promise<T> => {
   return locks ? (locks.request('ordo-waiting', fn) as Promise<T>) : fn();
 };
 
-type Kept = Pick<JsonStore, 'get' | 'set' | 'delete'>;
+export type Kept = Pick<JsonStore, 'get' | 'set' | 'delete'>;
 
 /**
  * The list, in IndexedDB. A change is in force here at once, and written on top of what is stored by then: another tab of

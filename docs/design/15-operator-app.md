@@ -19,6 +19,11 @@ core and thumbnail workers, the outbox            fallback file serving, Stream 
                                                   (OffscreenCanvas), error budgets, state persistence
 ```
 
+- `src/core/engine.ts` (`CoreEngine`) starts the core, takes the messages and actions, and says what happens at a change of
+  the live state. What has a state of its own is a part in a file of its own, given what it needs: `goingLive.ts` (a Go
+  live prepared on the hub), `offlineFiles.ts`, `ownCache.ts`, `changesHere.ts` (what waits for the hub), `windowPorts.ts`
+  (the fallback bus endpoints), `savedCore.ts` (the record on this computer), `deckShows.ts`, `notices.ts`,
+  `viewModel.ts`, `stallWatch.ts`.
 - `src/core/protocol.ts` is the only contract between the two. The core posts a **view model in
   slices** and only the slices that changed: `live` (the live state without `resolved`, authority,
   reconcile, pending count, hub connection, own cache, clock), `resolved` (posted once per new

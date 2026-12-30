@@ -282,7 +282,7 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
     // During a service (the goLive check's worker thread already running, so a check takes a few ms).
     await goLive(live, 'now');
     ctl.mode = { k: 'stream', bodyMs: 1200, steps: 12 };
-    // The operator's loop (apps/operator/src/core/engine.ts goLive): each answer carries the progress seen,
+    // The operator's loop (apps/operator/src/core/goingLive.ts): each answer carries the progress seen,
     // and the next request waits PREPARE_POLL_MIN_MS (150 ms) after the last one was asked.
     const t0 = Date.now();
     let seen: number | undefined;

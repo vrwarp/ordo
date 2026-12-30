@@ -101,14 +101,13 @@ describe("the operator's own cache and the offline check keep what a screen fetc
   });
 
   it('the engine fills, downloads and checks offline through it', () => {
-    const src = readFileSync(new URL('../src/core/engine.ts', import.meta.url), 'utf8');
+    const src = ['ownCache', 'offlineFiles', 'engine']
+      .map((f) => readFileSync(new URL(`../src/core/${f}.ts`, import.meta.url), 'utf8'))
+      .join('\n');
     expect(src).not.toMatch(/fillOwnCache\(resolved\.files/);
     expect(src.match(/fillOwnCache\(ownCacheFiles\(resolved\)/g)).toHaveLength(2);
-    expect(src).toContain('files = ownCacheFiles(this.resolveLocal(playlistId));');
-    const check = src.slice(
-      src.indexOf('private async offlineCheck('),
-      src.indexOf('private async offlineDownload('),
-    );
+    expect(src).toContain('files = ownCacheFiles(this.d.resolveLocal(playlistId));');
+    const check = src.slice(src.indexOf('  async offlineCheck('), src.indexOf('  async offlineDownload('));
     expect(check).toContain('const kept = ownCacheFiles(resolved);');
     expect(check).not.toContain('resolved.files');
   });
