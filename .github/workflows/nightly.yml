@@ -63,6 +63,7 @@ on:
       - "apps/output/src/opfs.ts"
       - "apps/output/src/switches.ts"
       - "packages/renderer/src/gpu.ts"
+      - "packages/renderer/src/gpu-shaders.ts"
       - "packages/renderer/src/engine.ts"
       - "packages/renderer/src/compositor.ts"
       - "packages/renderer/src/picture.ts"
