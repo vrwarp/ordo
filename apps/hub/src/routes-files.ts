@@ -7,7 +7,7 @@ import { badRequest, HttpError, notFound } from './errors.ts';
 import { PICTURE_SIZES } from './prerenders.ts';
 import { mayBooth } from './access.ts';
 import { PastFiles } from './pastservices.ts';
-import { isActiveMime, sendFile } from './send.ts';
+import { sendStored } from './send.ts';
 import { validate } from './validate.ts';
 import type { LibraryKit } from './libraryKit.ts';
 import { keepDeckFile, readMultipart } from './multipart.ts';
@@ -61,12 +61,7 @@ export function registerFileRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
       lib.access.mayOpenFile(req.viewer, hash) ||
       (mayBooth(req.viewer) && (await pastFiles.shows(hash)));
     if (!f || !may) throw notFound();
-    return sendFile(req, reply, hub.store.abs(f.path), {
-      mime: f.mime,
-      etag: `"${hash}"`,
-      cacheControl: 'private, max-age=31536000, immutable',
-      download: isActiveMime(f.mime),
-    });
+    return sendStored(req, reply, hub.store.abs(f.path), f, 'private, max-age=31536000, immutable');
   });
 
   // A slide file's page or head (design/29 §1.3): canonical JSON, at most 256 KiB a page, checked in the CPU pool.

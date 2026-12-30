@@ -1,13 +1,12 @@
 /** A deck on a TV over Google Cast (design/46). Library process. */
 import { Readable } from 'node:stream';
-import { API_PREFIX } from '@ordo/protocol';
 import { CAST_PICTURE_MAX, HEADER_CAST } from '@ordo/protocol/cast.ts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { cookieOpts, OPEN_BODY_LIMIT } from './booth.ts';
+import { OPEN_BODY_LIMIT, setGuestCookie } from './booth.ts';
 import { badRequest, notFound } from './errors.ts';
 import { Casting } from './casting.ts';
-import { sendFile } from './send.ts';
+import { sendStored } from './send.ts';
 import { validate } from './validate.ts';
 import type { LibraryKit } from './libraryKit.ts';
 import { readAll } from './multipart.ts';
@@ -69,10 +68,9 @@ export function registerCastRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
       const { secret } = validate(z.object({ secret: z.string().max(120) }).strict(), req.body);
       const id = params(req).id!;
       const left = casting.check(id, secret);
-      reply.setCookie(CAST_COOKIE, secret, {
-        ...cookieOpts(req, Math.max(1, Math.floor(left / 1000))),
-        sameSite: 'strict',
-        path: `${API_PREFIX}/cast/${encodeURIComponent(id)}`,
+      setGuestCookie(req, reply, CAST_COOKIE, secret, {
+        path: `/cast/${encodeURIComponent(id)}`,
+        leftMs: left,
       });
       return reply.code(204).send();
     },
@@ -105,10 +103,6 @@ export function registerCastRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     const hash = params(req).hash!;
     const f = casting.file(params(req).id!, req.cookies[CAST_COOKIE], hash);
     if (!f) throw notFound();
-    return sendFile(req, reply, hub.store.abs(f.path), {
-      mime: f.mime,
-      etag: `"${hash}"`,
-      cacheControl: 'no-store',
-    });
+    return sendStored(req, reply, hub.store.abs(f.path), f, 'no-store');
   });
 }
