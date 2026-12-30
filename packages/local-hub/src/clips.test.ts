@@ -7,7 +7,8 @@ import type { Job, LibrarySnapshot } from '@ordo/protocol';
 import { describe, expect, it } from 'vitest';
 import { deflateRawSync } from 'node:zlib';
 import { buildDeck, clipRels, imageRel, xfrm } from '../../pptx-scene/src/test-util.ts';
-import { handle, setLocalHub } from './index.ts';
+import { handle } from './index.ts';
+import { setLocalHub } from './env.ts';
 
 const mp4 = (n: number) => {
   const b = new Uint8Array(200).fill(n);
