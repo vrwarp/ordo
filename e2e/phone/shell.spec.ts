@@ -406,18 +406,35 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     await page.getByRole('button', { name: 'Slides' }).tap();
     await expect(page.locator('[data-view-slide] img').first()).toBeVisible();
     expect(await layoutChecks(page, 'the slides of a song')).toEqual([]);
+    const scroller = page.locator('.compact-page');
+    await scroller.evaluate((el) => {
+      el.scrollTop = 120;
+    });
+    const deckScrollBefore = await scroller.evaluate((el) => el.scrollTop);
     await page.locator('[data-view-slide]').first().tap();
     await expect(page.locator('[data-slide-position]')).toHaveText(`Slide 1 of ${seeded.slides.length}`);
     await expect(page.locator('[data-look-preview]').first()).toBeVisible();
+    // Scrolling down on one slide must not carry over when stepping to another slide.
+    await scroller.evaluate((el) => {
+      el.scrollTop = 200;
+    });
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     await page.getByRole('button', { name: 'Next' }).tap();
     await expect(page.locator('[data-slide-position]')).toHaveText(`Slide 2 of ${seeded.slides.length}`);
     await expect(page).toHaveURL(new RegExp(`#/previews/${seeded.otherSong}/${seeded.slides[1]}$`));
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBe(0);
+    await scroller.evaluate((el) => {
+      el.scrollTop = 200;
+    });
     await page.getByRole('button', { name: 'Previous' }).tap();
     await expect(page.locator('[data-slide-position]')).toHaveText(`Slide 1 of ${seeded.slides.length}`);
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBe(0);
     // Stepping slides replaced the entry: the history grew by the page and its previews.
     expect(await page.evaluate(() => history.length)).toBe(before + 2);
     await page.locator('[data-back]').tap();
     await expect(page).toHaveURL(new RegExp(`#/view/${seeded.otherSong}$`));
+    await expect(page.locator('[data-compact-view="slides"]')).toBeVisible();
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBe(deckScrollBefore);
     await page.locator('[data-back]').tap();
     await expect(page).toHaveURL(/#\/library$/);
     // The browser's own back from the page returns to the list too.

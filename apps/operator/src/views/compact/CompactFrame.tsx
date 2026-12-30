@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ConfirmHost } from '../../components/Confirm.tsx';
 import { dismissSheets, registerSheet, trackPresses } from '../../components/dialogEscape.ts';
@@ -18,8 +18,8 @@ import type { FrameProps } from '../RegularFrame.tsx';
 import { Icon } from './icons.tsx';
 import { FreshnessLine, LiveNowStrip } from './LiveNow.tsx';
 import { MoreSheet } from './MoreSheet.tsx';
-import { isDetail, type Tab, tabOf } from './tabs.ts';
-import { follow, goBack } from './trail.ts';
+import { isDetail, screenKey, type Tab, tabOf } from './tabs.ts';
+import { follow, goBack, saveScroll, scrollTopFor } from './trail.ts';
 
 /** The header's title: the tab's name on a list, the plan's or presentation's name on a detail screen. */
 function useTitle(route: Route): string {
@@ -65,10 +65,24 @@ export function CompactFrame({ route, signedOut, fallback, body }: FrameProps) {
   const deckDraftCount = useDeckDrafts((s) => Object.keys(s.rows ?? {}).length);
   const planDraftCount = usePlaylistOutbox((s) => Object.keys(s.entries).length);
   const pendingDrafts = deckDraftCount + planDraftCount;
+  const pageRef = useRef<HTMLDivElement>(null);
+  const activeScreenRef = useRef<string | undefined>(undefined);
   const routeKey = JSON.stringify(route);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key names the route
   useEffect(() => {
     follow(route);
+  }, [routeKey]);
+  // Restore the parent's scroll position when returning from a child detail screen (e.g. slide preview back
+  // to the deck), and reset to the top on every other navigation (including stepping between preview slides).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key names the route
+  useLayoutEffect(() => {
+    const el = pageRef.current;
+    const top = scrollTopFor(route);
+    activeScreenRef.current = screenKey(route);
+    if (el) {
+      el.scrollTop = top;
+      el.scrollLeft = 0;
+    }
   }, [routeKey]);
   // A sheet gives focus back to the control it opened from; Safari does not focus a tapped button, so the
   // frame records presses (components/dialogEscape.ts).
@@ -102,7 +116,13 @@ export function CompactFrame({ route, signedOut, fallback, body }: FrameProps) {
           <h1 dir="auto">{title}</h1>
         </header>
       </div>
-      <div className={detail ? 'page compact-page detail' : 'page compact-page'}>
+      <div
+        ref={pageRef}
+        className={detail ? 'page compact-page detail' : 'page compact-page'}
+        onScroll={(e) => {
+          if (activeScreenRef.current === screenKey(route)) saveScroll(route, e.currentTarget.scrollTop);
+        }}
+      >
         <ErrorBoundary
           key={route.name}
           name={`page ${route.name}`}

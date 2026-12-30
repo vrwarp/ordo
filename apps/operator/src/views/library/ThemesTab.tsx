@@ -8,6 +8,7 @@ import { BoxEditor, SegmentedControl } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { TextStyleEditor } from '../../components/TextStyleEditor.tsx';
+import { useResetScroll } from '../../hooks.ts';
 import { defaultTheme } from '../../lib/defaultTheme.ts';
 import { removeLocal, upsertLocal, useLibrary } from '../../state/library.ts';
 import { saveSettingsFields } from '../../state/settingsDrafts.ts';
@@ -162,6 +163,8 @@ export function ThemesTab() {
       toast(errorText(e), 'error');
     }
   };
+
+  const inspectorScrollRef = useResetScroll<HTMLDivElement>(draft?.id);
 
   return (
     <div style={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>
@@ -407,7 +410,11 @@ export function ThemesTab() {
                   max: 520,
                   content: (
                     <div className="studio-sidebar">
-                      <div className="pl-pane-scroll col" style={{ padding: 14, gap: 18 }}>
+                      <div
+                        ref={inspectorScrollRef}
+                        className="pl-pane-scroll col"
+                        style={{ padding: 14, gap: 18 }}
+                      >
                         <TextStyleEditor
                           key={draft.id}
                           value={draft.text}
