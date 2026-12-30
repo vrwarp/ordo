@@ -304,6 +304,18 @@ test.describe('a chunk that fails once', () => {
     return { fetches: () => fetches };
   }
 
+  /** Abort every fetch of a built chunk until `mend`; `fetches` counts those after it. */
+  async function failUntilMended(page: Page, name: string): Promise<{ mend(): void; fetches: () => number }> {
+    let mended = false;
+    let fetches = 0;
+    await page.route(new RegExp(`/assets/${name}-[^/]+\\.js$`), (route) => {
+      if (!mended) return route.abort('connectionreset');
+      fetches++;
+      return route.continue();
+    });
+    return { mend: () => (mended = true), fetches: () => fetches };
+  }
+
   test('(f) the Import tab fails: the live view comes up at once; the tab shows its own error and loads on Try again', async ({
     page,
   }) => {
@@ -372,7 +384,9 @@ test.describe('a chunk that fails once', () => {
     browser,
   }) => {
     const refetches = await refetchesFailedImport(browser);
-    const live = await failOnce(page, 'LiveView');
+    // Not once: the build preloads this chunk beside importing it, and where the browser fetches a failed one again the
+    // import gets over a preload that failed, with no card to show.
+    const live = await failUntilMended(page, 'LiveView');
     let loads = 0;
     page.on('load', () => {
       loads++;
@@ -381,12 +395,13 @@ test.describe('a chunk that fails once', () => {
     await page.locator('input.pin').fill('246810');
     await page.getByRole('button', { name: 'OK' }).click();
     await expect(page.locator('[data-gate-error]')).toBeVisible({ timeout: 20_000 });
+    live.mend();
     await page.getByRole('button', { name: 'Try again' }).click();
     // Before: it imported again, Chromium answered from its failed import, and the card stayed (3 tries).
     await expect(page.getByRole('button', { name: 'Launch screens', exact: true })).toBeVisible({
       timeout: 30_000,
     });
-    expect(live.fetches()).toBe(2);
+    expect(live.fetches()).toBe(1);
     // A browser that keeps the failed import (Chromium 153): by a reload; the Shell had not mounted, so no output
     // window or service was there to lose. A browser that fetches again: its own import, and no reload.
     expect(loads).toBe(refetches ? 1 : 2);

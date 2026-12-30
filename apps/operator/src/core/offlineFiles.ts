@@ -123,7 +123,7 @@ export class OfflineFiles {
         this.d.files(),
         files,
         (hash) =>
-          this.d.downloads.run(hash, async (signal) => {
+          this.d.downloads.run(hash, 'offline', async (signal) => {
             const r = await fetch(fileUrl(hash), { credentials: 'same-origin', signal });
             if (!r.ok) throw new Error(`HTTP ${r.status}`);
             return r.blob();

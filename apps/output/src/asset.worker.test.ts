@@ -260,6 +260,8 @@ const rendered: {
 const decoded: string[] = [];
 /** Hub reads that hang until aborted (`hang*` hashes). */
 const hangingReads: string[] = [];
+/** Of those, the ones that were aborted. */
+const abortedReads: string[] = [];
 const replies: FromAsset[] = [];
 /**
  * The worker's `want`s (a read that missed OPFS asks whether the fill is downloading the file),
@@ -334,7 +336,10 @@ beforeAll(async () => {
       return new Promise((_resolve, reject) => {
         const s = init?.signal;
         if (s?.aborted) reject(s.reason);
-        s?.addEventListener('abort', () => reject(s.reason));
+        s?.addEventListener('abort', () => {
+          abortedReads.push(hash);
+          reject(s.reason);
+        });
       });
     }
     const gate = slowGeoms.get(hash);
@@ -4762,6 +4767,7 @@ describe('asset worker: B1 stand-in job and picture reads (AB2)', () => {
   it('a cancelled picture aborts its hub read: no report, and the next picture is read at once (the slot is free)', async () => {
     replies.length = 0;
     hangingReads.length = 0;
+    abortedReads.length = 0;
     const pic = (key: string, hash: string, job: number): PictureJob => ({
       kind: 'picture',
       layer: 1,
@@ -4781,6 +4787,7 @@ describe('asset worker: B1 stand-in job and picture reads (AB2)', () => {
     send({ t: 'cancel', keys: ['h1'] });
     send({ t: 'picture', job: pic('h2', 'hang2.png', 22) });
     await vi.waitFor(() => expect(hangingReads).toEqual(['hang1.png', 'hang2.png']));
+    expect(abortedReads).toEqual(['hang1.png']);
     expect(replies.filter((r) => r.t === 'picture')).toEqual([]);
     send({ t: 'cancel', keys: ['h2'] });
   });

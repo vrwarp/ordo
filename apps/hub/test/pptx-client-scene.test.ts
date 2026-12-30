@@ -907,6 +907,38 @@ describe('the pictures of many-point shapes in a scene (Q53, C-SR10, H4)', () =>
     }
   });
 
+  it('a slide too large to read says so, whoever parsed the deck', async () => {
+    const hub = await startHub();
+    try {
+      const parts = buildDeck({
+        slides: ['One', 'Two'].map((t) => ({
+          shapes: sp({ id: 2, x: IN, y: IN, cx: IN, cy: IN, txBody: body(para(run(t))) }),
+        })),
+      });
+      parts.set('ppt/slides/slide2.xml', new Uint8Array(33 * 1024 * 1024).fill(0x20));
+      const file = await zipDeck(parts, dir, 'too-large.pptx');
+      const hash = await storeDeck(hub, file);
+      const { scene: s } = await parsePptxScene(new Uint8Array(readFileSync(file)), { libreoffice: true });
+      expect(s.oversized).toEqual(['ppt/slides/slide2.xml']);
+      const tmp = hub.store.tmpPath('json');
+      writeFileSync(tmp, JSON.stringify(s));
+      const sceneHash = (await hub.store.put(tmp, { ext: 'json', mime: 'application/json' })).hash;
+      for (const by of [sceneHash, undefined]) {
+        const { id } = await hub.imports.pptx.queueNative(hash, 'too-large.pptx', {}, by);
+        const j = await waitJob(hub, id, 60_000);
+        expect(j.state, j.error).toBe('done');
+        const log = j.log.join('\n');
+        expect(/the hub checked its scene and builds from it/.test(log), log).toBe(!!by);
+        expect(log).toMatch(/slide2\.xml is over 32 MB: not read/);
+        const p = hub.lib.presentations.must((j.result as PptxNativeResult).presentationId);
+        const [one, two] = p.sections.flatMap((x) => x.slides);
+        expect([one!.pptx!.missing, two!.pptx!.missing]).toEqual([undefined, ['slide:detail']]);
+      }
+    } finally {
+      await hub.cleanup();
+    }
+  }, 60_000);
+
   it("the hub's own parse of the deck equals what the scene import stores, byte for byte, when this hub makes no pictures", async () => {
     const hub = await startHub();
     try {

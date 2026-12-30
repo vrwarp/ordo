@@ -102,6 +102,8 @@ describe('pageFor', () => {
     expect(parseRoute(routeHash(view))).toEqual(view);
     expect(parseRoute('#/view/x')).toEqual({ name: 'view', id: 'x' });
     expect(parseRoute('#/view')).toBeNull();
+    // An address that was cut in the middle of a character.
+    expect(parseRoute('#/view/%E2%8')).toEqual({ name: 'view', id: '%E2%8' });
     expect(pageFor(view, phone)).toEqual({ page: 'view', props: { id: 'a/b', planId: 'p', itemId: 'i' } });
     for (const restricted of [true, false])
       expect(pageFor(view, { ...phone, layout: 'regular', restricted })).toEqual({

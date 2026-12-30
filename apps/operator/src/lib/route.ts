@@ -29,14 +29,18 @@ export const SETTINGS_PAGES = [
   'diagnostics',
 ] as const;
 
+/** A part of an address as it was meant; as it is when it was cut or damaged on the way (`%E2%8`), which would throw. */
+export function decodePart(p: string): string {
+  try {
+    return decodeURIComponent(p);
+  } catch {
+    return p;
+  }
+}
+
 /** Parse a location hash like `#/edit/01H...` into a route. Unknown hashes yield null. */
 export function parseRoute(hash: string): Route | null {
-  const parts = hash
-    .replace(/^#\/?/, '')
-    .split('?')[0]!
-    .split('/')
-    .filter(Boolean)
-    .map((p) => decodeURIComponent(p));
+  const parts = hash.replace(/^#\/?/, '').split('?')[0]!.split('/').filter(Boolean).map(decodePart);
   const [head, a] = parts;
   switch (head) {
     case undefined:

@@ -17,7 +17,7 @@ describe('shared downloads (operator own cache, item 11 rule)', () => {
     const a = pending<string>();
     let starts = 0;
     const run = () =>
-      d.run('h1', () => {
+      d.run('h1', 'a', () => {
         starts++;
         return a.p;
       });
@@ -31,7 +31,7 @@ describe('shared downloads (operator own cache, item 11 rule)', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(d.has('h1')).toBe(false);
     // Finished: the next run starts afresh.
-    d.run('h1', () => {
+    d.run('h1', 'a', () => {
       starts++;
       return Promise.resolve('again');
     });
@@ -42,7 +42,7 @@ describe('shared downloads (operator own cache, item 11 rule)', () => {
     const d = new SharedDownloads<string>();
     const signals: Record<string, AbortSignal> = {};
     const start = (h: string) =>
-      d.run(h, (signal) => {
+      d.run(h, 'a', (signal) => {
         signals[h] = signal;
         return new Promise<string>((_, rej) =>
           signal.addEventListener('abort', () => rej(new Error('aborted'))),
@@ -52,20 +52,42 @@ describe('shared downloads (operator own cache, item 11 rule)', () => {
     const p2 = start('h2');
     p1.catch(() => undefined);
     p2.catch(() => undefined);
-    expect(d.retain(new Set(['h1', 'h3']))).toBe(1);
+    expect(d.retain('a', new Set(['h1', 'h3']))).toBe(1);
     expect(signals.h2!.aborted).toBe(true);
     expect(signals.h1!.aborted).toBe(false);
     expect(d.has('h1')).toBe(true);
     expect(d.has('h2')).toBe(false);
     await expect(p2).rejects.toThrow('aborted');
-    expect(d.abortAll()).toBe(1);
+    d.abortAll();
     expect(signals.h1!.aborted).toBe(true);
+    expect(d.size).toBe(0);
+  });
+
+  it('one that gives a file up does not take it from another who wants it', async () => {
+    const d = new SharedDownloads<string>();
+    const signals: Record<string, AbortSignal> = {};
+    const start = (h: string, user: string) =>
+      d.run(h, user, (signal) => {
+        signals[h] = signal;
+        return new Promise<string>(() => undefined);
+      });
+    void start('mine', 'offline');
+    void start('both', 'offline');
+    void start('both', 'service');
+    void start('live', 'service');
+    expect(d.retain('service', new Set())).toBe(1);
+    expect([signals.mine!.aborted, signals.both!.aborted, signals.live!.aborted]).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect(d.retain('offline', new Set())).toBe(2);
     expect(d.size).toBe(0);
   });
 
   it('a failed download leaves the set so a retry can start a new one', async () => {
     const d = new SharedDownloads<string>();
-    await expect(d.run('h', () => Promise.reject(new Error('net')))).rejects.toThrow('net');
+    await expect(d.run('h', 'a', () => Promise.reject(new Error('net')))).rejects.toThrow('net');
     expect(d.has('h')).toBe(false);
   });
 });

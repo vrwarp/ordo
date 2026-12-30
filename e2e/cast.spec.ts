@@ -705,6 +705,7 @@ test('a generated background moves on the TV once the laptop has made a video of
         }
         terminate() {}
       };
+      // biome-ignore lint/complexity/useArrowFunction: it is called with `new`, which an arrow function refuses
       w.Worker = function (url: string | URL, o?: WorkerOptions) {
         return o?.name === 'ordo-loop' ? new Loop() : new Real(url, o);
       } as unknown as typeof Worker;

@@ -51,9 +51,11 @@ export function sortPlaylistsUpcoming(
   // Two services on one day by their time; one without a time after them.
   const at = (p: Playlist) => `${p.serviceDate} ${p.serviceTime ?? '~'}`;
   const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-  upcoming.sort((a, b) => cmp(at(a), at(b)) || a.name.localeCompare(b.name));
-  past.sort((a, b) => cmp(at(b), at(a)) || a.name.localeCompare(b.name));
-  undated.sort((a, b) => a.name.localeCompare(b.name));
+  // One without a name (from an older copy of the library) must not keep the others from being listed.
+  const byName = (a: Playlist, b: Playlist) => (a.name ?? '').localeCompare(b.name ?? '');
+  upcoming.sort((a, b) => cmp(at(a), at(b)) || byName(a, b));
+  past.sort((a, b) => cmp(at(b), at(a)) || byName(a, b));
+  undated.sort(byName);
   return [...upcoming, ...past, ...undated];
 }
 
