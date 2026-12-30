@@ -1,10 +1,9 @@
 /** Drop-off links: decks guests send in, and what becomes of them (Bridges B1 and B3). Library process. */
 import { Readable } from 'node:stream';
 import { Presentation } from '@ordo/domain';
-import { API_PREFIX } from '@ordo/protocol';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { cookieOpts, OPEN_BODY_LIMIT } from './booth.ts';
+import { OPEN_BODY_LIMIT, setGuestCookie } from './booth.ts';
 import { badRequest } from './errors.ts';
 import { GuestPictures, PICTURES_MAX } from './guestpictures.ts';
 import { DROPOFF_DAYS_MAX, Dropoffs } from './dropoffs.ts';
@@ -139,10 +138,9 @@ export function registerDropoffRoutes(app: FastifyInstance, hub: LibraryApiCtx, 
     async (req, reply) => {
       const { secret } = validate(z.object({ secret: z.string().max(120) }).strict(), req.body);
       const l = dropoffs.open(params(req).id!, secret);
-      reply.setCookie(DROPOFF_COOKIE, secret, {
-        ...cookieOpts(req, Math.max(1, Math.floor((l.expires - Date.now()) / 1000))),
-        sameSite: 'strict',
-        path: `${API_PREFIX}/dropoff/${l.id}`,
+      setGuestCookie(req, reply, DROPOFF_COOKIE, secret, {
+        path: `/dropoff/${l.id}`,
+        leftMs: l.expires - Date.now(),
       });
       return reply.code(204).send();
     },

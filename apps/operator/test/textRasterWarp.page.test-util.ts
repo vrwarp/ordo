@@ -4,7 +4,7 @@ import { makeWarpPainter, registerWarpPainter } from '../../../packages/renderer
 import { paintTextRaster, textRasterFrame } from '../src/views/editor/textRaster.ts';
 
 /**
- * Browser side of textRasterWarp.browser.test.ts (0.16.0 BT2 in the editor): a text object drawn once by the renderer
+ * Browser side of textRasterWarp.browser.test.ts (0.16.0 BT2 in the editor, and text that overflows its box): a text object drawn once by the renderer
  * on a canvas far larger than anything it reaches (the reference), and once through the editor's text raster
  * (textRaster.ts `textRasterFrame` + `paintTextRaster`, what SlideCanvas.tsx `textCanvas` draws, placed where the node
  * draws it), both at the screen density. Reports the reference's ink pixels the raster lost (cut by its margins).
@@ -17,6 +17,14 @@ export type RasterCase = {
   readonly w: number;
   readonly h: number;
   readonly screen: number;
+  /** Lines of text (default 1). */
+  readonly lines?: number;
+  /** Drawn by `drawText` (no runs) in place of the rich engine. */
+  readonly legacy?: boolean;
+  /** 'Clip to box'. */
+  readonly clip?: boolean;
+  /** While its words are edited: a clipped box is drawn whole. */
+  readonly editing?: boolean;
   readonly sw: { box?: boolean; spacing?: boolean };
 };
 
@@ -37,7 +45,7 @@ function objectOf(c: RasterCase): TextObject {
     id: 'raster',
     type: 'text',
     box: { x: 160, y: 1080 / 2 - c.h / 2, w: c.w, h: c.h, rotation: 0 },
-    text: 'WordArt Ag',
+    text: Array.from({ length: c.lines ?? 1 }, () => 'WordArt Ag').join('\n'),
     style: {
       ...DEFAULT_LYRIC_STYLE,
       fontFamily: 'Liberation Sans',
@@ -47,14 +55,16 @@ function objectOf(c: RasterCase): TextObject {
       align: 'center',
       valign: 'middle',
       lineHeight: 1.2,
-      wrap: false,
+      // `wrap` takes the rich engine.
+      ...(c.legacy ? {} : { wrap: false }),
+      ...(c.clip ? { overflow: 'clip' } : {}),
       outline: undefined,
       shadow: undefined,
       ...(c.boxed !== undefined ? { fill: { color: { r: 30, g: 70, b: 170, a: 1 }, radius: c.boxed } } : {}),
     },
     opacity: 1,
     // Rich text (the editor rasterizes it at the screen density): one run.
-    runs: [],
+    ...(c.legacy ? {} : { runs: [] }),
     ...(c.preset ? { warp: { preset: c.preset } } : {}),
   } as TextObject;
 }
@@ -70,11 +80,11 @@ function draw(c: RasterCase): RasterResult {
     const rc = ref.getContext('2d', { willReadFrequently: true })!;
     // Slide px (x, y) at ((x - box.x + PAD) d, (y - box.y + PAD) d).
     rc.translate((PAD - o.box.x) * d, (PAD - o.box.y) * d);
-    drawTextObject(rc, o, d);
-    // The editor's raster grows past 80 px only under the box switch (`WARP_BOX_ON`), injected as the case's.
-    const f = textRasterFrame(o, d, c.sw.box ?? false);
+    drawTextObject(rc, o, d, { clip: !c.editing });
+    // A bent text's raster grows past 80 px only under the box switch (`WARP_BOX_ON`), injected as the case's.
+    const f = textRasterFrame(o, d, c.editing, c.sw.box ?? false);
     const raster = new OffscreenCanvas(f.width, f.height);
-    paintTextRaster(raster.getContext('2d')!, o, f);
+    paintTextRaster(raster.getContext('2d')!, o, f, c.editing);
     const got = new OffscreenCanvas(W, H);
     const gc = got.getContext('2d', { willReadFrequently: true })!;
     // Where the node draws it: the box's corner, less the margins, at the raster's density.

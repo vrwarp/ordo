@@ -56,6 +56,7 @@ export function MediaPickers({
             countdown && (
               <CountdownNote
                 slideId={slide.id}
+                inPicker
                 onOpen={() => {
                   setBgPick(false);
                   openCountdown();

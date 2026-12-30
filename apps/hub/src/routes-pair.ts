@@ -2,9 +2,9 @@
 import { API_PREFIX } from '@ordo/protocol';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { cookieOpts, OPEN_BODY_LIMIT } from './booth.ts';
+import { OPEN_BODY_LIMIT, setGuestCookie } from './booth.ts';
 import { notFound } from './errors.ts';
-import { isActiveMime, sendFile } from './send.ts';
+import { sendStored } from './send.ts';
 import { validate } from './validate.ts';
 import type { LibraryKit } from './libraryKit.ts';
 import { params, routeFn, type LibraryApiCtx } from './routeKit.ts';
@@ -57,10 +57,9 @@ export function registerPairRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     async (req, reply) => {
       const { code } = validate(PairClaimBody, req.body);
       const claimed = pairing.claim(code, req.ip);
-      reply.setCookie(PAIR_COOKIE, claimed.secret, {
-        ...cookieOpts(req, Math.max(1, Math.floor((claimed.expiresAt - Date.now()) / 1000))),
-        sameSite: 'strict',
-        path: `${API_PREFIX}/pair/${claimed.id}`,
+      setGuestCookie(req, reply, PAIR_COOKIE, claimed.secret, {
+        path: `/pair/${claimed.id}`,
+        leftMs: claimed.expiresAt - Date.now(),
       });
       return { id: claimed.id, expiresAt: new Date(claimed.expiresAt).toISOString() };
     },
@@ -82,12 +81,7 @@ export function registerPairRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     const hash = params(req).hash!;
     const f = pairing.file(params(req).id!, req.cookies[PAIR_COOKIE], hash);
     if (!f) throw notFound();
-    return sendFile(req, reply, hub.store.abs(f.path), {
-      mime: f.mime,
-      etag: `"${hash}"`,
-      // The room computer is nobody's: its browser keeps none of the pictures.
-      cacheControl: 'no-store',
-      download: isActiveMime(f.mime),
-    });
+    // The room computer is nobody's: its browser keeps none of the pictures.
+    return sendStored(req, reply, hub.store.abs(f.path), f, 'no-store');
   });
 }

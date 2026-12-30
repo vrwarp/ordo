@@ -11,8 +11,9 @@ import {
 import { describe, expect, it } from 'vitest';
 import { wordsOf } from '../src/spelling/spelling.ts';
 import { listKey, startedList } from '../src/views/editor/autoList.ts';
+import { openPresentation, useEditor } from '../src/views/editor/editorStore.ts';
 import { addLayoutSlide, followLayouts, setNumbers, updateLayout } from '../src/views/editor/ops/layouts.ts';
-import { moveSlides } from '../src/views/editor/slidePicks.ts';
+import { moveSlides, pickedSlides, pickSlide, useSlidePicks } from '../src/views/editor/slidePicks.ts';
 import { painted } from '../src/views/editor/textCommands.ts';
 
 const text = (words: string, more: Partial<TextObject> = {}): TextObject => ({
@@ -72,6 +73,43 @@ it('several slides move together, in their order, also to another section', () =
   expect(ids(moveSlides(p, ['a', 'c'], 'c', 's0', 3))).toEqual(['bdac', 'e']);
   expect(ids(moveSlides(p, ['a', 'c'], 'a', 's1', 1))).toEqual(['bd', 'eac']);
   expect(ids(p)).toEqual(before);
+});
+
+it('range slide picks extend, shrink, cross the anchor, and clear on a plain step', () => {
+  const p = deck([slide('a'), slide('b'), slide('c'), slide('d')], [slide('e')]);
+  openPresentation(p);
+  useSlidePicks.setState({ ids: [], anchor: undefined });
+
+  pickSlide('b');
+  expect(pickedSlides()).toEqual(['b']);
+  expect(useEditor.getState().slideId).toBe('b');
+
+  // Extending downward keeps 'b' as the anchor and moves the active slide.
+  pickSlide('c', { range: true });
+  expect(pickedSlides()).toEqual(['b', 'c']);
+  expect(useEditor.getState().slideId).toBe('c');
+
+  pickSlide('d', { range: true });
+  expect(pickedSlides()).toEqual(['b', 'c', 'd']);
+  expect(useEditor.getState().slideId).toBe('d');
+
+  // Stepping back upward shrinks toward the anchor, then crosses it.
+  pickSlide('c', { range: true });
+  expect(pickedSlides()).toEqual(['b', 'c']);
+  expect(useEditor.getState().slideId).toBe('c');
+
+  pickSlide('b', { range: true });
+  expect(pickedSlides()).toEqual(['b']);
+  expect(useSlidePicks.getState().ids).toEqual([]);
+
+  pickSlide('a', { range: true });
+  expect(pickedSlides()).toEqual(['a', 'b']);
+  expect(useEditor.getState().slideId).toBe('a');
+
+  // A plain step clears the multi-selection.
+  pickSlide('b');
+  expect(pickedSlides()).toEqual(['b']);
+  expect(useSlidePicks.getState().ids).toEqual([]);
 });
 
 describe('layouts of the deck', () => {

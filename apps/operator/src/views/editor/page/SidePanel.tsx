@@ -16,6 +16,7 @@ export function SidePanel({
   countdown,
   ed,
   obj,
+  openCountdown,
   p,
   panelTabs,
   readOnly,
@@ -27,6 +28,7 @@ export function SidePanel({
   countdown: CountdownSpec | undefined;
   ed: EditorState;
   obj: SlideObject | undefined;
+  openCountdown: () => void;
   p: Presentation;
   panelTabs: readonly PanelTab[];
   readOnly: boolean;
@@ -80,7 +82,15 @@ export function SidePanel({
         {tab === 'object' && !obj && !chosenCountdown && (
           <span className="muted">Select an object on the slide.</span>
         )}
-        {tab === 'slide' && slide && <SlidePanel slide={slide} p={p} readOnly={readOnly} notes={coarse} />}
+        {tab === 'slide' && slide && (
+          <SlidePanel
+            slide={slide}
+            p={p}
+            readOnly={readOnly}
+            notes={coarse}
+            onOpenCountdown={openCountdown}
+          />
+        )}
         {tab === 'motion' && slide && <MotionPanel key={slide.id} slide={slide} p={p} readOnly={readOnly} />}
         {tab === 'presentation' && <PresentationPanel p={p} readOnly={readOnly} title={coarse} />}
       </ErrorBoundary>

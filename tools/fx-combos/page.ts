@@ -95,7 +95,7 @@ function drawOutput(o: TextObject, w: number): OffscreenCanvas {
 
 function drawEditor(o: TextObject, screen: number, grow: boolean): OffscreenCanvas {
   // The raster's grown margins are behind the box switch (`WARP_BOX_ON`), injected as the run's.
-  const f = textRasterFrame(o, screen, grow);
+  const f = textRasterFrame(o, screen, false, grow);
   const raster = new OffscreenCanvas(f.width, f.height);
   paintTextRaster(raster.getContext('2d')!, o, f);
   const d = f.density;

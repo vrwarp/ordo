@@ -78,6 +78,7 @@ import { SpeakerNotesDock } from './SpeakerNotesDock.tsx';
 import { insertBox, svgDeclared } from './insertBox.ts';
 import { RevisionsDialog } from './RevisionsDialog.tsx';
 import { SlideCanvas } from './SlideCanvas.tsx';
+import { useReadAhead } from './canvasPictures.ts';
 import { makeSlideEditable } from './SlidePanel.tsx';
 import { SlidesPanel } from './SlidesPanel.tsx';
 import { AltDialog, CharactersDialog, LinkDialog, ShortcutsDialog } from './DeckDialogs.tsx';
@@ -372,7 +373,7 @@ export function EditorView({
     return () => {
       window.removeEventListener('pointerdown', press, true);
       stopPaint();
-      useSlidePicks.setState({ ids: [] });
+      useSlidePicks.setState({ ids: [], anchor: undefined });
     };
   }, [app.decks]);
   const [deckTool, setDeckTool] = useState<DeckTool | undefined>();
@@ -459,6 +460,7 @@ export function EditorView({
     if (draftSlide) return dressing(p, draftSlide, slideNumber(p, slide.id) + 1);
     return layout ? layoutArtOf(p, layout) : dressing(p, slide, slideNumber(p, slide.id));
   }, [app.decks, p, slide, layout, draftSlide]);
+  useReadAhead(p, slide?.id, media);
 
   const { pasteFromUi } = useEditorKeys({
     readOnly,
@@ -1260,6 +1262,7 @@ export function EditorView({
               countdown={countdown}
               ed={ed}
               obj={obj}
+              openCountdown={openCountdown}
               p={p}
               panelTabs={panelTabs}
               readOnly={readOnly}

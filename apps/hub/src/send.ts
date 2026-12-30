@@ -99,6 +99,26 @@ export function isActiveMime(mime: string | undefined): boolean {
 }
 
 /**
+ * Send a file the hub stores, by its hash: the one way every route that opens one does it, so that none forgets that an
+ * active document is a download. Whether the caller may have the file is for the route to decide first, and how long
+ * their browser keeps it is for the route to say.
+ */
+export function sendStored(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  path: string,
+  f: { hash: string; mime: string },
+  cacheControl: string,
+): Promise<FastifyReply> {
+  return sendFile(req, reply, path, {
+    mime: f.mime,
+    etag: `"${f.hash}"`,
+    cacheControl,
+    download: isActiveMime(f.mime),
+  });
+}
+
+/**
  * Send a file with ETag/304, Range (206/416) and the given caching headers. `download`: opened as a page it
  * downloads instead (`Content-Disposition: attachment`); as a picture, video or fetch() it works as before.
  */

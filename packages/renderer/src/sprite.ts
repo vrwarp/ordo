@@ -40,6 +40,7 @@ import {
 import { paintedReach } from './text/pictures.ts';
 import {
   BAND_MIN_FONT_SCALE,
+  type RichDrawOptions,
   type RichLayoutOptions,
   bandObject,
   clampTextObject,
@@ -313,16 +314,17 @@ export function legacyTextReach(
  * reuses it) and its paint plan: the fill box, highlights, decorations and every laid line with its bullet
  * (the box itself is not painted), grown by OVERHANG_EM of the largest glyph (plus the largest baseline
  * shift), united with the ink of every glyph run and bullet (`planInk`), then the largest effect of any run,
- * turned with the box.
+ * turned with the box. A box that clips its text reaches no further than itself, unless `opts.clip` is false (drawn
+ * whole, as while its words are edited).
  */
-export function richTextReach(ctx: Ctx2D, o: TextObject, opts?: RichLayoutOptions): Reach {
+export function richTextReach(ctx: Ctx2D, o: TextObject, opts?: RichDrawOptions): Reach {
   const c = clampTextObject(o);
   if (textHooked(c)) return pictureReach(ctx, c, opts) ?? null;
   const m = measurerFor(ctx);
   const l = layoutRich(m, c, currentFontEnv(), opts);
   const k = richLayoutBounds(m, c, l);
   if (!k) return EMPTY;
-  if (c.style.overflow === 'clip') {
+  if (c.style.overflow === 'clip' && opts?.clip !== false) {
     // Nothing is drawn past the box, effects included (paint.ts).
     const b = c.box;
     const x0 = Math.max(b.x, k.x0 - k.fx);

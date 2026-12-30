@@ -143,12 +143,20 @@ export function BackgroundReplaceView(props: BackgroundReplaceViewProps) {
 }
 
 /** Where a background is looked for on a slide that a countdown fills (design/38): what is there, and its settings. */
-export function CountdownNote({ slideId, onOpen }: { slideId: string; onOpen?: () => void }) {
+export function CountdownNote({
+  slideId,
+  onOpen,
+  inPicker,
+}: {
+  slideId: string;
+  onOpen?: () => void;
+  inPicker?: boolean;
+}) {
   return (
     <div className="row wrap" style={{ gap: 8 }} data-countdown-note>
       <Icon name="timer" size={14} />
       <span className="grow small">
-        A countdown fills this slide.{onOpen ? ' A background you choose here takes its place.' : ''}
+        A countdown fills this slide.{inPicker ? ' A background you choose here takes its place.' : ''}
       </span>
       <button
         type="button"
@@ -179,10 +187,12 @@ export function SlideBackgroundSection({
   slide,
   p,
   readOnly,
+  onOpenCountdown,
 }: {
   slide: Slide;
   p: Presentation;
   readOnly: boolean;
+  onOpenCountdown?: () => void;
 }) {
   const [chosen, setScope] = useState<BackgroundScope>('slide');
   const [picking, setPicking] = useState(false);
@@ -198,7 +208,7 @@ export function SlideBackgroundSection({
         <span className="small" style={{ color: 'var(--fg2)' }}>
           Background
         </span>
-        <CountdownNote slideId={slide.id} />
+        <CountdownNote slideId={slide.id} onOpen={onOpenCountdown} />
       </div>
     );
   return (

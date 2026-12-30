@@ -8,6 +8,7 @@ import { finished } from 'node:stream';
 import {
   ACCOUNT_CODES,
   ACCOUNT_ROUTES,
+  API_PREFIX,
   type BoothPinRules,
   COOKIE_BOOTH,
   COOKIE_SESSION,
@@ -99,6 +100,24 @@ export const cookieOpts = (req: FastifyRequest, maxAgeS: number) => ({
   secure: req.protocol === 'https',
   maxAge: maxAgeS,
 });
+/**
+ * The cookie of someone without a sign-in: the secret of one link, drop-off, room computer or TV, and sent only to that
+ * one's own `path` of the API. Stricter than the hub's others: no link on another site takes it along. It ends with what
+ * it opens (`leftMs`); the hub checks the secret with each request, so an end that comes sooner counts at once.
+ */
+export function setGuestCookie(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  name: string,
+  secret: string,
+  o: { path: string; leftMs: number },
+): void {
+  reply.setCookie(name, secret, {
+    ...cookieOpts(req, Math.max(1, Math.floor(o.leftMs / 1000))),
+    sameSite: 'strict',
+    path: API_PREFIX + o.path,
+  });
+}
 export function setCookies(req: FastifyRequest, reply: FastifyReply, cookies: SetCookie[]): void {
   const https = req.protocol === 'https';
   for (const c of cookies) {

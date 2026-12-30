@@ -405,6 +405,9 @@ cells in place of the shape fields).
   visual preview inside the editor uses the shared rasterizer for text so WYSIWYG holds.
   Rich text objects (design/27) are drawn by the rich engine into their cached canvas at the stage
   scale × `devicePixelRatio` (keyed by the font generation), legacy ones at 1:1 as before.
+- Going from slide to slide (canvasPictures.ts): the pictures of the next two slides and the one before are read
+  while a slide is open. Where one is still to come (a jump to a far slide), the slide before stays on the stage
+  until it is there, for at most 500 ms; after that the slide shows with a gray box in the picture's place.
 - Canvas drawing (SlideCanvas.tsx): the stage has the background layer, the objects layer (with the
   Transformer, guides and crop handles) and a text editing layer of its own that takes no pointer events
   (`TextEditingOverlay`): the selection highlight and the blinking caret of the box being edited are drawn

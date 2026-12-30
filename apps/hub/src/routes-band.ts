@@ -49,7 +49,7 @@ import { pdfPaper, photoPaper } from './media/paper.ts';
 import { deviceName } from './people.ts';
 import { type LibraryApiCtx, routeFn } from './routeKit.ts';
 import { readMultipart } from './multipart.ts';
-import { isActiveMime, sendFile } from './send.ts';
+import { sendStored } from './send.ts';
 import { readHead, sniff } from './store.ts';
 import { validate } from './validate.ts';
 
@@ -225,12 +225,7 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
       !!f &&
       (await sync(c)).all.some((s) => s.pdfs?.some((p) => p.ref === hash) || pdfFiles(s.pdfs).includes(hash));
     if (!f || !may) throw notFound();
-    return sendFile(req, reply, store.abs(f.path), {
-      mime: f.mime,
-      etag: `"${hash}"`,
-      cacheControl: 'private, max-age=31536000, immutable',
-      download: isActiveMime(f.mime),
-    });
+    return sendStored(req, reply, store.abs(f.path), f, 'private, max-age=31536000, immutable');
   });
   // A PDF, or photographs of a sheet: tried now, and its pages made for iPads (PDF-2, PDF-3).
   route('POST', BAND_ROUTES.files, 'edit', 'full', 'filtered', async (req, reply) => {

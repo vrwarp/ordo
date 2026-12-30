@@ -937,6 +937,7 @@ function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
         onSelect: () => {
           selectObject(undefined);
           pickCountdown(slide.id);
+          args.onOpenInspector('object');
         },
       },
       countdown && {
