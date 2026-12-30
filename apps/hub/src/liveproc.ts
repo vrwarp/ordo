@@ -51,7 +51,8 @@ import { LIBRARY_APPLIED_WAIT_MS, localUrl, proxied, waitForPort } from './livep
 import { type FileEntry, liveFiles, type WhyLeftOut, whyLeftOut } from './liveview.ts';
 import { createLogger, LogRing } from './log.ts';
 import { createProxy, type Proxy as HubProxy } from './proxy.ts';
-import { type LiveApiCtx, registerLiveApi } from './routes.ts';
+import type { LiveApiCtx } from './routeKit.ts';
+import { registerLiveApi } from './routes-live.ts';
 import { isActiveMime, sendFile } from './send.ts';
 import { registerBandLive } from './bandlive.ts';
 import { BENCH_PAGE_ON, registerBenchPage } from './benchPage.ts';

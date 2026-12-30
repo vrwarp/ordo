@@ -20,7 +20,7 @@ import { BandStore, bandSeq } from './bandstore.ts';
 import { HttpError } from './errors.ts';
 import { LiveRejection } from './live.ts';
 import { whoOf } from './liveaside.ts';
-import { type LiveApiCtx, routeFn } from './routes.ts';
+import { type LiveApiCtx, routeFn } from './routeKit.ts';
 import { validate } from './validate.ts';
 
 const BEAT_MS = 2000;

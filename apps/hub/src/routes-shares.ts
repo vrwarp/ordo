@@ -24,7 +24,7 @@ import { mayBooth, mayDecks } from './access.ts';
 import { forbidden, HttpError } from './errors.ts';
 import { newsSeen } from './filenews.ts';
 import { Places } from './places.ts';
-import { type LibraryApiCtx, routeFn } from './routes.ts';
+import { type LibraryApiCtx, routeFn } from './routeKit.ts';
 import { type Asker, type Shared, Shares } from './shares.ts';
 import { Trash } from './trash.ts';
 import { validate } from './validate.ts';

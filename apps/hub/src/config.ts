@@ -138,7 +138,7 @@ export type HubConfig = {
   benchPage?: boolean;
   /**
    * Whether a 'pptx-preview' import request imports natively (HD-6, default the build's `PPTX_PREVIEW_RETIRED`,
-   * routes.ts; on in 0.16.0): ORDO_PPTX_PREVIEW_RETIRED=on|off overrides it for one hub (the pptx-preview e2e and
+   * documentImport.ts; on in 0.16.0): ORDO_PPTX_PREVIEW_RETIRED=on|off overrides it for one hub (the pptx-preview e2e and
    * tests turn it off). Read once at start.
    */
   pptxPreviewRetired?: boolean;

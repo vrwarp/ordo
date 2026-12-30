@@ -23,7 +23,7 @@ import { cookieName, sessionNames } from './cookies.ts';
 import type { DB } from './db.ts';
 import { HttpError } from './errors.ts';
 import { fromChurchNetwork } from './net.ts';
-import type { routeFn } from './routes.ts';
+import type { routeFn } from './routeKit.ts';
 import { validate } from './validate.ts';
 
 /** The body of a request anyone may send without a PIN: read before the hub knows who asks. */
