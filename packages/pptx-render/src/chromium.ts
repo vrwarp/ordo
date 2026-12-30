@@ -4,7 +4,8 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
-import { type Annotation, annotatePptx } from './annotate.ts';
+import type { Annotation } from './annotate/types.ts';
+import { annotatePptx } from './annotate.ts';
 import { fontFallbacks } from './fonts.ts';
 import { type PageArgs, type PageResult, pageMain, placeBackground, takeMarkers } from './page.ts';
 

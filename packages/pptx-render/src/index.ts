@@ -1,4 +1,5 @@
-export { type Annotation, annotatePptx, type RunStyle, type TextShadow } from './annotate.ts';
+export type { Annotation, RunStyle, TextShadow } from './annotate/types.ts';
+export { annotatePptx } from './annotate.ts';
 export {
   type PreviewOptions,
   type PreviewResult,

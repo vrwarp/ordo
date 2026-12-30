@@ -255,7 +255,7 @@ Decisions the other items rely on:
 ### C. bullets-readable: `bullets.ts`, `packages/domain/src/bullets.ts`, `readable.ts` and their uses
 
 Step 11 of §6 and `readableText` (§1, §3.2). **Done.**
-- `paraLabels(o)` (domain `bullets.ts`): the port of annotate.ts `bulletOf`/`autoNumber` as `NumberCounter`
+- `paraLabels(o)` (domain `bullets.ts`): the port of annotate/text.ts `bulletOf`/`autoNumber` as `NumberCounter`
   (a counter per level keyed by type:startAt) and `autoNumberLabel` (arabic, roman, alpha, circled ①-⑳ and
   ❶-⓴, full-width, Thai and Devanagari digits; Period, ParenR, ParenBoth, Plain, Minus; `(17)` for verses;
   unknown schemes read as arabicPeriod). An empty paragraph has no label and neither counts nor ends a

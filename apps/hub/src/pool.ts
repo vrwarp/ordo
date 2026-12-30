@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import type { Annotation } from '@ordo/pptx-render/annotate.ts';
+import type { Annotation } from '@ordo/pptx-render/annotate/types.ts';
 import type { Pro7ImportOptions, Pro7Result, PptxText } from './imports.ts';
 import type {
   PrerenderKeysTaskInput,

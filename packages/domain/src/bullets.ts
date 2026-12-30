@@ -6,7 +6,7 @@ import type { TextPara } from './schemas.ts';
  * `readableText` (readable.ts) writes them as text for the stage, bands, cue labels and search, so people
  * read what the outputs draw. The PowerPoint converter maps symbol-font bullets with `symbolFontChar`.
  *
- * The counting is a port of pptx-render's annotate.ts `bulletOf`/`autoNumber`, which matched PowerPoint
+ * The counting is a port of pptx-render's annotate/text.ts `bulletOf`/`autoNumber`, which matched PowerPoint
  * and LibreOffice on the validation decks:
  * - each level keeps its last number and that number's key, `type:startAt`; a paragraph continues the
  *   sequence when its level's key is unchanged, else it starts again at `startAt`;
@@ -399,7 +399,7 @@ function charLabel(bullet: { char?: unknown; fontFamily?: unknown }): string | n
 }
 
 /**
- * The automatic-number counters of one text box, one per level (port of annotate.ts `bulletOf`). Feed it
+ * The automatic-number counters of one text box, one per level (port of annotate/text.ts `bulletOf`). Feed it
  * the box's paragraphs in order with `next`; soft paragraphs are not fed.
  */
 export class NumberCounter {
