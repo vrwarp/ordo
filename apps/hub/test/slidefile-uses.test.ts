@@ -185,7 +185,7 @@ describe('the collector names every shape file of a big slide (SU4)', () => {
 
 describe('the keys job reads the full lists and batches its pages (SU5)', () => {
   const inputsOf = (h: TestHub) => ({
-    fonts: h.lib.listFonts().map((x) => ({ family: x.family, file: { hash: x.file.hash } })),
+    fonts: h.lib.fonts.listFonts().map((x) => ({ family: x.family, file: { hash: x.file.hash } })),
     mediaFile: (id: string) => {
       const m = h.lib.media.get(id);
       return m ? stillFile(m)?.hash : undefined;
@@ -270,7 +270,7 @@ describe('the goLive manifest lists no slide pages while GOLIVE_SLIDE_PAGES is f
     for (let i = 0; i < 40; i++) few.objects.push(rect(`o${i}`, box, { geom: { ref: hex(i + 1) } } as never));
     const { hub: h, f, p } = await save(few);
     for (const hash of h.lib.slideFiles.head(f.name)!.uses.files)
-      h.lib.addFile({
+      h.lib.files.addFile({
         hash,
         bytes: 10,
         mime: 'application/json',

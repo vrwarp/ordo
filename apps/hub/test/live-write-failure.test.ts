@@ -85,7 +85,7 @@ describe('an event whose write fails is applied in memory and saved later', () =
       await live.submitQueued({ k: 'goLive', playlistId: 'pl1' }, OP);
       await later();
       expect(live.state.resolved?.playlist.id).toBe('pl1');
-      expect(live.resolvedCopy()?.id).toMatch(/^[0-9a-f]{64}$/);
+      expect(live.rows.resolvedCopy()?.id).toMatch(/^[0-9a-f]{64}$/);
       live.submit({ k: 'next', at: Date.now() }, OP);
       expect(live.storage().ok).toBe(false);
       expect(told).toEqual([false]);

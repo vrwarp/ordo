@@ -23,6 +23,7 @@ import { PlaylistReadinessStrip } from '../../components/PlaylistReadinessStrip.
 import { useCoarsePointer } from '../../components/pointer.ts';
 import { DragHandle, useSortable } from '../../components/Sortable.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
+import { useResetScroll } from '../../hooks.ts';
 import { deckLink } from '../../lib/access.ts';
 import type { MissingDeck } from '../../lib/leftOut.ts';
 import {
@@ -122,6 +123,7 @@ export function SelectedItemSlidePreview({
   // An item with an order of its own shows it until the button hides it.
   const [arrange, setArrange] = useState<boolean>();
   const showArrange = arrange ?? hasCustomOrder;
+  const previewScrollRef = useResetScroll<HTMLDivElement>(item.id);
   const cues: Cue[] = useMemo(() => {
     const mini: Playlist = { id: '__preview', rev: 1, name: playlistName, items: [item] };
     return expandCues({
@@ -189,7 +191,7 @@ export function SelectedItemSlidePreview({
             onPromoteToSong={viewOnly ? undefined : onPromoteToSong}
           />
         )}
-      <div className="pl-pane-scroll" style={{ padding: 12 }}>
+      <div ref={previewScrollRef} className="pl-pane-scroll" style={{ padding: 12 }}>
         {/* Keyed by item: another item's tiles never start out showing this one's pictures. */}
         <div
           key={item.id}
@@ -1016,6 +1018,10 @@ export function PlaylistEditor(props: {
     </div>
   );
 
+  const selectedKey = chosen?.id ?? selected?.id;
+  const inlineScrollRef = useResetScroll<HTMLDivElement>(selectedKey);
+  const inspectorScrollRef = useResetScroll<HTMLDivElement>(selectedKey);
+
   const centerWorkspace =
     draft.items.length === 0 ? (
       emptyPlaylistCard
@@ -1037,7 +1043,7 @@ export function PlaylistEditor(props: {
           )}
           {loopButtons}
         </div>
-        <div className="pl-pane-scroll" style={{ padding: 14 }}>
+        <div ref={inlineScrollRef} className="pl-pane-scroll" style={{ padding: 14 }}>
           <div className="pl-inline-settings-card">{itemSettings}</div>
           {(selected.kind === 'loop' || (selected.kind === 'timer' && Boolean(selected.mediaId))) && (
             <div style={{ marginTop: 14 }}>{slidePreview}</div>
@@ -1061,7 +1067,7 @@ export function PlaylistEditor(props: {
           <Icon name="close" size={12} />
         </button>
       </div>
-      <div className="pl-pane-scroll">
+      <div ref={inspectorScrollRef} className="pl-pane-scroll">
         {itemSettings}
         {loopButtons && (
           <div className="prop-section">

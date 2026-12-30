@@ -6,6 +6,7 @@ import { useCoarsePointer } from '../components/pointer.ts';
 import { StatusBar } from '../components/StatusBar.tsx';
 import { Toasts } from '../components/Toasts.tsx';
 import { UpdatingOverlay } from '../components/UpdatingScreen.tsx';
+import { useResetScroll } from '../hooks.ts';
 import type { Profile } from '../lib/capabilities.ts';
 import type { Layout } from '../lib/layout.ts';
 import type { Route } from '../lib/route.ts';
@@ -36,6 +37,8 @@ export type FrameProps = {
 export function RegularFrame({ role, route, profile, signedOut, fallback, body }: FrameProps) {
   const coarse = useCoarsePointer();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const routeKey = JSON.stringify(route);
+  const pageRef = useResetScroll<HTMLDivElement>(routeKey);
 
   useEffect(() => {
     if (coarse || signedOut) return;
@@ -57,11 +60,11 @@ export function RegularFrame({ role, route, profile, signedOut, fallback, body }
         profile={profile}
         onOpenPalette={!coarse ? () => setPaletteOpen(true) : undefined}
       />
-      <div className="page">
+      <div ref={pageRef} className="page">
         <ErrorBoundary
           key={route.name}
           name={`page ${route.name}`}
-          resetKey={JSON.stringify(route)}
+          resetKey={routeKey}
           fallback={(retry) => <PageError route={route.name} retry={retry} />}
         >
           {body}

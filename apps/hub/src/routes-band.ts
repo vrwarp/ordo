@@ -220,7 +220,7 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
   route('GET', `${BAND_ROUTES.files}/:hash`, 'public', 'view', 'link', async (req, reply) => {
     const c = caller(req);
     const hash = params(req).hash!;
-    const f = /^[0-9a-f]{64}$/.test(hash) ? lib.getFile(hash) : undefined;
+    const f = /^[0-9a-f]{64}$/.test(hash) ? lib.files.getFile(hash) : undefined;
     const may =
       !!f &&
       (await sync(c)).all.some((s) => s.pdfs?.some((p) => p.ref === hash) || pdfFiles(s.pdfs).includes(hash));

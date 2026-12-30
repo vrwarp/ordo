@@ -128,7 +128,7 @@ describe('POST /import/document', () => {
     const p = payload as PptxNativePayload;
     expect(p).toEqual({ hash: p.hash, name: 'Sunday Service.pptx', options: {} });
     // The deck is stored by its SHA-256 before the job starts.
-    expect(hub.lib.getFile(p.hash)).toBeTruthy();
+    expect(hub.lib.files.getFile(p.hash)).toBeTruthy();
   });
 
   it('keeps the native options in the payload', async () => {
@@ -221,7 +221,7 @@ describe('POST /import/document', () => {
     expect(job.kind).toBe('pptx-native');
     const p = payload as PptxNativePayload;
     expect(p.sceneHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(hub.lib.getFile(p.sceneHash!)).toBeTruthy();
+    expect(hub.lib.files.getFile(p.sceneHash!)).toBeTruthy();
 
     // Run nativeJob with a pool that throws if pptx-scene is ever called on the hub: the scene is only checked
     // there (`pptx-client-scene`, off the event loop).
@@ -358,7 +358,7 @@ describe('POST /import/document', () => {
       const { job, payload } = await queued(await ed.fetch('/import/document', { method: 'POST', body: fd }));
       expect(job.kind).toBe('pptx-native');
       expect((payload as PptxNativePayload).sceneHash).toBeUndefined();
-      expect(hub.lib.getFile((payload as PptxNativePayload).hash)).toBeTruthy();
+      expect(hub.lib.files.getFile((payload as PptxNativePayload).hash)).toBeTruthy();
     } finally {
       CLIENT_SCENE_LIMITS.bytes = was;
     }
@@ -402,9 +402,9 @@ describe('POST /import/document', () => {
     const { slides, calls, sceneHash } = await importClientScene(bytes, 'Forged.pptx', scene);
     expect(calls).toEqual([]);
     expect(refsOf(slides[0]!)).toEqual([]);
-    expect(hub.lib.getFile(g.hash)).toBeUndefined();
+    expect(hub.lib.files.getFile(g.hash)).toBeUndefined();
     // The scene is released once version 1 is saved (it holds every slide's text and notes).
-    expect(hub.lib.getFile(sceneHash)).toBeUndefined();
+    expect(hub.lib.files.getFile(sceneHash)).toBeUndefined();
   });
 
   it("leaves out only the shapes a client scene's slide past its outline-file bound was given no file for (M9 ladder)", async () => {

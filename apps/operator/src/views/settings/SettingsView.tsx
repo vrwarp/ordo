@@ -1,6 +1,7 @@
 import { Icon } from '../../components/Icons.tsx';
 import { PageHost } from '../../components/PageHost.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
+import { useResetScroll } from '../../hooks.ts';
 import type { Profile } from '../../lib/capabilities.ts';
 import { ACCOUNT_PAGES, ADMIN_PAGES, settingsPages } from '../../lib/settingsPages.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -35,6 +36,7 @@ export function SettingsView({ page: asked, profile = 'full' }: { page: string; 
   const none =
     (!me?.accounts && ACCOUNT_PAGES.includes(asked)) || (asked === 'rooms' && !remoteSettings.rooms);
   const page = none ? pages[0]![0] : asked;
+  const bodyScrollRef = useResetScroll<HTMLDivElement>(page);
   const theirs = pages.some(([k]) => k === page);
   if (!theirs && !(me?.accounts && ADMIN_PAGES.includes(page))) return null;
   let body: React.ReactNode = null;
@@ -119,7 +121,7 @@ export function SettingsView({ page: asked, profile = 'full' }: { page: string; 
         {
           id: 'settings-body',
           content: (
-            <div className="pl-pane-scroll">
+            <div ref={bodyScrollRef} className="pl-pane-scroll">
               <div className="settings-body prefs-body">{body}</div>
             </div>
           ),

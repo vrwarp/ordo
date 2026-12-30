@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { parseRoute, type Route } from '../src/lib/route.ts';
 import {
   backTarget,
+  isBackToParent,
   isDetail,
   nextTrail,
   parentOf,
@@ -13,6 +14,7 @@ import {
   tabOf,
   type Trail,
 } from '../src/views/compact/tabs.ts';
+import { resetScrollForTests, saveScroll, scrollTopFor } from '../src/views/compact/trail.ts';
 
 const r = (hash: string): Route => parseRoute(hash)!;
 
@@ -75,5 +77,39 @@ describe('Back', () => {
     expect(backTarget(trail.current!, trail.previous)).toBe('history');
     expect(sameScreen(r('#/previews/s1/a'), r('#/previews/s2/a'))).toBe(false);
     expect(sameScreen(r('#/library'), r('#/library/media'))).toBe(false);
+  });
+});
+
+describe('scroll position', () => {
+  it('recognizes returning to a parent screen vs stepping slides or drilling forward', () => {
+    expect(isBackToParent(r('#/previews/s1/sl2'), r('#/view/s1'))).toBe(true);
+    expect(isBackToParent(r('#/previews/s1/sl2'), r('#/view/s1/p1/i1'))).toBe(true);
+    expect(isBackToParent(r('#/edit/s1'), r('#/view/s1'))).toBe(true);
+    expect(isBackToParent(r('#/view/s1'), r('#/library'))).toBe(true);
+    expect(isBackToParent(r('#/view/s1/p1/i1'), r('#/playlists/p1'))).toBe(true);
+    expect(isBackToParent(r('#/previews/s1/sl1'), r('#/previews/s1/sl2'))).toBe(false);
+    expect(isBackToParent(r('#/library'), r('#/view/s1'))).toBe(false);
+    expect(isBackToParent(r('#/view/s1/p1/i1'), r('#/view/s2/p1/i2'))).toBe(false);
+  });
+
+  it('resets scroll between preview slides and restores the deck scroll position on Back', () => {
+    resetScrollForTests();
+    // Open library, scroll down, open a deck.
+    expect(scrollTopFor(r('#/library'))).toBe(0);
+    saveScroll(r('#/library'), 420);
+    expect(scrollTopFor(r('#/view/s1'))).toBe(0);
+    // Scroll down the deck, open a slide preview, step across slides (always 0).
+    saveScroll(r('#/view/s1'), 780);
+    expect(scrollTopFor(r('#/previews/s1/sl1'))).toBe(0);
+    saveScroll(r('#/previews/s1/sl1'), 300);
+    expect(scrollTopFor(r('#/previews/s1/sl2'))).toBe(0);
+    expect(scrollTopFor(r('#/previews/s1/sl1'))).toBe(0);
+    // Going back to the deck restores its saved scroll position (and is idempotent under StrictMode).
+    expect(scrollTopFor(r('#/view/s1'))).toBe(780);
+    expect(scrollTopFor(r('#/view/s1'))).toBe(780);
+    // Going back to the library restores the library's scroll position.
+    expect(scrollTopFor(r('#/library'))).toBe(420);
+    // Opening the deck forward again starts at the top.
+    expect(scrollTopFor(r('#/view/s1'))).toBe(0);
   });
 });

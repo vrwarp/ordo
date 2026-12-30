@@ -145,7 +145,7 @@ lower-third streams nothing.
 Today the drawers ask whether the **deck** is a loop. That must become whether the **cue** is in one, since the same deck may
 be shown by hand later. A cue is in a loop exactly when it has `autoAdvanceMs`, videos too; no new mark is needed. The places are
 `planFrame` (`renderer/src/plan.ts`, which passes `presentationKind: 'loop'` on), `currentText` and `upNext`
-(`apps/stage/src/model.ts`) and `shouldAutoClearCountdown` (`live-state/src/index.ts`). The Stage's label is the loop's title.
+(`apps/stage/src/model.ts`) and `shouldAutoClearCountdown` (`live-state/src/countdown.ts`). The Stage's label is the loop's title.
 During a video the slide layer is empty, so the Stage must take "in a loop" from the live cue and not from the slide. Streams show
 a video of the loop only where `showMedia` is set and the look allows it, as for a media item.
 

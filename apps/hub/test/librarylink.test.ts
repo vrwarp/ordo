@@ -11,7 +11,9 @@ import pino from 'pino';
 import { describe, expect, it } from 'vitest';
 import { type DB, openLiveDb } from '../src/db.ts';
 import { FETCH_TIMEOUT_MS, LibraryLink } from '../src/librarylink.ts';
-import { LiveRejection, LiveService, PREPARE_BUSY_REASON } from '../src/live.ts';
+import { LiveRejection } from '../src/livesource.ts';
+import { LiveService } from '../src/live.ts';
+import { PREPARE_BUSY_REASON } from '../src/goliveprep.ts';
 import { sleep, song, tempDir } from './helpers.ts';
 
 const quiet = pino({ level: 'silent' });
@@ -209,10 +211,10 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
     const { live, ctl } = linked();
     ctl.mode = { k: 'stream', bodyMs: 1500, steps: 10 };
     const seen: number[] = [];
-    let s = await live.prepareWait('pl', { waitMs: 300 });
+    let s = await live.prep.prepareWait('pl', { waitMs: 300 });
     while (s.state === 'preparing') {
       seen.push(s.pct);
-      s = await live.prepareWait('pl', { seen: s.pct, waitMs: 300 });
+      s = await live.prep.prepareWait('pl', { seen: s.pct, waitMs: 300 });
     }
     expect(s).toMatchObject({ playlistId: 'pl', state: 'ready', pct: 100 });
     expect(s.bytes).toBeGreaterThan(0);
@@ -232,8 +234,8 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
   it('a prepare started again while one is under way joins it', async () => {
     const { live, ctl } = linked();
     ctl.mode = { k: 'stream', bodyMs: 600, steps: 6 };
-    const a = live.prepare('pl');
-    const b = live.prepare('pl');
+    const a = live.prep.prepare('pl');
+    const b = live.prep.prepare('pl');
     expect(a.state).toBe('preparing');
     expect(b.state).toBe('preparing');
     await goLive(live, 'pl');
@@ -247,12 +249,12 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
     await sleep(20);
     ctl.titles.set('pl', 'Edited since');
     ctl.mode = { k: 'stream', bodyMs: 20_000, steps: 200 };
-    const first = await live.prepareWait('pl', { waitMs: 200 });
+    const first = await live.prep.prepareWait('pl', { waitMs: 200 });
     expect(first.state).toBe('preparing');
     expect(first.savedAt).toBeGreaterThan(0);
     // The operator presses "Go live from the copy saved ..." (W41).
-    let s = await live.prepareWait('pl', { saved: true, waitMs: 2000 });
-    while (s.state === 'preparing') s = await live.prepareWait('pl', { seen: s.pct, waitMs: 2000 });
+    let s = await live.prep.prepareWait('pl', { saved: true, waitMs: 2000 });
+    while (s.state === 'preparing') s = await live.prep.prepareWait('pl', { seen: s.pct, waitMs: 2000 });
     expect(s.state).toBe('ready');
     const t0 = Date.now();
     await goLive(live, 'pl');
@@ -265,15 +267,15 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
   it('a prepare that fails is the goLive refusal; a prepare after it starts afresh', async () => {
     const { live, ctl } = linked();
     ctl.mode = { k: 'stall' };
-    let s = await live.prepareWait('pl', { waitMs: 3000 });
-    while (s.state === 'preparing') s = await live.prepareWait('pl', { seen: s.pct, waitMs: 3000 });
+    let s = await live.prep.prepareWait('pl', { waitMs: 3000 });
+    while (s.state === 'preparing') s = await live.prep.prepareWait('pl', { seen: s.pct, waitMs: 3000 });
     expect(s).toMatchObject({
       state: 'failed',
       reason: 'The library did not respond; try Go live again in a moment.',
     });
     await expect(goLive(live, 'pl')).rejects.toThrow(/did not respond/);
     ctl.mode = { k: 'ok' };
-    s = await live.prepareWait('pl', { waitMs: 2000 });
+    s = await live.prep.prepareWait('pl', { waitMs: 2000 });
     expect(s.state).toBe('ready');
   });
 
@@ -286,7 +288,7 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
     // and the next request waits PREPARE_POLL_MIN_MS (150 ms) after the last one was asked.
     const t0 = Date.now();
     let seen: number | undefined;
-    let s = await live.prepareWait('pl', { waitMs: LIVE_PREPARE_WAIT_MS });
+    let s = await live.prep.prepareWait('pl', { waitMs: LIVE_PREPARE_WAIT_MS });
     const shown: number[] = [];
     for (let asked = t0; s.state === 'preparing' && Date.now() - t0 < 8000; ) {
       seen = s.pct;
@@ -294,7 +296,7 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
       const gap = 150 - (Date.now() - asked);
       if (gap > 0) await sleep(gap);
       asked = Date.now();
-      s = await live.prepareWait('pl', { seen, waitMs: LIVE_PREPARE_WAIT_MS });
+      s = await live.prep.prepareWait('pl', { seen, waitMs: LIVE_PREPARE_WAIT_MS });
     }
     const ms = Date.now() - t0;
     expect(s.state).toBe('ready');
@@ -308,9 +310,9 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
   it('holds at most two prepares in flight: a third playlist is refused with a reason, fetching nothing', async () => {
     const { live, ctl } = linked();
     ctl.mode = { k: 'stall' };
-    expect(live.prepare('a').state).toBe('preparing');
-    expect(live.prepare('b').state).toBe('preparing');
-    const c = await live.prepareWait('c', { waitMs: 1000 });
+    expect(live.prep.prepare('a').state).toBe('preparing');
+    expect(live.prep.prepare('b').state).toBe('preparing');
+    const c = await live.prep.prepareWait('c', { waitMs: 1000 });
     // W67 (design/29 §3, blocking), in its words.
     expect(c).toMatchObject({
       state: 'failed',
@@ -320,15 +322,15 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
     await expect(goLive(live, 'c')).rejects.toThrow(PREPARE_BUSY_REASON);
     expect(ctl.calls).toBe(2);
     // Another prepare of a playlist already in flight joins it, as before.
-    expect(live.prepare('a').state).toBe('preparing');
+    expect(live.prep.prepare('a').state).toBe('preparing');
     expect(ctl.calls).toBe(2);
     live.stop();
   });
 
   it('keeps the ready copy of the latest prepare only: an older one is dropped and fetched again', async () => {
     const { live, ctl } = linked();
-    expect((await live.prepareWait('a', { waitMs: 2000 })).state).toBe('ready');
-    expect((await live.prepareWait('b', { waitMs: 2000 })).state).toBe('ready');
+    expect((await live.prep.prepareWait('a', { waitMs: 2000 })).state).toBe('ready');
+    expect((await live.prep.prepareWait('b', { waitMs: 2000 })).state).toBe('ready');
     expect(ctl.calls).toBe(2);
     await goLive(live, 'b');
     expect(ctl.calls).toBe(2);

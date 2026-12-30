@@ -250,7 +250,7 @@ describe('the records', () => {
     return f;
   };
   const media = (m: Maker, hash = 'a'.repeat(64)) => {
-    lib.addFile({ hash, bytes: 1, mime: 'image/png', path: `media/${hash}` });
+    lib.files.addFile({ hash, bytes: 1, mime: 'image/png', path: `media/${hash}` });
     return as(m, () =>
       lib.media.insert({
         id: newId(),
@@ -446,7 +446,7 @@ describe('the records', () => {
     expect(access.mayOpenFile(PIN, h)).toBe(true);
     // what someone just sent is theirs to open and name
     const sentFile = 'c'.repeat(64);
-    lib.addFile({ hash: sentFile, bytes: 1, mime: 'image/png', path: 'media/c' });
+    lib.files.addFile({ hash: sentFile, bytes: 1, mime: 'image/png', path: 'media/c' });
     expect(access.mayOpenFile(ben, sentFile)).toBe(false);
     access.uploaded(ben, sentFile);
     expect(access.mayOpenFile(ben, sentFile)).toBe(true);
@@ -689,8 +689,8 @@ describe('the records', () => {
     };
     expect(opens()).toEqual([true, false, false]);
     const file = (hash: string) => ({ hash, bytes: 1, mime: 'image/png', path: `media/${hash}` });
-    lib.addFile(file(b));
-    lib.addFile(file(c));
+    lib.files.addFile(file(b));
+    lib.files.addFile(file(c));
     lib.media.update(m.id, { ...m, original: file(b) } as never);
     // one row is read again, not all of them
     const all = db.prepare(`SELECT id, json FROM media`);

@@ -14,7 +14,8 @@ import {
 import { liveState, media, slideLive } from '../../../packages/renderer/src/fixtures.test-util.ts';
 import type { LinkToMain, MediaCommand } from './host-protocol.ts';
 import { REFRESH_FADE_MS } from './late.ts';
-import { LinkCore, type SlotMirror } from './link-core.ts';
+import { LinkCore } from './link-core.ts';
+import type { SlotMirror } from './link/media-transport.ts';
 import { MemoryStreamStore } from './opfs.ts';
 
 /**
@@ -94,7 +95,7 @@ function setup(o: { pictures?: boolean } = {}) {
         ? [m.job as Extract<AssetJob, { kind: 'slide' }>]
         : [],
     );
-  const slots = (core as unknown as { slots: SlotMirror[] }).slots;
+  const slots = (core as unknown as { media: { slots: SlotMirror[] } }).media.slots;
   const state = async (s: LiveState) => {
     hub.emit('state', { t: 'live.state', v: 1, seq: s.seq, state: s });
     await tick();
@@ -306,7 +307,7 @@ describe('link worker: a clip playing inside its slide', () => {
     await tick();
     expect(t.cmds('load').filter((c) => c.key === first.key)).toHaveLength(1);
     expect(t.slideJobs(cueOf('c1'))).toHaveLength(1);
-    (t.core as unknown as { errors: Map<string, unknown> }).errors.delete(first.key);
+    (t.core as unknown as { failures: { errors: Map<string, unknown> } }).failures.errors.delete(first.key);
     t.core.sync();
     await tick();
     const again = t.cmds('load').filter((c) => c.key === first.key);
@@ -552,6 +553,42 @@ describe('link worker: a clip playing inside its slide', () => {
     const again = t.slideJobs(cueOf('c4'));
     expect(again).toHaveLength(2);
     expect(again[1]).toMatchObject({ refresh: true, video: { objectId: 'v4', slot: x.slot, gen: zl!.gen } });
+    t.close();
+  });
+
+  it('GO from a video to a clip slide with a clip next: one retry waits for the fade, then both clips are loaded', async () => {
+    const t = setup();
+    await t.core.start();
+    t.core.applyConfig(config(true));
+    const loaded = new Set<unknown>();
+    const answer = async () => {
+      for (const c of t.cmds('load'))
+        if (!loaded.has(c)) {
+          loaded.add(c);
+          t.core.onMediaEvent({ k: 'loaded', slot: c.slot, key: c.key });
+        }
+      await tick();
+    };
+    let s = reduce(initialState(), { k: 'goLive', resolved: withClips });
+    s = reduce(s, { k: 'go', cueIndex: clipCues.findIndex((c) => c.mediaId === 'vid'), at: Date.now() });
+    await t.state(s);
+    await answer();
+    let syncs = 0;
+    const sync = t.core.sync.bind(t.core);
+    t.core.sync = () => {
+      syncs++;
+      sync();
+    };
+    // GO to c1: its clip and the armed c2's want the media pair, and the video holds a slot until its fade is over.
+    s = reduce(s, { k: 'go', cueIndex: cueOf('c1'), at: Date.now() });
+    await t.state(s);
+    const wanted = [key('c1'), key('c2', 'vid2', 'd3')];
+    const has = (k: string) => t.cmds('load').some((c) => c.key === k);
+    expect(wanted.every(has)).toBe(false);
+    for (const end = Date.now() + 3000; Date.now() < end && !wanted.every(has); ) await answer();
+    expect(wanted.filter((k) => !has(k))).toEqual([]);
+    // Every sync that found no slot set a timer of its own, and each of those synced again: thousands within the fade.
+    expect(syncs).toBeLessThan(20);
     t.close();
   });
 });

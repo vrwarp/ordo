@@ -3,18 +3,17 @@ Run: pnpm mutate c1ax -- npx vitest run apps/output/src/link-core.test.ts
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > rule g: a pictured cue's other layers ride its first flipCue, never a flip of their own before it
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index c35b89b..3c5a888 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -727,7 +727,6 @@ export class LinkCore {
+@@ -600,7 +600,6 @@
          flipped: (layer, key, cue) => {
-           this.flips[layer] = { key, at: Number.NaN, fadeMs: Number.NaN, cue };
+           this.flips.flips[layer] = { key, at: Number.NaN, fadeMs: Number.NaN, cue };
          },
--        companions: (cue, seq) => this.companions(cue, seq),
+-        companions: (cue, seq) => this.flips.companions(cue, seq),
          requestSync: () => this.requestSync(),
          restartAsset: (gen, reason) => this.post({ t: 'restartWorker', name: 'asset', reason, gen }),
          diag: (l) => this.diagLog(l),
-@@ -1403,7 +1402,7 @@ export class LinkCore {
+@@ -1181,7 +1180,7 @@
        // worker first: with no flip pending yet, it took the armed stack from the GO's content, which the flip then
        // waited for (gate epoch 17, arm J's ?picture=off window: a GO never drawn). Sent first, the flip is pending
        // when that content comes, and the stack queues it behind the flip's target (`LayerStack.offer`).

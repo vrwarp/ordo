@@ -18,7 +18,8 @@ import pino from 'pino';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveCore } from '../../operator/src/lib/liveCore.ts';
 import { openLiveDb } from '../src/db.ts';
-import { type GoLiveInputs, LiveService, LiveRejection, type LiveSource } from '../src/live.ts';
+import { type GoLiveInputs, LiveRejection, type LiveSource } from '../src/livesource.ts';
+import { LiveService } from '../src/live.ts';
 import { tempDir } from './helpers.ts';
 
 /*

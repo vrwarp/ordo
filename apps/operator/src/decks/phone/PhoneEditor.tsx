@@ -1,7 +1,7 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/Icons.tsx';
-import { useLiveIds } from '../../hooks.ts';
+import { useLiveIds, useResetScroll } from '../../hooks.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { toast } from '../../state/toasts.ts';
 import { ClosedBar, NotYoursBar } from '../../views/editor/ClosedBar.tsx';
@@ -134,6 +134,7 @@ function SlidesPage({
   const held = !!heldBy(slide.id, locks) || locks.settling;
   const off = !!closed || held;
   const at = slides.indexOf(slide);
+  const bodyRef = useResetScroll<HTMLDivElement>(slide.id);
   const go = (n: number) => {
     const next = slides[at + n];
     if (next) selectSlide(next.id);
@@ -173,7 +174,7 @@ function SlidesPage({
           </>
         )}
       </header>
-      <div className="ph-body">
+      <div ref={bodyRef} className="ph-body">
         {closed ? (
           <ClosedBar p={p} why={closed} unsaved={dirty} />
         ) : (

@@ -109,20 +109,20 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
 
   it('on: one face scoped to the presentation, the family the deck names, and the log says so', async () => {
     const { job, result } = await imp(on, embeddedDeck(writeEot(mono())));
-    const rows = on.lib.scopedFonts(result.presentationId);
+    const rows = on.lib.fonts.scopedFonts(result.presentationId);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ family: FAMILY, weight: 400, style: 'normal', source: 'upload' });
     expect(rows[0]!.embed).toEqual({ fsType: 0, subset: false });
-    expect(on.lib.listFonts().some((f) => f.id === rows[0]!.id)).toBe(true);
+    expect(on.lib.fonts.listFonts().some((f) => f.id === rows[0]!.id)).toBe(true);
     expect(job.log.join('\n')).toMatch(/1 embedded face\(s\) used/);
     expect(on.lib.presentations.must(result.presentationId).source?.log ?? '').not.toMatch(/come later/);
   });
 
   it('off: no row, and today’s line', async () => {
-    const before = off.lib.allFonts().length;
+    const before = off.lib.fonts.allFonts().length;
     const { result } = await imp(off, embeddedDeck(writeEot(mono())));
-    expect(off.lib.allFonts()).toHaveLength(before);
-    expect(off.lib.scopedFonts(result.presentationId)).toEqual([]);
+    expect(off.lib.fonts.allFonts()).toHaveLength(before);
+    expect(off.lib.fonts.scopedFonts(result.presentationId)).toEqual([]);
     const p = off.lib.presentations.must(result.presentationId);
     expect(JSON.stringify(p.sections)).toContain('Embedded');
     expect(p.source?.log ?? '').toMatch(/1 embedded font part\(s\) not used \(embedded fonts come later\)/);
@@ -130,7 +130,7 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
 
   it('a corrupt part or a restricted face: the import succeeds, the face is skipped with its reason', async () => {
     const bad = await imp(on, embeddedDeck(new Uint8Array(64).fill(7)));
-    expect(on.lib.scopedFonts(bad.result.presentationId)).toEqual([]);
+    expect(on.lib.fonts.scopedFonts(bad.result.presentationId)).toEqual([]);
     expect(bad.job.log.join('\n')).toMatch(/not used: header/);
     // When every face fails, the import report says so plainly, with the reasons (never "0 embedded face(s) used").
     const report = (r: typeof bad) => on.lib.presentations.must(r.result.presentationId).source?.log ?? '';
@@ -139,7 +139,7 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
     );
     expect(report(bad)).not.toMatch(/0 embedded face\(s\) used/);
     const restricted = await imp(on, embeddedDeck(writeEot(withFsType(mono(), 2))));
-    expect(on.lib.scopedFonts(restricted.result.presentationId)).toEqual([]);
+    expect(on.lib.fonts.scopedFonts(restricted.result.presentationId)).toEqual([]);
     expect(restricted.job.log.join('\n')).toMatch(/not used: restricted/);
     expect(report(restricted)).toMatch(/1 embedded face\(s\) could not be used \(restricted\)/);
   });
@@ -173,12 +173,12 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
     // The deck again without the face: its row goes.
     const without = await zipDeck(buildDeck({ slides: [{}] }), dir, 'none.pptx');
     expect(await importEmbeddedFonts({ ...common, deck: without })).toEqual([]);
-    expect(on.lib.scopedFonts('pres-bound')).toEqual([]);
+    expect(on.lib.fonts.scopedFonts('pres-bound')).toEqual([]);
     // A presentation frozen in the live session: its faces are left exactly as they are (nothing written or dropped).
     const again: Font[] = await importEmbeddedFonts(common);
     const frozen = await importEmbeddedFonts({ ...common, deck: without, locked: () => true });
     expect(frozen.map((f) => f.id)).toEqual(again.map((f) => f.id));
-    expect(on.lib.scopedFonts('pres-bound').map((f) => f.id)).toEqual(again.map((f) => f.id));
+    expect(on.lib.fonts.scopedFonts('pres-bound').map((f) => f.id)).toEqual(again.map((f) => f.id));
     expect(lines.join('\n')).toMatch(/live session/);
   });
 
@@ -219,21 +219,21 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
         why,
       ).toEqual(ids);
       expect(
-        on.lib.scopedFonts('pres-transient').map((f) => f.id),
+        on.lib.fonts.scopedFonts('pres-transient').map((f) => f.id),
         why,
       ).toEqual(ids);
-      expect(on.lib.getFile(hash), why).toBeDefined();
+      expect(on.lib.files.getFile(hash), why).toBeDefined();
     }
     // A face the decoder refuses (the deck's own part) is dropped as before.
     const bad = await zipDeck(embeddedDeck(new Uint8Array(64).fill(7)), dir, 'transient-bad.pptx');
     expect(await importEmbeddedFonts({ ...common, deck: bad })).toEqual([]);
-    expect(on.lib.scopedFonts('pres-transient')).toEqual([]);
+    expect(on.lib.fonts.scopedFonts('pres-transient')).toEqual([]);
   });
 
   it('an import during a live service decodes on the pool and never touches the live presentation’s faces', async () => {
     // Deck A is live; deck B, imported during the service, embeds the very same face (one shared file).
     const { result: a } = await imp(on, embeddedDeck(writeEot(mono())));
-    const aFaces = on.lib.scopedFonts(a.presentationId);
+    const aFaces = on.lib.fonts.scopedFonts(a.presentationId);
     expect(aFaces).toHaveLength(1);
     const pl = on.lib.playlists.insert({
       id: newId(),
@@ -255,11 +255,11 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
       const run = vi.spyOn(cpuPool(), 'run');
       const { job, result: b } = await imp(on, embeddedDeck(writeEot(mono())));
       expect(job.log.join('\n')).toMatch(/1 embedded face\(s\) used/);
-      expect(on.lib.scopedFonts(b.presentationId)).toHaveLength(1);
+      expect(on.lib.fonts.scopedFonts(b.presentationId)).toHaveLength(1);
       expect(run.mock.calls.filter((c) => c[0] === 'eot')).toHaveLength(1);
       run.mockRestore();
       // A's rows, its file and what the service shipped are exactly as they were.
-      expect(on.lib.scopedFonts(a.presentationId)).toEqual(aFaces);
+      expect(on.lib.fonts.scopedFonts(a.presentationId)).toEqual(aFaces);
       expect(existsSync(on.store.abs(aFaces[0]!.file.path))).toBe(true);
       const after = await live();
       expect(after.resolved!.fonts.map((f) => `${f.id}:${f.file.hash}`)).toEqual(shipped);
@@ -271,7 +271,7 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
         throw new Error('nothing is decoded for a live presentation');
       });
       await expect(r.run()).rejects.toBeInstanceOf(JobDeferred);
-      expect(on.lib.scopedFonts(a.presentationId)).toEqual(aFaces);
+      expect(on.lib.fonts.scopedFonts(a.presentationId)).toEqual(aFaces);
     } finally {
       await op.json('/live/events', {
         method: 'POST',
@@ -306,21 +306,21 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
       const a = await stageEmbeddedFonts(args);
       expect(a.faces).toHaveLength(1);
       expect(a.faces[0]!.id).toMatch(/^staged:/);
-      expect(h.lib.scopedFonts('pres-staged')).toEqual([]);
+      expect(h.lib.fonts.scopedFonts('pres-staged')).toEqual([]);
       const file = a.faces[0]!.file;
-      expect(h.lib.getFile(file.hash)).toBeDefined();
+      expect(h.lib.files.getFile(file.hash)).toBeDefined();
       await a.discard();
-      expect(h.lib.getFile(file.hash)).toBeUndefined();
+      expect(h.lib.files.getFile(file.hash)).toBeUndefined();
       expect(existsSync(h.store.abs(file.path))).toBe(false);
       // A discarded stage commits nothing afterwards.
       expect(await a.commit()).toEqual([]);
       const b = await stageEmbeddedFonts(args);
       const rows = await b.commit();
       expect(rows.map((f) => f.family)).toEqual([FAMILY]);
-      expect(h.lib.scopedFonts('pres-staged').map((f) => f.id)).toEqual(rows.map((f) => f.id));
+      expect(h.lib.fonts.scopedFonts('pres-staged').map((f) => f.id)).toEqual(rows.map((f) => f.id));
       // Discard after commit changes nothing.
       await b.discard();
-      expect(h.lib.scopedFonts('pres-staged')).toHaveLength(1);
+      expect(h.lib.fonts.scopedFonts('pres-staged')).toHaveLength(1);
       expect(existsSync(h.store.abs(rows[0]!.file.path))).toBe(true);
     } finally {
       await h.cleanup();
@@ -367,12 +367,12 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
     const { result } = await imp(on, embeddedDeck(writeEot(mono())));
     const p = on.lib.presentations.must(result.presentationId);
     const hash = (p.source as { fileId: string }).fileId;
-    const before = on.lib.scopedFonts(p.id);
+    const before = on.lib.fonts.scopedFonts(p.id);
     expect(before).toHaveLength(1);
-    const ids = () => on.lib.scopedFonts(p.id).map((f) => f.id);
+    const ids = () => on.lib.fonts.scopedFonts(p.id).map((f) => f.id);
     const stays = () => {
       expect(ids()).toEqual(before.map((f) => f.id));
-      expect(on.lib.getFile(before[0]!.file.hash)).toBeDefined();
+      expect(on.lib.files.getFile(before[0]!.file.hash)).toBeDefined();
     };
     // 1. A service goes live while the re-import converts (an import during a service never touches the faces the
     // outputs hold): the job defers at its save.
@@ -404,7 +404,7 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
     expect(res.rev, r3.log.join('\n')).toBeGreaterThan(saved.rev);
     expect(ids()).toEqual([]);
     // Its file stays only while another row names it (other tests' decks embed the same face on this hub).
-    const named = on.lib.allFonts().some((f) => f.file.hash === before[0]!.file.hash);
-    expect(!!on.lib.getFile(before[0]!.file.hash)).toBe(named);
+    const named = on.lib.fonts.allFonts().some((f) => f.file.hash === before[0]!.file.hash);
+    expect(!!on.lib.files.getFile(before[0]!.file.hash)).toBe(named);
   }, 120_000);
 });

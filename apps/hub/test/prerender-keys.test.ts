@@ -36,7 +36,7 @@ const rows = (id: string): Row[] =>
 
 /** The library's own inputs for a picture's key, read as the hub reads them. */
 function inputs() {
-  const fonts = hub!.lib.listFonts().map((f) => ({ family: f.family, file: { hash: f.file.hash } }));
+  const fonts = hub!.lib.fonts.listFonts().map((f) => ({ family: f.family, file: { hash: f.file.hash } }));
   return {
     fonts,
     mediaFile: (id: string) => {
@@ -58,7 +58,7 @@ const keyTasks = () => {
 
 /** A library font, announced as FontService does (the hub follows its change events). */
 const font = (family: string, hash: string) => {
-  const f = hub!.lib.upsertFont({
+  const f = hub!.lib.fonts.upsertFont({
     family,
     weight: 400,
     style: 'normal',
@@ -372,7 +372,7 @@ describe('the jobs (PK6, PK7, PK9)', () => {
     await hub!.prerenderKeys.idle();
     await until(() => rows(p.id).filter((r) => r.rev === current(p.id)).length === 2, 8000, 'the new row');
     expect(hub!.lib.prerenderIndex.keySet(p.id)).not.toEqual([old.key]);
-    hub!.lib.deleteFont(f.id);
+    hub!.lib.fonts.deleteFont(f.id);
     hub!.lib.emit([{ kind: 'font', id: f.id, deleted: true }]);
     await hub!.prerenderKeys.idle();
     await until(() => hub!.lib.prerenderIndex.keySet(p.id)[0] === old.key, 8000, 'the old key back');

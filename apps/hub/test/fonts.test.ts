@@ -250,10 +250,10 @@ describe('fonts API', () => {
       expect(seen(now)).toEqual(['700 U+0-FF', '700 U+100-2BA']);
       // As an older hub stored them, beside an upload of the same family, which keeps its weight.
       for (const f of now) {
-        h.lib.deleteFont(f.id);
-        h.lib.upsertFont({ ...f, weight: 400 });
+        h.lib.fonts.deleteFont(f.id);
+        h.lib.fonts.upsertFont({ ...f, weight: 400 });
       }
-      h.lib.upsertFont({
+      h.lib.fonts.upsertFont({
         family: 'Bebas Neue',
         weight: 400,
         style: 'normal',
@@ -279,10 +279,10 @@ describe('fonts API', () => {
       await h.jobs.idle();
       expect(seen(await rows(h))).toEqual(seen(fixed));
       // An old row beside the church's own Bold (no unicode-range either) leaves the Bold alone.
-      for (const f of await rows(h)) h.lib.deleteFont(f.id);
+      for (const f of await rows(h)) h.lib.fonts.deleteFont(f.id);
       const own = { family: 'Bebas Neue', style: 'normal' as const, file: now[0]!.file };
-      h.lib.upsertFont({ ...own, weight: 400, source: 'google' });
-      h.lib.upsertFont({ ...own, weight: 700, source: 'upload' });
+      h.lib.fonts.upsertFont({ ...own, weight: 400, source: 'google' });
+      h.lib.fonts.upsertFont({ ...own, weight: 700, source: 'upload' });
       await h.cleanup();
       h = await startHub({ fetch, dataDir });
       expect((await rows(h)).map((f) => `${f.weight} ${f.source}`).sort()).toEqual([

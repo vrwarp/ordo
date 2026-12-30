@@ -716,7 +716,7 @@ describe('a scene whose table cells need a script face only this computer has (r
         writeFileSync(tmp, readFileSync(s.file));
         const sceneHash = (await hub.store.put(tmp, { ext: 'json', mime: 'application/json' })).hash;
         // The deck is away while the scene is checked: the check reads the scene file only.
-        const deckFile = hub.store.abs(hub.lib.getFile(hash)!.path);
+        const deckFile = hub.store.abs(hub.lib.files.getFile(hash)!.path);
         renameSync(deckFile, `${deckFile}.away`);
         const checked: Record<string, unknown>[] = [];
         const pool = {

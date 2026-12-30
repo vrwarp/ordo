@@ -69,7 +69,7 @@ export function registerPptxRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
       const id = params(req).id!;
       const p = lib.presentations.must(id);
       const fileId = p.source?.kind === 'pptx' ? p.source.fileId : undefined;
-      const stored = !!fileId && !!lib.getFile(fileId);
+      const stored = !!fileId && !!lib.files.getFile(fileId);
       const tools = hub.imports.tools;
       if (req.isMultipart()) {
         const { files, fields } = await readMultipart(hub, req, {
@@ -127,7 +127,7 @@ export function registerPptxRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
   const storedDeck = (id: string) => {
     const p = lib.presentations.must(id);
     const fileId = p.source?.kind === 'pptx' ? p.source.fileId : undefined;
-    if (!fileId || !lib.getFile(fileId))
+    if (!fileId || !lib.files.getFile(fileId))
       throw badRequest('This presentation has no stored PowerPoint file', 'no_pptx');
     return { p, fileId };
   };

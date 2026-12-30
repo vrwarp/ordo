@@ -36,7 +36,8 @@ import { ImportService } from './imports.ts';
 import { DEFAULT_LIVE_ID, type LocksMsg, type ProcessStatus } from './ipc.ts';
 import { JobQueue } from './jobs.ts';
 import { JobPacing } from './pacing.ts';
-import { type Change, Library, phonesSwitch } from './library.ts';
+import { type Change, Library } from './library.ts';
+import { phonesSwitch } from './librarysettings.ts';
 import { type LibraryStats, LibraryStatsCache, roughSizes } from './libstats.ts';
 import { createLogger, LogRing } from './log.ts';
 import { MediaService } from './media/service.ts';
@@ -375,7 +376,7 @@ export async function createLibraryProcess(
     return {
       settings,
       // What outputs receive through their config: every face but the CJK fallbacks (design/27 §10).
-      fonts: outputFonts(lib.drawnFonts(), settings.looks, (f) => lib.namesFontFamily(f)),
+      fonts: outputFonts(lib.fonts.drawnFonts(), settings.looks, (f) => lib.fonts.namesFontFamily(f)),
       logo: logoId ? lib.media.get(logoId) : undefined,
       // Everything up to this library sequence is in this copy (the live proxy's read-your-writes barrier).
       seq: lib.seq(),
@@ -476,7 +477,7 @@ export async function createLibraryProcess(
     // The geometry files the presentations' shapes name: the live process lists and serves them.
     const files: Record<string, unknown> = {};
     for (const hash of geomRefsIn(presentations)) {
-      const f = lib.getFile(hash);
+      const f = lib.files.getFile(hash);
       if (f) files[hash] = f;
     }
     // Pre-rendered slides (design/29 §1.7): their heads, pages, shape files and pictures, the heads' pages, and the
@@ -494,7 +495,7 @@ export async function createLibraryProcess(
       ...(extras.slideHeads ? { slideHeads: extras.slideHeads } : {}),
       ...(extras.prerenders ? { prerenders: extras.prerenders } : {}),
       ...(extras.prerenderKeys ? { prerenderKeys: extras.prerenderKeys } : {}),
-      fonts: lib.listFonts(),
+      fonts: lib.fonts.listFonts(),
       looks: settings.looks,
       general: settings.general,
       themes: lib.themes.list(),

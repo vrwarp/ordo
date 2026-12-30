@@ -20,7 +20,7 @@ import {
 import { m9Decor } from '@ordo/domain/m9.test-util.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { geomRefsIn } from '../src/libproc.ts';
-import { librarySource } from '../src/live.ts';
+import { librarySource } from '../src/livesource.ts';
 import { liveFiles } from '../src/liveproc.ts';
 import { decorFileOf, type NamedGeomFile, nameGeoms, storeGeomFiles } from '../src/pptx/geoms.ts';
 import { startHub, type TestHub } from './helpers.ts';
@@ -112,7 +112,7 @@ describe('a DecorFile on the hub', () => {
     expect(first).toEqual({ written: 1, failed: [] });
     expect(again).toEqual({ written: 0, failed: [] });
     expect(warn).toEqual([]);
-    const row = hub.lib.getFile(f.hash)!;
+    const row = hub.lib.files.getFile(f.hash)!;
     expect(row).toMatchObject({ hash: f.hash, mime: 'application/json' });
     expect(
       createHash('sha256')
@@ -138,9 +138,9 @@ describe('a DecorFile on the hub', () => {
       } as unknown as Presentation,
       { create: true },
     );
-    expect(hub.lib.fileReferenced(f.hash)).toBe(true);
+    expect(hub.lib.files.fileReferenced(f.hash)).toBe(true);
     await hub.store.release(f.hash);
-    expect(hub.lib.getFile(f.hash)).toBeDefined();
+    expect(hub.lib.files.getFile(f.hash)).toBeDefined();
 
     // goLive lists it with the geometry files, and the live process serves it.
     expect([...geomRefsIn({ [p.id]: p })]).toEqual([f.hash]);
@@ -158,8 +158,8 @@ describe('a DecorFile on the hub', () => {
 
     // Once no presentation names it, the store lets it go.
     hub.lib.presentations.delete(p.id);
-    expect(hub.lib.fileReferenced(f.hash)).toBe(false);
+    expect(hub.lib.files.fileReferenced(f.hash)).toBe(false);
     await hub.store.release(f.hash);
-    expect(hub.lib.getFile(f.hash)).toBeUndefined();
+    expect(hub.lib.files.getFile(f.hash)).toBeUndefined();
   });
 });

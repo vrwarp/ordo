@@ -26,7 +26,7 @@ describe('the doors for guests', () => {
       mime: 'font/ttf',
       dir: 'fonts',
     });
-    hub.lib.upsertFont({
+    hub.lib.fonts.upsertFont({
       family: 'Test Sans',
       weight: 400,
       style: 'normal',
@@ -125,7 +125,7 @@ describe('the doors for guests', () => {
       expect((await get(`/files/${hash}`, { 'if-none-match': `"${hash}"` })).status).toBe(304);
 
       // No door gives out an SVG today, so one of its files is said to be one.
-      const { mime } = hub.lib.getFile(hash)!;
+      const { mime } = hub.lib.files.getFile(hash)!;
       const say = (is: string) => hub.db.prepare(`UPDATE files SET mime = ? WHERE hash = ?`).run(is, hash);
       say('image/svg+xml');
       try {

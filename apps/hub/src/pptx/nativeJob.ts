@@ -117,7 +117,7 @@ export async function buildNative(
   const save = () => ctx.setPayload({ ...pl, done: { ...done, media: [...done.media] } });
   try {
     if (!done.presentationId) throw new Error('no presentation to build for');
-    const file = deps.lib.getFile(pl.hash);
+    const file = deps.lib.files.getFile(pl.hash);
     if (!file) throw new Error('The PowerPoint file is no longer stored');
     const job = new NativeImport(
       deps,
@@ -183,7 +183,7 @@ async function runNative(
         return resumed;
       }
     }
-    const file = deps.lib.getFile(pl.hash);
+    const file = deps.lib.files.getFile(pl.hash);
     if (!file) throw new Error('The uploaded deck is missing');
     done.presentationId ??= newId();
     save();

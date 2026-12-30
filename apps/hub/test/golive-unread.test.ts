@@ -223,9 +223,9 @@ describe('decks unread until something needs them', () => {
         await both(command(b.live.state, r));
         expect(text(a.live.state)).toBe(text(b.live.state));
         expect(copyJson(b.live.state.resolved!).toString()).toBe(JSON.stringify(b.live.state.resolved));
-        expect(a.live.cuesJson()).toBe(b.live.cuesJson());
+        expect(a.live.rows.cuesJson()).toBe(b.live.rows.cuesJson());
         if (r(6) === 0) for (const x of [a, b]) x.live.snapshot(true);
-        expect(a.live.resolvedCopy()!.id).toBe(b.live.resolvedCopy()!.id);
+        expect(a.live.rows.resolvedCopy()!.id).toBe(b.live.rows.resolvedCopy()!.id);
       }
       stayed += unread(a.live.state).length;
       for (const x of [a, b]) x.live.snapshot(true);

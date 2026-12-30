@@ -17,7 +17,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { meBooth, registerSignIn, seenBooth, whereFrom } from './booth.ts';
 import { HttpError, unauthorized } from './errors.ts';
-import { LiveRejection } from './live.ts';
+import { LiveRejection } from './livesource.ts';
 import { mayBooth } from './access.ts';
 import { whoOf } from './liveaside.ts';
 import { validate } from './validate.ts';
@@ -168,7 +168,11 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
   // Going live prepared beside the running service (design/29 M8): fetched and checked off the GO path.
   route('POST', LIVE_PREPARE_PATH, 'operate', 'full', 'booth', async (req): Promise<LivePrepareRes> => {
     const b = validate(LivePrepareReq, req.body);
-    return live.prepareWait(b.playlistId, { saved: b.saved, seen: b.seen, waitMs: LIVE_PREPARE_WAIT_MS });
+    return live.prep.prepareWait(b.playlistId, {
+      saved: b.saved,
+      seen: b.seen,
+      waitMs: LIVE_PREPARE_WAIT_MS,
+    });
   });
   route('POST', '/live/events', 'operate', 'full', 'booth', async (req) => {
     const body = (req.body ?? {}) as { event?: unknown };

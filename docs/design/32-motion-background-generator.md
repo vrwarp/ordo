@@ -166,13 +166,13 @@ version 1; that is the time on a processor, the graphics cards were not measured
 
 **On a screen.**
 
-| Part                                                   | Does                                                                                                                                                                                                      |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Link worker (`link-core.ts`, `motion-slots.ts`)        | Finds the generated backgrounds on air, armed or fading out, gives each one of three slots and a generation, maps live cue section labels to Swell levels when `swell` is on, and tells the host          |
-| Asset worker (`asset.worker.ts`)                       | Decodes the still like any picture and answers a scene: the still, and over it a full-frame place for the slot's frames                                                                                   |
-| Host (`motion-host.ts`)                                | Starts the motion worker with the first background that needs it, connects it to the render worker, starts it again after 2, 4 and 6 s when it dies, then gives up until the switch is turned off and on  |
-| Motion worker (`motion.worker.ts`, `motion-player.ts`) | Draws about 30 pictures a second per background on air, eases Swell levels (4 s up, 8 s down), one slot a turn, at most two waiting to be shown; holds the first picture of an armed one; stops slow ones |
-| Render worker (`render.worker.ts`)                     | Takes no frame until a test frame has come back in the right color; then draws a slot's frame while its generation matches, as it does a video's                                                          |
+| Part                                                             | Does                                                                                                                                                                                                      |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Link worker (`link/generated-backgrounds.ts`, `motion-slots.ts`) | Finds the generated backgrounds on air, armed or fading out, gives each one of three slots and a generation, maps live cue section labels to Swell levels when `swell` is on, and tells the host          |
+| Asset worker (`asset.worker.ts`)                                 | Decodes the still like any picture and answers a scene: the still, and over it a full-frame place for the slot's frames                                                                                   |
+| Host (`motion-host.ts`)                                          | Starts the motion worker with the first background that needs it, connects it to the render worker, starts it again after 2, 4 and 6 s when it dies, then gives up until the switch is turned off and on  |
+| Motion worker (`motion.worker.ts`, `motion-player.ts`)           | Draws about 30 pictures a second per background on air, eases Swell levels (4 s up, 8 s down), one slot a turn, at most two waiting to be shown; holds the first picture of an armed one; stops slow ones |
+| Render worker (`render.worker.ts`)                               | Takes no frame until a test frame has come back in the right color; then draws a slot's frame while its generation matches, as it does a video's                                                          |
 
 **Time.** `MOTION_START` plus the time since the background went live, on the hub's clock. The still is the picture
 at `MOTION_START`, so a screen that starts to move starts from the still under it, and all screens agree.

@@ -289,7 +289,7 @@ export class ImportSlides {
     // script the library has no face for with this computer's (rule H).
     // This deck's embedded faces first (B3): a character the subset lacks falls through to the library's face. The font
     // matches come last, in the order of the library's list, which the operator's browser measures with.
-    const fonts = sceneFontFiles([...this.faces.scoped, ...this.run.deps.lib.drawnFonts()], (p) =>
+    const fonts = sceneFontFiles([...this.faces.scoped, ...this.run.deps.lib.fonts.drawnFonts()], (p) =>
       this.run.deps.store.abs(p),
     );
     const system = (await this.run.deps.systemFaces?.ready) ?? [];

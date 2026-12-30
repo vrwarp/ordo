@@ -297,9 +297,10 @@ import { APP_VERSION } from './index.ts';
 // `Presentation.pdf` and `pdfs`, `PlaylistItem.band` and `Playlist.band`. A 0.45.0 tab would strip them when it saves. The
 // events `item.band`, `rehearse` and `rehearse.audience`; an order of sections for the song that is on.
 // 0.46.0 again with schemas.ts split into schemas/ (moved, not changed): each of its files is read here now.
+// 0.46.0 again with live-state's index.ts split into its parts (moved, not changed): the same.
 const RECORDED = {
   version: '0.47.0',
-  digest: 'f4d7e196dc45e3b0accf79bf854408e7ae8c3c5c7350d4973f316117d039e10b',
+  digest: '25befb0b85f56f2748b9df0d25c6c7a393e2672994728a318f86cddfb1a48c3d',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
@@ -308,6 +309,19 @@ const SHARED = [
   'packages/live-state/src/actions.ts',
   'packages/live-state/src/invariants.ts',
   'packages/live-state/src/carry.ts',
+  'packages/live-state/src/countdown.ts',
+  'packages/live-state/src/cues.ts',
+  'packages/live-state/src/goTo.ts',
+  'packages/live-state/src/guards.ts',
+  'packages/live-state/src/items.ts',
+  'packages/live-state/src/music.ts',
+  'packages/live-state/src/optimistic.ts',
+  'packages/live-state/src/reduce.ts',
+  'packages/live-state/src/screen.ts',
+  'packages/live-state/src/sound.ts',
+  'packages/live-state/src/state.ts',
+  'packages/live-state/src/take.ts',
+  'packages/live-state/src/textEdits.ts',
   'packages/domain/src/band.ts',
   'packages/domain/src/bandLive.ts',
   'packages/domain/src/bandRoom.ts',

@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { DEFAULT_LOOKS, type Media } from '@ordo/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
-import { SETTINGS_SCHEMAS } from '../src/library.ts';
+import { SETTINGS_SCHEMAS } from '../src/librarysettings.ts';
 import { affectsContext, CONTEXT_MEDIA_FIELDS, contextMediaIds, forOutputs } from '../src/librarylink.ts';
 import { fixtures } from './fixtures.ts';
 import {

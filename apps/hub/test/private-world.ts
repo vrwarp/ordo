@@ -178,7 +178,7 @@ export async function makeWorld(h: AnyHub): Promise<World> {
       dir: 'fonts',
     },
   );
-  const font = lib.upsertFont({
+  const font = lib.fonts.upsertFont({
     family: fontFamily,
     weight: 400,
     style: 'normal',

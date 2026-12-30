@@ -143,7 +143,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, hub: LibraryApiCtx,
         by: personOf(whoOf(req.principal, req.ip)),
         playlist: { id: copy.playlist.id, rev: copy.playlist.rev, name: copy.playlist.name.slice(0, 500) },
         decks,
-        files: files.filter((h) => !!lib.getFile(h)),
+        files: files.filter((h) => !!lib.files.getFile(h)),
       },
       Math.min(Math.max(startedAt, endedAt), Date.now()),
     );

@@ -22,7 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLiveDb } from '../src/db.ts';
 import { geomRefsIn } from '../src/libproc.ts';
 import { LibraryLink } from '../src/librarylink.ts';
-import { librarySource } from '../src/live.ts';
+import { librarySource } from '../src/livesource.ts';
 import { liveFiles } from '../src/liveproc.ts';
 import { geomFileOf, nameGeoms, storeGeomFiles } from '../src/pptx/geoms.ts';
 import { nativeJob } from '../src/pptx/nativeJob.ts';
@@ -114,8 +114,12 @@ describe('geoms.ts', () => {
     const lib = {
       getFile: (h: string) => (h === 'have' ? { hash: h, bytes: 1, mime: 'x', path: 'p' } : undefined),
     };
-    const r = await storeGeomFiles(store, lib, files, [a.hash, a.hash, b.hash, 'have', 'unknown'], (m) =>
-      warned.push(m),
+    const r = await storeGeomFiles(
+      store,
+      { files: lib },
+      files,
+      [a.hash, a.hash, b.hash, 'have', 'unknown'],
+      (m) => warned.push(m),
     );
     expect(put).toEqual([a.hash]);
     expect(r).toEqual({ written: 1, failed: [b.hash] });
@@ -219,7 +223,7 @@ describe('pptx-native: geometry files', () => {
     expect(new Set([...r1, ...r2]).size).toBe(3);
     for (const s of [s1, s2]) expect(slideBytes(s)).toBeLessThan(16 * 1024);
     for (const ref of new Set([...r1, ...r2])) {
-      const f = hub.lib.getFile(ref!)!;
+      const f = hub.lib.files.getFile(ref!)!;
       expect(f).toMatchObject({ hash: ref, mime: 'application/json' });
       const bytes = readFileSync(hub.store.abs(f.path));
       expect(createHash('sha256').update(bytes).digest('hex')).toBe(ref);
@@ -239,7 +243,7 @@ describe('pptx-native: geometry files', () => {
     for (const n of names) expect(liveFiles(r, undefined).has(n!)).toBe(true);
     expect(r.degraded ?? []).toEqual([]);
     // The same deck again: the same names, no new file.
-    const outlines = () => hub.lib.allFiles().filter((f) => f.mime === 'application/json').length;
+    const outlines = () => hub.lib.files.allFiles().filter((f) => f.mime === 'application/json').length;
     const before = outlines();
     const again = await importDeck(buildDeck({ slides }));
     expect(slidesOf(again.p).flatMap(refsOf)).toEqual([...r1, ...r2]);

@@ -29,7 +29,7 @@ const rows = (id: string): Row[] =>
     .all(id) as Row[];
 
 function inputs() {
-  const fonts = hub!.lib.listFonts().map((f) => ({ family: f.family, file: { hash: f.file.hash } }));
+  const fonts = hub!.lib.fonts.listFonts().map((f) => ({ family: f.family, file: { hash: f.file.hash } }));
   return {
     fonts,
     mediaFile: (id: string) => {
@@ -94,7 +94,7 @@ describe('a picture stored under PRERENDER_VERSION 1 is stale under the raised v
     expect(hub!.lib.prerenderIndex.keySet(p.id)).toEqual([now]);
     expect(rows(p.id).map((r) => r.key)).toEqual([v1, now]);
     expect(rows(p.id)[1]!.sig).not.toBe(sigsBefore[0]);
-    const g = hub!.lib.prerenderIndex.goLive(p.id, (h) => hub!.lib.getFile(h));
+    const g = hub!.lib.prerenderIndex.goLive(p.id, (h) => hub!.lib.files.getFile(h));
     expect(g.keys).toEqual([now]);
     expect(g.rows).toHaveLength(1);
     expect(g.rows[0]).toMatchObject({ key: v1, size: 1920, standby: true });

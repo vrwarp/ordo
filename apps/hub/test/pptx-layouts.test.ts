@@ -115,7 +115,7 @@ describe('a PowerPoint import keeps the file’s layouts and themes', () => {
     expect([...shown].filter((id) => slides.has(id))).toHaveLength(1);
     for (const id of shown) {
       expect(mediaIdsIn(p)).toContain(id);
-      expect(hub.lib.fileReferenced(hub.lib.media.must(id).original.hash)).toBe(true);
+      expect(hub.lib.files.fileReferenced(hub.lib.media.must(id).original.hash)).toBe(true);
     }
     // The import tells of its slides alone.
     expect(p.source!.log ?? '').not.toMatch(/layout/i);

@@ -6,19 +6,19 @@ diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
 @@ -819,14 +819,14 @@
-     const firstStart = this.gens.render < 0;
-     this.gens = { ...gens };
+     const firstStart = this.ports.gens.render < 0;
+     this.ports.gens = { ...gens };
      try {
--      if (render) this.renderPort?.close();
-+      this.renderPort?.close();
-       if (asset) this.assetPort?.close();
+-      if (render) this.ports.render?.close();
++      this.ports.render?.close();
+       if (asset) this.ports.asset?.close();
      } catch {
        /* already closed */
      }
      // B1: apply the message, then check the give-up (the best thing held is known at the check).
-+    this.renderPort = render;
++    this.ports.render = render;
      if (render) {
--      this.renderPort = render;
+-      this.ports.render = render;
        render.onmessage = (ev: MessageEvent<FromRender>) => {
          this.onRender(ev.data);
          this.pictures?.check();

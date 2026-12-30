@@ -1,7 +1,7 @@
 import { dressedSlide, type Presentation, type Slide } from '@ordo/domain';
 import { firstText, slideWithNumber } from '@ordo/domain';
 import { useMemo, useState } from 'react';
-import { useMediaLookup, useVisible } from '../../hooks.ts';
+import { useMediaLookup, useResetScroll, useVisible } from '../../hooks.ts';
 import { flatSlides } from '../../lib/lookPreviews.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -60,6 +60,7 @@ export function PreviewsView({ id, slideId }: { id?: string; slideId?: string })
   const slides = current ? flatSlides(current, { themes, ccliLicense }) : [];
   const sel = slides.find((s) => s.id === slideId) ?? slides[0];
   const currentHasUnsaved = Boolean(current && unsavedItems[`pres:${current.id}`]);
+  const mainScrollRef = useResetScroll<HTMLDivElement>(`${id ?? ''}:${sel?.id ?? ''}`);
   return (
     <div className="split previews-view">
       <div className="side col" style={{ gap: 4 }}>
@@ -92,7 +93,11 @@ export function PreviewsView({ id, slideId }: { id?: string; slideId?: string })
           <span className="muted small">{filter.trim() ? 'Nothing found.' : 'No presentations yet.'}</span>
         )}
       </div>
-      <div className="col previews-main" style={{ minHeight: 0, overflow: 'auto', padding: 16, gap: 12 }}>
+      <div
+        ref={mainScrollRef}
+        className="col previews-main"
+        style={{ minHeight: 0, overflow: 'auto', padding: 16, gap: 12 }}
+      >
         {current ? (
           <>
             {currentHasUnsaved && (

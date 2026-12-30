@@ -27,6 +27,8 @@ type Step = { key: string; section: Section };
 
 const LARGE_TEXT_KEY = 'ordo.compact.largeText';
 const KEEP_AWAKE_KEY = 'ordo.compact.keepAwake';
+/** Remember the reader's chosen tab per presentation across Back from slide previews or the editor. */
+const chosenModeByPres = new Map<string, Mode>();
 
 function readBoolPref(key: string): boolean {
   try {
@@ -68,7 +70,11 @@ export function ViewPage({ id, planId, itemId }: { id: string; planId?: string; 
   const editable = useLibrary((s) => mayEdit(accessTo(s.data, 'presentations', id)));
   const capped = useSession(looksOnly);
   const waiting = useWaiting();
-  const [chosen, setChosen] = useState<Mode>();
+  const [chosen, setChosenState] = useState<Mode | undefined>(() => chosenModeByPres.get(id));
+  const setChosen = (m: Mode) => {
+    chosenModeByPres.set(id, m);
+    setChosenState(m);
+  };
   const [largeText, setLargeText] = useState(() => readBoolPref(LARGE_TEXT_KEY));
   const [showNotes, setShowNotes] = useState(true);
 
@@ -96,10 +102,9 @@ export function ViewPage({ id, planId, itemId }: { id: string; planId?: string; 
     };
   }, []);
 
-  // Reset chosen mode when navigating between different presentations in a plan.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset local mode whenever presentation id changes
+  // Keep each presentation's chosen mode separate when stepping between presentations in a plan.
   useEffect(() => {
-    setChosen(undefined);
+    setChosenState(chosenModeByPres.get(id));
   }, [id]);
 
   const steps = useMemo((): Step[] => {
