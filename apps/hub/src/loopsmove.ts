@@ -12,6 +12,7 @@ import type { Backups } from './backup.ts';
 import { type DB, writeTx } from './db.ts';
 import { errorMessage } from './errors.ts';
 import type { Change, Library } from './library.ts';
+import { repairPhoneBoxes } from './phoneboxes.ts';
 import { moveStageTimers } from './stagetimersmove.ts';
 
 /*
@@ -121,6 +122,8 @@ export class LoopsMove {
   private opts: { known: () => boolean; live: () => string; log: Logger };
   private running = false;
   private stopped = false;
+  /** The boxes were looked at since the start. */
+  private boxes = false;
   constructor(
     lib: Library,
     backups: Pick<Backups, 'run'>,
@@ -141,6 +144,24 @@ export class LoopsMove {
     this.stopped = true;
   }
 
+  /** What is put right in a library that has moved: the stage timers once, words made on a phone at each start. */
+  private setRight(): void {
+    this.stageTimers();
+    if (this.boxes) return;
+    this.boxes = true;
+    try {
+      const decks = repairPhoneBoxes(this.lib, (id, e) =>
+        this.opts.log.warn(
+          { id, err: errorMessage(e) },
+          'the words of a phone could not be given their size',
+        ),
+      );
+      if (decks) this.opts.log.info({ decks }, 'words added on a phone have their size now');
+    } catch (e) {
+      this.opts.log.error({ err: errorMessage(e) }, 'words added on a phone could not be looked at');
+    }
+  }
+
   private stageTimers(): void {
     try {
       const playlists = moveStageTimers(this.lib);
@@ -153,7 +174,7 @@ export class LoopsMove {
   async run(): Promise<void> {
     const ready = () => !this.stopped && this.opts.known() && this.opts.live() !== 'live';
     if (this.running || !ready()) return;
-    if (this.lib.loopsMoved) return this.stageTimers();
+    if (this.lib.loopsMoved) return this.setRight();
     this.running = true;
     try {
       const { file } = await this.backups.run();
@@ -161,7 +182,7 @@ export class LoopsMove {
       if (!ready()) return;
       const n = moveLoops(this.lib);
       this.opts.log.info({ ...n, backup: file }, "the library's loops are in its playlists now");
-      this.stageTimers();
+      this.setRight();
     } catch (e) {
       this.opts.log.error(
         { err: errorMessage(e) },
