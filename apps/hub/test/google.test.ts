@@ -6,13 +6,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { AuthMeRes, PersonRow, SessionRow, ShareTargetRes } from '@ordo/protocol';
 import { GoogleSignin, readFlow, SigninFailure, writeFlow } from '../src/google.ts';
 import { redactUrl } from '../src/log.ts';
-import { sha256 } from '../src/auth.ts';
 import { People } from '../src/people.ts';
 import { addPerson, addTeam, pinIn, placeOf, signIn as signInAgain } from './accounts-helpers.ts';
 import { Browser, type Page } from './browser-helpers.ts';
 import { type Client, sleep, startHub, type TestHub } from './helpers.ts';
 import { refusal, type TwoProcesses, twoProcesses } from './phones-helpers.ts';
 import { PretendGoogle, startPretendGoogle } from './pretend-google.ts';
+import { sha256 } from '../src/secrets.ts';
 
 const OP = 'op.localhost';
 const DECKS = 'decks.localhost';

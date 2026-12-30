@@ -14,7 +14,6 @@ import {
 } from '@ordo/protocol';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { logAccess } from './accesslog.ts';
-import { sha256 } from './auth.ts';
 import {
   boothByKey,
   boothCookie,
@@ -33,6 +32,7 @@ import { googleReturnAddress, ROLE_HOST } from './net.ts';
 import { type LibraryApiCtx, routeFn } from './routeKit.ts';
 import { appFor } from './static.ts';
 import { validate } from './validate.ts';
+import { sha256 } from './secrets.ts';
 
 const LIST = `SELECT b.*, u.name AS by_name FROM booth_computers b LEFT JOIN users u ON u.id = b.created_by`;
 type Listed = BoothRow & { by_name: string | null };

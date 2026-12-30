@@ -9,7 +9,6 @@
  * folder a link names, are told only to who may see them, and a newer version goes into that deck only by someone who may
  * change it (design/34 §6).
  */
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { DEFAULT_THEME, newId, Presentation, type Presentation as PresType } from '@ordo/domain';
 import { mayDecks, type Viewer, worksInBooth } from './access.ts';
 import { nowIso, writeTx } from './db.ts';
@@ -25,6 +24,7 @@ import {
 import type { Library } from './library.ts';
 import { mediaIdsIn } from './liveview.ts';
 import type { MediaService } from './media/service.ts';
+import { digest, isSecret, newSecret } from './secrets.ts';
 
 export const DROPOFF_DAYS_MAX = 30;
 const DROPOFFS_MAX = 30;
@@ -92,7 +92,6 @@ type SubRow = {
   updated_at: string;
 };
 
-const sha256 = (s: string) => createHash('sha256').update(s).digest();
 const ended = () => new HttpError(404, 'dropoff_ended', 'This drop-off link has ended. Ask for a new one.');
 const cleanText = (s: string, max: number, fallback: string) =>
   s
@@ -233,7 +232,7 @@ export class Dropoffs {
       throw badRequest(`At most ${DROPOFFS_MAX} active drop-off links are allowed. Revoke an old one first.`);
     }
     const id = newId();
-    const secret = randomBytes(32).toString('base64url');
+    const secret = newSecret();
     const days = Math.min(DROPOFF_DAYS_MAX, Math.max(1, Math.round(o.days ?? 7)));
     const createdAt = nowIso();
     const expiresAt = this.now() + days * 24 * 60 * 60_000;
@@ -247,7 +246,7 @@ export class Dropoffs {
       )
       .run(
         id,
-        sha256(secret),
+        digest(secret),
         title,
         sponsor.id ?? null,
         sponsorName,
@@ -302,8 +301,7 @@ export class Dropoffs {
       | LinkRow
       | undefined;
     if (!row || row.expires_at <= this.now()) throw ended();
-    const got = sha256(secret);
-    if (got.length !== row.secret_hash.length || !timingSafeEqual(got, row.secret_hash)) throw ended();
+    if (!isSecret(secret, row.secret_hash)) throw ended();
     if (!this.stands(row)) throw ended();
     return { ...this.rowToLink(row), expires: row.expires_at };
   }
@@ -359,13 +357,11 @@ export class Dropoffs {
 
     // Bridge B3: if a valid receipt is supplied for an existing submission on this link, create a proposed revision.
     if (input.receipt) {
-      const receiptHash = sha256(input.receipt);
+      const { receipt } = input;
       const existing = this.lib.db
         .prepare(`SELECT * FROM guest_submissions WHERE dropoff_id = ?`)
         .all(link.id) as SubRow[];
-      const match = existing.find(
-        (r) => r.receipt_hash.length === receiptHash.length && timingSafeEqual(r.receipt_hash, receiptHash),
-      );
+      const match = existing.find((r) => isSecret(receipt, r.receipt_hash));
       if (!match) throw new HttpError(404, 'receipt_not_found', 'Submission receipt not found.');
       const nextRev = match.rev + 1;
       this.lib.db
@@ -396,14 +392,14 @@ export class Dropoffs {
     }
 
     const id = newId();
-    const receipt = randomBytes(32).toString('base64url');
+    const receipt = newSecret();
     this.lib.db
       .prepare(
         `INSERT INTO guest_submissions
           (id, dropoff_id, receipt_hash, guest_name, deck_title, deck_json, slide_count, rev, status, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'pending', ?, ?)`,
       )
-      .run(id, link.id, sha256(receipt), guestName, deckTitle, JSON.stringify(validated), slideCount, ts, ts);
+      .run(id, link.id, digest(receipt), guestName, deckTitle, JSON.stringify(validated), slideCount, ts, ts);
     keepPictures(id);
     const created = this.lib.db.prepare(`SELECT * FROM guest_submissions WHERE id = ?`).get(id) as SubRow;
     return { submission: this.rowToSummary(created), receipt };

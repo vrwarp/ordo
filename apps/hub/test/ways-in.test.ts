@@ -11,7 +11,7 @@ import type { AuthMeRes, BoothComputerRow, SessionRow } from '@ordo/protocol';
 import Database from 'better-sqlite3';
 import pino from 'pino';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { Auth, sha256 } from '../src/auth.ts';
+import { Auth } from '../src/auth.ts';
 import { restoreBackup } from '../src/backup.ts';
 import { networkOf } from '../src/net.ts';
 import { People } from '../src/people.ts';
@@ -39,6 +39,7 @@ import {
 } from './helpers.ts';
 import { refusal, type TwoProcesses } from './phones-helpers.ts';
 import { PretendGoogle } from './pretend-google.ts';
+import { sha256 } from '../src/secrets.ts';
 
 const PROXY = { trustedProxies: ['127.0.0.1/32'] };
 const OUTSIDE = '203.0.113.12';
