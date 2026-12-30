@@ -235,7 +235,7 @@ export const SUBSET: readonly { deck: string; slides: readonly number[]; covers:
   {
     deck: 'j-omega--Libraries--Songs--In Christ Alone',
     slides: [1, 6],
-    covers: 'a slide colour without alpha is opaque',
+    covers: 'a slide colour without alpha is see-through',
   },
   {
     deck: 'j-omega--Libraries--Songs--Whom Shall I Fear God Of Angel Armies',

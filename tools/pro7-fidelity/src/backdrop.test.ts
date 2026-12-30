@@ -1,6 +1,13 @@
 import type { Slide } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
-import { checkBackdrop, clearSquares, plainColour, splitBackdrop } from './backdrop.ts';
+import {
+  acceptSeeThrough,
+  checkBackdrop,
+  clearSquares,
+  colourWithoutAlpha,
+  plainColour,
+  splitBackdrop,
+} from './backdrop.ts';
 import type { RgbaImage } from './types.ts';
 
 const COLS = 120;
@@ -53,6 +60,29 @@ describe('backdrop', () => {
     const wrong = checkBackdrop(squares, j, [0, 0, 0]);
     expect(wrong).toMatchObject({ verdict: 'mismatch', ref: [100, 50, 25], cand: [0, 0, 0] });
     expect(checkBackdrop(squares.slice(0, 5), j, [0, 0, 0]).verdict).toBe('covered');
+  });
+  it('accepts only a colour stored without an alpha that the JPEG has solid', () => {
+    const white = { drawsBackgroundColor: true, backgroundColor: { red: 1, green: 1, blue: 1 } };
+    expect(colourWithoutAlpha(white)).toEqual([255, 255, 255]);
+    expect(colourWithoutAlpha({ ...white, drawsBackgroundColor: false })).toBeUndefined();
+    expect(
+      colourWithoutAlpha({ ...white, backgroundColor: { ...white.backgroundColor, alpha: 1 } }),
+    ).toBeUndefined();
+    const squares = clearSquares(clear());
+    const j = jpeg(() => [255, 255, 255]);
+    const none = checkBackdrop(squares, j, [0, 0, 0]);
+    const verdict = (backdrop: Slide | undefined, solid: [number, number, number] | undefined, on = j) =>
+      acceptSeeThrough(none, backdrop, solid, squares, on).verdict;
+    expect(verdict(undefined, [255, 255, 255])).toBe('seeThrough');
+    expect(verdict(undefined, undefined)).toBe('mismatch');
+    expect(verdict(slide, [255, 255, 255])).toBe('mismatch');
+    expect(
+      verdict(
+        undefined,
+        [255, 255, 255],
+        jpeg(() => [90, 0, 0]),
+      ),
+    ).toBe('mismatch');
   });
   it('compares a drawn backdrop square by square', () => {
     const grad = clear();

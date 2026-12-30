@@ -217,6 +217,31 @@ describe('ProPresenter Configuration', () => {
     });
   });
 
+  it('gives a stage look the colour of its layout, and black under one that is see-through', () => {
+    const floor = (slide: Msg) =>
+      read({
+        Stage: enc('rv.data.Stage.Document', {
+          layouts: [
+            {
+              uuid: id('L1'),
+              name: 'S',
+              slide: { elements: [box(0, 0, 500, 100, { clockText: {} })], ...slide },
+            },
+          ],
+        }),
+      }).config!.stageLooks[0]!.clearColor;
+    const color = { red: 1, green: 1, blue: 1 };
+    const black = { r: 0, g: 0, b: 0, a: 1 };
+    expect(floor({ backgroundColor: { ...color, alpha: 1 } })).toEqual(black);
+    expect(floor({ drawsBackgroundColor: true, backgroundColor: color })).toEqual(black);
+    expect(floor({ drawsBackgroundColor: true, backgroundColor: { ...color, alpha: 1 } })).toEqual({
+      r: 255,
+      g: 255,
+      b: 255,
+      a: 1,
+    });
+  });
+
   it('takes plain messages and the CCLI number, and reports a broken file', () => {
     const r = read({
       Messages: enc('rv.data.MessageDocument', {

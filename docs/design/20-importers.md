@@ -92,9 +92,14 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     words in its own style, or nothing when it has none; a link is followed one step, so links in a circle
     end. Single line, one word per line and one character per line, as transforms of a box or a link, are applied to
     the words.
-  - **Missing values.** proto3 writes no zeros: a color without an alpha is clear, except a backdrop's
-    (a slide's or the presentation's), which is opaque; an element without an opacity is invisible
-    when the document says ProPresenter wrote it, else opaque.
+  - **Missing values.** proto3 writes no zeros: a color without an alpha is clear, a backdrop's (a slide's or
+    the presentation's) too, so what was running shows behind such a slide; an element without an opacity is
+    invisible when the document says ProPresenter wrote it, else opaque. For a backdrop this is inferred, not seen:
+    138 of the 139 reference slides with a color of their own write its alpha, and the one without ("In Christ Alone"
+    slide 1: white, with white words outlined in black over a video) can only be meant to be see-through. But
+    ProPresenter's JPEG export of that slide is solid white (its PNG export leaves out every background color, so
+    it says nothing). A backdrop with no color at all is black, and a stage layout whose color is see-through has
+    the black of ordo's own stage look.
 - Fonts of an import: `Pro7ImportResult.fonts` lists the families the text asks for (after the names are read)
   with the names the files use, the number of text boxes and of presentations, the 200 most used.
   `mergePro7Fonts` adds up the lists of a library read in batches. The importer does not know the library's

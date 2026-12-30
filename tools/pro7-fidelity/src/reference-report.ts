@@ -1,5 +1,6 @@
 /** The reference mode's report: every slide of the corpus is in one of its counts. */
 import { ACCEPTED, type AcceptedReason } from './accepted.ts';
+import type { BackdropCheck } from './backdrop.ts';
 import { EXCLUSION_REASONS, MASK_REASONS } from './classify.ts';
 import { buildFeatureClusters } from './diagnostics.ts';
 import type { ReferenceDeckResult, SlideOutcome } from './reference-deck.ts';
@@ -43,7 +44,7 @@ export type ReferenceSummary = SummaryReport & {
     excluded: Record<string, number>;
     /** Scored slides with something masked, by reason. */
     masked: Record<string, number>;
-    backdrop: { match: number; mismatch: number; covered: number };
+    backdrop: Record<BackdropCheck['verdict'], number>;
   };
   /** What the import should have said about fonts, and in how many decks it did not. */
   fontProblems: { problem: string; decks: number }[];
@@ -58,7 +59,7 @@ export function summarize(
   const decks: DeckScore[] = [];
   const excluded = Object.fromEntries(EXCLUSION_REASONS.map((r) => [r, 0]));
   const masked = Object.fromEntries(MASK_REASONS.map((r) => [r, 0]));
-  const backdrop = { match: 0, mismatch: 0, covered: 0 };
+  const backdrop = { match: 0, mismatch: 0, covered: 0, seeThrough: 0 };
   let unsampled = 0;
   let notAsked = 0;
   for (const r of results) {
@@ -263,7 +264,7 @@ export function referenceReport(
   out.push(
     '## Backdrop colour against the JPEG',
     '',
-    `${c.backdrop.match} match, ${c.backdrop.mismatch} do not, ${c.backdrop.covered} cannot be checked (nothing of the backdrop shows).`,
+    `${c.backdrop.match} match, ${c.backdrop.mismatch} do not, ${c.backdrop.covered} cannot be checked (nothing of the backdrop shows), ${c.backdrop.seeThrough} see-through on purpose.`,
     '',
   );
   const bad = results.flatMap((r) =>

@@ -300,6 +300,10 @@ function readLayout(l: Msg, timers: Map<string, boolean>, log: ImportLogEntry[])
     const b = boxes.get(k);
     if (b) style[k] = b;
   }
+  // A screen's floor is never see-through: a layout with a clear colour has ordo's own under it.
+  const back = slide.drawsBackgroundColor
+    ? backdropColorOf(slide.backgroundColor as Msg | undefined)
+    : undefined;
   // The stage timer takes the elapsed time's box, and a countdown's where there is none.
   const timerColors = colors.get(boxes.has('elapsed') ? 'elapsed' : 'countdown');
   return {
@@ -324,9 +328,7 @@ function readLayout(l: Msg, timers: Map<string, boolean>, log: ImportLogEntry[])
         style,
       },
     },
-    clearColor: slide.drawsBackgroundColor
-      ? backdropColorOf(slide.backgroundColor as Msg | undefined)
-      : LOOK_STAGE.clearColor,
+    clearColor: back && back.a > 0 ? back : LOOK_STAGE.clearColor,
   };
 }
 

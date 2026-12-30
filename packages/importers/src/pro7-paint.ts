@@ -12,11 +12,12 @@ export function colorOf(c: Msg | undefined): Rgba | undefined {
   return { r: ch(c.red), g: ch(c.green), b: ch(c.blue), a: unit(c.alpha) };
 }
 
-/** A backdrop's colour (a slide's own or the presentation's): the one kind that is opaque without an `alpha`. */
+/**
+ * A backdrop's colour (a slide's own, the presentation's or a stage layout's): see-through without an `alpha`, as any
+ * other, and black where there is no colour at all. That it is see-through is inferred (design/20 "Missing values").
+ */
 export function backdropColorOf(c: Msg | undefined): Rgba {
-  const color = colorOf(c);
-  if (!color) return BLACK;
-  return typeof c?.alpha === 'number' ? color : { ...color, a: 1 };
+  return colorOf(c) ?? BLACK;
 }
 
 /**

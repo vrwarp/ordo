@@ -5,10 +5,12 @@ import type { Slide } from '@ordo/domain';
 import { importPro7, pro7UrlPath } from '@ordo/importers';
 import { type AcceptedReason, acceptedFacts, acceptedReasons } from './accepted.ts';
 import {
+  acceptSeeThrough,
   type BackdropCheck,
   BACKDROP_STEP,
   checkBackdrop,
   clearSquares,
+  colourWithoutAlpha,
   plainColour,
   splitBackdrop,
 } from './backdrop.ts';
@@ -250,10 +252,12 @@ export async function scoreReferenceDeck(
       if (jpeg.width !== 1920 || jpeg.height !== 1080)
         throw new Error(`slide ${n}: the JPEG is ${jpeg.width}×${jpeg.height}`);
       const colour = plainColour(split.backdrop);
-      const backdrop = checkBackdrop(
+      const backdrop = acceptSeeThrough(
+        checkBackdrop(squares, jpeg.rgb, colour ?? decodePng((await page.render(split.backdrop!)).png)),
+        split.backdrop,
+        colourWithoutAlpha(source.baseSlide),
         squares,
         jpeg.rgb,
-        colour ?? decodePng((await page.render(split.backdrop!)).png),
       );
 
       let ground: RgbaImage | undefined;
