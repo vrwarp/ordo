@@ -5,7 +5,6 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { OPEN_BODY_LIMIT, setGuestCookie } from './booth.ts';
 import { badRequest, notFound } from './errors.ts';
-import { Casting } from './casting.ts';
 import { sendBytes, sendStored } from './send.ts';
 import { validate } from './validate.ts';
 import type { LibraryKit } from './libraryKit.ts';
@@ -16,7 +15,7 @@ export function registerCastRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
   const { lib } = hub;
   const route = routeFn(app, { paced: true });
   const { deckOf } = kit;
-  const casting = new Casting(lib);
+  const { casting } = kit.doors;
 
   // `/casting` is the laptop's side; `/cast` the TV's, which anyone may ask (proxy.ts OPEN_GROUP).
   const CAST_COOKIE = 'ordo_cast';

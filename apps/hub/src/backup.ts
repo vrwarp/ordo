@@ -381,7 +381,7 @@ function boothsNow(was: Here | undefined, now: Here | undefined): Map<string, nu
 }
 
 /**
- * Whatever lets someone in and was ended since the backup would work again: links to decks (ADR 0022), and people's
+ * Whatever lets someone in and was ended since the backup would work again: links to decks and drop-off links (ADR 0022), and people's
  * sessions, one-time sign-in links, invitations and joins on their way (design/34 §7). All of the backup's are ended
  * instead: people sign in again with Google. The booth computers and the PINs stay, or nobody could open the booth; but a
  * computer that was retired since stays so, and one that asks for the PIN now goes on asking (`now`: the library that is
@@ -397,6 +397,13 @@ function endRestoredLinks(file: string, now: Here | undefined, print: (s: string
     const links = end('deck_links');
     end('link_makers');
     if (links) print(`ended ${links} ${links === 1 ? 'link' : 'links'} to decks: create new ones in Decks`);
+    // Ended, not deleted: what guests sent by them and nobody has looked at stays.
+    const dropoffs = has.get('dropoff_links')
+      ? db.prepare(`UPDATE dropoff_links SET expires_at = @at WHERE expires_at > @at`).run({ at: Date.now() })
+          .changes
+      : 0;
+    if (dropoffs)
+      print(`ended ${dropoffs} drop-off ${dropoffs === 1 ? 'link' : 'links'}: create new ones in Decks`);
     const sessions = end('user_sessions');
     if (sessions)
       print(

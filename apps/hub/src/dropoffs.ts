@@ -11,7 +11,7 @@
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { DEFAULT_THEME, newId, Presentation, type Presentation as PresType } from '@ordo/domain';
-import type { Viewer } from './access.ts';
+import { mayDecks, type Viewer, worksInBooth } from './access.ts';
 import { nowIso, writeTx } from './db.ts';
 import { checkNames } from './enforce.ts';
 import { badRequest, conflict, HttpError, notFound } from './errors.ts';
@@ -216,7 +216,7 @@ export class Dropoffs {
     const rows = this.lib.db
       .prepare(`SELECT * FROM dropoff_links WHERE expires_at > ? ORDER BY created_at DESC, rowid DESC`)
       .all(this.now()) as LinkRow[];
-    return rows.map((r) => this.rowToLink(r, v));
+    return rows.filter((r) => this.stands(r)).map((r) => this.rowToLink(r, v));
   }
 
   createLink(
@@ -260,13 +260,40 @@ export class Dropoffs {
     return { ...this.rowToLink(row), secret };
   }
 
-  revokeLink(id: string): void {
+  /** Ends links; what came by them stays until somebody has looked at it. How many there were. */
+  private end(where: string, ...args: string[]): number {
     const now = this.now();
-    const r = this.lib.db
-      .prepare(`UPDATE dropoff_links SET expires_at = ? WHERE id = ? AND expires_at > ?`)
-      .run(now, id, now);
-    if (!r.changes) throw notFound('Drop-off link not found.');
+    const { changes } = this.lib.db
+      .prepare(`UPDATE dropoff_links SET expires_at = ? WHERE expires_at > ? AND ${where}`)
+      .run(now, now, ...args);
     this.pruneExpired();
+    return changes;
+  }
+
+  revokeLink(id: string): void {
+    if (!this.end('id = ?', id)) throw notFound('Drop-off link not found.');
+  }
+
+  /** The edit PIN changed: the links it made end. With accounts, a person's own do not: they follow the person. */
+  endOfPins(): void {
+    this.end(this.lib.access.on ? 'sponsor_id IS NULL' : '1');
+  }
+
+  /** Someone was signed out everywhere, suspended or removed. */
+  endOf(person: string): void {
+    this.end('sponsor_id = ?', person);
+  }
+
+  /**
+   * A link stands as long as whoever made it could make one now (in Decks, or as somebody who works in Booth), asked at
+   * each use as for a link to a deck (`Sharing.stands`).
+   */
+  private stands(r: LinkRow): boolean {
+    if (!r.sponsor_id || !this.lib.access.on) return true;
+    const v = this.lib.access.person(r.sponsor_id);
+    if (v && (mayDecks(v) || worksInBooth(v))) return true;
+    this.end('id = ?', r.id);
+    return false;
   }
 
   open(id: string, secret: string | undefined): DropoffLink & { expires: number } {
@@ -277,6 +304,7 @@ export class Dropoffs {
     if (!row || row.expires_at <= this.now()) throw ended();
     const got = sha256(secret);
     if (got.length !== row.secret_hash.length || !timingSafeEqual(got, row.secret_hash)) throw ended();
+    if (!this.stands(row)) throw ended();
     return { ...this.rowToLink(row), expires: row.expires_at };
   }
 

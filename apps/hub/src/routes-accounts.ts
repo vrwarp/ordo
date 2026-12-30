@@ -57,6 +57,7 @@ import {
   SigninFailure,
   writeFlow,
 } from './google.ts';
+import { guestDoorsOf } from './guestdoors.ts';
 import type { Change } from './library.ts';
 import { networkOf } from './net.ts';
 import {
@@ -74,8 +75,6 @@ import {
 } from './people.ts';
 import { Places } from './places.ts';
 import { type LibraryApiCtx, routeFn } from './routeKit.ts';
-import { pairingOf } from './pairing.ts';
-import { Sharing } from './sharing.ts';
 import { Trash } from './trash.ts';
 import { validate } from './validate.ts';
 
@@ -135,8 +134,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   const { cfg, lib, auth, log } = ctx;
   const route = routeFn(app, { paced: true });
   const people = new People(lib.db, cfg.accounts, lib.access);
-  const sharing = new Sharing(lib);
-  const pairing = pairingOf(lib, sharing);
+  const doors = guestDoorsOf(lib);
   const trash = new Trash(ctx);
   const google = cfg.accounts.google && new GoogleSignin(cfg, cfg.accounts.google);
   const wrong = new WrongSecrets();
@@ -417,10 +415,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
   /** What a change to someone does to what they have open. */
   const tell = (c: PersonChanged) => {
     const { id } = c.person;
-    if (c.out) {
-      sharing.endLinksOf(id);
-      pairing.endOf(id);
-    }
+    if (c.out) doors.endOf(id);
     if (c.renamed) lib.access.bump();
     if (c.ended) lib.accessChanged({ end: { people: [id] } });
     else if (c.reload) lib.accessChanged({ reload: [id] });
@@ -456,9 +451,8 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
       (p) => p.name,
       () => {
         const p = people.remove(id);
-        sharing.endLinksOf(id);
+        doors.endOf(id);
         lib.band.personGone(id);
-        pairing.endOf(id);
         return p;
       },
     );
@@ -634,7 +628,10 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
       () => (others ? 'everywhere else' : 'everywhere'),
       () => people.endSessions(p.id, others ? { keep: p.sessionId } : {}),
     );
-    if (!others) forgetSession(req, reply);
+    if (!others) {
+      doors.endOf(p.id);
+      forgetSession(req, reply);
+    }
     ended(ids);
     return reply.code(204).send();
   });
@@ -667,6 +664,7 @@ export function registerAccountRoutes(app: FastifyInstance, ctx: LibraryApiCtx):
         const { id, session } = params(req);
         const about = () => `${people.person(id!).name}: ${one ? 'one device' : 'everywhere'}`;
         ended(change(req, 'signed_out', about, () => people.endSessions(id!, one ? { id: session! } : {})));
+        if (!one) doors.endOf(id!);
         return reply.code(204).send();
       },
     );

@@ -17,7 +17,7 @@ const PinsBody = z
 export function registerLibraryBasics(app: FastifyInstance, hub: LibraryApiCtx, kit: LibraryKit): void {
   const { lib, auth, cfg } = hub;
   const route = routeFn(app, { paced: true });
-  const { sharing, pairing } = kit;
+  const { doors } = kit;
 
   route(
     'POST',
@@ -44,9 +44,7 @@ export function registerLibraryBasics(app: FastifyInstance, hub: LibraryApiCtx, 
     if (b.operatePin) await auth.changePin('operate', b.operatePin, keep);
     if (b.editPin) {
       await auth.changePin('edit', b.editPin, keep);
-      // As it ends every phone: links to a deck are doors the edit PIN opened (ADR 0022).
-      sharing.endAllLinks();
-      pairing.endOfPins();
+      doors.endOfPins();
     }
     const about = [b.operatePin && 'booth PIN', b.editPin && 'edit PIN'].filter(Boolean).join(' and ');
     if (about) logLater(auth, cfg, { by: req.principal, what: 'pin_changed', about, ip: req.ip });

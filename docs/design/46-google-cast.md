@@ -169,7 +169,8 @@ What the TV reads: `GET /cast/:id/slides/:slide?rev=`, `/fonts?rev=`, `/pictures
 of the deck its show has when it asks for the pass; the TV reads that one and newer ones, no older. The slides are cleaned by the
 code that cleans a shared deck.
 
-A pass ends with the show, with the hub, or after 12 hours in which the laptop did nothing with it. A TV that says the hub does not know its
+A pass ends with the show, with the hub, after 12 hours in which the laptop did nothing with it, or with whoever began the show
+(a new edit PIN, or their sign-out everywhere: design/34 §6). A TV that says the hub does not know its
 pass makes the laptop ask for a new one and send its pictures again: this is how a show gets over a restart of the hub.
 
 **This gives the TV more than the first version did**: the words of all slides of the deck, where it had pictures of those shown.

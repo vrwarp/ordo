@@ -2,14 +2,13 @@
 import { HEADER_CHANGE, type HubCapabilities } from '@ordo/protocol';
 import type { FastifyRequest } from 'fastify';
 import { browserFontsOn } from './config.ts';
+import { guestDoorsOf } from './guestdoors.ts';
 import { notFound } from './errors.ts';
-import { pairingOf } from './pairing.ts';
 import { TakenChanges, type TakenKind } from './takenchanges.ts';
 import { Trash } from './trash.ts';
 import type { OwnedKind } from './access.ts';
 import { Drafts } from './drafts.ts';
 import { savedByOf } from './revisions.ts';
-import { Sharing } from './sharing.ts';
 import { movingOn } from './pptx/shared.ts';
 import { appOf, params, roomFor, type LibraryApiCtx } from './routeKit.ts';
 
@@ -76,8 +75,8 @@ export function libraryKit(hub: LibraryApiCtx) {
     !!changeOf(req) && trash.back(req, kind, id);
   const drafts = new Drafts(lib);
   drafts.prune();
-  const sharing = new Sharing(lib);
-  const pairing = pairingOf(lib, sharing);
+  const doors = guestDoorsOf(lib);
+  const { sharing, pairing } = doors;
   const trash = new Trash(hub);
   /** Of a list, what whoever asks may see in the app they ask from (design/34 §6). */
   const mine = <T extends { id: string }>(req: FastifyRequest, kind: OwnedKind, all: T[]): T[] => {
@@ -126,6 +125,7 @@ export function libraryKit(hub: LibraryApiCtx) {
     atLeast,
     fromTrash,
     drafts,
+    doors,
     sharing,
     pairing,
     trash,
