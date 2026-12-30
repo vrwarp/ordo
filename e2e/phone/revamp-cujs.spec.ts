@@ -243,6 +243,14 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
     await expect(p.locator('[data-deck-slide]')).toHaveCount(3);
     await p.getByRole('button', { name: 'Save', exact: true }).tap();
     await expect(p.getByText('Your changes are in the deck.')).toBeVisible();
+    // The new slide's words have a box of the slide's size (1920×1080), not a fraction of one.
+    const boxes = async (id: string): Promise<{ w: number; h: number }[]> => {
+      const deck = await (await api.get(`presentations/${id}`)).json();
+      return deck.sections
+        .flatMap((s: { slides: { objects: { box: { w: number; h: number } }[] }[] }) => s.slides)
+        .map((s: { objects: { box: { w: number; h: number } }[] }) => s.objects[0]!.box);
+    };
+    expect((await boxes(sermon.id)).at(-1)!.w).toBeGreaterThan(960);
 
     // --- CUJ R1 & R2: Library Filters + "+ New song" Quick-Paste + Focused Words Editor Wrap Meter ---
     await p.goto(`${url}#/library`);
@@ -258,6 +266,11 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
     await p.getByRole('button', { name: 'Create & edit words', exact: true }).tap();
     await expect(p.locator('[data-words-page]')).toBeVisible();
     await expect(p.locator('[data-wrap-meter]')).toBeVisible();
+    const pasted = (await (await api.get('presentations')).json()).find(
+      (x: { title: string }) => x.title === 'Great Is Thy Faithfulness',
+    );
+    expect(pasted.meta.author).toBe('Thomas Chisholm');
+    for (const b of await boxes(pasted.id)) expect(b.w).toBeGreaterThan(960);
 
     // --- CUJ M5 / R4: Visual 3-Col Media Grid + Camera Roll Upload ---
     await p.goto(`${url}#/library/media`);

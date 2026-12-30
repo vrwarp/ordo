@@ -1,17 +1,17 @@
 import { api } from '@ordo/client';
 import {
-  DEFAULT_LYRIC_STYLE,
   type LoopItem,
   newId,
   type Playlist,
   type PlaylistOp,
   type Presentation,
-  type Section,
   type Slide,
 } from '@ordo/domain';
 import { useRef, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
+import { defaultTheme } from '../../lib/defaultTheme.ts';
+import { pastedSong } from '../../lib/pastedSong.ts';
 import { venueToday } from '../../lib/planWords.ts';
 import { uploadMedia } from '../../services/upload.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -109,63 +109,13 @@ export function NewPlanSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Parse pasted lyrics (title + optional author + labeled or blank-line stanzas) into 2-line livestream-safe slides. */
-function parsePastedSong(raw: string): { title: string; author?: string; sections: Section[] } {
-  const blocks = raw
-    .replace(/\r\n/g, '\n')
-    .split(/\n{2,}/)
-    .map((b) =>
-      b
-        .split('\n')
-        .map((l) => l.trim())
-        .filter(Boolean),
-    )
-    .filter((b) => b.length > 0);
-  const first = blocks[0] ?? ['Untitled song'];
-  const headerIsMeta =
-    blocks.length > 1 &&
-    first.length <= 2 &&
-    !/^(verse|chorus|bridge|pre-?chorus|tag|outro|intro)\b/i.test(first[0]!);
-  const title = headerIsMeta ? first[0]! : 'Untitled song';
-  const author = headerIsMeta && first.length === 2 ? first[1] : undefined;
-  const stanzaBlocks = headerIsMeta ? blocks.slice(1) : blocks;
-  const sections: Section[] = stanzaBlocks.map((lines, idx) => {
-    const firstLine = lines[0] ?? '';
-    const isLabel = /^(verse|chorus|bridge|pre-?chorus|tag|outro|intro)\b/i.test(firstLine);
-    const label = isLabel ? firstLine : `Verse ${idx + 1}`;
-    const short = label.replace(
-      /^([A-Za-z])[a-z]*\s*(\d*).*/,
-      (_, c: string, n: string) => `${c.toUpperCase()}${n}`,
-    );
-    const body = isLabel ? lines.slice(1) : lines;
-    const slides: Slide[] = [];
-    for (let i = 0; i < Math.max(1, body.length); i += 2) {
-      const text = body.slice(i, i + 2).join('\n');
-      slides.push({
-        id: newId(),
-        notes: '',
-        objects: [
-          {
-            id: newId(),
-            type: 'text',
-            box: { x: 0.08, y: 0.25, w: 0.84, h: 0.5, rotation: 0 },
-            text,
-            style: { ...DEFAULT_LYRIC_STYLE },
-            opacity: 1,
-          },
-        ],
-      });
-    }
-    return { id: newId(), label, short, slides };
-  });
-  return { title, author, sections };
-}
-
 /**
  * Create a new song from pasted lyrics (SongSelect, Notes, WhatsApp) directly from phone Library.
- * Auto-splits into 2-line livestream-safe slides via POST /presentations (cap: 'light'), then opens Words Editor.
+ * Splits them into slides as the computer does (lib/pastedSong.ts), via POST /presentations (cap: 'light'), then opens Words Editor.
  */
 export function NewSongSheet({ onClose }: { onClose: () => void }) {
+  const general = useLibrary((s) => s.data.settings.general);
+  const themes = useLibrary((s) => s.data.themes);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -174,15 +124,12 @@ export function NewSongSheet({ onClose }: { onClose: () => void }) {
     if (!trimmed) return;
     setBusy(true);
     try {
-      const parsed = parsePastedSong(trimmed);
       const created = await api<Presentation>('/presentations', {
         method: 'POST',
-        json: {
-          title: parsed.title,
-          kind: 'song',
-          meta: parsed.author ? { author: parsed.author } : {},
-          sections: parsed.sections,
-        },
+        json: pastedSong(trimmed, {
+          theme: defaultTheme(themes, general),
+          linesPerSlide: general.defaultLinesPerSlide || 2,
+        }),
       });
       toast(`Created “${created.title}”.`, 'ok');
       onClose();
