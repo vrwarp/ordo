@@ -57,6 +57,7 @@ export const COMPACT_FORBIDDEN: readonly string[] = [
   'views/editor/EditorView.tsx',
   'views/editor/SlideCanvas.tsx',
   'views/editor/canvas/',
+  'views/editor/page/',
   'views/editor/FloatingContextBar.tsx',
   'konva',
   'react-konva',

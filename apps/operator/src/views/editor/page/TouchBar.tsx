@@ -1,0 +1,237 @@
+import type { Presentation, Slide, Theme, SlideObject } from '@ordo/domain';
+import type { Dispatch, MouseEvent, ReactNode, RefObject, SetStateAction } from 'react';
+import { fmtShortcut } from '../../../components/ContextMenu.tsx';
+import { Icon } from '../../../components/Icons.tsx';
+import { Menu } from '../../../components/Menu.tsx';
+import type { AppMode } from '../../../components/appMode.ts';
+import { PeopleHere } from '../DeckTools.tsx';
+import { copySelection, cutSelection, ungroupSelection, groupSelection } from '../actions.ts';
+import { change, type EditorState, redo, save, undo } from '../editorStore.ts';
+import { newShape, newText, type ZOrder } from '../ops.ts';
+import { CommentsButton } from '../CommentsPanel.tsx';
+import type { Closed } from '../deckAccess.ts';
+import type { EditorTools } from '../editorTools.ts';
+import { InsertReason } from '../InsertIsland.tsx';
+import type { InsertKindId } from '../insertKinds.ts';
+import { OPEN_CANVAS } from './editorUi.ts';
+
+/** The editor's top bar under a finger: one row, with menus. */
+export function TouchBar({
+  add,
+  addBtn,
+  app,
+  canGroup,
+  closed,
+  comments,
+  deckLocked,
+  duplicate,
+  ed,
+  grouped,
+  insertPanel,
+  insertWhy,
+  modeSwitch,
+  obj,
+  onBackToLibraryClick,
+  p,
+  pasteFromUi,
+  readOnly,
+  remove,
+  saveWord,
+  scriptStudio,
+  setComments,
+  setFinding,
+  setImagePick,
+  setInsertPanel,
+  setRevisions,
+  setVideoPick,
+  slide,
+  theme,
+  tools,
+  z,
+}: {
+  add: (o: SlideObject) => void;
+  addBtn: RefObject<HTMLButtonElement | null>;
+  app: AppMode;
+  canGroup: boolean;
+  closed: Closed | undefined;
+  comments: boolean;
+  deckLocked: boolean;
+  duplicate: () => void;
+  ed: EditorState;
+  grouped: boolean;
+  insertPanel: { initial?: InsertKindId } | undefined;
+  insertWhy: string | undefined;
+  modeSwitch: ReactNode;
+  obj: SlideObject | undefined;
+  onBackToLibraryClick: (e: MouseEvent<HTMLAnchorElement>) => void;
+  p: Presentation;
+  pasteFromUi: (plainOnly?: boolean) => Promise<void>;
+  readOnly: boolean;
+  remove: () => void;
+  saveWord: string;
+  scriptStudio: boolean;
+  setComments: Dispatch<SetStateAction<boolean>>;
+  setFinding: Dispatch<SetStateAction<boolean>>;
+  setImagePick: Dispatch<SetStateAction<boolean>>;
+  setInsertPanel: Dispatch<SetStateAction<{ initial?: InsertKindId } | undefined>>;
+  setRevisions: Dispatch<SetStateAction<boolean>>;
+  setVideoPick: Dispatch<SetStateAction<boolean>>;
+  slide: Slide | undefined;
+  theme: Theme;
+  tools: EditorTools;
+  z: (to: ZOrder) => void;
+}) {
+  return (
+    <div className="toolbar ed-toolbar-touch">
+      <a className="btn small ghost" href="#/library" onClick={onBackToLibraryClick}>
+        <Icon name="chevronLeft" size={13} /> {app.decks ? 'Decks' : 'Library'}
+      </a>
+      {app.decks ? (
+        <input
+          aria-label="Deck title"
+          className="ed-title"
+          value={p.title}
+          disabled={deckLocked}
+          onChange={(e) => change((q) => ({ ...q, title: e.target.value }), 'pres:title')}
+        />
+      ) : (
+        <b className="ellipsis ed-title">{p.title}</b>
+      )}
+      {app.decks && <PeopleHere />}
+      {(!app.decks || scriptStudio) && modeSwitch}
+      <button
+        type="button"
+        className={!app.decks && (ed.dirty || ed.saving) ? 'primary' : 'ed-saved-pill'}
+        aria-label={saveWord}
+        disabled={deckLocked || !ed.dirty || ed.saving}
+        onClick={() => void save()}
+        title={fmtShortcut('S')}
+      >
+        {saveWord}
+      </button>
+      <button
+        type="button"
+        aria-label="Undo"
+        disabled={readOnly || !ed.canUndo}
+        onClick={() => undo()}
+        title={`Undo (${fmtShortcut('Z')})`}
+      >
+        <Icon name="undo" size={16} />
+      </button>
+      <button
+        type="button"
+        aria-label="Redo"
+        disabled={readOnly || !ed.canRedo}
+        onClick={() => redo()}
+        title={`Redo (${fmtShortcut('Y')})`}
+      >
+        <Icon name="redo" size={16} />
+      </button>
+      {tools.insert ? (
+        <>
+          <button
+            ref={addBtn}
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={!!insertPanel}
+            className={insertPanel ? 'on' : ''}
+            disabled={!!insertWhy}
+            title={insertWhy}
+            onClick={() => setInsertPanel((v) => (v ? undefined : {}))}
+          >
+            Add
+            <Icon name="chevronDown" size={12} />
+          </button>
+          <InsertReason why={insertWhy} />
+        </>
+      ) : (
+        <Menu
+          label="Add"
+          disabled={!!insertWhy}
+          title={insertWhy}
+          items={[
+            { label: 'Text', onSelect: () => add(newText(theme)) },
+            { label: 'Image…', name: 'Image', onSelect: () => setImagePick(true) },
+            { label: 'Video…', name: 'Video', onSelect: () => setVideoPick(true) },
+            { label: 'Rectangle', onSelect: () => add(newShape('rect')) },
+            { label: 'Oval', onSelect: () => add(newShape('ellipse')) },
+            { label: 'Line', onSelect: () => add(newShape('line')) },
+          ]}
+        />
+      )}
+      <Menu
+        label="Edit"
+        disabled={readOnly || !slide || scriptStudio}
+        title={scriptStudio ? OPEN_CANVAS : undefined}
+        items={[
+          ...(obj
+            ? [
+                { label: 'Cut', onSelect: () => void cutSelection() },
+                { label: 'Copy', onSelect: () => void copySelection() },
+              ]
+            : []),
+          { label: 'Paste', onSelect: () => void pasteFromUi(false) },
+          ...(obj
+            ? [
+                { label: 'Bring to front', onSelect: () => z('front') },
+                { label: 'Bring forward', onSelect: () => z('forward') },
+                { label: 'Send backward', onSelect: () => z('backward') },
+                { label: 'Send to back', onSelect: () => z('back') },
+                { label: 'Duplicate', onSelect: duplicate },
+                { label: 'Delete', danger: true, onSelect: remove },
+                ...(tools.groupCmd && canGroup ? [{ label: 'Group', onSelect: groupSelection }] : []),
+                ...(grouped ? [{ label: 'Ungroup', onSelect: ungroupSelection }] : []),
+              ]
+            : []),
+        ]}
+      />
+      <span className="spacer" />
+      {app.decks ? (
+        <>
+          <CommentsButton deckId={p.id} open={comments} onClick={() => setComments((v) => !v)} />
+          <Menu
+            label="More"
+            align="right"
+            items={(() => {
+              const pres = app.presentItems?.(p.id, slide?.id) ?? [];
+              if (pres[0]) pres[0] = { ...pres[0], heading: 'Present' };
+              const deck = [
+                ...(app.keep?.(p.id) ?? []),
+                { label: 'Share a link…', onSelect: () => app.share?.(p.id) },
+                ...(app.downloads?.(p.id) ?? []),
+                { label: 'Find and replace…', onSelect: () => setFinding((v) => !v) },
+                ...(closed ? [] : [{ label: 'Version history', onSelect: () => setRevisions(true) }]),
+              ];
+              if (deck[0]) deck[0] = { ...deck[0], heading: 'Deck' };
+              return [...pres, ...deck];
+            })()}
+          />
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => setFinding((v) => !v)}
+            title={`Find and replace (${fmtShortcut('F')})`}
+          >
+            Find…
+          </button>
+          <button
+            type="button"
+            aria-label={`Version ${ed.base?.rev ?? p.rev}, version history`}
+            title="Version history"
+            disabled={!!closed}
+            onClick={() => setRevisions(true)}
+          >
+            Version {ed.base?.rev ?? p.rev}
+          </button>
+        </>
+      )}
+      {app.present && (
+        <button type="button" className="primary" onClick={() => app.present?.(p.id, slide?.id)}>
+          Present
+        </button>
+      )}
+    </div>
+  );
+}
