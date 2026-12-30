@@ -1,6 +1,6 @@
 /**
  * C4 (track B): the browser parse with the deck's embedded faces (`PptxClientOptions.embeddedFonts`): its tables are
- * measured with them, ahead of the library's (the hub's order, `nativeJob.ts` `sceneFontFiles([...scoped, ...library])`),
+ * measured with them, ahead of the library's (the hub's order, `importSlides.ts` `sceneFontFiles([...scoped, ...library])`),
  * and the scene names them (`embeddedFaces`). Without the option the scene is today's. `FaceFile.bytes` is a face the
  * parse already holds (decoded here), used without a fetch.
  */

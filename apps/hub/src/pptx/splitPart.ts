@@ -1,5 +1,5 @@
 /**
- * 0.16.0 HD-4 (`PPTX_SPLIT_ON`): which part of a deck over 2,000 slides one run imports (`NativeImport.partWant`).
+ * 0.16.0 HD-4 (`PPTX_SPLIT_ON`): which part of a deck over 2,000 slides one run imports (`importPart.ts`).
  */
 import { MAX_LISTED, MAX_SLIDES, splitParts } from '@ordo/pptx-scene/deck.ts';
 

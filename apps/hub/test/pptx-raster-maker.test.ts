@@ -725,7 +725,7 @@ describe('where the raster modules are used (RM-H6)', () => {
       'pptx/raster-recipe.ts',
       // the planner's import job (the picture step runs inside the light import jobs only)
       'pptx/rasterStore.ts',
-      'pptx/nativeJob.ts',
+      'pptx/importRasters.ts',
       'pptx/reimport.ts',
     ]);
     expect(importers().filter((f) => !allowed.has(f))).toEqual([]);

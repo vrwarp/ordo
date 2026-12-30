@@ -126,7 +126,7 @@ const quietJobs = { enqueue: () => ({ id: 'lo-follow-up' }) } as unknown as JobQ
 const asked = (calls: Call[], kind: string) => [
   ...new Set(
     calls
-      // The scan reads no slide and the rescue no geometry: neither is told (`nativeJob.ts`).
+      // The scan reads no slide and the rescue no geometry: neither is told (`importSlides.ts`).
       .filter((c) => c.kind === kind && !c.input.scan && !c.input.rescue)
       .map((c) => ('wholeSlides' in c.input ? c.input.wholeSlides : undefined)),
   ),

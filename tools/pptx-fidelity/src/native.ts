@@ -431,7 +431,7 @@ export async function convertDeck(
     t0 = performance.now();
     const spilled = caseless(zip.onDisk);
     const fileOf = (part: string) => zip.onDisk.get(part) ?? spilled.get(part.toLowerCase());
-    // Metafiles ordo draws take their part's place, as in the hub's job (`apps/hub/src/pptx/nativeJob.ts` `metafiles`).
+    // Metafiles ordo draws take their part's place, as in the hub's job (`apps/hub/src/pptx/importFiles.ts` `metafiles`).
     const drawn = await drawMetafiles(zip.files, fileOf, note);
     const parsing = {
       metafile: (part: string) => drawn.get(part)?.kind,
