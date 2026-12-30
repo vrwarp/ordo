@@ -13,9 +13,8 @@ import {
 } from '../src/views/editor/textRaster.ts';
 
 /*
- * 0.16.0 BT2 in the editor (deepen round 1): a bent text's raster reaches as far past its box as its painter draws
- * (`textMargins` of the renderer's reach), never less than `TEXT_MARGIN`, at most `MAX_TEXT_MARGIN`; its density stays
- * within `MAX_TEXT_CANVAS`; flat text keeps the 80 px margins. The pixels are checked in Chromium
+ * A text's raster in the editor reaches as far past its box as it is drawn (`textMargins` of the renderer's reach), never
+ * less than `TEXT_MARGIN`, at most `MAX_TEXT_MARGIN`; its density stays within `MAX_TEXT_CANVAS`. The pixels are checked in Chromium
  * (textRasterWarp.browser.test.ts).
  */
 

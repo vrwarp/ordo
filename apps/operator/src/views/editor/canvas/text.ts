@@ -96,7 +96,7 @@ export function typedLine(o: TextObject): TypedLine {
  */
 export function textCanvas(o: TextObject, tick: number, screen: number, editing = false): TextRaster {
   const painted = isRichText(o) ? unrotatedFor(o) : o;
-  const f = textRasterFrame(painted, screen);
+  const f = textRasterFrame(painted, screen, editing);
   const key = textRasterKey(o, tick, f.density, f.margins, editing);
   const hit = textCache.get(o);
   if (hit && hit.key === key) return hit;

@@ -106,7 +106,7 @@ function Ghost({ o, y, scale }: { o: TextObject; y: number; scale: number }) {
     const c = ref.current;
     const g = c?.getContext('2d');
     if (!c || !g) return;
-    const f = textRasterFrame(o, scale * (window.devicePixelRatio || 1));
+    const f = textRasterFrame(o, scale * (window.devicePixelRatio || 1), true);
     c.width = f.width;
     c.height = f.height;
     c.style.width = `${(f.width / f.density) * scale}px`;
