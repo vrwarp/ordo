@@ -10,6 +10,8 @@ import { portOf } from './ports.ts';
  *   connected, and the top bar warns until it has (bug 3);
  * - with drafts unsaved, "Restore unsaved drafts?" does not open over the running service; it opens once the
  *   service has ended (bug 4).
+ * And the tab closed in the middle of a service: the browser asks first, with nothing unsaved too (design/15 "Leaving
+ * during a service").
  * Its ports: e2e/ports.ts row 'reload-live'.
  */
 
@@ -130,6 +132,50 @@ test('reloaded during a service with a draft unsaved, the restore prompt waits f
     await expect(prompt).toContainText('Draft Song (edited)');
     await prompt.getByRole('button', { name: 'Restore' }).click();
     await expect(page.locator('[data-unsaved-pill]')).toContainText('1 unsaved');
+  } finally {
+    hub.kill();
+  }
+});
+
+test('the tab is not closed in the middle of a service without a question, and after End service it just closes', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const port = portOf('reload-live', 2);
+  const op = `http://op.localhost:${port}`;
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  try {
+    const a = await hubApi(port);
+    await liveService(a, 1);
+    await login(page, op);
+    await expect(page.getByRole('button', { name: 'End service' })).toBeEnabled({ timeout: 30_000 });
+    // a key of the service: the browser asks only on a page somebody has used
+    await go(page);
+    await expect.poll(() => hubLive(a), { timeout: 15_000 }).toBe(0);
+    // nothing is unsaved: the service is the only reason to ask
+    await expect(page.locator('[data-unsaved-pill]')).toHaveCount(0);
+
+    // ---- somebody closes the tab, and answers the browser's question with "stay"
+    const asked: string[] = [];
+    page.on('dialog', (d) => {
+      asked.push(d.type());
+      void d.dismiss();
+    });
+    await page.close({ runBeforeUnload: true });
+    await expect.poll(() => asked, { timeout: 15_000 }).toEqual(['beforeunload']);
+    // the page is still there, and its keys still run the service
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => hubLive(a), { timeout: 15_000 }).toBe(1);
+    expect(page.isClosed()).toBe(false);
+
+    // ---- the service ends: the tab closes without a question
+    await page.getByRole('button', { name: 'End service' }).click();
+    await page.locator('.backdrop button', { hasText: 'End service' }).click();
+    await expect(page.getByRole('button', { name: 'End service' })).toBeDisabled({ timeout: 15_000 });
+    await page.close({ runBeforeUnload: true });
+    await expect.poll(() => page.isClosed(), { timeout: 15_000 }).toBe(true);
+    expect(asked).toEqual(['beforeunload']);
   } finally {
     hub.kill();
   }

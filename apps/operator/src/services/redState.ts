@@ -1,4 +1,5 @@
 import { type BudgetInfo, type BudgetKind, CORE_GAVE_UP, firstRed } from '../lib/budgets.ts';
+import { reloadKnowingly } from '../lib/leaveGuard.ts';
 import { useLive } from '../state/live.ts';
 import { setUi } from '../state/ui.ts';
 import { controller } from './controller.ts';
@@ -26,7 +27,8 @@ export function runRedAction(r: RedState): void {
       ctl?.resync();
       break;
     case 'reload':
-      location.reload();
+      // The button says what it does, and the screens keep their slide: the browser does not ask again for the service.
+      reloadKnowingly();
       return;
     case 'diagnostics':
       setUi({ showDiagnostics: true });

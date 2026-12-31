@@ -19,6 +19,9 @@ What the shell does is main-process policy (`src/main.ts`, rules in `src/policy.
   names resolve inside the shell, in place of the hosts file.
 - **Nothing else loads.** Navigation and `window.open` to anything but the hub go to the system browser.
 - Outputs outlive the operator window, and a renderer that crashes is reloaded.
+- **A page that asks before it is left** (Booth while a service is live, or with work unsaved) gets a question, as in
+  Chrome: "Leave this page?", with Stay first. Electron alone would keep the window open without a word, whether it
+  was closed, reloaded or sent to another hub.
 
 An output window in the shell is the same output page as in a browser, so it draws at the size the output
 chooses (`apps/output/src/switches.ts` `outputResolution`): 1920x1080 whatever the display's pixel ratio
@@ -64,7 +67,8 @@ against a packaged shell.
   against a real hub on plain HTTP whose names resolve only inside the shell. It covers the connect form, PIN
   sign-in, Launch (full screen without a click, opener kept, a process per role), the output's 1080 size on
   its display and on an emulated 4K display at 100% and 200%, an operator reload, the
-  operator window closing, a crashed output, foreign pages, WebHID without a chooser and "Change hub…".
+  operator window closing (and the question before it during a service), a crashed output, foreign pages, WebHID
+  without a chooser and "Change hub…".
 
 ```bash
 pnpm build

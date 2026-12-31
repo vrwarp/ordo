@@ -362,7 +362,7 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   `Keep draft`. `startService` flushes pending playlist edits and prompts `Save & Go live` / `Discard & Go live` /
   `Cancel` only when drafts affecting that service (presentations in the playlist, their themes, or
   `outputs`/`looks`/`audio` settings) are dirty, leaving unrelated drafts parked. `Shell` installs a global `beforeunload` listener across all
-  stores, bypassed after flushing `JsonStore('ordo-drafts')` during automated `bye: version` hub updates and explicit
+  stores (and for a live service: "Leaving during a service" below), bypassed after flushing `JsonStore('ordo-drafts')` during automated `bye: version` hub updates and explicit
   `Discard & Sign out`. On startup (once the library has loaded and while no service runs live on this PC),
   `checkStartupDraftRecovery` drops journal entries that already match the hub and prompts `Restore unsaved drafts?`
   (`[Restore]` / `[Discard all]`). On a device that runs services the prompt waits until the page knows the live
@@ -389,6 +389,26 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   moved, renamed. Where both changed the same thing the hub's stays, and the page says so.
 - **Folders of playlists** ([design/40](40-importing-again-and-playlist-folders.md) §7, `lib/playlistFolders.ts`): services to come are above the
   tree, each with its folder's name, and without a folder there is no tree.
+
+## Leaving during a service
+
+A Booth tab that is closed, reloaded or sent elsewhere in the middle of a service takes the keyboard, the Stream Deck and MIDI
+with it, and the way to the output windows this browser opened (the fallback bus, [design/17](17-offline-and-degraded.md)). When
+this computer runs the service without the hub, the screens keep their picture and nothing moves them until the page is back. So
+the Shell's `beforeunload` listener asks (the browser's own "Leave site?") also when nothing is unsaved: on a page that runs
+services (its core's role is operate) while one is live (`src/lib/leaveGuard.ts`, `asksBeforeLeaving`). That holds under the sign-in
+of an ended session or a lock too, where the Shell stays mounted.
+
+- **Not asked:** an edit-profile device and a phone, which run no service; the demo; a reload the page starts by itself, where
+  nobody may be there to answer (a hub update, signing out: `markBypassBeforeUnload`); and, for the service alone, a reload at
+  a button of the page that says so (`reloadKnowingly`: "Reload page" of a red state, "Go to …" after "… is still live").
+  Unsaved work is asked about at those buttons as before.
+- **A browser asks only on a page somebody has used** (a click or a key since it loaded), and in its own words: the page cannot
+  say why.
+- **The Electron shell** has no question of its own and would keep the window open without a word, so it asks ("Leave this
+  page?", with Stay first: `apps/shell/src/main.ts`, `will-prevent-unload`).
+- Tests: `apps/operator/test/leaveGuard.test.ts`; `e2e/reload-live.spec.ts` (the tab closed during a service, and after End
+  service); `apps/shell/test/policy.test.ts` and `e2e/electron/shell.spec.ts` for the shell.
 
 ## Editor
 

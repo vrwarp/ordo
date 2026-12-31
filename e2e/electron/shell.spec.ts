@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { _electron, type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import { GPU_ARGS } from '../chromiumargs.ts';
 import { HubProcess } from '../hubproc.ts';
-import { hubApi } from '../linkhelpers.ts';
+import { hubApi, liveService } from '../linkhelpers.ts';
 import { portOf } from '../ports.ts';
 
 /**
@@ -387,4 +387,58 @@ test('only the hub loads: foreign pages are refused, WebHID needs no chooser, Ch
   await expect(op.locator('#ip')).toHaveValue('127.0.0.1');
   await op.getByRole('button', { name: 'Cancel' }).click();
   await expect(op).toHaveURL(`${OP}/`);
+});
+
+// Last: it leaves a song, a playlist and an ended service on the hub the tests share.
+test('a window that runs a live service asks before it is closed: Stay keeps it, Leave lets it go', async () => {
+  const app = await connected();
+  const op = await app.firstWindow();
+  const api = await hubApi(PORT);
+  // The hub is every test's: the service ends here whatever happens, or the next shell would open into it.
+  const end = () =>
+    api.post('live/events', {
+      data: { id: `end-${Date.now()}`, event: { k: 'endService', at: Date.now() } },
+    });
+  try {
+    await liveService(api, 1);
+    await login(op);
+    await expect(op.getByRole('button', { name: 'End service' }).first()).toBeEnabled({ timeout: 30_000 });
+    // A key of the service: the page asks only once somebody has used it.
+    await op.keyboard.press('Space');
+    // Playwright hears of the page's wish too and would answer it for itself, after the shell has: its answer has
+    // nothing left to land on.
+    op.on('dialog', (d) => void d.dismiss().catch(() => undefined));
+    // The shell's question is a native one: answered here in its place, and counted.
+    const answer = (button: number) =>
+      app.evaluate(({ dialog }, b) => {
+        const g = globalThis as unknown as { asked?: string[] };
+        g.asked ??= [];
+        dialog.showMessageBoxSync = ((...args: unknown[]) => {
+          g.asked?.push((args.at(-1) as { message: string }).message);
+          return b;
+        }) as typeof dialog.showMessageBoxSync;
+      }, button);
+    const asked = () => app.evaluate(() => (globalThis as unknown as { asked?: string[] }).asked ?? []);
+    const closeOperator = () =>
+      app.evaluate(({ BrowserWindow }) => {
+        for (const w of BrowserWindow.getAllWindows())
+          if (!/\/\/out\d+\./.test(w.webContents.getURL())) w.close();
+      });
+
+    await answer(0);
+    await closeOperator();
+    await expect.poll(asked, { timeout: 15_000 }).toEqual(['Leave this page?']);
+    // Stay: the window is still there, with the service.
+    expect((await windowsOf(app)).filter((w) => !isOutput(w.url))).toHaveLength(1);
+    await expect(op.getByRole('button', { name: 'End service' }).first()).toBeEnabled();
+
+    // Leave: it was the shell's last window, so the shell goes with it.
+    await answer(1);
+    const quit = new Promise<void>((done) => app.once('close', () => done()));
+    await closeOperator().catch(() => undefined);
+    await quit;
+  } finally {
+    await end().catch(() => undefined);
+    await api.dispose();
+  }
 });
