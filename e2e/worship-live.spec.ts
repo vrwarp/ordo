@@ -224,6 +224,8 @@ test('W24 Play the set; W26 look ahead; W27 prayer and the talk', async ({ brows
   });
   await step('W24.4', 'the tempo flashes and makes no sound', async () => {
     await dan.getByRole('button', { name: /^Tempo 68/ }).click();
+    await dan.locator('dialog.sheet').getByRole('button', { name: 'Flash the beat' }).click();
+    await dan.locator('dialog.sheet').getByRole('button', { name: 'Close', exact: true }).click();
     await expect(dan.locator('.bpm')).toHaveClass(/beat/);
     expect(await dan.locator('audio, video').count()).toBe(0);
     await shot(dan, 'W24.4');

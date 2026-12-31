@@ -1,6 +1,7 @@
 /** What opens over a chart. Each says first whom it is for: everyone, or only me (ALL-6). */
 import {
   type BandPlan,
+  type BandSection,
   type BandSong,
   type BandWho,
   capoShapes,
@@ -18,10 +19,11 @@ import {
   startsWith,
   twoLanguages,
 } from '@ordo/domain';
-import { useState } from 'react';
+import { type CSSProperties, useState } from 'react';
 import type { Alone } from './Chart.tsx';
 import { notesAt } from './Chart.tsx';
 import type { With } from './follow.ts';
+import { keyOf, Lines } from './Lines.tsx';
 import { band, useBand } from './store.ts';
 import { Pick, Sheet } from './ui.tsx';
 
@@ -91,7 +93,7 @@ export function KeySheet(p: {
             ...capoShapes(key)
               .filter((c) => c.capo)
               .slice(0, 6)
-              .map((c) => [c.capo, `${c.capo}: read ${c.reads}`] as const),
+              .map((c) => [c.capo, `Capo ${c.capo} (${c.reads})`] as const),
           ]}
           onPick={(c) => setMine({ capo: c || undefined })}
         />
@@ -102,13 +104,20 @@ export function KeySheet(p: {
           </button>
         )
       )}
+      <hr />
       <Pick
         label="Only me: the key I read"
         hint={`The band plays ${s.key ?? 'without a key'}`}
         value={mine.read ?? ''}
-        of={[['', 'As the band'] as const, ...keysFor(s.key).map((k) => [k, k] as const)]}
+        of={[
+          ['', 'As the band'] as const,
+          ...keysFor(s.key)
+            .filter((k) => !sameKey(k, s.key))
+            .map((k) => [k, k] as const),
+        ]}
         onPick={(k) => setMine({ read: k || undefined })}
       />
+      <hr />
       <Pick
         label="Only me, until this song is closed"
         value={p.alone.shift}
@@ -144,6 +153,111 @@ const semis = (k: { tonic: unknown; minor: boolean }) => {
   return Math.max(at, 0);
 };
 
+export function TempoSheet(p: {
+  s: PlannedSong;
+  flash: boolean;
+  onFlash: (x: boolean) => void;
+  onClose: () => void;
+}) {
+  const b = useBand();
+  const mine = b.doc('mine', p.s.song) ?? {};
+  const guest = !!b.me?.guest;
+  const tempo = mine.tempo ?? p.s.tempo;
+  const [taps, setTaps] = useState<number[]>([]);
+
+  const setTempo = (bpm: number | undefined) => {
+    const next = { ...mine };
+    if (bpm === undefined) {
+      delete next.tempo;
+      if (!p.s.tempo) p.onFlash(false);
+    } else {
+      next.tempo = Math.min(400, Math.max(20, Math.round(bpm)));
+    }
+    b.write('mine', p.s.song, next);
+  };
+
+  const onTap = () => {
+    const t = performance.now();
+    const recent = taps.length && t - taps.at(-1)! > 2500 ? [] : taps;
+    const all = [...recent, t].slice(-8);
+    setTaps(all);
+    if (all.length >= 2) {
+      const beat = (all.at(-1)! - all[0]!) / (all.length - 1);
+      if (beat > 150) setTempo(60_000 / beat);
+    }
+  };
+
+  return (
+    <Sheet title={`Tempo of ${p.s.title}`} onClose={p.onClose}>
+      <div className="tempo-top">
+        <div className="tempo-now">
+          <strong>{tempo ?? '—'}</strong>
+          <small>
+            {mine.tempo
+              ? 'Only you'
+              : p.s.tempo
+                ? `${p.s.time ? `${p.s.time} · ` : ''}Song’s tempo`
+                : 'Not set'}
+          </small>
+        </div>
+        {!!tempo && (
+          <button
+            type="button"
+            className={`bt${p.flash ? ' go' : ''}`}
+            aria-pressed={p.flash}
+            onClick={() => p.onFlash(!p.flash)}
+          >
+            {p.flash ? 'Stop flashing' : 'Flash the beat'}
+          </button>
+        )}
+      </div>
+      {!guest && (
+        <>
+          <button
+            type="button"
+            className={`tempo-pad${p.flash && tempo ? ' beat' : ''}`}
+            style={tempo ? ({ '--beat': `${60 / tempo}s` } as CSSProperties) : undefined}
+            onClick={onTap}
+          >
+            <span>Tap tempo</span>
+            <small>{taps.length ? '●'.repeat(Math.min(taps.length, 4)) : 'Tap here in time'}</small>
+          </button>
+          <div className="row tempo-acts">
+            {!!tempo && (
+              <>
+                <button type="button" className="bt" onClick={() => setTempo(tempo - 5)}>
+                  −5
+                </button>
+                <button type="button" className="bt" onClick={() => setTempo(tempo - 1)}>
+                  −1
+                </button>
+                <button type="button" className="bt" onClick={() => setTempo(tempo + 1)}>
+                  +1
+                </button>
+                <button type="button" className="bt" onClick={() => setTempo(tempo + 5)}>
+                  +5
+                </button>
+              </>
+            )}
+            {mine.tempo !== undefined && (
+              <button
+                type="button"
+                className="bt tempo-reset"
+                onClick={() => {
+                  setTaps([]);
+                  setTempo(undefined);
+                }}
+              >
+                {p.s.tempo ? `Reset to ${p.s.tempo}` : 'Clear tempo'}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
 export function OrderSheet(p: {
   s: PlannedSong;
   plan: string | undefined;
@@ -168,6 +282,7 @@ export function OrderSheet(p: {
   const may = !!p.plan && !b.me?.guest;
   const short = (id: string) =>
     all.find((x) => x.id === id)?.short || all.find((x) => x.id === id)?.label || '?';
+  const label = (id: string) => all.find((x) => x.id === id)?.label || short(id);
   const changed =
     ids.join() !== s.steps.map((x) => x.section).join() ||
     extra.length > 0 ||
@@ -224,7 +339,7 @@ export function OrderSheet(p: {
       {may && (
         <>
           <p className="soft">
-            {p.at !== undefined ? 'It counts from the next section on. ' : ''}After “{short(ids[pick] ?? '')}
+            {p.at !== undefined ? 'It counts from the next section on. ' : ''}After “{label(ids[pick] ?? '')}
             ”:
           </p>
           <div className="row">
@@ -242,11 +357,31 @@ export function OrderSheet(p: {
                 + {x.label}
               </button>
             ))}
-          </div>
-          <div className="row">
             <button
               type="button"
               className="bt"
+              aria-label="Instrumental, 8 bars"
+              onClick={() => bars('Instrumental', 8)}
+            >
+              + Instrumental, 8 bars
+            </button>
+          </div>
+          <Pick
+            label={`Key change from “${label(ids[pick] ?? '')}”`}
+            value={rises.find((x) => x.at === pick)?.by ?? 0}
+            of={[
+              [0, 'No change'],
+              [1, s.key ? `+½ (${keyBy(s.key, 1)})` : 'Up ½'],
+              [2, s.key ? `+1 (${keyBy(s.key, 2)})` : 'Up 1'],
+            ]}
+            onPick={(by) =>
+              setRises([...rises.filter((x) => x.at !== pick), ...(by ? [{ at: pick, by }] : [])])
+            }
+          />
+          <div className="row">
+            <button
+              type="button"
+              className="bt danger"
               disabled={ids.length < 2}
               onClick={() => {
                 setIds(ids.filter((_, i) => i !== pick));
@@ -256,35 +391,18 @@ export function OrderSheet(p: {
                 setPick(Math.max(0, pick - 1));
               }}
             >
-              Take “{short(ids[pick] ?? '')}” out
-            </button>
-            <button
-              type="button"
-              className="bt"
-              onClick={() => {
-                const r = rises.find((x) => x.at === pick);
-                const by = r ? ({ 1: 2 }[r.by] ?? 0) : 1;
-                setRises([...rises.filter((x) => x.at !== pick), ...(by ? [{ at: pick, by }] : [])]);
-              }}
-            >
-              Up from here:{' '}
-              {rises.find((x) => x.at === pick)?.by === 1
-                ? '½'
-                : rises.find((x) => x.at === pick)
-                  ? '1'
-                  : 'no'}
-            </button>
-            <button type="button" className="bt" onClick={() => bars('Instrumental', 8)}>
-              Instrumental, 8 bars
+              Take “{label(ids[pick] ?? '')}” out
             </button>
           </div>
+          <hr />
           <div className="row end">
             <button type="button" className="bt go" disabled={!changed} onClick={save}>
               For everyone
             </button>
+            {!changed && <small>Change the order above to apply</small>}
             <button
               type="button"
-              className="bt"
+              className="bt danger tempo-reset"
               onClick={() => {
                 b.change(p.plan!, s, { skipped: !s.skipped });
                 p.onClose();
@@ -382,6 +500,7 @@ export function NoteSheet(p: {
           {leading ? 'Everyone here' : 'Go here'}
         </button>
       </div>
+      <hr />
       {here.map(({ doc, data }) => (
         <p key={doc.id} className="had">
           <em className={`note ${doc.who === 'me' ? 'me' : ''}`}>{data.text}</em>
@@ -458,10 +577,13 @@ export function NoteSheet(p: {
           </label>
         )}
         {p.plan && (
-          <label>
-            <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Keep for the
-            song
-          </label>
+          <div className="keep-wrap">
+            <label>
+              <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Keep for
+              the song
+            </label>
+            <small>Stays on this song for future Sundays (unchecked = today’s set only).</small>
+          </div>
         )}
       </div>
       {!guest && (
@@ -501,128 +623,271 @@ export function Instruments(p: { value: Instrument | undefined; onPick: (i: Inst
   );
 }
 
-export function MyChart() {
+const PREVIEW_KEY = keyOf('G')!;
+const PREVIEW_SECTIONS: readonly { section: BandSection; note: string; me?: boolean; now?: boolean }[] = [
+  {
+    section: {
+      id: 'preview-v1',
+      label: 'Verse 1',
+      short: 'V1',
+      lines: [
+        { text: '', chords: [], note: 'Softly, 4 bars in' },
+        {
+          text: 'Amazing grace, how sweet the sound',
+          chords: [
+            { at: 0, c: 'G' },
+            { at: 15, c: 'C' },
+            { at: 29, c: 'G' },
+          ],
+        },
+        {
+          text: 'That saved a wretch like me',
+          chords: [
+            { at: 0, c: 'Em7' },
+            { at: 13, c: 'D' },
+            { at: 25, c: 'G' },
+          ],
+        },
+      ],
+    },
+    note: 'Keys & pad only',
+    now: true,
+  },
+  {
+    section: {
+      id: 'preview-c1',
+      label: 'Chorus',
+      short: 'C',
+      lines: [
+        {
+          text: '|   |   |   |   |',
+          chords: [
+            { at: 2, c: 'C' },
+            { at: 6, c: 'G' },
+            { at: 10, c: 'D' },
+            { at: 14, c: 'Em7' },
+          ],
+          bars: true,
+        },
+        {
+          text: 'I once was lost, but now am found',
+          chords: [
+            { at: 0, c: 'C' },
+            { at: 17, c: 'G' },
+            { at: 28, c: 'D' },
+          ],
+        },
+        {
+          text: 'Was blind, but now I see',
+          chords: [
+            { at: 0, c: 'Em7' },
+            { at: 15, c: 'D' },
+            { at: 21, c: 'G' },
+          ],
+        },
+      ],
+    },
+    note: 'Build into drums',
+    me: true,
+  },
+];
+
+function ChartPreview() {
   const b = useBand();
   const me = b.mine();
+  const size = me.size ?? 1;
+  const cols = me.columns ?? 1;
+  const layout = me.layout ?? 'pages';
+  const theme = me.theme ?? 'dark';
+  const pct = Math.round(size * 100);
+  const flowStyle = { '--size': size, '--cols': cols } as CSSProperties;
   return (
-    <>
-      <Instruments
-        value={me.instrument}
-        onPick={(i) =>
-          b.write('me', 'me', {
-            ...startsWith[i],
-            ...(me.theme ? { theme: me.theme } : {}),
-            ...(me.turns ? { turns: me.turns } : {}),
-          })
-        }
-      />
-      <Pick
-        label="Show"
-        value={me.brief ? 'brief' : (me.show ?? 'letters')}
-        of={[
-          ['letters', 'Chords'],
-          ['numbers', 'Numbers'],
-          ['words', 'Words only'],
-          ['brief', 'Order and notes'],
-        ]}
-        onPick={(x) =>
-          b.setMe(x === 'brief' ? { brief: true, show: 'letters' } : { brief: false, show: x as 'letters' })
-        }
-      />
-      <fieldset className="pick">
-        <legend>Size</legend>
-        <div>
-          <button
-            type="button"
-            className="bt"
-            aria-label="Smaller"
-            onClick={() => b.setMe({ size: Math.max(0.6, Math.round(((me.size ?? 1) - 0.15) * 100) / 100) })}
-          >
-            A−
-          </button>
-          <button
-            type="button"
-            className="bt"
-            aria-label="Larger"
-            onClick={() => b.setMe({ size: Math.min(3, Math.round(((me.size ?? 1) + 0.15) * 100) / 100) })}
-          >
-            A+
-          </button>
+    <div className="preview-wrap">
+      <div className={`preview-card ${theme}`} aria-label="Chart preview">
+        <div className="preview-bar">
+          <span>Preview</span>
+          <small>
+            {pct}% · {cols === 2 ? 'Two columns' : 'One column'} ·{' '}
+            {layout === 'scroll' ? 'Scrolling' : 'Pages'}
+          </small>
         </div>
-      </fieldset>
-      <Pick
-        label="Columns"
-        value={me.columns ?? 1}
-        of={[
-          [1, 'One'],
-          [2, 'Two'],
-        ]}
-        onPick={(columns) => b.setMe({ columns })}
-      />
-      <Pick
-        label="Pages or scrolling"
-        value={me.layout ?? 'pages'}
-        of={[
-          ['pages', 'Pages'],
-          ['scroll', 'Scrolling'],
-        ]}
-        onPick={(layout) => b.setMe({ layout })}
-      />
-      <Pick
-        label="A PDF turns"
-        value={!!me.half}
-        of={[
-          [false, 'A page'],
-          [true, 'Half a page'],
-        ]}
-        onPick={(half) => b.setMe({ half })}
-      />
-      <Pick
-        label="Colours"
-        value={me.theme ?? 'dark'}
-        of={[
-          ['dark', 'Dark'],
-          ['light', 'Light'],
-        ]}
-        onPick={(theme) => b.setMe({ theme })}
-      />
-      <Pick
-        label="Notes"
-        value={!!me.folded}
-        of={[
-          [false, 'Shown'],
-          [true, 'Folded away'],
-        ]}
-        onPick={(folded) => b.setMe({ folded })}
-      />
-      <Turns />
-      <Pick
-        label="My pedal"
-        value={me.pedal?.swap ? 'swap' : 'usual'}
-        of={[
-          ['usual', 'Right goes on'],
-          ['swap', 'Left goes on'],
-        ]}
-        onPick={(x) => b.setMe({ pedal: { ...me.pedal, swap: x === 'swap' } })}
-      />
-      <Pick
-        label="The pedal moves"
-        value={!!me.pedal?.within}
-        of={[
-          [false, 'Page by page'],
-          [true, 'Inside the section: it never leaves the band'],
-        ]}
-        onPick={(within) => b.setMe({ pedal: { ...me.pedal, within } })}
-      />
-    </>
+        <div className={`flow ${layout} preview-flow`} style={flowStyle}>
+          {PREVIEW_SECTIONS.map(({ section, note, me: mine, now }) => (
+            <section key={section.id} className={now ? 'now' : ''}>
+              <div className="h">{section.label}</div>
+              {me.folded ? (
+                <em className="dot">●</em>
+              ) : (
+                <em className={`note${mine ? ' me' : ''}`}>{note}</em>
+              )}
+              <Lines
+                section={section}
+                from={PREVIEW_KEY}
+                read={{
+                  key: PREVIEW_KEY,
+                  capo: 0,
+                  as: me.show === 'numbers' ? 'numbers' : 'letters',
+                }}
+                words={me.show === 'words'}
+                brief={!!me.brief}
+              />
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
+
+export function MyChart(p: { inSheet?: boolean } = {}) {
+  const b = useBand();
+  const me = b.mine();
+  const size = me.size ?? 1;
+  const Heading = p.inSheet ? 'h3' : 'h2';
+  return (
+    <div className="my-chart">
+      <section className="chart-cat">
+        <Heading className="chart-cat-h">How the chart looks</Heading>
+        <div className="chart-visual">
+          <div className="chart-opts">
+            <Pick
+              label="Show"
+              value={me.brief ? 'brief' : (me.show ?? 'letters')}
+              of={[
+                ['letters', 'Chords'],
+                ['numbers', 'Numbers'],
+                ['words', 'Words only'],
+                ['brief', 'Order and notes'],
+              ]}
+              onPick={(x) =>
+                b.setMe(
+                  x === 'brief' ? { brief: true, show: 'letters' } : { brief: false, show: x as 'letters' },
+                )
+              }
+            />
+            <fieldset className="pick">
+              <legend>Size</legend>
+              <div className="size-row">
+                <button
+                  type="button"
+                  className="bt"
+                  aria-label="Smaller"
+                  disabled={size <= 0.6}
+                  onClick={() => b.setMe({ size: Math.max(0.6, Math.round((size - 0.15) * 100) / 100) })}
+                >
+                  A−
+                </button>
+                <output className="size-val" aria-live="polite">
+                  {Math.round(size * 100)}%
+                </output>
+                <button
+                  type="button"
+                  className="bt"
+                  aria-label="Larger"
+                  disabled={size >= 3}
+                  onClick={() => b.setMe({ size: Math.min(3, Math.round((size + 0.15) * 100) / 100) })}
+                >
+                  A+
+                </button>
+              </div>
+            </fieldset>
+            <Pick
+              label="Columns"
+              value={me.columns ?? 1}
+              of={[
+                [1, 'One'],
+                [2, 'Two'],
+              ]}
+              onPick={(columns) => b.setMe({ columns })}
+            />
+            <Pick
+              label="Pages or scrolling"
+              value={me.layout ?? 'pages'}
+              of={[
+                ['pages', 'Pages'],
+                ['scroll', 'Scrolling'],
+              ]}
+              onPick={(layout) => b.setMe({ layout })}
+            />
+            <Pick
+              label="Colours"
+              value={me.theme ?? 'dark'}
+              of={[
+                ['dark', 'Dark'],
+                ['light', 'Light'],
+              ]}
+              onPick={(theme) => b.setMe({ theme })}
+            />
+            <Pick
+              label="Notes"
+              value={!!me.folded}
+              of={[
+                [false, 'Shown'],
+                [true, 'Folded away'],
+              ]}
+              onPick={(folded) => b.setMe({ folded })}
+            />
+            <Instruments
+              value={me.instrument}
+              onPick={(i) =>
+                b.write('me', 'me', {
+                  ...startsWith[i],
+                  ...(me.theme ? { theme: me.theme } : {}),
+                  ...(me.turns ? { turns: me.turns } : {}),
+                })
+              }
+            />
+          </div>
+          <ChartPreview />
+        </div>
+      </section>
+      <section className="chart-cat">
+        <Heading className="chart-cat-h">Turning pages and pedal</Heading>
+        <Pick
+          label="A PDF turns"
+          value={!!me.half}
+          of={[
+            [false, 'A page'],
+            [true, 'Half a page'],
+          ]}
+          onPick={(half) => b.setMe({ half })}
+        />
+        <Turns />
+        <Pick
+          label="My pedal"
+          value={me.pedal?.swap ? 'swap' : 'usual'}
+          of={[
+            ['usual', 'Right goes on'],
+            ['swap', 'Left goes on'],
+          ]}
+          onPick={(x) => b.setMe({ pedal: { ...me.pedal, swap: x === 'swap' } })}
+        />
+        <Pick
+          label="The pedal moves"
+          value={!!me.pedal?.within}
+          of={[
+            [false, 'Page by page'],
+            [true, 'Inside the section: it never leaves the band'],
+          ]}
+          onPick={(within) => b.setMe({ pedal: { ...me.pedal, within } })}
+        />
+      </section>
+    </div>
+  );
+}
+const TURNS_HINT = {
+  band: 'Follows the leader’s song and section turns.',
+  song: 'Switches songs with the leader; you turn sections yourself.',
+  me: 'Your chart only moves when you turn it.',
+} as const;
 export function Turns() {
   const b = useBand();
+  const value = b.mine().turns ?? 'band';
   return (
     <Pick
       label="Who turns my pages"
-      value={b.mine().turns ?? 'band'}
+      hint={TURNS_HINT[value]}
+      value={value}
       of={[
         ['band', 'The band'],
         ['song', 'The band, by the song'],
@@ -766,15 +1031,6 @@ export function ViewSheet(p: {
         ]}
         onPick={(own) => p.onAlone({ ...p.alone, own })}
       />
-      <Pick
-        label="Only you see this"
-        value={!!mine.known}
-        of={[
-          [false, 'Still learning'],
-          [true, 'I know this'],
-        ]}
-        onPick={(known) => b.write('mine', p.s.song, { ...mine, known })}
-      />
       {p.song && twoLanguages(p.song) && (
         <Pick
           label="Language"
@@ -788,7 +1044,7 @@ export function ViewSheet(p: {
         />
       )}
       <hr />
-      <MyChart />
+      <MyChart inSheet />
     </Sheet>
   );
 }
@@ -806,6 +1062,9 @@ export function WhoSheet(p: {
   return (
     <Sheet title="Who turns" onClose={p.onClose}>
       <Turns />
+      {!lead && !b.leading() && (b.mine().turns ?? 'band') !== 'me' && (
+        <p className="soft">No one is leading yet — you can turn pages yourself or take the lead below.</p>
+      )}
       {p.withWho && (
         <button
           type="button"
@@ -819,32 +1078,37 @@ export function WhoSheet(p: {
         </button>
       )}
       {p.plan && !b.me?.guest && (
-        <div className="row">
-          {b.leading() ? (
-            <button
-              type="button"
-              className="bt go"
-              onClick={() => {
-                b.stopLeading();
-                p.onClose();
-              }}
-            >
-              Stop leading
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="bt go"
-              onClick={() => {
-                b.lead(p.plan!.id);
-                p.onClose();
-              }}
-            >
-              {lead ? `Lead instead of ${lead.by}` : 'Lead the band'}
-            </button>
-          )}
-          <small>Whoever leads turns the charts of everyone who follows. The screens do not move.</small>
-        </div>
+        <>
+          <hr />
+          <div className="row">
+            {b.leading() ? (
+              <button
+                type="button"
+                className="bt go"
+                onClick={() => {
+                  b.stopLeading();
+                  p.onClose();
+                }}
+              >
+                Stop leading
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="bt go"
+                onClick={() => {
+                  b.lead(p.plan!.id);
+                  p.onClose();
+                }}
+              >
+                {lead ? `Lead instead of ${lead.by}` : 'Lead the band'}
+              </button>
+            )}
+            <small>
+              Whoever leads turns the charts of everyone who follows. Projection screens are unaffected.
+            </small>
+          </div>
+        </>
       )}
       {b.rooms.length > 1 && (
         <Pick
@@ -856,7 +1120,7 @@ export function WhoSheet(p: {
         />
       )}
       <p className="soft">
-        {b.hubLive ? 'The hub is in reach. ' : 'The hub is not in reach. '}
+        {b.hubLive ? 'Connected to hub. ' : 'Hub not in reach. '}
         {n ? `Linked to ${n} other ${n === 1 ? 'device' : 'devices'}: it goes on without the hub.` : ''}
       </p>
       {!b.hubLive && !n && <LinkByCode />}

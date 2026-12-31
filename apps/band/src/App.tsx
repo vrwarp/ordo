@@ -119,6 +119,7 @@ export function App() {
     case 'sets':
       return (
         <Sets
+          current={plan?.id}
           onBack={back}
           onSet={(id) => {
             setSet(id);
