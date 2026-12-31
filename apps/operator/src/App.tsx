@@ -1,4 +1,4 @@
-import { apiRoom } from '@ordo/client';
+import { apiRoom, DEMO } from '@ordo/client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PageHost } from './components/PageHost.tsx';
 import { PageError } from './components/ErrorBoundary.tsx';
@@ -8,6 +8,7 @@ import { forBand } from './lib/route.ts';
 import { toBand } from './lib/toBand.ts';
 import { deviceProfile, requestPersistentStorage, useProfile } from './lib/capabilities.ts';
 import { type Layout, thisIsPhone, useLayout } from './lib/layout.ts';
+import { asksBeforeLeaving, takeKnowing } from './lib/leaveGuard.ts';
 import { useRestricted } from './hooks.ts';
 import { pageFor, routeHash } from './lib/route.ts';
 import { watchVenueLive } from './lib/venueLive.ts';
@@ -266,19 +267,28 @@ function Shell({
     const t = setTimeout(() => setTimedOut(true), 3000);
     return () => clearTimeout(t);
   }, []);
-  // Global unload guard across every editor, theme, settings page, and in-flight playlist save, regardless of active tab.
+  // Global unload guard across every editor, theme, settings page, and in-flight playlist save, regardless of active tab,
+  // and for a service that is live on a page that runs it (lib/leaveGuard.ts).
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       // What is changed on a phone waits as a draft, and is there again when the page is.
       if (thisIsPhone()) return journalLeaving();
-      if (!shouldBypassBeforeUnload() && hasAnyPendingWork()) {
-        e.preventDefault();
-        journalLeaving();
-      }
+      const pending = hasAnyPendingWork();
+      // The demo's service is nobody's Sunday: its visitor leaves without a question.
+      const live = coreRole === 'operate' && !DEMO && useLive.getState().state.mode === 'live';
+      const ask = asksBeforeLeaving({
+        bypass: shouldBypassBeforeUnload(),
+        pending,
+        live,
+        knowingly: takeKnowing(),
+      });
+      if (!ask) return;
+      e.preventDefault();
+      if (pending) journalLeaving();
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, []);
+  }, [coreRole]);
   useEffect(saveForOthers, []);
   useEffect(() => {
     const ctl = startController(coreRole);

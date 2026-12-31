@@ -145,6 +145,30 @@ export const HUB_PERMISSIONS: ReadonlySet<string> = new Set([
   'persistent-storage',
 ]);
 
+/**
+ * The question for a page that asks before it is left (`beforeunload`). Stay comes first and is what Enter and Escape
+ * choose: in a booth, a window that stays open costs nothing.
+ */
+export const LEAVE_QUESTION: {
+  type: 'question';
+  title: string;
+  message: string;
+  detail: string;
+  buttons: string[];
+  defaultId: number;
+  cancelId: number;
+} = {
+  type: 'question',
+  title: 'ordo',
+  message: 'Leave this page?',
+  detail: 'A service is live here, or changes are not saved yet.',
+  buttons: ['Stay', 'Leave'],
+  defaultId: 0,
+  cancelId: 0,
+};
+/** Which of its buttons lets the page go. */
+export const LEAVE = 1;
+
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
