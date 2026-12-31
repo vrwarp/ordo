@@ -38,7 +38,6 @@ type Slide = {
   hidden?: boolean;
   notes?: string;
   objects: { text?: string }[];
-  midiCues?: unknown[];
 };
 const texts = (s: Song) =>
   s.sections.flatMap((x) => x.slides).map((x) => x.objects.find((o) => o.text)?.text);
@@ -150,31 +149,15 @@ test('words are split, noted and hidden, wait, and go into the song with Done', 
   }
 });
 
-test('a slide that sends lighting cues stays as it is, and long words say that they do not fit', async ({
-  browser,
-}) => {
+test('long words say that they do not fit', async ({ browser }) => {
   test.setTimeout(120_000);
   const { hub, api, url } = await startPhoneHub(portOf('phone-words', 2 + phoneSlot()));
   try {
     const made = (await (await api.post('import/songselect', { data: { text: SONG } })).json()) as Song;
-    const full = (await (await api.get(`presentations/${made.id}`)).json()) as Song;
-    full.sections[0]!.slides[0]!.midiCues = [{ id: 'cue', type: 'noteOn', channel: 1, number: 60, value: 1 }];
-    const put = await api.put(`presentations/${made.id}`, {
-      data: full,
-      headers: { 'if-match': String(full.rev) },
-    });
-    expect(put.ok(), await put.text()).toBe(true);
     const p = await phone(browser);
     const refusals = watchRefusals(p);
     await signInPhone(p, url);
     await p.goto(`${url}#/edit/${made.id}`);
-    await tap(p, 'Slide 1: more');
-    const sheet = p.getByRole('dialog', { name: 'Slide 1' });
-    for (const name of ['Duplicate', 'Delete'])
-      await expect(sheet.getByRole('button', { name })).toBeDisabled();
-    await expect(sheet.locator('[data-slide-stays]')).toContainText('This slide sends lighting cues.');
-    await sheet.getByRole('button', { name: 'Close' }).tap();
-    // Its words are free to change.
     await field(p, 0).fill(Array.from({ length: 24 }, () => 'far too many words for one slide').join('\n'));
     await expect(p.locator('[data-fit-note]')).toContainText('do not fit');
     await shot(p, 'cut');

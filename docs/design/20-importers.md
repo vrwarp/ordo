@@ -23,7 +23,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
 | `arrangements`                                              | `Arrangement[]`                                                                                                                                            |
 | Playlists referencing `.pro` by UUID                        | `Playlist` items referencing imported presentations                                                                                                        |
 | Builds, transitions per slide, timers, looks, audio routing | Skipped, logged                                                                                                                                            |
-| Macros a slide fires, MIDI commands on a slide              | `Slide.midi`, `clearBackground`, the item's `countdownTimer` and `stageTimer` ("Configuration" below); the rest logged                                     |
+| Macros a slide fires, MIDI commands on a slide              | Sections or triggers of the playlist, `clearBackground`, the item's `countdownTimer` and `stageTimer` ("Configuration" below); the rest logged              |
 
 - **Music** (`pro7-music.ts`, hub `pro7Music.ts`): the audio playlists, and the loops before and after a service, are in
   [design/41](41-music-playlists.md) §6.
@@ -37,15 +37,16 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     fixed length the elapsed timer's box. A message of plain words → a message preset. The CCLI number → General,
     when it has none.
   - The macros are kept in the internal settings row `pro7-macros`. Each import after that links its slides by the
-    macro's UUID, else its name: the lighting preset (`Slide.midi`; two triggers become one list of commands), a cleared
-    background, a countdown to a time of day (`countdownTimer`). ProPresenter leaves a countdown on until something
+    macro's UUID, else its name. What the first slide of a deck fires is the trigger of its item in the playlist, a deck of empty slides that
+    only fire something is a custom trigger, and headings are offered as sections that do all of it (design/47 §8,
+    `pro7Sections.ts`). The slide itself has a cleared background, a countdown to a time of day (`countdownTimer`). ProPresenter leaves a countdown on until something
     clears its messages, so the items up to the one whose macro does get it too; where none does, the next item only.
   - A timer of a length, started by a macro or an action of the slide → the item's stage timer (design/16): its length, the
-    slide that starts it, and past zero as ProPresenter's Overrun says; amber on what is no song. An item has one. Of the
+    past zero as ProPresenter's Overrun says; amber on what is no song. An item has one. Of the
     timers of one macro it is the one that the macro's stage layout shows, else the first; of a deck's slides, the first
-    that starts one. The others are logged. A playlist imported again starts it on the library's slide (`pro7SlideRef`).
+    that starts one. The others are logged.
   - The colours a stage layout gives its timer near the end → `PropsRule.timerColors`, in the place of ordo's amber and red.
-  - Logged as not imported: a macro's stage layout changes, resetting timers (each service starts with them reset), timers
+  - Logged as not imported: a macro on a later slide, a stage layout ordo cannot draw, resetting timers (each service starts with them reset), timers
     that count up, and clears of other layers. A macro no Configuration explains is a warning.
 - RTF & Typography: RTF bytes are read as UTF-8 when valid UTF-8, else Latin-1; `\'hh` escapes decode
   in the font's `\fcharsetN` (136 Big5, 134 GBK, 128 Shift-JIS, 129 Korean, 204 Cyrillic…) or the

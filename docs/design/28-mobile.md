@@ -726,6 +726,9 @@ hub downgraded past it never finds a capped cookie and answers 401):
   until it says otherwise. (P0 as built: `apps/hub/test/phones-routes.test.ts` is the list, for the
   single-process hub and both processes; the cap is checked before the role, so a phone on an operate route
   gets 403 `cap`.)
+- _Since design/47 no slide, section of a song or file has lights: what is said of `Slide.midiCues`, `Slide.midi`, `Section.midi`,
+  `Media.midi` and a plan item's `midi` in this document is about trigger rows, headings and `PlaylistItem.trigger` now (fields `item.trigger`,
+  `item.header` and `trigger`), and a slide can be duplicated or merged on a phone whatever its item does._
 - **Refused for `light`, per field**: `Slide.midiCues` (show control: MIDI notes to the lighting desk and
   the console, `schemas.ts:565`), and a plan item's `keepBackground`, `audioMediaId` and `countdownTimer`
   (`schemas.ts:773-775`). Presentation and playlist saves are whole-document PUTs (`routes.ts:444-455`,

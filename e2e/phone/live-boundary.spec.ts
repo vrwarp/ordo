@@ -13,7 +13,7 @@ import {
 /**
  * A phone on the live boundary (design/28 §8 "Live boundary", §10): signed in with the operate PIN while a
  * service is live, it can neither drive the service nor delete, change settings, fonts or themes, import, or
- * change a slide's MIDI cues; the Live now summary carries no slide text; and its sign-in leaves no device
+ * change what a trigger or a section of a playlist does; the Live now summary carries no slide text; and its sign-in leaves no device
  * cookie and a one-hour session. The phone signs in on its keypad (e2e/phone/phonehelpers.ts signInPhone), so
  * the cap is the one its client asks for; the calls after that are crafted from the page's own origin with
  * `x-ordo`, so what is measured is the hub's cap, not the Origin or header checks. Runs in webkit-iphone and
@@ -22,10 +22,9 @@ import {
  */
 const SONG = (title: string) =>
   `${title}\n\nVerse 1\nAmazing grace how sweet the sound\nThat saved a wretch like me\n`;
-const CUE = { id: 'cue-1', channel: 1, type: 'programChange', number: 7, value: 127 };
 
 type Rec = { id: string; rev: number; [k: string]: unknown };
-type Slide = { id: string; midiCues?: unknown[]; [k: string]: unknown };
+type Slide = { id: string; [k: string]: unknown };
 type Pres = Rec & { sections: { slides: Slide[] }[] };
 
 async function json<T>(r: Promise<import('@playwright/test').APIResponse>): Promise<T> {
@@ -34,10 +33,10 @@ async function json<T>(r: Promise<import('@playwright/test').APIResponse>): Prom
   return (await res.json()) as T;
 }
 
-/** The venue PC's side: a live service of song A; song B has MIDI cues; song C is for the delete. */
+/** The venue PC's side: a live service of song A; playlist B has a section and a trigger; song C is for the delete. */
 async function venue(
   port: number,
-): Promise<{ api: APIRequestContext; a: Pres; b: Pres; c: Pres; themeId: string }> {
+): Promise<{ api: APIRequestContext; a: Pres; b: Rec; c: Pres; themeId: string }> {
   const api = await request.newContext({
     baseURL: `http://localhost:${port}/api/v1/`,
     extraHTTPHeaders: { 'x-ordo': '1' },
@@ -45,9 +44,18 @@ async function venue(
   expect((await api.post('auth/pin', { data: { pin: PIN } })).ok()).toBe(true);
   const make = (t: string) => json<Pres>(api.post('import/songselect', { data: { text: SONG(t) } }));
   const a = await make('Live song');
-  const b0 = await make('Cued song');
-  b0.sections[0]!.slides[0]!.midiCues = [CUE];
-  const b = await json<Pres>(api.put(`presentations/${b0.id}`, { data: b0 }));
+  const b = await json<Rec>(
+    api.post('playlists', {
+      data: {
+        name: 'Next Sunday',
+        items: [
+          { id: 'h', kind: 'header', title: 'Worship', part: { typeId: 'part-worship' } },
+          { id: 't', kind: 'trigger', title: 'Candles', actions: [{ do: 'clear', what: 'words' }] },
+          { id: 'i', kind: 'presentation', presentationId: a.id },
+        ],
+      },
+    }),
+  );
   const c = await make('Old song');
   const pl = await json<Rec>(
     api.post('playlists', {
@@ -158,22 +166,27 @@ test('a phone signed in with the operate PIN can neither drive the service nor c
     await refused('PUT /themes/:id', 'PUT', `/themes/${themeId}`, theme);
     await refused('POST /import/songselect', 'POST', '/import/songselect', { text: SONG('Imported') });
 
-    // A slide's MIDI cues: refused, naming the field; a save that leaves them alone is accepted.
-    const cued = (await call(page, 'GET', `/presentations/${b.id}`)).body as Pres;
-    const changed = structuredClone(cued);
-    changed.sections[0]!.slides[0]!.midiCues = [{ ...CUE, value: 1 }];
-    const cue = await call(page, 'PUT', `/presentations/${b.id}`, changed);
-    expect({ status: cue.status, code: cue.code, field: cue.field }, 'MIDI cues').toEqual({
-      status: 403,
-      code: 'cap',
-      field: 'midiCues',
-    });
-    // Read again: before P0 the cue change was saved and moved the revision on.
-    const typo = (await call(page, 'GET', `/presentations/${b.id}`)).body as Pres;
-    typo.title = 'Cued song (fixed)';
-    expect((await call(page, 'PUT', `/presentations/${b.id}`, typo)).status, 'a light change is saved').toBe(
-      200,
-    );
+    // What a trigger and a section do: refused, naming the field; a save that leaves them alone is accepted.
+    type Row = { id: string; [k: string]: unknown };
+    const plan = async () =>
+      (await call(page, 'GET', `/playlists/${b.id}`)).body as Rec & { name: string; items: Row[] };
+    const changed = async (id: string, by: object) => {
+      const p = await plan();
+      return { ...p, items: p.items.map((it) => (it.id === id ? { ...it, ...by } : it)) };
+    };
+    for (const [id, by, field] of [
+      ['t', { actions: [{ do: 'clear', what: 'all' }] }, 'item.trigger'],
+      ['h', { part: { typeId: 'part-worship', minutes: 5 } }, 'item.header'],
+    ] as const) {
+      const r = await call(page, 'PUT', `/playlists/${b.id}`, await changed(id, by));
+      expect({ status: r.status, code: r.code, field: r.field }, field).toEqual({
+        status: 403,
+        code: 'cap',
+        field,
+      });
+    }
+    const typo = { ...(await plan()), name: 'Next Sunday (fixed)' };
+    expect((await call(page, 'PUT', `/playlists/${b.id}`, typo)).status, 'a light change is saved').toBe(200);
 
     // The socket: a live command is refused for the cap; hello operate is refused.
     const asEdit = await socket(page, version, 'edit', {
@@ -198,10 +211,10 @@ test('a phone signed in with the operate PIN can neither drive the service nor c
     expect(sum, 'the summary has no slide text').not.toHaveProperty('liveLabel');
     expect(JSON.stringify(sum), 'no lyric in the summary').not.toContain('Amazing grace');
 
-    // The refusals as phonehelpers.watchRefusals lists them: the routes above and the MIDI cue save, each 403
+    // The refusals as phonehelpers.watchRefusals lists them: the routes above and the two playlist saves, each 403
     // cap, and nothing before them (the sign-in and the old session's sign-out are not refusals).
     const listed = await seen();
-    expect(listed.filter((r) => r.status === 403 && r.code === 'cap')).toHaveLength(10);
+    expect(listed.filter((r) => r.status === 403 && r.code === 'cap')).toHaveLength(11);
     expect(listed.every((r) => r.code === 'cap')).toBe(true);
   } finally {
     hub.kill();

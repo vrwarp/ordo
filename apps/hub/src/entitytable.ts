@@ -15,6 +15,8 @@ type EntityHooks<T> = {
   saved?: (e: T, was: T | undefined, by: string | undefined) => void;
   /** What is kept beside the row: `take` stores it and returns the rest, `give` puts it back. */
   aside?: { take: (e: T) => T; give: (e: T) => T };
+  /** A stored row as it is read: what an older version left in it. */
+  read?: (e: T) => T;
   /** Before the row goes. */
   deleting?: (id: string) => void;
   deleted?: (id: string) => void;
@@ -48,7 +50,7 @@ export class EntityTable<T extends { id: string; rev?: number }> {
   private parse(r: Row): T {
     const e = JSON.parse(r.json) as T;
     const all = { ...e, rev: r.rev, createdAt: r.created_at, updatedAt: r.updated_at } as T;
-    return this.given(all);
+    return this.given(this.hooks.read?.(all) ?? all);
   }
   /** With what is kept beside it as it is now, whatever a save said. */
   private given(e: T): T {

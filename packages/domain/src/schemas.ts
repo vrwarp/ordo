@@ -162,6 +162,7 @@ export {
   MusicPlaylists,
   PlaylistItem,
   Playlist,
+  withoutActionRows,
 } from './schemas/playlists.ts';
 export {
   LayerName,

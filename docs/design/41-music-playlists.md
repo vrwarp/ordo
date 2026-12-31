@@ -78,27 +78,22 @@ the slides may turn by themselves.
 - A slide that shows nothing and only starts the music is left out; the lighting it sends is the loop's.
 - Is something between the loop and what clears the audio, such as a slide for the lights, the music carries on through it.
 - An offer that was taken, or whose items are gone, is not made again.
-- A slide whose macro or action starts music, or clears the audio, does the same here (§7), in a loop or not. A music playlist that ordo
+- An item whose first slide starts music, or clears the audio, does the same here (§7), or its section does (design/47). A music playlist that ordo
   does not have is in the log.
 - A deck that was imported before gets this in its place, once each time it is another in ProPresenter; it is no copy for that.
 
-## 7. A slide or an item that starts music, or fades it out
+## 7. Music that starts or fades with a part of the service
 
-`Slide.onShow` and, on a deck, video, picture or timer, `PlaylistItem.onShow`: what comes with it as it goes live. It has `music`: `{ play }`
-a music playlist, or `{ fade }`. It is a place for more of the kind, such as a slide that starts a stage timer.
+A section starts or fades music, or a custom trigger, or an item as it starts (design/47). A slide does not.
 
 - **It plays on, whatever is shown**, until something fades it, another playlist or a loop with its own music begins, or the service ends.
   Clear slide leaves it. Next song and Fade out music are as in a loop.
-- **A slide's goes each time it is shown, an item's once as the item is entered.** Where both have one, the slide's goes.
-- **The same playlist again goes on.** Going back to the slide does not start it over. Faded out before that, it begins at its first song.
+- **It starts once.** Going back does not start it over; **Run again** does.
 - **A video with sound has it wait** (`Cue.holdsMusic`), also a video that is an item, and it goes on with what comes next.
-- **In a loop with music of its own**, a slide that starts another is passed over; one that fades has the loop's music stay out until the
-  loop is left.
-- **A slide's own sound** gives way to the music it starts: one thing is heard at a time.
-- A service has the playlists its slides and items start in `playlist.music`; of the church's others nothing is downloaded. An update of the
-  show goes on with the song, also where the slide that started it is gone.
-- A phone does not change it, and a deck from a guest comes without it.
+- **A slide's own sound** gives way to the music that starts with it: one thing is heard at a time.
+- A service has the playlists its sections, triggers and items start in `playlist.music`; of the church's others nothing is downloaded. An
+  update of the show goes on with the song.
+- A phone does not change it, and a deck from a guest cannot have it.
 
 ## 8. Left for later
 
-- Starting and fading music from any item or slide.

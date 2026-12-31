@@ -25,6 +25,7 @@ import {
   newId,
   fromRoom,
   unlooped,
+  withoutActionRows,
   PRERENDER_LIMITS,
   settingIn,
 } from '@ordo/domain';
@@ -209,13 +210,11 @@ export class Library {
     );
     this.playlistHistory = new PlaylistHistory(db);
     this.settingsHistory = new SettingsHistory(db);
-    this.playlists = new EntityTable(
-      db,
-      'playlists',
-      Playlist,
-      (p) => ({ name: p.name }),
-      this.playlistHistory,
-    );
+    this.playlists = new EntityTable(db, 'playlists', Playlist, (p) => ({ name: p.name }), {
+      // One stored before design/47 is as the next save will have it.
+      read: (p) => (p.items ? { ...p, items: withoutActionRows(p.items) } : p),
+      saved: (...of) => this.playlistHistory.saved(...of),
+    });
     this.playlistFolders = new EntityTable(
       db,
       'playlist_folders',

@@ -447,7 +447,7 @@ SlidePptx  += { missing: string[] ≤ 16 of ≤ 40 }                   // '<kind
   design/29 §1.2, and these cases keep 0.5.0). It strips every M9 field (`table`, `chart`, `decor`, `look3d`,
   `warp`, `writing`, `centerBlock`, `vectorFonts`, `adjWide`,
   `SlidePptx.missing`) and keeps what 0.5.0 already had: geometry and its files, rich text, provenance,
-  `midiCues`, `bottomThirdText`, a playlist item's `keepBackground`, `audioMediaId` and `countdownTimer`, a
+  `bottomThirdText`, a playlist item's `keepBackground`, `audioMediaId` and `countdownTimer`, a
   text box's `lineMask` and a picture's `shadow` and `softEdge` (`schemas.compat.test.ts`). The M9 fixture slide
   (`domain/src/m9.test-util.ts`, 10.8 KB) still parses and draws its legacy shapes and text
   (`schemas.m9.test.ts`, `clamp.m9.test.ts`), and so does every presentation the hub test imports
@@ -2616,7 +2616,7 @@ Items marked **∥** can be done in parallel by separate agents. M4 and M5 can a
   added in ordo are kept on top and are not an edit); a slide the
   same converter would write again with its LibreOffice work done is left alone, so a re-import that changes
   nothing saves nothing; slide-level settings (timing, transition, hidden, sound, background, the reference
-  picture, the Bottom-Third Stream text, the outgoing MIDI cues and lighting trigger (`Slide.midiCues`, `Slide.midi`); `reimport.ts` `KEPT`) stay through a
+  picture, the Bottom-Third Stream text; `reimport.ts` `KEPT`) stay through a
   re-import and a 'Reset slide' alike, on a legacy slide only where the operator set them; a legacy page whose deck slide is a
   picture again stays; a made-editable slide is placed by its picture's name ('<title> – N', the picture
   import's page) else by the deck slide whose text its boxes repeat (whitespace folded); a legacy deck

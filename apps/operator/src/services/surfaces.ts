@@ -159,12 +159,11 @@ export class Surfaces {
           (!prev.everConnected && st.everConnected) ||
           (!prev.hubConnected && st.hubConnected) ||
           (prev.recovering && !st.recovering);
-        if (prev.state.live !== st.state.live && !fromSnapshot) {
+        const lights = this.lights.onChange(prev.state, st.state, fromSnapshot);
+        // What a section still has to send waits for its time while its slides go on; the next lights, or the end, stop it.
+        if (lights.length || (prev.state.mode === 'live' && st.state.mode !== 'live'))
           this.midi.cancelPendingCues();
-        }
-        for (const d of this.lights.onChange(prev.state, st.state, fromSnapshot)) {
-          this.midi.sendCues([d.cue], d.source);
-        }
+        for (const d of lights) this.midi.sendCues([d.cue], d.source);
       }),
     );
   }

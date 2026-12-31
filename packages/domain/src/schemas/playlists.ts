@@ -175,6 +175,12 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
 ]);
 export type PlaylistItem = z.infer<typeof PlaylistItem>;
 
+/** `action` rows from before design/47 are left out; the same list when there is none. */
+export const withoutActionRows = <T>(items: T[]): T[] => {
+  const old = (x: T) => (x as { kind?: unknown } | null)?.kind === 'action';
+  return items.some(old) ? items.filter((x) => !old(x)) : items;
+};
+
 export const Playlist = z.object({
   id: Id,
   rev: z.number().int().min(0).default(1),
@@ -187,9 +193,8 @@ export const Playlist = z.object({
     .optional(),
   /** The folder it is filed in (design/40 §7), as the hub says; a save does not change it. */
   folderId: Id.optional(),
-  /** `action` rows from before design/47 are left out. */
   items: z.preprocess(
-    (v) => (Array.isArray(v) ? v.filter((x) => (x as { kind?: unknown } | null)?.kind !== 'action') : v),
+    (v) => (Array.isArray(v) ? withoutActionRows(v) : v),
     z.array(PlaylistItem).max(5000).default([]),
   ),
   /** For the band (prd/16). */

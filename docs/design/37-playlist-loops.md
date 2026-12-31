@@ -54,7 +54,7 @@ A new kind in `PlaylistItem` (`packages/domain/src/schemas.ts`):
   defaultSlideMs: number;    // for slides and pictures without a time of their own; new loops: 8000
   audioMediaId?: Id;         // these four as on a presentation item, once for the whole loop
   countdownTimer?: TimerSpec;
-  midi?: MidiTrigger;
+  trigger?: ItemAction[];     // what happens as it starts (design/47)
   transition?: Transition;
   showMedia?: boolean;
   skipped?: boolean;

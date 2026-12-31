@@ -79,6 +79,7 @@ const PRESENTATION_KIND_LABEL: Record<Presentation['kind'], string> = {
 export function itemKindLabel(kind: PlaylistItem['kind'], presentation?: Presentation): string {
   if (kind === 'presentation') return PRESENTATION_KIND_LABEL[presentation?.kind ?? 'slides'];
   if (kind === 'loop') return 'Loop';
+  if (kind === 'header') return 'Header';
   return kind === 'media' ? 'Media' : kind === 'timer' ? 'Timer' : 'Trigger';
 }
 

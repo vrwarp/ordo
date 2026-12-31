@@ -298,14 +298,19 @@ import { APP_VERSION } from './index.ts';
 // events `item.band`, `rehearse` and `rehearse.audience`; an order of sections for the song that is on.
 // 0.46.0 again with schemas.ts split into schemas/ (moved, not changed): each of its files is read here now.
 // 0.46.0 again with live-state's index.ts split into its parts (moved, not changed): the same.
+// 0.48.0 for sections and triggers (design/47): `PlaylistItem` has `part`, `trigger` and the kind 'trigger' (the kind 'action' is
+// gone), slides, sections, songs and files have no lights or music, `MidiPreset.step`, `Output.ownLayout` and the settings
+// `serviceParts`; the events `trigger.run` and `lights.step`, and `LiveState.ran` and `stageLook`. A 0.47.0 tab would strip them
+// when it saves, and send the lights by its own rules.
 const RECORDED = {
-  version: '0.47.0',
-  digest: '25befb0b85f56f2748b9df0d25c6c7a393e2672994728a318f86cddfb1a48c3d',
+  version: '0.48.0',
+  digest: 'c322126e8b316419650e43aba5821a0fc71e2904e2be7e8df42e600e0fdd952b',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
 const SHARED = [
   'packages/live-state/src/index.ts',
+  'packages/live-state/src/triggers.ts',
   'packages/live-state/src/actions.ts',
   'packages/live-state/src/invariants.ts',
   'packages/live-state/src/carry.ts',
@@ -351,8 +356,11 @@ const SHARED = [
   'packages/domain/src/schemas/tables.ts',
   'packages/domain/src/schemas/text.ts',
   'packages/domain/src/schemas/timers.ts',
+  'packages/domain/src/schemas/triggers.ts',
+  'packages/domain/src/stageLook.ts',
   'packages/domain/src/stageTimer.ts',
   'packages/domain/src/three-names.ts',
+  'packages/domain/src/triggers.ts',
   'packages/protocol/src/index.ts',
   'packages/renderer/src/plan.ts',
 ];

@@ -74,7 +74,17 @@ export function Pro7SectionsCard({ offer }: { offer: SectionsOffer | undefined }
   };
 
   return (
-    <div className="banner small col" style={{ gap: 10, alignItems: 'stretch' }} data-import-sections>
+    <div
+      className="small col"
+      style={{
+        gap: 10,
+        padding: 10,
+        border: '1px solid var(--accent)',
+        borderRadius: 4,
+        background: 'var(--panel)',
+      }}
+      data-import-sections
+    >
       <span>
         <b>Your headings can do what ProPresenter’s trigger slides did.</b> Each sets the lights, the stage
         and the timer once, with its first slide.

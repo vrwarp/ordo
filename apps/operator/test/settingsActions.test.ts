@@ -1,9 +1,6 @@
 import {
   DEFAULT_SURFACES,
   type KeyMap,
-  type Media,
-  type Playlist,
-  type Presentation,
   SERVICE_COUNTDOWN_TIMER_ID,
   type SurfaceSettings,
 } from '@ordo/domain';
@@ -49,16 +46,17 @@ describe('what an action names (Keyboard, Stream Deck and MIDI pages)', () => {
   });
 
   it('names what uses a lighting preset', () => {
+    const lights = [{ do: 'lights', presetId: 'full' }];
     const lib = {
-      presentations: [
-        { id: 'p', title: 'Welcome', sections: [{ midi: { kind: 'preset', presetId: 'full' } }] },
+      playlists: [
+        { id: 'l', name: 'Sunday', items: [{ id: 'a', kind: 'trigger', title: '', actions: lights }] },
+        { id: 'm', name: 'Evening', items: [{ id: 'b', kind: 'header', title: 'Worship' }] },
       ],
-      playlists: [{ id: 'l', name: 'Sunday', items: [{ midi: { kind: 'preset', presetId: 'half' } }] }],
-      media: [{ id: 'm', name: 'Sky', midi: { kind: 'preset', presetId: 'full' } }],
-    } as unknown as { presentations: Presentation[]; playlists: Playlist[]; media: Media[] };
+      settings: { serviceParts: [{ id: 'w', name: 'Worship', kind: 'worship', presetId: 'full' }] },
+    } as unknown as Parameters<typeof presetUsersText>[1];
     const keys: KeyMap = { F9: { id: 'midiPreset', arg: 'Lights: Full' }, F10: { id: 'next' } };
     expect(presetUsersText(preset, lib, keys, surfaces)).toBe(
-      'the presentation “Welcome” and the background “Sky” and a key or MIDI mapping',
+      'the section “Worship” and the playlist “Sunday” and a key or MIDI mapping',
     );
     expect(presetUsersText({ id: 'none', name: 'None' }, lib, keys, surfaces)).toBe('');
   });

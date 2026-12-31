@@ -256,9 +256,8 @@ test("'Reset slide from PowerPoint' brings back an edited slide, keeping what wa
       opacity: 1,
       radius: 0,
     };
-    // Slide settings set in ordo: the Bottom-third stream text and an outgoing MIDI cue (the lights).
+    // A slide setting made in ordo: the Bottom-third stream text.
     const strap = 'Sign up at the welcome desk';
-    const midiCue = { id: 'lights-up', channel: 1, type: 'noteOn', number: 64, value: 127 };
     const p = await apiJson<PresentationRec>(a, `presentations/${imported.id}`, {
       put: {
         ...imported,
@@ -266,7 +265,7 @@ test("'Reset slide from PowerPoint' brings back an edited slide, keeping what wa
           ...sec,
           slides: sec.slides.map((sl, i) =>
             i === 1 && sec === imported.sections[0]
-              ? { ...sl, objects: [...sl.objects, mark], bottomThirdText: strap, midiCues: [midiCue] }
+              ? { ...sl, objects: [...sl.objects, mark], bottomThirdText: strap }
               : sl,
           ),
         })),
@@ -299,9 +298,8 @@ test("'Reset slide from PowerPoint' brings back an edited slide, keeping what wa
     expect(texts(two)).toEqual([ANNOUNCEMENT_TEXT]);
     expect(two.objects.at(-1)).toEqual(slidesOf(p)[1]!.objects.at(-1));
     expect(two.notes).toBe(CHURCH.announcement.notes);
-    const kept = two as SlideRec & { bottomThirdText?: string; midiCues?: unknown[] };
+    const kept = two as SlideRec & { bottomThirdText?: string };
     expect(kept.bottomThirdText).toBe(strap);
-    expect(kept.midiCues).toEqual([midiCue]);
     await expect(page.locator('label', { hasText: 'Lower-third text' }).locator('textarea')).toHaveValue(
       strap,
     );

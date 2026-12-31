@@ -17,6 +17,7 @@ export const SETTINGS_PAGES = [
   'keys',
   'streamdeck',
   'midi',
+  'sections',
   'messages',
   'general',
   'rooms',

@@ -1,7 +1,7 @@
 # Design 47: Sections and triggers
 
-Status: proposed (2026-12-31), nothing of it is built. The direction is the owner's: a trigger is the concept underneath, the
-interface is opinionated, and there is one way out of it. §11 lists what is still to be decided.
+Status: built (2026-12-31), decided in [ADR 0040](../adr/0040-triggers-in-the-playlist.md). The direction is the owner's: a trigger is the concept
+underneath, the interface is opinionated, and there is one way out of it. §12 says where what was built differs from the text before it.
 
 ## 1. In short
 
@@ -293,7 +293,10 @@ Released together, since each needs the ones before. Each is a change of its own
 - The live tests of design/42 with sections, without the hub.
 - End to end: import, agree, go live, walk through, step back; the notes that were sent are the ones expected.
 
-## 11. To be decided
+## 11. What was to be decided
+
+Built as proposed in each: no lights at the sermon until they are set, loops asked on the import card, the word Section, and no trigger row that
+moves on by itself.
 
 1. **Does the sermon get lights?** In the export no step comes at the sermon. The default is "no change" and it can be set.
 2. **Do pre-service songs loop by default** when ProPresenter's trigger started them, or is that asked as today (design/41 §6)? Proposed: asked, on the same card.
@@ -307,3 +310,24 @@ Released together, since each needs the ones before. Each is a change of its own
 - _Lights and music on slides, as today, beside sections._ Two ways to do one thing, and Decks keeps carrying what it cannot use.
 - _Triggers on slides of a playlist_, with rules for a chorus that is sung three times and for slides that are deleted. Nothing in the export needs it. It fits on top.
 - _Keeping ProPresenter's trigger slides_, drawn better. They would still be pressed by hand, and still be missed.
+
+## 12. As built
+
+The code goes before the text above where they differ.
+
+- **What is stored** is flatter than in §6: `{ do: 'music', play?: Id }` (without `play` it fades), `{ do: 'stageTimer', lengthMs, warn }`, and a
+  `trigger` on an item is its list of actions, without a title. `partActions` and `withParts` (`packages/domain/src/triggers.ts`) are what §6 calls `triggerOf`.
+- **What ran** is `LiveState.ran`: for each heading, row or item when it ran first (`at`), how often (`times`), its place in the order (`n`) and the
+  presets it sent; `steps` counts the scenes on and back; `since` is new for each service, and after a rehearsal, so that the service does everything anew.
+  `times` is what the booth sends by: it shows a GO before the hub has answered, and may take it back.
+- **An item cannot clear the words or show the logo** as it starts: these would take away what it shows. Only a row can.
+- **Moving a row onto the item after it** is a button in the row's settings, "Do it as the next item starts", and "Make it a row of its own" is the way back.
+- **Out of step** is a strip of its own under the slides in Live, "Lights", as for music, and not a line in the bottom bar. It has
+  **Next scene**, **Previous scene** and **The lights are right**.
+- **A cue with a delay** waits for its time while the slides of its section go on. The next lights, or the end of the service, stop it.
+- **In the import**: a heading ordo does not know, with something under it, is offered as kind Other. What was agreed to is kept with the
+  section (`ServicePart.imported`), so an export with nothing new under its headings is set up without a question. A trigger deck is not saved as a deck.
+  A stage timer that a later slide starts begins with its item. A preset that comes with the import is marked "next scene" by its name; one that was here is
+  marked if the card's tick stays.
+- **The tests** of §10 are `packages/live-state/src/triggers.test.ts` (walks at random), `packages/domain/src/triggers.test.ts`, `apps/hub/test/pro7-sections.test.ts`,
+  `e2e/sections.spec.ts`, `e2e/triggers.spec.ts` and `e2e/pro7-sections.spec.ts`, where a pretend lighting desk keeps every note.

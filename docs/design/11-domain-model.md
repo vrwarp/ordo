@@ -309,7 +309,8 @@ type PlaylistItem =
       audio?: { pairId?: Id; gainDb?: number };
     }
   | { id: Id; kind: 'timer'; timer: TimerSpec; mediaId?: Id } // mediaId: a drawn countdown that fills the screens (design/38)
-  | { id: Id; kind: 'action'; action: ActionId };
+  | { id: Id; kind: 'trigger'; title: string; actions: TriggerAction[] }; // a custom trigger (design/47)
+// A header with `part` begins a section; a presentation, media, timer or loop can have a `trigger` of its own (design/47).
 
 type TimerSpec =
   | { kind: 'countdownTo'; timeOfDay: string; label?: string; showOn: LookId[] }
@@ -850,6 +851,6 @@ same transaction, design/12 "Storage"), not the revisions' JSON.
 
 `expandCues(playlist, presentations)` in `packages/domain` turns a playlist into the flat
 `cues` list: for each presentation item, walk the arrangement's section ids and emit one
-cue per slide; for media, timer and action items emit one cue. This is the single
+cue per slide; for media, timer and trigger items emit one cue. This is the single
 source of the operator's position space, the Stream Deck's section buttons and the
 outputs' arm targets.

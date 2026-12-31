@@ -209,7 +209,19 @@ export async function proPlaylist(
 
 export type Pro7Settings = {
   /** What each macro does: `plays` a music playlist by name, `counts` down to a time of day in seconds. */
-  macros: Record<string, { plays?: string; counts?: number; stopsMusic?: true; clearsBackground?: true }>;
+  macros: Record<
+    string,
+    {
+      plays?: string;
+      counts?: number;
+      stopsMusic?: true;
+      clearsBackground?: true;
+      /** The note it sends to the lights. */
+      note?: number;
+      /** How long its stage timer counts, in minutes. */
+      minutes?: number;
+    }
+  >;
   /** The files of each music playlist, in order. */
   music: Record<string, string[]>;
   /** The sound files that are in the .zip. */
@@ -243,6 +255,27 @@ export async function pro7Settings(s: Pro7Settings): Promise<Uint8Array> {
       ...(m.clearsBackground
         ? [on('CLEAR', { clear: { targetLayer: 'CLEAR_TARGET_LAYER_BACKGROUND' } })]
         : []),
+      ...(m.note === undefined
+        ? []
+        : [
+            on('COMMUNICATION', {
+              communication: { midiCommand: { channel: 1, note: m.note, intensity: 127 } },
+            }),
+          ]),
+      ...(m.minutes === undefined
+        ? []
+        : [
+            on('TIMER', {
+              timer: {
+                actionType: 'ACTION_RESET_AND_START',
+                timerIdentification: {
+                  parameterUuid: uuid(`T-${m.minutes}`),
+                  parameterName: `${m.minutes} min`,
+                },
+                timerConfiguration: { countdown: { duration: m.minutes * 60 } },
+              },
+            }),
+          ]),
       ...(m.stopsMusic
         ? [
             on('CLEAR', { clear: { targetLayer: 'CLEAR_TARGET_LAYER_AUDIO' } }),

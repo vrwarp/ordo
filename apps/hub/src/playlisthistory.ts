@@ -1,4 +1,4 @@
-import type { Playlist } from '@ordo/domain';
+import { type Playlist, withoutActionRows } from '@ordo/domain';
 import type { RevisionInfo } from '@ordo/protocol';
 import { type DB, nowIso } from './db.ts';
 import { gone } from './errors.ts';
@@ -129,6 +129,7 @@ export class PlaylistHistory {
   revision(id: string, rev: number): Playlist {
     const r = this.row(id, rev);
     if (!r) throw gone('version');
-    return JSON.parse(r.json) as Playlist;
+    const p = JSON.parse(r.json) as Playlist;
+    return { ...p, items: withoutActionRows(p.items) };
   }
 }
