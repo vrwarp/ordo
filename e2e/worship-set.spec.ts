@@ -174,9 +174,9 @@ test('W8 Make the chart mine', async ({ browser }) => {
     'capo 2: she reads G where the room hears A, and it says so in large letters',
     async () => {
       await keyOn(leah).click();
-      await expect(leah.locator('dialog.sheet')).toContainText('2: read G');
+      await expect(leah.locator('dialog.sheet')).toContainText('Capo 2 (G)');
       await shot(leah, 'W8.3');
-      await leah.getByRole('button', { name: '2: read G' }).click();
+      await leah.getByRole('button', { name: 'Capo 2 (G)' }).click();
       await leah.locator('dialog.sheet').getByRole('button', { name: 'Close', exact: true }).click();
       await expect(keyOn(leah)).toContainText('Capo 2');
       await expect(chart(leah).locator('section b:not(:empty)').first()).toHaveText('G');
@@ -185,7 +185,7 @@ test('W8 Make the chart mine', async ({ browser }) => {
       await keyOn(leah).click();
       await leah.getByRole('button', { name: 'No capo' }).click();
       await expect(keyOn(leah)).not.toContainText('Capo');
-      await leah.getByRole('button', { name: '2: read G' }).click();
+      await leah.getByRole('button', { name: 'Capo 2 (G)' }).click();
       await leah.locator('dialog.sheet').getByRole('button', { name: 'Close', exact: true }).click();
     },
   );
@@ -619,6 +619,9 @@ test('W19 Am I ready? W20 Is the band ready?', async ({ browser }) => {
     await shot(leah, 'W19.m');
     await leah.keyboard.press('PageDown');
     await expect(check('Your pedal')).toContainText('It works: PageDown');
+    // What only a person can see is ticked by hand.
+    await expect(leah.locator('header .ans')).toContainText('3 to verify');
+    for (const box of await leah.locator('.checks input[type=checkbox]').all()) await box.check();
     await expect(leah.locator('header .ans')).toContainText('Ready');
     await shot(leah, 'W19.g');
     await back(leah);
@@ -627,7 +630,7 @@ test('W19 Am I ready? W20 Is the band ready?', async ({ browser }) => {
     await more(grace, 'Who has it');
     const row = grace.locator('.checks li', { hasText: 'Leah' }).first();
     await expect(row).toContainText('Has it all');
-    await expect(row).toContainText('Here now');
+    await expect(row).toContainText('Online');
     await expect(grace.locator('.page')).toContainText('Devices that opened this set');
     await shot(grace, 'W20.0');
     await back(grace);
