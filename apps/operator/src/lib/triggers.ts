@@ -1,8 +1,10 @@
 import {
+  actionsOf,
   formatClock,
   type HeaderItem,
   type ItemAction,
   ItemAction as ItemActionSchema,
+  lightSteps,
   type LiveState,
   type Look,
   type MidiPreset,
@@ -197,6 +199,15 @@ export function ranWords(
 ): string {
   const at = s.ran?.by[id]?.at;
   return at ? `Ran ${formatClock(at, clock.timeZone, clock.clock24h)}` : '';
+}
+
+/** The headings and rows before what is live that would have moved the lights a scene, and did not run. */
+export function scenesJumpedOver(s: LiveState): string[] {
+  if (s.live === undefined) return [];
+  return (s.resolved?.playlist.items ?? [])
+    .slice(0, (s.cues[s.live]?.itemIndex ?? -1) + 1)
+    .filter((it) => !it.skipped && !s.ran?.by[it.id] && lightSteps(actionsOf(it), s.resolved?.midiPresets))
+    .flatMap((it) => (it.kind === 'header' || it.kind === 'trigger' ? it.title : []));
 }
 
 /** What to say of the lights and what is live, when ordo has sent too few or too many scenes. */

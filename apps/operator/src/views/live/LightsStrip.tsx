@@ -1,7 +1,6 @@
-import { actionsOf } from '@ordo/domain';
 import { lightsBehind } from '@ordo/live-state';
 import { Icon } from '../../components/Icons.tsx';
-import { lightsWords } from '../../lib/triggers.ts';
+import { lightsWords, scenesJumpedOver } from '../../lib/triggers.ts';
 import { controller } from '../../services/controller.ts';
 import { useLive } from '../../state/live.ts';
 
@@ -14,21 +13,15 @@ export function LightsStrip() {
   const behind = lightsBehind(s);
   if (!behind) return null;
   const steps = s.resolved?.midiPresets?.map((p) => p.step);
-  const jumped =
-    behind > 0 && s.live !== undefined
-      ? s.resolved?.playlist.items
-          .slice(0, s.cues[s.live]!.itemIndex + 1)
-          .filter((it) => actionsOf(it).some((a) => a.do === 'lights') && !s.ran?.by[it.id])
-      : undefined;
-  const where = jumped?.flatMap((it) => (it.kind === 'header' || it.kind === 'trigger' ? it.title : []));
+  const where = scenesJumpedOver(s);
   return (
     <section className="music-strip" aria-label="Lights" data-lights-strip={behind}>
       <Icon name="lights" size={14} />
       <strong>{lightsWords(behind)}</strong>
       <span className="muted small ellipsis">
         {behind > 0
-          ? where?.length
-            ? `${where.join(', ')} was jumped over`
+          ? where.length
+            ? `${where.join(', ')} ${where.length > 1 ? 'were' : 'was'} jumped over`
             : 'Something with a light change was jumped over'
           : 'You went back; ordo leaves the lights where they are'}
       </span>

@@ -13,6 +13,7 @@ import {
   actionWords,
   itemOntoRow,
   kindWords,
+  scenesJumpedOver,
   lightsWords,
   newSection,
   partOf,
@@ -155,5 +156,27 @@ describe('before a service', () => {
     expect(sends([heading('a', 'part-worship', { presetId: null }), deck('x')])).toBe(false);
     expect(sends([deck('x', { trigger: [{ do: 'lights', presetId: 'low' }] })])).toBe(true);
     expect(sends([deck('x', { skipped: true, trigger: [{ do: 'lights', presetId: 'low' }] })])).toBe(false);
+  });
+});
+
+describe('what the lights were not sent for', () => {
+  it('names the headings that move them a scene, and not one with a scene of its own', () => {
+    const row = (id: string, presetId: string, more: object = {}) =>
+      ({ id, kind: 'trigger', title: id, actions: [{ do: 'lights', presetId }], ...more }) as PlaylistItem;
+    const items = [
+      row('Ran', 'next'),
+      row('Sermon', 'next'),
+      row('Response', 'own'),
+      row('Left', 'next', { skipped: true }),
+      row('End', 'next'),
+    ];
+    const s = {
+      live: 0,
+      cues: [{ itemIndex: 4 }],
+      ran: { by: { Ran: {}, End: {} } },
+      resolved: { playlist: { items }, midiPresets: [{ id: 'next', step: 'next' }, { id: 'own' }] },
+    } as unknown as LiveState;
+    expect(scenesJumpedOver(s)).toEqual(['Sermon']);
+    expect(scenesJumpedOver({ ...s, live: undefined })).toEqual([]);
   });
 });
