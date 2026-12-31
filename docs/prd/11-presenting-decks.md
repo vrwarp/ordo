@@ -75,7 +75,7 @@ of the product refuses it). None of them works from end to end.
 | J9  | My PowerPoint behaves as it did            | Speaker                    | Partly  | C                                     |
 | J10 | Practice without taking the screens        | Speaker                    | Built   | C                                     |
 | J11 | Work on a deck together                    | Speaker, collaborator      | Partly  | A, B (comments, links)                |
-| J12 | Hand the deck out                          | Speaker, collaborator      | Blocked | A (PDF), C (handouts), B (PowerPoint) |
+| J12 | Hand the deck out                          | Speaker, collaborator      | Partly  | A (PDF), C (handouts), B (PowerPoint) |
 | J13 | Present away from the church               | Room leader, guest speaker | Built   | A, C (offline), B (deck file)         |
 | J14 | Reuse last week's deck                     | Speaker, collaborator      | Partly  | A                                     |
 | J15 | Add a Bible passage                        | Speaker                    | Yes     | A                                     |
@@ -418,7 +418,7 @@ every slide, and Decks opens a deck to change its words, photos and order ([prd/
 
 ### J12. Hand the deck out
 
-**Who and when.** The speaker or an admin after the service; a translator before it.
+**Who and when.** The speaker or an admin before or after the service; a translator before it.
 
 **The journey.** Download the deck as a PDF (slides, slides with notes, or handouts), as a PowerPoint
 file, or as pictures; or get back the PowerPoint file that was imported.
@@ -426,9 +426,52 @@ file, or as pictures; or get back the PowerPoint file that was imported.
 **Done when.** A deck made in ordo opens in PowerPoint and in a PDF reader looking as the screens showed
 it, and its notes are readable text.
 
-**Today (Decks).** Print or PDF, slides or slides with notes; a PowerPoint file whose slides are pictures and whose
-notes are text, with its links to click; and the PowerPoint or PDF file that was imported, as it was. Missing: handouts, separate pictures,
+**Today (Decks).** Print or PDF: slides, slides with notes, or handouts; a PowerPoint file whose slides are pictures and whose
+notes are text, with its links to click; and the PowerPoint or PDF file that was imported, as it was. Missing: separate pictures,
 and editable PowerPoint slides.
+
+**Handouts** are several small slides on a sheet. They are for the people listening, so the speaker's notes are never on them.
+
+| #     | Journey                              | The question it answers                  |
+| ----- | ------------------------------------ | ---------------------------------------- |
+| J12.1 | Give people something to write on    | "Can they take notes next to my slides?" |
+| J12.2 | Put the whole talk on a few sheets   | "Do I have to print 30 pages?"           |
+| J12.3 | Send the slides to whoever missed it | "Can I email this without my notes?"     |
+
+#### J12.1 Give people something to write on
+
+1. The speaker or an admin picks Print or save as PDF from the deck's File menu, then "Handout, 3 per page".
+2. The page shows the sheets as they will print: three slides down the left, each with its number, and blank lines beside it.
+3. Every sheet has the deck's title and "Page 2 of 5", so a dropped stack can be put back in order.
+4. Print.
+
+**Done when.** A listener can write beside the slide being talked about, on either Letter or A4 paper, and no slide is split between sheets.
+
+#### J12.2 Put the whole talk on a few sheets
+
+1. As above, with "Handout, 6 per page": two across and three down, read left to right.
+2. Skipped slides are left out, and numbers count the slides that are there, as on the other printed pages.
+
+**Done when.** A talk of 30 slides is 5 sheets.
+
+#### J12.3 Send the slides to whoever missed it
+
+1. As J12.1 or J12.2, with "Save as PDF" as the printer. The file is named after the deck.
+2. The speaker emails it.
+
+**Done when.** The PDF holds the slides and not one word of the speaker's notes, even when the notes were on the page a moment before.
+
+**What goes wrong, and what happens.**
+
+| What                               | Then                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| The last sheet is not full         | It has only the slides that are left; no empty boxes                   |
+| The deck's title is very long      | One line, cut short with "…"                                           |
+| A slide builds up in steps         | It is there once, with everything on it, as on the other printed pages |
+| Slides are dark                    | They print dark. There is no version that saves ink                    |
+| The pictures are not all drawn yet | Print waits, and says how far it is                                    |
+
+**Not in it:** four, two or nine to a sheet, landscape sheets, and a choice of what the heading says.
 
 ### J13. Present away from the church
 

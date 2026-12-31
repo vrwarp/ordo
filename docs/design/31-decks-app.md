@@ -13,7 +13,7 @@ Packages and apps involved:
 
 Status: phases A and B are built (2026-12-24; §4.1, §4.2), without their gates: no trial with two people, no external scan,
 no check in PowerPoint itself. Phase E is built (2026-12-25; §4.8), also without its gate. Of phase C, W7
-and most of W9 are built; shows without the internet (W8) are built ([design/43](43-decks-without-the-internet.md)); so is "Download the original file"; so is Practice; left are handouts (W9). Of phase D, adding a
+and most of W9 are built; shows without the internet (W8) are built ([design/43](43-decks-without-the-internet.md)); so is "Download the original file"; so are Practice and handouts (W9). Of phase D, adding a
 deck to a service (from Booth) and saving and importing during one ([design/39](39-rooms-and-versions.md)) and taking the result into it
 ([design/42](42-running-without-the-hub.md) step 7) are built; left is "The speaker drives" (W10). §4.9 has the order. The journeys J1 to J23 are in
 [prd/11](../prd/11-presenting-decks.md). Code is named as it stands in 0.16.0. This replaces the first draft of
@@ -290,7 +290,7 @@ prevents loss, so a lock that fails never costs work.
     The run so far is in the tab's storage, so a page that is loaded again goes on, paused.
   - The last whole run and the target of 50 decks stay on the device, as times under the person's scope and the deck's id.
   - "Use these times in the deck" is one ordinary save, so Version history takes it back.
-- **Handouts** (three or six slides to a page).
+- **Handouts** (three slides to a page with lines to write on, or six; prd/11 J12.1 to J12.3). Built 2026-12-30: `decks/PrintPage.tsx`.
 - **Download the original file.** _Built (2026-12-29)._ An imported deck gives back its PowerPoint or PDF file byte for byte, under the deck's name
   and with the ending that kind of file needs (the hub keeps a show, a template and a macro deck as "pptx"; PowerPoint wants the right one).
   Offered to whoever may change the deck, since the file can have slides deleted before the deck was shown to others. The hub itself
@@ -683,8 +683,7 @@ do Clear all, Logo and the end; a slide that turns by itself does not. A click w
 
 **To build:**
 
-1. **Handouts** (W9, J12). Three or six slides to a page, from the print page that is there.
-2. **The speaker drives** (W10, J5). Still the largest, and still after rooms have carried a real Sunday. Nearer than it was, since the band's
+1. **The speaker drives** (W10, J5). Still the largest, and still after rooms have carried a real Sunday. Nearer than it was, since the band's
    page ([design/44](44-the-bands-page.md)) has built parts of it:
    - a device that comes in with a code for one plan (`band_codes`), and a stream beside the screens' socket (`/band/live`);
    - a word that a device says and whoever runs the service makes part of it, with the hub or without (design/44 §4). That is "the booth
