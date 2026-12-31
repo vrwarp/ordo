@@ -55,10 +55,10 @@ import { useClosed } from '../editor/useDeckEditing.ts';
 
 const PhoneHistory = lazy(() => import('../editor/phone/PhoneHistory.tsx'));
 const TextTools = lazy(() =>
-  import('../../decks/phone/PhoneTextTools.tsx').then((m) => ({ default: m.PhoneTextTools })),
+  import('../editor/phone/PhoneTextTools.tsx').then((m) => ({ default: m.PhoneTextTools })),
 );
 const ColourTool = lazy(() =>
-  import('../../decks/phone/PhoneTextTools.tsx').then((m) => ({ default: m.PhoneColour })),
+  import('../editor/phone/PhoneTextTools.tsx').then((m) => ({ default: m.PhoneColour })),
 );
 
 const CARET_BLINK_MS = 530;
