@@ -148,7 +148,7 @@ export const DeckCard = memo(function DeckCard(props: {
               icon="moreHorizontal"
               align="right"
               items={(() => {
-                const pres = presentItems(p.id, undefined, undefined, openPractice);
+                const pres = presentItems(p.id, undefined, app.pair, openPractice);
                 if (pres[0]) pres[0] = { ...pres[0], heading: 'Present' };
                 const deck = [
                   ...(app.keep?.(p.id) ?? []),
@@ -162,6 +162,12 @@ export const DeckCard = memo(function DeckCard(props: {
             />
           </>
         )}
+        {phone &&
+          !away &&
+          (() => {
+            const pres = app.phonePresentItems?.(p.id) ?? [];
+            return pres.length > 0 ? <Menu label="Present" icon="play" align="right" items={pres} /> : null;
+          })()}
       </div>
     </div>
   );

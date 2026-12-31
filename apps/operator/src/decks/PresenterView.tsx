@@ -12,7 +12,7 @@ import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { openAtSlide } from '../views/editor/editorStore.ts';
-import { PracticeBar } from './PracticeClock.tsx';
+import { PracticeBar, useScreenOn } from './PracticeClock.tsx';
 import { startPresenting } from './present.ts';
 import {
   cleanPrefs,
@@ -162,6 +162,7 @@ export function PresenterView({ id }: { id: string }) {
       return now;
     });
   const main = useRef<HTMLDivElement>(null);
+  const swipeStart = useRef<{ x: number; y: number }>(undefined);
 
   if (!running)
     return (
@@ -306,7 +307,24 @@ export function PresenterView({ id }: { id: string }) {
               })}
             </div>
           ) : (
-            <div className="presenter-slide" data-live-slide={slideId}>
+            <div
+              className="presenter-slide"
+              data-live-slide={slideId}
+              onTouchStart={(e) => {
+                const t = e.touches[0];
+                swipeStart.current = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : undefined;
+              }}
+              onTouchEnd={(e) => {
+                const from = swipeStart.current;
+                swipeStart.current = undefined;
+                const t = e.changedTouches[0];
+                if (!from || !t) return;
+                const dx = t.clientX - from.x;
+                if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(t.clientY - from.y)) {
+                  controller()?.dispatch({ id: dx < 0 ? 'next' : 'prev' });
+                }
+              }}
+            >
               {(black || wordsOff) && (
                 <span className="words-tag">{black ? 'The screen is black' : 'Words hidden'}</span>
               )}
@@ -572,6 +590,7 @@ function ShowUpdate(props: { id: string; deck?: Presentation; slide?: Slide; new
 
 /** The time, and how long the show has been on. */
 function ShowClock({ children }: { children?: React.ReactNode }) {
+  useScreenOn();
   const startedAt = useShow((s) => s.startedAt);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {

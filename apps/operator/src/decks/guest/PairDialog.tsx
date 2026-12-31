@@ -27,10 +27,12 @@ const POLL_MS = 2000;
 export function PairDialog({
   deckId,
   deckTitle,
+  slideId,
   onClose,
 }: {
   deckId: string;
   deckTitle: string;
+  slideId?: string;
   onClose: () => void;
 }) {
   const [created, setCreated] = useState<ActivePairing>();
@@ -51,14 +53,14 @@ export function PairDialog({
         const saved = await unsaved.save().catch(() => false);
         if (saved) draft = undefined;
       }
-      if (presentOnPair(ctl, pairId, deckId, undefined, false, draft)) {
+      if (presentOnPair(ctl, pairId, deckId, slideId, false, draft)) {
         onClose();
         location.hash = presentHash(deckId);
       } else {
         launchedRef.current = false;
       }
     },
-    [deckId, onClose],
+    [deckId, slideId, onClose],
   );
 
   const refresh = useCallback(async () => {
@@ -136,7 +138,10 @@ export function PairDialog({
         padding: 20,
       }}
     >
-      <div className="card col" style={{ maxWidth: 440, width: '92vw', gap: 14, padding: 20 }}>
+      <div
+        className="card col"
+        style={{ maxWidth: 440, width: '92vw', maxHeight: '90dvh', overflowY: 'auto', gap: 14, padding: 20 }}
+      >
         <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
           <h3 style={{ margin: 0 }}>Present on another computer</h3>
           <button type="button" className="ghost small" onClick={onClose}>

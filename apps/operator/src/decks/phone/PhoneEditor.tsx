@@ -1,5 +1,6 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useAppMode } from '../../components/appMode.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { useLiveIds, useResetScroll } from '../../hooks.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
@@ -150,7 +151,8 @@ function SlidesPage({
   onBoxes: () => void;
 }) {
   const id = p.id;
-  const [sheet, setSheet] = useState<'new' | 'layout' | 'deck' | 'history'>();
+  const app = useAppMode();
+  const [sheet, setSheet] = useState<'new' | 'layout' | 'deck' | 'history' | 'present'>();
   const shut = () => setSheet(undefined);
   const closed = useClosed(id);
   const live = useLiveIds().has(id);
@@ -165,6 +167,7 @@ function SlidesPage({
   const off = !!closed || held;
   const at = slides.indexOf(slide);
   const bodyRef = useResetScroll<HTMLDivElement>(slide.id);
+  const presentOpts = app.phonePresentItems?.(id, slide.id) ?? [];
   const go = (n: number) => {
     const next = slides[at + n];
     if (next) selectSlide(next.id);
@@ -190,6 +193,17 @@ function SlidesPage({
           savedText={savedText}
           onReview={() => setConfirmMode('save')}
         />
+        {presentOpts.length > 0 && (
+          <button
+            type="button"
+            className="ghost ph-icon"
+            aria-label="Present"
+            aria-haspopup="dialog"
+            onClick={() => setSheet('present')}
+          >
+            <Icon name="play" size={20} />
+          </button>
+        )}
         {!closed && (
           <>
             <Steps off={false} />
@@ -324,6 +338,24 @@ function SlidesPage({
           window.location.hash = '#/';
         }}
       />
+      {sheet === 'present' && (
+        <PhoneSheet title="Present" onClose={shut}>
+          <div className="ph-tools">
+            {presentOpts.map((opt) => (
+              <button
+                key={String(opt.label)}
+                type="button"
+                onClick={() => {
+                  shut();
+                  opt.onSelect();
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </PhoneSheet>
+      )}
     </>
   );
 }
