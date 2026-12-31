@@ -130,6 +130,9 @@ export class CoreEngine {
   private launched = false;
   /** The hub has sent a live state since this core started. */
   private stateKnown = false;
+  /** How often the hub's state came after a connection: what ran before it is no news (`look`). */
+  private looks = 0;
+  private newLook = false;
   private lastConnected = new Map<string, boolean>();
   private everConnected = false;
   /** The downloads in flight of the service cache and of the offline files. */
@@ -446,6 +449,7 @@ export class CoreEngine {
       this.log(connected ? 'info' : 'warn', connected ? 'hub connected' : 'hub disconnected');
       if (!connected && this.everConnected) this.recordBudget('socket', 'hub socket dropped');
       this.everConnected ||= connected;
+      this.newLook = connected;
       // What a hub that is gone last said about its disk is no longer news; it says it again when it is back.
       if (!connected) this.hubUnsaved = null;
       this.core.onStatus(connected);
@@ -480,6 +484,8 @@ export class CoreEngine {
     });
     h.on('state', (m) => {
       this.stateKnown = true;
+      if (this.newLook) this.looks++;
+      this.newLook = false;
       this.core.onState(m.state, m.service);
       this.changes.endLeftRunning();
       void this.changes.sendHome();
@@ -1165,6 +1171,7 @@ export class CoreEngine {
         hubConnected: this.hub.connected,
         everConnected: this.everConnected,
         stateKnown: this.stateKnown,
+        look: `${this.generation}:${this.looks}`,
         hubRefused: this.hubRefused,
         ownCache: this.ownCache.value,
         clock: {

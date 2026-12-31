@@ -279,6 +279,7 @@ export class Controller {
       patch.hubConnected = l.hubConnected;
       patch.everConnected = l.everConnected;
       patch.stateKnown = l.stateKnown;
+      patch.look = l.look;
       patch.hubRefused = l.hubRefused;
       patch.ownCache = l.ownCache;
       patch.held = l.held;

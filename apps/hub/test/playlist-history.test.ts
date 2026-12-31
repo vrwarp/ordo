@@ -227,3 +227,31 @@ it('a phone copies a plan with its timers for another day', async () => {
   expect(c.items[0]).not.toHaveProperty('hiddenSlides');
   expect((await phone.json<Playlist>(`/playlists/${c.id}`)).items).toEqual(c.items);
 });
+
+describe('a playlist from before sections and triggers (design/47)', () => {
+  it('is read without its action rows, also as an older version, and keeps its place and time', async () => {
+    const p = await plan([await song('Kept')], { serviceTime: '09:30' });
+    const { db } = hub.lib;
+    const old = (json: string) => {
+      const was = JSON.parse(json) as Playlist;
+      return JSON.stringify({
+        ...was,
+        items: [{ id: 'act', kind: 'action', action: 'clearAll' }, ...was.items],
+      });
+    };
+    for (const [table, key] of [
+      ['playlists', 'id'],
+      ['playlist_revisions', 'playlist_id'],
+    ] as const) {
+      const r = db.prepare(`SELECT json FROM ${table} WHERE ${key} = ?`).get(p.id) as { json: string };
+      db.prepare(`UPDATE ${table} SET json = ? WHERE ${key} = ?`).run(old(r.json), p.id);
+    }
+    const now = await tom.json<Playlist>(`/playlists/${p.id}`);
+    expect(now.items).toEqual(p.items);
+    expect(now.serviceTime).toBe('09:30');
+    await save(tom, { ...now, name: 'Sunday again' });
+    const back = await restore(tom, p.id, p.rev);
+    expect(back.status).toBe(200);
+    expect((await tom.json<Playlist>(`/playlists/${p.id}`)).items).toEqual(p.items);
+  });
+});

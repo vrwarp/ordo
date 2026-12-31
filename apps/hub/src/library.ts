@@ -213,7 +213,8 @@ export class Library {
     this.playlists = new EntityTable(db, 'playlists', Playlist, (p) => ({ name: p.name }), {
       // One stored before design/47 is as the next save will have it.
       read: (p) => (p.items ? { ...p, items: withoutActionRows(p.items) } : p),
-      saved: (...of) => this.playlistHistory.saved(...of),
+      saved: this.playlistHistory.saved,
+      aside: this.playlistHistory.aside,
     });
     this.playlistFolders = new EntityTable(
       db,

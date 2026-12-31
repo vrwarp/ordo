@@ -154,12 +154,9 @@ export class Surfaces {
       }),
       useLive.subscribe((st, prev) => {
         if (st.state !== prev.state || st.hubConnected !== prev.hubConnected) this.pushView(st.state);
-        // Suppress MIDI firing during initial hydration or WebSocket reconnect resync.
-        const fromSnapshot =
-          (!prev.everConnected && st.everConnected) ||
-          (!prev.hubConnected && st.hubConnected) ||
-          (prev.recovering && !st.recovering);
-        const lights = this.lights.onChange(prev.state, st.state, fromSnapshot);
+        // A state seen for the first time, or taken over from another computer, tells what ran before: no lights for that.
+        const catchUp = prev.look !== st.look || (prev.authority === 'fallback' && st.authority === 'hub');
+        const lights = this.lights.onChange(prev.state, st.state, catchUp);
         // What a section still has to send waits for its time while its slides go on; the next lights, or the end, stop it.
         if (lights.length || (prev.state.mode === 'live' && st.state.mode !== 'live'))
           this.midi.cancelPendingCues();

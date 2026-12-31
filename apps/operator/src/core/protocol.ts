@@ -242,6 +242,11 @@ export type LiveSlice = {
   everConnected: boolean;
   /** The hub has sent a live state since this core started (the page's `stateKnown`). */
   stateKnown: boolean;
+  /**
+   * Another one each time the state is looked at anew: a core that started, a hub that is back. What ran before that is not
+   * news, and its lights are not sent (services/surfaces.ts).
+   */
+  look: string;
   /** The hub refused this operator's credentials (expired session): not a hub loss; sign in again. */
   hubRefused?: 'unauthorized' | 'forbidden';
   ownCache: { ready: number; total: number; failed: number; manifestId?: string };

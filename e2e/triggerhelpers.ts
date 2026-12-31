@@ -216,12 +216,12 @@ export async function sunday(
 export const live = async (api: APIRequestContext) =>
   (await json<{ state: LiveState }>(api.get('live'))).state;
 let n = 0;
-export const send = (api: APIRequestContext, event: { k: string } & Record<string, unknown>) =>
-  json(
-    api.post('live/events', {
-      data: { id: `trg-${Date.now()}-${n++}`, event: { at: Date.now(), ...event } },
-    }),
+export const send = (api: APIRequestContext, event: { k: string } & Record<string, unknown>) => {
+  const at = event.k === 'endService' ? { at: Date.now() } : {};
+  return json(
+    api.post('live/events', { data: { id: `trg-${Date.now()}-${n++}`, event: { ...at, ...event } } }),
   );
+};
 export const go = (api: APIRequestContext, cueIndex: number) =>
   send(api, { k: 'go', cueIndex, at: Date.now() });
 /** What ran, and how often. */

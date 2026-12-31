@@ -137,7 +137,7 @@ test('the music and the loops of a ProPresenter service', async ({ page }) => {
   );
   const offer = card.locator('[data-import-loops]');
   await expect(offer.locator('[data-loop-offer=before]')).toContainText(
-    'Pre-service: “Winter announcements”, a countdown to 09:30, and the music “Christmas”. The music goes on through the next item. “Press once” is not needed any more.',
+    'Pre-service: “Winter announcements”, a countdown to 09:30, and the music “Christmas”. The music goes on through the next item. “Pre-Service” is not needed any more.',
   );
   await expect(offer.locator('[data-loop-offer=after]')).toContainText('Post-service: “Thanks for joining”');
   expect((await plan()).items.some((it) => it.kind === 'loop')).toBe(false);
