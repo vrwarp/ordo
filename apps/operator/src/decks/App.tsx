@@ -43,7 +43,7 @@ import { HubAway } from './HubAway.tsx';
 import { useImporting } from './importing.ts';
 import { keepItems, useShowPageKept } from './keep.ts';
 import { openPractice, restorePractice } from './practice.ts';
-import { presentItems, startPresenting, stillItem } from './present.ts';
+import { phonePresentItems, presentItems, startPresenting, stillItem } from './present.ts';
 import { type DecksRoute, practiceHash, presentHash, useDecksRoute } from './route.ts';
 import { saveAllNow, useUnsavedDecks } from './unsavedDecks.ts';
 
@@ -263,7 +263,7 @@ function Shell({
   const [timedOut, setTimedOut] = useState(false);
   const [q, setQ] = useState('');
   const [dropoffOpen, setDropoffOpen] = useState(false);
-  const [pairDeckId, setPairDeckId] = useState<string>();
+  const [pairTarget, setPairTarget] = useState<{ id: string; slideId?: string }>();
   const cap = useSession((s) => (guest ? 'full' : capOf(s.me)));
   const bible = useBibleOn((s) => s.on);
   const phone = thisIsPhone() || cap !== 'full';
@@ -315,19 +315,19 @@ function Shell({
   const still = useStillBackgrounds((s) => s.on);
   const moves = useLibrary(venueMoves);
   const pairDeck = useLibrary((s) =>
-    pairDeckId ? s.data.presentations.find((p) => p.id === pairDeckId) : undefined,
+    pairTarget ? s.data.presentations.find((p) => p.id === pairTarget.id) : undefined,
   );
   const kept = useLive((s) => Object.keys(s.kept).join());
   useShowPageKept(!guest && !signedOut && !!kept);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `still`, `moves` and `kept` are read inside `stillItem` and `keepItems`, `cast` inside `presentItems`
-  const mode = useMemo<AppMode>(
-    () => ({
+  const mode = useMemo<AppMode>(() => {
+    const openPair = guest ? undefined : (id: string, slideId?: string) => setPairTarget({ id, slideId });
+    return {
       decks: true,
       present: startPresenting,
-      presentItems: (id, slideId) => [
-        ...presentItems(id, slideId, guest ? undefined : (deckId) => setPairDeckId(deckId), openPractice),
-        ...stillItem(),
-      ],
+      pair: openPair,
+      presentItems: (id, slideId) => [...presentItems(id, slideId, openPair, openPractice), ...stillItem()],
+      phonePresentItems: (id, slideId) => phonePresentItems(id, slideId, openPair),
       ...(guest ? {} : { keep: keepItems }),
       downloads: downloadItems,
       ...(guest ? {} : { share: shareDeck }),
@@ -354,9 +354,8 @@ function Shell({
             ]
           : []),
       ],
-    }),
-    [bible, still, moves, kept, guest, cast],
-  );
+    };
+  }, [bible, still, moves, kept, guest, cast]);
 
   let body: ReactNode;
   if (!attempted && !timedOut)
@@ -463,7 +462,8 @@ function Shell({
               <PairDialog
                 deckId={pairDeck.id}
                 deckTitle={pairDeck.title}
-                onClose={() => setPairDeckId(undefined)}
+                slideId={pairTarget?.slideId}
+                onClose={() => setPairTarget(undefined)}
               />
             </Suspense>
           </ErrorBoundary>

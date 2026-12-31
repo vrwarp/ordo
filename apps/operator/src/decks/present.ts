@@ -45,7 +45,7 @@ export function startPresentingWhere(
 export function presentItems(
   id: string,
   slideId?: string,
-  onPair?: (id: string) => void,
+  onPair?: (id: string, slideId?: string) => void,
   onPractice?: (id: string) => void,
 ): MenuItem[] {
   const to =
@@ -67,11 +67,37 @@ export function presentItems(
       ? [
           {
             label: 'Present on another computer (code)…',
-            onSelect: () => onPair(id),
+            onSelect: () => onPair(id, slideId),
           },
         ]
       : []),
     ...otherWays,
+  ];
+}
+
+/** The remote places a phone can send slides to: a TV over Google Cast, or another computer by code. */
+export function phonePresentItems(
+  id: string,
+  slideId?: string,
+  onPair?: (id: string, slideId?: string) => void,
+): MenuItem[] {
+  return [
+    ...(castOffered()
+      ? [
+          {
+            label: 'Present on a TV (Google Cast)…',
+            onSelect: () => void begin(id, slideId, 'tv', false),
+          },
+        ]
+      : []),
+    ...(onPair
+      ? [
+          {
+            label: 'Present on another computer (code)…',
+            onSelect: () => onPair(id, slideId),
+          },
+        ]
+      : []),
   ];
 }
 

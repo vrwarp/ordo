@@ -532,7 +532,7 @@
   .presenter-bar button {
     width: 38px;
     min-width: 38px;
-    min-height: 40px;
+    min-height: 44px;
   }
   .presenter-status {
     flex-direction: column;
@@ -749,6 +749,8 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     overflow: auto;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   }
   .presenter-split {
     display: none;

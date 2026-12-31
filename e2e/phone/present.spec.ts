@@ -1,0 +1,248 @@
+import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { DEFAULT_LOOK, LOOK_PRESETS } from '../../apps/operator/src/views/editor/ops/deckLook.ts';
+import { layoutSlide } from '../../apps/operator/src/views/editor/ops/layouts.ts';
+import { closeContextsAfterEach } from '../contexts.ts';
+import { HubProcess } from '../hubproc.ts';
+import { portOf } from '../ports.ts';
+import { touchDevice } from '../touchdevice.ts';
+import { EDIT_PIN, phoneSlot } from './phonehelpers.ts';
+
+/**
+ * Presenting decks from a phone:
+ * 1. To another computer via a 6-digit pairing code (from Decks home and from PhoneEditor), on both iOS and Android.
+ * 2. To a Chromecast / TV over Google Cast (on Android Chrome, where Cast is supported).
+ */
+closeContextsAfterEach(test);
+
+const LOOK = { ...DEFAULT_LOOK, ...LOOK_PRESETS.find((x) => x.name === 'Night')!.look };
+const APP_ID = 'A1B2C3D4';
+
+const SENDER = `
+(() => {
+  let session = null, listener, state;
+  const on = (s) => state && state({ sessionState: s });
+  const make = () => ({
+    sendMessage: (ns, m) => window.toTv(JSON.stringify([ns, m])),
+    addMessageListener: (ns, fn) => { listener = fn; },
+    getCastDevice: () => ({ friendlyName: 'Hall TV' }),
+    endSession: () => setTimeout(async () => { await window.tvOff(); on('SESSION_ENDED'); session = null; }, 200),
+  });
+  window.fromTv = (ns, m) => listener && listener(ns, m);
+  const context = {
+    setOptions: (o) => { window.castOptions = o; },
+    requestSession: async () => {
+      if (!navigator.userActivation.isActive) throw 'not in a click';
+      session = make(); await window.tvOn(); on('SESSION_STARTED');
+    },
+    getCurrentSession: () => session,
+    addEventListener: (_t, fn) => { state = fn; },
+  };
+  window.chrome = window.chrome || {};
+  window.chrome.cast = { AutoJoinPolicy: { TAB_AND_ORIGIN_SCOPED: 'tab_and_origin_scoped' } };
+  window.cast = { framework: { CastContext: { getInstance: () => context } } };
+  window.__onGCastApiAvailable(true);
+})();`;
+
+const RECEIVER = `
+(() => {
+  let listener, joined;
+  const context = {
+    addCustomMessageListener: (ns, fn) => { listener = fn; },
+    addEventListener: (_t, fn) => { joined = fn; },
+    sendCustomMessage: (ns, _to, m) => window.toPhone(ns, JSON.stringify(m)),
+    start: (o) => { window.castStarted = o; joined(); },
+  };
+  window.hear = (m) => listener({ data: m });
+  window.cast = { framework: {
+    CastReceiverContext: { getInstance: () => context },
+    system: { EventType: { SENDER_CONNECTED: 'c' }, MessageType: { JSON: 'JSON' } },
+  } };
+})();`;
+
+async function phone(browser: Browser): Promise<Page> {
+  const ctx = await browser.newContext(test.info().project.use);
+  await ctx.addInitScript(() => localStorage.setItem('ordo.test', '1'));
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(15_000);
+  await touchDevice(page);
+  return page;
+}
+
+async function makeDeck(page: Page, title: string): Promise<{ id: string }> {
+  const r = await page.evaluate(
+    async ({ title, look, slides }) => {
+      const res = await fetch('/api/v1/presentations', {
+        method: 'POST',
+        headers: { 'x-ordo': '1', 'x-ordo-app': 'decks', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          title,
+          kind: 'slides',
+          meta: { tags: [], look },
+          sections: [{ id: 's', label: '', short: '', slides }],
+          arrangements: [],
+          archived: false,
+        }),
+      });
+      return { status: res.status, text: await res.text() };
+    },
+    {
+      title,
+      look: LOOK,
+      slides: [
+        layoutSlide('title', LOOK, { title: 'Welcome', subtitle: 'Slide one' }),
+        layoutSlide('title', LOOK, { title: 'Message', subtitle: 'Slide two' }),
+        layoutSlide('title', LOOK, { title: 'Closing', subtitle: 'Slide three' }),
+      ],
+    },
+  );
+  expect(r.status, r.text).toBeLessThan(300);
+  return JSON.parse(r.text) as { id: string };
+}
+
+test('present on another computer (code) from Decks home and PhoneEditor', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const port = portOf('phone-present', phoneSlot());
+  const decks = `http://decks.localhost:${port}`;
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  try {
+    const p = await phone(browser);
+    await p.goto(decks);
+    await p.locator('input.pin').fill(EDIT_PIN);
+    await p.getByRole('button', { name: 'OK', exact: true }).tap();
+    await expect(p.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+
+    const deck = await makeDeck(p, 'Sunday Message');
+    await p.reload();
+    const card = p.locator(`[data-deck="${deck.id}"]`);
+    await expect(card).toBeVisible();
+
+    // 1. Present from Decks home card -> room pairing dialog
+    await card.getByRole('button', { name: 'Present', exact: true }).tap();
+    await p.getByRole('menuitem', { name: 'Present on another computer (code)…' }).tap();
+    await expect(p.locator('[data-pair-dialog]')).toBeVisible();
+    await p.locator('[data-pair-mint]').tap();
+    const code1 = (await p.locator('[data-pair-code-display] strong').textContent())!.trim();
+    expect(code1).toMatch(/^\d{6}$/);
+
+    // Room computer claims the code and displays live output
+    const roomCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const roomPage = await roomCtx.newPage();
+    await roomPage.goto(`${decks}/#/pair`);
+    await roomPage.locator('[data-pair-code-input]').fill(code1);
+    await roomPage.locator('[data-pair-submit]').click();
+    await expect(roomPage.locator('[data-pair-presenting]')).toBeVisible();
+    await expect(roomPage.locator('canvas#out')).toBeVisible();
+
+    // Phone automatically enters PresenterView at slide 1 / 3 and advances to 2 / 3
+    await expect(p.locator('[data-count]')).toHaveText('1 / 3');
+    await p.getByRole('button', { name: 'Next', exact: true }).tap();
+    await expect(p.locator('[data-count]')).toHaveText('2 / 3');
+
+    // End show -> returns to PhoneEditor and disconnects room computer
+    await p.getByRole('button', { name: 'End show', exact: true }).tap();
+    await expect(p.locator('[data-phone-editor]')).toBeVisible();
+    await expect(roomPage.locator('[data-pair-entry]')).toBeVisible({ timeout: 10_000 });
+
+    // 2. Present from PhoneEditor starting on Slide 2
+    await p.getByRole('button', { name: 'Slide 2', exact: true }).tap();
+    await expect(p.locator('[data-slide-position]')).toContainText('Slide 2 of 3');
+    await p.getByRole('button', { name: 'Present', exact: true }).tap();
+    const sheet = p.getByRole('dialog', { name: 'Present' });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: 'Present on another computer (code)…' }).tap();
+    await expect(p.locator('[data-pair-dialog]')).toBeVisible();
+    await p.locator('[data-pair-mint]').tap();
+    const code2 = (await p.locator('[data-pair-code-display] strong').textContent())!.trim();
+
+    await roomPage.locator('[data-pair-code-input]').fill(code2);
+    await roomPage.locator('[data-pair-submit]').click();
+    await expect(roomPage.locator('[data-pair-presenting]')).toBeVisible();
+    await expect(p.locator('[data-count]')).toHaveText('2 / 3');
+    await p.getByRole('button', { name: 'End show', exact: true }).tap();
+    await expect(p.locator('[data-phone-editor]')).toBeVisible();
+  } finally {
+    hub.kill();
+  }
+});
+
+test('present on a TV (Google Cast) from a phone', async ({ browser }) => {
+  // Google Cast web sender is only supported on Chrome/Android, not Safari/iOS WebKit.
+  test.skip(test.info().project.name !== 'chromium-android', 'Google Cast sender is Chrome/Android only');
+  test.setTimeout(120_000);
+  const port = portOf('phone-present', 2 + phoneSlot());
+  const decks = `http://decks.localhost:${port}`;
+  const hub = HubProcess.fresh(port);
+  hub.env.ORDO_CAST_APP_ID = APP_ID;
+  await hub.start();
+  try {
+    const p = await phone(browser);
+    // The headless browser lacks what Chrome on Android has.
+    await p.addInitScript(() => {
+      (window as unknown as { chrome?: object }).chrome ??= {};
+    });
+    const tvCtx: BrowserContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const tv: { page?: Page; heard: { t: string; slide?: string }[] } = { heard: [] };
+
+    await p
+      .context()
+      .route('https://www.gstatic.com/**', (r) =>
+        r.fulfill({ contentType: 'text/javascript', body: SENDER }),
+      );
+    await tvCtx.route('https://www.gstatic.com/**', (r) =>
+      r.fulfill({ contentType: 'text/javascript', body: RECEIVER }),
+    );
+    await tvCtx.exposeFunction('toPhone', async (ns: string, m: string) => {
+      tv.heard.push(JSON.parse(m));
+      await p.evaluate(
+        ([a, b]) => (window as unknown as { fromTv(a: string, b: string): void }).fromTv(a!, b!),
+        [ns, m],
+      );
+    });
+    await p.exposeFunction('tvOn', async () => {
+      tv.page = await tvCtx.newPage();
+      await tv.page.goto(`${decks}/cast/`);
+    });
+    await p.exposeFunction('tvOff', async () => {
+      await tv.page?.close();
+      tv.page = undefined;
+    });
+    await p.exposeFunction('toTv', async (raw: string) => {
+      const [, m] = JSON.parse(raw) as [string, unknown];
+      if (!tv.page || tv.page.isClosed()) return;
+      await tv.page.evaluate((msg) => (window as unknown as { hear(x: unknown): void }).hear(msg), m);
+    });
+
+    await p.goto(decks);
+    await p.locator('input.pin').fill(EDIT_PIN);
+    await p.getByRole('button', { name: 'OK', exact: true }).tap();
+    await expect(p.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+
+    const deck = await makeDeck(p, 'Cast From Phone');
+    await p.goto(`${decks}/#/edit/${deck.id}`);
+    await expect(p.locator('[data-phone-editor]')).toBeVisible();
+
+    // Open Present sheet and cast to TV
+    await p.getByRole('button', { name: 'Present', exact: true }).tap();
+    const sheet = p.getByRole('dialog', { name: 'Present' });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: 'Present on a TV (Google Cast)…' }).tap();
+
+    // Phone enters PresenterView and TV renders slide 1
+    await expect(p.locator('[data-count]')).toHaveText('1 / 3');
+    await expect.poll(() => tv.heard.filter((m) => m.t === 'shown').length).toBeGreaterThanOrEqual(1);
+
+    // Advance to slide 2 -> TV renders slide 2
+    const shownBefore = tv.heard.filter((m) => m.t === 'shown').length;
+    await p.getByRole('button', { name: 'Next', exact: true }).tap();
+    await expect(p.locator('[data-count]')).toHaveText('2 / 3');
+    await expect.poll(() => tv.heard.filter((m) => m.t === 'shown').length).toBeGreaterThan(shownBefore);
+
+    // End show -> TV closes and phone returns to PhoneEditor
+    await p.getByRole('button', { name: 'End show', exact: true }).tap();
+    await expect(p.locator('[data-phone-editor]')).toBeVisible();
+    await expect.poll(() => tv.page).toBeUndefined();
+  } finally {
+    hub.kill();
+  }
+});
