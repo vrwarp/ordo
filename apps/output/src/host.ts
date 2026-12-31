@@ -656,7 +656,10 @@ export class OutputHost {
       if (this.openerAlive()) {
         eps.push(windowEndpoint(() => window.opener as Window | null, this.operatorOrigin));
       }
-      if (typeof BroadcastChannel !== 'undefined' && !appEnv().domain) {
+      if (
+        typeof BroadcastChannel !== 'undefined' &&
+        (!appEnv().domain || this.operatorOrigin === location.origin)
+      ) {
         eps.push(broadcastEndpoint(`ordo-bus-${this.outputId}`));
       }
     }

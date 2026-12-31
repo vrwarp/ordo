@@ -3,6 +3,7 @@ import { type AudioPair, MUSIC_FADE_MS, newId } from '@ordo/domain';
 import { useEffect, useState } from 'react';
 import { Field, NumberField, Select } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
+import { useCapabilities } from '../../lib/capabilities.ts';
 import { isMuted, MUTE_DB } from '../../services/controller.ts';
 import { useLive } from '../../state/live.ts';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -13,6 +14,7 @@ const SECTION = { gap: 12, padding: '18px 0 20px' } as const;
 /** Speakers, stereo pairs, the default pair and the volume (prd/06). Channels are 0-based in data, 1-based here. */
 export function AudioSettingsPage() {
   const { draft, setDraft, save, revert, saving, dirty } = useSettingsDraft('audio');
+  const hasSinkId = useCapabilities((s) => s.caps.sinkId);
   const live = useLive((s) => s.state.mode === 'live');
   const [devices, setDevices] = useState<AudioDevice[]>([]);
   const [busy, setBusy] = useState(false);
@@ -28,8 +30,8 @@ export function AudioSettingsPage() {
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional dependency list
   useEffect(() => {
-    void refresh();
-  }, []);
+    if (hasSinkId) void refresh();
+  }, [hasSinkId]);
   const channels = devices.find((d) => d.deviceId === draft.houseDeviceId)?.channels ?? 2;
   const speakers = (which: 'house' | 'preview') => {
     const id = which === 'house' ? draft.houseDeviceId : draft.previewDeviceId;
@@ -93,27 +95,36 @@ export function AudioSettingsPage() {
   return (
     <div className="col" style={{ gap: 12 }}>
       <h2>Audio</h2>
-      <div className="row wrap">
-        <button
-          type="button"
-          onClick={async () => {
-            if (await unlockDeviceLabels()) await refresh(true);
-            else toast('The browser did not allow the microphone, so the names stay hidden.', 'warn');
-          }}
-        >
-          Show device names…
-        </button>
-        <button type="button" disabled={busy} onClick={() => void refresh(true)}>
-          Look for devices again
-        </button>
-        <span className="muted small">
-          Browsers show device names only to pages allowed to use the microphone.
-        </span>
-      </div>
-      <div className="prop-section col" style={{ ...SECTION, maxWidth: 560 }}>
-        {speakers('house')}
-        {speakers('preview')}
-      </div>
+      {hasSinkId ? (
+        <>
+          <div className="row wrap">
+            <button
+              type="button"
+              onClick={async () => {
+                if (await unlockDeviceLabels()) await refresh(true);
+                else toast('The browser did not allow the microphone, so the names stay hidden.', 'warn');
+              }}
+            >
+              Show device names…
+            </button>
+            <button type="button" disabled={busy} onClick={() => void refresh(true)}>
+              Look for devices again
+            </button>
+            <span className="muted small">
+              Browsers show device names only to pages allowed to use the microphone.
+            </span>
+          </div>
+          <div className="prop-section col" style={{ ...SECTION, maxWidth: 560 }}>
+            {speakers('house')}
+            {speakers('preview')}
+          </div>
+        </>
+      ) : (
+        <div className="banner" data-audio-system-only>
+          This browser sends audio to the device’s system output. Speaker selection is available on the venue
+          computer.
+        </div>
+      )}
       <div className="prop-section col" style={SECTION}>
         <h4>Stereo pairs</h4>
         <table className="list">

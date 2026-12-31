@@ -51,11 +51,54 @@ export function showKeyAction(
   return KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 }
 
+let showCtrlChannel: BroadcastChannel | undefined;
+
+/**
+ * Same-origin control & liveness channel for a Decks show window (`ordo-show-ctrl-<id>`).
+ * Keeps clicker keys, slide links, and liveness working on iPadOS Safari even after a tab is dragged
+ * into an independent Safari window or the presenter tab reloads (when `window.opener` may be severed).
+ */
+export function initShowControlChannel(id: string): void {
+  if (typeof BroadcastChannel === 'undefined' || !id) return;
+  showCtrlChannel?.close();
+  const ch = new BroadcastChannel(`ordo-show-ctrl-${id}`);
+  showCtrlChannel = ch;
+  ch.onmessage = (e) => {
+    const d = e.data as { t?: string; action?: string } | null;
+    if (d?.t === 'ordo.show' && d.action === 'ping') {
+      ch.postMessage({ t: 'ordo.show', action: 'pong' });
+    }
+  };
+  ch.postMessage({ t: 'ordo.show', action: 'ready' });
+  const bye = () => {
+    try {
+      ch.postMessage({ t: 'ordo.show', action: 'bye' });
+    } catch {
+      /* closing */
+    }
+  };
+  window.addEventListener('pagehide', bye);
+  window.addEventListener('beforeunload', bye);
+}
+
 export function tellOpener(action: string, more: { link?: string; key?: string } = {}): void {
+  const msg = { t: 'ordo.show', action, ...more };
+  let sentToOpener = false;
   try {
-    (window.opener as Window | null)?.postMessage({ t: 'ordo.show', action, ...more }, location.origin);
+    const op = window.opener as Window | null;
+    if (op && !op.closed) {
+      op.postMessage(msg, location.origin);
+      sentToOpener = true;
+    }
   } catch {
-    /* Decks is gone: the picture stays */
+    /* Decks is gone or detached */
+  }
+  if (!sentToOpener) {
+    try {
+      showCtrlChannel?.postMessage(msg);
+    } catch {
+      /* channel closed */
+    }
   }
 }
 
@@ -98,10 +141,16 @@ export function installShowLinks(picture: HTMLElement): (e: MouseEvent) => boole
     const y = (e.clientY - r.top - (r.height - 1080 * k) / 2) / k;
     return areas.findLast((a) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h);
   };
-  window.addEventListener('message', (e) => {
-    const d = e.data as { t?: string; areas?: LinkArea[] } | null;
-    if (e.origin !== location.origin || e.source !== window.opener || d?.t !== 'ordo.links') return;
+  const applyLinks = (d: { t?: string; areas?: LinkArea[] } | null) => {
+    if (d?.t !== 'ordo.links') return;
     areas = Array.isArray(d.areas) ? d.areas : [];
+  };
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || e.source !== window.opener) return;
+    applyLinks(e.data as { t?: string; areas?: LinkArea[] } | null);
+  });
+  showCtrlChannel?.addEventListener('message', (e) => {
+    applyLinks(e.data as { t?: string; areas?: LinkArea[] } | null);
   });
   window.addEventListener('pointermove', (e) => {
     document.body.classList.toggle('on-link', !!at(e));

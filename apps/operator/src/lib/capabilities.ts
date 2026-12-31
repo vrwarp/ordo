@@ -84,14 +84,19 @@ export function detectCapabilities(env: CapabilityEnv): Capabilities {
 }
 
 /**
- * The device's profile: `full` only where outputs can be placed on screens (Window Management) or a
- * Stream Deck can be plugged in (WebHID), both Chromium-only; `edit` otherwise, when the session role is
- * `edit`, or when forced for testing. The Fullscreen API is deliberately not enough: iPadOS Safari has it,
- * and reports a fine pointer with hover as soon as a trackpad or mouse is attached (a Magic Keyboard), so
- * a rule built on it would turn the worship lead's iPad into an operator.
+ * The device's profile: `full` natively where outputs can be placed on screens (Window Management) or a
+ * Stream Deck can be plugged in (WebHID), both Chromium-only; or when an operator explicitly opts a
+ * non-phone, non-standalone browser (e.g. iPadOS Safari, desktop Safari/Firefox) into single-screen Booth
+ * mode (`boothOptIn`). `edit` otherwise, when the session role is `edit`, or when forced for testing.
+ * The Fullscreen API is deliberately not enough: iPadOS Safari has it, and reports a fine pointer with
+ * hover as soon as a trackpad or mouse is attached (a Magic Keyboard), so a rule built on it would turn
+ * the worship lead's iPad into an operator without opting in.
  *
  * A phone is always `edit`, whatever its browser offers: a touch-only device with a phone's screen can have these
  * APIs too, and is still no booth computer.
+ *
+ * An installed Home Screen PWA (`standalone`) without Window Management/WebHID cannot drag a second browser
+ * window onto an external display, so `boothOptIn` is ignored there and the UI directs the user to Safari.
  *
  * A forced `edit` always applies; a forced `full` only where the device could be `full` by itself (the
  * forced-profile guard, design/28 §3.1 and §10 item 1): on a phone or a tablet it would give a broken
@@ -101,12 +106,58 @@ export function profileFor(
   caps: Capabilities,
   role: 'operate' | 'edit' | null | undefined,
   forced?: Profile | null,
+  boothOptIn = false,
 ): Profile {
   if (role === 'edit') return 'edit';
   if (forced === 'edit') return 'edit';
-  const capable = (caps.windowManagement || caps.hid) && !caps.phoneTouch;
+  const nativeCapable = (caps.windowManagement || caps.hid) && !caps.phoneTouch;
+  const optedIn = boothOptIn && !caps.standalone && !caps.phoneTouch;
+  const capable = nativeCapable || optedIn;
   if (forced === 'full') return capable ? 'full' : 'edit';
   return capable ? 'full' : 'edit';
+}
+
+/**
+ * Whether this browser uses the manual-window presentation flow (open audience tab, drag to its own window
+ * on an external display): any non-phone browser without the Window Management API (iPadOS Safari, desktop
+ * Safari, Firefox).
+ */
+export function isManualWindowBrowser(
+  caps: Capabilities,
+  screen: ScreenSize | undefined | null = typeof window !== 'undefined' ? window.screen : undefined,
+): boolean {
+  return !caps.windowManagement && !caps.phoneTouch && !smallScreen(screen);
+}
+
+/**
+ * Whether this device can show the per-device "Use this device as a booth" opt-in (a non-phone browser
+ * without native Window Management / WebHID). Stays true in standalone PWA mode so the controls stay
+ * visible and direct the user to open the web app in Safari.
+ */
+export function canOptInBooth(
+  caps: Capabilities,
+  screen: ScreenSize | undefined | null = typeof window !== 'undefined' ? window.screen : undefined,
+): boolean {
+  return !(caps.windowManagement || caps.hid) && !caps.phoneTouch && !smallScreen(screen);
+}
+
+/** Whether a Booth on this device is an opted-in single-screen manual-window Booth (no Window Management or WebHID). */
+export function isSingleScreenBooth(
+  caps: Capabilities,
+  boothOptIn = useCapabilities.getState().boothOptIn,
+): boolean {
+  return !caps.windowManagement && !caps.hid && boothOptIn;
+}
+
+export const BOOTH_OPT_IN_KEY = 'ordo.boothMode';
+
+export function readBoothOptIn(store?: Pick<Storage, 'getItem'>): boolean {
+  try {
+    const s = store ?? (typeof localStorage !== 'undefined' ? localStorage : undefined);
+    return s?.getItem(BOOTH_OPT_IN_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 /** `?profile=edit|full` in the URL, or localStorage `ordo.profile` (tests and support only). */
@@ -138,29 +189,53 @@ function readForced(): Profile | null {
   return forcedProfile(location.search, stored);
 }
 
-type CapState = { caps: Capabilities; forced: Profile | null };
+type CapState = { caps: Capabilities; forced: Profile | null; boothOptIn: boolean };
 
 /** Detected once at startup; the store exists so views re-render the same way as other read models. */
 export const useCapabilities = create<CapState>(() => ({
   caps: detectCapabilities(browserEnv()),
   forced: readForced(),
+  boothOptIn: readBoothOptIn(),
 }));
 
 export function capabilities(): Capabilities {
   return useCapabilities.getState().caps;
 }
 
+/** Turn per-device Booth mode on or off (ignored in standalone PWA mode, where the UI directs to Safari). */
+export function setBoothOptIn(on: boolean): boolean {
+  const { caps } = useCapabilities.getState();
+  if (on && (caps.standalone || !canOptInBooth(caps))) return false;
+  try {
+    if (on) localStorage.setItem(BOOTH_OPT_IN_KEY, '1');
+    else localStorage.removeItem(BOOTH_OPT_IN_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+  useCapabilities.setState({ boothOptIn: on });
+  return true;
+}
+
 /** The profile for a role on this device (non-reactive). */
 export function deviceProfile(role: 'operate' | 'edit' | null | undefined): Profile {
   const s = useCapabilities.getState();
-  return profileFor(s.caps, role, s.forced);
+  return profileFor(s.caps, role, s.forced, s.boothOptIn);
 }
 
 /** Hook form of deviceProfile. */
 export function useProfile(role: 'operate' | 'edit' | null | undefined): Profile {
   const caps = useCapabilities((s) => s.caps);
   const forced = useCapabilities((s) => s.forced);
-  return profileFor(caps, role, forced);
+  const boothOptIn = useCapabilities((s) => s.boothOptIn);
+  return profileFor(caps, role, forced, boothOptIn);
+}
+
+export function useSingleScreenBooth(): boolean {
+  return useCapabilities((s) => isSingleScreenBooth(s.caps, s.boothOptIn));
+}
+
+export function useManualWindowBrowser(): boolean {
+  return useCapabilities((s) => isManualWindowBrowser(s.caps));
 }
 
 if (typeof window !== 'undefined') {
@@ -169,7 +244,11 @@ if (typeof window !== 'undefined') {
     ...(w.__ordo ?? {}),
     get capabilities() {
       const s = useCapabilities.getState();
-      return { ...s.caps, deviceProfile: profileFor(s.caps, 'operate', s.forced) };
+      return {
+        ...s.caps,
+        boothOptIn: s.boothOptIn,
+        deviceProfile: profileFor(s.caps, 'operate', s.forced, s.boothOptIn),
+      };
     },
     get persistence() {
       return lastPersistRequest;
