@@ -36,13 +36,13 @@ import { leaders, nextSongAfter, placeFor, type With } from './follow.ts';
 import { keyOf, Lines } from './Lines.tsx';
 import { type Turner, PdfPages } from './Pdf.tsx';
 import { isPlain, startFully } from './plain.ts';
-import { KeySheet, NoteSheet, OrderSheet, ViewSheet, WhoSheet } from './sheets.tsx';
+import { KeySheet, NoteSheet, OrderSheet, TempoSheet, ViewSheet, WhoSheet } from './sheets.tsx';
 import { band, useBand } from './store.ts';
 import { dayText, Say, when } from './ui.tsx';
 import { stayOn, wakeRefused, wakeSubscribe } from './wake.ts';
 
 export type Open = { plan?: string; item?: string; song?: string; key?: string };
-type SheetName = 'key' | 'order' | 'who' | 'view' | { note: number };
+type SheetName = 'key' | 'tempo' | 'order' | 'who' | 'view' | { note: number };
 
 const PALM = 45;
 const TAP_MS = 400;
@@ -261,7 +261,7 @@ function OneSong(p: {
   const readKey = baseKey && alone.shift ? keyBy(baseKey, alone.shift) : baseKey;
   const capo = me.instrument === 'two' || me.show === 'numbers' ? 0 : (mine.capo ?? 0);
 
-  const tempo = s.tempo ?? mine.tempo;
+  const tempo = mine.tempo ?? s.tempo;
 
   // ---- which paper ----
   const pdfs = song?.pdfs ?? [];
@@ -607,7 +607,7 @@ function OneSong(p: {
                 ? `After: ${b.now.live.items.find((x) => x.id === pos?.item)?.title || 'the talk'}`
                 : [
                     s.leader && `${s.leader} leads`,
-                    s.time,
+                    !tempo && s.time,
                     !chords && !paper ? 'Words only' : '',
                     late ? `Copy from ${when(b.at)}` : '',
                   ]
@@ -615,19 +615,16 @@ function OneSong(p: {
                     .join(' · ')}
           </small>
         </div>
-        {!tempo && !b.me?.guest && (
-          <TapTempo onTempo={(t) => b.write('mine', s.song, { ...mine, tempo: t })} />
-        )}
-        {!!tempo && (
+        {(!!tempo || !b.me?.guest) && (
           <button
             type="button"
-            className={`bpm${flash ? ' beat' : ''}`}
-            style={{ '--beat': `${60 / tempo}s` } as CSSProperties}
-            aria-label={`Tempo ${tempo}. Touch to flash it`}
-            onClick={() => setFlash((x) => !x)}
+            className={`bpm${flash && tempo ? ' beat' : ''}`}
+            style={tempo ? ({ '--beat': `${60 / tempo}s` } as CSSProperties) : undefined}
+            aria-label={tempo ? `Tempo ${tempo}` : 'Tempo? Tap to set'}
+            onClick={() => setSheet('tempo')}
           >
-            {tempo}
-            <small>{s.tempo ? (s.time ?? 'bpm') : 'Only you'}</small>
+            {tempo ?? '?'}
+            <small>{mine.tempo ? 'Only you' : tempo ? (s.time ?? 'bpm') : 'Tap tempo'}</small>
           </button>
         )}
         <button
@@ -667,7 +664,35 @@ function OneSong(p: {
           aria-label={theme === 'dark' ? 'Light' : 'Dark'}
           onClick={() => b.setMe({ theme: theme === 'dark' ? 'light' : 'dark' })}
         >
-          {theme === 'dark' ? '☀' : '☾'}
+          {theme === 'dark' ? (
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+            </svg>
+          ) : (
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          )}
         </button>
         <button type="button" className="bt" aria-label="My chart" onClick={() => setSheet('view')}>
           Aa
@@ -706,7 +731,7 @@ function OneSong(p: {
           onClick={() => setSheet('order')}
           aria-label="Order for everyone"
         >
-          …
+          Order
         </button>
       </nav>
       <main
@@ -1009,6 +1034,9 @@ function OneSong(p: {
           quiet={adrift}
         />
       )}
+      {sheet === 'tempo' && (
+        <TempoSheet s={s} flash={flash} onFlash={setFlash} onClose={() => setSheet(undefined)} />
+      )}
       {sheet === 'order' && (
         <OrderSheet s={p.s} plan={planId} at={bandAt} onClose={() => setSheet(undefined)} />
       )}
@@ -1084,28 +1112,6 @@ function FirstOf({ s }: { s: PlannedSong }) {
         brief={!!me.brief}
       />
     </section>
-  );
-}
-
-/** Nobody has given this song a tempo: four taps, and this person has one (PRAC-6). */
-function TapTempo(p: { onTempo: (bpm: number) => void }) {
-  const [taps, setTaps] = useState<number[]>([]);
-  return (
-    <button
-      type="button"
-      className="bpm"
-      aria-label="Tempo? Tap it four times"
-      onClick={() => {
-        const t = performance.now();
-        const all = [...taps.filter((x) => t - x < 6000), t];
-        const beat = all.length > 3 ? (all.at(-1)! - all[0]!) / (all.length - 1) : 0;
-        if (beat > 150) p.onTempo(Math.min(400, Math.max(20, Math.round(60_000 / beat))));
-        setTaps(beat ? [] : all);
-      }}
-    >
-      {taps.length ? '●'.repeat(taps.length) : '?'}
-      <small>Tap tempo</small>
-    </button>
   );
 }
 
