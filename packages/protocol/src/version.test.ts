@@ -299,8 +299,8 @@ import { APP_VERSION } from './index.ts';
 // 0.46.0 again with schemas.ts split into schemas/ (moved, not changed): each of its files is read here now.
 // 0.46.0 again with live-state's index.ts split into its parts (moved, not changed): the same.
 const RECORDED = {
-  version: '0.46.0',
-  digest: '99e70a75adcea7e6d8afd4dcbacced726abbb261d947039687ab7a7f5c042ba6',
+  version: '0.47.0',
+  digest: '25befb0b85f56f2748b9df0d25c6c7a393e2672994728a318f86cddfb1a48c3d',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

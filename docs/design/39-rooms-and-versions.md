@@ -180,7 +180,7 @@ After B replaces A's service, A's decks are also unlocked while A still believes
 | **Computer** | One browser in one computer account, set to a room           | Monitors, MIDI ports, Stream Deck, preview speakers  |
 | **Person**   | Whoever is signed in                                         | Name, access, drafts                                 |
 
-- **A church with one room never sees the word.** The upgrade makes one room out of what is there. The room picker
+- **A church with one room meets the word only in Settings → Rooms** (since 2026-12-30; before, nowhere). The upgrade makes one room out of what is there. The room picker
   and names appear with the second.
 - **A room need not be a place.** Services that share a building but have their own computer accounts can be a room each: to ordo each account is
   a computer of its own already. Whoever switches accounts switches rooms with it.

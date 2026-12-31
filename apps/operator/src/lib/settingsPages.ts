@@ -33,12 +33,9 @@ export const ADMIN_PAGES: readonly string[] = ['people', 'teams', 'access', 'bac
 export function settingsPages(
   profile: Profile,
   me: Pick<AuthMeRes, 'accounts' | 'person'> | undefined,
-  /** The church has more than one room (design/39 §4): with one the page is not there. */
-  rooms = false,
 ): readonly [string, string, IconName][] {
   return SETTINGS_PAGES.filter(
     ([k]) =>
-      (rooms || k !== 'rooms') &&
       (profile !== 'edit' || EDIT_PROFILE_SETTINGS.includes(k)) &&
       (me?.accounts ? me.person?.admin || !ADMIN_PAGES.includes(k) : !ACCOUNT_PAGES.includes(k)),
   );
