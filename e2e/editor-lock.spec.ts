@@ -41,8 +41,8 @@ import { ffmpeg } from './pptxdecks.ts';
  * - Lock position only from the right-click menu: typing still edits the text, a drag does not move it;
  *   Alt+Shift+L locks and unlocks;
  * - Ctrl+A and a box select leave a locked object out; Duplicate slide keeps the lock;
- * - "Unlock background" (the empty-canvas menu) makes an imported background draggable, and a later Lock makes it
- *   fixed again.
+ * - "Unlock background" (the empty-canvas menu) makes an imported background picture draggable, and a later Lock makes
+ *   it fixed again; a plain colour is not unlocked, it is set in the Slide panel.
  * Its port: e2e/ports.ts row 'editor-lock'.
  */
 const PORT = portOf('editor-lock');
@@ -474,22 +474,23 @@ test('Ctrl+X on a selection with a Lock cuts only the unlocked member; Ctrl+V gi
   expect(pasted.box).toEqual(caption.box);
 });
 
-test('"Unlock background" makes an imported background draggable; a later Lock makes it fixed again', async ({
+test('"Unlock background" makes an imported background picture draggable; a later Lock makes it fixed again', async ({
   page,
 }) => {
   test.setTimeout(240_000);
   const a = await hubApi(PORT);
-  const p = await importDeck(a, deck);
-  const s2 = slidesOf(p)[1]!;
-  const bg = s2.objects[0]!;
-  expect(bg.origin?.role).toBe('bg');
-  const text = s2.objects.find((o) => o.type === 'text')!;
+  const out = join(OUT, 'unlock-4x3');
+  mkdirSync(out, { recursive: true });
+  const p = await importDeck(a, await seriesDeck43(out, picture(join(out, 'unlock-4x3.png'), 1024, 768)));
+  const s1 = slidesOf(p)[0]!;
+  const bg = s1.objects.find((o) => o.type === 'image' && o.origin?.role === 'bg')!;
+  const text = s1.objects.find((o) => o.type === 'text')!;
   await openEditor(page, PORT, p.id);
-  await openSlide(page, 2);
+  await openSlide(page, 1);
 
   // Right-click on the fixed background: the empty-canvas menu, with "Unlock background".
   await expect(async () => {
-    const at = await canvasPoint(page, 40, 1040);
+    const at = await canvasPoint(page, bg.box.x + 40, 1040);
     await page.mouse.click(at.x, at.y, { button: 'right' });
     await expect(page.getByRole('menuitem', { name: 'Unlock background' })).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 15_000 });
@@ -498,7 +499,7 @@ test('"Unlock background" makes an imported background draggable; a later Lock m
   await expect.poll(() => ids(page)).toEqual([bg.id]);
 
   // Unlocked, it is an ordinary object: a drag moves it.
-  await drag(page, { x: 40, y: 1000 }, { x: 140, y: 1040 });
+  await drag(page, { x: bg.box.x + 40, y: 1000 }, { x: bg.box.x + 140, y: 1040 });
   await expect.poll(async () => (await objectOf(page, bg.id))!.box.x).toBeGreaterThan(bg.box.x + 50);
   const moved = (await objectOf(page, bg.id))!;
   expect(await ids(page)).toEqual([bg.id]);
@@ -518,4 +519,31 @@ test('"Unlock background" makes an imported background draggable; a later Lock m
     lock: 'all',
   });
   expect(await ids(page)).not.toContain(bg.id);
+});
+
+test('a plain background is not unlocked; its colour is set in the Slide panel', async ({ page }) => {
+  test.setTimeout(240_000);
+  const a = await hubApi(PORT);
+  const p = await importDeck(a, deck);
+  const bg = slidesOf(p)[1]!.objects[0]!;
+  expect([bg.type, bg.origin?.role]).toEqual(['shape', 'bg']);
+  await openEditor(page, PORT, p.id);
+  await openSlide(page, 2);
+  await expect(async () => {
+    const at = await canvasPoint(page, 40, 1040);
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await expect(page.getByRole('menuitem', { name: 'Open the Slide panel' })).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 15_000 });
+  await expect(page.getByRole('menuitem', { name: 'Unlock background' })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Open the Slide panel' }).click();
+  await page.getByRole('button', { name: 'Background color' }).click();
+  const hex = page.getByRole('dialog').getByRole('textbox').first();
+  await hex.fill('#204080');
+  await hex.press('Enter');
+  await expect
+    .poll(async () => await objectOf(page, bg.id))
+    .toMatchObject({ box: bg.box, fill: { r: 32, g: 64, b: 128, a: 1 } });
+  await page.screenshot({ path: join(OUT, 'background-color.png') });
 });

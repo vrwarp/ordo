@@ -137,6 +137,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     accounts: cfg.accounts.on,
   });
   logAccounts(cfg.accounts, lib, log);
+  if (cfg.driveWarning) log.warn({}, cfg.driveWarning);
   const store = new Store(cfg.dataDir, lib);
   await store.init();
   // The free-space floor (design/29 A25, W44): the routes that store a file ask it; measured now and every 30 s.

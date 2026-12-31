@@ -91,6 +91,7 @@ export function registerLiveApi(app: FastifyInstance, ctx: LiveApiCtx): void {
       caps: [...SESSION_CAPS],
       ...(ctx.guestsEnabled?.() ? { guestDecks: true } : {}),
       ...(cfg.castAppId ? { cast: cfg.castAppId } : {}),
+      ...(cfg.drive && p?.kind === 'session' ? { drive: cfg.drive } : {}),
       ...(cfg.accounts.on ? whoAsks(req, reply) : {}),
     };
   });

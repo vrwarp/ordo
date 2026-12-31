@@ -1,16 +1,19 @@
 import { fileUrl } from '@ordo/client';
-import type { Media, Presentation, Slide } from '@ordo/domain';
+import type { Media, Presentation, Rgba, Slide } from '@ordo/domain';
 import { useId, useState } from 'react';
 import { tileHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { toast } from '../../state/toasts.ts';
 import {
+  colorSlideBackground,
   hasLockedBackground,
   removeSlideBackground,
   replaceBackgroundWith,
   replaceDeckBackground,
   unlockBackground,
 } from './actions.ts';
+import { ColorPill } from '../../components/ColorPicker.tsx';
+import { rgbaCssString } from '../../components/colorMath.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { pickCountdown, useSlideCountdown } from './countdownPick.ts';
 import { selectObject } from './editorStore.ts';
@@ -22,6 +25,7 @@ import {
   hasOwnBackgrounds,
   type SlideBackground,
   slideBackground,
+  slideColor,
   slidesUsingBackground,
 } from './ops/slides.ts';
 
@@ -43,7 +47,7 @@ export function backgroundSource(from: SlideBackground['from'] | undefined): str
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** A background's picture, its name and the small preview the pickers show. */
-function Preview({ name, thumb }: { name: string; thumb?: string }) {
+function Preview({ name, thumb, color }: { name: string; thumb?: string; color?: Rgba }) {
   return (
     <div
       aria-hidden
@@ -54,7 +58,7 @@ function Preview({ name, thumb }: { name: string; thumb?: string }) {
         flex: 'none',
         borderRadius: 4,
         border: '1px solid var(--line)',
-        background: thumb ? `#000 center/cover url(${thumb})` : '#000',
+        background: thumb ? `#000 center/cover url(${thumb})` : color ? rgbaCssString(color) : '#000',
       }}
     />
   );
@@ -64,6 +68,9 @@ export type BackgroundReplaceViewProps = {
   /** The background's media name ('None' without one, 'Missing media' when it is gone). */
   name: string;
   thumb?: string;
+  /** The colour behind a slide without a picture (`slideColor`); undefined where there is none to set. */
+  color?: Rgba;
+  onColor?: (c: Rgba) => void;
   from?: SlideBackground['from'];
   scope: BackgroundScope;
   /** Slides that show the same background (`slidesUsingBackground`), this one included. */
@@ -80,7 +87,7 @@ export type BackgroundReplaceViewProps = {
 /**
  * The Slide panel's background, props only: the picture the slide shows and where it comes from,
  * 'Replace…', the scope as a radio group ('This slide', 'All N slides using it') when other slides show it
- * too, and 'None' (or 'Use the default') for a background of the slide's own.
+ * too, and 'None' (or 'Use the default') for a background of the slide's own. Without a picture, its colour.
  */
 export function BackgroundReplaceView(props: BackgroundReplaceViewProps) {
   const id = useId();
@@ -91,7 +98,7 @@ export function BackgroundReplaceView(props: BackgroundReplaceViewProps) {
         Background
       </span>
       <div className="row">
-        <Preview name={props.name} thumb={props.thumb} />
+        <Preview name={props.name} thumb={props.thumb} color={props.color} />
         <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
           {!none && <span className="ellipsis small">{props.name}</span>}
           <span className="muted small">{backgroundSource(props.from)}</span>
@@ -105,6 +112,18 @@ export function BackgroundReplaceView(props: BackgroundReplaceViewProps) {
           </button>
         )}
       </div>
+      {props.color && (
+        <div className="row" data-slide-color>
+          <span className="grow small">Color</span>
+          <ColorPill
+            value={props.color}
+            alpha={false}
+            disabled={props.readOnly}
+            ariaLabel="Background color"
+            onChange={(c) => props.onColor?.(c)}
+          />
+        </div>
+      )}
       {props.count > 1 && (
         <fieldset
           className="col"
@@ -216,6 +235,8 @@ export function SlideBackgroundSection({
       <BackgroundReplaceView
         name={info.name}
         thumb={info.thumb}
+        color={slideColor(p, slide)}
+        onColor={(c) => !readOnly && colorSlideBackground(slide.id, c, scope)}
         from={cur?.from}
         scope={scope}
         count={count}

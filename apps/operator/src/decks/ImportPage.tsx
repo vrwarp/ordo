@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { DriveButton, useDriveOn } from '../components/DriveButton.tsx';
+import { useHubCaps } from '../lib/hubCaps.ts';
 import { DECK_FILES, useFileDrop } from '../lib/fileDrop.ts';
 import { useLibrary } from '../state/library.ts';
 import { DropZone } from '../views/library/mediaShared.tsx';
@@ -10,6 +12,8 @@ import { importFiles, useImporting } from './importing.ts';
 export function ImportPage() {
   const folders = useLibrary((s) => s.data.folders);
   const lists = useHomeLists();
+  const drive = useDriveOn();
+  const caps = useHubCaps();
   // A folder, or `in:<team>` for a team's page.
   const [chosen, setFolderId] = useState(() => {
     const open = useFolder.getState();
@@ -32,9 +36,12 @@ export function ImportPage() {
     <div className="decks-import">
       <h1>Import decks</h1>
       <p className="muted">
-        Import PowerPoint files, Google Slides decks (in Google Slides, choose File → Download → Microsoft
-        PowerPoint), PDFs, or deck (.ordo) files. Choose as many files as you like; slides stay editable, and
-        PDF pages are imported as images.
+        Import PowerPoint files, Google Slides decks (
+        {drive
+          ? 'from Google Drive, below'
+          : 'in Google Slides, choose File → Download → Microsoft PowerPoint'}
+        ), PDFs, or deck (.ordo) files. Choose as many files as you like; slides stay editable, and PDF pages
+        are imported as images.
       </p>
       {(folders.length > 0 || teams.length > 0) && (
         <label className="field" style={{ maxWidth: 320 }}>
@@ -81,6 +88,7 @@ export function ImportPage() {
         touchLabel="Choose files"
         onFiles={take}
       />
+      <DriveButton several pdf={caps?.pdf !== false} onFiles={take} />
       <div ref={setSlot} className="import-cards" />
     </div>
   );

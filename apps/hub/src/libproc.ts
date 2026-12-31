@@ -185,6 +185,7 @@ export async function createLibraryProcess(
   });
   opts.onRooms?.(roomIds(lib));
   logAccounts(cfg.accounts, lib, log);
+  if (cfg.driveWarning) log.warn({}, cfg.driveWarning);
   const store = new Store(cfg.dataDir, lib);
   await store.init();
   // The free-space floor (design/29 A25, W44): only this process stores files, so only this process asks it.

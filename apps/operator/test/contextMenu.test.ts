@@ -663,13 +663,19 @@ describe('Lock in the canvas menus (OBJECT_LOCK_ON, follow-up 0.17.0 item 2)', (
     expect(lock?.kind === 'submenu' && lock.disabled).toBe(true);
   });
 
-  it('the empty-canvas menu has "Unlock background" when the slide has a locked imported background', () => {
-    const bgRect = { ...newShape('rect'), id: 'bg-1', origin: { src: 'pptx' as const, role: 'bg' as const } };
+  it('the empty-canvas menu has "Unlock background" when the slide has a locked imported background picture', () => {
+    const origin = { src: 'pptx' as const, role: 'bg' as const };
     const base = makeCanvasArgs();
-    const withBg = { ...base, slide: { ...base.slide, objects: [bgRect, ...base.slide.objects] } };
+    const picture = base.slide.objects.find((o) => o.type === 'image')!;
+    const bgPic = { ...picture, id: 'bg-1', origin };
+    const withBg = { ...base, slide: { ...base.slide, objects: [bgPic, ...base.slide.objects] } };
+    // A plain colour is changed in the Background section, not unlocked.
+    const bgRect = { ...newShape('rect'), id: 'bg-1', origin };
+    const plain = { ...base, slide: { ...base.slide, objects: [bgRect, ...base.slide.objects] } };
+    expect(labels(buildCanvasContextMenu({ ...plain, ...LOCK_ON }))).not.toContain('Unlock background');
     expect(labels(buildCanvasContextMenu({ ...withBg, ...LOCK_ON }))).toContain('Unlock background');
     // An unlocked one ('none'), no imported background, or the switch off: none.
-    const open = { ...withBg, slide: { ...withBg.slide, objects: [{ ...bgRect, lock: 'none' as const }] } };
+    const open = { ...withBg, slide: { ...withBg.slide, objects: [{ ...bgPic, lock: 'none' as const }] } };
     expect(labels(buildCanvasContextMenu({ ...open, ...LOCK_ON }))).not.toContain('Unlock background');
     expect(labels(buildCanvasContextMenu({ ...base, ...LOCK_ON }))).not.toContain('Unlock background');
     expect(labels(buildCanvasContextMenu(withBg))).not.toContain('Unlock background');
