@@ -214,6 +214,7 @@ const LIBRARY_API: Row[] = [
   ['POST', '/api/v1/import/pro7', 'edit', 'full', 'booth'],
   ['POST', '/api/v1/import/document', 'decks', 'full', 'filtered'],
   ['GET', '/api/v1/capabilities', 'decks', 'full', 'none'],
+  ['POST', '/api/v1/drive/slides', 'decks', 'full', 'none'],
   ['GET', '/api/v1/jobs', 'decks', 'full', 'filtered'],
   ['GET', '/api/v1/jobs/:id', 'decks', 'full', 'job:view'],
   ['GET', '/api/v1/bible', 'decks', 'light', 'none'],

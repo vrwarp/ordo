@@ -1,6 +1,7 @@
 import { dressedSlide, type Presentation, type Slide } from '@ordo/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FileSlides } from '../../components/appMode.ts';
+import { DriveButton } from '../../components/DriveButton.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { useMediaLookup, useVisible } from '../../hooks.ts';
@@ -391,6 +392,11 @@ export function SlideFinder({
           }}
         />
       </div>
+      {read && (
+        <div style={{ paddingTop: 8 }}>
+          <DriveButton disabled={!!reading} onFiles={(files) => void take(files)} />
+        </div>
+      )}
       {file && (
         <div className="slide-finder-file">
           <b className="ellipsis grow">{file.name}</b>

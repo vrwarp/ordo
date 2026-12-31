@@ -76,6 +76,7 @@ Set:
 | `ORDO_IMPORT_ROOTS`                                  | Optional, colon-separated. Folders `POST /import/pro7 {path}` may read from (default `/data/import:/import`)                                                                             |
 | `ORDO_GOOGLE_CLIENT_ID`, `ORDO_GOOGLE_CLIENT_SECRET` | Optional. Both together turn on accounts: people sign in with Google (section 6). Without them the hub has PINs only                                                                     |
 | `ORDO_ADMIN_EMAILS`                                  | With accounts: the first admins' Google email addresses, comma-separated. They are admins at every sign-in, so nobody can lock them out                                                  |
+| `ORDO_GOOGLE_PICKER_KEY`                             | Optional, with `ORDO_GOOGLE_CLIENT_ID`. Files can then be chosen from Google Drive (see [Files from Google Drive](#files-from-google-drive))                                             |
 
 The client secret and the addresses stay in the project on the NAS. They are not in the database and not in its backups.
 Do not put them in a file that is shared or committed.
@@ -139,7 +140,7 @@ Google account, decks can be private, and the operate PIN can be limited to the 
    `ordo`. Under IAM add a second person as owner, so that the church does not lose it with one account.
 2. Google Auth Platform → Branding and Audience: the name people will see, an email address for support, **External**, then **Publish
    app**. While it says Testing, only the people listed there can sign in. ordo asks only who somebody is (`openid`, `email`,
-   `profile`), never for email or Drive.
+   `profile`), never for email. Drive is a set-up of its own ([Files from Google Drive](#files-from-google-drive)).
 3. Clients → Create client → **Web application**. Under Authorized redirect URIs, add those for the names
    you use: the first two for `op.` and `decks.`, and the third for the bare name. Adding all three does no harm.
 
@@ -312,6 +313,41 @@ page of your hub and draws the slides itself, so the address of Decks must be re
    **Present on a TV (Google Cast)…**.
 
 Not from an iPhone, an iPad, Safari or Firefox: Google has no Cast for them on the web.
+
+## Files from Google Drive
+
+People can choose Google Slides, PowerPoint and PDF files in Google's own picker, in Decks and in Booth
+([design/48](../docs/design/48-google-drive.md)). ordo can open only the files they choose. They have nothing to set up; this is once, for the church,
+about ten minutes at `https://console.cloud.google.com`. Use the project of section 6 if there is one; without it, make a project and a
+**Web application** client as described there (steps 1 to 3). A hub with PINs only needs the client's ID and no secret.
+
+1. **APIs & Services → Library**: turn on **Google Picker API** and **Google Drive API**.
+2. **Google Auth Platform → Data Access → Add or remove scopes**: add `https://www.googleapis.com/auth/drive.file`. It is among
+   the non-sensitive ones. Under **Audience** the app must be published: while it says Testing, only the people listed there can use it.
+3. **Google Auth Platform → Clients** → your client → **Authorized JavaScript origins**: add the names you use, without a slash at the end.
+
+   ```
+   https://op.<venue>.synology.me
+   https://decks.<venue>.synology.me
+   https://<venue>.synology.me
+   ```
+
+4. **APIs & Services → Credentials → Create credentials → API key**. Restrict it. Application restrictions: **Websites**, with the three
+   lines below. API restrictions: **Google Picker API**.
+
+   ```
+   https://*.<venue>.synology.me/*
+   https://<venue>.synology.me/*
+   https://docs.google.com/*
+   ```
+
+   The last line belongs there: the picker is a page of Google's, and without it the picker says that the key is invalid.
+
+5. Put the key into the project's environment as `ORDO_GOOGLE_PICKER_KEY`, beside `ORDO_GOOGLE_CLIENT_ID`, and deploy it again. Reload Decks: its Import
+   page has **Choose from Google Drive…**. If it does not, the hub's log says at its start what is wrong with the setting.
+
+Google may take a few minutes until a new origin or key works. The key is no secret, as every browser that uses the picker gets it, but it works only on the addresses above.
+To turn all of this off, remove `ORDO_GOOGLE_PICKER_KEY` and deploy again.
 
 ## Building the image
 
