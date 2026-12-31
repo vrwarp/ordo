@@ -58,10 +58,18 @@ const mediaBox = document.getElementById('media') as HTMLElement;
 canvas.width = width;
 canvas.height = height;
 
+const rawBack = q.get('back');
+const pairBack =
+  rawBack && rawBack.startsWith('/') && !rawBack.startsWith('//')
+    ? rawBack
+    : location.hostname.startsWith('decks.')
+      ? '/'
+      : '/decks/';
+
 const leavePair = (ended: boolean) => {
   document.body.style.visibility = 'hidden';
   if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-  location.replace(ended ? '/decks/#/pair?ended=1' : '/decks/#/pair');
+  location.replace(`${pairBack}#/pair${ended ? '?ended=1' : ''}`);
 };
 
 const host = new OutputHost({

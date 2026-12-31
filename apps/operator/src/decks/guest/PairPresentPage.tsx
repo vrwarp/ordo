@@ -31,7 +31,8 @@ export function PairPresentPage() {
     setErr('');
     try {
       const res = await api<{ id: string }>('/pair/claim', { method: 'POST', json: { code: clean } });
-      const url = `${showWindowUrl(`pair-${res.id}`)}&pair=${encodeURIComponent(res.id)}&where=other&${SHOW_MOVING}=1`;
+      const back = location.pathname || '/';
+      const url = `${showWindowUrl(`pair-${res.id}`)}&pair=${encodeURIComponent(res.id)}&where=other&${SHOW_MOVING}=1&back=${encodeURIComponent(back)}`;
       location.href = url;
     } catch (e) {
       setErr(e instanceof ApiFailure ? e.message : errorText(e));
