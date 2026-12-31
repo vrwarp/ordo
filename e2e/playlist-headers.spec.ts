@@ -110,6 +110,20 @@ test('header items: dividers in the grid, never live, skipped by Next and Next i
     // A stored header shows as a divider in the editor list whatever the switch.
     await expect(page.locator('.pl-item[data-kind="header"]')).toHaveCount(3);
 
+    // A header's own pane shows the slides of what is under it, up to the next header; a click opens the item.
+    await page.locator('.pl-item[data-kind="header"]').first().click();
+    const strips = page.locator('[data-header-strip]');
+    await expect(strips).toHaveCount(1);
+    await expect(strips).toHaveAttribute('data-header-strip', 'it-s1');
+    await expect(strips.locator('.thumb .img').first()).toBeVisible();
+    expect(await strips.locator('.thumb').count()).toBeGreaterThan(2);
+    await strips.locator('.thumb').first().click();
+    await expect(page.locator('[data-playlist-slide-preview]')).toBeVisible();
+    await expect(strips).toHaveCount(0);
+    await page.locator('.pl-item[data-kind="header"]').last().click();
+    await expect(page.locator('[data-playlist-inline-settings]')).toBeVisible();
+    await expect(strips).toHaveCount(0);
+
     // Go live is whole at the list's default width and at both ends of its divider, with and without a date.
     const list = page.locator('.split-cell').filter({ has: page.getByLabel('Playlist name') });
     const pane = list.last();

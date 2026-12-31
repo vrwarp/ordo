@@ -2619,6 +2619,42 @@ button.font-match[aria-disabled="true"] {
   border-radius: 4px;
 }
 
+/* Under a header's settings: one row of slides for each of its items */
+.pl-strips {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+}
+.pl-strip-item {
+  min-width: 0;
+}
+.pl-strip-head {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  padding-left: 4px;
+}
+.pl-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 4px 4px 8px;
+}
+.pl-strip .thumb {
+  flex: 0 0 168px;
+  width: 168px;
+}
+.pl-strip .loop-entry-head {
+  flex: none;
+  align-self: center;
+  max-width: 120px;
+  padding: 0 2px;
+}
+
 /* Quick-Insert AddItemsPopover */
 .add-popover {
   width: min(520px, calc(100vw - 24px));

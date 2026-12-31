@@ -65,6 +65,22 @@ export function serviceItemCount(items: readonly PlaylistItem[]): number {
   return n;
 }
 
+/** The items a header is over: those after it, up to the next header, each with its place in the playlist. */
+export function itemsUnderHeader(
+  items: readonly PlaylistItem[],
+  headerId: string,
+): { item: PlaylistItem; index: number }[] {
+  const out: { item: PlaylistItem; index: number }[] = [];
+  const at = items.findIndex((it) => it.id === headerId);
+  if (at < 0) return out;
+  for (let index = at + 1; index < items.length; index++) {
+    const item = items[index]!;
+    if (item.kind === 'header') break;
+    out.push({ item, index });
+  }
+  return out;
+}
+
 export function formatLoopSeconds(ms: number): string {
   const clamped = Math.round(Math.max(LOOP_SLIDE_MIN_MS, Math.min(LOOP_SLIDE_MAX_MS, ms)));
   return clamped % 1000 === 0 ? `${clamped / 1000}` : `${(clamped / 1000).toFixed(1)}`;
@@ -86,6 +102,7 @@ const PRESENTATION_KIND_LABEL: Record<Presentation['kind'], string> = {
 export function itemKindLabel(kind: PlaylistItem['kind'], presentation?: Presentation): string {
   if (kind === 'presentation') return PRESENTATION_KIND_LABEL[presentation?.kind ?? 'slides'];
   if (kind === 'loop') return 'Loop';
+  if (kind === 'header') return 'Header';
   return kind === 'media' ? 'Media' : kind === 'timer' ? 'Timer' : 'Action';
 }
 
