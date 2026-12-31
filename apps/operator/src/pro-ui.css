@@ -1083,6 +1083,20 @@
     right: 8px;
     border-radius: 4px;
   }
+  .pl-edit-actions {
+    position: absolute;
+    right: 8px;
+    border-radius: 4px;
+    background: var(--bg4);
+  }
+  /* A loop's chevron stays in view, at the end of the row. */
+  .pl-edit-actions:has(+ .loop-toggle) {
+    right: 44px;
+  }
+  /* A click on the chevron leaves the focus there: only the keyboard's focus keeps them over the name. */
+  .pl-item:not(:hover):not(:has(:focus-visible)) .pl-edit-actions {
+    opacity: 0;
+  }
   .pl-item:hover .pl-row-actions,
   .pl-item:focus-within .pl-row-actions {
     background: var(--bg4);
