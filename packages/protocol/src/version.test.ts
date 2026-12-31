@@ -307,7 +307,7 @@ import { APP_VERSION } from './index.ts';
 // `nextBackground.ts`, read here now). A 0.48.0 tab would clear where the others do not, and strip the field when it saves.
 const RECORDED = {
   version: '0.49.0',
-  digest: '417d7d7665cfaf26df3258a74fc82575a10a751fd6fbfe4c583de0cd7856dfc9',
+  digest: '979f06bb489dbc9ee1df17072ba11c40ff65291974cab42ba37a1670491d2e10',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

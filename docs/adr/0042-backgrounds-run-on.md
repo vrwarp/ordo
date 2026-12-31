@@ -31,8 +31,8 @@ song should bring the song's background up a step early. ProPresenter does that 
    - the end of the slide or item a drawn countdown is on ([ADR 0033](0033-drawn-countdowns.md)).
 4. **A slide can show the next slide's background** ("Same as next slide", `Slide.backgroundFromNext`), a choice in the editor's Slide panel beside the
    picture and the colour. Choosing a picture, a colour or a countdown ends it; turning it on removes the slide's own background.
-5. **"Next" is what Next goes to**: the next slide in the order the service plays, past hidden slides, skipped items, headings and trigger rows, and
-   from the last slide of an item the first of the next. A loop plays round, so its last slide looks at its first.
+5. **"Next" is what Next goes to**: the next slide in the order the service plays, past hidden slides, skipped items, headings, trigger rows and
+   sounds, and from the last slide of an item the first of the next. A loop plays round, so its last slide looks at its first.
 6. **It takes what that slide ends up showing**: its background, its clear, or what a slide after it gives it in turn. Where the next slide brings
    nothing (it has no background, or what follows is a video, a picture or a timer) the slide shows what it would by itself. A drawn countdown is not
    taken: it belongs to the slide it is on.

@@ -152,7 +152,9 @@ it('any playlist: a slide that shows the next one’s background shows what a GO
         // A loop plays round, and a GO into a skipped item takes it back in: Next alone says neither.
         if (!c.backgroundFromNext || c.autoAdvanceMs !== undefined || c.skipped) return;
         let j = nextShownCue(cues, i);
-        while (j !== undefined && cues[j]!.kind === 'trigger') j = nextShownCue(cues, j);
+        // A trigger row and a sound leave the screens as they are.
+        const passed = (k: number) => cues[k]!.kind === 'trigger' || cues[k]!.mediaKind === 'audio';
+        while (j !== undefined && passed(j)) j = nextShownCue(cues, j);
         const next = j === undefined ? undefined : cues[j]!;
         if (next?.kind !== 'slide') return;
         const brings = next.backgroundMediaId && !media[next.backgroundMediaId]!.countdown;

@@ -8,8 +8,12 @@ import type { Media, Slide } from './schemas.ts';
  * a Prev back into it and every preview show the same.
  */
 
-/** Whether the cue has something to show a background behind, for the cues before it: no hidden slide, no trigger row. */
-const shows = (c: Cue): boolean => c.hidden !== true && c.kind !== 'trigger';
+/**
+ * Whether the cue has something to show a background behind, for the cues before it: no hidden slide, and nothing that
+ * leaves the screens as they are (a trigger row, a sound).
+ */
+const shows = (c: Cue): boolean =>
+  c.hidden !== true && c.kind !== 'trigger' && !(c.kind === 'media' && c.mediaKind === 'audio');
 
 /**
  * What cue `c` shows when the cue after it is `next`: that one's background, without `c`'s own backdrops, or nothing
@@ -27,11 +31,11 @@ function borrowed(c: Cue, next: Cue | undefined, media: (id: string) => Media | 
 
 /**
  * The cues with the background of each "same as next slide" cue (`Cue.backgroundFromNext`) taken from the cue that
- * follows it: the next one Next would stop on, passing over hidden slides, skipped items and trigger rows, in the next
- * item too. One that follows such a cue shows what that one ends up showing. A slide of a skipped item looks at the
- * rest of its own item first: a GO to it takes the item back into the service (goTo.ts). A loop plays round, so its
- * last slide looks at its first; a loop of nothing but such slides shows what each would by itself. `cues` is changed
- * in place, its cues are not. One pass.
+ * follows it: the next one Next would stop on, passing over hidden slides, skipped items, trigger rows and sounds, in
+ * the next item too. One that follows such a cue shows what that one ends up showing. A slide of a skipped item looks
+ * at the rest of its own item first: a GO to it takes the item back into the service (goTo.ts). A loop plays round, so
+ * its last slide looks at its first; a loop of nothing but such slides shows what each would by itself. `cues` is
+ * changed in place, its cues are not. One pass.
  */
 export function withNextBackgrounds(cues: Cue[], media: (id: string) => Media | undefined): Cue[] {
   if (!cues.some((c) => c.backgroundFromNext)) return cues;

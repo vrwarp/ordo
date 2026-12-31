@@ -794,7 +794,8 @@ action, or a slide without a background in a deck that contains songs), a sectio
 A slide can show the next slide's background (`Slide.backgroundFromNext`, "Same as next slide"). `expandCues`
 works it out last, over all cues (`withNextBackgrounds`, `nextBackground.ts`), so the reducer does not know of it:
 
-- "Next" is the cue Next goes to: past hidden slides, skipped items and trigger rows, in the next item too. A
+- "Next" is the cue Next goes to: past hidden slides, skipped items, trigger rows and sounds (they leave the
+  screens as they are), in the next item too. A
   slide of a skipped item looks at the rest of its own item first, since a GO to it takes the item back in. A
   loop plays round: its last slide looks at its first.
 - The cue takes what that cue shows: its `backgroundMediaId`, as an override (`backgroundOverride`, so the

@@ -289,6 +289,7 @@ describe('Re-flow lyrics', () => {
       backgroundMediaId: { backgroundMediaId: 'm1' },
       backgroundBefore: { backgroundBefore: { mediaId: 'm1' } },
       clearBackground: { clearBackground: true },
+      backgroundFromNext: { backgroundFromNext: true },
       durationMs: { durationMs: 8000 },
       notes: { notes: 'keep me' },
       bottomThirdText: { bottomThirdText: 'strap' },

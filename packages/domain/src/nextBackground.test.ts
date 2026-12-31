@@ -8,12 +8,12 @@ import { unreadDecks } from './unreadDecks.ts';
 /** "Same as next slide" (`Slide.backgroundFromNext`): what such a slide shows, in a service and in its deck alone. */
 
 const media = Object.fromEntries(
-  ['sea', 'hills', 'chosen', 'clock', 'clip', 'photo'].map((id) => [
+  ['sea', 'hills', 'chosen', 'clock', 'clip', 'photo', 'bell'].map((id) => [
     id,
     {
       id,
       name: id,
-      kind: id === 'clip' ? 'video' : 'image',
+      kind: id === 'clip' ? 'video' : id === 'bell' ? 'audio' : 'image',
       ...(id === 'clock' ? { countdown: {} } : {}),
     },
   ]),
@@ -126,6 +126,8 @@ describe('a slide that shows the next slide’s background, in a service', () =>
     const heading = { kind: 'header', title: 'Worship' };
     const row = { kind: 'trigger', title: 'Lights', actions: [{ do: 'clear', what: 'messages' }] };
     expect(says(show('lead'), heading, row, show('song'))[0]).toBe('sea');
+    // A sound leaves the screens as they are, as a trigger row does.
+    expect(says(show('lead'), { kind: 'media', mediaId: 'bell' }, show('song'))[0]).toBe('sea');
     // Shown by a jump, a hidden slide and a slide of a skipped item look ahead as well.
     deck('hidden', [{ ...NEXT, hidden: true }, {}]);
     expect(says(show('hidden'), show('song'))).toEqual([undefined, undefined, 'sea', 'sea']);
