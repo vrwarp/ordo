@@ -225,6 +225,7 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
     await p.locator('.compact-slide').first().tap();
     await expect(p.locator('[data-preview-thumbbar]')).toBeVisible();
     await expect(p.locator('[data-slide-position]')).toContainText('Slide 1 of');
+    await expect(p.locator('[data-preview-edit]')).toBeVisible();
 
     // --- CUJ R3: Sermon Presenter View + Zero-Canvas Light Deck Editor ---
     await p.goto(
@@ -259,9 +260,9 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
     }));
     expect(tallMetrics.height).toBeGreaterThan(shortHeight);
     expect(tallMetrics.scrollHeight).toBeLessThanOrEqual(tallMetrics.clientHeight + 2);
-    // Tap text directly on the preview to open both the in-place editor and the 1.5-line fine-tuning dock.
+    // Tap text directly on the WYSIWYG preview to show the caret canvas and the 1.5-line fine-tuning dock.
     await p.locator('[data-deck-hit]').first().tap();
-    await expect(p.locator('[data-deck-inline-edit]')).toBeVisible();
+    await expect(p.locator('[data-deck-caret-canvas]')).toBeVisible();
     const dockInput = p.locator('[data-deck-dock-input]');
     await expect(dockInput).toBeVisible();
     await dockInput.fill('Walking in Amazing Grace');
