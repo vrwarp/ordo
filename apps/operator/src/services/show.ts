@@ -2,6 +2,7 @@ import { SHOW_MOVING, showWindowUrl } from '@ordo/client';
 import { newId, type Presentation, SLIDE_LINK } from '@ordo/domain';
 import { create } from 'zustand';
 import type { LinkArea } from '../lib/linkAreas.ts';
+import { thisIsPhone } from '../lib/layout.ts';
 import { numberKey } from '../lib/slideNumber.ts';
 import { type ScreenInfo, simulatedWindowFeatures, windowFeatures } from '../lib/screens.ts';
 import { forgetShow, holdShow, letShowGo, SHOW_MARK, showOver, tellShows } from '../state/copies.ts';
@@ -135,14 +136,21 @@ export function venueMoves(): boolean {
 /** What the slides lie in on this screen: over the page, which waits under it. */
 let stage: HTMLElement | undefined;
 
+type LockableOrientation = ScreenOrientation & {
+  lock?: (orientation: string) => Promise<void>;
+  unlock?: () => void;
+};
+
 /**
  * Covers this page and fills the screen, before the slides are there: a browser allows it only right after a click.
- * One that refuses leaves the slides over the page. Leaving full screen (Escape) ends the show.
+ * One that refuses leaves the slides over the page. Leaving full screen (Escape) ends the show. On a phone it asks
+ * for landscape orientation (and rotates the frame in CSS while the phone is held in portrait).
  */
 export function fillScreen(): void {
   leaveScreen();
+  const phone = thisIsPhone();
   const el = document.createElement('div');
-  el.className = 'show-here';
+  el.className = phone ? 'show-here show-here-phone' : 'show-here';
   el.addEventListener('fullscreenchange', () => {
     if (stage !== el || document.fullscreenElement === el) return;
     if (leave && useShow.getState().where === 'here') leave();
@@ -151,7 +159,14 @@ export function fillScreen(): void {
   document.body.append(el);
   document.getElementById('root')?.setAttribute('inert', '');
   stage = el;
-  void el.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => undefined);
+  const fs = el.requestFullscreen?.({ navigationUI: 'hide' });
+  if (phone) {
+    void Promise.resolve(fs)
+      .then(() => (screen.orientation as LockableOrientation | undefined)?.lock?.('landscape'))
+      .catch(() => undefined);
+  } else {
+    void fs?.catch(() => undefined);
+  }
 }
 export const screenFilled = (): boolean => !!stage;
 /** The page again. The browser leaves full screen by itself when what filled it is gone. */
@@ -160,6 +175,11 @@ export function leaveScreen(): void {
   stage.remove();
   stage = undefined;
   document.getElementById('root')?.removeAttribute('inert');
+  try {
+    (screen.orientation as LockableOrientation | undefined)?.unlock?.();
+  } catch {
+    /* not locked or unsupported */
+  }
 }
 
 /** The slides' page in a frame over this one: driven as a window is. */

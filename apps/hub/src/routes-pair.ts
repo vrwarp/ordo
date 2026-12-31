@@ -29,7 +29,7 @@ export function registerPairRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     'POST',
     '/presentations/:id/pair',
     'decks',
-    'full',
+    'light',
     { of: 'presentation', need: 'view' },
     async (req, reply) => {
       const b = req.body && typeof req.body === 'object' ? validate(PairCreateBody, req.body) : {};
@@ -37,14 +37,14 @@ export function registerPairRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
       return reply.code(201).send(made);
     },
   );
-  route('GET', '/pair/active', 'decks', 'full', 'filtered', async (req) => {
+  route('GET', '/pair/active', 'decks', 'light', 'filtered', async (req) => {
     const deckId =
       typeof (req.query as Record<string, unknown>).deckId === 'string'
         ? String((req.query as Record<string, unknown>).deckId)
         : undefined;
     return pairing.listActive(req.viewer, deckId);
   });
-  route('DELETE', '/pair/:id', 'decks', 'full', 'filtered', async (req, reply) => {
+  route('DELETE', '/pair/:id', 'decks', 'light', 'filtered', async (req, reply) => {
     pairing.revoke(params(req).id!, req.viewer);
     return reply.code(204).send();
   });
@@ -94,7 +94,7 @@ export function registerPairRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     'POST',
     '/presentations/pair/:id/send',
     'decks',
-    'full',
+    'light',
     'filtered',
     async (req, reply) => {
       pairing.sendToRoom(params(req).id!, req.viewer, req.body);
@@ -102,7 +102,7 @@ export function registerPairRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     },
     { bodyLimit: PAIR_SEND_LIMIT },
   );
-  route('GET', '/presentations/pair/:id/inbox', 'decks', 'full', 'filtered', async (req, reply) => {
+  route('GET', '/presentations/pair/:id/inbox', 'decks', 'light', 'filtered', async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
     return pairing.pollForSpeaker(params(req).id!, req.viewer, afterOf(req), waitOf(req), abortOf(req));
   });

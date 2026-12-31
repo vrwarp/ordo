@@ -197,10 +197,15 @@ window.addEventListener(
   true,
 );
 const followLink = show !== undefined && !pairId ? installShowLinks(canvas) : undefined;
+let touchStart: { id: number; x: number; y: number } | undefined;
 window.addEventListener('pointerdown', (e) => {
   host.onGesture();
   if (show !== undefined) {
     if ((e.target as Element | null)?.closest?.('.show-bar')) return;
+    if (e.pointerType === 'touch') {
+      touchStart = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      return;
+    }
     if (e.button === 0 && followLink?.(e)) return;
     // The first click of a window that could not go fullscreen by itself does that; every other one is Next.
     if (show !== 'window' && !framed && !document.fullscreenElement && !clicked) void goFullscreen();
@@ -209,6 +214,27 @@ window.addEventListener('pointerdown', (e) => {
     return;
   }
   void goFullscreen();
+});
+window.addEventListener('pointerup', (e) => {
+  if (show === undefined || e.pointerType !== 'touch' || !touchStart || touchStart.id !== e.pointerId) return;
+  const from = touchStart;
+  touchStart = undefined;
+  if ((e.target as Element | null)?.closest?.('.show-bar')) return;
+  const dx = e.clientX - from.x;
+  const dy = e.clientY - from.y;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+    tell(dx < 0 ? 'next' : 'prev');
+    return;
+  }
+  if (Math.abs(dx) < 20 && Math.abs(dy) < 20) {
+    if (followLink?.(e)) return;
+    if (show !== 'window' && !framed && !document.fullscreenElement && !clicked) void goFullscreen();
+    else tell('next');
+    clicked = true;
+  }
+});
+window.addEventListener('pointercancel', (e) => {
+  if (touchStart?.id === e.pointerId) touchStart = undefined;
 });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 

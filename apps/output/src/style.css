@@ -129,7 +129,7 @@ body.show-controls {
 .show-bar {
   position: fixed;
   left: 50%;
-  bottom: 28px;
+  bottom: max(20px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
   display: flex;
   gap: 8px;
@@ -155,6 +155,7 @@ body.show-controls .show-bar {
   font:
     600 16px system-ui,
     sans-serif;
+  white-space: nowrap;
   cursor: pointer;
 }
 .show-bar button:hover {
