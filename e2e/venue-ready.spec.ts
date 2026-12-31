@@ -67,18 +67,21 @@ test('T3.2 cut in the middle: it says which session is not ready, and goes on by
   const { v } = await threeSessions(1);
   try {
     const l = await v.laptop();
-    await l.booth();
-    await (await l.launch()).waitForTimeout(3000);
-    // The second session's picture does not arrive before the network goes.
+    // The second session's picture does not arrive before the network goes, whatever asks for it: its card does too.
+    const media = (await (await v.api.get('media')).json()) as { name: string; original: { hash: string } }[];
+    const blue = media.find((m) => m.name === 'Blue')!.original.hash;
     let hold = true;
-    let asked = 0;
-    await l.context.route('**/api/v1/files/**', async (r) => {
-      if (hold && ++asked > 1) await r.abort('connectionfailed').catch(() => undefined);
+    await l.context.route(`**/api/v1/files/${blue}*`, async (r) => {
+      if (hold) await r.abort('connectionfailed').catch(() => undefined);
       else await r.continue().catch(() => undefined);
     });
+    await l.booth();
+    await (await l.launch()).waitForTimeout(3000);
     await l.openReady();
     await l.page.locator('[data-ready-get]').click();
-    await expect.poll(() => asked, { timeout: 20_000 }).toBeGreaterThan(1);
+    await expect(l.page.locator('[data-session="Session 1"]')).toHaveAttribute('data-state', 'ready', {
+      timeout: 20_000,
+    });
     await v.internet.cut();
     await l.sees('away');
     const line = l.page.locator('[data-ready-line]');

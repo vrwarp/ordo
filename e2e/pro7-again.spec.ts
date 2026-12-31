@@ -344,6 +344,9 @@ test('J6, J7, J8: what comes next is on top, and years of playlists are in folde
   await shot(page, 'j06-morning');
 
   // J8: each ministry has a folder, and the card on top says which.
+  // Tall enough for every card and folder at once: a card is moved by its menu, which closes as the page scrolls, and by a
+  // drag onto a folder.
+  await page.setViewportSize({ width: 1360, height: 2400 });
   await page.getByRole('button', { name: 'New folder…' }).click();
   await page.getByRole('dialog').getByRole('textbox').fill('Youth');
   await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
