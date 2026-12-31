@@ -152,6 +152,10 @@ export function isLiveEventShape(x: unknown): x is LiveEvent {
       return typeof x.on === 'boolean';
     case 'item.hideSlides':
       return typeof x.itemId === 'string' && Array.isArray(x.hiddenSlides);
+    case 'trigger.run':
+      return typeof x.itemId === 'string';
+    case 'lights.step':
+      return x.by === -1 || x.by === 0 || x.by === 1;
     case 'slide.editText':
       return (
         typeof x.presentationId === 'string' &&

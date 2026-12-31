@@ -77,27 +77,6 @@ describe('a stage timer on an item', () => {
     expect(shown(t, 40)).toBe('-03:00');
   });
 
-  it('waits, whole, for its start slide', () => {
-    const s = run(live([item('a', { ...SERMON, startSlideId: 'a1' })]), go(0, 1));
-    expect(s.stageTimer).toMatchObject({ running: false, elapsedMs: 0 });
-    expect(shown(s, 9)).toBe('35:00');
-    expect(shown(run(s, go(1, 10)), 15)).toBe('30:00');
-    // Past it counts too.
-    expect(shown(run(s, go(2, 10)), 15)).toBe('30:00');
-    // Back before it: it counts on.
-    expect(shown(run(s, go(1, 10), go(0, 12)), 15)).toBe('30:00');
-  });
-
-  it('a hidden start slide starts it at the next one, and one that is gone at the first', () => {
-    const s = run(live([item('a', { ...SERMON, startSlideId: 'a1' })], ['a1']), go(0, 1), {
-      k: 'next',
-      at: 4 * MIN,
-    });
-    expect(s.live).toBe(2);
-    expect(shown(s, 5)).toBe('34:00');
-    expect(shown(run(live([item('a', { ...SERMON, startSlideId: 'x' })]), go(0, 1)), 2)).toBe('34:00');
-  });
-
   it('leaves at the next header and counts on underneath for whoever goes back', () => {
     const items = [header('w'), item('a', SET), item('b'), header('m'), item('c'), item('d', SERMON)];
     let s = run(live(items), go(0, 0), go(3, 5));
@@ -111,12 +90,6 @@ describe('a stage timer on an item', () => {
     s = run(s, go(0, 10));
     expect(shown(s, 11)).toBe('09:00');
     expect(shown(run(s, go(9, 12)), 13)).toBe('30:00');
-  });
-
-  it('another one that starts takes its place, not one that waits', () => {
-    const s = run(live([item('a', SET), item('b', { ...SERMON, startSlideId: 'b1' })]), go(0, 0), go(3, 5));
-    expect(shown(s, 6)).toBe('14:00');
-    expect(shown(run(s, go(4, 6)), 7)).toBe('34:00');
   });
 
   it('Reset starts it over, and it starts again on its slide', () => {

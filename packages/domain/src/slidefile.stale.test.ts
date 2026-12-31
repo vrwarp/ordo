@@ -96,7 +96,7 @@ describe('staleStandIns (ST1-ST8)', () => {
     expect(staleStandIns(p, next)).toEqual([]);
   });
 
-  it('ST5 does not list changed notes, durationMs, transition, hidden, midiCues, audio or bottomThirdText', () => {
+  it('ST5 does not list changed notes, durationMs, transition, hidden, audio or bottomThirdText', () => {
     const p = presentationOf(fileSlide('a'));
     const edited = withSlide(p, 0, (s) => ({
       ...s,
@@ -104,7 +104,6 @@ describe('staleStandIns (ST1-ST8)', () => {
       durationMs: 5000,
       transition: { kind: 'crossfade', ms: 300 },
       hidden: true,
-      midiCues: [],
       audio: { mediaId: 'sound' },
       bottomThirdText: 'Welcome',
     })) as Presentation;

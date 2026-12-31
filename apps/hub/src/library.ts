@@ -11,6 +11,7 @@ import {
   DEFAULT_KEYMAP,
   DEFAULT_SURFACES,
   DEFAULT_PHONES,
+  DEFAULT_SERVICE_PARTS,
   DEFAULT_MOTION,
   DEFAULT_GUESTS,
   upgradeStoredSurfaces,
@@ -24,6 +25,7 @@ import {
   newId,
   fromRoom,
   unlooped,
+  withoutActionRows,
   PRERENDER_LIMITS,
   settingIn,
 } from '@ordo/domain';
@@ -208,13 +210,12 @@ export class Library {
     );
     this.playlistHistory = new PlaylistHistory(db);
     this.settingsHistory = new SettingsHistory(db);
-    this.playlists = new EntityTable(
-      db,
-      'playlists',
-      Playlist,
-      (p) => ({ name: p.name }),
-      this.playlistHistory,
-    );
+    this.playlists = new EntityTable(db, 'playlists', Playlist, (p) => ({ name: p.name }), {
+      // One stored before design/47 is as the next save will have it.
+      read: (p) => (p.items ? { ...p, items: withoutActionRows(p.items) } : p),
+      saved: this.playlistHistory.saved,
+      aside: this.playlistHistory.aside,
+    });
     this.playlistFolders = new EntityTable(
       db,
       'playlist_folders',
@@ -386,6 +387,7 @@ export class Library {
       phones: DEFAULT_PHONES,
       motion: DEFAULT_MOTION,
       music: [],
+      serviceParts: [...DEFAULT_SERVICE_PARTS],
       guests: DEFAULT_GUESTS,
     };
     const ins = this.db.prepare(
@@ -449,6 +451,7 @@ export class Library {
       phones: DEFAULT_PHONES,
       motion: DEFAULT_MOTION,
       music: [],
+      serviceParts: [...DEFAULT_SERVICE_PARTS],
       guests: DEFAULT_GUESTS,
     };
   }

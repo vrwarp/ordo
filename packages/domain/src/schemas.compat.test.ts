@@ -79,7 +79,6 @@ describe('the previous release (main 0.5.0) and an M9 slide', () => {
   function withReleaseFields(): Slide {
     const s = Slide.parse(m9Slide());
     s.bottomThirdText = 'Amazing grace';
-    s.midiCues = [{ id: 'cue', channel: 2, type: 'programChange', number: 5, value: 127 }];
     const title = s.objects.find((o) => o.id === 'title') as TextObject;
     title.style.lineMask = { style: 'lineWidth', fill: { r: 0, g: 0, b: 0, a: 0.6 } };
     const emf = s.objects.find((o) => o.id === 'emf')!;
@@ -89,11 +88,10 @@ describe('the previous release (main 0.5.0) and an M9 slide', () => {
     return Slide.parse(s);
   }
 
-  it('keeps midiCues, bottomThirdText, a line mask and picture shadow and soft edge, and strips M9', () => {
+  it('keeps bottomThirdText, a line mask and picture shadow and soft edge, and strips M9', () => {
     const s = withReleaseFields();
     const old = prev.Slide.parse(s) as unknown as Slide;
     expect(old.bottomThirdText).toBe('Amazing grace');
-    expect(old.midiCues).toEqual(s.midiCues);
     const title = old.objects.find((o) => o.id === 'title') as TextObject;
     expect(title.style.lineMask).toEqual({ style: 'lineWidth', fill: { r: 0, g: 0, b: 0, a: 0.6 } });
     expect(title).not.toHaveProperty('warp');
@@ -104,7 +102,7 @@ describe('the previous release (main 0.5.0) and an M9 slide', () => {
       false,
     );
     // What 0.5.0 saves back parses here, and keeps those fields.
-    expect(Slide.parse(old)).toMatchObject({ bottomThirdText: 'Amazing grace', midiCues: s.midiCues });
+    expect(Slide.parse(old)).toMatchObject({ bottomThirdText: 'Amazing grace' });
   });
 
   it("keeps a playlist item's keepBackground, audioMediaId and countdownTimer", () => {

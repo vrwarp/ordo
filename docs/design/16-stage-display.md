@@ -33,8 +33,7 @@ from before, with a countdown and no elapsed time, shows the stage timer in the 
 
 - For a length, or to a time of day in the venue's zone. It counts on past zero unless `pastZero` is false, and turns
   amber near the end with `warn`: on for a deck, off for a song.
-- It starts with the item, or on a later slide of the deck (`startSlideId`), before which the stage shows the whole length
-  dimmed. Going past that slide starts it too, so a hidden one does no harm.
+- It starts with the item. A section with minutes of its own starts one with its first slide (design/47).
 - It leaves the stage at the next header, or when another one starts. It counts on underneath (`LiveState.stageTimers`),
   and going back there shows the right time: only Reset starts it over. Audience countdowns start again; this differs on
   purpose.
@@ -46,6 +45,11 @@ from before, with a countdown and no elapsed time, shows the stage timer in the 
 A new countdown for the audience brings a stage timer with the same time (`withStageTimerLike`): Pre-service, a timer item,
 a ProPresenter macro. After that neither changes the other. The playlists from before got theirs once
 (`apps/hub/src/stagetimersmove.ts`).
+
+**Which look a stage screen has** (design/47): the layout that a section or trigger set (`LiveState.stageLook`), else its own from
+Settings > Screens. A screen with **Keeps this look when a section has a stage layout** (`Output.ownLayout`) has its own always. End
+service gives all of them their own back. `shownLook` in `packages/domain/src/stageLook.ts` decides it for the stage page, the outputs, the
+preview in Live and the iPads that follow.
 
 During an announcement loop (a loop of the playlist, typically pre-service; design/37) the center shows 'Service
 Starting Soon' with the loop's title instead of the loop's text, and the next band looks ahead to the item

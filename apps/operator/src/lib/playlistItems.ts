@@ -1,5 +1,4 @@
 import {
-  type ActionId,
   type Cue,
   countdownLabel,
   LOOP_SLIDE_MAX_MS,
@@ -10,7 +9,6 @@ import {
   timerTitle,
 } from '@ordo/domain';
 import { PLAYLIST_HEADERS_ON } from '@ordo/domain/serviceOrder.ts';
-import { ACTION_LABELS } from './actionLabels.ts';
 import { loopName, loopSubtitle } from './loops.ts';
 import { MEDIA_KIND_LABEL, MEDIA_STATE_LABEL } from './mediaKinds.ts';
 import type { OperatorPlaylist } from '../views/live/useOperatorPlaylist.ts';
@@ -86,11 +84,6 @@ export function formatLoopSeconds(ms: number): string {
   return clamped % 1000 === 0 ? `${clamped / 1000}` : `${(clamped / 1000).toFixed(1)}`;
 }
 
-/** What an action item does when the service reaches it: there the logo is only ever shown, never hidden. */
-export function playlistActionLabel(action: ActionId): string {
-  return action === 'logo' ? 'Show logo' : ACTION_LABELS[action];
-}
-
 const PRESENTATION_KIND_LABEL: Record<Presentation['kind'], string> = {
   song: 'Song',
   slides: 'Slides',
@@ -103,12 +96,12 @@ export function itemKindLabel(kind: PlaylistItem['kind'], presentation?: Present
   if (kind === 'presentation') return PRESENTATION_KIND_LABEL[presentation?.kind ?? 'slides'];
   if (kind === 'loop') return 'Loop';
   if (kind === 'header') return 'Header';
-  return kind === 'media' ? 'Media' : kind === 'timer' ? 'Timer' : 'Action';
+  return kind === 'media' ? 'Media' : kind === 'timer' ? 'Timer' : 'Trigger';
 }
 
-/** The tag of a tile that is not a slide: a video, a picture, a sound, a timer or an action. */
+/** The tag of a tile that is not a slide: a video, a picture, a sound, a timer or a trigger. */
 export function cueKindLabel(c: Pick<Cue, 'kind' | 'mediaKind'>): string {
-  return c.mediaKind ? MEDIA_KIND_LABEL[c.mediaKind] : c.kind === 'timer' ? 'Timer' : 'Action';
+  return c.mediaKind ? MEDIA_KIND_LABEL[c.mediaKind] : c.kind === 'timer' ? 'Timer' : 'Trigger';
 }
 
 export function itemTitle(it: PlaylistItem, op: ItemWords): string {
@@ -121,8 +114,8 @@ export function itemTitle(it: PlaylistItem, op: ItemWords): string {
       return op.media(it.mediaId)?.name ?? 'Missing media';
     case 'timer':
       return it.timer.label ?? timerTitle(it.timer);
-    case 'action':
-      return playlistActionLabel(it.action);
+    case 'trigger':
+      return it.title.trim() || 'Custom trigger';
     case 'header':
       return it.title.trim() || 'Header';
   }

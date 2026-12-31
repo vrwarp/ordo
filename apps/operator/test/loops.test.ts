@@ -253,6 +253,11 @@ describe('the loop an import offers', () => {
     });
     // Taken: not offered again.
     expect(withOfferedLoop(made, offer, [list])).toBeUndefined();
+    // A deck keeps the running background in the loop as it did in the playlist.
+    const kept = plan.items.map((it) => (it.id === 'i-b' ? { ...it, keepBackground: true } : it));
+    expect(withOfferedLoop({ ...plan, items: kept } as Playlist, offer, [list])!.items[1]).toMatchObject({
+      entries: [{ id: 'i-b', keepBackground: true }],
+    });
   });
   it('takes the imported music before one of its name, and does without', () => {
     const own = { ...list, id: 'pro7-music-1', name: 'Renamed' };

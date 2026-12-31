@@ -214,6 +214,7 @@ function liveSignature(l: LiveSlice, view: LiveState): string {
     l.pending,
     l.hubConnected,
     l.everConnected,
+    l.look,
     l.stateKnown,
     l.hubRefused,
     l.ownCache.ready,

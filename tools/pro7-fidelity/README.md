@@ -98,6 +98,10 @@ scored, but counted apart: it is in none of the means, feature costs and lists o
 | `overflow-cut` | text that does not fit, which ProPresenter cuts at its box and ordo shows whole  | the box, and both pictures: only the reference stops there |
 | `chords`       | a chord chart; ordo draws no chords                                              | `chordPro` and chords in the text                          |
 
+A backdrop has one of its own, which leaves the slide's scores where they are: `seeThrough`, a slide color stored without an
+alpha, which ordo leaves see-through although the JPEG has it solid (design/20 "Missing values" says why). It is told from the
+document and the JPEG (`acceptSeeThrough`): ordo draws no backdrop, and the JPEG is exactly the stored color.
+
 Do not add one for a defect. A box whose text ordo draws too large is not `overflow-cut`, since the reference does not end
 at its edge.
 

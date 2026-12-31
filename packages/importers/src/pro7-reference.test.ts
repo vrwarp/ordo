@@ -143,9 +143,14 @@ describe('importPro7 against the reference corpus', () => {
     for (const t of side) expect(t.style).toMatchObject({ wrap: false, overflow: 'clip' });
   });
 
-  it('a backdrop without an alpha is opaque', async () => {
-    const [back] = (await slidesOf('j-omega/Libraries/Songs/In Christ Alone.pro'))[0]!.objects;
-    expect(back).toMatchObject({ type: 'shape', fill: { r: 255, g: 255, b: 255, a: 1 } });
+  it('a backdrop without an alpha is see-through, one with an alpha is not', async () => {
+    const slides = await slidesOf('j-omega/Libraries/Songs/In Christ Alone.pro');
+    // White words, outlined in black, over the slide's video.
+    expect(slides[0]!.objects.map((o) => o.type)).toEqual(['text']);
+    const backs = (await slidesOf('grace-bible/Easter22_template.pro')).flatMap((s) =>
+      s.objects.filter((o) => o.type === 'shape' && o.origin?.role === 'bg'),
+    );
+    expect(backs[0]).toMatchObject({ type: 'shape', fill: { r: 182, g: 200, b: 212, a: 1 } });
   });
 
   it('hollow text is as opaque as ProPresenter draws it', async () => {

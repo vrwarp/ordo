@@ -52,6 +52,12 @@ export function callCommand(
     }
     case 'music':
       return { k: args[0] === 'next' ? 'music.next' : 'music.play', at: at() };
+    case 'runTrigger':
+      return { k: 'trigger.run', itemId: String(args[0]), at: at() };
+    case 'stepLights': {
+      const by = Number(args[0]);
+      return { k: 'lights.step', by: by > 0 ? 1 : by < 0 ? -1 : 0, at: at() };
+    }
     case 'showLooks':
       return args[0] as Extract<LiveEvent, { k: 'looks.show' }>;
     case 'skipItem':

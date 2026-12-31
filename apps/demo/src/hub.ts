@@ -1,4 +1,4 @@
-import { DEFAULT_MOTION, DEFAULT_PHONES } from '@ordo/domain';
+import { DEFAULT_MOTION, DEFAULT_PHONES, DEFAULT_SERVICE_PARTS } from '@ordo/domain';
 import { setLocalHub } from '@ordo/local-hub';
 import type { LibrarySnapshot } from '@ordo/protocol';
 import { clearAll, deleteFile, getDoc, getFile, putDoc, putFile } from './store.ts';
@@ -42,6 +42,7 @@ async function library(): Promise<LibrarySnapshot> {
         phones: l.settings.phones ?? { ...DEFAULT_PHONES },
         motion: l.settings.motion ?? { ...DEFAULT_MOTION },
         music: l.settings.music ?? [],
+        serviceParts: l.settings.serviceParts ?? [...DEFAULT_SERVICE_PARTS],
       },
     };
     if (!saved) await putDoc('lib', lib);

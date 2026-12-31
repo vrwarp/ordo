@@ -1,7 +1,7 @@
 import {
   type Cue,
   expandCues,
-  withMusic,
+  withCarried,
   type Media,
   type Playlist,
   type Presentation,
@@ -47,10 +47,9 @@ export function previewPlaylist(
   for (const m of lib.media) mediaMap[m.id] = m;
   const cues = playlist
     ? expandCues({
-        playlist: withMusic(playlist, lib.settings.music),
+        playlist: withCarried(playlist, lib.settings),
         presentations: presMap,
         media: mediaMap,
-        midiPresets: lib.settings.surfaces.midiPresets,
       })
     : [];
   return {

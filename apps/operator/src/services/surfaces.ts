@@ -18,7 +18,7 @@ import { create } from 'zustand';
 import { modalOpen } from '../components/dialogEscape.ts';
 import { HoldGuard } from '../lib/confirm.ts';
 import { deckView } from '../lib/deckView.ts';
-import { midiCuesOnChange } from '../lib/midiOut.ts';
+import { isLiveStep, TriggerLights } from '../lib/midiOut.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { saveSettingsFields } from '../state/settingsDrafts.ts';
@@ -75,6 +75,7 @@ export class Surfaces {
   private unsub: (() => void)[] = [];
   private attached = false;
   private lastView = '';
+  private lights = new TriggerLights();
   private lastDropWarnAt = 0;
   private hold = new HoldGuard(CLEAR_HOLD_MS);
   /**
@@ -153,18 +154,13 @@ export class Surfaces {
       }),
       useLive.subscribe((st, prev) => {
         if (st.state !== prev.state || st.hubConnected !== prev.hubConnected) this.pushView(st.state);
-        // Suppress MIDI firing during initial hydration or WebSocket reconnect resync.
-        const fromSnapshot =
-          (!prev.everConnected && st.everConnected) ||
-          (!prev.hubConnected && st.hubConnected) ||
-          (prev.recovering && !st.recovering);
-        if (prev.state.live !== st.state.live && !fromSnapshot) {
+        // A state seen for the first time, or taken over from another computer, tells what ran before: no lights for that.
+        const catchUp = prev.look !== st.look || (prev.authority === 'fallback' && st.authority === 'hub');
+        const lights = this.lights.onChange(prev.state, st.state, catchUp);
+        // What a section still has to send waits for its time while its slides go on; the next lights, or the end, stop it.
+        if (lights.length || (prev.state.mode === 'live' && st.state.mode !== 'live'))
           this.midi.cancelPendingCues();
-        }
-        const dispatches = midiCuesOnChange(prev.state, st.state, { fromSnapshot });
-        for (const d of dispatches) {
-          this.midi.sendCues([d.cue], d.source);
-        }
+        for (const d of lights) this.midi.sendCues([d.cue], d.source);
       }),
     );
   }
@@ -181,7 +177,9 @@ export class Surfaces {
       toast('MIDI is off. Turn it on in Settings → MIDI.', 'warn');
       return false;
     }
-    this.midi.sendCues(preset.cues, `${origin}: ${preset.name}`);
+    // Counted by the live state, which has it sent: so it still knows where the lights should be.
+    if (isLiveStep(useLive.getState().state, preset)) this.ctl.stepLights(preset.step === 'next' ? 1 : -1);
+    else this.midi.sendCues(preset.cues, `${origin}: ${preset.name}`);
     return true;
   }
 

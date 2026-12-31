@@ -29,13 +29,19 @@ const deck = (id: string) =>
     title: id,
     sections: [{ id: `${id}-s`, slides: [{ id: `${id}-1`, objects: [] }] }],
   }) as unknown as Presentation;
+/** One with something on it: a deck that shows nothing and does something is a trigger row. */
+const words = (id: string) => {
+  const p = deck(id);
+  p.sections[0]!.slides[0]!.objects = [{ id: 'o', type: 'text' } as never];
+  return p;
+};
 const playlist = (...ids: string[]) =>
   ({
     id: 'pl',
     name: 'pl',
     items: ids.map((p, i) =>
       p === '-'
-        ? { id: `i${i}`, kind: 'header', name: 'H' }
+        ? { id: `i${i}`, kind: 'header', title: 'H' }
         : { id: `i${i}`, kind: 'presentation', presentationId: p },
     ),
   }) as unknown as Playlist;
@@ -46,6 +52,7 @@ function fakeLib() {
   const settings = {
     surfaces: { midiPresets: [], messagePresets: [], midiEnabled: true },
     looks: [...DEFAULT_LOOKS],
+    music: [],
     general: {},
   } as unknown as Settings;
   const internal = new Map<string, unknown>();
@@ -59,7 +66,8 @@ function fakeLib() {
   };
   return { settings, c: new Pro7Configuration(lib as never) };
 }
-const midiOf = (p: Presentation) => p.sections[0]!.slides[0]!.midi;
+const triggers = (pl: Playlist) =>
+  pl.items.map((it) => (it.kind === 'trigger' ? it.actions : 'trigger' in it ? it.trigger : undefined));
 const countdowns = (pl: Playlist) =>
   pl.items
     .map((it) => (it.kind === 'presentation' ? it.countdownTimer : undefined))
@@ -79,6 +87,7 @@ describe('ProPresenter Configuration in the settings', () => {
     expect(c.apply(config, true, () => {})).toEqual({ lightingPresets: [], stageLooks: [], messages: [] });
     expect(settings.surfaces.midiPresets).toHaveLength(1);
     expect(settings.surfaces.midiPresets[0]!.cues[0]!.number).toBe(99);
+    expect(settings.surfaces.midiPresets[0]!.step).toBe('next');
     expect(settings.looks.at(-1)!.name).toBe('Mine');
     expect(settings.looks).toHaveLength(DEFAULT_LOOKS.length + 1);
   });
@@ -87,7 +96,7 @@ describe('ProPresenter Configuration in the settings', () => {
     const { c } = fakeLib();
     c.apply(config, true, () => {});
     const log: string[] = [];
-    const presentations = ['trigger', 'loop', 'song', 'light', 'after'].map(deck);
+    const presentations = [deck('trigger'), ...['loop', 'song', 'light', 'after'].map(words)];
     const pl = playlist('trigger', '-', 'loop', 'song', 'light', 'after');
     const macroUses = [
       use('trigger', 'pre'),
@@ -95,17 +104,26 @@ describe('ProPresenter Configuration in the settings', () => {
       use('light', 'next'),
       use('after', 'gone'),
     ];
-    c.link({ presentations, playlists: [pl], macroUses }, (m) => log.push(m));
-    expect(midiOf(presentations[3]!)).toEqual({ kind: 'preset', presetId: 'pro7-macro-next' });
-    expect(midiOf(presentations[2]!)).toBeUndefined();
+    const { gone, loops } = c.link({ presentations, playlists: [pl], macroUses }, true, (m) => log.push(m));
+    expect([...gone]).toEqual(['trigger']);
+    expect(triggers(pl)).toEqual([
+      [{ do: 'countdown', timer: { kind: 'countdownTo', timeOfDay: '09:30' } }],
+      undefined,
+      undefined,
+      [{ do: 'clear', what: 'messages' }],
+      [{ do: 'lights', presetId: 'pro7-macro-next' }],
+      undefined,
+    ]);
+    expect(pl.items[0]).toMatchObject({ kind: 'trigger', title: 'Pre-Service' });
     expect(presentations[2]!.sections[0]!.slides[0]!.clearBackground).toBe(true);
-    // Up to the item whose macro clears the messages.
-    expect(countdowns(pl)).toEqual(['09:30', '', '09:30', '', '', '']);
-    expect(log.join('\n')).toContain('macro "Pre-Service" starts the music "Music": not imported');
+    // The row starts it, and it lasts until something clears the messages.
+    expect(countdowns(pl)).toEqual(['', '', '', '', '', '']);
+    // Its music is the loop's that is offered.
+    expect(loops).toMatchObject([{ part: 'before', drop: ['i0'], music: { name: 'Music' } }]);
     expect(log.find((l) => l.startsWith('[warn]'))).toContain('"gone"');
   });
 
-  it('gives an item the timer of its macro or slide, from the slide that starts it', () => {
+  it('gives an item the timer of its macro or slide, also of a later slide', () => {
     const { c } = fakeLib();
     const twenty = { uuid: 't20', name: '20 min', lengthMs: 1_200_000, overruns: true as const };
     const ten = { uuid: 't10', name: '10 min', lengthMs: 600_000 };
@@ -126,10 +144,10 @@ describe('ProPresenter Configuration in the settings', () => {
       return p;
     };
     const presentations = [
-      deck('pre'),
-      two({ ...deck('song'), kind: 'song' }),
-      two(deck('talk')),
-      deck('old'),
+      words('pre'),
+      two({ ...words('song'), kind: 'song' }),
+      two(words('talk')),
+      words('old'),
     ];
     const pl = playlist('pre', 'song', '-', 'talk', 'song', 'old');
     const log: string[] = [];
@@ -143,22 +161,23 @@ describe('ProPresenter Configuration in the settings', () => {
           { presentationId: 'song', slideId: 'song-2', timer: ten },
         ],
       },
+      true,
       (m) => log.push(m),
     );
     const song = { lengthMs: 1_200_000 };
     expect(
-      pl.items.map((it) => (it.kind === 'header' || it.kind === 'action' ? '-' : it.stageTimer)),
+      pl.items.map((it) => (it.kind === 'header' || it.kind === 'trigger' ? '-' : it.stageTimer)),
     ).toEqual([
       { timeOfDay: '09:30', pastZero: false },
       song,
       '-',
-      { lengthMs: 600_000, startSlideId: 'talk-2', pastZero: false, warn: true },
+      { lengthMs: 600_000, pastZero: false, warn: true },
       song,
       undefined,
     ]);
     const said = log.join('\n');
     expect(said).toContain('3 playlist item(s) have a stage timer');
-    expect(said).toContain('a slide starts the timer "10 min": not imported, as "20 min" starts before it');
+    expect(said).toContain('"talk": its stage timer starts with the item, not at slide 2');
     expect(said).toContain('timers not imported: "Old"');
   });
 
@@ -167,22 +186,24 @@ describe('ProPresenter Configuration in the settings', () => {
     c.apply(config, true, () => {});
     const pl = playlist('trigger', '-', 'loop', 'song');
     c.link(
-      { presentations: [deck('trigger')], playlists: [pl], macroUses: [use('trigger', 'pre')] },
+      { presentations: [words('trigger')], playlists: [pl], macroUses: [use('trigger', 'pre')] },
+      true,
       () => {},
     );
     expect(countdowns(pl)).toEqual(['09:30', '', '09:30', '']);
   });
 
-  it('a slide starts the music its macro started, once ordo has it, and one that cleared the audio fades it', () => {
+  it('an item starts the music its macro started, once ordo has it, and one that cleared the audio fades it', () => {
     const { settings, c } = fakeLib();
     c.apply(config, true, () => {});
     const run = (music?: { uuid: string; name: string }[]) => {
-      const presentations = [deck('trigger'), deck('song'), deck('own')];
+      const presentations = [{ ...words('trigger'), kind: 'song' as const }, words('song'), words('own')];
+      const pl = playlist('trigger', 'song', 'own');
       const log: string[] = [];
       c.link(
         {
           presentations,
-          playlists: [],
+          playlists: [pl],
           macroUses: [use('trigger', 'pre')],
           musicUses: [
             { presentationId: 'song', slideId: 'song-1', clears: true },
@@ -195,28 +216,50 @@ describe('ProPresenter Configuration in the settings', () => {
           ],
           ...(music ? { music } : {}),
         },
+        true,
         (m) => log.push(m),
       );
-      return { acts: presentations.map((p) => p.sections[0]!.slides[0]!.onShow?.music), log: log.join() };
+      return { acts: triggers(pl).map((t) => t?.[0]), log: log.join() };
     };
     const without = run();
-    expect(without.acts).toEqual([undefined, { fade: true }, { fade: true }]);
+    expect(without.acts).toEqual([undefined, { do: 'music' }, { do: 'music' }]);
     expect(without.log).toContain('starts the music "Music": not imported');
     // Out of this import, or in the library from one before, also under its name alone.
     settings.music = [{ id: 'mine', name: 'music', songs: [] }];
     const now = run([{ uuid: 'U', name: 'Later' }]);
-    expect(now.acts).toEqual([{ play: 'mine' }, { fade: true }, { play: 'pro7-music-U' }]);
+    expect(now.acts).toEqual([
+      { do: 'music', play: 'mine' },
+      { do: 'music' },
+      { do: 'music', play: 'pro7-music-U' },
+    ]);
     expect(now.log).not.toContain('not imported');
   });
 
   it('uses a preset of the same name without a Configuration, and keeps both of two triggers', () => {
     const { settings, c } = fakeLib();
     settings.surfaces.midiPresets.push({ id: 'mine', name: 'next lighting scene', cues: [cue(50)] });
-    const p = deck('light');
-    p.sections[0]!.slides[0]!.midi = { kind: 'cues', cues: [cue(48)] };
-    const r = { presentations: [p], playlists: [], macroUses: [use('light', 'next', 'Next Lighting Scene')] };
-    c.link(r, () => {});
-    expect(midiOf(p)).toMatchObject({ kind: 'cues', cues: [{ number: 48 }, { number: 50 }] });
+    const pl = playlist('light');
+    const r = {
+      presentations: [words('light')],
+      playlists: [pl],
+      macroUses: [use('light', 'next', 'Next Lighting Scene')],
+      midiUses: [{ presentationId: 'light', slideId: 'light-1', cues: [cue(48)] }],
+    };
+    const log: string[] = [];
+    c.link(r, true, (m) => log.push(m));
+    const own = settings.surfaces.midiPresets[1]!;
+    expect(own).toMatchObject({ name: 'MIDI 48, channel 1', cues: [{ number: 48 }] });
+    expect(triggers(pl)).toEqual([
+      [
+        { do: 'lights', presetId: 'mine' },
+        { do: 'lights', presetId: own.id },
+      ],
+    ]);
+    // Without the right to the settings it is said, and nothing is there twice.
+    pl.items = playlist('light').items;
+    c.link(r, false, () => {});
+    expect(settings.surfaces.midiPresets).toHaveLength(2);
+    expect(triggers(pl)[0]).toHaveLength(2);
   });
 
   it('through the API: an editor cannot change the settings, an operator can', async () => {

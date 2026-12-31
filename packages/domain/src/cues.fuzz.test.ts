@@ -96,7 +96,12 @@ const itemArb = fc.oneof(
       fc.record({ kind: fc.constant('countdownTo'), timeOfDay: fc.string({ maxLength: 6 }) }),
     ),
   }),
-  fc.record({ id: ID, kind: fc.constant('action'), action: fc.constantFrom('clearAll', 'logo') }),
+  fc.record({
+    id: ID,
+    kind: fc.constant('trigger'),
+    title: ID,
+    actions: fc.constantFrom([], [{ do: 'music' as const }]),
+  }),
 );
 
 const resolvedArb = fc

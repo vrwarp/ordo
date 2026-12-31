@@ -18,7 +18,7 @@ const items: PlaylistItem[] = [
   { id: 'h1', kind: 'header', title: 'Worship' },
   { id: 'p', kind: 'presentation', presentationId: 'x' },
   { id: 'h2', kind: 'header', title: '' },
-  { id: 'a', kind: 'action', action: 'clearAll' },
+  { id: 'a', kind: 'trigger', title: '', actions: [] },
 ];
 
 describe('header items in the operator helpers', () => {

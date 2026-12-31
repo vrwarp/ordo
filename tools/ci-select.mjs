@@ -26,6 +26,7 @@ export const CORE = [
   'e2e/decks-saving.spec.ts',
   'e2e/playlist-loops.spec.ts',
   'e2e/split-full.spec.ts',
+  'e2e/triggers.spec.ts',
 ];
 export const CORE_PHONE = ['e2e/phone/shell.spec.ts', 'e2e/phone/live-boundary.spec.ts'];
 

@@ -214,11 +214,11 @@ it('one song goes on by itself, and is found where it was too', () => {
   expect(songDue(run(s, go(0, 9000)))).toBeNull();
 });
 
-describe('music that a slide or an item starts', () => {
+describe('music that a trigger starts', () => {
   const starts = (id: string, play = 'M', mediaId = 'pic') =>
-    ({ id, kind: 'media', mediaId, onShow: { music: { play } } }) as PlaylistItem;
+    ({ id, kind: 'media', mediaId, trigger: [{ do: 'music', play }] }) as PlaylistItem;
   const fades = (id: string) =>
-    ({ id, kind: 'media', mediaId: 'pic', onShow: { music: { fade: true } } }) as PlaylistItem;
+    ({ id, kind: 'media', mediaId: 'pic', trigger: [{ do: 'music' }] }) as PlaylistItem;
   const one = { ...list(), id: 'N', name: 'One song', songs: [{ id: 'x', mediaId: 'own' }] };
   const service = (items: PlaylistItem[], manifestId = 'm', lists = [list(), one]) => {
     const r = resolved(items, manifestId);
@@ -271,14 +271,6 @@ describe('music that a slide or an item starts', () => {
     expect(playing(run(s, { k: 'clear', layer: 'slide', at: 2000 } as LiveEvent))).toBe('one');
     expect(playing(run(s, next(2000)))).toBe('two');
     expect(run(s, { k: 'audio.stop', at: 2000 }, go(1, 3000)).audio.content).toBeNull();
-  });
-  it('a slide that fades the music of its loop keeps it out until the loop is left', () => {
-    const r = service([loop(), pic('z')]);
-    const s0 = reduce(initialState(), { k: 'goLive', resolved: r, at: 1 } as LiveEvent);
-    s0.cues[1] = { ...s0.cues[1]!, music: { fade: true }, holdsMusic: undefined } as never;
-    const s = run(s0, go(0, 1000), go(1, 2000), go(2, 3000));
-    expect(s.audio.content).toBeNull();
-    expect(musicFaded(s)).toBeTruthy();
   });
   it('an update of the show does not stop it, also when the item that started it is gone', () => {
     const s = run(on(starts('a'), pic('b'), pic('c')), go(0, 1000), go(2, 2000));

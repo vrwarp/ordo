@@ -184,7 +184,7 @@ export async function saveDeckFile(
 
   const sourceSections = guestSanitize
     ? p.sections
-        .map(({ midi: _cue, ...sec }) => ({
+        .map((sec) => ({
           ...sec,
           slides: sec.slides.filter((sl) => !sl.hidden && !sl.secondOf),
         }))
@@ -197,24 +197,17 @@ export async function saveDeckFile(
   let done = 0;
   for (const s of all) {
     if (standsAlone(s)) {
-      const {
-        pptx: _p,
-        imported: _i,
-        digest: _d,
-        midiCues: _mc,
-        ...keep
-      } = s as Slide & { digest?: unknown; midiCues?: unknown };
+      const { pptx: _p, imported: _i, digest: _d, ...keep } = s as Slide & { digest?: unknown };
       if (guestSanitize) {
-        const { midi: _cue, onShow: _starts, ...shown } = keep;
         const sanitized: Slide = {
-          ...shown,
+          ...keep,
           objects: sanitizeObjectsForGuest(keep.objects, validSlideIds),
           ...(guestSanitize.stripNotes ? { notes: undefined } : {}),
         };
         if (guestSanitize.stripNotes) delete sanitized.notes;
         slides.set(s.id, sanitized);
       } else {
-        slides.set(s.id, { ...keep, ...(s.midiCues ? { midiCues: s.midiCues } : {}) } as Slide);
+        slides.set(s.id, keep as Slide);
       }
     } else {
       // Drawn: its detail lives in files only this hub has.

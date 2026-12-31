@@ -2,7 +2,9 @@ import type { Media, Playlist, Presentation } from '@ordo/domain';
 import type { ReactNode } from 'react';
 import type { MissingDeck } from '../lib/leftOut.ts';
 import { computePlaylistReadiness } from '../lib/playlists.ts';
+import { playlistSendsLights } from '../lib/triggers.ts';
 import { useLibrary } from '../state/library.ts';
+import { useTriggerNames } from './PartFields.tsx';
 
 /**
  * Pre-service readiness summary shown on both Playlists and Live (Preview), with an optional `offlineSlot` for
@@ -19,6 +21,7 @@ export function PlaylistReadinessStrip({
   late = [],
   note,
   offlineSlot,
+  midiOff,
 }: {
   playlist: Playlist;
   presentations: readonly Presentation[];
@@ -32,10 +35,19 @@ export function PlaylistReadinessStrip({
   late?: readonly string[];
   note?: string;
   offlineSlot?: ReactNode;
+  /** This computer would send the lights and its MIDI is off. */
+  midiOff?: boolean;
 }) {
-  const music = useLibrary((s) => s.data.settings.music);
+  const { music, serviceParts: parts } = useLibrary((s) => s.data.settings);
+  const names = useTriggerNames();
   const issues = [
-    ...computePlaylistReadiness(playlist, presentations, media, unsavedItems, missing, music),
+    ...computePlaylistReadiness(playlist, presentations, media, unsavedItems, missing, music, {
+      parts,
+      names,
+    }),
+    ...(midiOff && playlistSendsLights(playlist, parts)
+      ? [{ level: 'warn' as const, text: 'MIDI is off on this computer: no lights are sent' }]
+      : []),
     ...waiting.map((text) => ({ level: 'warn' as const, text })),
   ];
   const status = issues.length === 0 ? 'ok' : issues.some((i) => i.level === 'error') ? 'error' : 'warn';

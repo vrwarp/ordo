@@ -1,29 +1,27 @@
 import { ITEM_MEDIA_ON } from '@ordo/domain/serviceOrder.ts';
 import { api } from '@ordo/client';
 import {
-  type ActionId,
   type Arrangement,
-  arrangedSections,
   buildOf,
   buildTimeline,
   type CountdownCorner,
   type CountdownPreset,
-  firstText,
   type LiveState,
   type LoopItem,
   LOOK_MAIN,
   type Look,
   newId,
+  type Playlist,
   type PlaylistItem,
-  type Presentation,
   type Section,
   stageTimerLike,
   type TimerSpec,
   type Media,
 } from '@ordo/domain';
-import { type StartSlides, StageTimerSettings } from './StageTimerSettings.tsx';
+import { StageTimerSettings } from './StageTimerSettings.tsx';
+import { ItemTriggerFields, SectionFields, TriggerSettings } from './TriggerSettings.tsx';
 import { effectiveCountdownPreset, propsModel, rasterProps } from '@ordo/renderer';
-import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrangementEditor } from '../../components/ArrangementEditor.tsx';
 import { DeckSwatchesSource } from '../../components/deckSwatches.ts';
 import {
@@ -34,14 +32,6 @@ import {
   TextField,
   TransitionEditor,
 } from '../../components/fields.tsx';
-import { Icon } from '../../components/Icons.tsx';
-import {
-  countPresentationMidi,
-  midiTriggerBadge,
-  MidiTriggerPicker,
-  shouldShowMidiUi,
-} from '../../components/MidiTriggerPicker.tsx';
-import { MusicOnShowSelect, useMusicOnShow } from '../../components/MusicOnShow.tsx';
 import { authoringArrangement } from '../../lib/arrangement.ts';
 import { deckLink, isShared } from '../../lib/access.ts';
 import { COUNTDOWN_CORNERS, COUNTDOWN_PRESETS, isTimeOfDay } from '../../lib/countdownStyle.ts';
@@ -50,9 +40,9 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
 import { timerFor, whenOfTimer } from '../countdown/item.ts';
 import { FIVE_MINUTES, WhenField } from '../countdown/when.tsx';
-import { ACTIONS } from './AddItemsPanel.tsx';
 import { SongForBand } from '../band/SongForBand.tsx';
 import { LoopSettings } from './LoopSettings.tsx';
+import { itemOntoRow, rowOntoItem } from '../../lib/triggers.ts';
 import { withArrangement } from './itemActions.ts';
 
 const CountdownSettings = lazy(() =>
@@ -292,23 +282,6 @@ export function CountdownFields(props: {
   );
 }
 
-/** The slides of the item in its order, each once, for the one that starts its stage timer. */
-function startSlides(p: Presentation, it: PlaylistItem): StartSlides {
-  if (it.kind !== 'presentation') return [];
-  const hidden = new Set(it.hiddenSlides);
-  const slides = new Map(
-    arrangedSections(p, it.arrangementId, it.sections).flatMap((x) =>
-      x.slides.map((s) => [s.id, s] as const),
-    ),
-  );
-  return [...slides.values()]
-    .filter((s) => !s.hidden && !hidden.has(s.id))
-    .map((s, i) => {
-      const words = (s.label || firstText(s)).replace(/\s+/g, ' ').trim();
-      return { id: s.id, label: `slide ${i + 1}${words ? `: ${words.slice(0, 40)}` : ''}` };
-    });
-}
-
 /** Compact 2-column desktop inspector for one playlist item, by kind (design/30 §5.2). */
 export function ItemSettings(props: {
   item: PlaylistItem;
@@ -317,6 +290,10 @@ export function ItemSettings(props: {
   onSaveArrangement: (presentationId: string, a: Arrangement) => Promise<boolean>;
   /** It is a deck in a loop (design/37): what is the loop's is not asked here. */
   inLoop?: boolean;
+  /** Its playlist: a section goes by what is under its heading. */
+  playlist: Pick<Playlist, 'items' | 'serviceTime'>;
+  /** Takes the playlist's items anew: a trigger that moves onto an item, or off it. */
+  onItems?: (items: PlaylistItem[]) => void;
 }) {
   const lib = useLibrary((s) => s.data);
   const it = props.item;
@@ -324,9 +301,6 @@ export function ItemSettings(props: {
   const [editing, setEditing] = useState<Arrangement | null>(null);
   /** The small countdown whose full-screen ones are listed. */
   const [filling, setFilling] = useState<string>();
-
-  const starts = 'onShow' in it ? it.onShow : undefined;
-  const musicShown = useMusicOnShow(starts);
 
   if (it.id !== prevId) {
     setPrevId(it.id);
@@ -336,19 +310,34 @@ export function ItemSettings(props: {
   if (it.kind === 'loop')
     return <LoopSettings item={it} disabled={props.disabled} onChange={props.onChange} />;
   if (it.kind === 'header')
-    return <HeaderSettings item={it} disabled={props.disabled} onChange={props.onChange} />;
-  const lighting = (hint: string, before?: ReactNode, after?: ReactNode) => (
-    <PropertyRow label="Lighting" hint={hint} align="start">
-      <div className="col" style={{ gap: 5, flex: 1, minWidth: 0 }}>
-        {before}
-        <MidiTriggerPicker
-          value={it.kind === 'action' ? undefined : it.midi}
-          disabled={props.disabled}
-          onChange={(midi) => it.kind !== 'action' && props.onChange({ ...it, midi })}
-        />
-        {after}
-      </div>
-    </PropertyRow>
+    return (
+      <HeaderSettings
+        item={it}
+        playlist={props.playlist}
+        disabled={props.disabled}
+        onChange={props.onChange}
+      />
+    );
+  const { onItems } = props;
+  if (it.kind === 'trigger') {
+    const onto = onItems && rowOntoItem(props.playlist.items, it.id);
+    return (
+      <TriggerSettings
+        item={it}
+        disabled={props.disabled}
+        onChange={props.onChange}
+        {...(onto ? { onOntoItem: () => onItems(onto) } : {})}
+      />
+    );
+  }
+  /** What a trigger row was moved onto it with; nothing here offers one. */
+  const triggers = !props.inLoop && (
+    <ItemTriggerFields
+      item={it}
+      disabled={props.disabled}
+      onChange={props.onChange}
+      {...(onItems ? { onOntoRow: () => onItems(itemOntoRow(props.playlist.items, it.id, '')) } : {})}
+    />
   );
 
   /** The stage's own timer. */
@@ -362,7 +351,6 @@ export function ItemSettings(props: {
           (x.kind === 'timer' && stageTimerLike(x.timer)) ||
           (p && p.kind !== 'song' ? { lengthMs: 35 * 60_000, warn: true } : { lengthMs: 5 * 60_000 })
         }
-        {...(p ? { slides: startSlides(p, x) } : {})}
         disabled={props.disabled}
         onChange={(stageTimer) => {
           const { stageTimer: _s, ...rest } = x;
@@ -371,28 +359,6 @@ export function ItemSettings(props: {
       />
     );
   };
-
-  /** `it` is an item that can start music. */
-  const music = (x: Extract<PlaylistItem, { kind: 'presentation' | 'media' | 'timer' }>) =>
-    musicShown && (
-      <PropertyRow
-        label="Music"
-        hint={
-          x.onShow?.music && 'play' in x.onShow.music
-            ? 'It plays on after this item, until something fades it out.'
-            : 'As this item starts.'
-        }
-      >
-        <MusicOnShowSelect
-          value={x.onShow}
-          disabled={props.disabled}
-          onChange={(onShow) => {
-            const { onShow: _o, ...rest } = x;
-            props.onChange(onShow ? { ...rest, onShow } : rest);
-          }}
-        />
-      </PropertyRow>
-    );
 
   if (it.kind === 'presentation') {
     const p = lib.presentations.find((x) => x.id === it.presentationId);
@@ -412,16 +378,12 @@ export function ItemSettings(props: {
       p.arrangements.find((a) => a.id === it.arrangementId) ?? p.arrangements[0] ?? authoringArrangement(p);
     const effBgId = it.backgroundMediaId ?? p.backgroundMediaId;
     const effBg = effBgId ? lib.media.find((m) => m.id === effBgId) : undefined;
-    const bgBadge = effBg?.midi ? midiTriggerBadge(effBg.midi, lib.settings.surfaces.midiPresets) : null;
-    const inner = countPresentationMidi(p);
     const motion = { slides: 0, clicks: 0 };
     for (const s of props.inLoop ? [] : p.sections.flatMap((x) => x.slides)) {
       if (s.hidden || !buildOf(s).length) continue;
       motion.slides++;
       motion.clicks += buildTimeline(s).clicks;
     }
-    const innerCues = inner.sections + inner.slides;
-    const hasAnyMidi = Boolean(it.midi || bgBadge || innerCues > 0);
     // A deck Booth may use and not change: its arrangements are its owner's.
     const viewOnly = deckLink(lib, p.id) === 'view';
 
@@ -601,32 +563,9 @@ export function ItemSettings(props: {
             </div>
           </PropertyRow>
 
-          {!props.inLoop && music(it)}
           {!props.inLoop && stage(it)}
-
-          {!props.inLoop &&
-            shouldShowMidiUi(lib.settings.surfaces, hasAnyMidi) &&
-            lighting(
-              'Fires once when this item starts, in this service only.',
-              bgBadge && (
-                <div className="row wrap small" style={{ gap: 5, alignItems: 'center' }}>
-                  <span className="muted">From the background:</span>
-                  <span
-                    className="tag"
-                    title={bgBadge.title}
-                    style={{ borderLeft: bgBadge.color ? `3px solid ${bgBadge.color}` : undefined }}
-                  >
-                    <Icon name="lights" size={10} /> {bgBadge.label}
-                  </span>
-                </div>
-              ),
-              innerCues > 0 && (
-                <span className="muted small">
-                  The presentation has {innerCues} lighting cue{innerCues === 1 ? '' : 's'} of its own.
-                </span>
-              ),
-            )}
         </div>
+        {triggers}
       </div>
     );
   }
@@ -675,19 +614,15 @@ export function ItemSettings(props: {
           </PropertyRow>
         )}
         {m && m.kind !== 'image' && (
-          <>
-            <SoundFields
-              value={it.audio}
-              file={m}
-              disabled={props.disabled}
-              onChange={(audio) => props.onChange({ ...it, audio })}
-            />
-          </>
+          <SoundFields
+            value={it.audio}
+            file={m}
+            disabled={props.disabled}
+            onChange={(audio) => props.onChange({ ...it, audio })}
+          />
         )}
-        {m?.kind !== 'audio' && music(it)}
         {m?.kind !== 'audio' && stage(it)}
-        {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) &&
-          lighting('Fires once when this item starts.')}
+        {triggers}
       </div>
     );
   }
@@ -734,10 +669,8 @@ export function ItemSettings(props: {
               Show it small instead
             </button>
           </div>
-          {music(it)}
           {stage(it)}
-          {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) &&
-            lighting('Fires once when this timer is shown.')}
+          {triggers}
         </div>
       );
     return (
@@ -831,10 +764,8 @@ export function ItemSettings(props: {
                 )}
               </>
             )}
-            {music(it)}
             {stage(it)}
-            {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) &&
-              lighting('Fires once when this timer is shown.')}
+            {triggers}
           </div>
           {t.kind !== 'elapsed' && (
             <div className="col" style={{ gap: 4 }}>
@@ -874,18 +805,7 @@ export function ItemSettings(props: {
     );
   }
 
-  return (
-    <div className="prop-section">
-      <PropertyRow label="Action">
-        <Select
-          value={it.action}
-          disabled={props.disabled}
-          options={ACTIONS}
-          onChange={(action: ActionId) => props.onChange({ ...it, action })}
-        />
-      </PropertyRow>
-    </div>
-  );
+  return null;
 }
 
 /** 0.16.0 SO-1: the header colours offered (a small fixed set: no colour picker in the playlist editor's load). */
@@ -897,9 +817,10 @@ const HEADER_COLORS: readonly { label: string; c: { r: number; g: number; b: num
   { label: 'Purple', c: { r: 150, g: 90, b: 210, a: 1 } },
 ];
 
-/** 0.16.0 SO-1: a header row's settings: its title, colour and note. */
+/** A header row's settings: its title, the section that begins there, its colour and note. */
 function HeaderSettings(props: {
   item: Extract<PlaylistItem, { kind: 'header' }>;
+  playlist: Pick<Playlist, 'items' | 'serviceTime'>;
   disabled: boolean;
   onChange: (it: PlaylistItem) => void;
 }) {
@@ -918,6 +839,12 @@ function HeaderSettings(props: {
           onChange={(title) => props.onChange({ ...it, title: title.slice(0, 200) })}
         />
       </PropertyRow>
+      <SectionFields
+        item={it}
+        playlist={props.playlist}
+        disabled={props.disabled}
+        onChange={props.onChange}
+      />
       <PropertyRow label="Color">
         <span className="row" style={{ gap: 4 }} role="radiogroup" aria-label="Header color">
           <button

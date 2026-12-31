@@ -19,6 +19,7 @@ import { OutputsPage } from './OutputsPage.tsx';
 import { PEOPLE_PAGES } from './peopleChunk.ts';
 import { PinsPage } from './PinsPage.tsx';
 import { RoomsPage } from './RoomsPage.tsx';
+import { SectionsPage } from './SectionsPage.tsx';
 import { StreamDeckPage } from './StreamDeckPage.tsx';
 
 /** A page of its own chunk: names and addresses are asked for only when an admin opens one. */
@@ -66,6 +67,9 @@ export function SettingsView({ page: asked, profile = 'full' }: { page: string; 
       break;
     case 'midi':
       body = <MidiPage />;
+      break;
+    case 'sections':
+      body = <SectionsPage />;
       break;
     case 'messages':
       body = <MessagesPage />;

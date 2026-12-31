@@ -1,6 +1,5 @@
 /** Slides, and what a deck has for all of them: themes, layouts and guides. */
 import { z } from 'zod';
-import { MidiCue, MidiTrigger } from './midi.ts';
 import { BuildEffect, Transition } from './motion.ts';
 import { ExtractedText, SlideObject } from './objects.ts';
 import { SlidePrerender } from './prerender.ts';
@@ -98,18 +97,6 @@ export const DeckColors = z.object({
 export type DeckColors = z.infer<typeof DeckColors>;
 
 /**
- * What a slide or an item starts or stops as it comes up, beside what it shows (design/41 §7). `music`: a music playlist
- * (`Settings.music`) begins and goes on until something else plays or it is faded out, or what plays fades out.
- */
-export const OnShow = z.object({
-  music: z
-    .union([z.object({ play: Id }), z.object({ fade: z.literal(true) })])
-    .optional()
-    .catch(undefined),
-});
-export type OnShow = z.infer<typeof OnShow>;
-
-/**
  * A theme a deck's file brought along (design/31 §4.7): one slide master of it. `look` has the master's own mapping of
  * its text and background colours worked in; `colors` are the theme's as they are named.
  */
@@ -180,12 +167,6 @@ export const Slide = z.object({
   song: SongSlide.optional().catch(undefined),
   /** The slide's own sound (design/27 §8); it can play on across `slides` shown slides. */
   audio: SlideSound.optional(),
-  /** Outgoing MIDI cues to fire when this slide goes live (legacy; prefer `midi`). */
-  midiCues: z.array(MidiCue).max(32).optional(),
-  /** Uniform MIDI trigger (named preset or custom cues) fired when this slide goes live. */
-  midi: MidiTrigger.optional().catch(undefined),
-  /** What comes with this slide each time it goes live. */
-  onShow: OnShow.optional().catch(undefined),
   /**
    * design/29 §1.2: the slide is pre-rendered; its `objects` are then its stand-in (the live objects whole, the
    * rest simplified) and the full slide is in its slide file. Damaged: dropped, and the stand-in draws.

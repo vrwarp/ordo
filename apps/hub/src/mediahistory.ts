@@ -9,7 +9,6 @@ const WORDS: Record<keyof MediaSettings, string> = {
   tags: 'Tags',
   loop: 'Loop',
   isBackground: 'Background',
-  midi: 'Lighting',
   audio: 'Sound',
   trim: 'Trim',
 };
@@ -18,7 +17,6 @@ const settingsOf = (m: Media): MediaSettings => ({
   tags: m.tags,
   loop: m.loop,
   isBackground: m.isBackground,
-  midi: m.midi,
   audio: m.audio,
   trim: m.trim,
 });

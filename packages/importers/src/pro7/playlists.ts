@@ -190,6 +190,8 @@ export function collectPlaylists(node: Msg, trail: Pro7PlaylistFolder[], ctx: Pl
         presentationId: ref.id,
       };
       if (arrangementId) pi.arrangementId = arrangementId;
+      // In ProPresenter a slide without a background leaves the running one on; only a clear takes it away.
+      if (!ref.coversRunning) pi.keepBackground = true;
       out.push(pi);
       continue;
     }

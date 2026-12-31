@@ -424,7 +424,7 @@ test('the music through a service', async ({ page, context }) => {
   await expect(strip).toBeHidden();
 });
 
-test('a slide starts the music, and an item fades it out', async ({ page, context }) => {
+test('a trigger starts the music, and the item after the video fades it out', async ({ page, context }) => {
   test.setTimeout(180_000);
   const post = (path: string, data: object) =>
     json<{ id: string }>(page.request.post(`${api}/${path}`, { data }));
@@ -438,7 +438,7 @@ test('a slide starts the music, and an item fades it out', async ({ page, contex
         id: 's',
         label: 'S',
         short: 'S',
-        slides: ['one', 'two'].map((id) => ({ id, objects: [], backgroundMediaId: media.Welcome })),
+        slides: ['one'].map((id) => ({ id, objects: [], backgroundMediaId: media.Welcome })),
       },
     ],
   });
@@ -446,43 +446,46 @@ test('a slide starts the music, and an item fades it out', async ({ page, contex
     name: 'Communion Sunday',
     items: [
       { id: 'deck', kind: 'presentation', presentationId: deck.id },
+      { id: 'play', kind: 'trigger', title: 'Communion music', actions: [] },
       { id: 'video', kind: 'media', mediaId: media['Camp video'], onEnd: 'hold' },
       { id: 'after', kind: 'media', mediaId: media.Welcome },
+      { id: 'fade', kind: 'trigger', title: '', actions: [{ do: 'music' }] },
       { id: 'end', kind: 'media', mediaId: media['Thank you'] },
     ],
   });
 
-  // Chosen on the slide.
-  await page.evaluate((id) => {
-    location.hash = `#/edit/${id}`;
-  }, deck.id);
-  await page.locator('[data-slide-id="two"]').first().click({ timeout: 20_000 });
-  await page.getByRole('button', { name: 'Slide', exact: true }).click();
-  const onSlide = page.locator('[data-slide-music]');
-  await onSlide.getByLabel('Music').click();
-  await page.getByRole('option', { name: 'Play “Pre & Post Christmas”' }).click();
-  await expect(onSlide).toContainText('It plays on until something fades it out.');
-  await expect(page.locator('[data-slide-id="two"] [data-music-tag]')).toBeVisible();
-  await shot(page, 'slide');
-  await page.keyboard.press('Control+s');
-  await expect
-    .poll(async () =>
-      (
-        await get<{ sections: { slides: { onShow?: object }[] }[] }>(page, `presentations/${deck.id}`)
-      ).sections[0]!.slides.map((x) => x.onShow),
-    )
-    .toEqual([undefined, { music: { play: list!.id } }]);
-
-  // And on the item, in the plan.
+  // Chosen in the plan: the trigger row starts it.
   await page.evaluate((id) => {
     location.hash = `#/playlists/${id}`;
   }, plan.id);
+  const trigger = page.locator('[data-playlist-item="play"]');
+  await trigger.click({ timeout: 20_000 });
+  const settings = page.locator('[data-trigger-settings]');
+  if (!(await settings.isVisible())) await page.getByRole('button', { name: 'Item options' }).click();
+  await settings.getByLabel('Add an action').click();
+  await page.getByRole('option', { name: 'Play music' }).click();
+  await expect(trigger).toContainText('Music: Pre & Post Christmas');
+  await shot(page, 'trigger');
+  type Row = { id: string; actions?: object[]; trigger?: object[] };
+  const items = async () => (await get<{ items: Row[] }>(page, `playlists/${plan.id}`)).items;
+  await expect
+    .poll(async () => (await items()).find((x) => x.id === 'play')?.actions)
+    .toEqual([{ do: 'music', play: list!.id }]);
+
+  // And the last item fades it out as it starts, without a stop of its own.
   const row = page.locator('[data-playlist-item="end"]');
-  await row.click();
-  await page.getByRole('button', { name: 'Item options' }).click();
-  await page.locator('.prop-section').getByLabel('Music', { exact: true }).click();
-  await page.getByRole('option', { name: 'Fade out' }).click();
-  await expect(row.locator('[data-music-tag]')).toHaveText('fades music');
+  await page.locator('[data-playlist-item="fade"]').click();
+  await settings.getByRole('button', { name: 'Do it as the next item starts' }).click();
+  await expect(row).toContainText('Fades out the music');
+  await expect
+    .poll(async () => (await items()).map((x) => [x.id, x.trigger]))
+    .toEqual([
+      ['deck', undefined],
+      ['play', undefined],
+      ['video', undefined],
+      ['after', undefined],
+      ['end', [{ do: 'music' }]],
+    ]);
   await shot(page, 'item');
   await page.waitForTimeout(800);
 

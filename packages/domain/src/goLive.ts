@@ -1,6 +1,7 @@
 import { shownDeck } from './dressed.ts';
 import { expandCues } from './cues.ts';
-import { musicActs } from './music.ts';
+import { musicStarts } from './music.ts';
+import { actionsOf } from './triggers.ts';
 import { newId } from './ids.ts';
 import { type ManifestFile, PRERENDERS_MAX, type PrerenderSize, type ResolvedPlaylist } from './live.ts';
 import { withSongTitleSlide } from './lyrics.ts';
@@ -243,6 +244,8 @@ export function validatePlaylistWith<P>(
   const items = (Array.isArray(obj.items) ? obj.items : []).flatMap((it, i) => {
     const r = schemas.PlaylistItem.safeParse(it);
     if (r.success) return [r.data];
+    // A row from before design/47: left out without a word, as `Playlist` does.
+    if (isObj(it) && it.kind === 'action') return [];
     problems.push({ reason: `playlist item ${i + 1} is invalid (${issue(r.error)}); skipped` });
     return [];
   });
@@ -446,18 +449,26 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
     const songs = it.music.songs.filter((s) => media[s.mediaId]?.kind === 'audio');
     return songs.length === it.music.songs.length ? it : { ...it, music: { ...it.music, songs } };
   });
-  const starts = musicActs(playlist, (id) => presentations[id]).flatMap(({ act, ...at }) =>
-    'play' in act ? [{ id: act.play, ...at }] : [],
-  );
+  const starts = musicStarts(playlist);
   const lists = playlist.music ?? [];
-  for (const { id, ...at } of starts)
-    if (!lists.some((l) => l.id === id))
+  for (const { play, ...at } of starts)
+    if (!lists.some((l) => l.id === play))
       problems.push({
         ...at,
         reason: `The music playlist that is started here was deleted; ${MUSIC_SHOWN}`,
       });
+  for (const it of playlist.items)
+    for (const a of actionsOf(it)) {
+      const what =
+        a.do === 'lights' && !(inputs.midiPresets ?? []).some((p) => p.id === a.presetId)
+          ? 'The lighting preset that is sent here was deleted; the lights stay as they are'
+          : a.do === 'stageLook' && !looks.some((l) => l.id === a.lookId)
+            ? 'The stage layout that is set here was deleted; the stage screens stay as they are'
+            : undefined;
+      if (what) problems.push({ itemId: it.id, reason: `${what}.` });
+    }
   const started = lists
-    .filter((l) => starts.some((x) => x.id === l.id))
+    .filter((l) => starts.some((x) => x.play === l.id))
     .map((l) => ({ ...l, songs: l.songs.filter((s) => media[s.mediaId]?.kind === 'audio') }));
   delete playlist.music;
   if (started.length) playlist.music = started;

@@ -19,13 +19,7 @@ import { SlideBackgroundSection } from './BackgroundReplace.tsx';
 import { change, replaceBase, save, useEditor } from './editorStore.ts';
 import { SlideSoundPanel } from './MediaPanels.tsx';
 import { NoteLinks } from '../../components/NoteText.tsx';
-import { MusicOnShowSelect, useMusicOnShow } from '../../components/MusicOnShow.tsx';
 import { useAppMode } from '../../components/appMode.ts';
-import {
-  MidiTriggerPicker,
-  shouldShowMidiUi,
-  slideMidiTrigger,
-} from '../../components/MidiTriggerPicker.tsx';
 import { NoteFormatButtons, setSlideNotes } from './NoteField.tsx';
 import { handleSpeakerNoteKeyDown } from './noteEditing.ts';
 import { resetSlideToTheme, updateSlide } from './ops.ts';
@@ -184,23 +178,6 @@ export function SlidePanel({
       )}
       <SlideBackgroundSection slide={slide} p={p} readOnly={readOnly} onOpenCountdown={onOpenCountdown} />
       <SlideSoundPanel slide={slide} media={(id) => media.find((m) => m.id === id)} readOnly={readOnly} />
-      {(() => {
-        const surfaces = useLibrary.getState().data.settings.surfaces;
-        const trigger = slideMidiTrigger(slide);
-        if (decks || !shouldShowMidiUi(surfaces, Boolean(trigger))) return null;
-        return (
-          <div className="card col small" style={{ gap: 6 }}>
-            <b>Lighting</b>
-            <MidiTriggerPicker
-              value={trigger}
-              disabled={readOnly}
-              onChange={(midi) => set((s) => ({ ...s, midi, midiCues: undefined }))}
-              hint="Fires when this slide is shown."
-            />
-          </div>
-        );
-      })()}
-      {!decks && <SlideMusic slide={slide} readOnly={readOnly} />}
       {p.kind !== 'song' && <SlideTime slide={slide} readOnly={readOnly} />}
       <label
         className="check"
@@ -258,31 +235,6 @@ export function SlidePanel({
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-/** The music this slide starts, or fades out. */
-function SlideMusic({ slide, readOnly }: { slide: Slide; readOnly: boolean }) {
-  if (!useMusicOnShow(slide.onShow)) return null;
-  const act = slide.onShow?.music;
-  return (
-    <div className="card col small" style={{ gap: 6 }} data-slide-music>
-      <b>Music</b>
-      <MusicOnShowSelect
-        value={slide.onShow}
-        disabled={readOnly}
-        onChange={(onShow) =>
-          change((p) =>
-            updateSlide(p, slide.id, ({ onShow: _o, ...s }) => (onShow ? { ...s, onShow } : (s as Slide))),
-          )
-        }
-      />
-      <span className="muted">
-        {act && 'play' in act
-          ? `It plays on until something fades it out.${slide.audio ? ' It takes the place of the slide’s own sound.' : ''} A loop with music of its own keeps to that.`
-          : 'Happens each time this slide is shown.'}
-      </span>
     </div>
   );
 }

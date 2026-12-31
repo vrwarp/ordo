@@ -1,6 +1,5 @@
 /** Media, generated backgrounds, countdowns and fonts. */
 import { z } from 'zod';
-import { MidiTrigger } from './midi.ts';
 import { Id, MAX, name } from './primitives.ts';
 
 export const FileRef = z.object({
@@ -170,8 +169,6 @@ export const Media = z.object({
     })
     .optional(),
   trim: MediaTrim.optional(),
-  /** Optional MIDI trigger (e.g. stage color preset) fired when this media is used as a slide background. */
-  midi: MidiTrigger.optional().catch(undefined),
   /** The recipe of a generated background; `original` is its still. One that does not read is left out: the still stays. */
   generated: GeneratedSpec.optional().catch(undefined),
   /** The recipe of a drawn countdown timer. One that does not read is left out: the still stays. */

@@ -20,6 +20,8 @@ export type LiveStore = {
    * page starts with (or what the core restored), not news: nothing that must not open over a service decides on it.
    */
   stateKnown: boolean;
+  /** The core's `look`; undefined: nothing of it yet. */
+  look?: string;
   /** Ever connected since load (distinguishes "connecting" from "lost"). */
   everConnected: boolean;
   /** When the connection to the hub was last lost (this computer's clock); undefined: never since the page loaded. */

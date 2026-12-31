@@ -1,6 +1,5 @@
 /** Songs: chords, lines, their PDFs, and what the band is told. */
 import { z } from 'zod';
-import { MidiTrigger } from './midi.ts';
 import { ContentHash } from './prerender.ts';
 import { Id, MAX, Rgba, bounded, name } from './primitives.ts';
 import { HotKey, Slide } from './slides.ts';
@@ -156,8 +155,6 @@ export const Section = z.object({
   chords: z.array(z.string().max(2000)).max(20_000).optional(),
   /** Its chords and what else the band reads (prd/16). With no slides: a section only the band sees. */
   chart: z.array(SongLine).max(2000).optional().catch(undefined),
-  /** Optional MIDI trigger fired once when entering this section occurrence (repeats included). */
-  midi: MidiTrigger.optional().catch(undefined),
   /** 0.16.0 SO-3: the group colour (ProPresenter), shown on the section chip. */
   color: Rgba.optional().catch(undefined),
   /** 0.16.0 SO-3: the group hot key (ProPresenter), acting during a service when `HOTKEYS_ON`. */

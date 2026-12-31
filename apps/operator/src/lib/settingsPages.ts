@@ -11,6 +11,7 @@ export const SETTINGS_PAGES: readonly [string, string, IconName][] = [
   ['keys', 'Keyboard', 'keyboard'],
   ['streamdeck', 'Stream Deck', 'streamdeck'],
   ['midi', 'MIDI', 'midi'],
+  ['sections', 'Sections', 'playlists'],
   ['messages', 'Stage messages', 'message'],
   ['general', 'General', 'sliders'],
   ['rooms', 'Rooms', 'grid'],

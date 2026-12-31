@@ -203,7 +203,7 @@ describe('keys at save (PK1-PK5, PK8)', () => {
     expect(after.map((x) => x.key)).toEqual(r.map((x) => x.key));
   });
 
-  it('a save that changes only a slide’s lighting (cues, or the uniform trigger) copies its row: no pool call, the same sig (PK4)', async () => {
+  it('a save that changes only what is not drawn of a slide (its time, its notes) copies its row: no pool call, the same sig (PK4)', async () => {
     const ed = await setup();
     const f = fullOf();
     await uploadSlideFile(ed, f.pages);
@@ -213,18 +213,15 @@ describe('keys at save (PK1-PK5, PK8)', () => {
     });
     const r = rows(p.id);
     const tasks = keyTasks();
-    for (const lighting of [
-      { midiCues: [{ id: 'c1', channel: 1, type: 'noteOn' as const, number: 48, value: 1 }] },
-      { midi: { kind: 'preset' as const, presetId: 'lights-full' } },
-    ]) {
+    for (const undrawn of [{ durationMs: 4000 }, { notes: 'x' }]) {
       const cur = await ed.json<Presentation>(`/presentations/${p.id}`);
-      const lit = {
+      const next = {
         ...cur,
         sections: [
-          { ...cur.sections[0]!, slides: cur.sections[0]!.slides.map((s) => ({ ...s, ...lighting })) },
+          { ...cur.sections[0]!, slides: cur.sections[0]!.slides.map((s) => ({ ...s, ...undrawn })) },
         ],
       };
-      const saved = await ed.json<Presentation>(`/presentations/${p.id}`, { method: 'PUT', json: lit });
+      const saved = await ed.json<Presentation>(`/presentations/${p.id}`, { method: 'PUT', json: next });
       expect(tasks()).toBe(0);
       expect(rows(p.id).filter((x) => x.rev === saved.rev)).toMatchObject([
         { key: r[0]!.key, sig: r[0]!.sig },

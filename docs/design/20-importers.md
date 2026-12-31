@@ -23,7 +23,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
 | `arrangements`                                              | `Arrangement[]`                                                                                                                                            |
 | Playlists referencing `.pro` by UUID                        | `Playlist` items referencing imported presentations                                                                                                        |
 | Builds, transitions per slide, timers, looks, audio routing | Skipped, logged                                                                                                                                            |
-| Macros a slide fires, MIDI commands on a slide              | `Slide.midi`, `clearBackground`, the item's `countdownTimer` and `stageTimer` ("Configuration" below); the rest logged                                     |
+| Macros a slide fires, MIDI commands on a slide              | Sections or triggers of the playlist, `clearBackground`, the item's `countdownTimer` and `stageTimer` ("Configuration" below); the rest logged             |
 
 - **Music** (`pro7-music.ts`, hub `pro7Music.ts`): the audio playlists, and the loops before and after a service, are in
   [design/41](41-music-playlists.md) §6.
@@ -37,15 +37,16 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     fixed length the elapsed timer's box. A message of plain words → a message preset. The CCLI number → General,
     when it has none.
   - The macros are kept in the internal settings row `pro7-macros`. Each import after that links its slides by the
-    macro's UUID, else its name: the lighting preset (`Slide.midi`; two triggers become one list of commands), a cleared
-    background, a countdown to a time of day (`countdownTimer`). ProPresenter leaves a countdown on until something
+    macro's UUID, else its name. What the first slide of a deck fires is the trigger of its item in the playlist, a deck of empty slides that
+    only fire something is a custom trigger, and headings are offered as sections that do all of it (design/47 §8,
+    `pro7Sections.ts`). The slide itself has a cleared background, a countdown to a time of day (`countdownTimer`). ProPresenter leaves a countdown on until something
     clears its messages, so the items up to the one whose macro does get it too; where none does, the next item only.
   - A timer of a length, started by a macro or an action of the slide → the item's stage timer (design/16): its length, the
-    slide that starts it, and past zero as ProPresenter's Overrun says; amber on what is no song. An item has one. Of the
+    past zero as ProPresenter's Overrun says; amber on what is no song. An item has one. Of the
     timers of one macro it is the one that the macro's stage layout shows, else the first; of a deck's slides, the first
-    that starts one. The others are logged. A playlist imported again starts it on the library's slide (`pro7SlideRef`).
+    that starts one. The others are logged.
   - The colours a stage layout gives its timer near the end → `PropsRule.timerColors`, in the place of ordo's amber and red.
-  - Logged as not imported: a macro's stage layout changes, resetting timers (each service starts with them reset), timers
+  - Logged as not imported: a macro on a later slide, a stage layout ordo cannot draw, resetting timers (each service starts with them reset), timers
     that count up, and clears of other layers. A macro no Configuration explains is a warning.
 - RTF & Typography: RTF bytes are read as UTF-8 when valid UTF-8, else Latin-1; `\'hh` escapes decode
   in the font's `\fcharsetN` (136 Big5, 134 GBK, 128 Shift-JIS, 129 Korean, 204 Cyrillic…) or the
@@ -92,9 +93,14 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     words in its own style, or nothing when it has none; a link is followed one step, so links in a circle
     end. Single line, one word per line and one character per line, as transforms of a box or a link, are applied to
     the words.
-  - **Missing values.** proto3 writes no zeros: a color without an alpha is clear, except a backdrop's
-    (a slide's or the presentation's), which is opaque; an element without an opacity is invisible
-    when the document says ProPresenter wrote it, else opaque.
+  - **Missing values.** proto3 writes no zeros: a color without an alpha is clear, a backdrop's (a slide's or
+    the presentation's) too, so what was running shows behind such a slide; an element without an opacity is
+    invisible when the document says ProPresenter wrote it, else opaque. For a backdrop this is inferred, not seen:
+    138 of the 139 reference slides with a color of their own write its alpha, and the one without ("In Christ Alone"
+    slide 1: white, with white words outlined in black over a video) can only be meant to be see-through. But
+    ProPresenter's JPEG export of that slide is solid white (its PNG export leaves out every background color, so
+    it says nothing). A backdrop with no color at all is black, and a stage layout whose color is see-through has
+    the black of ordo's own stage look.
 - Fonts of an import: `Pro7ImportResult.fonts` lists the families the text asks for (after the names are read)
   with the names the files use, the number of text boxes and of presentations, the 200 most used.
   `mergePro7Fonts` adds up the lists of a library read in batches. The importer does not know the library's
@@ -178,9 +184,12 @@ min(w, h) × 0.5`) are carried on shapes and images, and a shape and a picture w
     action on the background or every layer, or a clear group named "Clear All", for
     background or media) or starts another, in the document's slide order. Each slide gets
     the background it would show; one background on every slide becomes the presentation's.
-    A slide that stops a running background gets `clearBackground`, which clears the
-    output's background layer when it is shown. The `exportCompat` option isolates each cue's
+    A slide that clears it gets `clearBackground`, which clears the output's background layer when it is
+    shown, whichever item left something running there. The `exportCompat` option isolates each cue's
     background for slide-for-slide export comparison without changing live background continuation.
+  - Between the items of a playlist the background runs on too: a slide with none of its own shows the one before it,
+    behind a see-through or an empty slide. ordo clears it as an item is entered, so the imported items have
+    `keepBackground`, but for those where every slide has a background or clears it.
   - A slide's own color (`drawsBackgroundColor`), else the presentation's background color or
     gradient (`Presentation.background`, as #20 intended), is part of the slide above the background
     media, as in ProPresenter: a full-slide shape at the bottom of its objects, so a running picture or

@@ -10,7 +10,6 @@ import {
   withoutNoteLinks,
   withSongTitleSlide,
 } from '@ordo/domain';
-import { useMusicWords } from '../../components/MusicOnShow.tsx';
 import {
   Fragment,
   type PointerEvent as ReactPointerEvent,
@@ -22,7 +21,6 @@ import {
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { useAppMode } from '../../components/appMode.ts';
 import { Icon } from '../../components/Icons.tsx';
-import { midiTriggerBadge, slideMidiTrigger } from '../../components/MidiTriggerPicker.tsx';
 import { Menu } from '../../components/Menu.tsx';
 import { DragHandle, useSortable } from '../../components/Sortable.tsx';
 import { flatSlideMove } from '../../components/sortableMath.ts';
@@ -88,7 +86,6 @@ function SlideItem(props: {
 }) {
   const media = useMediaLookup();
   const holder = useLocks((s) => heldBy(props.slide.id, s));
-  const midiPresets = useLibrary((s) => s.data.settings.surfaces.midiPresets);
   const [ref, visible] = useVisible<HTMLDivElement>();
   const bgId = props.slide.backgroundMediaId ?? props.p.backgroundMediaId;
   const url = useThumb(
@@ -111,9 +108,6 @@ function SlideItem(props: {
   const { decks } = useAppMode();
   const hiddenAs = props.slide.secondOf ? `${props.slide.secondOf.by}’s version` : 'Hidden';
   const hasAudio = !!props.slide.audio;
-  const musicWords = useMusicWords(props.slide.onShow);
-  const midiBadge = midiTriggerBadge(slideMidiTrigger(props.slide), midiPresets);
-  const hasMidi = !!midiBadge;
   const clicks = buildTimeline(props.slide).clicks;
   const moves =
     !!props.slide.build?.length ||
@@ -184,13 +178,7 @@ function SlideItem(props: {
               {holder.name || 'Someone'}
             </span>
           )}
-          {(countdown ||
-            hasNotes ||
-            hasAudio ||
-            !!musicWords ||
-            hasMidi ||
-            moves ||
-            loopSec !== undefined) && (
+          {(countdown || hasNotes || hasAudio || moves || loopSec !== undefined) && (
             <div className="ed-slide-cue-badges">
               {countdown && (
                 <span
@@ -224,16 +212,6 @@ function SlideItem(props: {
               {hasAudio && (
                 <span className="ed-cue-badge" title="Has slide sound">
                   <Icon name="audio" size={12} />
-                </span>
-              )}
-              {musicWords && (
-                <span className="ed-cue-badge" title={musicWords} data-music-tag>
-                  <Icon name="music" size={12} />
-                </span>
-              )}
-              {midiBadge && (
-                <span className="ed-cue-badge midi" title={midiBadge.title}>
-                  <Icon name="midi" size={12} />
                 </span>
               )}
               {loopSec !== undefined && (

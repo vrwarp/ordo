@@ -1,9 +1,9 @@
-import { type ActionId, type Media, newId, type PlaylistItem, type Presentation } from '@ordo/domain';
+import { type Media, newId, type PlaylistItem, type Presentation, servicePartsOf } from '@ordo/domain';
 import { lazy, type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
-import { SegmentedControl, Select } from '../../components/fields.tsx';
+import { SegmentedControl } from '../../components/fields.tsx';
 import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
 import { usePopupOf } from '../../components/popupOf.ts';
 import { SlidePreviewRoll, slidePreviewRollHeight } from '../../components/SlidePreviewRoll.tsx';
@@ -11,13 +11,13 @@ import { VirtualList } from '../../components/VirtualList.tsx';
 import { accessTo, deckLink, isShared } from '../../lib/access.ts';
 import { MEDIA_KIND_LABEL } from '../../lib/mediaKinds.ts';
 import { headerAddEntry, itemKindLabel, newHeader } from '../../lib/playlistItems.ts';
+import { newSection, newTrigger } from '../../lib/triggers.ts';
 import { useSearch } from '../../services/search.ts';
 import { useLibrary } from '../../state/library.ts';
 import { navigate } from '../../useRoute.ts';
 import { countdownItem } from '../countdown/item.ts';
 import { stateTag } from '../library/mediaShared.tsx';
 import { OwnerLine, ownerText } from '../library/OwnerTag.tsx';
-import { ACTIONS } from './AddItemsPanel.tsx';
 import { useSongChoice } from '../band/SongFacts.tsx';
 import { YourDecks } from './YourDecks.tsx';
 
@@ -72,8 +72,6 @@ export function AddItemsPopover({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [pickerPresId, setPickerPresId] = useState<string | null>(null);
   const [counting, setCounting] = useState(false);
-  const [showActionBar, setShowActionBar] = useState(false);
-  const [action, setAction] = useState<ActionId>('clearAll');
 
   const pres = useMemo(() => new Map(lib.presentations.map((p) => [p.id, p])), [lib.presentations]);
   const media = useMemo(() => new Map(lib.media.map((m) => [m.id, m])), [lib.media]);
@@ -231,6 +229,28 @@ export function AddItemsPopover({
             {!forLoop && (
               <div className="add-pop-struct">
                 <span className="muted xs">Insert:</span>
+                <button
+                  type="button"
+                  className="small"
+                  aria-haspopup="menu"
+                  title="A heading that sets the lights, the stage and the timer as its part begins"
+                  onClick={(e) =>
+                    openContextMenu(
+                      e,
+                      servicePartsOf(lib.settings.serviceParts).map((p) => ({
+                        label: p.name,
+                        onSelect: () => {
+                          onAdd([newSection(p)]);
+                          onClose();
+                        },
+                      })),
+                      { ariaLabel: 'Section' },
+                    )
+                  }
+                >
+                  <Icon name="layers" size={12} />
+                  Section
+                </button>
                 {headerAddEntry() && (
                   <button
                     type="button"
@@ -319,28 +339,22 @@ export function AddItemsPopover({
                 </button>
                 <button
                   type="button"
-                  className={`small${showActionBar ? ' on' : ''}`}
-                  onClick={() => setShowActionBar((v) => !v)}
+                  className="small ghost"
+                  aria-haspopup="menu"
+                  onClick={(e) =>
+                    openContextMenu(e, [
+                      {
+                        label: 'Custom trigger',
+                        onSelect: () => {
+                          onAdd([newTrigger()]);
+                          onClose();
+                        },
+                      },
+                    ])
+                  }
                 >
-                  <Icon name="action" size={12} />
-                  Action
+                  More
                 </button>
-                {showActionBar && (
-                  <div className="row" style={{ width: '100%', gap: 6, marginTop: 4 }}>
-                    <Select value={action} options={ACTIONS} onChange={setAction} style={{ flex: 1 }} />
-                    <button
-                      type="button"
-                      className="primary small"
-                      onClick={() => {
-                        onAdd([{ id: newId(), kind: 'action', action }]);
-                        setShowActionBar(false);
-                        onClose();
-                      }}
-                    >
-                      Add action
-                    </button>
-                  </div>
-                )}
               </div>
             )}
 

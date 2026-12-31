@@ -87,7 +87,10 @@ const deck = (id: string, kind: 'slides' | 'song' = 'slides', slides = 2) =>
     sections: [
       {
         id: `${id}-s`,
-        slides: Array.from({ length: slides }, (_, i) => ({ id: `${id}-${i}`, objects: [] })),
+        slides: Array.from({ length: slides }, (_, i) => ({
+          id: `${id}-${i}`,
+          objects: slides > 1 ? [{ id: 'o' }] : [],
+        })),
       },
     ],
   }) as unknown as Presentation;
@@ -171,7 +174,12 @@ describe('loops an import offers', () => {
       ],
     ]);
     const c = new Pro7Configuration({
-      getSetting: (k: string) => (k === 'music' ? [] : { midiPresets: [], midiEnabled: true }),
+      getSetting: (k: string) =>
+        k === 'music' || k === 'looks'
+          ? []
+          : k === 'serviceParts'
+            ? undefined
+            : { midiPresets: [], midiEnabled: true },
       getInternal: (k: string) => rows.get(k),
     } as unknown as Library);
     const use = (p: string, uuid: string) => ({ presentationId: p, slideId: `${p}-0`, uuid, name: uuid });
@@ -183,8 +191,9 @@ describe('loops an import offers', () => {
           playlists: [pl],
           macroUses: [use('trigger', 'pre'), use('opening', 'set')],
         },
+        true,
         (l) => log.push(l),
-      );
+      ).loops;
     expect(link(sunday('trigger', 'rotating', 'opening', 'song'))).toMatchObject([
       { playlistId: 'pl', part: 'before', music: { name: 'Christmas' }, countdownTo: '09:30' },
     ]);

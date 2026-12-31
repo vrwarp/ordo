@@ -1,4 +1,4 @@
-import type { Cue, Playlist, PlaylistItem } from '@ordo/domain';
+import { type Cue, type Playlist, type PlaylistItem, runningBackgrounds } from '@ordo/domain';
 import { useMemo } from 'react';
 import type { MissingDeck } from '../../lib/leftOut.ts';
 import { itemNumbers, itemsUnderHeader } from '../../lib/playlistItems.ts';
@@ -28,6 +28,7 @@ export function HeaderItems(props: {
   const thumbSize = useUi((s) => s.thumbSize);
   const op = useMemo(() => previewPlaylist(playlist, lib, missing), [playlist, lib, missing]);
   const numbers = useMemo(() => itemNumbers(playlist.items), [playlist.items]);
+  const behind = useMemo(() => runningBackgrounds(op.cues, op.media, playlist.items), [op, playlist.items]);
   const under = itemsUnderHeader(playlist.items, headerId);
   return (
     <div data-header-items>
@@ -40,6 +41,7 @@ export function HeaderItems(props: {
           number={numbers[index]}
           op={op}
           cues={op.cues.filter((c) => c.itemIndex === index)}
+          behind={behind}
           liveHere={false}
           clickToGo={false}
           thumbSize={thumbSize}

@@ -22,6 +22,7 @@ import {
   pro7Added,
   pro7AgainLines,
   pro7Loops,
+  pro7Sections,
   pro7Music,
   pro7Problems,
   readImportChoice,
@@ -39,6 +40,7 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { navigate } from '../../useRoute.ts';
 import { DropZone } from './mediaShared.tsx';
 import { JobLog, PptxImportCard } from './PptxImportCard.tsx';
+import { Pro7SectionsCard } from './Pro7Sections.tsx';
 import { Pro7LoopOffers, Pro7MusicLines } from './Pro7Loops.tsx';
 import { Pro7MissingFonts } from './Pro7MissingFonts.tsx';
 import { SongImportList } from './SongImports.tsx';
@@ -76,6 +78,7 @@ export function JobCard({ id, title }: { id: string; title: string }) {
         </div>
       )}
       <Pro7MusicLines music={pro7Music(job)} />
+      <Pro7SectionsCard offer={pro7Sections(job)} />
       <Pro7LoopOffers offers={pro7Loops(job)} />
       {again.length > 0 && (
         <ul className="small" style={{ margin: 0, paddingInlineStart: 18 }} data-import-again>

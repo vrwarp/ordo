@@ -16,7 +16,7 @@ import { FindReplaceDialog, NO_QUERY } from '../editor/FindReplaceDialog.tsx';
 import { LookPreviews } from '../editor/LookPreviews.tsx';
 import { mergePair, resetSlideToTheme, setTitleSlide, updateSlide } from '../editor/ops.ts';
 import { Steps, useDraftEditing, WaitsBar } from '../editor/phone/PhoneParts.tsx';
-import { duplicateOnPhone, sectionStays, slideStays } from '../editor/phone/phoneSlides.ts';
+import { duplicateOnPhone } from '../editor/phone/phoneSlides.ts';
 import { useKeyboardUp, useViewportHeight } from '../../components/viewport.ts';
 import { done } from '../editor/phoneDraft.ts';
 import { ReflowLines } from '../editor/ReflowLines.tsx';
@@ -182,7 +182,6 @@ function Words({ p }: { p: Presentation }) {
           onSongInfo={() => setSheet('song')}
           onNoTitleSlide={() => change((q) => setTitleSlide(q, false))}
           onSlideMore={() => setSheet('slide')}
-          sectionStays={sectionStays}
         />
       </div>
       {slide && (
@@ -420,8 +419,6 @@ function SlideSheet({
       ? () => change((q) => shiftSlide(q, id, by), { lockExempt: 'slide' })
       : undefined;
   const pair = mergePair(p, id);
-  // Its lighting is the computer's: no copy that sends it twice, and nothing that takes it away.
-  const stays = slideStays(slide);
   const next = pair?.[1];
   const act = (
     label: string,
@@ -448,24 +445,15 @@ function SlideSheet({
         {act(slide.hidden ? 'Show everywhere' : 'Hide everywhere', slide.hidden ? 'eye' : 'eyeOff', () =>
           skipSlides([id], !slide.hidden),
         )}
-        {act('Duplicate', 'copy', stays ? undefined : () => duplicateOnPhone(slide))}
+        {act('Duplicate', 'copy', () => duplicateOnPhone(slide))}
         {act('Move up', 'arrowUp', step(-1))}
         {act('Move down', 'arrowDown', step(1))}
-        {act(
-          'Merge with next',
-          'arrange',
-          next && !slideStays(next) ? () => mergeSlidesAction(id) : undefined,
-        )}
+        {act('Merge with next', 'arrange', next ? () => mergeSlidesAction(id) : undefined)}
         {!!slide.overrides?.length &&
           act('Reset to theme', 'theme', () =>
             change((q) => updateSlide(q, id, (s) => resetSlideToTheme(s, themeNow(q)))),
           )}
-        {act('Delete', 'trash', stays ? undefined : () => deleteSlideAction(id), true)}
-        {(stays || (next && slideStays(next))) && (
-          <p className="muted small" data-slide-stays>
-            {stays ?? 'The next slide sends lighting cues, so it stays a slide of its own.'}
-          </p>
-        )}
+        {act('Delete', 'trash', () => deleteSlideAction(id), true)}
         <p className="muted small">
           Hiding or deleting a slide changes the song in every plan. Undo brings it back.
         </p>

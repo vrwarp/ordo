@@ -43,10 +43,12 @@ describe('paint', () => {
     expect(outlineFrom(0, 84, undefined)).toBeUndefined();
   });
 
-  it('reads a colour without an alpha as clear, but for a backdrop', () => {
+  it('reads a colour without an alpha as clear, a backdrop too', () => {
     expect(colorOf({ red: 1, green: 1, blue: 1 })?.a).toBe(0);
-    expect(backdropColorOf({ red: 1, green: 1, blue: 1 })).toEqual({ r: 255, g: 255, b: 255, a: 1 });
+    expect(backdropColorOf({ red: 1, green: 1, blue: 1 })).toEqual({ r: 255, g: 255, b: 255, a: 0 });
     expect(backdropColorOf({ red: 1, alpha: 0 }).a).toBe(0);
+    expect(backdropColorOf({ red: 1, alpha: 1 }).a).toBe(1);
+    expect(backdropColorOf(undefined)).toEqual({ r: 0, g: 0, b: 0, a: 1 });
   });
 
   it('takes the middle of a gradient between its stops', () => {

@@ -5,6 +5,7 @@ import {
   PLAYLIST_CARD_MIN_WIDTH,
   PLAYLIST_MASONRY_GAP,
   PLAYLIST_TILE_MIN_WIDTH,
+  tilesOverRunning,
 } from '../src/lib/playlistTiles.ts';
 import { estimatePlaylistCardHeight, extractPlaylistTiles } from '../src/views/playlists/PlaylistCard.tsx';
 
@@ -24,9 +25,10 @@ function pres(
     title,
     kind,
     meta: {},
+    arrangements: [],
     sections: [{ id: 's1', label: 'Section', short: 'S', slides }],
     ...(backgroundMediaId ? { backgroundMediaId } : {}),
-  } as Presentation;
+  } as unknown as Presentation;
 }
 
 function mediaItem(id: string, name: string, kind: 'image' | 'video' | 'audio'): Media {
@@ -357,6 +359,25 @@ describe('extractPlaylistTiles', () => {
       { key: 'le-override', objects: ['t1'] },
       { key: 'le-own', objects: ['b1', 't1'] },
     ]);
+  });
+});
+
+describe('tilesOverRunning', () => {
+  it('shows what ran before a deck that keeps it, and leaves other playlists as they are', () => {
+    const song = pres('song', 'Song', 'song', [slide('s-1')], 'sea');
+    const lights = pres('lights', 'Lights', 'slides', [slide('l-1')]);
+    const presMap = new Map([song, lights].map((p) => [p.id, p]));
+    const items = (keepBackground?: true) => [
+      { id: 'a', kind: 'presentation', presentationId: 'song' },
+      { id: 'b', kind: 'presentation', presentationId: 'lights', keepBackground },
+    ];
+    const over = (p: unknown) => {
+      const tiles = extractPlaylistTiles(p as Playlist, presMap, new Map());
+      return { tiles, now: tilesOverRunning(tiles, p as Playlist, presMap, new Map()) };
+    };
+    expect(over({ id: 'p', items: items(true) }).now.map((t) => t.bgMediaId)).toEqual(['sea', 'sea']);
+    const plain = over({ id: 'p', items: items() });
+    expect(plain.now).toBe(plain.tiles);
   });
 });
 

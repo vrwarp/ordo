@@ -188,13 +188,12 @@ describe('the editor and a slide kept as a slide file (EG1-EG13)', () => {
     );
   });
 
-  it('EG2 the notes, timing, transition, hidden flag, MIDI cues and sound of the same slide stay editable', () => {
+  it('EG2 the notes, timing, transition, hidden flag and sound of the same slide stay editable', () => {
     const edits: Partial<Slide>[] = [
       { notes: 'Ask the band to start softly' },
       { durationMs: 8000 },
       { transition: { kind: 'fade', ms: 400 } as never },
       { hidden: true },
-      { midiCues: [] },
       { audio: { mediaId: 'sound' } as never },
       { bottomThirdText: 'Welcome' },
     ];

@@ -137,20 +137,20 @@ test('the music and the loops of a ProPresenter service', async ({ page }) => {
   );
   const offer = card.locator('[data-import-loops]');
   await expect(offer.locator('[data-loop-offer=before]')).toContainText(
-    'Pre-service: “Winter announcements”, a countdown to 09:30, and the music “Christmas”. The music goes on through the next item. “Press once” is not needed any more.',
+    'Pre-service: “Winter announcements”, a countdown to 09:30, and the music “Christmas”. The music goes on through the next item. “Pre-Service” is not needed any more.',
   );
   await expect(offer.locator('[data-loop-offer=after]')).toContainText('Post-service: “Thanks for joining”');
   expect((await plan()).items.some((it) => it.kind === 'loop')).toBe(false);
-  // Without them the slides do what they did there.
-  const acts = async (title: string) => {
-    const all = await json<{ id: string; title: string }[]>(api.get('presentations'));
-    const p = await json<{ sections: { slides: { onShow?: { music?: object } }[] }[] }>(
-      api.get(`presentations/${all.find((x) => x.title === title)!.id}`),
-    );
-    return p.sections[0]!.slides[0]!.onShow?.music;
-  };
-  expect(await acts('Press once')).toEqual({ play: (await music())[0]!.id });
-  expect(await acts('Welcome')).toEqual({ fade: true });
+  // Without them the items do what their first slides did there.
+  const [bin] = await music();
+  const before = (await plan()).items;
+  expect(before.find((it) => it.kind === 'trigger')).toMatchObject({
+    title: 'Pre-Service',
+    actions: expect.arrayContaining([{ do: 'music', play: bin!.id }]),
+  });
+  expect(before.flatMap((it) => ('trigger' in it && it.trigger ? it.trigger : []))).toEqual(
+    expect.arrayContaining([{ do: 'music' }]),
+  );
   await shot(page, '3-loops-offered');
   await offer.getByRole('button', { name: 'Make these 2 loops' }).click();
   await expect

@@ -28,6 +28,8 @@ const ALLOWED: Record<string, string> = {
   'apps/operator/src/views/live/BandStrip.tsx': 'wants the songs',
   'apps/operator/src/views/band/TakeOver.tsx': 'wants the songs',
   'packages/local-hub/src/band.ts': 'wants the songs',
+  'apps/hub/src/pro7Config.ts': 'a playlist as it is imported, before its loops are made',
+  'apps/hub/src/pro7Sections.ts': 'a playlist as it is imported, before its loops are made',
   'apps/operator/src/state/unsaved.ts': 'goes through unsaved changes, not a playlist',
   'apps/hub/src/places.ts': 'goes through decks and folders of the library, not a playlist',
   'apps/hub/src/trash.ts': 'goes through what is in the trash, not a playlist',

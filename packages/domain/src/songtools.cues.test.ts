@@ -68,7 +68,7 @@ function cuesOf(p: Presentation, item: Record<string, unknown>) {
     name: 'Sunday',
     items: [{ id: 'it', kind: 'presentation', presentationId: p.id, ...item }],
   } as unknown as Playlist;
-  return expandCues({ playlist, presentations: { [p.id]: p }, media: {}, midiPresets: [] } as never)
+  return expandCues({ playlist, presentations: { [p.id]: p }, media: {} } as never)
     .filter((c) => c.kind === 'slide')
     .map((c) => [c.slideId, c.hidden === true] as const);
 }

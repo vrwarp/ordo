@@ -653,7 +653,10 @@ function bandedInner(): CaseResult {
   return { name: 'banded preparation of an inner-shadowed picture', checks };
 }
 
-/** The B1 slice cap (50 ms) holds for every step of a full 4K frame with an inner shadow (best of three runs). */
+/**
+ * The B1 slice cap (50 ms) holds for every step of a full 4K frame with an inner shadow. Every run takes the same steps, so
+ * each step counts with its best of three runs: a busy machine interrupts some step in every run, a slow step is slow in all.
+ */
 function innerSlice(): CaseResult {
   const checks: Check[] = [];
   const o = image('p', [0, 0, 1920, 1080], {
@@ -663,23 +666,22 @@ function innerSlice(): CaseResult {
   });
   const t = pictureTarget(o, 2)!;
   const src = source('quadrants')!;
-  let best = Number.POSITIVE_INFINITY;
+  const best: number[] = [];
   let steps = 0;
   for (let run = 0; run < 3; run++) {
     const g = preparePictureSteps(src, t);
-    let longest = 0;
     steps = 0;
     for (;;) {
       const t0 = performance.now();
       const r = g.next();
-      longest = Math.max(longest, performance.now() - t0);
+      best[steps] = Math.min(best[steps] ?? Number.POSITIVE_INFINITY, performance.now() - t0);
       steps++;
       if (r.done) break;
     }
-    best = Math.min(best, longest);
   }
-  check(checks, `@2 (${steps} steps): the longest step is within the 50 ms slice cap`, best <= 50, {
-    ms: Math.round(best * 10) / 10,
+  const longest = Math.max(...best);
+  check(checks, `@2 (${steps} steps): the longest step is within the 50 ms slice cap`, longest <= 50, {
+    ms: Math.round(longest * 10) / 10,
   });
   // The bands' layers lie on the reduced grid (k = 8 at this σ): no full-resolution layer, and their px a small part
   // of the target's, masked or not (on full-resolution layers they were the whole target again).

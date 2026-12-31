@@ -1,5 +1,6 @@
+import { useTriggerNames } from '../../components/PartFields.tsx';
+import { partOf, partWords, ranWords } from '../../lib/triggers.ts';
 import { hubNow } from '@ordo/client';
-import { MusicTag } from '../../components/MusicOnShow.tsx';
 import {
   type Cue,
   type LiveState,
@@ -8,6 +9,7 @@ import {
   type Slide,
   type TextObject,
   isHiddenCue,
+  runningBackgrounds,
   slideAtStep,
   withoutBackdrops,
   entriesOf,
@@ -209,12 +211,66 @@ export function slideOfCue(op: Pick<OperatorPlaylist, 'presentation'>, c: Cue): 
  * Displays an item header bar with title, kind, subtitle, on-air badge and actions, optional song
  * arrangement strip, collapsible item settings popover, and its sections and slides.
  */
+function SectionHead({
+  item,
+  index,
+  op,
+}: {
+  item: Extract<PlaylistItem, { kind: 'header' }>;
+  index: number;
+  op: OperatorPlaylist;
+}) {
+  const live = useLive((s) => s.state);
+  const { serviceParts, general } = useLibrary((s) => s.data.settings);
+  const mine = useTriggerNames();
+  const does = op.live
+    ? (item.actions ?? [])
+    : (op.playlist && partOf(op.playlist, index, serviceParts)?.actions) || [];
+  const names = op.live
+    ? { ...mine, presets: live.resolved?.midiPresets ?? [], looks: live.resolved?.looks ?? [] }
+    : mine;
+  const words = item.part ? partWords(does, names) : [];
+  const ran = op.live ? ranWords(live, item.id, general) : '';
+  return (
+    <span className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
+      <span>{itemTitle(item, op)}</span>
+      {words.map((w) => (
+        <span
+          key={w.text}
+          className={w.gone ? 'tag amber xs' : 'tag xs'}
+          style={{ textTransform: 'none', letterSpacing: 0 }}
+          data-section-tag
+        >
+          {w.text}
+        </span>
+      ))}
+      {op.live && does.length > 0 && (
+        <>
+          <span className="spacer" />
+          <span className="muted" style={{ textTransform: 'none', letterSpacing: 0 }} data-section-ran>
+            {ran || 'With the first slide'}
+          </span>
+          <button
+            type="button"
+            className="small ghost"
+            style={{ textTransform: 'none', letterSpacing: 0 }}
+            onClick={() => controller()?.runTrigger(item.id)}
+          >
+            {ran ? 'Run again' : 'Run now'}
+          </button>
+        </>
+      )}
+    </span>
+  );
+}
+
 export function PlaylistItemSection({
   item,
   itemIndex,
   number,
   op,
   cues,
+  behind,
   liveHere,
   clickToGo,
   thumbSize,
@@ -237,6 +293,8 @@ export function PlaylistItemSection({
   number?: number;
   op: OperatorPlaylist;
   cues: Cue[];
+  /** The background media behind each cue of the playlist, by its index. */
+  behind: readonly (string | undefined)[];
   liveHere: boolean;
   clickToGo: boolean;
   thumbSize: number;
@@ -449,6 +507,7 @@ export function PlaylistItemSection({
           )}
           <ItemSettings
             item={item}
+            playlist={op.playlist ?? { items: [item] }}
             disabled={liveHere}
             onChange={(next) => onUpdatePreviewItem(() => next)}
             onSaveArrangement={saveArrangement}
@@ -551,7 +610,7 @@ export function PlaylistItemSection({
                   slide={slide}
                   {...(c.presentationId ? { presentationId: c.presentationId } : {})}
                   isSong={isSong}
-                  bgMediaId={c.backgroundMediaId}
+                  bgMediaId={behind[c.index]}
                   media={op.media}
                   label={own?.label ? `${own.label} · ${c.label}` : c.label}
                   number={(c.slideIndexInSection ?? 0) + 1}
@@ -609,7 +668,6 @@ export function PlaylistItemSection({
                     tags.length > 0 ||
                     hidden ||
                     hasNotes ||
-                    c.music ||
                     c.index === lastShownLoopCueIndex ||
                     (isLoop && own?.durationMs !== undefined && own.durationMs !== defaultLoopMs) ? (
                       <>
@@ -623,7 +681,6 @@ export function PlaylistItemSection({
                             notes
                           </span>
                         )}
-                        {c.music && <MusicTag value={{ music: c.music }} />}
                         {tags.map((t) => (
                           <span key={t.kind} className={t.notice ? 'tag amber' : 'tag'} title={t.title}>
                             {t.kind}
@@ -802,6 +859,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
     }
     return map;
   }, [op.cues]);
+  const behind = useMemo(() => runningBackgrounds(op.cues, op.media, items), [op.cues, op.media, items]);
 
   const scrollToItem = useUi((s) => s.scrollToItem);
   const lastHandledReq = useRef<number | null>(null);
@@ -1009,7 +1067,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
         )}
         {items.map((it, itemIdx) =>
           it.kind === 'header' ? (
-            // 0.16.0 SO-1: a header is a divider in the grid: its title and colour, no slides.
+            // A header is a divider in the grid: its title and colour, what its section does, and no slides.
             <div
               key={it.id}
               className="playlist-item-section playlist-header-divider"
@@ -1027,7 +1085,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
                 borderBottom: `2px solid ${it.color ? `rgba(${it.color.r},${it.color.g},${it.color.b},${it.color.a})` : 'var(--border, #555)'}`,
               }}
             >
-              {itemTitle(it, op)}
+              <SectionHead item={it} index={itemIdx} op={op} />
             </div>
           ) : (
             <PlaylistItemSection
@@ -1037,6 +1095,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
               number={numbers[itemIdx]}
               op={op}
               cues={cuesByItem.get(itemIdx) ?? []}
+              behind={behind}
               liveHere={liveHere}
               clickToGo={clickToGo}
               thumbSize={thumbSize}

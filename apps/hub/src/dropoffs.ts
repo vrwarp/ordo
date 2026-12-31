@@ -101,14 +101,12 @@ const cleanText = (s: string, max: number, fallback: string) =>
 
 /**
  * What a guest's deck brings: its words and shapes. Not what only this hub's own import writes (`pptx`, `imported`,
- * `prerender`), nor cues, which would play on the church's equipment.
+ * `prerender`).
  */
 const withoutHubs = (sections: PresType['sections']): PresType['sections'] =>
-  sections.map(({ midi: _s, ...sec }) => ({
+  sections.map((sec) => ({
     ...sec,
-    slides: sec.slides.map(
-      ({ midiCues: _c, midi: _m, onShow: _o, pptx: _p, imported: _i, prerender: _r, ...sl }) => sl,
-    ),
+    slides: sec.slides.map(({ pptx: _p, imported: _i, prerender: _r, ...sl }) => sl),
   }));
 
 /** `rev`: the version somebody looked at. The guest may have sent another since. */

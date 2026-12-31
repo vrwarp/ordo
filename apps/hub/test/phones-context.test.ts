@@ -80,6 +80,7 @@ describe('contextMediaIds and affectsContext', () => {
         'music',
         'outputs',
         'phones',
+        'serviceParts',
         'surfaces',
       ].sort(),
     );

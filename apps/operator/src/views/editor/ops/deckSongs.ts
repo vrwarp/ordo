@@ -686,12 +686,9 @@ function inSongLook(s: Slide, song: Presentation, code: string | undefined): Sli
   };
 }
 
-/** A song's slide without what only a service uses: lighting, the stream's text, sounds and hot keys. */
+/** A song's slide without what only a service uses: the stream's text, sounds and hot keys. */
 function asDeckSlide(s: Slide, song: Presentation): Slide {
   const {
-    midi: _m,
-    midiCues: _c,
-    onShow: _w,
     bottomThirdText: _b,
     audio: _a,
     hotKey: _k,

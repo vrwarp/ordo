@@ -1,5 +1,5 @@
-import { formatSongCredits, isBandOnly, type Presentation, type Section, type Slide } from '@ordo/domain';
-import { type ReactNode, useRef } from 'react';
+import { formatSongCredits, isBandOnly, type Presentation, type Slide } from '@ordo/domain';
+import { useRef } from 'react';
 import { type ContextMenuEntry, isMac, openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { sectionCode } from '../../lib/arrangement.ts';
@@ -33,7 +33,7 @@ import {
 /*
  * The Lyric Script itself: a song's words, section by section and slide by slide. The computer's editor
  * (SongReflowEditor.tsx) and the phone's page (views/compact/WordsPage.tsx) both show it, so nothing here may reach the
- * canvas (test/phoneImports.test.ts): a slide's menu and its lighting are handed in by the frame that has them.
+ * canvas (test/phoneImports.test.ts): a slide's menu is handed in by the frame that has it.
  */
 
 /** The key that splits a slide at the caret, as this computer's keyboard names it. */
@@ -105,16 +105,6 @@ export function scriptEdits(readOnly: boolean, showWords: () => void) {
   return { splitInto, splitAtCursor, updateSlideText, addAndFocus };
 }
 
-/** The lighting of a computer's script: the button and picker of a section and of a slide. */
-export type ScriptLighting = {
-  sectionButton: (sec: Section) => ReactNode;
-  sectionPanel: (sec: Section) => ReactNode;
-  slideBadge: (slide: Slide) => ReactNode;
-  slideButton: (slide: Slide) => ReactNode;
-  slidePanel: (slide: Slide, number: number) => ReactNode;
-  menu: (slide: Slide) => ContextMenuEntry[];
-};
-
 export function SongScript(props: {
   p: Presentation;
   readOnly: boolean;
@@ -128,14 +118,11 @@ export function SongScript(props: {
   onAddStep?: (sectionId: string) => void;
   onSongInfo: () => void;
   onNoTitleSlide: () => void;
-  lighting?: ScriptLighting;
   /** On a phone a slide has one button, which opens its sheet; the others are in there and in the bar over the keyboard. */
   onSlideMore?: (slide: Slide) => void;
-  /** Why a section stays, when it may not be deleted here (a phone keeps the lighting as it is). */
-  sectionStays?: (sec: Section) => string | undefined;
 }) {
-  const { p, readOnly, selected, previewingTitle, setPreviewingTitle, slideMenu, lighting } = props;
-  const { onAddStep, onSongInfo, onNoTitleSlide, onSlideMore, sectionStays } = props;
+  const { p, readOnly, selected, previewingTitle, setPreviewingTitle, slideMenu } = props;
+  const { onAddStep, onSongInfo, onNoTitleSlide, onSlideMore } = props;
   const ccliLicense = useLibrary((s) => s.data.settings.general.ccliLicense);
   const { splitInto, splitAtCursor, updateSlideText, addAndFocus } = scriptEdits(readOnly, () =>
     setPreviewingTitle(false),
@@ -260,7 +247,6 @@ export function SongScript(props: {
                 </span>
               </div>
               <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-                {lighting?.sectionButton(sec)}
                 <button
                   type="button"
                   className="small"
@@ -276,18 +262,12 @@ export function SongScript(props: {
                   disabled={readOnly}
                   title="Delete section"
                   aria-label={`Delete ${sec.label}`}
-                  onClick={() => {
-                    const why = sectionStays?.(sec);
-                    if (why) toast(why, 'warn');
-                    else void deleteSectionAction(sec.id);
-                  }}
+                  onClick={() => void deleteSectionAction(sec.id)}
                 >
                   <Icon name="close" size={13} />
                 </button>
               </div>
             </div>
-
-            {lighting?.sectionPanel(sec)}
 
             {/* Slide Text Blocks */}
             <div className="col" style={{ gap: 10 }}>
@@ -313,7 +293,7 @@ export function SongScript(props: {
                       if (!slideMenu) return;
                       setPreviewingTitle(false);
                       selectSlide(slide.id);
-                      openContextMenu(e, [...slideMenu(slide), ...(lighting?.menu(slide) ?? [])], {
+                      openContextMenu(e, slideMenu(slide), {
                         ariaLabel: `Slide ${number} actions`,
                       });
                     }}
@@ -346,7 +326,6 @@ export function SongScript(props: {
                             </span>
                           )}
                           {onSlideMore && slide.hidden && <span className="tag small">Hidden</span>}
-                          {lighting?.slideBadge(slide)}
                         </div>
 
                         {onSlideMore ? (
@@ -366,7 +345,6 @@ export function SongScript(props: {
                           </button>
                         ) : (
                           <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-                            {isSelected && lighting?.slideButton(slide)}
                             {overflowsStream && (
                               <button
                                 type="button"
@@ -439,8 +417,6 @@ export function SongScript(props: {
                           </div>
                         )}
                       </div>
-
-                      {lighting?.slidePanel(slide, number)}
 
                       {/* Lyric Textarea */}
                       <textarea

@@ -7,7 +7,7 @@ import {
   type Slide,
 } from '@ordo/domain';
 import { FontUsage, type Pro7FontUse } from '../font-usage.ts';
-import type { Pro7MacroUse, Pro7TimerUse } from '../pro7-config.ts';
+import type { Pro7MacroUse, Pro7MidiUse, Pro7TimerUse } from '../pro7-config.ts';
 import type { Pro7MusicUse } from '../pro7-music.ts';
 import type { Msg } from '../proto.ts';
 import { type Ctx, type ImportLogEntry, note, skip } from '../pro7-context.ts';
@@ -93,6 +93,7 @@ export type Pro7PresentationResult = {
   macroUses: Pro7MacroUse[];
   musicUses: Pro7MusicUse[];
   timerUses: Pro7TimerUse[];
+  midiUses: Pro7MidiUse[];
 };
 
 /** Map a decoded rv.data.Presentation to an ordo presentation. */
@@ -123,6 +124,7 @@ export function mapPresentation(
     macros: [],
     music: [],
     timers: [],
+    midi: [],
   };
   const cuesById = new Map<string, Msg>();
   for (const c of (doc.cues ?? []) as Msg[]) {
@@ -209,8 +211,8 @@ export function mapPresentation(
     for (const sl of allSlides) {
       if (sl.backgroundMediaId) running = sl.backgroundMediaId;
       else if (ctx.clearsBackground.has(sl)) {
-        // Only a clear that stops something matters (a "Clear All" on the first slide clears nothing).
-        if (running) sl.clearBackground = true;
+        // Also where nothing of this document runs: the item before it may have left a background running.
+        sl.clearBackground = true;
         running = undefined;
       } else if (running) sl.backgroundMediaId = running;
     }
@@ -292,5 +294,6 @@ export function mapPresentation(
     macroUses: ctx.macros.map((m) => ({ presentationId: presentation.id, ...m })),
     musicUses: ctx.music.map((m) => ({ presentationId: presentation.id, ...m })),
     timerUses: ctx.timers.map((t) => ({ presentationId: presentation.id, ...t })),
+    midiUses: ctx.midi.map((m) => ({ presentationId: presentation.id, ...m })),
   };
 }

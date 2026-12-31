@@ -5,6 +5,7 @@ import {
   type Output,
   showsStageTimer,
   stageTimerView,
+  shownLook,
 } from '@ordo/domain';
 import { Check } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -19,12 +20,8 @@ import { WhenField } from '../countdown/when.tsx';
 export function stagesWithoutTimer(state: LiveState, outputs: readonly Output[], looks: readonly Look[]) {
   const stages = outputs.filter((o) => o.enabled && o.kind === 'stage');
   const shows = (o: Output) =>
-    // A service keeps the looks it began with.
-    showsStageTimer(
-      state.resolved?.looks?.find((l) => l.id === o.lookId) ??
-        looks.find((l) => l.id === o.lookId) ??
-        LOOK_STAGE,
-    );
+    // A service keeps the looks it began with, and a section can change them.
+    showsStageTimer(shownLook(o, state, looks) ?? LOOK_STAGE);
   return stages.some(shows) ? [] : stages;
 }
 

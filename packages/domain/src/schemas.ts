@@ -94,13 +94,12 @@ export {
   DECK_LAYOUTS_MAX,
   DECK_THEMES_BYTES,
   DeckColors,
-  OnShow,
   DeckTheme,
   Slide,
   DeckLayout,
   DeckGuides,
 } from './schemas/slides.ts';
-export { MidiCueType, MidiCue, MidiPreset, MidiTrigger } from './schemas/midi.ts';
+export { MidiCueType, MidiCue, MidiPreset } from './schemas/midi.ts';
 export {
   ContentHash,
   PRERENDER_WHY,
@@ -143,6 +142,16 @@ export {
 export { CountdownPreset, CountdownCorner, TimerSpec, StageTimerSpec } from './schemas/timers.ts';
 export { ActionId } from './schemas/actions.ts';
 export {
+  TRIGGER_ACTIONS_MAX,
+  SERVICE_PARTS_MAX,
+  ItemAction,
+  TriggerAction,
+  ServicePartKind,
+  ServicePart,
+  ServiceParts,
+  HeaderPart,
+} from './schemas/triggers.ts';
+export {
   LOOP_ENTRIES_MAX,
   LoopDeck,
   LoopMedia,
@@ -153,6 +162,7 @@ export {
   MusicPlaylists,
   PlaylistItem,
   Playlist,
+  withoutActionRows,
 } from './schemas/playlists.ts';
 export {
   LayerName,

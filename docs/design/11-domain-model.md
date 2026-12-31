@@ -309,7 +309,8 @@ type PlaylistItem =
       audio?: { pairId?: Id; gainDb?: number };
     }
   | { id: Id; kind: 'timer'; timer: TimerSpec; mediaId?: Id } // mediaId: a drawn countdown that fills the screens (design/38)
-  | { id: Id; kind: 'action'; action: ActionId };
+  | { id: Id; kind: 'trigger'; title: string; actions: TriggerAction[] }; // a custom trigger (design/47)
+// A header with `part` begins a section; a presentation, media, timer or loop can have a `trigger` of its own (design/47).
 
 type TimerSpec =
   | { kind: 'countdownTo'; timeOfDay: string; label?: string; showOn: LookId[] }
@@ -787,6 +788,10 @@ started part-way all behave like entering on the first slide. Moving within the 
 loop that wraps to its first slide keeps its countdown's start, and a background started within the item
 keeps running.
 
+What a preview shows behind a slide is `runningBackgrounds(cues, media)`: the background layer after a GO to each
+cue in order, in one pass. A hidden slide and a skipped item get what a jump to them would show and leave nothing for
+what follows. The live grid, the playlist editor's preview and the playlist cards use it.
+
 A slide cue can carry its own media (design/27 §8): the playing ImageObject's clip
 (`mediaObjectId`, `mediaStart`, `mediaShowWhenStopped` with the cue's media fields) goes on
 the media layer with `objectId`, and `Slide.audio` (`slideAudio` with `untilCue`) goes in
@@ -846,6 +851,6 @@ same transaction, design/12 "Storage"), not the revisions' JSON.
 
 `expandCues(playlist, presentations)` in `packages/domain` turns a playlist into the flat
 `cues` list: for each presentation item, walk the arrangement's section ids and emit one
-cue per slide; for media, timer and action items emit one cue. This is the single
+cue per slide; for media, timer and trigger items emit one cue. This is the single
 source of the operator's position space, the Stream Deck's section buttons and the
 outputs' arm targets.

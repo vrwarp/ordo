@@ -22,7 +22,7 @@ describe('desktop pro-tool UI foundation (design/30)', () => {
     expect(playlistItemIconName('loop')).toBe('loop');
     expect(playlistItemIconName('media')).toBe('video');
     expect(playlistItemIconName('timer')).toBe('timer');
-    expect(playlistItemIconName('action')).toBe('action');
+    expect(playlistItemIconName('trigger')).toBe('action');
   });
 
   it('gates compact desktop density to fine pointers without touching compact layout selectors', () => {

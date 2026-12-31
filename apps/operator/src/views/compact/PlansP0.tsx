@@ -6,7 +6,7 @@ import { formatDate, t } from '../../i18n/index.ts';
 import { toCheck, venueToday } from '../../lib/planWords.ts';
 import { type FolderNode, folderPath, playlistTree } from '../../lib/playlistFolders.ts';
 import { serviceItemCount } from '../../lib/playlistItems.ts';
-import { extractPlaylistTiles, type PreviewTile } from '../../lib/playlistTiles.ts';
+import { extractPlaylistTiles, type PreviewTile, tilesOverRunning } from '../../lib/playlistTiles.ts';
 import { isPastServiceDate, sortPlaylistsUpcoming } from '../../lib/playlists.ts';
 import { stillHash, tileHash, useThumb } from '../../services/thumbs.ts';
 import { KEPT_KEY } from '../../state/copies.ts';
@@ -96,7 +96,10 @@ function PlanRow({
     () => (find && checked && p.items.length ? toCheck(find(p, { presentation, media, fonts })) : undefined),
     [find, checked, p, presentation, media, fonts],
   );
-  const tiles = useMemo(() => extractPlaylistTiles(p, presMap, mediaMap), [p, presMap, mediaMap]);
+  const tiles = useMemo(
+    () => tilesOverRunning(extractPlaylistTiles(p, presMap, mediaMap), p, presMap, mediaMap),
+    [p, presMap, mediaMap],
+  );
 
   return (
     <li>

@@ -39,6 +39,8 @@ export type Pro7Macro = {
   clearsMusic?: boolean;
   /** The timer of a length that it starts: with several, the one on the stage layout it puts up, else the first. */
   timer?: Pro7Timer;
+  /** The stage layout it puts up, as the look made from it (`stageLooks`). With several, the first that is one. */
+  stageLook?: { id: string; name: string };
   /** What else it does, in words: ordo has nothing for it. */
   lost: string[];
 };
@@ -46,6 +48,8 @@ export type Pro7Macro = {
 export type Pro7Timer = { uuid: string; name: string; lengthMs: number; overruns?: true };
 /** A slide that starts one by itself, without a macro. */
 export type Pro7TimerUse = { presentationId: string; slideId: string; timer: Pro7Timer };
+/** A slide that sends MIDI by itself. */
+export type Pro7MidiUse = { presentationId: string; slideId: string; cues: MidiCue[] };
 /** A slide that fires a macro. An export names the macro only; what it does is in the Configuration. */
 export type Pro7MacroUse = { presentationId: string; slideId: string; uuid: string; name: string };
 
@@ -57,7 +61,7 @@ export type Pro7Config = {
   ccliLicense?: string;
 };
 
-/** `MidiPreset.cues` and `MidiTrigger.cues` hold at most this many. */
+/** `MidiPreset.cues` holds at most this many. */
 export const MIDI_CUES_MAX = 8;
 
 const inRange = (v: unknown, min: number, max: number): number | undefined =>
@@ -114,8 +118,14 @@ export function timerOf(action: Msg): Pro7Timer | undefined {
   };
 }
 
-/** `shown`: the timers that each stage layout shows. */
-function readMacro(m: Msg, shown: ReadonlyMap<string, ReadonlySet<string>>): Pro7Macro | undefined {
+const stageLookId = (uuid: string) => `pro7-stage-${uuid}`;
+
+/** `shown`: the timers that each stage layout shows. `looks`: the ids of those that ordo draws. */
+function readMacro(
+  m: Msg,
+  shown: ReadonlyMap<string, ReadonlySet<string>>,
+  looks: ReadonlySet<string>,
+): Pro7Macro | undefined {
   const uuid = uuidOf(m.uuid);
   const name = textOf(m.name, 200);
   if (!uuid || !name) return undefined;
@@ -167,8 +177,11 @@ function readMacro(m: Msg, shown: ReadonlyMap<string, ReadonlySet<string>>): Pro
     } else if (kind === 'ACTION_TYPE_STAGE_LAYOUT') {
       const to = ((a.stage as Msg | undefined)?.stageScreenAssignments ?? []) as Msg[];
       for (const s of to) {
-        lose(`stage layout "${textOf(s.layout?.parameterName, 200)}"`);
-        for (const uuid of shown.get(uuidOf(s.layout?.parameterUuid)) ?? []) onStage.add(uuid);
+        const uuid = uuidOf(s.layout?.parameterUuid);
+        const look = { id: stageLookId(uuid), name: textOf(s.layout?.parameterName, 200) };
+        if (looks.has(look.id) && (!out.stageLook || out.stageLook.id === look.id)) out.stageLook = look;
+        else lose(`stage layout "${look.name}"${out.stageLook ? ', as all stage screens show one' : ''}`);
+        for (const timer of shown.get(uuid) ?? []) onStage.add(timer);
       }
     } else if (kind === 'ACTION_TYPE_AUDIO_BIN_PLAYLIST') {
       const plays = musicOf(a);
@@ -300,11 +313,15 @@ function readLayout(l: Msg, timers: Map<string, boolean>, log: ImportLogEntry[])
     const b = boxes.get(k);
     if (b) style[k] = b;
   }
+  // A screen's floor is never see-through: a layout with a clear colour has ordo's own under it.
+  const back = slide.drawsBackgroundColor
+    ? backdropColorOf(slide.backgroundColor as Msg | undefined)
+    : undefined;
   // The stage timer takes the elapsed time's box, and a countdown's where there is none.
   const timerColors = colors.get(boxes.has('elapsed') ? 'elapsed' : 'countdown');
   return {
     ...LOOK_STAGE,
-    id: `pro7-stage-${uuid}`,
+    id: stageLookId(uuid),
     name,
     layers: {
       ...LOOK_STAGE.layers,
@@ -324,9 +341,7 @@ function readLayout(l: Msg, timers: Map<string, boolean>, log: ImportLogEntry[])
         style,
       },
     },
-    clearColor: slide.drawsBackgroundColor
-      ? backdropColorOf(slide.backgroundColor as Msg | undefined)
-      : LOOK_STAGE.clearColor,
+    clearColor: back && back.a > 0 ? back : LOOK_STAGE.clearColor,
   };
 }
 
@@ -369,7 +384,6 @@ export function readPro7Config(
       ),
     ]),
   );
-  const macros = list('macros', 'macros').flatMap((m) => readMacro(m, shown) ?? []);
   const timers = new Map(
     list('timers', 'timers').map((t) => [
       uuidOf(t.uuid),
@@ -377,6 +391,8 @@ export function readPro7Config(
     ]),
   );
   const stageLooks = list('stage', 'layouts').flatMap((l) => readLayout(l, timers, log) ?? []);
+  const drawn = new Set(stageLooks.map((l) => l.id));
+  const macros = list('macros', 'macros').flatMap((m) => readMacro(m, shown, drawn) ?? []);
   const messages: string[] = [];
   let withParts = 0;
   for (const m of list('messages', 'messages')) {

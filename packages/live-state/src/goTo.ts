@@ -7,10 +7,11 @@ import {
 } from '@ordo/domain';
 import { changedCues, nextManualCue } from './cues.ts';
 import { letGo } from './carry.ts';
-import { fadeOut, listStarts, musicReach } from './music.ts';
-import { applyAction, setBlackout, slideMediaLayer } from './screen.ts';
+import { musicReach } from './music.ts';
+import { setBlackout, slideMediaLayer } from './screen.ts';
 import { cueAudio, keepSlideAudio } from './sound.ts';
 import { stageTimerAt } from './stageTimers.ts';
+import { triggersAt } from './triggers.ts';
 import { countdownUp, onCountdown, shouldAutoClearCountdown } from './countdown.ts';
 
 /*
@@ -84,10 +85,7 @@ export function goTo(s: LiveState, index: number, at: number): LiveState {
     out.music = { ...s.music, [cue.itemId]: rest };
   }
   out = stageTimerAt(out, base.live, index, at);
-  const act = cue.music ?? (prevCue?.itemId !== cue.itemId ? cue.itemMusic : undefined);
-  if (act && 'fade' in act) {
-    if (out.audio.content) out = fadeOut(out, at);
-  } else if (act) out.audio = listStarts(out, act.play, index, at);
+  out = triggersAt(out, prevCue, index, at);
   // The newer version of the slide on air (**Update show**) comes with the clicks already made.
   const made = s.held && index === s.live ? Math.min(s.step?.n ?? 0, cue.clicks ?? 0) : 0;
   if (cue.clicks !== undefined) out.step = { n: made, at: made ? 0 : at };
@@ -245,7 +243,8 @@ export function goTo(s: LiveState, index: number, at: number): LiveState {
         props: spec.kind !== 'elapsed' ? { ...out.props, countdownTimerId: id, at, seq } : out.props,
       };
     }
-    case 'action':
-      return applyAction(out, cue.action!, at);
+    // What it does, it did (`triggersAt`); the screens stay as they are.
+    case 'trigger':
+      return out;
   }
 }

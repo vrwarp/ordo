@@ -17,7 +17,6 @@ import {
   TextField,
   TransitionEditor,
 } from '../../components/fields.tsx';
-import { MidiTriggerPicker, shouldShowMidiUi } from '../../components/MidiTriggerPicker.tsx';
 import { StageTimerSettings } from './StageTimerSettings.tsx';
 import { loopName } from '../../lib/loops.ts';
 import type { ItemWords } from '../../lib/playlistItems.ts';
@@ -89,15 +88,6 @@ export function LoopSettings({
                 const { showMedia: _s, ...rest } = it;
                 onChange(on ? { ...rest, showMedia: true } : rest);
               }}
-            />
-          </PropertyRow>
-        )}
-        {shouldShowMidiUi(lib.settings.surfaces, Boolean(it.midi)) && (
-          <PropertyRow label="Lighting" hint="Fires once when the loop starts." align="start">
-            <MidiTriggerPicker
-              value={it.midi}
-              disabled={disabled}
-              onChange={(midi) => onChange({ ...it, midi })}
             />
           </PropertyRow>
         )}

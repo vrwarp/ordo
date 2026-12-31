@@ -175,15 +175,13 @@ test('the stage timer of a playlist item, and the pre-service one apart from the
       .toEqual({ timeOfDay: crew, pastZero: false });
     expect((await item('pre')).countdownTimer).toMatchObject({ timeOfDay: service });
 
-    // The sermon: 35 minutes, from its second slide.
+    // The sermon: 35 minutes, from its first slide.
     await row('sermon').click();
     await page.getByRole('button', { name: 'Item options' }).click();
     await timer.getByLabel('For the speaker and crew').click();
-    await timer.getByLabel('It starts on').click();
-    await page.getByRole('option', { name: 'Starts on slide 2: point' }).click();
     await expect
       .poll(async () => (await item('sermon')).stageTimer)
-      .toEqual({ lengthMs: 35 * 60_000, warn: true, startSlideId: 'point' });
+      .toEqual({ lengthMs: 35 * 60_000, warn: true });
     await expect(row('sermon').locator('[data-stage-timer-tag]')).toHaveText('35:00');
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/timer-item.png` });
 
@@ -209,12 +207,11 @@ test('the stage timer of a playlist item, and the pre-service one apart from the
     await expect(stage.locator('.countdown')).toHaveCount(0);
     if (process.env.SHOTS) await stage.screenshot({ path: `${process.env.SHOTS}/timer-pre.png` });
 
-    // The title slide: whole and dimmed. The second one starts it, and the next header takes it off.
+    // It starts with its first slide and goes on over the others; the next header takes it off.
     await go(3);
-    await expect(digits).toHaveClass(/waiting/);
-    await expect(digits).toHaveText(/^\s*35:00$/);
-    await go(4);
     await expect(digits).toHaveText(/^\s*34:5\d$/);
+    await go(4);
+    await expect(digits).toHaveText(/^\s*34:[45]\d$/);
     if (process.env.SHOTS) await stage.screenshot({ path: `${process.env.SHOTS}/timer-sermon.png` });
     await page.evaluate(() => {
       location.hash = '#/live';

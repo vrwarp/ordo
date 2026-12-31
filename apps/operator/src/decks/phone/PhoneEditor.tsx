@@ -10,7 +10,7 @@ import { change, selectObject, selectSlide, useEditor } from '../../views/editor
 import { Steps, useDraftEditing, WaitsBar } from '../../views/editor/phone/PhoneParts.tsx';
 import { useViewportHeight } from '../../components/viewport.ts';
 import { done } from '../../views/editor/phoneDraft.ts';
-import { duplicateOnPhone, slideStays } from '../../views/editor/phone/phoneSlides.ts';
+import { duplicateOnPhone } from '../../views/editor/phone/phoneSlides.ts';
 import { deleteSlideAction } from '../../views/editor/slideActions.ts';
 import { skipSlides } from '../../views/editor/slidePicks.ts';
 import { useClosed } from '../../views/editor/useDeckEditing.ts';
@@ -372,7 +372,6 @@ function DeckSheet(props: {
   onClose: () => void;
 }) {
   const { p, slide } = props;
-  const stays = slideStays(slide);
   return (
     <PhoneSheet title="Deck" onClose={props.onClose}>
       <div className="ph-tools">
@@ -393,7 +392,7 @@ function DeckSheet(props: {
         <button
           type="button"
           className="danger"
-          disabled={props.held || !!stays}
+          disabled={props.held}
           onClick={() => {
             if (deleteSlideAction(slide.id)) toast('The slide is deleted. Undo brings it back.', 'info');
             props.onClose();
@@ -401,7 +400,6 @@ function DeckSheet(props: {
         >
           <Icon name="trash" size={18} /> Delete slide {props.n}
         </button>
-        {stays && <p className="muted small">{stays}</p>}
       </div>
     </PhoneSheet>
   );

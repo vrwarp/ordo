@@ -10,7 +10,7 @@ import { computePlaylistReadiness } from './playlists.ts';
 
 const pl = (items: PlaylistItem[]): Playlist => ({ id: 'pl', rev: 1, name: 'Sunday', items });
 const h = (id: string): PlaylistItem => ({ id, kind: 'header', title: id });
-const a = (id: string): PlaylistItem => ({ id, kind: 'action', action: 'clearAll' });
+const a = (id: string): PlaylistItem => ({ id, kind: 'trigger', title: '', actions: [] });
 
 describe('headers are not counted as service items (SO-1)', () => {
   it('a playlist of headers only is empty for the readiness check', () => {

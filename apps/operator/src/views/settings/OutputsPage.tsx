@@ -377,6 +377,13 @@ function ScreenOptions(props: {
             options={props.looks.map((l) => ({ value: l.id, label: l.name }))}
             onChange={(lookId) => onChange({ lookId })}
           />
+          {(isStage || look?.kind === 'stage') && (
+            <Check
+              label="Keeps this look when a section has a stage layout"
+              value={o.ownLayout === true}
+              onChange={(on) => onChange({ ownLayout: on || undefined })}
+            />
+          )}
         </Field>
       </div>
 

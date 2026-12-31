@@ -1,18 +1,15 @@
 import { api } from '@ordo/client';
-import type { Media, MidiTrigger } from '@ordo/domain';
+import type { Media } from '@ordo/domain';
 import { upsertLocal } from '../state/library.ts';
 import { errorText, toast } from '../state/toasts.ts';
 
-/** The fields of a media item its details edit; `midi: null` removes the lighting. */
+/** The fields of a media item its details edit. */
 export type MediaPatch = Partial<Pick<Media, 'loop' | 'isBackground'>> & {
-  midi?: MidiTrigger | null;
   audio?: { pairId?: string; gainDb: number };
 };
 
 const withPatch = (m: Media, p: MediaPatch | undefined): Media => {
-  if (!p) return m;
-  const { midi, ...rest } = p;
-  return { ...m, ...rest, ...(midi !== undefined ? { midi: midi ?? undefined } : {}) } as Media;
+  return p ? ({ ...m, ...p } as Media) : m;
 };
 
 /** Changes not sent yet, per item being saved. */

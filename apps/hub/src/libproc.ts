@@ -13,7 +13,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { isGeomFileRef, LiveFixes, MAIN_ROOM, type Playlist, withMusic } from '@ordo/domain';
+import { isGeomFileRef, LiveFixes, MAIN_ROOM, type Playlist } from '@ordo/domain';
 import { BoothLevel } from '@ordo/protocol';
 import type { FastifyInstance, RouteHandlerMethod } from 'fastify';
 import type { Logger } from 'pino';
@@ -47,6 +47,7 @@ import { PrerenderKeys } from './prerenderkeys.ts';
 import { Collector, RefBackfill } from './collect.ts';
 import {
   boothRows,
+  carried,
   type LiveView,
   mediaIdsIn,
   playlistPresentationIds,
@@ -429,7 +430,7 @@ export async function createLibraryProcess(
     '/internal/golive',
     async (req) =>
       goLiveBundle(
-        boothRows(lib, withMusic(req.body as Playlist, lib.getSetting('music'))),
+        boothRows(lib, carried(req.body as Playlist, lib)),
         roomNamed(req.raw) ?? MAIN_ROOM,
         new Set(),
       ),

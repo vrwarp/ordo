@@ -14,8 +14,11 @@ export const BACKDROP_TOLERANCE = 6;
 const MIN_SQUARES = 20;
 
 export type BackdropCheck = {
-  /** covered: nothing of the backdrop shows in the reference, so it cannot be checked. */
-  verdict: 'match' | 'mismatch' | 'covered';
+  /**
+   * covered: nothing of the backdrop shows in the reference, so it cannot be checked. seeThrough: a colour stored without
+   * an alpha, which the JPEG has solid and ordo leaves see-through on purpose (`acceptSeeThrough`).
+   */
+  verdict: 'match' | 'mismatch' | 'covered' | 'seeThrough';
   /** Largest channel difference of the mean colours, 0 to 255. */
   delta: number;
   ref?: [number, number, number];
@@ -109,4 +112,31 @@ export function checkBackdrop(
     bad ? worst : Math.max(...ref.map((v, c) => Math.abs(v - own[c]!) / squares.length)),
   );
   return { verdict: bad ? 'mismatch' : 'match', delta, ref: mean(ref), cand: mean(own) };
+}
+
+/** The slide's own colour as a solid one, when the document stores it without an alpha; undefined for any other. */
+export function colourWithoutAlpha(
+  base: Record<string, unknown> | undefined,
+): [number, number, number] | undefined {
+  const c = base?.drawsBackgroundColor ? (base.backgroundColor as Record<string, unknown>) : undefined;
+  if (!c || typeof c.alpha === 'number') return undefined;
+  const ch = (v: unknown) => Math.round((typeof v === 'number' ? v : 0) * 255);
+  return [ch(c.red), ch(c.green), ch(c.blue)];
+}
+
+/**
+ * The one accepted difference of a backdrop (design/20 "Missing values"): ordo draws none, and the JPEG is the stored
+ * colour as if it were solid. Whatever else is wrong with the backdrop stays a mismatch.
+ */
+export function acceptSeeThrough(
+  check: BackdropCheck,
+  backdrop: Slide | undefined,
+  solid: readonly [number, number, number] | undefined,
+  squares: readonly number[],
+  jpeg: Uint8Array,
+): BackdropCheck {
+  if (check.verdict !== 'mismatch' || backdrop || !solid) return check;
+  return checkBackdrop(squares, jpeg, solid).verdict === 'match'
+    ? { ...check, verdict: 'seeThrough' }
+    : check;
 }

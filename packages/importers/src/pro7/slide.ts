@@ -367,7 +367,7 @@ export function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | n
   }
   const slide: Slide = { id: newId(), objects };
   if (clears && !backgroundMediaId) ctx.clearsBackground.add(slide);
-  if (midi.length) slide.midi = { kind: 'cues', cues: midi };
+  if (midi.length) ctx.midi.push({ slideId: slide.id, cues: midi });
   if (timer) ctx.timers.push({ slideId: slide.id, timer });
   for (const m of macros) ctx.macros.push({ slideId: slide.id, ...m });
   if (plays || silences)

@@ -1,4 +1,5 @@
 import { type Cue, type LiveState, nextCountdownTurn } from '@ordo/domain';
+import { triggerCountdown } from './triggers.ts';
 
 /*
  * The countdown over a loop, and its turn (part of the reducer, reduce.ts).
@@ -26,6 +27,13 @@ export function shouldAutoClearCountdown(
   if (!activeTimerId || s.live === undefined) return false;
   const prevCue = s.cues[s.live];
   if (!prevCue || prevCue.itemId === nextCue.itemId) return false;
+  // A section's lasts as long as the section (`triggersAt`).
+  if (triggerCountdown(s, activeTimerId)) return false;
+  // Across a trigger row: that of the item before it is over with it.
+  if (prevCue.kind === 'trigger')
+    return s.cues.some(
+      (c) => c.kind !== 'timer' && c.timerId === activeTimerId && c.itemId !== nextCue.itemId,
+    );
   if (prevCue.kind === 'timer') return false;
   const prevItemStartedIt = s.cues.some(
     (c) => c.itemId === prevCue.itemId && c.kind !== 'timer' && c.timerId === activeTimerId,

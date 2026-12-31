@@ -108,6 +108,31 @@ describe('CoreEngine (operator core worker)', () => {
     expect(saved.state.live).toBeUndefined(); // the confirmed hub state, not the optimistic view
   });
 
+  it('a state is a new look with each connection, and not with each state (design/47: its lights are not sent)', async () => {
+    const { posts, e } = await start();
+    const { hub } = e as unknown as { hub: { emit(k: string, m: unknown): void } };
+    const look = async () => {
+      await flush();
+      await flush();
+      return posts.filter((p): p is ViewModelMsg => p.t === 'vm' && !!p.live).at(-1)!.live!.look;
+    };
+    const says = (state: LiveState) => hub.emit('state', { t: 'live.state', state });
+    const first = await look();
+    // The connection alone is not it: the state may come a while later.
+    hub.emit('status', { connected: true });
+    expect(await look()).toBe(first);
+    says(live());
+    const seen = await look();
+    expect(seen).not.toBe(first);
+    says(reduce(live(), { k: 'next', at: 5 }));
+    expect(await look()).toBe(seen);
+    hub.emit('status', { connected: false });
+    expect(await look()).toBe(seen);
+    hub.emit('status', { connected: true });
+    says(live());
+    expect(await look()).not.toBe(seen);
+  });
+
   it('says what one Next would change in a show, and changes nothing (design/46)', async () => {
     const { posts, e } = await start();
     const core = (e as unknown as { core: LiveCore }).core;

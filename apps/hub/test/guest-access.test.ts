@@ -273,7 +273,11 @@ describe('guests on a hub with accounts', () => {
       const hers = await sendMedia(maria, newPicture(), 'x.png');
       const link = await newLink(emil);
       const cues = [{ id: 'c', type: 'noteOn', number: 60 }] as never;
-      const cue = await dropOff(h, link, sent('One', { midiCues: cues, midi: { kind: 'cues', cues } }));
+      const cue = await dropOff(
+        h,
+        link,
+        sent('One', { midiCues: cues, midi: { kind: 'cues', cues } } as never),
+      );
       const full = await emil.json<{ deck: Presentation }>(`/dropoffs/submissions/${cue.submission.id}`);
       expect(JSON.stringify(full.deck)).not.toContain('noteOn');
       // One that was sent before the hub left them out.

@@ -105,11 +105,15 @@ export type MusicSlides = {
 };
 
 const AUDIO = /\.(wav|mp3|aac|m4a|flac|ogg|aiff?)$/i;
-const slidesOf = (p: Presentation | undefined): Slide[] => p?.sections.flatMap((s) => s.slides) ?? [];
-/** One slide that shows nothing: it is there for what it sets off. */
-const isTrigger = (p: Presentation | undefined): boolean => {
+export const slidesOf = (p: Presentation | undefined): Slide[] => p?.sections.flatMap((s) => s.slides) ?? [];
+/** Slides that show nothing. Where one does something, the deck is there for that alone: a trigger. */
+export const showsNothing = (p: Presentation | undefined): boolean => {
   const slides = slidesOf(p);
-  return slides.length === 1 && !slides[0]!.objects.length && !slides[0]!.backgroundMediaId;
+  return (
+    slides.length > 0 &&
+    !p?.backgroundMediaId &&
+    slides.every((s) => !s.objects.length && !s.backgroundMediaId)
+  );
 };
 
 /**
@@ -140,18 +144,17 @@ export function loopOffers(
     if (songBefore && songAfter) return;
     const part =
       songAfter || (!songBefore && (end < pl.items.length || countdownTo !== undefined)) ? 'before' : 'after';
-    const trigger = isTrigger(presentation(idOf(first)));
+    const trigger = showsNothing(presentation(idOf(first)));
     const take: PlaylistItem[] = trigger ? [] : [first];
     let i = start + 1;
     for (; i < end; i++) {
       const it = pl.items[i]!;
       if (it.kind === 'header' && !take.length) continue;
-      const deck = it.kind === 'presentation' && !isSong(it) && !isTrigger(presentation(idOf(it)));
+      const deck = it.kind === 'presentation' && !isSong(it) && !showsNothing(presentation(idOf(it)));
       if (!deck && !(it.kind === 'media' && !AUDIO.test(it.mediaId))) break;
       take.push(it);
     }
     if (!take.length) return;
-    const midi = trigger ? slidesOf(presentation(idOf(first)))[0]?.midi : undefined;
     out.push({
       part,
       take: take.map((it) => it.id),
@@ -162,7 +165,6 @@ export function loopOffers(
       ...(end < pl.items.length && pl.items.slice(i, end).some((it) => it.kind !== 'header')
         ? { carries: true as const }
         : {}),
-      ...(midi ? { midi } : {}),
     });
   });
   return out;

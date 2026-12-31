@@ -68,6 +68,7 @@ export const SETTINGS_KEYS = [
   'phones',
   'motion',
   'music',
+  'serviceParts',
 ] as const;
 
 /**
