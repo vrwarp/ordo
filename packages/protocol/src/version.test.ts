@@ -304,7 +304,7 @@ import { APP_VERSION } from './index.ts';
 // when it saves, and send the lights by its own rules.
 const RECORDED = {
   version: '0.48.0',
-  digest: 'c322126e8b316419650e43aba5821a0fc71e2904e2be7e8df42e600e0fdd952b',
+  digest: '304e43b254f66361a580a51accc9073ba3f364066636abc1bcd4b5567618c9ed',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

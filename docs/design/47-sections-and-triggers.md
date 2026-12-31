@@ -25,12 +25,12 @@ re-flow, a phone may not touch them, and a guest's deck comes without them. With
 
 The line is this:
 
-| In the deck: what the slide looks like, and how it moves                    | In the playlist: what happens in the room            |
-| --------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Objects, backgrounds, "no background here" (`Slide.clearBackground`)        | Lights                                               |
-| Transitions, builds, how long a slide stays                                 | Music started or faded                               |
-| A sound or video that is part of the slide                                  | Stage layout, stage timer, countdown                 |
-| Notes, labels, hot keys                                                     | Clearing what others left on the screens             |
+| In the deck: what the slide looks like, and how it moves             | In the playlist: what happens in the room |
+| -------------------------------------------------------------------- | ----------------------------------------- |
+| Objects, backgrounds, "no background here" (`Slide.clearBackground`) | Lights                                    |
+| Transitions, builds, how long a slide stays                          | Music started or faded                    |
+| A sound or video that is part of the slide                           | Stage layout, stage timer, countdown      |
+| Notes, labels, hot keys                                              | Clearing what others left on the screens  |
 
 `clearBackground` stays, as it says what is behind the words of this slide. A playlist reads a deck. A deck never knows a playlist.
 
@@ -48,11 +48,11 @@ One church's export shows what such slides are for: nine services, their songs a
 - **For songs that is the wrong place.** "Worship Set 1" and "Worship Set 2" are saved in the songs and go where the songs go. With the songs
   as they are in the export, seven of the nine services have a mismatch:
 
-| What goes wrong                          | Services | For example                                                             |
-| ---------------------------------------- | -------- | ----------------------------------------------------------------------- |
-| The macro of the other set               | 2        | The second set's layout and its 10 minutes start in the first set        |
-| No macro as a set begins                 | 3        | The music before the service is not stopped and no timer starts          |
-| The macro of the same set a second time  | 3        | The timer starts over                                                   |
+| What goes wrong                         | Services | For example                                                       |
+| --------------------------------------- | -------- | ----------------------------------------------------------------- |
+| The macro of the other set              | 2        | The second set's layout and its 10 minutes start in the first set |
+| No macro as a set begins                | 3        | The music before the service is not stopped and no timer starts   |
+| The macro of the same set a second time | 3        | The timer starts over                                             |
 
 (One service has two of these.) All of it is about a section, and is on a slide because ProPresenter has no other place.
 
@@ -81,14 +81,14 @@ A heading without a section is what it is today: a divider.
 
 ### The kinds
 
-| Kind              | ordo does by itself                               | The church sets once                 |
-| ----------------- | ------------------------------------------------- | ------------------------------------ |
-| **Pre-service**   | Counts down to the service's time                 | Lights, stage layout, music          |
-| **Worship**       | Fades the music out, dismisses the stage messages | Lights, stage layout, minutes        |
-| **Announcements** | Clears the background                             | Lights, stage layout                 |
-| **Sermon**        | Clears the background                             | Lights, stage layout, minutes        |
-| **Post-service**  |                                                   | Lights, stage layout, music          |
-| **Other**         |                                                   | Lights, stage layout, minutes        |
+| Kind              | ordo does by itself                               | The church sets once          |
+| ----------------- | ------------------------------------------------- | ----------------------------- |
+| **Pre-service**   | Counts down to the service's time                 | Lights, stage layout, music   |
+| **Worship**       | Fades the music out, dismisses the stage messages | Lights, stage layout, minutes |
+| **Announcements** | Clears the background                             | Lights, stage layout          |
+| **Sermon**        | Clears the background                             | Lights, stage layout, minutes |
+| **Post-service**  |                                                   | Lights, stage layout, music   |
+| **Other**         |                                                   | Lights, stage layout, minutes |
 
 - They are in **Settings > Sections**. A church can have several of one kind, such as "Worship" and "Response Worship", with their own names
   and minutes. The kind decides what ordo does by itself, and that is not a setting.
@@ -117,15 +117,15 @@ Two rules keep it the exception:
 A section begins with its heading and ends at the next one, as for the stage timer today (`group` in `stageTimers.ts`). "Entering" is going to
 any cue under a heading from one that is not under it, or going live there.
 
-| What happens                                         | What runs                                                                                    |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| A section is entered for the first time              | All of its trigger, also when it is entered in its middle                                    |
-| It is entered again, back or forward                 | Only what sets something: the stage layout, a preset that names a look. No step, no music     |
-| Moving inside it                                     | Nothing                                                                                      |
-| A section was jumped over on the way forward         | Nothing of it. A lighting step in it is offered (§5)                                         |
-| Every item of a section is skipped, or it is empty   | It is not entered. Its lighting step is offered too                                          |
-| The booth reconnects or is reloaded                  | Nothing                                                                                      |
-| Going live again                                     | Everything is new: nothing has run                                                           |
+| What happens                                       | What runs                                                                                 |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| A section is entered for the first time            | All of its trigger, also when it is entered in its middle                                 |
+| It is entered again, back or forward               | Only what sets something: the stage layout, a preset that names a look. No step, no music |
+| Moving inside it                                   | Nothing                                                                                   |
+| A section was jumped over on the way forward       | Nothing of it. A lighting step in it is offered (§5)                                      |
+| Every item of a section is skipped, or it is empty | It is not entered. Its lighting step is offered too                                       |
+| The booth reconnects or is reloaded                | Nothing                                                                                   |
+| Going live again                                   | Everything is new: nothing has run                                                        |
 
 **Order.** The section's trigger comes first, then the item's. The narrower one wins where they touch the same thing. A background the first slide brings is
 shown: "clears the background" is about what ran before.
@@ -191,15 +191,15 @@ trigger?: { title: string; actions: TriggerAction[] };
 
 ### What goes
 
-| Dropped                                                       | In its place                                           |
-| ------------------------------------------------------------- | ------------------------------------------------------ |
-| `Slide.midi`, `Slide.midiCues`, `Slide.onShow`                | Nothing on the slide; the section's or item's trigger  |
-| `Section.midi` (a verse or chorus of a song)                  | Nothing                                                |
-| `Media.midi` (lights that come with a background)             | Nothing                                                |
-| `midi` and `onShow` on playlist items, `midi` on loops        | `trigger` on the item                                  |
-| The `action` item                                             | The `trigger` item                                     |
-| `StageTimerSpec.startSlideId` (a timer that waits for a slide) | The timer starts with its item or section             |
-| Cue fields `midiCues`, `sectionMidi`, `backgroundMidi`, `music` | The trigger, run by the reducer                      |
+| Dropped                                                         | In its place                                          |
+| --------------------------------------------------------------- | ----------------------------------------------------- |
+| `Slide.midi`, `Slide.midiCues`, `Slide.onShow`                  | Nothing on the slide; the section's or item's trigger |
+| `Section.midi` (a verse or chorus of a song)                    | Nothing                                               |
+| `Media.midi` (lights that come with a background)               | Nothing                                               |
+| `midi` and `onShow` on playlist items, `midi` on loops          | `trigger` on the item                                 |
+| The `action` item                                               | The `trigger` item                                    |
+| `StageTimerSpec.startSlideId` (a timer that waits for a slide)  | The timer starts with its item or section             |
+| Cue fields `midiCues`, `sectionMidi`, `backgroundMidi`, `music` | The trigger, run by the reducer                       |
 
 With them go the Lighting and Music panels of the slide editor, the lights in the song words editor, in Library > Media and in the background picker, the tags on
 slides, and the rules that keep all this through a split, a re-flow, a merge or a paste.

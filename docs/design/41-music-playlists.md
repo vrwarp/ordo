@@ -96,4 +96,3 @@ A section starts or fades music, or a custom trigger, or an item as it starts (d
 - A phone does not change it, and a deck from a guest cannot have it.
 
 ## 8. Left for later
-

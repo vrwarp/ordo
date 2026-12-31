@@ -23,7 +23,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
 | `arrangements`                                              | `Arrangement[]`                                                                                                                                            |
 | Playlists referencing `.pro` by UUID                        | `Playlist` items referencing imported presentations                                                                                                        |
 | Builds, transitions per slide, timers, looks, audio routing | Skipped, logged                                                                                                                                            |
-| Macros a slide fires, MIDI commands on a slide              | Sections or triggers of the playlist, `clearBackground`, the item's `countdownTimer` and `stageTimer` ("Configuration" below); the rest logged              |
+| Macros a slide fires, MIDI commands on a slide              | Sections or triggers of the playlist, `clearBackground`, the item's `countdownTimer` and `stageTimer` ("Configuration" below); the rest logged             |
 
 - **Music** (`pro7-music.ts`, hub `pro7Music.ts`): the audio playlists, and the loops before and after a service, are in
   [design/41](41-music-playlists.md) §6.

@@ -68,8 +68,6 @@ const full: Slide = {
   objects: [deco, lyric],
   lyricObjectId: 'lyr',
   notes: 'Watch the band',
-  midi: { kind: 'note', channel: 1, note: 60 } as never,
-  midiCues: [{ id: 'c', kind: 'note' }] as never,
   bottomThirdText: 'Strap',
   audio: { mediaId: 'snd' } as never,
   prerender: { why: ['chosen'], live: [] },
@@ -123,8 +121,6 @@ describe('Split reveal into slides', () => {
     });
     expect(steps[0]!.pptx?.digest).toBe('d'.repeat(64));
     for (const s of steps.slice(1)) {
-      expect(s.midi).toBeUndefined();
-      expect(s.midiCues).toBeUndefined();
       expect(s.bottomThirdText).toBeUndefined();
       expect(s.audio).toBeUndefined();
       expect(s.prerender).toBeUndefined();
@@ -305,9 +301,6 @@ describe('Re-flow lyrics', () => {
         scripture: { ref: {}, text: 't', fetchedAt: 'x', provider: 'p' } as unknown as Slide['scripture'],
       },
       audio: { audio: {} as Slide['audio'] },
-      midiCues: { midiCues: [{}] as unknown as Slide['midiCues'] },
-      midi: { midi: {} as Slide['midi'] },
-      onShow: { onShow: { music: { fade: true } } },
       prerender: { prerender: {} as Slide['prerender'] },
       draw: { draw: 'live' },
       cut: { cut: ['line'] },

@@ -275,11 +275,9 @@ describe('the domain slide split (splitSlidePieces)', () => {
     expect(bold(lyricOf(slidesOf(a)[1]!))).toEqual(['sweet']);
   });
 
-  it('keeps the MIDI cues, the Bottom-Third Stream text and the slide’s own sound on the first piece only', () => {
+  it('keeps the Bottom-Third Stream text and the slide’s own sound on the first piece only', () => {
     const cued = {
       ...slide({}, `${LYRIC}\nThat saved a wretch like me`),
-      midiCues: [{ id: 'm1', channel: 1, type: 'noteOn', number: 40, value: 127 }],
-      midi: { kind: 'preset', presetId: 'lights-full' },
       bottomThirdText: 'Amazing grace',
       audio: { mediaId: 'snd1', start: 'auto' },
     } as Slide;
@@ -290,14 +288,10 @@ describe('the domain slide split (splitSlidePieces)', () => {
       splitSlide(song(cued), 's1', 1),
     ]) {
       const [a, ...rest] = slidesOf(out).filter((s) => s.id !== 's2');
-      expect(a!.midiCues).toHaveLength(1);
-      expect(a!.midi).toEqual({ kind: 'preset', presetId: 'lights-full' });
       expect(a!.bottomThirdText).toBe('Amazing grace');
       expect(a!.audio?.mediaId).toBe('snd1');
       expect(rest.length).toBeGreaterThan(0);
       for (const b of rest) {
-        expect(b.midiCues).toBeUndefined();
-        expect(b.midi).toBeUndefined();
         expect(b.bottomThirdText).toBeUndefined();
         expect(b.audio).toBeUndefined();
         // What a copy keeps: the slide's other objects and its notes.
