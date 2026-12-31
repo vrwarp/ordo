@@ -7,6 +7,7 @@ import type { LinkTraceSnapshot, RingSnapshot } from './picture-contract.ts';
 import {
   adoptFrame,
   closeWithShow,
+  initShowControlChannel,
   installPairBar,
   installShowBar,
   installShowLinks,
@@ -196,12 +197,16 @@ window.addEventListener(
   },
   true,
 );
+if (show && outputId && !pairId) {
+  initShowControlChannel(outputId);
+  closeWithShow(outputId, q.get('who') ?? '');
+}
 const followLink = show !== undefined && !pairId ? installShowLinks(canvas) : undefined;
 let touchStart: { id: number; x: number; y: number } | undefined;
 window.addEventListener('pointerdown', (e) => {
   host.onGesture();
   if (show !== undefined) {
-    if ((e.target as Element | null)?.closest?.('.show-bar')) return;
+    if ((e.target as Element | null)?.closest?.('.show-bar, .fs-prompt')) return;
     if (e.pointerType === 'touch') {
       touchStart = { id: e.pointerId, x: e.clientX, y: e.clientY };
       return;
@@ -238,7 +243,6 @@ window.addEventListener('pointercancel', (e) => {
 });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 
-if (show && outputId && !pairId) closeWithShow(outputId, q.get('who') ?? '');
 if (framed) installShowBar();
 if (pairId) {
   document.documentElement.setAttribute('data-pair-presenting', '');
@@ -255,11 +259,16 @@ if (pairId) {
     },
   );
 }
-if (show === undefined)
+const manualWindow =
+  typeof (window as unknown as { getScreenDetails?: unknown }).getScreenDetails !== 'function';
+const fsLabel = manualWindow
+  ? 'Move this window to your external display, then tap here for full screen'
+  : undefined;
+if (show === undefined || (show === 'other' && !framed && !pairId && manualWindow))
   fullScreenPrompt(() => {
     void goFullscreen();
     host.onGesture();
-  });
+  }, fsLabel);
 else if (!framed) {
   const sync = () => document.body.classList.toggle('not-fullscreen', !document.fullscreenElement);
   document.addEventListener('fullscreenchange', sync);

@@ -514,7 +514,7 @@ export class CoreClient extends Emitter<CoreClientEvents> {
       /* ignore */
     }
     let bcastEp: BusEndpoint | undefined;
-    if (typeof BroadcastChannel !== 'undefined' && !appEnv().domain) {
+    if (typeof BroadcastChannel !== 'undefined' && (!appEnv().domain || k.origin === location.origin)) {
       try {
         bcastEp = broadcastEndpoint(`ordo-bus-${outputId}`);
       } catch {

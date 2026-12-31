@@ -1,9 +1,14 @@
 /* Live. */
 /* ---- operator view ---- */
 .op {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
+  display: flex;
+  flex-direction: column;
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.op > .op-main-split {
+  flex: 1 1 0;
   min-height: 0;
 }
 /* Everything pressed during a service is at least 36 px high (prd/02 usability), small buttons included. */

@@ -1,7 +1,8 @@
 import { DEMO, isLocalTransport } from '@ordo/client';
-import type { Presentation } from '@ordo/domain';
+import { newId, type Presentation } from '@ordo/domain';
 import { choiceDialog, confirmDialog } from '../components/Confirm.tsx';
 import type { MenuItem } from '../components/Menu.tsx';
+import { capabilities, isManualWindowBrowser } from '../lib/capabilities.ts';
 import { useGuestMode } from './guest/guestMode.ts';
 import { chooseTv, presentOnTv, tvOffered } from '../services/castShow.ts';
 import { controller } from '../services/controller.ts';
@@ -22,6 +23,9 @@ import { toast } from '../state/toasts.ts';
 import { useUnsaved } from '../state/unsaved.ts';
 import { ask } from './dialogs.ts';
 import { presentHash } from './route.ts';
+
+export const STANDALONE_DECK_NOTICE =
+  'Open ordo in Safari (the web app, not the Home Screen app) to present on an external display.';
 
 /** A deck of Guest Decks is not on the hub, where the TV gets it. */
 export const castOffered = (): boolean => tvOffered() && !useGuestMode.getState().active;
@@ -52,6 +56,7 @@ export function presentItems(
     (where: ShowWhere, repeat = false) =>
     () =>
       void begin(id, slideId, where, repeat);
+  const caps = capabilities();
   const otherWays: MenuItem[] = [
     ...(onPractice ? [{ label: 'Practice', onSelect: () => onPractice(id) }] : []),
     // By itself, over and over, until it is ended: for a screen in the lobby (design/37 §5). For this one show.
@@ -61,7 +66,9 @@ export function presentItems(
   return [
     { label: 'Present on this screen', onSelect: to('here') },
     { label: 'Present on the other screen', onSelect: to('other') },
-    { label: 'Present in a window for a video call', onSelect: to('window') },
+    ...(!caps.coarsePointer
+      ? [{ label: 'Present in a window for a video call', onSelect: to('window') }]
+      : []),
     ...(castOffered() ? [{ label: 'Present on a TV (Google Cast)…', onSelect: to('tv') }] : []),
     ...(onPair
       ? [
@@ -165,8 +172,36 @@ async function begin(
 ): Promise<void> {
   const ctl = controller();
   if (!ctl) return;
+  const caps = capabilities();
+  const manualOther = where === 'other' && isManualWindowBrowser(caps);
+  if (manualOther && caps.standalone) {
+    toast(STANDALONE_DECK_NOTICE, 'warn', 8000);
+    return;
+  }
   // At once, while the browser still takes it as the click's.
   if (where === 'here') fillScreen();
+  let preopened: { id: string; win: Window } | undefined;
+  if (manualOther) {
+    // Open synchronously inside the click gesture so Safari's pop-up blocker never blocks after async save waits.
+    const showId = `show-${newId()}`;
+    const win = window.open('about:blank', `ordo-out-${showId}`);
+    if (!win) {
+      toast(
+        'The browser blocked the window for the slides. Allow pop-ups for this page and try again.',
+        'error',
+        10_000,
+      );
+      return;
+    }
+    preopened = { id: showId, win };
+  }
+  const closePreopened = () => {
+    try {
+      preopened?.win.close();
+    } catch {
+      /* ignore */
+    }
+  };
   if (where === 'tv') {
     if (hubAway()) {
       notOnTv();
@@ -186,6 +221,7 @@ async function begin(
   const saved = !unsaved || (!hubAway() && (await savedInTime(unsaved.save())));
   if (saved === false && !hubAway()) {
     leaveScreen();
+    closePreopened();
     return;
   }
   if (saved === 'silent' || hubAway()) {
@@ -199,7 +235,10 @@ async function begin(
     if (!page || lacks.length) {
       const left = where === 'here' && !screenFilled();
       leaveScreen();
-      if (left || !(await goesOn(page, lacks))) return;
+      if (left || !(await goesOn(page, lacks))) {
+        closePreopened();
+        return;
+      }
       if (where === 'here') fillScreen();
     }
   }
@@ -209,15 +248,16 @@ async function begin(
     if (presentOnTv(ctl, id, slideId, repeat)) location.hash = presentHash(id);
     return;
   }
-  const screens = where === 'other' ? await showScreens() : undefined;
-  if (where === 'other' && (screens?.length ?? 0) < 2) {
+  const screens = where === 'other' && !manualOther ? await showScreens() : undefined;
+  if (where === 'other' && !manualOther && (screens?.length ?? 0) < 2) {
     toast(
       'No second screen was found. Connect one and allow this page to use it, or present on this screen.',
       'warn',
     );
     return;
   }
-  if (!present(ctl, id, slideId, where, screens, repeat, draft)) {
+  if (!present(ctl, id, slideId, where, screens, repeat, draft, preopened)) {
+    closePreopened();
     toast(
       'The browser blocked the window for the slides. Allow pop-ups for this page and try again.',
       'error',

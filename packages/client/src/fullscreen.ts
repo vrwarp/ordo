@@ -17,11 +17,11 @@ const PROMPT_MS = 8000;
  * window is not full screen. The button leaves the picture after a few seconds and comes back when the pointer
  * moves; a window opened small has none.
  */
-export function fullScreenPrompt(enter: () => void): void {
+export function fullScreenPrompt(enter: () => void, label = 'Enter full screen'): void {
   const button = document.createElement('button');
   button.className = 'fs-prompt';
   button.type = 'button';
-  button.textContent = 'Enter full screen';
+  button.textContent = label;
   button.addEventListener('click', (e) => {
     e.stopPropagation();
     enter();

@@ -1,6 +1,7 @@
 import { apiRoom, appEnv, LocalWindowTracker, originOf, roleUrl } from '@ordo/client';
 import type { Output } from '@ordo/domain';
 import { create } from 'zustand';
+import { capabilities, isSingleScreenBooth } from '../lib/capabilities.ts';
 import {
   type Placement,
   placementUpdates,
@@ -25,6 +26,11 @@ type WindowWithScreens = Window & {
   getScreenDetails?: () => Promise<{ screens: ScreenDetailed[] }>;
 };
 
+/** The single audience output a single-screen Booth (e.g. iPad) launches: the first enabled non-stage output. */
+export function primaryAudienceOutput(outputs: readonly Output[]): Output | undefined {
+  return outputs.find((o) => o.enabled && o.kind !== 'stage');
+}
+
 const SIMULATED_KEY = 'ordo.simulatedWindows';
 function readSimulated(): boolean {
   try {
@@ -44,6 +50,9 @@ export type LaunchStore = {
   permission?: 'granted' | 'denied' | 'unsupported';
   simulated: boolean;
   setSimulated: (sim: boolean) => void;
+  /** Dismissible guidance banner shown after launching an audience tab on a manual-window browser. */
+  manualBanner: boolean;
+  dismissManualBanner: () => void;
 };
 
 export const useLaunch = create<LaunchStore>((set) => ({
@@ -60,6 +69,8 @@ export const useLaunch = create<LaunchStore>((set) => ({
     }
     set({ simulated: sim });
   },
+  manualBanner: false,
+  dismissManualBanner: () => set({ manualBanner: false }),
 }));
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -245,6 +256,18 @@ export class OutputWindows {
     );
   }
 
+  private currentScreenInfo(): ScreenInfo {
+    const s = window.screen as Screen & { availLeft?: number; availTop?: number };
+    return {
+      label: 'This screen',
+      left: s.availLeft ?? 0,
+      top: s.availTop ?? 0,
+      width: s.width,
+      height: s.height,
+      isPrimary: true,
+    };
+  }
+
   private async openAll(keep: boolean): Promise<void> {
     const isSim = useLaunch.getState().simulated;
     // An edit-profile device (an iPad) has no screens to put outputs on, unless simulating windows.
@@ -262,6 +285,32 @@ export class OutputWindows {
         if (lib.loaded) toast('No screens yet. Add one in Settings → Screens.', 'warn');
         else if (lib.attempted) toast(LAUNCH_UNLOADED_TEXT, 'warn');
         else toast(LAUNCH_LOADING_TEXT, 'info');
+        return;
+      }
+      const singleScreen = isSingleScreenBooth(capabilities()) && !isSim;
+      if (singleScreen) {
+        const primary = primaryAudienceOutput(outputs);
+        if (!primary) {
+          toast(LAUNCH_ALL_OFF_TEXT, 'warn');
+          return;
+        }
+        // Keep window.open synchronous inside the click gesture (Safari's pop-up blocker rejects async delays).
+        // If another computer holds the screen, confirmDialog's click provides a fresh user gesture.
+        if (keep && !(await this.mayTakeOver([primary]))) return;
+        const here = this.currentScreenInfo();
+        let opened = 0;
+        let kept = 0;
+        if (keep && this.focusOpen(primary)) kept = 1;
+        else if (this.openOne(primary, here, 0, true)) opened = 1;
+        useLaunch.setState({
+          unmatched: [],
+          screens: [here],
+          permission: 'unsupported',
+          ...(opened ? { manualBanner: true } : {}),
+        });
+        log('info', `single-screen launch: ${opened} opened, ${kept} already open (${primary.name})`);
+        if (opened || kept) markLaunched(true);
+        if (kept === 1) toast('The screen is already open.', 'info');
         return;
       }
       if (keep) await this.takeBack();
@@ -306,6 +355,11 @@ export class OutputWindows {
    */
   async relaunch(): Promise<void> {
     if (useLaunch.getState().busy) return;
+    if (isSingleScreenBooth(capabilities()) && !useLaunch.getState().simulated) {
+      this.closeAll();
+      await this.openAll(false);
+      return;
+    }
     // Off the click's own dispatch: opening and closing probe windows (reacquire) inside the input event
     // can leave Chromium's input pipeline waiting (an automated click never completes). Still within the
     // gesture's transient activation, so window.open keeps working.
@@ -337,6 +391,10 @@ export class OutputWindows {
 
   /** Enabled outputs this page holds no WindowProxy for. */
   missing(): Output[] {
+    if (isSingleScreenBooth(capabilities()) && !useLaunch.getState().simulated) {
+      const primary = primaryAudienceOutput(settings().outputs);
+      return primary?.token && !this.windows.has(primary.id) ? [primary] : [];
+    }
     return settings().outputs.filter((o) => o.enabled && !!o.token && !this.windows.has(o.id));
   }
 
@@ -359,7 +417,7 @@ export class OutputWindows {
   }
 
   /** Open one output's window, or bring it to the front when it is open already. */
-  openOne(o: Output, screen: ScreenInfo, index = 0): Window | null {
+  openOne(o: Output, screen: ScreenInfo, index = 0, manualTab = false): Window | null {
     const held = this.focusOpen(o);
     if (held) return held;
     this.ensureBroadcastRelays();
@@ -369,8 +427,12 @@ export class OutputWindows {
       return null;
     }
     const isSim = useLaunch.getState().simulated;
-    const feats = isSim ? simulatedWindowFeatures(index, screen) : windowFeatures(screen);
-    const w = window.open(url, windowName(o.id), feats);
+    const feats = manualTab
+      ? undefined
+      : isSim
+        ? simulatedWindowFeatures(index, screen)
+        : windowFeatures(screen);
+    const w = feats ? window.open(url, windowName(o.id), feats) : window.open(url, windowName(o.id));
     if (!w) {
       toast(`The browser blocked the window for ${o.name}. Allow pop-ups for this site.`, 'error', 10000);
       return null;
@@ -380,7 +442,7 @@ export class OutputWindows {
     this.ctl.core.attachWindow(o.id, w, originOf(url));
     try {
       w.focus();
-      if (!isSim) {
+      if (!isSim && !manualTab) {
         w.document?.documentElement?.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => undefined);
         w.addEventListener('load', () => {
           try {

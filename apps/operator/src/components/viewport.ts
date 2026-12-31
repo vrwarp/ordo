@@ -13,16 +13,19 @@ export function useViewportHeight(on = true): void {
     const s = document.documentElement.style;
     const set = () => {
       const zoomed = vv.scale > 1.01;
-      s.setProperty('--ph-h', `${Math.round(vv.height * vv.scale)}px`);
+      const h = zoomed ? vv.height * vv.scale : Math.min(vv.height, window.innerHeight);
+      s.setProperty('--ph-h', `${Math.round(h)}px`);
       s.setProperty('--ph-top', `${zoomed ? 0 : Math.round(vv.offsetTop)}px`);
     };
     users++;
     set();
     vv.addEventListener('resize', set);
     vv.addEventListener('scroll', set);
+    window.addEventListener('resize', set);
     return () => {
       vv.removeEventListener('resize', set);
       vv.removeEventListener('scroll', set);
+      window.removeEventListener('resize', set);
       if (--users > 0) return;
       s.removeProperty('--ph-h');
       s.removeProperty('--ph-top');
@@ -38,18 +41,23 @@ export function useKeyboardUp(): boolean {
     const vv = window.visualViewport;
     if (!vv) return;
     const see = () => {
-      if (Math.abs(vv.width - most.current.w) > 1) most.current = { w: vv.width, h: window.innerHeight };
-      most.current.h = Math.max(most.current.h, vv.height);
+      const curH = Math.min(vv.height, window.innerHeight);
+      if (Math.abs(vv.width - most.current.w) > 1) most.current = { w: vv.width, h: curH };
+      most.current.h = Math.max(most.current.h, curH);
       const el = document.activeElement;
       const typing = el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement;
-      setUp(typing && most.current.h - vv.height > 150);
+      setUp(typing && most.current.h - curH > 150);
     };
     see();
     vv.addEventListener('resize', see);
+    window.addEventListener('resize', see);
     document.addEventListener('focusin', see);
+    document.addEventListener('focusout', see);
     return () => {
       vv.removeEventListener('resize', see);
+      window.removeEventListener('resize', see);
       document.removeEventListener('focusin', see);
+      document.removeEventListener('focusout', see);
     };
   }, []);
   return up;
