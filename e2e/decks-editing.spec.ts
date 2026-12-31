@@ -90,14 +90,17 @@ async function press(page: Page, x: number, y: number, n = 1): Promise<void> {
 }
 /** How many values of two pictures differ. */
 const differ = (a: Uint8Array, b: Uint8Array) => a.filter((v, i) => Math.abs(v - b[i]!) > 8).length;
-/** A picture of a slide that has faded in: two in a row are one, and it is not black. */
+/**
+ * A picture of a white slide that has faded in: two in a row are one, and white is white. Two in a row alone may be the
+ * same step of the fade, when the window drew nothing between them.
+ */
 async function fadedIn(picture: () => Promise<Uint8Array>): Promise<Uint8Array> {
   let now = await picture();
   await expect
     .poll(async () => {
       const last = now;
       now = await picture();
-      return now.some((v, i) => i % 4 < 3 && v > 200) && now.every((v, i) => v === last[i]);
+      return now.some((v, i) => i % 4 < 3 && v === 255) && now.every((v, i) => v === last[i]);
     })
     .toBe(true);
   return now;

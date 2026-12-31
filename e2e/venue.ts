@@ -423,15 +423,19 @@ export async function withCamera(context: BrowserContext): Promise<void> {
     canvas.height = 720;
     const c = canvas.getContext('2d')!;
     let picture: ImageBitmap | undefined;
-    setInterval(() => {
+    // Drawn when what it sees changes, and once a second: the stream keeps every picture that was drawn, in order, and
+    // on a busy computer one drawn ten times a second is seen half a minute late. A real camera leaves pictures out.
+    const see = () => {
       c.fillStyle = '#777';
       c.fillRect(0, 0, 1280, 720);
       if (picture) c.drawImage(picture, 320, 40, 640, 640);
-    }, 100);
+    };
+    setInterval(see, 1000);
     Object.assign(window, {
       __camera: async (b64: string) => {
         const bytes = Uint8Array.from(atob(b64), (x) => x.charCodeAt(0));
         picture = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+        see();
       },
     });
     // The microphone: a hiss, and what `inOneRoom` lets it hear of the other computer.
