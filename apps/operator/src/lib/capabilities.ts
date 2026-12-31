@@ -141,9 +141,12 @@ export function canOptInBooth(
   return !(caps.windowManagement || caps.hid) && !caps.phoneTouch && !smallScreen(screen);
 }
 
-/** Whether a Booth on this device can drive only a single local audience display manually (no Window Management). */
-export function isSingleScreenBooth(caps: Capabilities): boolean {
-  return !caps.windowManagement;
+/** Whether a Booth on this device is an opted-in single-screen manual-window Booth (no Window Management or WebHID). */
+export function isSingleScreenBooth(
+  caps: Capabilities,
+  boothOptIn = useCapabilities.getState().boothOptIn,
+): boolean {
+  return !caps.windowManagement && !caps.hid && boothOptIn;
 }
 
 export const BOOTH_OPT_IN_KEY = 'ordo.boothMode';
@@ -231,7 +234,7 @@ export function useProfile(role: 'operate' | 'edit' | null | undefined): Profile
 }
 
 export function useSingleScreenBooth(): boolean {
-  return useCapabilities((s) => isSingleScreenBooth(s.caps));
+  return useCapabilities((s) => isSingleScreenBooth(s.caps, s.boothOptIn));
 }
 
 export function useManualWindowBrowser(): boolean {

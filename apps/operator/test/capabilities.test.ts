@@ -634,22 +634,23 @@ describe('iPad & manual-window presentation and single-screen Booth opt-in', () 
     expect(profileFor(ipadPwa, 'operate', null, true)).toBe('edit');
     expect(profileFor(phone, 'operate', null, true)).toBe('edit');
 
-    expect(isSingleScreenBooth(ipadWeb)).toBe(true);
-    expect(isSingleScreenBooth(detectCapabilities(chromeDesktop))).toBe(false);
+    expect(isSingleScreenBooth(ipadWeb, true)).toBe(true);
+    expect(isSingleScreenBooth(ipadWeb, false)).toBe(false);
+    expect(isSingleScreenBooth(detectCapabilities(chromeDesktop), true)).toBe(false);
   });
 
-  it('hides Stream Deck and MIDI settings pages when browser lacks WebHID / Web MIDI', () => {
+  it('hides Stream Deck and MIDI settings pages when browser lacks WebHID / Web MIDI in opted-in Booth mode', () => {
     const ipadWeb = detectCapabilities(ipadBrowser);
     const chrome = detectCapabilities(chromeDesktop);
 
-    const ipadKeys = settingsPages('full', undefined, ipadWeb).map(([k]) => k);
+    const ipadKeys = settingsPages('full', undefined, ipadWeb, true).map(([k]) => k);
     expect(ipadKeys).toContain('outputs');
     expect(ipadKeys).toContain('audio');
     expect(ipadKeys).toContain('keys');
     expect(ipadKeys).not.toContain('streamdeck');
     expect(ipadKeys).not.toContain('midi');
 
-    const chromeKeys = settingsPages('full', undefined, chrome).map(([k]) => k);
+    const chromeKeys = settingsPages('full', undefined, chrome, false).map(([k]) => k);
     expect(chromeKeys).toContain('streamdeck');
     expect(chromeKeys).toContain('midi');
   });

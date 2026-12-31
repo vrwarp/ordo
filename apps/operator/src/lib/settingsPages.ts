@@ -1,6 +1,12 @@
 import type { AuthMeRes } from '@ordo/protocol';
 import type { IconName } from '../components/Icons.tsx';
-import { type Capabilities, capabilities, type Profile } from './capabilities.ts';
+import {
+  type Capabilities,
+  capabilities,
+  isSingleScreenBooth,
+  type Profile,
+  useCapabilities,
+} from './capabilities.ts';
 import { EDIT_PROFILE_SETTINGS } from './route.ts';
 
 /** The settings pages in the order of the side list: route key, name, icon (the side list and ⌘K read it). */
@@ -33,13 +39,15 @@ export const ADMIN_PAGES: readonly string[] = ['people', 'teams', 'access', 'bac
 export function settingsPages(
   profile: Profile,
   me: Pick<AuthMeRes, 'accounts' | 'person'> | undefined,
-  caps: Pick<Capabilities, 'hid' | 'midi'> = capabilities(),
+  caps: Pick<Capabilities, 'hid' | 'midi' | 'windowManagement'> = capabilities(),
+  boothOptIn = useCapabilities.getState().boothOptIn,
 ): readonly [string, string, IconName][] {
+  const trimHardware = isSingleScreenBooth(caps as Capabilities, boothOptIn);
   return SETTINGS_PAGES.filter(
     ([k]) =>
       (profile !== 'edit' || EDIT_PROFILE_SETTINGS.includes(k)) &&
-      (k !== 'streamdeck' || caps.hid) &&
-      (k !== 'midi' || caps.midi) &&
+      (!trimHardware || k !== 'streamdeck' || caps.hid) &&
+      (!trimHardware || k !== 'midi' || caps.midi) &&
       (me?.accounts ? me.person?.admin || !ADMIN_PAGES.includes(k) : !ACCOUNT_PAGES.includes(k)),
   );
 }
