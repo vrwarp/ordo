@@ -85,7 +85,7 @@ test('W18 Practise with the slides; W15 try it lower; W16 another order', async 
 
   await step('W15.1 W15.2', 'Grace sets A for everyone, and all have it within two seconds', async () => {
     await leah.locator('.key').click();
-    await leah.getByRole('button', { name: /^2: read C/ }).click();
+    await leah.getByRole('button', { name: 'Capo 2 (C)' }).click();
     await leah.getByRole('button', { name: 'Close' }).click();
     await expect(keyOn(leah)).toContainText('Capo 2');
     await ivy.getByRole('button', { name: 'My chart' }).click();
