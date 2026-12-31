@@ -1,4 +1,5 @@
 # The steps and failures of prd/15 that no browser test does: id | why
+W11.4|Taken out again: "I know this" went from the band's page on 2026-12-30
 W12.g|Later: a web app's microphone and sound are not reliable enough
 W12.h|Later: it needs a licence for the recordings
 W12.i|Not in ordo: another service has the mixes
