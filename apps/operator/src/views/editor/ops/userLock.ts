@@ -56,7 +56,7 @@ export function fixedBackground(
 }
 
 type LockTools = Pick<EditorTools018, 'objectLock'>;
-type Member = Pick<SlideObject, 'id' | 'lock' | 'origin'>;
+type Member = Pick<SlideObject, 'id' | 'type' | 'lock' | 'origin'>;
 
 /**
  * An object copy as stored (item 2, "Copies", owner Q1): Copy, Paste and Duplicate of objects (not of slides) drop the
@@ -400,12 +400,18 @@ export function fillableFrame(o: SlideObject, tools: LockTools = tools018Of()): 
 }
 
 /**
- * The imported backgrounds of a slide that are locked (role 'bg' with an effective lock), bottom first: what "Unlock
- * background" frees (item 1). Empty with OBJECT_LOCK_ON off.
+ * The imported background pictures of a slide that are locked (role 'bg' with an effective lock), bottom first: what
+ * "Unlock background" frees (item 1). A plain colour or gradient is not one: resized, it would only leave black around
+ * it, and its colour is set in the Background section. Empty with OBJECT_LOCK_ON off.
  */
 export function lockedBackgroundIds(objects: readonly Member[], tools: LockTools = tools018Of()): string[] {
   if (!tools.objectLock) return [];
-  return objects.filter((o) => o.origin?.role === 'bg' && userLockOf(o, tools)).map((o) => o.id);
+  return objects
+    .filter((o) => {
+      const lock = o.origin?.role === 'bg' ? userLockOf(o, tools) : undefined;
+      return !!lock && !(lock === 'all' && o.type === 'shape');
+    })
+    .map((o) => o.id);
 }
 
 /** A padlock badge on the canvas (item 2, "Padlock badge"): where it sits (slide px) and what a click on it frees. */
@@ -423,18 +429,18 @@ export interface LockBadge {
 /**
  * The badges of a slide's user-locked objects, in z order: one per locked object at its top-left corner as drawn, and
  * one for all its locked imported backgrounds together (a full-bleed frame pair or a white rect with its picture is
- * one background). A fixed background (`fixedBackground`, BG_FIXED_ON) has none: it is not a hit target (item 1), so a
+ * one background); a colour alone has none, as nothing unlocks it. A fixed background (`fixedBackground`, BG_FIXED_ON) has none: it is not a hit target (item 1), so a
  * press anywhere on it, its top-left corner included, is a press on empty space (a click clears, a drag box-selects),
  * and nothing is drawn over its corner; it is unlocked through "Unlock background" in the empty-canvas menu and the
  * Background section. Empty with OBJECT_LOCK_ON off.
  */
 export function lockBadges(
-  objects: readonly Pick<SlideObject, 'id' | 'lock' | 'origin' | 'box'>[],
+  objects: readonly Pick<SlideObject, 'id' | 'type' | 'lock' | 'origin' | 'box'>[],
   tools: Pick<EditorTools018, 'objectLock' | 'bgFixed'> = tools018Of(),
 ): LockBadge[] {
   if (!tools.objectLock) return [];
   const out: LockBadge[] = [];
-  let bg = false;
+  let bg = !lockedBackgroundIds(objects, tools).length;
   for (const o of objects) {
     const lock = userLockOf(o, tools);
     if (!lock || fixedBackground(o, tools)) continue;

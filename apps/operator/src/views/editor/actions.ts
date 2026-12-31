@@ -94,6 +94,7 @@ export {
   findAndReplace,
   setSlideHidden,
   replaceBackgroundWith,
+  colorSlideBackground,
   removeSlideBackground,
   putCountdownOn,
   removeCountdownFrom,
