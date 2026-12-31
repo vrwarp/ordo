@@ -149,10 +149,12 @@ describe('the loop’s music', () => {
 });
 
 describe('what else counts by the loop', () => {
-  it('a deck without a background does not show the one before it', () => {
+  it('a deck without a background shows that of the deck before it, as between items', () => {
     const s = run(live(), go(1, 1000));
     expect(s.layers.background.content?.mediaId).toBe('bg');
-    expect(run(s, go(4, 2000)).layers.background.content).toBeNull();
+    expect(run(s, go(4, 2000)).layers.background).toBe(s.layers.background);
+    // Started there, nothing runs.
+    expect(run(live(), go(4, 1000)).layers.background.content).toBeNull();
   });
   it('the countdown runs through and leaves with the loop', () => {
     let s = run(live(), go(2, 1000));
