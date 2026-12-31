@@ -52,13 +52,15 @@ test.describe('iPad presentation support for Booth and Decks', () => {
       await boothSection.getByLabel('Use this device as a booth').click();
       await expect(page.getByRole('link', { name: 'Live' })).toBeVisible({ timeout: 15_000 });
 
-      // 4. Verify trimmed hardware settings: Stream Deck & MIDI hidden; Audio hides speaker pickers; Screens simplified.
+      // 4. Verify trimmed hardware settings: Stream Deck hidden (no WebHID); on WebKit/Safari, MIDI & audio sink pickers also hidden; Screens simplified.
       await expect(page.getByRole('link', { name: 'Stream Deck' })).toHaveCount(0);
-      await expect(page.getByRole('link', { name: 'MIDI' })).toHaveCount(0);
+      if (test.info().project.name.startsWith('webkit-')) {
+        await expect(page.getByRole('link', { name: 'MIDI' })).toHaveCount(0);
 
-      await page.goto(`${url}#/settings/audio`);
-      await expect(page.locator('[data-audio-system-only]')).toBeVisible({ timeout: 10_000 });
-      await expect(page.getByRole('button', { name: 'Show device names…' })).toHaveCount(0);
+        await page.goto(`${url}#/settings/audio`);
+        await expect(page.locator('[data-audio-system-only]')).toBeVisible({ timeout: 10_000 });
+        await expect(page.getByRole('button', { name: 'Show device names…' })).toHaveCount(0);
+      }
 
       await page.goto(`${url}#/settings/outputs`);
       await expect(page.locator('[data-single-screen-note]')).toBeVisible({ timeout: 10_000 });

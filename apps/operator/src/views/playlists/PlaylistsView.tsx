@@ -94,12 +94,8 @@ export function PlaylistsView({ id, itemId }: { id?: string; itemId?: string }) 
       {current ? (
         noteGoLive ? (
           <div style={{ display: 'grid', gridTemplateRows: 'auto 1fr', height: '100%' }}>
-            <div
-              className="muted small go-live-note row wrap"
-              style={{ gap: 8, alignItems: 'center' }}
-              data-go-live-note
-            >
-              <span>Go live from the booth computer.</span>
+            <div className="muted small go-live-note row wrap" style={{ gap: 8, alignItems: 'center' }}>
+              <span data-go-live-note>Go live from the booth computer.</span>
               {optInEligible && (
                 <button type="button" className="btn-sm" data-opt-in-booth onClick={enableBooth}>
                   Use this device as a booth
