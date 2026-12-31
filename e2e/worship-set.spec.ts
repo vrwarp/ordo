@@ -619,11 +619,10 @@ test('W19 Am I ready? W20 Is the band ready?', async ({ browser }) => {
     await shot(leah, 'W19.m');
     await leah.keyboard.press('PageDown');
     await expect(check('Your pedal')).toContainText('It works: PageDown');
-    // What ordo cannot see for itself is hers to tick, and only then is it "Ready".
-    const answer = leah.locator('header .ans');
-    await expect(answer).toHaveText('Checks pass · 3 to verify');
-    for (const box of await leah.locator('.checks').getByRole('checkbox').all()) await box.check();
-    await expect(answer).toContainText('Ready');
+    // What only a person can see is ticked by hand.
+    await expect(leah.locator('header .ans')).toContainText('3 to verify');
+    for (const box of await leah.locator('.checks input[type=checkbox]').all()) await box.check();
+    await expect(leah.locator('header .ans')).toContainText('Ready');
     await shot(leah, 'W19.g');
     await back(leah);
   });

@@ -462,10 +462,10 @@ test('W12 Practice stays practice; W15.g a guest; W19 what the iPad says of itse
         };
       });
       const beat = jo.locator('.bpm');
-      const flash = async (button: string) => {
+      const flash = async (name: string) => {
         await beat.click();
-        const sheet = jo.getByRole('dialog', { name: /^Tempo of/ });
-        await sheet.getByRole('button', { name: button }).click();
+        const sheet = jo.locator('dialog.sheet');
+        await sheet.getByRole('button', { name }).click();
         await sheet.getByRole('button', { name: 'Close', exact: true }).click();
       };
       await flash('Flash the beat');
