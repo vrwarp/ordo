@@ -139,7 +139,9 @@ test('T5.4 an upload is cut off half way: the import is made here from the same 
   const { v, l } = await saturday(2);
   try {
     let cut = false;
+    // Only the first one is cut. The route is not taken off again: that call sometimes never came back.
     await l.context.route('**/api/v1/import/document', async (r) => {
+      if (cut) return r.continue();
       cut = true;
       await v.internet.cut();
       await r.abort('connectionreset');
@@ -148,7 +150,6 @@ test('T5.4 an upload is cut off half way: the import is made here from the same 
     await expect(card.getByText(/^Done$/)).toBeVisible({ timeout: 90_000 });
     expect(cut).toBe(true);
     await expect.poll(() => l.changes()).toMatch(/change/);
-    await l.context.unroute('**/api/v1/import/document');
     await v.internet.restore();
     const talks = async () => (await decks(v)).filter((d) => d.title === TALK.title).length;
     await expect.poll(talks, { timeout: 60_000 }).toBe(1);
