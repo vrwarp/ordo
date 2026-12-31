@@ -72,7 +72,7 @@ const NEVER = [
 async function compactRouteChecks(page: Page, where: string): Promise<void> {
   // A live plan can be edited too (design/39 §6), and previews link straight to the mobile editor.
   const edits = where.startsWith('a plan') || where.startsWith('the live plan') ? 1 : 0;
-  const editLinks = where.startsWith('previews') ? 1 : 0;
+  const editLinks = where.startsWith('a slide') || where.startsWith('previews') ? 1 : 0;
   // The page of a plan comes with its own chunk.
   if (where.includes(' plan')) await expect(page.locator('[data-plan-opens]')).toHaveCount(0);
   expect(await layoutChecks(page, where)).toEqual([]);
