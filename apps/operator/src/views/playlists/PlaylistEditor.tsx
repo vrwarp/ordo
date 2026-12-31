@@ -65,6 +65,7 @@ import { setUi } from '../../state/ui.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
 import { LoopEntryHead } from '../../components/LoopEntryHead.tsx';
+import { ThumbSizeSlider } from '../live/SlideGrid.tsx';
 import { HiddenSlideTag, SlideThumb } from '../live/SlideThumb.tsx';
 import { keyPlace } from '../editor/editorKeys.ts';
 import { AddItemsPopover } from './AddItemsPopover.tsx';
@@ -79,6 +80,7 @@ import {
 import { BandCard } from '../band/BandCard.tsx';
 import { reordered } from '../band/SongForBand.tsx';
 import { CopyLoopDialog } from './CopyLoopDialog.tsx';
+import { HeaderItems } from './HeaderItems.tsx';
 import { ItemSettings } from './ItemSettings.tsx';
 import { loopMenu, sayRefused } from './loopActions.ts';
 import { LoopMediaSettings } from './LoopSettings.tsx';
@@ -1017,6 +1019,15 @@ export function PlaylistEditor(props: {
         onSaveArrangement={saveArrangement}
       />
     ));
+  const headerItems = selected?.kind === 'header' && (
+    <HeaderItems
+      playlist={draft}
+      headerId={selected.id}
+      missing={missing}
+      onChange={setItem}
+      onOpen={setSel}
+    />
+  );
   const emptyPlaylistCard = (
     <div className="pl-pane center" data-empty-playlist-card>
       <div className="pl-zero-card">
@@ -1066,7 +1077,14 @@ export function PlaylistEditor(props: {
           {(selected.kind === 'loop' || (selected.kind === 'timer' && Boolean(selected.mediaId))) && (
             <div style={{ marginTop: 14 }}>{slidePreview}</div>
           )}
+          {headerItems && <div style={{ marginTop: 14 }}>{headerItems}</div>}
         </div>
+        {headerItems && (
+          <div className="slides-util-bar">
+            <span className="spacer" />
+            <ThumbSizeSlider />
+          </div>
+        )}
       </div>
     );
 
@@ -1160,6 +1178,7 @@ export function PlaylistEditor(props: {
               {itemSettings}
             </div>
           )}
+          {headerItems}
         </div>
         {addPopover}
       </div>

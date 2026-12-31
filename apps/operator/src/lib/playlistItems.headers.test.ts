@@ -3,7 +3,15 @@ import { PLAYLIST_HEADERS_ON } from '@ordo/domain/serviceOrder.ts';
 import type { PlaylistItem } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { playlistItemIconName } from '../components/Icons.tsx';
-import { headerAddEntry, itemNumbers, itemSubtitle, itemTitle, newHeader } from './playlistItems.ts';
+import {
+  headerAddEntry,
+  itemNumbers,
+  itemKindLabel,
+  itemsUnderHeader,
+  itemSubtitle,
+  itemTitle,
+  newHeader,
+} from './playlistItems.ts';
 
 const op = { presentation: () => undefined, media: () => undefined };
 const items: PlaylistItem[] = [
@@ -22,6 +30,14 @@ describe('header items in the operator helpers', () => {
   });
   it('item numbers count items that are not headers (as goToItem does)', () => {
     expect(itemNumbers(items)).toEqual([undefined, 1, undefined, 2]);
+  });
+  it('a header is over the items up to the next header', () => {
+    const under = (id: string) => itemsUnderHeader(items, id).map((x) => [x.item.id, x.index]);
+    expect(under('h1')).toEqual([['p', 1]]);
+    expect(under('h2')).toEqual([['a', 3]]);
+    expect(itemsUnderHeader(items.slice(0, 1), 'h1')).toEqual([]);
+    expect(under('gone')).toEqual([]);
+    expect(itemKindLabel('header')).toBe('Header');
   });
   it('newHeader makes a stored-valid header', () => {
     const h = newHeader('Message');
