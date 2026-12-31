@@ -4,7 +4,7 @@ import type { Playlist } from '@ordo/domain';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { ReadyHost } from '../../components/ReadyItem.tsx';
 import { useLivePlaylistId } from '../../hooks.ts';
-import { useProfile } from '../../lib/capabilities.ts';
+import { canOptInBooth, setBoothOptIn, useCapabilities, useProfile } from '../../lib/capabilities.ts';
 import { removeLocal, useLibrary } from '../../state/library.ts';
 import { discardPlaylistDraft } from '../../state/playlistOutbox.ts';
 import { currentRole } from '../../state/session.ts';
@@ -12,6 +12,7 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { goBackOr, previousAppHash } from '@ordo/client/historyLayers.ts';
 import { navigate } from '../../useRoute.ts';
 import { KEPT_30, saidTrashed } from '../../services/trash.ts';
+import { STANDALONE_BOOTH_NOTICE } from '../settings/GeneralPage.tsx';
 import { BandHome } from '../band/BandHome.tsx';
 import { PastServices } from './PastServices.tsx';
 import { PlaylistEditor } from './PlaylistEditor.tsx';
@@ -31,11 +32,14 @@ export function PlaylistsView({ id, itemId }: { id?: string; itemId?: string }) 
   const { filing, dialog } = useFiling();
   const liveId = useLivePlaylistId();
   const role = currentRole();
+  const caps = useCapabilities((s) => s.caps);
   const profile = useProfile(role);
   const noteGoLive = role === 'operate' && profile === 'edit';
+  const optInEligible = noteGoLive && canOptInBooth(caps);
   const current = id ? playlists.find((p) => p.id === id) : undefined;
   const [past, setPast] = useState(false);
   const [ready, setReady] = useState(false);
+  const [standaloneNotice, setStandaloneNotice] = useState(false);
   const runsHere = role === 'operate' && profile === 'full' && !demoWithoutHub();
   const make = useMakePlaylist((p) => navigate({ name: 'playlists', id: p.id }));
 
@@ -77,13 +81,34 @@ export function PlaylistsView({ id, itemId }: { id?: string; itemId?: string }) 
     />
   );
 
+  const enableBooth = () => {
+    if (caps.standalone) {
+      setStandaloneNotice(true);
+      toast(STANDALONE_BOOTH_NOTICE, 'warn', 8000);
+      return;
+    }
+    if (setBoothOptIn(true)) {
+      toast('Booth mode is on for this device. You can go live now.', 'ok');
+    }
+  };
+
   return (
     <>
       {current ? (
         noteGoLive ? (
           <div style={{ display: 'grid', gridTemplateRows: 'auto 1fr', height: '100%' }}>
-            <div className="muted small go-live-note" data-go-live-note>
-              Go live from the booth computer.
+            <div className="muted small go-live-note row wrap" style={{ gap: 8, alignItems: 'center' }}>
+              <span data-go-live-note>Go live from the booth computer.</span>
+              {optInEligible && (
+                <button type="button" className="btn-sm" data-opt-in-booth onClick={enableBooth}>
+                  Use this device as a booth
+                </button>
+              )}
+              {standaloneNotice && (
+                <span className="banner amber" data-standalone-booth-notice role="status">
+                  {STANDALONE_BOOTH_NOTICE}
+                </span>
+              )}
             </div>
             <div style={{ minHeight: 0 }}>{editor(current)}</div>
           </div>

@@ -7,8 +7,10 @@ import {
   type Slide,
   type TextObject,
 } from '@ordo/domain';
+import { drawTextEditingOverlay, hitTestText } from '@ordo/renderer/text/cursor.ts';
 import {
   lazy,
+  type MouseEvent,
   Suspense,
   type TouchEvent,
   useEffect,
@@ -17,24 +19,52 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { useKeyboardUp } from '../../components/viewport.ts';
 import { uploadMedia } from '../../services/upload.ts';
 import { toast } from '../../state/toasts.ts';
 import { goBack } from '../compact/trail.ts';
+import { typeText } from '../editor/actions.ts';
 import { ClosedBar, NotYoursBar } from '../editor/ClosedBar.tsx';
 import { SlidePic } from '../editor/DeckTools.tsx';
-import { change, selectSlide, useEditor } from '../editor/editorStore.ts';
+import {
+  change,
+  selectSlide,
+  setTextRange,
+  startInlineEditing,
+  stopInlineEditing,
+  useEditor,
+} from '../editor/editorStore.ts';
 import { LookPreviews } from '../editor/LookPreviews.tsx';
-import { updateSlide } from '../editor/ops.ts';
-import { useDraftEditing, WaitsBar } from '../editor/phone/PhoneParts.tsx';
+import { updateObject, updateSlide } from '../editor/ops.ts';
+import { selectionParas } from '../editor/ops/text.ts';
+import { listChoice } from '../editor/ParagraphStrip.tsx';
+import {
+  DraftConfirmModal,
+  DraftHeaderTitle,
+  type DraftModalMode,
+  useDraftEditing,
+  useSavedBanner,
+} from '../editor/phone/PhoneParts.tsx';
+import { PhoneTextBar } from '../editor/phone/PhoneTextBar.tsx';
 import { done } from '../editor/phoneDraft.ts';
 import { shiftSlide } from '../editor/slidePicks.ts';
+import { textFormat, textObjectStyle } from '../editor/textFormat.ts';
 import { useClosed } from '../editor/useDeckEditing.ts';
 
 const PhoneHistory = lazy(() => import('../editor/phone/PhoneHistory.tsx'));
+const TextTools = lazy(() =>
+  import('../editor/phone/PhoneTextTools.tsx').then((m) => ({ default: m.PhoneTextTools })),
+);
+const ColourTool = lazy(() =>
+  import('../editor/phone/PhoneTextTools.tsx').then((m) => ({ default: m.PhoneColour })),
+);
+
+const CARET_BLINK_MS = 530;
 
 type FlatEntry = { sectionIdx: number; slideIdx: number; flatIdx: number; slide: Slide };
+type TextSel = { start: number; end: number };
 
 function textObjectsSorted(slide: Slide): TextObject[] {
   return slide.objects
@@ -55,8 +85,9 @@ function clampPct(v: number): number {
 
 /**
  * Single-slide WYSIWYG Light Deck Editor for non-song decks (Sermon, Announcements, Slide decks):
- * keeps the live slide preview directly above auto-expanding text and speaker-note fields,
- * with tap-on-preview focus, swipe / bottom-thumbbar stepping, and preserved desktop layout.
+ * keeps the live rendered slide completely unobstructed with a desktop-style caret & selection overlay
+ * directly on the slide, paired with a synced 1.5-line non-WYSIWYG text box above the keyboard for
+ * crisp mobile fine-tuning, plus auto-expanding speaker notes and bottom-thumbbar slide stepping.
  */
 export default function DeckLightEditor({ p }: { p: Presentation }) {
   const { id } = p;
@@ -68,14 +99,22 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
   const storeSlideId = useEditor((s) => s.slideId);
   const up = useKeyboardUp();
   const [busy, setBusy] = useState(false);
+  const [savedText, flashSaved] = useSavedBanner();
+  const [confirmMode, setConfirmMode] = useState<DraftModalMode>();
   const [uploading, setUploading] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [looksOpen, setLooksOpen] = useState(false);
+  const [textSheet, setTextSheet] = useState<'colour' | 'tools'>();
   const [activeObjId, setActiveObjId] = useState<string | undefined>();
-  const [inlineEditing, setInlineEditing] = useState(false);
+  const [sel, setSel] = useState<TextSel>({ start: 0, end: 0 });
+  const [caretVisible, setCaretVisible] = useState(true);
   const fileInput = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const inlineRef = useRef<HTMLTextAreaElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const caretCanvasRef = useRef<HTMLCanvasElement>(null);
+  const dockRef = useRef<HTMLTextAreaElement>(null);
+  const pendingSel = useRef<TextSel | null>(null);
+  const tapLockUntil = useRef(0);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   const flat = useMemo<FlatEntry[]>(() => {
@@ -89,7 +128,19 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
     return out;
   }, [p]);
 
-  const [currentId, setCurrentId] = useState<string | undefined>(() => storeSlideId ?? flat[0]?.slide.id);
+  const [currentId, setCurrentId] = useState<string | undefined>(() => {
+    try {
+      const raw = sessionStorage.getItem('ordo.editSlide');
+      if (raw) {
+        sessionStorage.removeItem('ordo.editSlide');
+        const parsed = JSON.parse(raw) as { id?: string; slideId?: string };
+        if (parsed.id === id && parsed.slideId) return parsed.slideId;
+      }
+    } catch {
+      /* ignore storage errors */
+    }
+    return storeSlideId ?? flat[0]?.slide.id;
+  });
   const foundIdx = flat.findIndex((e) => e.slide.id === currentId);
   const index = Math.max(foundIdx, 0);
   const entry = flat[index];
@@ -102,7 +153,6 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
   const goToSlide = (slideId: string) => {
     setCurrentId(slideId);
     setActiveObjId(undefined);
-    setInlineEditing(false);
     selectSlide(slideId);
     body.current?.scrollTo({ top: 0 });
   };
@@ -112,22 +162,137 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
     if (next) goToSlide(next.slide.id);
   };
 
-  const startInlineEdit = (objId: string) => {
-    setActiveObjId(objId);
-    setInlineEditing(true);
-  };
-
   const finishEditing = () => {
     (document.activeElement as HTMLElement | null)?.blur();
-    setInlineEditing(false);
     setActiveObjId(undefined);
   };
 
-  useEffect(() => {
-    if (inlineEditing && activeObjId) {
-      inlineRef.current?.focus({ preventScroll: true });
+  const syncDockSelection = (el: HTMLTextAreaElement, force = false) => {
+    if (!force && performance.now() < tapLockUntil.current) return;
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? start;
+    setSel((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+  };
+
+  const placeDockCaret = (dock: HTMLTextAreaElement, start: number, end: number) => {
+    tapLockUntil.current = performance.now() + 140;
+    dock.focus({ preventScroll: true });
+    dock.setSelectionRange(start, end);
+    // Android Chrome IME can snap the caret to the end on the frame after focus(); re-assert our tapped offset.
+    requestAnimationFrame(() => {
+      if (dockRef.current === dock && document.activeElement === dock) {
+        dock.setSelectionRange(start, end);
+      }
+    });
+    setTimeout(() => {
+      if (
+        dockRef.current === dock &&
+        document.activeElement === dock &&
+        performance.now() <= tapLockUntil.current + 40
+      ) {
+        dock.setSelectionRange(start, end);
+      }
+    }, 60);
+  };
+
+  // Tap directly on a text box on the WYSIWYG slide: hit-test the exact character offset and
+  // place the caret there while focusing the 1.5-line fine-tuning text box above the keyboard.
+  const onTapTextBox = (obj: TextObject, e: MouseEvent<HTMLButtonElement>) => {
+    let offset = obj.text.length;
+    const stage = stageRef.current;
+    const canvas = caretCanvasRef.current;
+    if (stage && canvas) {
+      const rect = stage.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const slideX = ((e.clientX - rect.left) / rect.width) * LOGICAL_WIDTH;
+        const slideY = ((e.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          offset = hitTestText(ctx, obj, slideX, slideY);
+        }
+      }
     }
-  }, [inlineEditing, activeObjId]);
+    const nextSel = { start: offset, end: offset };
+    setActiveObjId(obj.id);
+    setSel(nextSel);
+    pendingSel.current = nextSel;
+    const dock = dockRef.current;
+    if (dock) {
+      placeDockCaret(dock, offset, offset);
+      pendingSel.current = null;
+    }
+  };
+
+  // Sync editorStore inline editing state so shared PhoneTextBar commands (Bold, Italic, Size, Color, Align, List) target this text box.
+  useEffect(() => {
+    if (!activeObjId || off) {
+      stopInlineEditing();
+      return;
+    }
+    startInlineEditing(activeObjId, pendingSel.current ?? { start: 0, end: 0 });
+    return stopInlineEditing;
+  }, [activeObjId, off]);
+
+  useEffect(() => {
+    if (!activeObjId || off) return;
+    setTextRange({ start: sel.start, end: sel.end, caret: sel.end });
+  }, [activeObjId, off, sel.start, sel.end]);
+
+  // When the 1.5-line dock mounts after tapping a text box, focus it and apply the tapped caret offset.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: placeDockCaret is stable for mount
+  useEffect(() => {
+    if (!activeObjId || !pendingSel.current) return;
+    const dock = dockRef.current;
+    if (!dock) return;
+    const { start, end } = pendingSel.current;
+    pendingSel.current = null;
+    placeDockCaret(dock, start, end);
+  }, [activeObjId]);
+
+  // Blink the WYSIWYG caret on the slide preview (same cadence as desktop InlineText.tsx).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: restart blink on caret or text change
+  useEffect(() => {
+    if (!activeObj || off) return;
+    setCaretVisible(true);
+    const timer = setInterval(() => setCaretVisible((v) => !v), CARET_BLINK_MS);
+    return () => clearInterval(timer);
+  }, [activeObj?.id, activeObj?.text, sel.start, sel.end, off]);
+
+  // Draw the WYSIWYG selection highlight and blinking caret directly over the live rendered slide.
+  useLayoutEffect(() => {
+    const canvas = caretCanvasRef.current;
+    const stage = stageRef.current;
+    if (!canvas || !stage) return;
+    const rect = stage.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+    if (!activeObj || off) return;
+    const scaleX = w / LOGICAL_WIDTH;
+    const scaleY = h / LOGICAL_HEIGHT;
+    const b = activeObj.box;
+    ctx.save();
+    ctx.scale(scaleX, scaleY);
+    if (b.rotation) {
+      ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
+      ctx.rotate((b.rotation * Math.PI) / 180);
+      ctx.translate(-(b.x + b.w / 2), -(b.y + b.h / 2));
+    }
+    drawTextEditingOverlay(ctx, activeObj, {
+      start: sel.start,
+      end: sel.end,
+      caret: sel.end,
+      showCaret: caretVisible,
+    });
+    ctx.restore();
+  }, [activeObj, sel.start, sel.end, caretVisible, off]);
 
   // Fallback for browsers without CSS `field-sizing: content`.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measured when slide text or active slide changes
@@ -177,16 +342,8 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
     setBusy(true);
     const ok = await done(id);
     setBusy(false);
-    if (ok) toast('Your changes are in the deck.', 'ok');
-  };
-
-  const updateText = (slideId: string, objId: string, text: string) => {
-    change((q) =>
-      updateSlide(q, slideId, (s) => ({
-        ...s,
-        objects: s.objects.map((o) => (o.id === objId && o.type === 'text' ? { ...o, text } : o)),
-      })),
-    );
+    if (ok) flashSaved('Saved to deck');
+    return ok;
   };
 
   const updateNotes = (slideId: string, notes: string) => {
@@ -260,23 +417,52 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
   const isFirst = index <= 0;
   const isLast = index >= flat.length - 1;
 
+  const isDirty = !off && dirty;
+  const showSaved = !isDirty && !!savedText;
+  const activeRange = activeObj
+    ? {
+        start: Math.min(sel.start, activeObj.text.length),
+        end: Math.min(sel.end, activeObj.text.length),
+      }
+    : { start: 0, end: 0 };
+  const activeFmt =
+    activeObj && slide
+      ? textFormat({
+          o: activeObj,
+          range: activeRange,
+          off,
+          setStyle: textObjectStyle(activeObj.id, (fn, key) =>
+            change((q) => updateObject(q, slide.id, activeObj.id, fn), key),
+          ),
+          target: activeObj.id,
+        })
+      : undefined;
+  const activeList = activeObj
+    ? listChoice(selectionParas(activeObj, activeRange.start, activeRange.end).para.bullet) !== 'none'
+    : false;
+  const closeTextSheet = () => {
+    setTextSheet(undefined);
+    requestAnimationFrame(() => dockRef.current?.focus({ preventScroll: true }));
+  };
+
   return (
     <div className="ph-ed ph-deck" data-deck-editor>
-      <header className="ph-top">
+      <header className={`ph-top${isDirty ? ' is-dirty' : showSaved ? ' is-saved' : ''}`}>
         <button
           type="button"
           className="ghost ph-icon"
           aria-label="Back"
-          onClick={() => goBack({ name: 'edit', id })}
+          onClick={() => (isDirty ? setConfirmMode('leave') : goBack({ name: 'edit', id }))}
         >
           <Icon name="chevronLeft" size={24} />
         </button>
-        <div className="ph-deck-head-text">
-          <h1 className="ph-title">Edit Deck</h1>
-          <span className="ph-deck-sub" dir="auto">
-            {p.title || 'Untitled deck'} · Layout preserved
-          </span>
-        </div>
+        <DraftHeaderTitle
+          id={id}
+          title={p.title || 'Untitled deck'}
+          dirty={isDirty}
+          savedText={savedText}
+          onReview={() => setConfirmMode('save')}
+        />
         {!off && (
           <>
             <button
@@ -290,11 +476,11 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
             </button>
             <button
               type="button"
-              className="primary ph-done"
+              className={showSaved ? 'ph-done is-saved' : 'primary ph-done'}
               disabled={!dirty || busy || saving}
-              onClick={() => void finish()}
+              onClick={() => setConfirmMode('save')}
             >
-              {busy ? 'Saving…' : 'Save'}
+              {busy ? 'Saving…' : showSaved ? '✓ Saved' : 'Save'}
             </button>
           </>
         )}
@@ -303,57 +489,43 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
         {off ? (
           <ClosedBar p={p} why={closed} unsaved={dirty} />
         ) : (
-          <>
-            {notYours && dirty && !saving && <NotYoursBar p={p} />}
-            {dirty && <WaitsBar id={id} />}
-          </>
+          notYours && dirty && !saving && <NotYoursBar p={p} />
         )}
         {slide && entry ? (
           <div className={`ph-deck-single${slide.hidden ? ' is-hidden' : ''}`} data-deck-slide={slide.id}>
-            <div className="ph-deck-stage" data-deck-preview>
+            <div className="ph-deck-stage" ref={stageRef} data-deck-preview>
               <SlidePic deck={p} slide={slide} width={640} />
+              <canvas
+                ref={caretCanvasRef}
+                className="ph-deck-caret-canvas"
+                data-deck-caret-canvas
+                aria-hidden="true"
+              />
               {slide.hidden && <span className="ph-deck-hidden-badge">Hidden</span>}
               {!off &&
-                texts.map((obj, ti) => {
-                  const boxStyle = {
-                    left: `${clampPct((obj.box.x / LOGICAL_WIDTH) * 100)}%`,
-                    top: `${clampPct((obj.box.y / LOGICAL_HEIGHT) * 100)}%`,
-                    width: `${clampPct((obj.box.w / LOGICAL_WIDTH) * 100)}%`,
-                    height: `${clampPct((obj.box.h / LOGICAL_HEIGHT) * 100)}%`,
-                  };
-                  if (inlineEditing && activeObjId === obj.id) {
-                    return (
-                      <textarea
-                        key={obj.id}
-                        ref={inlineRef}
-                        className="ph-deck-inline-edit"
-                        data-deck-inline-edit
-                        aria-label={`Edit ${fieldLabel(ti, texts.length)} on slide`}
-                        dir="auto"
-                        style={{ ...boxStyle, textAlign: obj.style.align }}
-                        value={obj.text}
-                        onChange={(e) => updateText(slide.id, obj.id, e.target.value)}
-                      />
-                    );
-                  }
-                  return (
-                    <button
-                      key={obj.id}
-                      type="button"
-                      className={`ph-deck-hit${activeObjId === obj.id ? ' is-active' : ''}${obj.text.trim() ? '' : ' is-empty'}`}
-                      data-deck-hit={obj.id}
-                      aria-label={`Edit ${fieldLabel(ti, texts.length)}`}
-                      style={boxStyle}
-                      onClick={() => startInlineEdit(obj.id)}
-                    >
-                      {!obj.text.trim() && (
-                        <span className="ph-deck-hit-empty">
-                          Tap to add {fieldLabel(ti, texts.length).toLowerCase()}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+                texts.map((obj, ti) => (
+                  <button
+                    key={obj.id}
+                    type="button"
+                    className={`ghost ph-deck-hit${activeObjId === obj.id ? ' is-active' : ''}${obj.text.trim() ? '' : ' is-empty'}`}
+                    data-deck-hit={obj.id}
+                    aria-label={`Edit ${fieldLabel(ti, texts.length)}`}
+                    style={{
+                      left: `${clampPct((obj.box.x / LOGICAL_WIDTH) * 100)}%`,
+                      top: `${clampPct((obj.box.y / LOGICAL_HEIGHT) * 100)}%`,
+                      width: `${clampPct((obj.box.w / LOGICAL_WIDTH) * 100)}%`,
+                      height: `${clampPct((obj.box.h / LOGICAL_HEIGHT) * 100)}%`,
+                    }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => onTapTextBox(obj, e)}
+                  >
+                    {!obj.text.trim() && (
+                      <span className="ph-deck-hit-empty">
+                        Tap to add {fieldLabel(ti, texts.length).toLowerCase()}
+                      </span>
+                    )}
+                  </button>
+                ))}
             </div>
 
             {texts.length === 0 ? (
@@ -371,10 +543,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
                   disabled={off}
                   placeholder="Notes for this slide…"
                   value={slide.notes ?? ''}
-                  onFocus={() => {
-                    setActiveObjId(undefined);
-                    setInlineEditing(false);
-                  }}
+                  onFocus={() => setActiveObjId(undefined)}
                   onChange={(e) => updateNotes(slide.id, e.target.value)}
                 />
               </label>
@@ -456,26 +625,38 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
         )}
       </div>
       <footer className="ph-foot">
-        {!off && slide && activeObj ? (
-          <div className="ph-deck-dock" data-deck-dock role="region" aria-label="Fine-tune text">
-            <textarea
-              className="ph-deck-dock-input"
-              data-deck-dock-input
-              aria-label={`Fine-tune ${fieldLabel(activeObjIdx, texts.length)}`}
-              dir="auto"
-              value={activeObj.text}
-              onFocus={() => setInlineEditing(false)}
-              onChange={(e) => updateText(slide.id, activeObj.id, e.target.value)}
-            />
-            <button
-              type="button"
-              className="ph-deck-dock-done"
-              aria-label="Done"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={finishEditing}
-            >
-              <Icon name="check" size={20} />
-            </button>
+        {!off && slide && activeObj && activeFmt ? (
+          <div
+            className={`ph-deck-dock${up ? ' is-kb-up' : ''}`}
+            data-deck-dock
+            role="region"
+            aria-label="Fine-tune text"
+          >
+            <div className="ph-deck-dock-row">
+              <textarea
+                ref={dockRef}
+                className="ph-deck-dock-input"
+                data-deck-dock-input
+                aria-label={`Fine-tune ${fieldLabel(activeObjIdx, texts.length)}`}
+                dir="auto"
+                value={activeObj.text}
+                onSelect={(e) => syncDockSelection(e.currentTarget)}
+                onKeyUp={(e) => syncDockSelection(e.currentTarget)}
+                onClick={(e) => syncDockSelection(e.currentTarget)}
+                onChange={(e) => {
+                  typeText(activeObj.id, e.target.value, e.target.selectionEnd);
+                  syncDockSelection(e.currentTarget, true);
+                }}
+                onBlur={(e) => {
+                  if (textSheet) return;
+                  const next = e.relatedTarget;
+                  if (!(next instanceof HTMLElement) || !next.closest('[data-deck-hit], [data-deck-dock]')) {
+                    setActiveObjId(undefined);
+                  }
+                }}
+              />
+            </div>
+            <PhoneTextBar f={activeFmt} off={off} list={activeList} onSheet={setTextSheet} />
           </div>
         ) : up ? (
           <div className="ph-bar" role="toolbar" aria-label="Keyboard actions">
@@ -488,7 +669,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
             <div className="ph-deck-stepper" data-deck-stepper>
               <button type="button" className="ph-deck-step" disabled={isFirst} onClick={() => step(-1)}>
                 <Icon name="chevronLeft" size={18} />
-                <span>Previous</span>
+                <span>Prev</span>
               </button>
               <span className="ph-deck-position" aria-live="polite" data-slide-position>
                 Slide {index + 1} of {flat.length}
@@ -512,6 +693,39 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
           }}
         />
       </footer>
+      {textSheet && slide && activeObj && activeFmt && (
+        <Dialog title={textSheet === 'colour' ? 'Text color' : 'Text'} onClose={closeTextSheet}>
+          <p className="ph-scope" data-scope={activeFmt.selected ? 'selection' : 'box'}>
+            {activeFmt.selected
+              ? `For “${activeObj.text.slice(activeRange.start, activeRange.end).replace(/\s+/g, ' ').trim().slice(0, 40)}”`
+              : 'For all of this text'}
+          </p>
+          <Suspense fallback={<p className="muted">Loading…</p>}>
+            {textSheet === 'colour' ? (
+              <ColourTool f={activeFmt} onClose={closeTextSheet} />
+            ) : (
+              <TextTools
+                f={activeFmt}
+                o={activeObj}
+                range={activeRange}
+                slide={slide}
+                draft={p}
+                target={activeObj.id}
+                readOnly={off}
+                box={activeObj}
+              />
+            )}
+          </Suspense>
+        </Dialog>
+      )}
+      <DraftConfirmModal
+        id={id}
+        mode={confirmMode}
+        busy={busy}
+        onMode={setConfirmMode}
+        onSave={finish}
+        onLeave={() => goBack({ name: 'edit', id })}
+      />
       <Suspense>
         {historyOpen && <PhoneHistory id={id} readOnly={off} onClose={() => setHistoryOpen(false)} />}
       </Suspense>

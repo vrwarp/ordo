@@ -3,6 +3,7 @@ import { useCoarsePointer } from '../../components/pointer.ts';
 import { DialogHost } from '../../components/DialogHost.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { PAGES } from '../../pages.ts';
+import { useLaunch } from '../../services/outputs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { setUi, useUi } from '../../state/ui.ts';
@@ -34,6 +35,8 @@ export function LiveView() {
   const coarse = useCoarsePointer();
   const op = useOperatorPlaylist();
   const { followLive, viewItemIndex, finding } = useUi();
+  const manualBanner = useLaunch((s) => s.manualBanner);
+  const dismissManualBanner = useLaunch((s) => s.dismissManualBanner);
   const liveItem = useLive((s) => {
     const i = s.state.live ?? s.state.armed;
     return i !== undefined ? s.state.cues[i]?.itemIndex : undefined;
@@ -47,6 +50,21 @@ export function LiveView() {
   return (
     <div className="op">
       <TopBar inline={!coarse} />
+      {manualBanner && (
+        <div
+          className="banner row wrap"
+          data-manual-display-banner
+          role="status"
+          style={{ gap: 8, alignItems: 'center' }}
+        >
+          <span className="grow">
+            Drag the audience tab into its own window, move it to your external display, and tap Full Screen.
+          </span>
+          <button type="button" className="small" onClick={dismissManualBanner}>
+            Got it
+          </button>
+        </div>
+      )}
       <RehearsalBar />
       <HubStorageBanner />
       <DegradedBanner />

@@ -9,7 +9,14 @@ import { toast } from '../../state/toasts.ts';
 import { ClosedBar, NotYoursBar } from '../../views/editor/ClosedBar.tsx';
 import { LayoutTiles, LockBar, PeopleHere, SlidePic } from '../../views/editor/DeckTools.tsx';
 import { change, selectObject, selectSlide, useEditor } from '../../views/editor/editorStore.ts';
-import { Steps, useDraftEditing, WaitsBar } from '../../views/editor/phone/PhoneParts.tsx';
+import {
+  DraftConfirmModal,
+  DraftHeaderTitle,
+  type DraftModalMode,
+  Steps,
+  useDraftEditing,
+  useSavedBanner,
+} from '../../views/editor/phone/PhoneParts.tsx';
 import { useViewportHeight } from '../../components/viewport.ts';
 import { done } from '../../views/editor/phoneDraft.ts';
 import { duplicateOnPhone } from '../../views/editor/phone/phoneSlides.ts';
@@ -37,6 +44,7 @@ export default function PhoneEditor({ id }: { id: string }) {
   const opened = useDraftEditing(id, !closed);
   useViewportHeight();
   const [part, setPart] = useState<Pick<Part, 'key' | 'id' | 'kind' | 'cell'>>();
+  const [initialTap, setInitialTap] = useState<{ x: number; y: number }>();
   const [boxes, setBoxes] = useState(false);
   const slideId = useEditor((s) => s.slideId);
 
@@ -52,6 +60,7 @@ export default function PhoneEditor({ id }: { id: string }) {
     selectObject(undefined);
   };
   const backFromPart = () => {
+    setInitialTap(undefined);
     setPart(undefined);
     selectObject(undefined);
   };
@@ -71,15 +80,24 @@ export default function PhoneEditor({ id }: { id: string }) {
         </div>
       </div>
     );
-  const pick = (x: Pick<Part, 'key' | 'id' | 'kind' | 'cell'>) => {
+  const pick = (x: Pick<Part, 'key' | 'id' | 'kind' | 'cell'>, tap?: { x: number; y: number }) => {
     selectObject(x.id);
     if (x.cell !== undefined) useEditor.setState({ cell: x.cell, cellRange: undefined });
+    setInitialTap(tap);
     setPart(x);
   };
   return (
     <div className="ph-ed" data-phone-editor={open ? kind : boxes ? 'boxes' : 'slides'}>
       {open && asText ? (
-        <PhoneWords key={open.key} p={p} slide={slide} part={open} closed={!!closed} onBack={backFromPart} />
+        <PhoneWords
+          key={open.key}
+          p={p}
+          slide={slide}
+          part={open}
+          closed={!!closed}
+          initialTap={initialTap}
+          onBack={backFromPart}
+        />
       ) : open ? (
         <PhonePhoto key={open.id} slide={slide} part={open} closed={!!closed} onBack={backFromPart} />
       ) : boxes ? (
@@ -107,8 +125,20 @@ export default function PhoneEditor({ id }: { id: string }) {
   );
 }
 
-const Back = () => (
-  <a className="ph-icon" href="#/" aria-label="Back to decks" onClick={onBackLinkClick('#/')}>
+const Back = ({ onDirty }: { onDirty?: () => void }) => (
+  <a
+    className="ph-icon"
+    href="#/"
+    aria-label="Back to decks"
+    onClick={(e) => {
+      if (onDirty) {
+        e.preventDefault();
+        onDirty();
+        return;
+      }
+      onBackLinkClick('#/')(e);
+    }}
+  >
     <Icon name="chevronLeft" size={24} />
   </a>
 );
@@ -125,7 +155,7 @@ function SlidesPage({
   slides: readonly Slide[];
   slide: Slide;
   parts: readonly Part[];
-  onPart: (x: Part) => void;
+  onPart: (x: Part, tap?: { x: number; y: number }) => void;
   onBoxes: () => void;
 }) {
   const id = p.id;
@@ -138,6 +168,8 @@ function SlidesPage({
   const saving = useEditor((s) => s.saving);
   const notYours = useEditor((s) => s.notYours);
   const [busy, setBusy] = useState(false);
+  const [savedText, flashSaved] = useSavedBanner();
+  const [confirmMode, setConfirmMode] = useState<DraftModalMode>();
   const locks = useLocks();
   const held = !!heldBy(slide.id, locks) || locks.settling;
   const off = !!closed || held;
@@ -152,14 +184,23 @@ function SlidesPage({
     setBusy(true);
     const ok = await done(id);
     setBusy(false);
-    if (ok) toast('Your changes are in the deck.', 'ok');
+    if (ok) flashSaved('Saved to deck');
+    return ok;
   };
   const move = (dir: -1 | 1) => change((q) => shiftSlide(q, slide.id, dir), { lockExempt: 'slide' });
+  const isDirty = !closed && dirty;
+  const showSaved = !isDirty && !!savedText;
   return (
     <>
-      <header className="ph-top">
-        <Back />
-        <h1 className="ph-title">{p.title}</h1>
+      <header className={`ph-top${isDirty ? ' is-dirty' : showSaved ? ' is-saved' : ''}`}>
+        <Back onDirty={isDirty ? () => setConfirmMode('leave') : undefined} />
+        <DraftHeaderTitle
+          id={id}
+          title={p.title}
+          dirty={isDirty}
+          savedText={savedText}
+          onReview={() => setConfirmMode('save')}
+        />
         {presentOpts.length > 0 && (
           <button
             type="button"
@@ -185,11 +226,11 @@ function SlidesPage({
             </button>
             <button
               type="button"
-              className="primary ph-done"
+              className={showSaved ? 'ph-done is-saved' : 'primary ph-done'}
               disabled={!dirty || busy || saving}
-              onClick={() => void finish()}
+              onClick={() => setConfirmMode('save')}
             >
-              {busy ? 'Saving…' : 'Done'}
+              {busy ? 'Saving…' : showSaved ? '✓ Saved' : 'Done'}
             </button>
           </>
         )}
@@ -200,15 +241,11 @@ function SlidesPage({
         ) : (
           <>
             {notYours && dirty && !saving && <NotYoursBar p={p} />}
-            {dirty ? (
-              <WaitsBar id={id} />
-            ) : (
-              live && (
-                <div className="ph-note" role="status" data-live-banner>
-                  The service that is live keeps an earlier version of this deck. What you change is for next
-                  time.
-                </div>
-              )
+            {!dirty && live && (
+              <div className="ph-note" role="status" data-live-banner>
+                The service that is live keeps an earlier version of this deck. What you change is for next
+                time.
+              </div>
             )}
             <LockBar slideId={slide.id} />
           </>
@@ -299,6 +336,16 @@ function SlidesPage({
           <PhoneHistory id={id} readOnly={!!closed} onClose={shut} />
         </Suspense>
       )}
+      <DraftConfirmModal
+        id={id}
+        mode={confirmMode}
+        busy={busy}
+        onMode={setConfirmMode}
+        onSave={finish}
+        onLeave={() => {
+          window.location.hash = '#/';
+        }}
+      />
       {sheet === 'present' && (
         <PhoneSheet title="Present" onClose={shut}>
           <div className="ph-tools">
@@ -352,9 +399,10 @@ function SlideView({
   p: Presentation;
   slide: Slide;
   parts: readonly Part[];
-  onPart: (x: Part) => void;
+  onPart: (x: Part, tap?: { x: number; y: number }) => void;
 }) {
   const start = useRef<{ x: number; y: number }>(undefined);
+  const stageRef = useRef<HTMLDivElement>(null);
   const boxes = new Map(slide.objects.map((o) => [o.id, o.box]));
   const step = (n: number) => {
     const all = slidesOf(p);
@@ -364,6 +412,7 @@ function SlideView({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a swipe is the Previous and Next buttons over again
     <div
+      ref={stageRef}
       className="ph-slide"
       onTouchStart={(e) => {
         const t = e.touches[0];
@@ -386,7 +435,17 @@ function SlideView({
             className="ph-spot"
             aria-hidden="true"
             style={spot(boxes.get(x.id)!)}
-            onClick={() => onPart(x)}
+            onClick={(e) => {
+              const rect = stageRef.current?.getBoundingClientRect();
+              const tap =
+                rect && rect.width > 0 && rect.height > 0
+                  ? {
+                      x: ((e.clientX - rect.left) / rect.width) * 1920,
+                      y: ((e.clientY - rect.top) / rect.height) * 1080,
+                    }
+                  : undefined;
+              onPart(x, tap);
+            }}
           />
         ))}
     </div>

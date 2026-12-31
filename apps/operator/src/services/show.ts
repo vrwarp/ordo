@@ -1,6 +1,7 @@
 import { SHOW_MOVING, showWindowUrl } from '@ordo/client';
 import { newId, type Presentation, SLIDE_LINK } from '@ordo/domain';
 import { create } from 'zustand';
+import { capabilities, isManualWindowBrowser } from '../lib/capabilities.ts';
 import type { LinkArea } from '../lib/linkAreas.ts';
 import { thisIsPhone } from '../lib/layout.ts';
 import { numberKey } from '../lib/slideNumber.ts';
@@ -31,6 +32,8 @@ export type ShowState = {
   where?: ShownWhere;
   /** The audience's window was closed while the show runs, or the TV is gone. */
   windowClosed: boolean;
+  /** Dismissible guidance banner shown after opening the audience tab on a manual-window browser. */
+  manualBanner?: boolean;
   /** The TV has said nothing for a while: it may have frozen. */
   tvSilent?: boolean;
   /** The TV moves less than the deck asks for on this slide, because of the video. */
@@ -47,11 +50,22 @@ export const useShow = create<ShowState>(() => ({
   typed: '',
 }));
 
+export function dismissShowManualBanner(): void {
+  useShow.setState({ manualBanner: false });
+}
+
 let tv: ShowTv | undefined;
 let audience: { id: string; win: Window } | undefined;
+let ctrlChannel: BroadcastChannel | undefined;
+let ctrlId: string | undefined;
+let lastPongAt = 0;
 let watch: ReturnType<typeof setInterval> | undefined;
 /** Ends the show the way its page does (back to the editor), while one listens. */
 let leave: (() => void) | undefined;
+/** Handles `ordo.show` control messages from either `window.postMessage` or `BroadcastChannel`. */
+let onShowControl:
+  | ((d: { t?: string; action?: string; link?: unknown; key?: unknown } | null) => void)
+  | undefined;
 /** The show this page runs, with whose it is: the other tabs keep what it needs until it is over (state/copies.ts). */
 let shown: { id: string; scope: string } | undefined;
 /** The last one has ended: its window is gone, and the other tabs know. */
@@ -197,17 +211,31 @@ function openFrame(url: string, id: string): Window | null {
   return f.contentWindow;
 }
 
-function openWindow(id: string, where: ShowWhere, screens: ScreenInfo[]): Window | null {
-  const here = screens[0]!;
-  const target = where === 'other' ? (screens[1] ?? here) : here;
+function buildShowUrl(id: string, where: ShowWhere): string {
   // '0' when the presenter wants no movement: a countdown stands still between two seconds then.
   const moving = useStillBackgrounds.getState().on
     ? `&${SHOW_MOVING}=0`
     : venueMoves()
       ? `&${SHOW_MOVING}=1`
       : '';
-  const url = `${showWindowUrl(id)}&where=${where}${moving}&who=${encodeURIComponent(pageScope())}`;
+  return `${showWindowUrl(id)}&where=${where}${moving}&who=${encodeURIComponent(pageScope())}`;
+}
+
+function openWindow(id: string, where: ShowWhere, screens: ScreenInfo[], preopened?: Window): Window | null {
+  const here = screens[0]!;
+  const target = where === 'other' ? (screens[1] ?? here) : here;
+  const url = buildShowUrl(id, where);
   if (where === 'here') return openFrame(url, id);
+  if (preopened && !preopened.closed) {
+    try {
+      preopened.location.replace(url);
+    } catch {
+      preopened.location.href = url;
+    }
+    return preopened;
+  }
+  const manualTab = where === 'other' && isManualWindowBrowser(capabilities());
+  if (manualTab) return window.open(url, `ordo-out-${id}`);
   return window.open(
     url,
     `ordo-out-${id}`,
@@ -215,14 +243,79 @@ function openWindow(id: string, where: ShowWhere, screens: ScreenInfo[]): Window
   );
 }
 
+const CHANNEL_ALIVE_MS = 3000;
+
+function closeControlChannel(): void {
+  ctrlChannel?.close();
+  ctrlChannel = undefined;
+  ctrlId = undefined;
+  lastPongAt = 0;
+}
+
+function openControlChannel(id: string): void {
+  closeControlChannel();
+  if (typeof BroadcastChannel === 'undefined') return;
+  const ch = new BroadcastChannel(`ordo-show-ctrl-${id}`);
+  ctrlChannel = ch;
+  ctrlId = id;
+  ch.onmessage = (ev) => {
+    const d = ev.data as { t?: string; action?: string; link?: unknown; key?: unknown } | null;
+    if (d?.t !== 'ordo.show') return;
+    if (d.action === 'ready' || d.action === 'pong') {
+      lastPongAt = Date.now();
+      if (useShow.getState().windowClosed) useShow.setState({ windowClosed: false });
+      if (d.action === 'ready' && links.length) showLinks(links);
+      return;
+    }
+    if (d.action === 'bye') {
+      lastPongAt = 0;
+      if (!audience || audience.win.closed) useShow.setState({ windowClosed: true });
+      return;
+    }
+    onShowControl?.(d);
+  };
+}
+
+function startWatch(): void {
+  clearInterval(watch);
+  watch = setInterval(() => {
+    const winAlive = !!audience && !audience.win.closed;
+    if (winAlive) {
+      if (useShow.getState().windowClosed) useShow.setState({ windowClosed: false });
+      return;
+    }
+    if (ctrlChannel) {
+      try {
+        ctrlChannel.postMessage({ t: 'ordo.show', action: 'ping' });
+      } catch {
+        /* closed */
+      }
+      const bcastAlive = lastPongAt > 0 && Date.now() - lastPongAt < CHANNEL_ALIVE_MS;
+      const closed = !bcastAlive;
+      if (useShow.getState().windowClosed !== closed) useShow.setState({ windowClosed: closed });
+      return;
+    }
+    if (!useShow.getState().windowClosed) useShow.setState({ windowClosed: true });
+  }, 500);
+}
+
 function attach(ctl: Controller, id: string, win: Window): void {
   audience = { id, win };
   ctl.core.attachWindow(id, win, location.origin);
-  clearInterval(watch);
-  watch = setInterval(() => {
-    const closed = !audience || audience.win.closed;
-    if (useShow.getState().windowClosed !== closed) useShow.setState({ windowClosed: closed });
-  }, 500);
+  openControlChannel(id);
+  startWatch();
+}
+
+function attachBroadcastOnly(ctl: Controller, id: string): void {
+  audience = undefined;
+  ctl.core.attachBroadcast(id, location.origin);
+  openControlChannel(id);
+  try {
+    ctrlChannel?.postMessage({ t: 'ordo.show', action: 'ping' });
+  } catch {
+    /* ignore */
+  }
+  startWatch();
 }
 
 /** Remembers the show for a reload, with whose it is: it goes on for them only, and ends when they sign out. */
@@ -263,6 +356,7 @@ export function present(
   screens?: ScreenInfo[],
   repeat = false,
   draft?: Presentation,
+  preopened?: { id: string; win: Window },
 ): boolean {
   if (ctl.role !== 'edit') return false;
   if (useShow.getState().deckId) endShow(ctl);
@@ -276,13 +370,14 @@ export function present(
       height: s.height,
     },
   ];
-  const id = `show-${newId()}`;
-  const win = openWindow(id, where, at);
+  const id = preopened?.id ?? `show-${newId()}`;
+  const win = openWindow(id, where, at, preopened?.win);
   if (!win) return false;
   attach(ctl, id, win);
   const startedAt = Date.now();
+  const manualBanner = where === 'other' && isManualWindowBrowser(capabilities());
   mark(ctl, { id, deckId, where, startedAt });
-  useShow.setState({ deckId, where, windowClosed: false, startedAt });
+  useShow.setState({ deckId, where, windowClosed: false, manualBanner, startedAt });
   ctl.startShow(deckId, slideId, repeat, draft);
   return true;
 }
@@ -377,19 +472,35 @@ export function setPairConnected(on: boolean): void {
 }
 
 /** Open the audience's window again after it was closed (in a click). */
-export function reopen(ctl: Controller, screens: ScreenInfo[]): boolean {
+export function reopen(ctl: Controller, screens?: ScreenInfo[]): boolean {
   const { deckId, where, startedAt } = useShow.getState();
   if (!deckId || !where || where === 'tv' || where === 'pair' || where === 'practice') return false;
   if (audience) ctl.core.detachWindow(audience.id);
+  else if (ctrlId) ctl.core.detachWindow(ctrlId);
+  const s = window.screen as Screen & { availLeft?: number; availTop?: number };
+  const at = screens?.length
+    ? screens
+    : [
+        {
+          label: 'This screen',
+          left: s.availLeft ?? 0,
+          top: s.availTop ?? 0,
+          width: s.width,
+          height: s.height,
+        },
+      ];
   const id = `show-${newId()}`;
-  const win = openWindow(id, where, screens);
+  const win = openWindow(id, where, at);
   if (!win) return false;
   const before = shown;
   attach(ctl, id, win);
   mark(ctl, { id, deckId, where, startedAt });
   // Held by the new name first.
   if (before) void letShowGo(before.id);
-  useShow.setState({ windowClosed: false });
+  useShow.setState({
+    windowClosed: false,
+    manualBanner: where === 'other' && isManualWindowBrowser(capabilities()),
+  });
   return true;
 }
 
@@ -423,6 +534,8 @@ export function endShow(ctl: Controller): void {
   tv?.end();
   tv = undefined;
   if (audience) ctl.core.detachWindow(audience.id);
+  else if (ctrlId) ctl.core.detachWindow(ctrlId);
+  closeControlChannel();
   win?.close();
   audience = undefined;
   if (was) {
@@ -436,6 +549,7 @@ export function endShow(ctl: Controller): void {
     deckId: undefined,
     where: undefined,
     windowClosed: false,
+    manualBanner: false,
     startedAt: undefined,
     tvSilent: false,
     tvPlainer: false,
@@ -445,7 +559,8 @@ export function endShow(ctl: Controller): void {
 
 /**
  * After a reload of Decks the core takes its show back (engine.ts); the window is found by its name, which does
- * not navigate it. A window that is gone can be opened again from the presenter view.
+ * not navigate it. A window that was detached (e.g. iPad Safari) reconnects over BroadcastChannel; a window
+ * that is gone can be opened again from the presenter view.
  */
 export function resumeShow(ctl: Controller): void {
   let m:
@@ -499,7 +614,10 @@ export function resumeShow(ctl: Controller): void {
       show,
       gone(win ?? undefined).then(() => letShowGo(show.id)),
     );
-  if (!win) return;
+  if (!win) {
+    if (!theirs) attachBroadcastOnly(ctl, m.id);
+    return;
+  }
   let blank = false;
   try {
     blank = win.location.href === 'about:blank';
@@ -508,6 +626,7 @@ export function resumeShow(ctl: Controller): void {
   }
   if (blank || theirs) {
     setTimeout(() => win.close(), 0);
+    if (!theirs) attachBroadcastOnly(ctl, m.id);
     return;
   }
   attach(ctl, m.id, win);
@@ -586,18 +705,16 @@ export function showLinks(areas: readonly LinkArea[]): void {
   } catch {
     /* the window is gone */
   }
+  try {
+    ctrlChannel?.postMessage({ t: 'ordo.links', areas });
+  } catch {
+    /* channel closed */
+  }
 }
 
 /** Messages from the audience's window (apps/output `show-mode.ts`): a key's action, a link to a slide, or End show. */
 export function listenToWindow(ctl: Controller, onEnd: () => void): () => void {
-  const fn = (ev: MessageEvent) => {
-    if (!audience || ev.source !== audience.win || ev.origin !== location.origin) return;
-    const d = ev.data as {
-      t?: string;
-      action?: string;
-      link?: unknown;
-      key?: unknown;
-    } | null;
+  const handle = (d: { t?: string; action?: string; link?: unknown; key?: unknown } | null) => {
     if (d?.t !== 'ordo.show') return;
     if (typeof d.key === 'string' && typeNumber(ctl, d.key)) return;
     if (d.action === 'end') onEnd();
@@ -612,10 +729,16 @@ export function listenToWindow(ctl: Controller, onEnd: () => void): () => void {
     } else if (Object.values(SHOW_KEYS).includes(d.action as ShowAction))
       ctl.dispatch({ id: d.action as ShowAction }, 'keyboard');
   };
+  const fn = (ev: MessageEvent) => {
+    if (!audience || ev.source !== audience.win || ev.origin !== location.origin) return;
+    handle(ev.data as { t?: string; action?: string; link?: unknown; key?: unknown } | null);
+  };
   window.addEventListener('message', fn);
+  onShowControl = handle;
   leave = onEnd;
   return () => {
     window.removeEventListener('message', fn);
+    if (onShowControl === handle) onShowControl = undefined;
     if (leave === onEnd) leave = undefined;
   };
 }

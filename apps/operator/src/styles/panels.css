@@ -384,24 +384,119 @@ tr.rev-row-selected td {
 }
 
 /* A draft's slides before and after (components/DraftChanges.tsx). */
-.draft-change-pics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 4px;
+.draft-changes-wrap {
+  gap: 14px;
 }
-.draft-change-pic {
+.draft-changes-lead {
   margin: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--fg2);
 }
-.draft-change-pic img,
-.draft-change-pic .ph {
-  display: block;
+.draft-changes-meta {
+  font-size: 13px;
+  color: var(--fg2);
+}
+.draft-change {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.draft-change-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.draft-compare,
+.draft-change-single {
+  position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #000;
+  overflow: hidden;
+  user-select: none;
+}
+.draft-compare-layer,
+.draft-change-single img,
+.draft-change-single .ph {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.draft-compare-layer img,
+.draft-compare-layer .ph,
+.draft-change-single img,
+.draft-change-single .ph {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   background: #000;
-  border: 1px solid var(--line);
-  border-radius: 5px;
+}
+.draft-compare-layer.is-before {
+  clip-path: inset(0 calc(100% - var(--pos, 50%)) 0 0);
+}
+.draft-change-badge {
+  position: absolute;
+  top: 8px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+.draft-change-badge.is-before {
+  left: 8px;
+  background: rgba(24, 24, 27, 0.85);
+  color: #e4e4e7;
+}
+.draft-change-badge.is-after {
+  right: 8px;
+  background: rgba(37, 99, 235, 0.88);
+  color: #fff;
+}
+.draft-compare-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--pos, 50%);
+  width: 2px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.65);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.draft-compare-handle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+.draft-compare-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
 }
 
 /* 10. Shared Song Order Strip (Booth Live, Playlists, Song Script, Decks) */

@@ -173,11 +173,12 @@ test('with an account: words wait on the hub, show on the computer, and go in wi
     // A page that is loaded again goes on where it was.
     await p.reload();
     await expect(waits(p)).toHaveAttribute('data-draft-waits', 'hub');
-    await tap(p, 'See changes');
+    await waits(p).tap();
     await expect(p.getByRole('dialog')).toBeVisible();
     await shot(p, 'changes');
     await p.getByRole('dialog').getByRole('button', { name: 'Close' }).first().tap();
     await tap(p, 'Done');
+    await p.getByRole('dialog').getByRole('button', { name: 'Save to deck' }).tap();
     await expect(waits(p)).toHaveCount(0);
     const now = (await slidesOf(p, deck.id))[0]!.objects.find((o) => o.text === 'Sunday at ten')!;
     expect(now.runs).toEqual([
@@ -231,10 +232,16 @@ test('without accounts: photos, the order of the slides, and leaving puts nothin
     await expect(p.getByText('Slide 1 of 2')).toContainText('Hidden');
     await tap(p, 'Duplicate');
     await expect(p.locator('[data-slide-position]')).toContainText('of 3');
-    await expect(waits(p)).toContainText('Kept on this phone only.');
+    await waits(p).tap();
+    await expect(p.getByRole('dialog')).toContainText('Kept on this phone only.');
+    await p.getByRole('dialog').getByRole('button', { name: 'Close' }).first().tap();
 
     // To the list and back, and a page loaded again: nothing is in the deck until Done, and nothing is lost.
     await p.getByRole('link', { name: 'Back to decks' }).tap();
+    await p
+      .getByRole('dialog', { name: 'Save before leaving?' })
+      .getByRole('button', { name: 'Keep draft' })
+      .tap();
     await expect(p.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
     await p.reload();
     await expect(p.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
@@ -243,6 +250,7 @@ test('without accounts: photos, the order of the slides, and leaving puts nothin
     await p.goto(`${decks}/#/edit/${deck.id}`);
     await expect(waits(p)).toBeVisible();
     await tap(p, 'Done');
+    await p.getByRole('dialog').getByRole('button', { name: 'Save to deck' }).tap();
     await expect(waits(p)).toHaveCount(0);
     const now = await slidesOf(p, deck.id);
     expect(now).toHaveLength(3);
@@ -256,8 +264,9 @@ test('without accounts: photos, the order of the slides, and leaving puts nothin
     // What is discarded is gone.
     await tap(p, 'Show');
     await expect(waits(p)).toBeVisible();
-    await waits(p).getByRole('button', { name: 'Discard' }).tap();
+    await waits(p).tap();
     await p.getByRole('dialog').getByRole('button', { name: 'Discard' }).tap();
+    await p.getByRole('dialog', { name: 'Discard changes?' }).getByRole('button', { name: 'Discard' }).tap();
     await expect(waits(p)).toHaveCount(0);
     await expect(p.locator('[data-slide-position]')).toContainText('Hidden');
   } finally {
@@ -355,6 +364,7 @@ test('a new deck gets slides, another layout and moved boxes, and goes back to a
     await expect(names.getByRole('button', { name: 'Harvest home' })).toBeVisible();
     await tap(p, 'OK');
     await tap(p, 'Done');
+    await p.getByRole('dialog').getByRole('button', { name: 'Save to deck' }).tap();
     await expect(waits(p)).toHaveCount(0);
     const now = await slidesOf(p, id);
     expect(now).toHaveLength(6);
@@ -369,8 +379,9 @@ test('a new deck gets slides, another layout and moved boxes, and goes back to a
     await history.getByRole('listitem').nth(1).getByRole('button').tap();
     await expect(history.getByRole('button', { name: 'Restore this version' })).toBeDisabled();
     await history.getByRole('button', { name: 'Close' }).tap();
-    await waits(p).getByRole('button', { name: 'Discard' }).tap();
+    await waits(p).tap();
     await p.getByRole('dialog').getByRole('button', { name: 'Discard' }).tap();
+    await p.getByRole('dialog', { name: 'Discard changes?' }).getByRole('button', { name: 'Discard' }).tap();
     await tap(p, 'Deck settings');
     await tap(p, 'Version history…');
     await history.getByRole('listitem').nth(1).getByRole('button').tap();

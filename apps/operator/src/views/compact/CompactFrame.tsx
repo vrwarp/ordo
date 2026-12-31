@@ -6,13 +6,14 @@ import { ErrorBoundary, PageError } from '../../components/ErrorBoundary.tsx';
 import { Toasts } from '../../components/Toasts.tsx';
 import { UpdatingOverlay } from '../../components/UpdatingScreen.tsx';
 import { type MessageKey, t } from '../../i18n/index.ts';
+import { accessTo, mayEdit } from '../../lib/access.ts';
 import { sessionEndedMessage } from '../../lib/hubStatus.ts';
 import { thisIsPhone } from '../../lib/layout.ts';
 import type { Route } from '../../lib/route.ts';
 import { useDeckDrafts } from '../../state/deckDrafts.ts';
 import { useLibrary } from '../../state/library.ts';
 import { usePlaylistOutbox } from '../../state/playlistOutbox.ts';
-import { useSession } from '../../state/session.ts';
+import { looksOnly, useSession } from '../../state/session.ts';
 import { SignInAgain } from '../LockCover.tsx';
 import type { FrameProps } from '../RegularFrame.tsx';
 import { Icon } from './icons.tsx';
@@ -95,6 +96,14 @@ export function CompactFrame({ route, signedOut, fallback, body }: FrameProps) {
     dismissSheets();
     return fallback ? undefined : registerSheet();
   }, [signedOut, fallback]);
+  const previewId = route.name === 'previews' ? route.id : undefined;
+  const previewSlideId = route.name === 'previews' ? route.slideId : undefined;
+  const previewEditable = useLibrary((s) =>
+    previewId ? mayEdit(accessTo(s.data, 'presentations', previewId)) : false,
+  );
+  const capped = useSession(looksOnly);
+  const canEditPreview = !!previewId && previewEditable && !capped;
+
   return (
     <div className={`app compact-app app-route-${route.name}`}>
       {/* The words have the whole screen, and a bar of their own (views/words/). */}
@@ -114,6 +123,27 @@ export function CompactFrame({ route, signedOut, fallback, body }: FrameProps) {
             </button>
           )}
           <h1 dir="auto">{title}</h1>
+          {canEditPreview && previewId && (
+            <a
+              className="btn compact-header-edit"
+              href={`#/edit/${encodeURIComponent(previewId)}`}
+              data-preview-edit
+              onClick={() => {
+                if (previewSlideId) {
+                  try {
+                    sessionStorage.setItem(
+                      'ordo.editSlide',
+                      JSON.stringify({ id: previewId, slideId: previewSlideId }),
+                    );
+                  } catch {
+                    /* private mode / quota */
+                  }
+                }
+              }}
+            >
+              Edit
+            </a>
+          )}
         </header>
       </div>
       <div

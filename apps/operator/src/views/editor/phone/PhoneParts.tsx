@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { confirmDialog } from '../../../components/Confirm.tsx';
+import { draftChanges } from '@ordo/domain';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DraftChanges } from '../../../components/DraftChanges.tsx';
 import { Icon } from '../../../components/Icons.tsx';
 import { thisIsPhone } from '../../../lib/layout.ts';
@@ -73,6 +73,22 @@ export function useDraftEditing(id: string, editable: boolean): boolean {
   return opened;
 }
 
+/** Transient confirmation text that transitions inside the header's status line and then animates away. */
+export function useSavedBanner(ms = 2600): [string | undefined, (text: string) => void] {
+  const [text, setText] = useState<string | undefined>();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const flash = useCallback(
+    (msg: string) => {
+      clearTimeout(timer.current);
+      setText(msg);
+      timer.current = setTimeout(() => setText(undefined), ms);
+    },
+    [ms],
+  );
+  return [text, flash];
+}
+
 /** Undo and Redo, on every page of the editor. */
 export function Steps({ off }: { off: boolean }) {
   const canUndo = useEditor((s) => s.canUndo);
@@ -103,51 +119,211 @@ export function Steps({ off }: { off: boolean }) {
   );
 }
 
-/** What waits, where it is, and the ways out beside Done (design/28 §17.4). */
-export function WaitsBar({ id }: { id: string }) {
+export type DraftModalMode = 'save' | 'discard' | 'leave' | 'discard-leave' | undefined;
+
+function draftPlaceSummary(place: { at: string; why?: string } | undefined): string {
+  if (!keepsDrafts()) return 'Kept on this phone only.';
+  if (place?.at === 'hub') return 'Synced across your devices.';
+  if (place?.at === 'here') {
+    return place.why ? `Kept on this phone only: ${place.why}` : 'Kept on this phone until the hub answers.';
+  }
+  return 'Keeping it…';
+}
+
+/**
+ * Fixed-height header title + inline draft status (Option #3): never expands the header vertically.
+ * When dirty, shows "Review N unsaved edits ›" and opens the integrated before/after diff confirmation modal;
+ * after saving, transitions cleanly to green confirmation text and fades back to the clean subtitle.
+ */
+export function DraftHeaderTitle({
+  id,
+  title,
+  subtitle,
+  dirty,
+  savedText,
+  onReview,
+}: {
+  id: string;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  dirty: boolean;
+  savedText?: string;
+  onReview: () => void;
+}) {
   const place = useDraftPlace((s) => s[id]);
   const base = useEditor((s) => s.base);
   const draft = useEditor((s) => s.draft);
-  const [looking, setLooking] = useState(false);
-  const what = draft?.kind === 'song' ? 'song' : 'deck';
-  const discard = async () => {
-    if (
-      await confirmDialog(
-        'Discard your changes?',
-        `What you changed here is not in the ${what} yet. It cannot be brought back.`,
-        'Discard',
-        true,
-      )
-    ) {
-      setLooking(false);
+  const editCount = useMemo(() => {
+    if (!dirty || !base || !draft) return 0;
+    const { slides, moved, renamed } = draftChanges(base, draft);
+    return slides.length + (moved ? 1 : 0) + (renamed ? 1 : 0);
+  }, [dirty, base, draft]);
+
+  const showSaved = !dirty && !!savedText;
+  const reviewLabel =
+    editCount === 1
+      ? 'Review 1 unsaved edit'
+      : editCount > 1
+        ? `Review ${editCount} unsaved edits`
+        : 'Review unsaved edits';
+
+  if (dirty) {
+    return (
+      <button
+        type="button"
+        className="ghost ph-head-trigger"
+        data-draft-waits={place?.at ?? 'here'}
+        aria-haspopup="dialog"
+        onClick={onReview}
+      >
+        <h1 className="ph-title" dir="auto">
+          {title}
+        </h1>
+        <span className="ph-head-sub is-dirty">
+          <span>{reviewLabel}</span>
+          <Icon name="chevronRight" size={12} />
+        </span>
+      </button>
+    );
+  }
+  return (
+    <div className="ph-head-stack">
+      <h1 className="ph-title" dir="auto">
+        {title}
+      </h1>
+      {showSaved ? (
+        <span className="ph-head-sub is-saved" role="status" data-draft-saved>
+          <Icon name="check" size={13} />
+          <span>{savedText}</span>
+        </span>
+      ) : subtitle ? (
+        <span className="ph-head-sub" dir="auto">
+          {subtitle}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Unified Save, Discard, and Back/Leave confirmation modal that integrates the before/after curtain swipe diff viewer.
+ */
+export function DraftConfirmModal({
+  id,
+  mode,
+  busy,
+  onMode,
+  onSave,
+  onLeave,
+}: {
+  id: string;
+  mode: DraftModalMode;
+  busy?: boolean;
+  onMode: (next: DraftModalMode) => void;
+  onSave: () => Promise<boolean>;
+  onLeave?: () => void;
+}) {
+  const place = useDraftPlace((s) => s[id]);
+  const base = useEditor((s) => s.base);
+  const draft = useEditor((s) => s.draft);
+  const [discarding, setDiscarding] = useState(false);
+
+  if (!mode || !base || !draft) return null;
+
+  const what = draft.kind === 'song' ? 'song' : 'deck';
+  const close = () => {
+    if (!busy && !discarding) onMode(undefined);
+  };
+  const confirmSave = async (leaveAfter: boolean) => {
+    const ok = await onSave();
+    onMode(undefined);
+    if (ok && leaveAfter) onLeave?.();
+  };
+  const confirmDiscard = async (leaveAfter: boolean) => {
+    setDiscarding(true);
+    try {
       await discardDraft(id);
+      onMode(undefined);
+      if (leaveAfter) onLeave?.();
+    } finally {
+      setDiscarding(false);
     }
   };
-  const where = !keepsDrafts()
-    ? 'Kept on this phone only.'
-    : place?.at === 'hub'
-      ? 'Kept for you on every device you sign in on.'
-      : place?.at === 'here'
-        ? place.why
-          ? `Kept on this phone only: ${place.why}`
-          : 'Kept on this phone until the hub answers.'
-        : 'Keeping it…';
+
+  if (mode === 'discard' || mode === 'discard-leave') {
+    const leaveAfter = mode === 'discard-leave';
+    return (
+      <DraftChanges
+        base={base}
+        draft={draft}
+        onClose={close}
+        title="Discard changes?"
+        lead={`These changes are not in the ${what} yet and cannot be brought back.`}
+        footer={
+          <div className="ph-confirm-foot">
+            <button type="button" onClick={close} disabled={discarding}>
+              Keep editing
+            </button>
+            <button
+              type="button"
+              className="danger"
+              disabled={discarding}
+              onClick={() => void confirmDiscard(leaveAfter)}
+            >
+              {discarding ? 'Discarding…' : 'Discard'}
+            </button>
+          </div>
+        }
+      />
+    );
+  }
+
+  const isLeave = mode === 'leave';
   return (
-    <>
-      <div className="ph-note ph-waits" role="status" data-draft-waits={place?.at ?? 'here'}>
-        <span className="grow">
-          <b>Not in the {what} yet.</b> {where}
-        </span>
-        <button type="button" className="small" onClick={() => setLooking(true)}>
-          See changes
-        </button>
-        <button type="button" className="small ghost" onClick={() => void discard()}>
-          Discard
-        </button>
-      </div>
-      {looking && base && draft && (
-        <DraftChanges base={base} draft={draft} onClose={() => setLooking(false)} />
-      )}
-    </>
+    <DraftChanges
+      base={base}
+      draft={draft}
+      onClose={close}
+      title={isLeave ? 'Save before leaving?' : `Save to ${what}?`}
+      lead={`Not in the ${what} yet. ${draftPlaceSummary(place)}`}
+      footer={
+        <div className="ph-confirm-foot">
+          <button
+            type="button"
+            className="ghost ph-confirm-discard"
+            disabled={busy}
+            onClick={() => onMode(isLeave ? 'discard-leave' : 'discard')}
+          >
+            Discard
+          </button>
+          <div className="ph-confirm-right">
+            {isLeave ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onMode(undefined);
+                  onLeave?.();
+                }}
+                disabled={busy}
+              >
+                Keep draft
+              </button>
+            ) : (
+              <button type="button" onClick={close} disabled={busy}>
+                Cancel
+              </button>
+            )}
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() => void confirmSave(isLeave)}
+            >
+              {busy ? 'Saving…' : `Save to ${what}`}
+            </button>
+          </div>
+        </div>
+      }
+    />
   );
 }
