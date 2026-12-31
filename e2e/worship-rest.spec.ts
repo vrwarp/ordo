@@ -377,10 +377,10 @@ test('W10 A late service; W35 somebody leaves the band', async ({ browser }) => 
       await more(grace, 'Who has it');
       const lost = grace.locator('.checks li', { hasText: 'Leah' });
       // Ten seconds after its last word it is not here any more.
-      await expect(lost.filter({ hasText: 'Here now' })).toHaveCount(0, { timeout: 25_000 });
+      await expect(lost.filter({ hasText: 'Online' })).toHaveCount(0, { timeout: 25_000 });
       await expect(lost).toHaveCount(1);
       // Whoever never opened the set is not on the list.
-      await expect(grace.locator('.checks li', { hasText: 'Grace' }).first()).toContainText('Here now');
+      await expect(grace.locator('.checks li', { hasText: 'Grace' }).first()).toContainText('Online');
       await expect(grace.locator('.checks li', { hasText: 'Ruth' })).toHaveCount(0);
       await shot(grace, 'W6.b');
     },
