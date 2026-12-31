@@ -6,7 +6,8 @@ import { type ContextMenuEntry, openContextMenu } from '../../components/Context
 import { Check, Field, PropertyRow, SegmentedControl, Select } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { displayText, type ScreenInfo, toScreenRef } from '../../lib/screens.ts';
-import { outputWindows, useLaunch } from '../../services/outputs.ts';
+import { useSingleScreenBooth } from '../../lib/capabilities.ts';
+import { outputWindows, primaryAudienceOutput, useLaunch } from '../../services/outputs.ts';
 import { saveSettings, settings, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { useDisplays } from '../setup/useDisplays.ts';
@@ -172,14 +173,25 @@ export function OutputsPage() {
     ];
   };
 
+  const singleScreen = useSingleScreenBooth();
+  const primary = primaryAudienceOutput(draft);
+
   return (
     <div className="col" style={{ gap: 16 }}>
       <h2 style={{ margin: 0 }}>Screens</h2>
+      {singleScreen && (
+        <div className="banner" data-single-screen-note>
+          {primary
+            ? `This device opens only the primary audience screen (${primary.name}). Stage monitors and other screens stay on the venue computer or can open via their links.`
+            : 'This device opens only one audience screen. Turn on an audience screen below.'}
+        </div>
+      )}
 
       <div className="display-map">
         {draft.map((o) => {
           const look = looks.find((l) => l.id === o.lookId);
           const isOpen = Boolean(open[o.id] || outputWindows()?.isOpen(o.id));
+          const isPrimary = singleScreen && primary?.id === o.id;
           return (
             <button
               key={o.id}
@@ -197,7 +209,7 @@ export function OutputsPage() {
                   {o.name}
                 </span>
                 <span className="muted" style={{ fontSize: 11 }}>
-                  {!o.enabled ? 'Disabled' : isOpen ? 'Open' : ''}
+                  {!o.enabled ? 'Disabled' : isOpen ? 'Open' : isPrimary ? 'Primary' : ''}
                 </span>
               </div>
               <div className="col" style={{ gap: 2 }}>
@@ -207,9 +219,11 @@ export function OutputsPage() {
                 >
                   {look?.name ?? 'No look'}
                 </span>
-                <span className="muted ellipsis" style={{ fontSize: 11 }}>
-                  {o.screen?.label || 'Automatic display'}
-                </span>
+                {!singleScreen && (
+                  <span className="muted ellipsis" style={{ fontSize: 11 }}>
+                    {o.screen?.label || 'Automatic display'}
+                  </span>
+                )}
               </div>
             </button>
           );
@@ -250,6 +264,7 @@ export function OutputsPage() {
           others={draft.filter((x) => x.id !== active.id && x.lookId === active.lookId)}
           savedScreen={saved.find((x) => x.id === active.id)?.screen}
           displays={displays}
+          singleScreen={singleScreen}
           last={lastAudience(draft, active.id)}
           onChange={(patch) => setOutput(active.id, patch)}
           onLook={setLook}
@@ -273,6 +288,7 @@ function ScreenOptions(props: {
   others: Output[];
   savedScreen: Output['screen'];
   displays: ReturnType<typeof useDisplays>;
+  singleScreen?: boolean;
   /** The only audience screen that is on. */
   last: boolean;
   onChange: (patch: Partial<Output>) => void;
@@ -281,7 +297,7 @@ function ScreenOptions(props: {
   onRemove: () => void;
   onReset: () => void;
 }) {
-  const { o, look, displays, last, onChange, onLook } = props;
+  const { o, look, displays, singleScreen, last, onChange, onLook } = props;
   const isStage = o.kind === 'stage';
   const kept = [o.screen, props.savedScreen].filter(
     (s, i, all) =>
@@ -338,30 +354,32 @@ function ScreenOptions(props: {
         </button>
       </div>
 
-      <div className="grid2" style={{ alignItems: 'flex-start' }}>
-        <Field group label="Display" hint={displays.text}>
-          <div className="row" style={{ gap: 6 }}>
-            <Select
-              ariaLabel="Display"
-              style={{ flex: 1, minWidth: 0 }}
-              value={o.screen ? displayKey(o.screen) : ''}
-              options={[
-                { value: '', label: 'Automatic' },
-                ...choices.map((s) => ({
-                  value: displayKey(s),
-                  label: displayText(s, choices),
-                })),
-              ]}
-              onChange={(v) => {
-                const s = choices.find((x) => displayKey(x) === v);
-                onChange({ screen: s && toScreenRef(s) });
-              }}
-            />
-            <button type="button" className="small" onClick={displays.detect}>
-              Detect displays
-            </button>
-          </div>
-        </Field>
+      <div className={singleScreen ? 'col' : 'grid2'} style={{ alignItems: 'flex-start' }}>
+        {!singleScreen && (
+          <Field group label="Display" hint={displays.text}>
+            <div className="row" style={{ gap: 6 }}>
+              <Select
+                ariaLabel="Display"
+                style={{ flex: 1, minWidth: 0 }}
+                value={o.screen ? displayKey(o.screen) : ''}
+                options={[
+                  { value: '', label: 'Automatic' },
+                  ...choices.map((s) => ({
+                    value: displayKey(s),
+                    label: displayText(s, choices),
+                  })),
+                ]}
+                onChange={(v) => {
+                  const s = choices.find((x) => displayKey(x) === v);
+                  onChange({ screen: s && toScreenRef(s) });
+                }}
+              />
+              <button type="button" className="small" onClick={displays.detect}>
+                Detect displays
+              </button>
+            </div>
+          </Field>
+        )}
         <Field
           group
           label="Look"

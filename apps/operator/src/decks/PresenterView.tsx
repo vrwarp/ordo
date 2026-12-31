@@ -5,9 +5,10 @@ import { NoteText } from '../components/NoteText.tsx';
 import { Icon } from '../components/Icons.tsx';
 import { useHubNow, useMediaLookup, useVisible } from '../hooks.ts';
 import { formatTime } from '../i18n/index.ts';
+import { capabilities, isManualWindowBrowser } from '../lib/capabilities.ts';
 import { chooseTv } from '../services/castShow.ts';
 import { type Controller, controller } from '../services/controller.ts';
-import { reopen, showScreens, slideCount, useShow } from '../services/show.ts';
+import { dismissShowManualBanner, reopen, showScreens, slideCount, useShow } from '../services/show.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
@@ -115,6 +116,7 @@ function GridSlide(props: {
  */
 export function PresenterView({ id }: { id: string }) {
   const windowClosed = useShow((s) => s.windowClosed);
+  const manualBanner = useShow((s) => !!s.manualBanner && !s.windowClosed);
   const practice = useShow((s) => s.where === 'practice');
   const onTv = useShow((s) => s.where === 'tv');
   const onPair = useShow((s) => s.where === 'pair');
@@ -214,6 +216,21 @@ export function PresenterView({ id }: { id: string }) {
           <b>Practice</b> · Only you can see this.
         </div>
       )}
+      {manualBanner && (
+        <div
+          className="banner row wrap"
+          data-manual-display-banner
+          role="status"
+          style={{ gap: 8, alignItems: 'center' }}
+        >
+          <span className="grow">
+            Drag the slides tab into its own window, move it to your external display, and tap Full Screen.
+          </span>
+          <button type="button" className="small" onClick={dismissShowManualBanner}>
+            Got it
+          </button>
+        </div>
+      )}
       {windowClosed && (
         <div className="banner amber row" data-window-closed>
           <span className="grow">
@@ -227,13 +244,16 @@ export function PresenterView({ id }: { id: string }) {
             <button
               type="button"
               className="primary"
-              onClick={() =>
-                void (async () => {
-                  if (onTv) return void (await chooseTv());
-                  const ctl = controller();
-                  if (ctl) reopen(ctl, await showScreens());
-                })()
-              }
+              onClick={() => {
+                if (onTv) return void chooseTv();
+                const ctl = controller();
+                if (!ctl) return;
+                if (isManualWindowBrowser(capabilities())) {
+                  reopen(ctl);
+                  return;
+                }
+                void showScreens().then((s) => reopen(ctl, s));
+              }}
             >
               {onTv ? 'Connect to a TV' : 'Reopen window'}
             </button>
