@@ -354,13 +354,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px max(10px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom))
+  padding: 21px max(10px, env(safe-area-inset-right)) calc(21px + env(safe-area-inset-bottom))
     max(10px, env(safe-area-inset-left));
   border-top: 1px solid var(--line);
   background: var(--bg2);
 }
 .ph-deck-dock.is-kb-up {
-  padding-bottom: 6px;
+  padding-bottom: 21px;
 }
 .ph-deck-dock-input {
   flex: 1;
