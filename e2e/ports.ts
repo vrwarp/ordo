@@ -207,6 +207,7 @@ export const PORT_TABLE = {
   'editor-script': { offset: 110, count: 1, spec: 'editor-script.spec.ts', what: 'hub' },
   'editor-canvas-first': { offset: 111, count: 1, spec: 'editor-canvas-first.spec.ts', what: 'hub' },
   'editor-fit': { offset: 112, count: 1, spec: 'editor-fit.spec.ts', what: 'hub' },
+  'editor-back': { offset: 967, count: 1, spec: 'editor-back.spec.ts', what: 'hub' },
   'editor-unsaved': { offset: 113, count: 1, spec: 'editor-unsaved.spec.ts', what: 'hub' },
   'editor-insert': { offset: 114, count: 1, spec: 'editor-insert.spec.ts', what: 'hub' },
   'editor-shapes': { offset: 115, count: 1, spec: 'editor-shapes.spec.ts', what: 'hub' },

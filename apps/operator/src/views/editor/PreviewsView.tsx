@@ -109,7 +109,16 @@ export function PreviewsView({ id, slideId }: { id?: string; slideId?: string })
               <h3 style={{ margin: 0 }} className="grow ellipsis">
                 {current.title}
               </h3>
-              <button type="button" onClick={() => navigate({ name: 'edit', id: current.id })}>
+              <button
+                type="button"
+                onClick={() =>
+                  navigate({
+                    name: 'edit',
+                    id: current.id,
+                    from: { name: 'previews', id: current.id, slideId: sel?.id },
+                  })
+                }
+              >
                 Open in editor
               </button>
             </div>

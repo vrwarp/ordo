@@ -31,6 +31,7 @@ describe('what a playlist item can do', () => {
   it('a slide the presentation hides has no Skip, and a skip that has to wait says why', () => {
     const labels = (s: Slide, item = song, skipWaits?: string) =>
       slideMenu({
+        from: { name: 'live' },
         item,
         slide: s,
         presentation: undefined,

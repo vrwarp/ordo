@@ -78,8 +78,8 @@ test('continuous playlist scroll: all playlist items render in order and scroll 
     await expect(item1.getByText('Second Test Song')).toBeVisible();
 
     // Verify Edit links for both presentations exist
-    await expect(item0.locator(`a[href="#/edit/${s1.id}"]`)).toBeVisible();
-    await expect(item1.locator(`a[href="#/edit/${s2.id}"]`)).toBeVisible();
+    await expect(item0.locator(`a[href="#/edit/${s1.id}/live"]`)).toBeVisible();
+    await expect(item1.locator(`a[href="#/edit/${s2.id}/live"]`)).toBeVisible();
 
     // Clicking item 2 in the playlist pane scrolls item 2 into view
     const plItems = page.locator('.pl-item');

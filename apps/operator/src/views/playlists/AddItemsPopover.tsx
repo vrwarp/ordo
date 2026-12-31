@@ -37,6 +37,7 @@ const ownClicks = {
  * stays open across multiple `+` clicks for rapid service building, and registers with `usePopupOf`.
  */
 export function AddItemsPopover({
+  playlistId,
   open,
   anchorRef,
   title,
@@ -48,6 +49,8 @@ export function AddItemsPopover({
   onMaybe,
   onClose,
 }: {
+  /** Where the editor's Back returns to. */
+  playlistId: string;
   open: boolean;
   anchorRef: RefObject<HTMLElement | null>;
   title: string;
@@ -395,7 +398,7 @@ export function AddItemsPopover({
                           label: deckLink(lib, p.id) === 'view' ? 'View presentation…' : 'Edit presentation…',
                           onSelect: () => {
                             onClose();
-                            navigate(`#/edit/${p.id}`);
+                            navigate({ name: 'edit', id: p.id, from: { name: 'playlists', id: playlistId } });
                           },
                         },
                       ],

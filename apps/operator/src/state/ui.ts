@@ -13,6 +13,11 @@ export type UiState = {
   clickToGo: boolean;
   thumbSize: number;
   libraryFolderId?: string | null;
+  /** What the library's list was searched for, its tag, "Without a chart" and the row chosen: there again on coming back. */
+  libraryQuery: string;
+  libraryTag?: string;
+  libraryBare: boolean;
+  librarySelectedId?: string;
   showDiagnostics: boolean;
   /** "Find a song or a verse" is open on the Live page. */
   finding?: boolean;
@@ -27,6 +32,8 @@ export type UiState = {
 
 const KEY = 'ordo.op.ui';
 const defaults: UiState = {
+  libraryQuery: '',
+  libraryBare: false,
   followLive: true,
   clickToGo: false,
   thumbSize: 200,
@@ -54,7 +61,15 @@ useUi.subscribe((s) => {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try {
-      const { scrollToItem: _, finding: _f, ...persistable } = s;
+      const {
+        scrollToItem: _,
+        finding: _f,
+        libraryQuery: _q,
+        libraryTag: _t,
+        libraryBare: _b,
+        librarySelectedId: _s,
+        ...persistable
+      } = s;
       localStorage.setItem(KEY, JSON.stringify(persistable));
     } catch {
       /* ignore */
@@ -64,6 +79,11 @@ useUi.subscribe((s) => {
 
 export function setUi(patch: Partial<UiState>): void {
   useUi.setState(patch);
+}
+
+/** A presentation just made: the library's list shows it on coming back, not what was searched for before. */
+export function showInLibrary(id: string): void {
+  setUi({ libraryQuery: '', libraryTag: undefined, libraryBare: false, librarySelectedId: id });
 }
 
 let scrollReqId = 0;
