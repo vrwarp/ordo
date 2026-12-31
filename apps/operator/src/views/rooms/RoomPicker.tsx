@@ -3,16 +3,22 @@ import type { RoomLive } from '@ordo/protocol';
 import { useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
+import { reloadKnowingly } from '../../lib/leaveGuard.ts';
 import { useLive } from '../../state/live.ts';
 import { thisRoomId, useRooms, useThisRoom } from '../../state/room.ts';
 import { chosenRoom, rememberRoom } from '../../state/roomKey.ts';
 import { navigate } from '../../useRoute.ts';
 
-/** This computer is in that room from now on. The page starts again in it, as everything it holds is one room's. */
-export function goToRoom(id: string): void {
+/**
+ * This computer is in that room from now on. The page starts again in it, as everything it holds is one room's.
+ * `asked`: somebody has answered already that the service here goes on without this computer, so the browser does not ask.
+ */
+export function goToRoom(id: string, asked = false): void {
   const same = id === thisRoomId();
   rememberRoom(id);
-  if (!same) location.reload();
+  if (same) return;
+  if (asked) reloadKnowingly();
+  else location.reload();
 }
 
 /** What runs in a room, for the list of them. */
@@ -77,7 +83,7 @@ function RoomDialog({ first, onClose }: { first?: boolean; onClose(): void }) {
               Stay in {now?.name}
             </button>
             {!runs && (
-              <button type="button" className="primary" onClick={() => goToRoom(asked.id)}>
+              <button type="button" className="primary" onClick={() => goToRoom(asked.id, true)}>
                 Go to {asked.name}
               </button>
             )}

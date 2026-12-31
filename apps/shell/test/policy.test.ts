@@ -3,6 +3,8 @@ import {
   connectPage,
   hubSite,
   isHubUrl,
+  LEAVE,
+  LEAVE_QUESTION,
   normalizeHubAddress,
   parseFeatures,
   startupSwitches,
@@ -96,5 +98,13 @@ describe('connectPage', () => {
     const html = connectPage({ hub: '"><script>alert(1)</script>', error: '<b>x</b>' });
     expect(html).not.toContain('<script');
     expect(html).not.toContain('<b>x</b>');
+  });
+});
+
+describe('the question before a page is left', () => {
+  it('keeps the window on Enter and on Escape, and lets it go only on Leave', () => {
+    expect(LEAVE_QUESTION.buttons[LEAVE]).toBe('Leave');
+    expect(LEAVE_QUESTION.defaultId).not.toBe(LEAVE);
+    expect(LEAVE_QUESTION.cancelId).not.toBe(LEAVE);
   });
 });

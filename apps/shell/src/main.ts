@@ -6,7 +6,9 @@
  * - `window.open` from a hub page with the `fullscreen` feature (lib/screens.ts windowFeatures) opens a
  *   frameless fullscreen window on the display it names, with the opener kept (ADR 0003);
  * - the hub's origins get the permissions the venue PC sets by Chrome policy in design/22 (Window Management,
- *   HID, MIDI, fullscreen without a gesture, autoplay with sound, pop-ups), and nothing else loads.
+ *   HID, MIDI, fullscreen without a gesture, autoplay with sound, pop-ups), and nothing else loads;
+ * - a page that asks before it is left (Booth with a service live, or with work unsaved) gets the question Chrome
+ *   would show.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,6 +16,7 @@ import {
   app,
   BrowserWindow,
   type BrowserWindowConstructorOptions,
+  dialog,
   Menu,
   screen,
   session,
@@ -28,6 +31,8 @@ import {
   type HubSite,
   hubSite,
   isHubUrl,
+  LEAVE,
+  LEAVE_QUESTION,
   parseFeatures,
   type ShellConfig,
   startupSwitches,
@@ -174,11 +179,26 @@ function guardNavigation(wc: WebContents, e: { preventDefault(): void }, url: st
   if (/^https?:/i.test(url)) void shell.openExternal(url);
 }
 
+/**
+ * A page asked not to be left (`beforeunload`: Booth while a service is live, or with work unsaved). Chrome asks
+ * the person; Electron has no question of its own and would keep the window open without a word, whether it was
+ * closed, reloaded or sent to another hub. The shell cannot know which of the two the page means, so it names both.
+ */
+function askBeforeLeaving(wc: WebContents, e: { preventDefault(): void }): void {
+  const win = BrowserWindow.fromWebContents(wc);
+  const choice = win
+    ? dialog.showMessageBoxSync(win, LEAVE_QUESTION)
+    : dialog.showMessageBoxSync(LEAVE_QUESTION);
+  // Preventing this event is what lets the page go.
+  if (choice === LEAVE) e.preventDefault();
+}
+
 app.on('web-contents-created', (_e, wc) => {
   wc.setWindowOpenHandler(openHandler);
   wc.on('will-navigate', (e, url) => guardNavigation(wc, e, url));
   wc.on('will-redirect', (e, url) => guardNavigation(wc, e, url));
   wc.on('will-attach-webview', (e) => e.preventDefault());
+  wc.on('will-prevent-unload', (e) => askBeforeLeaving(wc, e));
   // A renderer that died (out of memory, a GPU fault) comes back by itself; Chrome would show "Aw, Snap!".
   wc.on('render-process-gone', (_ev, d) => {
     if (d.reason === 'clean-exit') return;

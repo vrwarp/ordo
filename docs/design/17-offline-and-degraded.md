@@ -98,7 +98,8 @@ meantime left the bus and hold their frame; the hello brings them back. Key pres
 restart wait in the host's outbox and are applied once.
 
 When the operator page itself goes away the host posts `fallback.hub { hubUp: true }` to every window
-over the relay on `pagehide`, so the outputs leave the bus at once instead of after the 5 s silence.
+over the relay on `pagehide`, so the outputs leave the bus at once instead of after the 5 s silence. While a
+service is live the browser asks before the page goes ([design/15](15-operator-app.md) "Leaving during a service").
 
 ### Output link restart during degraded mode
 
