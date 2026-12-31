@@ -96,28 +96,6 @@ function AddRoom({ onClose }: { onClose(): void }) {
   );
 }
 
-/** On the General page of a church with one: the only place that offers a second. */
-export function FirstRoom() {
-  const one = useRooms().length === 0;
-  const [open, setOpen] = useState(false);
-  if (!one) return null;
-  return (
-    <div className="col" style={{ gap: 8 }} data-section="first-room">
-      <h2>Another service with its own setup</h2>
-      <span className="muted small">
-        For a second congregation, a practice in another room or a retreat: its own screens, volume and
-        computer, with the same library. Two can be live at the same time.
-      </span>
-      <div>
-        <button type="button" onClick={() => setOpen(true)}>
-          Set up another…
-        </button>
-      </div>
-      {open && <AddRoom onClose={() => setOpen(false)} />}
-    </div>
-  );
-}
-
 async function change(id: string, what: Partial<Pick<Room, 'name' | 'usual' | 'shares'>>): Promise<void> {
   try {
     await api(`/rooms/${encodeURIComponent(id)}`, { method: 'PATCH', json: what });
@@ -217,12 +195,11 @@ function RoomCard({ room, rooms }: { room: Room; rooms: readonly Room[] }) {
   );
 }
 
-/** Settings → Rooms (design/39 §4), from the second room on. */
+/** Settings → Rooms (design/39 §4). A church with one room finds here what a second is for, and adds it. */
 export function RoomsPage() {
   const rooms = useRooms();
   const anyLive = useLive((s) => s.rooms.length > 0 || s.state.mode === 'live');
   const [adding, setAdding] = useState(false);
-  if (!rooms.length) return <FirstRoom />;
   return (
     <div className="col" style={{ gap: 12, maxWidth: 640 }} data-rooms-page>
       <h2>Rooms</h2>
@@ -230,9 +207,17 @@ export function RoomsPage() {
         Each room has its own screens, volume, speakers, lights and service. Songs, decks, playlists and looks
         are shared. Screens and sound of a room are set at its computer.
       </span>
-      {rooms.map((r) => (
-        <RoomCard key={r.id} room={r} rooms={rooms} />
-      ))}
+      {rooms.length ? (
+        rooms.map((r) => <RoomCard key={r.id} room={r} rooms={rooms} />)
+      ) : (
+        <div className="card col" style={{ gap: 6 }} data-one-room>
+          <b>You have one room</b>
+          <span className="muted small">
+            Add another for a practice, a youth night, a retreat or a second congregation. Each can be live at
+            the same time as the others.
+          </span>
+        </div>
+      )}
       <div>
         <button
           type="button"

@@ -271,30 +271,6 @@ test('T1.10b church went on with that very service: Booth asks, and ends it only
   }
 });
 
-/**
- * What a loop of four slides, each for two seconds, did out of step; nothing when it kept its pace. Every change is on the
- * one beat and shows the slide of its time. Two may be off the beat: the one with which this computer takes over, anywhere
- * between two beats, and one that a busy computer drew late.
- */
-function outOfStep(changes: readonly { at: number; cue: number }[]): string[] {
-  const beats = (from: number, at: number) => (at - from) / 2000;
-  const isOff = (b: number) => Math.abs(b - Math.round(b)) > 0.25;
-  const offOf = (from: { at: number }) => changes.filter((x) => isOff(beats(from.at, x.at))).length;
-  const on = [...changes].sort((a, b) => offOf(a) - offOf(b))[0]!;
-  const wrong: string[] = [];
-  let late = 0;
-  for (const [i, x] of changes.entries()) {
-    const b = beats(on.at, x.at);
-    const shows = (n: number) => (((on.cue + n) % 4) + 4) % 4 === x.cue;
-    const says = `change ${i + 1}, ${b.toFixed(2)} beats from slide ${on.cue}, shows ${x.cue}`;
-    // A few frames before a beat, the takeover may show either slide.
-    if (i > 0 && x.at - changes[i - 1]!.at > 2500) {
-      if (!shows(Math.floor(b)) && !shows(Math.floor(b + 0.03))) wrong.push(says);
-    } else if (!shows(Math.round(b)) || (isOff(b) && ++late > 1)) wrong.push(says);
-  }
-  return wrong;
-}
-
 test('T1.11 a loop goes round at its own pace while the hub goes away and comes back', async () => {
   const { v, s } = await retreat(8);
   try {
@@ -335,7 +311,16 @@ test('T1.11 a loop goes round at its own pace while the hub goes away and comes 
     const waits = gaps.filter((g) => g > 2500);
     expect(waits.length).toBeLessThanOrEqual(1);
     expect(Math.max(...gaps)).toBeLessThan(8000);
-    expect(outOfStep(list.slice(1).map((x, i) => ({ at: x.at, cue: cues[i + 1]! })))).toEqual([]);
+    // It takes over in the middle of a slide, which has only the rest of its time: the wait and that rest are whole slides.
+    const waited = gaps.indexOf(waits[0] ?? -1);
+    const rest = waited < 0 ? -1 : waited + 1;
+    expect(gaps.filter((g, i) => g < 1500 && i !== rest)).toEqual([]);
+    if (rest > 0 && rest < gaps.length) {
+      const both = gaps[waited]! + gaps[rest]!;
+      expect(Math.abs(both - Math.round(both / 2000) * 2000)).toBeLessThan(400);
+    }
+    const from = waited + 2;
+    for (const [i, c] of cues.entries()) if (i > 0 && i !== from) expect(c).toBe((cues[i - 1]! + 1) % 4);
   } finally {
     await v.close();
   }

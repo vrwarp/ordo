@@ -31,10 +31,9 @@ export function SettingsView({ page: asked, profile = 'full' }: { page: string; 
   const remoteSettings = useLibrary((s) => s.data.settings);
   const dirtyPages = dirtySettingsPagesSnapshot(entries, remoteSettings);
   const me = useSession((s) => s.me);
-  const pages = settingsPages(profile, me, !!remoteSettings.rooms);
+  const pages = settingsPages(profile, me);
   // Without accounts such an address is no page of the settings, and an unknown one opens the first.
-  const none =
-    (!me?.accounts && ACCOUNT_PAGES.includes(asked)) || (asked === 'rooms' && !remoteSettings.rooms);
+  const none = !me?.accounts && ACCOUNT_PAGES.includes(asked);
   const page = none ? pages[0]![0] : asked;
   const bodyScrollRef = useResetScroll<HTMLDivElement>(page);
   const theirs = pages.some(([k]) => k === page);

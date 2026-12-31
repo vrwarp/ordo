@@ -1,4 +1,4 @@
-import { guessKey, knowsChord, parseKey } from './chords.ts';
+import { chordFromNumber, guessKey, isChordNumber, keyName, knowsChord, parseKey } from './chords.ts';
 import { newId } from './ids.ts';
 import type { SongChord, SongLine, Presentation, Section, Slide, TextStyle, Box, Theme } from './schemas.ts';
 import { DEFAULT_THEME } from './defaults.ts';
@@ -83,6 +83,14 @@ export function parseSectionLabel(line: string): SectionLabel | null {
   const paren = /^\((.+)\)$/.exec(t);
   if (paren) t = paren[1]!.trim();
   t = t.replace(/:$/, '').trim();
+  // `TURNAROUND / OUTRO`: one part with two names. "Turnaround" alone says the least.
+  const names = t.split(/\s+\/\s+/);
+  if (names.length === 2) {
+    const [a, b] = names.map((n) => parseSectionLabel(n));
+    if (!a || !b) return null;
+    const one = a.label === 'Blank' ? b : a;
+    return repeat ? { ...one, repeat } : one;
+  }
   for (const { p, re } of [...FULL_RES, ...ABBR_RES]) {
     const m = re.exec(t);
     if (m) {
@@ -140,6 +148,10 @@ export type ParsedSong = {
   tempo?: number;
   time?: string;
   capo?: number;
+  /** The chords were numbers. `noKey`: the file names no key, so they are written in C until a person says which. */
+  numbers?: 'keyed' | 'noKey';
+  /** The spaces that said where chords stand are gone, as in text copied out of a PDF. */
+  flat?: boolean;
   sections: ParsedSection[];
   /** Section labels in the order they appeared, used as the default arrangement when it repeats. */
   order: string[];
@@ -157,11 +169,11 @@ const hasBracketChord = (s: string) => [...s.matchAll(BRACKETED)].some((m) => kn
  * A line made of chord symbols only. A single token (`A`, `Am`) is a lyric unless the file has bracketed
  * chords elsewhere: lines such as "A" or "Be" occur in lyrics far more often than one-chord lines.
  */
-export function isChordLine(line: string, chordChart = false): boolean {
+export function isChordLine(line: string, chordChart = false, knows = knowsChord): boolean {
   const toks = line.trim().split(/\s+/).filter(Boolean);
   if (toks.length === 0) return false;
-  if (!toks.every((t) => knowsChord(t) || BAR_TOKEN.test(t))) return false;
-  const chords = toks.filter(knowsChord).length;
+  if (!toks.every((t) => knows(t) || BAR_TOKEN.test(t))) return false;
+  const chords = toks.filter(knows).length;
   return chords >= 2 || (chords === 1 && (chordChart || toks.some((t) => t.includes('|'))));
 }
 
@@ -207,10 +219,10 @@ function inlineLine(line: string): SongLine {
 }
 
 /** A line of chords as it stands over words, by column. A chord over a gap belongs to the word after it. */
-function overWords(chordLine: string, words: string): SongLine {
+function overWords(chordLine: string, words: string, knows = knowsChord): SongLine {
   const below = untabbed(words);
   const chords = [...untabbed(chordLine).matchAll(/\S+/g)]
-    .filter((m) => knowsChord(m[0]))
+    .filter((m) => knows(m[0]))
     .map((m) => {
       let at = Math.min(m.index, below.length);
       while (at < below.length && /\s/.test(below[at]!)) at++;
@@ -220,12 +232,12 @@ function overWords(chordLine: string, words: string): SongLine {
 }
 
 /** A line of bars: `G | D/F# | Em7`, `[G] / / / [C] / / /`, or a ChordPro grid. */
-export function barLine(line: string): SongLine {
+export function barLine(line: string, knows = knowsChord): SongLine {
   const chords: SongChord[] = [];
   let text = '';
   for (const t of line.replace(BRACKETED, ' $1 ').trim().split(/\s+/)) {
     if (!t) continue;
-    if (knowsChord(t)) chords.push({ at: text.length, c: t });
+    if (knows(t)) chords.push({ at: text.length, c: t });
     else text = clip(`${text}${t} `, 1000);
   }
   // The space before a chord at the end stays.
@@ -241,6 +253,87 @@ const onlyBars = (line: string): boolean =>
     .split(/\s+/)
     .every((t) => !t || BAR_TOKEN.test(t));
 
+/** A direction that stands behind a line's chords: `6m  4  (1)  (To Br.)`. */
+function directionBehind(line: string): { chords: string; note: string } | null {
+  const m = /^(.*\S)\s+\(([^()]*\p{L}[^()]*)\)\s*$/u.exec(line);
+  if (!m || knowsChord(m[2]!) || isChordNumber(m[2]!)) return null;
+  return { chords: m[1]!, note: m[2]!.trim() };
+}
+
+/**
+ * Whether the chords of a text are numbers. Verses are numbered too, and people count in "1 2 3 4": so there must be two
+ * lines of several numbers, and a key, bars, or a number that can only be a chord.
+ */
+function hasNumbers(lines: readonly string[], keyed: boolean): boolean {
+  let several = 0;
+  let sure = keyed;
+  for (const l of lines.slice(0, 5000)) {
+    if (l.length > LYRIC_LINE_MAX) continue;
+    const bare = directionBehind(l)?.chords ?? l;
+    const inline = [...bare.matchAll(BRACKETED)].map((m) => m[1]!).filter(isChordNumber);
+    const toks = bare.trim().split(/\s+/);
+    const over = toks.every((t) => isChordNumber(t) || BAR_TOKEN.test(t)) ? toks.filter(isChordNumber) : [];
+    const n = over.length > 1 ? over : inline;
+    if (n.length < 2) continue;
+    several++;
+    sure ||= n.some((t) => !/^\(?\d\)?$/.test(t)) || (over.length > 1 && bare.includes('|'));
+  }
+  return several >= 2 && sure;
+}
+
+/**
+ * The top of a sheet as SongSelect prints it: the title, who wrote it, `(original key: C)`, and
+ * `Key - A | Tempo - 81 | Time - 4/4`. It is taken out of `lines`.
+ */
+function sheetTop(lines: string[]): Pick<ParsedSong, 'title' | 'author' | 'key' | 'tempo' | 'time'> | null {
+  const first = lines.findIndex((l) => parseSectionLabel(l));
+  const end = Math.min(first < 0 ? lines.length : first, 12);
+  for (let i = 0; i < end; i++) {
+    const out: NonNullable<ReturnType<typeof sheetTop>> = {};
+    const ok = lines[i]!.split('|').every((part) => {
+      const m = /^\s*(key|tempo|bpm|time)\s*[-–:=]\s*(\S{1,12})\s*(?:bpm)?\s*$/i.exec(part);
+      if (!m) return false;
+      const what = m[1]!.toLowerCase();
+      const is = m[2]!;
+      if (what === 'key' && parseKey(is)) out.key = is;
+      else if (what === 'time' && /^\d{1,2}\/\d{1,2}$/.test(is)) out.time = is;
+      else if ((what === 'tempo' || what === 'bpm') && /^\d{2,3}(?:\.\d+)?$/.test(is)) out.tempo = Number(is);
+      else return false;
+      return true;
+    });
+    if (!ok || !out.key) continue;
+    const above = lines
+      .slice(0, i)
+      .map((l) => l.trim())
+      .filter((l) => l && !/^\(?\s*original key\b/i.test(l));
+    if (above.length > 3 || above.some((l) => l.startsWith('{'))) return null;
+    lines.splice(0, i + 1);
+    if (above[0]) out.title = clip(above[0], LYRIC_META_MAX);
+    if (above[1])
+      out.author = clip(
+        above
+          .slice(1)
+          .join(', ')
+          .replace(/\s*\|\s*/g, ', '),
+        LYRIC_META_MAX,
+      );
+    return out;
+  }
+  return null;
+}
+
+/** A word that a sheet pulls apart to make room for its chords, whole again: `de - clare`. */
+function joined(l: SongLine): SongLine {
+  let { text, chords } = l;
+  for (;;) {
+    const m = /(?<=\p{L}) - (?=\p{Ll})/u.exec(text);
+    if (!m) return { ...l, text, chords };
+    const at = m.index;
+    text = text.slice(0, at) + text.slice(at + 3);
+    chords = chords.map((c) => ({ ...c, at: c.at <= at ? c.at : Math.max(at, c.at - 3) }));
+  }
+}
+
 /**
  * Parse plain lyrics, SongSelect's lyrics text export, or ChordPro.
  * Chords, in brackets or on a line over the words, are taken out of the lyrics and kept with their place in `chart`. A section
@@ -248,11 +341,18 @@ const onlyBars = (line: string): boolean =>
  *
  * A repeated label (`Chorus` again) repeats the section in `order`; when its lyrics differ from the first
  * occurrence it becomes the next free numbered section (`Chorus 2`) instead.
+ *
+ * Chords written as numbers become chords in the key the file names, or else in `numbersIn`.
  */
-export function parseLyrics(input: string): ParsedSong {
+export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
   const lines = normalizeInput(input).split('\n');
   const song: ParsedSong = { sections: [], order: [] };
-  const chordChart = hasBracketChord(input) || lines.some((l) => isChordLine(l));
+  const letters = hasBracketChord(input) || lines.some((l) => isChordLine(l));
+  const top = sheetTop(lines);
+  const named = top?.key ?? /^\s*\{\s*key\s*:?\s*([^}\s]{1,20})\s*\}/im.exec(input)?.[1];
+  const numbered = !letters && hasNumbers(lines, !!parseKey(named));
+  const chordChart = letters || numbered;
+  const knows = numbered ? isChordNumber : knowsChord;
   /** `[C]` alone on its line is a chord, unless the file names its sections that way: `[V1]`, `[C]`, `[B]`. */
   const lettersAreChords =
     hasBracketChord(input) &&
@@ -275,9 +375,19 @@ export function parseLyrics(input: string): ParsedSong {
     cur.chart ??= [];
     if (cur.chart.length < 2000) cur.chart.push(l);
   };
+  /** What stood behind those chords, `(To Br.)`, said after their line. */
+  let behind: string | undefined;
+  const sayBehind = () => {
+    if (behind) addChart({ text: '', chords: [], note: clip(behind, 300) });
+    behind = undefined;
+  };
+  /** Lines of two chords or more, and those that have more than one space anywhere. */
+  let wide = 0;
+  let spaced = 0;
   const letGo = () => {
-    if (over !== undefined) addChart(barLine(over));
+    if (over !== undefined) addChart(barLine(over, knows));
     over = undefined;
+    sayBehind();
   };
   const flush = () => {
     letGo();
@@ -392,6 +502,11 @@ export function parseLyrics(input: string): ParsedSong {
     if (/©|copyright/i.test(f)) song.copyright = clip(f.replace(/^©\s*/, ''), LYRIC_META_MAX);
   }
 
+  if (top) {
+    const { author, ...rest } = top;
+    Object.assign(song, rest);
+    song.author ??= author;
+  }
   let lineIndex = 0;
   for (const raw of lines) {
     lineIndex++;
@@ -402,9 +517,10 @@ export function parseLyrics(input: string): ParsedSong {
       if (!ctx.current) startSection('Verse 1', 'V1');
       const cur = ctx.current as unknown as Cur;
       const read =
-        over === undefined ? { text: clip(sung, LYRIC_LINE_MAX), chords: [] } : overWords(over, sung);
+        over === undefined ? { text: clip(sung, LYRIC_LINE_MAX), chords: [] } : overWords(over, sung, knows);
       over = undefined;
       (cur.chart ??= []).push(read);
+      sayBehind();
       stanza.push(read.text);
       continue;
     }
@@ -488,9 +604,22 @@ export function parseLyrics(input: string): ParsedSong {
     }
     if (!ctx.current) startSection('Verse 1', 'V1');
     const cur = ctx.current as unknown as Cur;
-    if (isChordLine(line, chordChart)) {
+    const aside = chordChart ? directionBehind(line) : null;
+    const played = aside && isChordLine(aside.chords, false, knows) ? aside.chords : line;
+    if (isChordLine(played, chordChart, knows)) {
       letGo();
-      over = line;
+      over = played;
+      behind = played === line ? undefined : aside?.note;
+      if (!line.includes('|') && played.trim().split(/\s+/).length > 1) {
+        wide++;
+        if (/^\s|\s{2}|\t/.test(played)) spaced++;
+      }
+      continue;
+    }
+    const again = chordChart && /^\s*\(\s*(repeat\b[^()]*)\)\s*$/i.exec(line)?.[1];
+    if (again) {
+      letGo();
+      addChart({ text: '', chords: [], note: clip(again.trim(), 300) });
       continue;
     }
     if (onlyBars(line)) {
@@ -498,7 +627,9 @@ export function parseLyrics(input: string): ParsedSong {
       addChart(barLine(line));
       continue;
     }
-    const read = over !== undefined && !hasBracketChord(line) ? overWords(over, line) : inlineLine(line);
+    const read0 =
+      over !== undefined && !hasBracketChord(line) ? overWords(over, line, knows) : inlineLine(line);
+    const read = top || numbered ? joined(read0) : read0;
     if (over !== undefined && hasBracketChord(line)) letGo();
     over = undefined;
     if (!read.text) {
@@ -510,10 +641,25 @@ export function parseLyrics(input: string): ParsedSong {
     }
     cur.chart ??= [];
     if (cur.chart.length < 2000) cur.chart.push(read);
+    sayBehind();
     stanza.push(read.text);
   }
   flush();
   settle();
+  if (wide > 1 && !spaced) song.flat = true;
+  if (numbered) {
+    const known = parseKey(song.key);
+    const key = known ?? parseKey(numbersIn) ?? parseKey('C')!;
+    song.numbers = known ? 'keyed' : 'noKey';
+    if (!known) song.key = keyName(key);
+    for (const s of song.sections) {
+      let here = key;
+      for (const l of s.chart ?? []) {
+        here = parseKey(l.key) ?? here;
+        l.chords = l.chords.map((c) => ({ ...c, c: chordFromNumber(c.c, here) }));
+      }
+    }
+  }
   // A chart says more than the slides do: chords, bars, a direction, a key. Otherwise the slides are all there is.
   for (const s of song.sections)
     if (!s.chart?.some((l) => l.chords.length || l.note || l.key)) delete s.chart;

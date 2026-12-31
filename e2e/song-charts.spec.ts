@@ -32,6 +32,32 @@ Was [Em7]blind, but [D]now I [G]see
 'Twas [G]grace that taught my [C]heart to [G]fear
 And [Em]grace my [D]fears re[G]lieved
 `;
+/** Laid out as SongSelect prints a song with numbers. */
+const NUMBERS = `Amazing Grace (numbers)
+John Newton | Edwin Excell
+(original key: G)
+Key - A | Tempo - 81 | Time - 4/4
+
+VERSE 1
+1                 5
+Amazing grace how sweet the sound
+     6m     4          1
+That saved a wretch    like me
+
+CHORUS
+1           5
+I once was  lost but now
+6m            4        (1)  (To Br.)
+Was blind but now I see
+
+TURNAROUND / OUTRO
+|  1  |  1  |  (1)
+
+BRIDGE
+4
+Praise God we de - clare
+(REPEAT)
+`;
 type Song = {
   id: string;
   rev: number;
@@ -132,6 +158,57 @@ test('a pasted chart is a song with its chords, in any key', async ({ browser })
   expect((await stored()).sections[1]!.chart).toEqual(song.sections[1]!.chart);
 });
 
+test('a SongSelect sheet with numbers has its chords in its key, and none of them on a screen', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const a = await hubApi(PORT);
+  const page = await (
+    await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 })
+  ).newPage();
+  page.setDefaultTimeout(10_000);
+  await login(page, `http://localhost:${PORT}`);
+  await page.goto(`http://localhost:${PORT}/#/library/presentations`);
+  await page.getByRole('button', { name: 'New song' }).click();
+  const lyrics = page.getByRole('textbox', { name: 'Lyrics' });
+  // Copied out of a PDF, its spaces are gone.
+  await lyrics.fill(NUMBERS.replace(/^ +/gm, '').replace(/ {2,}/g, ' '));
+  await expect(page.locator('[data-flat-chords]')).toBeVisible();
+  // With no key in it, the key is asked for, and the chords follow.
+  await lyrics.fill(NUMBERS.replace(/^.*key.*\n/gim, ''));
+  await expect(page.locator('[data-flat-chords]')).toHaveCount(0);
+  const ask = page.locator('[data-key-guess] select');
+  await expect(ask).toHaveValue('C');
+  await ask.selectOption('G');
+  await expect(page.locator('[data-song-preview] .song-chord').nth(1)).toHaveText('D');
+  await lyrics.fill(NUMBERS);
+  await expect(ask).toHaveCount(0);
+  await expect(page.locator('[data-song-preview] .song-chord').nth(1)).toHaveText('E');
+  await shot(page, 'numbers-paste');
+  await page.getByRole('button', { name: 'Save and edit' }).click();
+  await page.waitForURL(/#\/edit\//);
+  const id = decodeURIComponent(page.url().split('#/edit/')[1]!.split('/')[0]!);
+  const song: Song = await (await a.get(`presentations/${id}`)).json();
+  expect(song.meta).toMatchObject({ key: 'A', time: '4/4', tempo: 81, author: 'John Newton, Edwin Excell' });
+  const shown = song.sections.flatMap((s) =>
+    s.slides.flatMap((sl) => sl.objects.flatMap((o) => (o.text ?? '').split('\n'))),
+  );
+  expect(shown).toEqual([
+    'Amazing grace how sweet the sound',
+    'That saved a wretch like me',
+    'I once was lost but now',
+    'Was blind but now I see',
+    'Praise God we declare',
+  ]);
+  await page.locator('[data-song-chart-open]').click();
+  const chart = page.getByRole('dialog');
+  expect(await chords(page, 'Verse 1')).toEqual(['A', 'E', 'F#m', 'D', 'A']);
+  await chart.getByLabel('Chords as').selectOption('numbers');
+  expect(await chords(page, 'Verse 1')).toEqual(['1', '5', '6m', '4', '1']);
+  // A number is understood: the wavy line is for what is not.
+  await expect(chart.locator('.song-chord[data-look]')).toHaveCount(0);
+  await shot(page, 'numbers-chart');
+});
 test('a file that names no key leaves it open, and a text without chords says so (W2.c, W2.g, W2.i)', async ({
   browser,
 }) => {

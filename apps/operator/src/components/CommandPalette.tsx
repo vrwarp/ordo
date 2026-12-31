@@ -8,7 +8,6 @@ import { keyOf } from '../lib/keyLabel.ts';
 import { itemCountLabel, serviceDateLabel, sortPlaylistsUpcoming } from '../lib/playlists.ts';
 import { settingsPages } from '../lib/settingsPages.ts';
 import { dispatch } from '../services/controller.ts';
-import { rooms } from '../state/room.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { useSession } from '../state/session.ts';
@@ -195,7 +194,7 @@ export function CommandPalette({
     }
 
     if (role === 'operate') {
-      for (const [page, label, icon] of settingsPages(profile, me, rooms().length > 0)) {
+      for (const [page, label, icon] of settingsPages(profile, me)) {
         items.push({
           id: `set-${page}`,
           group: 'Settings',

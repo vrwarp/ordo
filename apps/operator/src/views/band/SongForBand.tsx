@@ -299,7 +299,7 @@ export const barLines = (text: string) =>
   text
     .split('\n')
     .filter((l) => l.trim())
-    .map(barLine);
+    .map((l) => barLine(l));
 
 const SHORT: Record<string, string> = {
   intro: 'I',
