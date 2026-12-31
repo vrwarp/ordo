@@ -69,7 +69,7 @@ describe.each(PATHS)('outlines and shadows through %s', (_name, path) => {
     return { shadow: t.filter(isShadow).map((d) => d.op), rest: t.filter((d) => !isShadow(d)) };
   };
 
-  it('strokes round joins without `join` and with round, miter with limit 10 for miter', () => {
+  it('strokes round joins without `join` and with round, miter with limit 2 for miter (no spikes)', () => {
     const joins = (outline: TextStyle['outline']) =>
       passes({ outline })
         .rest.filter((d) => d.op === 'strokeText')
@@ -80,8 +80,8 @@ describe.each(PATHS)('outlines and shadows through %s', (_name, path) => {
     ]);
     expect(joins(line({ join: 'round' }))).toEqual(joins(line()));
     expect(joins(line({ join: 'miter' }))).toEqual([
-      ['miter', 10],
-      ['miter', 10],
+      ['miter', 2],
+      ['miter', 2],
     ]);
   });
 
@@ -99,7 +99,7 @@ describe.each(PATHS)('outlines and shadows through %s', (_name, path) => {
     expect((s!.state.lineWidth as number) * s!.transform[0]!).toBe(12);
     expect(s!.state).toMatchObject({
       lineJoin: 'miter',
-      miterLimit: 10,
+      miterLimit: 2,
       strokeStyle: rgbaCss(RED),
       shadowOffsetX: 8,
       shadowOffsetY: -8,
@@ -387,12 +387,12 @@ describe('how far the paint reaches', () => {
 
   it('a round outline by its width, a mitred one by its corners’ limit', () => {
     for (const d of grown(line())) expect(d).toBeCloseTo(3, 9);
-    for (const d of grown(line({ join: 'miter' }))) expect(d).toBeCloseTo(30, 9);
+    for (const d of grown(line({ join: 'miter' }))) expect(d).toBeCloseTo(6, 9);
   });
 
   it('a cast shadow by the outline that casts it, everywhere the bounds are taken', () => {
     for (const d of grown(line(), near)) expect(d).toBeCloseTo(14, 9);
     for (const d of grown(line({ cast: true }), near)) expect(d).toBeCloseTo(17, 9);
-    for (const d of grown(line(PRO), near)) expect(d).toBeCloseTo(44, 9);
+    for (const d of grown(line(PRO), near)) expect(d).toBeCloseTo(20, 9);
   });
 });

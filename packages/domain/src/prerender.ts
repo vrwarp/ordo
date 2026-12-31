@@ -20,6 +20,7 @@ import {
 import { sha256Text } from './sha256.ts';
 import { ADJ_WIDE_ON } from './adjWide.ts';
 import { CHART_PPT_ON, pptChart } from './chartPpt.ts';
+import { mitredText, TEXT_MITER_LIMIT } from './textMiter.ts';
 import { pptMeasured, TEXT_PPT_ON } from './textPpt.ts';
 import { CHART_ON } from './charts.ts';
 import {
@@ -489,9 +490,9 @@ function rotatedBounds(b: unknown): Rect {
 /** How far a shadow, outline, glow or stroke of `x` reaches past its box (the renderer's `effectMargin` rule). */
 function effectMargin(x: unknown): number {
   if (!isObj(x)) return 0;
-  // A mitred text outline's corners reach up to 10 x its width; one that casts the shadow widens it.
+  // A mitred text outline's corners reach up to the miter limit x its width; one that casts the shadow widens it.
   const ol = isObj(x.outline) ? x.outline : undefined;
-  const line = ol ? fin(ol.width, 0, 1e4, 0) * (ol.join === 'miter' ? 10 : 1) : 0;
+  const line = ol ? fin(ol.width, 0, 1e4, 0) * (ol.join === 'miter' ? TEXT_MITER_LIMIT : 1) : 0;
   let m = line;
   const sh = x.shadow;
   if (isObj(sh))
@@ -1032,6 +1033,7 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
  * A chart laid out at PowerPoint's measures (`pptChart`: any but the progress bar) carries `chartPpt: 1` while
  * `opts.chartPpt` (default `CHART_PPT_ON`) is on. An imported text with a raised run or a blank bullet carries
  * `textPpt: 1` while `opts.textPpt` (default `TEXT_PPT_ON`) is on.
+ * Text with a mitred outline carries `textMiter`, the limit it is stroked with (key, not version; no switch).
  */
 export function drawnPart(
   full: Slide,
@@ -1140,6 +1142,7 @@ export function drawnPart(
       (hasAdjWide(o.type === 'shape' ? o.geom : undefined) || hasAdjWide((o as { mask?: unknown }).mask))
     )
       out.adjDraw = 1;
+    if (mitredText(o)) out.textMiter = TEXT_MITER_LIMIT;
     objects.push(out);
   }
   return { ...(c.pictureMediaId ? { picture: c.pictureMediaId } : {}), objects };

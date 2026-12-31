@@ -311,7 +311,7 @@ Paint passes and the dispatch of §6. **Done** (wave 1):
   retyped text keeps the style of what it replaces, text typed at a paragraph start the paragraph's (an
   empty one's end mark), and soft lines stay lines of their paragraph (design/27 §11 item 1).
 - ProPresenter's paint (optional style fields; without them every call is as before): `outline.join: 'miter'`
-  (limit 10) and `outline.cast` (the outline's stroke casts the shadow, with the fill where the offset or blur
+  (limit 2, not ProPresenter's 10, which grows spikes on M, W and w: `TEXT_MITER_LIMIT`) and `outline.cast` (the outline's stroke casts the shadow, with the fill where the offset or blur
   needs it: `castOf`, stroke.ts; off the canvas where it would show through: `shadowAlone`) in both `drawText`
   and the engine; `paintSpan: 'text'` (the gradient spans the laid-out block, hidden paragraphs included,
   `PaintPlan.paintBox`); `overflow:

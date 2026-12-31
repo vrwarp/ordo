@@ -85,7 +85,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     draws nothing. A range over every letter is `transform: 'uppercase'`, a part becomes runs with `caps`. The
     offsets count list markers and trimmed lines, which `parseRtf().textOffset` maps to the text.
   - **Outlines, shadows, gradients** (`pro7-paint.ts`). A stroke of `N` is `|N|`% of the size on each side of
-    the glyph's edge, mitered (`join: 'miter'`), and casts the shadow with the glyphs (`cast`). A shadow's angle turns
+    the glyph's edge, mitered (`join: 'miter'`; sharp corners are cut flat, where ProPresenter grows spikes), and casts the shadow with the glyphs (`cast`). A shadow's angle turns
     clockwise from the right, it moves by whole pixels and does not turn with the element. A text gradient
     spans the lines of text (`paintSpan: 'text'`), or the box when it says `stretchToDocumentBounds`. A gradient
     over part of the text takes its middle color (logged).
