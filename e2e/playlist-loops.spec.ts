@@ -132,6 +132,39 @@ test('a loop is made in the playlist, filled by drag, browser and menu, and play
       .poll(async () => (await items())[1])
       .toMatchObject({ title: 'Before the service', defaultSlideMs: 2000 });
 
+    // The chevron is at the end of the row, and the buttons of a row take nothing from its name.
+    const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!;
+    const right = (b: { x: number; width: number }) => b.x + b.width;
+    const chevron = row(loopId).locator('.loop-toggle');
+    const actions = row(loopId).locator('.pl-edit-actions');
+    await row(loopId).hover();
+    await expect(actions).toHaveCSS('opacity', '1');
+    expect(right(await box(actions))).toBeLessThanOrEqual((await box(chevron)).x);
+    expect(right(await box(row(loopId))) - right(await box(chevron))).toBeLessThan(20);
+    await page.screenshot({ path: `${OUT}/loop-row-hover.png` });
+    await chevron.click();
+    await expect(row('i-welcome')).toHaveCount(0);
+    await chevron.click();
+    await expect(row('i-welcome')).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(actions).toHaveCSS('opacity', '0');
+    const entry = row('i-welcome');
+    expect(right(await box(entry)) - right(await box(entry.locator('.col.grow')))).toBeLessThan(20);
+    await page.screenshot({ path: `${OUT}/loop-row.png` });
+
+    // A move is taken back with Ctrl+Z, also after it is saved, and done again.
+    const order = await shape();
+    await row('i-song').hover();
+    await row('i-song').getByRole('button', { name: 'Move down' }).click();
+    const moved = [order[1], order[0], ...order.slice(2)];
+    await expect.poll(() => shape()).toEqual(moved);
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => shape()).toEqual(order);
+    await page.keyboard.press('Control+Shift+z');
+    await expect.poll(() => shape()).toEqual(moved);
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => shape()).toEqual(order);
+
     // The same loop for the next service.
     await page.evaluate((id) => {
       location.hash = `#/playlists/${id}`;
