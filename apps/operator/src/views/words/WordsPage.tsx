@@ -6,7 +6,6 @@ import { useLiveIds } from '../../hooks.ts';
 import { thumbs } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
-import { toast } from '../../state/toasts.ts';
 import { goBack } from '../compact/trail.ts';
 import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
 import { ClosedBar, NotYoursBar } from '../editor/ClosedBar.tsx';
@@ -15,7 +14,7 @@ import { change, useEditor } from '../editor/editorStore.ts';
 import { FindReplaceDialog, NO_QUERY } from '../editor/FindReplaceDialog.tsx';
 import { LookPreviews } from '../editor/LookPreviews.tsx';
 import { mergePair, resetSlideToTheme, setTitleSlide, updateSlide } from '../editor/ops.ts';
-import { Steps, useDraftEditing, WaitsBar } from '../editor/phone/PhoneParts.tsx';
+import { Steps, useDraftEditing, useSavedBanner, WaitsBar } from '../editor/phone/PhoneParts.tsx';
 import { duplicateOnPhone } from '../editor/phone/phoneSlides.ts';
 import { useKeyboardUp, useViewportHeight } from '../../components/viewport.ts';
 import { done } from '../editor/phoneDraft.ts';
@@ -92,6 +91,7 @@ function Words({ p }: { p: Presentation }) {
   const slideId = useEditor((s) => s.slideId);
   const plans = useLibrary((s) => s.data.playlists.filter((x) => showsDeck(x, id)).length);
   const [busy, setBusy] = useState(false);
+  const [savedText, flashSaved] = useSavedBanner();
   const [sheet, setSheet] = useState<Sheet>();
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState(NO_QUERY);
@@ -117,7 +117,7 @@ function Words({ p }: { p: Presentation }) {
     setBusy(true);
     const ok = await done(id);
     setBusy(false);
-    if (ok) toast('Your changes are in the song.', 'ok');
+    if (ok) flashSaved('Your changes are in the song.');
   };
   return (
     <div className="ph-ed ph-song" data-words-page>
@@ -149,21 +149,18 @@ function Words({ p }: { p: Presentation }) {
           </>
         )}
       </header>
+      <WaitsBar id={id} dirty={!closed && dirty} savedText={savedText} actionLabel="Done" />
       <div className="ph-body" ref={body}>
         {closed ? (
           <ClosedBar p={p} why={closed} unsaved={dirty} />
         ) : (
           <>
             {notYours && dirty && !saving && <NotYoursBar p={p} />}
-            {dirty ? (
-              <WaitsBar id={id} />
-            ) : (
-              live && (
-                <div className="ph-note" role="status" data-live-banner>
-                  The service that is live keeps an earlier version of this song. What you change is for next
-                  time.
-                </div>
-              )
+            {!dirty && live && (
+              <div className="ph-note" role="status" data-live-banner>
+                The service that is live keeps an earlier version of this song. What you change is for next
+                time.
+              </div>
             )}
             {plans > 1 && (
               <p className="muted small" data-used-in={plans}>

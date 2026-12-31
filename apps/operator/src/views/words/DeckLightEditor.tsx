@@ -29,7 +29,7 @@ import { SlidePic } from '../editor/DeckTools.tsx';
 import { change, selectSlide, useEditor } from '../editor/editorStore.ts';
 import { LookPreviews } from '../editor/LookPreviews.tsx';
 import { updateSlide } from '../editor/ops.ts';
-import { useDraftEditing, WaitsBar } from '../editor/phone/PhoneParts.tsx';
+import { useDraftEditing, useSavedBanner, WaitsBar } from '../editor/phone/PhoneParts.tsx';
 import { done } from '../editor/phoneDraft.ts';
 import { shiftSlide } from '../editor/slidePicks.ts';
 import { useClosed } from '../editor/useDeckEditing.ts';
@@ -74,6 +74,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
   const storeSlideId = useEditor((s) => s.slideId);
   const up = useKeyboardUp();
   const [busy, setBusy] = useState(false);
+  const [savedText, flashSaved] = useSavedBanner();
   const [uploading, setUploading] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [looksOpen, setLooksOpen] = useState(false);
@@ -299,7 +300,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
     setBusy(true);
     const ok = await done(id);
     setBusy(false);
-    if (ok) toast('Your changes are in the deck.', 'ok');
+    if (ok) flashSaved('Your changes are in the deck.');
   };
 
   const updateText = (slideId: string, objId: string, text: string) => {
@@ -421,14 +422,12 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
           </>
         )}
       </header>
+      <WaitsBar id={id} dirty={!off && dirty} savedText={savedText} actionLabel="Save" />
       <div className="ph-body" ref={body} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {off ? (
           <ClosedBar p={p} why={closed} unsaved={dirty} />
         ) : (
-          <>
-            {notYours && dirty && !saving && <NotYoursBar p={p} />}
-            {dirty && <WaitsBar id={id} />}
-          </>
+          notYours && dirty && !saving && <NotYoursBar p={p} />
         )}
         {slide && entry ? (
           <div className={`ph-deck-single${slide.hidden ? ' is-hidden' : ''}`} data-deck-slide={slide.id}>

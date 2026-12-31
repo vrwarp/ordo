@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { confirmDialog } from '../../../components/Confirm.tsx';
 import { DraftChanges } from '../../../components/DraftChanges.tsx';
 import { Icon } from '../../../components/Icons.tsx';
@@ -73,6 +73,22 @@ export function useDraftEditing(id: string, editable: boolean): boolean {
   return opened;
 }
 
+/** Transient confirmation text that transitions inside the header's status line and then animates away. */
+export function useSavedBanner(ms = 2600): [string | undefined, (text: string) => void] {
+  const [text, setText] = useState<string | undefined>();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const flash = useCallback(
+    (msg: string) => {
+      clearTimeout(timer.current);
+      setText(msg);
+      timer.current = setTimeout(() => setText(undefined), ms);
+    },
+    [ms],
+  );
+  return [text, flash];
+}
+
 /** Undo and Redo, on every page of the editor. */
 export function Steps({ off }: { off: boolean }) {
   const canUndo = useEditor((s) => s.canUndo);
@@ -103,8 +119,21 @@ export function Steps({ off }: { off: boolean }) {
   );
 }
 
-/** What waits, where it is, and the ways out beside Done (design/28 §17.4). */
-export function WaitsBar({ id }: { id: string }) {
+/**
+ * Expandable header status line (design/28 §17.4): expands beneath `.ph-top` while changes wait,
+ * tells the user to tap Done/Save, transitions into the saved confirmation, and animates away.
+ */
+export function WaitsBar({
+  id,
+  dirty = true,
+  savedText,
+  actionLabel = 'Done',
+}: {
+  id: string;
+  dirty?: boolean;
+  savedText?: string;
+  actionLabel?: string;
+}) {
   const place = useDraftPlace((s) => s[id]);
   const base = useEditor((s) => s.base);
   const draft = useEditor((s) => s.draft);
@@ -126,24 +155,43 @@ export function WaitsBar({ id }: { id: string }) {
   const where = !keepsDrafts()
     ? 'Kept on this phone only.'
     : place?.at === 'hub'
-      ? 'Kept for you on every device you sign in on.'
+      ? 'Synced across your devices.'
       : place?.at === 'here'
         ? place.why
           ? `Kept on this phone only: ${place.why}`
           : 'Kept on this phone until the hub answers.'
         : 'Keeping it…';
+  const showSaved = !dirty && !!savedText;
+  const open = dirty || showSaved;
   return (
     <>
-      <div className="ph-note ph-waits" role="status" data-draft-waits={place?.at ?? 'here'}>
-        <span className="grow">
-          <b>Not in the {what} yet.</b> {where}
-        </span>
-        <button type="button" className="small" onClick={() => setLooking(true)}>
-          See changes
-        </button>
-        <button type="button" className="small ghost" onClick={() => void discard()}>
-          Discard
-        </button>
+      <div
+        className={`ph-head-ext${open ? ' is-open' : ''}${showSaved ? ' is-saved' : ''}`}
+        aria-hidden={!open || undefined}
+      >
+        <div className="ph-head-ext-inner">
+          {dirty ? (
+            <div className="ph-head-status" role="status" data-draft-waits={place?.at ?? 'here'}>
+              <span className="ph-head-status-text">
+                <b>Not in the {what} yet.</b> Tap <b>{actionLabel}</b> above.{' '}
+                <span className="muted">{where}</span>
+              </span>
+              <div className="ph-head-status-acts">
+                <button type="button" className="small" onClick={() => setLooking(true)}>
+                  See changes
+                </button>
+                <button type="button" className="small ghost" onClick={() => void discard()}>
+                  Discard
+                </button>
+              </div>
+            </div>
+          ) : showSaved ? (
+            <div className="ph-head-status is-saved" role="status" data-draft-saved>
+              <Icon name="check" size={16} />
+              <span>{savedText}</span>
+            </div>
+          ) : null}
+        </div>
       </div>
       {looking && base && draft && (
         <DraftChanges base={base} draft={draft} onClose={() => setLooking(false)} />

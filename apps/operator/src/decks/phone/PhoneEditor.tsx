@@ -7,7 +7,7 @@ import { toast } from '../../state/toasts.ts';
 import { ClosedBar, NotYoursBar } from '../../views/editor/ClosedBar.tsx';
 import { LayoutTiles, LockBar, PeopleHere, SlidePic } from '../../views/editor/DeckTools.tsx';
 import { change, selectObject, selectSlide, useEditor } from '../../views/editor/editorStore.ts';
-import { Steps, useDraftEditing, WaitsBar } from '../../views/editor/phone/PhoneParts.tsx';
+import { Steps, useDraftEditing, useSavedBanner, WaitsBar } from '../../views/editor/phone/PhoneParts.tsx';
 import { useViewportHeight } from '../../components/viewport.ts';
 import { done } from '../../views/editor/phoneDraft.ts';
 import { duplicateOnPhone } from '../../views/editor/phone/phoneSlides.ts';
@@ -141,6 +141,7 @@ function SlidesPage({
   const saving = useEditor((s) => s.saving);
   const notYours = useEditor((s) => s.notYours);
   const [busy, setBusy] = useState(false);
+  const [savedText, flashSaved] = useSavedBanner();
   const locks = useLocks();
   const held = !!heldBy(slide.id, locks) || locks.settling;
   const off = !!closed || held;
@@ -154,7 +155,7 @@ function SlidesPage({
     setBusy(true);
     const ok = await done(id);
     setBusy(false);
-    if (ok) toast('Your changes are in the deck.', 'ok');
+    if (ok) flashSaved('Your changes are in the deck.');
   };
   const move = (dir: -1 | 1) => change((q) => shiftSlide(q, slide.id, dir), { lockExempt: 'slide' });
   return (
@@ -185,21 +186,18 @@ function SlidesPage({
           </>
         )}
       </header>
+      <WaitsBar id={id} dirty={!closed && dirty} savedText={savedText} actionLabel="Done" />
       <div ref={bodyRef} className="ph-body">
         {closed ? (
           <ClosedBar p={p} why={closed} unsaved={dirty} />
         ) : (
           <>
             {notYours && dirty && !saving && <NotYoursBar p={p} />}
-            {dirty ? (
-              <WaitsBar id={id} />
-            ) : (
-              live && (
-                <div className="ph-note" role="status" data-live-banner>
-                  The service that is live keeps an earlier version of this deck. What you change is for next
-                  time.
-                </div>
-              )
+            {!dirty && live && (
+              <div className="ph-note" role="status" data-live-banner>
+                The service that is live keeps an earlier version of this deck. What you change is for next
+                time.
+              </div>
             )}
             <LockBar slideId={slide.id} />
           </>
