@@ -414,6 +414,8 @@ button.panel-hint::after {
     .options-panel
     .color-pill.swatch-only
     .color-pill-chip,
+  /* The Slide panel's background colour: nothing else in its row opens the picker. */
+  [data-slide-color] .color-pill-chip,
   .panel-hint-say button,
   .look-options summary,
   .look-slider input {
