@@ -159,7 +159,7 @@ test('Guest Decks & Bridges: admin gate, local guest deck, claim (B2), drop-off 
     await roomPage.locator('[data-pair-code-input]').fill(paired.code);
     await roomPage.locator('[data-pair-submit]').click();
     await expect(roomPage.locator('[data-pair-presenting]')).toBeVisible();
-    await expect(roomPage.locator('[data-pair-presenting]')).toContainText('Grace & Hope');
+    await expect(roomPage.locator('canvas#out')).toBeVisible();
 
     // Trusted speaker disconnects -> room PC wipes cleanly back to entry screen with message
     const delPair = await api.delete(`pair/${paired.id}`);
@@ -174,6 +174,7 @@ test('Guest Decks & Bridges: admin gate, local guest deck, claim (B2), drop-off 
     await roomPage.locator('[data-pair-code-input]').fill(again.code);
     await roomPage.locator('[data-pair-submit]').click();
     await expect(roomPage.locator('[data-pair-presenting]')).toBeVisible();
+    await roomPage.mouse.move(640, 400);
     await roomPage.getByRole('button', { name: 'End', exact: true }).click();
     await expect.poll(async () => (await (await api.get('pair/active')).json()) as unknown[]).toEqual([]);
   } finally {

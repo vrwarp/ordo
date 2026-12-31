@@ -205,4 +205,35 @@ describe('Guest Decks & Bridges (Phases 1–4)', () => {
     pairing.revoke(claimed.id, { kind: 'all' });
     expect(() => pairing.view(claimed.id, claimed.secret)).toThrow();
   });
+
+  it('Phase 4 (B5): bidirectional live relay delivers messages both ways and wakes waiters on disconnect', async () => {
+    const { lib, pairing } = setup();
+    const deck = lib.savePresentation(makeDeck('Live Talk'), { create: true, by: 'Maria' });
+    const minted = pairing.create(deck.id, {}, { kind: 'all' });
+    const claimed = pairing.claim(minted.code, '127.0.0.1');
+
+    // Speaker queues live state before room polls -> room receives it immediately.
+    pairing.sendToRoom(minted.id, { kind: 'all' }, { t: 'live.state', seq: 1 });
+    const first = await pairing.pollForRoom(claimed.id, claimed.secret, 0, 500);
+    expect(first).toEqual({ seq: 1, messages: [{ t: 'live.state', seq: 1 }] });
+
+    // Room long-polls -> speaker sends delta -> room wakes immediately.
+    const roomWaiting = pairing.pollForRoom(claimed.id, claimed.secret, first.seq, 5000);
+    pairing.sendToRoom(minted.id, { kind: 'all' }, { t: 'live.delta', seq: 2 });
+    expect(await roomWaiting).toEqual({ seq: 2, messages: [{ t: 'live.delta', seq: 2 }] });
+
+    // Speaker long-polls -> room sends clicker key -> speaker wakes immediately.
+    const speakerWaiting = pairing.pollForSpeaker(minted.id, { kind: 'all' }, 0, 5000);
+    pairing.sendToSpeaker(claimed.id, claimed.secret, { t: 'pair.key', action: 'next' });
+    expect(await speakerWaiting).toEqual({
+      seq: 1,
+      messages: [{ t: 'pair.key', action: 'next' }],
+      claimed: true,
+    });
+
+    // Revoking wakes a waiting room long-poll immediately with 404.
+    const waitingOnEnd = pairing.pollForRoom(claimed.id, claimed.secret, 2, 5000);
+    pairing.revoke(minted.id, { kind: 'all' });
+    await expect(waitingOnEnd).rejects.toThrow(/ended/);
+  });
 });

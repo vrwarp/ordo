@@ -1,11 +1,11 @@
 import { fileUrl } from '@ordo/client';
-import { deckIdsOf, type Media, type Playlist, type Presentation, shownDeck } from '@ordo/domain';
+import { deckIdsOf, type Media, type Playlist, type Presentation } from '@ordo/domain';
 import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
 import { useLivePlaylistId, useMediaLookup, usePresentationLookup } from '../../hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
 import { toCheck, venueToday } from '../../lib/planWords.ts';
 import { type FolderNode, folderPath, playlistTree } from '../../lib/playlistFolders.ts';
-import { itemTitle, serviceItemCount } from '../../lib/playlistItems.ts';
+import { serviceItemCount } from '../../lib/playlistItems.ts';
 import { extractPlaylistTiles, type PreviewTile, tilesOverRunning } from '../../lib/playlistTiles.ts';
 import { isPastServiceDate, sortPlaylistsUpcoming } from '../../lib/playlists.ts';
 import { stillHash, tileHash, useThumb } from '../../services/thumbs.ts';
@@ -29,7 +29,7 @@ function planMeta(p: Playlist): string {
   return t('plans.rowMeta', { date, items });
 }
 
-/** One 16:9 preview tile inside a phone plan card, rendered via the shared thumbnail worker. */
+/** One 16:9 preview tile with caption inside a phone plan card, rendered via the shared thumbnail worker. */
 const PlanTile = memo(function PlanTile({
   tile,
   media,
@@ -37,7 +37,7 @@ const PlanTile = memo(function PlanTile({
   tile: PreviewTile;
   media: (id: string) => Media | undefined;
 }) {
-  const bg = tile.bgMediaId ?? tile.slide?.backgroundMediaId;
+  const bg = tile.bgMediaId;
   const url = useThumb(
     tile.slide,
     {
@@ -45,7 +45,7 @@ const PlanTile = memo(function PlanTile({
       ...(tile.presentationId ? { presentationId: tile.presentationId } : {}),
       media,
       bg: bg ? stillHash(media(bg)) : undefined,
-      width: 240,
+      width: 320,
     },
     Boolean(tile.slide),
   );
@@ -53,16 +53,21 @@ const PlanTile = memo(function PlanTile({
   const src = url ?? (still && fileUrl(still));
   return (
     <span className={`compact-plan-tile band-${tile.band}`} aria-hidden="true">
-      {src ? (
-        <img src={src} alt="" loading="lazy" decoding="async" />
-      ) : (
-        <span className="compact-plan-tile-fallback">{tile.label}</span>
-      )}
+      <span className="compact-plan-tile-frame">
+        {src ? (
+          <img src={src} alt="" loading="lazy" decoding="async" />
+        ) : (
+          <span className="compact-plan-tile-fallback">{tile.label}</span>
+        )}
+      </span>
+      <span className="compact-plan-tile-cap" dir="auto">
+        {tile.label}
+      </span>
     </span>
   );
 });
 
-/** A plan card in the list: prominent title + date/readiness, 3xN All Songs & Decks preview grid, and fingerprint. */
+/** A plan card in the list: prominent title + date/readiness, and a 2-row horizontal swipe preview grid. */
 type Find = typeof import('../../lib/planFindings.ts').planFindings;
 function PlanRow({
   find,
@@ -95,23 +100,6 @@ function PlanRow({
     () => tilesOverRunning(extractPlaylistTiles(p, presMap, mediaMap), p, presMap, mediaMap),
     [p, presMap, mediaMap],
   );
-  const fingerprint = useMemo(() => {
-    const lookup = {
-      presentation: (id: string) => {
-        const d = presMap.get(id);
-        return d ? shownDeck(d) : undefined;
-      },
-      media: (id: string) => mediaMap.get(id),
-    };
-    const names: string[] = [];
-    for (const it of p.items) {
-      if (it.kind === 'header' || it.skipped) continue;
-      const label = itemTitle(it, lookup);
-      if (label) names.push(label);
-      if (names.length >= 3) break;
-    }
-    return names.join(' · ');
-  }, [p.items, presMap, mediaMap]);
 
   return (
     <li>
@@ -119,44 +107,46 @@ function PlanRow({
         className={`compact-row compact-plan-card${live ? ' is-live' : ''}`}
         href={`#/playlists/${encodeURIComponent(p.id)}`}
       >
-        <span className="compact-row-text">
-          <span className="compact-plan-head">
-            <span className="compact-row-title" dir="auto">
-              {p.name}
-            </span>
-            {live && (
-              <span className="compact-live" data-plan-live>
-                <span className="dot red sm" aria-hidden="true" /> {t('plans.live')}
+        <span className="compact-plan-header">
+          <span className="compact-row-text">
+            <span className="compact-plan-head">
+              <span className="compact-plan-title" dir="auto">
+                {p.name}
               </span>
-            )}
+              {live && (
+                <span className="compact-live" data-plan-live>
+                  <span className="dot red sm" aria-hidden="true" /> {t('plans.live')}
+                </span>
+              )}
+            </span>
+            <span className="compact-plan-meta-row">
+              <span className="compact-row-meta">
+                {past && !live ? t('plans.past', { meta: planMeta(p) }) : planMeta(p)}
+              </span>
+              {where && (
+                <span className="compact-row-meta compact-plan-pill" dir="auto" data-plan-folder>
+                  {where}
+                </span>
+              )}
+              {n !== undefined && (
+                <span className="compact-row-meta" data-plan-checks={n}>
+                  <span className={`dot sm ${n ? 'amber' : 'green'}`} aria-hidden="true" />{' '}
+                  {n ? t('plans.check', { n }) : t('plans.ready')}
+                </span>
+              )}
+            </span>
           </span>
-          <span className="compact-plan-meta-row">
-            <span className="compact-row-meta">
-              {past && !live ? t('plans.past', { meta: planMeta(p) }) : planMeta(p)}
-            </span>
-            {where && (
-              <span className="compact-row-meta compact-plan-pill" dir="auto" data-plan-folder>
-                {where}
-              </span>
-            )}
-            {n !== undefined && (
-              <span className="compact-row-meta" data-plan-checks={n}>
-                <span className={`dot sm ${n ? 'amber' : 'green'}`} aria-hidden="true" />{' '}
-                {n ? t('plans.check', { n }) : t('plans.ready')}
-              </span>
-            )}
+          <span className="compact-plan-chevron" aria-hidden="true">
+            ›
           </span>
         </span>
         {tiles.length > 0 && (
-          <span className="compact-plan-grid">
-            {tiles.map((tile) => (
-              <PlanTile key={tile.key} tile={tile} media={media} />
-            ))}
-          </span>
-        )}
-        {fingerprint && (
-          <span className="compact-plan-foot" dir="auto">
-            {fingerprint}
+          <span className="compact-plan-visual">
+            <span className="compact-plan-grid" data-rows={tiles.length <= 2 ? '1' : '2'}>
+              {tiles.map((tile) => (
+                <PlanTile key={tile.key} tile={tile} media={media} />
+              ))}
+            </span>
           </span>
         )}
       </a>

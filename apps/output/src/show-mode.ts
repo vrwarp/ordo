@@ -151,3 +151,37 @@ export function installShowBar(): void {
   });
   if (matchMedia('(hover: none)').matches) show();
 }
+
+/** Hover bar for a paired room computer: fullscreen toggle and End session. */
+export function installPairBar(onFullscreen: () => void, onEnd: () => void): void {
+  const bar = document.createElement('div');
+  bar.className = 'show-bar';
+  const button = (label: string, act: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      b.blur();
+      act();
+    });
+    bar.appendChild(b);
+    return b;
+  };
+  button('Fullscreen', onFullscreen);
+  button('End', onEnd);
+  document.body.appendChild(bar);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const show = () => {
+    document.body.classList.add('show-controls');
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!bar.matches(':hover')) document.body.classList.remove('show-controls');
+    }, 2500);
+  };
+  window.addEventListener('pointermove', show);
+  window.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse') show();
+  });
+  if (matchMedia('(hover: none)').matches) show();
+}

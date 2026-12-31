@@ -7,11 +7,13 @@ import {
   acceptPorts,
   appEnv,
   broadcastEndpoint,
+  fileUrl,
   isShowWindow,
   SHOW_MOVING,
   operatorOrigin,
   requestPort,
   setApiRoom,
+  setFilesBase,
   windowEndpoint,
 } from '@ordo/client';
 import type { Rgba } from '@ordo/domain';
@@ -64,6 +66,7 @@ import { onGaveUp, planWire } from './wire-plan.ts';
 import { MotionHost, type MotionWorkerLike, motionSize } from './motion-host.ts';
 import { PrepareHost, type PrepareWorkerLike } from './prepare-host.ts';
 import type { ArmHSwitches } from './switches.ts';
+import { PairEndpoint } from './pair-bus.ts';
 
 type HoldReason = 'lost' | 'restart' | 'silent' | 'gpu';
 
@@ -87,6 +90,10 @@ export type HostOptions = {
   prepareAway?: boolean;
   /** `?motion=force` (switches.ts, test mode): generated backgrounds move on a software GPU too. */
   forceMotion?: boolean;
+  /** Paired room computer session id (`?pair=<id>`): receives live show over PairEndpoint. */
+  pairId?: string;
+  /** Called when the speaker ends or disconnects the paired session. */
+  onPairEnded?: () => void;
 };
 
 const RELOAD_KEY = 'ordo.output.reloads';
@@ -239,9 +246,11 @@ export class OutputHost {
   private readonly outputId: string;
   private readonly token: string;
   private readonly room?: string;
+  private readonly pairId?: string;
   private readonly operatorOrigin: string;
   private bridgeMain?: MessagePort;
   private winEp?: BusEndpoint;
+  private pairEp?: PairEndpoint;
   private pendingBusPort?: MessagePort;
   private openerClosedSent = false;
   /** Whether the window was opened by the operator; Chrome nulls window.opener once that tab closes. */
@@ -254,6 +263,8 @@ export class OutputHost {
     this.outputId = env.outputId ?? 'unknown';
     this.token = env.token ?? '';
     this.room = env.room;
+    this.pairId = opts.pairId;
+    if (this.pairId) setFilesBase(`${API_PREFIX}/pair/${encodeURIComponent(this.pairId)}/files/`);
     setApiRoom(env.room);
     this.operatorOrigin = operatorOrigin(env);
     this.diag = new Diagnostics(
@@ -273,7 +284,7 @@ export class OutputHost {
       return new MediaSlot(id, el, {
         hubNow: () => Date.now() + this.hubOffset,
         getBlob: async (h) => this.pendingBlob.get(h)?.blob,
-        fileUrl: (h) => this.pendingBlob.get(h)?.url ?? `${API_PREFIX}/files/${h}`,
+        fileUrl: (h) => this.pendingBlob.get(h)?.url ?? fileUrl(h),
         onFrame: video
           ? (slot, frame) =>
               this.toRender(
@@ -436,6 +447,7 @@ export class OutputHost {
       show: isShowWindow(),
       moving: moves === '1',
       still: moves === '0',
+      pairId: this.pairId,
     });
     w.postMessage(init, busPort ? [bridge.port2, busPort] : [bridge.port2]);
     if (this.openerClosedSent) w.postMessage({ t: 'opener', closed: true } satisfies MainToLink);
@@ -531,7 +543,7 @@ export class OutputHost {
       width: this.opts.width,
       height: this.opts.height,
       token: this.token,
-      apiPrefix: API_PREFIX,
+      apiPrefix: this.pairId ? `${API_PREFIX}/pair/${encodeURIComponent(this.pairId)}` : API_PREFIX,
       ...(this.opts.drawing ? { drawing: this.opts.drawing } : {}),
       ...(this.opts.testMode ? { testMode: true } : {}),
     };
@@ -625,17 +637,28 @@ export class OutputHost {
 
   // ---------------------------------------------------------------- fallback bus relay
 
+  /** Send a clicker key or control message back to the speaker's Decks tab when paired. */
+  sendPairControl(m: unknown): void {
+    this.pairEp?.sendRaw(m);
+  }
+
   /** Relay the opener's window.postMessage bus to the link worker (legacy carrier). */
   private attachBridge(port: MessagePort): void {
     // The previous generation's relay goes first, also when the opener is already gone (review item 29).
     this.winEp?.close();
     this.winEp = undefined;
     const eps: BusEndpoint[] = [];
-    if (this.openerAlive()) {
-      eps.push(windowEndpoint(() => window.opener as Window | null, this.operatorOrigin));
-    }
-    if (typeof BroadcastChannel !== 'undefined' && !appEnv().domain) {
-      eps.push(broadcastEndpoint(`ordo-bus-${this.outputId}`));
+    if (this.pairId) {
+      this.pairEp?.close();
+      this.pairEp = new PairEndpoint(this.pairId, () => this.opts.onPairEnded?.());
+      eps.push(this.pairEp);
+    } else {
+      if (this.openerAlive()) {
+        eps.push(windowEndpoint(() => window.opener as Window | null, this.operatorOrigin));
+      }
+      if (typeof BroadcastChannel !== 'undefined' && !appEnv().domain) {
+        eps.push(broadcastEndpoint(`ordo-bus-${this.outputId}`));
+      }
     }
     if (!eps.length) return;
     for (const ep of eps) {

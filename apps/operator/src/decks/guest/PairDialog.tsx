@@ -1,6 +1,10 @@
-import { api } from '@ordo/client';
-import { useCallback, useEffect, useState } from 'react';
+import { api, ApiFailure } from '@ordo/client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { controller } from '../../services/controller.ts';
+import { presentOnPair } from '../../services/pairShow.ts';
 import { errorText, toast } from '../../state/toasts.ts';
+import { useUnsaved } from '../../state/unsaved.ts';
+import { presentHash } from '../route.ts';
 
 type ActivePairing = {
   id: string;
@@ -13,9 +17,12 @@ type ActivePairing = {
   expiresAt: string;
 };
 
+const POLL_MS = 2000;
+
 /**
- * Trusted speaker modal for Bridge B5 ("Present on another computer"):
- * mints a short-lived 6-digit pairing code and lets the speaker see/disconnect active room PCs.
+ * Speaker modal for Bridge B5 ("Present on another computer"):
+ * mints a short-lived 6-digit pairing code, polls for the room computer to connect,
+ * and launches PresenterView driving the room computer's full live player as soon as it pairs.
  */
 export function PairDialog({
   deckId,
@@ -26,22 +33,57 @@ export function PairDialog({
   deckTitle: string;
   onClose: () => void;
 }) {
-  const [notes, setNotes] = useState(false);
   const [created, setCreated] = useState<ActivePairing>();
   const [active, setActive] = useState<ActivePairing[]>([]);
   const [busy, setBusy] = useState(false);
+  const launchedRef = useRef(false);
+
+  const startLive = useCallback(
+    async (pairId: string) => {
+      if (launchedRef.current) return;
+      const ctl = controller();
+      if (!ctl) return;
+      launchedRef.current = true;
+      // Save any unsaved edits first so the room computer gets the latest slides and files.
+      const unsaved = useUnsaved.getState().items[`pres:${deckId}`];
+      let draft = unsaved?.draft?.();
+      if (unsaved) {
+        const saved = await unsaved.save().catch(() => false);
+        if (saved) draft = undefined;
+      }
+      if (presentOnPair(ctl, pairId, deckId, undefined, false, draft)) {
+        onClose();
+        location.hash = presentHash(deckId);
+      } else {
+        launchedRef.current = false;
+      }
+    },
+    [deckId, onClose],
+  );
 
   const refresh = useCallback(async () => {
     try {
       const list = await api<ActivePairing[]>(`/pair/active?deckId=${encodeURIComponent(deckId)}`);
       setActive(list);
+      setCreated((prev) => {
+        if (!prev) return prev;
+        const match = list.find((a) => a.id === prev.id);
+        if (!match) return undefined;
+        if (match.claimed) {
+          void startLive(match.id);
+          return undefined;
+        }
+        return prev;
+      });
     } catch {
       /* ignore */
     }
-  }, [deckId]);
+  }, [deckId, startLive]);
 
   useEffect(() => {
     void refresh();
+    const t = setInterval(() => void refresh(), POLL_MS);
+    return () => clearInterval(t);
   }, [refresh]);
 
   const mint = async () => {
@@ -49,7 +91,7 @@ export function PairDialog({
     try {
       const made = await api<ActivePairing>(`/presentations/${encodeURIComponent(deckId)}/pair`, {
         method: 'POST',
-        json: { notes },
+        json: {},
       });
       setCreated(made);
       await refresh();
@@ -67,6 +109,12 @@ export function PairDialog({
       toast('Disconnected room computer.', 'ok');
       await refresh();
     } catch (e) {
+      if (e instanceof ApiFailure && e.status === 404) {
+        if (created?.id === id) setCreated(undefined);
+        toast('Room computer was already disconnected.', 'ok');
+        await refresh();
+        return;
+      }
       toast(errorText(e), 'error');
     }
   };
@@ -97,7 +145,7 @@ export function PairDialog({
         </div>
         <p className="muted small" style={{ margin: 0 }}>
           Open Decks on the room computer, click <b>Open with presentation code</b>, and enter the code below.
-          No sign-in is required on that computer, and it can only view “{deckTitle}”.
+          You will control “{deckTitle}” from this device while that computer shows the live slides.
         </p>
 
         {created ? (
@@ -108,14 +156,12 @@ export function PairDialog({
           >
             <span className="muted small">One-time 6-digit code</span>
             <strong style={{ fontSize: 34, letterSpacing: 8 }}>{created.code}</strong>
-            <span className="muted small">Expires at {new Date(created.expiresAt).toLocaleTimeString()}</span>
+            <span className="muted small">
+              Waiting for room computer… Expires at {new Date(created.expiresAt).toLocaleTimeString()}
+            </span>
           </div>
         ) : (
           <div className="col" style={{ gap: 8 }}>
-            <label className="check">
-              <input type="checkbox" checked={notes} onChange={(e) => setNotes(e.target.checked)} />
-              <span className="small">Include speaker notes</span>
-            </label>
             <button
               type="button"
               className="primary"
@@ -135,17 +181,29 @@ export function PairDialog({
               <div
                 key={a.id}
                 className="row"
-                style={{ justifyContent: 'space-between', alignItems: 'center' }}
+                style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
               >
                 <span className="small">{a.claimed ? 'Connected room PC' : `Code ${a.code} (waiting)`}</span>
-                <button
-                  type="button"
-                  className="danger small"
-                  data-pair-disconnect={a.id}
-                  onClick={() => void disconnect(a.id)}
-                >
-                  Disconnect
-                </button>
+                <div className="row" style={{ gap: 6 }}>
+                  {a.claimed && (
+                    <button
+                      type="button"
+                      className="primary small"
+                      data-pair-present={a.id}
+                      onClick={() => void startLive(a.id)}
+                    >
+                      Present
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="danger small"
+                    data-pair-disconnect={a.id}
+                    onClick={() => void disconnect(a.id)}
+                  >
+                    Disconnect
+                  </button>
+                </div>
               </div>
             ))}
           </div>

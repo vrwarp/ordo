@@ -72,6 +72,62 @@ export function registerPairRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     reply.clearCookie(PAIR_COOKIE, { path: `${API_PREFIX}/pair/${id}` });
     return reply.code(204).send();
   });
+  const PAIR_SEND_LIMIT = 16 * 1024 * 1024;
+  const abortOf = (req: { raw: { on(ev: 'close', fn: () => void): void; destroyed?: boolean } }) => {
+    const ac = new AbortController();
+    if (req.raw.destroyed) ac.abort();
+    else req.raw.on('close', () => ac.abort());
+    return ac.signal;
+  };
+  const afterOf = (req: { query: unknown }) => {
+    const raw = Number((req.query as Record<string, unknown> | undefined)?.after ?? 0);
+    return Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 0;
+  };
+  const waitOf = (req: { query: unknown }) => {
+    const raw = (req.query as Record<string, unknown> | undefined)?.wait;
+    if (raw === undefined) return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? Math.min(25_000, Math.floor(n)) : undefined;
+  };
+
+  route(
+    'POST',
+    '/presentations/pair/:id/send',
+    'decks',
+    'full',
+    'filtered',
+    async (req, reply) => {
+      pairing.sendToRoom(params(req).id!, req.viewer, req.body);
+      return reply.code(204).send();
+    },
+    { bodyLimit: PAIR_SEND_LIMIT },
+  );
+  route('GET', '/presentations/pair/:id/inbox', 'decks', 'full', 'filtered', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return pairing.pollForSpeaker(params(req).id!, req.viewer, afterOf(req), waitOf(req), abortOf(req));
+  });
+  route('GET', '/pair/:id/events', 'public', 'view', 'link', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return pairing.pollForRoom(
+      params(req).id!,
+      req.cookies[PAIR_COOKIE],
+      afterOf(req),
+      waitOf(req),
+      abortOf(req),
+    );
+  });
+  route(
+    'POST',
+    '/pair/:id/reply',
+    'public',
+    'view',
+    'link',
+    async (req, reply) => {
+      pairing.sendToSpeaker(params(req).id!, req.cookies[PAIR_COOKIE], req.body);
+      return reply.code(204).send();
+    },
+    { bodyLimit: OPEN_BODY_LIMIT },
+  );
   route('GET', '/pair/:id', 'public', 'view', 'link', async (req, reply) => {
     const v = pairing.view(params(req).id!, req.cookies[PAIR_COOKIE]);
     reply.header('Cache-Control', 'no-store');

@@ -30,6 +30,7 @@ export function linkInit(o: {
   show?: boolean | undefined;
   moving?: boolean | undefined;
   still?: boolean | undefined;
+  pairId?: string | undefined;
 }): LinkInit {
   return {
     t: 'init',
@@ -50,5 +51,6 @@ export function linkInit(o: {
     ...(o.show ? { show: true as const } : {}),
     ...(o.show && o.moving ? { moving: true as const } : {}),
     ...(o.show && o.still ? { still: true as const } : {}),
+    ...(o.pairId ? { pairId: o.pairId } : {}),
   };
 }

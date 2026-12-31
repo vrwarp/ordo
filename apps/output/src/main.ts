@@ -1,4 +1,5 @@
 import { DEMO, ensureDemoHub, fullScreenPrompt, isShowWindow, registerWindowProbe } from '@ordo/client';
+import { API_PREFIX } from '@ordo/protocol';
 import { OutputHost } from './host.ts';
 import { outputResolution, outputSwitches } from './switches.ts';
 import type { ChaosHooks } from './host-protocol.ts';
@@ -6,6 +7,7 @@ import type { LinkTraceSnapshot, RingSnapshot } from './picture-contract.ts';
 import {
   adoptFrame,
   closeWithShow,
+  installPairBar,
   installShowBar,
   installShowLinks,
   showKeyAction,
@@ -28,10 +30,12 @@ import { type WakeSentinel, WakeLockKeeper } from './wakelock.ts';
 
 const q = new URLSearchParams(location.search);
 const outputId = q.get('output');
+/** Paired room computer session id (`?pair=<id>`): driven remotely by the speaker's Decks tab. */
+const pairId = q.get('pair') || undefined;
 /** A show's audience window (design/31), and where it was opened; undefined: one of the venue's outputs. */
 const show = isShowWindow() ? showWhere(q) : undefined;
 /** The show is over Decks' own page, which has the full screen (show-mode.ts). */
-const framed = show !== undefined && adoptFrame();
+const framed = show !== undefined && !pairId && adoptFrame();
 if (outputId && !window.name) window.name = `ordo-out-${outputId}`;
 if (outputId) registerWindowProbe(outputId, 'output');
 const testMode = import.meta.env.MODE === 'test' || q.get('test') === '1';
@@ -54,6 +58,20 @@ const mediaBox = document.getElementById('media') as HTMLElement;
 canvas.width = width;
 canvas.height = height;
 
+const rawBack = q.get('back');
+const pairBack =
+  rawBack && rawBack.startsWith('/') && !rawBack.startsWith('//')
+    ? rawBack
+    : location.hostname.startsWith('decks.')
+      ? '/'
+      : '/decks/';
+
+const leavePair = (ended: boolean) => {
+  document.body.style.visibility = 'hidden';
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  location.replace(`${pairBack}#/pair${ended ? '?ended=1' : ''}`);
+};
+
 const host = new OutputHost({
   canvas,
   hold,
@@ -68,6 +86,7 @@ const host = new OutputHost({
   armH: switches.armH,
   prepareAway: switches.prepareAway,
   forceMotion: switches.forceMotion,
+  ...(pairId ? { pairId, onPairEnded: () => leavePair(true) } : {}),
 });
 
 declare global {
@@ -138,6 +157,11 @@ document.addEventListener('visibilitychange', () => void keepAwake());
 document.addEventListener('fullscreenchange', () => void keepAwake());
 window.addEventListener('focus', () => void keepAwake());
 
+const tell = (action: string, more: { link?: string; key?: string } = {}) => {
+  if (pairId) host.sendPairControl({ t: 'pair.key', action, ...more });
+  else tellOpener(action, more);
+};
+
 window.addEventListener(
   'keydown',
   (e) => {
@@ -157,12 +181,12 @@ window.addEventListener(
       if (framed && (e.key === 'Escape' || e.key === 'F5')) {
         // Escape ends it also where the browser gave no full screen; F5 would load Decks again.
         e.preventDefault();
-        if (e.key === 'Escape') tellOpener('end');
+        if (e.key === 'Escape') tell('end');
       }
       if (!action) return;
       e.preventDefault();
       host.onGesture();
-      tellOpener(action, { key: e.key });
+      tell(action, { key: e.key });
       return;
     }
     // Every other key is ignored, but counts as a gesture for fullscreen and audio.
@@ -172,7 +196,7 @@ window.addEventListener(
   },
   true,
 );
-const followLink = show !== undefined ? installShowLinks(canvas) : undefined;
+const followLink = show !== undefined && !pairId ? installShowLinks(canvas) : undefined;
 window.addEventListener('pointerdown', (e) => {
   host.onGesture();
   if (show !== undefined) {
@@ -180,7 +204,7 @@ window.addEventListener('pointerdown', (e) => {
     if (e.button === 0 && followLink?.(e)) return;
     // The first click of a window that could not go fullscreen by itself does that; every other one is Next.
     if (show !== 'window' && !framed && !document.fullscreenElement && !clicked) void goFullscreen();
-    else if (e.button === 0) tellOpener('next');
+    else if (e.button === 0) tell('next');
     clicked = true;
     return;
   }
@@ -188,8 +212,23 @@ window.addEventListener('pointerdown', (e) => {
 });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 
-if (show && outputId) closeWithShow(outputId, q.get('who') ?? '');
+if (show && outputId && !pairId) closeWithShow(outputId, q.get('who') ?? '');
 if (framed) installShowBar();
+if (pairId) {
+  document.documentElement.setAttribute('data-pair-presenting', '');
+  installPairBar(
+    () => void goFullscreen(),
+    () => {
+      void fetch(`${API_PREFIX}/pair/${encodeURIComponent(pairId)}/end`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'x-ordo': '1' },
+      })
+        .catch(() => undefined)
+        .finally(() => leavePair(false));
+    },
+  );
+}
 if (show === undefined)
   fullScreenPrompt(() => {
     void goFullscreen();

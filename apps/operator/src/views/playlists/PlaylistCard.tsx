@@ -1,11 +1,12 @@
-import { type Media, type Playlist, type Presentation, shownDeck } from '@ordo/domain';
+import type { Media, Playlist, Presentation } from '@ordo/domain';
 import { memo, useMemo } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
-import { itemTitle } from '../../lib/playlistItems.ts';
+import { serviceItemCount } from '../../lib/playlistItems.ts';
 import {
   estimatePlaylistCardHeight,
   extractPlaylistTiles,
+  PLAYLIST_TILE_MIN_WIDTH,
   type PreviewTile,
   tilesOverRunning,
 } from '../../lib/playlistTiles.ts';
@@ -68,24 +69,6 @@ export const PlaylistCard = memo(function PlaylistCard({
     [playlist, presentations, media, unsavedItems],
   );
 
-  const fingerprint = useMemo(() => {
-    const lookup = {
-      presentation: (id: string) => {
-        const p = presMap.get(id);
-        return p ? shownDeck(p) : undefined;
-      },
-      media: (id: string) => mediaMap.get(id),
-    };
-    const names: string[] = [];
-    for (const it of playlist.items) {
-      if (it.kind === 'header' || it.skipped) continue;
-      const t = itemTitle(it, lookup);
-      if (t) names.push(t);
-      if (names.length >= 3) break;
-    }
-    return names.join(' · ');
-  }, [playlist.items, presMap, mediaMap]);
-
   const past = !isLive && isPastServiceDate(playlist.serviceDate);
   const dateText = playlist.serviceDate
     ? `${serviceDateLabel(playlist.serviceDate)}${playlist.serviceTime ? ` · ${playlist.serviceTime}` : ''}${past ? ' · past date' : ''}`
@@ -121,37 +104,60 @@ export const PlaylistCard = memo(function PlaylistCard({
       }}
     >
       <div className="pl-card-header">
-        <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
-          <span className="row grow" style={{ gap: 7, minWidth: 0 }}>
+        <div className="pl-card-head-main">
+          <div className="row" style={{ gap: 9, alignItems: 'center', minWidth: 0 }}>
             {isLive && <span className="dot sm red" role="img" aria-label="Live now" title="Live now" />}
             <span className="pl-card-title ellipsis">{playlist.name}</span>
-          </span>
-          <span className="muted small" style={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
-            {itemCountLabel(playlist.items.length)}
-          </span>
+          </div>
+          <div className="pl-card-meta">
+            <span className={`pl-card-date ${dateTone}`}>
+              <Icon name="calendar" size={12} />
+              {dateText}
+            </span>
+            <span className="pl-card-sep" aria-hidden="true">
+              ·
+            </span>
+            <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+              {itemCountLabel(serviceItemCount(playlist.items))}
+            </span>
+            {folderLabel && <span className="pl-where tag xs">{folderLabel}</span>}
+            {isLive && (
+              <span className="tag red xs">
+                <span className="dot sm red" /> Live now
+              </span>
+            )}
+            {issues.length > 0 ? (
+              <span className="tag amber xs" title={issues.map((i) => i.text).join(' · ')}>
+                {issues.length === 1 ? issues[0]!.text : `${issues.length} items to check`}
+              </span>
+            ) : offlineMissing > 0 ? (
+              <span className="tag amber xs">{offlineMissing} not offline</span>
+            ) : offlineReady ? (
+              <>
+                <span className="pl-card-sep" aria-hidden="true">
+                  ·
+                </span>
+                <span className="pl-card-ready">
+                  <Icon name="check" size={12} /> Ready offline
+                </span>
+              </>
+            ) : null}
+          </div>
         </div>
-        <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
-          <span className={`pl-card-date ${dateTone}`}>
-            <Icon name="calendar" size={11} />
-            {dateText}
-          </span>
-          {folderLabel && <span className="pl-where tag xs">{folderLabel}</span>}
-          {isLive && (
-            <span className="tag red xs">
-              <span className="dot sm red" /> Live now
-            </span>
-          )}
-          {issues.length > 0 ? (
-            <span className="tag amber xs" title={issues.map((i) => i.text).join(' · ')}>
-              {issues.length === 1 ? issues[0]!.text : `${issues.length} items to check`}
-            </span>
-          ) : offlineMissing > 0 ? (
-            <span className="tag amber xs">{offlineMissing} not offline</span>
-          ) : offlineReady ? (
-            <span className="tag green xs">
-              <Icon name="check" size={10} /> Ready offline
-            </span>
-          ) : null}
+
+        <div className="pl-card-actions" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className="ghost small"
+            disabled={busy}
+            onClick={() => onDuplicate(playlist)}
+            title="Duplicate, dated next Sunday"
+          >
+            Duplicate
+          </button>
+          <button type="button" className="primary small" onClick={() => onOpen(playlist.id)}>
+            Edit
+          </button>
         </div>
       </div>
 
@@ -168,7 +174,7 @@ export const PlaylistCard = memo(function PlaylistCard({
                   media={mediaLookup}
                   label={t.label}
                   marks={NO_MARKS}
-                  width={128}
+                  width={PLAYLIST_TILE_MIN_WIDTH}
                 />
               </div>
             ))}
@@ -178,26 +184,6 @@ export const PlaylistCard = memo(function PlaylistCard({
             Empty playlist — open to add songs, decks, or media.
           </div>
         )}
-      </div>
-
-      <div className="pl-card-foot" onClick={(e) => e.stopPropagation()}>
-        <span className="muted small ellipsis grow" title={fingerprint || undefined}>
-          {fingerprint || 'No items yet'}
-        </span>
-        <div className="row" style={{ gap: 6, flexShrink: 0 }}>
-          <button
-            type="button"
-            className="ghost small"
-            disabled={busy}
-            onClick={() => onDuplicate(playlist)}
-            title="Duplicate, dated next Sunday"
-          >
-            Duplicate
-          </button>
-          <button type="button" className="primary small" onClick={() => onOpen(playlist.id)}>
-            Edit
-          </button>
-        </div>
       </div>
     </article>
   );
