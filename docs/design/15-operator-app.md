@@ -716,10 +716,11 @@ cells in place of the shape fields).
   slide has none of its own; it reads 'Default' where the presentation has a background, which then shows),
   'Same as next' (`Slide.backgroundFromNext`) and 'Its own'. The first two are `slideBackgroundFrom` (one undo
   step): the slide gives up its own picture or countdown, an unlocked PowerPoint background picture and page
-  colour and a ProPresenter clear, and the section says what it then shows. 'Its own' opens the picker for this
-  slide alone, and nothing changes until a picture is chosen; a picture, a colour or a countdown chosen for the
-  slide makes it its own, and 'All N slides without a background image' leaves the other slides that show the
-  next slide's as they are. It takes the place of 'None' and 'Use the default'. Every picture of a slide in its
+  colour and a ProPresenter clear, and the section says what it then shows, with a see-through preview where
+  that is no picture. 'Its own' offers the picture and, where the slide shows none, the colour; the slide
+  changes when one is chosen, and a countdown chosen for it makes it its own too. 'All N slides without a
+  background image' leaves the other slides that show the next slide's as they are. It takes the place of
+  'None' and 'Use the default'. Every picture of a slide in its
   deck alone (the slide list, the canvas, look previews, cards, print, exports, a link) asks `shownBackground`;
   a playlist item has no "keep the previous background" any more, since every item does. The Presentation panel
   has 'Replace on all slides…' for the deck's background (its

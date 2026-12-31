@@ -548,9 +548,10 @@ export function setSlideColor(
 ): Presentation {
   const fill = { ...color, a: 1 };
   const paint = (from: Slide): Slide => {
-    if (!slideColor(p, from)) return from;
     if (from.backgroundFromNext && from.id !== slideId) return from;
+    // Chosen on a slide that shows the next slide's: it is asked what it would show without that.
     const { backgroundFromNext: _next, ...s } = from;
+    if (!slideColor(p, s)) return from;
     const rest = withoutBackdropObjects(s.objects);
     const was = rest === s.objects ? undefined : s.objects[0];
     const fresh = backdrop(fill);

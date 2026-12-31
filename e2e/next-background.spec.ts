@@ -112,12 +112,16 @@ test('a lead-in set to Same as next slide brings the next background up early, a
       .poll(async () => slidesOf((await editorState(page)).draft!)[1]!.backgroundFromNext)
       .toBeUndefined();
     await choice('Same as next').click();
-    // Its own is a picture to choose: the picker opens, and closing it leaves the slide as it was.
+    // Its own is a picture or a colour to choose: both are offered, and the slide is as it was until one is chosen.
+    await expect(section.getByRole('button', { name: 'Background color' })).toHaveCount(0);
     await choice('Its own').click();
-    await expect(page.getByRole('dialog')).toContainText('Slide background');
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(choice('Its own')).toHaveAttribute('aria-checked', 'true');
+    await expect(section.getByRole('button', { name: 'Choose…' })).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Background color' })).toBeVisible();
+    expect(slidesOf((await editorState(page)).draft!)[1]!.backgroundFromNext).toBe(true);
+    await choice('Same as next').click();
     await expect(choice('Same as next')).toHaveAttribute('aria-checked', 'true');
+    await expect(section.getByRole('button', { name: 'Background color' })).toHaveCount(0);
     await save(page);
     const stored = await apiJson<PresentationRec>(a, `presentations/${lead.id}`);
     expect(slidesOf(stored).map((s) => s.backgroundFromNext)).toEqual([undefined, true]);

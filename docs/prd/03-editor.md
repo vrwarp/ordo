@@ -91,7 +91,8 @@ handle, and a turn stored in an imported table is kept and drawn):
   - **Same as next**: it shows the background of the slide after it, and after the last slide of the deck that
     of the next item of the playlist.
   - **Its own**: a picture, a video, a colour or a countdown chosen for the slide.
-  The first two remove what the slide had of its own, in one undo step. "Its own" asks for a picture.
+  The first two remove what the slide had of its own, in one undo step. "Its own" offers the picture and the
+  colour, and the slide changes when one is chosen.
 - Contrast choices on a song's lyrics (Clean, Soft shadow, Outline, Outline + shadow), from the bar over the
   text or the side panel, stay as chosen when the song's theme changes.
 - Songs open in the Lyric Script on a desktop: each slide's words in a field, by section. Typing there

@@ -1466,6 +1466,12 @@ describe('where a slide’s background comes from: before, next, its own (ADR 00
     expect(sl(red, 's1')).not.toHaveProperty('backgroundFromNext');
     expect(sl(red, 's1').objects[0]).toMatchObject({ type: 'shape', fill: RED });
     expect(backgroundFrom(sl(red, 's1'))).toBe('own');
+    // Chosen while the slide shows the next slide's picture: it is its own from then on, over that picture's place.
+    const shows = deck([slide('s1', [], NEXT), slide('s2', [], { backgroundMediaId: 'sea' })]);
+    expect(slideColor(shows, sl(shows, 's1'))).toBeUndefined();
+    const painted = setSlideColor(shows, 's1', RED, 'slide');
+    expect(sl(painted, 's1')).not.toHaveProperty('backgroundFromNext');
+    expect(sl(painted, 's1').objects[0]).toMatchObject({ type: 'shape', fill: RED });
     // On every slide without a picture: the others that show the next slide's are left as they are.
     const all = setSlideColor(bare, 's1', RED, 'all');
     expect(['s1', 's2', 's3', 's4'].map((id) => sl(all, id).objects.length)).toEqual([1, 1, 0, 0]);
@@ -1542,6 +1548,13 @@ describe('the background sections', () => {
     expect(choices(before).map(([, on]) => on)).toEqual([true, false, false]);
     expect(textOf(before)).toContain('No background image');
     expect(textOf(before)).toContain('It shows the background that is running when it comes up');
+    // It is drawn see-through, not black, and a colour is not its to set: that is 'Its own'.
+    expect(before).toContain('data-see-through');
+    expect(
+      html(
+        createElement(BackgroundReplaceView, { ...props, from: undefined, choice: 'before', color: WHITE }),
+      ),
+    ).not.toContain('Background color');
     // Where the presentation has a background, that is what a slide without one shows.
     const dflt = html(
       createElement(BackgroundReplaceView, {
@@ -1580,6 +1593,7 @@ describe('the background sections', () => {
       createElement(BackgroundReplaceView, { ...props, name: 'None', from: undefined, color: WHITE }),
     );
     expect(plain).toContain('Background color');
+    expect(plain).not.toContain('data-see-through');
     // One slide shows it: there is no scope to choose.
     expect(none).not.toContain('type="radio"');
     const locked = html(createElement(BackgroundReplaceView, { ...props, readOnly: true }));
