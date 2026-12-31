@@ -113,6 +113,29 @@ describe('pageFor', () => {
       });
   });
 
+  it('the editor keeps the page it was opened from, and the playlist opens at an item', () => {
+    const ctx = { role: 'operate', profile: 'full', layout: 'regular', restricted: false } as const;
+    const plan = { name: 'playlists', id: 'p', itemId: 'i/1' } as const;
+    expect(routeHash(plan)).toBe('#/playlists/p/i%2F1');
+    expect(parseRoute(routeHash(plan))).toEqual(plan);
+    expect(pageFor(plan, ctx)).toEqual({ page: 'playlists', props: { id: 'p', itemId: 'i/1' } });
+    const froms: Route[] = [
+      plan,
+      { name: 'live' },
+      { name: 'library', tab: 'import' },
+      { name: 'previews', id: 'a/b', slideId: 's 1' },
+    ];
+    for (const from of froms) {
+      const edit: Route = { name: 'edit', id: 'a/b', from };
+      expect(parseRoute(routeHash(edit)), from.name).toEqual(edit);
+      expect(pageFor(edit, ctx)).toEqual({ page: 'edit', props: { id: 'a/b', from } });
+    }
+    expect(routeHash({ name: 'edit', id: 'x', from: { name: 'live' } })).toBe('#/edit/x/live');
+    // Not a page the editor is opened from.
+    for (const bad of ['nowhere', 'settings', 'edit%2Fy', '%E2%8'])
+      expect(parseRoute(`#/edit/x/${bad}`), bad).toEqual({ name: 'edit', id: 'x' });
+  });
+
   it('on a phone’s regular layout the canvas editor goes to the previews; refused pages to the Library', () => {
     const ctx = { role: 'operate', profile: 'edit', layout: 'regular', restricted: true } as const;
     expect(pageFor({ name: 'edit', id: 'a/b' }, ctx)).toEqual({

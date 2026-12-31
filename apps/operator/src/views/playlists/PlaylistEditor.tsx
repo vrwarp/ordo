@@ -64,8 +64,10 @@ import { useLateChanges, useMissingDecks, useWaitingDrafts } from '../../state/p
 import { flushPlaylist, updatePlaylistDraft, usePlaylistOutbox } from '../../state/playlistOutbox.ts';
 import { setUi } from '../../state/ui.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
+import { routeHash } from '../../lib/route.ts';
 import { navigate } from '../../useRoute.ts';
 import { LoopEntryHead } from '../../components/LoopEntryHead.tsx';
+import { ThumbSizeSlider } from '../live/SlideGrid.tsx';
 import { HiddenSlideTag, SlideThumb } from '../live/SlideThumb.tsx';
 import { keyPlace } from '../editor/editorKeys.ts';
 import { AddItemsPopover } from './AddItemsPopover.tsx';
@@ -80,6 +82,7 @@ import {
 import { BandCard } from '../band/BandCard.tsx';
 import { reordered } from '../band/SongForBand.tsx';
 import { CopyLoopDialog } from './CopyLoopDialog.tsx';
+import { HeaderItems } from './HeaderItems.tsx';
 import { ItemSettings } from './ItemSettings.tsx';
 import { loopMenu, sayRefused } from './loopActions.ts';
 import { LoopMediaSettings } from './LoopSettings.tsx';
@@ -98,6 +101,7 @@ const NONE_BEFORE: readonly PlaylistItem[] = [];
 export function SelectedItemSlidePreview({
   item,
   before = NONE_BEFORE,
+  playlistId,
   playlistName,
   presentation,
   viewOnly,
@@ -110,6 +114,7 @@ export function SelectedItemSlidePreview({
   item: PlaylistItem;
   /** What is played before it: the background it leaves shows behind slides that keep it. */
   before?: readonly PlaylistItem[];
+  playlistId: string;
   playlistName: string;
   presentation?: Presentation;
   /** Booth may use this deck and not change it (design/34 §4.2). */
@@ -186,7 +191,14 @@ export function SelectedItemSlidePreview({
           </button>
         )}
         {presentation && (
-          <a className="btn ghost small" href={`#/edit/${presentation.id}`}>
+          <a
+            className="btn ghost small"
+            href={routeHash({
+              name: 'edit',
+              id: presentation.id,
+              from: { name: 'playlists', id: playlistId, itemId: item.id },
+            })}
+          >
             <Icon name={viewOnly ? 'eye' : 'edit'} size={11} />
             {viewOnly ? 'View slides…' : 'Edit slides…'}
           </a>
@@ -252,6 +264,7 @@ export function SelectedItemSlidePreview({
                           slide: own,
                           presentation: deck,
                           locked: false,
+                          from: { name: 'playlists', id: playlistId, itemId: item.id },
                           onSkipSlides: (ids: string[]) => onSkipSlides(row.id, ids),
                         }),
                         { ariaLabel: `Slide ${c.label} actions` },
@@ -295,6 +308,8 @@ export function SelectedItemSlidePreview({
  */
 export function PlaylistEditor(props: {
   playlist: Playlist;
+  /** The row selected at first; the first one without it, or when it is gone. */
+  itemId?: string;
   /** The service that runs shows a version of it (design/39 §6). */
   live: boolean;
   /** Name of the currently live playlist when another playlist is live. */
@@ -318,7 +333,7 @@ export function PlaylistEditor(props: {
   const rows = useMemo(() => playlistRows(draft.items, closed), [draft.items, closed]);
   const [copying, setCopying] = useState(false);
   const saving = outboxEntry ? outboxEntry.status : 'idle';
-  const [sel, setSel] = useState<string | undefined>(draft.items[0]?.id);
+  const [sel, setSel] = useState<string | undefined>(props.itemId ?? draft.items[0]?.id);
   const [addOpen, setAddOpen] = useState(false);
   const [addLoopId, setAddLoopId] = useState<string | undefined>(undefined);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -486,7 +501,12 @@ export function PlaylistEditor(props: {
         ? [
             {
               label: link !== 'edit' ? 'View presentation…' : 'Edit presentation…',
-              onSelect: () => navigate(`#/edit/${it.presentationId}`),
+              onSelect: () =>
+                navigate({
+                  name: 'edit',
+                  id: it.presentationId,
+                  from: { name: 'playlists', id: props.playlist.id, itemId: it.id },
+                }),
             },
           ]
         : [],
@@ -1002,6 +1022,7 @@ export function PlaylistEditor(props: {
       key={selected.id}
       item={selected}
       before={before}
+      playlistId={props.playlist.id}
       playlistName={draft.name}
       presentation={selectedPres}
       viewOnly={viewOnly}
@@ -1039,6 +1060,15 @@ export function PlaylistEditor(props: {
         onSaveArrangement={saveArrangement}
       />
     ));
+  const headerItems = selected?.kind === 'header' && (
+    <HeaderItems
+      playlist={draft}
+      headerId={selected.id}
+      missing={missing}
+      onChange={setItem}
+      onOpen={setSel}
+    />
+  );
   const emptyPlaylistCard = (
     <div className="pl-pane center" data-empty-playlist-card>
       <div className="pl-zero-card">
@@ -1088,7 +1118,14 @@ export function PlaylistEditor(props: {
           {(selected.kind === 'loop' || (selected.kind === 'timer' && Boolean(selected.mediaId))) && (
             <div style={{ marginTop: 14 }}>{slidePreview}</div>
           )}
+          {headerItems && <div style={{ marginTop: 14 }}>{headerItems}</div>}
         </div>
+        {headerItems && (
+          <div className="slides-util-bar">
+            <span className="spacer" />
+            <ThumbSizeSlider />
+          </div>
+        )}
       </div>
     );
 
@@ -1123,6 +1160,7 @@ export function PlaylistEditor(props: {
 
   const addPopover = (
     <AddItemsPopover
+      playlistId={props.playlist.id}
       open={addOpen}
       anchorRef={addAnchorRef}
       title={
@@ -1182,6 +1220,7 @@ export function PlaylistEditor(props: {
               {itemSettings}
             </div>
           )}
+          {headerItems}
         </div>
         {addPopover}
       </div>

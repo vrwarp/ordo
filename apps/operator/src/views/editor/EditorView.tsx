@@ -143,6 +143,7 @@ import {
   storedLooksOpen,
 } from './page/editorUi.ts';
 import { focusSectionSoon, visibleInsertAt } from './page/insertFocus.ts';
+import type { Route } from '../../lib/route.ts';
 import { leaveUnsaved } from './page/leaveUnsaved.ts';
 import { nudge, useEditorKeys } from './page/useEditorKeys.ts';
 
@@ -175,9 +176,12 @@ const NUDGES = [
 /** The full slide editor (prd/03, design/15). */
 export function EditorView({
   id,
+  from,
   tools: injectedTools,
 }: {
   id: string;
+  /** The page it was opened from, when it is not the library's list: Back returns there. */
+  from?: Route;
   tools?: Partial<Omit<EditorTools, 'options'>> & { options?: Partial<EditorOptions> };
 }) {
   // The editor-tools switches (editorTools.ts), injected by tests; one value per render of the editor.
@@ -202,6 +206,10 @@ export function EditorView({
   useMemo(() => setEditorFontScope(id), [id]);
   useEffect(() => () => setEditorFontScope(undefined), []);
   const libP = useLibrary((s) => s.data.presentations.find((p) => p.id === id));
+  // A playlist deleted meanwhile is no place to go back to.
+  const planGone = useLibrary(
+    (s) => from?.name === 'playlists' && !s.data.playlists.some((x) => x.id === from.id),
+  );
   const themes = useLibrary((s) => s.data.themes);
   const general = useLibrary((s) => s.data.settings.general);
   const allLooks = useLibrary((s) => s.data.settings.looks);
@@ -536,13 +544,14 @@ export function EditorView({
     void dropFiles(files, { x: 960, y: 540 }, card?.getAttribute('data-slide-id') ?? undefined);
   }, app.decks);
 
-  const onBackToLibraryClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+  const back: Route = from && !planGone ? from : { name: 'library', tab: 'presentations' };
+  const onBackClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     if (!ed.dirty || !p) return;
     // Decks saves by itself: leaving saves what is left (useDeckSaving), unless this person may not save any more.
     if (app.decks && !closed) return;
     e.preventDefault();
-    void leaveUnsaved(p, { closed, readOnly, decks: app.decks });
+    void leaveUnsaved(p, { closed, readOnly, decks: app.decks, to: back });
   };
 
   if (ed.loadError && ed.id !== id)
@@ -891,7 +900,8 @@ export function EditorView({
           insertWhy={insertWhy}
           modeSwitch={modeSwitch}
           obj={obj}
-          onBackToLibraryClick={onBackToLibraryClick}
+          back={back}
+          onBackClick={onBackClick}
           p={p}
           pasteFromUi={pasteFromUi}
           readOnly={readOnly}
@@ -920,7 +930,7 @@ export function EditorView({
           saveWord={saveWord}
           canSave={!deckLocked && ed.dirty && !ed.saving}
           onSave={() => void save()}
-          onBack={onBackToLibraryClick}
+          onBack={onBackClick}
           canUndo={ed.canUndo}
           canRedo={ed.canRedo}
           zoom={zoom}
@@ -988,7 +998,8 @@ export function EditorView({
           insertObjects={insertObjects}
           insertWhy={insertWhy}
           modeSwitch={modeSwitch}
-          onBackToLibraryClick={onBackToLibraryClick}
+          back={back}
+          onBackClick={onBackClick}
           openDrawerTab={openDrawerTab}
           p={p}
           panelTabs={panelTabs}

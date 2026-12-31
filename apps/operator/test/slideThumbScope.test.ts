@@ -60,6 +60,7 @@ describe('the playlist editor preview thumbnails and the deck font scope (B3)', 
     renderToStaticMarkup(
       createElement(SelectedItemSlidePreview, {
         item: playlist.items[0]!,
+        playlistId: 'pl',
         playlistName: playlist.name,
         presentation: deck,
         op: {

@@ -11,6 +11,7 @@ import { promptDialog } from '../../components/Confirm.tsx';
 import type { ContextMenuEntry } from '../../components/ContextMenu.tsx';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
+import type { Route } from '../../lib/route.ts';
 import { navigate } from '../../useRoute.ts';
 
 /*
@@ -108,6 +109,8 @@ export function slideMenu(o: {
   now?: ContextMenuEntry[];
   /** The service that is live uses it: the editor only shows it. */
   locked: boolean;
+  /** The page the editor's Back returns to. */
+  from: Route;
   /** Absent where the playlist cannot be changed. */
   onSkipSlides?: (slideIds: string[]) => void;
   /** Why skipping has to wait. */
@@ -132,7 +135,7 @@ export function slideMenu(o: {
       ? [
           {
             label: o.locked ? 'View presentation…' : 'Edit presentation…',
-            onSelect: () => navigate(`#/edit/${presentation.id}`),
+            onSelect: () => navigate({ name: 'edit', id: presentation.id, from: o.from }),
           },
         ]
       : [],

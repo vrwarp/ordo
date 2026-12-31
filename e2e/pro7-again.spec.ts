@@ -343,6 +343,9 @@ test('J6, J7, J8: what comes next is on top, and years of playlists are in folde
   await expect(page.getByText('20240107', { exact: true })).toHaveCount(0);
   await shot(page, 'j06-morning');
 
+  // Tall enough for every card and folder: a click or drag right after a scroll closes its menu, or takes another card.
+  await page.setViewportSize({ width: 1360, height: 2600 });
+
   // J8: each ministry has a folder, and the card on top says which.
   // Tall enough for every card and folder at once: a card is moved by its menu, which closes as the page scrolls, and by a
   // drag onto a folder.
@@ -385,6 +388,8 @@ test('J6, J7, J8: what comes next is on top, and years of playlists are in folde
   await expect.poll(async () => (await playlists()).length).toBe(10);
   const copy = (await playlists()).find((p) => !p.id.startsWith('pro7-') && p.items.length > 0)!;
   expect(copy.folderId).toBeUndefined();
+  // It opens by itself: not after the list below has been opened.
+  await expect(page.getByLabel('Playlist name')).toHaveValue('20240331 Easter copy');
 
   // What was opened is open after a reload.
   await go(page, '#/playlists');

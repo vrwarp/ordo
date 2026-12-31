@@ -214,6 +214,17 @@ button.loop-pick {
   border-color: rgba(220, 38, 38, 0.4);
   background: rgba(220, 38, 38, 0.08);
 }
+.item-open-btn {
+  all: unset;
+  cursor: pointer;
+}
+.item-open-btn:hover {
+  text-decoration: underline;
+}
+.item-open-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .playlist-item-head .kind-badge {
   display: inline-flex;
   align-items: center;

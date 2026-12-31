@@ -124,7 +124,11 @@ function Row({ i }: { i: SongImport }) {
       )}
       {(i.state === 'added' || i.state === 'joined') && i.song && (
         <div className="row">
-          <button type="button" className="small" onClick={() => navigate({ name: 'edit', id: i.song! })}>
+          <button
+            type="button"
+            className="small"
+            onClick={() => navigate({ name: 'edit', id: i.song!, from: { name: 'library', tab: 'import' } })}
+          >
             Open
           </button>
         </div>

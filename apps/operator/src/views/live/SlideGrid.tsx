@@ -46,15 +46,16 @@ import { useLive } from '../../state/live.ts';
 import { updatePlaylistDraft } from '../../state/playlistOutbox.ts';
 import { toast } from '../../state/toasts.ts';
 import { requestScrollToPlaylistItem, setUi, useUi } from '../../state/ui.ts';
+import { routeHash } from '../../lib/route.ts';
 import { navigate } from '../../useRoute.ts';
 import {
   saveArrangement,
   saveOrderToSong,
   skippedHere,
   slideMenu,
-  withSections,
   withSkippedSlides,
 } from '../playlists/itemActions.ts';
+import { reordered } from '../band/SongForBand.tsx';
 import { ItemSettings } from '../playlists/ItemSettings.tsx';
 import { HiddenSlideTag, SlideThumb, type ThumbMarks } from './SlideThumb.tsx';
 import type { OperatorPlaylist } from './useOperatorPlaylist.ts';
@@ -198,6 +199,13 @@ function SlideTextHotfixCard({
   );
 }
 
+export function slideOfCue(op: Pick<OperatorPlaylist, 'presentation'>, c: Cue): Slide | undefined {
+  if (!c.presentationId || !c.slideId) return undefined;
+  for (const s of op.presentation(c.presentationId)?.sections ?? [])
+    for (const sl of s.slides) if (sl.id === c.slideId) return sl;
+  return undefined;
+}
+
 /**
  * A single playlist item in the continuous playlist scroll view (ProPresenter-style).
  * Displays an item header bar with title, kind, subtitle, on-air badge and actions, optional song
@@ -256,7 +264,7 @@ function SectionHead({
   );
 }
 
-function PlaylistItemSection({
+export function PlaylistItemSection({
   item,
   itemIndex,
   number,
@@ -276,6 +284,7 @@ function PlaylistItemSection({
   onUpdatePreviewItem,
   onArrangeOpenChange,
   onStartHotfix,
+  onOpen,
   headerRef,
 }: {
   item: PlaylistItem;
@@ -299,7 +308,9 @@ function PlaylistItemSection({
   onUpdatePreviewItem: (fn: (it: PlaylistItem) => PlaylistItem) => void;
   onArrangeOpenChange: (open: boolean) => void;
   onStartHotfix: (target: HotfixTarget) => void;
-  headerRef: (el: HTMLElement | null) => void;
+  /** On Playlists: the item's name opens it. */
+  onOpen?: () => void;
+  headerRef?: (el: HTMLElement | null) => void;
 }) {
   const [showSettings, setShowSettings] = useState(false);
   const hasCustomOrder = item.kind === 'presentation' && item.sections !== undefined;
@@ -392,7 +403,13 @@ function PlaylistItemSection({
                   : undefined
             }
           >
-            {itemTitle(item, op)}
+            {onOpen ? (
+              <button type="button" className="item-open-btn" title="Open this item" onClick={onOpen}>
+                {itemTitle(item, op)}
+              </button>
+            ) : (
+              itemTitle(item, op)
+            )}
           </span>
           {subtitle && <span className="muted small ellipsis">{subtitle}</span>}
           {isLiveItem && <span className="live-pill-mini">ON AIR</span>}
@@ -442,7 +459,10 @@ function PlaylistItemSection({
             <Icon name="sliders" size={13} />
           </button>
           {presentation && link && (
-            <a className="btn ghost small" href={`#/edit/${presentation.id}`}>
+            <a
+              className="btn ghost small"
+              href={routeHash({ name: 'edit', id: presentation.id, from: { name: 'live' } })}
+            >
               <Icon name={link === 'edit' && !liveHere ? 'edit' : 'eye'} size={11} />
               {link === 'edit' && !liveHere ? 'Edit' : 'View'}
             </a>
@@ -462,7 +482,7 @@ function PlaylistItemSection({
             extra={item.band?.extra}
             onChangeSections={(sections) => {
               if (liveHere) arrangeLive(item.id, sections);
-              else onUpdatePreviewItem((it) => withSections(it, sections));
+              else onUpdatePreviewItem((it) => reordered(it, sections, presentation));
             }}
             onPromoteToSong={
               liveHere ? undefined : (ids) => void saveOrderToSong(presentation, ids, onUpdatePreviewItem)
@@ -538,7 +558,8 @@ function PlaylistItemSection({
                   ? [
                       {
                         label: liveHere ? 'View presentation…' : 'Edit presentation…',
-                        onSelect: () => navigate(`#/edit/${presentation.id}`),
+                        onSelect: () =>
+                          navigate({ name: 'edit', id: presentation.id, from: { name: 'live' } }),
                       },
                     ]
                   : []),
@@ -607,6 +628,7 @@ function PlaylistItemSection({
                         slide: own,
                         presentation,
                         locked: liveHere,
+                        from: { name: 'live' },
                         onSkipSlides: (ids) => skipSlides(row.id, ids),
                         ...(itsSoundPlays ? { skipWaits: 'not while its sound plays' } : {}),
                         now: [
@@ -736,6 +758,29 @@ const LoopsBack = () => (
     <Icon name="loop" size={11} />
   </span>
 );
+
+/** How large the slides are, here and under a header on Playlists. */
+export function ThumbSizeSlider() {
+  const thumbSize = useUi((s) => s.thumbSize);
+  return (
+    <>
+      <span className="muted small" style={{ fontSize: 11 }}>
+        Size
+      </span>
+      <input
+        type="range"
+        min={140}
+        max={320}
+        step={20}
+        value={thumbSize}
+        onChange={(e) => setUi({ thumbSize: Number(e.target.value) })}
+        title="Thumbnail size"
+        aria-label="Thumbnail size"
+        style={{ width: 92 }}
+      />
+    </>
+  );
+}
 
 /** What is said over the slides while the screens show less than the slide on air. */
 const HELD_BANNER: React.CSSProperties = {
@@ -951,15 +996,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
     [liveHere, ctl, clickToGo],
   );
 
-  const slideOf = useCallback(
-    (c: Cue) => {
-      if (!c.presentationId || !c.slideId) return undefined;
-      const p = op.presentation(c.presentationId);
-      for (const s of p?.sections ?? []) for (const sl of s.slides) if (sl.id === c.slideId) return sl;
-      return undefined;
-    },
-    [op],
-  );
+  const slideOf = useCallback((c: Cue) => slideOfCue(op, c), [op]);
 
   // "Back to ON AIR" is there while the item on air is scrolled out of the pane.
   const [liveInView, setLiveInView] = useState(true);
@@ -1121,20 +1158,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
             Back to ON AIR
           </button>
         )}
-        <span className="muted small" style={{ fontSize: 11 }}>
-          Size
-        </span>
-        <input
-          type="range"
-          min={140}
-          max={320}
-          step={20}
-          value={thumbSize}
-          onChange={(e) => setUi({ thumbSize: Number(e.target.value) })}
-          title="Thumbnail size"
-          aria-label="Thumbnail size"
-          style={{ width: 92 }}
-        />
+        <ThumbSizeSlider />
       </div>
     </div>
   );

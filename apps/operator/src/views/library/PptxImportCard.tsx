@@ -59,7 +59,7 @@ export function PptxImportCard({ id, title }: { id: string; title: string }) {
       lo={lo}
       presentation={presentation}
       deviceCanBake={deviceCanBake}
-      onOpen={(p) => navigate({ name: 'edit', id: p })}
+      onOpen={(p) => navigate({ name: 'edit', id: p, from: { name: 'library', tab: 'import' } })}
       after={after}
       onAdd={(p) => void intoService(p, after)}
     />

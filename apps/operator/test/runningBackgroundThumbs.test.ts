@@ -77,6 +77,7 @@ it("in the playlist's preview of an item", async () => {
       createElement(SelectedItemSlidePreview, {
         item: playlist.items[i]!,
         before: playlist.items.slice(0, i),
+        playlistId: 'p',
         playlistName: playlist.name,
         op: {
           media,

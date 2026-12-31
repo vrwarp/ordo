@@ -76,8 +76,8 @@ describe('SlideGrid continuous playlist scroll', () => {
     expect(out).toContain('Welcome Countdown');
 
     // Verify Edit links for presentations
-    expect(out).toContain('href="#/edit/p1"');
-    expect(out).toContain('href="#/edit/p2"');
+    expect(out).toContain('href="#/edit/p1/live"');
+    expect(out).toContain('href="#/edit/p2/live"');
 
     // Verify total slide thumbnails rendered across all items
     const thumbs = out.match(/<div class="thumb[^"]*"/g) ?? [];
