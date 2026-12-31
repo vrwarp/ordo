@@ -155,11 +155,9 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
       if (rect.width > 0 && rect.height > 0) {
         const slideX = ((e.clientX - rect.left) / rect.width) * LOGICAL_WIDTH;
         const slideY = ((e.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT;
-        const localX = slideX - obj.box.x;
-        const localY = slideY - obj.box.y;
         const ctx = canvas.getContext('2d');
         if (ctx) {
-          offset = hitTestText(ctx, obj, localX, localY);
+          offset = hitTestText(ctx, obj, slideX, slideY);
         }
       }
     }
@@ -220,9 +218,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
     if (b.rotation) {
       ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
       ctx.rotate((b.rotation * Math.PI) / 180);
-      ctx.translate(-b.w / 2, -b.h / 2);
-    } else {
-      ctx.translate(b.x, b.y);
+      ctx.translate(-(b.x + b.w / 2), -(b.y + b.h / 2));
     }
     drawTextEditingOverlay(ctx, activeObj, {
       start: sel.start,
@@ -428,7 +424,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
                   <button
                     key={obj.id}
                     type="button"
-                    className={`ph-deck-hit${activeObjId === obj.id ? ' is-active' : ''}${obj.text.trim() ? '' : ' is-empty'}`}
+                    className={`ghost ph-deck-hit${activeObjId === obj.id ? ' is-active' : ''}${obj.text.trim() ? '' : ' is-empty'}`}
                     data-deck-hit={obj.id}
                     aria-label={`Edit ${fieldLabel(ti, texts.length)}`}
                     style={{

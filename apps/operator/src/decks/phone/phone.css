@@ -125,21 +125,34 @@
 }
 
 /* ---- words ---- */
+.ph-words-stage {
+  flex: none;
+  width: min(100% - 24px, 34dvh * 16 / 9);
+}
+.ph-words-caret {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 .ph-words {
-  flex: 1;
+  margin-top: auto;
+  flex: none;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  gap: 6px;
+  padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
 }
 .ph-words textarea {
-  flex: 1;
-  min-height: 88px;
+  height: calc(1.5lh + 14px);
+  min-height: 48px;
   width: 100%;
   resize: none;
-  font-size: 18px;
-  line-height: 1.45;
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-y: auto;
 }
 .ph-a {
   font-size: 21px;

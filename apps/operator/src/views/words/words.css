@@ -183,6 +183,13 @@
   background: transparent;
   transition: border-color 120ms ease;
 }
+.ph-deck-hit:hover,
+.ph-deck-hit:active,
+.ph-deck-hit:focus,
+.ph-deck-hit:focus-visible {
+  background: transparent;
+  outline: none;
+}
 .ph-deck-hit.is-active {
   border-color: rgba(96, 165, 250, 0.85);
 }

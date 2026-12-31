@@ -75,7 +75,7 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
                     {
                       id: 'o1',
                       type: 'text',
-                      box: { x: 0.08, y: 0.24, w: 0.84, h: 0.24, rotation: 0 },
+                      box: { x: 150, y: 260, w: 1620, h: 260, rotation: 0 },
                       text: 'Walking in Grace',
                       style: { fontFamily: 'Inter', fontSizePx: 88, color: white, align: 'center' },
                     },
@@ -88,7 +88,7 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
                     {
                       id: 'o2',
                       type: 'text',
-                      box: { x: 0.1, y: 0.24, w: 0.8, h: 0.4, rotation: 0 },
+                      box: { x: 190, y: 260, w: 1540, h: 430, rotation: 0 },
                       text: 'For it is by grace you have been saved.',
                       style: { fontFamily: 'Inter', fontSizePx: 64, color: white, align: 'center' },
                     },
@@ -261,10 +261,48 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
     expect(tallMetrics.height).toBeGreaterThan(shortHeight);
     expect(tallMetrics.scrollHeight).toBeLessThanOrEqual(tallMetrics.clientHeight + 2);
     // Tap text directly on the WYSIWYG preview to show the caret canvas and the 1.5-line fine-tuning dock.
-    await p.locator('[data-deck-hit]').first().tap();
-    await expect(p.locator('[data-deck-caret-canvas]')).toBeVisible();
+    const hit = p.locator('[data-deck-hit]').first();
+    await hit.tap();
+    const caretCanvas = p.locator('[data-deck-caret-canvas]');
+    await expect(caretCanvas).toBeVisible();
+    // Regression: hit button must stay transparent (never an opaque gray box covering the slide text).
+    const hitBg = await hit.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(hitBg).toBe('rgba(0, 0, 0, 0)');
+    // Regression: caret pixels must be drawn inside the text box (not double-offset outside it).
+    const caretInBox = await p.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-deck-caret-canvas]');
+      const boxEl = document.querySelector<HTMLElement>('[data-deck-hit]');
+      if (!canvas || !boxEl) return false;
+      const cr = canvas.getBoundingClientRect();
+      const br = boxEl.getBoundingClientRect();
+      const ctx = canvas.getContext('2d');
+      if (!ctx || cr.width <= 0 || cr.height <= 0) return false;
+      const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const sx = width / cr.width;
+      const sy = height / cr.height;
+      const x0 = Math.floor((br.left - cr.left) * sx) - 4;
+      const x1 = Math.ceil((br.right - cr.left) * sx) + 4;
+      const y0 = Math.floor((br.top - cr.top) * sy) - 4;
+      const y1 = Math.ceil((br.bottom - cr.top) * sy) + 4;
+      let drawn = 0;
+      let inside = 0;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          if (data[(y * width + x) * 4 + 3]! > 20) {
+            drawn++;
+            if (x >= x0 && x <= x1 && y >= y0 && y <= y1) inside++;
+          }
+        }
+      }
+      return drawn > 0 && inside === drawn;
+    });
+    expect(caretInBox).toBe(true);
     const dockInput = p.locator('[data-deck-dock-input]');
     await expect(dockInput).toBeVisible();
+    // Regression: the fine-tuning dock must fit completely inside the viewport without bottom clipping.
+    const dockBox = await p.locator('[data-deck-dock]').boundingBox();
+    const vpHeight = await p.evaluate(() => window.innerHeight);
+    expect(dockBox!.y + dockBox!.height).toBeLessThanOrEqual(vpHeight + 1);
     await dockInput.fill('Walking in Amazing Grace');
     await p.locator('[data-deck-dock]').getByRole('button', { name: 'Done' }).tap();
     await expect(p.locator('[data-deck-stepper]')).toBeVisible();
