@@ -152,12 +152,12 @@ export class Stage {
 
   /**
    * Puts `made` up in place of what is there. `begins`: when the step it is at began; by itself: once the slide has come
-   * in. Resolves when the slide has.
+   * in. Resolves when the slide has. `unseen`: something covers the screen, so nothing moves.
    */
-  async put(made: Made, n: number, begins: number | undefined): Promise<void> {
+  async put(made: Made, n: number, begins: number | undefined, unseen = false): Promise<void> {
     this.finish();
     const was = this.up;
-    const { ms, code } = moveFor(was, made);
+    const { ms, code } = unseen ? { ms: 0, code: 0 } : moveFor(was, made);
     const now = performance.now();
     const same = was?.shot.slide === made.shot.slide && this.at.n === n;
     this.at = same ? this.at : { n, at: begins ?? now + ms };

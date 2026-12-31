@@ -5,6 +5,7 @@ import { type Hub, NotThere } from './hub.ts';
 import { Player } from './player.ts';
 import { moveFor, Stage } from './stage.ts';
 import { Timer } from './timer.ts';
+import { Veil } from './veil.ts';
 
 type Wanted = { n: number; shot: CastShot };
 /** A step that was made before this page knew of it is over. */
@@ -22,6 +23,7 @@ export class Show {
   private drawer: Drawer;
   private player: Player;
   private timer: Timer;
+  private veil = new Veil(byId('veil'));
   private black = byId('black');
   private newest = 0;
   private want?: Wanted;
@@ -105,6 +107,12 @@ export class Show {
     const heard = performance.now();
     const { shot } = m;
     try {
+      // Nothing was drawn ahead beside a countdown: the slide's colours are there at once, and the slide when it is drawn.
+      const { key: counts } = this.timer;
+      if (shot.glimpse && counts !== undefined && counts !== shot.timer?.key) {
+        await this.veil.cover(shot.glimpse);
+        if (this.veil.up) this.timer.pause();
+      }
       const read = await this.drawer.read(shot);
       const key = keyOf(shot, read.text, this.drawer.round);
       const up = this.stage.shown;
@@ -139,6 +147,7 @@ export class Show {
         this.player.set(shot.clip);
         this.countdown(shot);
       }
+      this.veil.lift();
       byId('wait').style.display = 'none';
       this.shown = shot;
       if (!this.want) this.black.style.opacity = shot.black ? '1' : '0';
@@ -146,16 +155,22 @@ export class Show {
     } catch (e) {
       if (this.want === m) this.want = undefined;
       if (m.n === this.newest) this.failed(e, shot, m.n);
+      this.veil.failed(() => {
+        if (this.shown) this.countdown(this.shown);
+        this.veil.lift();
+      });
     }
   }
 
   private async change(made: Made, n: number, began: number | undefined): Promise<void> {
     const { player, stage } = this;
     const { clip, timer } = made.shot;
-    const { ms } = moveFor(stage.shown, made);
+    const unseen = this.veil.up;
+    if (unseen) await this.veil.whole();
+    const ms = unseen ? 0 : moveFor(stage.shown, made).ms;
     const over = this.timer.key !== undefined && this.timer.key !== timer?.key && ms > 0;
     if (over) this.timer.fade(ms);
-    const there = stage.put(made, n, began);
+    const there = stage.put(made, n, began, unseen);
     if (over) await there;
     player.set(clip);
     this.countdown(made.shot, ms);
