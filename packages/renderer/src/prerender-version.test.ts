@@ -129,6 +129,7 @@ const EXTRA = [
   'packages/domain/src/readable.ts',
   'packages/domain/src/reveal.ts',
   'packages/domain/src/table.ts',
+  'packages/domain/src/textMiter.ts',
 ];
 
 /** The numbers of the domain that the drawing reads (a limit that changes moves pixels). */
@@ -690,7 +691,10 @@ const RECORDED = {
   // Overflowing text whole in the editor (same pixels, PRERENDER_VERSION unchanged): sprite.ts `richTextReach` takes
   // `clip: false`, which bounds a clipped box's text whole. Only the editor's raster passes it (textRaster.ts), so what
   // the outputs, the bake and the sprites bound and draw is as before.
-  digest: '7da987b96f44f90e2f25554f608362b9b9db2d35d3593be7f290e89fcb7dca77',
+  // Mitred text without spikes (PRERENDER_VERSION unchanged): text/stroke.ts strokes `join: 'miter'` at the limit of 2 in
+  // place of 10 (domain textMiter.ts, digested from here on). Every text or table with such an outline carries the mark
+  // `textMiter` in its picture's key (`drawnPart`), so its stored pictures are keyed anew; all other text is as before.
+  digest: '1b7753fc8915c9cafd4c5779d4e7395b3308dd43f225eb08b6bdf170f206d2c3',
 };
 
 /** The source without comments and layout. */

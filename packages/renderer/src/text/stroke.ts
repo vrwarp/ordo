@@ -1,19 +1,17 @@
 import { LOGICAL_WIDTH, type Rgba, type TextStyle } from '@ordo/domain';
+import { TEXT_MITER_LIMIT } from '@ordo/domain/textMiter.ts';
 import type { Ctx2D } from '../ctx.ts';
 
 /*
  * How a text outline is stroked and what casts a text shadow, shared by `drawText` and the rich engine
  * (paint.ts) and by the bounds that follow them (sprite.ts, scene.ts). `TextStyle.outline.join` and `cast`
- * are ProPresenter's (CoreGraphics' miter joins; a shadow cast by glyph and outline together); without them
+ * are ProPresenter's (miter joins, without its spikes; a shadow cast by glyph and outline together); without them
  * every call is the one of before they existed.
  */
 
 type Outline = { width: number; join?: 'round' | 'miter'; cast?: boolean };
 
-/** The miter limit of `join: 'miter'` (CoreGraphics' default): a corner's tip reaches at most this × the width. */
-export const TEXT_MITER_LIMIT = 10;
-
-/** Set the joins an outline is stroked with: round (the default), or mitred. */
+/** Set the joins an outline is stroked with: round (the default), or mitred (sharp corners cut: `TEXT_MITER_LIMIT`). */
 export function setOutlineJoin(ctx: Ctx2D, outline: { join?: 'round' | 'miter' }): void {
   const miter = outline.join === 'miter';
   ctx.lineJoin = miter ? 'miter' : 'round';
