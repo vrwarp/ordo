@@ -34,6 +34,8 @@ interface LayerEntry {
   href: string;
   onBack: () => void;
   popped: boolean;
+  /** True when opened while an async UI-close `history.go(-n)` is still in flight. */
+  needsPush?: boolean;
 }
 
 const sessionId =
@@ -51,6 +53,14 @@ const stack: LayerEntry[] = [];
 let pendingPopIds: number[] = [];
 let pendingPopHref = '';
 let pendingPopTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * True while a `history.go(-n)` triggered by `flushPendingPops` is in flight waiting
+ * for its async `popstate` event. Any layer pushed during this window defers its
+ * `history.pushState` until `popstate` settles so the in-flight pop never closes it.
+ */
+let popInFlight = false;
+let popInFlightTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Last observed history state & href so `popstate` can tell whether we just stepped
@@ -114,6 +124,33 @@ function syncSnapshot(): void {
   lastWasStaleLayer = lastLayerId !== undefined && !stack.some((l) => l.id === lastLayerId);
 }
 
+function flushDeferredPushes(): void {
+  if (!hasBrowserHistory()) return;
+  for (const layer of stack) {
+    if (!layer.needsPush) continue;
+    layer.needsPush = false;
+    layer.href = location.href;
+    try {
+      const next = {
+        ...baseState(),
+        [STATE_KEY]: { id: layer.id, session: sessionId } satisfies LayerMarker,
+      };
+      history.pushState(next, '', layer.href);
+    } catch {
+      // Ignore in restricted environments.
+    }
+  }
+  syncSnapshot();
+}
+
+function clearPopInFlight(): void {
+  popInFlight = false;
+  if (popInFlightTimer !== undefined) {
+    clearTimeout(popInFlightTimer);
+    popInFlightTimer = undefined;
+  }
+}
+
 function recordHashTransition(state: unknown): void {
   const nextHash = location.hash;
   const depthInState = readDepth(state);
@@ -154,6 +191,14 @@ function onPopState(event: PopStateEvent): void {
 
   // Update depth and hash tracking before invoking callbacks.
   recordHashTransition(state);
+
+  // This `popstate` is the completion of our own UI-close `history.go(-n)`:
+  // flush any layers that opened while the pop was in flight without closing them.
+  if (popInFlight) {
+    clearPopInFlight();
+    flushDeferredPushes();
+    return;
+  }
 
   // If pending UI-close pops were in flight and popstate landed below them, clear them.
   if (pendingPopIds.length > 0 && (currentId === undefined || !pendingPopIds.includes(currentId))) {
@@ -224,6 +269,12 @@ function flushPendingPops(): void {
   const topId = Math.max(...ids);
   if (marker.id !== topId) return;
 
+  popInFlight = true;
+  if (popInFlightTimer !== undefined) clearTimeout(popInFlightTimer);
+  popInFlightTimer = setTimeout(() => {
+    clearPopInFlight();
+    flushDeferredPushes();
+  }, 250);
   history.go(-ids.length);
 }
 
@@ -266,37 +317,44 @@ export function pushHistoryLayer(onBack: () => void): () => void {
   const href = location.href;
   const entry: LayerEntry = { id, href, onBack, popped: false };
 
-  // If a previous layer just closed in this same render/tick and is waiting to pop,
-  // reuse its history entry via `replaceState` instead of leaving a dead entry behind.
-  const currentMarker = readMarker(history.state);
-  const reuseIdx =
-    pendingPopHref === href && currentMarker?.session === sessionId
-      ? pendingPopIds.indexOf(currentMarker.id)
-      : -1;
-
-  if (reuseIdx >= 0) {
-    pendingPopIds.splice(reuseIdx, 1);
-    if (pendingPopIds.length === 0 && pendingPopTimer !== undefined) {
-      clearTimeout(pendingPopTimer);
-      pendingPopTimer = undefined;
-    }
-    try {
-      const next = { ...baseState(), [STATE_KEY]: { id, session: sessionId } satisfies LayerMarker };
-      history.replaceState(next, '', href);
-    } catch {
-      // Ignore in restricted environments.
-    }
+  if (popInFlight) {
+    // Wait for the previous layer's `history.go(-n)` popstate to settle before pushing
+    // so the in-flight pop doesn't immediately close this newly opened layer.
+    entry.needsPush = true;
+    stack.push(entry);
   } else {
-    try {
-      const next = { ...baseState(), [STATE_KEY]: { id, session: sessionId } satisfies LayerMarker };
-      history.pushState(next, '', href);
-    } catch {
-      // Ignore in restricted environments.
-    }
-  }
+    // If a previous layer just closed in this same render/tick and is waiting to pop,
+    // reuse its history entry via `replaceState` instead of leaving a dead entry behind.
+    const currentMarker = readMarker(history.state);
+    const reuseIdx =
+      pendingPopHref === href && currentMarker?.session === sessionId
+        ? pendingPopIds.indexOf(currentMarker.id)
+        : -1;
 
-  stack.push(entry);
-  syncSnapshot();
+    if (reuseIdx >= 0) {
+      pendingPopIds.splice(reuseIdx, 1);
+      if (pendingPopIds.length === 0 && pendingPopTimer !== undefined) {
+        clearTimeout(pendingPopTimer);
+        pendingPopTimer = undefined;
+      }
+      try {
+        const next = { ...baseState(), [STATE_KEY]: { id, session: sessionId } satisfies LayerMarker };
+        history.replaceState(next, '', href);
+      } catch {
+        // Ignore in restricted environments.
+      }
+    } else {
+      try {
+        const next = { ...baseState(), [STATE_KEY]: { id, session: sessionId } satisfies LayerMarker };
+        history.pushState(next, '', href);
+      } catch {
+        // Ignore in restricted environments.
+      }
+    }
+
+    stack.push(entry);
+    syncSnapshot();
+  }
 
   let released = false;
   return () => {
@@ -306,7 +364,7 @@ export function pushHistoryLayer(onBack: () => void): () => void {
     const idx = stack.indexOf(entry);
     if (idx >= 0) stack.splice(idx, 1);
 
-    if (entry.popped) return;
+    if (entry.popped || entry.needsPush) return;
     if (!hasBrowserHistory()) return;
 
     // If the URL already changed (e.g. a link inside the sheet navigated away), do not pop.
@@ -368,6 +426,7 @@ export function resetHistoryLayersForTests(): void {
     clearTimeout(pendingPopTimer);
     pendingPopTimer = undefined;
   }
+  clearPopInFlight();
   if (installed && typeof window !== 'undefined') {
     window.removeEventListener('popstate', onPopState);
     window.removeEventListener('hashchange', onHashChange);
