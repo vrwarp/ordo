@@ -85,15 +85,13 @@ export function SetPage(p: { plan: BandPlan; onOpen: (o: Open) => void; go: Go; 
         song.pdfs?.length ? '' : 'bad',
       ]);
     if (song.held) out.push(['PDF not for guests', '']);
-    if (b.doc('mine', s.song)?.known) out.push(['I know this', 'me']);
     const last = b.played[s.song];
     if (!guest && !last) out.push(['New to us', '']);
     else if (last && Date.now() - last.last > 4 * MONTH)
       out.push([`Not played since ${new Date(last.last).toLocaleDateString([], { month: 'long' })}`, '']);
     return out;
   };
-  const rank = (s: PlannedSong) =>
-    (fresh.has(s.item) ? 0 : 2) + (b.played[s.song] ? 1 : 0) + (b.doc('mine', s.song)?.known ? 4 : 0);
+  const rank = (s: PlannedSong) => (fresh.has(s.item) ? 0 : 2) + (b.played[s.song] ? 1 : 0);
   const shown = first ? [...songs].sort((a, z) => rank(a) - rank(z)) : songs;
   const gone = changes.filter((c) => c.k === 'gone' && !new Set(b.doc('seen', plan.id)?.opened).has(c.item));
   const byItem = new Map(songs.map((s) => [s.item, s]));
@@ -102,7 +100,12 @@ export function SetPage(p: { plan: BandPlan; onOpen: (o: Open) => void; go: Go; 
     <div className="page set" data-set={plan.name}>
       <header>
         <div className="tt">
-          <h1>{plan.name}</h1>
+          <div className="tt-row">
+            <h1>{plan.name}</h1>
+            <span className={`chip ${state.c}`} data-state={state.t}>
+              {state.t}
+            </span>
+          </div>
           <small>
             {[
               dayText(plan.serviceDate),
@@ -115,9 +118,6 @@ export function SetPage(p: { plan: BandPlan; onOpen: (o: Open) => void; go: Go; 
               .join(' · ')}
           </small>
         </div>
-        <span className={`chip ${state.c}`} data-state={state.t}>
-          {state.t}
-        </span>
         <button type="button" className="ans" onClick={() => p.go('ready')} data-ready={lacks ? 'no' : 'yes'}>
           Am I ready?
         </button>
