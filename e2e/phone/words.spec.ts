@@ -81,7 +81,7 @@ test('words are split, noted and hidden, wait, and go into the song with Done', 
     await tap(p, 'Split here');
     await expect(field(p, 0)).toHaveValue(first);
     await expect(field(p, 1)).toBeFocused();
-    await expect(waits(p)).toContainText('Not in the song yet.');
+    await expect(waits(p)).toContainText('Review');
     expect(texts(await get())).toEqual(before);
 
     // The rest is in the slide's sheet and the song's.
@@ -107,12 +107,17 @@ test('words are split, noted and hidden, wait, and go into the song with Done', 
 
     // Left, and a page loaded again: it waits on this phone, and the song's page says so.
     await tap(p, 'Back');
+    await p
+      .getByRole('dialog', { name: 'Save before leaving?' })
+      .getByRole('button', { name: 'Keep draft' })
+      .tap();
     await expect(p.locator('[data-view-waits]')).toBeVisible();
     expect(texts(await get())).toEqual(before);
     await p.reload();
     await p.goto(`${url}#/edit/${made.id}`);
     await expect(field(p, 0)).toHaveValue(first);
     await tap(p, 'Done');
+    await p.getByRole('dialog').getByRole('button', { name: 'Save to song' }).tap();
     await expect(waits(p)).toHaveCount(0);
     const now = await get();
     expect(texts(now)[0]).toBe(first);
@@ -130,6 +135,7 @@ test('words are split, noted and hidden, wait, and go into the song with Done', 
     expect(await layoutChecks(p, 'the order', { root: '.sheet', focusFields: false })).toEqual([]);
     await order.getByRole('button', { name: 'Close' }).tap();
     await tap(p, 'Done');
+    await p.getByRole('dialog').getByRole('button', { name: 'Save to song' }).tap();
     await expect(waits(p)).toHaveCount(0);
     const [v1, v2] = now.sections.map((s) => s.id);
     expect((await get()).arrangements[0]!.sectionIds).toEqual([v1, v1, v2]);
@@ -164,6 +170,7 @@ test('long words say that they do not fit', async ({ browser }) => {
     await field(p, 0).fill('Just a few');
     await expect(p.locator('[data-fit-note]')).toHaveText('');
     await tap(p, 'Done');
+    await p.getByRole('dialog').getByRole('button', { name: 'Save to song' }).tap();
     await expect(waits(p)).toHaveCount(0);
     expect(texts((await (await api.get(`presentations/${made.id}`)).json()) as Song)[0]).toBe('Just a few');
     expect(await refusals()).toEqual([]);

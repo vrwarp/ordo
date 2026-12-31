@@ -308,8 +308,16 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
     await expect(p.locator('[data-deck-stepper]')).toBeVisible();
     await p.getByRole('button', { name: 'Text slide' }).tap();
     await expect(p.locator('[data-deck-stepper] [data-slide-position]')).toHaveText('Slide 3 of 3');
+    // Fixed-height header must not expand when dirty.
+    const dirtyHeadH = (await p.locator('.ph-top').boundingBox())!.height;
+    expect(dirtyHeadH).toBeLessThanOrEqual(64);
     await p.getByRole('button', { name: 'Save', exact: true }).tap();
-    await expect(p.getByText('Your changes are in the deck.')).toBeVisible();
+    const saveDialog = p.getByRole('dialog', { name: 'Save to deck?' });
+    await expect(saveDialog).toBeVisible();
+    await expect(saveDialog.locator('[data-draft-changes="2"]')).toBeVisible();
+    await expect(saveDialog.locator('[data-draft-compare="1"] input[type="range"]')).toBeVisible();
+    await saveDialog.getByRole('button', { name: 'Save to deck' }).tap();
+    await expect(p.locator('[data-draft-saved]')).toContainText('Saved to deck');
     // The new slide's words have a box of the slide's size (1920×1080), not a fraction of one.
     const boxes = async (id: string): Promise<{ w: number; h: number }[]> => {
       const deck = await (await api.get(`presentations/${id}`)).json();

@@ -29,7 +29,13 @@ import { SlidePic } from '../editor/DeckTools.tsx';
 import { change, selectSlide, useEditor } from '../editor/editorStore.ts';
 import { LookPreviews } from '../editor/LookPreviews.tsx';
 import { updateSlide } from '../editor/ops.ts';
-import { useDraftEditing, useSavedBanner, WaitsBar } from '../editor/phone/PhoneParts.tsx';
+import {
+  DraftConfirmModal,
+  DraftHeaderTitle,
+  type DraftModalMode,
+  useDraftEditing,
+  useSavedBanner,
+} from '../editor/phone/PhoneParts.tsx';
 import { done } from '../editor/phoneDraft.ts';
 import { shiftSlide } from '../editor/slidePicks.ts';
 import { useClosed } from '../editor/useDeckEditing.ts';
@@ -75,6 +81,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
   const up = useKeyboardUp();
   const [busy, setBusy] = useState(false);
   const [savedText, flashSaved] = useSavedBanner();
+  const [confirmMode, setConfirmMode] = useState<DraftModalMode>();
   const [uploading, setUploading] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [looksOpen, setLooksOpen] = useState(false);
@@ -300,7 +307,8 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
     setBusy(true);
     const ok = await done(id);
     setBusy(false);
-    if (ok) flashSaved('Your changes are in the deck.');
+    if (ok) flashSaved('Saved to deck');
+    return ok;
   };
 
   const updateText = (slideId: string, objId: string, text: string) => {
@@ -383,23 +391,28 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
   const isFirst = index <= 0;
   const isLast = index >= flat.length - 1;
 
+  const isDirty = !off && dirty;
+  const showSaved = !isDirty && !!savedText;
+
   return (
     <div className="ph-ed ph-deck" data-deck-editor>
-      <header className="ph-top">
+      <header className={`ph-top${isDirty ? ' is-dirty' : showSaved ? ' is-saved' : ''}`}>
         <button
           type="button"
           className="ghost ph-icon"
           aria-label="Back"
-          onClick={() => goBack({ name: 'edit', id })}
+          onClick={() => (isDirty ? setConfirmMode('leave') : goBack({ name: 'edit', id }))}
         >
           <Icon name="chevronLeft" size={24} />
         </button>
-        <div className="ph-deck-head-text">
-          <h1 className="ph-title">Edit Deck</h1>
-          <span className="ph-deck-sub" dir="auto">
-            {p.title || 'Untitled deck'} · Layout preserved
-          </span>
-        </div>
+        <DraftHeaderTitle
+          id={id}
+          title={p.title || 'Untitled deck'}
+          subtitle="Layout preserved"
+          dirty={isDirty}
+          savedText={savedText}
+          onReview={() => setConfirmMode('save')}
+        />
         {!off && (
           <>
             <button
@@ -413,16 +426,15 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
             </button>
             <button
               type="button"
-              className="primary ph-done"
+              className={showSaved ? 'ph-done is-saved' : 'primary ph-done'}
               disabled={!dirty || busy || saving}
-              onClick={() => void finish()}
+              onClick={() => setConfirmMode('save')}
             >
-              {busy ? 'Saving…' : 'Save'}
+              {busy ? 'Saving…' : showSaved ? '✓ Saved' : 'Save'}
             </button>
           </>
         )}
       </header>
-      <WaitsBar id={id} dirty={!off && dirty} savedText={savedText} actionLabel="Save" />
       <div className="ph-body" ref={body} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {off ? (
           <ClosedBar p={p} why={closed} unsaved={dirty} />
@@ -629,6 +641,14 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
           }}
         />
       </footer>
+      <DraftConfirmModal
+        id={id}
+        mode={confirmMode}
+        busy={busy}
+        onMode={setConfirmMode}
+        onSave={finish}
+        onLeave={() => goBack({ name: 'edit', id })}
+      />
       <Suspense>
         {historyOpen && <PhoneHistory id={id} readOnly={off} onClose={() => setHistoryOpen(false)} />}
       </Suspense>

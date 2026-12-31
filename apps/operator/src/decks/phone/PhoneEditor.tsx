@@ -7,7 +7,14 @@ import { toast } from '../../state/toasts.ts';
 import { ClosedBar, NotYoursBar } from '../../views/editor/ClosedBar.tsx';
 import { LayoutTiles, LockBar, PeopleHere, SlidePic } from '../../views/editor/DeckTools.tsx';
 import { change, selectObject, selectSlide, useEditor } from '../../views/editor/editorStore.ts';
-import { Steps, useDraftEditing, useSavedBanner, WaitsBar } from '../../views/editor/phone/PhoneParts.tsx';
+import {
+  DraftConfirmModal,
+  DraftHeaderTitle,
+  type DraftModalMode,
+  Steps,
+  useDraftEditing,
+  useSavedBanner,
+} from '../../views/editor/phone/PhoneParts.tsx';
 import { useViewportHeight } from '../../components/viewport.ts';
 import { done } from '../../views/editor/phoneDraft.ts';
 import { duplicateOnPhone } from '../../views/editor/phone/phoneSlides.ts';
@@ -111,8 +118,18 @@ export default function PhoneEditor({ id }: { id: string }) {
   );
 }
 
-const Back = () => (
-  <a className="ph-icon" href="#/" aria-label="Back to decks">
+const Back = ({ onDirty }: { onDirty?: () => void }) => (
+  <a
+    className="ph-icon"
+    href="#/"
+    aria-label="Back to decks"
+    onClick={(e) => {
+      if (onDirty) {
+        e.preventDefault();
+        onDirty();
+      }
+    }}
+  >
     <Icon name="chevronLeft" size={24} />
   </a>
 );
@@ -142,6 +159,7 @@ function SlidesPage({
   const notYours = useEditor((s) => s.notYours);
   const [busy, setBusy] = useState(false);
   const [savedText, flashSaved] = useSavedBanner();
+  const [confirmMode, setConfirmMode] = useState<DraftModalMode>();
   const locks = useLocks();
   const held = !!heldBy(slide.id, locks) || locks.settling;
   const off = !!closed || held;
@@ -155,14 +173,23 @@ function SlidesPage({
     setBusy(true);
     const ok = await done(id);
     setBusy(false);
-    if (ok) flashSaved('Your changes are in the deck.');
+    if (ok) flashSaved('Saved to deck');
+    return ok;
   };
   const move = (dir: -1 | 1) => change((q) => shiftSlide(q, slide.id, dir), { lockExempt: 'slide' });
+  const isDirty = !closed && dirty;
+  const showSaved = !isDirty && !!savedText;
   return (
     <>
-      <header className="ph-top">
-        <Back />
-        <h1 className="ph-title">{p.title}</h1>
+      <header className={`ph-top${isDirty ? ' is-dirty' : showSaved ? ' is-saved' : ''}`}>
+        <Back onDirty={isDirty ? () => setConfirmMode('leave') : undefined} />
+        <DraftHeaderTitle
+          id={id}
+          title={p.title}
+          dirty={isDirty}
+          savedText={savedText}
+          onReview={() => setConfirmMode('save')}
+        />
         {!closed && (
           <>
             <Steps off={false} />
@@ -177,16 +204,15 @@ function SlidesPage({
             </button>
             <button
               type="button"
-              className="primary ph-done"
+              className={showSaved ? 'ph-done is-saved' : 'primary ph-done'}
               disabled={!dirty || busy || saving}
-              onClick={() => void finish()}
+              onClick={() => setConfirmMode('save')}
             >
-              {busy ? 'Saving…' : 'Done'}
+              {busy ? 'Saving…' : showSaved ? '✓ Saved' : 'Done'}
             </button>
           </>
         )}
       </header>
-      <WaitsBar id={id} dirty={!closed && dirty} savedText={savedText} actionLabel="Done" />
       <div ref={bodyRef} className="ph-body">
         {closed ? (
           <ClosedBar p={p} why={closed} unsaved={dirty} />
@@ -288,6 +314,16 @@ function SlidesPage({
           <PhoneHistory id={id} readOnly={!!closed} onClose={shut} />
         </Suspense>
       )}
+      <DraftConfirmModal
+        id={id}
+        mode={confirmMode}
+        busy={busy}
+        onMode={setConfirmMode}
+        onSave={finish}
+        onLeave={() => {
+          window.location.hash = '#/';
+        }}
+      />
     </>
   );
 }

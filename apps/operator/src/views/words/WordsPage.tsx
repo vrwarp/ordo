@@ -14,7 +14,14 @@ import { change, useEditor } from '../editor/editorStore.ts';
 import { FindReplaceDialog, NO_QUERY } from '../editor/FindReplaceDialog.tsx';
 import { LookPreviews } from '../editor/LookPreviews.tsx';
 import { mergePair, resetSlideToTheme, setTitleSlide, updateSlide } from '../editor/ops.ts';
-import { Steps, useDraftEditing, useSavedBanner, WaitsBar } from '../editor/phone/PhoneParts.tsx';
+import {
+  DraftConfirmModal,
+  DraftHeaderTitle,
+  type DraftModalMode,
+  Steps,
+  useDraftEditing,
+  useSavedBanner,
+} from '../editor/phone/PhoneParts.tsx';
 import { duplicateOnPhone } from '../editor/phone/phoneSlides.ts';
 import { useKeyboardUp, useViewportHeight } from '../../components/viewport.ts';
 import { done } from '../editor/phoneDraft.ts';
@@ -68,12 +75,12 @@ export function WordsPage({ id }: { id: string }) {
   );
 }
 
-const Back = ({ id }: { id: string }) => (
+const Back = ({ id, onDirty }: { id: string; onDirty?: () => void }) => (
   <button
     type="button"
     className="ghost ph-icon"
     aria-label="Back"
-    onClick={() => goBack({ name: 'edit', id })}
+    onClick={() => (onDirty ? onDirty() : goBack({ name: 'edit', id }))}
   >
     <Icon name="chevronLeft" size={24} />
   </button>
@@ -92,6 +99,7 @@ function Words({ p }: { p: Presentation }) {
   const plans = useLibrary((s) => s.data.playlists.filter((x) => showsDeck(x, id)).length);
   const [busy, setBusy] = useState(false);
   const [savedText, flashSaved] = useSavedBanner();
+  const [confirmMode, setConfirmMode] = useState<DraftModalMode>();
   const [sheet, setSheet] = useState<Sheet>();
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState(NO_QUERY);
@@ -117,15 +125,22 @@ function Words({ p }: { p: Presentation }) {
     setBusy(true);
     const ok = await done(id);
     setBusy(false);
-    if (ok) flashSaved('Your changes are in the song.');
+    if (ok) flashSaved('Saved to song');
+    return ok;
   };
+  const isDirty = !closed && dirty;
+  const showSaved = !isDirty && !!savedText;
   return (
     <div className="ph-ed ph-song" data-words-page>
-      <header className="ph-top">
-        <Back id={id} />
-        <h1 className="ph-title" dir="auto">
-          {p.title || 'Untitled song'}
-        </h1>
+      <header className={`ph-top${isDirty ? ' is-dirty' : showSaved ? ' is-saved' : ''}`}>
+        <Back id={id} onDirty={isDirty ? () => setConfirmMode('leave') : undefined} />
+        <DraftHeaderTitle
+          id={id}
+          title={p.title || 'Untitled song'}
+          dirty={isDirty}
+          savedText={savedText}
+          onReview={() => setConfirmMode('save')}
+        />
         {!closed && (
           <>
             <Steps off={false} />
@@ -140,16 +155,15 @@ function Words({ p }: { p: Presentation }) {
             </button>
             <button
               type="button"
-              className="primary ph-done"
+              className={showSaved ? 'ph-done is-saved' : 'primary ph-done'}
               disabled={!dirty || busy || saving}
-              onClick={() => void finish()}
+              onClick={() => setConfirmMode('save')}
             >
-              {busy ? 'Saving…' : 'Done'}
+              {busy ? 'Saving…' : showSaved ? '✓ Saved' : 'Done'}
             </button>
           </>
         )}
       </header>
-      <WaitsBar id={id} dirty={!closed && dirty} savedText={savedText} actionLabel="Done" />
       <div className="ph-body" ref={body}>
         {closed ? (
           <ClosedBar p={p} why={closed} unsaved={dirty} />
@@ -259,6 +273,14 @@ function Words({ p }: { p: Presentation }) {
           <LookPreviews presentation={p} slideId={slide.id} compact />
         </Dialog>
       )}
+      <DraftConfirmModal
+        id={id}
+        mode={confirmMode}
+        busy={busy}
+        onMode={setConfirmMode}
+        onSave={finish}
+        onLeave={() => goBack({ name: 'edit', id })}
+      />
       <Suspense>
         {sheet === 'order' && <SongOrder p={p} readOnly={off} onClose={() => setSheet(undefined)} />}
         {sheet === 'history' && <PhoneHistory id={id} readOnly={off} onClose={() => setSheet(undefined)} />}
