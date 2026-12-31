@@ -44,6 +44,7 @@ import { useLive } from '../../state/live.ts';
 import { updatePlaylistDraft } from '../../state/playlistOutbox.ts';
 import { toast } from '../../state/toasts.ts';
 import { requestScrollToPlaylistItem, setUi, useUi } from '../../state/ui.ts';
+import { routeHash } from '../../lib/route.ts';
 import { navigate } from '../../useRoute.ts';
 import {
   saveArrangement,
@@ -384,7 +385,10 @@ function PlaylistItemSection({
             <Icon name="sliders" size={13} />
           </button>
           {presentation && link && (
-            <a className="btn ghost small" href={`#/edit/${presentation.id}`}>
+            <a
+              className="btn ghost small"
+              href={routeHash({ name: 'edit', id: presentation.id, from: { name: 'live' } })}
+            >
               <Icon name={link === 'edit' && !liveHere ? 'edit' : 'eye'} size={11} />
               {link === 'edit' && !liveHere ? 'Edit' : 'View'}
             </a>
@@ -479,7 +483,8 @@ function PlaylistItemSection({
                   ? [
                       {
                         label: liveHere ? 'View presentation…' : 'Edit presentation…',
-                        onSelect: () => navigate(`#/edit/${presentation.id}`),
+                        onSelect: () =>
+                          navigate({ name: 'edit', id: presentation.id, from: { name: 'live' } }),
                       },
                     ]
                   : []),
@@ -548,6 +553,7 @@ function PlaylistItemSection({
                         slide: own,
                         presentation,
                         locked: liveHere,
+                        from: { name: 'live' },
                         onSkipSlides: (ids) => skipSlides(row.id, ids),
                         ...(itsSoundPlays ? { skipWaits: 'not while its sound plays' } : {}),
                         now: [

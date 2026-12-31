@@ -176,14 +176,12 @@ const NUDGES = [
 /** The full slide editor (prd/03, design/15). */
 export function EditorView({
   id,
-  planId,
-  itemId,
+  from,
   tools: injectedTools,
 }: {
   id: string;
-  /** The playlist and item it was opened from: Back returns there. */
-  planId?: string;
-  itemId?: string;
+  /** The page it was opened from, when it is not the library's list: Back returns there. */
+  from?: Route;
   tools?: Partial<Omit<EditorTools, 'options'>> & { options?: Partial<EditorOptions> };
 }) {
   // The editor-tools switches (editorTools.ts), injected by tests; one value per render of the editor.
@@ -209,7 +207,9 @@ export function EditorView({
   useEffect(() => () => setEditorFontScope(undefined), []);
   const libP = useLibrary((s) => s.data.presentations.find((p) => p.id === id));
   // A playlist deleted meanwhile is no place to go back to.
-  const fromPlan = useLibrary((s) => !!planId && s.data.playlists.some((x) => x.id === planId));
+  const planGone = useLibrary(
+    (s) => from?.name === 'playlists' && !s.data.playlists.some((x) => x.id === from.id),
+  );
   const themes = useLibrary((s) => s.data.themes);
   const general = useLibrary((s) => s.data.settings.general);
   const allLooks = useLibrary((s) => s.data.settings.looks);
@@ -544,9 +544,7 @@ export function EditorView({
     void dropFiles(files, { x: 960, y: 540 }, card?.getAttribute('data-slide-id') ?? undefined);
   }, app.decks);
 
-  const back: Route = fromPlan
-    ? { name: 'playlists', id: planId, itemId }
-    : { name: 'library', tab: 'presentations' };
+  const back: Route = from && !planGone ? from : { name: 'library', tab: 'presentations' };
   const onBackClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     if (!ed.dirty || !p) return;

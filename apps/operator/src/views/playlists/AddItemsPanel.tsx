@@ -334,7 +334,7 @@ export function AddItemsPanel({
                   },
                   {
                     label: deckLink(lib, p.id) === 'view' ? 'View presentation…' : 'Edit presentation…',
-                    onSelect: () => navigate(`#/edit/${p.id}`),
+                    onSelect: () => navigate({ name: 'edit', id: p.id, from: { name: 'live' } }),
                   },
                 ],
                 { ariaLabel: `${p.title} actions` },

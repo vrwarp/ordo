@@ -176,7 +176,11 @@ export function SelectedItemSlidePreview({
         {presentation && (
           <a
             className="btn ghost small"
-            href={routeHash({ name: 'edit', id: presentation.id, planId: playlistId, itemId: item.id })}
+            href={routeHash({
+              name: 'edit',
+              id: presentation.id,
+              from: { name: 'playlists', id: playlistId, itemId: item.id },
+            })}
           >
             <Icon name={viewOnly ? 'eye' : 'edit'} size={11} />
             {viewOnly ? 'View slides…' : 'Edit slides…'}
@@ -243,7 +247,7 @@ export function SelectedItemSlidePreview({
                           slide: own,
                           presentation: deck,
                           locked: false,
-                          from: { planId: playlistId, itemId: item.id },
+                          from: { name: 'playlists', id: playlistId, itemId: item.id },
                           onSkipSlides: (ids: string[]) => onSkipSlides(row.id, ids),
                         }),
                         { ariaLabel: `Slide ${c.label} actions` },
@@ -460,8 +464,7 @@ export function PlaylistEditor(props: {
                 navigate({
                   name: 'edit',
                   id: it.presentationId,
-                  planId: props.playlist.id,
-                  itemId: it.id,
+                  from: { name: 'playlists', id: props.playlist.id, itemId: it.id },
                 }),
             },
           ]

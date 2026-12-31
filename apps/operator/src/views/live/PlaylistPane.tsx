@@ -189,7 +189,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
                   op.live || deckLink(lib, it.presentationId) !== 'edit'
                     ? 'View presentation…'
                     : 'Edit presentation…',
-                onSelect: () => navigate({ name: 'edit', id: it.presentationId }),
+                onSelect: () => navigate({ name: 'edit', id: it.presentationId, from: { name: 'live' } }),
               },
             ]
           : []),

@@ -17,7 +17,7 @@ import { removeLocal, upsertLocal, useLibrary } from '../../state/library.ts';
 import { useSearch } from '../../services/search.ts';
 import { flushPlaylist, updatePlaylistDraft } from '../../state/playlistOutbox.ts';
 import { errorText, toast } from '../../state/toasts.ts';
-import { setUi, useUi } from '../../state/ui.ts';
+import { setUi, showInLibrary, useUi } from '../../state/ui.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
 import { bandUsed } from '../../lib/bandPlan.ts';
@@ -93,6 +93,7 @@ export async function createPresentation(folderId?: string): Promise<void> {
   try {
     const saved = await api<Presentation>('/presentations', { method: 'POST', json: p });
     upsertLocal('presentations', saved);
+    showInLibrary(saved.id);
     navigate({ name: 'edit', id: saved.id });
   } catch (e) {
     toast(`Could not create: ${errorText(e)}`, 'error');
@@ -308,8 +309,10 @@ export function PresentationsTab() {
   const lib = useLibrary((s) => s.data);
   const folderId = useUi((s) => s.libraryFolderId);
   const live = useLiveIds();
-  const [q, setQ] = useState('');
-  const [tag, setTag] = useState<string>();
+  const q = useUi((s) => s.libraryQuery);
+  const setQ = (libraryQuery: string) => setUi({ libraryQuery });
+  const tag = useUi((s) => s.libraryTag);
+  const setTag = (libraryTag?: string) => setUi({ libraryTag });
   const [newSong, setNewSong] = useState(false);
   // The dialog's chunk state, read only (NewSongHost and the button start the load): the button's aria-busy.
   const newSongStatus = useChunk(PAGES.newSong, false);
@@ -325,7 +328,7 @@ export function PresentationsTab() {
     tag,
   });
   const played = useBand((s) => s.played);
-  const [isBare, setBare] = useState(false);
+  const isBare = useUi((s) => s.libraryBare);
   const bare = useMemo(
     () =>
       bandUsed(lib.presentations)
@@ -440,7 +443,8 @@ export function PresentationsTab() {
     if (await flushPlaylist(pl.id)) toast(`Added “${p.title}” at the end of ${pl.name}.`, 'ok');
   };
 
-  const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
+  const selectedId = useUi((s) => s.librarySelectedId);
+  const setSelectedId = (librarySelectedId: string) => setUi({ librarySelectedId });
   const selectedPres = results.find((p) => p.id === selectedId) ?? results[0];
 
   const emptyText = q.trim()
@@ -788,7 +792,7 @@ export function PresentationsTab() {
                 bare={bare?.length}
                 isBare={isBare}
                 onBare={() => {
-                  setBare((b) => !b);
+                  setUi({ libraryBare: !isBare });
                   setUi({ libraryFolderId: undefined });
                 }}
               />

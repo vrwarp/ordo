@@ -1,6 +1,7 @@
 import type { Presentation, Slide, Theme, SlideObject } from '@ordo/domain';
 import type { Dispatch, MouseEvent, ReactNode, RefObject, SetStateAction } from 'react';
 import { fmtShortcut } from '../../../components/ContextMenu.tsx';
+import { backWords } from './back.ts';
 import { type Route, routeHash } from '../../../lib/route.ts';
 import { Icon } from '../../../components/Icons.tsx';
 import { Menu } from '../../../components/Menu.tsx';
@@ -65,7 +66,7 @@ export function TouchBar({
   insertWhy: string | undefined;
   modeSwitch: ReactNode;
   obj: SlideObject | undefined;
-  /** The library, or the playlist it was opened from. */
+  /** The library, or the page it was opened from. */
   back: Route;
   onBackClick: (e: MouseEvent<HTMLAnchorElement>) => void;
   p: Presentation;
@@ -88,8 +89,7 @@ export function TouchBar({
   return (
     <div className="toolbar ed-toolbar-touch">
       <a className="btn small ghost" href={routeHash(back)} onClick={onBackClick}>
-        <Icon name="chevronLeft" size={13} />{' '}
-        {app.decks ? 'Decks' : back.name === 'playlists' ? 'Playlist' : 'Library'}
+        <Icon name="chevronLeft" size={13} /> {app.decks ? 'Decks' : backWords(back).label}
       </a>
       {app.decks ? (
         <input

@@ -398,7 +398,7 @@ export function AddItemsPopover({
                           label: deckLink(lib, p.id) === 'view' ? 'View presentation…' : 'Edit presentation…',
                           onSelect: () => {
                             onClose();
-                            navigate({ name: 'edit', id: p.id, planId: playlistId });
+                            navigate({ name: 'edit', id: p.id, from: { name: 'playlists', id: playlistId } });
                           },
                         },
                       ],

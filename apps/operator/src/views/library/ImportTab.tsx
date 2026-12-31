@@ -95,7 +95,11 @@ export function JobCard({ id, title }: { id: string; title: string }) {
       <Pro7MissingFonts fonts={readPro7Fonts(job)} more={readPro7FontsMore(job)} />
       {pid && (
         <div className="row">
-          <button type="button" className="small primary" onClick={() => navigate({ name: 'edit', id: pid })}>
+          <button
+            type="button"
+            className="small primary"
+            onClick={() => navigate({ name: 'edit', id: pid, from: { name: 'library', tab: 'import' } })}
+          >
             Edit
           </button>
         </div>
@@ -407,7 +411,7 @@ export function ImportTab() {
   const songs = async (files: Parameters<typeof importSongs>[0]) => {
     const [one, ...more] = await importSongs(files);
     if (one?.state === 'added' && !more.length && files.length === 1 && !one.parsed?.keyGuessed)
-      navigate({ name: 'edit', id: one.song! });
+      navigate({ name: 'edit', id: one.song!, from: { name: 'library', tab: 'import' } });
   };
   const songselectFiles = async (files: File[]) => {
     const pro7 = await Promise.all(files.map(isProPresenterFile));

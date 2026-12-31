@@ -23,6 +23,7 @@ import { SongLines } from '../../components/SongChart.tsx';
 import { defaultTheme } from '../../lib/defaultTheme.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
+import { showInLibrary } from '../../state/ui.ts';
 import { navigate } from '../../useRoute.ts';
 import { JoinDialog } from './SongImports.tsx';
 import { joinSong } from './songImports.ts';
@@ -103,7 +104,10 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
       upsertLocal('presentations', saved);
       toast(`Saved “${saved.title}”.`, 'ok');
       onClose();
-      if (open) navigate({ name: 'edit', id: saved.id });
+      if (open) {
+        showInLibrary(saved.id);
+        navigate({ name: 'edit', id: saved.id });
+      }
     } catch (e) {
       toast(`Could not save: ${errorText(e)}`, 'error');
     } finally {
@@ -336,6 +340,7 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
               );
               toast(`“${same.title}” has the chart now.`, 'ok');
               onClose();
+              showInLibrary(same.id);
               navigate({ name: 'edit', id: same.id });
             } catch (e) {
               toast(`Could not save: ${errorText(e)}`, 'error');

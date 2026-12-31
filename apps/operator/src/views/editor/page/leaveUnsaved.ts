@@ -4,10 +4,11 @@ import { discardPresentationById, save } from '../editorStore.ts';
 import type { Route } from '../../../lib/route.ts';
 import { navigate } from '../../../useRoute.ts';
 import { type Closed, closedWords } from '../deckAccess.ts';
+import { backWords } from './back.ts';
 import { copyAndOpen } from '../deckCopy.ts';
 
 /**
- * The deck has changes that are not saved: what becomes of them, asked before `to` opens (the library, or the playlist
+ * The deck has changes that are not saved: what becomes of them, asked before `to` opens (the library, or the page
  * it was opened from).
  */
 export async function leaveUnsaved(
@@ -25,7 +26,7 @@ export async function leaveUnsaved(
       ? closedWords(closed, true, decks)
       : readOnly
         ? `“${p.title}” is in the live playlist and can’t be saved until the service ends. Keep your draft or discard changes?`
-        : `Save changes to “${p.title}” before returning to the ${to.name === 'playlists' ? 'playlist' : 'library'}?`,
+        : `Save changes to “${p.title}” before returning to ${backWords(to).page}?`,
     cancelValue: 'cancel',
     choices: closed
       ? [
