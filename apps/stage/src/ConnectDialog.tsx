@@ -1,5 +1,6 @@
+import { pushHistoryLayer } from '@ordo/client/historyLayers.ts';
 import { wakeSound } from '@ordo/client/soundWake.ts';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ConnectCode from './ConnectCode.tsx';
 import ConnectSound from './ConnectSound.tsx';
 import type { StageHost } from './host.ts';
@@ -7,6 +8,13 @@ import type { StageHost } from './host.ts';
 /** How this page is to be introduced to the booth without a hub: the two ways, and what each needs. */
 export default function ConnectDialog({ host, onClose }: { host: StageHost; onClose: () => void }) {
   const [how, setHow] = useState<'code' | 'sound'>();
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => pushHistoryLayer(() => closeRef.current()), []);
+  useEffect(() => {
+    if (!how) return;
+    return pushHistoryLayer(() => setHow(undefined));
+  }, [how]);
   const back = () => setHow(undefined);
   if (how === 'code') return <ConnectCode host={host} onBack={back} onClose={onClose} />;
   if (how === 'sound') return <ConnectSound host={host} onBack={back} onClose={onClose} />;

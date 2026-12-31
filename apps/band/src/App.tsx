@@ -1,4 +1,5 @@
 import { DEMO } from '@ordo/client';
+import { installHistoryTracker, pushHistoryLayer } from '@ordo/client/historyLayers.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChartPage, forgetPlace, picked, lastPlace, type Open } from './Chart.tsx';
 import {
@@ -37,16 +38,22 @@ export type Go = (p: Place) => void;
 
 export function App() {
   const b = useBand();
-  const [place, setPlace] = useState<Place>('set');
+  const [trail, setTrail] = useState<Place[]>([]);
+  const place: Place = trail[trail.length - 1] ?? 'set';
   const [set, setSet] = useState<string>();
   const [open, setOpen] = useState<Open>();
   const [said, setSaid] = useState<string>();
   const opened = useRef(open);
   opened.current = open;
+  const go: Go = useCallback((p) => {
+    setTrail((t) => (p === 'set' ? [] : t[t.length - 1] === p ? t : [...t, p]));
+  }, []);
+  const back = useCallback(() => {
+    setTrail((t) => t.slice(0, -1));
+  }, []);
   const onOpen = useCallback((o: Open) => setOpen(o), []);
-  const toSet = useCallback(() => {
+  const closeChart = useCallback(() => {
     forgetPlace();
-    setPlace('set');
     setOpen(undefined);
     const { live, led } = band.now;
     // Somebody leads this set beside what the booth runs: it stays the one to go on with.
@@ -54,6 +61,37 @@ export function App() {
     // The set of whoever plays now, also after somebody looked at another one.
     else if (live.from === 'service') setSet(undefined);
   }, []);
+  const toSet = useCallback(() => {
+    closeChart();
+    setTrail([]);
+  }, [closeChart]);
+
+  // Keep browser history in sync with the sub-page trail and open chart so native Back
+  // steps back along the exact path (Sheet -> Chart -> Find -> More -> Set).
+  useEffect(() => {
+    installHistoryTracker();
+  }, []);
+  const trailReleases = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    const rels = trailReleases.current;
+    while (rels.length < trail.length) {
+      rels.push(pushHistoryLayer(() => setTrail((t) => t.slice(0, -1))));
+    }
+    while (rels.length > trail.length) {
+      rels.pop()?.();
+    }
+  }, [trail.length]);
+  useEffect(
+    () => () => {
+      for (const rel of trailReleases.current.splice(0).reverse()) rel();
+    },
+    [],
+  );
+  const chartOpen = !!open;
+  useEffect(() => {
+    if (!chartOpen) return;
+    return pushHistoryLayer(() => closeChart());
+  }, [chartOpen, closeChart]);
 
   useEffect(() => {
     const read = () => {
@@ -64,7 +102,7 @@ export function App() {
       if (s) {
         setSet(s);
         setOpen(undefined);
-        setPlace('set');
+        setTrail([]);
       }
     };
     read();
@@ -106,12 +144,11 @@ export function App() {
       </>
     );
   if (toAsk()) return <First />;
-  const back = () => setPlace('set');
   switch (place) {
     case 'ready':
       return <Ready plan={plan} onBack={back} />;
     case 'more':
-      return <More plan={plan} go={setPlace} onBack={back} />;
+      return <More plan={plan} go={go} onBack={back} />;
     case 'mine':
       return <Mine onBack={back} />;
     case 'find':
@@ -123,7 +160,7 @@ export function App() {
           onBack={back}
           onSet={(id) => {
             setSet(id);
-            back();
+            setTrail([]);
           }}
         />
       );
@@ -148,13 +185,13 @@ export function App() {
         <h2>There is no set to come</h2>
         <p>As soon as somebody plans the next one, it is here by itself.</p>
         <div className="row">
-          <button type="button" className="bt" onClick={() => setPlace('sets')}>
+          <button type="button" className="bt" onClick={() => go('sets')}>
             Other sets
           </button>
-          <button type="button" className="bt" onClick={() => setPlace('find')}>
+          <button type="button" className="bt" onClick={() => go('find')}>
             Find any song
           </button>
-          <button type="button" className="bt" onClick={() => setPlace('more')}>
+          <button type="button" className="bt" onClick={() => go('more')}>
             More
           </button>
         </div>
@@ -170,7 +207,7 @@ export function App() {
           picked(o);
           onOpen(o);
         }}
-        go={setPlace}
+        go={go}
       />
     </>
   );

@@ -1,6 +1,7 @@
 import type { Media, SlideObject, Theme } from '@ordo/domain';
 import { useState } from 'react';
 import { Icon } from '../../components/Icons.tsx';
+import { useHistoryLayer } from '../../lib/useHistoryLayer.ts';
 import type { EditorTools } from './editorTools.ts';
 import { galleryFor } from './InsertGalleries.tsx';
 import { type InsertKindId, panelEntries } from './insertKinds.ts';
@@ -47,6 +48,7 @@ export function InsertPanel({
   const [view, setView] = useState<InsertKindId | undefined>(initial);
   const entries = panelEntries(tools).filter((k) => !skip?.includes(k.id));
   const open = view ? entries.find((k) => k.id === view) : undefined;
+  useHistoryLayer(!!open && !initial, () => setView(undefined));
   if (open) {
     const gallery = galleryFor(open.id, {
       theme,

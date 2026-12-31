@@ -636,6 +636,13 @@ export const PORT_TABLE = {
     spec: 'decks-away.spec.ts',
     what: '3k the network, 3k+1 hub, 3k+2 the pretend Google',
   },
+  'back-fidelity': { offset: 968, count: 1, spec: 'back-fidelity.spec.ts', what: 'hub' },
+  'phone-back-fidelity': {
+    offset: 969,
+    count: 2,
+    spec: 'phone/back-fidelity.spec.ts',
+    what: 'one hub per phone project slot',
+  },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

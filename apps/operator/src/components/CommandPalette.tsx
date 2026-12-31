@@ -12,6 +12,7 @@ import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { useSession } from '../state/session.ts';
 import { setUi } from '../state/ui.ts';
+import { useHistoryLayer } from '../lib/useHistoryLayer.ts';
 import { navigate } from '../useRoute.ts';
 import { Icon, type IconName } from './Icons.tsx';
 
@@ -49,6 +50,7 @@ export function CommandPalette({
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  useHistoryLayer(true, onClose);
 
   const playlists = useLibrary((s) => s.data.playlists);
   const playlistFolders = useLibrary((s) => s.data.playlistFolders);
