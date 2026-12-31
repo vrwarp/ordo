@@ -6,7 +6,6 @@ import { defaultTheme } from '../../lib/defaultTheme.ts';
 import { saveSettings, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
-import { FirstRoom } from './RoomsPage.tsx';
 import { SaveBar, useSettingsDraft } from './useSettingsDraft.tsx';
 
 /** Every time zone, the chosen one and this computer's first. */
@@ -162,7 +161,6 @@ export function GeneralPage() {
       </div>
       <SaveBar of="general" dirty={dirty} saving={saving} onSave={() => void save()} onRevert={revert} />
       <MotionSection />
-      <FirstRoom />
       <BibleKeysCard />
     </div>
   );

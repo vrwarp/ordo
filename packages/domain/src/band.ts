@@ -1,6 +1,6 @@
 import { keyAt, keyName, parseKey, stepsBetween } from './chords.ts';
 import { arrangementFor } from './cues.ts';
-import { isTitleSectionId } from './lyrics.ts';
+import { isTitleSectionId, parseSectionLabel } from './lyrics.ts';
 import type {
   ItemBand,
   Playlist,
@@ -398,6 +398,7 @@ export function proposedMarks(
     const is = plain(f.text);
     const s =
       sections.find((x) => plain(x.label) === is) ??
+      sections.find((x) => x.label === parseSectionLabel(f.text)?.label) ??
       sections.find((x) => plain(x.label) === `${is}1` || `${plain(x.label)}1` === is);
     if (s && !out.some((m) => m.section === s.id)) out.push({ section: s.id, page: f.page, y: f.y });
   }

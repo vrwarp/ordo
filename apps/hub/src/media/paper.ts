@@ -137,7 +137,8 @@ export function readHeadings(xml: string): Pick<Paper, 'found' | 'key'> {
       const height = Number(/height="([\d.]+)"/.exec(page)?.[1]) || 1;
       for (const m of page.matchAll(/<line [^>]*yMin="([\d.]+)"[^>]*>([\s\S]*?)<\/line>/g)) {
         const text = plain(m[2]!);
-        if (n === 0 && !key) {
+        // "(original key: C)" is not the key of this sheet.
+        if (n === 0 && !key && !/\boriginal\s+key\b/i.test(text)) {
           const k = /\bkey\b\s*(?:of|[:=–-])?\s*([A-G][#b♯♭]?m?)(?![\w#♯])/i.exec(text)?.[1];
           if (k && parseKey(k)) key = k;
         }

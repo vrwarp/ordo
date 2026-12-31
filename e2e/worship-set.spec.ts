@@ -418,15 +418,8 @@ test('W11 Learn the songs; W12 the hard part', async ({ browser }) => {
     await mine(sam, 'Order', 'As we play it');
     await shot(sam, 'W11.b');
   });
-  await step('W11.4', 'he knows it, and only he sees that', async () => {
-    await mine(sam, 'Only you see this', 'I know this');
-    await sam.getByRole('button', { name: '☰ Set' }).click();
-    await expect(sam.locator('.songs li', { hasText: 'Amazing Grace' })).toContainText('I know this');
-    const leah = await w.ipad(browser, 'Leah');
-    await expect(leah.locator('.set')).not.toContainText('I know this');
-    await shot(sam, 'W11.4');
-  });
   await step('W12.c', 'words are hidden, a few more each time', async () => {
+    await sam.getByRole('button', { name: '☰ Set' }).click();
     await openSong(sam, 'It Is Well');
     await mine(sam, 'By heart: hide words', 'Half');
     await expect(chart(sam)).toHaveClass(/hide2/);
@@ -461,11 +454,13 @@ test('W11 Learn the songs; W12 the hard part', async ({ browser }) => {
     await dan.getByRole('button', { name: 'Find any song' }).click();
     await dan.getByRole('searchbox').fill('holy');
     await dan.locator('.checks li', { hasText: 'Holy' }).getByRole('button', { name: 'Open' }).click();
-    const tap = dan.getByRole('button', { name: 'Tempo? Tap it four times' });
+    await dan.getByRole('button', { name: 'Tempo? Tap to set' }).click();
+    const pad = dan.locator('dialog.sheet .tempo-pad');
     for (let i = 0; i < 4; i++) {
-      await tap.click();
+      await pad.click();
       if (i < 3) await dan.waitForTimeout(500);
     }
+    await dan.locator('dialog.sheet').getByRole('button', { name: 'Close', exact: true }).click();
     await expect(dan.locator('.bpm')).toContainText('Only you');
     await shot(dan, 'W12.k');
   });

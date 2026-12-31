@@ -292,7 +292,7 @@ export function Ready(p: { plan: BandPlan | undefined; onBack: () => void }) {
           ? `It works: ${pedal}`
           : tried
             ? 'Look at its battery, then at Bluetooth in the settings, then at its mode: it has to act as a keyboard (arrows or pages). Without it a touch at the edge turns'
-            : 'Press it now',
+            : 'Listening now — press your pedal to test',
       ok: noPedal || !!pedal || 'ask',
       act:
         noPedal || pedal ? undefined : (
@@ -312,21 +312,37 @@ export function Ready(p: { plan: BandPlan | undefined; onBack: () => void }) {
     },
   ];
   const bad = rows.find((r) => r.ok === false);
+  const left = 3 - ticks.size + (noPedal || pedal ? 0 : 1);
   return (
     <Page
       title="Am I ready?"
       sub={p.plan ? `${p.plan.name} · ${dayText(p.plan.serviceDate)}` : undefined}
       onBack={p.onBack}
       top={
-        <span className="ans" data-ready={bad ? 'no' : 'yes'}>
-          {bad ? bad.t : `Ready, ${when(b.at)}`}
+        <span className="ans" data-ready={bad ? 'no' : 'yes'} data-pending={!bad && left ? 'yes' : undefined}>
+          {bad ? bad.t : left ? `Checks pass · ${left} to verify` : `Ready, ${when(b.at)}`}
         </span>
       }
     >
       <ul className="checks">
         {rows.map((r) => (
           <li key={r.t} data-check={r.t} data-ok={String(r.ok)}>
-            <span aria-hidden="true">{r.ok === true ? '✓' : r.ok === 'ask' ? '○' : '✗'}</span>
+            <span
+              className={`chk-ico ${
+                r.ok === true
+                  ? 'ok'
+                  : r.ok === 'ask'
+                    ? r.d.startsWith('On a computer')
+                      ? 'na'
+                      : r.t === 'Your pedal'
+                        ? 'ask listening'
+                        : 'ask'
+                    : 'bad'
+              }`}
+              aria-hidden="true"
+            >
+              {r.ok === true ? '✓' : r.ok === 'ask' ? (r.d.startsWith('On a computer') ? '—' : '○') : '✗'}
+            </span>
             <div>
               <strong>{r.t}</strong>
               <small>{r.d}</small>
@@ -373,14 +389,17 @@ export function Ready(p: { plan: BandPlan | undefined; onBack: () => void }) {
   );
 }
 
-export function Sets(p: { onBack: () => void; onSet: (id: string) => void }) {
+export function Sets(p: { current?: string; onBack: () => void; onSet: (id: string) => void }) {
   const b = useBand();
   const now = today();
   const rows = [...b.plans].sort((x, y) => (y.serviceDate ?? '').localeCompare(x.serviceDate ?? ''));
   const row = (x: BandPlan) => (
     <li key={x.id}>
       <div>
-        <strong>{x.name}</strong>
+        <span className="row-title">
+          <strong>{x.name}</strong>
+          {x.id === p.current && <span className="chip hi">Current</span>}
+        </span>
         <small>
           {dayText(x.serviceDate)} · {b.songsOf(x).length} songs
         </small>
@@ -395,10 +414,20 @@ export function Sets(p: { onBack: () => void; onSet: (id: string) => void }) {
   const old = rows.filter((x) => !next.includes(x));
   return (
     <Page title="Sets" onBack={p.onBack}>
-      <h2>To come</h2>
-      <ul className="checks">{next.map(row)}</ul>
-      <h2>Others</h2>
-      <ul className="checks">{old.map(row)}</ul>
+      <h2 className="chart-cat-h">To come</h2>
+      {next.length > 0 ? (
+        <ul className="checks">{next.map(row)}</ul>
+      ) : (
+        <p className="soft">No upcoming sets planned yet.</p>
+      )}
+      {old.length > 0 && (
+        <>
+          <h2 className="chart-cat-h" style={{ marginTop: 24 }}>
+            Past sets
+          </h2>
+          <ul className="checks">{old.map(row)}</ul>
+        </>
+      )}
     </Page>
   );
 }
@@ -433,13 +462,21 @@ export function Find(p: { onBack: () => void; onOpen: (o: Open) => void }) {
   const next = b.now.live.next;
   return (
     <Page title="Find any song" sub={`${b.songs.size} songs are on this iPad`} onBack={p.onBack}>
-      <input
-        type="search"
-        aria-label="A title, or words of the song"
-        placeholder="A title, or words of the song"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
+      <div className="search-wrap">
+        <input
+          type="search"
+          className="search-box"
+          aria-label="A title, or words of the song"
+          placeholder="Search by title or lyrics…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        {!b.me?.guest && (
+          <small className="find-hint">
+            Open shows the chart on your iPad only. “Next, for everyone” queues it for the whole band.
+          </small>
+        )}
+      </div>
       {next && (
         <p className="row">
           <span className="chip hi">Next</span> {next.title} {next.key} · from {next.by}
@@ -471,7 +508,7 @@ export function Find(p: { onBack: () => void; onOpen: (o: Open) => void }) {
             {!b.me?.guest && (
               <button
                 type="button"
-                className="bt go"
+                className="bt broadcast"
                 onClick={() => {
                   const key = b.played[s.id]?.key ?? s.key;
                   b.sendNext({ song: s.id, title: s.title, ...(key ? { key } : {}) });
@@ -548,13 +585,15 @@ export function Crew(p: { plan: BandPlan; onBack: () => void }) {
                 </strong>
                 <small>
                   {now
-                    ? `Here now${now.follows ? ', follows' : ', turns alone'}${now.links ? '' : ' · only through the hub'}`
+                    ? `Online · ${now.follows ? 'Following band' : 'Own pages'}${now.links ? '' : ' · via hub'}`
                     : when(d.last)}
                   {d.guest ? ' · with a code' : ''}
                 </small>
               </div>
               <span
-                className={`chip ${behind || (has && (has.rev < p.plan.rev || !has.ready)) ? 'bad' : 'ok'}`}
+                className={`chip ${
+                  behind || (has && (has.rev < p.plan.rev || !has.ready)) ? 'bad' : has?.ready ? 'ok' : 'warn'
+                }`}
               >
                 {behind
                   ? 'Does not have the last change'
@@ -564,7 +603,7 @@ export function Crew(p: { plan: BandPlan; onBack: () => void }) {
                       : has.ready
                         ? 'Has it all'
                         : 'Something is missing'
-                    : 'Here'}
+                    : 'Waiting for charts'}
               </span>
             </li>
           );
@@ -626,15 +665,17 @@ export function Codes(p: {
     >
       {error && <p role="alert">{error}</p>}
       {link && (
-        <div className="row">
+        <div className="row code-grid">
           <Qr text={link} label="Scan this with the camera of the other device" />
-          <div>
+          <div className="code-info">
             <p>
               Or open <b>{location.host + location.pathname}</b>, touch “I have a code” and type
             </p>
-            <h2 data-code>{made.code}</h2>
+            <h2 className="code-text" data-code>
+              {made.code}
+            </h2>
             {p.kind === 'guest' && (
-              <>
+              <div className="wifi-box">
                 <h3>The Wi-Fi that reaches ordo</h3>
                 {wifi ? (
                   <p>
@@ -648,7 +689,7 @@ export function Codes(p: {
                     Write it here once
                   </button>
                 )}
-              </>
+              </div>
             )}
           </div>
         </div>
@@ -692,20 +733,26 @@ export function Codes(p: {
         />
       )}
       {mine.length > 0 && (
-        <>
-          <h3>Codes that are open</h3>
+        <section className="chart-cat" style={{ marginTop: 24 }}>
+          <h3 className="chart-cat-h">Codes that are open</h3>
           <ul className="checks">
             {mine.map((c) => (
               <li key={c.id}>
                 <div>
-                  <strong>{c.name}</strong>
+                  <span className="row-title">
+                    <strong>
+                      {c.name}
+                      {made?.id === c.id ? ` (${made.code.slice(0, 4)}…)` : ''}
+                    </strong>
+                    {made?.id === c.id && <span className="chip hi">This code</span>}
+                  </span>
                   <small>
                     until {when(c.expiresAt)} · {c.devices} {c.devices === 1 ? 'device' : 'devices'}
                   </small>
                 </div>
                 <button
                   type="button"
-                  className="bt"
+                  className="bt danger"
                   onClick={() => void api(`${BAND_ROUTES.codes}/${c.id}`, { method: 'DELETE' }).then(again)}
                 >
                   End it
@@ -713,7 +760,7 @@ export function Codes(p: {
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
     </Page>
   );
@@ -745,11 +792,16 @@ export function Tried(p: { onBack: () => void }) {
   return (
     <Page
       title="What was tried"
-      sub="Keep it for the set, or let it go. What nobody answers is here for a week"
+      sub="Keep practice changes for the set, or let them go. Unanswered changes clear after a week."
       onBack={p.onBack}
     >
       {error && <p>{error}</p>}
-      {got && !open.length && <p>Nothing is open.</p>}
+      {got && !open.length && (
+        <p className="soft">
+          No practice changes to review. Keys or song orders tried during rehearsal will appear here so you
+          can keep or discard them.
+        </p>
+      )}
       {open.map((l) => (
         <section key={l.id}>
           <h2>
@@ -813,9 +865,11 @@ export function Paper(p: { plan: BandPlan; onBack: () => void }) {
             </option>
           ))}
         </select>
-        <label>
-          <input type="checkbox" checked={capo} onChange={(e) => setCapo(e.target.checked)} /> With my capos
-        </label>
+        {who === 'guitar' && (
+          <label>
+            <input type="checkbox" checked={capo} onChange={(e) => setCapo(e.target.checked)} /> With my capos
+          </label>
+        )}
         <select
           aria-label="Songs"
           value={only ? (only.size === 1 ? [...only][0] : 'old') : ''}
@@ -855,7 +909,7 @@ export function Paper(p: { plan: BandPlan; onBack: () => void }) {
       </div>
       {songs.map((s) => {
         const from = parseKey(s.usual ?? s.key);
-        const c = capo ? (b.doc('mine', s.song)?.capo ?? 0) : 0;
+        const c = who === 'guitar' && capo ? (b.doc('mine', s.song)?.capo ?? 0) : 0;
         const starts = from
           ? startKeys(
               s.sections.map((x) => ({ id: x.id, chart: x.lines })),
@@ -925,55 +979,89 @@ const writePrinted = (plan: string, x: Record<string, string>) =>
 export function More(p: { plan: BandPlan | undefined; go: Go; onBack: () => void }) {
   const b = useBand();
   const guest = !!b.me?.guest;
+  const [alerts, setAlerts] = useState(false);
   const item = (t: string, d: string, act: () => void) => (
-    <li key={t}>
+    <li key={t} className="nav-row" onClick={act}>
       <div>
         <strong>{t}</strong>
         <small>{d}</small>
       </div>
-      <button type="button" className="bt" onClick={act} aria-label={t}>
-        Open
+      <button
+        type="button"
+        className="bt nav-go"
+        onClick={(e) => {
+          e.stopPropagation();
+          act();
+        }}
+        aria-label={t}
+      >
+        ›
       </button>
     </li>
   );
   return (
     <Page title="More" sub={b.me?.name} onBack={p.onBack}>
-      <ul className="checks">
-        {item('My chart', 'Instrument, size, columns, pedal, who turns', () => p.go('mine'))}
-        {!guest && p.plan && item('Who has it', 'The devices of the band', () => p.go('crew'))}
-        {!guest &&
-          p.plan &&
-          item('Give this set to a guest', 'With a code, until the evening', () => p.go('guest'))}
-        {!guest &&
-          !b.me?.shared &&
-          item('My set on another iPad', 'For today, with a code', () => p.go('spare'))}
-        {!guest &&
-          item('An iPad of the church', 'The next set, without a person’s sign-in', () => p.go('shared'))}
-        {!guest &&
-          item('What was tried', 'Keys and orders of practice: keep them, or not', () => p.go('tried'))}
-        {!guest && <Notify />}
-        {!guest && p.plan && item('Print', 'The set or one song, for any instrument', () => p.go('paper'))}
-        {(guest || !!localStorage.getItem(LENT) || b.me?.shared) &&
-          item('Give it back', 'Removes everything from this device', () => {
-            // The code's own sign-in is a cookie of this page alone. Without the hub the copy goes all the same.
-            const out = [
-              api('/auth/logout', { method: 'POST', json: {} }),
-              api(BAND_ROUTES.open, { method: 'POST', json: { code: null } }),
-            ];
-            void Promise.allSettled(out)
-              .then(() => b.leave())
-              .then(() => localStorage.removeItem(LENT))
-              .then(() => location.reload());
-          })}
-      </ul>
+      <section className="more-group">
+        <h2 className="chart-cat-h">{!guest && alerts ? 'Chart & alerts' : 'Chart'}</h2>
+        <ul className="checks">
+          {item('My chart', 'Instrument, size, columns, pedal, who turns', () => p.go('mine'))}
+          {!guest && <Notify onVisible={setAlerts} />}
+        </ul>
+      </section>
+      {!guest && (
+        <section className="more-group">
+          <h2 className="chart-cat-h">This set</h2>
+          <ul className="checks">
+            {p.plan && item('Who has it', 'Devices of the band and sync status', () => p.go('crew'))}
+            {item('What was tried', 'Rehearsal keys and song orders to keep or discard', () => p.go('tried'))}
+            {p.plan && item('Print', 'The set or one song, for any instrument', () => p.go('paper'))}
+          </ul>
+        </section>
+      )}
+      {(!guest || !!localStorage.getItem(LENT) || b.me?.shared) && (
+        <section className="more-group">
+          <h2 className="chart-cat-h">Share &amp; devices</h2>
+          <ul className="checks">
+            {!guest &&
+              p.plan &&
+              item('Give this set to a guest', 'With a code, until the evening', () => p.go('guest'))}
+            {!guest &&
+              !b.me?.shared &&
+              item('My set on another iPad', 'For today, with a code', () => p.go('spare'))}
+            {!guest &&
+              item('An iPad of the church', 'Shared church iPad, always has the next set', () =>
+                p.go('shared'),
+              )}
+            {(guest || !!localStorage.getItem(LENT) || b.me?.shared) &&
+              item('Give it back', 'Removes everything from this device', () => {
+                // The code's own sign-in is a cookie of this page alone. Without the hub the copy goes all the same.
+                const out = [
+                  api('/auth/logout', { method: 'POST', json: {} }),
+                  api(BAND_ROUTES.open, { method: 'POST', json: { code: null } }),
+                ];
+                void Promise.allSettled(out)
+                  .then(() => b.leave())
+                  .then(() => localStorage.removeItem(LENT))
+                  .then(() => location.reload());
+              })}
+          </ul>
+        </section>
+      )}
     </Page>
   );
 }
 /** One for "ready" and one for "Tell the band"; the band's own chat says the same (NEWS-5). */
-function Notify() {
+function Notify(p: { onVisible?: (v: boolean) => void }) {
   const [is, setIs] = useState<Notes>();
   const [error, setError] = useState('');
-  useEffect(() => void notesNow().then(setIs), []);
+  useEffect(
+    () =>
+      void notesNow().then((x) => {
+        setIs(x);
+        p.onVisible?.(!!x && !(x === 'no' && !isIpad()));
+      }),
+    [p.onVisible],
+  );
   const turn = (f: () => Promise<Notes>) => {
     setError('');
     f().then(setIs, (e) => setError(failText(e)));

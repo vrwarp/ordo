@@ -13,7 +13,9 @@ service: Next, Clear, mute and End service.
 
 1. **A room has a name and its own live service, screens, volume, speakers and lighting.** It need not be a place: "English" and "Chinese"
    are two rooms in one sanctuary. Songs, decks, playlists, themes and looks belong to the church and are the same in every room.
-2. **A church with one room never sees the word.** "Rooms" appears in the settings once there are two.
+2. **A church with one room meets the word in one place: Settings → Rooms.** Nothing in the booth speaks of rooms until there are two.
+   (Changed 2026-12-30. The page was hidden until the second room, which was added from the General page under a heading that did not say
+   "room". That was hard to find, and a room is for more than a second congregation: a practice, a youth night, a retreat.)
 3. **A computer is for one room**, chosen once and kept in its browser, as are its monitors, MIDI and preview speakers. Each congregation
    has a computer account of its own, so switching accounts switches rooms.
 4. **From the second room on, each room has a live process of its own** behind a front door. A crash or a large Go live in one room does

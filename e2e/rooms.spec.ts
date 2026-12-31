@@ -46,19 +46,18 @@ test('a Sunday: a second room is set up; two services and a practice run side by
     const enList = await playlist(a, 'English 9:30', [shared]);
     const zhList = await playlist(a, 'Chinese 11:15', [shared, own]);
 
-    // ---- One room: no word of rooms anywhere, but for the place that offers a second.
+    // ---- One room: nothing in the booth speaks of rooms. Settings has the page, which offers a second.
     const en = await computer(browser, port);
     await expect(en.page.locator('[data-this-room]')).toHaveCount(0);
     await expect(en.page.getByRole('button', { name: 'Launch screens', exact: true })).toBeVisible();
     await en.page.evaluate(() => {
-      location.hash = '#/settings/rooms';
-    });
-    await expect(en.page.locator('[data-rooms-page]')).toHaveCount(0);
-    await en.page.evaluate(() => {
       location.hash = '#/settings/general';
     });
-    await expect(en.page.locator('.side')).not.toContainText('Rooms');
-    await en.page.getByRole('button', { name: 'Set up another…' }).click();
+    await en.page.locator('.side').getByText('Rooms', { exact: true }).click();
+    await expect(en.page.locator('[data-one-room]')).toBeVisible();
+    await expect(en.page.locator('[data-room-card]')).toHaveCount(0);
+    await shot(en.page, 'one-room');
+    await en.page.getByRole('button', { name: 'Add a room…' }).click();
     const add = en.page.getByRole('dialog', { name: 'Add a room' });
     await add.getByLabel('Name of what you have now').fill('English');
     await add.getByLabel('Name of the new room').fill('Chinese');

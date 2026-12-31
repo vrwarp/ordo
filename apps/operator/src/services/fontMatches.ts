@@ -107,7 +107,8 @@ async function follow(key: string, id: number, first: Job, adopted = false): Pro
 
 /**
  * Show the matches the hub is already adding: those asked for before a reload, or on another device. A family this
- * device is busy with keeps its own request.
+ * device is busy with keeps its own request. A family the rows still say is matched is followed as well: just after a
+ * reload they are this device's copy, which may be older than the job (`fontStand` lets the rows decide meanwhile).
  */
 export function adoptMatchJobs(jobs: readonly Job[]): void {
   for (const job of jobs) {
@@ -115,7 +116,7 @@ export function adoptMatchJobs(jobs: readonly Job[]): void {
     if (job.state !== 'queued' && job.state !== 'running') continue;
     const key = fontKey(job.family);
     const phase = useFontMatches.getState().entries[key]?.phase;
-    if (phase === 'adding' || phase === 'cancelling' || phase === 'undoing' || drawn(key)) continue;
+    if (phase === 'adding' || phase === 'cancelling' || phase === 'undoing') continue;
     const id = ++lastId;
     put(key, { id, phase: 'adding', queued: job.state === 'queued' });
     void follow(key, id, job, true);

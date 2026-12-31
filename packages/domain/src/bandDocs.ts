@@ -56,7 +56,6 @@ export const BandMine = z.object({
   read: opt(z.string().max(20)),
   /** 'chart', or the id of the PDF that opens. */
   open: opt(z.string().max(200)),
-  known: opt(z.boolean()),
   /** Tapped by this person for a song that has no tempo yet (PRAC-6). */
   tempo: opt(z.number().int().min(20).max(400)),
 });
