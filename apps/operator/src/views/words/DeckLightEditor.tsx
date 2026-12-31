@@ -408,7 +408,6 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
         <DraftHeaderTitle
           id={id}
           title={p.title || 'Untitled deck'}
-          subtitle="Layout preserved"
           dirty={isDirty}
           savedText={savedText}
           onReview={() => setConfirmMode('save')}
