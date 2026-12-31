@@ -39,6 +39,7 @@ export class Timer {
   private since?: number;
   private drawn = 0;
   private took: number[] = [];
+  private paused = false;
   private readonly probe = document.createElement('canvas').getContext('2d')!;
   private readonly sheets = new Set<OffscreenCanvas>();
 
@@ -58,8 +59,15 @@ export class Timer {
     this.canvas.style.opacity = '0';
   }
 
+  /** Not drawn any more until the next `set`: nobody sees it. */
+  pause(): void {
+    this.paused = true;
+    clearTimeout(this.wait);
+  }
+
   private letGo(): void {
     clearTimeout(this.wait);
+    this.paused = false;
     this.timer = this.painter = this.began = this.since = undefined;
     this.took = [];
     this.drawn = 0;
@@ -85,7 +93,14 @@ export class Timer {
     this.timer = t;
     const end = performance.now() + t.left;
     if (fresh || Math.abs(end - this.end) > OFF_BY_MS) this.end = end;
-    if (!fresh) return;
+    if (!fresh) {
+      if (this.paused && this.painter) {
+        this.paused = false;
+        this.began = this.since = undefined;
+        this.next();
+      }
+      return;
+    }
     this.probe.canvas.width = this.probe.canvas.height = 1;
     this.hold = this.budget.ask('pieces', bytesOf(SELDOM.w, SELDOM.h));
     this.painter = this.hold && createCountdownPainter(t.scene, t.seed);
@@ -151,7 +166,7 @@ export class Timer {
   }
 
   private tick(): void {
-    if (!this.painter) return;
+    if (!this.painter || this.paused) return;
     const now = performance.now();
     this.began = now;
     if (!this.draw()) return;

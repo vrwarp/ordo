@@ -1,7 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { DEFAULT_LYRIC_STYLE } from '../packages/domain/src/index.ts';
-import { type APIRequestContext, type BrowserContext, expect, type Page, test } from '@playwright/test';
+import {
+  type APIRequestContext,
+  type BrowserContext,
+  expect,
+  type Page,
+  type Route,
+  test,
+} from '@playwright/test';
 import { closeContextsAfterEach } from './contexts.ts';
 import { fixtures, uploadMedia } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
@@ -937,9 +944,42 @@ test('a drawn countdown counts on the TV, under the words, and leaves nothing be
     await screen.waitForTimeout(7000);
     await shoot('3');
     await expect(timer).toBeVisible();
-    // A slide without one: all it had is given back.
+    // The next slide cannot be had: the countdown is there again.
+    const veil = screen.locator('#veil');
+    const none = (r: Route) => r.abort();
+    await screen.route('**/slides/s3?**', none);
     await page.keyboard.press('ArrowRight');
+    await expect(veil).toHaveCSS('opacity', '1');
+    await expect(veil).toBeHidden({ timeout: 20_000 });
+    await expect(timer).toBeVisible();
+    await screen.unroute('**/slides/s3?**', none);
+    const back = said();
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(said).toBeGreaterThan(back);
+    tv.heard.length = tv.broken.length = 0;
+    // A slide without one. Its colours are there before the hub has even answered for it; then the slide is.
+    let answer = () => {};
+    const held = new Promise<void>((r) => {
+      answer = r;
+    });
+    await screen.route('**/slides/s3?**', async (r) => {
+      await held;
+      await r.continue();
+    });
+    const sofar = said();
+    await page.keyboard.press('ArrowRight');
+    await expect(veil).toHaveCSS('opacity', '1');
+    expect(
+      await veil.evaluate((c) => [
+        ...(c as HTMLCanvasElement).getContext('2d')!.getImageData(16, 9, 1, 1).data,
+      ]),
+    ).toEqual([...YELLOW, 255]);
+    await shoot('veil');
+    expect(said()).toBe(sofar);
+    answer();
     await isColour(screen, 0.5, 0.5, YELLOW);
+    await expect(veil).toBeHidden();
+    // All it had is given back.
     await expect(timer).toBeHidden();
     await expect.poll(async () => (await heldPictures(screen)).now).toBeLessThan(20 * MB);
     expect((await heldPictures(screen)).most).toBeLessThan(96 * MB);
