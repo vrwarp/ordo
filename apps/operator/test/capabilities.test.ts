@@ -8,9 +8,12 @@ import {
   bakeEngine,
   type CapabilityEnv,
   canBake,
+  canOptInBooth,
   deviceCanBakeOf,
   detectCapabilities,
   forcedProfile,
+  isManualWindowBrowser,
+  isSingleScreenBooth,
   profileFor,
   requestPersistentStorage,
   useCapabilities,
@@ -19,7 +22,9 @@ import { bakeGate, forcedBakeOff, readBakeWorld } from '../src/lib/bakeWorld.ts'
 import { isPhone } from '../src/lib/layout.ts';
 import { flatSlides, lookBackgroundId, previewLooks, slideAndNext } from '../src/lib/lookPreviews.ts';
 import { allowedForRole, parseRoute, routeHash } from '../src/lib/route.ts';
+import { settingsPages } from '../src/lib/settingsPages.ts';
 import { fetchVenueLive, fromSummary, summarize } from '../src/lib/venueLive.ts';
+import { primaryAudienceOutput } from '../src/services/outputs.ts';
 
 const mq =
   (matches: Record<string, boolean>) =>
@@ -571,5 +576,126 @@ describe("the kept-whole line's device (O25: W2 where this device makes no pictu
     expect(deviceCanBakeOf({ ok: true, list: true }, false)).toBe(true);
     expect(deviceCanBakeOf({ ok: false, why: 'unknown', list: true }, false)).toBeUndefined();
     expect(deviceCanBakeOf({ ok: false, why: 'off', list: false }, false)).toBeUndefined();
+  });
+});
+
+describe('iPad & manual-window presentation and single-screen Booth opt-in', () => {
+  const ipadBrowser: CapabilityEnv = {
+    navigator: { storage: { getDirectory: () => undefined } },
+    window: {},
+    matchMedia: mq({ '(pointer: coarse)': true, '(hover: none)': true }),
+    mediaElementProto: {},
+    screen: { width: 1194, height: 834 },
+  };
+  const desktopSafari: CapabilityEnv = {
+    navigator: { storage: { getDirectory: () => undefined } },
+    window: {},
+    matchMedia: mq({ '(pointer: fine)': true, '(hover: hover)': true }),
+    mediaElementProto: {},
+    screen: { width: 1440, height: 900 },
+  };
+  const iphoneSafari: CapabilityEnv = {
+    navigator: {},
+    window: {},
+    matchMedia: mq({ '(pointer: coarse)': true, '(hover: none)': true }),
+    mediaElementProto: {},
+    screen: { width: 390, height: 844 },
+  };
+
+  it('detects manual-window browsers (iPad Safari, desktop Safari) and excludes Chrome desktop and phones', () => {
+    const ipad = detectCapabilities(ipadBrowser);
+    const mac = detectCapabilities(desktopSafari);
+    const chrome = detectCapabilities(chromeDesktop);
+    const phone = detectCapabilities(iphoneSafari);
+
+    expect(isManualWindowBrowser(ipad, ipadBrowser.screen)).toBe(true);
+    expect(isManualWindowBrowser(mac, desktopSafari.screen)).toBe(true);
+    expect(isManualWindowBrowser(chrome, { width: 1920, height: 1080 })).toBe(false);
+    expect(isManualWindowBrowser(phone, iphoneSafari.screen)).toBe(false);
+
+    expect(canOptInBooth(ipad, ipadBrowser.screen)).toBe(true);
+    expect(canOptInBooth(mac, desktopSafari.screen)).toBe(true);
+    expect(canOptInBooth(chrome, { width: 1920, height: 1080 })).toBe(false);
+    expect(canOptInBooth(phone, iphoneSafari.screen)).toBe(false);
+  });
+
+  it('honors per-device Booth opt-in in Safari browser, but blocks standalone Home Screen PWA and edit role', () => {
+    const ipadWeb = detectCapabilities(ipadBrowser);
+    const ipadPwa = detectCapabilities(ipadSafari); // standalone: true
+    const phone = detectCapabilities(iphoneSafari);
+
+    expect(profileFor(ipadWeb, 'operate', null, false)).toBe('edit');
+    expect(profileFor(ipadWeb, 'operate', null, true)).toBe('full');
+    expect(profileFor(ipadWeb, 'edit', null, true)).toBe('edit');
+    expect(profileFor(ipadWeb, 'operate', 'edit', true)).toBe('edit');
+
+    // Home Screen PWA keeps opt-in controls visible (`canOptInBooth`), but never switches to full profile.
+    expect(canOptInBooth(ipadPwa, { width: 1194, height: 834 })).toBe(true);
+    expect(profileFor(ipadPwa, 'operate', null, true)).toBe('edit');
+    expect(profileFor(phone, 'operate', null, true)).toBe('edit');
+
+    expect(isSingleScreenBooth(ipadWeb)).toBe(true);
+    expect(isSingleScreenBooth(detectCapabilities(chromeDesktop))).toBe(false);
+  });
+
+  it('hides Stream Deck and MIDI settings pages when browser lacks WebHID / Web MIDI', () => {
+    const ipadWeb = detectCapabilities(ipadBrowser);
+    const chrome = detectCapabilities(chromeDesktop);
+
+    const ipadKeys = settingsPages('full', undefined, ipadWeb).map(([k]) => k);
+    expect(ipadKeys).toContain('outputs');
+    expect(ipadKeys).toContain('audio');
+    expect(ipadKeys).toContain('keys');
+    expect(ipadKeys).not.toContain('streamdeck');
+    expect(ipadKeys).not.toContain('midi');
+
+    const chromeKeys = settingsPages('full', undefined, chrome).map(([k]) => k);
+    expect(chromeKeys).toContain('streamdeck');
+    expect(chromeKeys).toContain('midi');
+  });
+
+  it('primaryAudienceOutput selects only the first enabled non-stage output', () => {
+    const stage = {
+      id: 'st-1',
+      name: 'Stage',
+      kind: 'stage' as const,
+      hostIndex: 0,
+      lookId: 'l-stage',
+      enabled: true,
+      audioMaster: false,
+      token: 't0',
+    };
+    const offAudience = {
+      id: 'out-off',
+      name: 'Lobby',
+      kind: 'output' as const,
+      hostIndex: 1,
+      lookId: 'l-main',
+      enabled: false,
+      audioMaster: false,
+      token: 't1',
+    };
+    const mainAudience = {
+      id: 'out-main',
+      name: 'Main Audience',
+      kind: 'output' as const,
+      hostIndex: 2,
+      lookId: 'l-main',
+      enabled: true,
+      audioMaster: true,
+      token: 't2',
+    };
+    const streamAudience = {
+      id: 'out-stream',
+      name: 'Livestream',
+      kind: 'output' as const,
+      hostIndex: 3,
+      lookId: 'l-stream',
+      enabled: true,
+      audioMaster: false,
+      token: 't3',
+    };
+    expect(primaryAudienceOutput([stage, offAudience, mainAudience, streamAudience])?.id).toBe('out-main');
+    expect(primaryAudienceOutput([stage, offAudience])).toBeUndefined();
   });
 });

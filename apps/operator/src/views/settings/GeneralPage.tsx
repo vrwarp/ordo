@@ -2,8 +2,10 @@ import { api } from '@ordo/client';
 import { type MotionSettings, translationLabel } from '@ordo/domain';
 import { useEffect, useState } from 'react';
 import { Check, Field, NumberField, Select, TextField } from '../../components/fields.tsx';
+import { canOptInBooth, setBoothOptIn, useCapabilities } from '../../lib/capabilities.ts';
 import { defaultTheme } from '../../lib/defaultTheme.ts';
 import { saveSettings, useLibrary } from '../../state/library.ts';
+import { currentRole } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
 import { SaveBar, useSettingsDraft } from './useSettingsDraft.tsx';
@@ -160,8 +162,48 @@ export function GeneralPage() {
         </span>
       </div>
       <SaveBar of="general" dirty={dirty} saving={saving} onSave={() => void save()} onRevert={revert} />
+      <BoothDeviceSection />
       <MotionSection />
       <BibleKeysCard />
+    </div>
+  );
+}
+
+export const STANDALONE_BOOTH_NOTICE =
+  'Open ordo in Safari (the web app, not the Home Screen app) to use this device as a booth with an external display.';
+
+/** Per-device opt-in for running single-screen Booth mode on iPadOS Safari and other non-Chromium browsers. */
+function BoothDeviceSection() {
+  const role = currentRole();
+  const caps = useCapabilities((s) => s.caps);
+  const boothOptIn = useCapabilities((s) => s.boothOptIn);
+  const [standaloneWarn, setStandaloneWarn] = useState(false);
+  if (role !== 'operate' || !canOptInBooth(caps)) return null;
+  const active = boothOptIn && !caps.standalone;
+  const toggle = (next: boolean) => {
+    if (next && caps.standalone) {
+      setStandaloneWarn(true);
+      toast(STANDALONE_BOOTH_NOTICE, 'warn', 8000);
+      return;
+    }
+    setBoothOptIn(next);
+    if (next) toast('Booth mode is on for this device. Only the primary audience display will open.', 'ok');
+    else toast('Booth mode is off for this device.', 'info');
+  };
+  return (
+    <div className="col" style={{ gap: 8, marginTop: 12 }} data-section="booth-device">
+      <h2>This device</h2>
+      <Check label="Use this device as a booth" value={active} onChange={toggle} />
+      <span className="muted small">
+        Shows the Live view and opens the primary audience display in a tab you can drag to an external
+        screen. Stage monitors and multi-display setups stay on the venue computer. Only applies to this
+        device.
+      </span>
+      {(caps.standalone || standaloneWarn) && (
+        <div className="banner amber" data-standalone-booth-notice role="status">
+          {STANDALONE_BOOTH_NOTICE}
+        </div>
+      )}
     </div>
   );
 }
