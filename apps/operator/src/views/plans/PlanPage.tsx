@@ -8,6 +8,7 @@ import {
   undoPlaylistOp,
   entriesOf,
   type LoopItem,
+  withoutBackdrops,
 } from '@ordo/domain';
 import { entryItem } from '../../lib/loops.ts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -469,9 +470,12 @@ function Pic({
   p: Presentation | undefined;
   op: Parameters<typeof itemTitle>[1];
 }) {
-  const slide = p?.sections.flatMap((s) => s.slides)[0];
-  const own = it.kind === 'presentation' ? it.backgroundMediaId : undefined;
-  const bg = own ?? slide?.backgroundMediaId ?? p?.backgroundMediaId;
+  const rawSlide = p?.sections.flatMap((s) => s.slides)[0];
+  const slideBgId = rawSlide?.backgroundMediaId;
+  const slideOwnBg = slideBgId && rawSlide.pptx && !op.media(slideBgId) ? undefined : slideBgId;
+  const itemBg = it.kind === 'presentation' ? it.backgroundMediaId : undefined;
+  const bg = slideOwnBg ?? itemBg ?? p?.backgroundMediaId;
+  const slide = rawSlide && !slideOwnBg && itemBg ? withoutBackdrops(rawSlide) : rawSlide;
   const url = useThumb(
     slide,
     {
