@@ -6,6 +6,7 @@ import { Icon } from '../components/Icons.tsx';
 import { useHubNow, useMediaLookup, useVisible } from '../hooks.ts';
 import { formatTime } from '../i18n/index.ts';
 import { capabilities, isManualWindowBrowser } from '../lib/capabilities.ts';
+import { thisIsPhone } from '../lib/layout.ts';
 import { chooseTv } from '../services/castShow.ts';
 import { type Controller, controller } from '../services/controller.ts';
 import { dismissShowManualBanner, reopen, showScreens, slideCount, useShow } from '../services/show.ts';
@@ -13,6 +14,7 @@ import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { openAtSlide } from '../views/editor/editorStore.ts';
+import { MobilePresenterView } from './MobilePresenterView.tsx';
 import { PracticeBar, useScreenOn } from './PracticeClock.tsx';
 import { startPresenting } from './present.ts';
 import {
@@ -165,6 +167,7 @@ export function PresenterView({ id }: { id: string }) {
     });
   const main = useRef<HTMLDivElement>(null);
   const swipeStart = useRef<{ x: number; y: number }>(undefined);
+  const mobile = useMobilePresenter();
 
   if (!running)
     return (
@@ -190,6 +193,63 @@ export function PresenterView({ id }: { id: string }) {
     e.currentTarget.blur();
     controller()?.dispatch({ id: a });
   };
+  // What follows the next slide, as many as the row has room for.
+  const later = nextCue
+    ? shown.filter((c) => (byClick ? c.index >= nextCue.index : c.index > nextCue.index)).slice(0, 5)
+    : [];
+  if (mobile) {
+    return (
+      <MobilePresenterView
+        id={id}
+        practice={practice}
+        onTv={onTv}
+        onPair={onPair}
+        windowClosed={windowClosed}
+        tvSilent={tvSilent}
+        tvPlainer={tvPlainer}
+        tvLoops={tvLoops}
+        deck={deck}
+        heldDeck={held?.deck}
+        slides={slides}
+        cues={cues}
+        all={all}
+        at={at}
+        live={live}
+        slideId={slideId}
+        slide={slide}
+        newer={newer}
+        onScreen={onScreen}
+        next={next}
+        nextCue={nextCue}
+        later={later}
+        clicks={clicks}
+        made={made}
+        byClick={byClick}
+        black={black}
+        wordsOff={wordsOff}
+        media={media}
+        prefs={prefs}
+        setPref={setPref}
+        onEnd={end}
+        onJump={jumpTo}
+        renderSlide={(s, d, alt, width) => (
+          <ShownSlide slide={s} deck={d} media={media} alt={alt} width={width} />
+        )}
+        renderGridSlide={(p) => (
+          <GridSlide
+            key={p.n}
+            slide={p.slide}
+            deck={p.deck}
+            media={media}
+            n={p.n}
+            hidden={p.hidden}
+            state={p.state}
+            onPick={p.onPick}
+          />
+        )}
+      />
+    );
+  }
   const nextPicture = (
     <span className="slide-pic" data-next-slide={next?.id ?? ''}>
       {next && deck ? (
@@ -205,10 +265,6 @@ export function PresenterView({ id }: { id: string }) {
       )}
     </span>
   );
-  // What follows the next slide, as many as the row has room for.
-  const later = nextCue
-    ? shown.filter((c) => (byClick ? c.index >= nextCue.index : c.index > nextCue.index)).slice(0, 5)
-    : [];
   return (
     <div className="presenter">
       {practice && (
@@ -681,4 +737,20 @@ function Splitter(props: {
       }}
     />
   );
+}
+
+const MOBILE_MEDIA = '(max-width: 760px)';
+function useMobilePresenter(): boolean {
+  const [narrow, setNarrow] = useState(
+    () => thisIsPhone() || (typeof window !== 'undefined' && window.matchMedia(MOBILE_MEDIA).matches),
+  );
+  useEffect(() => {
+    if (thisIsPhone() || typeof window === 'undefined') return;
+    const mq = window.matchMedia(MOBILE_MEDIA);
+    const update = () => setNarrow(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  return narrow;
 }

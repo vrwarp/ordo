@@ -89,7 +89,10 @@ async function makeDeck(page: Page, title: string): Promise<{ id: string }> {
       title,
       look: LOOK,
       slides: [
-        layoutSlide('title', LOOK, { title: 'Welcome', subtitle: 'Slide one' }),
+        {
+          ...layoutSlide('title', LOOK, { title: 'Welcome', subtitle: 'Slide one' }),
+          notes: 'Opening speaker notes for slide one.',
+        },
         layoutSlide('title', LOOK, { title: 'Message', subtitle: 'Slide two' }),
         layoutSlide('title', LOOK, { title: 'Closing', subtitle: 'Slide three' }),
       ],
@@ -134,10 +137,49 @@ test('present on another computer (code) from Decks home and PhoneEditor', async
     await expect(roomPage.locator('[data-pair-presenting]')).toBeVisible();
     await expect(roomPage.locator('canvas#out')).toBeVisible();
 
-    // Phone automatically enters PresenterView at slide 1 / 3 and advances to 2 / 3
+    // Phone automatically enters MobilePresenterView at slide 1 / 3 (with notes)
+    await expect(p.locator('[data-mobile-presenter="slides"]')).toBeVisible();
     await expect(p.locator('[data-count]')).toHaveText('1 / 3');
-    await p.getByRole('button', { name: 'Next', exact: true }).tap();
+
+    // Verify lifted asymmetric dock (Next wider than Back, and dock sits above Slides/Notes/Grid tab bar)
+    const backBtn = p.getByRole('button', { name: 'Back', exact: true });
+    const nextBtn = p.getByRole('button', { name: 'Next', exact: true });
+    const tabList = p.getByRole('tablist', { name: 'Presenter view mode' });
+    const backBox1 = (await backBtn.boundingBox())!;
+    const nextBox1 = (await nextBtn.boundingBox())!;
+    const tabsBox1 = (await tabList.boundingBox())!;
+    expect(nextBox1.width).toBeGreaterThan(backBox1.width * 1.8);
+    expect(nextBox1.y + nextBox1.height).toBeLessThanOrEqual(tabsBox1.y);
+
+    // Advance to slide 2 (no notes) -> Next button & tab bar must NOT shift vertically
+    await nextBtn.tap();
     await expect(p.locator('[data-count]')).toHaveText('2 / 3');
+    const nextBox2 = (await nextBtn.boundingBox())!;
+    const tabsBox2 = (await tabList.boundingBox())!;
+    expect(Math.abs(nextBox2.y - nextBox1.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(tabsBox2.y - tabsBox1.y)).toBeLessThanOrEqual(1);
+
+    // Switch to Notes view -> Next preview wider than On screen, dock stays locked in place
+    await p.getByRole('tab', { name: 'Notes', exact: true }).tap();
+    await expect(p.locator('[data-mobile-presenter="notes"]')).toBeVisible();
+    const nowBox = (await p.locator('.mp-pair-now .slide-pic').boundingBox())!;
+    const nextPreviewBox = (await p.locator('.mp-pair-next .slide-pic').boundingBox())!;
+    expect(nextPreviewBox.width).toBeGreaterThan(nowBox.width);
+    expect(Math.abs((await nextBtn.boundingBox())!.y - nextBox1.y)).toBeLessThanOrEqual(1);
+
+    // Switch to Grid view -> jump to slide 3, dock still stays locked in place
+    await p.getByRole('tab', { name: 'Grid', exact: true }).tap();
+    await expect(p.locator('[data-mobile-presenter="grid"]')).toBeVisible();
+    expect(Math.abs((await nextBtn.boundingBox())!.y - nextBox1.y)).toBeLessThanOrEqual(1);
+    await p.getByRole('button', { name: 'Show slide 3' }).tap();
+    await expect(p.locator('[data-count]')).toHaveText('3 / 3');
+
+    // Top-right Screen options menu toggles Black screen without shifting dock
+    await p.getByRole('button', { name: 'Screen options', exact: true }).tap();
+    await p.getByRole('menuitemcheckbox', { name: 'Black screen' }).tap();
+    await p.getByRole('tab', { name: 'Slides', exact: true }).tap();
+    await expect(p.locator('.mp-state-tag')).toHaveText('BLACK');
+    expect(Math.abs((await nextBtn.boundingBox())!.y - nextBox1.y)).toBeLessThanOrEqual(1);
 
     // End show -> returns to PhoneEditor and disconnects room computer
     await p.getByRole('button', { name: 'End show', exact: true }).tap();
