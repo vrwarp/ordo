@@ -159,7 +159,8 @@ Background ops.
 
 - **Right-click on a fixed background** opens the empty-canvas menu. With `OBJECT_LOCK_ON` on, the menu gains "Unlock
   background" when the slide has one. That item writes `lock: 'none'` on every role `'bg'` object of the slide in one
-  undo step and selects the bottom one. The same action is a button, "Unlock background", in `SlideBackgroundSection`.
+  undo step and selects the bottom one. (Since changed: only background pictures are unlocked. A plain colour or
+  gradient stays fixed, and the Background section sets its colour.) The same action is a button, "Unlock background", in `SlideBackgroundSection`.
 - **Cursor:** the default arrow over a fixed background, never `move`.
 
 Off: 0.16.1 exactly, including the press path documented in `e2e/editor-group.spec.ts` l.359/376 ("a click on it

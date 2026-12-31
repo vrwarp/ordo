@@ -28,10 +28,11 @@ The gaps that would have hurt most:
 
 ## What no browser test does
 
-309 of the 317 are done in a browser: `e2e/worship.spec.ts` on the demo, `e2e/worship-*.spec.ts` on a hub with several people. 8 are not:
+308 of the 317 are done in a browser: `e2e/worship.spec.ts` on the demo, `e2e/worship-*.spec.ts` on a hub with several people. 9 are not:
 
 | No.   | Step, or what goes wrong                                                         | Why                                                                                                   |
 | ----- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| W11.4 | Marks it "I know this". Only Sam sees that.                                      | Taken out again: "I know this" went from the band's page on 2026-12-30                                |
 | W12.g | ✗ Record myself and listen                                                       | Later: a web app's microphone and sound are not reliable enough                                       |
 | W12.h | ✗ The church's own recording, in our key, slower without going lower             | Later: it needs a licence for the recordings                                                          |
 | W12.i | ✗ A mix without my instrument                                                    | Not in ordo: another service has the mixes                                                            |
@@ -216,7 +217,7 @@ The gaps that would have hurt most:
 | W11.1 | Opens the set. New and changed songs come first; "Not played since March" is marked too.                                                             | PRAC-3      | B       | **Gap, closed** | No requirement said it                         | `worship-set.spec.ts`  |
 | W11.2 | Opens a song: the chart, in Sunday's key and order, and the recording Grace chose, which opens in YouTube or Spotify.                                | PRAC-1      | B       | Covered         |                                                | `worship-set.spec.ts`  |
 | W11.3 | Plays along, by hand, with the pedal, or with the chart scrolling. The scrolling goes by the bars of each section where they are known, and by the … | PRAC-5      | B       | **Gap, closed** | No requirement said it                         | `worship-set.spec.ts`  |
-| W11.4 | Marks it "I know this". Only Sam sees that.                                                                                                          | PRAC-2      | B       | Covered         |                                                | `worship-set.spec.ts`  |
+| W11.4 | Marks it "I know this". Only Sam sees that.                                                                                                          | PRAC-2      | B       | Covered         | It was built, and taken out again              | —                      |
 | W11.a | ✗ The recording is in another key                                                                                                                    | PRAC-1      | B       | Covered         |                                                | `worship-set.spec.ts`  |
 | W11.b | ✗ The recording has another order                                                                                                                    | PRAC-1      | B       | **Gap, closed** | The song's own order for practice was not said | `worship-set.spec.ts`  |
 | W11.c | ✗ The link is dead, or blocked in this country                                                                                                       | PRAC-4      | B       | **Gap, closed** | No requirement said it                         | `worship-set.spec.ts`  |

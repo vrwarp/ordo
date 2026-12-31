@@ -1,4 +1,5 @@
 /** Slides and the deck: find and replace, backgrounds, countdowns, similar boxes. */
+import type { Rgba } from '@ordo/domain';
 import { change, selectObjects, selectSlide, useEditor } from '../editorStore.ts';
 import { useLibrary } from '../../../state/library.ts';
 import {
@@ -15,6 +16,7 @@ import {
   putCountdown,
   removeCountdown,
   replaceBackgroundOf,
+  setSlideColor,
   useAsBackground,
   withSlide,
 } from '../ops/index.ts';
@@ -67,6 +69,20 @@ export function replaceBackgroundWith(
   tools: LockTools = tools018Of(),
 ): void {
   change((p) => replaceBackground(p, slideId, media, scope), { lockExempt: 'background', tools });
+}
+
+/** The Background section's colour, on a slide or on every one without a picture (a drag in the picker is one undo step). */
+export function colorSlideBackground(
+  slideId: string,
+  color: Rgba,
+  scope: BackgroundScope,
+  tools: LockTools = tools018Of(),
+): void {
+  change((p) => setSlideColor(p, slideId, color, scope), {
+    key: `bgcolor:${slideId}:${scope}`,
+    lockExempt: 'background',
+    tools,
+  });
 }
 
 /** The slide's own background removed ('None', or 'Use the default' when the presentation has one). */

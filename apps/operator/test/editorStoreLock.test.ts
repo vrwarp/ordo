@@ -20,6 +20,7 @@ import {
   moveSelectionUnits,
   pasteCopiedObjects,
   placeSelection,
+  colorSlideBackground,
   removeSlideBackground,
   reorderSelection,
   replaceBackgroundWith,
@@ -362,7 +363,31 @@ describe('the lock actions (item 2 UI)', () => {
     undo(ON2);
     expect(o('L')?.lock).toBe('all');
   });
-  it("unlockBackground: every locked imported background is stored 'none', one step, the bottom one selected", () => {
+  it('a plain colour is not unlocked: it is set in the Background section, a drag in the picker one undo step', () => {
+    const before = st().draft;
+    unlockBackground('s1', ON);
+    expect(st().draft).toBe(before);
+    colorSlideBackground('s1', { r: 9, g: 0, b: 0, a: 1 }, 'slide', ON);
+    colorSlideBackground('s1', { r: 10, g: 20, b: 30, a: 1 }, 'slide', ON);
+    expect(o('bg')?.fill).toEqual({ r: 10, g: 20, b: 30, a: 1 });
+    expect(toasts()).toEqual([]);
+    undo(ON2);
+    expect(st().draft).toBe(before);
+  });
+  it("unlockBackground: a locked imported background picture is stored 'none', one step, and selected", () => {
+    const p = deck();
+    p.sections[0]!.slides[0]!.objects[0] = {
+      id: 'bg',
+      type: 'image',
+      box: B(0, 0, 1920, 1080),
+      mediaId: 'm',
+      fit: 'stretch',
+      opacity: 1,
+      radius: 0,
+      origin: { src: 'pptx', role: 'bg' },
+    };
+    openPresentation(p);
+    selectSlide('s1');
     unlockBackground('s1', ON);
     expect(o('bg')?.lock).toBe('none');
     expect(st().objectIds).toEqual(['bg']);
