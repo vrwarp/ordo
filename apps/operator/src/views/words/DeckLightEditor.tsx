@@ -465,6 +465,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
                       width: `${clampPct((obj.box.w / LOGICAL_WIDTH) * 100)}%`,
                       height: `${clampPct((obj.box.h / LOGICAL_HEIGHT) * 100)}%`,
                     }}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={(e) => onTapTextBox(obj, e)}
                   >
                     {!obj.text.trim() && (
@@ -594,16 +595,13 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
                 updateText(slide.id, activeObj.id, e.target.value);
                 syncDockSelection(e.currentTarget, true);
               }}
+              onBlur={(e) => {
+                const next = e.relatedTarget;
+                if (!(next instanceof HTMLElement) || !next.closest('[data-deck-hit]')) {
+                  setActiveObjId(undefined);
+                }
+              }}
             />
-            <button
-              type="button"
-              className="ph-deck-dock-done"
-              aria-label="Done"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={finishEditing}
-            >
-              <Icon name="check" size={20} />
-            </button>
           </div>
         ) : up ? (
           <div className="ph-bar" role="toolbar" aria-label="Keyboard actions">

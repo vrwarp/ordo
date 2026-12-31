@@ -304,7 +304,7 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
     const vpHeight = await p.evaluate(() => window.innerHeight);
     expect(dockBox!.y + dockBox!.height).toBeLessThanOrEqual(vpHeight + 1);
     await dockInput.fill('Walking in Amazing Grace');
-    await p.locator('[data-deck-dock]').getByRole('button', { name: 'Done' }).tap();
+    await dockInput.blur();
     await expect(p.locator('[data-deck-stepper]')).toBeVisible();
     await p.getByRole('button', { name: 'Text slide' }).tap();
     await expect(p.locator('[data-deck-stepper] [data-slide-position]')).toHaveText('Slide 3 of 3');
