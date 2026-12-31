@@ -1,5 +1,7 @@
 import {
+  actionsOf,
   applyPlaylistOp,
+  servicePartsOf,
   newId,
   type Playlist,
   type PlaylistItem,
@@ -18,6 +20,8 @@ import { useLivePlaylistId, useMediaLookup, usePresentationLookup } from '../../
 import { formatDate } from '../../i18n/index.ts';
 import { planFindings } from '../../lib/planFindings.ts';
 import { beginsWithin, findingWords, LATE_MS, NEAR_MS, toCheck } from '../../lib/planWords.ts';
+import { useTriggerNames } from '../../components/PartFields.tsx';
+import { actionWords, partOf, partWords } from '../../lib/triggers.ts';
 import { itemNumbers, itemSubtitle, itemTitle, serviceItemCount } from '../../lib/playlistItems.ts';
 import { itemCountLabel } from '../../lib/playlists.ts';
 import { routeHash } from '../../lib/route.ts';
@@ -67,6 +71,8 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
   const presentations = useLibrary((s) => s.data.presentations);
   const fonts = useLibrary((s) => s.data.fonts);
   const music = useLibrary((s) => s.data.settings.music);
+  const parts = useLibrary((s) => s.data.settings.serviceParts);
+  const { presets, looks } = useTriggerNames();
   const zone = useLibrary((s) => s.data.settings.general.timeZone);
   const live = useLivePlaylistId() === id;
   const connected = useLive((s) => s.hubConnected);
@@ -80,8 +86,17 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
   const op = useMemo(() => ({ presentation, media, missing }), [presentation, media, missing]);
   const numbers = useMemo(() => itemNumbers(plan.items), [plan.items]);
   const found = useMemo(
-    () => planFindings(plan, { presentation, media, fonts, music }),
-    [plan, presentation, media, fonts, music],
+    () =>
+      planFindings(plan, {
+        presentation,
+        media,
+        fonts,
+        music,
+        parts: servicePartsOf(parts),
+        presets,
+        looks,
+      }),
+    [plan, presentation, media, fonts, music, parts, presets, looks],
   );
   useEffect(() => {
     if (!undo) return;
@@ -248,7 +263,7 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
               {editing ? (
                 <div className="plan-edit-row">
                   <DragHandle label="Drag to reorder" {...sort.handle(i)} />
-                  <Row it={it} n={numbers[i]} planId={id} op={op} link={false} />
+                  <Row it={it} n={numbers[i]} plan={plan} planId={id} op={op} link={false} />
                   <span className="plan-tools">
                     <button
                       type="button"
@@ -285,6 +300,7 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
                 <Row
                   it={it}
                   n={numbers[i]}
+                  plan={plan}
                   planId={id}
                   op={op}
                   link={true}
@@ -303,7 +319,7 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
                       <li key={e.id} data-plan-entry={e.id}>
                         {editing ? (
                           <div className="plan-edit-row">
-                            <Row it={x} n={undefined} planId={id} op={op} link={false} />
+                            <Row it={x} n={undefined} plan={plan} planId={id} op={op} link={false} />
                             <span className="plan-tools">
                               <button
                                 type="button"
@@ -337,7 +353,7 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
                             </span>
                           </div>
                         ) : (
-                          <Row it={x} n={undefined} planId={id} op={op} link={true} />
+                          <Row it={x} n={undefined} plan={plan} planId={id} op={op} link={true} />
                         )}
                       </li>
                     );
@@ -397,6 +413,7 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
 function Row({
   it,
   n,
+  plan,
   planId,
   op,
   link,
@@ -404,22 +421,36 @@ function Row({
 }: {
   it: PlaylistItem;
   n: number | undefined;
+  plan: Playlist;
   planId: string;
   op: Parameters<typeof itemTitle>[1];
   link: boolean;
   onOpenLoop?: () => void;
 }) {
-  if (it.kind === 'header')
+  const names = useTriggerNames();
+  const parts = useLibrary((s) => s.data.settings.serviceParts);
+  if (it.kind === 'header') {
+    const does = partOf(plan, plan.items.indexOf(it), parts)?.actions ?? [];
+    const words = partWords(does, names).map((w) => w.text);
     return (
-      <span className="compact-row-title" dir="auto" style={{ fontWeight: 600 }}>
-        {itemTitle(it, op)}
+      <span className="compact-row-text">
+        <span className="compact-row-title" dir="auto" style={{ fontWeight: 600 }}>
+          {itemTitle(it, op)}
+        </span>
+        {words.length > 0 && (
+          <span className="compact-row-meta" data-section-does>
+            {words.join(' · ')}
+          </span>
+        )}
       </span>
     );
+  }
   const p = it.kind === 'presentation' ? op.presentation(it.presentationId) : undefined;
   const sub = [
     p?.kind === 'song' && p.meta.key && `Key ${p.meta.key}`,
     itemSubtitle(it, op),
     p && p.kind !== 'song' && `${p.sections.reduce((sum, s) => sum + s.slides.length, 0)} slides`,
+    ...actionsOf(it).map((a) => actionWords(a, names).text),
     it.skipped && 'Skipped in this service',
   ]
     .filter(Boolean)

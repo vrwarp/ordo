@@ -376,7 +376,6 @@ export function setOn(from: Media | undefined, m: Media): Record<string, unknown
   const out: Record<string, unknown> = {};
   for (const k of ['name', 'tags', 'loop', 'isBackground'] as const)
     if (!same(m[k], from?.[k])) out[k] = m[k];
-  if (!same(m.midi, from?.midi)) out.midi = m.midi ?? null;
   if (!same(soundOf(m), soundOf(from))) out.audio = soundOf(m);
   return out;
 }

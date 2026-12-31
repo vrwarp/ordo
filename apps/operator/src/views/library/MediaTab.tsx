@@ -5,7 +5,6 @@ import { confirmDialog } from '../../components/Confirm.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Check, NumberField, PropertyRow, SegmentedControl, Select } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
-import { DELETED_PRESET, shouldShowMidiUi } from '../../components/MidiTriggerPicker.tsx';
 import { useCoarsePointer } from '../../components/pointer.ts';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
@@ -38,8 +37,6 @@ import { KEPT_30, saidTrashed } from '../../services/trash.ts';
 import { useListen } from './useListen.ts';
 import { MediaHistory } from './MediaHistory.tsx';
 import type { MediaTrimDialog as MediaTrimDialogType } from './MediaTrimDialog.tsx';
-
-const LIGHTING_HINT = 'Fires when this is the background of a slide.';
 
 export function MediaTab() {
   const lib = useLibrary((s) => s.data);
@@ -516,35 +513,6 @@ export function MediaTab() {
                   </div>
                 </PropertyRow>
               )}
-              {selected.kind !== 'audio' &&
-                shouldShowMidiUi(lib.settings.surfaces, Boolean(selected.midi)) && (
-                  <PropertyRow label="Lighting" hint={LIGHTING_HINT}>
-                    {(() => {
-                      const midiPresets = lib.settings.surfaces.midiPresets ?? [];
-                      const selectedMidiId = selected.midi?.kind === 'preset' ? selected.midi.presetId : '';
-                      const isCustom = selected.midi?.kind === 'cues';
-                      const missing = Boolean(
-                        selectedMidiId && !midiPresets.some((p) => p.id === selectedMidiId),
-                      );
-                      return (
-                        <Select
-                          ariaLabel="Lighting"
-                          value={isCustom ? '__custom' : selectedMidiId}
-                          options={[
-                            { value: '', label: 'None' },
-                            ...midiPresets.map((p) => ({ value: p.id, label: p.name })),
-                            ...(missing ? [{ value: selectedMidiId, label: DELETED_PRESET }] : []),
-                            ...(isCustom ? [{ value: '__custom', label: 'Custom MIDI' }] : []),
-                          ]}
-                          onChange={(v) => {
-                            if (v === '__custom') return;
-                            void patchMedia(selected, { midi: v ? { kind: 'preset', presetId: v } : null });
-                          }}
-                        />
-                      );
-                    })()}
-                  </PropertyRow>
-                )}
               {selected.kind !== 'image' && (
                 <>
                   <PropertyRow label="Sound output">

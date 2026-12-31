@@ -20,6 +20,7 @@ import {
   LocalGoLiveDialog,
   PlacementDialog,
 } from './LiveDialogs.tsx';
+import { LightsStrip } from './LightsStrip.tsx';
 import { MusicStrip } from './MusicStrip.tsx';
 import { PlaylistPane } from './PlaylistPane.tsx';
 import { ProgramView } from './ProgramView.tsx';
@@ -105,6 +106,7 @@ export function LiveView() {
         ]}
       />
       <MusicStrip op={op} />
+      <LightsStrip />
       <LayerBar op={op} />
       <PlacementDialog />
       <ConflictDialog />

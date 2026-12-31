@@ -28,7 +28,7 @@ import { presetUsersText } from '../../lib/presetUse.ts';
 import { clearMidiLog, MIDI_TEST_SOURCE, surfaces, useSurfaces } from '../../services/surfaces.ts';
 import { useLibrary } from '../../state/library.ts';
 import { toast } from '../../state/toasts.ts';
-import { SlideMidiCues } from '../editor/SlideMidiCues.tsx';
+import { MidiCues } from './MidiCues.tsx';
 import { ActionArg } from './ActionArg.tsx';
 import { ACTION_OPTIONS, actionText } from './actions.ts';
 import { SaveBar, useOtherSurfacePages, useSettingsDraft } from './useSettingsDraft.tsx';
@@ -426,12 +426,33 @@ export function MidiPage() {
                 </button>
               </div>
               {editing && (
-                <SlideMidiCues
-                  cues={p.cues}
-                  readOnly={false}
-                  keepOne
-                  onChange={(cues) => cues && updatePreset(p.id, { cues })}
-                />
+                <>
+                  <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+                    <span className="muted">It calls</span>
+                    <Select
+                      ariaLabel="What it calls"
+                      value={p.step ?? ''}
+                      options={[
+                        { value: '', label: 'A scene of its own' },
+                        { value: 'next', label: 'The next scene' },
+                        { value: 'prev', label: 'The previous scene' },
+                      ]}
+                      onChange={(step) => updatePreset(p.id, { step: step || undefined })}
+                    />
+                    {p.step && (
+                      <span className="muted">
+                        It is sent once for each section and not again on the way back. If your lights can
+                        take a note for each scene, use that: then going back is right too.
+                      </span>
+                    )}
+                  </div>
+                  <MidiCues
+                    cues={p.cues}
+                    readOnly={false}
+                    keepOne
+                    onChange={(cues) => cues && updatePreset(p.id, { cues })}
+                  />
+                </>
               )}
             </div>
           );

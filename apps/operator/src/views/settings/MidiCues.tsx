@@ -38,7 +38,7 @@ const numbers = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 const QUICKQ_PLAYBACKS = numbers(10);
 const MIDI_CHANNELS = numbers(16);
-/** The most cues one trigger or preset holds (packages/domain, `MidiPreset`). */
+/** The most cues one preset holds (packages/domain, `MidiPreset`). */
 const MAX_CUES = 8;
 
 type CueMode = 'quickq' | 'raw';
@@ -64,8 +64,8 @@ const FIRST_QUICKQ = encodeQuickQ({ action: 'goToCue', playback: 1, cue: 1 });
 type Message = Pick<MidiCue, 'type' | 'channel' | 'number' | 'value'>;
 const messageOf = ({ type, channel, number, value }: MidiCue): Message => ({ type, channel, number, value });
 
-/** The MIDI cues of a slide, section, playlist item, background or lighting preset (QuickQ 20 or any MIDI message). */
-export function SlideMidiCues({
+/** The MIDI cues of a lighting preset (QuickQ 20 or any MIDI message). */
+export function MidiCues({
   cues = [],
   onChange,
   readOnly,
@@ -302,7 +302,7 @@ export function SlideMidiCues({
               />
               <Labeled
                 text="Delay"
-                title="Wait this long before sending the cue. Going live with another slide first cancels it."
+                title="Wait this long before sending the cue. The next lights that go out cancel it."
               >
                 <NumberField
                   ariaLabel="Delay"

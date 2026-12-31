@@ -1,6 +1,8 @@
 import { bandUsed } from '../../lib/bandPlan.ts';
 import { demoWithoutHub } from '@ordo/client';
-import type { Playlist, PlaylistItem, Room } from '@ordo/domain';
+import { actionsOf, type Playlist, type PlaylistItem, type Room } from '@ordo/domain';
+import { ranWords } from '../../lib/triggers.ts';
+import { useSurfaces } from '../../services/surfaces.ts';
 import { changeRow } from '../../lib/loops.ts';
 import { loopMenu } from '../playlists/loopActions.ts';
 import { useMemo, useState } from 'react';
@@ -62,7 +64,14 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
   const liveItem = live.live !== undefined ? live.cues[live.live]?.itemIndex : undefined;
   const firstCueOf = (itemIndex: number) => (op.live ? itemGoTarget(op.cues, itemIndex) : undefined);
 
-  const presets = op.live ? live.resolved?.midiPresets : lib.settings.surfaces.midiPresets;
+  const names = op.live
+    ? {
+        presets: live.resolved?.midiPresets ?? [],
+        looks: live.resolved?.looks ?? [],
+        music: lib.settings.music ?? [],
+      }
+    : undefined;
+  const midiOff = useSurfaces((s) => !s.midiReady);
   const storedBase: Playlist | undefined = op.playlist
     ? (playlists.find((p) => p.id === op.playlist!.id) ?? op.playlist)
     : undefined;
@@ -156,7 +165,15 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
       e,
       [
         ...now,
-        // A header is a divider: nothing to show or skip (0.16.0 SO-1).
+        ...(op.live && actionsOf(it).length
+          ? [
+              {
+                label: live.ran?.by[it.id] ? 'Run again' : 'Run now',
+                onSelect: () => controller()?.runTrigger(it.id),
+              },
+            ]
+          : []),
+        // A header has nothing to show or skip (0.16.0 SO-1).
         ...(it.kind === 'header'
           ? []
           : [
@@ -228,7 +245,9 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
         index={i}
         number={numbers[i]}
         lookup={op}
-        presets={presets}
+        {...(op.playlist ? { playlist: op.playlist } : {})}
+        {...(names ? { names } : {})}
+        ran={op.live ? ranWords(live, it.id, lib.settings.general) : ''}
         isLive={op.live && i === liveItem}
         unsaved={it.kind === 'presentation' && Boolean(unsavedItems[`pres:${it.presentationId}`])}
         leading={<DragHandle label="Drag to reorder" disabled={op.live} {...sort.handle(i)} />}
@@ -425,6 +444,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
           media={lib.media}
           unsavedItems={unsavedItems}
           missing={op.missing}
+          midiOff={midiOff}
           waiting={waitingLines(op.playlist, lib.presentations, waiting)}
           note={
             selectedId === undefined

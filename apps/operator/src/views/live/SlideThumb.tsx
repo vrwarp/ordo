@@ -1,11 +1,9 @@
 import { fileUrl } from '@ordo/client';
 import { firstText, type Look, type Media, type Slide } from '@ordo/domain';
 import { memo } from 'react';
-import { midiTriggerBadge, slideMidiTrigger } from '../../components/MidiTriggerPicker.tsx';
 import { useVisible } from '../../hooks.ts';
 import type { SectionTone } from '../../lib/sectionColors.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
-import { useLibrary } from '../../state/library.ts';
 
 /** What a screen's dot on the armed or live tile means (health.ts `armDot`). */
 const ARM_WORDS = { green: 'ready', amber: 'getting ready', red: 'failed', grey: 'not ready' } as const;
@@ -58,8 +56,6 @@ export const SlideThumb = memo(function SlideThumb(props: {
   footer?: React.ReactNode;
 }) {
   const [ref, visible] = useVisible<HTMLDivElement>();
-  const midiPresets = useLibrary((s) => s.data.settings.surfaces.midiPresets);
-  const midiBadge = props.slide ? midiTriggerBadge(slideMidiTrigger(props.slide), midiPresets) : null;
   const bg = props.bgMediaId ? stillHash(props.media(props.bgMediaId)) : undefined;
   const url = useThumb(
     props.slide,
@@ -76,12 +72,6 @@ export const SlideThumb = memo(function SlideThumb(props: {
   const isTransparent = !bg && props.isSong;
   const cls = `thumb${props.marks.live ? ' live' : ''}${props.marks.armed && !props.marks.live ? ' armed' : ''}${props.hidden ? ' hidden-slide' : ''}${isTransparent ? ' is-transparent' : ''}`;
   const band = props.sectionBand;
-  const lights = midiBadge && (
-    <span className="tag xs thumb-lights" title={midiBadge.title}>
-      {midiBadge.color && <span className="dot" style={{ background: midiBadge.color }} />}
-      <span className="ellipsis">{midiBadge.label}</span>
-    </span>
-  );
   const clicks = props.marks.clicks && (
     <span
       className="tag xs"
@@ -185,7 +175,6 @@ export const SlideThumb = memo(function SlideThumb(props: {
             </span>
           )}
           {clicks}
-          {lights}
           {props.footer}
         </div>
       ) : (
@@ -193,7 +182,6 @@ export const SlideThumb = memo(function SlideThumb(props: {
           {props.number !== undefined && <span className="num">{props.number}</span>}
           <span className="ellipsis grow">{props.label}</span>
           {clicks}
-          {lights}
           {props.footer}
         </div>
       )}

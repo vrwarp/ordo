@@ -15,7 +15,7 @@ export function MediaHistory({ media }: { media: Media }) {
       const { trim, ...was } = await api<MediaSettings>(`/media/${media.id}/revisions/${r.rev}`);
       let now = await api<Media>(`/media/${media.id}`, {
         method: 'PUT',
-        json: { ...was, midi: was.midi ?? null },
+        json: was,
       });
       if (JSON.stringify(trim) !== JSON.stringify(now.trim))
         now = await api<Media>(`/media/${media.id}/trim`, { method: 'PUT', json: { trim: trim ?? null } });

@@ -1,8 +1,10 @@
 import {
+  actionsOf,
   type Cue,
   decksOf,
   entriesOf,
   expandCues,
+  type ItemAction,
   LOOP_DEFAULT_MS,
   LOOP_ENTRIES_MAX,
   LOOP_VIDEO_GRACE_MS,
@@ -16,7 +18,6 @@ import {
   type Playlist,
   type PlaylistItem,
   type Presentation,
-  type StageTimerSpec,
   withNewIds,
   withStageTimerLike,
 } from '@ordo/domain';
@@ -115,6 +116,10 @@ export function withOfferedLoop(
   const entries = items.map((it) => it && asEntry(it));
   if (!entries.length || entries.some((e) => !e) || entries.length > LOOP_ENTRIES_MAX) return undefined;
   const list = offeredMusic(offer, music);
+  const does = playlist.items
+    .filter((it) => offer.drop.includes(it.id) && it.kind === 'trigger')
+    .flatMap(actionsOf)
+    .filter((a): a is ItemAction => a.do === 'lights' || a.do === 'stageLook');
   const loop = withStageTimerLike<LoopItem>({
     ...serviceLoop(offer.part, {}, list ? [list] : []),
     entries: entries as LoopEntry[],
@@ -128,7 +133,8 @@ export function withOfferedLoop(
         }
       : {}),
     ...(offer.carries ? { musicCarries: true } : {}),
-    ...(offer.midi ? { midi: offer.midi } : {}),
+    // What the row that is not needed any more did besides starting the music.
+    ...(does.length ? { trigger: does } : {}),
   });
   const gone = new Set([...offer.take, ...offer.drop]);
   // It stands where the first of its slides was: a header above them stays above it.
@@ -138,9 +144,6 @@ export function withOfferedLoop(
   };
 }
 
-/** A loop starts its timer as it is entered. */
-const ofLoop = ({ startSlideId: _s, ...t }: StageTimerSpec): StageTimerSpec => t;
-
 /** A loop around one item. What the item had for its start is the loop's. */
 export function playAsLoop(it: PlaylistItem): LoopItem | undefined {
   const e = asEntry(it);
@@ -149,9 +152,9 @@ export function playAsLoop(it: PlaylistItem): LoopItem | undefined {
     ...newLoop([{ ...e, id: newId() }]),
     id: it.id,
     ...(it.kind === 'presentation' && it.transition ? { transition: it.transition } : {}),
-    ...(it.midi ? { midi: it.midi } : {}),
+    ...(it.trigger ? { trigger: it.trigger } : {}),
     ...(it.showMedia ? { showMedia: true } : {}),
-    ...(it.stageTimer ? { stageTimer: ofLoop(it.stageTimer) } : {}),
+    ...(it.stageTimer ? { stageTimer: it.stageTimer } : {}),
     ...(it.skipped ? { skipped: true } : {}),
   };
 }
@@ -167,7 +170,7 @@ export function playByHand(loop: LoopItem): PlaylistItem | undefined {
     ...(loop.transition && it.kind === 'presentation' ? { transition: loop.transition } : {}),
     ...(loop.showMedia ? { showMedia: true } : {}),
     ...(loop.skipped ? { skipped: true } : {}),
-    ...(loop.midi ? { midi: loop.midi } : {}),
+    ...(loop.trigger ? { trigger: loop.trigger } : {}),
     ...(loop.stageTimer ? { stageTimer: loop.stageTimer } : {}),
   } as PlaylistItem;
 }

@@ -32,6 +32,7 @@ const DEFAULT_PAGE: Record<SettingsKey, string> = {
   phones: 'pins',
   motion: 'general',
   music: 'music',
+  serviceParts: 'sections',
   guests: 'pins',
 };
 
@@ -43,6 +44,7 @@ export const PAGE_LABELS: Record<string, string> = {
   keys: 'Keyboard settings',
   streamdeck: 'Stream Deck settings',
   midi: 'MIDI settings',
+  sections: 'Sections settings',
   messages: 'Stage messages settings',
   general: 'General settings',
   pins: 'PINs and phones settings',

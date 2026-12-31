@@ -1,18 +1,19 @@
 import {
   countdownLabel,
   type Media,
-  type MidiPreset,
+  actionsOf,
+  type Playlist,
   type PlaylistItem,
   type Presentation,
 } from '@ordo/domain';
 import { type MouseEvent, type ReactNode, useRef, useState } from 'react';
 import { Icon, playlistItemIconName } from './Icons.tsx';
-import { MusicTag } from './MusicOnShow.tsx';
-import { midiTriggerBadge } from './MidiTriggerPicker.tsx';
 import type { MissingDeck } from '../lib/leftOut.ts';
 import { bandUsed, lacksOfItem, lackText, matters, plannedOf } from '../lib/bandPlan.ts';
 import { songLine } from '@ordo/domain';
 import { itemSubtitle, itemTitle } from '../lib/playlistItems.ts';
+import { actionWords, partOf, partWords, type TriggerNames } from '../lib/triggers.ts';
+import { useTriggerNames } from './PartFields.tsx';
 import { useLibrary } from '../state/library.ts';
 
 export type ItemLookup = {
@@ -31,7 +32,9 @@ export function PlaylistItemRowContent({
   index,
   number,
   lookup,
-  presets,
+  playlist,
+  names,
+  ran,
   isLive,
   unsaved,
   leading,
@@ -44,7 +47,12 @@ export function PlaylistItemRowContent({
   /** The number shown (0.16.0 SO-1: items that are not headers count, `itemNumbers`); absent: index + 1. */
   number?: number;
   lookup: ItemLookup;
-  presets?: readonly MidiPreset[];
+  /** Its playlist: a heading's section goes by what is under it. */
+  playlist?: Pick<Playlist, 'items' | 'serviceTime'>;
+  /** What its trigger names; absent: the settings'. */
+  names?: TriggerNames;
+  /** When it ran, in the running service. */
+  ran?: string;
   isLive?: boolean;
   unsaved?: boolean;
   leading?: ReactNode;
@@ -55,9 +63,15 @@ export function PlaylistItemRowContent({
   entry?: boolean;
 }) {
   const band = useLibrary((s) => bandUsed(s.data.presentations));
+  const stored = useLibrary((s) => s.data.settings.serviceParts);
+  const mine = useTriggerNames();
+  const of = names ?? mine;
   if (item.kind === 'header') {
-    // 0.16.0 SO-1: a full-width divider (no number, no icon, no badges), its colour as a bar.
+    // A full-width divider (no number, no icon), its colour as a bar, and in a line what its section does.
     const c = item.color;
+    // A running service has it with the heading.
+    const does = item.actions ?? (playlist && partOf(playlist, index, stored)?.actions) ?? [];
+    const words = item.part ? partWords(does, of) : [];
     return (
       <>
         {leading}
@@ -71,7 +85,20 @@ export function PlaylistItemRowContent({
             background: c ? `rgba(${c.r},${c.g},${c.b},${c.a})` : 'var(--border, #555)',
           }}
         />
-        <HeaderTitle title={itemTitle(item, lookup)} raw={item.title} onRename={onRenameHeader} />
+        <span className="col grow" style={{ gap: 1, minWidth: 0 }}>
+          <HeaderTitle title={itemTitle(item, lookup)} raw={item.title} onRename={onRenameHeader} />
+          {(words.length > 0 || ran) && (
+            <span className="muted ellipsis" style={{ fontSize: 11, lineHeight: 1.2 }} data-section-does>
+              {ran && <b data-ran>{ran}</b>}
+              {words.map((w, i) => (
+                <span key={w.text} className={w.gone ? 'band-warn' : undefined}>
+                  {i || ran ? ' · ' : ''}
+                  {w.text}
+                </span>
+              ))}
+            </span>
+          )}
+        </span>
         {trailing}
       </>
     );
@@ -81,15 +108,7 @@ export function PlaylistItemRowContent({
   // Booth does not have this deck: the row says why, in the colour of a warning, and has no title to show.
   const missing = item.kind === 'presentation' && !pres ? lookup.missing?.(item.presentationId) : undefined;
   const iconName = missing ? 'warning' : playlistItemIconName(item.kind, pres?.kind);
-  const midiBadge = item.kind !== 'action' && item.midi ? midiTriggerBadge(item.midi, presets) : null;
-  const bgBadge =
-    item.kind === 'presentation'
-      ? (() => {
-          const effBgId = item.backgroundMediaId ?? pres?.backgroundMediaId;
-          const effBg = effBgId ? lookup.media(effBgId) : undefined;
-          return effBg?.midi ? midiTriggerBadge(effBg.midi, presets) : null;
-        })()
-      : null;
+  const does = actionsOf(item);
 
   const sub = itemSubtitle(item, lookup);
   // What the plan says of a song for the band, and what it lacks (prd/16 PLAN-1, PLAN-7).
@@ -139,31 +158,6 @@ export function PlaylistItemRowContent({
               Unsaved
             </span>
           )}
-          {bgBadge && (
-            <span
-              className="tag xs"
-              title={`From background: ${bgBadge.title}`}
-              style={{
-                borderLeft: bgBadge.color ? `3px solid ${bgBadge.color}` : undefined,
-                opacity: 0.85,
-              }}
-            >
-              <Icon name="lights" size={9} /> {bgBadge.label}
-            </span>
-          )}
-          {midiBadge && (
-            <span
-              className="tag xs"
-              title={midiBadge.title}
-              style={{
-                borderLeft: midiBadge.color ? `3px solid ${midiBadge.color}` : undefined,
-                color: midiBadge.missing ? 'var(--warn, #d97706)' : undefined,
-              }}
-            >
-              <Icon name="lights" size={9} /> {midiBadge.label}
-            </span>
-          )}
-          {'onShow' in item && <MusicTag value={item.onShow} />}
           {'stageTimer' in item && item.stageTimer && (
             <span
               className="tag xs"
@@ -175,6 +169,23 @@ export function PlaylistItemRowContent({
             </span>
           )}
         </span>
+        {(does.length > 0 || ran || item.kind === 'trigger') && (
+          <span className="muted ellipsis" style={{ fontSize: 11, lineHeight: 1.2 }} data-item-does>
+            {item.kind !== 'trigger' && <Icon name="action" size={9} />} {ran && <b data-ran>{ran} · </b>}
+            {does.length
+              ? does.map((a, i) => {
+                  const w = actionWords(a, of);
+                  return (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: two of the same are two
+                    <span key={`${w.text} ${i}`} className={w.gone ? 'band-warn' : undefined}>
+                      {i ? ' · ' : ''}
+                      {w.text}
+                    </span>
+                  );
+                })
+              : 'Does nothing yet'}
+          </span>
+        )}
         {(line || lacks.length > 0) && (
           <span className="ellipsis" style={{ fontSize: 11, lineHeight: 1.2 }} data-band-line>
             {copied && (

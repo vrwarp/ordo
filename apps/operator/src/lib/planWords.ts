@@ -26,6 +26,14 @@ export function findingWords(
       return 'Its music playlist was deleted; it plays without music';
     case 'music_empty':
       return 'Its music playlist has no songs yet; it plays without music';
+    case 'part_gone':
+      return 'Its section is not in Settings any more, so it does nothing';
+    case 'preset_gone':
+      return 'Its lighting preset was deleted; the lights stay as they are';
+    case 'stage_look_gone':
+      return 'Its stage layout was deleted; the stage screens stay as they are';
+    case 'no_service_time':
+      return 'No countdown: the playlist has no service time';
     default: {
       const name = from.media(f.mediaId)?.name;
       const what = `${f.use === 'music' ? 'The music' : f.use === 'song' ? 'The song' : f.use === 'background' ? 'The background' : 'The file'}${name ? ` “${name}”` : ''}`;

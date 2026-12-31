@@ -93,8 +93,6 @@ describe('midiDestinationKey', () => {
   });
 });
 
-describe('midiCuesOnChange', () => {});
-
 describe('the lights of triggers', () => {
   it('go once as something begins, and only what says how they are when it begins again', () => {
     const b = booth(item('a'), header('W', 'next'), item('b', 'blue'), header('S', 'next'), item('c'));

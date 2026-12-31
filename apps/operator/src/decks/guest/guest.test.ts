@@ -35,12 +35,10 @@ describe('Guest Decks security & sanitized .ordo export', () => {
           id: 'sec-1',
           label: 'Main',
           short: 'M',
-          midi: { kind: 'preset', presetId: 'house-lights' },
           slides: [
             {
               id: 'sl-visible',
               notes: 'Confidential pastor note',
-              midi: { kind: 'preset', presetId: 'house-lights' },
               objects: [
                 {
                   id: 't1',

@@ -36,7 +36,7 @@ function tilesForItem(
   presMap: ReadonlyMap<string, Presentation>,
   mediaMap: ReadonlyMap<string, Media>,
 ): PreviewTile[] {
-  if (it.skipped || it.kind === 'header' || it.kind === 'action') return [];
+  if (it.skipped || it.kind === 'header' || it.kind === 'trigger') return [];
   if (it.kind === 'presentation') {
     const raw = presMap.get(it.presentationId);
     if (!raw) return [];
@@ -147,7 +147,7 @@ export function tilesOverRunning(
   let media = records.get(mediaMap);
   if (!media) records.set(mediaMap, (media = Object.fromEntries(mediaMap)));
   const cues = expandCues({ playlist, presentations, media });
-  const behind = runningBackgrounds(cues, (id) => mediaMap.get(id));
+  const behind = runningBackgrounds(cues, (id) => mediaMap.get(id), playlist.items);
   /** By item (or entry of a loop) and slide, the first time it is shown. */
   const at = new Map<string, number>();
   for (const c of cues) {

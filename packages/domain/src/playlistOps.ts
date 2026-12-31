@@ -3,7 +3,7 @@ import { changeDeck, type DeckUse, decksOf, entriesOf, findDeck, mapDecks } from
 import { musicStarts, withMusic } from './music.ts';
 import type { Media, MusicPlaylist, Playlist, PlaylistItem, Presentation, ServicePart } from './schemas.ts';
 import { zonedToMs } from './time.ts';
-import { actionsOf, withParts } from './triggers.ts';
+import { actionsOf, withParts, underHeader } from './triggers.ts';
 
 /** One change of a playlist, as a phone makes it (design/28 §3.7). `after`: the item it goes behind; null: to the top. */
 export type PlaylistOp =
@@ -151,6 +151,7 @@ export type PlanFinding = {
   | { what: 'loop_empty' }
   | { what: 'music_gone' }
   | { what: 'music_empty' }
+  | { what: 'part_gone' }
   | { what: 'preset_gone' }
   | { what: 'stage_look_gone' }
   | { what: 'no_service_time' }
@@ -203,9 +204,16 @@ export function planReadiness(
       out.push({ level: 'check', itemId: it.id, what: 'preset_gone' });
     if (from.looks && acts.some((a) => a.do === 'stageLook' && !from.looks!.some((l) => l.id === a.lookId)))
       out.push({ level: 'check', itemId: it.id, what: 'stage_look_gone' });
-    if (it.kind === 'header' && it.part && parts && !playlist.serviceTime) {
-      const kind = parts.find((p) => p.id === it.part!.typeId)?.kind;
-      if (kind === 'before') out.push({ level: 'check', itemId: it.id, what: 'no_service_time' });
+    if (it.kind === 'header' && it.part && parts) {
+      const part = parts.find((p) => p.id === it.part!.typeId);
+      if (!part) out.push({ level: 'check', itemId: it.id, what: 'part_gone' });
+      const under = underHeader(
+        playlist.items,
+        playlist.items.findIndex((x) => x.id === it.id),
+      );
+      const counts = under.some((x) => x.kind === 'loop' && !x.skipped && x.countdownTimer);
+      if (part?.kind === 'before' && !playlist.serviceTime && !counts)
+        out.push({ level: 'check', itemId: it.id, what: 'no_service_time' });
     }
     if (it.kind === 'media') looked(it.id, it.mediaId, 'item');
     // A loop goes on without a file that is not ready.

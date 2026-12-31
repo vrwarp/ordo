@@ -2,11 +2,9 @@ import {
   arrangedSections,
   type Arrangement,
   hasSongChart,
-  type MidiTrigger,
   newId,
   type Presentation,
   type Section,
-  type Slide,
   SONG_TOOLS_ON,
   titleSectionId,
   titleSlideId,
@@ -15,12 +13,6 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { Menu } from '../../components/Menu.tsx';
-import {
-  midiTriggerBadge,
-  MidiTriggerPicker,
-  shouldShowMidiUi,
-  slideMidiTrigger,
-} from '../../components/MidiTriggerPicker.tsx';
 import { type OrderStep, OrderStrip } from '../../components/OrderStrip.tsx';
 import { SongBandDialog } from '../band/SongBand.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
@@ -37,12 +29,12 @@ import { useLibrary } from '../../state/library.ts';
 import { BackgroundPicker } from './BackgroundPicker.tsx';
 import { change, useEditor } from './editorStore.ts';
 import { LookPreviews } from './LookPreviews.tsx';
-import { newSlideFor, setTitleSlide, updateSlide } from './ops.ts';
+import { newSlideFor, setTitleSlide } from './ops.ts';
 import { themeNow } from './slideActions.ts';
 import { slideMenu } from './slideMenu.ts';
 import { SongInfoFields, TitleField } from './SongInfoFields.tsx';
 import { ReflowLines } from './ReflowLines.tsx';
-import { type ScriptLighting, SongScript } from './SongScript.tsx';
+import { SongScript } from './SongScript.tsx';
 import { ThemeControl } from './ThemeControl.tsx';
 
 export function SongReflowEditor(props: {
@@ -57,33 +49,10 @@ export function SongReflowEditor(props: {
   const { presentation: p, readOnly, selectedSlideId, onSwitchToCanvas, banners } = props;
   const songTools = props.songTools ?? SONG_TOOLS_ON;
   const ccliLicense = useLibrary((s) => s.data.settings.general.ccliLicense);
-  const surfacesSettings = useLibrary((s) => s.data.settings.surfaces);
-  const midiPresets = surfacesSettings.midiPresets ?? [];
   const openSlideId = useEditor((s) => s.slideId);
-  const [openMidiKey, setOpenMidiKey] = useState<string | null>(null);
   const [showSongInfo, setShowSongInfo] = useState(false);
   const [previewingTitle, setPreviewingTitle] = useState(false);
   const [showChart, setShowChart] = useState(false);
-
-  const hasAnyMidi = useMemo(
-    () =>
-      p.sections.some((sec) => Boolean(sec.midi) || sec.slides.some((sl) => Boolean(slideMidiTrigger(sl)))),
-    [p.sections],
-  );
-  const showMidi = shouldShowMidiUi(surfacesSettings, hasAnyMidi);
-
-  const setSectionMidi = (sectionId: string, midi: MidiTrigger | undefined) => {
-    if (readOnly) return;
-    change((prev) => ({
-      ...prev,
-      sections: prev.sections.map((s) => (s.id === sectionId ? { ...s, midi } : s)),
-    }));
-  };
-
-  const setSlideMidi = (slideId: string, midi: MidiTrigger | undefined) => {
-    if (readOnly) return;
-    change((prev) => updateSlide(prev, slideId, (sl) => ({ ...sl, midi, midiCues: undefined })));
-  };
 
   const titleSecId = titleSectionId(p.id);
   // The arrangement the strip shows: the default one, unless another is chosen.
@@ -128,142 +97,6 @@ export function SongReflowEditor(props: {
       );
     });
   };
-
-  const slideLight = (slide: Slide) => {
-    const trigger = slideMidiTrigger(slide);
-    const key = `sl:${slide.id}`;
-    return { trigger, key, open: openMidiKey === key, badge: midiTriggerBadge(trigger, midiPresets) };
-  };
-  const lighting: ScriptLighting | undefined = showMidi
-    ? {
-        sectionButton: (sec) => {
-          const badge = midiTriggerBadge(sec.midi, midiPresets);
-          const key = `sec:${sec.id}`;
-          const isOpen = openMidiKey === key;
-          return (
-            <button
-              type="button"
-              className={`small ${isOpen ? 'on' : badge ? '' : 'ghost'}`}
-              title={
-                badge
-                  ? `Lighting when ${sec.label} starts: ${badge.title}`
-                  : `Choose lighting for when ${sec.label} starts`
-              }
-              style={{
-                borderLeft: badge?.color ? `3px solid ${badge.color}` : undefined,
-              }}
-              onClick={() => setOpenMidiKey(isOpen ? null : key)}
-            >
-              <Icon name="lights" size={13} />
-              <span>{badge ? badge.label : 'Lighting'}</span>
-            </button>
-          );
-        },
-        sectionPanel: (sec) =>
-          openMidiKey === `sec:${sec.id}` && (
-            <div className="card col small" style={{ gap: 8, background: 'var(--panel)', padding: 12 }}>
-              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                <b>Lighting when “{sec.label}” starts</b>
-                <button type="button" className="small ghost" onClick={() => setOpenMidiKey(null)}>
-                  Done
-                </button>
-              </div>
-              <MidiTriggerPicker
-                value={sec.midi}
-                disabled={readOnly}
-                onChange={(midi) => setSectionMidi(sec.id, midi)}
-                hint="Saved with the song, for every service. It fires each time the section comes round."
-              />
-            </div>
-          ),
-        slideBadge: (slide) => {
-          const { badge: slideMidiBadge, key: slideMidiKey, open: slideMidiOpen } = slideLight(slide);
-          return (
-            slideMidiBadge && (
-              <button
-                type="button"
-                className={`small ${slideMidiOpen ? 'on' : ''}`}
-                title={`Lighting on this slide: ${slideMidiBadge.title}`}
-                style={{
-                  borderLeft: slideMidiBadge.color ? `3px solid ${slideMidiBadge.color}` : undefined,
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setOpenMidiKey(slideMidiOpen ? null : slideMidiKey);
-                }}
-              >
-                <Icon name="lights" size={12} />
-                {slideMidiBadge.label}
-              </button>
-            )
-          );
-        },
-        slideButton: (slide) => {
-          const { badge, key: slideMidiKey, open: slideMidiOpen } = slideLight(slide);
-          return (
-            !badge && (
-              <button
-                type="button"
-                disabled={readOnly}
-                className={`small ghost ${slideMidiOpen ? 'on' : ''}`}
-                title="Choose lighting for this slide"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setOpenMidiKey(slideMidiOpen ? null : slideMidiKey);
-                }}
-              >
-                <Icon name="lights" size={12} />
-                Lighting
-              </button>
-            )
-          );
-        },
-        slidePanel: (slide, number) => {
-          const { trigger: slideTrigger, open } = slideLight(slide);
-          return (
-            open && (
-              <div
-                className="card col small"
-                style={{ gap: 6, background: 'var(--well)', padding: 10 }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                  <b>Lighting on slide {number}</b>
-                  <button type="button" className="small ghost" onClick={() => setOpenMidiKey(null)}>
-                    Done
-                  </button>
-                </div>
-                <MidiTriggerPicker
-                  value={slideTrigger}
-                  disabled={readOnly}
-                  onChange={(midi) => setSlideMidi(slide.id, midi)}
-                  hint="Fires when this slide is shown."
-                />
-              </div>
-            )
-          );
-        },
-        menu: (slide) => {
-          const { trigger: slideTrigger, key: slideMidiKey, open: slideMidiOpen } = slideLight(slide);
-          return [
-            { kind: 'separator' },
-            {
-              label: 'Lighting…',
-              disabled: readOnly,
-              onSelect: () => setOpenMidiKey(slideMidiKey),
-            },
-            {
-              label: 'Remove lighting',
-              disabled: readOnly || !slideTrigger,
-              onSelect: () => {
-                setSlideMidi(slide.id, undefined);
-                if (slideMidiOpen) setOpenMidiKey(null);
-              },
-            },
-          ];
-        },
-      }
-    : undefined;
 
   const infoSummary = [
     p.meta.author,
@@ -604,7 +437,6 @@ export function SongReflowEditor(props: {
                   onAddStep={(id) => setArrangementSections([...arrangementIds, id])}
                   onSongInfo={() => setShowSongInfo((v) => !v)}
                   onNoTitleSlide={() => toggleTitleSlide(false)}
-                  {...(lighting ? { lighting } : {})}
                 />
               ),
             },

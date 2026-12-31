@@ -26,21 +26,13 @@ const SECTION_SLIDES = 5000;
 /**
  * A later step of a split reveal (plan §4.2 fix 3): a copy of `s` with a NEW slide id but the SAME object ids
  * (design/27 §9: the steps share object ids, so their still parts are one picture), `lyricObjectId` kept. Without
- * what fires or reads once per slide (MIDI cues and lighting trigger, the Bottom-Third Stream text, its own sound,
+ * what fires or reads once per slide (the Bottom-Third Stream text, its own sound,
  * as `splitCopy`) and without what belongs to the slide it copies: its pre-render record (its live set names the
  * first step's plan) and the PowerPoint digest (a copy is not the slide the deck made; `pending` stays only on a
  * picture slide, as `cloneSlide`).
  */
 export function revealCopy(s: Slide): Slide {
-  const {
-    midiCues: _cues,
-    midi: _midi,
-    onShow: _starts,
-    bottomThirdText: _strap,
-    audio: _sound,
-    prerender: _record,
-    ...rest
-  } = structuredClone(s);
+  const { bottomThirdText: _strap, audio: _sound, prerender: _record, ...rest } = structuredClone(s);
   const copy: Slide = { ...rest, id: newId() };
   if (copy.pptx) {
     const { digest: _digest, ...pptx } = copy.pptx;
@@ -183,9 +175,6 @@ const TEXT_MAX = 20_000;
 function ownSettings(s: Slide): boolean {
   return !!(
     s.notes?.trim() ||
-    s.midi ||
-    s.onShow ||
-    s.midiCues?.length ||
     s.secondOf ||
     s.layout ||
     s.theme ||

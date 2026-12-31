@@ -1,14 +1,15 @@
-import { type ActionId, type Media, newId, type PlaylistItem, type Presentation } from '@ordo/domain';
+import { type Media, newId, type PlaylistItem, type Presentation, servicePartsOf } from '@ordo/domain';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
-import { PropertyRow, SegmentedControl, Select } from '../../components/fields.tsx';
+import { PropertyRow, SegmentedControl } from '../../components/fields.tsx';
 import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
 import { SlidePreviewRoll, slidePreviewRollHeight } from '../../components/SlidePreviewRoll.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { accessTo, deckLink, isShared } from '../../lib/access.ts';
 import { MEDIA_KIND_LABEL } from '../../lib/mediaKinds.ts';
-import { headerAddEntry, itemKindLabel, newHeader, playlistActionLabel } from '../../lib/playlistItems.ts';
+import { headerAddEntry, itemKindLabel, newHeader } from '../../lib/playlistItems.ts';
+import { newSection, newTrigger } from '../../lib/triggers.ts';
 import { navigate } from '../../useRoute.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useSearch } from '../../services/search.ts';
@@ -22,21 +23,6 @@ const AddCountdownDialog = lazy(() =>
   import('../countdown/AddCountdownDialog.tsx').then((m) => ({ default: m.AddCountdownDialog })),
 );
 
-/** The actions a playlist item can run, by the names they have elsewhere. */
-export const ACTIONS: { value: ActionId; label: string }[] = (
-  [
-    'clearAll',
-    'clearSlide',
-    'toggleBlankText',
-    'toggleBlack',
-    'clearLowerThird',
-    'clearProps',
-    'clearMedia',
-    'clearBackground',
-    'logo',
-  ] as const
-).map((value) => ({ value, label: playlistActionLabel(value) }));
-
 type BrowserTab = 'presentation' | 'media' | 'other';
 
 /** A double click on a row's button is two clicks on it, never the row's own (which adds the item). */
@@ -45,8 +31,8 @@ const ownClicks = {
 };
 
 /**
- * Insert presentations (with arrangement), media, timers and actions into a playlist
- * (design/30 §5.2): 3 segmented tabs (`Slides` | `Media` | `Timers & actions`), double-click to add,
+ * Insert presentations (with arrangement), media, timers, sections and triggers into a playlist
+ * (design/30 §5.2): 3 segmented tabs (`Slides` | `Media` | `Timers & sections`), double-click to add,
  * and hover-revealed icon-only `+` button (accessible name `Add`).
  */
 export function AddItemsPanel({
@@ -73,7 +59,6 @@ export function AddItemsPanel({
   const [tab, setTab] = useState<BrowserTab>('presentation');
   const [counting, setCounting] = useState(false);
   const [label, setLabel] = useState('');
-  const [action, setAction] = useState<ActionId>('clearAll');
   const [headerTitle, setHeaderTitle] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [pickerPresId, setPickerPresId] = useState<string | null>(null);
@@ -130,7 +115,7 @@ export function AddItemsPanel({
             options={[
               { value: 'presentation', label: 'Slides' },
               { value: 'media', label: 'Media' },
-              { value: 'other', label: onAddLoop ? 'Loops, timers…' : 'Timers & actions' },
+              { value: 'other', label: onAddLoop ? 'Loops, sections…' : 'Timers & sections' },
             ]}
           />
         )}
@@ -263,18 +248,24 @@ export function AddItemsPanel({
           )}
 
           <div className="prop-section">
-            <div className="prop-section-title">Action</div>
-            <PropertyRow label="Action">
-              <Select value={action} options={ACTIONS} onChange={setAction} style={{ flex: 1 }} />
-            </PropertyRow>
+            <div className="prop-section-title">Section</div>
+            <span className="muted small">
+              A heading that sets the lights, the stage and the timer as its part begins.
+            </span>
+            <div className="row wrap" style={{ gap: 6 }}>
+              {servicePartsOf(lib.settings.serviceParts).map((p) => (
+                <button key={p.id} type="button" className="small" onClick={() => onAdd([newSection(p)])}>
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="prop-section">
+            <div className="prop-section-title">More</div>
             <div>
-              <button
-                type="button"
-                className="small"
-                onClick={() => onAdd([{ id: newId(), kind: 'action', action }])}
-              >
-                <Icon name="action" size={12} />
-                Add action
+              <button type="button" className="small" onClick={() => onAdd([newTrigger()])}>
+                Custom trigger
               </button>
             </div>
           </div>

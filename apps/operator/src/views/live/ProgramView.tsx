@@ -1,5 +1,5 @@
 import { demoWithoutHub } from '@ordo/client';
-import type { Look, Media, Output, Presentation, Slide, shownLook } from '@ordo/domain';
+import { type Look, type Media, type Output, type Presentation, type Slide, shownLook } from '@ordo/domain';
 import type { OutputHealthEntry } from '@ordo/protocol';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';

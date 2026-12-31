@@ -6,7 +6,10 @@ import {
   type Playlist,
   type Presentation,
   deckIdsOf,
+  type ServicePart,
+  servicePartsOf,
 } from '@ordo/domain';
+import type { TriggerNames } from './triggers.ts';
 import { type MissingDeck, placeOf } from './leftOut.ts';
 import { serviceItemCount } from './playlistItems.ts';
 
@@ -114,6 +117,13 @@ export type ReadinessIssue = { level: 'error' | 'warn'; text: string };
  * Compute pre-service readiness issues for a playlist (used on both Playlists and Live Preview). `missing`: on a hub with
  * accounts, why Booth does not have a deck (design/34 §4.4); the service then goes on without the item.
  */
+const CANNOT = {
+  part_gone: 'its section is not in Settings any more',
+  preset_gone: 'the lighting preset is gone',
+  stage_look_gone: 'the stage layout is gone',
+  no_service_time: 'no countdown, the playlist has no service time',
+} as const;
+
 export function computePlaylistReadiness(
   playlist: Playlist,
   presentations: readonly Presentation[],
@@ -121,6 +131,7 @@ export function computePlaylistReadiness(
   unsavedItems: Record<string, unknown>,
   missing?: (deck: string) => MissingDeck | undefined,
   music?: readonly MusicPlaylist[],
+  triggers?: { parts: readonly ServicePart[] | undefined; names: TriggerNames },
 ): ReadinessIssue[] {
   const issues: ReadinessIssue[] = [];
   // SO-1: a playlist of headers only has nothing to show.
@@ -142,12 +153,26 @@ export function computePlaylistReadiness(
     presentation: (id) => presMap.get(id),
     media: (id) => mediaMap.get(id),
     music,
+    ...(triggers && {
+      parts: servicePartsOf(triggers.parts),
+      presets: triggers.names.presets,
+      looks: triggers.names.looks,
+    }),
   });
+  /** What sections and triggers cannot do. */
+  const does: string[] = [];
   const silent = { music_gone: 0, music_empty: 0 };
   const songs = new Set<string>();
   for (const f of found) {
     if (f.what === 'music_gone' || f.what === 'music_empty') {
       silent[f.what]++;
+      continue;
+    }
+    const cannot = f.what in CANNOT && CANNOT[f.what as keyof typeof CANNOT];
+    if (cannot) {
+      const it = playlist.items.find((x) => x.id === f.itemId);
+      const name = it && (it.kind === 'header' || it.kind === 'trigger') ? it.title : '';
+      does.push(`${name || 'An item'}: ${cannot}`);
       continue;
     }
     if ('mediaId' in f && f.use === 'song') {
@@ -204,6 +229,7 @@ export function computePlaylistReadiness(
       level: 'warn',
       text: 'A music playlist that is used here has no songs yet: see Library → Music',
     });
+  for (const text of does) issues.push({ level: 'warn', text });
   if (unsavedCount > 0)
     issues.push({
       level: 'warn',

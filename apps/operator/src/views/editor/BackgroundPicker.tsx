@@ -3,7 +3,6 @@ import type { Media } from '@ordo/domain';
 import { lazy, type ReactNode, Suspense, useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
-import { midiTriggerBadge } from '../../components/MidiTriggerPicker.tsx';
 import { movesNote } from '../../lib/generated.ts';
 import { filesForKinds, kindsText, mediaAccept } from '../../lib/mediaKinds.ts';
 import { addToSharedMedia } from '../../services/sharedMedia.ts';
@@ -60,7 +59,6 @@ export function MediaPickerDialog(props: {
   note?: ReactNode;
 }) {
   const media = useLibrary((s) => s.data.media);
-  const midiPresets = useLibrary((s) => s.data.settings.surfaces.midiPresets);
   // With accounts: the shared media, this person's own, and what others put into the open deck.
   const access = useLibrary((s) => s.data.access?.media);
   const person = useSession((s) => !!(s.me?.person ?? s.offlinePerson));
@@ -232,24 +230,6 @@ export function MediaPickerDialog(props: {
                     </div>
                     <div className="cap">
                       <span className="ellipsis grow">{m.name}</span>
-                      {m.midi &&
-                        (() => {
-                          const b = midiTriggerBadge(m.midi, midiPresets);
-                          if (!b) return null;
-                          return (
-                            <span
-                              className="tag"
-                              title={`Lighting: ${b.title}`}
-                              style={{
-                                fontSize: 9.5,
-                                padding: '1px 4px',
-                                borderLeft: b.color ? `3px solid ${b.color}` : undefined,
-                              }}
-                            >
-                              {b.label}
-                            </span>
-                          );
-                        })()}
                       {m.state !== 'ready' && <span className="tag amber">{NOT_READY[m.state]}</span>}
                     </div>
                   </button>
@@ -307,12 +287,10 @@ export function BackgroundPicker(props: {
   title?: string;
 }) {
   const media = useLibrary((s) => s.data.media);
-  const midiPresets = useLibrary((s) => s.data.settings.surfaces.midiPresets);
   const canAdjust = useLibrary((s) => s.data.settings.motion?.enabled === true);
   const [open, setOpen] = useState<'list' | 'mixer'>();
   const m = props.value ? media.find((x) => x.id === props.value) : undefined;
   const h = tileHash(m);
-  const midiBadge = m?.midi ? midiTriggerBadge(m.midi, midiPresets) : null;
   return (
     // In a narrow panel (the playlist's Item options) the name and the buttons go below the picture.
     <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -328,20 +306,6 @@ export function BackgroundPicker(props: {
       />
       <span className="grow col" style={{ gap: 2, minWidth: 'min(100%, 96px)' }}>
         <span className="ellipsis small">{m ? m.name : props.value ? 'Missing media' : 'None'}</span>
-        {midiBadge && (
-          <span
-            className="tag"
-            title={`Lighting: ${midiBadge.title}`}
-            style={{
-              alignSelf: 'flex-start',
-              fontSize: 10,
-              padding: '1px 5px',
-              borderLeft: midiBadge.color ? `3px solid ${midiBadge.color}` : undefined,
-            }}
-          >
-            {midiBadge.label}
-          </span>
-        )}
         {m?.generated && canAdjust && (
           <button
             type="button"

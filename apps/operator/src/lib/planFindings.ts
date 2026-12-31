@@ -7,6 +7,7 @@ import {
   type Playlist,
   planReadiness,
   type Presentation,
+  type ServicePart,
   standInNames,
 } from '@ordo/domain';
 import { fontKey } from './fontMatches.ts';
@@ -17,12 +18,15 @@ import { missingLibraryFonts } from './missingFonts.ts';
  * judged as on the Fonts page: a family drawn with a match is settled. ordo's own font comes with the app.
  */
 export function planFindings(
-  plan: Pick<Playlist, 'items'>,
+  plan: Pick<Playlist, 'items' | 'serviceTime'>,
   from: {
     presentation: (id: string) => Presentation | undefined;
     media: (id: string) => Media | undefined;
     fonts: readonly Font[];
     music?: readonly MusicPlaylist[];
+    parts?: readonly ServicePart[];
+    presets?: readonly { id: string }[];
+    looks?: readonly { id: string }[];
   },
 ): PlanFinding[] {
   const own = fontKey(DEFAULT_FONT);
@@ -30,6 +34,9 @@ export function planFindings(
     presentation: from.presentation,
     media: from.media,
     music: from.music,
+    parts: from.parts,
+    presets: from.presets,
+    looks: from.looks,
     missingFonts: (p) =>
       missingLibraryFonts([p], from.fonts)
         .map((f) => f.family)

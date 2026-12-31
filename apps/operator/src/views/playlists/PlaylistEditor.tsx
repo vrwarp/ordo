@@ -142,7 +142,7 @@ export function SelectedItemSlidePreview({
     return {
       cues,
       first: cues[0]?.index ?? 0,
-      behind: runningBackgrounds(all, (id) => op.mediaMap[id]),
+      behind: runningBackgrounds(all, (id) => op.mediaMap[id], items),
     };
   }, [item, before, playlistName, op.presentationsMap, op.mediaMap]);
 
@@ -157,7 +157,7 @@ export function SelectedItemSlidePreview({
   };
 
   // A drawn countdown is a picture on the screens, and is shown as one below.
-  if ((item.kind === 'timer' && !item.mediaId) || item.kind === 'action') {
+  if ((item.kind === 'timer' && !item.mediaId) || item.kind === 'trigger') {
     return null;
   }
 
@@ -791,7 +791,7 @@ export function PlaylistEditor(props: {
                 number={numbers[row.index]}
                 entry={row.k === 'entry'}
                 lookup={op}
-                presets={lib.settings.surfaces.midiPresets}
+                playlist={draft}
                 unsaved={it.kind === 'presentation' && Boolean(unsavedItems[`pres:${it.presentationId}`])}
                 {...(it.kind === 'header'
                   ? {
@@ -1014,6 +1014,8 @@ export function PlaylistEditor(props: {
         key={selected.id}
         inLoop={chosen?.k === 'entry'}
         item={selected}
+        playlist={draft}
+        onItems={(items) => update((p) => ({ ...p, items }))}
         disabled={false}
         onChange={(it) => setItem(selected.id, () => it)}
         onSaveArrangement={saveArrangement}
