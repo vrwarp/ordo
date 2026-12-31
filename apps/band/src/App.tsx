@@ -38,19 +38,14 @@ export type Go = (p: Place) => void;
 
 export function App() {
   const b = useBand();
-  const [trail, setTrail] = useState<Place[]>([]);
-  const place: Place = trail[trail.length - 1] ?? 'set';
+  const [place, setPlace] = useState<Place>('set');
   const [set, setSet] = useState<string>();
   const [open, setOpen] = useState<Open>();
   const [said, setSaid] = useState<string>();
   const opened = useRef(open);
   opened.current = open;
-  const go: Go = useCallback((p) => {
-    setTrail((t) => (p === 'set' ? [] : t[t.length - 1] === p ? t : [...t, p]));
-  }, []);
-  const back = useCallback(() => {
-    setTrail((t) => t.slice(0, -1));
-  }, []);
+  const go: Go = setPlace;
+  const back = useCallback(() => setPlace('set'), []);
   const onOpen = useCallback((o: Open) => setOpen(o), []);
   const closeChart = useCallback(() => {
     forgetPlace();
@@ -63,30 +58,19 @@ export function App() {
   }, []);
   const toSet = useCallback(() => {
     closeChart();
-    setTrail([]);
+    setPlace('set');
   }, [closeChart]);
 
-  // Keep browser history in sync with the sub-page trail and open chart so native Back
-  // steps back along the exact path (Sheet -> Chart -> Find -> More -> Set).
+  // Keep browser history in sync with sub-pages and open charts so native Back
+  // unwinds Sheet -> Chart -> sub-page -> Set without leaving the Band app.
   useEffect(() => {
     installHistoryTracker();
   }, []);
-  const trailReleases = useRef<(() => void)[]>([]);
+  const inSubPage = place !== 'set';
   useEffect(() => {
-    const rels = trailReleases.current;
-    while (rels.length < trail.length) {
-      rels.push(pushHistoryLayer(() => setTrail((t) => t.slice(0, -1))));
-    }
-    while (rels.length > trail.length) {
-      rels.pop()?.();
-    }
-  }, [trail.length]);
-  useEffect(
-    () => () => {
-      for (const rel of trailReleases.current.splice(0).reverse()) rel();
-    },
-    [],
-  );
+    if (!inSubPage) return;
+    return pushHistoryLayer(() => setPlace('set'));
+  }, [inSubPage]);
   const chartOpen = !!open;
   useEffect(() => {
     if (!chartOpen) return;
@@ -102,7 +86,7 @@ export function App() {
       if (s) {
         setSet(s);
         setOpen(undefined);
-        setTrail([]);
+        setPlace('set');
       }
     };
     read();
@@ -160,7 +144,7 @@ export function App() {
           onBack={back}
           onSet={(id) => {
             setSet(id);
-            setTrail([]);
+            setPlace('set');
           }}
         />
       );

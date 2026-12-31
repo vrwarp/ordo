@@ -1,5 +1,5 @@
 import { isLocalTransport } from '@ordo/client';
-import { canGoBack, goBackOr, previousAppHash } from '@ordo/client/historyLayers.ts';
+import { goBackOr, previousAppHash } from '@ordo/client/historyLayers.ts';
 import {
   arrangedSections,
   type Box,
@@ -554,10 +554,12 @@ export function EditorView({
       return;
     }
     const targetHash = routeHash(back);
-    if (app.decks && canGoBack()) {
+    const prev = previousAppHash();
+    const prevIsDecksHome = prev === '' || prev === '#/' || prev === '#/library';
+    if (app.decks && prevIsDecksHome) {
       e.preventDefault();
       goBackOr('#/');
-    } else if (previousAppHash() === targetHash) {
+    } else if (!app.decks && prev === targetHash) {
       e.preventDefault();
       goBackOr(targetHash);
     }
