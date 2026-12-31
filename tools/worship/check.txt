@@ -112,7 +112,7 @@ W10.g|c|VIEW-7|
 W11.1|n|PRAC-3|
 W11.2|c|PRAC-1|
 W11.3|n|PRAC-5|
-W11.4|c|PRAC-2|
+W11.4|c|PRAC-2|It was built, and taken out again
 W11.a|c|PRAC-1|
 W11.b|n|PRAC-1|The song's own order for practice was not said
 W11.c|n|PRAC-4|
