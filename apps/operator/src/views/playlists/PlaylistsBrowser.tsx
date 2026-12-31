@@ -1,6 +1,6 @@
 import { type Media, type Playlist, type Presentation, entriesOf, shownDeck } from '@ordo/domain';
 import type { Folder } from '@ordo/protocol';
-import { type DragEvent, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { SegmentedControl } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -13,6 +13,7 @@ import {
 } from '../../lib/playlistFolders.ts';
 import { itemTitle } from '../../lib/playlistItems.ts';
 import { computePlaylistReadiness, isPastServiceDate, sortPlaylistsUpcoming } from '../../lib/playlists.ts';
+import { computeMasonryColumnCount } from '../../lib/playlistTiles.ts';
 import { useLive } from '../../state/live.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
 import { estimatePlaylistCardHeight, extractPlaylistTiles, PlaylistCard } from './PlaylistCard.tsx';
@@ -21,6 +22,8 @@ type BrowserFilter = 'all' | 'upcoming' | 'issues';
 
 const OPEN_FOLDERS_KEY = 'ordo.playlists.openFolders';
 const DRAG_MIME = 'application/x-ordo-playlist-move';
+/** Horizontal padding on `.pl-browser-body` (`18px` left + `18px` right). */
+const BROWSER_BODY_PADDING_X = 36;
 
 function readOpenFolders(): ReadonlySet<string> {
   try {
@@ -43,20 +46,28 @@ function writeOpenFolders(ids: ReadonlySet<string>): void {
   }
 }
 
-function computeColumnCount(): number {
+function fallbackAvailableWidth(): number {
   const w = typeof window !== 'undefined' ? window.innerWidth : 1440;
-  if (w >= 1180) return 3;
-  if (w >= 760) return 2;
-  return 1;
+  return w - BROWSER_BODY_PADDING_X;
 }
 
-function useColumnCount(): number {
-  const [cols, setCols] = useState(computeColumnCount);
+function useColumnCount(bodyRef: React.RefObject<HTMLDivElement | null>): number {
+  const [cols, setCols] = useState(() => computeMasonryColumnCount(fallbackAvailableWidth()));
   useEffect(() => {
-    const onResize = () => setCols(computeColumnCount());
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
+    const el = bodyRef.current;
+    const measure = () => {
+      const avail = el ? el.clientWidth - BROWSER_BODY_PADDING_X : fallbackAvailableWidth();
+      setCols(computeMasonryColumnCount(avail));
+    };
+    measure();
+    if (el && typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [bodyRef]);
   return cols;
 }
 
@@ -105,7 +116,8 @@ export function PlaylistsBrowser({
   const [filter, setFilter] = useState<BrowserFilter>('all');
   const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(readOpenFolders);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const colCount = useColumnCount();
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const colCount = useColumnCount(bodyRef);
   const unsavedItems = useUnsaved((s) => s.items);
   const offlineChecks = useLive((s) => s.offlineChecks);
 
@@ -425,7 +437,7 @@ export function PlaylistsBrowser({
         </div>
       </div>
 
-      <div className="pl-browser-body">
+      <div ref={bodyRef} className="pl-browser-body">
         {notFoundId && (
           <div className="banner amber" style={{ marginBottom: 14 }}>
             This playlist no longer exists. Choose another below or create a new one.
