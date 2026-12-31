@@ -462,14 +462,20 @@ test('W12 Practice stays practice; W15.g a guest; W19 what the iPad says of itse
         };
       });
       const beat = jo.locator('.bpm');
-      await beat.click();
+      const flash = async (button: string) => {
+        await beat.click();
+        const sheet = jo.getByRole('dialog', { name: /^Tempo of/ });
+        await sheet.getByRole('button', { name: button }).click();
+        await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+      };
+      await flash('Flash the beat');
       await expect(beat).toHaveClass(/beat/);
       await shot(jo, 'W12.l');
-      await beat.click();
+      await flash('Stop flashing');
       await expect(beat).not.toHaveClass(/beat/);
-      await beat.click();
+      await flash('Flash the beat');
       expect(await jo.evaluate(() => (window as unknown as { sounds: number }).sounds)).toBe(0);
-      await beat.click();
+      await flash('Stop flashing');
     },
   );
   await step('W12.n W12.f', 'hidden words and a slower beat are over once the service runs', async () => {
