@@ -425,6 +425,20 @@ describe('asking the hub', () => {
     expect(entry('avenir')).toBeUndefined();
   });
 
+  it('shows a match on its way after a reload whose copy of the library still has the one removed before', async () => {
+    live(true);
+    // The copy is written a second after a change: removed, asked for again and reloaded within it.
+    for (const f of AVENIR) upsertLocal('fonts', f);
+    answer = () => [job({ family: 'Avenir', state: 'queued' })];
+    await readMatchJobs();
+    const stand = () =>
+      fontStand('Avenir', { fonts: fonts(), may: true, live: true, entry: entry('avenir') });
+    expect(stand()).toMatchObject({ k: 'matched' });
+    // The hub's own rows come after its jobs.
+    for (const f of AVENIR) removeLocal('fonts', f.id);
+    expect(stand()).toMatchObject({ k: 'adding', waiting: true });
+  });
+
   it('keeps its own request over a job in the list, and drops one the hub no longer has', async () => {
     answer = (method) => {
       if (method === 'POST') return [{ family: 'Avenir', state: 'queued', job: job() }];
