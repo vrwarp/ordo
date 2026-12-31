@@ -1,4 +1,5 @@
 import { isLocalTransport } from '@ordo/client';
+import { goBackOr, previousAppHash } from '@ordo/client/historyLayers.ts';
 import {
   arrangedSections,
   type Box,
@@ -143,7 +144,7 @@ import {
   storedLooksOpen,
 } from './page/editorUi.ts';
 import { focusSectionSoon, visibleInsertAt } from './page/insertFocus.ts';
-import type { Route } from '../../lib/route.ts';
+import { type Route, routeHash } from '../../lib/route.ts';
 import { leaveUnsaved } from './page/leaveUnsaved.ts';
 import { nudge, useEditorKeys } from './page/useEditorKeys.ts';
 
@@ -547,11 +548,21 @@ export function EditorView({
   const back: Route = from && !planGone ? from : { name: 'library', tab: 'presentations' };
   const onBackClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-    if (!ed.dirty || !p) return;
-    // Decks saves by itself: leaving saves what is left (useDeckSaving), unless this person may not save any more.
-    if (app.decks && !closed) return;
-    e.preventDefault();
-    void leaveUnsaved(p, { closed, readOnly, decks: app.decks, to: back });
+    if (ed.dirty && p && !(app.decks && !closed)) {
+      e.preventDefault();
+      void leaveUnsaved(p, { closed, readOnly, decks: app.decks, to: back });
+      return;
+    }
+    const targetHash = routeHash(back);
+    const prev = previousAppHash();
+    const prevIsDecksHome = prev === '' || prev === '#/' || prev === '#/library';
+    if (app.decks && prevIsDecksHome) {
+      e.preventDefault();
+      goBackOr('#/');
+    } else if (!app.decks && prev === targetHash) {
+      e.preventDefault();
+      goBackOr(targetHash);
+    }
   };
 
   if (ed.loadError && ed.id !== id)

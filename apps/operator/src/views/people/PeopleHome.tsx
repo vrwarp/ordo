@@ -1,3 +1,4 @@
+import { onBackLinkClick } from '../../lib/useHistoryLayer.ts';
 import { useSession } from '../../state/session.ts';
 import { AccessLogPage, PeoplePage, TeamsPage } from './index.ts';
 import './people.css';
@@ -18,7 +19,7 @@ export function PeopleHome({ tab }: { tab: PeopleTab }) {
       <div className="center">
         <div className="card col" style={{ maxWidth: 380 }}>
           <b>Only an admin can open this page</b>
-          <a className="btn" href="#/">
+          <a className="btn" href="#/" onClick={onBackLinkClick('#/')}>
             Back to decks
           </a>
         </div>

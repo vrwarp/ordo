@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { installDialogEscape, registerModal } from '../../components/dialogEscape.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { useViewportHeight } from '../../components/viewport.ts';
+import { useHistoryLayer } from '../../lib/useHistoryLayer.ts';
 
 /** A sheet from the bottom of the phone's editor. Its fields may take the keyboard: the words keep their selection. */
 export function PhoneSheet(props: { title: string; onClose: () => void; children: ReactNode }) {
@@ -11,6 +12,7 @@ export function PhoneSheet(props: { title: string; onClose: () => void; children
   const id = useId();
   useViewportHeight();
   useEffect(() => installDialogEscape(() => close.current()), []);
+  useHistoryLayer(true, () => close.current());
   useEffect(() => {
     const el = box.current;
     const off = registerModal(el ?? undefined, document);

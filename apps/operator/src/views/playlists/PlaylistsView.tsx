@@ -9,6 +9,7 @@ import { removeLocal, useLibrary } from '../../state/library.ts';
 import { discardPlaylistDraft } from '../../state/playlistOutbox.ts';
 import { currentRole } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
+import { goBackOr, previousAppHash } from '@ordo/client/historyLayers.ts';
 import { navigate } from '../../useRoute.ts';
 import { KEPT_30, saidTrashed } from '../../services/trash.ts';
 import { STANDALONE_BOOTH_NOTICE } from '../settings/GeneralPage.tsx';
@@ -71,7 +72,9 @@ export function PlaylistsView({ id, itemId }: { id?: string; itemId?: string }) 
       live={p.id === liveId}
       livePlaylistName={liveId ? playlists.find((x) => x.id === liveId)?.name : undefined}
       canOperate={role === 'operate' && profile === 'full'}
-      onBack={() => navigate({ name: 'playlists' })}
+      onBack={() =>
+        previousAppHash() === '#/playlists' ? goBackOr('#/playlists') : navigate({ name: 'playlists' })
+      }
       onDuplicate={() => void make.duplicate(p)}
       onDelete={() => void del(p)}
       onMove={folders.length ? () => filing.ask({ playlist: p }) : undefined}

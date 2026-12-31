@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useMediaLookup, useVisible } from '../hooks.ts';
 import { accessTo, mayEdit } from '../lib/access.ts';
 import { useShow } from '../services/show.ts';
+import { onBackLinkClick } from '../lib/useHistoryLayer.ts';
 import { useLibrary } from '../state/library.ts';
 import { openAtSlide } from '../views/editor/editorStore.ts';
 import { beginPractice, keepTimes, type PracticeResult, remembered, usePractice } from './practice.ts';
@@ -21,7 +22,7 @@ export function PracticePage({ id }: { id: string }) {
       <div className="center">
         <div className="col" style={{ gap: 12, alignItems: 'center' }}>
           <span>This deck is not here any more.</span>
-          <a className="btn" href="#/">
+          <a className="btn" href="#/" onClick={onBackLinkClick('#/')}>
             Back to decks
           </a>
         </div>
@@ -86,7 +87,7 @@ function Ready({ deck }: { deck: Presentation }) {
           <button type="submit" className="primary" disabled={busy}>
             Start
           </button>
-          <a className="btn" href={editHash(deck.id)}>
+          <a className="btn" href={editHash(deck.id)} onClick={onBackLinkClick(editHash(deck.id))}>
             Back to the deck
           </a>
         </div>
@@ -142,7 +143,7 @@ function Result({ deck, result }: { deck: Presentation; result: PracticeResult }
           >
             Practice again
           </button>
-          <a className="btn" href={editHash(deck.id)}>
+          <a className="btn" href={editHash(deck.id)} onClick={onBackLinkClick(editHash(deck.id))}>
             Back to the deck
           </a>
           {editable && rows.length > 0 && (

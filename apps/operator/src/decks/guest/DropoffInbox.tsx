@@ -1,6 +1,7 @@
 import { api } from '@ordo/client';
 import type { Presentation } from '@ordo/domain';
 import { useCallback, useEffect, useState } from 'react';
+import { useHistoryLayer } from '../../lib/useHistoryLayer.ts';
 import { upsertLocal } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { dropoffUrl, editHash } from '../route.ts';
@@ -44,6 +45,7 @@ export function DropoffInbox({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   /** The submission whose slides are shown in place of the inbox. */
   const [looking, setLooking] = useState<string>();
+  useHistoryLayer(!!looking, () => setLooking(undefined));
 
   const load = useCallback(async () => {
     try {

@@ -1,4 +1,5 @@
 import { DEMO, ensureDemoHub } from '@ordo/client';
+import { installHistoryTracker } from '@ordo/client/historyLayers.ts';
 import { createRoot } from 'react-dom/client';
 import { applyLayout } from '../lib/layout.ts';
 import { DECKS_WORKER } from '../services/showPage.ts';
@@ -23,6 +24,7 @@ const PairPresentPage = lazy(() =>
 
 /** Decks' entry (design/31 W1): the second front door of this source tree, beside src/main.tsx (Booth). */
 installGlobalErrorLog();
+installHistoryTracker();
 startApp('decks');
 // Decks is light or dark as the computer is set; Booth stays dark (look.css).
 document.documentElement.classList.add('decks-look');

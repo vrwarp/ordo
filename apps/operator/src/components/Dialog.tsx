@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCurrentLayout } from '../lib/layout.ts';
+import { useHistoryLayer } from '../lib/useHistoryLayer.ts';
 import { useViewportHeight } from './viewport.ts';
 import { installDialogEscape, openerFor, registerModal, registerSheet } from './dialogEscape.ts';
 import { Icon } from './Icons.tsx';
@@ -28,6 +29,7 @@ export function Dialog(props: {
   close.current = onClose;
   const closable = !!onClose;
   useEffect(() => (closable ? installDialogEscape(() => close.current?.()) : undefined), [closable]);
+  useHistoryLayer(closable, () => close.current?.());
   // Modal: no live key acts while it is open (dialogEscape.ts `modalOpen`), and a key pressed inside it is its
   // own (`data-keys="off"`): Space on its focused OK presses OK, never Next. Focus moves into it unless a
   // control of its own took it (autoFocus), so Space can never press the button that opened it, and stays in

@@ -5,6 +5,7 @@ import { Icon } from '../components/Icons.tsx';
 import { useMediaLookup } from '../hooks.ts';
 import { drawSlide, shownSlides } from '../services/slidePictures.ts';
 import { useLibrary } from '../state/library.ts';
+import { onBackLinkClick } from '../lib/useHistoryLayer.ts';
 import { errorText } from '../state/toasts.ts';
 import { editHash } from './route.ts';
 
@@ -80,7 +81,7 @@ function Pages({ deck: now }: { deck: Presentation }) {
     <div className={`print ${withNotes ? 'with-notes' : ''}`}>
       <style>{`@page { margin: 0; size: ${layout === 'slides' ? '13.333in 7.5in' : 'portrait'}; }`}</style>
       <div className="print-bar">
-        <a href={editHash(deck.id)}>
+        <a href={editHash(deck.id)} onClick={onBackLinkClick(editHash(deck.id))}>
           <Icon name="chevronLeft" size={13} /> Back to deck
         </a>
         <div className="print-layouts" role="radiogroup" aria-label="What to print">

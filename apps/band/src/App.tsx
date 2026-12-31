@@ -1,4 +1,5 @@
 import { DEMO } from '@ordo/client';
+import { installHistoryTracker, pushHistoryLayer } from '@ordo/client/historyLayers.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChartPage, forgetPlace, picked, lastPlace, type Open } from './Chart.tsx';
 import {
@@ -43,10 +44,11 @@ export function App() {
   const [said, setSaid] = useState<string>();
   const opened = useRef(open);
   opened.current = open;
+  const go: Go = setPlace;
+  const back = useCallback(() => setPlace('set'), []);
   const onOpen = useCallback((o: Open) => setOpen(o), []);
-  const toSet = useCallback(() => {
+  const closeChart = useCallback(() => {
     forgetPlace();
-    setPlace('set');
     setOpen(undefined);
     const { live, led } = band.now;
     // Somebody leads this set beside what the booth runs: it stays the one to go on with.
@@ -54,6 +56,26 @@ export function App() {
     // The set of whoever plays now, also after somebody looked at another one.
     else if (live.from === 'service') setSet(undefined);
   }, []);
+  const toSet = useCallback(() => {
+    closeChart();
+    setPlace('set');
+  }, [closeChart]);
+
+  // Keep browser history in sync with sub-pages and open charts so native Back
+  // unwinds Sheet -> Chart -> sub-page -> Set without leaving the Band app.
+  useEffect(() => {
+    installHistoryTracker();
+  }, []);
+  const inSubPage = place !== 'set';
+  useEffect(() => {
+    if (!inSubPage) return;
+    return pushHistoryLayer(() => setPlace('set'));
+  }, [inSubPage]);
+  const chartOpen = !!open;
+  useEffect(() => {
+    if (!chartOpen) return;
+    return pushHistoryLayer(() => closeChart());
+  }, [chartOpen, closeChart]);
 
   useEffect(() => {
     const read = () => {
@@ -106,12 +128,11 @@ export function App() {
       </>
     );
   if (toAsk()) return <First />;
-  const back = () => setPlace('set');
   switch (place) {
     case 'ready':
       return <Ready plan={plan} onBack={back} />;
     case 'more':
-      return <More plan={plan} go={setPlace} onBack={back} />;
+      return <More plan={plan} go={go} onBack={back} />;
     case 'mine':
       return <Mine onBack={back} />;
     case 'find':
@@ -123,7 +144,7 @@ export function App() {
           onBack={back}
           onSet={(id) => {
             setSet(id);
-            back();
+            setPlace('set');
           }}
         />
       );
@@ -148,13 +169,13 @@ export function App() {
         <h2>There is no set to come</h2>
         <p>As soon as somebody plans the next one, it is here by itself.</p>
         <div className="row">
-          <button type="button" className="bt" onClick={() => setPlace('sets')}>
+          <button type="button" className="bt" onClick={() => go('sets')}>
             Other sets
           </button>
-          <button type="button" className="bt" onClick={() => setPlace('find')}>
+          <button type="button" className="bt" onClick={() => go('find')}>
             Find any song
           </button>
-          <button type="button" className="bt" onClick={() => setPlace('more')}>
+          <button type="button" className="bt" onClick={() => go('more')}>
             More
           </button>
         </div>
@@ -170,7 +191,7 @@ export function App() {
           picked(o);
           onOpen(o);
         }}
-        go={setPlace}
+        go={go}
       />
     </>
   );

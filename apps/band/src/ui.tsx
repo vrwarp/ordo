@@ -1,12 +1,16 @@
+import { pushHistoryLayer } from '@ordo/client/historyLayers.ts';
 import { type ReactNode, useEffect, useRef } from 'react';
 
-/** What lies over the page: a sheet with a heading; a touch beside it, or Escape, closes it. */
+/** What lies over the page: a sheet with a heading; a touch beside it, Escape, or Back closes it. */
 export function Sheet(p: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const close = useRef(p.onClose);
+  close.current = p.onClose;
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
   }, []);
+  useEffect(() => pushHistoryLayer(() => close.current()), []);
   return (
     <dialog
       ref={ref}

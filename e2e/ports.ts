@@ -648,6 +648,13 @@ export const PORT_TABLE = {
     spec: 'ipad/present.spec.ts',
     what: 'one hub per tablet project (webkit-ipad, webkit-ipad-portrait, chromium-tablet)',
   },
+  'back-fidelity': { offset: 968, count: 1, spec: 'back-fidelity.spec.ts', what: 'hub' },
+  'phone-back-fidelity': {
+    offset: 979,
+    count: 2,
+    spec: 'phone/back-fidelity.spec.ts',
+    what: 'one hub per phone project slot',
+  },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

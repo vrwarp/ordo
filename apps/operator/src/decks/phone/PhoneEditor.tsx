@@ -3,6 +3,7 @@ import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from '
 import { useAppMode } from '../../components/appMode.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { useLiveIds, useResetScroll } from '../../hooks.ts';
+import { onBackLinkClick, useHistoryLayer } from '../../lib/useHistoryLayer.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { toast } from '../../state/toasts.ts';
 import { ClosedBar, NotYoursBar } from '../../views/editor/ClosedBar.tsx';
@@ -54,6 +55,19 @@ export default function PhoneEditor({ id }: { id: string }) {
   const open = part && parts.find((x) => x.key === part.key);
   const kind = open?.kind;
   const asText = kind === 'text' || kind === 'cell';
+  const backFromBoxes = () => {
+    setBoxes(false);
+    selectObject(undefined);
+  };
+  const backFromPart = () => {
+    setInitialTap(undefined);
+    setPart(undefined);
+    selectObject(undefined);
+  };
+  // Push history layers in drill-down order (Boxes -> Words/Photo) so native Back
+  // returns one step along the user's path instead of jumping back to Decks home.
+  useHistoryLayer(!!p && !!slide && opened && boxes, backFromBoxes);
+  useHistoryLayer(!!p && !!slide && opened && !!open, backFromPart);
 
   if (!p || !slide || !opened)
     return (
@@ -72,11 +86,6 @@ export default function PhoneEditor({ id }: { id: string }) {
     setInitialTap(tap);
     setPart(x);
   };
-  const back = () => {
-    setInitialTap(undefined);
-    setPart(undefined);
-    selectObject(undefined);
-  };
   return (
     <div className="ph-ed" data-phone-editor={open ? kind : boxes ? 'boxes' : 'slides'}>
       {open && asText ? (
@@ -87,10 +96,10 @@ export default function PhoneEditor({ id }: { id: string }) {
           part={open}
           closed={!!closed}
           initialTap={initialTap}
-          onBack={back}
+          onBack={backFromPart}
         />
       ) : open ? (
-        <PhonePhoto key={open.id} slide={slide} part={open} closed={!!closed} onBack={back} />
+        <PhonePhoto key={open.id} slide={slide} part={open} closed={!!closed} onBack={backFromPart} />
       ) : boxes ? (
         <Suspense>
           <PhoneBoxes
@@ -99,10 +108,7 @@ export default function PhoneEditor({ id }: { id: string }) {
             slide={slide}
             closed={!!closed}
             onOpen={pick}
-            onBack={() => {
-              setBoxes(false);
-              selectObject(undefined);
-            }}
+            onBack={backFromBoxes}
           />
         </Suspense>
       ) : (
@@ -128,7 +134,9 @@ const Back = ({ onDirty }: { onDirty?: () => void }) => (
       if (onDirty) {
         e.preventDefault();
         onDirty();
+        return;
       }
+      onBackLinkClick('#/')(e);
     }}
   >
     <Icon name="chevronLeft" size={24} />
