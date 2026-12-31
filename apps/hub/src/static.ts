@@ -62,10 +62,19 @@ const CAST_RECEIVER = 'https://www.gstatic.com/cast/sdk/libs/';
 const CAST_SENDER =
   'www.gstatic.com/cv/js/sender/ www.gstatic.com/eureka/clank/ www.gstatic.com/cast/sdk/libs/sender/';
 
+/**
+ * Google Drive's picker (design/48): the loader and the folder its parts come from, not the host, which serves far more.
+ * The picker itself is a page of Google's in a frame, and a chosen file is fetched from Drive's files and nowhere else.
+ */
+const DRIVE_SCRIPTS =
+  'https://apis.google.com/js/ https://apis.google.com/_/scs/ https://accounts.google.com/gsi/client';
+const DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files/';
+const DRIVE_FRAME = 'https://docs.google.com';
+
 /** Security headers per design/21, by the app being served. */
 export function securityHeaders(
   app: AppName | 'api',
-  opts: { https: boolean; host: string; cast?: boolean },
+  opts: { https: boolean; host: string; cast?: boolean; drive?: boolean },
 ): Record<string, string> {
   const h: Record<string, string> = {
     'Origin-Agent-Cluster': '?1',
@@ -100,6 +109,16 @@ export function securityHeaders(
     "frame-ancestors 'none'",
   ].join('; ');
   h['X-Frame-Options'] = 'DENY';
+  if (opts.drive && (app === 'decks' || app === 'operator')) {
+    h['Content-Security-Policy'] = h['Content-Security-Policy']!.replace(
+      "script-src 'self'",
+      `script-src 'self' ${DRIVE_SCRIPTS}`,
+    )
+      .replace("connect-src 'self'", `connect-src 'self' ${DRIVE_FILES}`)
+      .replace("object-src 'none'", `frame-src 'self' ${DRIVE_FRAME}; object-src 'none'`);
+    // Google checks which site the picker's key is used on. It is told the site's address, never the page's.
+    h['Referrer-Policy'] = 'strict-origin-when-cross-origin';
+  }
   if (app === 'cast') {
     // Google's receiver library, which may not be served from anywhere else, and its socket to the TV it runs on.
     h['Content-Security-Policy'] = h['Content-Security-Policy']!.replace(

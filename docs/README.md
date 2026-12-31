@@ -98,6 +98,7 @@ an ADR.
 | [design/44-the-bands-page.md](design/44-the-bands-page.md)                                             | Built. The musicians' page: its address, who may do what, what it keeps, and how the band stays together with and without the hub                                                                                                                         |
 | [design/45-song-charts.md](design/45-song-charts.md)                                                   | Built. Songs with chords: where they are kept, how they follow the words, keys, PDFs, and the files ordo reads                                                                                                                                            |
 | [design/46-google-cast.md](design/46-google-cast.md)                                                   | Built; not for a service yet. A deck on a TV from Decks over Google Cast: the TV draws the slides within 96 MB, the videos as files, one pass for one show                                                                                                |
+| [design/48-google-drive.md](design/48-google-drive.md)                                                 | Built; not yet tried with a real Google account. Files from Google Drive in Decks and Booth: Google’s own picker, one file at a time, and large Google Slides decks by way of the hub                                                                     |
 
 ## Glossary
 

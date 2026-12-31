@@ -3,6 +3,7 @@ import type { HubCapabilities, Job } from '@ordo/protocol';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { JobProgress } from '../../components/JobProgress.tsx';
+import { DriveButton } from '../../components/DriveButton.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { useLivePlaylistId } from '../../hooks.ts';
 import { loadHubCaps, useHubCaps } from '../../lib/hubCaps.ts';
@@ -539,6 +540,13 @@ export function ImportTab() {
                     touchLabel={
                       caps && !caps.pdf ? 'Choose PowerPoint files' : 'Choose PowerPoint or PDF files'
                     }
+                    onFiles={(f) => void documents(f)}
+                  />
+                  {/* Nothing of Google's is loaded into the page that runs a service. */}
+                  <DriveButton
+                    several
+                    pdf={caps?.pdf !== false}
+                    off={live ? 'After the service that is running.' : undefined}
                     onFiles={(f) => void documents(f)}
                   />
                 </div>

@@ -302,6 +302,7 @@ export async function createHttpApp(opts: {
       https: req.protocol === 'https',
       host,
       cast: !!cfg.castAppId,
+      drive: !!cfg.drive,
     });
     for (const [k, v] of Object.entries(sec)) reply.header(k, v);
     checkCaller(req);
