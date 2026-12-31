@@ -23,6 +23,8 @@ const LABELS: Record<Exclude<LiveCommand['k'], 'clear'>, string> = {
   'audio.ended': 'End audio',
   'music.next': 'Next song',
   'music.play': 'Play music',
+  'trigger.run': 'Run trigger',
+  'lights.step': 'Move the lights',
   'timer.start': A.timerStart,
   'timer.stop': A.timerStop,
   'timer.reset': A.timerReset,

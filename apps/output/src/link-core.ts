@@ -8,6 +8,7 @@ import {
   type Look,
   type Media,
   type Presentation,
+  shownLookId,
   type Slide,
   drawnMediaIds,
   PICTURE_MEDIA_PREFIX,
@@ -160,6 +161,7 @@ export class LinkCore {
   private lookSig = '';
   /** The running service's looks that `look` was taken from. */
   private lookFrom: Look[] | undefined;
+  private stageLook: string | undefined;
   private cachedState?: LiveState;
   private compositor: 'webgpu' | '2d' | 'none' = 'none';
   /** The GO count traced while pictures are off (PictureLink counts them while on). */
@@ -790,12 +792,7 @@ export class LinkCore {
 
   applyConfig(cfg: OutputConfigRes): void {
     this.config = cfg;
-    const state = this.state();
-    this.look = clampLook(
-      resolveLook(cfg.output.lookId, [serviceLooks(state), cfg.looks, DEFAULT_LOOKS], LOOK_MAIN),
-    );
-    this.lookFrom = state.resolved?.looks;
-    this.lookSig = lookSignature(this.look, this.width, this.height);
+    this.takeLook(cfg);
     this.post({ t: 'title', text: `ordo · ${cfg.output.name}` });
     this.post({ t: 'audio', cmd: { k: 'config', master: !!cfg.output.audioMaster, settings: cfg.audio } });
     this.ensureFiles();
@@ -977,20 +974,21 @@ export class LinkCore {
     else this.link.hub.send({ t: 'live.resync' });
   }
 
+  private takeLook(cfg: OutputConfigRes): void {
+    const s = this.state();
+    const id = shownLookId(cfg.output, s, cfg.looks);
+    this.look = clampLook(resolveLook(id, [serviceLooks(s), cfg.looks, DEFAULT_LOOKS], LOOK_MAIN));
+    this.lookFrom = s.resolved?.looks;
+    this.stageLook = s.stageLook;
+    this.lookSig = lookSignature(this.look, this.width, this.height);
+  }
+
   private onState(): void {
     const s = this.state();
     // A service keeps the looks it began with, or was given since (design/39 §6); End service brings back the settings'.
-    if (this.config && s.resolved?.looks !== this.lookFrom) {
-      this.lookFrom = s.resolved?.looks;
-      this.look = clampLook(
-        resolveLook(
-          this.config.output.lookId,
-          [serviceLooks(s), this.config.looks, DEFAULT_LOOKS],
-          LOOK_MAIN,
-        ),
-      );
-      this.lookSig = lookSignature(this.look, this.width, this.height);
-    }
+    // A stage screen follows the section (design/47 §7).
+    if (this.config && (s.resolved?.looks !== this.lookFrom || s.stageLook !== this.stageLook))
+      this.takeLook(this.config);
     // A new service (or End service) lifts the quarantine: the operator may have fixed the slide.
     const service = `${s.mode}|${s.resolved?.manifestId ?? ''}`;
     if (service !== this.quarantineService) {

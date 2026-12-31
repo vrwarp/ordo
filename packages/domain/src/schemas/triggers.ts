@@ -55,6 +55,8 @@ export const ServicePart = z.object({
   stageLookId: Id.optional(),
   minutes: z.number().int().min(1).max(600).optional(),
   musicId: Id.optional(),
+  /** What of a ProPresenter import it stands for (`knownUnits`), so that the next one does not ask again. */
+  imported: z.array(z.string().max(500)).max(200).optional(),
 });
 export type ServicePart = z.infer<typeof ServicePart>;
 /** The settings document `serviceParts`. */

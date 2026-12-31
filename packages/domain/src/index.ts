@@ -66,3 +66,5 @@ export * from './bandName.ts';
 export * from './bandRoom.ts';
 export * from './bandDocs.ts';
 export * from './triggers.ts';
+export * from './stageLook.ts';
+export * from './importSections.ts';

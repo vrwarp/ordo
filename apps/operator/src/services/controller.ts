@@ -546,6 +546,14 @@ export class Controller {
   timerStop(timerId: string): void {
     this.call('timerStop', timerId);
   }
+  /** Everything a section, an item or a trigger row does as it begins, again. */
+  runTrigger(itemId: string): void {
+    this.call('runTrigger', itemId);
+  }
+  /** The lights one scene on or back; 0: they are where they should be. */
+  stepLights(by: -1 | 0 | 1): void {
+    this.call('stepLights', by);
+  }
   /** The next song of the loop's music, or its music again after it was faded out (design/41). */
   music(what: 'next' | 'play'): void {
     this.call('music', what);

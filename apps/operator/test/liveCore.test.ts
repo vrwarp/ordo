@@ -17,7 +17,7 @@ import {
   type LiveCoreDeps,
   type LiveNotice,
 } from '../src/lib/liveCore.ts';
-import { midiCuesOnChange } from '../src/lib/midiOut.ts';
+import { TriggerLights } from '../src/lib/midiOut.ts';
 
 function resolved(id = 'pl', name = 'Sunday'): ResolvedPlaylist {
   const a = songFromParsed(parseLyrics('Verse 1\na\nb\n\nChorus\nc\nd'), { linesPerSlide: 1 });
@@ -129,6 +129,36 @@ function harness(seed?: LiveState, extra: Partial<LiveCoreDeps> = {}) {
 
 function liveHub(): LiveState {
   return reduce(initialState(), { k: 'goLive', resolved: resolved() });
+}
+/** A service of three items with a slide each, and each with a light of its own: 60, 61 and 62. */
+function liveHubWithLights(): LiveState {
+  const r = resolved();
+  const [p] = Object.values(r.presentations);
+  const slide = p!.sections[0]!.slides[0]!;
+  const one = { ...p!, sections: [{ ...p!.sections[0]!, slides: [slide] }], arrangements: [] };
+  const of = [0, 1, 2];
+  return reduce(initialState(), {
+    k: 'goLive',
+    resolved: {
+      ...r,
+      presentations: { [one.id]: one },
+      midiPresets: of.map((i) => ({
+        id: `m${i}`,
+        name: `Light ${i}`,
+        step: 'next' as const,
+        cues: [{ id: `m${i}`, type: 'noteOn' as const, channel: 1, number: 60 + i, value: 127 }],
+      })),
+      playlist: {
+        ...r.playlist,
+        items: of.map((i) => ({
+          id: `i${i}`,
+          kind: 'presentation' as const,
+          presentationId: one.id,
+          trigger: [{ do: 'lights' as const, presetId: `m${i}` }],
+        })),
+      },
+    },
+  });
 }
 
 describe('LiveCore hub mode', () => {
@@ -890,15 +920,8 @@ describe('LiveCore after a hand-back, then a silent hub (run 76, design/17)', ()
     const h = harness();
     const views: LiveState[] = [];
     const sample = () => views.push(h.core.view);
-    // A live service whose cues carry MIDI show-control cues, at cue 0 on the hub (seq 2).
-    const withMidi = (s: LiveState): LiveState => ({
-      ...s,
-      cues: s.cues.map((c, i) => ({
-        ...c,
-        midiCues: [{ id: `m${i}`, type: 'noteOn' as const, channel: 1, number: 60 + i, value: 127 }],
-      })),
-    });
-    const hub0 = reduce(withMidi(liveHub()), { k: 'next', at: 10 });
+    // A live service whose items have lights, at cue 0 on the hub (seq 2).
+    const hub0 = reduce(liveHubWithLights(), { k: 'next', at: 10 });
     expect(hub0.live).toBe(0);
     h.core.onStatus(true);
     h.core.onState(hub0);
@@ -968,24 +991,14 @@ describe('LiveCore after a hand-back, then a silent hub (run 76, design/17)', ()
       const after = views.slice(from);
       expect(after.map((v) => v.live).every((l) => l !== undefined && l >= 1)).toBe(true);
       for (let i = 1; i < after.length; i++) expect(after[i]!.seq).toBeGreaterThanOrEqual(after[i - 1]!.seq);
-      // MIDI out (services/surfaces.ts) fed the same views: cue 1's and cue 2's cues once each, never cue 0's again.
+      // MIDI out (services/surfaces.ts) fed the same views: cue 1's and cue 2's lights once each, never cue 0's again.
+      const lights = new TriggerLights();
       const sent: number[] = [];
       for (let i = 1; i < views.length; i++)
-        for (const c of midiCuesOnChange(views[i - 1]!, views[i]!)) sent.push(c.cue.number);
+        for (const c of lights.onChange(views[i - 1]!, views[i]!)) sent.push(c.cue.number);
       expect(sent).toEqual([61, 62]);
     });
   }
-
-  it('MIDI out would send cue 0 again if a view stepped back (why the view must not)', () => {
-    const { views } = run76(false);
-    const at1 = views.find((v) => v.live === 1)!;
-    const at2 = views.find((v) => v.live === 2)!;
-    const back = { ...at1, live: 0 };
-    const sent = [at1, back, at2]
-      .slice(1)
-      .flatMap((v, i) => midiCuesOnChange([at1, back, at2][i]!, v).map((c) => c.cue.number));
-    expect(sent).toEqual([60, 62]);
-  });
 });
 
 describe('a show (design/31): one deck presented from this computer', () => {

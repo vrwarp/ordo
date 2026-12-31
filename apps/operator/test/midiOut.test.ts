@@ -1,97 +1,86 @@
-import type { Cue, LiveState, ResolvedMidiCue } from '@ordo/domain';
+import {
+  type LiveEvent,
+  type LiveState,
+  type MidiPreset,
+  type PlaylistItem,
+  resolvePlaylist,
+} from '@ordo/domain';
+import { initialState, reduce } from '@ordo/live-state';
 import { describe, expect, it } from 'vitest';
-import { midiCuesOnChange, midiDestinationKey } from '../src/lib/midiOut.ts';
+import { isLiveStep, midiDestinationKey, sendsLights, TriggerLights } from '../src/lib/midiOut.ts';
 
-function cue(partial: Partial<Cue> & { index: number; itemId: string }): Cue {
+const note = (number: number, value = 127) => ({
+  id: `n${number}`,
+  channel: 1,
+  type: 'noteOn' as const,
+  number,
+  value,
+});
+const presets: MidiPreset[] = [
+  { id: 'next', name: 'Next scene', step: 'next', cues: [note(72)] },
+  { id: 'back', name: 'Previous scene', step: 'prev', cues: [note(71)] },
+  { id: 'blue', name: 'Blue', cues: [note(48, 1), note(49, 1)] },
+  { id: 'gold', name: 'Gold', cues: [note(48, 2)] },
+];
+const lights = (...ids: string[]) => ids.map((presetId) => ({ do: 'lights' as const, presetId }));
+const deck = {
+  id: 'D',
+  rev: 1,
+  title: 'Deck',
+  kind: 'slides',
+  meta: { tags: [] },
+  sections: [{ id: 's', label: 'A', slides: ['1', '2'].map((id) => ({ id, objects: [] })) }],
+  arrangements: [],
+};
+const item = (id: string, ...ids: string[]) => ({
+  id,
+  kind: 'presentation',
+  presentationId: 'D',
+  ...(ids.length ? { trigger: lights(...ids) } : {}),
+});
+const header = (id: string, ...ids: string[]) => ({ id, kind: 'header', title: id, actions: lights(...ids) });
+
+let at = 0;
+/** A service and the window that sends its lights: `sent` are the numbers of the notes. */
+function booth(...items: object[]) {
+  const resolved = resolvePlaylist(
+    {
+      playlist: { id: 'P', name: 'P', items: items as PlaylistItem[] },
+      presentation: () => deck,
+      media: () => undefined,
+      fonts: () => [],
+      looks: [],
+      midiPresets: presets,
+      general: { churchName: '', ccliLicense: '', timeZone: 'UTC' } as never,
+    },
+    'P',
+    { digest: (p) => p.join('|') },
+  );
+  const out = new TriggerLights();
+  let s: LiveState = initialState();
+  const show = (next: LiveState, catchUp = false) => {
+    const got = out.onChange(s, next, catchUp);
+    s = next;
+    return got.map((d) => d.cue.number);
+  };
+  const after = (from: LiveState, ...events: LiveEvent[]) => events.reduce(reduce, from);
+  const go = (cueIndex: number): LiveEvent => ({ k: 'go', cueIndex, at: ++at }) as LiveEvent;
   return {
-    itemIndex: 0,
-    kind: 'slide',
-    label: `Slide ${partial.index + 1}`,
-    ...partial,
+    out,
+    show,
+    after,
+    go,
+    state: () => s,
+    do: (...events: LiveEvent[]) => show(after(s, ...events)),
+    start: () => show(after(s, { k: 'goLive', resolved, at: ++at } as LiveEvent)),
+    names: (...events: LiveEvent[]) => out.onChange(s, after(s, ...events)).map((d) => d.source),
   };
 }
 
-function liveState(cues: Cue[], live: number | undefined, mode: LiveState['mode'] = 'live'): LiveState {
-  return {
-    mode,
-    cues,
-    live,
-    resolved: {
-      playlist: { id: 'pl-1', name: 'Sunday', items: [], updatedAt: '2026-01-01T00:00:00Z' },
-      presentations: {},
-      media: {
-        'bg-blue': {
-          id: 'bg-blue',
-          kind: 'image',
-          name: 'Blue Clouds',
-          hash: 'h1',
-          mime: 'image/jpeg',
-          bytes: 100,
-          createdAt: '2026-01-01T00:00:00Z',
-        },
-        'bg-gold': {
-          id: 'bg-gold',
-          kind: 'image',
-          name: 'Gold Rays',
-          hash: 'h2',
-          mime: 'image/jpeg',
-          bytes: 100,
-          createdAt: '2026-01-01T00:00:00Z',
-        },
-      },
-      looks: {},
-      themes: {},
-      timers: {},
-      messages: {},
-    },
-  } as unknown as LiveState;
-}
-
-const pb1Cue1: ResolvedMidiCue = {
-  id: 'c1',
-  channel: 1,
-  type: 'noteOn',
-  number: 48,
-  value: 1,
-  presetName: 'Lights: Full',
-};
-const pb1Cue3: ResolvedMidiCue = {
-  id: 'c3',
-  channel: 1,
-  type: 'noteOn',
-  number: 48,
-  value: 3,
-  presetName: 'Chorus Lift',
-};
-const pb1Cue4: ResolvedMidiCue = {
-  id: 'c4',
-  channel: 1,
-  type: 'noteOn',
-  number: 48,
-  value: 4,
-  presetName: 'Bridge Hit',
-};
-const pb2Blue: ResolvedMidiCue = {
-  id: 'c5',
-  channel: 1,
-  type: 'noteOn',
-  number: 49,
-  value: 2,
-  presetName: 'Wash: Blue',
-};
-const pb2Gold: ResolvedMidiCue = {
-  id: 'c6',
-  channel: 1,
-  type: 'noteOn',
-  number: 49,
-  value: 3,
-  presetName: 'Wash: Gold',
-};
-
 describe('midiDestinationKey', () => {
   it('groups note/cc by device, channel, type, and number', () => {
-    expect(midiDestinationKey(pb1Cue1)).toBe('|1|noteOn|48');
-    expect(midiDestinationKey(pb2Blue)).toBe('|1|noteOn|49');
+    expect(midiDestinationKey(note(48, 1))).toBe('|1|noteOn|48');
+    expect(midiDestinationKey(note(49, 1))).toBe('|1|noteOn|49');
   });
 
   it('groups programChange by device and channel regardless of program number', () => {
@@ -104,139 +93,93 @@ describe('midiDestinationKey', () => {
   });
 });
 
-describe('midiCuesOnChange', () => {
-  it('suppresses MIDI on fromSnapshot, initial hydration, Clear Slide, and unchanged live cue', () => {
-    const cues = [
-      cue({ index: 0, itemId: 'song-1', arrangementPos: 0, itemMidi: [pb1Cue1], midiCues: [pb1Cue4] }),
-    ];
-    const idle = liveState([], undefined, 'idle');
-    const s0 = liveState(cues, 0);
-    const cleared = liveState(cues, undefined);
+describe('midiCuesOnChange', () => {});
 
-    expect(midiCuesOnChange(cleared, s0, { fromSnapshot: true })).toEqual([]);
-    expect(midiCuesOnChange(idle, s0)).toEqual([]);
-    expect(midiCuesOnChange(s0, cleared)).toEqual([]);
-    expect(midiCuesOnChange(s0, s0)).toEqual([]);
+describe('the lights of triggers', () => {
+  it('go once as something begins, and only what says how they are when it begins again', () => {
+    const b = booth(item('a'), header('W', 'next'), item('b', 'blue'), header('S', 'next'), item('c'));
+    b.start();
+    expect(b.do(b.go(0))).toEqual([]);
+    expect(b.do(b.go(2))).toEqual([72, 48, 49]);
+    expect(b.do(b.go(3))).toEqual([]);
+    expect(b.do(b.go(4))).toEqual([72]);
+    expect(b.do(b.go(2))).toEqual([48, 49]);
+    expect(b.do(b.go(4))).toEqual([]);
+    expect(b.do({ k: 'trigger.run', itemId: 'W', at: 1 })).toEqual([72]);
   });
 
-  it('fires Background -> Item -> Section -> Slide on entering a song when destinations do not collide', () => {
-    const cues = [
-      cue({
-        index: 0,
-        itemId: 'song-1',
-        arrangementPos: 0,
-        sectionLabel: 'Verse 1',
-        backgroundMediaId: 'bg-blue',
-        backgroundMidi: [pb2Blue],
-        itemMidi: [pb1Cue1],
-      }),
-      cue({
-        index: 1,
-        itemId: 'song-1',
-        arrangementPos: 0,
-        sectionLabel: 'Verse 1',
-        backgroundMediaId: 'bg-blue',
-        backgroundMidi: [pb2Blue],
-        itemMidi: [pb1Cue1],
-        midiCues: [pb1Cue4],
-      }),
-    ];
-
-    const start = liveState(cues, undefined);
-    const s0 = liveState(cues, 0);
-    const s1 = liveState(cues, 1);
-
-    const onEnter = midiCuesOnChange(start, s0);
-    expect(onEnter.map((d) => [d.source, d.cue.number, d.cue.value])).toEqual([
-      ['Background: Blue Clouds · Wash: Blue', 49, 2],
-      ['Item: Slide 1 · Lights: Full', 48, 1],
-    ]);
-
-    // Same item, same section, same background -> only slide cue fires
-    const onNextSlide = midiCuesOnChange(s0, s1);
-    expect(onNextSlide.map((d) => [d.source, d.cue.number, d.cue.value])).toEqual([
-      ['Slide: Slide 2 · Bridge Hit', 48, 4],
-    ]);
+  it('a GO that is taken back and shown again, or that the hub counts later, is sent once', () => {
+    const b = booth(item('a'), header('W', 'next'), item('b'), header('S', 'gold'), item('c'));
+    b.start();
+    b.do(b.go(0));
+    const was = b.state();
+    const mine = b.after(was, b.go(2));
+    expect(b.show(mine)).toEqual([72]);
+    expect(b.show(was)).toEqual([]);
+    expect(b.show(mine)).toEqual([]);
+    // Somebody else's came first, so that mine is the second run and not the first.
+    b.show(was);
+    const other = b.after(was, { k: 'trigger.run', itemId: 'S', at: 1 });
+    expect(b.show(other)).toEqual([48]);
+    expect(b.show(b.after(other, b.go(2)))).toEqual([]);
   });
 
-  it('re-fires section lighting on repeated section occurrences (different arrangementPos)', () => {
-    const cues = [
-      cue({ index: 0, itemId: 'song-1', arrangementPos: 0, sectionLabel: 'Chorus', sectionMidi: [pb1Cue3] }),
-      cue({ index: 1, itemId: 'song-1', arrangementPos: 1, sectionLabel: 'Verse 2' }),
-      cue({ index: 2, itemId: 'song-1', arrangementPos: 2, sectionLabel: 'Chorus', sectionMidi: [pb1Cue3] }),
-    ];
-
-    expect(midiCuesOnChange(liveState(cues, 0), liveState(cues, 1))).toEqual([]);
-    const onSecondChorus = midiCuesOnChange(liveState(cues, 1), liveState(cues, 2));
-    expect(onSecondChorus).toHaveLength(1);
-    expect(onSecondChorus[0]!.source).toBe('Section: Chorus · Chorus Lift');
+  it('what ran before this window looked, or while it was away, is not sent afterwards', () => {
+    const b = booth(item('a'), header('W', 'next'), item('b'), header('S', 'next'), item('c'));
+    b.start();
+    const away = b.after(b.state(), b.go(0), b.go(2));
+    expect(b.show(away, true)).toEqual([]);
+    expect(b.do(b.go(3))).toEqual([]);
+    expect(b.do(b.go(4))).toEqual([72]);
   });
 
-  it('re-fires background lighting when entering a new song even if it shares the same backgroundMediaId', () => {
-    const cues = [
-      cue({
-        index: 0,
-        itemId: 'song-1',
-        arrangementPos: 0,
-        backgroundMediaId: 'bg-blue',
-        backgroundMidi: [pb2Blue],
-      }),
-      cue({
-        index: 1,
-        itemId: 'song-2',
-        arrangementPos: 0,
-        backgroundMediaId: 'bg-blue',
-        backgroundMidi: [pb2Blue],
-      }),
-    ];
-
-    const onNextSong = midiCuesOnChange(liveState(cues, 0), liveState(cues, 1));
-    expect(onNextSong).toHaveLength(1);
-    expect(onNextSong[0]!.cue).toEqual(pb2Blue);
+  it('scenes moved by hand: each press, also two that come in one', () => {
+    const b = booth(item('a', 'next'));
+    b.start();
+    b.do(b.go(0));
+    const step = (by: -1 | 0 | 1): LiveEvent => ({ k: 'lights.step', by, at: ++at });
+    expect(b.do(step(1))).toEqual([72]);
+    expect(b.do(step(1), step(1))).toEqual([72, 72]);
+    expect(b.do(step(-1), step(1))).toEqual([71, 72]);
+    expect(b.do(step(0))).toEqual([]);
   });
 
-  it('overrides broader scopes when a narrower scope targets the same MIDI destination key, without deduplicating within a scope', () => {
-    const doubleTapSlide: ResolvedMidiCue[] = [
-      { id: 'dt1', channel: 1, type: 'noteOn', number: 48, value: 4, delayMs: 0, presetName: 'Double Tap' },
-      { id: 'dt2', channel: 1, type: 'noteOn', number: 48, value: 5, delayMs: 500, presetName: 'Double Tap' },
-    ];
-    const cues = [
-      cue({
-        index: 0,
-        itemId: 'song-1',
-        arrangementPos: 0,
-        sectionLabel: 'Intro',
-        backgroundMediaId: 'bg-blue',
-        backgroundMidi: [pb2Blue],
-        itemMidi: [pb1Cue1, pb2Gold], // pb2Gold overrides bg pb2Blue; pb1Cue1 is overridden by section/slide
-        sectionMidi: [pb1Cue3], // overridden by slide
-        midiCues: doubleTapSlide, // both cues in same scope preserved
-      }),
-    ];
-
-    const dispatches = midiCuesOnChange(liveState(cues, undefined), liveState(cues, 0));
-    expect(dispatches.map((d) => [d.cue.number, d.cue.value, d.cue.delayMs ?? 0])).toEqual([
-      [49, 3, 0], // Item's pb2Gold replaced Background's pb2Blue
-      [48, 4, 0], // Slide's first cue replaced Section's and Item's PB 1
-      [48, 5, 500], // Slide's second cue NOT deduplicated
-    ]);
+  it('the end of a rehearsal sends nothing, and the service then sends all of it', () => {
+    const b = booth(item('a', 'next'), item('b', 'next'));
+    b.start();
+    b.do({ k: 'rehearse', on: true, at: ++at });
+    expect(b.do(b.go(0))).toEqual([72]);
+    expect(b.do(b.go(2))).toEqual([72]);
+    expect(b.do({ k: 'rehearse', on: false, at: ++at })).toEqual([]);
+    expect(b.do(b.go(0))).toEqual([72]);
   });
 
-  it('overrides broader Program Change cues on the same channel regardless of program number', () => {
-    const pcBg: ResolvedMidiCue = { id: 'pc1', channel: 2, type: 'programChange', number: 1, value: 0 };
-    const pcItem: ResolvedMidiCue = { id: 'pc2', channel: 2, type: 'programChange', number: 7, value: 0 };
-    const cues = [
-      cue({
-        index: 0,
-        itemId: 'song-1',
-        arrangementPos: 0,
-        backgroundMediaId: 'bg-blue',
-        backgroundMidi: [pcBg],
-        itemMidi: [pcItem],
-      }),
-    ];
+  it('a service after another starts from nothing', () => {
+    const b = booth(item('a', 'next'));
+    b.start();
+    expect(b.do(b.go(0))).toEqual([72]);
+    b.do({ k: 'endService', at: ++at } as LiveEvent);
+    b.start();
+    expect(b.do(b.go(0))).toEqual([72]);
+  });
 
-    const dispatches = midiCuesOnChange(liveState(cues, undefined), liveState(cues, 0));
-    expect(dispatches.map((d) => d.cue)).toEqual([pcItem]);
+  it('where a section and its item set the same light, the item does; a scene on is never dropped', () => {
+    const b = booth(item('x'), header('W', 'blue', 'next'), item('b', 'gold', 'next'));
+    b.start();
+    b.do(b.go(0));
+    expect(b.do(b.go(2))).toEqual([49, 72, 48, 72]);
+  });
+
+  it('says in the log what sent it', () => {
+    const b = booth(item('x'), header('Worship', 'next'), item('b', 'gold'));
+    b.start();
+    b.do(b.go(0));
+    const names = b.names(b.go(2));
+    expect(names[0]).toBe('Worship: Next scene');
+    expect(names[1]).toMatch(/: Gold$/);
+    expect(sendsLights(b.state())).toBe(true);
+    expect(isLiveStep(b.state(), presets[0]!)).toBe(true);
+    expect(isLiveStep(b.state(), presets[2]!)).toBe(false);
+    expect(isLiveStep(initialState(), presets[0]!)).toBe(false);
   });
 });

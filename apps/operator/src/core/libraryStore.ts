@@ -52,6 +52,7 @@ export function withDefaults(s: Partial<Settings> | undefined): Settings {
     // The same for generated backgrounds, which move once they are on unless the venue asked for stills.
     motion: { enabled: s?.motion?.enabled === true, moving: s?.motion?.moving !== false },
     music: s?.music ?? [],
+    serviceParts: s?.serviceParts,
     ...(s?.rooms && s.rooms.length > 1 ? { rooms: s.rooms } : {}),
   };
 }

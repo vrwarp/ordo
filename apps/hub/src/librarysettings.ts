@@ -8,12 +8,14 @@ import {
   PhoneSettings,
   MotionSettings,
   MusicPlaylists,
+  ServiceParts,
   GuestSettings,
   newId,
   DEFAULT_AUDIO,
   DEFAULT_KEYMAP,
   DEFAULT_SURFACES,
   DEFAULT_PHONES,
+  DEFAULT_SERVICE_PARTS,
   DEFAULT_GUESTS,
 } from '@ordo/domain';
 import type { SettingsKey, Settings } from '@ordo/protocol';
@@ -32,6 +34,7 @@ export const SETTINGS_SCHEMAS: Record<SettingsKey, z.ZodType> = {
   phones: PhoneSettings,
   motion: MotionSettings,
   music: MusicPlaylists,
+  serviceParts: ServiceParts,
   guests: GuestSettings,
 };
 export const SETTINGS_KEYS = Object.keys(SETTINGS_SCHEMAS) as SettingsKey[];
@@ -141,6 +144,7 @@ const BOOTH_SETTINGS: Partial<Settings> = {
   surfaces: DEFAULT_SURFACES,
   phones: DEFAULT_PHONES,
   music: [],
+  serviceParts: [...DEFAULT_SERVICE_PARTS],
   guests: DEFAULT_GUESTS,
 };
 

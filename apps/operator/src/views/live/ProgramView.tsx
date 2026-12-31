@@ -1,5 +1,5 @@
 import { demoWithoutHub } from '@ordo/client';
-import type { Look, Media, Output, Presentation, Slide } from '@ordo/domain';
+import type { Look, Media, Output, Presentation, Slide, shownLook } from '@ordo/domain';
 import type { OutputHealthEntry } from '@ordo/protocol';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
@@ -136,8 +136,7 @@ export function ProgramView() {
   const renderMonitor = (o: Output, isPrimary: boolean) => {
     const h = health[o.id];
     const p = program[o.id];
-    const look =
-      state.resolved?.looks?.find((l) => l.id === o.lookId) ?? looks.find((l) => l.id === o.lookId);
+    const look = shownLook(o, state, looks);
     const Box = isPrimary ? 'div' : 'button';
     return (
       <Box

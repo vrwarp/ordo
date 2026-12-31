@@ -26,7 +26,6 @@ export {
   pro7DeckRef,
   pro7Hash,
   pro7Item,
-  pro7SlideRef,
   PRO7_EXISTING,
   samePro7Presentation,
   updatedPro7Playlist,
@@ -88,6 +87,7 @@ export {
   type Pro7Config,
   type Pro7Macro,
   type Pro7MacroUse,
+  type Pro7MidiUse,
   type Pro7Timer,
   type Pro7TimerUse,
 } from './pro7-config.ts';

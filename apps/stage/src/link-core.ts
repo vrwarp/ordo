@@ -14,6 +14,7 @@ import {
   type Look,
   type ManifestFile,
   type ResolvedPlaylist,
+  shownLookId,
   type SlideContent,
   fontRowKey,
   visibleFonts,
@@ -320,7 +321,9 @@ export class StageLinkCore {
   }
 
   private look(): Look {
-    return resolveStageLook(this.config?.output.lookId, this.good.resolved?.looks, this.config?.looks);
+    const { config, good } = this;
+    const id = config && shownLookId(config.output, good, config.looks);
+    return resolveStageLook(id, good.resolved?.looks, config?.looks);
   }
 
   // ---- live state ----

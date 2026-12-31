@@ -59,6 +59,8 @@ export type CallName =
   | 'stageTimer'
   | 'media'
   | 'music'
+  | 'runTrigger'
+  | 'stepLights'
   | 'resolveConflict'
   /** End the hub's copy of a service that ended here, or follow it (`ended-used`). */
   | 'resolveEnded'

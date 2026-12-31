@@ -24,7 +24,7 @@ import {
   type ResolvedPlaylist,
   resolvePlaylist,
   type Take,
-  withMusic,
+  withCarried,
 } from '@ordo/domain';
 import { actionToEvent, checkInvariants } from '@ordo/live-state';
 import {
@@ -937,7 +937,7 @@ export class CoreEngine {
     return resolvePlaylist(
       playlist
         ? {
-            ...localPlaylist(withMusic(playlist, d.settings.music), d),
+            ...localPlaylist(withCarried(playlist, d.settings), d),
             // A show's own deck may have changes that the library has not (design/43).
             presentation: (id) => (id === shown?.id ? shown : pres.get(id)),
             media: (id) => media.get(id),

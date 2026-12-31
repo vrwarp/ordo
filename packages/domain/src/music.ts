@@ -1,6 +1,6 @@
 import type { LoopItem } from './playlistDecks.ts';
-import type { MusicPlaylist, Playlist } from './schemas.ts';
-import { actionsOf } from './triggers.ts';
+import type { MusicPlaylist, Playlist, ServicePart } from './schemas.ts';
+import { actionsOf, withParts } from './triggers.ts';
 
 /**
  * A stored playlist with the songs of its loops in it (design/41): what a service runs from is a copy, and a music
@@ -24,6 +24,12 @@ export function withMusic<T>(playlist: T, lists: readonly MusicPlaylist[] | unde
   });
   return (any ? { ...own, items: out } : own) as T;
 }
+
+/** What of the settings a service has a copy of in its playlist: the songs of its music, and what its sections do. */
+export type CarriedSettings = { music?: MusicPlaylist[]; serviceParts?: ServicePart[] };
+/** A stored playlist as a service runs from it. */
+export const withCarried = <T>(playlist: T, settings: CarriedSettings): T =>
+  withParts(withMusic(playlist, settings.music), settings.serviceParts);
 
 /** The music playlists that the triggers of a playlist start, with where; a header's once its actions are in (`withParts`). */
 export function musicStarts(playlist: Pick<Playlist, 'items'>): { play: string; itemId: string }[] {

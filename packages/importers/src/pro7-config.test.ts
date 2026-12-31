@@ -131,10 +131,7 @@ describe('ProPresenter Configuration', () => {
     });
     const [set, plain, resets] = config!.macros;
     expect(set!.timer).toEqual({ uuid: 't20', name: '20 min', lengthMs: 1_200_000, overruns: true });
-    expect(set!.lost).toEqual([
-      'stage layout "Worship"',
-      'the timer "15 min", as an item has one and "20 min" is it',
-    ]);
+    expect(set!.lost).toEqual(['the timer "15 min", as an item has one and "20 min" is it']);
     expect(plain!.timer!.uuid).toBe('t15');
     expect(resets).toMatchObject({ lost: ['resetting the timer "20 min"'] });
     expect(resets!.timer).toBeUndefined();
@@ -279,7 +276,7 @@ describe('ProPresenter Configuration', () => {
     });
     const r = read({ 'P.pro': pres });
     const slide = r.presentations[0]!.sections[0]!.slides[0]!;
-    expect(slide.midi).toMatchObject({ kind: 'cues', cues: [{ number: 48 }] });
+    expect(r.midiUses).toMatchObject([{ slideId: slide.id, cues: [{ number: 48 }] }]);
     expect(r.macroUses).toEqual([
       { presentationId: r.presentations[0]!.id, slideId: slide.id, uuid: 'aa', name: 'Next' },
     ]);

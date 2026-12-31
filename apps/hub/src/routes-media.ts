@@ -2,7 +2,7 @@
 import { appendFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
-import { type Media, MediaTrim, CountdownSpec, GeneratedSpec, MidiTrigger, newId } from '@ordo/domain';
+import { type Media, MediaTrim, CountdownSpec, GeneratedSpec, newId } from '@ordo/domain';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { mediaPatchRefusal } from './capfields.ts';
@@ -26,7 +26,6 @@ const MediaPatch = z
     tags: z.array(z.string().max(50)).max(50).optional(),
     loop: z.boolean().optional(),
     isBackground: z.boolean().optional(),
-    midi: MidiTrigger.nullable().optional(),
     audio: z
       .object({ pairId: z.string().max(200).optional(), gainDb: z.number().min(-60).max(24).optional() })
       .strict()
@@ -155,7 +154,6 @@ export function registerMediaRoutes(app: FastifyInstance, hub: LibraryApiCtx, ki
       ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
       ...(patch.loop !== undefined ? { loop: patch.loop } : {}),
       ...(patch.isBackground !== undefined ? { isBackground: patch.isBackground } : {}),
-      ...(patch.midi !== undefined ? { midi: patch.midi ?? undefined } : {}),
       ...(patch.audio !== undefined
         ? {
             audio: {

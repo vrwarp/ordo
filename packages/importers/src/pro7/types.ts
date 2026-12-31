@@ -1,7 +1,7 @@
 import type { Playlist, Presentation } from '@ordo/domain';
 import type { ImportLogEntry } from '../pro7-context.ts';
 import type { Pro7FontUse } from '../font-usage.ts';
-import type { Pro7Config, Pro7MacroUse, Pro7TimerUse } from '../pro7-config.ts';
+import type { Pro7Config, Pro7MacroUse, Pro7MidiUse, Pro7TimerUse } from '../pro7-config.ts';
 import type { Pro7Music, Pro7MusicUse } from '../pro7-music.ts';
 
 /*
@@ -35,6 +35,8 @@ export type Pro7ImportResult = {
   musicUses: Pro7MusicUse[];
   /** Those that start a timer without one. */
   timerUses: Pro7TimerUse[];
+  /** Those that send MIDI without one. */
+  midiUses: Pro7MidiUse[];
   /** The playlists of the audio bin, when the import has it. */
   music?: Pro7Music[];
   /** The Configuration files of the import, when it has any. */

@@ -11,6 +11,7 @@ import {
   DEFAULT_KEYMAP,
   DEFAULT_SURFACES,
   DEFAULT_PHONES,
+  DEFAULT_SERVICE_PARTS,
   DEFAULT_MOTION,
   DEFAULT_GUESTS,
   upgradeStoredSurfaces,
@@ -386,6 +387,7 @@ export class Library {
       phones: DEFAULT_PHONES,
       motion: DEFAULT_MOTION,
       music: [],
+      serviceParts: [...DEFAULT_SERVICE_PARTS],
       guests: DEFAULT_GUESTS,
     };
     const ins = this.db.prepare(
@@ -449,6 +451,7 @@ export class Library {
       phones: DEFAULT_PHONES,
       motion: DEFAULT_MOTION,
       music: [],
+      serviceParts: [...DEFAULT_SERVICE_PARTS],
       guests: DEFAULT_GUESTS,
     };
   }

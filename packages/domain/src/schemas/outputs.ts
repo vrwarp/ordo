@@ -112,6 +112,8 @@ export const Output = z.object({
   /** out<k> hostname index; 0 for stage. */
   hostIndex: z.number().int().min(0).max(6),
   lookId: Id,
+  /** A stage screen that keeps `lookId` when a section has a stage layout of its own (design/47 §7). */
+  ownLayout: z.literal(true).optional().catch(undefined),
   screen: ScreenRef.optional(),
   enabled: z.boolean().default(true),
   audioMaster: z.boolean().default(false),

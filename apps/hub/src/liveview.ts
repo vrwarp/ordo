@@ -5,7 +5,7 @@ import {
   type Playlist,
   type ResolvedPlaylist,
   withoutDecks,
-  withMusic,
+  withCarried,
 } from '@ordo/domain';
 import type { Library } from './library.ts';
 import type { LiveContext } from './librarylink.ts';
@@ -78,8 +78,15 @@ export function servicePlaylist(
   playlistId: string,
 ): ServicePlaylist | undefined {
   const stored = lib.playlists.get(playlistId);
-  return stored && boothRows(lib, withMusic(stored, lib.getSetting('music')));
+  return stored && boothRows(lib, carried(stored, lib));
 }
+
+/** `playlist` as a service runs from it (`withCarried`), with the settings of now. */
+export const carried = <T>(playlist: T, lib: Pick<Library, 'getSetting'>): T =>
+  withCarried(playlist, {
+    music: lib.getSetting('music'),
+    serviceParts: lib.getSetting('serviceParts'),
+  });
 
 /** The rows of a playlist that Booth may show. */
 export function boothRows(

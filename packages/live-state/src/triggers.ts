@@ -2,7 +2,7 @@ import {
   actionsOf,
   type Cue,
   headerIndexOf,
-  LIGHT_STEP_ID,
+  LIGHT_STEP_IDS,
   type LiveState,
   lightSteps,
   type MusicPlaylist,
@@ -114,7 +114,15 @@ function run(
       ...ran,
       n,
       steps: ran.steps + lightSteps(sent, known),
-      by: { ...ran.by, [id]: { n, at: again ? before.at : at, presets: sent.map((a) => a.presetId) } },
+      by: {
+        ...ran.by,
+        [id]: {
+          n,
+          times: (before?.times ?? 0) + 1,
+          at: again ? before.at : at,
+          presets: sent.map((a) => a.presetId),
+        },
+      },
     },
   };
 }
@@ -178,7 +186,9 @@ export function stepLights(s: LiveState, by: -1 | 0 | 1, at: number): LiveState 
   if (s.mode !== 'live') return s;
   const ran = s.ran ?? nothingRan(s.seq);
   if (!by) return { ...s, ran: { ...ran, steps: ran.steps + lightsBehind({ ...s, ran }) } };
-  const preset = s.resolved?.midiPresets?.find((p) => p.step === (by > 0 ? 'next' : 'prev'));
+  const step = by > 0 ? 'next' : 'prev';
+  const id = LIGHT_STEP_IDS[step];
+  const preset = s.resolved?.midiPresets?.find((p) => p.step === step);
   if (!preset) return s;
   const n = ran.n + 1;
   return {
@@ -187,7 +197,15 @@ export function stepLights(s: LiveState, by: -1 | 0 | 1, at: number): LiveState 
       ...ran,
       n,
       steps: ran.steps + by,
-      by: { ...ran.by, [LIGHT_STEP_ID]: { n, at, presets: [preset.id] } },
+      by: {
+        ...ran.by,
+        [id]: {
+          n,
+          times: (ran.by[id]?.times ?? 0) + 1,
+          at,
+          presets: [preset.id],
+        },
+      },
     },
   };
 }
@@ -199,5 +217,5 @@ export function ranAfterRehearsal(s: LiveState): LiveState {
   const live = s.live === undefined ? undefined : s.cues[s.live]?.itemIndex;
   const on = live === undefined ? [] : [items[headerIndexOf(items, live)]?.id, items[live]?.id];
   const by = Object.fromEntries(Object.entries(s.ran.by).filter(([id]) => on.includes(id)));
-  return { ...s, ran: { ...s.ran, by } };
+  return { ...s, ran: { ...s.ran, since: s.seq, by } };
 }

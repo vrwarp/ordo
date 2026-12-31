@@ -1,6 +1,6 @@
 /**
  * Per-field caps on whole-document saves (design/28 §3.2, §8 "Live boundary"): a phone's save that adds,
- * changes or removes a slide's MIDI cues, sets PowerPoint data, or changes a plan item's show-control fields is
+ * changes or removes how long a slide shows, sets PowerPoint data, or changes a plan item's show-control fields is
  * refused with 403 `cap` naming the field; one that leaves them alone is saved; a stale rev answers 409 as
  * before; the same bodies from the iPad (an uncapped edit session) are saved.
  */
@@ -10,8 +10,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fixtures } from './fixtures.ts';
 import { type Client, EDIT_PIN, login, song, startHub, type TestHub } from './helpers.ts';
 import { phone, refusal } from './phones-helpers.ts';
-
-const cue = { id: 'c1', channel: 2, type: 'programChange' as const, number: 5, value: 127 };
 
 describe('per-field caps', () => {
   let hub: TestHub;
@@ -23,44 +21,44 @@ describe('per-field caps', () => {
     ipad = await login(hub.url, EDIT_PIN);
     ph = await phone(hub.url);
     const s = song('Cued');
-    s.sections[0]!.slides[0]!.midiCues = [cue];
+    s.sections[0]!.slides[0]!.durationMs = 9000;
     p = await ipad.json<Presentation>('/presentations', { method: 'POST', json: s });
   });
   afterEach(async () => {
     await hub.cleanup();
   });
 
-  const withCues = (q: Presentation, cues: (typeof cue)[] | undefined): Presentation => {
+  const withTime = (q: Presentation, time: number | undefined): Presentation => {
     const n = structuredClone(q);
-    n.sections[0]!.slides[0]!.midiCues = cues;
+    n.sections[0]!.slides[0]!.durationMs = time;
     return n;
   };
 
-  it('a phone that changes, removes or adds MIDI cues is refused, naming the field and the slide', async () => {
+  it('a phone that changes, removes or adds a slide’s time is refused, naming the field and the slide', async () => {
     const slideId = p.sections[0]!.slides[0]!.id;
-    for (const next of [
-      withCues(p, [{ ...cue, value: 1 }]),
-      withCues(p, undefined),
-      { ...p, sections: [{ ...p.sections[0]!, slides: p.sections[0]!.slides.slice(1) }] },
-    ]) {
+    for (const next of [withTime(p, 1), withTime(p, undefined)]) {
       const res = await ph.fetch(`/presentations/${p.id}`, { method: 'PUT', json: next });
       expect(res.status).toBe(403);
       const body = await refusal(res);
-      expect(body).toMatchObject({ code: 'cap', field: 'midiCues', message: expect.stringMatching(/MIDI/) });
+      expect(body).toMatchObject({
+        code: 'cap',
+        field: 'durationMs',
+        message: expect.stringMatching(/how long/),
+      });
       expect([slideId, undefined]).toContain(body.slideId);
     }
     expect(hub.lib.presentations.get(p.id)!.rev).toBe(p.rev);
   });
 
-  it('a phone that leaves the cues alone saves; the iPad saves the refused bodies', async () => {
+  it('a phone that leaves the time alone saves; the iPad saves the refused bodies', async () => {
     const fixed = structuredClone(p);
     fixed.title = 'Cued (typo fixed)';
     const saved = await ph.json<Presentation>(`/presentations/${p.id}`, { method: 'PUT', json: fixed });
     expect(saved.title).toBe('Cued (typo fixed)');
-    expect(saved.sections[0]!.slides[0]!.midiCues).toEqual([cue]);
+    expect(saved.sections[0]!.slides[0]!.durationMs).toBe(9000);
     const ipadSave = await ipad.fetch(`/presentations/${p.id}`, {
       method: 'PUT',
-      json: withCues(saved, [{ ...cue, value: 9 }]),
+      json: withTime(saved, 9),
     });
     expect(ipadSave.status).toBe(200);
   });
@@ -116,10 +114,10 @@ describe('per-field caps', () => {
       json: { ...song('New'), id: undefined },
     });
     expect(created.status).toBe(201);
-    const withCue = song('New with cue');
-    withCue.sections[0]!.slides[0]!.midiCues = [cue];
-    const refused = await ph.fetch('/presentations', { method: 'POST', json: withCue });
-    expect(await refusal(refused)).toMatchObject({ code: 'cap', field: 'midiCues' });
+    const timed = song('New with a time');
+    timed.sections[0]!.slides[0]!.durationMs = 9000;
+    const refused = await ph.fetch('/presentations', { method: 'POST', json: timed });
+    expect(await refusal(refused)).toMatchObject({ code: 'cap', field: 'durationMs' });
   });
 
   it('a stale rev answers 409 (not 403); the phone merges and is checked on its next save', async () => {
@@ -128,19 +126,19 @@ describe('per-field caps', () => {
       json: { ...structuredClone(p), title: 'Newer' },
     });
     expect(newer.rev).toBe(p.rev + 1);
-    const stale = await ph.fetch(`/presentations/${p.id}`, { method: 'PUT', json: withCues(p, undefined) });
+    const stale = await ph.fetch(`/presentations/${p.id}`, { method: 'PUT', json: withTime(p, undefined) });
     expect(stale.status).toBe(409);
   });
 
-  it('a restore that would change the cues is refused', async () => {
-    // Revision 1 had cues; the iPad clears them (revision 2). Restoring revision 1 would add them back.
+  it('a restore that would change the time is refused', async () => {
+    // Revision 1 had a time; the iPad clears them (revision 2). Restoring revision 1 would add it back.
     const cleared = await ipad.json<Presentation>(`/presentations/${p.id}`, {
       method: 'PUT',
-      json: withCues(p, undefined),
+      json: withTime(p, undefined),
     });
     const res = await ph.fetch(`/presentations/${p.id}/restore/${p.rev}`, { method: 'POST' });
     expect(res.status).toBe(403);
-    expect(await refusal(res)).toMatchObject({ code: 'cap', field: 'midiCues' });
+    expect(await refusal(res)).toMatchObject({ code: 'cap', field: 'durationMs' });
     expect(hub.lib.presentations.get(p.id)!.rev).toBe(cleared.rev);
     expect((await ipad.fetch(`/presentations/${p.id}/restore/${p.rev}`, { method: 'POST' })).status).toBe(
       200,

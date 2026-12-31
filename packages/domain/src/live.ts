@@ -325,9 +325,11 @@ export function shownPresentations(
   return s.held && cueIndex === s.live ? { [s.held.deck.id]: s.held.deck } : s.resolved?.presentations;
 }
 
-/** One run of a trigger. `n` counts every run of the service, so that whoever sends the lights sends each run's once. */
+/** One run of a trigger. `n` counts every run of the service, which is their order. */
 export type TriggerRun = {
   n: number;
+  /** How often this one ran: whoever sends the lights sends each time once (`TriggerLights`). */
+  times: number;
   /** When it ran whole; coming back to it later does not change that. */
   at: number;
   /** The lighting presets this run sends, in order: on the way back only those that name a look. */
@@ -336,7 +338,7 @@ export type TriggerRun = {
 
 /** What the triggers of a service did (design/47). */
 export type TriggersRan = {
-  /** The `seq` of the Go live: which service these are of. */
+  /** The `seq` of the Go live, or of the end of its rehearsal: from where these count. */
   since: number;
   n: number;
   /** How many scenes the lights were moved on, less those they were moved back. */
@@ -345,8 +347,8 @@ export type TriggersRan = {
   by: Record<Id, TriggerRun>;
 };
 
-/** `TriggersRan.by` of a scene somebody moved the lights to by hand. */
-export const LIGHT_STEP_ID = 'light-step';
+/** `TriggersRan.by` of the scenes somebody moved the lights on or back by hand. */
+export const LIGHT_STEP_IDS = { next: 'light-step-next', prev: 'light-step-prev' } as const;
 
 export type LiveState = {
   seq: number;

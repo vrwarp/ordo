@@ -13,7 +13,6 @@ import {
   KeyMap,
   Look,
   type Media,
-  type MidiTrigger,
   Output,
   MotionSettings,
   MUSIC_PLAYLISTS_MAX,
@@ -22,6 +21,8 @@ import {
   type Playlist,
   Room,
   type Presentation,
+  SERVICE_PARTS_MAX,
+  ServicePart,
   SurfaceSettings,
   type Theme,
   type ResolvedPlaylist,
@@ -154,7 +155,7 @@ export type Pro7LoopOffer = {
   part: 'before' | 'after';
   /** The items to put in the loop, in order. */
   take: string[];
-  /** Items with nothing to show, there only to start the music: the loop does that. */
+  /** The trigger that starts the music: the loop does that, and what else it does before the first slide. */
   drop: string[];
   /** ProPresenter's name for the music, and the id the playlist has when it was imported. */
   music: { id?: string; name: string };
@@ -162,7 +163,6 @@ export type Pro7LoopOffer = {
   countdownTo?: string;
   /** The music lasts through the item after it. */
   carries?: true;
-  midi?: MidiTrigger;
 };
 
 /** Folders of playlists are at most this deep, as the ProPresenter importer reads them. */
@@ -220,6 +220,8 @@ export type Settings = {
   motion?: MotionSettings;
   /** Music playlists (design/41), on the Library's Music page. Absent from an older hub: none. */
   music?: MusicPlaylist[];
+  /** The sections a service is made of (design/47), on Settings > Sections. Absent: `DEFAULT_SERVICE_PARTS`. */
+  serviceParts?: ServicePart[];
   /** Optional in the type like `phones`: an older hub sends none, which reads as off (`settings.guests?.enabled`). */
   guests?: GuestSettings;
   /** The rooms, when there is more than one (`/rooms` changes them). Everything else here is as the reader's room has it. */
@@ -243,16 +245,14 @@ export const SETTINGS_BODY: Record<SettingsKey, z.ZodType> = {
   phones: PhoneSettings.strict(),
   motion: MotionSettings.strict(),
   music: z.array(MusicPlaylist.strict()).max(MUSIC_PLAYLISTS_MAX),
+  serviceParts: z.array(ServicePart.strict()).max(SERVICE_PARTS_MAX),
   guests: GuestSettings.strict(),
 };
 
 /** `POST /playlists/:id/restore/:rev`; `leftOut`: how many items are gone, because what they show is. */
 export type PlaylistRestoreRes = { playlist: Playlist; leftOut: number };
 /** What a version of a media item's settings has (`GET /media/:id/revisions/:rev`). */
-export type MediaSettings = Pick<
-  Media,
-  'name' | 'tags' | 'loop' | 'isBackground' | 'midi' | 'audio' | 'trim'
->;
+export type MediaSettings = Pick<Media, 'name' | 'tags' | 'loop' | 'isBackground' | 'audio' | 'trim'>;
 /** `GET /services`: a service that was run, or runs. `room`: where the church has rooms. `decks`: how many were in it. */
 export type PastService = {
   id: string;

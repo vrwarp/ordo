@@ -24,6 +24,7 @@ import type {
   Pro7Config,
   Pro7ImportOptions,
   Pro7MacroUse,
+  Pro7MidiUse,
   Pro7Music,
   Pro7MusicUse,
   Pro7TimerUse,
@@ -74,6 +75,8 @@ export type Pro7Result = {
   musicUses?: Pro7MusicUse[];
   /** Slides that start a timer without one (absent: an importer that does not say). */
   timerUses?: Pro7TimerUse[];
+  /** Slides that send MIDI without one (absent: an importer that does not say). */
+  midiUses?: Pro7MidiUse[];
   /** ProPresenter's audio playlists, when the import has them. */
   music?: Pro7Music[];
   /** ProPresenter's Configuration files, when the import has them. */
@@ -510,10 +513,13 @@ export class ImportService {
       const configuration = result.config
         ? this.config7.apply(result.config, pl.maySet === true, say)
         : undefined;
-      const offers = this.config7.link(
+      const linked = this.config7.link(
         { ...result, music: pl.maySet === true ? result.music : undefined },
+        pl.maySet === true,
         say,
       );
+      // A deck that was there only for what it set off is a row of the playlist now.
+      result.presentations = result.presentations.filter((p) => !linked.gone.has(p.id));
       // Once per family, not per slide; nothing is downloaded here, the import card offers it.
       const matches = result.fonts ? this.lib.fonts.drawnFonts() : [];
       const fonts = result.fonts
@@ -611,17 +617,12 @@ export class ImportService {
           this.lib.pro7.presentation(into.id)?.arrangements ?? [],
         );
       };
-      const slideOf = (presentationId: string, slideId: string) => {
-        const from = imported.get(presentationId);
-        const into = this.lib.presentations.get(presIds.get(presentationId) ?? presentationId);
-        return from && into ? realImporters.pro7SlideRef(slideId, from, into) : undefined;
-      };
       for (const pl0 of result.playlists) {
         if (ctx.signal.aborted) throw new Error('cancelled');
         if (plIds.has(pl0.id)) continue;
         try {
           const p = remapMediaIds(pl0, map);
-          const items = p.items.map((it) => realImporters.pro7Item(it, deckOf, slideOf));
+          const items = p.items.map((it) => realImporters.pro7Item(it, deckOf));
           const saved = this.savePro7Playlist({ ...p, items }, folders);
           if (saved.lost)
             ctx.log(
@@ -639,10 +640,16 @@ export class ImportService {
       ctx.log(
         `imported ${presIds.size} presentation(s), ${plIds.size} playlist(s), ${map.size} media file(s)`,
       );
-      const loops = offers.flatMap((o) => {
-        const playlistId = plIds.get(o.playlistId);
-        return playlistId ? [{ ...o, playlistId }] : [];
-      });
+      const saved = <T extends { playlistId: string }>(of: readonly T[]): T[] =>
+        of.flatMap((o) => {
+          const playlistId = plIds.get(o.playlistId);
+          return playlistId ? [{ ...o, playlistId }] : [];
+        });
+      const loops = saved(linked.loops);
+      const sections = linked.sections && {
+        ...linked.sections,
+        playlists: saved(linked.sections.playlists),
+      };
       const pid = presIds.size === 1 ? [...presIds.values()][0] : undefined;
       return {
         presentations: presIds.size,
@@ -656,6 +663,7 @@ export class ImportService {
         ...(configuration ? { configuration } : {}),
         ...(music ? { music } : {}),
         ...(loops.length ? { loops } : {}),
+        ...(sections?.playlists.length ? { sections } : {}),
         ...(fonts
           ? {
               missingFonts: fonts.missingFonts,
@@ -1085,6 +1093,7 @@ export async function importPro7Batched(
     if (r.macroUses) merged.macroUses = [...(merged.macroUses ?? []), ...r.macroUses];
     if (r.musicUses) merged.musicUses = [...(merged.musicUses ?? []), ...r.musicUses];
     if (r.timerUses) merged.timerUses = [...(merged.timerUses ?? []), ...r.timerUses];
+    if (r.midiUses) merged.midiUses = [...(merged.midiUses ?? []), ...r.midiUses];
     if (r.music) merged.music = r.music;
     if (r.config) merged.config = r.config;
   };

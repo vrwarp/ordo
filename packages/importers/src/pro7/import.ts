@@ -7,7 +7,7 @@ import { MediaResolver } from './media.ts';
 import type { Playlist, Presentation } from '@ordo/domain';
 import { collectPlaylists, type PresRef } from './playlists.ts';
 import { FontUsage } from '../font-usage.ts';
-import { type Pro7MacroUse, type Pro7TimerUse, readPro7Config } from '../pro7-config.ts';
+import { type Pro7MacroUse, type Pro7MidiUse, type Pro7TimerUse, readPro7Config } from '../pro7-config.ts';
 import { pro7PresentationId, uuidOf } from './ids.ts';
 import { mapPresentation } from './presentation.ts';
 import { PLAYLIST_HEADERS_ON, PRO7_KEEP_ON } from '@ordo/domain/serviceOrder.ts';
@@ -46,6 +46,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
   const macroUses: Pro7MacroUse[] = [];
   const musicUses: Pro7MusicUse[] = [];
   const timerUses: Pro7TimerUse[] = [];
+  const midiUses: Pro7MidiUse[] = [];
   const music: Pro7Music[] = [];
   const paths = [...files.keys()].sort();
 
@@ -102,6 +103,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
       macroUses.push(...result.macroUses);
       musicUses.push(...result.musicUses);
       timerUses.push(...result.timerUses);
+      midiUses.push(...result.midiUses);
       refs.push({
         path,
         id: result.presentation.id,
@@ -195,6 +197,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
     macroUses,
     musicUses,
     timerUses,
+    midiUses,
     ...(music.length ? { music } : {}),
     ...(config ? { config } : {}),
   };

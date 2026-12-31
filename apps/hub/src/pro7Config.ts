@@ -1,29 +1,44 @@
 import {
-  decksOf,
+  type MidiCue,
   type MidiPreset,
-  newId,
   type Playlist,
   type Presentation,
+  type SectionsOffer,
+  servicePartsOf,
   type Slide,
   stageTimerLike,
+  type TriggerAction,
+  withOfferedSections,
 } from '@ordo/domain';
-import type {
-  Pro7Config,
-  Pro7Macro,
-  Pro7MacroUse,
-  Pro7MusicRef,
-  Pro7MusicUse,
-  Pro7Timer,
-  Pro7TimerUse,
+import {
+  type Pro7Config,
+  type Pro7Macro,
+  type Pro7MacroUse,
+  type Pro7MidiUse,
+  type Pro7MusicRef,
+  type Pro7MusicUse,
+  type Pro7Timer,
+  type Pro7TimerUse,
+  sha256Hex,
 } from '@ordo/importers';
 import type { Pro7LoopOffer } from '@ordo/protocol';
 import type { Library } from './library.ts';
-import { loopOffers, musicIdOf } from './pro7Music.ts';
+import { loopOffers, musicIdOf, showsNothing, slidesOf } from './pro7Music.ts';
+import {
+  deckIdOf,
+  doesAny,
+  groupBy,
+  headingSections,
+  itemActions,
+  ofSlide,
+  type Pro7Deck,
+  type Pro7Unit,
+  rowActions,
+} from './pro7Sections.ts';
 
-/** The most the settings keep (`SurfaceSettings.midiPresets`, `messagePresets`) and a trigger's cues. */
+/** The most the settings keep (`SurfaceSettings.midiPresets`, `messagePresets`). */
 const MIDI_PRESETS_MAX = 64;
 const MESSAGES_MAX = 200;
-const CUES_MAX = 8;
 /** The internal settings row with the macros of the last imported Configuration (not part of the API). */
 const MACROS_KEY = 'pro7-macros';
 
@@ -39,7 +54,7 @@ export type Pro7Added = {
 
 /**
  * ProPresenter's Configuration in ordo: what it has a place for goes into the settings (`apply`), and its macros
- * are kept, so slides imported then or later do what their macros did (`link`).
+ * are kept, so playlists imported then or later do what their macros did (`link`).
  */
 export class Pro7Configuration {
   private lib: Library;
@@ -68,7 +83,8 @@ export class Pro7Configuration {
         full.push(m.name);
         continue;
       }
-      midiPresets.push({ id: presetId(m.uuid), name: m.name, cues: m.cues });
+      const step = stepOf(m.name);
+      midiPresets.push({ id: presetId(m.uuid), name: m.name, cues: m.cues, ...(step ? { step } : {}) });
       added.lightingPresets.push(m.name);
     }
     for (const text of config.messages) {
@@ -107,39 +123,21 @@ export class Pro7Configuration {
   }
 
   /**
-   * Give the slides and playlist items of an import what their macros did in ProPresenter. What plays music around the
-   * service can become a loop, which is somebody's to say: those are the offers.
+   * What an import's slides did in ProPresenter, as triggers in its playlists (design/47 §8): a deck that was there for that
+   * alone becomes a trigger row, and what the first slide of another deck did is what its item does. Two things are
+   * somebody's to say, and only offered: the loops around the service, and headings as sections.
    */
-  link(
-    result: {
-      presentations: Presentation[];
-      playlists: Playlist[];
-      macroUses?: Pro7MacroUse[];
-      musicUses?: Pro7MusicUse[];
-      timerUses?: Pro7TimerUse[];
-      /** The music playlists that this import brings. */
-      music?: readonly { uuid: string; name: string }[];
-    },
-    log: (m: string) => void,
-  ): Pro7LoopOffer[] {
+  link(result: Pro7Linkable, maySet: boolean, log: (m: string) => void): Pro7Linked {
+    const none: Pro7Linked = { loops: [], gone: new Set() };
     const uses = result.macroUses ?? [];
     const own = result.musicUses ?? [];
     const counts = result.timerUses ?? [];
-    if (!uses.length && !own.length && !counts.length) return [];
+    const midi = result.midiUses ?? [];
+    if (!uses.length && !own.length && !counts.length && !midi.length) return none;
     const surfaces = this.lib.getSetting('surfaces');
-    const presets = surfaces.midiPresets;
+    let presets = surfaces.midiPresets;
     const macros = this.lib.getInternal<Pro7Macro[]>(MACROS_KEY)?.map(withMusicOf);
-    const slides = new Map<string, Slide>();
-    const first = new Map<string, string>();
-    for (const p of result.presentations)
-      for (const s of p.sections)
-        for (const slide of s.slides) {
-          slides.set(slide.id, slide);
-          if (!first.has(p.id)) first.set(p.id, slide.id);
-        }
-
-    const plays = new Map<string, Pro7MusicRef>();
-    const clears = new Set<string>();
+    const looks = this.lib.getSetting('looks');
     /** The library's music playlist for one of ProPresenter's: what it is or will be under. */
     const lists = this.lib.getSetting('music') ?? [];
     const listOf = (ref: Pro7MusicRef): string | undefined => {
@@ -148,131 +146,232 @@ export class Pro7Configuration {
       if (coming?.uuid || lists.some((l) => l.id === id)) return id;
       return lists.find((l) => same(l.name, ref.name))?.id;
     };
-    /** A slide does to the music what it did there. Starting some goes before fading what played. */
-    const toMusic = (slideId: string, ref: Pro7MusicRef | undefined, fades: boolean): void => {
-      const slide = slides.get(slideId);
-      const play = ref && listOf(ref);
-      if (!slide) return;
-      if (play) slide.onShow = { music: { play } };
-      else if (fades && !slide.onShow?.music) slide.onShow = { music: { fade: true } };
+    /** A lighting preset for the MIDI that a slide sends by itself. */
+    const presetOf = (cues: MidiCue[]): MidiPreset | undefined => {
+      const says = (c: readonly MidiCue[]) =>
+        JSON.stringify(c.map(({ channel, type, number, value }) => [channel, type, number, value]));
+      const has = presets.find((p) => says(p.cues) === says(cues));
+      if (has || !maySet || presets.length >= MIDI_PRESETS_MAX) return has;
+      const name = `MIDI ${cues.map((c) => c.number).join(', ')}, channel ${cues[0]!.channel}`;
+      const preset = { id: `pro7-midi-${sha256Hex(says(cues)).slice(0, 32)}`, name, cues };
+      presets = [...presets, preset];
+      this.lib.putSetting('surfaces', { ...surfaces, midiPresets: presets }, 'pro7-import');
+      log(`added lighting preset(s): ${name}`);
+      return preset;
     };
-    /** Who starts it, for what is said when it is not known here. */
-    const starters: { presentationId: string; by: string; name: string; done: boolean }[] = [];
-    for (const u of own) {
-      toMusic(u.slideId, u.plays, u.clears === true);
-      if (u.clears) clears.add(u.presentationId);
-      if (!u.plays) continue;
-      plays.set(u.presentationId, u.plays);
-      starters.push({
-        presentationId: u.presentationId,
-        by: 'a slide',
-        name: u.plays.name,
-        done: !!listOf(u.plays),
-      });
-    }
-    /** By presentation: its stage timer, from the first slide of it that starts one. */
-    const timers = new Map<string, { slideId: string; timer: Pro7Timer }>();
-    const order = new Map([...slides.keys()].map((id, i) => [id, i]));
-    const starts = (u: { presentationId: string; slideId: string }, timer: Pro7Timer) => {
-      const has = timers.get(u.presentationId);
-      if (!has || order.get(u.slideId)! < order.get(has.slideId)!)
-        timers.set(u.presentationId, { slideId: u.slideId, timer });
-    };
-    const started = counts.filter((u) => slides.has(u.slideId)).map((u) => ({ ...u, by: 'a slide' }));
+
+    const plays = new Map<string, Pro7MusicRef>();
+    const clears = new Set<string>();
     const countdowns = new Map<string, string>();
     const stops = new Set<string>();
     const unknown = new Set<string>();
     const older = new Set<string>();
     const lost = new Map<string, string[]>();
-    let lit = 0;
-    for (const use of uses) {
-      const slide = slides.get(use.slideId);
-      if (!slide) continue;
-      const macro = macros?.find((m) => m.uuid === use.uuid) ?? macros?.find((m) => same(m.name, use.name));
-      const preset = presetFor(presets, use);
-      if (preset) {
-        addTrigger(slide, preset, presets);
-        lit++;
+    const lose = (name: string, what: string) => lost.set(name, [...(lost.get(name) ?? []), what]);
+    /** Who starts music, for what is said when it is not known here. */
+    const starters: { presentationId: string; by: string; name: string; done: boolean }[] = [];
+    const late: string[] = [];
+    const extra = new Set<string>();
+    const by = <T extends { slideId: string }>(of: readonly T[]) => groupBy(of, (u) => u.slideId);
+    const [macrosAt, musicAt, timersAt, midiAt] = [by(uses), by(own), by(counts), by(midi)];
+
+    /** What one slide does, macro by macro, and then what it does without one. */
+    const unitsOf = (p: Presentation, slide: Slide): Pro7Unit[] => {
+      const out: Pro7Unit[] = [];
+      const music = (by: string, ref: Pro7MusicRef | undefined, fades: boolean): TriggerAction[] => {
+        const play = ref && listOf(ref);
+        if (fades) clears.add(p.id);
+        if (ref) {
+          plays.set(p.id, ref);
+          starters.push({ presentationId: p.id, by, name: ref.name, done: !!play });
+        }
+        // Starting some goes before fading what played.
+        return play ? [{ do: 'music', play }] : fades ? [{ do: 'music' }] : [];
+      };
+      const timer = (t: Pro7Timer): TriggerAction => ({
+        do: 'stageTimer',
+        lengthMs: t.lengthMs,
+        ...(t.overruns ? {} : { pastZero: false as const }),
+        ...(p.kind === 'song' ? {} : { warn: true as const }),
+      });
+      for (const use of macrosAt.get(slide.id) ?? []) {
+        const macro = macros?.find((m) => m.uuid === use.uuid) ?? macros?.find((m) => same(m.name, use.name));
+        const preset = presetFor(presets, use);
+        const name = macro?.name || use.name || use.uuid;
+        const unit: Pro7Unit = { id: use.uuid || name, name, actions: [] };
+        out.push(unit);
+        if (preset) unit.actions.push({ do: 'lights', presetId: preset.id });
+        if (!macro) {
+          if (!preset) {
+            unknown.add(name);
+            unit.unknown = true;
+          }
+          continue;
+        }
+        for (const l of macro.lost) if (!lost.get(name)?.includes(l)) lose(name, l);
+        if (macro.cues.length && !preset) lose(name, 'its lighting preset, which was deleted');
+        if (macro.clearsBackground) {
+          if (!slide.backgroundMediaId) slide.clearBackground = true;
+          unit.actions.push({ do: 'clear', what: 'background' });
+        }
+        if (macro.clearsMessages) {
+          stops.add(p.id);
+          unit.actions.push({ do: 'clear', what: 'messages' });
+        }
+        if (macro.stageLook) {
+          const { id, name: look } = macro.stageLook;
+          if (looks.some((l) => l.id === id)) unit.actions.push({ do: 'stageLook', lookId: id });
+          else lose(name, `stage layout "${look}", which is not in ordo`);
+        }
+        unit.actions.push(...music(`macro "${name}"`, macro.plays, macro.clearsMusic === true));
+        if (macro.timer) unit.actions.push(timer(macro.timer));
+        if (macro.countdownTo)
+          unit.actions.push({
+            do: 'countdown',
+            timer: { kind: 'countdownTo', timeOfDay: macro.countdownTo },
+          });
+        // Kept by an ordo before 0.45.0, which did not read how long its timers are.
+        if (macro.lost.some((l) => l.startsWith('timer "'))) older.add(name);
       }
-      if (!macro) {
-        if (!preset) unknown.add(use.name || use.uuid);
-        continue;
+      const bare: TriggerAction[] = [];
+      for (const m of midiAt.get(slide.id) ?? []) {
+        const preset = presetOf(m.cues);
+        if (preset) bare.push({ do: 'lights', presetId: preset.id });
+        else log(`[warn] ${p.title}: the MIDI of a slide was not imported: it needs a lighting preset`);
       }
-      const missing = [...macro.lost];
-      if (macro.cues.length && !preset) missing.push('its lighting preset, which was deleted');
-      if (macro.clearsBackground && !slide.backgroundMediaId) slide.clearBackground = true;
-      if (macro.clearsMessages) stops.add(use.presentationId);
-      toMusic(use.slideId, macro.plays, macro.clearsMusic === true);
-      if (macro.clearsMusic) clears.add(use.presentationId);
-      if (macro.plays) {
-        plays.set(use.presentationId, macro.plays);
-        starters.push({
-          presentationId: use.presentationId,
-          by: `macro "${macro.name}"`,
-          name: macro.plays.name,
-          done: !!listOf(macro.plays),
-        });
-      }
-      if (macro.timer)
-        started.push({
-          presentationId: use.presentationId,
-          slideId: use.slideId,
-          timer: macro.timer,
-          by: `macro "${macro.name}"`,
-        });
-      // Kept by an ordo before 0.45.0, which did not read how long its timers are.
-      if (missing.some((l) => l.startsWith('timer "'))) older.add(macro.name);
-      if (macro.countdownTo) {
-        // An item's countdown starts as the item is entered, so only its first slide's macro is one.
-        if (first.get(use.presentationId) === use.slideId)
-          countdowns.set(use.presentationId, macro.countdownTo);
-        else missing.push(`the countdown to ${macro.countdownTo}, which is not on the first slide`);
-      }
-      if (missing.length) lost.set(macro.name, missing);
+      for (const m of musicAt.get(slide.id) ?? []) bare.push(...music('a slide', m.plays, m.clears === true));
+      for (const t of timersAt.get(slide.id) ?? []) bare.push(timer(t.timer));
+      if (bare.length) out.push({ id: `slide ${JSON.stringify(bare)}`, name: '', actions: bare });
+      return out;
+    };
+
+    const decks = new Map<string, Pro7Deck>();
+    for (const p of result.presentations) {
+      const deck: Pro7Deck = { units: [], song: p.kind === 'song', trigger: false };
+      const slides = slidesOf(p);
+      const at = slides.map((s) => unitsOf(p, s));
+      // Of a trigger deck, the slide that does something is the one.
+      const first = showsNothing(p)
+        ? Math.max(
+            0,
+            at.findIndex((u) => u.length > 0),
+          )
+        : 0;
+      deck.units = at[first] ?? [];
+      deck.trigger = showsNothing(p) && deck.units.length > 0;
+      if (deck.trigger && slides[first]!.clearBackground && !doesAny(deck.units, 'clear'))
+        deck.units.push({ id: 'clear', name: '', actions: [{ do: 'clear', what: 'background' }] });
+      at.forEach((units, i) => {
+        if (i === first || !units.length) return;
+        const timers = units.flatMap((u) => u.actions.filter((a) => a.do === 'stageTimer'));
+        // The timer is the deck's, so it begins with it. Everything else would happen at the wrong time.
+        if (timers.length && !doesAny(deck.units, 'stageTimer') && !deck.timer && !deck.trigger) {
+          deck.timer = timers[0]!;
+          extra.add(`"${p.title}": its stage timer starts with the item, not at slide ${i + 1}`);
+        }
+        const names = units.filter((u) => u.actions.some((a) => a.do !== 'stageTimer' && !ofSlide(a)));
+        for (const u of names)
+          late.push(`${u.name ? `macro "${u.name}"` : 'what it does'} on slide ${i + 1} of "${p.title}"`);
+      });
+      const to = deck.units.flatMap((u) => u.actions).find((a) => a.do === 'countdown');
+      if (to?.timer.kind === 'countdownTo') countdowns.set(p.id, to.timer.timeOfDay);
+      const timers = deck.units.flatMap((u) =>
+        u.actions.flatMap((a) => (a.do === 'stageTimer' ? [a.lengthMs] : [])),
+      );
+      if (new Set(timers).size > 1)
+        extra.add(`"${p.title}" starts ${timers.length} timers at once: only the first is imported`);
+      decks.set(p.id, deck);
     }
 
-    for (const u of started) starts(u, u.timer);
-    const extra = new Set<string>();
-    for (const u of started) {
-      const has = timers.get(u.presentationId)!.timer;
-      if (has.lengthMs !== u.timer.lengthMs || has.overruns !== u.timer.overruns)
-        extra.add(
-          `${u.by} starts the timer "${u.timer.name}": not imported, as "${has.name}" starts before it`,
-        );
-    }
-    // Before the countdowns, so that an item keeps the timer that is its own.
-    let timed = 0;
-    for (const pl of result.playlists)
-      for (const it of pl.items) {
-        const t = timers.get(decksOf(it)[0]?.presentationId ?? '');
-        if (!t) continue;
-        // Imported playlists have no loops of their own (design/37): this deck is the item.
-        if (it.kind !== 'presentation') continue;
-        const song = result.presentations.find((p) => p.id === it.presentationId)?.kind === 'song';
-        it.stageTimer = {
-          lengthMs: t.timer.lengthMs,
-          ...(first.get(it.presentationId) !== t.slideId ? { startSlideId: t.slideId } : {}),
-          ...(t.timer.overruns ? {} : { pastZero: false as const }),
-          ...(song ? {} : { warn: true as const }),
-        };
-        timed++;
-      }
-    let counted = 0;
-    for (const pl of result.playlists) counted += addCountdowns(pl, countdowns, stops);
-    if (lit) log(`${lit} slide(s) send a lighting preset, as their ProPresenter macro did`);
-    if (lit && !surfaces.midiEnabled)
-      log('[warn] MIDI is off, so no lighting is sent. Turn it on in Settings → MIDI.');
-    if (counted) log(`${counted} playlist item(s) show a countdown, as a ProPresenter macro did`);
-    if (timed) log(`${timed} playlist item(s) have a stage timer, as in ProPresenter`);
-    for (const l of extra) log(`[info] ${l}`);
+    // Before anything is a row: a loop is found by its decks.
     const imported = new Map(result.presentations.map((p) => [p.id, p]));
     const looped = new Set<string>();
-    const offers = result.playlists.flatMap((pl) =>
+    const loops = result.playlists.flatMap((pl) =>
       loopOffers(pl, (id) => imported.get(id), { plays, clears, countdowns }).map((o) => {
-        for (const id of [...o.take, ...o.drop]) looped.add(at(pl, id));
+        for (const id of [...o.take, ...o.drop]) looped.add(deckIdOf(pl.items.find((x) => x.id === id)));
         return { playlistId: pl.id, ...o };
       }),
     );
+    // The timers before the countdowns, so that an item keeps the timer that is its own.
+    let timed = 0;
+    let counted = 0;
+    let lit = 0;
+    const gone = new Set<string>();
+    const rows = new Map<string, Pro7Unit[]>();
+    for (const pl of result.playlists) {
+      for (const it of pl.items) {
+        const deck = decks.get(deckIdOf(it));
+        // Imported playlists have no loops of their own (design/37): a deck here is always an item.
+        if (it.kind !== 'presentation' || !deck || deck.trigger) continue;
+        const timer = deck.timer ?? deck.units.flatMap((u) => u.actions).find((a) => a.do === 'stageTimer');
+        if (timer) {
+          const { do: _d, ...spec } = timer;
+          it.stageTimer = spec;
+          timed++;
+        }
+      }
+      counted += addCountdowns(
+        pl,
+        (id) => (decks.get(id)?.trigger ? undefined : countdowns.get(id)),
+        (id) => stops.has(id) || countdowns.has(id),
+      );
+      pl.items = pl.items.map((it) => {
+        const deck = decks.get(deckIdOf(it));
+        if (it.kind !== 'presentation' || !deck?.units.length) return it;
+        if (doesAny(deck.units, 'lights')) lit++;
+        if (deck.trigger) {
+          gone.add(it.presentationId);
+          rows.set(it.id, deck.units);
+          const title =
+            deck.units.flatMap((u) => u.name || []).join(', ') || imported.get(it.presentationId)!.title;
+          return {
+            id: it.id,
+            kind: 'trigger',
+            title: title.slice(0, 200),
+            actions: rowActions(deck.units),
+            ...(it.skipped ? { skipped: true } : {}),
+          };
+        }
+        const trigger = itemActions(deck.units);
+        return trigger.length ? { ...it, trigger } : it;
+      });
+    }
+    const sections = headingSections(
+      result.playlists,
+      decks,
+      servicePartsOf(this.lib.getSetting('serviceParts')),
+      rows,
+    );
+    const steps = presets.flatMap((p) => {
+      const step = p.step ? undefined : stepOf(p.name);
+      const used = sections?.offer.parts.some((x) => x.presetId === p.id);
+      return step && used ? [{ presetId: p.id, step }] : [];
+    });
+    // What somebody agreed to once is not asked again.
+    if (sections && !sections.ask) {
+      result.playlists.forEach((pl, i) => {
+        const to = sections.offer.playlists.find((x) => x.playlistId === pl.id);
+        const next = to && withOfferedSections(pl, to);
+        if (next) result.playlists[i] = next;
+      });
+      log('the headings are sections, as in the import before');
+    }
+
+    if (!result.playlists.length && [...decks.values()].some((d) => d.units.length > 0))
+      log(
+        '[info] what these slides set off (macros, MIDI, music, timers) belongs to a playlist in ordo: import that to have it',
+      );
+    if (lit) log(`${lit} playlist item(s) send a lighting preset, as in ProPresenter`);
+    if (lit && !surfaces.midiEnabled)
+      log('[warn] MIDI is off, so no lighting is sent. Turn it on in Settings → MIDI.');
+    if (gone.size) log(`${gone.size} deck(s) without anything to show are trigger rows in the playlist`);
+    if (counted) log(`${counted} playlist item(s) show a countdown, as a ProPresenter macro did`);
+    if (timed) log(`${timed} playlist item(s) have a stage timer, as in ProPresenter`);
+    for (const l of extra) log(`[info] ${l}`);
+    if (late.length)
+      log(
+        `[info] not imported, as in ordo this happens when an item starts: ${late.slice(0, 20).join('; ')}${late.length > 20 ? ` and ${late.length - 20} more` : ''}`,
+      );
     for (const s of new Map(
       starters.filter((s) => !s.done && !looped.has(s.presentationId)).map((s) => [`${s.by} ${s.name}`, s]),
     ).values())
@@ -292,15 +391,27 @@ export class Pro7Configuration {
         } a .zip of ProPresenter's${macros ? ' current' : ''} Configuration folder, then this again.`,
       );
     }
-    return offers;
+    return { loops, gone, ...(sections?.ask ? { sections: { ...sections.offer, steps } } : {}) };
   }
 }
 
-/** The presentation an item shows; '' for one that shows none. */
-function at(pl: Playlist, itemId: string): string {
-  const it = pl.items.find((x) => x.id === itemId);
-  return (it && decksOf(it)[0]?.presentationId) ?? '';
-}
+/** What an import has to say about its slides and playlists. */
+export type Pro7Linkable = {
+  presentations: Presentation[];
+  playlists: Playlist[];
+  macroUses?: Pro7MacroUse[];
+  musicUses?: Pro7MusicUse[];
+  timerUses?: Pro7TimerUse[];
+  midiUses?: Pro7MidiUse[];
+  /** The music playlists that this import brings. */
+  music?: readonly { uuid: string; name: string }[];
+};
+export type Pro7Linked = {
+  loops: Pro7LoopOffer[];
+  sections?: SectionsOffer;
+  /** The decks that are trigger rows now: they are not saved. */
+  gone: ReadonlySet<string>;
+};
 
 /** A macro kept by an ordo before 0.42.0 has what it does to the music in words only. */
 function withMusicOf(m: Pro7Macro): Pro7Macro {
@@ -315,6 +426,12 @@ function withMusicOf(m: Pro7Macro): Pro7Macro {
   };
 }
 
+/** Whether a macro's name says that it moves the lights one on or back (design/47 §5). A note does not say it. */
+function stepOf(name: string): MidiPreset['step'] {
+  const word = /\b(next|previous|prev)\b/i.exec(name)?.[1]?.toLowerCase();
+  return word === 'next' ? 'next' : word ? 'prev' : undefined;
+}
+
 /** The lighting preset of a macro: the one made from it, else one the venue gave its name. */
 function presetFor(
   presets: readonly MidiPreset[],
@@ -326,38 +443,25 @@ function presetFor(
   );
 }
 
-/** A slide has one trigger: with a second macro, or MIDI of its own, it holds the commands of both. */
-function addTrigger(slide: Slide, preset: MidiPreset, presets: readonly MidiPreset[]): void {
-  const has = slide.midi;
-  if (!has) {
-    slide.midi = { kind: 'preset', presetId: preset.id };
-    return;
-  }
-  const before = has.kind === 'cues' ? has.cues : (presets.find((p) => p.id === has.presetId)?.cues ?? []);
-  const cues = [...before, ...preset.cues].map((c) => ({ ...c, id: newId() }));
-  slide.midi = { kind: 'cues', cues: cues.slice(0, CUES_MAX) };
-}
-
 /**
  * ProPresenter leaves a countdown on the screens until something clears its messages; ordo takes it off with the item
  * that started it. So the items up to the one that clears it get it too; where nothing does, the next item only.
  */
-function addCountdowns(pl: Playlist, countdowns: Map<string, string>, stops: Set<string>): number {
+function addCountdowns(
+  pl: Playlist,
+  starts: (presentationId: string) => string | undefined,
+  ends: (presentationId: string) => boolean,
+): number {
   let n = 0;
-  // Imported playlists have no loops of their own (design/37): a deck here is always an item.
   const at = (i: number) => {
     const it = pl.items[i];
     return it?.kind === 'presentation' ? it : undefined;
   };
   pl.items.forEach((_, start) => {
-    const to = countdowns.get(at(start)?.presentationId ?? '');
+    const to = starts(at(start)?.presentationId ?? '');
     if (!to) return;
     let end = start + 1;
-    const ends = (i: number) => {
-      const id = at(i)?.presentationId;
-      return !!id && (stops.has(id) || countdowns.has(id));
-    };
-    while (end < pl.items.length && !ends(end)) end++;
+    while (end < pl.items.length && !ends(at(end)?.presentationId ?? '')) end++;
     if (end === pl.items.length) {
       end = start + 1;
       while (end < pl.items.length && !at(end)) end++;

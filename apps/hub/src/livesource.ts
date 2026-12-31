@@ -1,10 +1,4 @@
-import {
-  type GoLiveInputs as DomainGoLiveInputs,
-  type Output,
-  type SurfaceSettings,
-  type Playlist,
-  withMusic,
-} from '@ordo/domain';
+import type { GoLiveInputs as DomainGoLiveInputs, Output, SurfaceSettings, Playlist } from '@ordo/domain';
 import type { Library } from './library.ts';
 import type { FixJob, SavedFixes } from './liveaside.ts';
 import {
@@ -12,6 +6,7 @@ import {
   playlistPresentationIds,
   servicePlaylist,
   boothRows,
+  carried,
   type ServicePlaylist,
 } from './liveview.ts';
 
@@ -93,7 +88,7 @@ export function librarySource(lib: Library, keys?: () => KeysState | undefined):
       if (!k || !ids.some((id) => k.dirty(id))) return undefined;
       return k.fillNow(ids).then(() => undefined);
     },
-    partInputs: (playlist) => inputsOf(boothRows(lib, withMusic(playlist, lib.getSetting('music')))),
+    partInputs: (playlist) => inputsOf(boothRows(lib, carried(playlist, lib))),
     goLiveInputs(playlistId) {
       const service = servicePlaylist(lib, playlistId);
       return service && inputsOf(service);

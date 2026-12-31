@@ -18,7 +18,7 @@ import { create } from 'zustand';
 import { modalOpen } from '../components/dialogEscape.ts';
 import { HoldGuard } from '../lib/confirm.ts';
 import { deckView } from '../lib/deckView.ts';
-import { midiCuesOnChange } from '../lib/midiOut.ts';
+import { isLiveStep, TriggerLights } from '../lib/midiOut.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { saveSettingsFields } from '../state/settingsDrafts.ts';
@@ -75,6 +75,7 @@ export class Surfaces {
   private unsub: (() => void)[] = [];
   private attached = false;
   private lastView = '';
+  private lights = new TriggerLights();
   private lastDropWarnAt = 0;
   private hold = new HoldGuard(CLEAR_HOLD_MS);
   /**
@@ -161,8 +162,7 @@ export class Surfaces {
         if (prev.state.live !== st.state.live && !fromSnapshot) {
           this.midi.cancelPendingCues();
         }
-        const dispatches = midiCuesOnChange(prev.state, st.state, { fromSnapshot });
-        for (const d of dispatches) {
+        for (const d of this.lights.onChange(prev.state, st.state, fromSnapshot)) {
           this.midi.sendCues([d.cue], d.source);
         }
       }),
@@ -181,7 +181,9 @@ export class Surfaces {
       toast('MIDI is off. Turn it on in Settings → MIDI.', 'warn');
       return false;
     }
-    this.midi.sendCues(preset.cues, `${origin}: ${preset.name}`);
+    // Counted by the live state, which has it sent: so it still knows where the lights should be.
+    if (isLiveStep(useLive.getState().state, preset)) this.ctl.stepLights(preset.step === 'next' ? 1 : -1);
+    else this.midi.sendCues(preset.cues, `${origin}: ${preset.name}`);
     return true;
   }
 
