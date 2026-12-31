@@ -135,6 +135,10 @@ the event loop (`Auth.soon`), so a GO never waits for a sign-in.
   Google's sender library on `www.gstatic.com`. The TV's page (`/cast/`) may run those of the receiver library, and connect to
   `ws://localhost:*`, the TV itself. A TV has no sign-in: it holds a pass, which ends with the show, for
   one deck: its slides without notes, its fonts, the pictures left for it and the files that play.
+- With Google Drive's picker set up (`ORDO_GOOGLE_PICKER_KEY`, [design/48](48-google-drive.md) §6) Decks and Booth may run Google's
+  sign-in library and the scripts from two folders of `apis.google.com`, show `docs.google.com` in a frame, and fetch from Drive's files. Both then have
+  `Referrer-Policy: strict-origin-when-cross-origin`: Google checks by the site's name where the key is used. A large Google Slides
+  deck comes by way of the hub (`POST /drive/slides`), which asks Google alone, by the file's ID, and keeps neither the file nor the token.
 - API responses (`/api/v1/*`, `securityHeaders('api')`) carry `Content-Security-Policy: default-src 'none';
 sandbox` and `X-Content-Type-Options: nosniff` instead: opened as a page, any of them (a stored file's link,
   an error) is a document with an opaque origin that may load and run nothing. A CSP applies only to the

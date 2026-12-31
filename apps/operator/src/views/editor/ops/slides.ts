@@ -7,7 +7,9 @@ import {
   type Media,
   placeCells,
   type Presentation,
+  referencePicture,
   replaceText,
+  type Rgba,
   type ShapeObject,
   setCell,
   type Slide,
@@ -22,6 +24,7 @@ import { CLAMP } from '@ordo/renderer/clamp.ts';
 import { cloneSlide, findSlide, getSlide, lyricObject, markOverride } from '../ops.ts';
 import { fitTable } from '../tableFit.ts';
 import { withEverySlide, withSlide } from './common.ts';
+import { backdrop } from './deckLook.ts';
 import { type PictureSize, replacePicture } from './pictures.ts';
 import { type EditorTools018, tools018Of } from '../editorTools018.ts';
 import { userLockOf } from './userLock.ts';
@@ -503,6 +506,48 @@ export function replaceBackgroundOf(
     if (old === undefined && slideBackground(p, s)) return s;
     return retarget(s, old, media, false, inherited);
   });
+}
+
+const BLACK: Rgba = { r: 0, g: 0, b: 0, a: 1 };
+
+/**
+ * The colour behind a slide that has no background picture: its backdrop's (a gradient's first colour), or the
+ * black the screens draw under a slide with none. Undefined where a colour would not be seen or would hide what is:
+ * a slide with a background picture, or one that is drawn as a picture of its page.
+ */
+export function slideColor(p: Presentation, s: Slide): Rgba | undefined {
+  if (slideBackground(p, s) || referencePicture(s) || s.imported?.imageMediaId) return undefined;
+  const o = s.objects[0];
+  if (o?.type !== 'shape' || withoutBackdropObjects(s.objects) === s.objects) return BLACK;
+  return o.gradient?.stops[0]?.color ?? o.fill ?? BLACK;
+}
+
+/**
+ * The background colour of a slide, or with scope 'all' of every slide without a background picture: one plain
+ * backdrop at the bottom in place of those there (`withoutBackdropObjects`), so it also works on a slide that has
+ * none, and one that was unlocked and moved or resized fills the slide and is fixed again. A backdrop in its place
+ * keeps its box (a 4:3 deck's may leave the bars at its sides black).
+ */
+export function setSlideColor(
+  p: Presentation,
+  slideId: string,
+  color: Rgba,
+  scope: BackgroundScope,
+): Presentation {
+  const fill = { ...color, a: 1 };
+  const paint = (s: Slide): Slide => {
+    if (!slideColor(p, s)) return s;
+    const rest = withoutBackdropObjects(s.objects);
+    const was = rest === s.objects ? undefined : s.objects[0];
+    const fresh = backdrop(fill);
+    if (!was) return { ...s, objects: [fresh, ...rest] };
+    const inPlace = was.lock === undefined || was.lock === 'all';
+    return {
+      ...s,
+      objects: [{ ...fresh, id: was.id, origin: was.origin, ...(inPlace ? { box: was.box } : {}) }, ...rest],
+    };
+  };
+  return scope === 'all' ? withEverySlide(p, paint) : withSlide(p, slideId, paint);
 }
 
 /**

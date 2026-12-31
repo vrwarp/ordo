@@ -200,7 +200,7 @@ export function unlockObject(id: string, tools: LockTools = tools018Of()): void 
 }
 
 /**
- * "Unlock background" (item 1, with OBJECT_LOCK_ON): every locked imported background of the slide is stored
+ * "Unlock background" (item 1, with OBJECT_LOCK_ON): every locked imported background picture of the slide is stored
  * `lock: 'none'` in one undo step, and the bottom one is selected. Nothing when the slide has none.
  */
 export function unlockBackground(slideId?: string, tools: LockTools = tools018Of()): void {

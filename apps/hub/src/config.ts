@@ -1,6 +1,7 @@
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PRERENDER_ANCHORED, PRERENDER_ON } from '@ordo/domain/prerender.ts';
+import type { MeDrive } from '@ordo/protocol';
 import { BROWSER_FONTS_ON, EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
 import type { Logger } from 'pino';
 import { minFreeConfig, type StatFsFn } from './diskfloor.ts';
@@ -9,10 +10,19 @@ import type { ToolProbe } from './tools.ts';
 
 export type FetchLike = (
   url: string,
-  init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal },
+  init?: {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string;
+    signal?: AbortSignal;
+    redirect?: 'manual';
+  },
 ) => Promise<{
   ok: boolean;
   status: number;
+  /** Both only where something reads them (drive.ts): the tests' fetchers may leave them out. */
+  headers?: { get(name: string): string | null };
+  body?: unknown;
   text(): Promise<string>;
   arrayBuffer(): Promise<ArrayBuffer>;
 }>;
@@ -32,6 +42,10 @@ export type HubConfig = {
   allowedHosts: string[];
   /** The Google Cast application of this hub (design/46); absent: Decks offers no TV. */
   castAppId?: string;
+  /** Google Drive's file picker (design/48); absent: nobody is offered Google Drive. */
+  drive?: MeDrive;
+  /** Why the picker's settings are not used (logged once at start). */
+  driveWarning?: string;
   /** Directory holding apps/<name>/dist. */
   appsDir: string;
   /** Optional `operate[:edit]` PINs for unattended dev/test setup. */
@@ -408,7 +422,8 @@ export function accountsConfig(env: NodeJS.ProcessEnv): AccountsConfig {
       .split(/[,;\s]+/)
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean),
-    ...(!id !== !secret
+    // The ID alone is enough for Google Drive's picker.
+    ...(!id !== !secret && !(id && env.ORDO_GOOGLE_PICKER_KEY?.trim())
       ? { warning: 'ORDO_GOOGLE_CLIENT_ID and ORDO_GOOGLE_CLIENT_SECRET go together; Google sign-in is off' }
       : {}),
   };
@@ -429,6 +444,7 @@ export function loadConfig(
     timeZone: env.ORDO_TZ ?? env.TZ ?? 'UTC',
     allowedHosts: parseCidrList(env.ORDO_ALLOWED_HOSTS).map((h) => h.toLowerCase()),
     castAppId: castAppId(env.ORDO_CAST_APP_ID),
+    ...driveConfig(env),
     appsDir: resolve(env.ORDO_APPS_DIR ?? defaultAppsDir()),
     devPin: env.ORDO_DEV_PIN || undefined,
     // Where the tests' pretend push service is, on a hub for this computer alone.
@@ -473,6 +489,25 @@ export function loadConfig(
 export function castAppId(v: string | undefined): string | undefined {
   const id = v?.trim().toUpperCase();
   return id && /^[0-9A-Z]{8}$/.test(id) ? id : undefined;
+}
+
+/**
+ * ORDO_GOOGLE_PICKER_KEY turns Google Drive's file picker on, with the client of ORDO_GOOGLE_CLIENT_ID; its secret is not
+ * needed. The project's number, which the picker asks for too, is what a client ID begins with.
+ */
+export function driveConfig(env: NodeJS.ProcessEnv): Pick<HubConfig, 'drive' | 'driveWarning'> {
+  const key = env.ORDO_GOOGLE_PICKER_KEY?.trim();
+  if (!key) return {};
+  if (!/^[\w.-]{20,200}$/.test(key))
+    return { driveWarning: 'ORDO_GOOGLE_PICKER_KEY is not an API key; Google Drive is off' };
+  const clientId = env.ORDO_GOOGLE_CLIENT_ID?.trim() ?? '';
+  const appId = /^(\d{6,20})-[\w-]+\.apps\.googleusercontent\.com$/.exec(clientId)?.[1];
+  if (!appId)
+    return {
+      driveWarning:
+        'ORDO_GOOGLE_PICKER_KEY needs ORDO_GOOGLE_CLIENT_ID, as Google gives it (…apps.googleusercontent.com); Google Drive is off',
+    };
+  return { drive: { clientId, key, appId } };
 }
 
 /** ORDO_FONTS_WAIT_MS: a whole number of milliseconds from 0 to 30,000; anything else is the default (2 s). */

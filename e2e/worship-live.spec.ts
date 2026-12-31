@@ -66,7 +66,7 @@ test('W14 Practise with nobody in the booth', async ({ browser }) => {
   });
   await step('W14.2', 'her pedal turns everyone, each in their own key and size', async () => {
     await leah.locator('.key').click();
-    await leah.getByRole('button', { name: /^2: read C/ }).click();
+    await leah.getByRole('button', { name: 'Capo 2 (C)' }).click();
     await leah.getByRole('button', { name: 'Close' }).click();
     await grace.keyboard.press('PageDown');
     await expect(nowIn(leah)).toContainText('Verse 1');

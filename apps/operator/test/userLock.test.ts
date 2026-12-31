@@ -772,10 +772,10 @@ describe('the lock writes (item 2 UI: the panel, the menus, Alt+Shift+L, the bad
       expect(withLock(objects, ['free', 'L', 'bgRect'], act, OFF)).toBe(objects);
   });
 
-  it('lockedBackgroundIds: the locked role bg objects, bottom first; none off', () => {
+  it('lockedBackgroundIds: the locked role bg pictures, never a plain colour; none off', () => {
     const two = [shape('w', { origin: bg }), image('pic', { origin: bg }), text('t'), ...objects.slice(4)];
-    expect(lockedBackgroundIds(two, ON)).toEqual(['w', 'pic']);
-    expect(lockedBackgroundIds(objects, ON)).toEqual(['bgRect']);
+    expect(lockedBackgroundIds(two, ON)).toEqual(['pic']);
+    expect(lockedBackgroundIds(objects, ON)).toEqual([]);
     expect(lockedBackgroundIds(objects, OFF)).toEqual([]);
   });
 

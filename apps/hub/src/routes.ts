@@ -6,6 +6,7 @@ import { registerBibleRoutes } from './routes-bible.ts';
 import { registerCastRoutes } from './routes-cast.ts';
 import { registerDeckRoutes } from './routes-decks.ts';
 import { registerDiagnosticsRoutes } from './routes-diagnostics.ts';
+import { registerDriveRoutes } from './routes-drive.ts';
 import { registerDropoffRoutes } from './routes-dropoffs.ts';
 import { registerFileRoutes } from './routes-files.ts';
 import { registerFolderRoutes } from './routes-folders.ts';
@@ -55,6 +56,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: LibraryApiCtx): vo
   registerFontRoutes(app, hub, kit);
   registerImportRoutes(app, hub, kit);
   registerBibleRoutes(app, hub);
+  registerDriveRoutes(app, hub);
   registerSettingsRoutes(app, hub, kit);
   registerRoomRoutes(app, hub);
   registerFileRoutes(app, hub, kit);

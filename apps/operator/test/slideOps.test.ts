@@ -62,7 +62,9 @@ import {
   replaceBackgroundOf,
   replacePicture,
   similarObjects,
+  setSlideColor,
   slideBackground,
+  slideColor,
   slidesUsingBackground,
   useAsBackground,
 } from '../src/views/editor/ops/index.ts';
@@ -1328,6 +1330,57 @@ describe('the Find and replace dialog', () => {
   });
 });
 
+describe('the background colour', () => {
+  const BLACK = { r: 0, g: 0, b: 0, a: 1 };
+  const words = text('t', 'Hi');
+
+  it('is the backdrop’s, black with none, and nothing under a picture', () => {
+    const p = deck([
+      slide('s1', [shape('w', { origin: bg }), words]),
+      slide('s2', [words]),
+      slide('s3', [words], { backgroundMediaId: 'm' }),
+      slide('s4', [shape('w', { origin: bg }), image('i', 'm', { origin: bg })]),
+      slide('s5', [words], {
+        pptx: { fileId: 'f', version: 1, index: 1, show: 'picture', refMediaId: 'r' },
+      } as Partial<Slide>),
+    ]);
+    expect(['s1', 's2', 's3', 's4', 's5'].map((id) => slideColor(p, sl(p, id)))).toEqual([
+      WHITE,
+      BLACK,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    // Set for all: only the slides that show a colour change.
+    const q = setSlideColor(p, 's1', RED, 'all');
+    expect(slideColor(q, sl(q, 's1'))).toEqual(RED);
+    expect(slideColor(q, sl(q, 's2'))).toEqual(RED);
+    for (const id of ['s3', 's4', 's5']) expect(sl(q, id)).toBe(sl(p, id));
+    expect(sl(setSlideColor(p, 's1', RED, 'slide'), 's2')).toBe(sl(p, 's2'));
+  });
+
+  it('goes under everything on a slide with no backdrop, and is fixed', () => {
+    const p = deck([
+      slide('s1', [image('i', 'm', { box: { x: 200, y: 200, w: 600, h: 300, rotation: 0 } })]),
+    ]);
+    const [back, pic] = sl(setSlideColor(p, 's1', RED, 'slide'), 's1').objects;
+    expect(back).toMatchObject({ fill: RED, box: { x: 0, y: 0, w: 1920, h: 1080 } });
+    expect(fixedBackground(back!, { bgFixed: true, objectLock: true })).toBe(true);
+    expect(pic!.id).toBe('i');
+  });
+
+  it('puts back one that was unlocked and resized; one in place keeps its box', () => {
+    const small = { x: 0, y: 240, w: 1300, h: 840, rotation: 0 };
+    const p = deck([
+      slide('s1', [shape('w', { origin: bg, lock: 'none', box: small })]),
+      slide('s2', [shape('w', { origin: bg, box: small })]),
+    ]);
+    const q = setSlideColor(p, 's1', WHITE, 'all');
+    expect(sl(q, 's1').objects).toEqual([shape('w', { origin: bg })]);
+    expect(sl(q, 's2').objects[0]!.box).toEqual(small);
+  });
+});
+
 describe('the background sections', () => {
   const props = {
     name: 'Series art',
@@ -1376,6 +1429,11 @@ describe('the background sections', () => {
       createElement(BackgroundReplaceView, { ...props, name: 'None', from: undefined, count: 1 }),
     );
     expect(textOf(none)).toContain('No background image');
+    expect(none).not.toContain('Background color');
+    const plain = html(
+      createElement(BackgroundReplaceView, { ...props, name: 'None', from: undefined, color: WHITE }),
+    );
+    expect(plain).toContain('Background color');
     // One slide shows it: there is no scope to choose.
     expect(none).not.toContain('type="radio"');
     const locked = html(createElement(BackgroundReplaceView, { ...props, readOnly: true }));
