@@ -45,6 +45,7 @@ const NOT_PIXELS: Record<string, string> = {
   'cue-flip.ts': 'the B1 cue flip on the live layer stacks and the flip ring (presentation)',
   'engine.ts': 'the render engine: the frame loop that presents the live layers on a screen',
   'gpu.ts': 'the WebGPU presenter',
+  'gpu-shaders.ts': 'the WebGPU presenter: its shaders and uniform layout',
   'gpu-parts.ts': "the WebGPU presenter: a slide's moving parts",
   'parts.ts':
     'what moves on a slide that is up (design/36, presentation): a picture holds the finished slide',
