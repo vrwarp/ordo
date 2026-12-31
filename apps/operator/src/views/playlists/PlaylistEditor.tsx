@@ -62,6 +62,7 @@ import { useLateChanges, useMissingDecks, useWaitingDrafts } from '../../state/p
 import { flushPlaylist, updatePlaylistDraft, usePlaylistOutbox } from '../../state/playlistOutbox.ts';
 import { setUi } from '../../state/ui.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
+import { routeHash } from '../../lib/route.ts';
 import { navigate } from '../../useRoute.ts';
 import { LoopEntryHead } from '../../components/LoopEntryHead.tsx';
 import { HiddenSlideTag, SlideThumb } from '../live/SlideThumb.tsx';
@@ -92,6 +93,7 @@ const PlanHistory = lazy(() => import('../../components/PlanHistory.tsx'));
  */
 export function SelectedItemSlidePreview({
   item,
+  playlistId,
   playlistName,
   presentation,
   viewOnly,
@@ -102,6 +104,7 @@ export function SelectedItemSlidePreview({
   onPromoteToSong,
 }: {
   item: PlaylistItem;
+  playlistId: string;
   playlistName: string;
   presentation?: Presentation;
   /** Booth may use this deck and not change it (design/34 §4.2). */
@@ -171,7 +174,10 @@ export function SelectedItemSlidePreview({
           </button>
         )}
         {presentation && (
-          <a className="btn ghost small" href={`#/edit/${presentation.id}`}>
+          <a
+            className="btn ghost small"
+            href={routeHash({ name: 'edit', id: presentation.id, planId: playlistId, itemId: item.id })}
+          >
             <Icon name={viewOnly ? 'eye' : 'edit'} size={11} />
             {viewOnly ? 'View slides…' : 'Edit slides…'}
           </a>
@@ -237,6 +243,7 @@ export function SelectedItemSlidePreview({
                           slide: own,
                           presentation: deck,
                           locked: false,
+                          from: { planId: playlistId, itemId: item.id },
                           onSkipSlides: (ids: string[]) => onSkipSlides(row.id, ids),
                         }),
                         { ariaLabel: `Slide ${c.label} actions` },
@@ -280,6 +287,8 @@ export function SelectedItemSlidePreview({
  */
 export function PlaylistEditor(props: {
   playlist: Playlist;
+  /** The row selected at first; the first one without it, or when it is gone. */
+  itemId?: string;
   /** The service that runs shows a version of it (design/39 §6). */
   live: boolean;
   /** Name of the currently live playlist when another playlist is live. */
@@ -303,7 +312,7 @@ export function PlaylistEditor(props: {
   const rows = useMemo(() => playlistRows(draft.items, closed), [draft.items, closed]);
   const [copying, setCopying] = useState(false);
   const saving = outboxEntry ? outboxEntry.status : 'idle';
-  const [sel, setSel] = useState<string | undefined>(draft.items[0]?.id);
+  const [sel, setSel] = useState<string | undefined>(props.itemId ?? draft.items[0]?.id);
   const [addOpen, setAddOpen] = useState(false);
   const [addLoopId, setAddLoopId] = useState<string | undefined>(undefined);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -447,7 +456,13 @@ export function PlaylistEditor(props: {
         ? [
             {
               label: link !== 'edit' ? 'View presentation…' : 'Edit presentation…',
-              onSelect: () => navigate(`#/edit/${it.presentationId}`),
+              onSelect: () =>
+                navigate({
+                  name: 'edit',
+                  id: it.presentationId,
+                  planId: props.playlist.id,
+                  itemId: it.id,
+                }),
             },
           ]
         : [],
@@ -964,6 +979,7 @@ export function PlaylistEditor(props: {
     <SelectedItemSlidePreview
       key={selected.id}
       item={selected}
+      playlistId={props.playlist.id}
       playlistName={draft.name}
       presentation={selectedPres}
       viewOnly={viewOnly}
@@ -1083,6 +1099,7 @@ export function PlaylistEditor(props: {
 
   const addPopover = (
     <AddItemsPopover
+      playlistId={props.playlist.id}
       open={addOpen}
       anchorRef={addAnchorRef}
       title={

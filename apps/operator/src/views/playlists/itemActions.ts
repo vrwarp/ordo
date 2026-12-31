@@ -108,6 +108,8 @@ export function slideMenu(o: {
   now?: ContextMenuEntry[];
   /** The service that is live uses it: the editor only shows it. */
   locked: boolean;
+  /** The playlist and item the editor's Back returns to. */
+  from?: { planId: string; itemId: string };
   /** Absent where the playlist cannot be changed. */
   onSkipSlides?: (slideIds: string[]) => void;
   /** Why skipping has to wait. */
@@ -132,7 +134,7 @@ export function slideMenu(o: {
       ? [
           {
             label: o.locked ? 'View presentation…' : 'Edit presentation…',
-            onSelect: () => navigate(`#/edit/${presentation.id}`),
+            onSelect: () => navigate({ name: 'edit', id: presentation.id, ...o.from }),
           },
         ]
       : [],

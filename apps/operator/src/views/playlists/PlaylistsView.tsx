@@ -21,9 +21,9 @@ import { useMakePlaylist } from './useMakePlaylist.ts';
 /**
  * Two-level Playlists workspace:
  * - Level 1 (`#/playlists`): Hybrid visual PlaylistsBrowser (Live & Upcoming aligned + Masonry Recent & Other + Folders).
- * - Level 2 (`#/playlists/:id`): Focused 2-pane PlaylistEditor with `← Playlists` back navigation.
+ * - Level 2 (`#/playlists/:id`, or `#/playlists/:id/:itemId` with that item selected): Focused 2-pane PlaylistEditor with `← Playlists` back navigation.
  */
-export function PlaylistsView({ id }: { id?: string }) {
+export function PlaylistsView({ id, itemId }: { id?: string; itemId?: string }) {
   const lib = useLibrary((s) => s.data);
   const playlists = lib.playlists;
   const folders = lib.playlistFolders;
@@ -63,6 +63,7 @@ export function PlaylistsView({ id }: { id?: string }) {
     <PlaylistEditor
       key={p.id}
       playlist={p}
+      itemId={itemId}
       live={p.id === liveId}
       livePlaylistName={liveId ? playlists.find((x) => x.id === liveId)?.name : undefined}
       canOperate={role === 'operate' && profile === 'full'}

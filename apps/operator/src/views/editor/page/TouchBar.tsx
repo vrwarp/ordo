@@ -1,6 +1,7 @@
 import type { Presentation, Slide, Theme, SlideObject } from '@ordo/domain';
 import type { Dispatch, MouseEvent, ReactNode, RefObject, SetStateAction } from 'react';
 import { fmtShortcut } from '../../../components/ContextMenu.tsx';
+import { type Route, routeHash } from '../../../lib/route.ts';
 import { Icon } from '../../../components/Icons.tsx';
 import { Menu } from '../../../components/Menu.tsx';
 import type { AppMode } from '../../../components/appMode.ts';
@@ -31,7 +32,8 @@ export function TouchBar({
   insertWhy,
   modeSwitch,
   obj,
-  onBackToLibraryClick,
+  back,
+  onBackClick,
   p,
   pasteFromUi,
   readOnly,
@@ -63,7 +65,9 @@ export function TouchBar({
   insertWhy: string | undefined;
   modeSwitch: ReactNode;
   obj: SlideObject | undefined;
-  onBackToLibraryClick: (e: MouseEvent<HTMLAnchorElement>) => void;
+  /** The library, or the playlist it was opened from. */
+  back: Route;
+  onBackClick: (e: MouseEvent<HTMLAnchorElement>) => void;
   p: Presentation;
   pasteFromUi: (plainOnly?: boolean) => Promise<void>;
   readOnly: boolean;
@@ -83,8 +87,9 @@ export function TouchBar({
 }) {
   return (
     <div className="toolbar ed-toolbar-touch">
-      <a className="btn small ghost" href="#/library" onClick={onBackToLibraryClick}>
-        <Icon name="chevronLeft" size={13} /> {app.decks ? 'Decks' : 'Library'}
+      <a className="btn small ghost" href={routeHash(back)} onClick={onBackClick}>
+        <Icon name="chevronLeft" size={13} />{' '}
+        {app.decks ? 'Decks' : back.name === 'playlists' ? 'Playlist' : 'Library'}
       </a>
       {app.decks ? (
         <input

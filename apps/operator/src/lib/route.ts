@@ -1,10 +1,12 @@
 export type Route =
   | { name: 'live' }
   | { name: 'library'; tab: 'presentations' | 'media' | 'music' | 'themes' | 'fonts' | 'import' | 'trash' }
-  | { name: 'edit'; id: string }
+  /** The editor; opened from a playlist, with the item its Back returns to. */
+  | { name: 'edit'; id: string; planId?: string; itemId?: string }
   /** A presentation's words and slides on a phone; opened from a plan, in the order of that item. */
   | { name: 'view'; id: string; planId?: string; itemId?: string }
-  | { name: 'playlists'; id?: string }
+  /** `itemId`: the item (or the loop's entry) selected when it opens. */
+  | { name: 'playlists'; id?: string; itemId?: string }
   | { name: 'settings'; page: string }
   | { name: 'setup' }
   | { name: 'checklist' }
@@ -54,11 +56,18 @@ export function parseRoute(hash: string): Route | null {
       return { name: 'library', tab };
     }
     case 'edit':
-      return a ? { name: 'edit', id: a } : null;
+      return a
+        ? {
+            name: 'edit',
+            id: a,
+            ...(parts[2] ? { planId: parts[2] } : {}),
+            ...(parts[3] ? { itemId: parts[3] } : {}),
+          }
+        : null;
     case 'view':
       return a ? { name: 'view', id: a, ...(parts[3] ? { planId: parts[2], itemId: parts[3] } : {}) } : null;
     case 'playlists':
-      return { name: 'playlists', id: a };
+      return { name: 'playlists', id: a, ...(parts[2] ? { itemId: parts[2] } : {}) };
     case 'settings':
       if (a === 'themes') return { name: 'library', tab: 'themes' };
       return {
@@ -82,11 +91,13 @@ export function routeHash(r: Route): string {
     case 'library':
       return r.tab === 'presentations' ? '#/library' : `#/library/${r.tab}`;
     case 'edit':
-      return `#/edit/${encodeURIComponent(r.id)}`;
+      return `#/edit/${[r.id, ...(r.planId ? [r.planId, ...(r.itemId ? [r.itemId] : [])] : [])].map(encodeURIComponent).join('/')}`;
     case 'view':
       return `#/view/${[r.id, ...(r.planId && r.itemId ? [r.planId, r.itemId] : [])].map(encodeURIComponent).join('/')}`;
     case 'playlists':
-      return r.id ? `#/playlists/${encodeURIComponent(r.id)}` : '#/playlists';
+      return r.id
+        ? `#/playlists/${[r.id, ...(r.itemId ? [r.itemId] : [])].map(encodeURIComponent).join('/')}`
+        : '#/playlists';
     case 'settings':
       return `#/settings/${r.page}`;
     case 'setup':
@@ -132,10 +143,10 @@ type LibraryTab = Extract<Route, { name: 'library' }>['tab'];
 export type PageChoice =
   | { page: 'library'; props: { tab: LibraryTab } }
   | { page: 'live'; props: Record<string, never> }
-  | { page: 'edit'; props: { id: string } }
+  | { page: 'edit'; props: { id: string; planId?: string; itemId?: string } }
   | { page: 'words'; props: { id: string } }
   | { page: 'view'; props: { id: string; planId?: string; itemId?: string } }
-  | { page: 'playlists'; props: { id?: string } }
+  | { page: 'playlists'; props: { id?: string; itemId?: string } }
   | { page: 'previews'; props: { id?: string; slideId?: string } }
   | { page: 'settings'; props: { page: string } }
   | { page: 'setup'; props: Record<string, never> };
@@ -210,11 +221,13 @@ export function pageFor(
     case 'library':
       return { page: 'library', props: { tab: r.tab } };
     case 'edit':
-      return { page: ctx.layout === 'compact' ? 'words' : 'edit', props: { id: r.id } };
+      return ctx.layout === 'compact'
+        ? { page: 'words', props: { id: r.id } }
+        : { page: 'edit', props: { id: r.id, planId: r.planId, itemId: r.itemId } };
     case 'view':
       return { page: 'view', props: { id: r.id, planId: r.planId, itemId: r.itemId } };
     case 'playlists':
-      return { page: 'playlists', props: { id: r.id } };
+      return { page: 'playlists', props: { id: r.id, itemId: r.itemId } };
     case 'settings':
       return ctx.role === 'operate' ? { page: 'settings', props: { page: r.page } } : { page: null };
     case 'setup':

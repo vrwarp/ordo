@@ -1,14 +1,23 @@
 import type { Presentation } from '@ordo/domain';
 import { choiceDialog } from '../../../components/Confirm.tsx';
 import { discardPresentationById, save } from '../editorStore.ts';
+import type { Route } from '../../../lib/route.ts';
 import { navigate } from '../../../useRoute.ts';
 import { type Closed, closedWords } from '../deckAccess.ts';
 import { copyAndOpen } from '../deckCopy.ts';
 
-/** The deck has changes that are not saved: what becomes of them, asked before the library opens. */
+/**
+ * The deck has changes that are not saved: what becomes of them, asked before `to` opens (the library, or the playlist
+ * it was opened from).
+ */
 export async function leaveUnsaved(
   p: Presentation,
-  { closed, readOnly, decks }: { closed: Closed | undefined; readOnly: boolean; decks: boolean },
+  {
+    closed,
+    readOnly,
+    decks,
+    to,
+  }: { closed: Closed | undefined; readOnly: boolean; decks: boolean; to: Route },
 ): Promise<void> {
   const choice = await choiceDialog<'save' | 'discard' | 'keep' | 'cancel' | 'copy'>({
     title: 'Unsaved changes',
@@ -16,7 +25,7 @@ export async function leaveUnsaved(
       ? closedWords(closed, true, decks)
       : readOnly
         ? `“${p.title}” is in the live playlist and can’t be saved until the service ends. Keep your draft or discard changes?`
-        : `Save changes to “${p.title}” before returning to the library?`,
+        : `Save changes to “${p.title}” before returning to the ${to.name === 'playlists' ? 'playlist' : 'library'}?`,
     cancelValue: 'cancel',
     choices: closed
       ? [
@@ -48,13 +57,13 @@ export async function leaveUnsaved(
     return;
   }
   if (choice === 'save') {
-    if (await save()) navigate({ name: 'library', tab: 'presentations' });
+    if (await save()) navigate(to);
     return;
   }
   if (choice === 'discard') {
     await discardPresentationById(p.id);
-    navigate({ name: 'library', tab: 'presentations' });
+    navigate(to);
     return;
   }
-  navigate({ name: 'library', tab: 'presentations' });
+  navigate(to);
 }

@@ -2,6 +2,7 @@ import type { Look, Presentation, Slide, Theme, SlideObject } from '@ordo/domain
 import type { Dispatch, MouseEvent, ReactNode, SetStateAction } from 'react';
 import { fmtShortcut } from '../../../components/ContextMenu.tsx';
 import { deckColorCounts } from '../../../components/deckSwatches.ts';
+import { type Route, routeHash } from '../../../lib/route.ts';
 import { Icon } from '../../../components/Icons.tsx';
 import { Menu } from '../../../components/Menu.tsx';
 import { change, type EditorState, type EditorUiState, redo, save, undo } from '../editorStore.ts';
@@ -28,7 +29,8 @@ export function BoothBar({
   insertObjects,
   insertWhy,
   modeSwitch,
-  onBackToLibraryClick,
+  back,
+  onBackClick,
   openDrawerTab,
   p,
   panelTabs,
@@ -58,7 +60,9 @@ export function BoothBar({
   insertObjects: (objs: SlideObject[], opts?: { edit?: boolean }) => void;
   insertWhy: string | undefined;
   modeSwitch: ReactNode;
-  onBackToLibraryClick: (e: MouseEvent<HTMLAnchorElement>) => void;
+  /** The library, or the playlist it was opened from. */
+  back: Route;
+  onBackClick: (e: MouseEvent<HTMLAnchorElement>) => void;
   openDrawerTab: (target: EditorUiState['tab']) => void;
   p: Presentation;
   panelTabs: readonly PanelTab[];
@@ -79,8 +83,8 @@ export function BoothBar({
   return (
     <div className="toolbar ed-toolbar-calm">
       {/* Left: the way back, the title, Save with the version, the views, Undo and Redo. */}
-      <a className="btn small ghost" href="#/library" onClick={onBackToLibraryClick}>
-        <Icon name="chevronLeft" size={13} /> Library
+      <a className="btn small ghost" href={routeHash(back)} onClick={onBackClick}>
+        <Icon name="chevronLeft" size={13} /> {back.name === 'playlists' ? 'Playlist' : 'Library'}
       </a>
       <input
         aria-label="Presentation title"

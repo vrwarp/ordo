@@ -113,6 +113,19 @@ describe('pageFor', () => {
       });
   });
 
+  it('the editor keeps the playlist item it was opened from, and the playlist opens at an item', () => {
+    const ctx = { role: 'edit', profile: 'full', layout: 'regular', restricted: false } as const;
+    const edit = { name: 'edit', id: 'a/b', planId: 'p', itemId: 'i/1' } as const;
+    expect(routeHash(edit)).toBe('#/edit/a%2Fb/p/i%2F1');
+    expect(parseRoute(routeHash(edit))).toEqual(edit);
+    expect(pageFor(edit, ctx)).toEqual({ page: 'edit', props: { id: 'a/b', planId: 'p', itemId: 'i/1' } });
+    expect(parseRoute('#/edit/x/p')).toEqual({ name: 'edit', id: 'x', planId: 'p' });
+    const plan = { name: 'playlists', id: 'p', itemId: 'i/1' } as const;
+    expect(routeHash(plan)).toBe('#/playlists/p/i%2F1');
+    expect(parseRoute(routeHash(plan))).toEqual(plan);
+    expect(pageFor(plan, ctx)).toEqual({ page: 'playlists', props: { id: 'p', itemId: 'i/1' } });
+  });
+
   it('on a phone’s regular layout the canvas editor goes to the previews; refused pages to the Library', () => {
     const ctx = { role: 'operate', profile: 'edit', layout: 'regular', restricted: true } as const;
     expect(pageFor({ name: 'edit', id: 'a/b' }, ctx)).toEqual({
