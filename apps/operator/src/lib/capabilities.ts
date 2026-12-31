@@ -151,13 +151,10 @@ export function isSingleScreenBooth(
 
 export const BOOTH_OPT_IN_KEY = 'ordo.boothMode';
 
-export function readBoothOptIn(
-  store: Pick<Storage, 'getItem'> | undefined = typeof localStorage !== 'undefined'
-    ? localStorage
-    : undefined,
-): boolean {
+export function readBoothOptIn(store?: Pick<Storage, 'getItem'>): boolean {
   try {
-    return store?.getItem(BOOTH_OPT_IN_KEY) === '1';
+    const s = store ?? (typeof localStorage !== 'undefined' ? localStorage : undefined);
+    return s?.getItem(BOOTH_OPT_IN_KEY) === '1';
   } catch {
     return false;
   }
