@@ -117,6 +117,7 @@ export function PresenterView({ id }: { id: string }) {
   const windowClosed = useShow((s) => s.windowClosed);
   const practice = useShow((s) => s.where === 'practice');
   const onTv = useShow((s) => s.where === 'tv');
+  const onPair = useShow((s) => s.where === 'pair');
   const tvSilent = useShow((s) => s.where === 'tv' && !s.windowClosed && !!s.tvSilent);
   const tvPlainer = useShow((s) => s.where === 'tv' && !s.windowClosed && !!s.tvPlainer);
   const tvLoops = useShow((s) => (s.where === 'tv' && !s.windowClosed ? (s.tvLoops ?? 0) : 0));
@@ -217,21 +218,25 @@ export function PresenterView({ id }: { id: string }) {
           <span className="grow">
             {onTv
               ? 'The TV is not connected. The show goes on here.'
-              : 'The slide window was closed. The audience currently sees nothing.'}
+              : onPair
+                ? 'The room computer disconnected. The show goes on here.'
+                : 'The slide window was closed. The audience currently sees nothing.'}
           </span>
-          <button
-            type="button"
-            className="primary"
-            onClick={() =>
-              void (async () => {
-                if (onTv) return void (await chooseTv());
-                const ctl = controller();
-                if (ctl) reopen(ctl, await showScreens());
-              })()
-            }
-          >
-            {onTv ? 'Connect to a TV' : 'Reopen window'}
-          </button>
+          {!onPair && (
+            <button
+              type="button"
+              className="primary"
+              onClick={() =>
+                void (async () => {
+                  if (onTv) return void (await chooseTv());
+                  const ctl = controller();
+                  if (ctl) reopen(ctl, await showScreens());
+                })()
+              }
+            >
+              {onTv ? 'Connect to a TV' : 'Reopen window'}
+            </button>
+          )}
         </div>
       )}
       {tvSilent && (

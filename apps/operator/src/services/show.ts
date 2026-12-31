@@ -16,8 +16,8 @@ import type { Controller } from './controller.ts';
  * the venue. The core hands it the deck, every GO and the files over the port outputs already use.
  */
 
-/** Where the audience's picture opens: another screen, over this page and filling its screen, a window for a call, or a TV. */
-export type ShowWhere = 'other' | 'here' | 'window' | 'tv';
+/** Where the audience's picture opens: another screen, over this page and filling its screen, a window for a call, a TV, or a paired room computer. */
+export type ShowWhere = 'other' | 'here' | 'window' | 'tv' | 'pair';
 /** `practice`: nowhere, a run for the speaker alone (prd/11 J10). */
 type ShownWhere = ShowWhere | 'practice';
 
@@ -332,10 +332,34 @@ export function setTvLoops(n: number): void {
   if ((useShow.getState().tvLoops ?? 0) !== n) useShow.setState({ tvLoops: n });
 }
 
+/** Present a deck on a paired room computer: driven by this page's core over the hub relay. */
+export function presentOnPairHost(
+  ctl: Controller,
+  on: ShowTv,
+  deckId: string,
+  slideId?: string,
+  repeat = false,
+  draft?: Presentation,
+): boolean {
+  if (ctl.role !== 'edit') return false;
+  if (useShow.getState().deckId) endShow(ctl);
+  tv = on;
+  const id = `show-${newId()}`;
+  const startedAt = Date.now();
+  mark(ctl, { id, deckId, where: 'pair', startedAt });
+  useShow.setState({ deckId, where: 'pair', windowClosed: !on.connected(), startedAt });
+  ctl.startShow(deckId, slideId, repeat, draft);
+  return true;
+}
+
+export function setPairConnected(on: boolean): void {
+  if (useShow.getState().where === 'pair') useShow.setState({ windowClosed: !on });
+}
+
 /** Open the audience's window again after it was closed (in a click). */
 export function reopen(ctl: Controller, screens: ScreenInfo[]): boolean {
   const { deckId, where, startedAt } = useShow.getState();
-  if (!deckId || !where || where === 'tv' || where === 'practice') return false;
+  if (!deckId || !where || where === 'tv' || where === 'pair' || where === 'practice') return false;
   if (audience) ctl.core.detachWindow(audience.id);
   const id = `show-${newId()}`;
   const win = openWindow(id, where, screens);
@@ -440,7 +464,7 @@ export function resumeShow(ctl: Controller): void {
       startedAt: m.startedAt,
     });
     runs(ctl, show);
-    if (m.where === 'tv') return;
+    if (m.where === 'tv' || m.where === 'pair') return;
   }
   if (practice) return;
   let win: Window | null = null;
@@ -472,7 +496,7 @@ export function resumeShow(ctl: Controller): void {
 
 // ---- keys (design/31 W5) ----
 
-type ShowAction = 'next' | 'prev' | 'firstSlide' | 'lastSlide' | 'toggleBlankText' | 'toggleBlack';
+export type ShowAction = 'next' | 'prev' | 'firstSlide' | 'lastSlide' | 'toggleBlankText' | 'toggleBlack';
 
 /** Decks' own keys during a show, by `KeyboardEvent.key`: what a clicker sends, and PowerPoint's. */
 export const SHOW_KEYS: Readonly<Record<string, ShowAction>> = {
