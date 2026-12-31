@@ -90,10 +90,9 @@ describe('the room of a computer', () => {
     expect([inRoom('core', undefined), inRoom('core', 'hall')]).toEqual(['core', 'core@hall']);
   });
 
-  it('the Rooms page is there from the second room on', () => {
-    const has = (rooms: boolean) => settingsPages('full', undefined, rooms).some(([k]) => k === 'rooms');
-    expect([has(false), has(true)]).toEqual([false, true]);
-    expect(settingsPages('edit', undefined, true).some(([k]) => k === 'rooms')).toBe(false);
+  it('the Rooms page is always there on a booth, and not on a device that only edits', () => {
+    const has = (p: 'full' | 'edit') => settingsPages(p, undefined).some(([k]) => k === 'rooms');
+    expect([has('full'), has('edit')]).toEqual([true, false]);
   });
 });
 
