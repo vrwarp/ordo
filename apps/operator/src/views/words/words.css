@@ -352,15 +352,17 @@
 }
 .ph-deck-dock {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 21px max(10px, env(safe-area-inset-right)) calc(21px + env(safe-area-inset-bottom))
-    max(10px, env(safe-area-inset-left));
+  flex-direction: column;
   border-top: 1px solid var(--line);
   background: var(--bg2);
 }
-.ph-deck-dock.is-kb-up {
-  padding-bottom: 21px;
+.ph-deck-dock-row {
+  display: flex;
+  align-items: center;
+  padding: 12px max(10px, env(safe-area-inset-right)) 10px max(10px, env(safe-area-inset-left));
+}
+.ph-deck-dock.is-kb-up .ph-bar {
+  padding-bottom: 0;
 }
 .ph-deck-dock-input {
   flex: 1;

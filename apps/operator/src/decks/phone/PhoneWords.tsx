@@ -9,7 +9,6 @@ import {
 import {
   lazy,
   type MouseEvent,
-  type ReactNode,
   Suspense,
   useEffect,
   useLayoutEffect,
@@ -17,8 +16,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AlignIcon } from '../../components/AlignIcons.tsx';
-import { rgbaCssString } from '../../components/colorMath.ts';
 import { Icon } from '../../components/Icons.tsx';
 import {
   copyTextSelection,
@@ -40,15 +37,10 @@ import { restoreFieldSelection } from '../../views/editor/fieldSelection.ts';
 import { listChoice } from '../../views/editor/ParagraphStrip.tsx';
 import { updateObject } from '../../views/editor/ops.ts';
 import { selectionParas } from '../../views/editor/ops/text.ts';
-import { setList } from '../../views/editor/textCommands.ts';
-import {
-  type SetTextStyle,
-  type TextFormat,
-  textFormat,
-  textObjectStyle,
-} from '../../views/editor/textFormat.ts';
+import { type SetTextStyle, textFormat, textObjectStyle } from '../../views/editor/textFormat.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { Steps } from '../../views/editor/phone/PhoneParts.tsx';
+import { PhoneTextBar } from '../../views/editor/phone/PhoneTextBar.tsx';
 import type { Part } from './phoneEdit.ts';
 import { PhoneSheet } from './PhoneSheet.tsx';
 
@@ -247,7 +239,7 @@ export function PhoneWords({
         </Suspense>
         <Field o={o} target={target} off={off} />
       </div>
-      <Bar f={f} off={off} list={list !== 'none'} onSheet={setSheet} />
+      <PhoneTextBar f={f} off={off} list={list !== 'none'} onSheet={setSheet} />
       {sheet && (
         <PhoneSheet title={sheet === 'colour' ? 'Text color' : 'Text'} onClose={closeSheet}>
           <p className="ph-scope" data-scope={f.selected ? 'selection' : 'box'}>
@@ -337,51 +329,5 @@ function Field({
           e.preventDefault();
       }}
     />
-  );
-}
-
-const NEXT = { left: 'center', center: 'right', right: 'left' } as const;
-
-/** The common tools, over the keyboard. A press leaves the words their caret. */
-function Bar({
-  f,
-  off,
-  list,
-  onSheet,
-}: {
-  f: TextFormat;
-  off: boolean;
-  list: boolean;
-  onSheet: (s: 'colour' | 'tools') => void;
-}) {
-  const align = f.align === 'center' || f.align === 'right' ? f.align : 'left';
-  const press = (label: string, run: () => void, face: ReactNode, on?: boolean | 'mixed') => (
-    <button
-      type="button"
-      className={`ghost ph-tool${on === true ? ' on' : ''}`}
-      aria-label={label}
-      {...(on === undefined ? {} : { 'aria-pressed': on })}
-      disabled={off}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={run}
-    >
-      {face}
-    </button>
-  );
-  return (
-    <div className="ph-bar" role="toolbar" aria-label="Text tools">
-      {press('Bold', f.toggleBold, <b>B</b>, f.bold)}
-      {press('Italic', f.toggleItalic, <i>I</i>, f.italic)}
-      {press('Smaller', () => f.stepSize(-1), <span className="ph-a small">A</span>)}
-      {press('Larger', () => f.stepSize(1), <span className="ph-a">A</span>)}
-      {press(
-        'Text color',
-        () => onSheet('colour'),
-        <span className="ph-colour" style={{ background: rgbaCssString(f.color) }} />,
-      )}
-      {press(`Alignment: ${align}`, () => f.setAlign(NEXT[align]), <AlignIcon align={align} />)}
-      {press('Bullets', () => setList(list ? 'none' : 'char:•'), <Icon name="list" size={20} />, list)}
-      {press('More text tools', () => onSheet('tools'), <Icon name="moreHorizontal" size={20} />)}
-    </div>
   );
 }

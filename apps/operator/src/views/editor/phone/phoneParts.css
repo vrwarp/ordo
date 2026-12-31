@@ -239,6 +239,23 @@
   background: var(--on, var(--surface-active));
   color: var(--on-fg, inherit);
 }
+.ph-a {
+  font-size: 21px;
+}
+.ph-a.small {
+  font-size: 14px;
+}
+.ph-colour {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 50%;
+}
+.ph-scope {
+  margin: 0 0 8px;
+  color: var(--muted, var(--fg2));
+  font-size: 14px;
+}
 
 /* ---- the version history ---- */
 .ph-history ol {

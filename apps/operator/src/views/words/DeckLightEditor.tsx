@@ -19,16 +19,27 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { useKeyboardUp } from '../../components/viewport.ts';
 import { uploadMedia } from '../../services/upload.ts';
 import { toast } from '../../state/toasts.ts';
 import { goBack } from '../compact/trail.ts';
+import { typeText } from '../editor/actions.ts';
 import { ClosedBar, NotYoursBar } from '../editor/ClosedBar.tsx';
 import { SlidePic } from '../editor/DeckTools.tsx';
-import { change, selectSlide, useEditor } from '../editor/editorStore.ts';
+import {
+  change,
+  selectSlide,
+  setTextRange,
+  startInlineEditing,
+  stopInlineEditing,
+  useEditor,
+} from '../editor/editorStore.ts';
 import { LookPreviews } from '../editor/LookPreviews.tsx';
-import { updateSlide } from '../editor/ops.ts';
+import { updateObject, updateSlide } from '../editor/ops.ts';
+import { selectionParas } from '../editor/ops/text.ts';
+import { listChoice } from '../editor/ParagraphStrip.tsx';
 import {
   DraftConfirmModal,
   DraftHeaderTitle,
@@ -36,11 +47,19 @@ import {
   useDraftEditing,
   useSavedBanner,
 } from '../editor/phone/PhoneParts.tsx';
+import { PhoneTextBar } from '../editor/phone/PhoneTextBar.tsx';
 import { done } from '../editor/phoneDraft.ts';
 import { shiftSlide } from '../editor/slidePicks.ts';
+import { textFormat, textObjectStyle } from '../editor/textFormat.ts';
 import { useClosed } from '../editor/useDeckEditing.ts';
 
 const PhoneHistory = lazy(() => import('../editor/phone/PhoneHistory.tsx'));
+const TextTools = lazy(() =>
+  import('../../decks/phone/PhoneTextTools.tsx').then((m) => ({ default: m.PhoneTextTools })),
+);
+const ColourTool = lazy(() =>
+  import('../../decks/phone/PhoneTextTools.tsx').then((m) => ({ default: m.PhoneColour })),
+);
 
 const CARET_BLINK_MS = 530;
 
@@ -85,6 +104,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
   const [uploading, setUploading] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [looksOpen, setLooksOpen] = useState(false);
+  const [textSheet, setTextSheet] = useState<'colour' | 'tools'>();
   const [activeObjId, setActiveObjId] = useState<string | undefined>();
   const [sel, setSel] = useState<TextSel>({ start: 0, end: 0 });
   const [caretVisible, setCaretVisible] = useState(true);
@@ -203,6 +223,21 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
     }
   };
 
+  // Sync editorStore inline editing state so shared PhoneTextBar commands (Bold, Italic, Size, Color, Align, List) target this text box.
+  useEffect(() => {
+    if (!activeObjId || off) {
+      stopInlineEditing();
+      return;
+    }
+    startInlineEditing(activeObjId, pendingSel.current ?? { start: 0, end: 0 });
+    return stopInlineEditing;
+  }, [activeObjId, off]);
+
+  useEffect(() => {
+    if (!activeObjId || off) return;
+    setTextRange({ start: sel.start, end: sel.end, caret: sel.end });
+  }, [activeObjId, off, sel.start, sel.end]);
+
   // When the 1.5-line dock mounts after tapping a text box, focus it and apply the tapped caret offset.
   // biome-ignore lint/correctness/useExhaustiveDependencies: placeDockCaret is stable for mount
   useEffect(() => {
@@ -311,15 +346,6 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
     return ok;
   };
 
-  const updateText = (slideId: string, objId: string, text: string) => {
-    change((q) =>
-      updateSlide(q, slideId, (s) => ({
-        ...s,
-        objects: s.objects.map((o) => (o.id === objId && o.type === 'text' ? { ...o, text } : o)),
-      })),
-    );
-  };
-
   const updateNotes = (slideId: string, notes: string) => {
     change((q) => updateSlide(q, slideId, (s) => ({ ...s, notes })));
   };
@@ -393,6 +419,31 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
 
   const isDirty = !off && dirty;
   const showSaved = !isDirty && !!savedText;
+  const activeRange = activeObj
+    ? {
+        start: Math.min(sel.start, activeObj.text.length),
+        end: Math.min(sel.end, activeObj.text.length),
+      }
+    : { start: 0, end: 0 };
+  const activeFmt =
+    activeObj && slide
+      ? textFormat({
+          o: activeObj,
+          range: activeRange,
+          off,
+          setStyle: textObjectStyle(activeObj.id, (fn, key) =>
+            change((q) => updateObject(q, slide.id, activeObj.id, fn), key),
+          ),
+          target: activeObj.id,
+        })
+      : undefined;
+  const activeList = activeObj
+    ? listChoice(selectionParas(activeObj, activeRange.start, activeRange.end).para.bullet) !== 'none'
+    : false;
+  const closeTextSheet = () => {
+    setTextSheet(undefined);
+    requestAnimationFrame(() => dockRef.current?.focus({ preventScroll: true }));
+  };
 
   return (
     <div className="ph-ed ph-deck" data-deck-editor>
@@ -574,34 +625,38 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
         )}
       </div>
       <footer className="ph-foot">
-        {!off && slide && activeObj ? (
+        {!off && slide && activeObj && activeFmt ? (
           <div
             className={`ph-deck-dock${up ? ' is-kb-up' : ''}`}
             data-deck-dock
             role="region"
             aria-label="Fine-tune text"
           >
-            <textarea
-              ref={dockRef}
-              className="ph-deck-dock-input"
-              data-deck-dock-input
-              aria-label={`Fine-tune ${fieldLabel(activeObjIdx, texts.length)}`}
-              dir="auto"
-              value={activeObj.text}
-              onSelect={(e) => syncDockSelection(e.currentTarget)}
-              onKeyUp={(e) => syncDockSelection(e.currentTarget)}
-              onClick={(e) => syncDockSelection(e.currentTarget)}
-              onChange={(e) => {
-                updateText(slide.id, activeObj.id, e.target.value);
-                syncDockSelection(e.currentTarget, true);
-              }}
-              onBlur={(e) => {
-                const next = e.relatedTarget;
-                if (!(next instanceof HTMLElement) || !next.closest('[data-deck-hit]')) {
-                  setActiveObjId(undefined);
-                }
-              }}
-            />
+            <div className="ph-deck-dock-row">
+              <textarea
+                ref={dockRef}
+                className="ph-deck-dock-input"
+                data-deck-dock-input
+                aria-label={`Fine-tune ${fieldLabel(activeObjIdx, texts.length)}`}
+                dir="auto"
+                value={activeObj.text}
+                onSelect={(e) => syncDockSelection(e.currentTarget)}
+                onKeyUp={(e) => syncDockSelection(e.currentTarget)}
+                onClick={(e) => syncDockSelection(e.currentTarget)}
+                onChange={(e) => {
+                  typeText(activeObj.id, e.target.value, e.target.selectionEnd);
+                  syncDockSelection(e.currentTarget, true);
+                }}
+                onBlur={(e) => {
+                  if (textSheet) return;
+                  const next = e.relatedTarget;
+                  if (!(next instanceof HTMLElement) || !next.closest('[data-deck-hit], [data-deck-dock]')) {
+                    setActiveObjId(undefined);
+                  }
+                }}
+              />
+            </div>
+            <PhoneTextBar f={activeFmt} off={off} list={activeList} onSheet={setTextSheet} />
           </div>
         ) : up ? (
           <div className="ph-bar" role="toolbar" aria-label="Keyboard actions">
@@ -638,6 +693,31 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
           }}
         />
       </footer>
+      {textSheet && slide && activeObj && activeFmt && (
+        <Dialog title={textSheet === 'colour' ? 'Text color' : 'Text'} onClose={closeTextSheet}>
+          <p className="ph-scope" data-scope={activeFmt.selected ? 'selection' : 'box'}>
+            {activeFmt.selected
+              ? `For “${activeObj.text.slice(activeRange.start, activeRange.end).replace(/\s+/g, ' ').trim().slice(0, 40)}”`
+              : 'For all of this text'}
+          </p>
+          <Suspense fallback={<p className="muted">Loading…</p>}>
+            {textSheet === 'colour' ? (
+              <ColourTool f={activeFmt} onClose={closeTextSheet} />
+            ) : (
+              <TextTools
+                f={activeFmt}
+                o={activeObj}
+                range={activeRange}
+                slide={slide}
+                draft={p}
+                target={activeObj.id}
+                readOnly={off}
+                box={activeObj}
+              />
+            )}
+          </Suspense>
+        </Dialog>
+      )}
       <DraftConfirmModal
         id={id}
         mode={confirmMode}

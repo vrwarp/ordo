@@ -148,7 +148,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
+  padding: 12px max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
 }
 .ph-words textarea {
   height: calc(1.5lh + 14px);
@@ -158,18 +158,6 @@
   font-size: 16px;
   line-height: 1.4;
   overflow-y: auto;
-}
-.ph-a {
-  font-size: 21px;
-}
-.ph-a.small {
-  font-size: 14px;
-}
-.ph-colour {
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
 }
 
 /* ---- sheets ---- */
