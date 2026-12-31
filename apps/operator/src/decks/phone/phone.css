@@ -125,33 +125,39 @@
 }
 
 /* ---- words ---- */
+.ph-words-stage {
+  flex: none;
+  width: calc(100% - 24px);
+}
+@media (orientation: landscape) {
+  .ph-words-stage {
+    width: min(100% - 24px, 40dvh * 16 / 9);
+  }
+}
+.ph-words-caret {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 .ph-words {
-  flex: 1;
+  margin-top: auto;
+  flex: none;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  gap: 6px;
+  padding: 12px max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
 }
 .ph-words textarea {
-  flex: 1;
-  min-height: 88px;
+  height: calc(1.5lh + 14px);
+  min-height: 48px;
   width: 100%;
   resize: none;
-  font-size: 18px;
-  line-height: 1.45;
-}
-.ph-a {
-  font-size: 21px;
-}
-.ph-a.small {
-  font-size: 14px;
-}
-.ph-colour {
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-y: auto;
 }
 
 /* ---- sheets ---- */
