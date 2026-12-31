@@ -241,7 +241,7 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
     // Step to Slide 2 and back via the bottom thumbbar stepper.
     await p.locator('[data-deck-stepper]').getByRole('button', { name: 'Next' }).tap();
     await expect(p.locator('[data-deck-stepper] [data-slide-position]')).toHaveText('Slide 2 of 2');
-    await p.locator('[data-deck-stepper]').getByRole('button', { name: 'Previous' }).tap();
+    await p.locator('[data-deck-stepper]').getByRole('button', { name: 'Prev' }).tap();
     await expect(p.locator('[data-deck-stepper] [data-slide-position]')).toHaveText('Slide 1 of 2');
     // Slide preview renders above the auto-expanding Speaker notes field.
     const preview = p.locator('[data-deck-editor] [data-deck-preview]').first();

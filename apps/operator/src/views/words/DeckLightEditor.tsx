@@ -616,7 +616,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
             <div className="ph-deck-stepper" data-deck-stepper>
               <button type="button" className="ph-deck-step" disabled={isFirst} onClick={() => step(-1)}>
                 <Icon name="chevronLeft" size={18} />
-                <span>Previous</span>
+                <span>Prev</span>
               </button>
               <span className="ph-deck-position" aria-live="polite" data-slide-position>
                 Slide {index + 1} of {flat.length}

@@ -324,9 +324,9 @@
   text-align: center;
 }
 .ph-deck-stepper {
-  display: flex;
+  display: grid;
+  grid-template-columns: 96px 1fr 96px;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   padding: 8px max(12px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom))
     max(12px, env(safe-area-inset-left));
@@ -334,8 +334,9 @@
   background: var(--bg2);
 }
 .ph-deck-step {
+  width: 100%;
   min-height: 44px;
-  padding-inline: 12px;
+  padding-inline: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -344,6 +345,7 @@
   font-weight: 600;
 }
 .ph-deck-position {
+  text-align: center;
   font-size: 14px;
   color: var(--fg2);
   font-variant-numeric: tabular-nums;
