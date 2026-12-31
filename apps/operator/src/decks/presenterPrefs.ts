@@ -37,3 +37,22 @@ export function savePresenterPrefs(p: PresenterPrefs): void {
     /* no storage: this visit only */
   }
 }
+
+export type MobilePresenterFocus = 'slides' | 'notes';
+const MOBILE_KEY = 'ordo.presenter.mobileView';
+
+export function readMobilePresenterFocus(): MobilePresenterFocus {
+  try {
+    return localStorage.getItem(MOBILE_KEY) === 'notes' ? 'notes' : 'slides';
+  } catch {
+    return 'slides';
+  }
+}
+
+export function saveMobilePresenterFocus(v: MobilePresenterFocus): void {
+  try {
+    localStorage.setItem(MOBILE_KEY, v);
+  } catch {
+    /* no storage: this visit only */
+  }
+}
