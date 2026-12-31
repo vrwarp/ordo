@@ -71,12 +71,14 @@ export function PhoneWords({
   slide,
   part,
   closed,
+  initialTap,
   onBack,
 }: {
   p: Presentation;
   slide: Slide;
   part: Part;
   closed: boolean;
+  initialTap?: { x: number; y: number };
   onBack: () => void;
 }) {
   const locks = useLocks();
@@ -97,6 +99,7 @@ export function PhoneWords({
   const [cursorMod, setCursorMod] = useState<typeof import('@ordo/renderer/text/cursor.ts')>();
   const stageRef = useRef<HTMLDivElement>(null);
   const caretCanvasRef = useRef<HTMLCanvasElement>(null);
+  const appliedInitialTap = useRef(false);
   const target = part.cell === undefined ? part.id : { objectId: part.id, cell: part.cell };
   const range = o ? inside(textRange, o.text.length) : { start: 0, end: 0 };
   // What the shared commands work on: these words, with what is selected in them.
@@ -116,6 +119,27 @@ export function PhoneWords({
       alive = false;
     };
   }, [off, part.cell]);
+  // If opened by tapping directly on the slide in PhoneEditor, place the caret where the tap landed.
+  useEffect(() => {
+    if (appliedInitialTap.current || !initialTap || !cursorMod || !o || off || part.cell !== undefined)
+      return;
+    const ctx = caretCanvasRef.current?.getContext('2d');
+    if (!ctx) return;
+    appliedInitialTap.current = true;
+    const offset = cursorMod.hitTestText(ctx, o, initialTap.x, initialTap.y);
+    setTextRange({ start: offset, end: offset, caret: offset });
+    const field = document.getElementById('ordo-text-editor') as HTMLTextAreaElement | null;
+    if (field) {
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(offset, offset);
+      requestAnimationFrame(() => {
+        if (document.activeElement === field) field.setSelectionRange(offset, offset);
+      });
+      setTimeout(() => {
+        if (document.activeElement === field) field.setSelectionRange(offset, offset);
+      }, 60);
+    }
+  }, [initialTap, cursorMod, o, off, part.cell]);
   // Blink the WYSIWYG caret on the slide preview.
   // biome-ignore lint/correctness/useExhaustiveDependencies: restart blink on caret or text change
   useEffect(() => {
@@ -186,11 +210,17 @@ export function PhoneWords({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const offset = cursorMod.hitTestText(ctx, o, slideX, slideY);
-    setTextRange({ start: offset, end: offset });
+    setTextRange({ start: offset, end: offset, caret: offset });
     const field = document.getElementById('ordo-text-editor') as HTMLTextAreaElement | null;
     if (field) {
       field.focus({ preventScroll: true });
       field.setSelectionRange(offset, offset);
+      requestAnimationFrame(() => {
+        if (document.activeElement === field) field.setSelectionRange(offset, offset);
+      });
+      setTimeout(() => {
+        if (document.activeElement === field) field.setSelectionRange(offset, offset);
+      }, 60);
     }
   };
   return (

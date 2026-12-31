@@ -127,7 +127,12 @@
 /* ---- words ---- */
 .ph-words-stage {
   flex: none;
-  width: min(100% - 24px, 34dvh * 16 / 9);
+  width: calc(100% - 24px);
+}
+@media (orientation: landscape) {
+  .ph-words-stage {
+    width: min(100% - 24px, 40dvh * 16 / 9);
+  }
 }
 .ph-words-caret {
   position: absolute;

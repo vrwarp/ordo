@@ -35,6 +35,7 @@ export default function PhoneEditor({ id }: { id: string }) {
   const opened = useDraftEditing(id, !closed);
   useViewportHeight();
   const [part, setPart] = useState<Pick<Part, 'key' | 'id' | 'kind' | 'cell'>>();
+  const [initialTap, setInitialTap] = useState<{ x: number; y: number }>();
   const [boxes, setBoxes] = useState(false);
   const slideId = useEditor((s) => s.slideId);
 
@@ -57,19 +58,29 @@ export default function PhoneEditor({ id }: { id: string }) {
         </div>
       </div>
     );
-  const pick = (x: Pick<Part, 'key' | 'id' | 'kind' | 'cell'>) => {
+  const pick = (x: Pick<Part, 'key' | 'id' | 'kind' | 'cell'>, tap?: { x: number; y: number }) => {
     selectObject(x.id);
     if (x.cell !== undefined) useEditor.setState({ cell: x.cell, cellRange: undefined });
+    setInitialTap(tap);
     setPart(x);
   };
   const back = () => {
+    setInitialTap(undefined);
     setPart(undefined);
     selectObject(undefined);
   };
   return (
     <div className="ph-ed" data-phone-editor={open ? kind : boxes ? 'boxes' : 'slides'}>
       {open && asText ? (
-        <PhoneWords key={open.key} p={p} slide={slide} part={open} closed={!!closed} onBack={back} />
+        <PhoneWords
+          key={open.key}
+          p={p}
+          slide={slide}
+          part={open}
+          closed={!!closed}
+          initialTap={initialTap}
+          onBack={back}
+        />
       ) : open ? (
         <PhonePhoto key={open.id} slide={slide} part={open} closed={!!closed} onBack={back} />
       ) : boxes ? (
@@ -118,7 +129,7 @@ function SlidesPage({
   slides: readonly Slide[];
   slide: Slide;
   parts: readonly Part[];
-  onPart: (x: Part) => void;
+  onPart: (x: Part, tap?: { x: number; y: number }) => void;
   onBoxes: () => void;
 }) {
   const id = p.id;
@@ -314,9 +325,10 @@ function SlideView({
   p: Presentation;
   slide: Slide;
   parts: readonly Part[];
-  onPart: (x: Part) => void;
+  onPart: (x: Part, tap?: { x: number; y: number }) => void;
 }) {
   const start = useRef<{ x: number; y: number }>(undefined);
+  const stageRef = useRef<HTMLDivElement>(null);
   const boxes = new Map(slide.objects.map((o) => [o.id, o.box]));
   const step = (n: number) => {
     const all = slidesOf(p);
@@ -326,6 +338,7 @@ function SlideView({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a swipe is the Previous and Next buttons over again
     <div
+      ref={stageRef}
       className="ph-slide"
       onTouchStart={(e) => {
         const t = e.touches[0];
@@ -348,7 +361,17 @@ function SlideView({
             className="ph-spot"
             aria-hidden="true"
             style={spot(boxes.get(x.id)!)}
-            onClick={() => onPart(x)}
+            onClick={(e) => {
+              const rect = stageRef.current?.getBoundingClientRect();
+              const tap =
+                rect && rect.width > 0 && rect.height > 0
+                  ? {
+                      x: ((e.clientX - rect.left) / rect.width) * 1920,
+                      y: ((e.clientY - rect.top) / rect.height) * 1080,
+                    }
+                  : undefined;
+              onPart(x, tap);
+            }}
           />
         ))}
     </div>

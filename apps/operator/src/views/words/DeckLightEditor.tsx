@@ -86,6 +86,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
   const caretCanvasRef = useRef<HTMLCanvasElement>(null);
   const dockRef = useRef<HTMLTextAreaElement>(null);
   const pendingSel = useRef<TextSel | null>(null);
+  const tapLockUntil = useRef(0);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   const flat = useMemo<FlatEntry[]>(() => {
@@ -138,10 +139,32 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
     setActiveObjId(undefined);
   };
 
-  const syncDockSelection = (el: HTMLTextAreaElement) => {
+  const syncDockSelection = (el: HTMLTextAreaElement, force = false) => {
+    if (!force && performance.now() < tapLockUntil.current) return;
     const start = el.selectionStart ?? 0;
     const end = el.selectionEnd ?? start;
     setSel((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+  };
+
+  const placeDockCaret = (dock: HTMLTextAreaElement, start: number, end: number) => {
+    tapLockUntil.current = performance.now() + 140;
+    dock.focus({ preventScroll: true });
+    dock.setSelectionRange(start, end);
+    // Android Chrome IME can snap the caret to the end on the frame after focus(); re-assert our tapped offset.
+    requestAnimationFrame(() => {
+      if (dockRef.current === dock && document.activeElement === dock) {
+        dock.setSelectionRange(start, end);
+      }
+    });
+    setTimeout(() => {
+      if (
+        dockRef.current === dock &&
+        document.activeElement === dock &&
+        performance.now() <= tapLockUntil.current + 40
+      ) {
+        dock.setSelectionRange(start, end);
+      }
+    }, 60);
   };
 
   // Tap directly on a text box on the WYSIWYG slide: hit-test the exact character offset and
@@ -167,21 +190,20 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
     pendingSel.current = nextSel;
     const dock = dockRef.current;
     if (dock) {
-      dock.focus({ preventScroll: true });
-      dock.setSelectionRange(offset, offset);
+      placeDockCaret(dock, offset, offset);
       pendingSel.current = null;
     }
   };
 
   // When the 1.5-line dock mounts after tapping a text box, focus it and apply the tapped caret offset.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: placeDockCaret is stable for mount
   useEffect(() => {
     if (!activeObjId || !pendingSel.current) return;
     const dock = dockRef.current;
     if (!dock) return;
     const { start, end } = pendingSel.current;
     pendingSel.current = null;
-    dock.focus({ preventScroll: true });
-    dock.setSelectionRange(start, end);
+    placeDockCaret(dock, start, end);
   }, [activeObjId]);
 
   // Blink the WYSIWYG caret on the slide preview (same cadence as desktop InlineText.tsx).
@@ -560,7 +582,7 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
               onClick={(e) => syncDockSelection(e.currentTarget)}
               onChange={(e) => {
                 updateText(slide.id, activeObj.id, e.target.value);
-                syncDockSelection(e.currentTarget);
+                syncDockSelection(e.currentTarget, true);
               }}
             />
             <button
